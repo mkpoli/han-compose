@@ -21,6 +21,7 @@ import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
+import { isPrintedZhi, printedZhiParts } from './printed-zhi.js'
 import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
@@ -58,7 +59,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // `data.identity(key)`: the key's sequence and the character it describes, without its record; one
 // over an export with a kin table answers `data.kin()` with it (`kin`, `kinOuter`).
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
-  placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
+  placed, pointsBox, pyRound, tightBox, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -547,13 +548,6 @@ export function parseTree(sequence, arity, render = false) {
   const tree = node()
   if (at !== chars.length) throw new LookupError(`${sequence} has more components than its operators take.`)
   return tree
-}
-
-/** A glyph's ink box: its strokes can reach past its placement box, and inside a cell that overflow
- *  runs into the next cell, so a cell fits the ink. @param {any} part */
-const tightBox = part => {
-  const box = part.contours.reduce((b, c) => union([b, pointsBox(c.light)]), [Infinity, Infinity, -Infinity, -Infinity])
-  return Number.isFinite(box[0]) ? box : part.box
 }
 
 /** The text of each leaf of a tree in reading order, an empty slot as ⬚. @param {any} node @returns {string[]} */
@@ -1514,6 +1508,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (!Array.isArray(node)) return
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
+    if (style === 'fangsong' && isPrintedZhi(node)) out.add('罡')
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
       out.add(ch)
       if (donor) out.add(donor.host)
@@ -3305,7 +3300,7 @@ export class Composer {
           return
         }
       }
-      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? rouOverlayParts(this, node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
+      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? printedZhiParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? rouOverlayParts(this, node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
       if (parts) {
         for (const part of parts) {
           if (leafIndices) part.leaf = leaf++
@@ -3515,7 +3510,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? printedZhiParts(this, node, region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         if (boxes) {
@@ -3925,6 +3920,14 @@ export class Composer {
     return placed(mouth, tightBox(mouth), target, this.ink('加'), 'host 加')
   }
 
+  /** The contextual 罒 from Zhuque's 罡. */
+  fangsongNet() {
+    const record = !this.excluded('罡') && this.glyphRecord('罡')
+    if (!record || outlineDigest(record.p) !== 'ebabf3a9b7e3e1f9d6da96fe2d690b010776824a8dacf681fbc9bac6e9842c92') return null
+    const source = partOf(record)
+    return derived(source, source.contours.slice(1, 5))
+  }
+
   counterInFrame(node, region, nested) {
     if (!Array.isArray(node) || node[0] !== '⿺') return null
     const outer = node[1], inner = unflippedOperand(node[2])
@@ -3940,10 +3943,7 @@ export class Composer {
     if (!enclosure) return null
     let glyph = this.glyph(inner), donor = inner
     if (this.fontStyle === 'fangsong' && inner === '罒') {
-      const record = !this.excluded('罡') && this.glyphRecord('罡')
-      if (!record || outlineDigest(record.p) !== 'ebabf3a9b7e3e1f9d6da96fe2d690b010776824a8dacf681fbc9bac6e9842c92') return null
-      const source = partOf(record)
-      glyph = derived(source, source.contours.slice(1, 5))
+      glyph = this.fangsongNet()
       donor = '罡'
     }
     if (!glyph) return null
@@ -4849,6 +4849,8 @@ export class Composer {
     }
     const grid = this.penGrid(node, region, atRoot)
     if (grid) return grid
+    const zhi = printedZhiParts(this, node, region)
+    if (zhi) return zhi
     const key = keyOf(node), hasChain = key.includes('#(')
     const rcc = rccParts(this, key, region)
     if (rcc) return rcc
