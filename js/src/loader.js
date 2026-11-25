@@ -17,6 +17,7 @@ import { hangulOfIds } from './hangul-ids.js'
 import { composeJamo } from './hangul.js'
 import { withoutMarks } from './tree.js'
 import { ASCENT } from './geometry.js'
+import { eyeBaseline } from './eye-baseline.js'
 import { drawnBox, raster, svgPath } from './geometry.js'
 import { readLayout } from './layout.js'
 import { isComponentForm, isAtomicForm, isGroupedForm } from './component-forms.js'
@@ -405,7 +406,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   if (carSlots.length && sequence.includes('車')) donors.push('車')
   const disableRules = await loadDrawing(source, tree, [], donors)
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
-  const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
+  const recorded = node => Array.isArray(node) && (eyeBaseline(node) || rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
   const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes('禺') || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
