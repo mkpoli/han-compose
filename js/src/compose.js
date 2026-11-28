@@ -2754,7 +2754,9 @@ export class Composer {
    * beside an ordinary 木 and keeps the export's existing glyph or layout. */
   woodFrame(node, region) {
     if (!Array.isArray(node) || node[0] !== '⿺' || node[1] !== '木' || node[2] === '丶' || this.excluded('木')) return null
-    const [, frame, net] = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    const parts = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    if (!parts) return null
+    const [, frame, net] = parts
     const bounds = union([frame.target, net.target])
     const room = net.target.slice()
     // A taller operand can use half the space above 罒 while the top of 木 stays visible.
@@ -3486,7 +3488,9 @@ export class Composer {
    * sit on either side of the tall stem of their enclosing 木. */
   brushRiceFrame(rice, [left, right]) {
     if (this.excluded('木')) return null
-    const [, wood] = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    const parts = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    if (!parts) return null
+    const [, wood] = parts
     const dot = (index, target) => {
       const c = rice.contours[index]
       const stroke = placed(derived(rice, [c]), pointsBox(c.light), target, 0, '米')

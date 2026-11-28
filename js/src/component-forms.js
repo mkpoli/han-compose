@@ -60,9 +60,10 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
   const form = formOf(groups)
-  styles[style].set('⿰氵⿺木罒', form)
+  const map = styles[style] ??= new Map()
+  map.set('⿰氵⿺木罒', form)
   const [water, wood, net] = groups
-  styles[style].set('⿺沐罒', formOf([[...water, ...wood], net]))
+  map.set('⿺沐罒', formOf([[...water, ...wood], net]))
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
 for (const [style, groups] of Object.entries(waterEnclosure)) styles[style].set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
