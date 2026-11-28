@@ -65,7 +65,7 @@ for (const [style, groups] of Object.entries(muNet)) {
   styles[style].set('⿺沐罒', formOf([[...water, ...wood], net]))
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
-for (const [style, groups] of Object.entries(waterEnclosure)) styles[style].set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
+for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
