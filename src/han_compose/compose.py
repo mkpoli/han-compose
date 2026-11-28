@@ -151,7 +151,7 @@ _JIGMO = tuple(Source(f"Jigmo-20250912-{name}", JIGMO_URL, sha, "CC0 1.0", membe
 _JUJAK_BATANG = Source(
     "JujakBatang-Regular.otf",
     "",
-    "fac62d0fe3fa7c71b87f175b3d426754e901a2d11e3dbf4a0eb179557943f47f",
+    "8b857f4c54535aa62a544c36793ce1e5a5705a54a6b5e66945e6aae7c4fa41e5",
     OFL,
     bundled="data/sources/jujak-batang/JujakBatang-Regular.otf",
 )
