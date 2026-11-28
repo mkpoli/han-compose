@@ -36,7 +36,7 @@ const JYU_HOOK_SPECS = {
   sans: {
     hookContours: [0, 3, 4], barContours: [1],
     yuBox: [220, -80, 910, 835],
-    grass: '艹', grassBox: [55, 48, 625, 338], grassWeight: [0.10, 0.12], stemScale: 0.78,
+    grass: '艹', grassBox: [55, 48, 625, 338], grassWeight: [0.22, -0.05], stemScale: 0.78,
   },
   serif: {
     hookContours: [0, 2, 4], barContours: [3],
