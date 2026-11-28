@@ -24,8 +24,6 @@ committed.
 - **Plangothic P1 and P2** (SIL OFL 1.1), static. They draw the CJK extensions in the Source Han
   Sans design Noto Sans CJK shares, so they are the source of components Noto lacks. A part taken
   from here is thinned and thickened synthetically to match the main font's weight.
-- **Jigmo 2025-09-12** (CC0 1.0), static. Fallback for code points neither Noto Sans CJK nor
-  Plangothic maps.
 
 `regular`:
 
@@ -177,12 +175,12 @@ ships the licence texts beside it.
   contour indices (`c.k`), is outline data of the style's fonts. A `sans` export's are Noto Sans CJK
   JP's (© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source') or Plangothic P1
   and P2's (Copyright (c) 2024 by Fitzgerald P. Köeingsegg; no Reserved Font Name), under the
-  **SIL OFL 1.1**, or Jigmo's (for code points neither covers), under **CC0 1.0**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's, under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
+  **SIL OFL 1.1**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's, under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
   Reserved Font Name) or WenJin Mincho's (Takushun Wu and upstream authors, with its Reserved Font
   Names and upstream Source Han Serif, Chiron Sung HK, Shanggu Fonts, GlyphWiki and Noto notices),
   under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. `OFL.txt` holds the
   OFL's full text after each OFL font's copyright line, read from the font's `name` table and
-  `Source.also` (the text is `data/licences/OFL-1.1.txt`, as Noto CJK ships it); `sans`, `serif` and
+  `Source.also` (the text is `data/licences/OFL-1.1.txt`, as Noto CJK ships it); `serif` and
   `fangsong` exports also ship `CC0.txt` (`data/licences/CC0-1.0.txt`, the Creative Commons legal
   code) for Jigmo. Each style's export
   has its own version (`<commit>-<style>-<layout>-f<format>`).
