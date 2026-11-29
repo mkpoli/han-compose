@@ -12,4 +12,8 @@ test('loads only exact outlines from the selected primary font', () => {
   expect(recordedNativeGlyph('pen-writing', '𡷊')).toBeNull()
   expect(recordedNativeGlyph('fangsong', '𡷊')).toBeNull()
   expect(recordedNativeGlyph('sans', '鸟')).toBeNull()
+  const woodblock = recordedNativeGlyph('woodblock', '凫')
+  expect(woodblock.contours.length).toBeGreaterThan(0)
+  expect(woodblock.contours.every(contour => contour.light.every((point, i) => point === contour.heavy[i]))).toBe(true)
+  expect(recordedNativeGlyph('woodblock', '𡷊')).toBeNull()
 })
