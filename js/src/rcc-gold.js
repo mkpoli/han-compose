@@ -8,102 +8,122 @@ const sequence = '⿰金' + right
 const alternateLower = '⿻[1:]⿸丿乚口', alternateRight = '⿳冖丷' + alternateLower
 const alternate = '⿰金' + alternateRight
 const leaves = [...'金冖丷丿口乚']
-const commonDonors = ['鋭', '兎']
 const spellings = new Map([[sequence, [sequence, right, lower, crossed]],
   [alternate, [alternate, alternateRight, alternateLower, '⿸丿乚']]])
 
-// Each group belongs to one editable IDS operand. In brush faces 兎 joins the walls,
-// falling stroke and hook. The triples follow the Bézier commands between their junctions.
-// The two inner edges of the native windows supply the sides of the crossing stroke.
-/** @type {Record<string,{ roofDonor: string, dotDonor?: string, hashes: string[], gold: number[], cover: number[], dots: number[], tips?: number[], dotScale?: number[], dotWeight?: number[], leftRaise?: number, rightDrop?: number, dotInset?: number, rightTip?: number, baseRoom?: number[], baseWeight?: number[], roof?: number[], capWeight?: number[], join: number[], lower: (number | number[][])[][], frame: number[] }>} */
+/** @typedef {{ x: number, y: number, sx?: number, sy?: number, s?: number, w?: number, anchor?: number | 'center' }} DotSpec */
+/** @typedef {{ donors: string[], hashes: string[], mode: 'sans-twin', gold: number[], cover: number[], arch: { x0: number, x1: number, topY: number, legBot: number }, mouth: number[], slash: number[], hook: number[], lowerBox: { mouthBot: number, mouthTop: number, mouthInsetX: number, shiftX: number, barT: number }, slashTopX: number, dots: number[], dotSpecs: [DotSpec, DotSpec] }} SansTwinFace */
+/** @typedef {{ donors: string[], hashes: string[], mode: 'serif-twin', gold: number[], cover: number[], roofShift: [number, number], slash: number[], mouth: number[], hook: number[], bodyLift: number, slashTopX: number, mouthTopY: number, dots: number[], dotSpecs: [DotSpec, DotSpec] }} SerifTwinFace */
+/** @typedef {{ donors: string[], hashes: string[], mode: 'brush', gold: number[], cover: number[], dots: number[], tips: [number, number], join: [number, number, number], lower: (number | number[][])[][], frame: number[] }} BrushFace */
+
+// Sans and Serif compose R+07DF directly in native Noto em coordinates from right-column
+// structural twins (䥂 + 鋔 + 冞 in Sans; 䥉 + 䤟 + 鮮 in Serif) so 金 stays compact, 冖
+// spans 538–548u with deep legs enclosing 丷, and 口/丿/乚 keep crisp native proportions.
+// Brush faces keep their segmented 鋭 + 兎 + 冞/壶 + 䤟/暝 recipes unchanged.
+/** @type {Record<string, SansTwinFace | SerifTwinFace | BrushFace>} */
 const faces = {
   'sans': {
-    roofDonor: '䤟',
+    mode: 'sans-twin',
+    donors: ['䥂', '鋔', '冞'],
     hashes: [
-      'ee9d9221366da16388f010d4d4b97c56d336e408d1dbfa40fb7fb6abb29444f2',
-      '2a88b5b1b43dbce6d2a3731ddd228c1591c13e73a6911d1409ed4f076587c6f8',
-      'a27e274012b4ebfa64512fbd66766ac8db59c637af78596306e30d0ff87c8ce3',
+      '28e6636165fa69d9b874eef6ba4b00fceca1e477ceb9fbc96a7634fafacd439f',
+      '10b2c093a7a0dd8b5bfe087bfa88d1f0de601c4ed9715eac83e1bae23a791287',
+      '533bb939788ddf6bac5e77a4ec87a188e4cb273417525dc2c87cfe2e29fd870e',
     ],
-    gold: [5,6,7,8,9,10,12,13], cover: [0], dots: [0, 1],
-    dotScale: [.52, .73], dotWeight: [.82, .36], leftRaise: 16, rightDrop: 16, dotInset: 32, rightTip: 772,
-    baseRoom: [515, 0, 975, 736], baseWeight: [.10, 0], roof: [492, 994, 969], capWeight: [-.08, -.08],
-    join: [490, 590, 1],
-    lower: [
-      [0],
-      [2,3],
-      [5],
+    gold: [9, 10, 11, 12, 13, 14, 15, 16],
+    cover: [0],
+    arch: { x0: 426, x1: 964, topY: 796, legBot: 574 },
+    mouth: [10, 11],
+    slash: [8],
+    hook: [13],
+    lowerBox: { mouthBot: 214, mouthTop: 484, mouthInsetX: 12, shiftX: 2, barT: 60 },
+    slashTopX: 694,
+    dots: [6, 5],
+    dotSpecs: [
+      { x: -102, y: 22, sx: .76, sy: .84, w: -.05, anchor: 'center' },
+      { x: 4, y: -20, sx: .80, sy: 1.06, w: -.05, anchor: .14 },
     ],
-    frame: [27.6, -87.1, 969.5, 840.6],
   },
   'serif': {
-    roofDonor: '䤟',
+    mode: 'serif-twin',
+    donors: ['䥉', '䤟', '鮮'],
     hashes: [
-      'f1ef715fa6e67af55bbd4880e4b29c022e89c165c801edccb61bbcf71b91917c',
-      '7250e545385bac4a242de90029adb7fe71379f59076d1e4d151d224b9d59bb28',
+      'eb8cfb249b9cb1f945a0c08270dcc3589c0c165ae02155448ce887b7fd2053a5',
       '7429d1c52a5eb6f45d38f2ebdf7fe36e5dc9c300d8727d1f35879318b59c14b5',
+      '03bd2f582087c0a24401561774692e8b7140ef1d2fd20eadb2d04be8643f87d9',
     ],
-    gold: [6,7,8,9,10,11,12,13], cover: [8, 9, 10], dots: [2, 3],
-    dotScale: [.56, .70], dotWeight: [.52, .38], leftRaise: 20, rightDrop: 14, dotInset: 32, rightTip: 740,
-    baseRoom: [516, 0, 972, 748], baseWeight: [.10, 0], roof: [488, 996, 962],
-    join: [488, 600, 8],
-    lower: [
-      [6],
-      [0,1,2],
-      [5],
+    gold: [13, 14, 15, 16, 17, 18, 19, 20],
+    cover: [8, 9, 10],
+    roofShift: [6, 20],
+    slash: [4],
+    mouth: [6, 7, 8],
+    hook: [9],
+    bodyLift: 56,
+    slashTopX: 685,
+    mouthTopY: 445,
+    dots: [17, 18],
+    dotSpecs: [
+      { x: -92, y: 32, s: .80, w: .08, anchor: 'center' },
+      { x: 6, y: -16, s: .90, w: 0, anchor: .16 },
     ],
-    frame: [29, -84, 979.6, 836.1],
   },
+  // Each group belongs to one editable IDS operand. In brush faces 兎 joins the walls,
+  // falling stroke and hook. The triples follow the Bézier commands between their junctions.
+  // The two inner edges of the native windows supply the sides of the crossing stroke.
   'fangsong': {
-    roofDonor: '暝', dotDonor: '壶',
+    mode: 'brush',
+    donors: ['鋭', '兎', '壶', '暝'],
     hashes: [
       '275d6809c00c303cd7508d1903b7dce0c4dd9956cd0ed14465d364617ff1948d',
       '38e7fc4f99924bb7fd33ad9a79a7217c79af18015b7770965fb46071492f0b77',
       '9cd8924e2b5173069be29b3a1b4c60cd77c38c2c7ebe809deb674df509c52e39',
       'a02ba60415009882a9d8608bae08ad24dc15c75fca44b5c8678f722952c66689',
     ],
-    gold: [1,2], cover: [7], dots: [1, 3],
+    gold: [1, 2], cover: [7], dots: [1, 3],
     tips: [332, 619],
     join: [496, 498, 8],
     lower: [
-      [[[0,0,4],[1,3,4],[0,17,17],[0,42,42],[3,3,4],[0,91,96]]],
-      [[[0,4,17],[0,42,58],[0,90,91]],[[1,0,3],[3,0,3]]],
-      [[[0,58,90]]],
+      [[[0, 0, 4], [1, 3, 4], [0, 17, 17], [0, 42, 42], [3, 3, 4], [0, 91, 96]]],
+      [[[0, 4, 17], [0, 42, 58], [0, 90, 91]], [[1, 0, 3], [3, 0, 3]]],
+      [[[0, 58, 90]]],
     ],
     frame: [36.5, -119.6, 955.7, 798.5],
   },
   'regular': {
-    roofDonor: '䤟', dotDonor: '冞',
+    mode: 'brush',
+    donors: ['鋭', '兎', '冞', '䤟'],
     hashes: [
       'b75c65b5ee520ad0606f9b72832f52cdc8a1f3bb9b4e7f85d5830806d1ea182f',
       'd7196448b0ae782bb974587734fcbb496dde2aaf089b14ca4b1f97c38a63cd51',
       '63b23e69d9451854292d13c8e72c43fc92adaaa88562230e5f3c79d13c76f326',
       '67da0a8308f9adaa40d3c101215f86d453273c785ab9fac17172a483e5176ab3',
     ],
-    gold: [0,1,2], cover: [0], dots: [2, 3],
+    gold: [0, 1, 2], cover: [0], dots: [2, 3],
     tips: [371, 584],
     join: [444, 539, 16],
     lower: [
-      [[[1,6,18],[2,0,1],[1,33,33],[1,58,58],[3,8,9],[3,0,1]]],
-      [[[1,18,33],[1,58,72],[1,5,6]],[[2,1,6],[3,1,8]]],
-      [[[1,72,95],[1,0,5]]],
+      [[[1, 6, 18], [2, 0, 1], [1, 33, 33], [1, 58, 58], [3, 8, 9], [3, 0, 1]]],
+      [[[1, 18, 33], [1, 58, 72], [1, 5, 6]], [[2, 1, 6], [3, 1, 8]]],
+      [[[1, 72, 95], [1, 0, 5]]],
     ],
     frame: [57.9, -86.2, 952.5, 770.8],
   },
   'pen-writing': {
-    roofDonor: '䤟', dotDonor: '冞',
+    mode: 'brush',
+    donors: ['鋭', '兎', '冞', '䤟'],
     hashes: [
       'c7752e722b04cab90e3c09298ee1d44f4f8f1789b46d97892520eefed0d743ca',
       'aab483f57fb530b6415b94d75ac9f96b74eccda17970017a1e9d9ec4f6201a1f',
       'e2f4e40474c23d2a88f681eda6ac2e493e8412f9d2afc6fafb1384a39915f0b2',
       '4710b568956c2f15e00583b1c105a6f7a61d4f63d3bd27f21b590bffb78e00b9',
     ],
-    gold: [0,4,5], cover: [0], dots: [2, 3],
+    gold: [0, 4, 5], cover: [0], dots: [2, 3],
     tips: [385, 570],
     join: [497, 529, 8],
     lower: [
-      [[[0,43,48],[1,2,3],[0,16,16],[0,29,29],[2,1,2]]],
-      [[[0,8,16],[0,29,43],[0,48,49]],[[1,0,2],[2,2,3],[2,0,1],[1,3,3]]],
-      [[[0,49,54],[0,0,8]]],
+      [[[0, 43, 48], [1, 2, 3], [0, 16, 16], [0, 29, 29], [2, 1, 2]]],
+      [[[0, 8, 16], [0, 29, 43], [0, 48, 49]], [[1, 0, 2], [2, 2, 3], [2, 0, 1], [1, 3, 3]]],
+      [[[0, 49, 54], [0, 0, 8]]],
     ],
     frame: [46.4, -99.1, 961.7, 784.1],
   },
@@ -113,7 +133,7 @@ const faces = {
 export function goldDonors(key, style) {
   const face = faces[style]
   if (!spellings.has(key) || !face) return []
-  return face.dotDonor ? [...commonDonors, face.dotDonor, face.roofDonor] : [...commonDonors, face.roofDonor]
+  return [...face.donors]
 }
 
 /** @param {import('./compose.js').Composer} composer @param {string} key @param {number[]} region */
@@ -121,80 +141,146 @@ export function goldParts(composer, key, region) {
   const spelling = spellings.get(key)
   const face = faces[composer.fontStyle]
   if (!spelling || !face) return null
-  const donors = goldDonors(key, composer.fontStyle)
-  if ([...spelling, ...leaves, ...donors].some(ch => composer.excluded(ch))) return null
-  const records = donors.map(ch => composer.glyphRecord(ch))
+  if ([...spelling, ...leaves, ...face.donors].some(ch => composer.excluded(ch))) return null
+  const records = face.donors.map(ch => composer.glyphRecord(ch))
   if (records.some((r, i) => r?.v !== 1 || hexOf(JSON.stringify(r.p)) !== face.hashes[i])) return null
   const partsIn = records.map(r => partOf(r))
-  const sharp = partsIn[0], rabbit = partsIn[1]
-  const nativeDots = face.dotDonor ? partsIn[2] : null
-  const nativeRoof = partsIn[face.dotDonor ? 3 : 2]
-  const metal = cutContours(sharp, face.gold)
-  const capWeight = face.capWeight, baseWeight = face.baseWeight
-  const cap = capWeight
-    ? derived(nativeRoof, face.cover.map(i => weighted(nativeRoof.contours[i], capWeight[0], capWeight[1])))
-    : cutContours(nativeRoof, face.cover)
-  const base = face.lower.map(group => derived(rabbit, group.map(c => {
-    const raw = typeof c === 'number' ? rabbit.contours[c] : contourSections(rabbit.contours, ...c)
-    return baseWeight ? weighted(raw, baseWeight[0], baseWeight[1]) : raw
-  })))
+  // The two recorded groupings visit 口 and 乚 in opposite orders.
+  const order = key === alternate ? [0, 1, 2, 3, 5, 4] : [0, 1, 2, 3, 4, 5]
+
+  if (face.mode === 'sans-twin') {
+    const [bei, mian, mi] = partsIn
+    const metal = cutContours(bei, face.gold)
+    const cap = reshapeSansArch(cutContours(bei, face.cover), face.arch)
+    const { mouth, slash, hook } = buildSansLower(mian, face)
+    const dabs = placeDots(mi, face.dots, face.dotSpecs, face.slashTopX, face.lowerBox.mouthTop)
+    const glyphs = [metal, cap, dabs, slash, mouth, hook]
+    const parts = glyphs.map((g, i) => ({
+      ...placed(g, g.box, mapped(g.box, composer.C.face, region), partInk(g), 'R+07DF ' + leaves[i]),
+      rccLeaf: order[i], fixed: true,
+    }))
+    return parts
+  }
+
+  if (face.mode === 'serif-twin') {
+    const [yuan, rong, xian] = partsIn
+    const metal = cutContours(yuan, face.gold)
+    const cap = shift(cutContours(rong, face.cover), face.roofShift[0], face.roofShift[1])
+    let slash = cutContours(yuan, face.slash)
+    let mouth = cutContours(yuan, face.mouth)
+    let hook = cutContours(yuan, face.hook)
+    const footY = Math.min(slash.box[1], hook.box[1]), topY = mouth.box[3]
+    const sy = (topY + face.bodyLift - footY) / (topY - footY)
+    /** @param {any} g */
+    const lift = g => bend(g, (a, b) => [a, footY + (b - footY) * sy])
+    slash = lift(slash); mouth = lift(mouth); hook = lift(hook)
+    const dabs = placeDots(xian, face.dots, face.dotSpecs, face.slashTopX, face.mouthTopY + face.bodyLift)
+    const glyphs = [metal, cap, dabs, slash, mouth, hook]
+    const parts = glyphs.map((g, i) => ({
+      ...placed(g, g.box, mapped(g.box, composer.C.face, region), partInk(g), 'R+07DF ' + leaves[i]),
+      rccLeaf: order[i], fixed: true,
+    }))
+    return parts
+  }
+
+  const [sharp, rabbit, nativeDots, nativeRoof] = partsIn
+  const metal = cutContours(sharp, face.gold), cap = cutContours(nativeRoof, face.cover)
+  const base = face.lower.map(group => derived(rabbit, group.map(c =>
+    typeof c === 'number' ? rabbit.contours[c] : contourSections(rabbit.contours, ...c),
+  )))
   // Coordinates of the crossing junction in native 兎, followed by the left
   // inset of the roof relative to the box below.
   const [x, y, leftInset] = face.join
-  // In the print the second dot continues into the falling stroke. End the native
-  // 兎 stroke at the top bar before joining the right-hand dab to it.
-  if (composer.fontStyle === 'sans' || composer.fontStyle === 'serif')
-    base[0] = bend(base[0], (a, b) => [a, Math.min(b, y)])
-  const box = union(base.map(g => g.box)), baseRoom = face.baseRoom ?? [465, 0, 1000, 687]
+  const box = union(base.map(g => g.box)), baseRoom = [465, 0, 1000, 687]
   const [jx, jy] = mapped([x, y, x, y], box, baseRoom)
   const rooms = base.map(g => mapped(g.box, box, baseRoom))
   rooms[2][3] += 9 // Extend the start of the hook into the bottom rail.
   const left = rooms[1][0] + leftInset
-  let dabs
-  if (nativeDots && face.tips) {
-    // 冞 supplies the top dots of 米, and FangSong 壶 supplies the side dots of
-    // 业. The inner tips converge above 口 and the right dab meets the diagonal.
-    const dots = cutContours(nativeDots, face.dots)
-    const [leftTip, rightTip] = face.tips
-    const [leftDot, rightDot] = face.dots.map(i => cutContours(nativeDots, [i]))
-    const height = 990 - jy, split = (leftDot.box[2] + rightDot.box[0]) / 2
-    const leftDabTip = jx - 63
-    const leftDabScale = Math.min(.62, (leftDabTip - left - 65) / (leftTip - leftDot.box[0]))
-    dabs = bend(dots, (a, b) => {
-      const onRight = a > split
-      const g = onRight ? rightDot : leftDot
-      const fraction = (b - g.box[1]) / (g.box[3] - g.box[1])
-      const dx = onRight ? jx + (a - rightTip) * .66 : leftDabTip + (a - leftTip) * leftDabScale
-      const dy = onRight ? jy - 9 + height * .68 * fraction : jy + height * (.13 + .37 * fraction)
-      return [dx, dy]
-    })
-  } else {
-    // In Sans and Serif, 鋭 supplies compact inward dabs above 口; blend toward
-    // the heavy master before scaling so the shrunk strokes keep native weight.
-    const dotInset = face.dotInset ?? 32, rightTip = face.rightTip ?? 770
-    dabs = derived(sharp, face.dots.map((index, i) => {
-      const dot = derived(sharp, [weighted(sharp.contours[index], face.dotWeight?.[i] ?? 0)])
-      const scale = face.dotScale?.[i] ?? (i ? .73 : .54)
-      const ax = i ? jx : jx - dotInset, ay = i ? jy - (face.rightDrop ?? 16) : jy + (face.leftRaise ?? 18)
-      const tip = i ? rightTip : dot.box[2]
-      return bend(dot, (a, b) => [ax + (a - tip) * scale, ay + (b - dot.box[1]) * scale]).contours[0]
-    }))
-  }
+  // 冞 supplies the top dots of 米, and FangSong 壶 supplies the side dots of
+  // 业. The inner tips converge above 口 and the right dab meets the diagonal.
+  const dots = cutContours(nativeDots, face.dots)
+  const [leftTip, rightTip] = face.tips
+  const [leftDot, rightDot] = face.dots.map(i => cutContours(nativeDots, [i]))
+  const height = 990 - jy, split = (leftDot.box[2] + rightDot.box[0]) / 2
+  const leftDabTip = jx - 63
+  const leftDabScale = Math.min(.62, (leftDabTip - left - 65) / (leftTip - leftDot.box[0]))
+  const dabs = bend(dots, (a, b) => {
+    const onRight = a > split
+    const g = onRight ? rightDot : leftDot
+    const fraction = (b - g.box[1]) / (g.box[3] - g.box[1])
+    const dx = onRight ? jx + (a - rightTip) * .66 : leftDabTip + (a - leftTip) * leftDabScale
+    const dy = onRight ? jy - 9 + height * .68 * fraction : jy + height * (.13 + .37 * fraction)
+    return [dx, dy]
+  })
   // 䤟 (釒 + 冗) and FangSong 暝 (日 + 冥) contain a roof drawn for the right
   // column. Scale its ridge and both terminals together above the editable dabs.
   const [capLeft, capBottom, capRight, capTop] = cap.box
-  const [roofLeft, roofRight, roofTop] = face.roof ?? [left - 13, 966, 977]
+  const roofLeft = left - 13, roofRight = 966, roofTop = 977
   const roofHeight = (capTop - capBottom) * (roofRight - roofLeft) / (capRight - capLeft)
   const roofRoom = [roofLeft, roofTop - roofHeight, roofRight, roofTop]
   const allRooms = [mapped(metal.box, sharp.box, [0, 0, 1000, 1000]), roofRoom, dabs.box, ...rooms]
-  // The two recorded groupings visit 口 and 乚 in opposite orders.
-  const order = key === alternate ? [0, 1, 2, 3, 5, 4] : [0, 1, 2, 3, 4, 5]
   const parts = [metal, cap, dabs, ...base].map((g, i) => ({
     ...placed(g, g.box, allRooms[i], partInk(g), 'R+07DF ' + leaves[i]), rccLeaf: order[i], fixed: true,
   }))
   const ink = union(groupRings(parts, 24).map(pointsBox)), frame = mapped(face.frame, composer.C.face, region)
   for (const part of parts) part.target = mapped(part.target, ink, frame)
   return parts
+}
+
+/** Adjust a rectilinear 8-point Sans 冖 arch to target span and leg depth without thickening bars or legs.
+ *  @param {any} arch @param {{ x0: number, x1: number, topY: number, legBot: number }} target */
+function reshapeSansArch(arch, { x0, x1, topY, legBot }) {
+  const [ax0, , ax1] = arch.box, cx = (ax0 + ax1) / 2
+  const ys = new Set()
+  const c = arch.contours[0]
+  for (let i = 1; i < c.light.length; i += 2) ys.add(Math.round(c.light[i]))
+  const [barTop, barBot] = [...ys].sort((a, b) => b - a)
+  const leftShift = x0 - ax0, rightShift = x1 - ax1, dyTop = topY - barTop
+  return bend(arch, (a, b) => [
+    a < cx ? a + leftShift : a + rightShift,
+    b < barBot - 20 ? legBot : b + dyTop,
+  ])
+}
+
+/** Lower 鋔's open 口/丿/乚 cleanly to make room for 冖 + 丷 while keeping native bar weight.
+ *  @param {any} host @param {SansTwinFace} face */
+function buildSansLower(host, face) {
+  const { mouthBot, mouthTop, mouthInsetX, shiftX, barT } = face.lowerBox
+  const [innerIdx, outerIdx] = face.mouth
+  const [oX0, oY0, oX1, oY1] = cutContours(host, [outerIdx]).box
+  const [, iY0, , iY1] = cutContours(host, [innerIdx]).box
+  const mcx = (oX0 + oX1) / 2, botThick = iY0 - oY0, topThick = oY1 - iY1
+  const mouth = bend(cutContours(host, face.mouth), (a, b) => [
+    a + (a < mcx ? mouthInsetX : -mouthInsetX) + shiftX,
+    b <= iY0 + 5
+      ? mouthBot + ((b - oY0) / botThick) * barT
+      : (mouthTop - barT) + ((b - iY1) / topThick) * barT,
+  ])
+  const rawSlash = cutContours(host, face.slash)
+  const sFoot = rawSlash.box[1], sTop = rawSlash.box[3], sNewTop = mouthTop - 12
+  const slash = bend(rawSlash, (a, b) => [
+    a + shiftX,
+    sFoot + ((b - sFoot) / (sTop - sFoot)) * (sNewTop - sFoot),
+  ])
+  const rawHook = cutContours(host, face.hook)
+  const hFoot = rawHook.box[1], hTop = rawHook.box[3], hNewTop = mouthBot + 34
+  const hook = bend(rawHook, (a, b) => [
+    a < mcx + 40 ? a + shiftX : a + shiftX - mouthInsetX * .4,
+    hFoot + ((b - hFoot) / (hTop - hFoot)) * (hNewTop - hFoot),
+  ])
+  return { mouth, slash, hook }
+}
+
+/** @param {any} donor @param {number[]} indices @param {[DotSpec, DotSpec]} specs @param {number} jx @param {number} jy */
+function placeDots(donor, indices, specs, jx, jy) {
+  return derived(donor, indices.map((idx, i) => {
+    const spec = specs[i]
+    const g = derived(donor, [weighted(donor.contours[idx], spec.w ?? 0)])
+    const [gx0, gy0, gx1] = g.box
+    const fx = spec.sx ?? spec.s ?? 1, fy = spec.sy ?? spec.s ?? 1
+    const axSrc = typeof spec.anchor === 'number' ? gx0 + (gx1 - gx0) * spec.anchor : (gx0 + gx1) / 2
+    return bend(g, (a, b) => [jx + spec.x + (a - axSrc) * fx, jy + spec.y + (b - gy0) * fy]).contours[0]
+  }))
 }
 
 /** @param {any} glyph @param {(x:number,y:number)=>number[]} move */
@@ -206,6 +292,11 @@ function bend(glyph, move) {
     return out
   }
   return derived(glyph, glyph.contours.map((/** @type {any} */ c) => ({ ...c, light: remap(c.light), heavy: remap(c.heavy) })))
+}
+
+/** @param {any} glyph @param {number} dx @param {number} dy */
+function shift(glyph, dx, dy) {
+  return bend(glyph, (a, b) => [a + dx, b + dy])
 }
 
 /** @param {any} contour @param {number} wx @param {number} [wy] */
