@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
 import { resolveYaoForm } from './yao-forms.js'
 import { alignedYaoGroups, collapseYaoHost, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart } from './yao-surgical.js'
@@ -56,7 +57,7 @@ import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
-import { componentFix, enclosedZeroTarget, INCOME_IDS, incomeBoxes, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -1012,6 +1013,12 @@ export const designedSources = (tree, style = 'sans') => {
     if (!Array.isArray(node)) return
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
+    if ((op === '⿱' && keyOf(node) === '⿱五⿻足⿰矢隹') || (op === '⿻' && keyOf(node) === '⿻足⿰矢隹')) {
+      for (const char of '五足矢隹知') out.add(char)
+    }
+    if (op === '⿳' && keyOf(node) === '⿳五⿲矢口隹龰') {
+      for (const char of '五矢口隹龰足知') out.add(char)
+    }
     if (brushSweepRoom(node, style)) {
       children.forEach(ch => out.add(ch))
       if (style === 'fangsong') out.add(node[1] === '瓦' ? tileHost(node[2]) : '尅')
@@ -1906,6 +1913,7 @@ export class Composer {
     // Cell scaffolds already have a complete layout; searching every repeated subtree adds no evidence.
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
+    if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
     if (key.includes(WEALTH_IDS)) return false
     if (key.includes(INCOME_IDS)) return false
     if (containsRateForm(key) || (containsU26201(key) && this.hasYaoChoice(tree)) || this.bySequence(key) || this.spelled.has(key)) return false
@@ -2259,7 +2267,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region) ?? this.cuanParts(node, region, atRoot) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         for (const box of boxes || designed.map(part => part.target)) out.push({ index: out.length, box, empty: false })
@@ -2778,6 +2786,136 @@ export class Composer {
     return parts.length ? parts : null
   }
 
+  sharedMouthInscription(node, region) {
+    // 唯吾知足: UHK 港生活, 2015-02-12 (https://hk.ulifestyle.com.hk/topic/detail/200474/).
+    // Primary 4-leaf form: ⿱五⿻足⿰矢隹 (and its lower 3-leaf form ⿻足⿰矢隹), keeping 足 natively
+    // connected while 五 caps 口 (吾) and left-radical 矢 and tall 隹 flank 口 (知, 唯).
+    // Also supports the 5-leaf spelling ⿳五⿲矢口隹龰 with 龰 joined directly onto 口's bottom bar.
+    if (!Array.isArray(node)) return null
+    const key = keyOf(node)
+    const kind = node[0] === '⿱' && key === '⿱五⿻足⿰矢隹' ? 'connected'
+      : node[0] === '⿻' && key === '⿻足⿰矢隹' ? 'lower'
+      : node[0] === '⿳' && key === '⿳五⿲矢口隹龰' ? 'split' : null
+    if (!kind) return null
+    const chars = kind === 'connected' ? ['五', '足', '矢', '隹']
+      : kind === 'lower' ? ['足', '矢', '隹']
+      : ['五', '矢', '口', '隹', '龰']
+    if (chars.some(ch => this.excluded(ch))) return null
+    const connectedSpecs = {
+      sans: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.275, 0.715, 0.725, 0.995], [0.14, 0.005, 0.87, 0.67], [0.01, 0.34, 0.335, 0.72], [0.675, 0.315, 0.995, 0.72]],
+        embolden: [[0.42, 0.52], [-0.10, -0.06], [0.46, 0.45], [0.42, 0.35]],
+      },
+      serif: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.275, 0.715, 0.725, 0.995], [0.14, 0.005, 0.87, 0.67], [0.01, 0.34, 0.335, 0.72], [0.675, 0.315, 0.995, 0.72]],
+        embolden: [[0.50, 0.60], [-0.04, 0.04], [0.55, 0.55], [0.48, 0.52]],
+      },
+      fangsong: {
+        frame: [-0.01, -0.01, 1.02, 0.99],
+        boxes: [[0.27, 0.705, 0.73, 1.00], [0.16, 0.00, 0.85, 0.668], [0.005, 0.34, 0.325, 0.715], [0.68, 0.325, 0.995, 0.715]],
+        embolden: [[0.72, 0.72], [-0.05, -0.06], [0.65, 0.62], [0.72, 0.68]],
+      },
+      regular: {
+        frame: [-0.04, -0.03, 1.04, 1.02],
+        boxes: [[0.27, 0.705, 0.73, 1.00], [0.16, 0.00, 0.85, 0.668], [0.005, 0.355, 0.315, 0.715], [0.675, 0.325, 0.995, 0.715]],
+        embolden: [[0.72, 0.72], [-0.02, -0.04], [0.65, 0.60], [0.72, 0.68]],
+      },
+      'pen-writing': {
+        frame: [-0.02, -0.01, 1.02, 1.00],
+        boxes: [[0.27, 0.705, 0.73, 1.00], [0.16, 0.00, 0.85, 0.668], [0.005, 0.35, 0.315, 0.715], [0.68, 0.325, 0.995, 0.715]],
+        embolden: [[0.75, 0.75], [-0.04, -0.06], [0.72, 0.68], [0.80, 0.72]],
+      },
+    }
+    const splitSpecs = {
+      sans: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.285, 0.715, 0.715, 0.995], [0.01, 0.365, 0.335, 0.725], [0.378, 0.43, 0.622, 0.665], [0.68, 0.345, 0.995, 0.725], [0.125, 0.005, 0.895, 0.47]],
+        embolden: [[0.42, 0.52], [0.45, 0.45], [0.65, 0.65], [0.42, 0.35], [-0.14, -0.10]],
+      },
+      serif: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.285, 0.715, 0.715, 0.995], [0.01, 0.375, 0.335, 0.725], [0.378, 0.43, 0.622, 0.665], [0.695, 0.365, 0.995, 0.725], [0.125, 0.005, 0.895, 0.483]],
+        embolden: [[0.50, 0.60], [0.55, 0.55], [0.70, 0.70], [0.48, 0.52], [-0.08, 0.02]],
+      },
+      fangsong: {
+        frame: [-0.01, -0.01, 1.02, 0.99],
+        boxes: [[0.275, 0.70, 0.725, 1.00], [0.01, 0.35, 0.335, 0.72], [0.378, 0.425, 0.622, 0.665], [0.68, 0.35, 0.995, 0.72], [0.12, 0.00, 0.90, 0.468]],
+        embolden: [[0.72, 0.72], [0.65, 0.62], [0.75, 0.75], [0.72, 0.68], [-0.18, -0.22]],
+      },
+      regular: {
+        frame: [-0.04, -0.03, 1.04, 1.02],
+        boxes: [[0.275, 0.70, 0.725, 1.00], [0.01, 0.35, 0.335, 0.72], [0.378, 0.43, 0.622, 0.672], [0.68, 0.34, 0.995, 0.72], [0.12, 0.00, 0.90, 0.478]],
+        embolden: [[0.72, 0.72], [0.65, 0.60], [0.65, 0.65], [0.72, 0.68], [-0.12, -0.15]],
+      },
+      'pen-writing': {
+        frame: [-0.02, -0.01, 1.02, 1.00],
+        boxes: [[0.275, 0.70, 0.725, 1.00], [0.01, 0.34, 0.34, 0.72], [0.378, 0.43, 0.622, 0.668], [0.665, 0.325, 0.995, 0.72], [0.12, 0.00, 0.90, 0.478]],
+        embolden: [[0.75, 0.75], [0.72, 0.68], [0.75, 0.75], [0.80, 0.72], [-0.15, -0.20]],
+      },
+    }
+    // Digest-pinned narrowing of Sans/Serif 足's wide 口 (shifting left/right walls inward so wall
+    // thickness and Ming serifs stay intact) and right 卜 crossbar, keeping 足's wide sweeping foot.
+    const compactFootSpecs = {
+      c8c216ed48999e03db4ca3b4387ca6c38a9fec7da33a71cdf032d07f6ca26557: { mouth: [3, 4], bar: 0, dx: 145, barDx: 120 },
+      c065c1eef61fe39be4064bf257096d68c90044160a355e496c93c5077f0a35eb: { mouth: [0, 5, 6], bar: 2, dx: 125, barDx: 115 },
+    }
+    const shiftX = (contour, fn) => {
+      const mapArr = arr => {
+        const out = Float64Array.from(arr)
+        for (let k = 0; k < out.length; k += 2) out[k] = fn(out[k])
+        return out
+      }
+      return { ...contour, light: mapArr(contour.light), heavy: mapArr(contour.heavy ?? contour.light) }
+    }
+    const compactFoot = glyph => {
+      const rec = this.glyphRecord?.('足')
+      const footSpec = rec?.p && compactFootSpecs[hexOf(JSON.stringify(rec.p))]
+      if (!footSpec) return glyph
+      const mid = (glyph.box[0] + glyph.box[2]) / 2
+      return derived(glyph, glyph.contours.map((c, idx) =>
+        footSpec.mouth.includes(idx) ? shiftX(c, x => x < mid ? x + footSpec.dx : x - footSpec.dx)
+        : idx === footSpec.bar ? shiftX(c, x => x > mid + 80 ? x - footSpec.barDx : x)
+        : c))
+    }
+    const baseSpec = (kind === 'split' ? splitSpecs : connectedSpecs)[this.fontStyle]
+      ?? (kind === 'split' ? splitSpecs.sans : connectedSpecs.sans)
+    const rawBoxes = kind === 'lower' ? baseSpec.boxes.slice(1) : baseSpec.boxes
+    const embolden = kind === 'lower' ? baseSpec.embolden.slice(1) : baseSpec.embolden
+    const boxes = kind === 'lower' ? rawBoxes.map(b => mapped(b, union(rawBoxes), [0, 0, 1, 1])) : rawBoxes
+    const atRoot = !this.face || region.every((v, i) => Math.abs(v - this.face[i]) < 1)
+    let frame = region
+    if (!atRoot && this.face) {
+      const fw = this.face[2] - this.face[0], fh = this.face[3] - this.face[1]
+      const rw = region[2] - region[0], rh = region[3] - region[1]
+      const leftInset = region[0] > this.face[0] + 0.02 * fw ? 0.04 * rw : 0
+      const topInset = region[3] < this.face[3] - 0.02 * fh ? 0.05 * rh : 0
+      if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
+    }
+    const inkFrame = atRoot && kind !== 'lower' ? mapped(baseSpec.frame, [0, 0, 1, 1], frame) : frame
+    const parts = []
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i]
+      const target = mapped(boxes[i], [0, 0, 1, 1], inkFrame)
+      const useFoot = ch === '龰' && this.fontStyle === 'fangsong' && !this.own('龰') && !this.excluded('足')
+      const arrowCut = ch === '矢' && (this.data || this._customHost) ? this.host('⿰', 0, '矢', ['口'], target) : null
+      let base
+      if (arrowCut) {
+        base = placed(arrowCut.piece, arrowCut.piece.box, target, partInk(arrowCut.piece), `host ${arrowCut.record.h}`)
+      } else {
+        let glyph = useFoot ? partOf(fangsongFoot) : this.glyph(ch)
+        if (!glyph) return null
+        if (ch === '足') glyph = compactFoot(glyph)
+        base = placed(glyph, glyph.box, target, partInk(glyph), useFoot ? 'host 足' : `glyph ${ch}`)
+      }
+      const dir = growthDirection(base)
+      const [ex, ey] = embolden[i]
+      parts.push({ ...base, weight: [dir * ex, dir * ey], fixed: true })
+    }
+    return parts
+  }
+
   koreanPair(node, region, atRoot = false) {
     if (!Array.isArray(node) || node[0] !== '⿴' || (node[1] !== '口' && node[1] !== '囗') || node[2] !== '도') return null
     const spec = KOREAN_DO_PAIR[this.fontStyle]
@@ -3031,6 +3169,8 @@ export class Composer {
   }
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
+    const inscription = this.sharedMouthInscription(node, region)
+    if (inscription) return inscription
     const korean = this.koreanPair(node, region, atRoot)
     if (korean) return korean
     const cuan = this.cuanParts(node, region, atRoot)
