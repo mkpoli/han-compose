@@ -12,36 +12,36 @@ import { hexOf } from './sha256.js'
 
 const faces = {
   sans: {
-    grass: [62, 650, 941, 844],
-    top: { host: '夌', contours: [0, 1, 2, 7, 8], digest: '2af35d6a2656cd6734dd76098369a88f1b5668a597c8fa22f452db9f39c4e424', box: [34, 320, 464, 636], weight: [1.15, 0.90] },
-    foot: { host: '麵', contours: [1, 2, 4, 5], digest: '06770e5c308b82d94f8b5fe611129bcf0fba8afcb6a5129961adb963fd97afe8' },
-    jade: [480, 58, 956, 626],
+    grass: [62, 654, 941, 846],
+    top: { host: '夌', contours: [0, 1, 2, 7, 8], digest: '2af35d6a2656cd6734dd76098369a88f1b5668a597c8fa22f452db9f39c4e424', box: [38, 298, 442, 642], weight: [1.20, 0.75] },
+    foot: { host: '麵', contours: [1, 2, 4, 5], digest: '06770e5c308b82d94f8b5fe611129bcf0fba8afcb6a5129961adb963fd97afe8', box: [29, -80, 964, 326], weight: [0, 0.25] },
+    jade: [472, 46, 956, 632],
   },
   serif: {
-    grass: [44, 652, 957, 842],
-    top: { host: '夌', contours: [0, 1, 2, 3, 8], digest: '7aaa7594c18c9954eebb712bd3978c012a5f27170b943747394b6011b8c282fc', box: [36, 322, 466, 628], weight: [1.10, 0.95] },
-    foot: { host: '麵', contours: [9, 11, 12, 13], digest: 'ff0fbc45535f7b38f2439fa06cd31d639d8f0d6a4fbfc2a2df1fd737fc91f3e3' },
-    jade: [482, 54, 958, 628],
+    grass: [44, 656, 957, 844],
+    top: { host: '夌', contours: [0, 1, 2, 3, 8], digest: '7aaa7594c18c9954eebb712bd3978c012a5f27170b943747394b6011b8c282fc', box: [40, 298, 446, 634], weight: [1.25, 0.85] },
+    foot: { host: '麵', contours: [9, 11, 12, 13], digest: 'ff0fbc45535f7b38f2439fa06cd31d639d8f0d6a4fbfc2a2df1fd737fc91f3e3', box: [37, -78, 975, 324], weight: [0, 0.25] },
+    jade: [474, 44, 958, 632],
   },
   fangsong: {
-    grass: [91, 596, 904, 834],
-    top: { host: '菱', contours: [1, 2], digest: 'ffa4c57a60cd3e2b446539cfc7e5f6241f4a8555b76c93803b8600f8efbf9dd3', box: [46, 330, 468, 596], weight: [0.35, 0.25] },
-    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [40, -92, 955, 368] },
-    jade: [486, 46, 948, 594],
+    grass: [91, 602, 904, 836],
+    top: { host: '菱', contours: [1, 2], digest: 'ffa4c57a60cd3e2b446539cfc7e5f6241f4a8555b76c93803b8600f8efbf9dd3', box: [48, 306, 454, 600], weight: [0.35, 0.25] },
+    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [40, -92, 955, 324] },
+    jade: [482, 42, 948, 598],
     fixedWeight: true,
   },
   regular: {
-    grass: [183, 612, 807, 818],
-    top: { host: '夌', contours: [2], digest: '7f629b89013b0cd88c04391d2094c0a8d89fdb2ab49bc76a2c7692c3e8a8dda8', box: [56, 316, 462, 608], weight: [0.85, 0.65] },
-    foot: { host: '麵', contours: [0, 1], digest: 'ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed' },
-    jade: [488, 96, 938, 600],
+    grass: [183, 616, 807, 820],
+    top: { host: '夌', contours: [2], digest: '7f629b89013b0cd88c04391d2094c0a8d89fdb2ab49bc76a2c7692c3e8a8dda8', box: [62, 288, 444, 612], weight: [0.95, 0.55] },
+    foot: { host: '麵', contours: [0, 1], digest: 'ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed', box: [60, -70, 960, 306] },
+    jade: [480, 74, 938, 604],
     fixedWeight: true,
   },
   'pen-writing': {
-    grass: [108, 606, 890, 828],
-    top: { host: '夌', contours: [0], digest: '1f6225db987f9a178fc4d8979c113c9bde1850d3360a70b5d84388e6abe98272', box: [42, 302, 464, 602], weight: [-0.55, -0.45] },
-    foot: { host: '麵', contours: [8, 10], digest: 'e9730770b34d2f5a33019030e0ba856b9847620cc244e636aabb96c6a5b2890b' },
-    jade: [488, 66, 946, 592],
+    grass: [108, 612, 890, 830],
+    top: { host: '夌', contours: [0], digest: '1f6225db987f9a178fc4d8979c113c9bde1850d3360a70b5d84388e6abe98272', box: [48, 274, 442, 608], weight: [-0.60, -0.40] },
+    foot: { host: '麵', contours: [8, 10], digest: 'e9730770b34d2f5a33019030e0ba856b9847620cc244e636aabb96c6a5b2890b', box: [40, -82, 969, 290] },
+    jade: [482, 54, 946, 598],
     fixedWeight: true,
   },
 }
@@ -113,7 +113,7 @@ export function shrineJadeParts(composer, node, region) {
   const jade = partOf(jadeRec)
   const body = derived(foot, [
     ...fitContours(top, spec.top.box, spec.top.weight),
-    ...fitContours(foot, spec.foot.box),
+    ...fitContours(foot, spec.foot.box, spec.foot.weight),
   ])
   const offset = top.contours.length
   const strokes = [
