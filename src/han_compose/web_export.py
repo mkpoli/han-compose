@@ -1185,8 +1185,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
     # draws with a glyph of its own (`variants`), every operand of the layout table, every operand
     # with a host list, every letter the fonts draw (`letters`), every letter the main font maps
     # (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
-    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values())
-             | set(composer.sequences)
+    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.sequences)
              | letters(composer.font) | own_letters(composer.font) | fallback_cjk(composer.font))
     chars |= variants(composer.font)
     chars |= {form for forms in composer.forms.values() for form, _ in forms}
@@ -1621,21 +1620,28 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last character listed with it; `e` holds only what differs from that, a
-    sequence's own character or null for none."""
+    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
+    none."""
     characters = sorted(sequences)
-    implied = {sequences[character]: character for character in characters}
+    undrawn = [c for c in characters if sequences[c] not in described]
+    undrawn_set = set(undrawn)
+    implied = {sequences[character]: character for character in characters if character not in undrawn_set}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
                if implied.get(sequence) != described.get(sequence)}
-    return {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
-            "plain": "\n".join(sorted(plain))}
+    out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
+           "plain": "\n".join(sorted(plain))}
+    if undrawn:
+        out["undrawn"] = "\n".join(undrawn)
+    return out
 
 
 def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]]:
     """`identity` read back: (sequences, described, plain)."""
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
-    described = {sequence: character for character, sequence in sequences.items()}
+    undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
+    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)
