@@ -28,7 +28,7 @@ Five are public ([Exports](#exports)), and `compose` fetches only the files a se
 import { writeFile } from 'node:fs/promises'
 import { compose, drawingSvg, fromUrl } from 'han-compose'
 
-const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/')
+const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/')
 
 const drawing = await compose(source, '⿰亻哥')
 await writeFile('out.svg', drawingSvg(drawing))
@@ -49,8 +49,8 @@ One source serves any number of sequences and keeps what it has loaded.
 
 ```js
 const EXPORTS = {
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/8156f838798c-serif-compose-layout-v4-serif-f7+variants/',
+  sans: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
+  serif: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/',
   fangsong: 'https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/',
   regular: 'https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/',
   'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/',
@@ -137,7 +137,7 @@ before it, whose promise rejects with an `AbortError`, as does a drawing that ou
 import { composerPreview, drawingSvg } from 'han-compose'
 
 const preview = composerPreview({
-  base: 'https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/',
+  base: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
 })
 preview.warm() // start the Worker and read the export before the first drawing
 
@@ -255,7 +255,7 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 bun install
 bun run check                 # the types the declarations are made from
 bun test tests                # the engine, its loader, the Worker, the bundled outlines
-bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/ '⿰木口' > out.svg
+bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
 ```
@@ -280,7 +280,7 @@ https://kanjivg.tagaini.net/".
 
 The FangSong fallback for 〇 is the U+3007 outline from Zhuque FangSong 0.212 (SIL OFL 1.1). [Font notices](../docs/licensing.md)
 
-The prepared form for ⿲㇇丨𰛅 in `src/water-stroke-row.json` cuts 水 into its left bend and hooked body, then inserts the short 丨 shown in the source. The outlines are adapted from Noto Sans CJK, Noto Serif CJK, Zhuque FangSong 0.212, Kureedo Full 0.5.0 (SIL OFL 1.1) and TW-Kai 11510.1 (數位發展部, Open Government Data License 1.0). [潮語十五音 reference](https://rare.glyphatlas.org/media/v2/3bbecda5aaee2182bb994d8cabd674aad5c4a14245b8ec4f8817e4064b2317ce.webp) · [Font notices](../docs/licensing.md)
+The prepared form for ⿲㇇丨𰛅 in `src/water-stroke-row.json` cuts 水 into its left bend and hooked body, then inserts the short 丨 shown in the source. The outlines are adapted from Noto Sans CJK, Noto Serif CJK, Zhuque FangSong 0.212, Kureedo Full 0.5.0 (SIL OFL 1.1), TW-Kai 11510.1 (數位發展部, Open Government Data License 1.0), and Nôm Na Tống 5.20 (MIT License). [潮語十五音 reference](https://rare.glyphatlas.org/media/v2/3bbecda5aaee2182bb994d8cabd674aad5c4a14245b8ec4f8817e4064b2317ce.webp) · [Font notices](../docs/licensing.md)
 
 The prepared form for ⿺水巜 in `src/water-enclosure.json` narrows 水 above its sweeping right leg and sets 巜 in that opening. Zhuque supplies its two bends from 巛. The outlines are adapted from Zhuque FangSong 0.212, Kureedo Full 0.5.0, Noto Sans CJK JP 2.004 and Noto Serif CJK JP 2.003 (SIL OFL 1.1) and TW-Kai 11510.1 (數位發展部, Open Government Data License 1.0). [潮語十五音 reference](https://rare.glyphatlas.org/media/v2/095ea0b397c1652d3bec774a27980ede0ff58f774220eef38636844fcf1dceea.webp) · [Font notices](../docs/licensing.md)
 
@@ -289,6 +289,8 @@ The prepared form in `src/mu-net-forms.json` takes 氵 from 河, the left 木 fr
 For ⿺木 followed by another operand, the same enclosing 木 holds the operand in the opening above its final stroke. 术 and its spelling ⿺木丶 retain their ordinary 木.
 
 The FangSong 龰 in the 唯吾知足 ligature follows the lower stroke of 足 in Zhuque Fangsong 0.212 (© 2023 JadeFoci, SIL OFL 1.1). [Font licensing](../docs/licensing.md)
+
+For ⿴口도 and ⿴囗도, each face encloses 도 in its own 囗 frame from characters such as 國, 圖, and 園, pairing FangSong, Regular, and Pen with Gowun Batang. [Gowun Batang source](https://github.com/yangheeryu/Gowun-Batang) · [SIL Open Font License 1.1](../data/licences/OFL-GowunBatang.txt)
 
 For the IDS of 爨, the four groups in `src/cuan-forms.json` follow the parent glyph’s own outlines in Zhuque Fangsong 0.212, TW-Kai and Kureedo Full. They retain the left and right hands as one editable operand. [Font sources and licenses](../docs/licensing.md)
 
