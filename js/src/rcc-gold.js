@@ -12,14 +12,36 @@ const spellings = new Map([[sequence, [sequence, right, lower, crossed]],
   [alternate, [alternate, alternateRight, alternateLower, '⿸丿乚']]])
 
 /** @typedef {{ x: number, y: number, sx?: number, sy?: number, s?: number, w?: number, anchor?: number | 'center' }} DotSpec */
-/** @typedef {{ donors: string[], hashes: string[], mode: 'sans-twin', gold: number[], cover: number[], arch: { x0: number, x1: number, topY: number, legBot: number }, mouth: number[], slash: number[], hook: number[], lowerBox: { mouthBot: number, mouthTop: number, mouthInsetX: number, shiftX: number, barT: number }, slashTopX: number, dots: number[], dotSpecs: [DotSpec, DotSpec] }} SansTwinFace */
-/** @typedef {{ donors: string[], hashes: string[], mode: 'serif-twin', gold: number[], cover: number[], roofShift: [number, number], slash: number[], mouth: number[], hook: number[], bodyLift: number, slashTopX: number, mouthTopY: number, dots: number[], dotSpecs: [DotSpec, DotSpec] }} SerifTwinFace */
-/** @typedef {{ donors: string[], hashes: string[], mode: 'brush', gold: number[], cover: number[], dots: number[], tips: [number, number], join: [number, number, number], lower: (number | number[][])[][], frame: number[] }} BrushFace */
+/**
+ * @typedef {{
+ *   donors: string[], hashes: string[], mode: 'sans-twin',
+ *   gold: number[], cover: number[], arch: { x0: number, x1: number, topY: number, legBot: number },
+ *   mouth: number[], slash: number[], hook: number[],
+ *   lowerBox: { mouthBot: number, mouthTop: number, mouthInsetX: number, shiftX: number, barT: number },
+ *   slashTopX: number, dots: number[], dotSpecs: [DotSpec, DotSpec],
+ * }} SansTwinFace
+ */
+/**
+ * @typedef {{
+ *   donors: string[], hashes: string[], mode: 'serif-twin',
+ *   gold: number[], cover: number[], roofShift: [number, number],
+ *   slash: number[], mouth: number[], hook: number[],
+ *   bodyLift: number, slashTopX: number, mouthTopY: number,
+ *   dots: number[], dotSpecs: [DotSpec, DotSpec],
+ * }} SerifTwinFace
+ */
+/**
+ * @typedef {{
+ *   donors: string[], hashes: string[], mode: 'brush',
+ *   gold: number[], cover: number[], dots: number[], tips: [number, number],
+ *   join: [number, number, number], lower: (number | number[][])[][], frame: number[],
+ * }} BrushFace
+ */
 
 // Sans and Serif compose R+07DF directly in native Noto em coordinates from right-column
 // structural twins (䥂 + 鋔 + 冞 in Sans; 䥉 + 䤟 + 鮮 in Serif) so 金 stays compact, 冖
-// spans 538–548u with deep legs enclosing 丷, and 口/丿/乚 keep crisp native proportions.
-// Brush faces keep their segmented 鋭 + 兎 + 冞/壶 + 䤟/暝 recipes unchanged.
+// spans wide with deep legs enclosing 丷, and 口/丿/乚 hold native right-column proportions.
+// Brush faces segment 鋭 + 兎 + 冞/壶 + 䤟/暝 into editable stroke groups.
 /** @type {Record<string, SansTwinFace | SerifTwinFace | BrushFace>} */
 const faces = {
   'sans': {
@@ -154,12 +176,7 @@ export function goldParts(composer, key, region) {
     const cap = reshapeSansArch(cutContours(bei, face.cover), face.arch)
     const { mouth, slash, hook } = buildSansLower(mian, face)
     const dabs = placeDots(mi, face.dots, face.dotSpecs, face.slashTopX, face.lowerBox.mouthTop)
-    const glyphs = [metal, cap, dabs, slash, mouth, hook]
-    const parts = glyphs.map((g, i) => ({
-      ...placed(g, g.box, mapped(g.box, composer.C.face, region), partInk(g), 'R+07DF ' + leaves[i]),
-      rccLeaf: order[i], fixed: true,
-    }))
-    return parts
+    return placeTwinParts([metal, cap, dabs, slash, mouth, hook], order, composer, region)
   }
 
   if (face.mode === 'serif-twin') {
@@ -175,12 +192,7 @@ export function goldParts(composer, key, region) {
     const lift = g => bend(g, (a, b) => [a, footY + (b - footY) * sy])
     slash = lift(slash); mouth = lift(mouth); hook = lift(hook)
     const dabs = placeDots(xian, face.dots, face.dotSpecs, face.slashTopX, face.mouthTopY + face.bodyLift)
-    const glyphs = [metal, cap, dabs, slash, mouth, hook]
-    const parts = glyphs.map((g, i) => ({
-      ...placed(g, g.box, mapped(g.box, composer.C.face, region), partInk(g), 'R+07DF ' + leaves[i]),
-      rccLeaf: order[i], fixed: true,
-    }))
-    return parts
+    return placeTwinParts([metal, cap, dabs, slash, mouth, hook], order, composer, region)
   }
 
   const [sharp, rabbit, nativeDots, nativeRoof] = partsIn
@@ -227,6 +239,14 @@ export function goldParts(composer, key, region) {
   return parts
 }
 
+/** @param {any[]} glyphs @param {number[]} order @param {import('./compose.js').Composer} composer @param {number[]} region */
+function placeTwinParts(glyphs, order, composer, region) {
+  return glyphs.map((g, i) => ({
+    ...placed(g, g.box, mapped(g.box, composer.C.face, region), partInk(g), 'R+07DF ' + leaves[i]),
+    rccLeaf: order[i], fixed: true,
+  }))
+}
+
 /** Adjust a rectilinear 8-point Sans 冖 arch to target span and leg depth without thickening bars or legs.
  *  @param {any} arch @param {{ x0: number, x1: number, topY: number, legBot: number }} target */
 function reshapeSansArch(arch, { x0, x1, topY, legBot }) {
@@ -242,7 +262,7 @@ function reshapeSansArch(arch, { x0, x1, topY, legBot }) {
   ])
 }
 
-/** Lower 鋔's open 口/丿/乚 cleanly to make room for 冖 + 丷 while keeping native bar weight.
+/** Lower 鋔's open 口/丿/乚 to make room for 冖 + 丷, holding both horizontal rails to lowerBox.barT.
  *  @param {any} host @param {SansTwinFace} face */
 function buildSansLower(host, face) {
   const { mouthBot, mouthTop, mouthInsetX, shiftX, barT } = face.lowerBox
