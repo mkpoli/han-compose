@@ -28,7 +28,7 @@ Five are public ([Exports](#exports)), and `compose` fetches only the files a se
 import { writeFile } from 'node:fs/promises'
 import { compose, drawingSvg, fromUrl } from 'han-compose'
 
-const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/')
+const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/')
 
 const drawing = await compose(source, '⿰亻哥')
 await writeFile('out.svg', drawingSvg(drawing))
@@ -49,8 +49,8 @@ One source serves any number of sequences and keeps what it has loaded.
 
 ```js
 const EXPORTS = {
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/8156f838798c-serif-compose-layout-v4-serif-f7+variants/',
+  sans: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
+  serif: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/',
   fangsong: 'https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/',
   regular: 'https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/',
   'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/',
@@ -137,7 +137,7 @@ before it, whose promise rejects with an `AbortError`, as does a drawing that ou
 import { composerPreview, drawingSvg } from 'han-compose'
 
 const preview = composerPreview({
-  base: 'https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/',
+  base: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
 })
 preview.warm() // start the Worker and read the export before the first drawing
 
@@ -255,7 +255,7 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 bun install
 bun run check                 # the types the declarations are made from
 bun test tests                # the engine, its loader, the Worker, the bundled outlines
-bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/a83fc941166b-sans-compose-layout-v4-f7+variants/ '⿰木口' > out.svg
+bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
 ```
