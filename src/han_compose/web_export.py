@@ -1179,11 +1179,14 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         _replace(out / WORK / KIN, _dump(kin_table(composer, kin_lower(composer, lambda place, operand: (place, operand) in lists), log)))
 
     # Records: every operand the index holds, every character a sequence describes, every
-    # positional form, the parity drawings' leaves, every sequence the font draws, every variation
-    # sequence the main font draws with a glyph of its own (`variants`), every operand of
-    # the layout table, every operand with a host list, every letter the fonts draw (`letters`), and
-    # every letter the main font maps (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
+    # character with a known IDS sequence (so styles without fallback fonts can still compose
+    # unmapped characters like 実 or 𤍾 from their parts), every positional form, the parity
+    # drawings' leaves, every sequence the font draws, every variation sequence the main font
+    # draws with a glyph of its own (`variants`), every operand of the layout table, every operand
+    # with a host list, every letter the fonts draw (`letters`), every letter the main font maps
+    # (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
     chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values())
+             | set(composer.sequences)
              | letters(composer.font) | own_letters(composer.font) | fallback_cjk(composer.font))
     chars |= variants(composer.font)
     chars |= {form for forms in composer.forms.values() for form, _ in forms}
