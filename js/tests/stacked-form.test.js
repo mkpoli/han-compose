@@ -1,4 +1,5 @@
 import { expect, it } from 'bun:test'
+import { componentParts } from '../src/component-forms.js'
 import { compose, createSource } from '../src/loader.js'
 import { files } from './fixtures/small-export.js'
 
@@ -28,13 +29,30 @@ for (const fontStyle of ['sans', 'serif']) {
   })
 }
 
-for (const fontStyle of ['sans', 'serif']) {
+const GOLD_IDS = '⿳龷由⿳八⿻王丷⿱田⿵冂山'
+
+for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
   it(`${fontStyle} draws 黄金萬兩 whole from its editorial form`, async () => {
     const src = await source()
     for (const separate of [false, true]) {
-      const { parts } = await compose(src, '⿳龷由⿳八⿻王丷⿱田⿵冂山', { fontStyle, separate })
-      expect(parts.length).toBeGreaterThan(0)
+      const { parts, d } = await compose(src, GOLD_IDS, { fontStyle, separate })
+      expect(parts).toHaveLength(4)
       expect(parts.every(p => String(p.origin).startsWith('UHK-HUANG-JIN-WAN-LIANG editorial'))).toBe(true)
+      expect(d).not.toMatch(/NaN|Infinity/)
     }
+    // The lower 山 sits inside 冂 and extends its stem up into 田.
+    const [, , lower, shan] = componentParts(GOLD_IDS, undefined, fontStyle).map(p => p.target)
+    expect(shan[0]).toBeGreaterThan(lower[0])
+    expect(shan[2]).toBeLessThan(lower[2])
+    expect(shan[1]).toBeGreaterThan(lower[1])
   })
 }
+
+it('draws distinct 黄金萬兩 editorial forms across all five faces', async () => {
+  const src = await source()
+  const paths = new Set()
+  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+    paths.add((await compose(src, GOLD_IDS, { fontStyle })).d)
+  }
+  expect(paths.size).toBe(5)
+})
