@@ -40,11 +40,16 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
       expect(parts.every(p => String(p.origin).startsWith('UHK-HUANG-JIN-WAN-LIANG editorial'))).toBe(true)
       expect(d).not.toMatch(/NaN|Infinity/)
     }
-    // The lower 山 sits inside 冂 and extends its stem up into 田.
-    const [, , lower, shan] = componentParts(GOLD_IDS, undefined, fontStyle).map(p => p.target)
+    // The lower 禺 (田+冂+center stem) carries ~40% of height (taller than 金),
+    // and 山 sits cleanly inside 冂 with its top capped at 冂's crossbar.
+    const [head, gold, lower, shan] = componentParts(GOLD_IDS, undefined, fontStyle).map(p => p.target)
+    expect(head[3] - head[1]).toBeGreaterThanOrEqual(240)
+    expect(gold[3] - gold[1]).toBeLessThanOrEqual(300)
+    expect(lower[3] - lower[1]).toBeGreaterThan(gold[3] - gold[1])
     expect(shan[0]).toBeGreaterThan(lower[0])
     expect(shan[2]).toBeLessThan(lower[2])
     expect(shan[1]).toBeGreaterThan(lower[1])
+    expect(shan[3]).toBeLessThan(lower[3] - 150)
   })
 }
 
