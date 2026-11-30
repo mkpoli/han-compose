@@ -32,9 +32,15 @@ const spellings = new Map([[sequence, [sequence, right, lower, crossed]],
  */
 /**
  * @typedef {{
+ *   dropY: number, footY: number, topY: number, mcx: number, sx: number, shiftX: number,
+ *   slashExtY: number, slashMinY: number, hookExtY: number, hookMinY: number,
+ * }} WoodblockBody
+ */
+/**
+ * @typedef {{
  *   donors: string[], hashes: string[], mode: 'woodblock-twin',
  *   gold: number[], cover: number[], roofScale: [number, number], roofShift: [number, number],
- *   lower: number[][][][], body: { dropY: number, footY: number, topY: number, mcx: number, sx: number, shiftX: number, slashExtY: number, slashMinY: number, hookExtY: number, hookMinY: number, slashTopX: number },
+ *   lower: number[][][][], body: WoodblockBody, slashTopX: number,
  *   dots: number[], dotSpecs: [DotSpec, DotSpec],
  * }} WoodblockTwinFace
  */
@@ -119,11 +125,13 @@ const faces = {
     ],
     body: {
       dropY: -56, footY: -118, topY: 549, mcx: 670, sx: .98, shiftX: 24,
-      slashExtY: 24, slashMinY: 520, hookExtY: 12, hookMinY: 280, slashTopX: 656,
+      // Thresholds isolate the two top rail vertices of 丿 (> 520) and 乚 (> 280) to weld into 口.
+      slashExtY: 24, slashMinY: 520, hookExtY: 12, hookMinY: 280,
     },
+    slashTopX: 656,
     dots: [7, 8],
     dotSpecs: [
-      { x: -72, y: 26, s: .84, anchor: 'center' },
+      { x: -80, y: 30, s: .84, anchor: 'center' },
       { x: -4, y: -32, s: 1.04, anchor: .18 },
     ],
   },
@@ -239,7 +247,7 @@ export function goldParts(composer, key, region) {
     const [rawSlash, rawMouth, rawHook] = face.lower.map(group =>
       derived(mian, group.map(sections => contourSections(mian.contours, ...sections))),
     )
-    const { dropY, footY, topY, mcx, sx, shiftX, slashExtY, slashMinY, hookExtY, hookMinY, slashTopX } = face.body
+    const { dropY, footY, topY, mcx, sx, shiftX, slashExtY, slashMinY, hookExtY, hookMinY } = face.body
     const sy = (topY + dropY - footY) / (topY - footY)
     /** @param {any} g */
     const fit = g => bend(g, (a, b) => [mcx + (a - mcx) * sx + shiftX, footY + (b - footY) * sy])
@@ -252,7 +260,7 @@ export function goldParts(composer, key, region) {
       rcx + (a - rcx) * face.roofScale[0] + face.roofShift[0],
       ry1 + (b - ry1) * face.roofScale[1] + face.roofShift[1],
     ])
-    const jx = mcx + (slashTopX - mcx) * sx + shiftX
+    const jx = mcx + (face.slashTopX - mcx) * sx + shiftX
     const dabs = placeDots(shuo, face.dots, face.dotSpecs, jx, topY + dropY)
     return placeTwinParts([metal, cap, dabs, slash, mouth, hook], order, composer, region)
   }

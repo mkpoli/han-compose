@@ -39,10 +39,10 @@ for (const [fontStyle, glyphs] of Object.entries(records)) {
         const crownBox = union(pathRings(parts[1].d, 24).map(pointsBox))
         // Both dabs nest deeply inside 冖’s vertical span (pathRings uses font y up).
         const pctIn = b => Math.max(0, Math.min(b[3], crownBox[3]) - Math.max(b[1], crownBox[1])) / (b[3] - b[1])
-        expect(pctIn(drawn[0])).toBeGreaterThan(fontStyle === 'woodblock' ? .5 : .55)
+        expect(pctIn(drawn[0])).toBeGreaterThan(.55)
         expect(pctIn(drawn[1])).toBeGreaterThan(.42)
         expect(drawn[1][3]).toBeGreaterThan(drawn[0][3]) // Right dab rises higher than left dab (font y up).
-        expect(drawn[1][0] - drawn[0][2]).toBeGreaterThan(fontStyle === 'woodblock' ? 3 : 10)
+        expect(drawn[1][0] - drawn[0][2]).toBeGreaterThan(10)
         // Compact 金 leaves horizontal room for a wide right-column 冖 overhanging 口 on both sides.
         expect(parts[0].box[0] + parts[0].box[2]).toBeLessThan(445)
         expect(parts[1].box[2]).toBeGreaterThan(530)
