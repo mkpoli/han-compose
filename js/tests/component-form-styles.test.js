@@ -390,7 +390,7 @@ it('renders registered grass selectors while keeping the source token intact', (
 })
 
 it('draws each registered half or flesh-top form as one leaf in every face', () => {
-  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
     for (const char of ['半', '肖']) {
       const paths = [0, 1, 2, 3].map(i => componentDrawing(char + String.fromCodePoint(0xE0100 + i), fontStyle).d)
       expect(paths[0]).not.toEqual(paths[1])
