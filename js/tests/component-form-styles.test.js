@@ -24,7 +24,7 @@ it('keeps the 柬 cuts in older Zhuque exports out of ⿰山東', () => {
 
 it('keeps the four-stroke grass radical in one editable layer in each face', () => {
   const paths = new Set()
-  for (const style of ['regular', 'sans', 'serif', 'fangsong', 'pen-writing']) {
+  for (const style of ['regular', 'sans', 'serif', 'fangsong', 'pen-writing', 'woodblock']) {
     const parts = componentParts('⺿', undefined, style)
     expect(parts).toHaveLength(1)
     const contours = parts[0].part.contours
@@ -38,7 +38,7 @@ it('keeps the four-stroke grass radical in one editable layer in each face', () 
     expect(cells.map(cell => cell.leaf)).toEqual([0, 1])
     paths.add(componentDrawing('⺿', style).d)
   }
-  expect(paths.size).toBe(5)
+  expect(paths.size).toBe(6)
 })
 
 it('keeps the two inward Fangsong uprights close above 早', () => {

@@ -432,7 +432,7 @@ const wealthLayout = {
 }
 
 /** Whether a positive weight widens (+1) or thins (-1) `part`'s contours. */
-function growthDirection(part) {
+export function growthDirection(part) {
   if (!part.part?.contours?.some(c => Array.isArray(c.ops?.[0]))) return 1
   const ink = w => {
     const candidate = { ...part, weight: [w, w] }
@@ -795,47 +795,6 @@ export const COMPONENT_FIXES = {
       const [upper, hook] = parts
       // The hook in 㔖 sits under the middle of 加.
       return [upper, { ...hook, target: mapped([.23, .01, .75, .44], [0, 0, 1, 1], region) }]
-    },
-  },
-  '⿻足⿰矢隹': {
-    glyphs: {},
-    apply(parts, composer, region) {
-      if (parts.length < 2 || parts.length > 3) return parts
-      const foot = parts[0]
-      if (!foot || !/足/.test(foot.origin ?? '')) return parts
-      let left = parts[1], right = parts[2]
-      if (parts.length === 2) {
-        if (composer.excluded('矢') || composer.excluded('隹')) return parts
-        const arrow = composer.glyph('矢'), bird = composer.glyph('隹')
-        if (!arrow || !bird) return parts
-        left = placed(arrow, arrow.box, arrow.box, composer.ink('矢'), 'glyph 矢')
-        right = placed(bird, bird.box, bird.box, composer.ink('隹'), 'glyph 隹')
-      }
-      const cell = box => mapped(box, [0, 0, 1, 1], region)
-      const narrow = composer.fontStyle === 'sans' || composer.fontStyle === 'serif'
-      // Keep 足 intact and connected: its 口 sits between 矢 and 隹 while 龰 extends beneath both.
-      const footBox = narrow ? [0.255, 0, 0.745, 0.99] : [0.22, 0, 0.78, 0.99]
-      const leftBox = narrow ? [0.00, 0.42, 0.285, 0.98] : [0.00, 0.42, 0.295, 1.00]
-      const rightBox = narrow ? [0.715, 0.42, 1.00, 0.98] : [0.705, 0.42, 1.00, 1.00]
-      return [
-        { ...foot, target: cell(footBox) },
-        { ...left, target: cell(leftBox) },
-        { ...right, target: cell(rightBox) },
-      ]
-    },
-  },
-  '⿱五⿻足⿰矢隹': {
-    glyphs: {},
-    apply(parts, _composer, region) {
-      if (parts.length !== 4) return parts
-      const [five, ...below] = parts
-      const cell = box => mapped(box, [0, 0, 1, 1], region)
-      const lower = union(below.map(p => p.target))
-      const lowerBand = cell([0, 0, 1, 0.74])
-      return [
-        { ...five, target: cell([0.25, 0.77, 0.75, 1.00]) },
-        ...below.map(p => ({ ...p, target: mapped(p.target, lower, lowerBand) })),
-      ]
     },
   },
   '⿸厃⿱儿𢀛': danCliff,
