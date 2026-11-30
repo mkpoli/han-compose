@@ -10,8 +10,9 @@ a 1000-unit em, in a sans style from Noto Sans CJK JP, whose ideographs GenZui S
 a serif (明朝) style from Noto Serif CJK JP; a woodblock (刻本明體) style from Nôm Na Tống alone; a fangsong (仿宋) style from Zhuque Fangsong; a regular
 (正楷) style from TW-Kai, the CNS 11643 Kai, whose Extension B and G faces draw what its BMP face
 lacks; or a pen-writing (文楷) style from Kureedo Full, the Klee One design with historical kana and
-LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts Noto lacks, Jigmo
-the serif ones and the ideographs Zhuque lacks, and GenZui Sans the characters Kureedo Full lacks.
+LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts
+Noto lacks, WenJin Mincho (then Jigmo) the serif ones, Jigmo the ideographs Zhuque lacks, and GenZui
+Sans the characters Kureedo Full lacks.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/composed-dark.png">
@@ -58,9 +59,9 @@ and lists those it cannot draw.
 Every command takes `--style sans` (the default), `--style serif`, `--style woodblock`, `--style fangsong`,
 `--style regular` or `--style pen-writing`. Each style has its own fonts and models: a style's model is cached as
 `<name>-<style><ext>` beside the sans one, and `learn --style regular` and `learn-alone --style regular`
-build it. TW-Kai, Kureedo and Zhuque Fangsong are static brush faces, so their styles keep the source
-stroke weights instead of balancing them. Nôm Na Tống is static too; a part drawn smaller
-than its glyph is grown from its one weight by the law `calibrate-parts` measures on the font.
+build it. In every style a part drawn smaller than its glyph takes the stroke width the font gives such
+a part in its own characters, by the law `calibrate-parts` measures on the font. TW-Kai, Kureedo,
+Zhuque Fangsong and Nôm Na Tống are static, and their parts are grown from the one weight they have.
 
 `bench` redraws characters from their own sequences with nothing taken from them, and scores each
 against the font's real glyph: the overlap of their ink (intersection over union, at 96 px), the same
@@ -223,8 +224,8 @@ uv run ruff check
 ## Sources
 
 `docs/licensing.md` states what the code, the fonts and the tables are under. In short: Noto Sans CJK
-JP and Plangothic (SIL OFL 1.1) supply every sans outline, Noto Serif CJK JP (SIL OFL 1.1) and Jigmo
-(CC0 1.0) every serif one, Nôm Na Tống (MIT) every woodblock one, TW-Kai (Open Government Data License 1.0) every regular one; BabelStone IDS and cjkvi-variants supply the
+JP and Plangothic (SIL OFL 1.1) supply every sans outline, Noto Serif CJK JP, WenJin
+Mincho (SIL OFL 1.1) and Jigmo (CC0 1.0) every serif one, Nôm Na Tống (MIT) every woodblock one, TW-Kai (Open Government Data License 1.0) every regular one; BabelStone IDS and cjkvi-variants supply the
 sequences and the radical forms; editorial sequences replace a BabelStone sequence that draws the
 character wrongly ([`data/vocab/han-ids-drawn.tsv`](data/vocab/han-ids-drawn.tsv));
 hfhchan/ids (MIT) supplies the list of ideographs left

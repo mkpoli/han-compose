@@ -5,6 +5,7 @@ import {
   alignRings,
   groupRegions,
   prepareCorrespondence,
+  sharedIslands,
   splitIslands,
   tangled
 } from '../src/mix-contours.js'
@@ -33,16 +34,16 @@ it('reproduces each pole exactly without consulting other exports', async () => 
   }
 })
 
-it('moves five distinct outlines and adjusts ink while retaining the counter', () => {
+it('moves distinct outlines and adjusts ink while retaining the counter', () => {
   const drawings = FONT_STYLES.map((style, i) => {
-    const l = 80 + 24 * i,
-      r = 920 - 24 * i
-    return { d: `M${l} 100L${r} 100L${r} 900L${l} 900ZM300 300L300 700L700 700L700 300Z`, kanjivg: i === 4 }
+    const l = 80 + 20 * i,
+      r = 920 - 20 * i
+    return { d: `M${l} 100L${r} 100L${r} 900L${l} 900ZM300 300L300 700L700 700L700 300Z`, kanjivg: i === FONT_STYLES.length - 1 }
   })
   const masks = [0.65, 1, 1.5].map((weight) => {
     const mix = mixDrawings(
       drawings,
-      drawings.map(() => 0.2),
+      drawings.map(() => 1 / drawings.length),
       weight
     )
     expect(mix.kanjivg).toBe(true)
@@ -52,8 +53,9 @@ it('moves five distinct outlines and adjusts ink while retaining the counter', (
   })
   expect(masks[0]).toBeLessThan(masks[1])
   expect(masks[1]).toBeLessThan(masks[2])
-  for (let i = 0; i < 5; i++) {
-    const shares = drawings.map((_, j) => (i === j ? 0.6 : 0.1))
+  for (let i = 0; i < drawings.length; i++) {
+    const rest = 0.4 / (drawings.length - 1)
+    const shares = drawings.map((_, j) => (i === j ? 0.6 : rest))
     expect(mixDrawings(drawings, shares, 1).d).not.toBe(drawings[i].d)
   }
 })
@@ -98,20 +100,23 @@ it('keeps ready-to-edit operands across different donor cuts', () => {
   expect(mixed.parts.map((p) => p.leaf)).toEqual([0, 1])
 })
 
-it('moves the median ink position toward each of the five poles', () => {
+it('moves the median ink position toward each pole', () => {
+  const step = Math.floor(720 / FONT_STYLES.length)
   const draws = FONT_STYLES.map((_, i) => ({
-    d: `M${50 + i * 140} 100L${210 + i * 140} 100L${210 + i * 140} 900L${50 + i * 140} 900Z`
+    d: `M${50 + i * step} 100L${210 + i * step} 100L${210 + i * step} 900L${50 + i * step} 900Z`
   }))
   const centre = (d) => {
     const mask = pathMask(d, 100)
     return mask.reduce((sum, p, i) => sum + p * (i % 100), 0) / count(mask)
   }
-  const neutral = centre(mixDrawings(draws, [0.2, 0.2, 0.2, 0.2, 0.2], 1).d)
+  const equal = draws.map(() => 1 / draws.length)
+  const neutral = centre(mixDrawings(draws, equal, 1).d)
+  const rest = 0.5 / draws.length
   draws.forEach((pole, i) => {
     const biased = centre(
       mixDrawings(
         draws,
-        draws.map((_, j) => (i === j ? 0.6 : 0.1)),
+        draws.map((_, j) => (i === j ? 0.5 + rest : rest)),
         1
       ).d
     )
@@ -968,7 +973,7 @@ it('cuts a stroke at the notches where it leaves a stem when asked to', () => {
   ]
   const apart = [[box(40, 20, 20, 210)], [box(100, 100, 30, 16)]]
   const reach = (/** @type {boolean} */ anchored) => {
-    const regions = splitIslands([fused, apart], anchored)
+    const regions = splitIslands([fused, apart], anchored ? 'notch' : 'neck')
     expect(regions).toHaveLength(2)
     const stem = regions.find((region) => Math.min(...region[1][0][0].map((p) => p[0])) < 50)
     return Math.max(...stem[0][0][0].map((p) => p[0]))
@@ -976,6 +981,77 @@ it('cuts a stroke at the notches where it leaves a stem when asked to', () => {
   // The narrowest cut leaves the root of the arm on the stem; the anchored one takes it off by the wall.
   expect(reach(false)).toBeGreaterThan(75)
   expect(reach(true)).toBeLessThan(67)
+})
+
+it('cuts a fused island where its pieces fit the other face when asked to', async () => {
+  // 走 in a Song face, 土 above 龰, and in a Kai face that runs them together. The Kai
+  // crossbar slants down to the left, where its outline lies nearer the lower piece.
+  const faces = await Bun.file(new URL('./fixtures/fused-crossbar.json', import.meta.url)).json()
+  const left = (/** @type {'neck' | 'fit'} */ prefer) => {
+    const regions = splitIslands(faces, prefer)
+    expect(regions).toHaveLength(2)
+    const top = regions.find((region) => Math.max(...region[0][0][0].map((p) => p[1])) < 120)
+    return { regions, left: Math.min(...top[1][0][0].map((p) => p[0])) }
+  }
+  // The narrowest neck leaves the left half of the crossbar on the lower piece.
+  expect(left('neck').left).toBeGreaterThan(40)
+  const fitted = left('fit')
+  expect(fitted.left).toBeLessThan(25)
+  for (const region of fitted.regions) expect(prepareCorrespondence(region, true)).not.toBeNull()
+})
+
+it('cuts both faces to the pieces they share where each runs different strokes together', async () => {
+  // 淼 in a Song face and a Fangsong face. In the lower right 水 the Song face joins the
+  // left stroke to the stem; the Fangsong face joins that stroke to the 水 on its left.
+  const faces = await Bun.file(new URL('./fixtures/crossed-fusions.json', import.meta.url)).json()
+  // Cutting only the coarser face pairs a piece with ink that holds other strokes.
+  const oneWay = splitIslands(faces)
+  expect(oneWay.some((region) => !prepareCorrespondence(region, true))).toBe(true)
+  const shared = sharedIslands(faces)
+  expect(shared).toHaveLength(6)
+  for (const { region, cut } of shared) expect(prepareCorrespondence(region, cut)).not.toBeNull()
+  // Faces whose islands already stand one to one need no cutting.
+  const apart = [[box(20, 20, 40, 200)], [box(120, 20, 40, 200)]]
+  expect(sharedIslands([apart, apart])).toBeNull()
+})
+
+it('cuts through a counter the finer face lacks when asked to', () => {
+  // Two bars joined by two posts, as 立 is written in one stroke after another, against the
+  // same four strokes standing apart. The posts and bars close a counter no cut may touch.
+  const outer = [
+    [20, 40],
+    [220, 40],
+    [220, 70],
+    [170, 70],
+    [170, 170],
+    [220, 170],
+    [220, 200],
+    [20, 200],
+    [20, 170],
+    [70, 170],
+    [70, 70],
+    [20, 70],
+    [20, 40]
+  ]
+  const fused = [[outer, box(95, 70, 50, 100, true)]]
+  const apart = [
+    [box(20, 40, 200, 30)],
+    [box(70, 85, 25, 70)],
+    [box(145, 85, 25, 70)],
+    [box(20, 170, 200, 30)]
+  ]
+  expect(splitIslands([fused, apart])).toBeNull()
+  const regions = splitIslands([fused, apart], 'neck', true)
+  expect(regions).toHaveLength(4)
+  for (const region of regions) {
+    // Each stroke is a piece without a counter, and blends with its counterpart.
+    expect(region[0][0]).toHaveLength(1)
+    expect(prepareCorrespondence(region, true)).not.toBeNull()
+  }
+  // The posts keep their width: each piece stays within a little of its counterpart's box.
+  const width = (/** @type {number[][]} */ ring) =>
+    Math.max(...ring.map((q) => q[0])) - Math.min(...ring.map((q) => q[0]))
+  for (const region of regions.slice(1, 3)) expect(width(region[0][0][0])).toBeLessThan(40)
 })
 
 it('does not pair distant leftover corners at opposite ends of a long stem wall', () => {
@@ -1078,4 +1154,23 @@ it('leaves no stub on a stem where a slanted dot was cut from it', () => {
   // The stem's wall runs straight past the join, and the dot still reaches down to it.
   expect(Math.max(...stem[0][0][0].map((p) => p[0]))).toBeLessThan(52.5)
   expect(Math.max(...dot[0][0][0].map((p) => p[1]))).toBeGreaterThan(108)
+})
+
+it('keeps the outline blend of a cut piece that turns more than its faces without kinking', async () => {
+  // A piece cut from 陽 (Sans against Serif) and one from 答 (Sans against Fangsong), in the
+  // registered square. Both turn more at the even mix than their faces do; only the second
+  // folds back on itself.
+  const { smooth, kinked } = await Bun.file(new URL('./fixtures/cut-pieces.json', import.meta.url)).json()
+  // The verdict holds wherever a ring happens to start.
+  const turned = (/** @type {number[][][][][]} */ faces) => {
+    const copy = structuredClone(faces)
+    for (const face of copy) {
+      const ring = face[0][0]
+      ring.shift()
+      ring.push(ring[0])
+    }
+    return copy
+  }
+  for (const faces of [smooth, turned(smooth)]) expect(prepareCorrespondence(faces, true)).not.toBeNull()
+  for (const faces of [kinked, turned(kinked)]) expect(prepareCorrespondence(faces, true)).toBeNull()
 })
