@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { fill, pathRings } from '../src/geometry.js'
 import { files, records, shards } from './fixtures/small-export.js'
-// Noto Serif CJK (SIL OFL 1.1) and CNS11643 TW-Kai (OGDL 1.0).
+// Noto Serif CJK (SIL OFL 1.1), CNS11643 TW-Kai (OGDL 1.0), and Nôm Na Tống (MIT).
 import donors from './fixtures/yi-cross.json' with { type: 'json' }
 import mouthDonors from './fixtures/yi-mouth.json' with { type: 'json' }
 
@@ -20,7 +20,9 @@ for (const [fontStyle, donor] of Object.entries(donors)) {
       expect(result.approximate).not.toContain('⿽')
       expect(result.parts.map(p => p.origin)).toEqual(['弋 from 𢦏', '十 from 𢦏'])
       const ink = mask(result.d)
-      expect(ink.slice(0, 100 * 256)).toEqual(reference.slice(0, 100 * 256))
+      // Nom Na Tong's 哉 slash reaches y=530 (row 89); rows above it stay identical.
+      const topRows = fontStyle === 'woodblock' ? 88 : 100
+      expect(ink.slice(0, topRows * 256)).toEqual(reference.slice(0, topRows * 256))
       expect(reference.some((v, i) => v && !ink[i])).toBe(true)
       expect(result.parts[1].box[1] + result.parts[1].box[3]).toBeLessThan(500)
     }
@@ -43,7 +45,9 @@ for (const [fontStyle, donor] of Object.entries(mouthDonors)) {
       const mouth = mask(drawing.parts[2].d)
       expect(mouth.some(Boolean)).toBe(true)
       expect(mouth.every((v, i) => !v || reference[i])).toBe(true)
-      expect(ink.slice(0, 100 * 256)).toEqual(reference.slice(0, 100 * 256))
+      // Nom Na Tong's 哉 slash reaches y=530 (row 89); rows above it stay identical.
+      const topRows = fontStyle === 'woodblock' ? 88 : 100
+      expect(ink.slice(0, topRows * 256)).toEqual(reference.slice(0, topRows * 256))
       expect(reference.some((v, i) => v && !ink[i])).toBe(true)
     }
   })
