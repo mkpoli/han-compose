@@ -46,7 +46,7 @@ for (const [style, characters] of Object.entries(dotForms.dots)) {
     pair.forEach((contours, i) => {
       const form = { ...formOf([contours]), atomic: true }
       for (const selector of [0xE0100 + i, 0xE0102 + i]) {
-        styles[style].set(char + String.fromCodePoint(selector), form)
+        (styles[style] ??= new Map()).set(char + String.fromCodePoint(selector), form)
       }
     })
   }
