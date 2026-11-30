@@ -1037,6 +1037,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
       out.add(children[1])
+      out.add('坐')
       if (typeof children[0] === 'string') out.add(children[0])
     }
     const yiHost = yiCrossDonor(node, style)
@@ -5687,12 +5688,145 @@ export class Composer {
     try { return this.parse(sequence) } catch { return null }
   }
 
+  /** Horizontal bar bands and upper stem edges of a 土/士 outline from its rasterized ink. */
+  earthBands(part, size = 64, master = 'light') {
+    const box = master === 'light' ? part.box : union(part.contours.map(c => pointsBox(c[master])))
+    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0
+    if (!(w > 0 && h > 0)) return null
+    const mask = fill(rings(part.contours, part.contours.map(c => c[master]), 8), size, box)
+    const spans = []
+    for (let row = 0; row < size; row++) {
+      let lo = size, hi = -1
+      for (let col = 0; col < size; col++) {
+        if (mask[row * size + col]) { if (col < lo) lo = col; hi = col }
+      }
+      spans.push(hi >= lo ? [lo, hi] : null)
+    }
+    // Contiguous wide horizontal bar runs (from bottom to top: bottom base bar, then middle crossbar).
+    const runs = []
+    let start = -1
+    for (let row = size - 1; row >= 0; row--) {
+      const s = spans[row]
+      const wide = s && (s[1] - s[0] + 1) >= size * 0.45
+      if (wide && start < 0) start = row
+      else if (!wide && start >= 0) { runs.push([start, row + 1]); start = -1 }
+    }
+    if (start >= 0) runs.push([start, 0])
+    if (runs.length < 2) return null
+    const yOf = row => y1 - row * h / size
+    const botBar = [yOf(runs[0][0] + 1), yOf(runs[0][1])]
+    const midBar = [yOf(runs[1][0] + 1), yOf(runs[1][1])]
+    // Measure the upper vertical stem horizontal span across the middle of the upper stem
+    // (well above any upward-slanted crossbar tip and below top brush flares) using medians.
+    const topRow = Math.max(0, runs[1][1] - 2)
+    const los = [], his = []
+    for (let row = Math.floor(topRow * 0.15); row < Math.ceil(topRow * 0.68); row++) {
+      const s = spans[row]
+      if (!s || (s[1] - s[0] + 1) >= size * 0.35) continue
+      los.push(s[0])
+      his.push(s[1])
+    }
+    const med = arr => { arr.sort((a, b) => a - b); return arr[arr.length >> 1] }
+    const stemX = los.length
+      ? [x0 + med(los) * w / size, x0 + (med(his) + 1) * w / size]
+      : [x0 + w * 0.44, x0 + w * 0.56]
+    return { box, botBar, midBar, stemX, crossNorm: ((midBar[0] + midBar[1]) / 2 - y0) / h }
+  }
+
+  /** Lower the middle crossbar of standalone 土 or 士 to 坐's level while keeping both bars' native thickness. */
+  lowerEarthBar(part, targetNorm) {
+    const mapperFor = master => {
+      const bands = this.earthBands(part, 64, master)
+      if (!bands || bands.crossNorm <= targetNorm + 0.06) return null
+      const [, y0, , y1] = bands.box, h = y1 - y0
+      const [, botTop] = bands.botBar, [midBot, midTop] = bands.midBar
+      const barH = midTop - midBot
+      const newMidBot = Math.max(botTop + h * 0.08, y0 + targetNorm * h - barH / 2)
+      const newMidTop = newMidBot + barH
+      if (newMidBot >= midBot - h * 0.02) return null
+      const knots = [[y0, y0], [botTop, botTop], [midBot, newMidBot], [midTop, newMidTop], [y1, y1]]
+      return y => {
+        if (y <= knots[0][0] || y >= knots.at(-1)[0]) return y
+        for (let i = 0; i < knots.length - 1; i++) {
+          const [a0, b0] = knots[i], [a1, b1] = knots[i + 1]
+          if (y <= a1) return a1 === a0 ? b0 : b0 + (y - a0) * (b1 - b0) / (a1 - a0)
+        }
+        return y
+      }
+    }
+    const mapLight = mapperFor('light')
+    if (!mapLight) return part
+    const mapHeavy = mapperFor('heavy') ?? mapLight
+    const warp = (pts, mapY) => {
+      const out = new Float64Array(pts.length)
+      for (let i = 0; i < pts.length; i += 2) { out[i] = pts[i]; out[i + 1] = mapY(pts[i + 1]) }
+      return out
+    }
+    const out = makePart(part.contours.map(c => ({
+      ...c,
+      light: warp(c.light, mapLight),
+      heavy: c.heavy === c.light ? warp(c.light, mapLight) : warp(c.heavy, mapHeavy),
+    })), null, part.reverse)
+    if (part.strokes) out.strokes = part.strokes
+    return out
+  }
+
+  /** Designer-drawn low-crossbar 土 and flanking room proportions measured directly from native 坐. */
+  earthReference() {
+    if (this.excluded('坐')) return null
+    const zuo = this.glyph('坐')
+    if (!zuo || zuo.contours.length < 3) return null
+    const [gx0, , gx1] = zuo.box, midX = (gx0 + gx1) / 2
+    const tuIndices = [], leftBoxes = [], rightBoxes = []
+    zuo.contours.forEach((c, i) => {
+      const b = pointsBox(c.light)
+      if (b[0] < midX && b[2] > midX) tuIndices.push(i)
+      else if (b[2] <= midX) leftBoxes.push(b)
+      else if (b[0] >= midX) rightBoxes.push(b)
+    })
+    if (!tuIndices.length || !leftBoxes.length || !rightBoxes.length) return null
+    const tuPart = cutContours(zuo, tuIndices), [tx0, ty0, tx1, ty1] = tuPart.box
+    const tw = tx1 - tx0, th = ty1 - ty0
+    if (!(tw > 0 && th > 0)) return null
+    const bands = this.earthBands(tuPart)
+    if (!bands) return null
+    const lb = union(leftBoxes), rb = union(rightBoxes)
+    const norm = b => [(b[0] - tx0) / tw, (b[1] - ty0) / th, (b[2] - tx0) / tw, (b[3] - ty0) / th]
+    const ln = norm(lb), rn = norm(rb)
+    // Symmetrize vertical span so rectangular operands sit level across the stem,
+    // keeping slight outer margins consistent with 坐/座/𡋑.
+    const y0 = Math.max(ln[1], rn[1]), y1 = Math.min(0.92, (ln[3] + rn[3]) / 2)
+    return {
+      tuPart,
+      crossNorm: bands.crossNorm,
+      leftNorm: [Math.max(0.04, ln[0]), y0, ln[2], y1],
+      rightNorm: [rn[0], y0, Math.min(0.96, rn[2]), y1],
+    }
+  }
+
   earthRooms(base, region) {
     const glyph = !this.excluded(base) && this.glyph(base)
     if (!glyph) return null
-    const frame = this.place(glyph, region, this.ink(base), `glyph ${base}`)
-    // Each search includes the stem and crossbar as its two closed sides.
+    const ref = this.earthReference()
+    const fromZuo = base === '土' && Boolean(ref)
+    const basePart = fromZuo ? ref.tuPart : this.lowerEarthBar(glyph, ref?.crossNorm ?? 0.30)
+    const frame = this.place(basePart, region, this.ink(fromZuo ? '坐' : base), fromZuo ? '土 from 坐' : `glyph ${base}`)
+    const bands = this.earthBands(basePart)
     const box = coords => mapped(coords, [0, 0, 1, 1], frame.target)
+    if (bands) {
+      const [bx0, by0, bx1, by1] = basePart.box, bw = bx1 - bx0, bh = by1 - by0
+      const stemL = (bands.stemX[0] - bx0) / bw, stemR = (bands.stemX[1] - bx0) / bw
+      const midTop = (bands.midBar[1] - by0) / bh
+      const gapX = 0.042, gapY = 0.055
+      const ln = ref ? ref.leftNorm : [0.02, Math.max(0.42, midTop + gapY), Math.min(0.41, stemL - gapX), 0.91]
+      const rn = ref ? ref.rightNorm : [Math.max(0.57, stemR + gapX), Math.max(0.42, midTop + gapY), 0.96, 0.91]
+      const left = box([ln[0], Math.max(ln[1], midTop + gapY), Math.min(ln[2], stemL - gapX), ln[3]])
+      const right = box([Math.max(rn[0], stemR + gapX), Math.max(rn[1], midTop + gapY), rn[2], rn[3]])
+      if (left[2] > left[0] && right[2] > right[0] && left[3] > left[1] && right[3] > right[1] && left[2] <= right[0]) {
+        return { frame, rooms: [left, right] }
+      }
+    }
+    // Fallback when a stylized outline has no clear two-bar split.
     const halves = [box([0, 0.25, 0.64, 1]), box([0.36, 0.25, 1, 1])]
     const rooms = halves.map((half, i) => this.roomFromInk(i ? '⿺' : '⿽', [frame], half))
     return rooms.every(Boolean) && rooms[0][2] <= rooms[1][0] ? { frame, rooms } : null
