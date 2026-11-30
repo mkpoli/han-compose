@@ -18,8 +18,15 @@ const source = () => {
     ]),
     sg: [['s0', [0]], ['s1', [1]], ['s2', [2]], ['s3', [3]], ['s4', [4]]],
   }
+  const ban = {
+    ...character('半', [
+      [470, 0, 530, 820], [160, 420, 840, 475], [80, 200, 920, 255],
+      [150, 560, 330, 800], [650, 560, 850, 800],
+    ]),
+    sg: [['s0', [0]], ['s1', [1]], ['s2', [2]], ['s3', [3]], ['s4', [4]]],
+  }
   const data = { ...files, ...shards('g', Object.entries({
-    ...records, 土: base('土', 300, 440), 士: base('士', 440, 300), 坐: zuo, 吅: { s: '⿰口口' }, 測: { s: '⿰口⿱口口' },
+    ...records, 土: base('土', 300, 440), 士: base('士', 440, 300), 坐: zuo, 半: ban, 吅: { s: '⿰口口' }, 測: { s: '⿰口⿱口口' },
   })) }
   return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
 }
@@ -81,6 +88,18 @@ it('preserves stroke groups and heavy-master bar thicknesses when lowering or cu
   expect(Math.abs((heavyBot[3] - heavyBot[1]) - 140)).toBeLessThan(5)
   expect(Math.abs((heavyMid[3] - heavyMid[1]) - 140)).toBeLessThan(5)
   expect(heavyMid[1]).toBeLessThan(320)
+})
+
+it('cuts paired 丷 strokes from native 半 with aspect preserved on one leaf', async () => {
+  const { parts } = await compose(source(), '⿻丷土', { separate: true })
+  expect(parts).toHaveLength(3)
+  expect(parts.map(p => p.leaf)).toEqual([0, 0, 1])
+  expect(parts[0].origin).toBe('丷 from 半')
+  expect(parts[1].origin).toBe('丷 from 半')
+  // Uniform scaling preserves 半's dot aspect ratio (~180/240 = 0.75) instead of stretching to fill the room.
+  const [left, right] = parts.map(p => p.box)
+  expect(left[2] / left[3]).toBeCloseTo(180 / 240, 1)
+  expect(right[2] / right[3]).toBeCloseTo(200 / 240, 1)
 })
 
 it('keeps every piece of a compact compound row on the same editable leaf', async () => {

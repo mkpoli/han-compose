@@ -1038,6 +1038,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
       out.add(children[1])
       out.add('坐')
+      if (children[0] === '丷') out.add('半')
       if (typeof children[0] === 'string') out.add(children[0])
     }
     const yiHost = yiCrossDonor(node, style)
@@ -5832,11 +5833,52 @@ export class Composer {
     return rooms.every(Boolean) && rooms[0][2] <= rooms[1][0] ? { frame, rooms } : null
   }
 
+  /** Flanking paired dots for 丷 over 土/士, cut from native 半/米/丷 with aspect preserved. */
+  earthDots(rooms, frame) {
+    const frameH = frame.target[3] - frame.target[1]
+    for (const ch of ['半', '米', '丷']) {
+      if (this.excluded(ch)) continue
+      const g = this.glyph(ch)
+      if (!g || g.contours.length < 2) continue
+      const [gx0, gy0, gx1, gy1] = g.box, midX = (gx0 + gx1) / 2, midY = (gy0 + gy1) / 2
+      const leftIdx = [], rightIdx = []
+      g.contours.forEach((c, i) => {
+        const b = pointsBox(c.light)
+        if (ch !== '丷' && b[1] <= midY) return
+        if (b[2] <= midX) leftIdx.push(i)
+        else if (b[0] >= midX) rightIdx.push(i)
+      })
+      if (!leftIdx.length || !rightIdx.length) continue
+      const parts = [cutContours(g, leftIdx), cutContours(g, rightIdx)]
+      const donorH = Math.max(gy1 - gy0, 1)
+      // Shared uniform scale preserves the designer's left/right stroke balance and aspect ratio.
+      const maxScale = (ch === '丷' ? 1.15 : 1.85) * (frameH / donorH)
+      const scale = Math.min(maxScale, ...parts.map((p, i) => {
+        const pw = Math.max(p.box[2] - p.box[0], 1), ph = Math.max(p.box[3] - p.box[1], 1)
+        const rw = rooms[i][2] - rooms[i][0], rh = rooms[i][3] - rooms[i][1]
+        return Math.min((rw * 0.85) / pw, (rh * 0.76) / ph)
+      }))
+      if (!(scale > 0)) continue
+      const placedDots = parts.map((p, i) => {
+        const tw = (p.box[2] - p.box[0]) * scale, th = (p.box[3] - p.box[1]) * scale
+        const cx = (rooms[i][0] + rooms[i][2]) / 2, cy = (rooms[i][1] + rooms[i][3]) / 2
+        return placed(p, p.box, [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2], this.ink(ch), `丷 from ${ch}`)
+      })
+      placedDots[1].sameLeaf = true
+      return placedDots
+    }
+    return null
+  }
+
   earthCorners(children, region) {
     const [row, base] = children, pair = this.earthRow(row, base)
     const layout = pair && this.earthRooms(base, region)
     if (!layout) return null
     const { frame, rooms } = layout
+    if (row === '丷') {
+      const dots = this.earthDots(rooms, frame)
+      if (dots) return [...dots, frame]
+    }
     try {
       const corners = pair.slice(1).flatMap((child, i) => {
         // Some exports carry the short left-fall in 丷 under 丿.
