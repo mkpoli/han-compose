@@ -5777,7 +5777,7 @@ export class Composer {
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
    *  from one junction on the curved spine to the other; the closing segment restores the spine. */
   pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
+    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
     const record = this.glyphRecord('豕')
     if (!record) return null
     const range = {
