@@ -92,11 +92,15 @@ const NEITHER = Object.freeze({})
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
  *  sequence describes the last character listed with it, except where `e` names another, or none
  *  (null); `plain` lists the keys that have a record with neither. */
-function readIdentity({ characters, sequences, e, plain }) {
+function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
+  const skip = new Set(undrawn ? undrawn.split('\n') : [])
   if (characters) {
     const written = sequences.split('\n')
-    characters.split('\n').forEach((character, i) => { sequenceOf.set(character, written[i]); described.set(written[i], character) })
+    characters.split('\n').forEach((character, i) => {
+      sequenceOf.set(character, written[i])
+      if (!skip.has(character)) described.set(written[i], character)
+    })
   }
   for (const [sequence, character] of Object.entries(e)) {
     if (character === null) described.delete(sequence)
