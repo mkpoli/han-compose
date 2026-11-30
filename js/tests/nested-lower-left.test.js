@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources, near, sweptPart } from '../src/compose.js'
-import { partOf, pathMask, placed, pathRings, pointsBox } from '../src/geometry.js'
+import { derived, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { constants, files, layout, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004, SIL OFL 1.1. The enclosing 克 and its 口 counter come from 尅.
@@ -438,8 +438,14 @@ it('assembles the Misato shrine character from standard 艹, 夌/綾 top, and en
       expect(masks[0].some((ink, i) => ink && masks[2][i]), `${fontStyle}/${layout} cap-jade`).toBe(false)
       expect(masks[1].some((ink, i) => ink && masks[2][i]), `${fontStyle}/${layout} body-jade`).toBe(false)
     }
-    const rawParts = new Composer(src.store(), { fontStyle, separate: true }).compose(sequence)
+    const composer = new Composer(src.store(), { fontStyle, separate: true })
+    const rawParts = composer.compose(sequence)
     expect(Boolean(rawParts[2].fixed), `${fontStyle} jade fixed`).toBe(fontStyle !== 'sans' && fontStyle !== 'serif')
+    const topCount = fontStyle === 'sans' || fontStyle === 'serif' ? 5 : fontStyle === 'fangsong' ? 2 : 1
+    const rawBody = rawParts[1]
+    const topMask = pathMask(svgPath([placed(derived(rawBody.part, rawBody.part.contours.slice(0, topCount)), rawBody.source, rawBody.target, 0, '')], composer.C.ascender), 256)
+    const footMask = pathMask(svgPath([placed(derived(rawBody.part, rawBody.part.contours.slice(topCount)), rawBody.source, rawBody.target, 0, '')], composer.C.ascender), 256)
+    expect(topMask.some((ink, i) => ink && footMask[i]), `${fontStyle} top-foot internal overlap`).toBe(false)
     for (const [nestedSeq, sliceStart] of /** @type {const} */ ([[`⿰口${sequence}`, 1], [`⿱${sequence}口`, 0]])) {
       for (const layout of ['composed', 'cells']) {
         const nested = await compose(src, nestedSeq, { layout, separate: true, fontStyle })
