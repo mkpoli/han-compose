@@ -413,3 +413,50 @@ it('keeps 𡯙 as a whole and uses the 尪 enclosure when its operands are separ
   const excluded = await compose(src, description, { layout: 'composed', separate: true, exclude: ['尪'] })
   expect(excluded.parts.some(p => p.origin === 'host 尪')).toBe(false)
 })
+
+it('gives both tiers of the source 393 metric unit their full height above 克', async () => {
+  const src = source({ 克: records.木, 兡: { G: baiDonor, ink: 5000 }, 从: records.口, 韭: records.木 })
+  for (const layout of ['composed', 'cells']) {
+    const { parts } = await compose(src, '⿺克⿱从韭', { fontStyle: 'serif', layout, separate: true })
+    expect(parts).toHaveLength(3)
+    const [ke, top, bottom] = parts.map(p => p.box)
+    expect(top[1]).toBeLessThan(bottom[1])
+    expect(bottom[1] + bottom[3] - top[1]).toBeGreaterThan(ke[3] * 0.75)
+  }
+})
+
+it('draws the complete native 意 inside the Fangsong metric 克', async () => {
+  const src = source({ 克: records.木, 尅: { G: keDonor, ink: 5000 }, 意: records.口 })
+  for (const layout of ['composed', 'cells']) {
+    const { parts } = await compose(src, '⿺克意', { fontStyle: 'fangsong', layout, separate: true })
+    expect(parts).toHaveLength(2)
+    expect(parts[1].origin).toBe('glyph 意')
+    expect(parts[1].d.match(/M/g)).toHaveLength(records.口.G.p.length)
+  }
+})
+
+describe('a turned stroke swept round another part', () => {
+  // 乙 as one outline: a bar, a stroke falling from its right end to the lower left, and a foot
+  // with a hook rising from its end.
+  const outline = [100, 800, 900, 800, 320, 100, 800, 100, 800, 250, 900, 250, 900, 0, 100, 0, 100, 120, 680, 700, 100, 700]
+  const int16 = (/** @type {number[]} */ values) => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+  const glyph = partOf({ v: 1, b: [100, 0, 900, 800], p: [['M' + 'L'.repeat(outline.length / 2 - 1), int16(outline.map(v => v * 4)), int16(outline.map(() => 0))]] })
+  const whole = placed(glyph, glyph.box, glyph.box.slice(), 3200, 'glyph 乙')
+
+  it('presses the head to the edge and leaves the foot and its hook', () => {
+    const swept = sweptPart(whole, 500, constants)
+    expect(swept).toHaveLength(1)
+    if (!swept) return
+    expect(swept[0].origin).toBe('swept glyph 乙')
+    const [contour] = swept[0].part.contours, [before] = glyph.contours
+    const xs = (/** @type {(y: number) => boolean} */ keep) => [...contour.light].filter((_, i) => i % 2 === 0 && keep(contour.light[i + 1]))
+    // The head is read on sampled rows, so it lands within a few units of the edge.
+    expect(Math.abs(Math.max(...xs(y => y >= 700)) - 500)).toBeLessThan(8)
+    // The foot, and the hook at its end, stand where the glyph draws them.
+    for (let i = 0; i < before.light.length; i += 2)
+      if (before.light[i + 1] <= 100 || before.light[i] >= 800 && before.light[i + 1] <= 250) expect(contour.light[i]).toBeCloseTo(before.light[i], 5)
+  })
+  it('leaves a head already left of the edge', () => {
+    expect(sweptPart(whole, 950, constants)).toBeNull()
+  })
+})

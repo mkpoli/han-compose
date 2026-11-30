@@ -34,8 +34,17 @@ def test_host_cache_batches_preserve_every_rank_and_failed_cut(monkeypatch) -> N
 def test_a_letter_the_main_font_maps_has_a_record_with_no_sequence() -> None:
     from types import SimpleNamespace
 
-    font = SimpleNamespace(cmap={ord("帰"): "g", ord("A"): "a", ord("!"): "b", ord("あ"): "k", ord("ʰ"): "h"})
-    assert web_export.own_letters(font) == {"帰", "A", "あ", "ʰ"}
+    font = SimpleNamespace(cmap={ord("帰"): "g", ord("A"): "a", ord("!"): "b", ord("あ"): "k", ord("ʰ"): "h", ord("〇"): "zero"})
+    assert web_export.own_letters(font) == {"帰", "A", "あ", "ʰ", "〇"}
+
+
+def test_fallback_cjk_includes_extension_ideographs_and_excludes_non_cjk_letters() -> None:
+    from types import SimpleNamespace
+
+    fb1 = SimpleNamespace(cmap={ord("𠉀"): "g1", ord("⺅"): "g2", ord("ا"): "ar", ord("A"): "lat"})
+    fb2 = SimpleNamespace(cmap={ord("𬺢"): "g3", 0x323B0: "g4", ord("あ"): "kana"})
+    font = SimpleNamespace(fallbacks=[fb1, fb2])
+    assert web_export.fallback_cjk(font) == {"𠉀", "⺅", "𬺢", "\U000323B0"}
 
 
 def test_every_host_glyph_and_its_ownership_are_read_before_the_workers_fork() -> None:
@@ -228,8 +237,8 @@ def test_the_export_has_a_manifest_a_layout_records_and_host_lists(exported, com
     assert manifest["format"] == web_export.FORMAT
     assert manifest["version"].endswith(f"-sans-{Path(compose_layout.LAYOUT_FILE).stem}-f{web_export.FORMAT}")
     assert manifest["style"] == "sans" and manifest["constants"]["HEAVY"] == compose.STYLES["sans"].heavy
-    assert [f["licence"] for f in manifest["licences"]["outlines"]["fonts"]] == ["SIL OFL 1.1"] * 3
-    assert manifest["files"]["licences"] == ["OFL.txt", "MIT-hfhchan-ids.txt"] and not (out / "CC0.txt").exists()
+    assert [f["licence"] for f in manifest["licences"]["outlines"]["fonts"]] == ["SIL OFL 1.1"] * 3 + ["CC0 1.0"] * 3
+    assert manifest["files"]["licences"] == ["OFL.txt", "CC0.txt", "MIT-hfhchan-ids.txt"] and (out / "CC0.txt").exists()
     assert manifest["composer"]["layout_file"] == compose_layout.LAYOUT_FILE
     assert manifest["constants"]["STRETCH"] == compose.STRETCH and manifest["constants"]["HOST_SNAP"] == compose.HOST_SNAP
     assert manifest["constants"]["SHARES"]["⿳,3"] == list(compose.SHARES[("⿳", 3)])
@@ -305,9 +314,10 @@ def test_the_manifest_carries_every_licence_notice(exported) -> None:
     licences = manifest["licences"]
     assert licences["code"]["licence"] == "MIT"
     fonts = licences["outlines"]["fonts"]
-    assert licences["outlines"]["licence"] == "SIL OFL 1.1" and all(f["licence"] == "SIL OFL 1.1" for f in fonts)
+    assert licences["outlines"]["licence"] == "CC0 1.0 and SIL OFL 1.1"
     assert fonts[0]["name"] == "Noto Sans CJK JP" and "Adobe" in fonts[0]["copyright"]
-    assert {f["name"] for f in fonts[1:]} == {"Plangothic P1", "Plangothic P2"} and all(f["copyright"] for f in fonts[1:])
+    assert {f["name"] for f in fonts[1:3]} == {"Plangothic P1", "Plangothic P2"} and all(f["licence"] == "SIL OFL 1.1" and f["copyright"] for f in fonts[1:3])
+    assert all(f["licence"] == "CC0 1.0" and "Jigmo" in f["name"] for f in fonts[3:])
     assert licences["cuts"]["licence"] == "CC BY-SA 3.0" and "Ulrich Apel" in licences["cuts"]["attribution"]
 
 
@@ -327,15 +337,19 @@ def test_a_sequence_a_character_draws_carries_what_the_layout_reads_and_its_char
 def test_the_licence_texts_and_every_source_ship_with_the_export(exported) -> None:
     out, _, manifest = exported
     ofl = (out / "OFL.txt").read_text()
+    cc0 = (out / "CC0.txt").read_text()
     assert "SIL OPEN FONT LICENSE Version 1.1" in ofl and "PERMISSION & CONDITIONS" in ofl
     for font in manifest["licences"]["outlines"]["fonts"]:
-        assert font["copyright"] in ofl
-    assert manifest["licences"]["outlines"]["texts"] == ["OFL.txt"]
+        if font["licence"] == "SIL OFL 1.1":
+            assert font["copyright"] in ofl
+        else:
+            assert font["name"] in cc0 and font["name"] not in ofl
+    assert manifest["licences"]["outlines"]["texts"] == ["OFL.txt", "CC0.txt"]
     assert "'Source'" in manifest["licences"]["outlines"]["note"] and "Plangothic declares no Reserved Font Name" in manifest["licences"]["outlines"]["note"]
     assert "Henry Chan" in (out / "MIT-hfhchan-ids.txt").read_text()
     covered = {field for source in manifest["licences"]["sources"] for field in source["fields"]}
     assert {"s", "e", "a", "at", "hand", "p/ hosts[].c.kv", "p/ hosts[].hd"} <= covered
-    assert set(manifest["files"]["licences"]) == {"OFL.txt", "MIT-hfhchan-ids.txt"}
+    assert set(manifest["files"]["licences"]) == {"OFL.txt", "CC0.txt", "MIT-hfhchan-ids.txt"}
 
 
 def test_a_serif_export_names_its_style_and_ships_each_fonts_licence(tmp_path) -> None:
@@ -349,15 +363,21 @@ def test_a_serif_export_names_its_style_and_ships_each_fonts_licence(tmp_path) -
     c = compose.Composer(compose.Font.of("serif"), compose.japanese_sequences())
     c.layout = compose_layout.LayoutModel.load(layout)
     c.kvg = kanjivg_cuts.Cutter(c)
-    manifest = web_export.export(c, tmp_path, only={"亻", "可", "何", "⿰亻可"}, pairs={("L", "可")}, log=lambda _: None)
+    manifest = web_export.export(c, tmp_path, only={"亻", "可", "何", "⿰亻可", "𠉀", "𬺢"}, pairs={("L", "可")}, log=lambda _: None)
     assert manifest["style"] == "serif" and manifest["composer"]["layout_file"] == "compose-layout-v4-serif.npz"
     assert manifest["weighted"] is True and manifest["heavy"] == style.heavy
     assert "-serif-compose-layout-v4-serif-f" in manifest["version"]
     assert set(manifest["composer"]["font_sha256"]) == {s.file for s in (style.font, *style.fallbacks)}
     assert manifest["files"]["licences"] == ["OFL.txt", "CC0.txt", "MIT-hfhchan-ids.txt"]
-    assert "Noto Serif CJK JP" in (tmp_path / "OFL.txt").read_text() and "Jigmo" not in (tmp_path / "OFL.txt").read_text()
+    ofl = (tmp_path / "OFL.txt").read_text()
+    assert "Noto Serif CJK JP" in ofl and "WenJin Mincho" in ofl and "Jigmo" not in ofl
+    for holder in ("Tamcy", "Shanggu Fonts", "But Ko", "CMEX", "Night Koo"):
+        assert holder in ofl
     assert "CC0 1.0 Universal" in (tmp_path / "CC0.txt").read_text() and "Jigmo" in (tmp_path / "CC0.txt").read_text()
     assert manifest["constants"]["GROW_Y"] > 0 and manifest["constants"]["STEM_CURVE"] == [list(v) for v in style.stem_curve]
+    for ch in ("𠉀", "𬺢"):
+        rec = _record(tmp_path, ch)
+        assert rec["G"]["v"] == 0 and rec["G"]["p"] and rec["G"]["w"]
 
 
 def test_parity_sets_are_written_apart_and_only_the_injected_one_joins_the_export(exported) -> None:
@@ -431,10 +451,10 @@ def test_the_identity_table_names_only_what_the_listing_does_not_imply() -> None
     sequences = {"甲": "⿰木口", "乙": "⿰木口", "丙": "⿱三永"}
     described = {"⿰木口": "甲", "言": "訁"}
     table = web_export.identity(sequences, described, {"木", "口"})
-    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"⿱三永": None, "言": "訁"}, "plain": "口\n木"}
+    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"言": "訁"}, "plain": "口\n木", "undrawn": "丙"}
     assert web_export.read_identity(table) == (sequences, described, {"木", "口"})
     # Where the sequence describes the earlier of the two, the table says so.
-    assert web_export.identity(sequences, {"⿰木口": "乙"})["e"] == {"⿰木口": "乙", "⿱三永": None}
+    assert web_export.identity(sequences, {"⿰木口": "乙"})["e"] == {"⿰木口": "乙"}
     assert web_export.read_identity(web_export.identity({}, {})) == ({}, {}, set())
 
 
@@ -742,7 +762,9 @@ def test_a_characters_record_lists_what_kanjivg_lets_subtraction_take_out(compos
     gone = record["G"]["ls"]
     glyph = composer.font.glyph("兵")
     # 兵 has one 丶 and two ㇒: the dot is listed, by its type and by its character; the ㇒ is not.
-    assert gone["丶"] == gone["㇔"] and len(gone["丶"]) == 1 and "㇒" not in gone and "丿" not in gone
+    assert gone["丶"] == gone["㇔"] and len(gone["丶"]) == 1 and "㇒" not in gone
+    # KanjiVG groups the first stroke of 斤 as 丿: that one is listed by the group's name.
+    assert len(gone["丿"]) == 1 and set(gone["丿"]) < set(gone["斤"])
     kept = composer.kvg.less("兵", "丶").contours
     assert kept == [c for k, c in enumerate(glyph.contours) if k not in gone["丶"]]
     # What the drawing takes out is what the record lists.
@@ -856,3 +878,25 @@ def test_a_full_pack_publishes_the_kin_table_the_export_wrote(composer: compose.
     packed = web_export.pack(out, log=lambda _: None)
     assert (out / web_export.KIN).read_bytes() == b'{"cuts":{},"upper":{}}'
     assert packed["files"]["kin"]["kins"] == 0 and packed["paths"]["kin"] == web_export.PATHS["kin"]
+
+
+def test_export_includes_sequences_for_characters_absent_from_font(tmp_path: Path) -> None:
+    # A character in composer.sequences with no glyph in the font (e.g. 実 in Woodblock) still gets
+    # its IDS exported into identity.json so the browser engine can compose it from its parts.
+    from han_compose.vocab import cache_root
+
+    style = compose.STYLES["woodblock"]
+    font = cache_root() / "fonts" / style.font.file
+    layout = cache_root() / "compose" / compose_layout.layout_file("woodblock")
+    if not font.exists() or not layout.exists():
+        pytest.skip("The woodblock font or layout model is not cached.")
+    c = compose.Composer(compose.Font.of("woodblock"), compose.japanese_sequences())
+    c.layout = compose_layout.LayoutModel.load(layout)
+    assert not c.font.has("実") and c.sequences["実"] == "⿱宀⿱一夫"
+    web_export.export(c, tmp_path, only={"実", "宀", "一", "夫"}, pairs=set(), workers=1, log=lambda _: None)
+    rec = _record(tmp_path, "実")
+    assert rec["s"] == "⿱宀⿱一夫" and "G" not in rec
+    table = json.loads((tmp_path / web_export.IDENTITY).read_text())
+    assert "実" in table.get("undrawn", "") and "⿱宀⿱一夫" not in table["e"]
+    sequences, described, _ = web_export.read_identity(table)
+    assert sequences["実"] == "⿱宀⿱一夫" and "⿱宀⿱一夫" not in described
