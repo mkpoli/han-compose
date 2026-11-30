@@ -1035,7 +1035,10 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('企')
     }
     const yiHost = yiCrossDonor(node, style)
-    if (yiHost) out.add(yiHost)
+    if (yiHost) {
+      out.add(yiHost)
+      if (yiHost === '戴') out.add('𢦏')
+    }
     if (usesGhostForm(node, style)) out.add('鬼')
     for (const ch of qiFamilyDonors(node)) out.add(ch)
     if (muKoForms[style] && isMuKo(node)) {
@@ -4663,13 +4666,30 @@ export class Composer {
   }
 
   // ---------------------------------------------------------------- learned layout
+  /** Encoded character whose learned layout profile and shape features match a designed operand. */
+  shapeProxy(child) {
+    const raw = keyOf(child)
+    if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return CONSTRUCTS[raw].like
+    if (!Array.isArray(child)) return null
+    if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return '鬼'
+    if (isQiFamily(child) && !this.excluded('器') && !this.excluded('吅') && !this.excluded('犬') &&
+        !child.slice(1).some(ch => this.excluded(ch))) return '器'
+    if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return '爨'
+    const yiHost = yiCrossDonor(child, this.fontStyle)
+    if (yiHost) {
+      const proxy = yiHost === '戴' ? '𢦏' : yiHost
+      if (!this.excluded(proxy)) return proxy
+    }
+    return null
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
     const places = [this.slot(op, 0), this.slot(op, 1)]
     const keys = children.map((child, i) => {
       const place = places[i], raw = keyOf(child)
-      const like = this.constructed(child, this.face) && CONSTRUCTS[raw].like
+      const like = this.shapeProxy(child)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
@@ -6118,7 +6138,10 @@ export class Composer {
       if (!gaps) continue
       this.spaced.push([axis, a, b])
       const least = C.FACING_LEAST?.[axis]
-      const short = least === undefined ? C.FACING[axis] - (gaps.min <= 0 ? gaps.min : gaps.median)
+      // Match Python's default FACING_LEAST (12) when an older export omits it, so a small
+      // stroke graze on an interlocking pair opens to 12 units instead of the 72-unit median.
+      const short = least === undefined
+        ? Math.max(C.FACING[axis] - gaps.median, gaps.min <= 0 ? 12 - gaps.min : 0)
         : Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
       if (short <= 0) continue
       apart(a, b, axis, short, C.SQUEEZE)
