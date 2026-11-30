@@ -24,7 +24,7 @@ it('keeps the 柬 cuts in older Zhuque exports out of ⿰山東', () => {
 
 it('keeps the four-stroke grass radical in one editable layer in each face', () => {
   const paths = new Set()
-  for (const style of ['regular', 'sans', 'serif', 'fangsong', 'pen-writing']) {
+  for (const style of ['regular', 'sans', 'serif', 'fangsong', 'pen-writing', 'woodblock']) {
     const parts = componentParts('⺿', undefined, style)
     expect(parts).toHaveLength(1)
     const contours = parts[0].part.contours
@@ -38,7 +38,7 @@ it('keeps the four-stroke grass radical in one editable layer in each face', () 
     expect(cells.map(cell => cell.leaf)).toEqual([0, 1])
     paths.add(componentDrawing('⺿', style).d)
   }
-  expect(paths.size).toBe(5)
+  expect(paths.size).toBe(6)
 })
 
 it('keeps the two inward Fangsong uprights close above 早', () => {
@@ -387,4 +387,35 @@ it('renders registered grass selectors while keeping the source token intact', (
   }
   expect(composer.parse('草\u{E0102}')).toBe('草\u{E0102}')
   expect(composer.parse('艹\u{E0106}')).toBe('艹\u{E0106}')
+})
+
+it('draws each registered half or flesh-top form as one leaf in every face', () => {
+  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+    for (const char of ['半', '肖']) {
+      const paths = [0, 1, 2, 3].map(i => componentDrawing(char + String.fromCodePoint(0xE0100 + i), fontStyle).d)
+      expect(paths[0]).not.toEqual(paths[1])
+      expect(paths.slice(0, 2)).toEqual(paths.slice(2))
+    }
+    for (const separate of [false, true]) {
+      const composer = new Composer({ manifest: { constants, spelled: [] }, layout: null,
+        rec: () => null, hosts: () => [], places: () => [] }, { fontStyle, separate })
+      const sequence = '⿰半\u{E0101}肖\u{E0100}'
+      const tree = composer.parse(sequence)
+      expect(composer.cellLayout(tree).map(part => part.leaf)).toEqual([0, 1])
+      expect(composer.sketched(sequence)).toHaveLength(2)
+      expect(composer.node(tree, composer.face)).toHaveLength(2)
+    }
+  }
+})
+
+
+it('fits the saved outward 倘 IDS to the Zhuque whole glyph in composed layout', async () => {
+  const ids = '⿰亻⿱&GW-u21b54-03;冋'
+  const src = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
+  const fit = componentDrawing(ids, 'fangsong')
+  expect(fit.d.length).toBeGreaterThan(100)
+  expect(isComponentForm(ids, 'serif')).toBe(false)
+  expect(isComponentForm('⿰亻⿱&GW-u2e8c-03;冋', 'fangsong')).toBe(false)
+  const result = await compose(src, ids, { fontStyle: 'fangsong' })
+  expect(result.origins).toEqual(['Zhuque Fangsong: ' + ids])
 })

@@ -161,7 +161,7 @@ def _r(values: Iterable[float], digits: int = 2) -> list[float]:
 def part_record(part: C.Part) -> dict:
     """A part's outlines: its box, and per contour its pen commands, its points at weight 400 and
     their move to the heavy weight (`HEAVY` in the constants), int16 in 1 / `QUANT` units, little-endian, x and y interleaved (an
-    outline outside int16's range is refused). A part a fallback font draws carries the stroke width measured on its glyph (`Contour.width`)."""
+    outline outside int16's range is refused). A part a fallback font or a static face draws carries the stroke width measured on its glyph (`Contour.width`), and one a fallback draws is marked `f` (another design than the style's font) or `k` (the same design)."""
     contours = []
     for c in part.contours:
         light, heavy = np.round(c.light * QUANT), np.round(c.heavy * QUANT)
@@ -172,6 +172,10 @@ def part_record(part: C.Part) -> dict:
     out = {"b": _r(part.box), "p": contours}
     if part.contours and part.contours[0].width is not None:
         out["w"] = _r(part.contours[0].width)
+    if part.contours and part.contours[0].foreign:
+        out["f"] = 1
+    if part.contours and part.contours[0].kindred:
+        out["k"] = 1
     return out
 
 
@@ -217,6 +221,18 @@ def _font_notice(path: Path, licence: str) -> dict:
             "licence": licence, "licence_url": LICENCE_URLS[licence], "file": path.name}
 
 
+def rooms(composer: C.Composer) -> dict[str, list[float]]:
+    """Operator TAB enclosing part → the room that part's own characters give what they enclose, as
+    shares of the enclosing part's box (`Composer._enclosed_share`): what a port moves an enclosed
+    part with no host into. Only the parts enough characters are written round."""
+    out = {}
+    for op, outer in sorted(composer._written_round):
+        share = composer._enclosed_share(op, outer)
+        if share is not None:
+            out[f"{op}\t{outer}"] = [round(v, 4) for v in share]
+    return out
+
+
 def constants(composer: C.Composer) -> dict:
     """Every module constant of `compose` the composer draws with, by name, the style's (`STEM_CURVE`,
     `HEAVY`, `GROW_Y`), and the font's stems and face: (width at 400, width at heavy) of 丨 across x
@@ -238,7 +254,13 @@ def constants(composer: C.Composer) -> dict:
         out[name] = value
     style = composer.font.style
     out["STEM_CURVE"] = [list(v) for v in style.stem_curve]
+    out["FACING_LEAST"] = list(style.facing_least)
     out["HEAVY"] = style.heavy
+    if style.part_stems is not None:
+        out["PART_STEMS"] = list(style.part_stems)
+    if style.part_spread is not None:
+        out["PART_SPREAD"] = list(style.part_spread)
+    out["STATIC"] = bool(composer.font.static)
     out["GROW_Y"] = round(composer.font.grow_y, 3)
     out["stem"] = [_r(s, 3) for s in composer.font.stem]
     out["face"] = _r(composer.face)
@@ -670,7 +692,25 @@ def own_letters(font: C.Font) -> set[str]:
     sequence (帰) is still written, on its own and as an operand."""
     import unicodedata
 
-    return {chr(point) for point in font.cmap if unicodedata.category(chr(point))[0] == "L"}
+    return {chr(point) for point in font.cmap
+            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"}
+
+
+#: CJK ideograph, radical, stroke and compatibility blocks a style's fallback fonts may supply even
+#: when a character has no usable sequence in `han-ids.tsv` (𠉀, 𬺢, Extension J).
+CJK_BLOCKS = ((0x2E80, 0x2FDF), (0x31C0, 0x31EF), (0x3400, 0x4DBF), (0x4E00, 0x9FFF),
+              (0xF900, 0xFAFF), (0x20000, 0x3347F), (0x2F800, 0x2FA1F))
+
+
+def fallback_cjk(font: C.Font) -> set[str]:
+    """Every CJK ideograph, radical, stroke or compatibility character a style's fallback fonts
+    draw, including extensions newer than Python's `unicodedata` table (𬺢, Extension J)."""
+    out = set()
+    for fallback in font.fallbacks:
+        for point in fallback.cmap:
+            if any(lo <= point <= hi for lo, hi in CJK_BLOCKS):
+                out.add(chr(point))
+    return out
 
 
 def _leaf(key: str) -> bool:
@@ -1019,9 +1059,9 @@ PATHS = {
 #: What the outline data of each style's export is under.
 OUTLINE_NOTES = {
     "sans": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt. Noto Sans CJK JP reserves the font name 'Source'; Plangothic declares no Reserved Font Name.",
-    "serif": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Noto Serif CJK JP's are under the SIL Open Font License 1.1, whose full text with its copyright line is OFL.txt; its copyright line names no Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
+    "serif": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Noto Serif CJK JP's and WenJin Mincho's are under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt; Noto Serif CJK JP's copyright line names no Reserved Font Name and WenJin Mincho reserves 'WenJin Mincho', '文津宋体', '文津宋體', '文津明朝', '문진(文津) 명조' (carrying upstream Source Han Serif 'Source' notices). Jigmo's are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
     "woodblock": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Nôm Na Tống's are under the MIT License, whose full text with its copyright lines is MIT.txt.",
-    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
+    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, and Jujak Batang's Hangul companion outlines are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
     "regular": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. TW-Kai's, from 數位發展部's CNS11643中文標準交換碼全字庫 (fonts version 11510.1, https://www.cns11643.gov.tw), are under the Open Government Data License 1.0, whose full text is OGL.txt.",
     "pen-writing": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Kureedo Full's, including the LXGW WenKai Light outlines it carries for code points Klee One lacks, and GenZui Sans's are under the SIL Open Font License 1.1, whose full text with each font's copyright line and reserved names is OFL.txt. GenZui Sans declares no Reserved Font Name.",
 }
@@ -1142,8 +1182,9 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
     # positional form, the parity drawings' leaves, every sequence the font draws, every variation
     # sequence the main font draws with a glyph of its own (`variants`), every operand of
     # the layout table, every operand with a host list, every letter the fonts draw (`letters`), and
-    # every letter the main font maps (`own_letters`).
-    chars = {w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values()) | letters(composer.font) | own_letters(composer.font)
+    # every letter the main font maps (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
+    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values())
+             | letters(composer.font) | own_letters(composer.font) | fallback_cjk(composer.font))
     chars |= variants(composer.font)
     chars |= {form for forms in composer.forms.values() for form, _ in forms}
     chars |= {written for _, written in _INJECT if _leaf(written)}
@@ -1209,10 +1250,11 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         "composer": {"repository": "https://github.com/mkpoli/han-compose", "commit": commit, "dirty": dirty,
                      "style": style.name, "layout_file": layout_file, **inputs},
         "style": style.name,
-        "em": C.EM, "ascent": C.ASCENT, "heavy": style.heavy, "weighted": style.weighted, "quant": QUANT,
+        "em": C.EM, "ascent": C.ASCENT, "heavy": style.heavy, "weighted": bool(composer.weighted), "quant": QUANT,
         "constants": constants(composer),
         "constants_note": "tuple keys are joined with a comma: SHARES[('⿳', 3)] is SHARES['⿳,3']",
         "spelled": sorted(composer.spelled),
+        "rooms": rooms(composer),
         "not_exported": NOT_EXPORTED,
         "paths": PATHS,
         "record": RECORD,
