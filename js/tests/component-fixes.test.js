@@ -1045,6 +1045,90 @@ describe('Korean final 乙 placement', () => {
   })
 })
 
+describe('唯吾知足 ⿱五⿻足⿰矢隹 / ⿳五⿲矢口隹龰', () => {
+  const frame = [0, 0, 1000, 1000]
+  const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
+  const connectedTree = ['⿱', '五', ['⿻', '足', ['⿰', '矢', '隹']]]
+  const lowerTree = ['⿻', '足', ['⿰', '矢', '隹']]
+  const splitTree = ['⿳', '五', ['⿲', '矢', '口', '隹'], '龰']
+  const makeComposer = (fontStyle, hasFoot = true) => {
+    const face = [50, -80, 950, 840]
+    const composer = Object.create(Composer.prototype)
+    composer.fontStyle = fontStyle
+    composer.face = face
+    composer.excluded = () => false
+    composer.own = ch => ch !== '龰' || hasFoot
+    composer.glyph = ch => (ch === '龰' && !hasFoot ? null : sample(`glyph ${ch}`).part)
+    composer.glyphRecord = () => null
+    return { composer, face }
+  }
+
+  it('keeps 足 connected in ⿱五⿻足⿰矢隹 and ⿻足⿰矢隹 across all five faces and nested regions', () => {
+    for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+      const { composer, face } = makeComposer(fontStyle)
+      const out = composer.sharedMouthInscription(connectedTree, face)
+      expect(out).toHaveLength(4)
+      expect(out.every(p => p.fixed && Array.isArray(p.weight) && p.weight.length === 2)).toBe(true)
+      const [five, foot, arrow, bird] = out.map(p => p.target)
+      // 五 sits above 足; 矢 and 隹 flank the upper 口 pocket of 足 while 足 sweeps beneath both.
+      expect(five[1]).toBeGreaterThan(foot[3])
+      expect(arrow[2]).toBeLessThan(bird[0])
+      expect(foot[0]).toBeLessThan(arrow[2])
+      expect(foot[2]).toBeGreaterThan(bird[0])
+      expect(foot[1]).toBeLessThan(arrow[1])
+      expect(out[1].origin).toBe('glyph 足')
+
+      const lower = composer.sharedMouthInscription(lowerTree, face)
+      expect(lower).toHaveLength(3)
+      expect(lower[1].target[2]).toBeLessThan(lower[2].target[0])
+      expect(lower[0].target[1]).toBeLessThan(lower[1].target[1])
+
+      const nested = composer.sharedMouthInscription(connectedTree, [450, -80, 950, 560])
+      expect(nested[2].target[0]).toBeGreaterThan(450 + 0.04 * 500)
+      expect(nested[0].target[3]).toBeLessThanOrEqual(560 - 0.05 * 640 + 1e-6)
+    }
+  })
+
+  it('connects 龰 onto 口 in ⿳五⿲矢口隹龰 across all five faces and nested regions', () => {
+    for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+      const { composer, face } = makeComposer(fontStyle, fontStyle !== 'fangsong')
+      const out = composer.sharedMouthInscription(splitTree, face)
+      expect(out).toHaveLength(5)
+      expect(out.every(p => p.fixed && Array.isArray(p.weight) && p.weight.length === 2)).toBe(true)
+      const [five, arrow, mouth, bird, foot] = out.map(p => p.target)
+      expect(five[1]).toBeGreaterThan(mouth[3])
+      expect(five[0]).toBeLessThan(mouth[0])
+      expect(five[2]).toBeGreaterThan(mouth[2])
+      expect(arrow[2]).toBeLessThan(mouth[0])
+      expect(mouth[2]).toBeLessThan(bird[0])
+      expect(bird[3] - bird[1]).toBeGreaterThan(mouth[3] - mouth[1])
+      // 龰 rises into 口's bottom bar so 口 and 龰 touch seamlessly.
+      expect(foot[3]).toBeGreaterThan(mouth[1])
+      expect(foot[3]).toBeLessThan(mouth[3])
+      const mouthMid = (mouth[0] + mouth[2]) / 2
+      const footMid = (foot[0] + foot[2]) / 2
+      expect(Math.abs(footMid - mouthMid)).toBeLessThan(0.03 * (face[2] - face[0]))
+      expect(out[4].origin).toBe(fontStyle === 'fangsong' ? 'host 足' : 'glyph 龰')
+
+      const nested = composer.sharedMouthInscription(splitTree, [450, -80, 950, 560])
+      expect(nested[1].target[0]).toBeGreaterThan(450 + 0.04 * 500)
+      expect(nested[0].target[3]).toBeLessThanOrEqual(560 - 0.05 * 640 + 1e-6)
+    }
+  })
+
+  it('prefers the left-radical host cut of 矢 when host data is available and respects exclusions', () => {
+    const { composer, face } = makeComposer('sans')
+    composer._customHost = true
+    composer.host = (op, idx, ch) => op === '⿰' && idx === 0 && ch === '矢'
+      ? { record: { h: '知' }, piece: sample('host 知').part } : null
+    const out = composer.sharedMouthInscription(connectedTree, face)
+    expect(out[2].origin).toBe('host 知')
+
+    composer.excluded = ch => ch === '足'
+    expect(composer.sharedMouthInscription(connectedTree, face)).toBeNull()
+  })
+})
+
 describe('招財進寶 ⿺辶⿱宀⿱⿰王尔⿲隹貝招', () => {
   const frame = [0, 0, 1000, 1000]
   const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
