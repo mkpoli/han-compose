@@ -3,9 +3,11 @@ import { contourSections as outline, derived, mapped, partInk, partOf, placed } 
 import { hexOf } from './sha256.js'
 
 const shapes = {
+  sans: '46607e6680ce47b75f2774c2f8f0eff91eeb196459c3937d3d44458d5bc4d18c',
   serif: 'a599fa0d779f80e8202f3bd84b1d8faa530ee766cf6d9c09c41957d6ee23ff55',
   fangsong: '82b9705840f951beba0e0ce5c7bafbdc4e5037d4cb5b867e075f34f51150e39d',
   regular: '076ffccea73b98a6117eb417f9c9c2dd04f098f9c74331f01e2edd1f81d999f7',
+  'pen-writing': '3c29859d88053a7895aa70b5b1aebc48ec4bb7fc622b90bd0e4745b8b903e3e2',
 }
 
 export const usesGhostForm = (node, style) => Object.hasOwn(shapes, style) &&
@@ -13,6 +15,10 @@ export const usesGhostForm = (node, style) => Object.hasOwn(shapes, style) &&
   node[1][2] === '儿' && node[2] === '厶' && !node.note && !node[1].note
 
 function operandContours(c, style) {
+  if (style === 'sans') {
+    // Contour 1 is the short stroke above 田. Contours 2, 6, 7 form 厶.
+    return [[c[3], c[4], c[5], c[8]], [c[0], c[9]], [c[2], c[6], c[7]]]
+  }
   if (style === 'serif') {
     // Contour 8 is the short stroke above 田. Contour 7 is the dot in 厶.
     return [[c[0], c[1], c[2], c[3], c[5]], [c[9], c[10]], [c[4], c[6], c[7]]]
@@ -23,6 +29,15 @@ function operandContours(c, style) {
     return [
       [outline(c, [0, 0, 21], [0, 40, 65], [0, 116, 117]), ...c.slice(1, 5)],
       [outline(c, [0, 117, 142], [0, 0, 0]), outline(c, [0, 65, 116])],
+      [c[5]],
+    ]
+  }
+  if (style === 'pen-writing') {
+    // 田 and both legs share contour 0. Bridge the top stroke (commands 16–20)
+    // and separate the left and right legs below 田. 厶 is already contour 5.
+    return [
+      [outline(c, [0, 8, 16], [0, 20, 34], [0, 39, 40]), ...c.slice(1, 5)],
+      [outline(c, [0, 34, 39]), outline(c, [0, 40, 45], [0, 0, 8])],
       [c[5]],
     ]
   }

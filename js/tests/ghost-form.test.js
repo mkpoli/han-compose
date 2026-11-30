@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { fill, pathRings } from '../src/geometry.js'
 import { files, records, shards } from './fixtures/small-export.js'
-// Noto Serif CJK and Zhuque FangSong (SIL OFL), TW-Kai (CNS11643, OGDL 1.0).
+// Noto Sans CJK, Noto Serif CJK, Zhuque FangSong, and Kureedo (SIL OFL), TW-Kai (CNS11643, OGDL 1.0).
 import donors from './fixtures/ghost-outlines.json' with { type: 'json' }
 
 const id = '⿷⿱田儿厶'
