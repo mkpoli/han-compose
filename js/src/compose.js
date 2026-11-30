@@ -114,6 +114,7 @@ const thornRightCuts = {
   '5290da5002d04471e02c8f83f739f79f44f2134723019d3180a054df64cb7729': [0],
   '028c526e891583bae6a8e0ec9b97bb3cbd763fd5675ab9367329eaeac569d20c': [1],
   'a9619b47bb2eb046c0df1d5ea1ca5145d69807b55ce4fc9e0eb6512b868199f7': [0],
+  'c45e14111934e4e657f7e994ad0b36b1238d4d14ad5be27a0647f1b83f2518c7': [0, 2],
 }
 const isThornRow = node => node[0] === '⿲' && node[1] === '朿' && node[2] === '企' && node[3] === '朿' && !node.note
 const isMuKo = node => node[0] === '⿶' && node[1] === 'む' && node[2] === '子' && !node.note
@@ -877,6 +878,7 @@ const counterFrames = {
     'd520d20950ff8a48f0ea4605377e0a2e2f67e90a38c9da88cc8b3aaac12f59ca': [0, 1],
     '66bd13aca8916e5f0259c53f48699bb6481523b37a67e4637c6cc7bfce7025f5': [1, 2],
     '21c7bc095ac428e708818e2fbef4a48b13f2dcb696789b6ca1fb2d615e6bf701': [1, 2],
+    '7935c2f18fc8c506ca1120819fc41d50330351bf72b2d73d1366bf14d618765c': [0],
   }],
   毛: ['毡', {
     'b1ad78cadf7a8abb7d4d9d5a572f5b5bfe8aaf74772d1e3d1d9ea5014691ec32': [2, 3, 4, 5],
@@ -884,6 +886,7 @@ const counterFrames = {
     'f7dea78f2d96345e0a0e9dd4bfa3b98bbfa6121723241fb8e0d58e654d2d4826': [0],
     '1912e3546cd765f290259aba97ce36946b7c19341e89e988ac5c138314483585': [0],
     'a175e0d4196ca3c602c2e13c041f04798c0535cc87b6c5246210b8f96e5889b7': [1],
+    '3be76e2eb4a37af7159b74b9da885a2e4b74701fd3da93ab5c2c30599f92fd85': [1],
   }],
 }
 const lowerLeftFrames = new Set(['克', '米', '走', '尺'])
@@ -1074,10 +1077,11 @@ const MISSING_DESCRIPTIONS = new Map([
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
-// The five digests identify the verified cuts in Sans, Serif, FangSong, Regular and Pen.
+// The six digests identify the verified cuts in Sans, Serif, FangSong, Regular, Pen, and Woodblock.
 const DRAGON_LEFT = {
   'f0d92e1589da3f6a476744119ca0ef131b59b5d45b11fa57d508f5c799419b5b': [0, 1, 2, 3, 4, 5, 6, 7, 8],
   '2fad145903368fef4ae356280e508df73f5e6b8aca6c19b6efb4bd102c7884fa': [0, 1, 5, 6, 7, 8, 15, 16, 17],
+  'a24abe2284a0c3edca14fdf00f40c464c261dc0ccc34cec70d2d941968f19649': [0, 1, 2, 3, 5],
   '71c4fd45303ecbd3f4e38ba82935062cdbf5a9a627463ccfe629bf0088630bdd': [1, 2, 3, 4],
   '6f08214b8280953ed5c94fd3b311a46de764bfd026dfbfbd069d6e68afd2f26f': [1, 2, 3, 4],
   '140d6ac99f178cbc4b1e1c425a65fb73c721b0c3bb788b36794242c75959829c': [1, 2, 3, 4, 5, 6],
