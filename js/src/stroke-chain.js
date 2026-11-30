@@ -203,8 +203,17 @@ function solve(text) {
   }
   const bx = order(xs, 0), by = order(ys, 1)
   if ([...bx, ...by].some(([a, b]) => a === b)) return null
-  // An axis's lines, in the order the strokes reach them.
-  const idsOf = (/** @type {{ find: (i: number) => number }} */ axis) => [...new Set(Array.from({ length: count }, (_, i) => axis.find(i)))]
+  // An axis's lines, in the order the strokes reach them. A leading reversed 丿 starts from a loose
+  // foot that hangs to the bottom baseline (like 几 and 風), so keep its foot at the end of the y order.
+  const idsOf = (/** @type {{ find: (i: number) => number }} */ axis) => {
+    const ids = [...new Set(Array.from({ length: count }, (_, i) => axis.find(i)))]
+    if (axis === ys && !closed && !graph && strokes[0]?.reversed && strokes[0].char === '丿') {
+      const foot = ys.find(first(strokes[0]))
+      const at = ids.indexOf(foot)
+      if (at >= 0) ids.push(...ids.splice(at, 1))
+    }
+    return ids
+  }
   const ox = orders(idsOf(xs), bx), oy = orders(idsOf(ys), by)
   if (!ox.length || !oy.length) return null
   const bandX = new Set(segments.filter(s => s.kind === 'S').map(s => xs.find(s.from)))

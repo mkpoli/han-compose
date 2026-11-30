@@ -81,3 +81,11 @@ it('draws a chain alone and inside a description', async () => {
   // 丶 in the upper counter, 灬 under the bar.
   expect(dy + dh).toBeLessThan(fy)
 })
+
+it('extends a leading reversed 丿 to the bottom baseline', () => {
+  for (const chain of ['#(-丿𠃍乙)', '#(-丿㇇乙)']) {
+    const solved = solveChain(chain)
+    expect(solved?.broken).toBe(0)
+    expect(along(solved, 0, 'y')).toEqual([0, 1])
+  }
+})
