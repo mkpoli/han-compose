@@ -1,8 +1,11 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { resolveYaoForm } from './yao-forms.js'
+import { collectYaoHosts } from './yao-surgical.js'
 // The composer in the browser: han-compose's export (manifest, layout and the drawing data of each
 // key) loaded as a sequence needs it, and the sequence drawn from it as an SVG path. A file is
 // fetched once a page; a gzipped one (the export writes them so) is unpacked with DecompressionStream.
-import { exactRateForm } from './rate-forms.js'
+import { u26201Choice } from './u26201-forms.js'
+import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { yuanReference } from './yuan-pyramid.js'
@@ -274,7 +277,11 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
       return out
     }
   }
-  if (isAtomicForm(keyOf(tree), fontStyle) || exactRateForm(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
+  if (root) {
+    for (const host of collectYaoHosts(keyOf(tree))) out.push(host)
+  }
+  if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
+  if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)
@@ -348,7 +355,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = recorded(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description)
+  const measured = recorded(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves

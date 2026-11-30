@@ -3,8 +3,9 @@ import { mapped } from './geometry.js'
 
 // Brush-face operand bounds, in a 1000-unit em with an 880-unit ascent.
 // 亽 has a short, centered dot below its open roof (TW-Kai U+4EBD).
-/** @typedef {{char: string, digest: string, indices: number[], box: number[]}} DonorCut */
-/** @type {Record<string, Record<string, { encoded: string, donors?: Record<string, DonorCut>, cells: [string, number[], [number, number]?][] }>>} */
+/** @typedef {{char: string, digest: string, indices: number[], box?: number[]}} DonorPiece */
+/** @typedef {{char: string, digest: string, indices?: number[], box: number[], variant?: 'jian-birang', dots?: {char: string, digest: string}} | {parts: DonorPiece[], box?: number[]}} DonorCut */
+/** @type {Record<string, Record<string, { encoded: string, donors?: Record<string, DonorCut>, cells: [string, number[], [number, number]?, string?][] }>>} */
 const layouts = {
   "pen-writing": {
     '⿳宀𭕄木': {
@@ -17,7 +18,10 @@ const layouts = {
       cells: [['宀', [66, 597, 941, 853]], ['𭕄', [206, 418, 798, 581]], ['木', [62, -81, 943, 380]]],
     },
     '⿰设正': { encoded: '', cells: [['设', [72, -7, 556, 751]], ['正', [529, 55, 927, 696], [-0.30, 0]]] },
+    '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [75, -112, 925, 505]]] },
+    '⿲意情意': { encoded: '', cells: [['意', [0, -110, 304, 870], [-0.55, 0]], ['情', [336, -110, 664, 870], [-0.50, 0]], ['意', [696, -110, 1000, 870], [-0.55, 0]]] },
     '⿱天𭑈': { encoded: '𡙎', cells: [['天', [67, 419, 926, 833]], ['𭑈', [35, -75, 969, 369]]] },
+    '⿱宀西': { encoded: '', cells: [['宀', [45, 465, 955, 845]], ['西', [160, -88, 840, 582]]] },
   },
   regular: {
     '⿳宀𭕄木': {
@@ -30,15 +34,108 @@ const layouts = {
       cells: [['宀', [66, 597, 941, 853]], ['𭕄', [206, 418, 798, 581]], ['木', [62, -81, 943, 380]]],
     },
     '⿰设正': { encoded: '', cells: [['设', [90, -7, 574, 751]], ['正', [511, 55, 909, 696], [0.5, 0.14]]] },
+    '⿰示示': { encoded: '', cells: [['示', [-0.0, -120.1, 482.3, 879.9]], ['示', [519.0, -120.1, 1000.2, 879.9]]] },
+    '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [65, -112, 935, 525]]] },
+    '⿱犬一': { encoded: '', cells: [['犬', [12, 128, 988, 880]], ['一', [20, -108, 975, 22]]] },
+    '⿲意情意': { encoded: '', cells: [['意', [0, -110, 304, 870], [0.68, 0]], ['情', [336, -110, 664, 870], [0.45, 0]], ['意', [696, -110, 1000, 870], [0.68, 0]]] },
     '⿱車🚗': { encoded: '', cells: [['車', [109, 462, 902, 848]], ['🚗', [88, -106, 920, 432]]] },
   },
   serif: {
     '⿰设正': { encoded: '', cells: [['设', [5, -102, 523, 868], [0.65, -0.05]], ['正', [553, -72, 989, 831], [0.81, 0]]] },
+    '⿱亠公': { encoded: '', cells: [['亠', [46.6, 604.6, 943.3, 884.0]], ['公', [6.9, -125.6, 997.1, 555.0]]] },
+    '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [80, -112, 920, 494]]] },
+    '⿱犬一': { encoded: '', cells: [['犬', [14.5, 111.4, 986.5, 878.6]], ['一', [7.4, -74.4, 1003.0, 45.1]]] },
+    '⿲意情意': { encoded: '', cells: [['意', [0, -110, 304, 870], [0.80, -0.05]], ['情', [336, -110, 664, 870], [0.60, -0.08]], ['意', [696, -110, 1000, 870], [0.80, -0.05]]] },
   },
   sans: {
     '⿰设正': { encoded: '', cells: [['设', [9, -87, 518, 856], [0.71, -0.09]], ['正', [551, -68, 984, 816], [0.88, -0.12]]] },
+    '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [80, -112, 920, 490]]] },
+    '⿲意情意': { encoded: '', cells: [['意', [0, -110, 304, 870], [0.65, -0.18]], ['情', [336, -110, 664, 870], [0.55, -0.18]], ['意', [696, -110, 1000, 870], [0.65, -0.18]]] },
+    '⿱宀西': { encoded: '', cells: [['宀', [42, 525, 958, 845]], ['西', [145, -80, 855, 588], [0.10, 0]]] },
   },
   fangsong: {
+    '⿲水水水': {
+      encoded: '㴇',
+      donors: {
+        '水:L': {
+          parts: [
+            { char: '水', digest: '7e2cec0cc9ccd5a99e9a737ac01dd7d53c0bb4e7bc3f1c788993d9be90a3d123', indices: [1], box: [70, 20, 456, 515] },
+            { char: '氺', digest: '379a300f1ea750985f9e1db833bcfb2e5f398a441523dfc6ff84cde3422f2008', indices: [0], box: [313, -109, 559, 812] },
+            { char: '氺', digest: '379a300f1ea750985f9e1db833bcfb2e5f398a441523dfc6ff84cde3422f2008', indices: [4], box: [492, 355, 760, 625] },
+            { char: '氺', digest: '379a300f1ea750985f9e1db833bcfb2e5f398a441523dfc6ff84cde3422f2008', indices: [3], box: [498, 125, 775, 365] },
+          ],
+        },
+      },
+      cells: [
+        ['水', [48, -96, 352, 816], [0.75, 0], '水:L'],
+        ['水', [316, -96, 620, 816], [0.75, 0], '水:L'],
+        ['水', [584, -104, 948, 822], [0.75, 0]],
+      ],
+    },
+    '⿰入鳥': {
+      encoded: '鳰',
+      donors: {
+        入: { char: '入', digest: '3ffad9ebabdc91bdfc8ab954fb7db5970b1c312a876ba8b4ed2c3f1bc3a4dd7c', indices: [0], box: [-15.0, 110.0, 408.0, 695.0] },
+        鳥: { char: '鴿', digest: '76b14836e79e268e8943e0abd4a96f80ab83bf0627890fdb5c9a22fa378b85fa', indices: [0, 3, 5, 6, 7], box: [401.6, -140.4, 991.4, 923.7] },
+      },
+      cells: [['入', [-15.0, 110.0, 408.0, 695.0], [1.05, 0.50]], ['鳥', [401.6, -140.4, 991.4, 923.7]]],
+    },
+    '⿰柬鳥': {
+      encoded: '鶫',
+      donors: {
+        柬: {
+          char: '鶇',
+          digest: '843307dd43c824aa21a731ddef6bf2673012d125583e785fd21fdeb40a568a02',
+          variant: 'jian-birang',
+          dots: { char: '柬', digest: '32b26040644b9f2710fb2ae79f000c3ac591fa29678fe786ee733d1a09c1f6f9' },
+          box: [0.0, -97.8, 512.9, 868.4],
+        },
+        鳥: { char: '鶇', digest: '843307dd43c824aa21a731ddef6bf2673012d125583e785fd21fdeb40a568a02', indices: [1, 5, 7, 8, 9, 10], box: [453.8, -120.0, 1000.0, 880.0] },
+      },
+      cells: [['柬', [0.0, -97.8, 455.0, 868.4]], ['鳥', [465.0, -120.0, 1000.0, 880.0]]],
+    },
+    '⿼叉丶': { encoded: '㕚', cells: [['叉', [-15.5, -127.5, 1000.0, 887.5]], ['丶', [92, 206, 284, 436], [0.35, 0.35]]] },
+    '⿲意情意': { encoded: '', cells: [['意', [0, -110, 304, 870], [0.55, 0]], ['情', [336, -110, 664, 870], [0.50, 0]], ['意', [696, -110, 1000, 870], [0.55, 0]]] },
+    '⿵門水': {
+      encoded: '閖',
+      donors: {
+        門: { char: '閑', digest: 'c480c2c69be38eae1aa7e369ed6d61bbfa3e7fbdeb5c787cb5aac589562d7be0', indices: [0, 1, 3], box: [74.8, -131.7, 933.8, 854.8] },
+        水: { char: '水', digest: '7e2cec0cc9ccd5a99e9a737ac01dd7d53c0bb4e7bc3f1c788993d9be90a3d123', indices: [0, 1], box: [252.0, -15.0, 730.0, 440.0] },
+      },
+      cells: [['門', [74.8, -131.7, 933.8, 854.8]], ['水', [252.0, -15.0, 730.0, 440.0], [0.92, 0.85]]],
+    },
+    '⿵門玉': {
+      encoded: '閠',
+      donors: {
+        門: { char: '閑', digest: 'c480c2c69be38eae1aa7e369ed6d61bbfa3e7fbdeb5c787cb5aac589562d7be0', indices: [0, 1, 3], box: [78.8, -128.5, 935.5, 854.6] },
+        玉: { char: '玉', digest: '9dcae33543c4eb2e95a8994ebe6c97e1472eb592b5e662f5b1d6bff2e0e0800a', indices: [0, 1], box: [260.0, 12.0, 722.0, 425.0] },
+      },
+      cells: [['門', [78.8, -128.5, 935.5, 854.6]], ['玉', [260.0, 12.0, 722.0, 425.0], [0.85, 0.78]]],
+    },
+    '⿵門山': {
+      encoded: '閊',
+      donors: {
+        門: { char: '閑', digest: 'c480c2c69be38eae1aa7e369ed6d61bbfa3e7fbdeb5c787cb5aac589562d7be0', indices: [0, 1, 3], box: [73.6, -127.8, 941.9, 853.2] },
+        山: { char: '山', digest: '188470c3286072f1bdf3e44efccfaad19e3387b174aa685ea3deaab19b1efd1a', indices: [0], box: [275.0, 25.0, 710.0, 420.0] },
+      },
+      cells: [['門', [73.6, -127.8, 941.9, 853.2]], ['山', [275.0, 25.0, 710.0, 420.0], [0.80, 0.95]]],
+    },
+    '⿰弓哥': {
+      encoded: '彁',
+      donors: {
+        弓: { char: '彊', digest: 'b5f3cd82a959ead7171c84e3f950d396ae75085e9c8d03613218d6de97250519', indices: [0], box: [30.8, -100.5, 374.6, 788.2] },
+        哥: { char: '哥', digest: 'ef641e8bd416832fa2ff1fdc650590061f7e4f5a915b99dcb17683215bfbc9bf', indices: [0, 1, 2, 3, 4], box: [367.9, -120.8, 1008.9, 837.3] },
+      },
+      cells: [['弓', [30.8, -100.5, 374.6, 788.2]], ['哥', [367.9, -120.8, 1008.9, 837.3]]],
+    },
+    '⿱海土': {
+      encoded: '塰',
+      donors: {
+        海: { char: '海', digest: 'ab39a72c94070597eb376f28dc2174ea7a6f187dce93c0f5265352a2a197f9f8', indices: [0, 1, 2, 3, 4, 5, 6, 7, 8], box: [13.7, 282.1, 997.8, 893.5] },
+        土: { char: '埜', digest: '44248dce9316f269e1ad29c558c75a364454e90478eeba55b5ba26ab9baaf91a', indices: [0], box: [36.4, -89.4, 988.7, 268.1] },
+      },
+      cells: [['海', [13.7, 282.1, 997.8, 893.5]], ['土', [36.4, -89.4, 988.7, 268.1]]],
+    },
     '⿱沙邑': { encoded: '䣉', cells: [['沙', [155, 400, 855, 834]], ['邑', [251, -56, 902, 368]]] },
     '⿳宀𭕄木': {
       encoded: '𫳍',
@@ -62,6 +159,10 @@ const layouts = {
     },
     '⿰设正': { encoded: '', cells: [['设', [82, -7, 566, 751]], ['正', [519, 55, 917, 696], [0.30, 0.10]]] },
     '⿱𠆢丶': { encoded: '亽', cells: [['人', [62, 265, 964, 793]], ['丶', [397, 135, 551, 298]]] },
+    '⿰示示': { encoded: '', cells: [['示', [-21.3, -109.0, 473.9, 851.6]], ['示', [511.6, -109.0, 1005.8, 851.6]]] },
+    '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [75, -112, 925, 505]]] },
+    '⿱犬一': { encoded: '', cells: [['犬', [27.2, 106.3, 956.6, 895.3]], ['一', [20.4, -84.8, 972.4, 38.1]]] },
+    '⿱宀西': { encoded: '', cells: [['宀', [38, 455, 962, 835]], ['西', [155, -90, 845, 585], [0.15, 0]]] },
   },
 }
 
@@ -71,7 +172,7 @@ export function referenceLayout(node, style) {
   return layouts[style][node.join('')] ?? null
 }
 
-/** @param {[string, number[], [number, number]?][]} cells @param {number[]} region */
+/** @param {[string, number[], [number, number]?, string?][]} cells @param {number[]} region */
 export function referenceBoxes(cells, region) {
   return cells.map(([, box]) => mapped(box, [0, -120, 1000, 880], region))
 }
