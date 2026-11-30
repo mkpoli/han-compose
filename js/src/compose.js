@@ -669,6 +669,7 @@ const KOREAN_DO_PAIR = {
   fangsong: { native: false, padX: 0.065, padY: 0.045, stretch: 1.16, offset: [13, 7], slant: 0.033, matchFrameSlope: true },
   regular: { native: false, padX: 0.075, padY: 0.05, stretch: 1.14, offset: [14, 6.5], slant: 0.030, matchFrameSlope: true },
   'pen-writing': { native: false, padX: 0.085, padY: 0.075, stretch: 1.12, offset: [8, 9], slant: 0.04 },
+  woodblock: { native: false, padX: 0.07, padY: 0.05, stretch: 1.15, offset: [12, 7], slant: 0.03, matchFrameSlope: true },
 }
 
 /** Weighted median slope (dy / dx) of horizontal edges (|dx| >= 4 |dy|) in placed coordinates. */
@@ -2366,10 +2367,11 @@ export class Composer {
     return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, 'empty'), empty: Number(node.slice(1)) }
   }
 
-  /** Preferred host keys depend on rendering identity, independently of the input spelling. */
+  /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
+   *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
   alternatives(node, place) {
-    const key = this.renderKey(node)
-    const out = [key]
+    const key = this.renderKey(node), raw = Array.isArray(node) ? keyOf(node) : key
+    const out = raw !== key ? [raw, key] : [key]
     for (const form of this.rec(key)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
     return out
   }
@@ -2772,7 +2774,9 @@ export class Composer {
    * beside an ordinary 木 and keeps the export's existing glyph or layout. */
   woodFrame(node, region) {
     if (!Array.isArray(node) || node[0] !== '⿺' || node[1] !== '木' || node[2] === '丶' || this.excluded('木')) return null
-    const [, frame, net] = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    const parts = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    if (!parts) return null
+    const [, frame, net] = parts
     const bounds = union([frame.target, net.target])
     const room = net.target.slice()
     // A taller operand can use half the space above 罒 while the top of 木 stays visible.
@@ -3638,7 +3642,9 @@ export class Composer {
    * sit on either side of the tall stem of their enclosing 木. */
   brushRiceFrame(rice, [left, right]) {
     if (this.excluded('木')) return null
-    const [, wood] = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    const parts = componentParts('⿰氵⿺木罒', undefined, this.fontStyle)
+    if (!parts) return null
+    const [, wood] = parts
     const dot = (index, target) => {
       const c = rice.contours[index]
       const stroke = placed(derived(rice, [c]), pointsBox(c.light), target, 0, '米')
@@ -5776,12 +5782,13 @@ export class Composer {
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
    *  from one junction on the curved spine to the other; the closing segment restores the spine. */
   pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'pen-writing'].includes(this.fontStyle)) return null
+    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
     const record = this.glyphRecord('豕')
     if (!record) return null
     const range = {
       '7d61f638d6977488862a868d07925e50569a21b9d55320d0151cc9d753c3b032': [17, 23],
       'e9bcc28600894e9768fbb816568ccbb6fa474cb43dacdb8d1bea046a50aa0a91': [21, 24],
+      '6086b33c41080a75d11dd593ab28f19a61225f3a89b29b8c41ea9a3458160b48': [18, 20],
     }[hexOf(JSON.stringify(record.p))]
     if (!range) return null
     const glyph = partOf(record), contour = glyph.contours[0]
@@ -5790,7 +5797,7 @@ export class Composer {
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
     const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
     const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(contour.heavy) }])
+      light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
     const target = fitted(glyph.box, region, this.C.STRETCH)
     const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
     if (!this.separate) return [result]
@@ -6167,7 +6174,7 @@ export class Composer {
   /** The shallow 𦉪十 under 羔口. In the single-outline faces the frame's two legs
    *  share the lintel and the 十 occupies the full opening below. */
   gaoMouthFoot(box, style) {
-    if (this.separate || ['sans', 'serif'].includes(this.fontStyle) || this.excluded('𦉪')) return null
+    if (this.separate || ['sans', 'serif', 'woodblock'].includes(this.fontStyle) || this.excluded('𦉪')) return null
     const joined = !this.excluded('冂') && !this.excluded('儿') && this.designedCut('𦉪', GAO_MOUTH_CUTS)
     // 裔 supplies the roof and both legs in one contour in Kureedo and TW-Kai.
     // Fangsong uses its own 冂 and the short lower strokes of 兜.
