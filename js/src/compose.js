@@ -4678,7 +4678,8 @@ export class Composer {
     const yiHost = yiCrossDonor(child, this.fontStyle)
     if (yiHost) {
       const proxy = yiHost === '戴' ? '𢦏' : yiHost
-      if (!this.excluded(proxy)) return proxy
+      if (![yiHost, proxy, '弋', '十'].some(ch => this.excluded(ch)) &&
+          !(yiHost === '哉' && this.excluded('口'))) return proxy
     }
     return null
   }
@@ -6137,12 +6138,9 @@ export class Composer {
       const gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
-      const least = C.FACING_LEAST?.[axis]
-      // Match Python's default FACING_LEAST (12) when an older export omits it, so a small
-      // stroke graze on an interlocking pair opens to 12 units instead of the 72-unit median.
-      const short = least === undefined
-        ? Math.max(C.FACING[axis] - gaps.median, gaps.min <= 0 ? 12 - gaps.min : 0)
-        : Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
+      // Match Python's default FACING_LEAST (12, 12) when an older export omits it.
+      const least = C.FACING_LEAST?.[axis] ?? 12
+      const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
       if (short <= 0) continue
       apart(a, b, axis, short, C.SQUEEZE)
     }
@@ -6151,8 +6149,7 @@ export class Composer {
   /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
    *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
   clear(out) {
-    const least = this.C.FACING_LEAST
-    if (!least) return
+    const least = this.C.FACING_LEAST ?? [12, 12]
     const drawn = new Set(out)
     for (const [axis, a, b] of this.spaced) {
       const parts = [...a, ...b]
