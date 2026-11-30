@@ -83,9 +83,14 @@ it('draws a chain alone and inside a description', async () => {
 })
 
 it('extends a leading reversed 丿 to the bottom baseline', () => {
-  for (const chain of ['#(-丿𠃍乙)', '#(-丿㇇乙)']) {
-    const solved = solveChain(chain)
-    expect(solved?.broken).toBe(0)
-    expect(along(solved, 0, 'y')).toEqual([0, 1])
-  }
+  const zhe = solveChain('#(-丿𠃍乙)')
+  expect(zhe?.broken).toBe(0)
+  expect(along(zhe, 0, 'y')).toEqual([0, 1])
+  expect(along(zhe, 0, 'x')[0]).toBeLessThan(0.25)
+  expect(along(zhe, 1, 'y')[2]).toBeGreaterThanOrEqual(0.35)
+
+  const pie = solveChain('#(-丿㇇乙)')
+  expect(pie?.broken).toBe(0)
+  expect(along(pie, 0, 'y')).toEqual([0, 1])
+  expect(along(pie, 1, 'x')[2]).toBeGreaterThan(along(pie, 0, 'x')[0])
 })
