@@ -304,7 +304,7 @@ it('retains native contours outside each of two split grass heads', async () => 
 })
 
 it('groups the enclosing 木 under the leaves of each manuscript spelling', () => {
-  for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+  for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
     const expanded = componentParts('⿰氵⿺木罒', undefined, style)
     const contracted = componentParts('⿺沐罒', undefined, style)
     expect(expanded).toHaveLength(3)
