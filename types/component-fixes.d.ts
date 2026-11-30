@@ -24,6 +24,8 @@ export declare function dotIn(composer: any, band: any): {
     origin: any;
 } | null;
 export declare const WEALTH_IDS = "\u2FFA\u8FB6\u2FF1\u5B80\u2FF1\u2FF0\u738B\u5C14\u2FF2\u96B9\u8C9D\u62DB";
+/** Whether a positive weight widens (+1) or thins (-1) `part`'s contours. */
+export declare function growthDirection(part: any): -1 | 1;
 /**
  * The seven leaf boxes of `⿺辶⿱宀⿱⿰王尔⿲隹貝招` across all five faces, with
  * clearance on interior edges when nested inside a larger `face`.

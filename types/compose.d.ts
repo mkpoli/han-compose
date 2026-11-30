@@ -313,7 +313,8 @@ export declare class Composer {
         origin: any;
         empty: number;
     };
-    /** Preferred host keys depend on rendering identity, independently of the input spelling. */
+    /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
+     *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
     alternatives(node: any, place: any): any[];
     /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
      *  a piece, which the composer weighs before finding it cannot cut them. */
@@ -448,12 +449,29 @@ export declare class Composer {
     /** Reuse the 木 and the opening from the manuscript form. The dot in 术 sits
      * beside an ordinary 木 and keeps the export's existing glyph or layout. */
     woodFrame(node: any, region: any): {
-        frame: any;
+        frame: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+            fixed: boolean;
+        };
         room: any[];
     } | null;
     /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
      *  榛 the narrow 𡗗. The sweep is 处’s in Zhuque and 麵’s in TW-Kai. */
     wheatFaceParts(node: any, region: any): any[] | null;
+    sharedMouthInscription(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        native: any;
+        origin: any;
+        weight: number[];
+        fixed: boolean;
+    }[] | null;
     koreanPair(node: any, region: any, atRoot?: boolean): {
         part: any;
         source: any;
@@ -747,6 +765,8 @@ export declare class Composer {
     strokesAlong(ch: any, axis: any): any;
     /** A fallback cut with a detached bar the native cuts lack is left out (`_native_shapes`). */
     nativeShapes(ranked: any): any;
+    /** Encoded character whose learned layout profile and shape features match a designed operand. */
+    shapeProxy(child: any): any;
     /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
      *  no character of its own, and is read as the character it is a shape of (`like`). */
     predict(op: any, children: any): number[][];

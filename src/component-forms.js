@@ -38,8 +38,8 @@ const formOf = groups => {
 // keeps its own glyph, and the layout reads what the export records of the description.
 const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]) => [style,
   new Map(Object.entries(forms).map(([text, groups]) => [text, { ...formOf(groups), native: data.native?.[style]?.includes(text) ?? false }]))]))
-for (const [style, groups] of Object.entries(splitGrass)) styles[style].set('⺿', formOf(groups))
-for (const [style, groups] of Object.entries(inwardGrass)) styles[style].set('⻀', formOf(groups))
+for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
+for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
@@ -60,19 +60,20 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
   const form = formOf(groups)
-  styles[style].set('⿰氵⿺木罒', form)
+  const map = styles[style] ??= new Map()
+  map.set('⿰氵⿺木罒', form)
   const [water, wood, net] = groups
-  styles[style].set('⿺沐罒', formOf([[...water, ...wood], net]))
+  map.set('⿺沐罒', formOf([[...water, ...wood], net]))
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
-for (const [style, groups] of Object.entries(waterEnclosure)) styles[style].set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
+for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
 const numberedStyles = Object.fromEntries(Object.entries(numbered.forms).map(([style, entries]) => [style,
   new Map(Object.entries(entries).map(([text, groups]) => [text, formOf(groups)]))]))
 // 潮語十五音: a short 丨 stands between the bend and hooked body cut from the same 水.
-for (const [style, groups] of Object.entries(waterStrokeRow)) styles[style].set('⿲㇇丨𰛅', { ...formOf(groups), donors: ['水', '丨'] })
+for (const [style, groups] of Object.entries(waterStrokeRow)) (styles[style] ??= new Map()).set('⿲㇇丨𰛅', { ...formOf(groups), donors: ['水', '丨'] })
 const numberedDrawing = (text, style) => numberedStyles[style]?.get(text) ?? null
 const numberedRefs = new Set()
 export const isNumberedReference = (text, style) => numberedRefs.has(text) && isComponentForm(text, style)

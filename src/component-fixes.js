@@ -51,7 +51,7 @@ const centreY = box => (box[1] + box[3]) / 2
 
 /** Close the gap after 忄 without stretching its dots or the neighbouring glyph. */
 function heartColumnSpacing(parts, composer) {
-  if (parts.length !== 2 || !['fangsong', 'regular', 'pen-writing'].includes(composer.fontStyle)) return parts
+  if (parts.length !== 2 || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(composer.fontStyle)) return parts
   const [heart, body] = parts, frame = union([heart.target, body.target])
   const move = Math.max(0, (body.target[0] - heart.target[2] - .022 * widthOf(frame)) / 2)
   return parts.map((part, i) => ({ ...part, target: part.target.map((v, axis) => axis % 2 ? v : v + (i ? -move : move)) }))
@@ -432,7 +432,7 @@ const wealthLayout = {
 }
 
 /** Whether a positive weight widens (+1) or thins (-1) `part`'s contours. */
-function growthDirection(part) {
+export function growthDirection(part) {
   if (!part.part?.contours?.some(c => Array.isArray(c.ops?.[0]))) return 1
   const ink = w => {
     const candidate = { ...part, weight: [w, w] }
@@ -621,15 +621,15 @@ const gongKouFix = {
   },
 }
 
-/** Tuck 火 up to meet 大's splayed legs on both sides in FangSong and Pen 𤍾. */
+/** Tuck 火 up to meet 大's splayed legs on both sides in FangSong, Pen, and Woodblock 𤍾. */
 const linDaHuoFix = {
   glyphs: {},
   apply(parts, composer, region) {
-    if (parts.length !== 3 || !['fangsong', 'pen-writing'].includes(composer.fontStyle)) return parts
+    if (parts.length !== 3 || !['fangsong', 'pen-writing', 'woodblock'].includes(composer.fontStyle)) return parts
     const frame = region ?? union(parts.map(p => p.target))
-    const boxes = composer.fontStyle === 'fangsong'
-      ? [[0.02, 0.60, 0.98, 1.00], [0.00, 0.25, 1.00, 0.62], [0.04, 0.00, 0.96, 0.39]]
-      : [[0.02, 0.59, 0.98, 1.00], [0.00, 0.26, 1.00, 0.60], [0.04, 0.00, 0.96, 0.42]]
+    const boxes = composer.fontStyle === 'pen-writing'
+      ? [[0.02, 0.59, 0.98, 1.00], [0.00, 0.26, 1.00, 0.60], [0.04, 0.00, 0.96, 0.42]]
+      : [[0.02, 0.60, 0.98, 1.00], [0.00, 0.25, 1.00, 0.62], [0.04, 0.00, 0.96, 0.39]]
     return parts.map((part, i) => ({ ...part, target: mapped(boxes[i], [0, 0, 1, 1], frame) }))
   },
 }
@@ -813,7 +813,7 @@ export const COMPONENT_FIXES = {
   '⿰舟邊': {
     glyphs: {},
     apply(parts, composer, region) {
-      if (parts.length !== 2 || !['fangsong', 'regular', 'pen-writing'].includes(composer.fontStyle)) return parts
+      if (parts.length !== 2 || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(composer.fontStyle)) return parts
       const [boat, border] = parts
       if (composer.fontStyle !== 'regular') {
         const frame = union(parts.map(part => part.target))
