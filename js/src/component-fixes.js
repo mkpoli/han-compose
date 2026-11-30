@@ -4,7 +4,7 @@
 // description it corrects, the SHA-256 outlines of the glyphs it was read against, and the parts it
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
-import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, makePart, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
+import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, makePart, mapped, partInk, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
 import { hexOf } from './sha256.js'
 import { penGrassKu } from './grass-ku.js'
 
@@ -316,6 +316,160 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
+export const WEALTH_IDS = '⿺辶⿱宀⿱⿰王尔⿲隹貝招'
+// Normalized face coordinates and stroke weight adjustments across all five faces,
+// in reading order of the seven leaves of ⿺辶⿱宀⿱⿰王尔⿲隹貝招: 辶, 宀, 王, 尔, 隹, 貝, 招.
+// 王 and 尔 tuck up inside 宀's cavity (between its left drop and right hook, directly beneath its
+// horizontal beam), while 隹, 貝, and 招 stand taller below, close above 辶's sweeping foot.
+// Positive embolden values add ink; negative values thin strokes (sign is flipped automatically
+// per part for exports whose contours wind inward, such as Pen/WenKai).
+const wealthLayout = {
+  sans: {
+    frame: [0.00, 0.00, 1.00, 1.00],
+    boxes: [
+      [0.00, 0.00, 1.00, 0.96],
+      [0.285, 0.725, 1.00, 1.00],
+      [0.355, 0.545, 0.625, 0.803],
+      [0.65, 0.545, 0.92, 0.803],
+      [0.295, 0.145, 0.515, 0.51],
+      [0.54, 0.14, 0.745, 0.51],
+      [0.765, 0.14, 0.995, 0.51],
+    ],
+    embolden: [
+      [-0.08, -0.08],
+      [-0.28, -0.40],
+      [0.50, 0.65],
+      [0.50, 0.65],
+      [0.50, 0.70],
+      [0.65, 0.72],
+      [0.70, 0.75],
+    ],
+  },
+  serif: {
+    frame: [0.00, 0.00, 1.00, 1.00],
+    boxes: [
+      [0.00, 0.00, 1.00, 0.96],
+      [0.265, 0.68, 1.00, 1.00],
+      [0.37, 0.54, 0.618, 0.792],
+      [0.64, 0.54, 0.87, 0.792],
+      [0.29, 0.145, 0.515, 0.508],
+      [0.535, 0.14, 0.745, 0.508],
+      [0.765, 0.14, 0.995, 0.508],
+    ],
+    embolden: [
+      [-0.04, -0.02],
+      [0.12, 0.18],
+      [0.20, 0.70],
+      [0.50, 0.70],
+      [0.50, 0.75],
+      [0.80, 0.85],
+      [0.85, 0.85],
+    ],
+  },
+  fangsong: {
+    frame: [-0.01, -0.01, 1.02, 0.99],
+    boxes: [
+      [0.00, 0.00, 1.00, 0.94],
+      [0.275, 0.665, 1.015, 1.00],
+      [0.37, 0.525, 0.615, 0.768],
+      [0.635, 0.525, 0.875, 0.782],
+      [0.325, 0.19, 0.535, 0.492],
+      [0.555, 0.155, 0.755, 0.492],
+      [0.775, 0.148, 0.995, 0.492],
+    ],
+    embolden: [
+      [-0.22, -0.28],
+      [0.00, 0.05],
+      [0.48, 0.48],
+      [0.92, 0.85],
+      [0.60, 0.48],
+      [0.90, 0.76],
+      [0.95, 0.82],
+    ],
+  },
+  regular: {
+    frame: [-0.04, -0.03, 1.04, 1.02],
+    boxes: [
+      [0.00, 0.00, 1.00, 0.94],
+      [0.255, 0.67, 1.015, 1.00],
+      [0.365, 0.53, 0.615, 0.765],
+      [0.64, 0.53, 0.875, 0.78],
+      [0.335, 0.205, 0.535, 0.495],
+      [0.555, 0.175, 0.755, 0.495],
+      [0.775, 0.165, 0.995, 0.495],
+    ],
+    embolden: [
+      [-0.24, -0.34],
+      [-0.08, -0.02],
+      [0.32, 0.36],
+      [0.92, 0.85],
+      [0.64, 0.52],
+      [0.80, 0.70],
+      [0.94, 0.84],
+    ],
+  },
+  'pen-writing': {
+    frame: [-0.02, -0.01, 1.02, 1.00],
+    boxes: [
+      [0.00, 0.00, 1.00, 0.94],
+      [0.28, 0.68, 1.01, 1.00],
+      [0.37, 0.535, 0.618, 0.782],
+      [0.64, 0.535, 0.87, 0.782],
+      [0.305, 0.155, 0.52, 0.498],
+      [0.545, 0.14, 0.755, 0.498],
+      [0.775, 0.135, 0.995, 0.498],
+    ],
+    embolden: [
+      [-0.20, -0.24],
+      [0.00, 0.02],
+      [0.48, 0.48],
+      [0.80, 0.75],
+      [0.52, 0.42],
+      [0.78, 0.68],
+      [0.88, 0.78],
+    ],
+  },
+}
+
+/** Whether a positive weight widens (+1) or thins (-1) `part`'s contours. */
+export function growthDirection(part) {
+  if (!part.part?.contours?.some(c => Array.isArray(c.ops?.[0]))) return 1
+  const ink = w => {
+    const candidate = { ...part, weight: [w, w] }
+    const box = drawnBox(candidate)
+    const mask = fill(groupRings([candidate], 12), 48, box)
+    let count = 0
+    for (let k = 0; k < mask.length; k++) if (mask[k]) count++
+    return count
+  }
+  return ink(0.5) >= ink(0) ? 1 : -1
+}
+
+/**
+ * The seven leaf boxes of `⿺辶⿱宀⿱⿰王尔⿲隹貝招` across all five faces, with
+ * clearance on interior edges when nested inside a larger `face`.
+ * @param {string} key
+ * @param {string} style
+ * @param {number[]} region
+ * @param {number[] | null} [face]
+ * @returns {number[][] | null}
+ */
+export function wealthBoxes(key, style, region, face = null) {
+  const spec = key === WEALTH_IDS ? wealthLayout[style] : null
+  if (!spec) return null
+  const atRoot = !face || region.every((v, i) => Math.abs(v - face[i]) < 1)
+  let frame = region
+  if (!atRoot && face) {
+    const fw = face[2] - face[0], fh = face[3] - face[1]
+    const rw = region[2] - region[0], rh = region[3] - region[1]
+    const leftInset = region[0] > face[0] + 0.02 * fw ? 0.05 * rw : 0
+    const topInset = region[3] < face[3] - 0.02 * fh ? 0.05 * rh : 0
+    if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
+  }
+  const inkFrame = atRoot ? mapped(spec.frame, [0, 0, 1, 1], frame) : frame
+  return spec.boxes.map(box => mapped(box, [0, 0, 1, 1], inkFrame))
+}
+
 // The second inscription in UHK 港生活's photograph of four red fai chun (日進斗金, 2015-02-12,
 // https://hk.ulifestyle.com.hk/topic/detail/200474/). Bounds are in reading order of the five
 // leaves of ⿱⿰日斗⿺辶⿰隹金: 日, 斗, 辶, 隹, 金.
@@ -413,14 +567,105 @@ const danCliff = {
     const inCliff = box => mapped(box, [0, 0, 1, 1], frame)
     const pen = composer.fontStyle === 'pen-writing'
     // Seat 儿 directly under 厃's horizontal bar, followed by 工 and 口 of 𢀛.
-    // Leave weights unlocked so the composer's winding-aware balancer weights each piece evenly.
+    // In Pen, leave weights unlocked for winding-aware balance; in FangSong, embolden the
+    // reduced inner glyphs to match 扌 and 厃's native stroke thickness.
+    const fsWeight = w => pen ? {} : { weight: w, fixed: true }
     return [
       cliff,
-      { ...legs, target: inCliff(pen ? [0.35, 0.44, 0.95, 0.64] : [0.34, 0.45, 0.96, 0.66]) },
-      { ...gong, target: inCliff(pen ? [0.39, 0.23, 0.91, 0.40] : [0.38, 0.24, 0.92, 0.41]) },
-      { ...mouth, target: inCliff(pen ? [0.43, 0.01, 0.87, 0.20] : [0.43, 0.02, 0.87, 0.21]) },
+      { ...legs, target: inCliff(pen ? [0.35, 0.44, 0.95, 0.64] : [0.34, 0.45, 0.96, 0.66]), ...fsWeight([0.46, 0.46]) },
+      { ...gong, target: inCliff(pen ? [0.39, 0.23, 0.91, 0.40] : [0.38, 0.24, 0.92, 0.41]), ...fsWeight([0.44, 0.44]) },
+      { ...mouth, target: inCliff(pen ? [0.43, 0.01, 0.87, 0.20] : [0.43, 0.02, 0.87, 0.21]), ...fsWeight([0.30, 0.30]) },
     ]
   },
+}
+
+/** Shear a part's contours vertically about its horizontal midpoint by `slope` (dy / dx). */
+function sheared(part, slope) {
+  if (!slope) return part
+  const cx = centreX(part.source)
+  const contours = part.part.contours.map(c => {
+    const move = pts => {
+      const out = Float64Array.from(pts)
+      for (let i = 0; i < out.length; i += 2) out[i + 1] += slope * (out[i] - cx)
+      return out
+    }
+    return { ...c, light: move(c.light), heavy: move(c.heavy ?? c.light) }
+  })
+  const box = union(contours.map(c => pointsBox(c.light)))
+  return { ...revised(part, contours, box), source: box }
+}
+
+const REGULAR_GONG_KOU_HASH = '9743c349b221ae181ba8d8f1d34800ed70f2863d8f84dcf602a3505b1f4c9af4'
+
+/** Match the horizontal bar slant of 工 and 口 in FangSong and Regular 𢀛 / ⿱工口. */
+const gongKouFix = {
+  glyphs: {},
+  apply(parts, composer, region) {
+    if (composer.fontStyle === 'regular' && parts.length === 1 && parts[0].origin === 'glyph 𢀛' &&
+        parts[0].part.contours.length === 3) {
+      const rec = composer.glyphRecord('𢀛')
+      if (!rec || hexOf(JSON.stringify(rec.p)) !== REGULAR_GONG_KOU_HASH) return parts
+      const base = parts[0]
+      const gBox = pointsBox(base.part.contours[0].light)
+      const kBox = union([pointsBox(base.part.contours[1].light), pointsBox(base.part.contours[2].light)])
+      const gcx = centreX(gBox), kcx = centreX(kBox)
+      // Align TW-Kai's steeper 口 top bar with 工's bottom bar so both share a gentle rise.
+      const contours = base.part.contours.map((c, idx) => {
+        const slope = idx === 0 ? -0.03 : -0.06, cx = idx === 0 ? gcx : kcx
+        const move = pts => {
+          const out = Float64Array.from(pts)
+          for (let i = 0; i < out.length; i += 2) out[i + 1] += slope * (out[i] - cx)
+          return out
+        }
+        return { ...c, light: move(c.light), heavy: move(c.heavy ?? c.light) }
+      })
+      const box = union(contours.map(c => pointsBox(c.light)))
+      return [{ ...revised(base, contours, box), source: box, target: region ?? base.target }]
+    }
+    if (parts.length !== 2 || !['fangsong', 'regular'].includes(composer.fontStyle)) return parts
+    const frame = region ?? union(parts.map(p => p.target))
+    const [gong, mouth] = parts
+    if (composer.fontStyle === 'fangsong') {
+      const nativeMouth = !composer.excluded?.('口') && composer.glyph?.('口')
+      const lower = nativeMouth
+        ? { ...placed(nativeMouth, nativeMouth.box, mouth.target, composer.ink('口'), 'glyph 口'), ...(mouth.leaf !== undefined ? { leaf: mouth.leaf } : {}) }
+        : mouth
+      return [
+        { ...gong, target: mapped([0.02, 0.50, 0.98, 0.93], [0, 0, 1, 1], frame) },
+        sheared({ ...lower, target: mapped([0.21, 0.02, 0.79, 0.44], [0, 0, 1, 1], frame) }, nativeMouth ? -0.04 : -0.055),
+      ]
+    }
+    return [
+      sheared({ ...gong, target: mapped([0.02, 0.50, 0.98, 0.93], [0, 0, 1, 1], frame) }, -0.02),
+      sheared({ ...mouth, target: mapped([0.20, 0.02, 0.80, 0.43], [0, 0, 1, 1], frame) }, -0.05),
+    ]
+  },
+}
+
+/** Tuck 火 up to meet 大's splayed legs on both sides in FangSong and Pen 𤍾. */
+const linDaHuoFix = {
+  glyphs: {},
+  apply(parts, composer, region) {
+    if (parts.length !== 3 || !['fangsong', 'pen-writing'].includes(composer.fontStyle)) return parts
+    const frame = region ?? union(parts.map(p => p.target))
+    const boxes = composer.fontStyle === 'fangsong'
+      ? [[0.02, 0.60, 0.98, 1.00], [0.00, 0.25, 1.00, 0.62], [0.04, 0.00, 0.96, 0.39]]
+      : [[0.02, 0.59, 0.98, 1.00], [0.00, 0.26, 1.00, 0.60], [0.04, 0.00, 0.96, 0.42]]
+    return parts.map((part, i) => ({ ...part, target: mapped(boxes[i], [0, 0, 1, 1], frame) }))
+  },
+}
+// Regular's host cut of 隹 from 䳡 (⿰隹鳥) carries contour 4 ([476, 52, 547, 210]),
+// the leftmost 灬 dot of 鳥. Drop it when drawing 䳡's 隹 in 招財進寶.
+const REGULAR_BIRD_HOST_HASH = '0465b12c59d76ca4e931e099bca1a37dbd292a2205c10af8d020f74439a9ed58'
+
+function cleanRegularBird(part, composer, target) {
+  if (composer.fontStyle !== 'regular' || !/^(?:host|learned) 䳡$/.test(part.origin) || part.part.contours.length !== 5) {
+    return { ...part, target }
+  }
+  const record = composer.glyphRecord?.('䳡')
+  if (!record || hexOf(JSON.stringify(record.p)) !== REGULAR_BIRD_HOST_HASH) return { ...part, target }
+  const clean = derived(part.part, part.part.contours.slice(0, 4))
+  return placed(clean, clean.box, target, part.native, part.origin)
 }
 
 // TW-Kai's standalone 虍 draws a compact radical 七 high under the hood, leaving the lower half empty.
@@ -478,16 +723,69 @@ export const COMPONENT_FIXES = {
   '⿳丷冖兀': {
     glyphs: {},
     apply(parts, composer, region) {
-      if (composer.fontStyle !== 'fangsong' || parts.length !== 3) return parts
-      const [dots, cover, feet] = parts
+      if (['一', '儿', '兀'].some(ch => composer.excluded(ch))) return parts
+      const style = composer.fontStyle
       const cell = box => mapped(box, [0, 0, 1, 1], region)
-      // Give 丷 taller vertical strokes, lower 冖 as a full roof, and keep a shorter 兀 tucked inside 冖.
-      const dotsBox = fitted(dots.source, cell([0.16, 0.58, 0.84, 0.99]), 1.35)
-      return [
-        { ...dots, target: dotsBox },
-        { ...cover, target: cell([0.04, 0.36, 0.96, 0.60]) },
-        { ...feet, target: cell([0.13, 0.02, 0.87, 0.42]) },
-      ]
+      const [dots] = parts
+      if (!dots) return parts
+
+      // Keep 冖 and 儿 (丿 + 乚) completely untransformed: break 兀 into 一 + 儿 and shorten ONLY 一
+      // so the top horizontal bar tucks cleanly inside 冖's walls across all five faces.
+      if (parts.length === 2 && ['sans', 'serif'].includes(style)) {
+        const lower = parts[1], wu = composer.glyph('兀')
+        if (lower.part.contours.length !== 2 || !wu || wu.contours.length !== 3) return parts
+        const boxes = lower.part.contours.map(c => pointsBox(c.light))
+        const coverIdx = boxes[0][1] > boxes[1][1] ? 0 : 1
+        const coverContour = lower.part.contours[coverIdx]
+        const coverPart = derived(lower.part, [coverContour])
+        const cover = placed(coverPart, coverPart.box, cell([0.04, 0.50, 0.96, 0.72]), partInk(coverPart), lower.origin)
+        const wuBox = cell(style === 'sans' ? [0.06, 0.00, 0.94, 0.54] : [0.04, 0.00, 0.96, 0.54])
+        const wuPlaced = placed(wu, wu.box, wuBox, composer.ink('兀'), 'glyph 兀')
+        // Contour 2 in Noto Sans / Serif 兀 is the standalone 一 bar; contours 0 & 1 are untouched 丿 and 乚.
+        const barSpan = cell(style === 'sans' ? [0.19, 0, 0.81, 0] : [0.18, 0, 0.82, 0])
+        const wuShort = respanned(wuPlaced, 2, barSpan[0], barSpan[2])
+        return [dots, cover, wuShort]
+      }
+
+      const yi = composer.glyph('一'), er = composer.glyph('儿')
+      if (!yi || !er) return parts
+
+      if (style === 'regular' && parts.length === 2) {
+        const lower = parts[1]
+        if (lower.part.contours.length !== 2) return parts
+        const boxes = lower.part.contours.map(c => pointsBox(c.light))
+        const coverIdx = boxes[0][1] > boxes[1][1] ? 0 : 1
+        const coverPart = derived(lower.part, [lower.part.contours[coverIdx]])
+        const cover = { ...placed(coverPart, coverPart.box, cell([0.06, 0.49, 0.94, 0.71]), partInk(coverPart), lower.origin), fixed: true }
+        const bar = { ...placed(yi, yi.box, cell([0.21, 0.38, 0.79, 0.49]), composer.ink('一'), 'glyph 一', [0.14, 0.14]), fixed: true }
+        const legs = { ...placed(er, er.box, cell([0.11, 0.00, 0.89, 0.45]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
+        return [dots, cover, bar, legs]
+      }
+
+      if (parts.length !== 3) return parts
+      const [, cover] = parts
+      if (style === 'fangsong') {
+        const dotsBox = fitted(dots.source, cell([0.20, 0.72, 0.80, 0.98]), 1.35)
+        const bar = { ...placed(yi, yi.box, cell([0.21, 0.39, 0.79, 0.50]), composer.ink('一'), 'glyph 一', [0.18, 0.18]), fixed: true }
+        const legs = { ...placed(er, er.box, cell([0.10, 0.00, 0.90, 0.45]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
+        return [
+          { ...dots, target: dotsBox },
+          { ...cover, target: cell([0.03, 0.49, 0.97, 0.72]) },
+          bar,
+          legs,
+        ]
+      }
+      if (style === 'pen-writing') {
+        const bar = { ...placed(yi, yi.box, cell([0.21, 0.40, 0.79, 0.50]), composer.ink('一'), 'glyph 一', [0, 0]), fixed: true }
+        const legs = { ...placed(er, er.box, cell([0.08, 0.00, 0.92, 0.46]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
+        return [
+          dots,
+          { ...cover, target: cell([0.03, 0.50, 0.97, 0.73]) },
+          bar,
+          legs,
+        ]
+      }
+      return parts
     },
   },
   '⿱加𠃍': {
@@ -499,49 +797,78 @@ export const COMPONENT_FIXES = {
       return [upper, { ...hook, target: mapped([.23, .01, .75, .44], [0, 0, 1, 1], region) }]
     },
   },
-  '⿻足⿰矢隹': {
-    glyphs: {},
-    apply(parts, composer, region) {
-      if (parts.length < 2 || parts.length > 3) return parts
-      const foot = parts[0]
-      if (!foot || !/足/.test(foot.origin ?? '')) return parts
-      let left = parts[1], right = parts[2]
-      if (parts.length === 2) {
-        if (composer.excluded('矢') || composer.excluded('隹')) return parts
-        const arrow = composer.glyph('矢'), bird = composer.glyph('隹')
-        if (!arrow || !bird) return parts
-        left = placed(arrow, arrow.box, arrow.box, composer.ink('矢'), 'glyph 矢')
-        right = placed(bird, bird.box, bird.box, composer.ink('隹'), 'glyph 隹')
-      }
-      const cell = box => mapped(box, [0, 0, 1, 1], region)
-      const narrow = composer.fontStyle === 'sans' || composer.fontStyle === 'serif'
-      // Keep 足 intact and connected: its 口 sits between 矢 and 隹 while 龰 extends beneath both.
-      const footBox = narrow ? [0.255, 0, 0.745, 0.99] : [0.22, 0, 0.78, 0.99]
-      const leftBox = narrow ? [0.00, 0.42, 0.285, 0.98] : [0.00, 0.42, 0.295, 1.00]
-      const rightBox = narrow ? [0.715, 0.42, 1.00, 0.98] : [0.705, 0.42, 1.00, 1.00]
-      return [
-        { ...foot, target: cell(footBox) },
-        { ...left, target: cell(leftBox) },
-        { ...right, target: cell(rightBox) },
-      ]
-    },
-  },
-  '⿱五⿻足⿰矢隹': {
-    glyphs: {},
-    apply(parts, _composer, region) {
-      if (parts.length !== 4) return parts
-      const [five, ...below] = parts
-      const cell = box => mapped(box, [0, 0, 1, 1], region)
-      const lower = union(below.map(p => p.target))
-      const lowerBand = cell([0, 0, 1, 0.74])
-      return [
-        { ...five, target: cell([0.25, 0.77, 0.75, 1.00]) },
-        ...below.map(p => ({ ...p, target: mapped(p.target, lower, lowerBand) })),
-      ]
-    },
-  },
   '⿸厃⿱儿𢀛': danCliff,
   '⿸厃⿱儿⿱工口': danCliff,
+  '⿲子子子': {
+    glyphs: {},
+    apply(parts, composer) {
+      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 3) return parts
+      const [left, middle, right] = parts
+      if (left.origin === 'glyph 子' || middle.origin !== 'glyph 子') return parts
+      // Give the middle 子 the same rising-stroke (提) side cut as the left column, matching Sans, Serif and Regular 𡦪.
+      return [
+        left,
+        { ...middle, part: left.part, source: left.source, native: left.native, origin: left.origin,
+          target: [middle.target[0], left.target[1], middle.target[2], left.target[3]] },
+        right,
+      ]
+    },
+  },
+  '⿱林𤆍': linDaHuoFix,
+  '⿱林⿱大火': linDaHuoFix,
+  '⿱工口': gongKouFix,
+  '𢀛': gongKouFix,
+  '⿴口丶': {
+    glyphs: {},
+    apply(parts, composer) {
+      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 2) return parts
+      const [mouth, dot] = parts, room = composer.roomFromInk('⿴', [mouth], mouth.target)
+      if (!room) return parts
+      const dotBox = boxOf(dot)
+      const dx = centreX(room) - centreX(dotBox), dy = centreY(room) - centreY(dotBox)
+      return [mouth, { ...dot, target: dot.target.map((v, i) => v + (i % 2 ? dy : dx)) }]
+    },
+  },
+  [WEALTH_IDS]: {
+    glyphs: {},
+    apply(parts, composer, region) {
+      const boxes = wealthBoxes(WEALTH_IDS, composer.fontStyle, region, composer.face)
+      const spec = wealthLayout[composer.fontStyle]
+      if (!boxes || !spec || parts.length !== boxes.length) return parts
+      return parts.map((part, i) => {
+        let base = i === 4 ? cleanRegularBird(part, composer, boxes[i]) : { ...part, target: boxes[i] }
+        if (i === 5 && composer.fontStyle === 'sans' && !composer.excluded?.('貝')) {
+          const bei = composer.glyph?.('貝')
+          if (bei) base = placed(bei, bei.box, boxes[i], composer.ink('貝'), 'glyph 貝')
+        }
+        const dir = growthDirection(base)
+        const [ex, ey] = spec.embolden[i]
+        return { ...base, weight: [dir * ex, dir * ey], fixed: true }
+      })
+    },
+  },
+  '⿰𭃂尤': {
+    glyphs: { 那: '01053051d8d88a7b1897eaf9ce7cfa94a5ec113e2512adddfca040b9a94943cc' },
+    apply(parts, composer, region) {
+      if (composer.fontStyle !== 'fangsong' || ['那', '𭃂', '尤'].some(ch => composer.excluded(ch))) return parts
+      const donor = composer.glyph('那'), you = composer.glyph('尤')
+      if (!donor || !you) return parts
+      // Contour 0 draws the knife with both crossbars. Contour 1 is the right-hand 阝.
+      const knife = derived(donor, [donor.contours[0]])
+      const cell = box => mapped(box, [0, 0, 1, 1], region)
+      const right = parts.at(-1)
+      if (right?.origin === 'learned 就') {
+        return [
+          placed(knife, knife.box, cell([0.020, 0.032, 0.505, 0.948]), composer.ink('那'), '𭃂 from 那'),
+          { ...right, target: cell([0.370, 0.025, 0.980, 0.978]) },
+        ]
+      }
+      return [
+        placed(knife, knife.box, cell([0.015, 0.035, 0.500, 0.945]), composer.ink('那'), '𭃂 from 那'),
+        placed(you, you.box, cell([0.455, 0.025, 0.985, 0.978]), composer.ink('尤'), 'glyph 尤'),
+      ]
+    },
+  },
   '⿰虍刂': {
     glyphs: {},
     apply(parts, composer, region) {
