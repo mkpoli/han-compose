@@ -11,6 +11,15 @@ const specimens = {
       [['瓜', [118, -72, 889, 361]]],
     ],
   },
+  // 園
+  '⿴囗⿱エン': {
+    styles: ['regular'],
+    cells: [
+      [['囗', [0, -120, 1000, 880]]],
+      [['エ', [200, 425, 800, 695]]],
+      [['ン', [210, 65, 790, 365]]],
+    ],
+  },
   // JYN00001 (與 variant: 與/与 upper hook ⿺㇉一 enclosing lower-left 卄)
   '⿹⿺㇉一卄': {
     styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
