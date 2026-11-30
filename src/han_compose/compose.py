@@ -79,8 +79,14 @@ class Source:
     licence: str
     member: str | None = None
     archive_sha256: str | None = None
+    #: Path relative to the repository root for a font bundled directly in `data/sources/`.
+    bundled: str | None = None
     #: A copyright the font's outlines carry that its `name` table does not state.
     also: str = ""
+    #: Whether a fallback draws in the main font's design (`None` inherits `Style.kindred`).
+    kindred: bool | None = None
+    #: Fallback family name grouping split-plane files (e.g. WenJinMincho P0/P2/P3, Jigmo 1/2/3).
+    family: str = ""
 
 
 @dataclass(frozen=True)
@@ -92,12 +98,12 @@ class Style:
     `synthetic_y` grows the heavy master's horizontals synthetically, for a font whose horizontals
     keep their width at every weight. `kindred` fallbacks draw in the variable font's own design
     (Plangothic extends Source Han Sans): the layout learns from their characters too, and each
-    fallback glyph's stroke widths are measured on it. Fallbacks of another design (Jigmo) are left
-    out of the layout's examples, and a glyph of theirs takes the stroke widths its family's 丨 and
-    一 have against the variable font's, thinned with density as the variable font thins: a Mincho's
-    thin horizontals are lost among the short runs of ink between them (𡉵 measured 65 units across
-    y, its horizontals 20). A face whose typographic ascent sits below the composer's leaves its
-    glyphs low; `y_shift` lifts them after scaling."""
+    fallback glyph's stroke widths are measured on it. Fallbacks of another design (WenJin Mincho,
+    Jigmo) are left out of the layout's examples, and a glyph of theirs takes the stroke widths its
+    family's 丨 and 一 have against the variable font's, thinned with density as the variable font
+    thins: a Mincho's thin horizontals are lost among the short runs of ink between them (𡉵
+    measured 65 units across y, its horizontals 20). A face whose typographic ascent sits below the
+    composer's leaves its glyphs low; `y_shift` lifts them after scaling."""
 
     name: str
     font: Source
@@ -126,6 +132,10 @@ class Style:
     #: each part at the width `part_stems` gives it.
     part_spread: tuple[float, float] | None = None
 
+    def is_kindred(self, source: Source) -> bool:
+        """Whether `source` draws in this style's own design."""
+        return self.kindred if source.kindred is None else source.kindred
+
 
 OFL = "SIL OFL 1.1"
 #: The licence Taiwan's open data platform applies by default; its Exhibit asks for the provider,
@@ -135,15 +145,54 @@ MIT = "MIT"
 #: Plangothic P1 and P2 draw the CJK extensions in the Source Han Sans design Noto Sans CJK shares:
 #: the source of components Noto lacks (𦒱, 𡉵). Pinned as `scripts/build_vi_hani.py` pins them.
 PLANGOTHIC_URL = "https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project/releases/download/V2.9.5795"
+_PLANGOTHIC = (
+    Source("PlangothicP1-Regular.ttf", f"{PLANGOTHIC_URL}/PlangothicP1-Regular.ttf",
+           "550b5d0775b15405946b18f4843df439a51e69508d7e6778d94c1f7a53dc5ad6", OFL,
+           kindred=True, family="Plangothic"),
+    Source("PlangothicP2-Regular.ttf", f"{PLANGOTHIC_URL}/PlangothicP2-Regular.ttf",
+           "681933370adfe0fc7253f77735275a82fea09fe4f8adba907bdeb46c110daf8f", OFL,
+           kindred=True, family="Plangothic"),
+)
+#: WenJin Mincho v2.101 (SIL OFL 1.1, derived from Source Han Serif and modified KAGE outlines)
+#: covers Plane 0, Plane 2 and Plane 3 through Extension J on Noto Serif CJK's 1000-unit em.
+WENJIN_URL = "https://github.com/takushun-wu/WenJinMincho/raw/v2.101/ttf"
+_WENJIN_ALSO = (
+    "Copyright 2010-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. "
+    "All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.\n"
+    "Copyright 2021-2025 Tamcy (https://github.com/chiron-fonts/chiron-sung-hk).\n"
+    "Copyright 2022-2025 Shanggu Fonts (https://github.com/GuiWonder/Shanggu).\n"
+    "© 2007–2024 Adobe, But Ko, CMEX, Creative Commons Corporation, GlyphWiki & Night Koo.\n"
+    "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/). Noto is a trademark of Google Inc.\n"
+    "Copyright © 2015 Google Inc.\n"
+    "Saudi Riyal Font © Emran Alhaddad - Used under SIL Open Font License 1.1"
+)
+_WENJIN = tuple(
+    Source(name, f"{WENJIN_URL}/{name}", sha, OFL, also=_WENJIN_ALSO, kindred=False, family="WenJinMincho")
+    for name, sha in (
+        ("WenJinMinchoP0-Regular.ttf", "dcfba47ed994c4326bc9e36f2a1d9b6ebf9272a19841b7b50a5a489f259351b9"),
+        ("WenJinMinchoP2-Regular.ttf", "f15903a01ebf4c2cad9406721484284916458f1cf7ccdaa9845c941890cd7772"),
+        ("WenJinMinchoP3-Regular.ttf", "847078e7481fc6d986f64db9296f76008e44f13c4fce65fafa262bda3ec968ee"),
+    )
+)
 #: Jigmo (CC0 1.0, from GlyphWiki's KAGE outlines) draws every CJK unified ideograph through
 #: Extension J in one Mincho weight: Jigmo2 the SIP (B to F, I), Jigmo3 the TIP (G, H, J), Jigmo the
 #: BMP. Its site gives the archive's SHA-1, 2fb963ee7bba1d23ccfe81b228422f22da9dc574.
 JIGMO_URL = "https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip"
 JIGMO_SHA256 = "5744c7386d129475d87607ca66d043c8793c65448adeaedc921b6931890e5d0b"
-_JIGMO = tuple(Source(f"Jigmo-20250912-{name}", JIGMO_URL, sha, "CC0 1.0", member=name, archive_sha256=JIGMO_SHA256)
-              for name, sha in (("Jigmo2.ttf", "5da3582efe77e22073b86b3b86b556d7111148a76b957cfb53318a91da2efff0"),
-                                ("Jigmo3.ttf", "815b18c1c670103723fe743090559208fdea47dc587ecb057a5a4721ee8dfeff"),
-                                ("Jigmo.ttf", "c8f295b9bd8f9f117a76b3a454aaaa1bb5b4babc18e254978c6deb88464e40cf")))
+_JIGMO = tuple(Source(f"Jigmo-20250912-{name}", JIGMO_URL, sha, "CC0 1.0", member=name, archive_sha256=JIGMO_SHA256,
+                      kindred=False, family="Jigmo")
+               for name, sha in (("Jigmo2.ttf", "5da3582efe77e22073b86b3b86b556d7111148a76b957cfb53318a91da2efff0"),
+                                 ("Jigmo3.ttf", "815b18c1c670103723fe743090559208fdea47dc587ecb057a5a4721ee8dfeff"),
+                                 ("Jigmo.ttf", "c8f295b9bd8f9f117a76b3a454aaaa1bb5b4babc18e254978c6deb88464e40cf")))
+#: Jujak Batang: Hangul companion for Zhuque Fangsong, carrying the 25 upstream Zhuque Hangul
+#: drafts plus Fangsong-styled Hangul syllables in the same 1000-unit em box.
+_JUJAK_BATANG = Source(
+    "JujakBatang-Regular.otf",
+    "",
+    "fac62d0fe3fa7c71b87f175b3d426754e901a2d11e3dbf4a0eb179557943f47f",
+    OFL,
+    bundled="data/sources/jujak-batang/JujakBatang-Regular.otf",
+)
 #: TW-Kai, the CNS 11643 Kai: the BMP face and the Extension B and G faces that draw what it lacks.
 #: The open data set offers either Taiwan's Open Government Data License 1.0 or the OFL 1.1; the
 #: export takes the OGL, and its Exhibit's release line joins the copyright the name table carries.
@@ -167,22 +216,20 @@ STYLES = {
         Source("NotoSansCJKjp-VF-2.004.ttf",
                "https://github.com/notofonts/noto-cjk/raw/Sans2.004/Sans/Variable/TTF/NotoSansCJKjp-VF.ttf",
                "240c9b83bf7b386edbae39995ae7e068ed4583f484d92e4a74c34158b5f27b1a", OFL),
-        (Source("PlangothicP1-Regular.ttf", f"{PLANGOTHIC_URL}/PlangothicP1-Regular.ttf",
-                "550b5d0775b15405946b18f4843df439a51e69508d7e6778d94c1f7a53dc5ad6", OFL),
-         Source("PlangothicP2-Regular.ttf", f"{PLANGOTHIC_URL}/PlangothicP2-Regular.ttf",
-                "681933370adfe0fc7253f77735275a82fea09fe4f8adba907bdeb46c110daf8f", OFL)),
+        _PLANGOTHIC,
         ((85.34, -1.324), (86.93, -1.914)),
         part_stems=(0.348, 0.448),
         part_spread=(1.13, 1.24),
     ),
     # Noto Serif CJK JP 2.003 (Source Han Serif's design), whose horizontals stay about 30 units at
-    # every weight from 200 to 900 while its verticals grow from 45 to 145.
+    # every weight from 200 to 900 while its verticals grow from 45 to 145. WenJin Mincho (Source
+    # Han Serif + KAGE) extends it across BMP and Planes 2–3, with Jigmo as a last-resort fallback.
     "serif": Style(
         "serif",
         Source("NotoSerifCJKjp-VF-2.003.ttf",
                "https://github.com/notofonts/noto-cjk/raw/Serif2.003/Serif/Variable/TTF/NotoSerifCJKjp-VF.ttf",
                "c2ff7cffb6ef75193d4406b030eab5aa6503c48004acec6b040327e2fe1e9e51", OFL),
-        _JIGMO,
+        (*_WENJIN, *_JIGMO),
         # Fitted on 1,500 of its ideographs: its verticals thin a little as a character fills up, its
         # horizontals not at all.
         ((67.77, -0.463), (22.31, 0.164)),
@@ -227,7 +274,7 @@ STYLES = {
                member="ZhuqueFangsong-Regular.ttf",
                archive_sha256="bb8b661a7643d2296a72d9d10530a00949419c4e527fb61783f73c2ba1a8c062",
                also="Its Latin, Cyrillic and Greek glyphs: Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)"),
-        _JIGMO,
+        (_JUJAK_BATANG, *_JIGMO),
         # Fitted on 1,500 of its ideographs (`calibrate`).
         ((57.51, 0.271), (39.61, -1.297)),
         heavy=400,
@@ -393,6 +440,12 @@ def _fetched(source: Source, cache: Path | None) -> Path:
     import httpx
 
     from .vocab import cache_root
+
+    if source.bundled is not None:
+        bundled = ROOT / source.bundled
+        if hashlib.sha256(bundled.read_bytes()).hexdigest() != source.sha256:
+            raise ValueError(f"{bundled} does not match its pinned SHA-256.")
+        return bundled
 
     path = (cache or cache_root()) / "fonts" / source.file
     if not path.exists():
@@ -866,8 +919,9 @@ class Fallback:
     """A static font that draws what a style's main font lacks. Its glyphs are opened when one is
     first drawn: a drawing made of the main font's glyphs opens none."""
 
-    def __init__(self, path: Path, em: int):
+    def __init__(self, path: Path, em: int, kindred: bool = False, family: str = ""):
         self.path, self.opener = path, os.getpid()
+        self.kindred, self.family_name = kindred, family
         self.font = TTFont(path)
         self.cmap = self.font.getBestCmap()
         #: What brings its em to the composer's 1000-unit em (Jigmo draws on 1,024 units).
@@ -888,7 +942,17 @@ class Font:
     def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
         self.style = STYLES[style]
         self.font = TTFont(path)
-        self.fallbacks = [Fallback(f, EM) for f in fallbacks]
+        by_file = {source.file: source for source in self.style.fallbacks}
+        self.fallbacks = [
+            Fallback(
+                f,
+                EM,
+                kindred=self.style.is_kindred(source) if (source := by_file.get(f.name)) is not None else self.style.kindred,
+                family=source.family if source is not None else "",
+            )
+            for f in fallbacks
+        ]
+        self._families: dict[str, tuple[float, float]] = {}
         self.cmap = self.font.getBestCmap()
         #: What brings the main font's em to the composer's 1000-unit em (TW-Kai draws on 1,024).
         self.scale = EM / self.font["head"].unitsPerEm
@@ -915,20 +979,35 @@ class Font:
             across_y = (across_y[0], across_y[1] + 2 * STATIC_GROW)
         self.stem = (across_x, across_y)
 
+    def _family_ratio(self, fallback: Fallback) -> tuple[float, float] | None:
+        """`fallback`'s family stroke widths against this font's at 400, across x and across y: None
+        where the fallback is of this font's design. Measured when a glyph of that family is first
+        weighed."""
+        if fallback.kindred:
+            return None
+        key = fallback.family_name or fallback.path.name
+        if key not in self._families:
+            sample = next(
+                (f for f in self.fallbacks if not f.kindred
+                 and (not fallback.family_name or f.family_name == fallback.family_name)
+                 and ord("丨") in f.cmap and ord("一") in f.cmap),
+                None,
+            ) or next(f for f in self.fallbacks if not f.kindred and ord("丨") in f.cmap and ord("一") in f.cmap)
+            widths = []
+            for char, axis in (("丨", 0), ("一", 1)):
+                pen = DecomposingRecordingPen(sample.glyphs)
+                sample.glyphs[sample.cmap[ord(char)]].draw(pen)
+                flat = [Contour(ops, p * sample.scale, p * sample.scale) for ops, p in _contours(pen)]
+                widths.append(_across(_rings(flat, [c.light for c in flat], steps=8), axis) / self.stem[axis][0])
+            self._families[key] = (widths[0], widths[1])
+        return self._families[key]
+
     @cached_property
     def family(self) -> tuple[float, float] | None:
-        """The fallbacks' stroke widths against this font's at 400, across x and across y: None where
-        the fallbacks are of this font's design. Measured when a fallback glyph is first weighed."""
-        if self.style.kindred or not self.fallbacks:
-            return None
-        fallback = next(f for f in self.fallbacks if ord("丨") in f.cmap and ord("一") in f.cmap)
-        widths = []
-        for char, axis in (("丨", 0), ("一", 1)):
-            pen = DecomposingRecordingPen(fallback.glyphs)
-            fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-            flat = [Contour(ops, p * fallback.scale, p * fallback.scale) for ops, p in _contours(pen)]
-            widths.append(_across(_rings(flat, [c.light for c in flat], steps=8), axis) / self.stem[axis][0])
-        return widths[0], widths[1]
+        """The first non-kindred fallback family's stroke widths against this font's at 400, across x
+        and across y: None where every fallback is of this font's design."""
+        first = next((f for f in self.fallbacks if not f.kindred), None)
+        return None if first is None else self._family_ratio(first)
 
     def open_fallbacks(self) -> None:
         """Open every fallback's glyphs now: before workers fork, so that they share them."""
@@ -976,6 +1055,16 @@ class Font:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
         return self._name(char) is not None
 
+    def kindred(self, char: str) -> bool:
+        """Whether the main font or a kindred fallback draws `char`."""
+        if self._name(char) is not None:
+            return True
+        if len(char) == 1:
+            for fallback in self.fallbacks:
+                if ord(char) in fallback.cmap:
+                    return fallback.kindred
+        return False
+
     def has(self, char: str) -> bool:
         char = full_form(char) or char
         return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
@@ -994,8 +1083,8 @@ class Font:
                         scale = fallback.scale
                         pen = DecomposingRecordingPen(fallback.glyphs)
                         fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=self.style.kindred, foreign=not self.style.kindred) for ops, p in _contours(pen)]
-                        self._later(contours, lambda contours=contours: self._grown_heavy(contours))
+                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen)]
+                        self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
                         part = Part(contours) if contours else None
                         break
             if name is not None:
@@ -1026,13 +1115,14 @@ class Font:
         mask = fill(_rings(contours, [c.light for c in contours], steps=2), 200, (0.0, ASCENT - EM, EM, ASCENT))
         return tuple(w if np.isfinite(w) else self.stem[axis][0] for axis, w in enumerate(stems(mask, EM / 200)))
 
-    def _grown_heavy(self, contours: list[Contour]) -> tuple[list[np.ndarray], tuple[float, float]]:
+    def _grown_heavy(self, contours: list[Contour], fallback: Fallback | None = None) -> tuple[list[np.ndarray], tuple[float, float]]:
         """A fallback glyph's heavy outline and stroke width. A static font has one weight: its heavy
         outline is the light one grown by as much as this font's stems of the same width grow at
         heavy, so its parts are thinned and thickened like the font's own."""
-        if self.family is not None:
+        ratio = self._family_ratio(fallback) if fallback is not None else self.family
+        if ratio is not None:
             density = sum(c.length for c in contours)
-            width = tuple(self.family[axis] * self.width(density, axis) for axis in (0, 1))
+            width = tuple(ratio[axis] * self.width(density, axis) for axis in (0, 1))
         else:
             width = self._measured(contours)
         grow = tuple(width[axis] * (self.stem[axis][1] / self.stem[axis][0] - 1) / 2 for axis in (0, 1))
@@ -1276,8 +1366,31 @@ def enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
         return min(far[side] for side in ENCLOSE[op])
 
     ranked = sorted(units, key=depth, reverse=True)
-    return [(Part([c for u in ranked[k:] for c in u]), Part([c for u in ranked[:k] for c in u]))
+    cuts = [(Part([c for u in ranked[k:] for c in u]), Part([c for u in ranked[:k] for c in u]))
             for k in range(1, len(ranked))]
+    if op == "⿺":
+        # In lower-left enclosures with a tall left body and a low sweep (風, 鬼, 走), low inner
+        # strokes sit closer to Y0 than the outer's upper-left body, so `min(L, B)` mixes them.
+        # Keep bottom-sweeping units in outer and rank remaining units right-to-left by x-centre.
+        w, h = X1 - X0, Y1 - Y0
+        sweeps, others = [], []
+        for u in units:
+            (ux0, ux1), (uy0, _) = _span(u, 0), _span(u, 1)
+            if ux1 - ux0 > 0.45 * w and uy0 < Y0 + 0.30 * h and ux1 > X0 + 0.65 * w:
+                sweeps.append(u)
+            else:
+                others.append(u)
+        if sweeps and len(others) >= 2:
+            by_x = sorted(others, key=lambda u: (_span(u, 0)[0] + _span(u, 0)[1]) / 2, reverse=True)
+            seen = {frozenset(id(c) for c in inn.contours) for _, inn in cuts}
+            for k in range(1, len(by_x)):
+                inn_cs = [c for u in by_x[:k] for c in u]
+                key_set = frozenset(id(c) for c in inn_cs)
+                if key_set in seen:
+                    continue
+                seen.add(key_set)
+                cuts.append((Part([c for u in sweeps + by_x[k:] for c in u]), Part(inn_cs)))
+    return cuts
 
 
 def _names_stroke(node: Node) -> bool:
@@ -2098,6 +2211,11 @@ class Composer:
             return sum(c.length for c in part.contours)
         self._reference_context()
         if isinstance(node, tuple):
+            # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
+            # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
+            name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
+            if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
+                return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
         if node not in self.exclude:
             if node not in self._inks:
@@ -2300,9 +2418,13 @@ class Composer:
                 # else (one stroke of 鬼 taken for 厶); a positional form keeps most of them (忄, 氵).
                 if any(isinstance(n, str) and 2 * len(p.contours) < self._outlines(n) for p, n in ((outer, node[1]), (inner, node[2]))):
                     continue
-                if node[0] == "⿺" and outer.box[2] < (inner.box[0] + inner.box[2]) / 2:
-                    # The part round the lower left sweeps under the other, past its middle; a cut of
-                    # interlocking outlines can give that stroke away to it (尢's in 尮).
+                if node[0] == "⿺" and (
+                    outer.box[2] < (inner.box[0] + inner.box[2]) / 2
+                    or (inner.box[0] + inner.box[2]) / 2 < outer.box[0] + 0.4 * (outer.box[2] - outer.box[0])
+                ):
+                    # The part round the lower left sweeps under the other, past its middle, and the
+                    # enclosed part sits in the upper-right bay rather than inside the outer's left
+                    # body (e.g. 風's own 虫 mistaken for 叟 in 颼).
                     continue
                 # The guided cut's enclosing part is measured against the enclosing form it was cut
                 # by: an operand's own glyph (走's short sweep) is far from that form.
@@ -2509,8 +2631,7 @@ class Composer:
             upper_parts = [Placed(part, part.box, target, native=self.ink(source), origin=f"kin {source}")]
         else:
             upper_parts = self._node(own[1], (room[0], room[1], left, room[3]))
-        return placed + self._settled(upper_parts, Placed(top, top.box, room), placed)
-
+        return placed
     def _settled(self, upper: list[Placed], kin_top: Placed, lower: list[Placed]) -> list[Placed]:
         """An upper part drawn into a kin's upper room, its foot lowered as far as it stands short of
         the lower part where the kin's own upper part stands: 𡗗's 人 ends above 夊 where 來's
@@ -2635,7 +2756,8 @@ class Composer:
 
     def _consensus(self, place: str, operand: str) -> tuple[list[np.ndarray], bool] | None:
         """The shapes of an operand's pieces in a place, cut without this check, and whether they come
-        from them; else its own glyph's alone; None for neither."""
+        from them; else its own glyph's alone (except for `COMBINING_PLACES`, whose enclosing form
+        diverges from the standalone glyph); None for neither."""
         def cut() -> list[tuple[str, np.ndarray]]:
             hosts, _ = self._index
             masks = []
@@ -2655,6 +2777,11 @@ class Composer:
         masks = [mask for _, mask in self._memo(self._typical, (place, operand), cut)]
         if len(masks) >= TYPICAL_FEW:
             return masks, True
+        if place in COMBINING_PLACES:
+            # A lower-left enclosing form reshapes its glyph to sweep under the inner part
+            # (e.g. ⿺風 in 颺 shifts 虫 left and extends its tail), so comparing against the
+            # standalone glyph rejects valid hosts when fewer than `TYPICAL_FEW` cut.
+            return None
         glyph = self.font.glyph(operand) if operand not in self.exclude and self.font.own(operand) else None
         return ([_square(glyph)], False) if glyph is not None else None
 
@@ -2882,14 +3009,16 @@ class Composer:
             # weighs the font's own against them.
             ordered = sorted(scored, key=lambda r: r[:4])
             limit = 32 if placed else 16
-            own = [r for r in ordered if self.font.own(r[4])][:limit]
-            foreign = [r for r in ordered if not self.font.own(r[4])][:limit]
-            for exact, alien, ratio, depth, char, tree, path, i in sorted(own + foreign, key=lambda r: r[:4]):
+            own_all = [r for r in ordered if self.font.own(r[4])]
+            foreign_all = [r for r in ordered if not self.font.own(r[4])]
+
+            def score_candidate(row):
+                exact, alien, ratio, depth, char, tree, path, i = row
                 found = self._host_node(char, tree, path)
                 if found is None:
-                    continue
+                    return None
                 if alien and len(found.pieces[i].contours) != self._outlines(node):
-                    continue
+                    return None
                 piece = found.pieces[i].box
                 shape = abs(math.log(((piece[2] - piece[0]) / max(piece[3] - piece[1], 1)) / aspect))
                 size = abs(math.log(max(piece[2] - piece[0], 1) * max(piece[3] - piece[1], 1)
@@ -2899,9 +3028,25 @@ class Composer:
                     # A piece from the facing side stands across the em from its box wherever it is drawn.
                     near = (float(np.mean(np.abs(np.array(piece) - np.array(box)))) / PLACED_UNITS if found.whole and not facing
                             else PLACED_NESTED)
-                found_all.append(((exact, ratio + shape + 0.5 * size + 0.1 * depth + near + KIN_COST * alien
-                                  + FOREIGN_COST * (not self.font.own(found.char))
-                                  + UNJAPANESE_COST * (found.char not in self.japanese)), found, i))
+                return ((exact, ratio + shape + 0.5 * size + 0.1 * depth + near + KIN_COST * alien
+                         + FOREIGN_COST * (not self.font.own(found.char))
+                         + UNJAPANESE_COST * (found.char not in self.japanese)), found, i)
+
+            for row in sorted(own_all[:limit] + foreign_all[:limit], key=lambda r: r[:4]):
+                entry = score_candidate(row)
+                if entry is not None:
+                    found_all.append(entry)
+            # When the top `limit` own hosts all fail to cut (e.g. heavy-sibling ⿺風 hosts),
+            # continue scanning a bounded tail of own hosts until we recover valid native cuts.
+            if len(own_all) > limit and not any(self.font.own(f.char) for _, f, _ in found_all):
+                extra_own = 0
+                for row in own_all[limit : limit + 64]:
+                    entry = score_candidate(row)
+                    if entry is not None:
+                        found_all.append(entry)
+                        extra_own += 1
+                        if extra_own >= 4:
+                            break
             return found_all
 
         for written in self.alternatives(node, slot(op, index)):
@@ -3231,7 +3376,6 @@ class Composer:
         if self._columns and SUBTRACT not in sequence:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name])
         return placed
-
     def _reranked(self, tree: Node, placed: list[Placed]) -> list[tuple[float, list[Placed], list[float]]]:
         """A two-part ⿰ or ⿱ character drawn by the learned layout from two hosts, and drawn again
         with its second part from each of the next `RERANK` hosts: each drawing with its expected
@@ -3725,6 +3869,7 @@ class Composer:
             return None
         groups = []
         outer_hosted = False
+        outer_bay = None
         inner_fitted = False
         for i, child in enumerate(children):
             box = boxes[i]
@@ -3763,6 +3908,8 @@ class Composer:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
                     feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+                    if op == "⿺" and outer_hosted:
+                        self._descend_enclosure_stem(groups[0], groups[1], region or self.face)
                     inner_fitted = (feasible and region is None and outer_hosted and self.reuse and self.standalone is not None
                                     and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
                                     and groups[1][0].part is self.font.glyph(child))
@@ -3836,6 +3983,25 @@ class Composer:
             groups.append([Placed(source, source.box, box, native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
             if i == 0:
                 outer_hosted = True
+                if op == "⿺" and len(drawn.pieces) == 2 and k == 0:
+                    outer_bay = mapped(drawn.pieces[1].box, source.box, box)
+            if op == "⿺" and i == 1 and outer_hosted:
+                bay = self._enclosed_room(op, children[0], groups[0]) or outer_bay
+                if bay is not None and self._stretch(source.box, bay) <= STRETCH:
+                    frame_box = region or self.face
+                    cur_col = _collision(groups[0], groups[1], frame_box)
+                    floats_high = box[1] - bay[1] > 0.09 * max(bay[3] - bay[1], 1.0)
+                    if cur_col > 0.005 or floats_high:
+                        cand = [Placed(source, source.box, bay, native=self.ink(drawn.char), origin=f"learned {drawn.char}")]
+                        if _collision(groups[0], cand, frame_box) > 0.005:
+                            _fit_inside(groups[0], cand, frame_box, self.font.stem[0][0], room=bay)
+                        cand_col256 = _collision(groups[0], cand, frame_box, size=256)
+                        cur_col256 = _collision(groups[0], groups[1], frame_box, size=256)
+                        if (cur_col > 0.005 and cand_col256 < cur_col256) or (floats_high and cand_col256 <= 0.005):
+                            groups[1] = cand
+                            box = cand[0].target
+                self._descend_enclosure_stem(groups[0], groups[1], region or self.face)
+                box = groups[1][0].target
             if (op == "⿸" and isinstance(children[0], tuple) and i == 1
                     and _collision(groups[0], groups[1], region or self.face, size=256) > COLLIDE):
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0],
@@ -3856,6 +4022,56 @@ class Composer:
                 and _collision(groups[0], groups[1], self.face, size=256) <= COLLIDE):
             return _FittedEnclosure(placed)
         return placed
+
+    def _descend_enclosure_stem(self, outer: list[Placed], inner: list[Placed], region: Box) -> None:
+        """Let a narrow descending bottom stem (e.g. 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
+        to normal stem clearance above the sweep directly beneath it, without moving wide-bottom
+        inner parts that must stay higher to clear the rising left curve."""
+        if len(inner) != 1:
+            return
+        size = 128
+        X0, Y0, X1, Y1 = region
+        w, h = X1 - X0, Y1 - Y0
+        if w <= 0 or h <= 0:
+            return
+        a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
+        b = fill([r for p in inner for r in _rings(p.part.contours, p.contours())], size, region)
+        b_rows, b_cols = np.nonzero(b)
+        if not len(b_rows):
+            return
+        b_rmin, b_rmax = int(b_rows.min()), int(b_rows.max())
+        b_cmin, b_cmax = int(b_cols.min()), int(b_cols.max())
+        cut_row = int(b_rmax - 0.12 * (b_rmax - b_rmin))
+        low_cols = b_cols[b_rows >= cut_row]
+        if not len(low_cols):
+            return
+        low_w = (int(low_cols.max()) - int(low_cols.min()) + 1) / max(b_cmax - b_cmin + 1, 1)
+        if low_w >= 0.25:
+            return
+        tip_row = int(b_rmax - 0.03 * (b_rmax - b_rmin))
+        tip_cols = b_cols[b_rows >= tip_row]
+        stem_x = X0 + (float(np.median(tip_cols)) + 0.5) / size * w
+        in_y0 = Y1 - (b_rmax + 0.5) / size * h
+        col_lo = max(0, int((stem_x - 15.0 - X0) / w * size))
+        col_hi = min(size - 1, int((stem_x + 15.0 - X0) / w * size))
+        br, _ = np.nonzero(a[b_rmax:, col_lo:col_hi + 1])
+        if not len(br):
+            return
+        sweep_y = Y1 - (b_rmax + int(br.min()) + 0.5) / size * h
+        v_gap = in_y0 - sweep_y
+        want_gap = max(32.0, 0.52 * self.font.stem[0][0])
+        drop = v_gap - want_gap
+        if drop <= 10.0:
+            return
+        p = inner[0]
+        for frac in (1.0, 0.85, 0.7, 0.55, 0.4):
+            t = (p.target[0], p.target[1] - drop * frac, p.target[2], p.target[3])
+            if self._stretch(p.source, t) > STRETCH:
+                continue
+            cand = replace(p, target=t)
+            if _collision(outer, [cand], region, size=256) <= 0.005:
+                inner[0] = cand
+                return
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
