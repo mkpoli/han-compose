@@ -11,6 +11,16 @@ const specimens = {
       [['瓜', [118, -72, 889, 361]]],
     ],
   },
+  // JYN00010
+  '⿰扌⿸厃⿱儿𢀛': {
+    styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
+    cells: [
+      [['扌', [43, -44, 382, 820]]],
+      [['⺈', [392, 530, 708, 833]], ['厂', [369, -70, 949, 612]]],
+      [['儿', [516, 361, 898, 579]]],
+      [['工', [519, 151, 909, 342]], ['口', [520, -64, 909, 129]]],
+    ],
+  },
   // JYN00001 (與 variant: 與/与 upper hook ⿺㇉一 enclosing lower-left 卄)
   '⿹⿺㇉一卄': {
     styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
