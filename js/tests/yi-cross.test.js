@@ -20,9 +20,7 @@ for (const [fontStyle, donor] of Object.entries(donors)) {
       expect(result.approximate).not.toContain('⿽')
       expect(result.parts.map(p => p.origin)).toEqual(['弋 from 𢦏', '十 from 𢦏'])
       const ink = mask(result.d)
-      // Nom Na Tong's 哉 slash reaches y=530 (row 89); rows above it stay identical.
-      const topRows = fontStyle === 'woodblock' ? 88 : 100
-      expect(ink.slice(0, topRows * 256)).toEqual(reference.slice(0, topRows * 256))
+      expect(ink.slice(0, 100 * 256)).toEqual(reference.slice(0, 100 * 256))
       expect(reference.some((v, i) => v && !ink[i])).toBe(true)
       expect(result.parts[1].box[1] + result.parts[1].box[3]).toBeLessThan(500)
     }
