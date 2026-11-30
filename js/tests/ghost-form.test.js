@@ -45,3 +45,15 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     expect(await sketch(src, written, { fontStyle })).toEqual(await sketch(src, equivalent, { fontStyle }))
   })
 }
+
+it('fills the nested region with the headless ink box rather than leaving top-stroke air', async () => {
+  for (const [fontStyle, donor] of Object.entries(donors)) {
+    const input = { ...files, ...shards('g', Object.entries({ 鬼: donor, 云: records.木, 田: records.口, 儿: records.木, 厶: records.口 })) }
+    const src = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const composed = await compose(src, '⿰云⿱田⿺儿厶', { fontStyle })
+    const ghostBoxes = composed.parts.slice(1).map(p => p.box)
+    const top = Math.min(...ghostBoxes.map(b => b[1]))
+    const bottom = Math.max(...ghostBoxes.map(b => b[1] + b[3]))
+    expect(bottom - top).toBeGreaterThan(750)
+  }
+})
