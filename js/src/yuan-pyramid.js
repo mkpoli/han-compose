@@ -14,6 +14,9 @@ const faces = {
   'pen-writing': { digest: '735b264cf90cd11213668d00c1750b9892066df257c62575be3a36e870aeb33d',
     enclosed: [38.2, -63.5, 874.8, 754.7], inner: [52.9, -89.4, 947.2, 813.4],
     groupedEnclosed: [38.2, -63.5, 874.8, 754.7], groupedInner: [64.5, -86.8, 949, 797.7] },
+  woodblock: { digest: '1168103c39279e857d5e3059d7e4b1dd893f42268442434854c21224d3432669',
+    enclosed: [62, -128, 945, 844], inner: [62, -128, 945, 844],
+    groupedEnclosed: [62, -128, 945, 844], groupedInner: [62, -128, 945, 844] },
 }
 
 const encoded = {
@@ -40,6 +43,11 @@ function yuanContours(donor, style) {
     [contourSections(c, [3, 0, 25], [3, 86, 96])],
     [contourSections(c, [3, 25, 49], [3, 70, 86]), c[2]],
     [contourSections(c, [3, 49, 70]), c[0], c[1]],
+  ]
+  if (style === 'woodblock') return [
+    [c[4]],
+    [contourSections(c, [5, 0, 18]), c[0], c[1]],
+    [contourSections(c, [5, 18, 26], [5, 0, 0]), c[2], c[3]],
   ]
   return [[c[0]], [contourSections(c, [1, 9, 35], [1, 0, 0]), c[2], c[3]],
     [contourSections(c, [1, 0, 9]), c[4], c[5]]]
