@@ -203,12 +203,23 @@ function solve(text) {
   }
   const bx = order(xs, 0), by = order(ys, 1)
   if ([...bx, ...by].some(([a, b]) => a === b)) return null
-  // An axis's lines, in the order the strokes reach them.
-  const idsOf = (/** @type {{ find: (i: number) => number }} */ axis) => [...new Set(Array.from({ length: count }, (_, i) => axis.find(i)))]
+  // An axis's lines, in the order the strokes reach them. A leading reversed 丿 starts from a loose
+  // foot that hangs to the bottom baseline (like 几 and 風), so keep its foot at the end of the y order.
+  const leadingPie = !closed && !graph && strokes[0]?.reversed && strokes[0].char === '丿'
+  const idsOf = (/** @type {{ find: (i: number) => number }} */ axis) => {
+    const ids = [...new Set(Array.from({ length: count }, (_, i) => axis.find(i)))]
+    if (axis === ys && leadingPie) {
+      const foot = ys.find(first(strokes[0]))
+      const at = ids.indexOf(foot)
+      if (at >= 0) ids.push(...ids.splice(at, 1))
+    }
+    return ids
+  }
   const ox = orders(idsOf(xs), bx), oy = orders(idsOf(ys), by)
   if (!ox.length || !oy.length) return null
   const bandX = new Set(segments.filter(s => s.kind === 'S').map(s => xs.find(s.from)))
   const bandY = new Set(segments.filter(s => STEP[s.kind][1] === 0).map(s => ys.find(s.from)))
+  const pieTopX = leadingPie ? xs.find(last(strokes[0])) : -1
   // Strokes written one after another are laid out left to right and top to bottom; bars keep lines
   // of their own, while loose ends line up.
   const cost = (/** @type {Map<number, number>} */ levels, /** @type {Set<number>} */ bands, /** @type {{ find: (i: number) => number }} */ axis) => {
@@ -216,7 +227,7 @@ function solve(text) {
     const ids = idsOf(axis)
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
       const a = levels.get(ids[i]) ?? 0, b = levels.get(ids[j]) ?? 0
-      const bars = bands.has(ids[i]) && bands.has(ids[j])
+      const bars = (bands.has(ids[i]) && bands.has(ids[j])) || (axis === xs && (ids[i] === pieTopX || ids[j] === pieTopX))
       sum += a > b ? 3 : a === b ? (bars ? 1 : 0) : bars ? 0 : 0.5
     }
     return sum
@@ -275,7 +286,11 @@ function solve(text) {
       const a = spans(k), b = spans(k + 1)
       const facing = a.some(p => b.some(q => Math.min(p[1], q[1]) > Math.max(p[0], q[0])))
       const joins = rings.some(r => Math.min(r[d], r[d + 2]) === k && Math.max(r[d], r[d + 2]) === k + 1)
-      at.push(at[k] + (facing || joins && !(a.length && b.length) ? OPEN : a.length && b.length ? OFFSET : PASS))
+      // A leading reversed 丿's leftward sweep is narrower than a full horizontal bar, and a
+      // vertical stem between staggered horizontal bars needs real height (e.g. 𠃍 in #(-丿𠃍乙)).
+      const pieSweep = d === 0 && leadingPie && k === 0 && lx.get(xs.find(first(strokes[0]))) === 0 && lx.get(xs.find(last(strokes[0]))) === 1
+      const stemDrop = d === 1 && leadingPie && !facing && a.length && b.length && rings.some((r, i) => segments[i].kind === 'S' && Math.min(r[1], r[3]) === k && Math.max(r[1], r[3]) === k + 1)
+      at.push(at[k] + (pieSweep ? PASS : stemDrop ? 0.65 : facing || joins && !(a.length && b.length) ? OPEN : a.length && b.length ? OFFSET : PASS))
     }
     return new Map([...levels].map(([id, level]) => [id, most ? at[level] / at[most] : 0.5]))
   }

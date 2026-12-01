@@ -15,16 +15,22 @@ import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
 
+const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].map(style => [style,
+    Array.isArray(a[style]) || Array.isArray(b[style])
+      ? [...(a[style] ?? []), ...(b[style] ?? [])]
+      : { ...a[style], ...b[style] }]))
+
 // Forms cut by hand from TW-Kai and the components every face draws from them, outside the
 // generated Noto and brush forms.
 const data = {
   ...generated,
-  forms: { ...generated.forms, ...overrides.forms },
-  native: { ...generated.native, ...overrides.native },
+  forms: mergeByStyle(generated.forms, overrides.forms),
+  native: mergeByStyle(generated.native, overrides.native),
   sources: { ...generated.sources, ...overrides.sources },
-  donors: { ...generated.donors, ...overrides.donors },
-  force: { ...generated.force, ...overrides.force },
-  replace: { ...generated.replace, ...overrides.replace },
+  donors: mergeByStyle(generated.donors, overrides.donors),
+  force: mergeByStyle(generated.force, overrides.force),
+  replace: mergeByStyle(generated.replace, overrides.replace),
 }
 const formOf = groups => {
   const parts = groups.map(group => makePart(group.map(([ops, points]) => ({ ops: commands(ops), light: points, heavy: points }))))
@@ -37,7 +43,11 @@ const formOf = groups => {
 // A `native` form gives a description its parts and nothing else: an encoded character that holds it
 // keeps its own glyph, and the layout reads what the export records of the description.
 const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]) => [style,
-  new Map(Object.entries(forms).map(([text, groups]) => [text, { ...formOf(groups), native: data.native?.[style]?.includes(text) ?? false }]))]))
+  new Map(Object.entries(forms).map(([text, groups]) => {
+    const raw = data.donors?.[style]?.[text]
+    const donors = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : undefined
+    return [text, { ...formOf(groups), native: data.native?.[style]?.includes(text) ?? false, ...(donors ? { donors } : {}) }]
+  }))]))
 for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
@@ -46,7 +56,7 @@ for (const [style, characters] of Object.entries(dotForms.dots)) {
     pair.forEach((contours, i) => {
       const form = { ...formOf([contours]), atomic: true }
       for (const selector of [0xE0100 + i, 0xE0102 + i]) {
-        styles[style].set(char + String.fromCodePoint(selector), form)
+        (styles[style] ??= new Map()).set(char + String.fromCodePoint(selector), form)
       }
     })
   }
@@ -60,9 +70,10 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
   const form = formOf(groups)
-  styles[style].set('⿰氵⿺木罒', form)
+  const map = styles[style] ??= new Map()
+  map.set('⿰氵⿺木罒', form)
   const [water, wood, net] = groups
-  styles[style].set('⿺沐罒', formOf([[...water, ...wood], net]))
+  map.set('⿺沐罒', formOf([[...water, ...wood], net]))
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
