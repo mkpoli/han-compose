@@ -5,7 +5,7 @@ import { cutContours, partOf, pathMask, pathRings, pointsBox, union } from '../s
 import { goldParts } from '../src/rcc-gold.js'
 import { hexOf } from '../src/sha256.js'
 import { files, shards } from './fixtures/small-export.js'
-// Noto Sans/Serif CJK JP 2.004 and Zhuque Fangsong, SIL Open Font License 1.1.
+// Noto Sans/Serif CJK JP 2.004 and Zhuque Fangsong (SIL OFL 1.1); Nôm Na Tống 5.20 (MIT).
 import records from './fixtures/rcc-gold.json' with { type: 'json' }
 
 const ids = '⿰金⿳冖丷⿸⿻[1:]丿口乚'
@@ -34,7 +34,7 @@ for (const [fontStyle, glyphs] of Object.entries(records)) {
       expect(touches(dots, gold)).toBe(false)
       expect(parts[2].box[0]).toBeGreaterThan(parts[1].box[0])
       expect(parts[2].box[0] + parts[2].box[2]).toBeLessThan(parts[1].box[0] + parts[1].box[2])
-      if (fontStyle === 'sans' || fontStyle === 'serif') {
+      if (fontStyle === 'sans' || fontStyle === 'serif' || fontStyle === 'woodblock') {
         const drawn = pathRings(parts[2].d, 24).map(pointsBox)
         const crownBox = union(pathRings(parts[1].d, 24).map(pointsBox))
         // Both dabs nest deeply inside 冖’s vertical span (pathRings uses font y up).
@@ -52,10 +52,12 @@ for (const [fontStyle, glyphs] of Object.entries(records)) {
         if (fontStyle === 'sans') {
           expect(crownBox[3]).toBeLessThan(810)
           expect(crownBox[1]).toBeLessThan(drawn[0][3] - 80)
-        } else {
+        } else if (fontStyle === 'serif') {
           const [l, b, r, t] = cutContours(partOf(glyphs['䤟'].G), [8, 9, 10]).box
           const [, , w, h] = parts[1].box
           expect(Math.abs(h / w - (t - b) / (r - l))).toBeLessThan(.035)
+        } else {
+          expect(crownBox[1]).toBeLessThan(drawn[0][3] - 80)
         }
       } else {
         const crest = parts[1].box[1], shoulder = parts[3].box[1]
@@ -101,6 +103,12 @@ for (const [fontStyle, glyphs] of Object.entries(records)) {
     }
     if (fontStyle === 'serif') {
       for (const excluded of [ids, '䥉', '䤟', '鮮']) {
+        const composer = new Composer(source.store(), { fontStyle, exclude: new Set([excluded]) })
+        expect(goldParts(composer, ids, composer.C.face)).toBeNull()
+      }
+    }
+    if (fontStyle === 'woodblock') {
+      for (const excluded of [ids, '鋔', '瞑', '説']) {
         const composer = new Composer(source.store(), { fontStyle, exclude: new Set([excluded]) })
         expect(goldParts(composer, ids, composer.C.face)).toBeNull()
       }
