@@ -288,6 +288,8 @@ The prepared form in `src/mu-net-forms.json` takes 氵 from 河, the left 木 fr
 
 For ⿺木 followed by another operand, the same enclosing 木 holds the operand in the opening above its final stroke. 术 and its spelling ⿺木丶 retain their ordinary 木.
 
+The missing FangSong strokes in `src/fangsong-components.json` are cut from Zhuque Fangsong 0.212. The two dots of 丷 come from 半, ㇒ from 丿, 𠃌 from 司, 龺 from 朝, ⺀ from 冬, ⺈ from 欠, 歺 from 粲 and 厃 from 詹. The joined strokes 𠃍, ⺊ and ㇉ follow the lower right of 片, the top of 卓 and the lower turn of 弓. Copyright 2023 JadeFoci, SIL Open Font License 1.1. [Font licensing](https://github.com/mkpoli/han-compose/blob/main/docs/licensing.md)
+
 The FangSong 龰 in the 唯吾知足 ligature follows the lower stroke of 足 in Zhuque Fangsong 0.212 (© 2023 JadeFoci, SIL OFL 1.1). [Font licensing](../docs/licensing.md)
 
 For ⿴口도 and ⿴囗도, each face encloses 도 in its own 囗 frame from characters such as 國, 圖, and 園, pairing FangSong, Regular, and Pen with Gowun Batang. [Gowun Batang source](https://github.com/yangheeryu/Gowun-Batang) · [SIL Open Font License 1.1](../data/licences/OFL-GowunBatang.txt)
