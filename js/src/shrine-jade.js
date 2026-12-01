@@ -5,9 +5,10 @@ import { hexOf } from './sha256.js'
 // R+07AB (https://rare.glyphatlas.org/ja/entry/1963), Mika-jinja (Misato, Saitama)
 // hanging plaque (Taisuke.Kasuya, CC BY-SA 4.0,
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
-// Assembles ⿱艹⿺夌玉 using each face's standard 艹, the upper ⿱土儿 of 夌
-// (or narrow 土八 of 綾 in Zhuque Fangsong), the native enclosing 夂 from 麵 (or 处
-// in Zhuque Fangsong), and weight-balanced 玉 proportioned after 𦼆 and 𭐨.
+// Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
+// the upper ⿱土儿 of 夌 (or narrow 土八 of 綾 in Zhuque Fangsong / 夌 in Woodblock),
+// the native enclosing 夂 from 麵 (處 in Woodblock, 处 in Zhuque Fangsong), and
+// weight-balanced 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
 const faces = {
@@ -23,25 +24,36 @@ const faces = {
     foot: { host: '麵', contours: [9, 11, 12, 13], digest: 'ff0fbc45535f7b38f2439fa06cd31d639d8f0d6a4fbfc2a2df1fd737fc91f3e3', box: [37, -78, 975, 332], weight: [0, 0.20] },
     jade: [488, 52, 958, 632],
   },
+  woodblock: {
+    grass: [73, 636, 936, 878],
+    top: { host: '夌', contours: [2, 3], digest: 'ec4122ab28ee05f9d872cab24828700d04438c07e67ada1a3c9d93c271ccb2ae', box: [64, 294, 466, 624], weight: [0.55, 0.35] },
+    foot: { host: '處', contours: [0, 2], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b', box: [46, -112, 948, 358], weight: [0.15, 0.15] },
+    jade: [496, 52, 946, 614],
+    jadeWeight: [0.65, 0.25],
+    fixedWeight: true,
+  },
   fangsong: {
-    grass: [91, 610, 904, 838],
-    top: { host: '綾', contours: [0, 7], digest: 'f8a272f3c7b7dcbedde4eab5da0c6f97dabbc754cbaa38265b1bff32c5e11352', box: [74, 284, 466, 616], weight: [0.25, 0.30] },
-    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [40, -92, 955, 360], weight: [0.15, 0.45] },
-    jade: [492, 48, 948, 604],
+    grass: [91, 616, 904, 840],
+    top: { host: '綾', contours: [0, 7], digest: 'f8a272f3c7b7dcbedde4eab5da0c6f97dabbc754cbaa38265b1bff32c5e11352', box: [76, 300, 462, 624], weight: [0.55, 0.35] },
+    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [36, -92, 955, 384], weight: [0.25, 0.25] },
+    jade: [496, 46, 948, 608],
+    jadeWeight: [0.45, 0.20],
     fixedWeight: true,
   },
   regular: {
-    grass: [183, 616, 807, 820],
-    top: { host: '夌', contours: [2], digest: '7f629b89013b0cd88c04391d2094c0a8d89fdb2ab49bc76a2c7692c3e8a8dda8', box: [90, 284, 466, 612], weight: [0.95, 0.50] },
-    foot: { host: '麵', contours: [0, 1], digest: 'ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed', box: [60, -70, 960, 312] },
-    jade: [490, 88, 938, 604],
+    grass: [128, 624, 868, 824],
+    top: { host: '夌', contours: [2], digest: '7f629b89013b0cd88c04391d2094c0a8d89fdb2ab49bc76a2c7692c3e8a8dda8', box: [84, 284, 464, 614], weight: [1.05, 0.55] },
+    foot: { host: '麵', contours: [0, 1], digest: 'ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed', box: [56, -70, 960, 314] },
+    jade: [496, 74, 946, 610],
+    jadeWeight: [0.60, 0.25],
     fixedWeight: true,
   },
   'pen-writing': {
     grass: [108, 612, 890, 830],
-    top: { host: '夌', contours: [0], digest: '1f6225db987f9a178fc4d8979c113c9bde1850d3360a70b5d84388e6abe98272', box: [76, 258, 466, 608], weight: [-0.60, -0.35] },
+    top: { host: '夌', contours: [0], digest: '1f6225db987f9a178fc4d8979c113c9bde1850d3360a70b5d84388e6abe98272', box: [76, 260, 464, 608], weight: [-0.48, -0.28] },
     foot: { host: '麵', contours: [8, 10], digest: 'e9730770b34d2f5a33019030e0ba856b9847620cc244e636aabb96c6a5b2890b', box: [40, -82, 969, 326] },
-    jade: [490, 62, 946, 598],
+    jade: [494, 52, 948, 602],
+    jadeWeight: [-0.42, -0.20],
     fixedWeight: true,
   },
 }
@@ -110,7 +122,8 @@ export function shrineJadeParts(composer, node, region) {
   const foot = pinnedCut(composer, spec.foot)
   const jadeRec = composer.glyphRecord('玉')
   if (!top || !foot || jadeRec?.v !== 1 || jadeRec.f || jadeRec.k) return null
-  const jade = partOf(jadeRec)
+  const jadeRaw = partOf(jadeRec)
+  const jade = spec.jadeWeight ? derived(jadeRaw, fitContours(jadeRaw, null, spec.jadeWeight)) : jadeRaw
   const body = derived(foot, [
     ...fitContours(top, spec.top.box, spec.top.weight),
     ...fitContours(foot, spec.foot.box, spec.foot.weight),

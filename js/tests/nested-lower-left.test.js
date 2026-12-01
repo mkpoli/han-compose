@@ -18,7 +18,7 @@ import rulerFrames from './fixtures/ruler-frames.json' with { type: 'json' }
 import maoDonor from './fixtures/sans-fur-frame.json' with { type: 'json' }
 // 尪 from Noto Sans CJK JP, SIL OFL 1.1.
 import wangDonor from './fixtures/sans-limp-frame.json' with { type: 'json' }
-// 夌/綾, 麵/处, 玉, 艹 across Noto Sans/Serif CJK JP, Zhuque Fangsong, Kureedo (SIL OFL 1.1),
+// 夌/綾, 麵/處/处, 玉, 艹 across Noto Sans/Serif CJK JP, Nôm Na Tống, Zhuque Fangsong, Kureedo (SIL OFL 1.1),
 // and TW-Kai (CNS11643, Open Government Data License 1.0).
 import shrineDonors from './fixtures/shrine-jade-donors.json' with { type: 'json' }
 import parts from './fixtures/sans-lower-left.json' with { type: 'json' }
@@ -417,11 +417,11 @@ it('keeps 𡯙 as a whole and uses the 尪 enclosure when its operands are separ
   expect(excluded.parts.some(p => p.origin === 'host 尪')).toBe(false)
 })
 
-it('assembles the Misato shrine character from standard 艹, 夌/綾 top, and enclosing 夂 donors across five CJK faces', async () => {
+it('assembles the Misato shrine character from standard 艹, 夌/綾 top, and enclosing 夂 donors across all six faces', async () => {
   const sequence = '⿱艹⿺夌玉'
   for (const [fontStyle, faceDonors] of Object.entries(shrineDonors)) {
     const topHost = fontStyle === 'fangsong' ? '綾' : '夌'
-    const footHost = fontStyle === 'fangsong' ? '处' : '麵'
+    const footHost = fontStyle === 'fangsong' ? '处' : fontStyle === 'woodblock' ? '處' : '麵'
     const expectedCap = fontStyle === 'regular' ? 'TW-Kai: 艹' : 'glyph 艹'
     const expectedBody = `enclosing 夌 from ${topHost}+${footHost}`
     const baseDonors = fontStyle === 'fangsong' ? { ...faceDonors, 夌: records.木 } : faceDonors
@@ -441,7 +441,7 @@ it('assembles the Misato shrine character from standard 艹, 夌/綾 top, and en
     const composer = new Composer(src.store(), { fontStyle, separate: true })
     const rawParts = composer.compose(sequence)
     expect(Boolean(rawParts[2].fixed), `${fontStyle} jade fixed`).toBe(fontStyle !== 'sans' && fontStyle !== 'serif')
-    const topCount = fontStyle === 'sans' || fontStyle === 'serif' ? 5 : fontStyle === 'fangsong' ? 2 : 1
+    const topCount = fontStyle === 'sans' || fontStyle === 'serif' ? 5 : fontStyle === 'fangsong' || fontStyle === 'woodblock' ? 2 : 1
     const rawBody = rawParts[1]
     const topMask = pathMask(svgPath([placed(derived(rawBody.part, rawBody.part.contours.slice(0, topCount)), rawBody.source, rawBody.target, 0, '')], composer.C.ascender), 256)
     const footMask = pathMask(svgPath([placed(derived(rawBody.part, rawBody.part.contours.slice(topCount)), rawBody.source, rawBody.target, 0, '')], composer.C.ascender), 256)
