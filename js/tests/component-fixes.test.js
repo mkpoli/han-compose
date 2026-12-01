@@ -972,6 +972,7 @@ describe('吉祥如意 ⿳士⿲女口意祥', () => {
       const { composer, face } = makeComposer(fontStyle)
       const out = composer.auspiciousInscription(tree, face)
       expect(out).toHaveLength(5)
+      expect(out.every(p => p.fixed === true)).toBe(true)
       const [scholar, woman, mouth, mind, auspice] = out.map(p => p.target)
       // 士 centered directly over 口 (forming 吉), 女 beside 口 (forming 如), 意 to the right, 祥 below.
       expect((scholar[0] + scholar[2]) / 2).toBeCloseTo((mouth[0] + mouth[2]) / 2, 4)
@@ -987,8 +988,19 @@ describe('吉祥如意 ⿳士⿲女口意祥', () => {
     }
   })
 
-  it('respects exclusions', () => {
+  it('prefers host 吉 for 士 and host 如 for 女 when host cuts exist and respects exclusions', () => {
     const { composer, face } = makeComposer('sans')
+    composer._customHost = true
+    composer.host = (op, idx, ch) => {
+      if (op === '⿱' && idx === 0 && ch === '士') return { piece: sample('host 吉').part, record: { h: '吉' } }
+      if (op === '⿰' && idx === 0 && ch === '女') return { piece: sample('host 如').part, record: { h: '如' } }
+      return null
+    }
+    const out = composer.auspiciousInscription(tree, face)
+    expect(out[0].origin).toBe('host 吉')
+    expect(out[1].origin).toBe('host 如')
+    expect(out[2].origin).toBe('glyph 口')
+
     composer.excluded = ch => ch === '祥'
     expect(composer.auspiciousInscription(tree, face)).toBeNull()
   })

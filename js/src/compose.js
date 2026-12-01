@@ -1023,7 +1023,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
     if (op === '⿳' && keyOf(node) === '⿳士⿲女口意祥') {
-      for (const char of '士女口意祥') out.add(char)
+      for (const char of '士女口意祥吉如') out.add(char)
     }
     if ((op === '⿱' && keyOf(node) === '⿱五⿻足⿰矢隹') || (op === '⿻' && keyOf(node) === '⿻足⿰矢隹')) {
       for (const char of '五足矢隹知') out.add(char)
@@ -2820,18 +2820,26 @@ export class Composer {
   }
 
   /** 吉祥如意: 陈坚, 2011-01-12 (https://news.fznews.com.cn/kjww/2011-1-12/2011112ql7wk9qCih23027.shtml).
-   *  Sets 士 directly over the shared 口 (forming 吉) beside 女 (forming 如), with 意 on the right
-   *  and 祥 cleanly below across all five faces. */
+   *  Sets top 士 (host 吉) directly over the shared 口 beside left-radical 女 (host 如), with
+   *  full-height 意 on the right and balanced 祥 below across all five faces. */
   auspiciousInscription(node, region) {
     if (!Array.isArray(node) || node[0] !== '⿳' || keyOf(node) !== '⿳士⿲女口意祥') return null
     const cells = [
-      ['士', [0.27, 0.72, 0.61, 0.98]],
-      ['女', [0.02, 0.36, 0.31, 0.70]],
-      ['口', [0.33, 0.43, 0.55, 0.67]],
-      ['意', [0.59, 0.35, 0.98, 0.73]],
-      ['祥', [0.12, 0.01, 0.88, 0.32]],
+      ['士', [0.27, 0.73, 0.57, 0.99]],
+      ['女', [0.02, 0.41, 0.29, 0.81]],
+      ['口', [0.32, 0.44, 0.52, 0.69]],
+      ['意', [0.57, 0.41, 0.97, 0.96]],
+      ['祥', [0.10, 0.00, 0.90, 0.38]],
     ]
     if (cells.some(([ch]) => this.excluded(ch))) return null
+    const emboldenByStyle = {
+      sans: [[0.04, -0.06], [0.16, 0.06], [0.38, 0.26], [0.18, 0.04], [-0.24, 0.24]],
+      serif: [[0.10, 0.02], [0.18, 0.08], [0.44, 0.26], [0.20, 0.04], [-0.20, 0.22]],
+      fangsong: [[0.08, 0.04], [0.08, 0.04], [0.20, 0.14], [0.06, 0.02], [-0.12, 0.16]],
+      regular: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [-0.10, 0.12]],
+      'pen-writing': [[0.06, 0.04], [0.08, 0.04], [0.18, 0.12], [0.06, 0.02], [-0.12, 0.14]],
+    }
+    const embolden = emboldenByStyle[this.fontStyle] ?? emboldenByStyle.sans
     let frame = region
     if (this.face) {
       const fw = this.face[2] - this.face[0], fh = this.face[3] - this.face[1]
@@ -2840,13 +2848,24 @@ export class Composer {
       const topInset = region[3] < this.face[3] - 0.02 * fh ? 0.05 * rh : 0
       if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
     }
-    const fixed = !['sans', 'serif'].includes(this.fontStyle)
     const parts = []
-    for (const [ch, box] of cells) {
-      const glyph = this.glyph(ch)
-      if (!glyph) return null
-      const p = placed(glyph, glyph.box, mapped(box, [0, 0, 1, 1], frame), partInk(glyph), `glyph ${ch}`)
-      parts.push(fixed ? { ...p, fixed: true } : p)
+    for (let i = 0; i < cells.length; i++) {
+      const [ch, box] = cells[i]
+      const target = mapped(box, [0, 0, 1, 1], frame)
+      const cut = (this.data || this._customHost)
+        ? (ch === '士' ? this.host('⿱', 0, '士', ['口'], target) : ch === '女' ? this.host('⿰', 0, '女', ['口'], target) : null)
+        : null
+      let base
+      if (cut) {
+        base = placed(cut.piece, cut.piece.box, target, partInk(cut.piece), `host ${cut.record.h}`)
+      } else {
+        const glyph = this.glyph(ch)
+        if (!glyph) return null
+        base = placed(glyph, glyph.box, target, partInk(glyph), `glyph ${ch}`)
+      }
+      const dir = growthDirection(base)
+      const [ex, ey] = embolden[i]
+      parts.push({ ...base, weight: [dir * ex, dir * ey], fixed: true })
     }
     return parts
   }
