@@ -9,15 +9,14 @@ import { pageLoader } from './unicode.js'
 import { resolveYaoForm } from './yao-forms.js'
 
 export const CUSTOM_FORMS = 'custom-forms.json.gz'
-const NUMBERED_ENTITY = /^&X-[0-9]{1,5};$/
 const VARIANT_ENTITY = /^&VR-/
-/** Whether a sequence names a component the file may hold: a CHISE entity (&CDP-8958;) or a zi.tools
- *  stroke chain (#(丿𠃊)) the grammar gives no character. @param {string} text */
+/** Whether a sequence names a component the file may hold: an `&X-NNNNN;` custom component, a CHISE
+ *  entity (&CDP-8958;), or a zi.tools stroke chain (#(丿𠃊)) the grammar gives no character. @param {string} text */
 export function hasCustomComponent(text) {
   const chars = [...text]
   for (let at = 0; at < chars.length; at++) {
     const found = customAt(chars, at)
-    if (found && found.kind !== 'numbered' && !NUMBERED_ENTITY.test(found.text) && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !(found.kind === 'chain' && strokeChain(chars, at))) return true
+    if (found && found.kind !== 'numbered' && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !(found.kind === 'chain' && strokeChain(chars, at))) return true
   }
   return false
 }
@@ -44,18 +43,23 @@ const cutEntry = h => h.c === null ? { ...h } : { ...h, ...h.c, c: true }
  * @param {{ fallback?: any, load?: () => Promise<any>, style?: string }} options
  */
 export function customFormsSource({ fallback = null, load = () => pageLoader(CUSTOM_FORMS), style = 'sans' } = {}) {
-  let hosts = {}, ready = null
+  let hosts = {}, aliases = {}, ready = null
   const lists = new Map()
+  const hostKey = key => hosts[key] ? key : (aliases[key] && hosts[aliases[key]] ? aliases[key] : null)
   /** Read the file and the fallback, then name the library's places in the manifest. Kept once the
    *  file has been read; asked again by the next drawing when it could not be. */
   async function prepare() {
     const [data] = await Promise.all([read(load), fallback?.ready()])
     hosts = data?.hosts?.[style] ?? {}
+    aliases = data?.aliases ?? {}
     const manifest = fallback?.manifest ?? { constants, spelled: [] }
     const listed = manifest.files?.hosts?.places
+    const aliasPlaces = Object.entries(aliases)
+      .filter(([, target]) => Boolean(hosts[target]))
+      .flatMap(([alias, target]) => Object.keys(hosts[target]).map(place => `${place}\t${alias}`))
     // An export that names its host places lists only those; the library's are added to them.
     source.manifest = listed ? { ...manifest, files: { ...manifest.files, hosts: { ...manifest.files.hosts,
-      places: [...listed, ...Object.entries(hosts).flatMap(([key, byPlace]) => Object.keys(byPlace).map(place => `${place}\t${key}`))] } } }
+      places: [...listed, ...Object.entries(hosts).flatMap(([key, byPlace]) => Object.keys(byPlace).map(place => `${place}\t${key}`)), ...aliasPlaces] } } }
       : manifest
     source.layout = fallback?.layout ?? null
     if (!data) ready = null
@@ -65,19 +69,20 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
     ready: () => ready ??= prepare().catch(error => { ready = null; throw error }),
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     load: names => fallback ? fallback.load(names) : Promise.resolve(),
-    filesOf: keys => fallback ? fallback.filesOf(keys.filter(key => !hosts[key])) : new Set(),
+    filesOf: keys => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key))) : new Set(),
     store() {
       const remote = fallback?.store()
       return {
         manifest: source.manifest, layout: source.layout, missing: remote?.missing ?? new Set(),
         rec: key => remote?.rec(key) ?? null,
         hosts: (key, place) => {
-          if (!hosts[key]) return remote?.hosts(key, place) ?? []
-          const id = `${place}\t${key}`
-          if (!lists.has(id)) lists.set(id, (hosts[key][place] ?? []).map(cutEntry).sort((a, b) => a.r - b.r))
+          const canonical = hostKey(key)
+          if (!canonical) return remote?.hosts(key, place) ?? []
+          const id = `${place}\t${canonical}`
+          if (!lists.has(id)) lists.set(id, (hosts[canonical][place] ?? []).map(cutEntry).sort((a, b) => a.r - b.r))
           return lists.get(id)
         },
-        places: key => hosts[key] ? Object.keys(hosts[key]) : remote?.places(key) ?? [],
+        places: key => { const canonical = hostKey(key); return canonical ? Object.keys(hosts[canonical]) : remote?.places(key) ?? [] },
         kin: () => remote?.kin?.() ?? null,
       }
     },
