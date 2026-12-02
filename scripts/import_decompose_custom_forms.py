@@ -26,7 +26,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "custom-forms.json.gz"
-IDS_INPUT_COMPONENTS = Path.home() / ".cache" / "han-decompose" / "sources" / "ids-input-components" / "custom-components.json.gz"
+COMPONENTS = ROOT / "data" / "custom-components.json.gz"
 QUANT = 4
 
 FACE_NAMES = {
@@ -39,12 +39,12 @@ FACE_NAMES = {
 
 def _load_aliases() -> dict[str, list[str]]:
     """Map han-decompose component IDs (`chise:CDP-8958`, `bsp:2`, `x:X-00083`) to the entity /
-    chain keys han-compose uses (`&CDP-8958;`, `&GT-K02380;`, `#(-乛丿)`)."""
+    chain / `&X-NNNNN;` keys han-compose uses."""
     by_x: dict[str, list[str]] = defaultdict(list)
     by_comp: dict[str, list[str]] = defaultdict(list)
-    if not IDS_INPUT_COMPONENTS.exists():
+    if not COMPONENTS.exists():
         return by_comp
-    rows = json.loads(gzip.decompress(IDS_INPUT_COMPONENTS.read_bytes()))["components"]
+    rows = json.loads(gzip.decompress(COMPONENTS.read_bytes()))["components"]
     for row in rows:
         xid = row.get("id")
         text = row["text"]
@@ -64,6 +64,8 @@ def _load_aliases() -> dict[str, list[str]]:
             comp = f"bsp:{num}"
             if xid:
                 keys.extend(k for k in by_x.get(xid, ()) if k.startswith("&"))
+                if not keys:
+                    keys.append(f"&{xid};")
         elif kind == "chain" and xid:
             keys.append(text)
             comp = f"x:{xid}"
@@ -76,6 +78,11 @@ def _load_aliases() -> dict[str, list[str]]:
         for k in keys:
             if k not in by_comp[comp]:
                 by_comp[comp].append(k)
+        if xid:
+            x_comp = f"x:{xid}"
+            for k in keys or [f"&{xid};"]:
+                if k not in by_comp[x_comp]:
+                    by_comp[x_comp].append(k)
     return by_comp
 
 

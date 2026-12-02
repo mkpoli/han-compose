@@ -34,12 +34,13 @@ def main() -> None:
             continue
         x_entity = f"&{fid};"
         # Prefer a direct key in sans forms, then serif forms, then any host key.
+        candidates = [x_entity, *names]
         sans_forms = cf_doc.get("forms", {}).get("sans", {})
         serif_forms = cf_doc.get("forms", {}).get("serif", {})
         target = (
-            next((n for n in names if n in sans_forms), None)
-            or next((n for n in names if n in serif_forms), None)
-            or next((n for n in names if n in available), None)
+            next((n for n in candidates if n in sans_forms), None)
+            or next((n for n in candidates if n in serif_forms), None)
+            or next((n for n in candidates if n in available), None)
         )
         if not target:
             continue
