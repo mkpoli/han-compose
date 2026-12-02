@@ -7,7 +7,7 @@ import { hexOf } from './sha256.js'
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
 // Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
 // the upper ⿱土儿 of 夌 (or narrow 土八 of 綾 in Zhuque Fangsong / 夌 in Woodblock),
-// the native enclosing 夂 from 麵 (處 in Woodblock, 处 in Zhuque Fangsong), and
+// the native enclosing 夂 from 麵 (處 in Woodblock, 偺 in Zhuque Fangsong), and
 // weight-balanced 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
@@ -34,9 +34,9 @@ const faces = {
   },
   fangsong: {
     grass: [91, 616, 904, 840],
-    top: { host: '綾', contours: [0, 7], digest: 'f8a272f3c7b7dcbedde4eab5da0c6f97dabbc754cbaa38265b1bff32c5e11352', box: [76, 300, 462, 624], weight: [0.55, 0.35] },
-    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [36, -92, 955, 384], weight: [0.25, 0.25] },
-    jade: [496, 46, 948, 608],
+    top: { host: '綾', contours: [0, 7], digest: 'f8a272f3c7b7dcbedde4eab5da0c6f97dabbc754cbaa38265b1bff32c5e11352', box: [74, 268, 460, 622], weight: [0.55, 0.35] },
+    foot: { host: '偺', contours: [0, 4], digest: '7256249a99cad0c6d3ec8d11cbd927b44e1478720546a3839a7745b199614cdf', box: [40, -90, 956, 275], weight: [0, 0.20] },
+    jade: [478, 38, 948, 608],
     jadeWeight: [0.45, 0.20],
     fixedWeight: true,
   },
