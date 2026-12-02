@@ -1073,7 +1073,8 @@ describe('招財進寶 ⿺辶⿱宀⿱⿰王尔⿲隹貝招', () => {
       expect(nested[0][0]).toBeGreaterThan(unnested[0][0])
       expect(nested[1][3]).toBeLessThan(unnested[1][3])
     }
-    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'unknown', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toHaveLength(7)
   })
 
   it('uses standalone 貝 in Sans unless 貝 is excluded', () => {
