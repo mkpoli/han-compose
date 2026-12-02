@@ -130,17 +130,22 @@ export function componentRecord(text, style = 'sans') {
   return form ? { ink: form.ink, o: form.parts.reduce((n, p) => n + p.contours.length, 0), ...form.record } : null
 }
 /**
- * Forms cut from characters for components no code point names (a zi.tools stroke chain, a CHISE
- * entity), by their own text, loaded with `custom-forms.json.gz` once a sequence names one. A form
+ * Forms cut from characters for components no code point names (`&X-NNNNN;`, a zi.tools stroke
+ * chain, a CHISE entity), loaded with `custom-forms.json.gz` once a sequence names one. A form
  * written above stays where both have one; TW-Kai, Wen Kai and Fangsong take none, having no cut of their own.
- * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>> }} data
+ * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>>, aliases?: Record<string, string> }} data
  */
 export function addCutForms(data) {
+  const aliases = data?.aliases ?? {}
   for (const [style, entries] of Object.entries(data?.forms ?? {})) {
     const map = ownFormsOnly(style) ? null : styles[style]
     if (!map) continue
     for (const [text, entry] of Object.entries(entries)) {
       if (!map.has(text)) map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
+    }
+    for (const [alias, target] of Object.entries(aliases)) {
+      const form = map.get(target)
+      if (form && !map.has(alias)) map.set(alias, form)
     }
   }
 }
