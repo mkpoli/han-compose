@@ -872,6 +872,49 @@ export declare class Composer {
         native: any;
         origin: any;
     } | null;
+    /** A row flanks the upright of 土 or 士 above its crossbar, as in 坐. */
+    earthRow(row: any, base: any): any;
+    /** Horizontal bar bands and upper stem edges of a 土/士 outline from its rasterized ink. */
+    earthBands(part: any, size?: number, master?: string): {
+        box: any;
+        botBar: number[];
+        midBar: number[];
+        stemX: any[];
+        crossNorm: number;
+    } | null;
+    /** Lower the middle crossbar of standalone 土 or 士 to 坐's level while keeping both bars' native thickness. */
+    lowerEarthBar(part: any, targetNorm: any): any;
+    /** Designer-drawn low-crossbar 土 and flanking room proportions measured directly from native 坐. */
+    earthReference(): {
+        tuPart: {
+            contours: any[];
+            box: number[];
+        };
+        crossNorm: number;
+        leftNorm: number[];
+        rightNorm: number[];
+    } | null;
+    earthRooms(base: any, region: any): {
+        frame: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        };
+        rooms: (any[] | null)[];
+    } | null;
+    /** Flanking paired dots for 丷 over 土/士, cut from native 半/米/丷 with aspect preserved. */
+    earthDots(rooms: any, frame: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
+    earthCorners(children: any, region: any): any[] | null;
     /** The repetition mark in 日本的汉字 (2019), p. 95, has two turns offset vertically
      *  by three tenths of the total ink height. Their opposed diagonals cross once. */
     doubleTurnParts(node: any, region: any): any;

@@ -241,7 +241,11 @@
     "./variation-product": {
       "types": "./types/variation-product.d.ts",
       "default": "./src/variation-product.js"
-    }
+    },
+    "./data/custom-components.json.gz": "./data/custom-components.json.gz",
+    "./data/custom-forms.json": "./data/custom-forms.json",
+    "./data/custom-forms.tsv": "./data/custom-forms.tsv",
+    "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
   "files": [
     "src",
@@ -256,5 +260,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "3296f5832791eea168bc29139cac0313fccd8bfc"
+  "gitHead": "474fe87d1386021378562f010ba90c591981af3d"
 }

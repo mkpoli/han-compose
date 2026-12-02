@@ -1,6 +1,6 @@
 export declare const CUSTOM_FORMS = "custom-forms.json.gz";
-/** Whether a sequence names a component the file may hold: a CHISE entity (&CDP-8958;) or a zi.tools
- *  stroke chain (#(丿𠃊)) the grammar gives no character. @param {string} text */
+/** Whether a sequence names a component the file may hold: an `&X-NNNNN;` custom component, a CHISE
+ *  entity (&CDP-8958;), or a zi.tools stroke chain (#(丿𠃊)) the grammar gives no character. @param {string} text */
 export declare function hasCustomComponent(text: string): boolean;
 /**
  * A source over `fallback` that answers the hosts of the components the file holds, in `style`, and

@@ -203,4 +203,5 @@ export declare const dataUrls: {
     'numbered-sans-outlines.json.gz': string;
     'numbered-five-context.json': string;
     'custom-forms.json.gz': string;
+    'custom-components.json.gz': string;
 };

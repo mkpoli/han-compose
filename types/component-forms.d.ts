@@ -16,10 +16,10 @@ export declare const containsForcedForm: (text: any, style?: string) => any;
 export declare const isForcedCharacter: (text: any, style?: string) => any;
 export declare function componentRecord(text: any, style?: string): any;
 /**
- * Forms cut from characters for components no code point names (a zi.tools stroke chain, a CHISE
- * entity), by their own text, loaded with `custom-forms.json.gz` once a sequence names one. A form
+ * Forms cut from characters for components no code point names (`&X-NNNNN;`, a zi.tools stroke
+ * chain, a CHISE entity), loaded with `custom-forms.json.gz` once a sequence names one. A form
  * written above stays where both have one; TW-Kai, Wen Kai and Fangsong take none, having no cut of their own.
- * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>> }} data
+ * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>>, aliases?: Record<string, string> }} data
  */
 export declare function addCutForms(data: {
     forms?: Record<string, Record<string, {
@@ -28,6 +28,7 @@ export declare function addCutForms(data: {
         face: string;
         record?: object;
     }>>;
+    aliases?: Record<string, string>;
 }): void;
 export declare function componentParts(text: any, region?: number[], style?: string, atRoot?: boolean, exclude?: undefined): {
     part: any;

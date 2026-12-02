@@ -49,6 +49,32 @@ export type SerifTwinFace = {
     dots: number[];
     dotSpecs: [DotSpec, DotSpec];
 };
+export type WoodblockBody = {
+    dropY: number;
+    footY: number;
+    topY: number;
+    mcx: number;
+    sx: number;
+    shiftX: number;
+    slashExtY: number;
+    slashMinY: number;
+    hookExtY: number;
+    hookMinY: number;
+};
+export type WoodblockTwinFace = {
+    donors: string[];
+    hashes: string[];
+    mode: 'woodblock-twin';
+    gold: number[];
+    cover: number[];
+    roofScale: [number, number];
+    roofShift: [number, number];
+    lower: number[][][][];
+    body: WoodblockBody;
+    slashTopX: number;
+    dots: number[];
+    dotSpecs: [DotSpec, DotSpec];
+};
 export type BrushFace = {
     donors: string[];
     hashes: string[];

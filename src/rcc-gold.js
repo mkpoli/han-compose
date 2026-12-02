@@ -32,17 +32,32 @@ const spellings = new Map([[sequence, [sequence, right, lower, crossed]],
  */
 /**
  * @typedef {{
+ *   dropY: number, footY: number, topY: number, mcx: number, sx: number, shiftX: number,
+ *   slashExtY: number, slashMinY: number, hookExtY: number, hookMinY: number,
+ * }} WoodblockBody
+ */
+/**
+ * @typedef {{
+ *   donors: string[], hashes: string[], mode: 'woodblock-twin',
+ *   gold: number[], cover: number[], roofScale: [number, number], roofShift: [number, number],
+ *   lower: number[][][][], body: WoodblockBody, slashTopX: number,
+ *   dots: number[], dotSpecs: [DotSpec, DotSpec],
+ * }} WoodblockTwinFace
+ */
+/**
+ * @typedef {{
  *   donors: string[], hashes: string[], mode: 'brush',
  *   gold: number[], cover: number[], dots: number[], tips: [number, number],
  *   join: [number, number, number], lower: (number | number[][])[][], frame: number[],
  * }} BrushFace
  */
 
-// Sans and Serif compose R+07DF directly in native Noto em coordinates from right-column
-// structural twins (䥂 + 鋔 + 冞 in Sans; 䥉 + 䤟 + 鮮 in Serif) so 金 stays compact, 冖
-// spans wide with deep legs enclosing 丷, and 口/丿/乚 hold native right-column proportions.
+// Sans, Serif, and Woodblock compose R+07DF directly in native em coordinates from
+// right-column structural twins (䥂 + 鋔 + 冞 in Sans; 䥉 + 䤟 + 鮮 in Serif;
+// 鋔 + 瞑 + 説 in Woodblock) so 金 stays compact, 冖 spans wide with deep legs
+// enclosing 丷, and 口/丿/乚 hold native right-column proportions.
 // Brush faces segment 鋭 + 兎 + 冞/壶 + 䤟/暝 into editable stroke groups.
-/** @type {Record<string, SansTwinFace | SerifTwinFace | BrushFace>} */
+/** @type {Record<string, SansTwinFace | SerifTwinFace | WoodblockTwinFace | BrushFace>} */
 const faces = {
   'sans': {
     mode: 'sans-twin',
@@ -87,6 +102,37 @@ const faces = {
     dotSpecs: [
       { x: -92, y: 32, s: .80, w: .08, anchor: 'center' },
       { x: 6, y: -16, s: .90, w: 0, anchor: .16 },
+    ],
+  },
+  // Woodblock (Nôm Na Tống 5.20, MIT) merges 免 into one outer ring plus window holes in 鋔;
+  // segment the lower body into editable 丿, 口, 乚 and pair with 瞑's carved 冖 and 説's 丷.
+  'woodblock': {
+    mode: 'woodblock-twin',
+    donors: ['鋔', '瞑', '説'],
+    hashes: [
+      '41a5866d9aff43ed0a9655e02060ff08083125f3a3eb3a0c8b54aa6f8de2301a',
+      'a22a2881345e2709798c23ff39c3ebbb8cdc59191e109bf9a9f1911eaf1c5423',
+      'cc988f41e1e10ecd019c0e92a259b0dff8f8cd250043a09621706011bfa00c23',
+    ],
+    gold: [3, 4],
+    cover: [8],
+    roofScale: [.925, 1.18],
+    roofShift: [42, -36],
+    lower: [
+      [[[5, 39, 42], [1, 3, 3], [0, 1, 2]]],
+      [[[5, 14, 22], [5, 35, 39]], [[0, 3, 4], [0, 0, 0], [1, 0, 1]]],
+      [[[5, 0, 14]]],
+    ],
+    body: {
+      dropY: -56, footY: -118, topY: 549, mcx: 670, sx: .98, shiftX: 24,
+      // Thresholds isolate the two top rail vertices of 丿 (> 520) and 乚 (> 280) to weld into 口.
+      slashExtY: 24, slashMinY: 520, hookExtY: 12, hookMinY: 280,
+    },
+    slashTopX: 656,
+    dots: [7, 8],
+    dotSpecs: [
+      { x: -80, y: 30, s: .84, anchor: 'center' },
+      { x: -4, y: -32, s: 1.04, anchor: .18 },
     ],
   },
   // Each group belongs to one editable IDS operand. In brush faces 兎 joins the walls,
@@ -192,6 +238,30 @@ export function goldParts(composer, key, region) {
     const lift = g => bend(g, (a, b) => [a, footY + (b - footY) * sy])
     slash = lift(slash); mouth = lift(mouth); hook = lift(hook)
     const dabs = placeDots(xian, face.dots, face.dotSpecs, face.slashTopX, face.mouthTopY + face.bodyLift)
+    return placeTwinParts([metal, cap, dabs, slash, mouth, hook], order, composer, region)
+  }
+
+  if (face.mode === 'woodblock-twin') {
+    const [mian, ming, shuo] = partsIn
+    const metal = cutContours(mian, face.gold)
+    const [rawSlash, rawMouth, rawHook] = face.lower.map(group =>
+      derived(mian, group.map(sections => contourSections(mian.contours, ...sections))),
+    )
+    const { dropY, footY, topY, mcx, sx, shiftX, slashExtY, slashMinY, hookExtY, hookMinY } = face.body
+    const sy = (topY + dropY - footY) / (topY - footY)
+    /** @param {any} g */
+    const fit = g => bend(g, (a, b) => [mcx + (a - mcx) * sx + shiftX, footY + (b - footY) * sy])
+    const slash = fit(bend(rawSlash, (a, b) => [a, b > slashMinY ? b + slashExtY : b]))
+    const mouth = fit(rawMouth)
+    const hook = fit(bend(rawHook, (a, b) => [a, b > hookMinY ? b + hookExtY : b]))
+    const rawCap = cutContours(ming, face.cover)
+    const [rx0, , rx1, ry1] = rawCap.box, rcx = (rx0 + rx1) / 2
+    const cap = bend(rawCap, (a, b) => [
+      rcx + (a - rcx) * face.roofScale[0] + face.roofShift[0],
+      ry1 + (b - ry1) * face.roofScale[1] + face.roofShift[1],
+    ])
+    const jx = mcx + (face.slashTopX - mcx) * sx + shiftX
+    const dabs = placeDots(shuo, face.dots, face.dotSpecs, jx, topY + dropY)
     return placeTwinParts([metal, cap, dabs, slash, mouth, hook], order, composer, region)
   }
 
