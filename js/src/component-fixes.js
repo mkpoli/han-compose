@@ -1563,16 +1563,27 @@ export const COMPONENT_FIXES = {
   // ⿻日丿: the 丿 comes from 屮, where it stands as tall as the glyph; over 日 it runs out above
   // the top horizontal. It is cut off at the underside of that bar.
   '⿻日丿': {
-    glyphs: { '甲': 'db4b5893a98a4005abf097b7100d8f9cf6eff88240aceb25c7b474b1ce9ce3ef',
-      '屮': '52041b363c2da211e721574b5136ec16e60fc243bffae7d6116ff071ac0498d1' },
-    apply(parts) {
-      const frame = partFrom(parts, 'overlay 甲'), slash = partFrom(parts, 'overlay 屮')
+    glyphs: {},
+    apply(parts, composer) {
+      const frame = partFrom(parts, 'overlay 甲') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 日') : null)
+      const slash = partFrom(parts, 'overlay 屮') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 丿') : null)
       if (!frame || !slash) return parts
-      const bars = barsOf(frame)
-      if (!bars.length) return parts
-      const top = Math.max(...frame.part.contours.map(c => boxIn(frame, c)[3]))
-      const thickness = Math.min(...bars.map(({ box }) => heightOf(box)))
-      return parts.map(part => part === slash ? clippedAbove(part, part.part.contours.map((_, i) => i), top - thickness) : part)
+      if (frame.origin === 'overlay 甲') {
+        if (composer?.glyphRecord && !matches({ glyphs: { '甲': 'db4b5893a98a4005abf097b7100d8f9cf6eff88240aceb25c7b474b1ce9ce3ef',
+          '屮': '52041b363c2da211e721574b5136ec16e60fc243bffae7d6116ff071ac0498d1' } }, composer)) return parts
+        const bars = barsOf(frame)
+        if (!bars.length) return parts
+        const top = Math.max(...frame.part.contours.map(c => boxIn(frame, c)[3]))
+        const thickness = Math.min(...bars.map(({ box }) => heightOf(box)))
+        return parts.map(part => part === slash ? clippedAbove(part, part.part.contours.map((_, i) => i), top - thickness) : part)
+      }
+      if (!matches({ glyphs: { '日': '2eb4e32995b5af25c3fc95f34552923f5522e1d34f596168789fab14e78d119a' } }, composer) || frame.part.contours.length < 2) return parts
+      // Contour 1 is 日's upper inner counter; its top edge is the underside of 日's top bar.
+      const inner = boxIn(frame, frame.part.contours[1])
+      const clipped = clippedAbove(slash, slash.part.contours.map((_, i) => i), inner[3])
+      const dx = centreX(inner) - (boxOf(clipped)[2] - 0.1 * widthOf(boxOf(clipped)))
+      const centered = { ...clipped, target: clipped.target.map((v, i) => i % 2 ? v : v + dx) }
+      return parts.map(part => part === slash ? centered : part)
     },
   },
   // ⿻二丿: 二 drawn on its own has its lower line sitting lower than 龵 draws the pair under a
