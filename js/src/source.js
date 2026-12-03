@@ -13,6 +13,7 @@ import { hasSmallSeal, smallSealSource } from './small-seal.js'
 import { hasNewKorean, newKoreanSource } from './new-korean.js'
 import { hasShuishu, shuishuSource } from './shuishu.js'
 import { hasJurchen, jurchenSource } from './jurchen.js'
+import { hasRegularLatin, regularLatinSource } from './regular-latin.js'
 import { hasPaletteGlyph, paletteSource } from './palette.js'
 import { CUSTOM_FORMS, customFormsSource, hasCustomComponent } from './custom-forms.js'
 import { HOST_OUTLINES, hasEntity, hostSource } from './host.js'
@@ -43,6 +44,7 @@ export function traitsOf(sequence) {
     newKorean: hasNewKorean(sequence),
     shuishu: hasShuishu(sequence),
     jurchen: hasJurchen(sequence),
+    regularLatin: hasRegularLatin(sequence),
     palette: [...sequence].some(hasPaletteGlyph),
     custom: hasCustomComponent(sequence),
     entity: hasEntity(sequence),
@@ -91,6 +93,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', separate = false
   if (traits.newKorean) source = overlay(newKoreanSource, source, 'sources/new-korean/outlines.json.gz')
   if (traits.shuishu) source = overlay(shuishuSource, source, 'sources/shuishu/outlines.json.gz')
   if (traits.jurchen) source = overlay(jurchenSource, source, 'sources/jurchen/outlines.json.gz')
+  if (fontStyle === 'regular' && traits.regularLatin) source = overlay(regularLatinSource, source, 'sources/regular-latin/outlines.json.gz')
   if (traits.palette) {
     // In Sans the palette reads a second file, the cuts of the numbered components. A host that
     // reads or lists it answers for it as for the first.
