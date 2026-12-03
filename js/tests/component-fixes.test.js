@@ -836,6 +836,9 @@ describe('爨 in a sparse Pen export', () => {
     for (const group of cuanForms.woodblock.groups) {
       expect(group.b.every(Number.isFinite)).toBe(true)
       expect(group.p.length).toBeGreaterThan(0)
+      const decoded = union(partOf(group).contours.map(c => pointsBox(c.light)))
+      expect(decoded[2] - decoded[0]).toBeCloseTo(group.b[2] - group.b[0], 0)
+      expect(decoded[3] - decoded[1]).toBeCloseTo(group.b[3] - group.b[1], 0)
     }
   })
 })
