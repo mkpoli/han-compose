@@ -6,9 +6,9 @@ import { hexOf } from './sha256.js'
 // hanging plaque (Taisuke.Kasuya, CC BY-SA 4.0,
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
 // Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
-// the upper ⿱土儿 of 夌 (or narrow 土八 of 𲞢 in Woodblock / 凌 in Zhuque Fangsong),
-// the native enclosing 夂 from 麵 (body-preserved tail-extended 處 in Woodblock and
-// Zhuque Fangsong), and weight-balanced 玉 proportioned after 𦼆 and 𭐨.
+// the upper ⿱土儿 of 夌 (圥 in Woodblock, 侁 minus its top-left 丿 in Zhuque Fangsong),
+// the native enclosing 夂 from 麵 (unstretched 麺/麵 夂 head + native full-width 起 ㇏
+// sweep in Woodblock and Zhuque Fangsong), and weight-balanced 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
 const faces = {
@@ -26,26 +26,20 @@ const faces = {
   },
   woodblock: {
     grass: [73, 636, 936, 878],
-    top: { host: '𲞢', contours: [3, 4, 6], digest: '4a82c15356fc4e48b197a1759866c7cf1b51fd8157b6df0a47d2a8d1df133d74', box: [62, 286, 452, 616], weight: [0.35, 0.35] },
-    foot: {
-      host: '處', contours: [0, 2], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b',
-      box: [52, -102, 948, 334], weight: [0.05, 0.18],
-      sweep: { pivot: 545, rigidX: 830, bodyScale: 0.88, liftBelow: 40, liftMax: 34 },
-    },
-    jade: [490, 50, 944, 614],
+    top: { host: '圥', contours: [0], digest: '50a92a4296467c9f7aa00513d73e84aff21e56fa6fd592f67cc7c74ec54530de', box: [54, 294, 468, 636], weight: [0.65, 0.55] },
+    foot: { host: '麺', sections: [[6, 4, 20]], contours: [0], digest: '1e5b1e134332206b77ab2ab4ec0b52ddf637b21c3b13cb238fc8bf5deccd64d6', box: [42, -98, 444, 304], weight: [0.10, 0.20] },
+    tail: { host: '起', sections: [[0, 0, 7]], digest: 'b743aaf65993e0455d514aadbd6a17eb91997c070ca210a337a5d38d8cca4a92', box: [168, -104, 956, 122], weight: [0.10, 0.20] },
+    jade: [492, 46, 948, 628],
     jadeWeight: [0.95, 0.55],
     fixedWeight: true,
   },
   fangsong: {
-    grass: [92, 588, 904, 800],
-    top: { host: '凌', contours: [0, 3], digest: '2aa723222f9a04f70917f858124ae3f1e9b79fe5e5fe9acacc709b08c67f1bf2', box: [68, 272, 456, 580], weight: [0.22, 0.20] },
-    foot: {
-      host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923',
-      box: [54, -102, 950, 310], weight: [0, 0.05],
-      sweep: { pivot: 535, rigidX: 830, bodyScale: 0.92, liftBelow: 10, liftMax: 28 },
-    },
-    jade: [480, 36, 944, 578],
-    jadeWeight: [0.55, 0.25],
+    grass: [90, 608, 908, 818],
+    top: { host: '侁', sections: [[0, 0, 15], [0, 32, 103]], digest: 'daede3c829b5e7e53e2e34ed05c086f0f5eb63163e03bde5f7b18cfd6a34a843', box: [56, 290, 468, 608], weight: [0.45, 0.30] },
+    foot: { host: '麵', sections: [[1, 0, 22], [1, 30, 31]], contours: [2], digest: 'a5a8bc5112aa017144f36055060238247b9fc4c7d6e6f5f38b04f299c4b27d2f', box: [44, -96, 452, 290], weight: [0.15, 0.20] },
+    tail: { host: '起', sections: [[0, 15, 16], [0, 63, 73], [0, 0, 0]], digest: 'b708510badf95758f2476149cbd1b60e85903fe918f56bf109038147945a01eb', box: [192, -96, 956, 108], weight: [0.10, 0.15] },
+    jade: [486, 36, 948, 604],
+    jadeWeight: [0.60, 0.25],
     fixedWeight: true,
   },
   regular: {
@@ -81,7 +75,7 @@ export function isShrineJade(node) {
 
 export function shrineJadeSources(style) {
   const spec = faces[style]
-  return spec ? [spec.top.host, spec.foot.host, '玉'] : []
+  return spec ? [spec.top.host, spec.foot.host, ...(spec.tail ? [spec.tail.host] : []), '玉'] : []
 }
 
 function pinnedCut(composer, entry) {
@@ -95,45 +89,25 @@ function pinnedCut(composer, entry) {
   ])
 }
 
-function fitContours(part, target, weight = null, sweep = null) {
-  if (!target && !weight && !sweep) return part.contours
+function fitContours(part, target, weight = null) {
+  if (!target && !weight) return part.contours
   const [sx0, sy0, sx1, sy1] = part.box
   const [tx0, ty0, tx1, ty1] = target ?? part.box
   const kx = (tx1 - tx0) / (sx1 - sx0), ky = (ty1 - ty0) / (sy1 - sy0)
   const [wx, wy] = weight ?? [0, 0]
-  const bodyScale = sweep?.bodyScale ?? kx
-  const pivot = sweep?.pivot ?? sx1
-  const rigidX = sweep?.rigidX ?? sx1
-  const rampStart = tx0 + (pivot - sx0) * bodyScale
-  const rampEnd = tx1 - (sx1 - rigidX) * bodyScale
   const mapPoints = (light, heavy) => {
     const out = new Float64Array(light.length)
     for (let i = 0; i < light.length; i += 2) {
       const px = light[i] + wx * (heavy[i] - light[i])
       const py = light[i + 1] + wy * (heavy[i + 1] - light[i + 1])
-      if (sweep) {
-        out[i] = px <= pivot
-          ? tx0 + (px - sx0) * bodyScale
-          : px >= rigidX
-            ? rampEnd + (px - rigidX) * bodyScale
-            : rampStart + ((px - pivot) / (rigidX - pivot)) * (rampEnd - rampStart)
-        let ny = ty0 + (py - sy0) * ky
-        if (sweep.liftBelow !== undefined && px > pivot && py < sweep.liftBelow) {
-          const tx = Math.min(1, (px - pivot) / (sx1 - pivot))
-          const ty = (sweep.liftBelow - py) / (sweep.liftBelow - sy0)
-          ny += sweep.liftMax * Math.sin(Math.PI * Math.min(1, tx * 0.92)) * ty
-        }
-        out[i + 1] = ny
-      } else {
-        out[i] = tx0 + (px - sx0) * kx
-        out[i + 1] = ty0 + (py - sy0) * ky
-      }
+      out[i] = tx0 + (px - sx0) * kx
+      out[i + 1] = ty0 + (py - sy0) * ky
     }
     return out
   }
   return part.contours.map(c => ({
     ...c,
-    width: c.width && [c.width[0] * (sweep ? bodyScale : kx), c.width[1] * ky],
+    width: c.width && [c.width[0] * kx, c.width[1] * ky],
     light: weight ? mapPoints(c.light, c.heavy) : mapPoints(c.light, c.light),
     heavy: mapPoints(c.heavy, c.heavy),
   }))
@@ -150,16 +124,18 @@ function grassCap(composer, node, grassBox, capRegion) {
 export function shrineJadeParts(composer, node, region) {
   const spec = isShrineJade(node) ? faces[composer.fontStyle] : null
   if (!spec) return null
-  if (['艹', '夌', '玉', spec.top.host, spec.foot.host].some(c => composer.excluded(c))) return null
+  if (['艹', '夌', '玉', spec.top.host, spec.foot.host, ...(spec.tail ? [spec.tail.host] : [])].some(c => composer.excluded(c))) return null
   const top = pinnedCut(composer, spec.top)
   const foot = pinnedCut(composer, spec.foot)
+  const tail = spec.tail ? pinnedCut(composer, spec.tail) : null
   const jadeRec = composer.glyphRecord('玉')
-  if (!top || !foot || jadeRec?.v !== 1 || jadeRec.f || jadeRec.k) return null
+  if (!top || !foot || (spec.tail && !tail) || jadeRec?.v !== 1 || jadeRec.f || jadeRec.k) return null
   const jadeRaw = partOf(jadeRec)
   const jade = spec.jadeWeight ? derived(jadeRaw, fitContours(jadeRaw, null, spec.jadeWeight)) : jadeRaw
   const body = derived(foot, [
     ...fitContours(top, spec.top.box, spec.top.weight),
-    ...fitContours(foot, spec.foot.box, spec.foot.weight, spec.foot.sweep),
+    ...fitContours(foot, spec.foot.box, spec.foot.weight),
+    ...(tail ? fitContours(tail, spec.tail.box, spec.tail.weight) : []),
   ])
   const offset = top.contours.length
   const strokes = [
@@ -175,7 +151,8 @@ export function shrineJadeParts(composer, node, region) {
   if (spec.fixedWeight) capParts[0].fixed = true
   const fullScale = frame[2] - frame[0] >= 0.85 * (composer.face[2] - composer.face[0]) &&
     frame[3] - frame[1] >= 0.85 * (composer.face[3] - composer.face[1])
-  const bodyPart = placed(body, body.box, mapped(body.box, bounds, frame), partInk(body), `enclosing 夌 from ${spec.top.host}+${spec.foot.host}`)
+  const bodyOrigin = `enclosing 夌 from ${spec.top.host}+${spec.foot.host}${spec.tail ? `+${spec.tail.host}` : ''}`
+  const bodyPart = placed(body, body.box, mapped(body.box, bounds, frame), partInk(body), bodyOrigin)
   if (spec.fixedWeight || fullScale) bodyPart.fixed = true
   const jadePart = placed(jade, jade.box, mapped(spec.jade, bounds, frame), composer.ink('玉'), 'glyph 玉')
   if (spec.fixedWeight) jadePart.fixed = true
