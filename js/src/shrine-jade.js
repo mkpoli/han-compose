@@ -7,7 +7,7 @@ import { hexOf } from './sha256.js'
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
 // Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
 // the upper ⿱土儿 of 夌 (圥 in Woodblock, 侁 minus its top-left 丿 in Zhuque Fangsong),
-// the native enclosing 夂 from 麵 (unstretched 麺/麵 夂 head + native full-width 起 ㇏
+// the native enclosing 夂 from 麵 (unstretched 處 夂 head + flat native 延/道 ㇏
 // sweep in Woodblock and Zhuque Fangsong), and weight-balanced 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
@@ -26,20 +26,20 @@ const faces = {
   },
   woodblock: {
     grass: [73, 636, 936, 878],
-    top: { host: '圥', contours: [0], digest: '50a92a4296467c9f7aa00513d73e84aff21e56fa6fd592f67cc7c74ec54530de', box: [54, 294, 468, 636], weight: [0.65, 0.55] },
-    foot: { host: '麺', sections: [[6, 4, 20]], contours: [0], digest: '1e5b1e134332206b77ab2ab4ec0b52ddf637b21c3b13cb238fc8bf5deccd64d6', box: [42, -98, 444, 304], weight: [0.10, 0.20] },
-    tail: { host: '起', sections: [[0, 0, 7]], digest: 'b743aaf65993e0455d514aadbd6a17eb91997c070ca210a337a5d38d8cca4a92', box: [168, -104, 956, 122], weight: [0.10, 0.20] },
+    top: { host: '圥', contours: [0], digest: '50a92a4296467c9f7aa00513d73e84aff21e56fa6fd592f67cc7c74ec54530de', box: [52, 298, 468, 636], weight: [1.25, 1.35] },
+    foot: { host: '處', sections: [[2, 6, 20]], contours: [0], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b', box: [46, -96, 444, 300], weight: [-0.15, -0.05] },
+    tail: { host: '延', sections: [[0, 0, 7], [0, 31, 32]], digest: 'bd00affd72e8482d82b1f0a5466c29d34c0b39ff86cdb0a6e71c480088e212ad', box: [142, -96, 956, 146], weight: [-0.15, -0.05] },
     jade: [492, 46, 948, 628],
     jadeWeight: [0.95, 0.55],
     fixedWeight: true,
   },
   fangsong: {
     grass: [90, 608, 908, 818],
-    top: { host: '侁', sections: [[0, 0, 15], [0, 32, 103]], digest: 'daede3c829b5e7e53e2e34ed05c086f0f5eb63163e03bde5f7b18cfd6a34a843', box: [56, 290, 468, 608], weight: [0.45, 0.30] },
-    foot: { host: '麵', sections: [[1, 0, 22], [1, 30, 31]], contours: [2], digest: 'a5a8bc5112aa017144f36055060238247b9fc4c7d6e6f5f38b04f299c4b27d2f', box: [44, -96, 452, 290], weight: [0.15, 0.20] },
-    tail: { host: '起', sections: [[0, 15, 16], [0, 63, 73], [0, 0, 0]], digest: 'b708510badf95758f2476149cbd1b60e85903fe918f56bf109038147945a01eb', box: [192, -96, 956, 108], weight: [0.10, 0.15] },
-    jade: [486, 36, 948, 604],
-    jadeWeight: [0.60, 0.25],
+    top: { host: '侁', sections: [[0, 0, 15], [0, 32, 103]], digest: 'daede3c829b5e7e53e2e34ed05c086f0f5eb63163e03bde5f7b18cfd6a34a843', box: [54, 290, 468, 608], weight: [0.95, 1.15] },
+    foot: { host: '處', sections: [[1, 4, 34]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923', box: [42, -96, 444, 290], weight: [-0.15, -0.15] },
+    tail: { host: '道', sections: [[0, 41, 55], [0, 0, 2]], digest: 'b7fc1c18a31d73c0001ccc85c2df9b62c4b6228b4e2e915117013ba0f6a5f225', box: [172, -92, 956, 106], weight: [-0.15, -0.15] },
+    jade: [486, 42, 948, 606],
+    jadeWeight: [0.65, 0.30],
     fixedWeight: true,
   },
   regular: {

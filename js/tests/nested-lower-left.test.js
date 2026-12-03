@@ -18,7 +18,7 @@ import rulerFrames from './fixtures/ruler-frames.json' with { type: 'json' }
 import maoDonor from './fixtures/sans-fur-frame.json' with { type: 'json' }
 // 尪 from Noto Sans CJK JP, SIL OFL 1.1.
 import wangDonor from './fixtures/sans-limp-frame.json' with { type: 'json' }
-// 夌/圥/侁, 麵/麺/起, 玉, 艹 across Noto Sans/Serif CJK JP, Nôm Na Tống, Zhuque Fangsong, Kureedo (SIL OFL 1.1),
+// 夌/圥/侁, 麵/處/延/道, 玉, 艹 across Noto Sans/Serif CJK JP, Nôm Na Tống, Zhuque Fangsong, Kureedo (SIL OFL 1.1),
 // and TW-Kai (CNS11643, Open Government Data License 1.0).
 import shrineDonors from './fixtures/shrine-jade-donors.json' with { type: 'json' }
 import parts from './fixtures/sans-lower-left.json' with { type: 'json' }
@@ -421,8 +421,8 @@ it('assembles the Misato shrine character from standard 艹, 夌/圥/侁 土儿 
   const sequence = '⿱艹⿺夌玉'
   for (const [fontStyle, faceDonors] of Object.entries(shrineDonors)) {
     const topHost = fontStyle === 'fangsong' ? '侁' : fontStyle === 'woodblock' ? '圥' : '夌'
-    const footHost = fontStyle === 'woodblock' ? '麺' : '麵'
-    const tailHost = fontStyle === 'woodblock' || fontStyle === 'fangsong' ? '起' : null
+    const footHost = fontStyle === 'woodblock' || fontStyle === 'fangsong' ? '處' : '麵'
+    const tailHost = fontStyle === 'woodblock' ? '延' : fontStyle === 'fangsong' ? '道' : null
     const expectedCap = fontStyle === 'regular' ? 'TW-Kai: 艹' : 'glyph 艹'
     const expectedBody = `enclosing 夌 from ${topHost}+${footHost}${tailHost ? `+${tailHost}` : ''}`
     const baseDonors = topHost === '夌' ? faceDonors : { ...faceDonors, 夌: records.木 }
