@@ -8,8 +8,8 @@ const specimens = {
   '⿰土㕓': {
     styles: ['fangsong'],
     cells: [
-      [['土', [10, 65, 328, 783], { host: '地', fallbackBox: [10, 65, 302, 783], digest: '6fd8d0c376ff12525c4fd7e26fd930c043f303b424f62fb2d1159ca0cc4933ae', indices: [1] }]],
-      [['厂', [232, -81, 974, 830], { host: '厘', digest: '6118bc69b8bee48fd4afb61eec210a8803d92b95e3095678abb5c50e4ae2f707', indices: [0] }], ['墨', [434, -68, 976, 645]]],
+      [['土', [0, 40, 329, 828], { host: '地', fallbackBox: [0, 40, 302, 828], digest: '6fd8d0c376ff12525c4fd7e26fd930c043f303b424f62fb2d1159ca0cc4933ae', indices: [1] }]],
+      [['厂', [230, -120, 998, 880], { host: '厘', digest: '6118bc69b8bee48fd4afb61eec210a8803d92b95e3095678abb5c50e4ae2f707', indices: [0] }], ['墨', [439, -106, 1000, 690]]],
     ],
   },
   // 𤬑
