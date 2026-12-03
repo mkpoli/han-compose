@@ -2,7 +2,7 @@
 // Components no code point names, cut from the characters that write them (ids-input's
 // scripts/build_custom_cuts.py): a form for each, and a library of every host cut by place, which the
 // composer reads as it reads an encoded component's hosts. Loaded once a sequence names one.
-import { addCutForms } from './component-forms.js'
+import { addCutForms, resetCutForms } from './component-forms.js'
 import constants from './constants.json' with { type: 'json' }
 import { customAt, isCustom, strokeChain } from './tree.js'
 import { pageLoader } from './unicode.js'
@@ -22,15 +22,20 @@ export function hasCustomComponent(text) {
 }
 
 let loaded = null
+/** Clear the cached custom-forms read and any cut forms it registered. */
+export function resetCustomForms() {
+  loaded = null
+  resetCutForms()
+}
 /** The file, read once: its forms joined to the component forms. A file that cannot be read, or reads
  *  empty, is asked for again by the next drawing. @param {() => Promise<any>} load */
 async function read(load) {
-  loaded ??= load().then(data => {
+  const pending = loaded ??= load().then(data => {
     if (!data?.forms) throw new Error(`${CUSTOM_FORMS}: no forms`)
     addCutForms(data)
     return data
   })
-  return loaded.catch(() => { loaded = null; return null })
+  return pending.catch(() => { if (loaded === pending) loaded = null; return null })
 }
 
 /** An export host entry as the composer takes it (`loader.js`): the cut's fields beside the entry's. */

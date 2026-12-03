@@ -130,6 +130,7 @@ export function componentRecord(text, style = 'sans') {
   // A cut form carries what the layout reads of its component: usual boxes by place and shape features.
   return form ? { ink: form.ink, o: form.parts.reduce((n, p) => n + p.contours.length, 0), ...form.record } : null
 }
+const cutKeys = new Map()
 /**
  * Forms cut from characters for components no code point names (`&X-NNNNN;`, a zi.tools stroke
  * chain, a CHISE entity), loaded with `custom-forms.json.gz` once a sequence names one. A form
@@ -141,15 +142,31 @@ export function addCutForms(data) {
   for (const [style, entries] of Object.entries(data?.forms ?? {})) {
     const map = ownFormsOnly(style) ? null : styles[style]
     if (!map) continue
+    let added = cutKeys.get(style)
+    if (!added) { added = new Set(); cutKeys.set(style, added) }
     for (const [text, entry] of Object.entries(entries)) {
-      if (!map.has(text)) map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
+      if (!map.has(text)) {
+        map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
+        added.add(text)
+      }
     }
     for (const [alias, target] of Object.entries(aliases)) {
       if (!isCustom(alias)) continue
       const form = map.get(target)
-      if (form && !map.has(alias)) map.set(alias, form)
+      if (form && !map.has(alias)) {
+        map.set(alias, form)
+        added.add(alias)
+      }
     }
   }
+}
+/** Remove every form previously registered by `addCutForms`, leaving built-in forms untouched. */
+export function resetCutForms() {
+  for (const [style, keys] of cutKeys) {
+    const map = styles[style]
+    if (map) for (const key of keys) map.delete(key)
+  }
+  cutKeys.clear()
 }
 export function componentParts(text, region = constants.face, style = 'sans', atRoot = true, exclude = undefined) {
   const form = forms(style)?.get(text)
