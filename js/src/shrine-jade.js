@@ -1,14 +1,14 @@
 // @ts-nocheck
-import { cutContours, derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
+import { contourSections, cutContours, derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
 import { hexOf } from './sha256.js'
 
 // R+07AB (https://rare.glyphatlas.org/ja/entry/1963), Mika-jinja (Misato, Saitama)
 // hanging plaque (Taisuke.Kasuya, CC BY-SA 4.0,
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
 // Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
-// the upper ⿱土儿 of 夌 (or narrow 土八 of 綾 in Zhuque Fangsong / 夌 in Woodblock),
-// the native enclosing 夂 from 麵 (處 in Woodblock, 偺 in Zhuque Fangsong), and
-// weight-balanced 玉 proportioned after 𦼆 and 𭐨.
+// the upper ⿱土儿 of 夌 (or narrow 土八 of 𲞢 in Woodblock / 凌 in Zhuque Fangsong),
+// the native enclosing 夂 from 麵 (body-preserved tail-extended 處 in Woodblock and
+// Zhuque Fangsong), and weight-balanced 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
 const faces = {
@@ -26,18 +26,26 @@ const faces = {
   },
   woodblock: {
     grass: [73, 636, 936, 878],
-    top: { host: '夌', contours: [2, 3], digest: 'ec4122ab28ee05f9d872cab24828700d04438c07e67ada1a3c9d93c271ccb2ae', box: [64, 294, 466, 624], weight: [0.55, 0.35] },
-    foot: { host: '處', contours: [0, 2], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b', box: [46, -112, 948, 358], weight: [0.15, 0.15] },
-    jade: [496, 52, 946, 614],
-    jadeWeight: [0.65, 0.25],
+    top: { host: '𲞢', contours: [3, 4, 6], digest: '4a82c15356fc4e48b197a1759866c7cf1b51fd8157b6df0a47d2a8d1df133d74', box: [62, 286, 452, 616], weight: [0.35, 0.35] },
+    foot: {
+      host: '處', contours: [0, 2], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b',
+      box: [52, -102, 948, 334], weight: [0.05, 0.18],
+      sweep: { pivot: 545, rigidX: 830, bodyScale: 0.88, liftBelow: 40, liftMax: 34 },
+    },
+    jade: [490, 50, 944, 614],
+    jadeWeight: [0.95, 0.55],
     fixedWeight: true,
   },
   fangsong: {
-    grass: [91, 616, 904, 840],
-    top: { host: '綾', contours: [0, 7], digest: 'f8a272f3c7b7dcbedde4eab5da0c6f97dabbc754cbaa38265b1bff32c5e11352', box: [74, 268, 460, 622], weight: [0.55, 0.35] },
-    foot: { host: '偺', contours: [0, 4], digest: '7256249a99cad0c6d3ec8d11cbd927b44e1478720546a3839a7745b199614cdf', box: [40, -90, 956, 275], weight: [0, 0.20] },
-    jade: [478, 38, 948, 608],
-    jadeWeight: [0.45, 0.20],
+    grass: [92, 588, 904, 800],
+    top: { host: '凌', contours: [0, 3], digest: '2aa723222f9a04f70917f858124ae3f1e9b79fe5e5fe9acacc709b08c67f1bf2', box: [68, 272, 456, 580], weight: [0.22, 0.20] },
+    foot: {
+      host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923',
+      box: [54, -102, 950, 310], weight: [0, 0.05],
+      sweep: { pivot: 535, rigidX: 830, bodyScale: 0.92, liftBelow: 10, liftMax: 28 },
+    },
+    jade: [480, 36, 944, 578],
+    jadeWeight: [0.55, 0.25],
     fixedWeight: true,
   },
   regular: {
@@ -79,28 +87,53 @@ export function shrineJadeSources(style) {
 function pinnedCut(composer, entry) {
   const rec = composer.glyphRecord(entry.host)
   if (rec?.v !== 1 || rec.f || rec.k || recordDigest(rec) !== entry.digest) return null
-  return cutContours(partOf(rec), entry.contours)
+  const glyph = partOf(rec)
+  if (!entry.sections) return cutContours(glyph, entry.contours)
+  return derived(glyph, [
+    contourSections(glyph.contours, ...entry.sections),
+    ...(entry.contours ?? []).map(i => glyph.contours[i]),
+  ])
 }
 
-function fitContours(part, target, weight = null) {
-  if (!target && !weight) return part.contours
+function fitContours(part, target, weight = null, sweep = null) {
+  if (!target && !weight && !sweep) return part.contours
   const [sx0, sy0, sx1, sy1] = part.box
   const [tx0, ty0, tx1, ty1] = target ?? part.box
   const kx = (tx1 - tx0) / (sx1 - sx0), ky = (ty1 - ty0) / (sy1 - sy0)
   const [wx, wy] = weight ?? [0, 0]
+  const bodyScale = sweep?.bodyScale ?? kx
+  const pivot = sweep?.pivot ?? sx1
+  const rigidX = sweep?.rigidX ?? sx1
+  const rampStart = tx0 + (pivot - sx0) * bodyScale
+  const rampEnd = tx1 - (sx1 - rigidX) * bodyScale
   const mapPoints = (light, heavy) => {
     const out = new Float64Array(light.length)
     for (let i = 0; i < light.length; i += 2) {
       const px = light[i] + wx * (heavy[i] - light[i])
       const py = light[i + 1] + wy * (heavy[i + 1] - light[i + 1])
-      out[i] = tx0 + (px - sx0) * kx
-      out[i + 1] = ty0 + (py - sy0) * ky
+      if (sweep) {
+        out[i] = px <= pivot
+          ? tx0 + (px - sx0) * bodyScale
+          : px >= rigidX
+            ? rampEnd + (px - rigidX) * bodyScale
+            : rampStart + ((px - pivot) / (rigidX - pivot)) * (rampEnd - rampStart)
+        let ny = ty0 + (py - sy0) * ky
+        if (sweep.liftBelow !== undefined && px > pivot && py < sweep.liftBelow) {
+          const tx = Math.min(1, (px - pivot) / (sx1 - pivot))
+          const ty = (sweep.liftBelow - py) / (sweep.liftBelow - sy0)
+          ny += sweep.liftMax * Math.sin(Math.PI * Math.min(1, tx * 0.92)) * ty
+        }
+        out[i + 1] = ny
+      } else {
+        out[i] = tx0 + (px - sx0) * kx
+        out[i + 1] = ty0 + (py - sy0) * ky
+      }
     }
     return out
   }
   return part.contours.map(c => ({
     ...c,
-    width: c.width && [c.width[0] * kx, c.width[1] * ky],
+    width: c.width && [c.width[0] * (sweep ? bodyScale : kx), c.width[1] * ky],
     light: weight ? mapPoints(c.light, c.heavy) : mapPoints(c.light, c.light),
     heavy: mapPoints(c.heavy, c.heavy),
   }))
@@ -126,7 +159,7 @@ export function shrineJadeParts(composer, node, region) {
   const jade = spec.jadeWeight ? derived(jadeRaw, fitContours(jadeRaw, null, spec.jadeWeight)) : jadeRaw
   const body = derived(foot, [
     ...fitContours(top, spec.top.box, spec.top.weight),
-    ...fitContours(foot, spec.foot.box, spec.foot.weight),
+    ...fitContours(foot, spec.foot.box, spec.foot.weight, spec.foot.sweep),
   ])
   const offset = top.contours.length
   const strokes = [
