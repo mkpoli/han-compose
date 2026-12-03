@@ -316,155 +316,133 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
-/** Shorten a glyph vertically across `[lo, hi]` of its source height, preserving outer bars. */
-function shortenBand(part, targetHeight, lo, hi) {
-  const [x0, y0, x1, y1] = part.box, full = y1 - y0
-  if (targetHeight >= full) return part
-  const shrink = full - targetHeight, yLo = y0 + lo * full, band = (hi - lo) * full
-  const contours = part.contours.map(contour => {
-    const light = Float64Array.from(contour.light), heavy = Float64Array.from(contour.heavy ?? contour.light)
-    for (const points of [light, heavy]) {
-      for (let i = 1; i < points.length; i += 2) {
-        const t = Math.max(0, Math.min(1, (points[i] - yLo) / band))
-        points[i] -= shrink * t
-      }
-    }
-    return { ...contour, light, heavy }
-  })
-  return derived(part, contours, [x0, y0, x1, y0 + targetHeight])
-}
-
-/** Shorten 可 above a final 乙: take most of the trim from the lower stem so 口 stays open. */
-function shortenKe(part, targetHeight) {
-  const [x0, y0, x1, y1] = part.box, full = y1 - y0
-  if (targetHeight >= full) return part
-  const shrink = full - targetHeight, s1 = shrink * 0.55, s2 = shrink * 0.45
-  const a0 = y0 + 0.14 * full, a1 = y0 + 0.36 * full, b1 = y0 + 0.78 * full
-  const contours = part.contours.map(contour => {
-    const light = Float64Array.from(contour.light), heavy = Float64Array.from(contour.heavy ?? contour.light)
-    for (const points of [light, heavy]) {
-      for (let i = 1; i < points.length; i += 2) {
-        const y = points[i]
-        const t1 = Math.max(0, Math.min(1, (y - a0) / (a1 - a0)))
-        const t2 = Math.max(0, Math.min(1, (y - a1) / (b1 - a1)))
-        points[i] = y - s1 * t1 - s2 * t2
-      }
-    }
-    return { ...contour, light, heavy }
-  })
-  return derived(part, contours, [x0, y0, x1, y0 + targetHeight])
-}
-
-/** Extend the upper-right shoulder of standalone 乙 so its top bar cradles the component above it. */
-function widenEulTop(part, dx) {
-  const [x0, y0, x1, y1] = part.box, width = x1 - x0, height = y1 - y0
-  const xMid = x0 + 0.35 * width, yMid = y0 + 0.45 * height
-  const contours = part.contours.map(contour => {
-    const light = Float64Array.from(contour.light), heavy = Float64Array.from(contour.heavy ?? contour.light)
-    for (const points of [light, heavy]) {
-      for (let i = 0; i < points.length; i += 2) {
-        const ty = Math.max(0, Math.min(1, (points[i + 1] - yMid) / (y1 - yMid)))
-        const tx = Math.max(0, Math.min(1, (points[i] - xMid) / (x1 - xMid)))
-        points[i] += dx * ty * tx
-      }
-    }
-    return { ...contour, light, heavy }
-  })
-  return derived(part, contours)
-}
-
 const recordMatches = (composer, char, digest) => {
   const record = composer.glyphRecord(char)
   return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
 }
 
-// Korean characters written with a final 乙, as in 㐓, 㐙, 㐒 and 𰀽.
-// Contextual cuts from 吃, 迄, 乞 or 㐎 leave a pinched, right-shifted 乙 that does not cradle the
-// upper component, and in Pen the learned 䙲 outline distorts under positive static weighting.
-const FANGSONG_EUL_HASH = 'f0a9ac729f594434ee1b3f9d5b3f3885c1f8cbd7ba337c8020884837f97127ed'
-const REGULAR_EUL_HASH = '642f76a2f1f2528af32c657d28f2a253a823a52b5dcd86d34a53ad895e9e1e28'
-
-function fangsongEul(top, topHash, shapeTop, topBox, topWeight, finalBox) {
-  return {
-    glyphs: { [top]: topHash, 乙: FANGSONG_EUL_HASH },
-    apply(parts, composer, region) {
-      if (composer.fontStyle !== 'fangsong' || parts.length !== 2 ||
-          composer.excluded(top) || composer.excluded('乙')) return parts
-      const rawTop = composer.glyph(top), rawEul = composer.glyph('乙')
-      if (!rawTop || !rawEul) return parts
-      const upper = shapeTop(rawTop), final = widenEulTop(rawEul, 120)
-      const put = (glyph, char, box, weight, origin) => ({
-        ...placed(glyph, glyph.box, mapped(box, [0, 0, 1, 1], region), composer.ink(char), origin, weight),
-        fixed: true,
-      })
-      return [
-        put(upper, top, topBox, topWeight, `glyph ${top}`),
-        put(final, '乙', finalBox, [-0.12, 0.36], 'glyph 乙'),
-      ]
-    },
-  }
-}
-
-const YA_EUL_HASHES = {
-  fangsong: {
-    票: 'dcf0f309529651aa5b71483bcfffee074620f3cdc99843abf1e1d54ee91bcde6',
-    乙: FANGSONG_EUL_HASH,
+// Native whole glyphs stay together through weighting, then split into editable operands.
+// Each tuple names the encoded character, exact outline digest and final 乙 contours.
+const EUL_NATIVE = {
+  'sans': {
+    '⿱可乙': ['㐓', '1b5a5819ddec081bd1053a89edf522ac237c8c0f4079a75644e3af942730e439', [4, 5]],
+    '⿱豆乙': ['㐙', 'ea904c973a2e1ad5ef1c266f4d5169afe113dd9ba7dc68fded4daec90c35bd41', [6, 7]],
+    '⿱召乙': ['㐒', '5aecf973e8e72427b6cb0f738dd3fcf1c08a15ff632c103dcad6dbf1932e5f14', [5, 6]],
+    '⿱覀乙': ['𰀽', 'ad246b9fd80b8dbc8844f5e1e3aed26636f76187e1342545a9da19ad9e590ec3', [1]],
   },
-  regular: {
-    覀: '61f768411a5dbeabba5f8f956263ab4ab58990ede1755b357a1c6c7e7a64a306',
-    乞: '770aa8f222d1a00066f768727bf68b930a5a69a53894fcb0eef25ed1b636fe31',
+  'serif': {
+    '⿱可乙': ['㐓', '57d71439effc77dacc6bad5459b681bf21ac167bfaf8d8cc9fbd171b47ac4488', [0, 1]],
+    '⿱豆乙': ['㐙', 'de0b8067f351a18a4052d787987026645b5ba113be4153bad9821da194cabcbd', [7, 8]],
+    '⿱召乙': ['㐒', 'f0613c932ac660cf1adb114b8ebe32118e91e229a21e705f7953aa78214c67b6', [0, 1]],
+    '⿱覀乙': ['𰀽', '657b00bb9dfead9e20ae6714c4654f8dd22664adac0f999be27880ba732bffdf', [0]],
+  },
+  'regular': {
+    '⿱可乙': ['㐓', 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b', [3]],
+    '⿱豆乙': ['㐙', '925f8d0a6fd915cf8fb0918c9960296f5b2109e0c209c4fdd55a5f55cfb7d246', [4]],
+    '⿱召乙': ['㐒', '2c4871dbd93dd7004a1233ffe00808613501dc6771867c83b42e8e6deb6af48c', [2]],
   },
   'pen-writing': {
-    覀: 'ce42765d46ea92d21f22aec3e815eae45a51635898e3c7ead85f10d24bc70a61',
-    㐎: 'c2a0d21154ecd4872850ce2a9cfc0e129d9f3d8b6dbc4ea0454f7f795ecd7c58',
+    '⿱可乙': ['㐓', 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c', [0]],
+    '⿱豆乙': ['㐙', 'a47445a2b534c8f60562688b23e3a890367058734881c724a5f638cc15a60514', [1]],
+    '⿱召乙': ['㐒', 'cefb81464cf80c0f222793e2bacc5276c2026c42dfe3100a5f1023d4f6f8d237', [1]],
   },
 }
 
-const YA_EUL_FIX = {
-  glyphs: {},
-  matches(composer) {
-    const expected = YA_EUL_HASHES[composer.fontStyle]
-    return Boolean(expected && Object.entries(expected).every(([ch, digest]) => recordMatches(composer, ch, digest)))
+/** Preserve the native final-乙 drawing when its two operands are edited separately. */
+export function nativeEulParts(composer, key, region) {
+  const spec = EUL_NATIVE[composer.fontStyle]?.[key]
+  if (!spec) return null
+  const [char, hash, lower] = spec
+  if ([char, ...Array.from(key).slice(1)].some(ch => composer.excluded(ch)) || !recordMatches(composer, char, hash)) return null
+  const glyph = composer.glyph(char)
+  if (!glyph) return null
+  const host = composer.place(glyph, region, composer.ink(char), `glyph ${char}`)
+  if (!composer.separate) return [host]
+  const leafParts = final => [
+    [derived(final, final.contours.filter((_, i) => !lower.includes(i))), `${Array.from(key)[1]} from ${char}`],
+    [derived(final, lower.map(i => final.contours[i])), `乙 from ${char}`],
+  ]
+  return [{ ...host, rccGroup: { key }, rccLeaf: 0, rccLeafCount: 2, leafParts }]
+}
+
+// FangSong's 艺 supplies a wide final with intact shoulder and diagonal. The static master
+// grows outward here: positive y weight restores the upper component's compressed horizontals.
+// Operand boxes are fractions of the ink frame, y up; source contours remain unwarped.
+const EUL_DONORS = {
+  'fangsong': {
+    可: '1b236dbe1708e746b40fb9b00b00ab909a55e920ca2edd36613f5ccb7bbfd265',
+    豆: 'ee425c6f679c87e7c719d56534404a810d3133f40c5399ffecda6d15005230ce',
+    召: '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
+    票: 'dcf0f309529651aa5b71483bcfffee074620f3cdc99843abf1e1d54ee91bcde6',
+    艺: '3d40ab2c26c551aa98085602162abff3c77a4b7215ad73082b9adddf36fe1d43',
   },
-  apply(parts, composer, region) {
-    if (parts.length !== 2 || composer.excluded('覀') || composer.excluded('乙')) return parts
-    const put = (glyph, char, box, weight, origin) => ({
-      ...placed(glyph, glyph.box, mapped(box, [0, 0, 1, 1], region), composer.ink(char), origin, weight),
-      fixed: true,
-    })
-    if (composer.fontStyle === 'fangsong') {
-      if (composer.excluded('票')) return parts
-      const host = composer.glyph('票'), rawEul = composer.glyph('乙')
-      if (!host || !rawEul || host.contours.length < 9) return parts
-      const upper = derived(host, [0, 5, 6, 7, 8].map(i => host.contours[i]))
-      const final = widenEulTop(rawEul, 120)
-      return [
-        put(upper, '票', [0.05, 0.46, 0.95, 0.99], [0.04, 0.04], '覀 from 票'),
-        put(final, '乙', [0.04, 0.0, 0.96, 0.41], [-0.12, 0.36], 'glyph 乙'),
-      ]
-    }
-    if (composer.fontStyle === 'regular') {
-      if (composer.excluded('乞')) return parts
-      const upper = composer.glyph('覀'), donor = composer.glyph('乞')
-      if (!upper || !donor || donor.contours.length < 2) return parts
-      const final = derived(donor, [donor.contours[1]])
-      return [
-        put(upper, '覀', [0.097, 0.4957, 0.9077, 0.9997], [0, 0], 'glyph 覀'),
-        put(final, '乙', [0.1421, 0.0411, 0.8717, 0.4562], [0, 0], '乙 from 乞'),
-      ]
-    }
-    if (composer.fontStyle === 'pen-writing') {
-      if (composer.excluded('㐎')) return parts
-      const upper = composer.glyph('覀'), host = composer.glyph('㐎')
-      if (!upper || !host || host.contours.length < 2) return parts
-      const final = derived(host, [host.contours[1]])
-      return [
-        put(upper, '覀', [0.08, 0.47, 0.92, 0.98], [0, 0], 'glyph 覀'),
-        put(final, '乙', [0.06, 0.0, 0.96, 0.42], [0, 0], '乙 from 㐎'),
-      ]
-    }
-    return parts
+  'regular': {
+    票: '390afc4c29f5f0f707108c3340b9d4eec48a4d53c1f81a75c40b93ef5c8d2600',
+    㐓: 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b',
   },
+  'pen-writing': {
+    票: '6e910b2a567c6a6d7dc2916f5ed12b65d072213f9308869f921bf76200f724e3',
+    㐓: 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c',
+  },
+}
+
+const EUL_LAYOUTS = {
+  fangsong: {
+    face: [53, -110, 949.5, 800],
+    可: { frame: [48, -89.2, 938.8, 760], upper: '可', top: [0.00, 0.47, 1.00, 1.00], bottom: [0.08, 0.00, 0.97, 0.45], weight: [0, 0.32] },
+    豆: { frame: [29.2, -78.7, 959.2, 771.6], upper: '豆', top: [0.00, 0.46, 1.00, 1.00], bottom: [0.08, 0.00, 0.97, 0.43], weight: [0, 0.28] },
+    召: { frame: [62.1, -79.3, 888.5, 778], upper: '召', top: [0.00, 0.46, 0.96, 1.00], bottom: [0.08, 0.00, 1.00, 0.43], weight: [0, 0.30] },
+    覀: { frame: [113.5, -77.5, 866.1, 766.6], upper: '票', contours: [0, 5, 6, 7, 8], top: [0.00, 0.47, 0.98, 1.00], bottom: [0.04, 0.00, 1.00, 0.44], weight: [0, 0] },
+    lower: '艺', contour: 0,
+  },
+  regular: {
+    face: [89.36, -56.05, 914.55, 799.9],
+    覀: { frame: [122.4, -56.0, 881.5, 799.9], upper: '票', contours: [2, 3, 4, 5, 6], top: [0.04, 0.49, 0.94, 1.00], bottom: [0.12, 0.00, 0.96, 0.47], weight: [0, 0] },
+    lower: '㐓', contour: 3,
+  },
+  'pen-writing': {
+    face: [64.5, -88, 949, 799],
+    覀: { frame: [99.9, -88.0, 913.6, 799.0], upper: '票', contours: [0, 1, 2, 3, 4], top: [0.04, 0.49, 0.94, 1.00], bottom: [0.06, 0.00, 0.96, 0.46], weight: [0, 0] },
+    lower: '㐓', contour: 0,
+  },
+}
+
+/** Exact glyph donors needed before either the whole or separated drawing is evaluated. */
+export function eulSources(key, style) {
+  const native = EUL_NATIVE[style]?.[key]
+  if (native) return [native[0]]
+  if (!/^⿱[可豆召覀]乙$/u.test(key)) return []
+  const face = EUL_LAYOUTS[style], spec = face?.[Array.from(key)[1]]
+  return spec ? [spec.upper, face.lower] : []
+}
+
+function eulFix(top) {
+  return {
+    glyphs: {},
+    matches(composer) {
+      const style = composer.fontStyle, face = EUL_LAYOUTS[style], spec = face?.[top]
+      return Boolean(spec && [spec.upper, face.lower].every(ch => recordMatches(composer, ch, EUL_DONORS[style][ch])))
+    },
+    apply(parts, composer, region) {
+      const face = EUL_LAYOUTS[composer.fontStyle], spec = face?.[top]
+      if (!spec || parts.length !== 2 || [top, '乙', spec.upper, face.lower].some(ch => composer.excluded(ch))) return parts
+      const host = composer.glyph(spec.upper), donor = composer.glyph(face.lower)
+      if (!host || !donor) return parts
+      const upper = spec.contours ? derived(host, spec.contours.map(i => host.contours[i])) : host
+      const lower = derived(donor, [donor.contours[face.contour]])
+      const put = (glyph, char, box, weight, origin) => ({
+        ...placed(glyph, glyph.box, mapped(box, [0, 0, 1, 1], region), composer.ink(char), origin, weight), fixed: true,
+      })
+      const frame = mapped(spec.frame, face.face, region)
+      const group = [
+        put(upper, spec.upper, spec.top, spec.weight, spec.contours ? `${top} from ${spec.upper}` : `glyph ${top}`),
+        put(lower, face.lower, spec.bottom, [0, 0], `乙 from ${face.lower}`),
+      ]
+      // FangSong keeps its ink extent; Regular and Pen use the native Korean family’s span.
+      const ink = union(groupRings(group, 48).map(pointsBox))
+      return group.map(p => ({ ...p, target: mapped(p.target, ink, frame) }))
+    },
+  }
 }
 
 export const WEALTH_IDS = '⿺辶⿱宀⿱⿰王尔⿲隹貝招'
@@ -886,13 +864,10 @@ export const WATER_XING_DONORS = {
 }
 
 export const COMPONENT_FIXES = {
-  '⿱可乙': fangsongEul('可', '1b236dbe1708e746b40fb9b00b00ab909a55e920ca2edd36613f5ccb7bbfd265',
-    g => shortenKe(g, 560), [0.03, 0.435, 0.96, 0.995], [0, 0.14], [0.04, 0.0, 0.95, 0.395]),
-  '⿱豆乙': fangsongEul('豆', 'ee425c6f679c87e7c719d56534404a810d3133f40c5399ffecda6d15005230ce',
-    g => shortenBand(g, 580, 0.18, 0.80), [0.01, 0.45, 0.98, 0.995], [0, 0.16], [0.04, 0.0, 0.96, 0.40]),
-  '⿱召乙': fangsongEul('召', '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
-    g => shortenBand(g, 600, 0.22, 0.78), [0.04, 0.445, 0.94, 0.995], [0, 0.16], [0.05, 0.0, 0.95, 0.405]),
-  '⿱覀乙': YA_EUL_FIX,
+  '⿱可乙': eulFix('可'),
+  '⿱豆乙': eulFix('豆'),
+  '⿱召乙': eulFix('召'),
+  '⿱覀乙': eulFix('覀'),
   '⿱⿰虎⿿虎貝': {
     glyphs: {},
     apply(parts, composer) {
