@@ -117,7 +117,9 @@ it('resolves hosted &X-NNNNN; entities directly to their cut forms and positiona
   addCutForms(data)
   expect(data.aliases['&X-00033;']).toBe('&CDP-8DDF;')
   expect(data.aliases['&X-00067;']).toBe('&CDP-88D4;')
-  for (const entity of ['&X-00033;', '&X-00067;']) {
+  expect(data.forms.sans['&X-00004;']?.from).toBe('䝉')
+  expect(data.aliases['{4}']).toBe('&X-00004;')
+  for (const entity of ['&X-00004;', '&X-00033;', '&X-00067;']) {
     expect(isComponentForm(entity, 'sans')).toBe(true)
     expect(componentDrawing(entity, 'sans')?.d).toMatch(/^M/)
   }
