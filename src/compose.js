@@ -6599,10 +6599,22 @@ export class Composer {
     if (!above?.length || !below?.length) return
     const aboveInk = inkBounds(above), belowInk = inkBounds(below)
     if (children[1] === '冖' && keyOf(children[0]) === '㇯业一') {
-      // Weld the two vertical stems of ㇯业一 into 冖's horizontal bar across slanted/flat faces.
-      const barJoin = belowInk[3] - 0.24 * (belowInk[3] - belowInk[1])
+      // Measure 冖's horizontal bar directly across its middle x-band (excluding the side hooks)
+      // so both vertical stems of ㇯业一 seat into the bar on flat and slanted faces alike.
+      const cx = (belowInk[0] + belowInk[2]) / 2, band = 0.20 * (belowInk[2] - belowInk[0])
+      let barLo = Infinity, barHi = -Infinity
+      for (const part of below) for (const pts of drawnContours(part)) {
+        for (let k = 0; k < pts.length; k += 2) {
+          if (Math.abs(pts[k] - cx) <= band) {
+            if (pts[k + 1] < barLo) barLo = pts[k + 1]
+            if (pts[k + 1] > barHi) barHi = pts[k + 1]
+          }
+        }
+      }
+      const barJoin = Number.isFinite(barLo) ? barLo + 0.30 * Math.max(barHi - barLo, 0)
+        : belowInk[3] - 0.35 * (belowInk[3] - belowInk[1])
       const shift = aboveInk[1] - barJoin
-      if (shift > 0 && shift < this.C.FACING[1] + 0.35 * (belowInk[3] - belowInk[1])) {
+      if (shift > 0 && shift < this.C.FACING[1] + 0.60 * (belowInk[3] - belowInk[1])) {
         const box = bounds(below)
         const to = [box[0], box[1] + shift, box[2], box[3] + shift]
         for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
