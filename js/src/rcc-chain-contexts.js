@@ -15,7 +15,7 @@ const completeHorse = '⿹⿷#(-一丨b𠃌)𰀁灬'
 // R+06F3 describes its exterior as ㇯虍七. The native upper and side
 // strokes of 虍 surround the Korean syllable in the photographed character.
 // https://rare.glyphatlas.org/en/entry/1779#sighting-1857
-/** @type {Map<string, {digest: string, head: (number | Run)[], cliff: (number | Run)[], removed: number[]}>} */
+/** @type {Map<string, {digest: string, head: (number | Run)[], cliff: (number | Run)[], removed: (number | Run)[]}>} */
 const tigerCuts = new Map([
   ['sans', { digest: 'b384e70877dd6886c56d027c80ad717ad1b27bd7c3708b2c32b94aed1d2d4cd4',
     head: [0, 2], cliff: [1, 5, 6], removed: [3, 4] }],
@@ -243,7 +243,7 @@ export function rccChainContextParts(composer, key, region) {
   /** The document renderer scopes ㇯ to its two operands. Restore the removed
    * strokes to the left operand and give the right operand the matching shapes.
    * Their cancellation is already reflected in the visible cut-host outlines.
-   * @param {any[]} kept @param {any} glyph @param {number[]} removed @param {number[]} frame
+   * @param {any[]} kept @param {any} glyph @param {(number | Run)[]} removed @param {number[]} frame
    * @param {number[]} target @param {string} char @param {string} subtract */
   const subtraction = (kept, glyph, removed, frame, target, char, subtract) => {
     const take = piece(glyph, removed), box = mapped(take.box, frame, target)
