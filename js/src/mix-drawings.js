@@ -2,6 +2,7 @@
 import { contours } from 'd3-contour'
 import {
   alignRings,
+  sourceGroups,
   groupRegions,
   matchRegions,
   prepareCorrespondence,
@@ -12,6 +13,7 @@ import {
 } from './mix-contours.js'
 import { inkPolygons, outlinePath, limitDisplacement, weldedRings } from './mix-outline.js'
 import { STROKE } from './slot-placeholder.js'
+import { registerFields, sampleGrid } from './mix-field-map.js'
 import { ASCENT, fill, pathRings, pointsBox, union } from './geometry.js'
 import { groupParts } from './group-parts.js'
 
@@ -261,18 +263,72 @@ function prepareInk(paths, strokes) {
       const hs = boxes.map(([, b, , d]) => Math.max(1, d - b))
       const minW = Math.min(...ws),
         maxW = Math.max(...ws)
+      // A short mark can replace a narrow stem in the same position.
+      if (
+        unit.every((contours) => contours.length === 1) &&
+        boxes.some((_, i) => Math.max(ws[i], hs[i]) < side * 0.22) &&
+        Math.min(maxW, Math.max(...hs)) < side * 0.15
+      )
+        return true
       if (maxW - minW > 0.15 * side && maxW / minW > 3) return false
       const minH = Math.min(...hs),
         maxH = Math.max(...hs)
       if (maxH - minH > 0.15 * side && maxH / minH > 3) return false
       return true
     }) ?? false
-  const regions =
+  const whole = registered.map(inkPolygons)
+  const groups =
     units && alike
-      ? units.flatMap((unit) =>
-          regionsOf(unit.map((contours, f) => inkPolygons(contours.map((c) => registered[f][c]))))
-        )
-      : regionsOf(registered.map(inkPolygons))
+      ? units.map((unit) => unit.map((indices, f) => inkPolygons(indices.map((c) => registered[f][c]))))
+      : null
+  // Counters enclosed by several units must draw their walls from corresponding units.
+  const sharedHoles = whole.map(
+    (islands, f) =>
+      islands.reduce((sum, p) => sum + p.length - 1, 0) -
+      (groups?.reduce((sum, group) => sum + group[f].reduce((holes, p) => holes + p.length - 1, 0), 0) ?? 0)
+  )
+  let regions
+  if (groups && sharedHoles.every((n) => n === sharedHoles[0])) regions = groups.flatMap(regionsOf)
+  else {
+    const native =
+      registered.some((r, f) => r.length !== whole[f].reduce((n, p) => n + p.length, 0)) &&
+      sourceGroups(registered)
+    // Strokes paired across faces must also build the same ink between them: a bar matched to
+    // the wrong stroke opens the counter it closed. The even mix has to keep the islands and
+    // counters the faces agree on, and their ink.
+    const inkArea = (/** @type {number[][][][]} */ islands) =>
+      islands.reduce(
+        (sum, island) =>
+          sum +
+          island.reduce(
+            (ink, ring, k) =>
+              ink +
+              (k ? -1 : 1) *
+                Math.abs(
+                  ring.reduce(
+                    (twice, q, i) =>
+                      twice + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1],
+                    0
+                  ) / 2
+                ),
+            0
+          ),
+        0
+      )
+    const shape = (/** @type {number[][][][]} */ islands) =>
+      islands.length + ':' + islands.reduce((n, island) => n + island.length - 1, 0)
+    const sound = (/** @type {number[][][][][][]} */ groups) => {
+      const blends = groups.map(blendOf)
+      if (blends.some((blend) => !blend)) return false
+      if (whole.some((islands) => shape(islands) !== shape(whole[0]))) return true
+      const even = present.map(() => 1 / present.length)
+      const rings = blends.flatMap((blend) => /** @type {NonNullable<typeof blend>} */ (blend)(even, 1))
+      const mixed = inkPolygons(rings.map((ring) => ring.slice(0, -1).flat()))
+      const mean = whole.reduce((sum, islands) => sum + inkArea(islands), 0) / whole.length
+      return shape(mixed) === shape(whole[0]) && Math.abs(inkArea(mixed) - mean) <= 0.04 * mean
+    }
+    regions = native && sound(native) ? native : regionsOf(whole)
+  }
   // Regions without a contour correspondence share one distance field, which keeps
   // their strokes registered to each other.
   const matched = regions.map(blendOf)
@@ -399,6 +455,45 @@ function prepareFields(shapes, side) {
     }
     return { field: warped, ink, xMap, yMap }
   })
+  // Two faces that draw the same strokes in slightly different places blend into a blur
+  // where the strokes miss each other. A displacement that lays one field over the other
+  // is used where it removes most of their difference; faces built differently keep it.
+  /** @type {((x: number, y: number) => number[]) | null} */
+  let motion = null
+  if (fields.length === 2) {
+    const found = registerFields(fields[0].field, fields[1].field, side)
+    const band = 6,
+      held = (/** @type {number} */ v) => Math.max(-band, Math.min(band, v))
+    let apart = 0,
+      left = 0
+    for (let y = 0; y < side; y += 2)
+      for (let x = 0; x < side; x += 2) {
+        const [u, v] = found(x, y)
+        apart += (held(fields[0].field[y * side + x]) - held(fields[1].field[y * side + x])) ** 2
+        left +=
+          (held(sampleGrid(fields[0].field, side, x - u, y - v)) -
+            held(sampleGrid(fields[1].field, side, x + u, y + v))) **
+          2
+      }
+    if (left < 0.04 * apart) motion = found
+  }
+  if (motion) {
+    const found = motion
+    fields.forEach((face, f) => {
+      const raw = face.field,
+        warped = new Float32Array(raw.length)
+      face.ink = 0
+      for (let y = 0; y < side; y++)
+        for (let x = 0; x < side; x++) {
+          const [u, v] = found(x, y),
+            sign = f ? 1 : -1
+          const value = sampleGrid(raw, side, x + sign * u, y + sign * v)
+          warped[y * side + x] = value
+          face.ink += Math.min(1, Math.max(0, value + 0.5))
+        }
+      face.field = warped
+    })
+  }
   const trace = contours().size([side, side])
   let key = ''
   /** @type {number[][][]} */
@@ -429,7 +524,20 @@ function prepareFields(shapes, side) {
       rings = trace
         .contour(Array.from(combined), level)
         .coordinates.flat()
-        .map((r) => r.map(([x, y]) => [mappedPosition(x, xMap), mappedPosition(y, yMap)]))
+        .map((r) =>
+          r.map(([x, y]) => {
+            if (!motion) return [mappedPosition(x, xMap), mappedPosition(y, yMap)]
+            const [u, v] = motion(x - 0.5, y - 0.5)
+            return [0, 1].map((k) =>
+              fields.reduce(
+                (sum, f, j) =>
+                  sum +
+                  shares[j] * mappedPosition((k ? y : x) + (j ? 1 : -1) * (k ? v : u), k ? f.yMap : f.xMap),
+                0
+              )
+            )
+          })
+        )
       weighted = undefined
       key = next
     }
