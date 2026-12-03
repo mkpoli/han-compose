@@ -1,6 +1,8 @@
 import { expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { componentParts, isGroupedForm } from '../src/component-forms.js'
+import { makePart } from '../src/geometry.js'
+import { specimenParts } from '../src/specimen-parts.js'
 import { files } from './fixtures/small-export.js'
 
 const ids = '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心'
@@ -44,4 +46,42 @@ for (const fontStyle of ['sans', 'serif']) {
 it('does not substitute Noto biang outlines for Kaisho', () => {
   expect(isGroupedForm(ids, 'pen-writing')).toBe(false)
   expect(componentParts(ids, undefined, 'pen-writing')).toBeNull()
+})
+
+it('emboldens interior FangSong and Regular biang components and thins 辶 with growthDirection awareness', () => {
+  const tree = ['⿺', '辶', ['⿳', '穴', ['⿰', '月', ['⿰', ['⿲', ['⿱', '幺', '長'], ['⿱', '言', '馬'], ['⿱', '幺', '長']], '刂']], '心']]
+  const keyOf = node => Array.isArray(node) ? node.map(keyOf).join('') : node
+  const face = [50, -80, 950, 840]
+  const samplePart = inward => makePart([{
+    ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+    light: Float64Array.from([200, 200, 800, 200, 800, 800, 200, 800]),
+    heavy: Float64Array.from(inward
+      ? [260, 260, 740, 260, 740, 740, 260, 740]
+      : [140, 140, 860, 140, 860, 860, 140, 860]),
+  }], [0, 0, 1000, 1000])
+
+  for (const fontStyle of ['fangsong', 'regular']) {
+    const draw = inward => specimenParts({
+      fontStyle,
+      C: { face },
+      excluded: () => false,
+      glyph: () => samplePart(inward),
+      glyphRecord: () => null,
+    }, tree, face, keyOf)
+    const outward = draw(false)
+    const inward = draw(true)
+    expect(outward).toHaveLength(11)
+    expect(outward.every(p => p.fixed === true)).toBe(true)
+    // 辶 is thinned relative to the interior; all ten interior parts are emboldened.
+    expect(outward[0].weight[0]).toBeLessThan(0)
+    expect(outward[0].weight[1]).toBeLessThan(0)
+    for (const p of outward.slice(1)) {
+      expect(p.weight[0]).toBeGreaterThan(0.3)
+      expect(p.weight[1]).toBeGreaterThan(0.4)
+    }
+    inward.forEach((p, i) => {
+      expect(p.weight).toEqual(outward[i].weight.map(v => -v))
+      expect(p.target).toEqual(outward[i].target)
+    })
+  }
 })
