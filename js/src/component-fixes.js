@@ -927,7 +927,7 @@ export const COMPONENT_FIXES = {
   '⿴口丶': {
     glyphs: {},
     apply(parts, composer) {
-      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 2) return parts
+      if (!['fangsong', 'pen-writing', 'woodblock'].includes(composer.fontStyle) || parts.length !== 2) return parts
       const [mouth, dot] = parts, room = composer.roomFromInk('⿴', [mouth], mouth.target)
       if (!room) return parts
       const dotBox = boxOf(dot)
