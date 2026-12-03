@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'bun:test'
 import { COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
 import { Composer } from 'han-compose/compose'
+import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
 import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
 import { constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
@@ -829,6 +830,17 @@ describe('爨 in a sparse Pen export', () => {
       expect(Composer.prototype.cuanParts.call({ ...composer, ...change }, node, region, true)).toBeNull()
     }
   })
+  it('stores four valid Woodblock 爨 groups', () => {
+    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.groups).toHaveLength(4)
+    for (const group of cuanForms.woodblock.groups) {
+      expect(group.b.every(Number.isFinite)).toBe(true)
+      expect(group.p.length).toBeGreaterThan(0)
+      const decoded = union(partOf(group).contours.map(c => pointsBox(c.light)))
+      expect(decoded[2] - decoded[0]).toBeCloseTo(group.b[2] - group.b[0], 0)
+      expect(decoded[3] - decoded[1]).toBeCloseTo(group.b[3] - group.b[1], 0)
+    }
+  })
 })
 
 it('opens both gaps around 从 while preserving the bars of ⿱一丛', () => {
@@ -953,6 +965,40 @@ describe('日進斗金 ⿱⿰日斗⿺辶⿰隹金', () => {
   })
 })
 
+describe('⿱⿰虎⿿虎貝', () => {
+  const em = [0, 0, 1000, 1000]
+  it('separates both FangSong tigers from each other and from 貝 with a centered flip pivot', () => {
+    const left = part('glyph 虎', em, [66, 348, 479, 811], [em])
+    const turned = { ...part('glyph 虎', em, [527, 333, 950, 813], [em]), flips: [{ x: true, y: true, about: [713, 573] }] }
+    const shell = part('learned 贄', em, [138, -124, 795, 385], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'fangsong' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(r.flips[0].about[1]).toBeCloseTo((r.target[1] + r.target[3]) / 2, 6)
+    expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((66 + 950) / 2, 6)
+  })
+
+  it('reduces Pen 貝 while emboldening it with negative weight to match the paired tigers', () => {
+    const left = part('host 虤', em, [93, 385, 489, 815], [em])
+    const turned = { ...part('glyph 虎', em, [522, 385, 919, 815], [em]), flips: [{ x: true, y: true, about: [720, 600] }] }
+    const shell = part('learned 贅', em, [138, -87, 836, 423], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], {
+      fontStyle: 'pen-writing', staticFace: true, staticBalance: () => {},
+    })
+    expect(r.part).toBe(left.part)
+    expect(l.fixed).toBe(true)
+    expect(r.fixed).toBe(true)
+    expect(s.target[3]).toBeLessThan(shell.target[3])
+    expect(s.weight[0]).toBeLessThan(0)
+    expect(s.weight[1]).toBeLessThan(0)
+    expect(s.fixed).toBe(true)
+    // Unmatched faces stay unchanged.
+    expect(componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'serif' })).toEqual([left, turned, shell])
+  })
+})
+
 describe('唯吾知足 ⿱五⿻足⿰矢隹 / ⿳五⿲矢口隹龰', () => {
   const frame = [0, 0, 1000, 1000]
   const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
@@ -1073,7 +1119,8 @@ describe('招財進寶 ⿺辶⿱宀⿱⿰王尔⿲隹貝招', () => {
       expect(nested[0][0]).toBeGreaterThan(unnested[0][0])
       expect(nested[1][3]).toBeLessThan(unnested[1][3])
     }
-    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'unknown', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toHaveLength(7)
   })
 
   it('uses standalone 貝 in Sans unless 貝 is excluded', () => {

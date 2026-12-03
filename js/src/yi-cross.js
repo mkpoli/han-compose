@@ -13,6 +13,8 @@ const forms = {
     hook: [[0, 7], [30, 48], [57, 70], [77, 80]], cross: [[7, 30]] },
   'pen-writing': { digest: 'ccb55af7bfe9e26ad40cec8d3c22bce14cf34a7909a6fa0fd28d4c8fe40497e2', dot: 1,
     hook: [[13, 31], [42, 60], [100, 133]], cross: [[60, 100]] },
+  woodblock: { digest: 'c9240f9dbb142d4f6b20de09627b840bf287db4c23440a22f24da6861801833d', dot: 1,
+    hook: [[0, 8], [13, 24], [38, 45], [48, 50]], cross: [[24, 38]] },
 }
 
 // 哉 has its own 十 and 口 proportions. Cut the complete enclosing form here
@@ -26,6 +28,8 @@ const mouthForms = {
     hook: [[34, 73], [91, 121], [132, 152]], cross: [[0, 34], [152, 152]] },
   'pen-writing': { digest: 'cd13e9ff48f0a506fc91947eaff4bb3c07becb0f6a44a8262a4f4c49ee6055a0', dot: 1, mouth: [2, 3],
     hook: [[0, 13], [36, 46], [50, 60], [66, 67]], cross: [[13, 36]] },
+  woodblock: { digest: '8c128fe13c2f9a84c58f522e2ddbc23c1480afdda1afe4451b6fb6a6799f3ee2', body: 2, dot: 3, mouth: [0, 1],
+    hook: [[0, 10], [14, 28], [43, 49]], cross: [[28, 43]] },
 }
 
 const isYiCross = node => node?.[0] === '⿽' && node[1] === '弋' && node[2] === '十' && !node.note
@@ -61,10 +65,10 @@ export function yiCrossParts(composer, node, region) {
   if (!host || [host, '弋', '十'].some(ch => composer.excluded(ch)) || (host === '哉' && composer.excluded('口'))) return null
   const record = composer.glyphRecord(host), form = (host === '哉' ? mouthForms : forms)[style]
   if (!record || hexOf(JSON.stringify(record.p)) !== form.digest) return null
-  const donor = partOf(record), c = donor.contours
+  const donor = partOf(record), c = donor.contours, main = c[form.body ?? 0]
   const groups = form.outer
     ? [form.outer.map(i => c[i]), form.ten.map(i => c[i])]
-    : [[cutContour(c[0], form.hook), c[form.dot]], [cutContour(c[0], form.cross)]]
+    : [[cutContour(main, form.hook), c[form.dot]], [cutContour(main, form.cross)]]
   if (form.mouth) groups.push(form.mouth.map(i => c[i]))
   // The FangSong reference stretches the 戴 frame to its cell. The four whole
   // glyphs are fitted and weighted by the normal native-glyph path.
