@@ -60,7 +60,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -195,7 +195,7 @@ const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
-const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨'])
+const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
 const ROOF_BODIES = new Set(['𠆢', '人', '入'])
@@ -215,7 +215,7 @@ const BOX_HEAD = 0.72
 const BOX_BODY = 0.85
 // Covers whose only ink below the bar is their side strokes. 穴 and 雨 hang a middle stroke too,
 // where a child touching it is drawn as it is.
-const SIDE_COVERS = new Set(['宀', '冖'])
+const SIDE_COVERS = new Set(['宀', '冖', '&X-00004;', '{4}'])
 // Covers whose upper edge is their bar: below a stack they close on the part above, as 學 and 覺
 // set the 冖 on the 𦥑. 宀 and 穴 carry a dot above the bar, which would meet the part first.
 const CLOSING_COVERS = new Set(['冖', '雨'])
@@ -997,6 +997,7 @@ export const designedSources = (tree, style = 'sans') => {
     const waterXing = WATER_XING_DONORS[style]
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
+    for (const char of eulSources(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
     if (key.includes('#(')) {
       const reference = recordedDonor(key)
@@ -3329,6 +3330,8 @@ export class Composer {
     if (shrine) return shrine
     const inscription = this.sharedMouthInscription(node, region)
     if (inscription) return inscription
+    const eul = nativeEulParts(this, keyOf(node), region)
+    if (eul) return eul
     const korean = this.koreanPair(node, region, atRoot)
     if (korean) return korean
     const cuan = this.cuanParts(node, region, atRoot)
@@ -6598,7 +6601,19 @@ export class Composer {
     if (!(typeof children[1] === 'string' && CLOSING_COVERS.has(children[1]))) return
     const above = groups[0], below = groups[1]
     if (!above?.length || !below?.length) return
-    const gap = inkBounds(above)[1] - inkBounds(below)[3]
+    const aboveInk = inkBounds(above), belowInk = inkBounds(below)
+    if (children[1] === '冖' && keyOf(children[0]) === '㇯业一') {
+      // Weld the two vertical stems of ㇯业一 into 冖's horizontal bar across slanted/flat faces.
+      const barJoin = belowInk[3] - 0.24 * (belowInk[3] - belowInk[1])
+      const shift = aboveInk[1] - barJoin
+      if (shift > 0 && shift < this.C.FACING[1] + 0.35 * (belowInk[3] - belowInk[1])) {
+        const box = bounds(below)
+        const to = [box[0], box[1] + shift, box[2], box[3] + shift]
+        for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      }
+      return
+    }
+    const gap = aboveInk[1] - belowInk[3]
     if (!(gap > 0 && gap < this.C.FACING[1])) return
     const box = bounds(below)
     const to = [box[0], box[1] + gap, box[2], box[3] + gap]
@@ -6624,6 +6639,33 @@ export class Composer {
         for (const p of groups[1]) p.target = [p.target[0], raise(p.target[1]), p.target[2], raise(p.target[3])]
       }
       return
+    }
+    if (op === '⿱' && (children[0] === '&X-00004;' || children[0] === '{4}') && groups[0]?.length && groups[1]?.length) {
+      // Keep the &X-00004; cover in the upper ~40% band (matching 䝉 across faces) and seat the
+      // child cleanly inside its 冖 pocket (~18% of cover height) below the horizontal bar.
+      let coverInk = inkBounds(groups[0])
+      const lowerInk = inkBounds(groups[1])
+      const wholeH = coverInk[3] - lowerInk[1]
+      if (wholeH > 0 && (coverInk[3] - coverInk[1]) > 0.44 * wholeH) {
+        const wantCoverH = 0.40 * wholeH
+        const scaleTop = wantCoverH / (coverInk[3] - coverInk[1])
+        const top = coverInk[3]
+        const fitTop = y => top - (top - y) * scaleTop
+        for (const p of groups[0]) p.target = [p.target[0], fitTop(p.target[1]), p.target[2], fitTop(p.target[3])]
+        coverInk = inkBounds(groups[0])
+      }
+      const coverH = coverInk[3] - coverInk[1], lowerH = lowerInk[3] - lowerInk[1]
+      if (coverH > 0 && lowerH > 0) {
+        const overlap = (lowerInk[3] - coverInk[1]) / coverH
+        if (overlap < 0.14 || overlap > 0.24) {
+          const wantTop = coverInk[1] + 0.18 * coverH
+          const scaleY = (wantTop - lowerInk[1]) / lowerH
+          if (scaleY > 0.5 && scaleY < 1.8) {
+            const fit = y => lowerInk[1] + (y - lowerInk[1]) * scaleY
+            for (const p of groups[1]) p.target = [p.target[0], fit(p.target[1]), p.target[2], fit(p.target[3])]
+          }
+        }
+      }
     }
     const cover = ch => COVER_ROOTS.has(ch) || COVERS.has(ch) || Boolean(this?.isCover?.(ch))
     const pairs = op === '⿱' ? (cover(children[0]) ? [[0, 1]] : [])
