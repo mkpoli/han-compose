@@ -140,3 +140,19 @@ it('does not register IDS descriptions from custom-forms aliases as component fo
   addCutForms({ forms: { sans: { [ENTITY]: data.forms.sans[ENTITY] } }, aliases: { '⿱囪心': ENTITY } })
   expect(isComponentForm('⿱囪心', 'sans')).toBe(false)
 })
+
+it('draws ㇯业一 and &X-00004; from each face’s own cut across all six styles', () => {
+  addCutForms(data)
+  const styles = ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing']
+  for (const style of styles) {
+    expect(isComponentForm('㇯业一', style)).toBe(true)
+    expect(componentDrawing('㇯业一', style)?.d).toMatch(/^M/)
+    expect(isComponentForm('&X-00004;', style)).toBe(true)
+    expect(componentDrawing('&X-00004;', style)?.d).toMatch(/^M/)
+  }
+  // Distinct per-face outlines: non-Sans faces never inherit Sans cuts.
+  const sansX4 = componentDrawing('&X-00004;', 'sans')?.d
+  for (const style of styles.slice(1)) {
+    expect(componentDrawing('&X-00004;', style)?.d).not.toBe(sansX4)
+  }
+})

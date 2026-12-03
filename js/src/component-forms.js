@@ -12,6 +12,7 @@ import waterStrokeRow from './water-stroke-row.json' with { type: 'json' }
 import numbered from '../data/numbered-forms.json' with { type: 'json' }
 import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
+import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -78,6 +79,8 @@ for (const [style, groups] of Object.entries(muNet)) {
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
+// 业 less its bottom 一, cut from each face's own 业 so ㇯业一 and ⿱㇯业一冖 keep 丶丨丨丶.
+for (const [style, groups] of Object.entries(yeMinusYi)) (styles[style] ??= new Map()).set('㇯业一', { ...formOf(groups), donors: ['业'] })
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
@@ -133,14 +136,13 @@ export function componentRecord(text, style = 'sans') {
 /**
  * Forms cut from characters for components no code point names (`&X-NNNNN;`, a zi.tools stroke
  * chain, a CHISE entity), loaded with `custom-forms.json.gz` once a sequence names one. A form
- * written above stays where both have one; TW-Kai, Wen Kai and Fangsong take none, having no cut of their own.
+ * written above stays where both have one; every face loads only entries explicitly cut for it.
  * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>>, aliases?: Record<string, string> }} data
  */
 export function addCutForms(data) {
   const aliases = data?.aliases ?? {}
   for (const [style, entries] of Object.entries(data?.forms ?? {})) {
-    const map = ownFormsOnly(style) ? null : styles[style]
-    if (!map) continue
+    const map = styles[style] ?? (styles[style] = new Map())
     for (const [text, entry] of Object.entries(entries)) {
       if (!map.has(text)) map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
     }
