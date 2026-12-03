@@ -31,6 +31,12 @@ const onlySlots = tree => {
   const walk = node => isEmpty(node) || isNode(node) && node.parts.every(walk)
   return tree !== null && walk(tree)
 }
+/** Whether a parsed tree holds a literal Latin leaf (ignoring entity/chain syntax). @param {import('./tree.js').Part} tree @param {string} sequence */
+const hasLatinLeaf = (tree, sequence) => {
+  if (tree === null) return [...sequence].length === 1 && hasRegularLatin(sequence)
+  const walk = node => isNode(node) ? node.parts.some(walk) : typeof node === 'string' && [...node].length === 1 && hasRegularLatin(node)
+  return walk(tree)
+}
 export function traitsOf(sequence) {
   let tree = null
   try { tree = parse(sequence) } catch { /* not a description: no traits */ }
@@ -44,7 +50,7 @@ export function traitsOf(sequence) {
     newKorean: hasNewKorean(sequence),
     shuishu: hasShuishu(sequence),
     jurchen: hasJurchen(sequence),
-    regularLatin: hasRegularLatin(sequence),
+    regularLatin: hasLatinLeaf(tree, sequence),
     palette: [...sequence].some(hasPaletteGlyph),
     custom: hasCustomComponent(sequence),
     entity: hasEntity(sequence),
@@ -52,8 +58,10 @@ export function traitsOf(sequence) {
   }
 }
 
-/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits */
-export const traitKey = traits => Object.entries(traits).map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
+/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] */
+export const traitKey = (traits, fontStyle) => Object.entries(traits)
+  .filter(([name]) => !fontStyle || fontStyle === 'regular' || name !== 'regularLatin')
+  .map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
 
 /**
  * The source `sequence` draws from over the export at `base`. `loaders` gives the URL each bundled

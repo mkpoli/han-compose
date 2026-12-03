@@ -110,6 +110,10 @@
       "types": "./types/bundled.d.ts",
       "default": "./src/bundled.js"
     },
+    "./regular-latin": {
+      "types": "./types/regular-latin.d.ts",
+      "default": "./src/regular-latin.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
