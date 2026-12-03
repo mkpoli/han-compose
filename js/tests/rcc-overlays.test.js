@@ -6,6 +6,8 @@ import { hostChainParts } from '../src/host-chain.js'
 import { nativeStroke } from '../src/stroke-donors.js'
 // Format-7 outlines from the five pinned fonts, including the FangSong 冖 donor for 乛.
 import hosts from './fixtures/rcc-overlay-hosts.json' with { type: 'json' }
+// Woodblock (Nôm Na Tống 5.20, MIT License) 册 and 一 outlines for R+0756.
+import woodblockBooklet from './fixtures/woodblock-booklet.json' with { type: 'json' }
 
 const steps = '⿻[x_]#(㇄-𠃑)𠃊'
 const em = [0, 0, 1000, 1000]
@@ -34,8 +36,7 @@ it('checks the exact spelling and every excluded donor before drawing', () => {
 })
 
 
-function nativeComposer(fontStyle) {
-  const records = hosts[fontStyle]
+function nativeComposer(fontStyle, records = hosts[fontStyle]) {
   const glyphRecord = char => records[char]
   const own = char => glyphRecord(char)?.v === 1
   const face = { fontStyle, glyphRecord, own, excluded: () => false,
@@ -79,8 +80,9 @@ it('nests 日 inside 乃 and joins both 鼎 legs to 乃 in each font', () => {
 
 it('draws the two stepped frames and crossing bar of 註册商標 in every face', () => {
   const key = '⿻⿻⺆⺆一'
-  for (const style of Object.keys(hosts)) {
-    const face = nativeComposer(style)
+  const bookletHosts = { ...hosts, woodblock: woodblockBooklet }
+  for (const [style, records] of Object.entries(bookletHosts)) {
+    const face = nativeComposer(style, records)
     const parts = overlayContextParts(face, key, em)
     expect(parts.map(p => p.rccLeaf)).toEqual([0, 1, 2])
     const [first, second, bar] = parts.map(mask)
@@ -107,7 +109,7 @@ it('draws the two stepped frames and crossing bar of 註册商標 in every face'
     for (const excluded of [key, '⿻⺆⺆', '⺆', '一', '册']) {
       expect(overlayContextParts({ ...face, excluded: ch => ch === excluded }, key, em)).toBeNull()
     }
-    expect(overlayContextParts({ ...face, glyphRecord: () => hosts[style]['一'] }, key, em)).toBeNull()
+    expect(overlayContextParts({ ...face, glyphRecord: () => records['一'] }, key, em)).toBeNull()
   }
 })
 
