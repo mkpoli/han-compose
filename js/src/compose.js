@@ -6594,7 +6594,19 @@ export class Composer {
     if (!(typeof children[1] === 'string' && CLOSING_COVERS.has(children[1]))) return
     const above = groups[0], below = groups[1]
     if (!above?.length || !below?.length) return
-    const gap = inkBounds(above)[1] - inkBounds(below)[3]
+    const aboveInk = inkBounds(above), belowInk = inkBounds(below)
+    if (children[1] === '冖' && keyOf(children[0]) === '㇯业一') {
+      // Weld the two vertical stems of ㇯业一 into 冖's horizontal bar across slanted/flat faces.
+      const barJoin = belowInk[3] - 0.24 * (belowInk[3] - belowInk[1])
+      const shift = aboveInk[1] - barJoin
+      if (shift > 0 && shift < this.C.FACING[1] + 0.35 * (belowInk[3] - belowInk[1])) {
+        const box = bounds(below)
+        const to = [box[0], box[1] + shift, box[2], box[3] + shift]
+        for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      }
+      return
+    }
+    const gap = aboveInk[1] - belowInk[3]
     if (!(gap > 0 && gap < this.C.FACING[1])) return
     const box = bounds(below)
     const to = [box[0], box[1] + gap, box[2], box[3] + gap]

@@ -141,27 +141,50 @@ def _cut_meng_top(gs: Any, gname: str, upm: float) -> pathops.Path:
     return p
 
 
-def _compose_fangsong_x00004(gs: Any, cmap: dict[int, str], upm: float, ye_cut: pathops.Path) -> pathops.Path:
-    mi_rec = DecomposingRecordingPen(gs)
-    gs[cmap[ord("冖")]].draw(mi_rec)
+def _compose_fangsong_x00004(gs: Any, cmap: dict[int, str], upm: float, _ye_cut: pathops.Path) -> pathops.Path:
+    """Build Fangsong &X-00004; from uncompressed native 業 top (丶丨丨丶) + 冢 cover (冖)."""
+    # Cut native top-band 丶丨丨丶 from 業 (contour 0 holds the two verticals + bar + body).
+    ye_cs = _split_contours(gs, cmap[ord("業")])
+    p0 = pathops.Path()
+    pen0 = p0.getPen()
+    for op, args in ye_cs[0]:
+        getattr(pen0, op)(*args)
+    y_bar = 580
+    for y in range(740, 480, -3):
+        inter = pathops.op(p0, _rect(-100, y, upm + 100, y + 3), pathops.PathOp.INTERSECTION)
+        if inter.bounds and (inter.bounds[2] - inter.bounds[0]) > 0.45 * upm:
+            y_bar = y + 3
+            break
+    # Extend the vertical stems slightly down into 業's bar so they weld cleanly into 冢's 冖.
+    stems = pathops.op(p0, _rect(-100, y_bar - 18, upm + 100, upm), pathops.PathOp.INTERSECTION)
+    top = pathops.Path()
+    tpen = top.getPen()
+    stems.draw(tpen)
+    for c in ye_cs[1:]:
+        if _contour_bbox(c)[1] > 550:
+            for op, args in c:
+                getattr(tpen, op)(*args)
+
+    # Take native uncompressed 冖 from 冢 (contour 1).
+    mi_cs = _split_contours(gs, cmap[ord("冢")])
     mi_p = pathops.Path()
-    mi_rec.replay(mi_p.getPen())
-    yb = ye_cut.bounds
+    mpen = mi_p.getPen()
+    for op, args in mi_cs[1]:
+        getattr(mpen, op)(*args)
     mb = mi_p.bounds
-    assert yb is not None and mb is not None
-    comb = pathops.Path()
-    cpen = comb.getPen()
-    # Scale standalone 冖 to match the 䝉 cover proportions (height ~220, y ≈ 450..640) and
-    # seat the two verticals directly onto 冖's top bar (y ≈ 575..820).
-    m_sy = 0.72
-    m_ty = 640.0 - mb[3] * m_sy
-    mi_p.draw(TransformPen(cpen, (1, 0, 0, m_sy, 0, m_ty)))
-    sx = 620.0 / (yb[2] - yb[0])
-    sy = 245.0 / (yb[3] - yb[1])
-    tx = 500.0 - (yb[0] + yb[2]) * 0.5 * sx
-    ty = 580.0 - yb[1] * sy
-    ye_cut.draw(TransformPen(cpen, (sx, 0, 0, sy, tx, ty)))
-    return comb
+    tb = top.bounds
+    assert mb is not None and tb is not None
+    bar_mid = pathops.op(mi_p, _rect(480, mb[1], 520, mb[3]), pathops.PathOp.INTERSECTION).bounds
+    assert bar_mid is not None
+
+    # Seat 業's top at y_top = 835 and align 冢's 冖 bar directly under the vertical stems (1:1 scale).
+    top_dy = 835.0 - tb[3]
+    mi_dy = (y_bar + top_dy - 8.0) - (bar_mid[1] + bar_mid[3]) * 0.5
+    top_s = pathops.Path()
+    top.draw(TransformPen(top_s.getPen(), (1, 0, 0, 1, 0, top_dy)))
+    mi_s = pathops.Path()
+    mi_p.draw(TransformPen(mi_s.getPen(), (1, 0, 0, 1, 0, mi_dy)))
+    return pathops.op(top_s, mi_s, pathops.PathOp.UNION)
 
 
 def _normalize(path: pathops.Path, style: str, upm: float) -> pathops.Path:
@@ -272,7 +295,7 @@ def main() -> None:
         else:
             raw_ye = _cut_ye_minus_yi(gs, cmap[ord("业")], upm)
             x4_path = _normalize(_compose_fangsong_x00004(gs, cmap, upm, raw_ye), style, upm)
-            source_char = "业冖"
+            source_char = "業冢"
         contours = _path_to_contours(x4_path)
         x4_entries[style] = {
             "g": [contours],
