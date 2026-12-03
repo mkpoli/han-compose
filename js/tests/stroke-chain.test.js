@@ -94,3 +94,13 @@ it('extends a leading reversed 丿 to the bottom baseline', () => {
   expect(along(pie, 0, 'y')).toEqual([0, 1])
   expect(along(pie, 1, 'x')[2]).toBeGreaterThan(along(pie, 0, 'x')[0])
 })
+
+it('reads CJK Strokes block aliases identically to their canonical Han strokes', () => {
+  expect(parseChain('#(-㇒㇕㇠)')).toEqual(parseChain('#(-丿𠃍乙)'))
+  expect(parseChain('#(-丿㇕乙)')).toEqual(parseChain('#(-丿𠃍乙)'))
+  expect(parseChain('#(-㇆㇉)')).toEqual(parseChain('#(-𠃌㇉)'))
+  expect(parseChain('#(-㇑㇕-㇐z)')).toEqual(parseChain('#(-丨𠃍-一z)'))
+  const solved = solveChain('#(-㇒㇕㇠)')
+  expect(solved?.broken).toBe(0)
+  expect(along(solved, 0, 'y')).toEqual([0, 1])
+})
