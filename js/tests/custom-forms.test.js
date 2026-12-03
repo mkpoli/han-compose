@@ -135,6 +135,12 @@ it('resolves hosted &X-NNNNN; entities directly to their cut forms and positiona
   expect(drawn.parts.length).toBeGreaterThan(1)
 })
 
+it('does not register IDS descriptions from custom-forms aliases as component forms', () => {
+  expect(data.aliases['⿱囪心']).toBeUndefined()
+  addCutForms({ forms: { sans: { [ENTITY]: data.forms.sans[ENTITY] } }, aliases: { '⿱囪心': ENTITY } })
+  expect(isComponentForm('⿱囪心', 'sans')).toBe(false)
+})
+
 it('draws ㇯业一 and &X-00004; from each face’s own cut across all six styles', () => {
   addCutForms(data)
   const styles = ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing']
