@@ -615,8 +615,8 @@ describe('C080 ⿻一止', () => {
     const parts = [line(), three]
     expect(fix.apply(parts)).toBe(parts)
   })
-  it('lists the four faces’ 止 and leaves any other outline alone', () => {
-    expect(fix.glyphs['止']).toHaveLength(4)
+  it('lists the five faces’ 止 and leaves any other outline alone', () => {
+    expect(fix.glyphs['止']).toHaveLength(5)
     const other = [[0, 0]]
     expect(fix.glyphs['止']).not.toContain(hexOf(JSON.stringify(other)))
     const parts = [line(), stop(ORDERS.serif)]
