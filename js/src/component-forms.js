@@ -14,6 +14,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
+import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
   [...new Set([...Object.keys(a), ...Object.keys(b)])].map(style => [style,
@@ -144,6 +145,7 @@ export function addCutForms(data) {
       if (!map.has(text)) map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
     }
     for (const [alias, target] of Object.entries(aliases)) {
+      if (!isCustom(alias)) continue
       const form = map.get(target)
       if (form && !map.has(alias)) map.set(alias, form)
     }

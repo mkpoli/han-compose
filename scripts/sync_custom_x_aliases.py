@@ -2,18 +2,27 @@
 
 For every form (`X-NNNNN`) in `data/custom-components.json.gz` whose names include a key present in
 `data/custom-forms.json.gz` (`forms.sans`, `forms.serif`, `hosts.sans`, or `hosts.serif`), maps
-`&X-NNNNN;` and every equivalent name (that is not already a direct key) to that canonical cut key.
+`&X-NNNNN;` and every equivalent custom-component token (`&...;`, `{N}`, `#(...)`) that is not
+already a direct key to that canonical cut key, skipping IDS descriptions.
 """
 
 from __future__ import annotations
 
 import gzip
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "data" / "custom-components.json.gz"
 CUSTOM_FORMS = ROOT / "data" / "custom-forms.json.gz"
+# Matches `isCustom` in `js/src/tree.js`: numbered `{N}`, entity `&...;`, or stroke chain `#(...)`.
+CUSTOM_TOKEN = re.compile(r"^(?:\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]*;|#\([^\s()\[\]{}#&;]+\))$")
+CUSTOM_LONGEST = 48
+
+
+def is_custom_token(name: str) -> bool:
+    return len(name) <= CUSTOM_LONGEST and bool(CUSTOM_TOKEN.match(name))
 
 
 def main() -> None:
@@ -48,7 +57,7 @@ def main() -> None:
             aliases[x_entity] = target
             x_mapped += 1
         for name in names:
-            if name != target and name not in available and name not in aliases:
+            if name != target and is_custom_token(name) and name not in available and name not in aliases:
                 aliases[name] = target
 
     cf_doc["aliases"] = dict(sorted(aliases.items()))

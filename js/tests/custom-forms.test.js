@@ -134,3 +134,9 @@ it('resolves hosted &X-NNNNN; entities directly to their cut forms and positiona
   const drawn = await compose(sourceFor('⿰木&X-00033;', { base, fetch, read: async () => data }), '⿰木&X-00033;', { fontStyle: 'sans' })
   expect(drawn.parts.length).toBeGreaterThan(1)
 })
+
+it('does not register IDS descriptions from custom-forms aliases as component forms', () => {
+  expect(data.aliases['⿱囪心']).toBeUndefined()
+  addCutForms({ forms: { sans: { [ENTITY]: data.forms.sans[ENTITY] } }, aliases: { '⿱囪心': ENTITY } })
+  expect(isComponentForm('⿱囪心', 'sans')).toBe(false)
+})

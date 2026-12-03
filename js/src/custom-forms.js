@@ -4,7 +4,7 @@
 // composer reads as it reads an encoded component's hosts. Loaded once a sequence names one.
 import { addCutForms } from './component-forms.js'
 import constants from './constants.json' with { type: 'json' }
-import { customAt, strokeChain } from './tree.js'
+import { customAt, isCustom, strokeChain } from './tree.js'
 import { pageLoader } from './unicode.js'
 import { resolveYaoForm } from './yao-forms.js'
 
@@ -51,7 +51,7 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
   async function prepare() {
     const [data] = await Promise.all([read(load), fallback?.ready()])
     hosts = data?.hosts?.[style] ?? {}
-    aliases = data?.aliases ?? {}
+    aliases = Object.fromEntries(Object.entries(data?.aliases ?? {}).filter(([alias]) => isCustom(alias)))
     const manifest = fallback?.manifest ?? { constants, spelled: [] }
     const listed = manifest.files?.hosts?.places
     const aliasPlaces = Object.entries(aliases)
