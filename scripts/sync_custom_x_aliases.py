@@ -22,7 +22,7 @@ CUSTOM_LONGEST = 48
 
 
 def is_custom_token(name: str) -> bool:
-    return len(name) <= CUSTOM_LONGEST and bool(CUSTOM_TOKEN.match(name))
+    return len(name) <= CUSTOM_LONGEST + 1 and bool(CUSTOM_TOKEN.fullmatch(name))
 
 
 def main() -> None:
