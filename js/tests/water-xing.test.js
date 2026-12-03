@@ -29,19 +29,26 @@ it('uses native left-column 水 from Woodblock 沝 in place of learned 泊', () 
   const left = placed(dots, dots.box, [0, 0, 360, 810], 1, 'learned 泊')
   const right = placed(water, water.box, [400, 25, 915, 840], 1, 'learned 桁')
   const original = [left, right]
+  const inkAsked = []
   const composer = {
     fontStyle: 'woodblock',
     glyph: () => water,
     glyphRecord: ch => ch === '沝' ? woodblockZhui : null,
-    ink: () => 1,
+    ink: ch => { inkAsked.push(ch); return 1 },
     excluded: () => false,
   }
   const result = componentFix('⿰水行', original, composer)
   expect(result[0].origin).toBe('水 from 沝')
   expect(result[0].part.contours).toHaveLength(2)
+  expect(result[0].part.box[2]).toBeLessThan(540)
+  expect(inkAsked).toEqual(['沝'])
   expect(result[1].part).toBe(right.part)
   const fallback = componentFix('⿰水行', original, { ...composer, excluded: ch => ch === '沝' })
   expect(fallback[0].origin).toBe('glyph 水')
   expect(fallback[0].part).toBe(water)
+  const wrongHash = componentFix('⿰水行', original, { ...composer, glyphRecord: () => ({ ...woodblockZhui, p: [] }) })
+  expect(wrongHash[0].origin).toBe('glyph 水')
+  const nonWoodblock = componentFix('⿰水行', original, { ...composer, fontStyle: 'sans' })
+  expect(nonWoodblock[0].origin).toBe('glyph 水')
   expect(componentFix('⿰水行', original, { ...composer, excluded: ch => ch === '水' })).toBe(original)
 })

@@ -727,6 +727,13 @@ function regularHuPart(hu, qi) {
  * The corrections, by description. `glyphs` ties each to the outlines it was read against.
  * A correction that cannot find the parts it names leaves the drawing as it is.
  */
+// 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
+export const WATER_XING_DONORS = {
+  regular: { char: '沀', hash: '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', contours: [0, 2] },
+  'pen-writing': { char: '沀', hash: '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', contours: [1, 2] },
+  woodblock: { char: '沝', hash: '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', contours: [0, 1] },
+}
+
 export const COMPONENT_FIXES = {
   '⿲子子子': {
     glyphs: {},
@@ -985,18 +992,12 @@ export const COMPONENT_FIXES = {
       let donorChar = '水'
       let glyph = composer.glyph('水')
       if (!glyph) return parts
-      // 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
-      const donors = {
-        regular: ['沀', '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', [0, 2]],
-        'pen-writing': ['沀', '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', [1, 2]],
-        woodblock: ['沝', '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', [0, 1]],
-      }
-      const donor = donors[composer.fontStyle]
-      const record = donor && !composer.excluded(donor[0]) && composer.glyphRecord(donor[0])
-      if (record && hexOf(JSON.stringify(record.p)) === donor[1]) {
+      const donor = WATER_XING_DONORS[composer.fontStyle]
+      const record = donor && !composer.excluded(donor.char) && composer.glyphRecord(donor.char)
+      if (record && hexOf(JSON.stringify(record.p)) === donor.hash) {
         const host = partOf(record)
-        glyph = derived(host, donor[2].map(i => host.contours[i]))
-        donorChar = donor[0]
+        glyph = derived(host, donor.contours.map(i => host.contours[i]))
+        donorChar = donor.char
         origin = `水 from ${donorChar}`
       }
       if (!composer.partial) {
