@@ -14,11 +14,12 @@ const data = JSON.parse(gunzipSync(readFileSync(new URL('../data/custom-forms.js
 const ENTITY = '&CDP-8958;'
 
 it('names the sequences that call for the cut forms', () => {
-  for (const text of ['⿰木&CDP-8958;', '⿱#(丿𠃊)卩']) expect(hasCustomComponent(text)).toBe(true)
+  for (const text of ['⿰木&CDP-8958;', '⿱#(丿𠃊)卩', '⿰亻&X-00011;', '⿱&X-00067;灬', '⿰木&X-00033;']) expect(hasCustomComponent(text)).toBe(true)
   // A numbered component has its own forms, a chain the grammar names is a character, and an entity
   // spelled another way or answered by the bundled variant forms is no CHISE cut: none of them asks for the file.
-  for (const text of ['⿰木口', '木', '⿱丿乚', '⿰亻{53}', '⿰亻&X-00011;', '⿰亻&VR-5E7A-03;', '⿰亻&GW-u5e7a-g;', '⿰亻#(H)', '⿰亻&#x4E00;']) expect(hasCustomComponent(text)).toBe(false)
+  for (const text of ['⿰木口', '木', '⿱丿乚', '⿰亻{53}', '⿰亻&VR-5E7A-03;', '⿰亻&GW-u5e7a-g;', '⿰亻#(H)', '⿰亻&#x4E00;']) expect(hasCustomComponent(text)).toBe(false)
   expect(traitsOf('⿰木&CDP-8958;').custom).toBe(true)
+  expect(traitsOf('⿰木&X-00033;').custom).toBe(true)
   expect(traitsOf('⿰木口').custom).toBe(false)
 })
 
@@ -110,4 +111,26 @@ it('prefers the native flat turn of 乐 inside a printed row or enclosure', asyn
     const fallback = await compose(source, ids, { exclude: ['乐'] })
     expect(fallback.origins).toContain('Noto Sans CJK JP: #(丿𠃊), cut from 卬')
   }
+})
+
+it('resolves hosted &X-NNNNN; entities directly to their cut forms and positional hosts', async () => {
+  addCutForms(data)
+  expect(data.aliases['&X-00033;']).toBe('&CDP-8DDF;')
+  expect(data.aliases['&X-00067;']).toBe('&CDP-88D4;')
+  expect(data.forms.sans['&X-00004;']?.from).toBe('䝉')
+  expect(data.aliases['{4}']).toBe('&X-00004;')
+  for (const entity of ['&X-00004;', '&X-00033;', '&X-00067;']) {
+    expect(isComponentForm(entity, 'sans')).toBe(true)
+    expect(componentDrawing(entity, 'sans')?.d).toMatch(/^M/)
+  }
+  const { customFormsSource } = await import('../src/custom-forms.js')
+  const source = customFormsSource({ load: async () => data, style: 'sans' })
+  await source.ready()
+  const store = source.store()
+  expect(store.places('&X-00033;')).toEqual(store.places('&CDP-8DDF;'))
+  expect(store.hosts('&X-00033;', store.places('&X-00033;')[0]).length).toBeGreaterThan(0)
+  const base = 'https://example.org/export/'
+  const fetch = async url => { const file = files[String(url).slice(base.length)]; return file === undefined ? new Response('', { status: 404 }) : new Response(file) }
+  const drawn = await compose(sourceFor('⿰木&X-00033;', { base, fetch, read: async () => data }), '⿰木&X-00033;', { fontStyle: 'sans' })
+  expect(drawn.parts.length).toBeGreaterThan(1)
 })
