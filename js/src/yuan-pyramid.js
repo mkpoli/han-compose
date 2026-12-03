@@ -119,7 +119,8 @@ export function yuanParts(composer, key, region, measure) {
   const pair = derived(donor, [...white.contours, ...small.contours])
   const fit = (part, box, name) => placed(part, part.box, box, partInk(donor), name + ' from 原')
   const outer = fit(shell, mapped(shell.box, donor.box, composer.face), '厂')
-  const body = enclosed ? mapped([.235, 0, 1, .885], unit, composer.face) : composer.face
+  // Calibrated against all 34 native Woodblock ⿸厂X glyphs (median right 0.998, wide-inner left 0.189, bottom 0.023, top 0.880).
+  const body = enclosed ? (style === 'woodblock' ? mapped([.195, .02, .985, .88], unit, outer.target) : mapped([.235, 0, 1, .885], unit, composer.face)) : composer.face
   // The upper 小 occupies the notch between the two lower 白 heads, as in 𤿁.
   const cells = [[.17, .505, .855, 1], [0, 0, .476, .48], [.524, .005, 1, .485]]
   const pairs = cells.map(box => fit(pair, mapped(box, unit, body), '白小'))
