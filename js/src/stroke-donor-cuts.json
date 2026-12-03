@@ -392,6 +392,252 @@
           ]
         }
       }
+    },
+    "woodblock": {
+      "㇀": {
+        "host": "刁",
+        "digest": "2b7fefaa0b0d1a756ad1338e141648af93d827ad63447237089618ec576876ef",
+        "contours": [
+          0
+        ]
+      },
+      "㇇": {
+        "host": "今",
+        "digest": "666974aac10f94016b016a004ebfd9965a03f842831a64eb4e2e3387cafd2966",
+        "contours": [
+          2
+        ]
+      },
+      "㇊": {
+        "host": "计",
+        "digest": "8428b1ad86bda87a6aef8c933bd7808417460907a24567570a0866cd06fb2d49",
+        "contours": [
+          0
+        ]
+      },
+      "𠃍": {
+        "host": "马",
+        "digest": "f74148551d001d31fd3a74058808dd4da1f58b96a1df21733d506d582ada14a0",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              7,
+              19
+            ]
+          ]
+        }
+      },
+      "㇉": {
+        "host": "马",
+        "digest": "f74148551d001d31fd3a74058808dd4da1f58b96a1df21733d506d582ada14a0",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              19,
+              46
+            ],
+            [
+              0,
+              7
+            ]
+          ]
+        }
+      },
+      "㇁": {
+        "host": "了",
+        "digest": "a56165cc65fc3f061a62b600e2d006dddf6e6bfec252b88ba61e1d5b2e1240a6",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              26,
+              43
+            ],
+            [
+              0,
+              7
+            ]
+          ]
+        }
+      },
+      "㇂": {
+        "host": "弋",
+        "digest": "6746277d36720a3524caf9a796fb5c0e2ac08ea7b3107db569dfd9a2b0c4240b",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              24,
+              35
+            ],
+            [
+              41,
+              49
+            ],
+            [
+              0,
+              20
+            ]
+          ]
+        }
+      },
+      "㇄": {
+        "host": "亡",
+        "digest": "a603098b8b5c5f4383dba1b8907557079dd000c30ba3c1b86fe0f9f0ef2dd9a3",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              20,
+              25
+            ],
+            [
+              0,
+              3
+            ]
+          ]
+        }
+      },
+      "㇈": {
+        "host": "九",
+        "digest": "855925bf478132c80eb89a8edfb2f7d65e4ebb99c0821105ecdb8e5ab1470620",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              35,
+              41
+            ],
+            [
+              53,
+              53
+            ],
+            [
+              0,
+              27
+            ]
+          ]
+        }
+      },
+      "㇋": {
+        "host": "延",
+        "digest": "bd00affd72e8482d82b1f0a5466c29d34c0b39ff86cdb0a6e71c480088e212ad",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              13,
+              36
+            ],
+            [
+              44,
+              49
+            ]
+          ]
+        }
+      },
+      "㇌": {
+        "host": "阝",
+        "digest": "09173efd19fa8f4d522a5e9910b54dc055ce339654f2cc5b3e4f60c14fbe785b",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              0,
+              15
+            ],
+            [
+              3,
+              17,
+              0
+            ]
+          ]
+        }
+      },
+      "㇍": {
+        "host": "投",
+        "digest": "1afc6ced5b1578d583d4b65ca075af3151e684771775370c3632eed581c28b70",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              6,
+              13
+            ],
+            [
+              25,
+              34
+            ]
+          ]
+        }
+      },
+      "㇎": {
+        "host": "凸",
+        "digest": "c879751f13e23d3eb54c3499ee7450ab8f9bedbd169860514c2899d4d51c68ea",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              2,
+              14
+            ],
+            [
+              4,
+              11,
+              1
+            ]
+          ]
+        }
+      },
+      "㇝": {
+        "host": "辶",
+        "digest": "7cfac2e17293e8e8ef588245e89a7a81e250907363b4dda22c0042a908addfc6",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              20,
+              28
+            ],
+            [
+              0,
+              6
+            ]
+          ]
+        }
+      },
+      "㇅": {
+        "host": "凹",
+        "digest": "f14b63403c05a4c6cf4d9273dfb80426a80ff1491ed4d5a7dd3aece81bc312e2",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              6,
+              12
+            ],
+            [
+              0,
+              6,
+              0
+            ]
+          ]
+        }
+      }
     }
   }
 }

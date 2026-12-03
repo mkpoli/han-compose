@@ -727,7 +727,51 @@ function regularHuPart(hu, qi) {
  * The corrections, by description. `glyphs` ties each to the outlines it was read against.
  * A correction that cannot find the parts it names leaves the drawing as it is.
  */
+// 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
+export const WATER_XING_DONORS = {
+  regular: { char: '沀', hash: '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', contours: [0, 2] },
+  'pen-writing': { char: '沀', hash: '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', contours: [1, 2] },
+  woodblock: { char: '沝', hash: '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', contours: [0, 1] },
+}
+
 export const COMPONENT_FIXES = {
+  '⿱⿰虎⿿虎貝': {
+    glyphs: {},
+    apply(parts, composer) {
+      if (parts.length !== 3) return parts
+      const [left, turned, shell] = parts
+      if (composer.fontStyle === 'fangsong' && turned.flips?.length) {
+        // Keep the two tigers clear of each other and above 貝, centering the
+        // flipped tiger’s pivot on its box so it stays aligned with the left one.
+        const frame = union(parts.map(part => part.target))
+        const leftBox = mapped([0, 0.515, 0.48, 1], [0, 0, 1, 1], frame)
+        const rightBox = mapped([0.52, 0.515, 1, 1], [0, 0, 1, 1], frame)
+        const shellBox = mapped([0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
+        const pivot = [centreX(rightBox), centreY(rightBox)]
+        const right = {
+          ...turned,
+          target: rightBox,
+          flips: turned.flips.map(flip => ({ ...flip, about: pivot })),
+        }
+        return [{ ...left, target: leftBox }, right, { ...shell, target: shellBox }]
+      }
+      if (composer.fontStyle !== 'pen-writing' || !['host 虤', 'learned 虤'].includes(left.origin) ||
+          turned.origin !== 'glyph 虎' || !turned.flips?.length) return parts
+      // Both tigers occupy the same band. Rotate the same left-hand cut to preserve its stroke weight.
+      const tigers = [{ ...left }, { ...turned, part: left.part, source: left.source,
+        native: left.native, origin: left.origin, weight: left.weight }]
+      if (!composer.partial && composer.staticFace) {
+        // Match the two cuts at their existing weight before reducing the lower component.
+        composer.staticBalance([...tigers, { ...shell }])
+        for (const tiger of tigers) tiger.fixed = true
+      }
+      // In Pen (WenKai), negative weight emboldens strokes to match the tigers above
+      // once 貝 is reduced into the lower band.
+      return [...tigers, { ...shell,
+        target: mapped([.06, 0, .94, .86], [0, 0, 1, 1], shell.target),
+        weight: [-.30, -.30], fixed: true }]
+    },
+  },
   '⿲子子子': {
     glyphs: {},
     apply(parts, composer) {
@@ -979,22 +1023,19 @@ export const COMPONENT_FIXES = {
       if (parts.length !== 2) return parts
       const [water, walk] = parts
       // These hosts spell the left side with 氵. R+02BE writes the full 水.
-      if (!['learned 沼', 'learned 洽', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
+      if (!['learned 沼', 'learned 洽', 'learned 泊', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
       if (composer.excluded('水')) return parts
       let origin = 'glyph 水'
+      let donorChar = '水'
       let glyph = composer.glyph('水')
       if (!glyph) return parts
-      // 沀 supplies a full 水 already drawn for a narrow left column.
-      const donors = {
-        regular: ['6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', [0, 2]],
-        'pen-writing': ['14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', [1, 2]],
-      }
-      const donor = donors[composer.fontStyle]
-      const record = donor && !composer.excluded('沀') && composer.glyphRecord('沀')
-      if (record && hexOf(JSON.stringify(record.p)) === donor[0]) {
+      const donor = WATER_XING_DONORS[composer.fontStyle]
+      const record = donor && !composer.excluded(donor.char) && composer.glyphRecord(donor.char)
+      if (record && hexOf(JSON.stringify(record.p)) === donor.hash) {
         const host = partOf(record)
-        glyph = derived(host, donor[1].map(i => host.contours[i]))
-        origin = '水 from 沀'
+        glyph = derived(host, donor.contours.map(i => host.contours[i]))
+        donorChar = donor.char
+        origin = `水 from ${donorChar}`
       }
       if (!composer.partial) {
         if (composer.weighted) composer.balance(parts)
@@ -1002,11 +1043,11 @@ export const COMPONENT_FIXES = {
       }
       const inkOf = part => union(groupRings([part], 24).map(pointsBox))
       const left = inkOf(water), right = inkOf(walk), frame = union([left, right])
-      // The full 水 needs a two-sided column, as in 沀. Keep each part's vertical extent.
+      // The full 水 needs a two-sided column. Keep each part's vertical extent.
       const width = widthOf(frame)
       const leftRoom = [frame[0], left[1], frame[0] + .43 * width, left[3]]
       const rightRoom = [frame[0] + .46 * width, right[1], frame[2], right[3]]
-      const full = placed(glyph, glyph.box, leftRoom, composer.ink(origin === 'glyph 水' ? '水' : '沀'), origin)
+      const full = placed(glyph, glyph.box, leftRoom, composer.ink(donorChar), origin)
       const neighbour = { ...walk, target: mapped(walk.target, right, rightRoom), fixed: true }
       if (!composer.partial && composer.staticFace) composer.staticBalance([full, neighbour])
       return [{ ...full, target: mapped(full.target, inkOf(full), leftRoom), fixed: true }, neighbour]
