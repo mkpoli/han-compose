@@ -146,3 +146,25 @@ it('does not register IDS descriptions from custom-forms aliases as component fo
   addCutForms({ forms: { sans: { [ENTITY]: data.forms.sans[ENTITY] } }, aliases: { '⿱囪心': ENTITY } })
   expect(isComponentForm('⿱囪心', 'sans')).toBe(false)
 })
+
+it('ignores stale in-flight loads and reloads existing sources after resetCustomForms', async () => {
+  const { customFormsSource } = await import('../src/custom-forms.js')
+  let release
+  const stale = customFormsSource({ load: () => new Promise(resolve => { release = resolve }) })
+  const pending = stale.ready()
+  resetCustomForms()
+  release(data)
+  await pending
+  expect(isComponentForm(ENTITY, 'sans')).toBe(false)
+
+  let loads = 0
+  const reusable = customFormsSource({ load: async () => { loads++; return data }, style: 'sans' })
+  await reusable.ready()
+  expect(loads).toBe(1)
+  expect(isComponentForm(ENTITY, 'sans')).toBe(true)
+  resetCustomForms()
+  expect(isComponentForm(ENTITY, 'sans')).toBe(false)
+  await reusable.ready()
+  expect(loads).toBe(2)
+  expect(isComponentForm(ENTITY, 'sans')).toBe(true)
+})

@@ -22,20 +22,23 @@ export function hasCustomComponent(text) {
 }
 
 let loaded = null
+let generation = 0
 /** Clear the cached custom-forms read and any cut forms it registered. */
 export function resetCustomForms() {
+  generation++
   loaded = null
   resetCutForms()
 }
 /** The file, read once: its forms joined to the component forms. A file that cannot be read, or reads
  *  empty, is asked for again by the next drawing. @param {() => Promise<any>} load */
 async function read(load) {
+  const gen = generation
   const pending = loaded ??= load().then(data => {
     if (!data?.forms) throw new Error(`${CUSTOM_FORMS}: no forms`)
-    addCutForms(data)
+    if (gen === generation) addCutForms(data)
     return data
   })
-  return pending.catch(() => { if (loaded === pending) loaded = null; return null })
+  return pending.catch(() => { if (gen === generation && loaded === pending) loaded = null; return null })
 }
 
 /** An export host entry as the composer takes it (`loader.js`): the cut's fields beside the entry's. */
@@ -48,13 +51,14 @@ const cutEntry = h => h.c === null ? { ...h } : { ...h, ...h.c, c: true }
  * @param {{ fallback?: any, load?: () => Promise<any>, style?: string }} options
  */
 export function customFormsSource({ fallback = null, load = () => pageLoader(CUSTOM_FORMS), style = 'sans' } = {}) {
-  let hosts = {}, aliases = {}, ready = null
+  let hosts = {}, aliases = {}, ready = null, sourceGen = -1
   const lists = new Map()
   const hostKey = key => hosts[key] ? key : (aliases[key] && hosts[aliases[key]] ? aliases[key] : null)
   /** Read the file and the fallback, then name the library's places in the manifest. Kept once the
    *  file has been read; asked again by the next drawing when it could not be. */
-  async function prepare() {
+  async function prepare(gen) {
     const [data] = await Promise.all([read(load), fallback?.ready()])
+    if (gen !== generation) return
     hosts = data?.hosts?.[style] ?? {}
     aliases = Object.fromEntries(Object.entries(data?.aliases ?? {}).filter(([alias]) => isCustom(alias)))
     const manifest = fallback?.manifest ?? { constants, spelled: [] }
@@ -67,11 +71,15 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
       places: [...listed, ...Object.entries(hosts).flatMap(([key, byPlace]) => Object.keys(byPlace).map(place => `${place}\t${key}`)), ...aliasPlaces] } } }
       : manifest
     source.layout = fallback?.layout ?? null
-    if (!data) ready = null
+    if (!data && sourceGen === gen) ready = null
   }
   const source = {
     manifest: null, layout: null,
-    ready: () => ready ??= prepare().catch(error => { ready = null; throw error }),
+    ready: () => {
+      if (sourceGen !== generation) { ready = null; lists.clear(); sourceGen = generation }
+      const gen = sourceGen
+      return ready ??= prepare(gen).catch(error => { if (sourceGen === gen) ready = null; throw error })
+    },
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     load: names => fallback ? fallback.load(names) : Promise.resolve(),
     filesOf: keys => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key))) : new Set(),
