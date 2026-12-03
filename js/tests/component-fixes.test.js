@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'bun:test'
 import { COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
 import { Composer } from 'han-compose/compose'
+import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
 import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
 import { constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
@@ -827,6 +828,14 @@ describe('爨 in a sparse Pen export', () => {
       { fontStyle: 'regular' }, { data: { manifest: { composer: { font_sha256: { 'KureedoFull-Regular.ttf': 'other' } } } } },
     ]) {
       expect(Composer.prototype.cuanParts.call({ ...composer, ...change }, node, region, true)).toBeNull()
+    }
+  })
+  it('stores four valid Woodblock 爨 groups', () => {
+    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.groups).toHaveLength(4)
+    for (const group of cuanForms.woodblock.groups) {
+      expect(group.b.every(Number.isFinite)).toBe(true)
+      expect(group.p.length).toBeGreaterThan(0)
     }
   })
 })
