@@ -1681,11 +1681,17 @@ export const COMPONENT_FIXES = {
   },
   // 鬲 supplies the complete lower frame. Fit it to the enclosing component’s full height.
   '⿵𦉪丅': {
-    glyphs: { '鬲': '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6' },
+    glyphs: {
+      '鬲': [
+        '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
+        'a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604',
+      ],
+    },
     apply(parts, composer) {
-      const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
+      const frame = partFrom(parts, 'glyph 𦉪') ?? parts.find(part => /鬲/.test(part.origin)), glyph = composer.glyph('鬲')
       if (!frame || !glyph) return parts
-      const contours = [1, 2, 3, 4, 5, 8].map(index => glyph.contours[index])
+      const indices = glyph.contours.length === 5 ? [1, 2] : [1, 2, 3, 4, 5, 8]
+      const contours = indices.map(index => glyph.contours[index])
       const source = union(contours.map(contour => pointsBox(contour.light)))
       const target = boxOf(frame)
       return [placed(derived(glyph, contours, source), source, target, composer.ink('鬲'), 'body 鬲')]
@@ -1701,11 +1707,13 @@ export const COMPONENT_FIXES = {
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
         'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
         'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
+        'a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604',
       ],
       '十': [
         'ce6ceba94c9cff059884ae9f408b550499c7fd68870f52d4b58249bc654f8c48',
         '8ba0401e9267ccab67dd66212c1cb4d456dec0c706ea12d995a7ec7493512d3f',
         'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
+        'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
       ],
     },
     apply(parts, composer) {
@@ -1716,9 +1724,21 @@ export const COMPONENT_FIXES = {
         10: { frame: [3, 4, 8, 9], bar: 1, geBar: 0, geStem: 1, barBox: [270, 96, 754, 166], stemBox: [452, -65, 537, 300], rise: 0.12 },
       }
       const frame = partFrom(parts, 'glyph 𦉪'), body = composer.glyph('鬲'), cross = composer.glyph('十')
+      // Woodblock's 鬲 lower body (c1 + c2) already holds the complete frame, inner strokes, and 丅;
+      // extending the stem upward with 十's own upper vertical turns 丅 into 十.
+      const learned = parts.find(part => /鬲/.test(part.origin)) ?? null
+      if (learned && body && body.contours.length === 5 && cross && cross.contours.length === 1) {
+        const contours = [1, 2].map(index => body.contours[index])
+        const source = union(contours.map(contour => pointsBox(contour.light)))
+        const target = boxOf(learned)
+        const stem = contourSections(cross.contours, [0, 4, 8])
+        const stemSource = pointsBox(stem.light)
+        const head = placed(derived(cross, [stem], stemSource), stemSource, mapped([453, 175, 520, 316], source, target), composer.ink('十'), 'glyph 十')
+        head.fixed = true
+        return [placed(derived(body, contours, source), source, target, composer.ink('鬲'), 'body 鬲'), head]
+      }
       // Zhuque's frame is 鬲's lower part, and its 十 is one outline: set the whole glyph in the
       // frame, its bar under the inner strokes and its stem on the frame's middle.
-      const learned = parts.find(part => /鬲/.test(part.origin)) ?? null
       if (learned && cross && cross.contours.length < 2) {
         const ten = partFrom(parts, 'glyph 十'), t = boxOf(learned)
         if (ten) {
