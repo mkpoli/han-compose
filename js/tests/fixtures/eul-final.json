@@ -1,0 +1,5612 @@
+{
+  "sources": {
+    "sans": "https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/",
+    "serif": "https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/",
+    "woodblock": "https://ids-input-composer.mkpoli.workers.dev/771909314e60-woodblock-compose-layout-v4-woodblock-f7/",
+    "fangsong": "https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/",
+    "regular": "https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/",
+    "pen-writing": "https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/"
+  },
+  "faces": {
+    "sans": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BELOW_VOWELS": [
+            "ᅩ",
+            "ᅭ",
+            "ᅮ",
+            "ᅲ",
+            "ᅳ"
+          ],
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COLUMN_CLEARANCE": {
+            "pen-writing": [
+              0.104,
+              0.028
+            ],
+            "serif": [
+              0.088,
+              0.011
+            ]
+          },
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "CROSSING_SIZE": 64,
+          "DENSER": 1.7,
+          "DOT_VOWELS": [
+            "ᆞ",
+            "ᆟ"
+          ],
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "ENTITY_LONGEST": 48,
+          "EVEN_LEAST": 60,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_LEAST": [
+            12,
+            8
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 0,
+          "HEAVY": 900,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAMO": [
+            [
+              "L",
+              4352,
+              4446
+            ],
+            [
+              "L",
+              43360,
+              43388
+            ],
+            [
+              "V",
+              4449,
+              4519
+            ],
+            [
+              "V",
+              55216,
+              55238
+            ],
+            [
+              "T",
+              4520,
+              4607
+            ],
+            [
+              "T",
+              55243,
+              55291
+            ]
+          ],
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_NARROW": 0.8,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "MODIFIABLE": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿻",
+            "⿼",
+            "㇯"
+          ],
+          "MODIFIER_LONGEST": 64,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_CROSS": 0.5,
+          "OVERLAY_GROUPS": "⿻*",
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PART_SCALE_LEAST": 0.2,
+          "PART_SPREAD": [
+            1.13,
+            1.24
+          ],
+          "PART_STEMS": [
+            0.348,
+            0.448
+          ],
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_HOSTS": 3,
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SEARCHED": 1,
+          "SHARES": {
+            "⿰,2": [
+              0.5,
+              0.2,
+              1,
+              -0.034
+            ],
+            "⿱,2": [
+              0.3,
+              0.5,
+              1,
+              -0.015
+            ],
+            "⿲,3": [
+              0.5,
+              0.2,
+              0.85,
+              -0.009
+            ],
+            "⿳,3": [
+              0.5,
+              0.4,
+              0.75,
+              -0.006
+            ]
+          },
+          "SHARES_OLD": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC": false,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              85.34,
+              -1.324
+            ],
+            [
+              86.93,
+              -1.914
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SUBTRACT": "㇯",
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TONES": "〮〯",
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "VARIANT": "〾",
+          "WEIGHT_GROWTH": 3,
+          "face": [
+            38.42,
+            -81.5,
+            966.78,
+            840.06
+          ],
+          "stem": [
+            [
+              80.702,
+              160
+            ],
+            [
+              82.142,
+              159
+            ]
+          ]
+        },
+        "weighted": true,
+        "heavy": 900,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {
+        "㐓": {
+          "G": {
+            "b": [
+              77.59,
+              -56.58,
+              930.73,
+              791.09
+            ],
+            "p": [
+              [
+                "MLLQ3Q3Q3Q3Q3",
+                "VAuxC4IMsQuCDNQGggxnBj8M6QXfC8cFgAupBT0KnQVMCZ0FQwnUBQoJYwboCJYGpwmSBtAKkQYCC5MGNAuXBlQLtQZUC9gG",
+                "cP+X/44Al/+OAEQAjgARAHUAz/9VALn/OACj/zsAl/9kAJf/XQDI/y4APQAYAGIAwf9iAIT/XwB6/10AcP9dAHD/UwBw/0wA"
+              ],
+              [
+                "MLLL",
+                "NgFcDIsOXAyLDmQLNgFkCw==",
+                "0v9MABEATAARAHz/0v98/w=="
+              ],
+              [
+                "MLLL",
+                "BAR6CQQEtAchCLQHIQh6CQ==",
+                "kAAu/5AA4P/n/uD/5/4u/w=="
+              ],
+              [
+                "MLLL",
+                "+QJdCjgJXQo4CdMG+QLTBg==",
+                "o//X/+j/1//o/zX/o/81/w=="
+              ],
+              [
+                "MLLLQ3Q6Q3LQ4Q3Q4LQ3Q6",
+                "mQrxBMYK8QQGC/wE6wtnBOELWwS5C0UEngs8BFQJeQNRBmICigSeAa0DGwFrA8UAawOkAGsDXwAmBCAAyAQgAEAMIgClDCIAGA1cAFUNKAFfDfoBnw3ZATwOqwGEDp4BbA6LAOwNeP/0DB7/Iwwe/+cEHv99Ax7/LALi/ywCjQAsAscAYwJMATcD+QEGBeQCKggfBJkK8QQ=",
+                "DwAbADYAGwBuACAAPQGN/zMBjf8bAX//CgF8/wgBt/8DAQoA/gBCAPsAaQD5AH8A+QCEAPkAlQDyAKgA6ACoAFD/pgBH/6YAUP+cAF//fABh/1oAof8/ACwAHQBwABYAZAAFABQA4P+Q/8r/Mf/K//kAyv9rAMr/yP8iAMj/awDI/4EAzf+cANn/nwDq/4QAAgBJAA8AGwA="
+              ],
+              [
+                "MLLL",
+                "iALxBNwK8QQ6CvgDiAL4Aw==",
+                "4P8bAFgAGwDK/1j/4P9Y/w=="
+              ]
+            ],
+            "v": 1
+          },
+          "f": [
+            1,
+            0.0776,
+            -0.0566,
+            0.9307,
+            0.7911,
+            0.9138,
+            0.0064,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.875,
+            0.5,
+            0,
+            0.6875,
+            0.5,
+            0.5,
+            0.5,
+            0,
+            0.75,
+            0,
+            0,
+            0.8125,
+            0.25,
+            0.25,
+            0.5625,
+            0,
+            0.75,
+            0,
+            0,
+            0.25,
+            0.25,
+            0.25,
+            0.3125,
+            0.5,
+            0.6875,
+            0,
+            0.125,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.125,
+            0,
+            0,
+            0,
+            0.375,
+            0.625,
+            0.5625,
+            0.125,
+            0,
+            0,
+            0.125,
+            0.6875,
+            0.25,
+            0,
+            0,
+            0,
+            0,
+            0.4375,
+            0.25,
+            0.6875,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5625,
+            0.625
+          ],
+          "ink": 9297.8,
+          "nl": 6,
+          "o": 6,
+          "s": "⿱可乙"
+        },
+        "㐙": {
+          "G": {
+            "b": [
+              57.66,
+              -66.58,
+              942.68,
+              800.21
+            ],
+            "p": [
+              [
+                "MLLL",
+                "MQGBDGcOgQxnDqYLMQGmCw==",
+                "z/9fAFEAXwBRAL7/z/++/w=="
+              ],
+              [
+                "MLLL",
+                "5wBvBrsObwa7Do4F5wCOBQ==",
+                "8f8xAB0AMQAdAIb/8f+G/w=="
+              ],
+              [
+                "MLLL",
+                "+gMfCvoDuAi7C7gIuwsfCg==",
+                "xgCV/8YAOAB1/zgAdf+V/w=="
+              ],
+              [
+                "MLLL",
+                "3wLmCuUM5grlDPEH3wLxBw==",
+                "xf8WAIsAFgCLALf/xf+3/w=="
+              ],
+              [
+                "MLQ3LQ3",
+                "VgR9B1UF2AegBYMHKAanBkYGVwY6BesFHwU/Bp4EJQdWBH0H",
+                "nv/D/5cADACQABEAkAAdAJIAHQCS/8X/lf/B/5r/w/+e/8P/"
+              ],
+              [
+                "MLQ3LQ3",
+                "fwrsB5QLmAc+Cw0HiAoFBjUKogVECfEFlAlZBksKfAd/CuwH",
+                "rf/0/7AAvP+mAKv/nACj/58Apv+0/9v/tP/j/63/6P+t//T/"
+              ],
+              [
+                "MLLLQ3Q6Q3LQ4Q3Q4LQ3Q7",
+                "uwqhBOMKoQQhC60E/gsIBPEL/QPLC+cDrgveA2IJMQNdBjMClQR/AbUDAwFzA68AcwOOAHMDSQAuBAsAzgQLAF0MCwC/DAsAMg1JAGwNGgF0DfoBsg3XAUkOowGKDpUBdA5xAPwNUf8NDfb+Qwz2/uoE9v6MA/b+RQLD/0UCcwBFAqcAZgIXAegCmQH4AzsC1QUGA7EIBAS7CqEE",
+                "uf8HANn/BwAHAA8AvgBw/7cAa/+hAGH/kgBa/6YAo//DAAUAzwBJANcAdQDZAIkA2QCOANkAnwDGALUAsgC1AHf/tQBp/7UAbv+rAHz/jgB8/24Asv9RACcAMQBiACcAWAAPABgA4/+r/8r/Xf/K/8YAyv9YAMr/z/8lAM//dQDP/4kA0v+hANT/qwDU/6EAz/96AMP/OAC5/wcA"
+              ],
+              [
+                "MLLL",
+                "JwKhBPgKoQSeCqgDJwKoAw==",
+                "xf8HAPT/BwCm/zj/xf84/w=="
+              ]
+            ],
+            "v": 1
+          },
+          "P": [
+            "B"
+          ],
+          "f": [
+            1,
+            0.0577,
+            -0.0666,
+            0.9427,
+            0.8002,
+            0.9366,
+            0.0208,
+            0.375,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.375,
+            0,
+            0.625,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.875,
+            0,
+            0,
+            0.5,
+            0.625,
+            0.5,
+            0.5,
+            0.625,
+            0.6875,
+            0,
+            0.5,
+            0.5,
+            0.875,
+            0.5,
+            0.5,
+            0.875,
+            0.5,
+            0.5,
+            0.0625,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.0625,
+            0,
+            0.0625,
+            0.25,
+            0.5,
+            0.8125,
+            0.625,
+            0.3125,
+            0.0625,
+            0,
+            0.0625,
+            0.625,
+            0.375,
+            0,
+            0,
+            0,
+            0,
+            0.375,
+            0.125,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.5625
+          ],
+          "ink": 11680.3,
+          "nl": 8,
+          "o": 8,
+          "s": "⿱豆乙"
+        },
+        "㐒": {
+          "G": {
+            "b": [
+              69.79,
+              -54.58,
+              907.81,
+              786.38
+            ],
+            "p": [
+              [
+                "MLLL",
+                "xwFKDNQMSgzUDFoLxwFaCw==",
+                "8f9mAFD/ZgBQ/6b/8f+m/w=="
+              ],
+              [
+                "MLQ3Q3Q3Q3Q3Q3Q3Q3",
+                "agxGDKYNRgymDUYMpQ38C6EN3wuMDcsKTg25CQ8NhAneDFcJXAw0Cf4LLwmpCykJawotCbUJOAmuCWoJgAnsCVkJFgoHCg0KPAsFCnYLBQquCwUK9wsOCgwMHgowDD4KWgwnC2oMJww=",
+                "Dv9iAEIAYgBCAGIAPwA4AD8AKQBEADEANgAbACUADAAKAPn/yP/o/7L/5f+j/+P/of/b/6P/1P+e//7/cP9kAFP/hgA1/4sADP+LABb/iwAO/4sAEf+OABj/jgAY/44AFv91AA7/SQA="
+              ],
+              [
+                "MLQ5Q3Q5",
+                "ygUJDAMHCQzTBksLGgYgCuIEOwkDA5kIrwFhCJ4BkQhAARoJFwFACUoCaQnxA+UJAwWUCqEFegvKBQkM",
+                "Cv8zACkAMwA9ADEAZgAsAHoAJQBdABsAJQAbABYARwDI/7IAof/UALL/ywCX/6sAXf+EABv/TgAK/zMA"
+              ],
+              [
+                "MLLL",
+                "+APzB/gDRAYFDEQGBQzzBw==",
+                "sABp/7AALAAb/ywAG/9p/w=="
+              ],
+              [
+                "MLLL",
+                "vwLXCEoN1whKDWQFvwJkBQ==",
+                "gf8RAGIAEQBiAIT/gf+E/w=="
+              ],
+              [
+                "MLLLQ3Q6Q3LQ4Q3Q4LQ3Q6",
+                "gwqIBK8KiATsCpIE0gsEBMgL+wOfC+cDhAvgA0UJMANUBjAClQR9Ab0DAwF8A7IAfAOSAHwDUQA2BBsA0QQbAPYLGwBWDBsAxgxWAAMNJgENDQMCTQ3jAeYNtwEvDqoBFw6SAJwNf/+nDCb/2gsm/+4EJv+MAyb/QQLc/z8CfgA/ArYAdQIzAUcD1AELBasCIQjJA4MKiAQ=",
+                "JQDo/0kA6P+EAOr/VgFk/0wBYf8xAVX/IAFQ/w8BkP/0AOj/4wAnANcAUQDUAGYA1ABuANQAfwDSAJUAywCVAJr/lQCS/5UAnv+GAK3/TgCv/xEA7//5/3oA2f/BANL/tQDe/2QA2f/Z/8r/ev/K/94Ayv9MAMr/o/8YAKH/WgCh/24Aq/+BALn/fADZ/10ABwAbACUA6P8="
+              ],
+              [
+                "MLLL",
+                "bwKIBMYKiAQhCp8DbwKfAw==",
+                "+f/o/24A6P/j/zX/+f81/w=="
+              ]
+            ],
+            "v": 1
+          },
+          "f": [
+            1,
+            0.0698,
+            -0.0546,
+            0.9078,
+            0.7864,
+            0.9267,
+            -0.0035,
+            0.25,
+            0.5,
+            0.6875,
+            0.6875,
+            0.5,
+            0.5,
+            0.625,
+            0.625,
+            0.25,
+            0.5,
+            0.6875,
+            0.0625,
+            0,
+            0.5625,
+            0.625,
+            0.3125,
+            0.25,
+            0.9375,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.8125,
+            0.5,
+            0,
+            0.8125,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.4375,
+            0.5,
+            0.0625,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.3125,
+            0.125,
+            0.0625,
+            0.25,
+            0.375,
+            0.8125,
+            0.6875,
+            0.375,
+            0.0625,
+            0,
+            0.0625,
+            0.6875,
+            0.4375,
+            0.0625,
+            0,
+            0,
+            0,
+            0.4375,
+            0.125,
+            0.6875,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.6875
+          ],
+          "ink": 10580.9,
+          "nl": 7,
+          "o": 7,
+          "s": "⿱召乙"
+        },
+        "𰀽": {
+          "G": {
+            "b": [
+              76,
+              -48,
+              933,
+              799
+            ],
+            "k": 1,
+            "p": [
+              [
+                "MLLLLLLLLLLL",
+                "MAGECzABfAxIDnwMSA6ECwQKhAsECkwKkA1MCpANsAYcArAGHAJMCngFTAp4BYQL",
+                "dP+N/3T/cwCMAHMAjACN/4wAjf+MAHMAjABzAIwAjf90/43/dP9zAHT/cwB0/43/"
+              ],
+              [
+                "MQ5LLLLLQ4Q2Q2LQ4Q2Q3LQ2Q2",
+                "NALIADQCiAF8A6gCZAWIA1wHKAQUCHAEcAJwBHACaAXMCmgFIAt0BQAM1ARgC5gEUAn4A/AGKAPgBbgCbAO0AWwD6ABsA3AAMARcAFwMXADkDFwAVA3kAHQNzAF4DWACAA4cApQO/AGIDpgAqA1A/zwMQP/oBED/PANA/5QC2P80AjAANALIAA==",
+                "dP8AAHT/NACz/2EAzf9rANH/bAB2/sP/dP+N/3T/cwD2/3MAJAB4ACgB4P8tAJP/KwCT/zEAlf82AJb/jACz/4wAAACMAGgABwBzAAAAcwC+/3MAev8wAHT/CQB6/7cALwBtAJAAXACLANz/TACN/wAAjf8AAI3/yv+N/6L/q/90/87/dP8AAA=="
+              ],
+              [
+                "MLLL",
+                "LAOYB3gFmAd4BWQJLANkCQ==",
+                "jABzAHT/cwB0/43/jACN/w=="
+              ],
+              [
+                "MLLL",
+                "iAaYB/AImAfwCGQJiAZkCQ==",
+                "jABzAHT/cwB0/43/jACN/w=="
+              ],
+              [
+                "MLLL",
+                "iAZMCvAITArwCIQLiAaECw==",
+                "jABzAHT/cwB0/43/jACN/w=="
+              ],
+              [
+                "MLLL",
+                "BAqYB3AMmAdwDGQJBApkCQ==",
+                "jABzAHT/cwB0/43/jACN/w=="
+              ]
+            ],
+            "v": 0,
+            "w": [
+              71.39,
+              61.33
+            ]
+          },
+          "f": [
+            1,
+            0.076,
+            -0.048,
+            0.933,
+            0.799,
+            0.9144,
+            0.0117,
+            0.5,
+            0.5,
+            0.75,
+            0.625,
+            0.625,
+            0.625,
+            0.5,
+            0.375,
+            0.375,
+            0.5625,
+            0.75,
+            0.625,
+            0.625,
+            0.625,
+            0.5625,
+            0.375,
+            0.5,
+            0.25,
+            0.5,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.5,
+            0.25,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.25,
+            0.125,
+            0.5,
+            0.5,
+            0.5,
+            0.75,
+            0.6875,
+            0.125,
+            0,
+            0,
+            0.125,
+            0.5,
+            0.5,
+            0.3125,
+            0,
+            0,
+            0,
+            0.125,
+            0.6875,
+            0.125,
+            0,
+            0,
+            0,
+            0,
+            0.5625,
+            0.25,
+            0.8125,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.75,
+            0.625
+          ],
+          "ink": 9362.3,
+          "nl": 6,
+          "o": 6,
+          "s": "⿱覀乙"
+        }
+      }
+    },
+    "serif": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BELOW_VOWELS": [
+            "ᅩ",
+            "ᅭ",
+            "ᅮ",
+            "ᅲ",
+            "ᅳ"
+          ],
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COLUMN_CLEARANCE": {
+            "pen-writing": [
+              0.104,
+              0.028
+            ],
+            "serif": [
+              0.088,
+              0.011
+            ]
+          },
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "CROSSING_SIZE": 64,
+          "DENSER": 1.7,
+          "DOT_VOWELS": [
+            "ᆞ",
+            "ᆟ"
+          ],
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "ENTITY_LONGEST": 48,
+          "EVEN_LEAST": 60,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_LEAST": [
+            8,
+            4
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 21.044,
+          "HEAVY": 900,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAMO": [
+            [
+              "L",
+              4352,
+              4446
+            ],
+            [
+              "L",
+              43360,
+              43388
+            ],
+            [
+              "V",
+              4449,
+              4519
+            ],
+            [
+              "V",
+              55216,
+              55238
+            ],
+            [
+              "T",
+              4520,
+              4607
+            ],
+            [
+              "T",
+              55243,
+              55291
+            ]
+          ],
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_NARROW": 0.8,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "MODIFIABLE": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿻",
+            "⿼",
+            "㇯"
+          ],
+          "MODIFIER_LONGEST": 64,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_CROSS": 0.5,
+          "OVERLAY_GROUPS": "⿻*",
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PART_SCALE_LEAST": 0.2,
+          "PART_SPREAD": [
+            1.09,
+            1.09
+          ],
+          "PART_STEMS": [
+            0.147,
+            0.013
+          ],
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_HOSTS": 3,
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SEARCHED": 1,
+          "SHARES": {
+            "⿰,2": [
+              0.5,
+              0.2,
+              1,
+              -0.034
+            ],
+            "⿱,2": [
+              0.3,
+              0.5,
+              1,
+              -0.015
+            ],
+            "⿲,3": [
+              0.5,
+              0.2,
+              0.85,
+              -0.009
+            ],
+            "⿳,3": [
+              0.5,
+              0.4,
+              0.75,
+              -0.006
+            ]
+          },
+          "SHARES_OLD": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC": false,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              67.77,
+              -0.463
+            ],
+            [
+              22.31,
+              0.164
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SUBTRACT": "㇯",
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TONES": "〮〯",
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "VARIANT": "〾",
+          "WEIGHT_GROWTH": 3,
+          "face": [
+            38.06,
+            -78.52,
+            963.39,
+            836.91
+          ],
+          "stem": [
+            [
+              68.313,
+              156
+            ],
+            [
+              32.79,
+              74.879
+            ]
+          ]
+        },
+        "weighted": true,
+        "heavy": 900,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {
+        "㐓": {
+          "G": {
+            "b": [
+              76.55,
+              -49.09,
+              951.62,
+              841.14
+            ],
+            "p": [
+              [
+                "MLLQ3Q3Q3LQ4Q3LLQ3Q3LQ4Q6",
+                "ogv9BDMMhwVaDXwEQQ1pBO0MTgSdDE8ENQjjAsADOQHXA8MA6AN0AD0FNwBXBjcAMQs3ABMMNwABDUcAbQ1rAIMNhwCvDcUA8Q2fARAOPwJLDjwCRA5vAJkOVwDWDisA1g7//9YOm//sDDz/PQs8/zwGPP8TBTz/ewOE/6ACHgCLApIAeQIGAV0D3AEYBawCdweBA0gKcwTOC/0E",
+                "Nv+s/8H/cwC+APj/twC0/4sAq/97AKv/iwCw/9QAyv/NABEAxABJAG8AVQAZAFUA1/9VAJH/VQCL/1QAt/9IAMH/MwDR/yYA8/8UAAAAWADt/08A8P9AAC8ATQBiACwAYgAAAGIAuv9cAKv/5/+r//D/q/+R/6v/Sf+w/zz/z/85//L/L/8fABP/RgAA/04A/f5QACD/UABG/9f/"
+              ],
+              [
+                "MLLL",
+                "Fwz5BBcMgwSLAYMEZwH5BA==",
+                "Kf9UACn/q/8JAKv/CQBUAA=="
+              ],
+              [
+                "MLLQ3LQ4LL",
+                "IwhYCqkI5wrRCQQKwQn0CXEJywk8CcMJPAnrBjwJ4gbyCMAGlwipBm4IqQZHCKkGRwhYCg==",
+                "0f6s/zP/cgDz/wgA8/+7/wMAr/8AALj/AAAAAAAAyv+u/7D/Of+s/wr/rP/R/qz/0f6s/w=="
+              ],
+              [
+                "MLLLQ3LL",
+                "LQPZClQEWAojBFgKIwSuBiMEnwa1A1kGVgNZBi0DWQYtA1gK",
+                "A/+BADwAzv85AKz/OQAAADkA0v+3/6z/Qv+s/wP/rP8D/wAA"
+              ],
+              [
+                "MLLL",
+                "rwjmB68IcAfrA3AH6wPmBw==",
+                "Wf9VAFn/rP8NAKz/DQBVAA=="
+              ],
+              [
+                "MLLL",
+                "vAhYCrwI4QnQA+EJ0ANYCg==",
+                "aP9UAGj/rP8cAKz/HABUAA=="
+              ],
+              [
+                "MQ4Q3Q3LQ5Q3LL",
+                "1wzeBtcMfQaeDOwF6QuSBSoLgQUmC7MF/goKBtUKIwanCj4G/QlqBmoJewZqCbQGagm0Bu0JrAamCp8GTAuXBm8LlwaqC5cGzwu7Bs8L4wbPCxAM1wwQDA==",
+                "wQAAAMEA8P+eAMP/LwCu/77/pf+6/+n/yv/F/8f/uP/R/7L/AwCt/wYAtv8GAFoABgBaAOf/VAC6/1QAmP9UAJH/VACC/1QAdf8jAHX/AAB1/1QAwQBUAA=="
+              ],
+              [
+                "MQ4Q2LLL",
+                "mQ0lDZkNJQ0IDswMog5LDN4ODwzPDs8Ldg7PC1UBzwsyAUUM6gxFDA==",
+                "8/92APP/dgAQAEEANgA+AEYAGgBJAKz/QgCs/2//rP9y/1QAvv9UAA=="
+              ]
+            ],
+            "v": 1
+          },
+          "f": [
+            1,
+            0.0765,
+            -0.0491,
+            0.9516,
+            0.8411,
+            0.926,
+            -0.0172,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.375,
+            0.5,
+            0,
+            0.375,
+            0.5,
+            0.5,
+            0.5,
+            0,
+            0.5,
+            0,
+            0,
+            0.5,
+            0,
+            0,
+            0.5,
+            0,
+            0.5,
+            0,
+            0,
+            0.5,
+            0.25,
+            0.25,
+            0.4375,
+            0.25,
+            0.5625,
+            0,
+            0.1875,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.375,
+            0.5625,
+            0,
+            0,
+            0,
+            0.0625,
+            0.375,
+            0.5,
+            0.4375,
+            0.125,
+            0,
+            0,
+            0.5,
+            0.5,
+            0.125,
+            0,
+            0,
+            0,
+            0.1875,
+            0.125,
+            0.6875,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.6875
+          ],
+          "ink": 10511,
+          "nl": 8,
+          "o": 8,
+          "s": "⿱可乙"
+        },
+        "㐙": {
+          "G": {
+            "b": [
+              49.43,
+              -51.67,
+              953.35,
+              831.82
+            ],
+            "p": [
+              [
+                "MQ4LLLLLLLL",
+                "AwSRBwMEhgfCA2AHXgNDBykDQwcDA0MHAwOICgMDBgsDAwYLGgSICgYMiAoGDBIKAwQSCg==",
+                "0QAAANEAz/9+ALL/BgCr/8f/q/+h/6v/of8AAKH/gwCh/4MA2gBVAMr/VQDK/6z/0QCs/w=="
+              ],
+              [
+                "MQ3Q3LQ3",
+                "YgtuB1MLUAcFCyoHxwoxB4IK0AaqCfUFOwmYBekImAUuCRgGuQlsB+UJ9Qc=",
+                "ngAvAKEAwP+nAKr/oQCn/3IAyv/q/8L/sf+s/9f/rP++/yQAe/8dAF//bAA="
+              ],
+              [
+                "MLLL",
+                "BAxtCAQM9geOA/YHjgNtCA==",
+                "1P9UANT/rP9+AKz/fgBUAA=="
+              ],
+              [
+                "MLLQ3LQ4LL",
+                "XQuICuwLJgs0DTEKIQ0ZCsEM7gmHDOIJhwzGB4cMugc8DJYH2Qt3B60LdweFC3cHhQuICg==",
+                "X/+s/8T/cQCIAA8AiwC7/5sAsP+VALz/lQAAAJUAy/88ALH/x/+r/5v/q/9f/6v/X/+s/w=="
+              ],
+              [
+                "MQ7Q3",
+                "hwTaByYFrAffBS4HLQatBigGQQbmBfsFhQXzBU4FHQY3BYQGowRvB1oEvQc=",
+                "GQBcAHIATQDBADwAxwAWAJgA3v9GAK7/5/+p/77/0P/R/9//DQDM/yYADwA="
+              ],
+              [
+                "MQ5Q2LLL",
+                "Yg3IBmINyAaoDZEGGA47BpAO2AXCDqgFtQ5oBVgOaAXpAGgFxgDfBaQM3wU=",
+                "vv91AL7/dQDk/0MAHABCAFgAPwByAB0AbwCs/2gArP/H/6z/yv9UAFz/VAA="
+              ],
+              [
+                "MQ5Q2LLL",
+                "5wz/DOcM/wwrDcoMmA1yDBEOEQxCDuELMg6hC9gNoQt3AaELUwEYDC8MGAw=",
+                "7f92AO3/dgANAEIAPABBAGsAPwCCABsAggCs/3gArP/N/6z/0f9UAJX/VAA="
+              ],
+              [
+                "MLLQ3Q3Q3LQ4Q3LLQ3Q4LQ3Q6",
+                "VAthBN0L5QT0DO0D2wzYA40MwQM/DMID9weEAo4DBgGhA50AsgNMAAYFGQAUBhkATAsZADMMGQApDSgAkA1MAKUNawDRDagADQ6BASgOIgJhDh8CXA5NAKsONwDlDhEA5Q7m/+UOqf8IDlf/cgwx/18LMf/yBTH/TwQx/40CyP9wAm8AXQLcAEgDowEABV0CVAcbAw8K6wOAC2EE",
+                "EP+s/3v/cgBMAAAASQC0/yMArP8ZAKv/VQCv/7oAx/+3ABAArgBLAGIAVAAcAFQAAABUANH/VADH/1QA4P9HAOf/MQDz/yUAEwATACAAWAATAE8AEABAAEkATgBvACwAbwAAAG8Axf94AK7/UgCs/wkArP/6/6z/lf+s/3v/wf94//L/b/8iAEz/SQAs/08AEP9QAA3/UAAc/9v/"
+              ],
+              [
+                "MLLL",
+                "3QthBN0L6wMVAusD8QFhBA==",
+                "q/9UAKv/rP/H/6z/x/9UAA=="
+              ]
+            ],
+            "v": 1
+          },
+          "P": [
+            "B"
+          ],
+          "f": [
+            1,
+            0.0494,
+            -0.0517,
+            0.9534,
+            0.8318,
+            0.9427,
+            0.0229,
+            0.1875,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.4375,
+            0.1875,
+            0,
+            0.4375,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.6875,
+            0,
+            0,
+            0.5625,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.75,
+            0,
+            0,
+            0.125,
+            0.5,
+            0,
+            0.0625,
+            0.5625,
+            0.125,
+            0.125,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.3125,
+            0.25,
+            0.4375,
+            0.375,
+            0.0625,
+            0.25,
+            0.25,
+            0.4375,
+            0.6875,
+            0.625,
+            0.3125,
+            0,
+            0,
+            0.375,
+            0.5,
+            0.3125,
+            0,
+            0,
+            0,
+            0.1875,
+            0,
+            0.6875,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5625
+          ],
+          "ink": 12425.1,
+          "nl": 9,
+          "o": 9,
+          "s": "⿱豆乙"
+        },
+        "㐒": {
+          "G": {
+            "b": [
+              57.75,
+              -55.62,
+              954.14,
+              829.13
+            ],
+            "p": [
+              [
+                "MLLQ3Q3Q3LQ4Q3LLQ3Q3LQ3Q6",
+                "VAthBN0L5QT0DO0D2wzYA40MwQM/DMID9Ad9AocD+QCeA40ArwM8AAMFBgAQBgYATAsGADMMBgApDRUAkA09AKUNXADRDZkADQ51ASwOFQJkDg8CXA49AKsOKADpDgEA6Q7U/+kOd//+DCL/Wwsi//IFIv9MBCL/igK5/20CXwBaAs0AQgOTAfkEUQJOBxQDDAroA4ALYQQ=",
+                "EP+s/3v/cgBMAAAASQC0/yMArP8ZAKv/WACw/8EAyf+6ABEAsQBKAGUAVAAgAFQAAABUANH/VADH/1QA4P9FAOf/MADz/yQAEwATABwAXAAQAEsAEABAAEkATgBrAC4AawAAAGsAuv9yAKv/DQCr//r/q/+Y/6v/fv/A/3v/8v9y/yAAUv9JADP/TwAW/1EAEP9QABz/2v8="
+              ],
+              [
+                "MLLL",
+                "3QthBN0L6wMVAusD8QFhBA==",
+                "q/9UAKv/rP/H/6z/x/9UAA=="
+              ],
+              [
+                "MLLQ2Q3Q3Q3Q3LQ4Q3Q3",
+                "QAxeDNgM9QwEDgIM3w3XC2wNygtTDdgK6gyECYMMPAk/DBEJaAvfCOoK4gjqChgJxgppCZIKiAliCqUJZAnaCd8I6gnjCCsKRQkjCkkKEAouCwIKWQsCCo4LAgrMCw0K4gsfChQMSApYDH8LawxeDA==",
+                "XP+r/+D/cACYAAsAkQCw/5gAtP+VAO//jgDL/3UAuf9VALH/HACs/7r/rv+6/+7/uv/G/67/uP+e/7D/pP+t/5H/tf+R/1sAm/9UAJv/VACO/1QAi/9UAIL/VAB4/08Acv9BAGj/LgBc/w0AWf+r/w=="
+              ],
+              [
+                "MQ4LQ3",
+                "iAdeDCcH+gpxBRMJzALlB/wAjQfnAMkHOQN2CNIFnQo7Bl4M",
+                "XABUAGUA1v8zALv/1P+w/6j/oP+x/zcAe/9MACb/LgD9/lQA"
+              ],
+              [
+                "MLLL",
+                "AA1eDAAN5wvjAecLvwFeDA==",
+                "IABUACAArP/t/6z/7f9UAA=="
+              ],
+              [
+                "MLLL",
+                "1gzmBdYMbwU3BG8FNwTmBQ==",
+                "jv9UAI7/rP85AKz/OQBUAA=="
+              ],
+              [
+                "MLLQ3LQ4LL",
+                "FAynCKkMSQnzDU8I3w02CH4NCwhEDf4HRA09BUQNMQX4DAwFkgzwBGUM8AQ9DPAEPQynCA==",
+                "8P6s/1//cQA5AA4AOQC7/0YAsP88AL3/PAAAADwAzP/g/7H/Yv+s/zP/rP/z/qz/8/6s/w=="
+              ],
+              [
+                "MQ4LLLLLLLL",
+                "sAQGBbAE+wRtBNMECASzBNIDswSrA7MEqwOnCKsDuwgQBPoIxwSnCLYMpwi2DDEIsAQxCA==",
+                "xAAAAMQA0P9vALP/8P+s/67/rP+F/6z/hf8AAIX/LgDE/18AzQBUAI7/VACO/6v/xACr/w=="
+              ]
+            ],
+            "v": 1
+          },
+          "f": [
+            1,
+            0.0577,
+            -0.0556,
+            0.9541,
+            0.8291,
+            0.9376,
+            0.0131,
+            0.125,
+            0.25,
+            0.3125,
+            0.5625,
+            0.25,
+            0.25,
+            0.5625,
+            0.125,
+            0,
+            0,
+            0.5625,
+            0.25,
+            0.0625,
+            0.1875,
+            0.625,
+            0,
+            0.1875,
+            0.5625,
+            0.5,
+            0.25,
+            0.25,
+            0.3125,
+            0.6875,
+            0.0625,
+            0,
+            0.5,
+            0.25,
+            0,
+            0,
+            0,
+            0.5,
+            0,
+            0,
+            0.375,
+            0.375,
+            0.25,
+            0.25,
+            0.25,
+            0.5625,
+            0,
+            0.0625,
+            0.25,
+            0.25,
+            0.4375,
+            0.75,
+            0.625,
+            0.25,
+            0,
+            0,
+            0.4375,
+            0.5,
+            0.3125,
+            0,
+            0,
+            0,
+            0.1875,
+            0,
+            0.625,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.625
+          ],
+          "ink": 11807.5,
+          "nl": 8,
+          "o": 8,
+          "s": "⿱召乙"
+        },
+        "𰀽": {
+          "G": {
+            "b": [
+              64,
+              -56,
+              936,
+              820
+            ],
+            "f": 1,
+            "p": [
+              [
+                "MLLLLLLLQ2LQ3Q3LQ3LLLQ3Q4LQ3Q4L",
+                "EAJcBBACwATwCsAEbAsoBRgMkAScDJAERAxoBFQMXATkCyAEcAsIBEgFOAGQBOAAwANwAJADRADkAywAAAUcAIQFHADEDBwA5AwcACQNcAAwDaAAkA0sArQNLAKkDWwApA1MALQNHADcDQgACA7s/wAOfP/ADSD/kA0g/4QFIP8ABCD/lAKM/3gCCABgAngADAMsATgE0AHgBBwCzAlcBA==",
+                "X//C/1//PgDF/z4AAwBSAD0APgDBASYAOgHz/yoB9/83AMX/MgDF/0QAyP9JAMn/XgDN/0EBHQAbAD4ABQA+AAAAPgAAAD4AsP8+AGz/GwBk/w8Agf8+AKcAPgChAP//oQAKAIQALABPADYApwAgAJ0A6/9UAML/AADC/wAAwv/p/8L/eP/P/2P/8/9R/xMAnf8yALj/OAC9/zgAP/7a/w=="
+              ],
+              [
+                "MLLLLLLLLLQ3LLLLLLLLLLLLLL",
+                "sAVoC7AFoAsAAaALAAEEDNgMBAykDdAMoA4EDKAOoAuICaAL8AmMC1AKfAtYCigL8AkIC/AJ0AlADNAJvAw4CqQNaAk4DRwJOA3IBUAMZAVADGgGYANoBmADAAZoApwFaAJECkgD0AmwBdAJ",
+                "X/8AAF//wv9f/8L/X/8+AL3/PgD1/1MAoQAeAKEAwv/KAe//HAA9AJQANQCtANT/oQDS/6EAPgDF/z4ABABSAAIB+v+hAOD/oQDW/1//pP9f/8L/oQDC/6EA1v9f/6T/X/9mACcAPgBf/z4A"
+              ],
+              [
+                "MLLLQ3LL",
+                "+AhoC/gIoAtABqALqAaMCwgHfAsQBygLqAYIC6gG0An4CNAJ",
+                "X/8AAF//wv/KAe//HAA9AJQANQCtANT/oQDS/6EAPgBf/z4A"
+              ],
+              [
+                "MLLL",
+                "YANoCWADzAawBcwGsAVoCQ==",
+                "oQDC/6EAPgBf/z4AX//C/w=="
+              ],
+              [
+                "MLLL",
+                "QAxoCfAJaAnwCcwGQAzMBg==",
+                "X//C/6EAwv+hAD4AX/8+AA=="
+              ],
+              [
+                "MLLL",
+                "qAZoCagGzAb4CMwG+AhoCQ==",
+                "oQDC/6EAPgBf/z4AX//C/w=="
+              ]
+            ],
+            "v": 0,
+            "w": [
+              62.69,
+              24.16
+            ]
+          },
+          "f": [
+            1,
+            0.064,
+            -0.056,
+            0.936,
+            0.82,
+            0.9245,
+            -0.0046,
+            0.25,
+            0.25,
+            0.3125,
+            0.375,
+            0.3125,
+            0.375,
+            0.25,
+            0.5625,
+            0.125,
+            0.25,
+            0.4375,
+            0.4375,
+            0.4375,
+            0.4375,
+            0.3125,
+            0.0625,
+            0.25,
+            0.5,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.5,
+            0.25,
+            0.25,
+            0.625,
+            0.375,
+            0.375,
+            0.375,
+            0.375,
+            0.625,
+            0.25,
+            0.1875,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.375,
+            0.0625,
+            0,
+            0,
+            0,
+            0.3125,
+            0.625,
+            0.375,
+            0.0625,
+            0,
+            0,
+            0.3125,
+            0.625,
+            0.375,
+            0,
+            0,
+            0,
+            0.1875,
+            0.0625,
+            0.8125,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "ink": 10354.5,
+          "nl": 6,
+          "o": 6,
+          "s": "⿱覀乙"
+        }
+      }
+    },
+    "fangsong": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "DENSER": 1.7,
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 0,
+          "HEAVY": 400,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SHARES": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              57.51,
+              0.271
+            ],
+            [
+              39.61,
+              -1.297
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "face": [
+            53,
+            -110,
+            949.5,
+            800
+          ],
+          "stem": [
+            [
+              59.132,
+              99.132
+            ],
+            [
+              45.204,
+              85.204
+            ]
+          ]
+        },
+        "weighted": false,
+        "heavy": 400,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {
+        "可": {
+          "G": {
+            "b": [
+              65,
+              -108,
+              921,
+              718
+            ],
+            "p": [
+              [
+                "MQ2LLLLQ2Q2LQ2Q3LQ2LLLLLLLLQ2Q2LLLLQ2Q3LQ2Q2Q3LLLLQ2Q2LQ2LQ2LQ2",
+                "bApQ/lQKUP48Cmz+oAkM/5QI/P98B+AAnAcEAQAI3ADICIQAuAkcADQK7P88CjgAPAp0AEAKkABECnABTAosA0wKEARMCuAHTArYCCgKkAkYCswJDArgCcgEkAlYA3QJ/AFMCQQB8AkcASQKZAEkCpwBIAoMAiAK1AIgCtgDNAo0BUQKRAh0CrwJkAroCqwKIAu0CkALtArMC8QKiAzkCuAMCAtQDTgL7A3ICkgOaApkDkwKZA4wCmQOEAo8DgAKGA4ACnQK5AmMCswJSAs8CVwLJAl4CxAJbAvsCEgLkAhAC/QHKAtMBCALhAIgC7QBJAvc/yQLHP+gCnT+mApo/oAKUP5sClD+",
+                "AACw/9v/sP/F/8r/yf/G/8z/w/+N//f/6v9fAB8ASgAgAEkAHgBKALv/cACw/wQAsP8GALD/BgCw/wEAsP8BALD/AACw/wAAsP/4/7L/7v+2/+H/1P+t/wUAsP8IALD/7P+t/5v/4//N/1AAAwBQAAMAUAAAAFAA/f9QAPv/UAD8/1AA+/9QAPn/UAD3/08A+v9QAPv/UAD1/08A6v9NAOH/SgAKAFsANQA9ADkAOABQACEAUAAAAFAAyv8PALD/AQCw/7wAtv81ADwAOAA6ADcAOwBfAB8ASwDl/08A7/9QAP3/UAD+/1AA//9QAAAAUAAAAFAA5P9BANH/PgDN/yEAsP8AALD/"
+              ],
+              [
+                "MLQ2LQ2LLLLLQ2LLLQ2Q2Q2LLLQ2Q2Q2LLLLLQ2",
+                "vAPsAtgDUAPsA6gD7AP0A9wD8AXQAxAHgAPcB3wD8AeYAwgIoARAB3QGeAfkBogHHAeUB0gHuAecBwQIsAf8B5QIZAfACEQHwAg0B8AIJAecCAAHWAjABkQITAYMCLQEBAh8BFwIMASECBAEjAgIBJgI+AOYCOgDmAjMA3QIxANcCMAD2ASEA7gEgAO4BEQCkAQkAiQEgAK8A+wC",
+                "p//p/7L/FACw/wkAsP///7D//f+x/+//s//p/6j/HgD9/2cAFwBTAPb/TwDy/08A3P9KAMz/PQDv/10AJQBHAC4AQgBQACkAUAAAAFAA3/84AMf/SgDY/08A9P9PAPX/VQAgADMAPgA1ADwAPQA1AFAAGwBQAAAAUADA/w8Asf8JALD/CACw/1AAuf9QANr//v+Y/8n/xv+n/+n/"
+              ],
+              [
+                "MLLLQ2",
+                "UAfgBqgEoAawBCgEKAdkBEAHQAVQB+AG",
+                "rf+o/1EAt/9PAFgAuP9JALD/BgCt/6j/"
+              ]
+            ],
+            "sg": [
+              [
+                0,
+                [
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  1
+                ]
+              ],
+              [
+                2,
+                [
+                  1,
+                  2
+                ]
+              ],
+              [
+                3,
+                [
+                  1
+                ]
+              ],
+              [
+                4,
+                [
+                  0
+                ]
+              ]
+            ],
+            "v": 1,
+            "w": [
+              55.73,
+              45.04
+            ]
+          },
+          "P": [
+            "B",
+            "R",
+            "T",
+            "⿸1"
+          ],
+          "f": [
+            1,
+            0.065,
+            -0.108,
+            0.921,
+            0.718,
+            0.8639,
+            0.0357,
+            0.25,
+            0.3125,
+            0.5,
+            0.5,
+            0.4375,
+            0.4375,
+            0.5,
+            0.5625,
+            0.125,
+            0.0625,
+            0,
+            0,
+            0,
+            0.5,
+            0.1875,
+            0,
+            0,
+            0.3125,
+            0.375,
+            0.625,
+            0.4375,
+            0.5,
+            0,
+            0,
+            0,
+            0.25,
+            0.25,
+            0.25,
+            0.25,
+            0.5,
+            0,
+            0,
+            0,
+            0.25,
+            0.625,
+            0.5625,
+            0.3125,
+            0.5,
+            0,
+            0,
+            0,
+            0.125,
+            0.125,
+            0,
+            0,
+            0.5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.25,
+            0.5625,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.0625,
+            0.75,
+            0,
+            0
+          ],
+          "ink": 5650.4,
+          "nl": 3,
+          "o": 3,
+          "s": "⿹丁口",
+          "u": {
+            "B": [
+              [
+                61,
+                -120.3,
+                932.3,
+                455
+              ],
+              [
+                6.38,
+                3.4,
+                12.68,
+                41.21
+              ],
+              3
+            ],
+            "R": [
+              [
+                388.8,
+                -104.1,
+                951.4,
+                686.6
+              ],
+              [
+                60.38,
+                7.54,
+                9.04,
+                30.61
+              ],
+              14
+            ]
+          }
+        },
+        "艺": {
+          "G": {
+            "b": [
+              77,
+              -83,
+              895,
+              796
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q3Q2LLLQ2LQ3Q2Q2Q2Q3Q3Q3Q2Q2Q3Q3Q2LLQ2LQ2Q2Q2Q2",
+                "bAi0/rwFtP6IBDT/oAOU/6ADPACgA+AAiAToATQFrAIEB1AEUAhkBdgFJAUsBMQEHANsBSgDlAW8A5wFzASoBdwFzAXwBxAGTAgcBsAIWAYMCaQG3Ak8BkwK5AV0CsQFdAqoBXQKiAU8CngF2AlYBSgJ6ASsCIwEfAekA7QFGAIIBUwBwAT8AHgElAB4BGQAeAQYAPwE7P8kBoj/LAiI/0AJiP9UC8z/FAwIAFwMIAC4DHgAyAywAAANjAFADVQDhA1QA6wNOAG8DXQA1A0YAOwNvP/wDaz/8A2g//ANbP+0DVz/eAz8/vgK1P64CbT+bAi0/g==",
+                "AACw//D/sP/h/7b/sP/L/7D/AACw/x4AxP81AMf/OADM/zwALf+o/w0Asf/y/6v/ov/c/8T/TQD8/1AA+f9QAPb/TwD2/08A6P9OAND/QQDw/2EAKwBEADIAPwBQACYAUAAAAFAAxP8XALP/IgC3/y0Avv8wAMD/MwDC/zkAyP88AMv/PwDO/1AA5/9QAAAAUAA6ABkATAANAFAAAABQAPv/UADv/04A5/9MANb/RgC5/ysAs/8VALH/DwC7/1QASwBMAFAABgBPAA0ATQAUAE4AFABQAAoAUAAAAFAAw/8WALP/EACx/wgAsP8EALD/AACw/w=="
+              ],
+              [
+                "MQ3LLLLQ2LLLLQ2LQ3LLQ2LLQ2Q2LLQ2Q2Q2LLLQ2LLQ2Q2Q2LLLQ2LQ2LLLQ2",
+                "RAVYB1AFnAdUBUwIVAWgCMgEkAioA3QIWAJICEACRAgoAkQIGAJUCEQB6Ag0AfAIVAEcCewBGAmgAhgJEAQwCVAFQAlEBTAKDAVgC7gE7AvQBBQMRAYQCywGmAosBuQJLAZMCRwJgAk0CYgKNAnwCjQJuAv8CFQMHAlwDFQKbAt0ClALdAo0C3QKHAtkCgALSArMCjQKaAoICqAJrAqsCcgL2AlgDPAJ6Aw8CgANMArIDYAJ4A1sCfQNTAn8DTwJ/A00CfwNDAnQDQQJmA0ECQQL+AjYCegIjAnQBzQJ+Aa4CBgH5AjoBwwJ4AgsBrAILAbwBgQGxAawBfQGRAVYBw==",
+                "qv/j/7D/CACw/wEAsP+m/wgAsP8JALH/DACx/wcAsP/f/7D/zP/C/9f/u/+I/+P/2P9RAAEAUAD9/1AA+/9QAKz/TACw//f/tP/j/6P/AADo/3MAWQAkAFAA+P9QAAAAUABWALb/SwCw/wQAsP8AALD/8v+i/xgA//9pADQAPQBQACQAUAAAAFAA6/9GANn/TADl/04A8P9lAFgA9/9QAPT/TwDl/00A/v9aAC0AQwA0AD0APQA1AEYAJwBQABMAUAAAAFAAvf8HALD/AQCw/wMAsP8+ALP/TADm/zAAof+i/8b/sf8PAKH/qv9QALX/UADh/xAAm//Q/7//qv/j/w=="
+              ]
+            ],
+            "v": 1,
+            "w": [
+              55.56,
+              47.39
+            ]
+          },
+          "P": [
+            "R"
+          ],
+          "f": [
+            1,
+            0.077,
+            -0.083,
+            0.895,
+            0.796,
+            0.8772,
+            -0.0719,
+            0,
+            0,
+            0.375,
+            0.0625,
+            0,
+            0.5,
+            0,
+            0,
+            0,
+            0,
+            0.5625,
+            0.25,
+            0.25,
+            0.75,
+            0.5,
+            0.5625,
+            0.3125,
+            0.25,
+            0.625,
+            0.25,
+            0.1875,
+            0.3125,
+            0,
+            0,
+            0,
+            0,
+            0.125,
+            0.25,
+            0.4375,
+            0.3125,
+            0,
+            0,
+            0,
+            0.25,
+            0.375,
+            0.4375,
+            0.6875,
+            0.125,
+            0,
+            0,
+            0,
+            0,
+            0.3125,
+            0.4375,
+            0,
+            0,
+            0,
+            0.1875,
+            0,
+            0.1875,
+            0.375,
+            0,
+            0,
+            0,
+            0,
+            0.4375,
+            0,
+            0.1875,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.625,
+            0.6875
+          ],
+          "ink": 6452.1,
+          "nl": 2,
+          "o": 2,
+          "s": "⿱艹乙",
+          "u": {
+            "R": [
+              [
+                336,
+                -69,
+                928,
+                802
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ]
+          }
+        },
+        "豆": {
+          "G": {
+            "b": [
+              58,
+              -37,
+              933,
+              720
+            ],
+            "p": [
+              [
+                "MLLLLLLQ2Q2LLQ2LLQ2LLLLLLQ2LLLQ2Q2LQ2Q2Q2Q2Q2Q2Q2",
+                "4AF8/+gAIAAAAVQAfAFMAMwCUABACIgAuAhEAUQJLAKgCfwC6AmUA+QJHAToCSQE9AkkBAgKJAQYChQE6Ao0AwALEAP0CgADvAq8AoAKdAKACTQB+AiYABQJmABYCqwAhAvEAKgM4ABwDSQB9A3EAHAOVACQDigAlA4gAJQOFACUDvT/dA7s/zQO6P/UDej/BA3w/9QL+P88C/j/UAr4/4AI6P/QBtj//AXI/3QEsP+wA5z/8AKM/xwCbP/8AWz/4AF8/w==",
+                "1v+8/5v/4//O/1MAAgBQAP7/UADT/04AvP8qALn/JQC3/yEAr/8RAK//EgDP/1AAAABQACEAUAA6ADgAPwAyAGIA/f8/AM//PgDN/z4Azf89AM3/sABQAP7/UAD6/1AA+f9QAO//TwAOAFkAMgA+ADwANgBFACoAUAATAFAAAABQAML/DACx/wIAsP/+/7D//f+w////sP8AALD/AQCw/wMAsP8EALD/BQCw/wcAsP8HALD/CQCw/wYAsP/r/7D/1v+8/w=="
+              ],
+              [
+                "MQ2LLLQ2Q2LQ2LLQ2LLLLLLLQ3Q2Q2LLLQ2Q2LQ2Q2Q2LLLLQ2LQ2LLQ2Q2Q2LQ2Q2",
+                "TAbIACwGyAAYBvgAYAV4AuwERAMcBXQDEAWEA8gEtAOIBNwDaAQEBGgEIASEBHwEhAQUBYAEsAVoBOwGWASMBxQEHAgMBDQIHARICDAEWAhMBZwH6AWkB8QHyAc4CNQHdAjYB+wI5AcoCewHiAnwB/gJDAhQChgIlApcCMAKhAjcC9AHDAygB+wLdAfgC2gHjAsUB3ALiAYwCxgFQAv8BHAL1ASsC6gEuAt8BKgLXASMC1wETAtYBEAIOATwBRgEZAUMBGAF/ANgBdwDYAW8A2AFiANQBXADKAVsA5wFFAMQBrwCjAZAArwGEAK8BtQBvAbAAbgGrAGYBgQBhAbcAHQG1ABcBsgATAbIAA==",
+                "AACw/8v/sP+3/9//uf/b/5z/DQCW/wgAyP/F/9X/vf/K/8P/sP/k/7D/DACw/wwAsP///7D//P+w//n/sv/q/7b/4v+m/xAAx/85APz/YwAWAFEA+/9QAPn/UAD5/1AA+f9QAPf/TwD5/1AA9f9QAPH/TwDa/0wAyf86APf/ZAAyAD8AaQAIAD0AzP85AMf/SgDZ/08A8f9UAA8APgA0ADEAPwBGADAAVQD4/zEAsP8CALD/BACw/wQAsP8GALD/QAC1/1AA9v9QAAAAUAAAAFAA6P8uALT/0wDF/zAAQAA1ADwAOQA5AFAAIQBQAAAAUAD4/08A8f9NAOb/PADE/yQAuP8TALD/AACw/w=="
+              ],
+              [
+                "MQ2Q2LQ2",
+                "SAoIBXAKnAZ0ClQH/AcsB1gF9AZgBbQE1AfMBEgKCAU=",
+                "t/9JALD/BQCu/6v/BgCw/1EAtv9PAFMA+/9QALf/SQA="
+              ],
+              [
+                "MLLQ2Q2LLLLLQ2LQ2Q2Q2Q2LLLLLQ2",
+                "xAEYCswBQAowAkAKZAI8CsgCPAoYAzwKsANECiQESArYBVwKMAiACpAJoAocC9AKGAz0CrAMQAvkDBwLhA2cCqQNfAq8DWwKzA1ICtQNOArUDTAK1A0YCrQNEAqADQwKQAv8CQAJ4AncBbAJaASUCXADhAnQAmAJ",
+                "p//c/77/UAADAFAAAwBQAAAAUAD+/1AA/f9QAP3/UAD8/1AA+v9QAPj/UAD2/08A6P9NAAcAXQAwAEAANQA8ADMAPgBAADYASAAiAFAAEwBQAAAAUADC/w0Asf8EALD/AwCw/wQAsP8FALD/BgCw/wsAsf/w/6r/"
+              ]
+            ],
+            "sg": [
+              [
+                0,
+                [
+                  3
+                ]
+              ],
+              [
+                1,
+                [
+                  1
+                ]
+              ],
+              [
+                2,
+                [
+                  1
+                ]
+              ],
+              [
+                3,
+                [
+                  1,
+                  2
+                ]
+              ],
+              [
+                4,
+                [
+                  1
+                ]
+              ],
+              [
+                5,
+                [
+                  0
+                ]
+              ],
+              [
+                6,
+                [
+                  0
+                ]
+              ]
+            ],
+            "v": 1,
+            "w": [
+              56.86,
+              44.72
+            ]
+          },
+          "P": [
+            "B",
+            "L",
+            "R",
+            "⿸1",
+            "⿺1"
+          ],
+          "at": 1,
+          "f": [
+            1,
+            0.058,
+            -0.037,
+            0.933,
+            0.72,
+            0.8838,
+            0.1449,
+            0.125,
+            0.25,
+            0.375,
+            0.5,
+            0.5,
+            0.5625,
+            0.625,
+            0.1875,
+            0,
+            0.25,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.0625,
+            0.6875,
+            0.3125,
+            0.5,
+            0.75,
+            0.375,
+            0,
+            0,
+            0,
+            0.5,
+            0,
+            0,
+            0.5,
+            0.125,
+            0,
+            0,
+            0,
+            0.625,
+            0.375,
+            0.5,
+            0.6875,
+            0.125,
+            0,
+            0,
+            0,
+            0.3125,
+            0,
+            0,
+            0.5625,
+            0,
+            0,
+            0,
+            0,
+            0.125,
+            0.375,
+            0.25,
+            0.25,
+            0,
+            0.0625,
+            0.3125,
+            0.5,
+            0.5,
+            0.5,
+            0.625,
+            0.5625,
+            0.75,
+            0.6875
+          ],
+          "ink": 6891.5,
+          "nl": 4,
+          "o": 4,
+          "s": "⿱𠮛䒑",
+          "u": {
+            "B": [
+              [
+                94,
+                -88.2,
+                907,
+                369.2
+              ],
+              [
+                22.9,
+                5.8,
+                21.55,
+                73.25
+              ],
+              4
+            ],
+            "L": [
+              [
+                47.5,
+                -36.8,
+                508,
+                713
+              ],
+              [
+                7.23,
+                15.83,
+                47.53,
+                12.71
+              ],
+              4
+            ],
+            "R": [
+              [
+                342.5,
+                -45,
+                954,
+                709
+              ],
+              [
+                2.5,
+                6,
+                5,
+                5
+              ],
+              2
+            ],
+            "⿸1": [
+              [
+                275,
+                -50,
+                941,
+                517
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "⿺1": [
+              [
+                321,
+                139,
+                931,
+                757
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ]
+          }
+        },
+        "召": {
+          "G": {
+            "b": [
+              44,
+              -100,
+              867,
+              751
+            ],
+            "p": [
+              [
+                "MLQ2Q2Q2Q2LQ3LLLLLLLLLQ2LLLLQ2Q2Q3Q2LQ3Q2Q2Q3Q2LLLLQ2Q2LQ2Q2LLQ3LLLLQ3Q2Q2L",
+                "sADAA+gA3AOUAqQEAAS0BbwFBAe4BoQIFAcMCUQHkAlcB9gJWAccCqwGEAoIBgQKtATcCSgEuAk0A3AKQAOQCkwDlArgA5QKiAWoCjQI2ApsCfQKrAoUCzQLKAuYCzQL8AuECxwMvAukDFwLXA3UCnANxAqMDagKjA2YCowNiApsDXAKNA1QCvAM9AnQDKwJHAzwB4wLnAb8CogF3ApMBXwK8AQsCrAEHAqgBAgKoATwCaAE4Am8BMAJ9ARgCWAFMAmUBZAISAb4B8AGFAjwBiwI5AbcCRgGBAoIBhAKCAYYCgQGLAoEBjwKFAZsClAGtArEBgQLgAeEC7wI7AsYCvgLRAoADHAK5At4CuQIQArEByQKGAjMCWwIcAmMCEgJdAggCUAI9AjcB3AIsAcwCBwGLAY4BPwENANYBKgBsAPYAFwD",
+                "mv8nAN3/SADX/0UA0P9AAMX/NwC9/ywAuP8lALT/GgCv/wsAtf+r/wYAsP8IALD/DwCx/+//qf+g/+T/wv9AAPP/UAD+/1AA+/9QAPr/UAD4/1AA9v9PAPX/TwDd/0wAxf83APD/bQAvAEEAMQA/ADUAPABQACEAUAAAAFAA2P8sAL3/NgDD/0YA1/9KAOH/SgDh/0gA3v9HANv/QQDP/zUAxP81AMT/IQCw/wAAsP/S/7D/u//Y/7//0f/F/8r/xf/K/8n/xv+Y/+z/4f9pACMASAAgAEkADwBQABMAUAATAFAA3/9QAMT/NQC//y4Auf8lALb/HwC0/xsAs/8WALL/EgCk/8f/+P+v/wcAsP+rAMD/OgA3AD0ANABhAAcAPgDL/zoAyf9BANH/QQDR/zYAxP8rALz/JQC5/x8Atv/U/5j/"
+              ],
+              [
+                "MLQ2Q2LQ2Q2LLLLLLLLQ2LLLQ2Q2LQ2LLLLQ2LLQ2LLLLQ3",
+                "jAWc/vwEFP/UBDT/6ARk/wQF0P8EBVQAAAUMAQAFiAH4BHgC8ARQA9QEvAOgBFwEkASABLQEoATABegDZAcABGQIFARgCSwEdApQBPwKYARUC8wEYAvcBHwLyAR8DCQEnAwQBKQMBATADOgDoAzQA5AMwAM0DHgDIAz0AtwLKAHUC8QAXAxAAGQMMABgDBAAMAwIABwMBADQCPT/2Afs/1wH5P9oBtj/4AXQ/+wFiP7IBXD+vAV4/pwFjP6MBZz+",
+                "yv/F/83/wv+f/+f/tP8aALD/CgCw////sP///7D///+w//3/sP/0/7P/6v+1/+P/n/8VAPr/ZQAXAFEA+/9QAPn/UAD3/1AA9v9PANb/TADB/zEA7/9vAC0AQgArAEQAOQA7AD4AMwB6APf/NQDD/zUAxP9KANX/TwD0/1AA9/9TAB8AQQAwAFIADgBIALv/DgCx/wkAsP8CALD/BACw/wUAsP8EALD/UwC1/1IA1v8AAKD/1f+9/87/wf/K/8X/"
+              ],
+              [
+                "MQ3Q2Q2LL",
+                "XAZ8AIAHiADsCbAA6ArQACALsAIoC6AD4AmQA1gHYAPgBUQD4AV4AA==",
+                "/f9QAPz/UAD4/1AAuP9HALD/BgCt/6z/BQCw/wYAsP9QALb/UABTAA=="
+              ]
+            ],
+            "v": 1,
+            "w": [
+              60.57,
+              43.87
+            ]
+          },
+          "P": [
+            "B",
+            "L",
+            "R",
+            "⿺1"
+          ],
+          "f": [
+            1,
+            0.044,
+            -0.1,
+            0.867,
+            0.751,
+            0.8786,
+            -0.0335,
+            0,
+            0.0625,
+            0.25,
+            0.4375,
+            0.5,
+            0.375,
+            0.4375,
+            0.6875,
+            0,
+            0,
+            0.125,
+            0.0625,
+            0.5625,
+            0,
+            0.1875,
+            0.4375,
+            0,
+            0,
+            0,
+            0.625,
+            0.125,
+            0,
+            0.5,
+            0.0625,
+            0,
+            0.0625,
+            0.5625,
+            0.125,
+            0.0625,
+            0.5,
+            0.4375,
+            0,
+            0.375,
+            0.3125,
+            0.3125,
+            0.25,
+            0.375,
+            0.5625,
+            0.6875,
+            0.1875,
+            0,
+            0,
+            0.25,
+            0.25,
+            0,
+            0,
+            0.5,
+            0.0625,
+            0,
+            0,
+            0.25,
+            0.4375,
+            0.25,
+            0.3125,
+            0.75,
+            0.0625,
+            0,
+            0,
+            0.1875,
+            0.4375,
+            0.0625,
+            0,
+            0,
+            0
+          ],
+          "ink": 6545.1,
+          "nl": 3,
+          "o": 3,
+          "s": "⿱刀口",
+          "u": {
+            "B": [
+              [
+                48.7,
+                -112.7,
+                824,
+                466.3
+              ],
+              [
+                5.44,
+                4.71,
+                15.64,
+                80.87
+              ],
+              3
+            ],
+            "L": [
+              [
+                35,
+                -34,
+                592,
+                743
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "R": [
+              [
+                398.2,
+                -100.5,
+                918.3,
+                712.3
+              ],
+              [
+                49.18,
+                7.55,
+                17.47,
+                20.78
+              ],
+              11
+            ],
+            "⿺1": [
+              [
+                337,
+                75,
+                871,
+                752
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ]
+          }
+        },
+        "票": {
+          "G": {
+            "b": [
+              77,
+              -106,
+              915,
+              772
+            ],
+            "p": [
+              [
+                "MQ2LLLQ2LQ2LLLQ2Q2LQ2LQ2LLQ2Q2Q2Q2LLLLQ2LQ2LLLQ2LQ2Q2Q2Q2LQ2LLLQ2",
+                "mAMgB5gDdAgcA3wJOAOcCUgE5AgIBgAJDAbYCeQFqAoIBZgKsAOACgADaAoQAhALKAI0C2ACNAuoAjALNAMwC+ADMAs4BUALIAdcCywIaAs0CYALKAu4C6QLxAt0DBAMwAzYC0QNaAtgDVALaA0oC2wNJAtsDRgLbA0EC0wN/Ao8DfQKFA30CnAJ2ApACdQKNAnQCqQJjAqICRwKgAk8CegKVAkQC1QJLAtwCaQL0AnIDPgIqAzICFwMjAhADAgI/AusBuQLRAbQCxgGxAvwBaQLyAWMC6wFdAusBVwLrAVEC8wF4ApYBqwHPAZ4BAQGeASQBVAEcAWIAwQGmAOEBpgDIAc=",
+                "sP8AALD/7v+h/w0A8v9qABYAUgCx/0sAsP/5/7//q/8GALD/CACw/+z/rf+S/+v/1f9QAAIAUAACAFAAAABQAP7/UAD8/1AA/P9QAPv/UAD4/1AA+P9QAO7/TwANAFoAMgA/ADQAPQBJACsASgAnAFAAIQBQAAAAUADC/xwAtf8TALD/AQCw/wUAsP8QALH/vQDr/1wAJgBQAPX/UwBWAP3/UADf/1AAy/88AP7/ZQBtABMAPADJ/0gA0/9OAPD/TgDv/0wA5v9LAOT/SADa/z4Azf8lALD/AACw/9j/sP+//9H/2P+v/wQAsP9QALX/UADa/wIAm/+r/9z/sP8FALD/AAA="
+              ],
+              [
+                "MQ2LQ2LLLLLQ2Q2Q2LLQ2LLLQ2Q2LLQ2LLLQ2LQ2LQ2Q2LLLLLLQ2LLQ2",
+                "jAdY/nwHWP5kB3D+0Ab4/gwGmP9YBfz/SAUIAFwFOAC8BRwAJAfM/0wHyP9gB9j/aAcAAHAH6ABwB1wBcAeoAWgHQAJcB6gCyASIAjQDdAI0AkgCNAH4AkwBGAPsARgDHAIUA3gCFAPgAhQDqAMcA2AJYANIC4gDCAyYA4gMtAM4DewDcA3EAyQOMAM4DhwDRA4AA0wO7AJMDtACKA7EAuwNvALsDMgC5AvIAigLyALICsQCvAi4AgQIsAJgCHgCWAhUAkgIzAFECKT/PAg0/wwI4P7UB4z+uAds/pwHWP6MB1j+",
+                "AACw/9//sP/J/8b/zP/E/9P/vv/U/73/nv/l/9L/YQAUAE4ADQBPAOf/UwC3/ywAsP8JALD/AQCw/wAAsP/+/7D/+f+5/6z/BACw/wkAsP/t/6z/jv/t/9j/UAADAFAAAwBQAAAAUAD+/1AA/f9QAPv/UAD5/1AA9P9PAOv/TQAOAFgAMQBAADYAOwBDAC4ASgAfAFAADwBQAMb/EgCy/wMAsP/+/7D/AACw/wIAsP8DALD/AwCw/90Ax/9bACcATwDz/1AA+/9QAP3/TgDo/0QA1v9AAM//NgDE/xoAsP8AALD/"
+              ],
+              [
+                "MQ2Q2Q2Q2LLLQ2Q2Q2LQ2Q2",
+                "DAMY/9gCGP/IAkz/rAKg/6QC/P+AA2AAFAQgAZQEvAGcBFQCyARUAtgEQAIgBbABMAWUATAFcAEwBUABFAUgAYwEaABUBCAApANk/3gDNP8oAxz/HAMY/wwDGP8=",
+                "AACw/8X/sP+0/+j/sf/w/6v/MQDN/0EAwf8yALH/HgC0/1AAJgBQAEQAKwBHACYAUAAVAFAAAABQAOL/PgDO/0AA0P89AMz/OwDK/ywAuv8YALT/DQCw/wAAsP8="
+              ],
+              [
+                "MQ2LQ2LLLQ2Q2Q2Q2Q2Q2",
+                "VAw8/zAMPP8QDFz/MAs8AEQKJAE8CcwBOAnUAVgJEALECewBIAtwAewLCAFIDNQAVAzMAHAMuAB8DJgAnAwsAJwMyP+cDJz/mAyE/5AMTP9oDED/",
+                "CACw/9//sP/H/8f/yP/H/87/wf/C/8j/pv8BANn/YQAaAEwAIABKACYARgAqAEQALQBCAEIAMwBMABkAUAAMAFAAAABQAPn/TwD0/0gAwv8TALL/"
+              ],
+              [
+                "MLLLLQ2LQ2LQ2Q2Q2LLQ2L",
+                "aAOsBHgD1ARMBdgEDAfsBOQIEAWoCRwFWApQBdAKeAU4CzgFjAvgBKgLuASsC7AErAukBKwLjASMC4QEeAt8BFALfATwCGgEhAU8BEQFOASwBCgERAQcBA==",
+                "nf/h/8r/UAD+/1AA+/9QAPv/UADy/08A6P9MAAoAWAAzAD8APgAzAEUAKQBQABMAUAAAAFAAwv8ZALT/DwCw/wEAsP8DALD/BQCw/wcAsP8JALD/7P+t/w=="
+              ],
+              [
+                "MQ2LLL",
+                "FAaQBxQGIAgQBmgIYARICHAEoAYUBrgG",
+                "sP8AALD//v+1/6r/UwC2/00AVQCw/0wA"
+              ],
+              [
+                "MLLL",
+                "nAjcBqQIkAjcBnQI3AbABg==",
+                "sf9LAK7/q/9QALX/UABVAA=="
+              ],
+              [
+                "MQ2LLLQ2Q2L",
+                "qAi4CagIcAqcCMwKXAasClwGqAr0BlAK9AYoCuwG2AngBmgJ5AYQCagILAk=",
+                "sP8AALD/+/+6/6z/UAC0/1AALgBQAC4AUAD8/1AA+P9QAP7/TABVALD/SwA="
+              ],
+              [
+                "MLLLQ2LQ3",
+                "XAs0CGgLsAh0CZwIXAnsBigK9AakCigHIAvABjQLDAdQC9QHXAs0CA==",
+                "sP8JAKj/rP9MALP/VQBTAO7/TwAOAF0A0/+OALH/EACx/wsAsP8JAA=="
+              ]
+            ],
+            "sg": [
+              [
+                0,
+                [
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0
+                ]
+              ],
+              [
+                2,
+                [
+                  0,
+                  7
+                ]
+              ],
+              [
+                3,
+                [
+                  0,
+                  5
+                ]
+              ],
+              [
+                4,
+                [
+                  0
+                ]
+              ],
+              [
+                5,
+                [
+                  0,
+                  6,
+                  8
+                ]
+              ],
+              [
+                6,
+                [
+                  4
+                ]
+              ],
+              [
+                7,
+                [
+                  1
+                ]
+              ],
+              [
+                8,
+                [
+                  1
+                ]
+              ],
+              [
+                9,
+                [
+                  2
+                ]
+              ],
+              [
+                10,
+                [
+                  3
+                ]
+              ]
+            ],
+            "v": 1,
+            "w": [
+              55.02,
+              41.69
+            ]
+          },
+          "P": [
+            "B",
+            "L",
+            "R",
+            "⿸1"
+          ],
+          "f": [
+            1,
+            0.077,
+            -0.106,
+            0.915,
+            0.772,
+            0.9174,
+            -0.0466,
+            0.125,
+            0.5,
+            0.3125,
+            0.3125,
+            0.5625,
+            0.5625,
+            0.625,
+            0.1875,
+            0,
+            0.25,
+            0.25,
+            0.625,
+            0.625,
+            0.375,
+            0.5,
+            0,
+            0,
+            0.5,
+            0.25,
+            0.5,
+            0.5,
+            0,
+            0.5625,
+            0,
+            0,
+            0.375,
+            0.3125,
+            0.5,
+            0.5,
+            0.3125,
+            0.3125,
+            0,
+            0,
+            0.1875,
+            0.25,
+            0.25,
+            0.5,
+            0.5,
+            0.125,
+            0.125,
+            0.375,
+            0.3125,
+            0.3125,
+            0.4375,
+            0.625,
+            0.5,
+            0.5,
+            0.4375,
+            0,
+            0.375,
+            0.25,
+            0.25,
+            0.25,
+            0.375,
+            0.5625,
+            0,
+            0,
+            0.3125,
+            0.0625,
+            0.625,
+            0.1875,
+            0,
+            0.3125,
+            0
+          ],
+          "ink": 9645.6,
+          "nl": 9,
+          "o": 9,
+          "s": "⿱覀示",
+          "u": {
+            "B": [
+              [
+                54,
+                -115,
+                942,
+                589
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "L": [
+              [
+                55.3,
+                -89.7,
+                548,
+                758
+              ],
+              [
+                15.92,
+                12.68,
+                62.93,
+                4.32
+              ],
+              3
+            ],
+            "R": [
+              [
+                377.4,
+                -108.9,
+                939.5,
+                762.8
+              ],
+              [
+                42.98,
+                7.33,
+                5.57,
+                10.68
+              ],
+              13
+            ],
+            "⿸1": [
+              [
+                267,
+                -118,
+                926,
+                615
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ]
+          }
+        }
+      }
+    },
+    "regular": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BELOW_VOWELS": [
+            "ᅩ",
+            "ᅭ",
+            "ᅮ",
+            "ᅲ",
+            "ᅳ"
+          ],
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "CROSSING_SIZE": 64,
+          "DENSER": 1.7,
+          "DOT_VOWELS": [
+            "ᆞ",
+            "ᆟ"
+          ],
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 0,
+          "HEAVY": 400,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAMO": [
+            [
+              "L",
+              4352,
+              4446
+            ],
+            [
+              "L",
+              43360,
+              43388
+            ],
+            [
+              "V",
+              4449,
+              4519
+            ],
+            [
+              "V",
+              55216,
+              55238
+            ],
+            [
+              "T",
+              4520,
+              4607
+            ],
+            [
+              "T",
+              55243,
+              55291
+            ]
+          ],
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "MODIFIABLE": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿻",
+            "⿼",
+            "㇯"
+          ],
+          "MODIFIER_LONGEST": 64,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_CROSS": 0.5,
+          "OVERLAY_GROUPS": "⿻*",
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SEARCHED": 1,
+          "SHARES": {
+            "⿰,2": [
+              0.5,
+              0.2,
+              1,
+              -0.034
+            ],
+            "⿱,2": [
+              0.3,
+              0.5,
+              1,
+              -0.015
+            ],
+            "⿲,3": [
+              0.5,
+              0.2,
+              0.85,
+              -0.009
+            ],
+            "⿳,3": [
+              0.5,
+              0.4,
+              0.75,
+              -0.006
+            ]
+          },
+          "SHARES_OLD": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              60.87,
+              -1.34
+            ],
+            [
+              53.83,
+              -1.756
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SUBTRACT": "㇯",
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TONES": "〮〯",
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "VARIANT": "〾",
+          "WEIGHT_GROWTH": 3,
+          "face": [
+            89.36,
+            -56.05,
+            914.55,
+            799.9
+          ],
+          "stem": [
+            [
+              49.184,
+              89.184
+            ],
+            [
+              52.555,
+              92.555
+            ]
+          ]
+        },
+        "weighted": false,
+        "heavy": 400,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {
+        "㐓": {
+          "G": {
+            "b": [
+              135.74,
+              -38.96,
+              850.59,
+              760.84
+            ],
+            "p": [
+              [
+                "MLQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "7QrtCmQK7QqLCr4KiwqbCosKkAp0CkkKbAr7CWwK4AlsCjIIgApXB5sKvwabCpQGmwpGBlgKzQUOCmsF3wlrBakJawWNCb0FUwkDBq8IswZ4COYGeAj2BngIBQeXCAUHLAnSBnYJ0ga0CdoGtAlTB7QJDwq0CXwKggnGCnYJ2gpuCeUKfAjeCm4HxgpvBaMK2ANsCjwDUQoNA1EKzwJRCoUCfAojAroKHwLOCh8C7QpSAv0KcwMQC3MFSwszCa0LEgrAC8YKyAtqC9gLyAvjCwIM4wtcDOMLzQylCz8NXwtKDRwLQw3SCsIMzgpkDM4KmQvlCg==",
+                "/v+w/6sAsP9QAB0AUAAAAFAA8/9OAO//UAD8/1AAAABQAAQATwALAFAABwBQAAAAUADr/0QA1P8oALD/AACw/8b/sP+5/9n/xP/M/8f/yP+w/93/sP8AALD/UAAOAFAADQBQAPv/UACw/0cAsP8AALD/AACw/+f/vP/V/7z/1f/W/6//BQCw/wcAsP8IALD/DQCx/wcAsP8AALD/6v+w/9b/vP+4/8//sP/4/7D/OwDx/08A+f9QAPf/UAD5/08A+/9QAPr/UAD3/08A+/9QAAAAUAAVAFAAKQBFAEgAMQBRAAMASACy/wEAsP/7/7D/+f+x/w=="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "AwSWCW0ElgmnBIIJ0gR2CeoEXwlEBW4JzAWSCacGyAn1BugJIAf/CTAH/wmKB/8JBwixCYgIUwmICAkJiAjxCFUI4gjnB7MIZwfoB44H4AepB9QH6wepB+sHfgfrB2cHwAdPB4QGJQdbBfYGRAX2BiwF/QYdBbMGAQWzBqQEtwacBCwHgARNCEoEvwguBBkJ9ANHCdgDZwnYA3IJ2AOWCQMElgk=",
+                "AABQAA0AUAAYAE0AKgBIABsAVgDv/08A7f9NAOf/TQDe/0gA7P9QAAAAUAAXAFAALABCAFAAKQBQAAAAUADF/xsAtf83AMD/ggA3ABcATQAmAEcAUAAsAFAAAABQAND/GgCz/wwAsP8GALD/8/+w/zwAmP9BALD///+w/7T/s/+w//r/sv/r/7X/4v+7/9H/yP/G/7D/4v+w/wAAsP9QAAAAUAA="
+              ],
+              [
+                "MQ2LQ2Q2Q2Q2Q2Q2",
+                "PAV+B0IGvQezBtgHswbcB7MG7AfCBg8I3gY6CAUH6ggFBzQJowY0CWEGNAnBBQ0JQAXiCBkF3gg8BQcIPAWiBw==",
+                "UABmAO3/TgCw/z8AsP8AALD/EQC6/yYAtf8fALD/CACw/7D/AACw/wkAsP8WALP/EQCx/1wAuf9QAAcAUAAAAA=="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "PQh7BYAIewUcCQIFxAmJBMQJQgTECTcEjQkjBAMIxQP5Bv4C8wVGAnYFpgEgBTEBIAXIACAFgQDYBWoAWQZaAOAHWgCCCVoAbAqRAJULyADXCxoB/gs9ARIMkwGPDC0DngwtA64MLQOuDP4C8AxUAQwNCgErDdsAKw3IACcNYgB3DBAAAAtk/00IZP+fBmT/xQWL/1UEwv9VBMgAVQRMAa8EyQERBU4C8wUCAyQH9APQB1YE0AdlBLEHZQSSB2UETQYzBBUFBATeBAQEkAQEBEYELwTYA2EE2AOFBNgDsAQyBLAEBQW0BBMG3gQgBxEF2AdfBR4IewU9CHsF",
+                "AABQABsAUAAwAEAAUAAoAFAAAABQAMf/FwCz/yIAtv8vAL//OADG/0AA0P9QAOb/UAAAAFAARwAKAE8ABQBQAAAAUAD2/1AA8P9OANT/SQDG/zcAuP8qALL/FADF/1AAAABQAFAAUABQAAYATgAUAEgAJQBQABgAUAD+/04AzP8iALf/EgCw/wAAsP/5/7D/8/+x/7D/u/+w/wAAsP8aAMD/LwDG/zgAz/8/ANP/QwCw/y4AsP+w/wAAsP8GALD/DACx/wYAsP8AALD/6v+w/9v/uf+w/83/sP8AALD/UAD//1AA+f9PAPL/TwDp/00A4v9KAPH/UAAAAFAA"
+              ]
+            ],
+            "v": 1,
+            "w": [
+              51.44,
+              46.16
+            ]
+          },
+          "f": [
+            1,
+            0.1357,
+            -0.039,
+            0.8506,
+            0.7608,
+            0.8781,
+            -0.1123,
+            0.4375,
+            0.4375,
+            0.375,
+            0.5,
+            0.5,
+            0.875,
+            0.625,
+            0.625,
+            0,
+            0.3125,
+            0.375,
+            0.625,
+            0.3125,
+            0.5,
+            0,
+            0,
+            0,
+            0.3125,
+            0.4375,
+            0.8125,
+            0.0625,
+            0.5,
+            0,
+            0,
+            0,
+            0.0625,
+            0.125,
+            0,
+            0.125,
+            0.8125,
+            0,
+            0,
+            0,
+            0.25,
+            0.5,
+            0.4375,
+            0.8125,
+            0.1875,
+            0,
+            0,
+            0,
+            0,
+            0.1875,
+            0.5,
+            0.1875,
+            0,
+            0,
+            0,
+            0,
+            0.125,
+            0.375,
+            0,
+            0,
+            0,
+            0,
+            0.625,
+            0,
+            0.25,
+            0.6875,
+            0.5625,
+            0.625,
+            0.75,
+            0.6875,
+            0.5
+          ],
+          "ink": 6511.5,
+          "nl": 4,
+          "o": 4,
+          "s": "⿱可乙"
+        },
+        "㐙": {
+          "G": {
+            "b": [
+              152.34,
+              -54.59,
+              889.65,
+              796
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "MwlwDCYKbAwxCiYMLQrzC/cJ3AuRCbQLMwmpCygHVwt4Bj8LCwYoC8wFKAt2BSgLGQVLC78Eagu/BIoLvwShC/IEqQupB/cLowhRDAwJcAwzCXAM",
+                "AQBQAEQATwBRAAMATQDK/x4Atf8UALL/DACx/wwAsf8OALH/CACw/wAAsP/y/7D/5P+1/7D/x/+w/wAAsP9FAPX/TwDu/04A5/9MAPX/UAABAFAA"
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ2Q2Q2Q2Q2",
+                "kARhCv0EXQpLBTIKXwUmCm8FDwoLBhoKUwdZCs4IlwpHCb4KlQneCrQJ3goSCt4KmwqECicLJgonC9AJJwu9CfEKrQmDCoIJ+wm3CEEKkAhBCm0IQQpRCA4KPggHCAMIFwbQB/sF0AfoBdgH6AXQB+gFbwe9BW8HhgVvB18F5AfLBMwJiAQDCmkEKgplBDIKZQRhCpAEYQo=",
+                "AQBQABYATwAoAEUAOQA7ACgAUwD1/1AA8v9PAO3/TgDl/0wA8f9QAAAAUAAYAFAALABDAFAAKwBQAAAAUADD/xkAtP81AL//cwAbAFAALwBQAAAAUADJ/xMAsf8IALH/BACw//H/sP9QAIr/UAAAAFAAsP8AALD/xv+w/7T/6P+6/9L/x//H/7z/1f+w/+3/sP9QAAEAUAA="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2L",
+                "2AVVCHgItwgwCc4IMwnaCDMJ3ghPCQUJdgm1CXYJ/wkYCf8JjAj/CU8HyAkHBoYJzAWGCbkFhgmtBYoJrQWGCQ==",
+                "RABbAPX/TwDE/0kAsP8NALD/GQC1/yEAsP8JALD/sP8AALD/BgCw/w8Asv8IALD/AACw//P/sP9QAJH/UAAGAA=="
+              ],
+              [
+                "MLQ2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "egVAB/8FJQeMBuoGswagBuYGVQbmBgcG5gYABsAHFwZsCCcGlwhlBroIqwbpCAUH6QhAB+kIhgfaCNAH2gj7BwgJ+wcoCfsHrQm1B1EKUwdRCiUHUQodBzEKCQcSCu4GuAmUBokJZQZTCUIGNQpVBo8KXQZDC2kG7wt9BlQMiAaPDIgG5QyIBk4NSga8DQcGxw3NBcMNjgVKDYoF+AyKBTkMmgWZC54F6wmeBeQHcwXFBUwFEwQNBWsD8gQ8A/IEBQPyBLsCIQVlAlsFYQJrBWECgwWQAooFuQOmBcwF5AXzBegFEwbsBdgFLgaeBaQGSwUwB0sFQAc=",
+                "CABQABgATAA5AD8ARAApAFAAGQBQAAAAUABZAPj/UADU/0wAu/8pALn/JQCw/xQAsP8AALD/+P+w//j/sP9QAAAAUAAUAFAAJwBGAFAALgBQAAAAUADT/zAAwP83AMX/OQDH/zMAwf/YAEoA+f9QAPr/UAD5/1AA9/9PAPz/UAAAAFAAFgBQACkARABHADMAUQAFAEwAs/8CALD//f+w//z/sP///7D/AwCw/wYAsP8IALD/DACx/wYAsP8AALD/6f+w/9T/vf+6/9D/sP/2/7D/QwD2/1AA+P9PAPj/UAD3/1AAYP89AL3/0/+5/9r/sP/r/7D/UAA="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "+QjeBDcJ3gTMCW0EbAr0A2wKugNsCq4DQQqeA+0ITAP/B6ACIAcEArMGdwFpBhIBaQa4AGkGQwARByQAigcMAPkIDAB8CgwAWgs/AHAMdgCuDMAA1QzfAOUMMQFeDawCbg2sAn0NrAJ9DYUCsA36AMsNtADnDY0A5w19AOMNGAA/Dc7/4wsm/2IJJv/QByb/BQdV/60Fj/+tBbgArQUpAfcFlwFJBggCDQekAgcIcwOXCMkDlwjZA2wI2QNNCNkD6gaSA5YFWANbBVgDFQVYA8sEgwNlBLYDZQTZA2UEBAS/BAQEngUIBLMGNwTQB20Ejwi/BN4I3gT5CN4E",
+                "AABQABsAUAAwAEAAUAAoAFAAAABQAMj/FwCz/yIAtv8uAL//OADF/0AA0P9QAOb/UAAAAFAAQgAPAE4ABwBQAAAAUAD3/1AA8P9OANX/SQDI/zkAt/8sALL/FADF/1AAAABQAFAAUABQAAUATgAUAEcAJgBQABkAUAD//04Ay/8iALf/EgCw/wAAsP/3/7D/8P+x/7D/vf+w/wAAsP8ZAL//LgDG/zgAzf8+ANH/QgCw/y4AsP+w/wAAsP8IALD/DgCy/wcAsP8AALD/6v+w/9r/uf+w/87/sP8AALD/UAD//1AA+P9QAPL/TgDo/00A4v9KAPD/UAAAAFAA"
+              ]
+            ],
+            "v": 1,
+            "w": [
+              51.73,
+              42.15
+            ]
+          },
+          "f": [
+            1,
+            0.1523,
+            -0.0546,
+            0.8896,
+            0.796,
+            0.8887,
+            -0.1429,
+            0,
+            0.0625,
+            0.375,
+            0.375,
+            0.5,
+            0.125,
+            0,
+            0,
+            0,
+            0.3125,
+            0.375,
+            0.3125,
+            0.5,
+            0.8125,
+            0,
+            0,
+            0,
+            0.0625,
+            0.5,
+            0.4375,
+            0.5,
+            0.25,
+            0,
+            0,
+            0,
+            0,
+            0.5,
+            0.25,
+            0.6875,
+            0.4375,
+            0.4375,
+            0.3125,
+            0.3125,
+            0.4375,
+            0.25,
+            0.4375,
+            0.625,
+            0.1875,
+            0,
+            0.1875,
+            0,
+            0.1875,
+            0.4375,
+            0.5,
+            0.625,
+            0.1875,
+            0,
+            0,
+            0,
+            0,
+            0.3125,
+            0.1875,
+            0,
+            0,
+            0,
+            0.4375,
+            0,
+            0,
+            0.375,
+            0.5,
+            0.5,
+            0.5,
+            0.625,
+            0.625
+          ],
+          "ink": 7240.5,
+          "nl": 5,
+          "o": 5,
+          "s": "⿱豆乙"
+        },
+        "㐒": {
+          "G": {
+            "b": [
+              148.44,
+              -46.78,
+              863.28,
+              785.25
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "YApFDLIKRQw/C9wLuAuGC7gLRwu4Cz8LfQsoCz8LFAsgC7cK2QqtCZsKQwloCuoIDgqrCLwJfAh2CXwIPwl8CAwJvwjGCDgJTQjgCU0I7wldCO8JhAjvCbMI3AkkCbUJdgm1CakJtQnQCSYK/wmfCv8JHAv/CWYLpQlmC0EIPws/BygLwAfeCsAHqwrAB6cKtQeXCooHiAo8ByYKYQb9CGMFYQgNBSIItwT3B/0E9AcoBegHVwXcB2sFxQcPBtAHXwf/B+0IOghuCWEIwAl8CN8JfAhRCnwI9QoTCJkLpQeZC0AHmQssB1YLHQfdCvIGSQo2BmAKLgZwCicGugr4BboKzQW6CrEFiwqeBUUIcwUXBkwF3AVMBbkFZwWlBQIFegUCBR0FBgURBXsF8gSoBrMEJQeUBH4HWQSxB04EvQdGBMUH9AOlB6oDjgfDAkAHcQJAB1ICQAdSAk8HUgJXB8cChgdKBCIISwUoCeQF0AkmBlEKYQarCmUGFAu7BO0KRgTtCiME7QrkAyALqgM/C6oDVwuqA3YL6AN6CxEFggv9BrQLdAjcC24JHgwmCkUMYApFDA==",
+                "AABQABsAUAAvAEAAUAApAFAAAABQAMr/GwC0/z8AwP9MAOn/SwDh/0UA2P89AMj/KwC8/xUAsP8AALD/2f+w/77/0/+9/9T/sP/m/7D/UAAAAFAAEABQABwASwANAFAAAABQAMf/UAC1/xwAsP8PALD/AACw/7D/BACw/wgAsf/gAM//UAAuAFAAAABQAOX/MQC9/zAAvP8/AM//NwDE/ywAvf8qALz/4AAvAA0ATwAVAE0ALQBHACMAUgD3/1AA9P9PAO//TgDo/0wA8/9QAAAAUAAXAFAALABDAFAAKwBQAAAAUADB/xcAs/8xALz/hQAoAB8ASwAnAEUAUAAsAFAAAABQAMv/EwCx/wYAsP8CALD/5f+w/zYAcf9CALD///+w/7f/s/+w//j/sv/p/7b/4P+7/9L/yv/G/8f/x//s/6L/GgC1/xgAtP8NALD/AACw/7D/sP+w/wAAsP82AOL/SgDS/0QAxv83AL7/LgC7/ygAsf8ZAKz/qP8EALD/AACw/+P/sP/U/73/sP/Q/7D/AACw/0sA/P9QAPv/UAD4/1AA8v9OAO3/TgD3/1AAAABQAA=="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2LQ2Q2",
+                "yAXgBVUIIwZLCT4GUwlOBlcJWQZ2CYwGpQlfB6UJsQczCbEHowixB0sHegfsBUAHrQVAB6EFQAfMBX0GzAUXBswF+AXIBeAF",
+                "YQBaAPf/TwDM/0sAtv8eALf/IgC1/x8AsP8JALD/sP8AALD/BgCw/w0Asf8GALD/AACw/2QAsP9QAAgAUAAAAFAA+f9hAFoA"
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "iAghBc4IIQVmCaQEDgonBA4K6AMOCt0D2wnNA1UIbwNDB7wCQgYYAsUFgwFrBRoBawW4AGsFZgAiBksAowY7AC4IOwDECTsAqgpqAMwLmQAODNsAMQz6AEUMRQHCDKAC0QygAuUMoALlDHkCLw0eAVIN2wB9DbgAfQ2sAHUNQwDGDPX/TwtF/5sIRf/tBkX/EwZw/6AEp/+gBLgAoAQxAQEFogFbBR8CQgbAAm4HmgMaCPQDGggEBPsHBATgBwQEmAbVA2MFqgMwBaoD3gSqA5AE0QMjBAAEIwQjBCMEVgSEBFYEUwVaBGEGgQRuB7AEKggCBXAIIQWICCEF",
+                "AABQAB0AUAAyAD8AUAAoAFAAAABQAMX/FgCz/yAAtv8sALz/NQDD/z0AzP9QAOL/UAAAAFAARQALAE8ABQBQAAAAUAD4/1AA8v9PANn/SwDJ/zoAuf8sALP/FwDH/1AAAABQAFAAUABQAAkATAAbAD8ANABQACYAUAD9/00Ayv8hALf/EQCw/wAAsP/5/7D/8v+x/7D/uv+w/wAAsP8eAMH/MgDH/zoA0f9BANb/RACw/zEAsP+w/wAAsP8FALD/CwCx/wUAsP8AALD/7f+w/97/t/+w/8v/sP8AALD/UAD//1AA+v9QAPP/TwDp/00A4P9JAO//UAAAAFAA"
+              ]
+            ],
+            "v": 1,
+            "w": [
+              69.8,
+              43.44
+            ]
+          },
+          "f": [
+            1,
+            0.1484,
+            -0.0468,
+            0.8633,
+            0.7853,
+            0.8859,
+            -0.1518,
+            0,
+            0.25,
+            0.25,
+            0.6875,
+            0.3125,
+            0.75,
+            0.4375,
+            0,
+            0,
+            0,
+            0.5,
+            0.375,
+            0.25,
+            0.8125,
+            0.125,
+            0,
+            0.125,
+            0.5,
+            0.4375,
+            0.3125,
+            0.375,
+            0.75,
+            0.1875,
+            0,
+            0,
+            0.1875,
+            0.5,
+            0.1875,
+            0.25,
+            0.8125,
+            0.125,
+            0,
+            0,
+            0.0625,
+            0.625,
+            0.5625,
+            0.75,
+            0.1875,
+            0,
+            0,
+            0,
+            0.125,
+            0.3125,
+            0.5625,
+            0.375,
+            0.125,
+            0,
+            0,
+            0,
+            0.125,
+            0.5,
+            0,
+            0,
+            0,
+            0,
+            0.4375,
+            0,
+            0.125,
+            0.625,
+            0.5,
+            0.5,
+            0.6875,
+            0.625,
+            0.5
+          ],
+          "ink": 7035.1,
+          "nl": 3,
+          "o": 3,
+          "s": "⿱召乙"
+        },
+        "票": {
+          "G": {
+            "b": [
+              134.77,
+              -89.75,
+              870.12,
+              779.4
+            ],
+            "ls": {
+              "㇒": [
+                1
+              ],
+              "㇔": [
+                8
+              ],
+              "丶": [
+                8
+              ],
+              "丿": [
+                1
+              ],
+              "示": [
+                0,
+                1,
+                7,
+                8
+              ],
+              "礻": [
+                0,
+                1,
+                7,
+                8
+              ],
+              "覀": [
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "𥘅": [
+                0,
+                1,
+                7,
+                8
+              ]
+            },
+            "p": [
+              [
+                "MQ2LQ2Q2Q2Q2Q2Q2LQ2Q2LLLLQ2Q2LQ2Q2Q2LLQ2Q2Q2LQ2Q2Q2Q2LQ2LQ2LQ2Q2LQ2Q2Q2Q2LQ2",
+                "HwSPA78G1QMSCPQDNQorBPwKOgR2C1YE7wtxBBYMcQRcDHEEtgxSBBANNwRDDRsEdQ0ABIkN3QOYDcEDmA2yA5gNqgOVDZYDcQ2DA1YNcwOTDHMDQQxzA+0KdwPMCXcD+wdkAx4ISAMuCDkDOQgtAz0IIQM9CB0DPQgOAy4I7gIWCLgCDghmAgcIGAIHCMIB/wcrAAMIf//7BzH/2Afz/rUHtP6hB6n+kged/oIHmf56B5n+bgeZ/l8Hpf4/B7T+KAcK/w0HXP8NB3D/DQeH/xEHn/8wB7gAOAf+ADwHzQE8BxsCPAesAiQH8gIFB0wDIgY1A5oFJQMVBRIDtwT+AtgDywJrA7ACTAOwAiwDtAK3AtMCQgL2AisCKQMbAlQDGwJgAxsCZwMbAnMDUgJ3Aw==",
+                "+f9PAPj/TwD5/1AA+f9PAPT/UADu/04A9/9QAAAAUAAOAFAAGQBMAB8ASgAlAEcAOwA7AEYAJwBQABYAUAAAAFAA+P9HAMz/KAC6/xUAsP8AALD///+w////sP8BALD/2gC6/zUAPAA4ADgARgArAFAADQBQAAAAUADt/0gA3/9PAOz/UAD4/1AA/P9QAP//UAABAFAA/f9OAOj/RgDZ/zsAx/8tAL3/IwC2/woAsP8AALD/5v+w/9X/u/+9/8n/s//p/7D/8/+w/wAAsP8HALD/CwCw/wkAsP8FALD/AQCw/wAAsP/z/7T/5//J/6r/CQCw/woAsf8OALH/EQCy/xMAsv8KALD/+/+w//H/sf/r/7P/x/++/7b/4v+w//L/sP8AALD/AACw/0sA+/9QAA=="
+              ],
+              [
+                "MLQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ2Q2Q2LQ2Q2LQ2",
+                "gQLO/8cCAAD6AisARAN5AJIDxADJAwYB/wNMASYEkwFOBNkBUQQIAlUEMwJdBD8CZQRKAnEETgJ1BFICeQRSAowEUgKnBD8CzgQfAu4EAAIRBeEBMAW6AU8FkwFPBXcBTwVoAUgFXAFABVQBIAVBAQEFLQHSBPoAfASkAFUEgQAXBFYA2AMnAI4D/P9EA9X/BQPC/5gCn/+MApv/hQKb/3UCm/9tAqf/bQKu/20Cuv+BAs7/",
+                "zP89AM//PwDJ/zsAx/85AMX/NgDB/zIAvv8tALv/JwCx/xgAsf8HALP/GwC+/ywAzf9EANX/RgDe/1AAAABQABoAUAAxAD8ANgA8ADcAOgA6ADcAPwAyAFAAHABQAAAAUADo/z4Azf8yAMH/KwC8/zQAwv86AMn/OADG/zIAwf8vAL//LQC+/ycAuv8fALb/GQC0/xkAtP8NALD/AACw/9X/sP+w/+f/sP8AALD/IQDM/z0A"
+              ],
+              [
+                "MQ2LQ2LQ2Q2Q2LQ2LLQ2Q2LLLQ2Q2Q2Q2Q2Q2LQ2Q2LQ2Q2LLLQ2Q2Q2Q2Q2Q2Q2LQ2Q2Q2Q2Q2Q2LLQ2Q2LQ2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LL",
+                "JgZjCQ8GRQr7BYwK3AXxCo4F5QpLBeUKOAXlCgEF5QrLBPkKjAQJC20EKAtZBD8LWQRPC1kEVwthBGYLeQRuC3MFhgtRBpUL6galC+8HzAv5CPMLVwkDDP8JHgxgCi4McAouDKMKLgzlChYMKwv7C0ML3wtaC8QLWgu4C1oLrQtSC6ULSwuZCzMLjQsUC4IL2Qp6C3YJRwulCSgLxAkQC+MJ9QrnCd4K5wnaCucJvgrMCZAKrQlVCq0JNgqhCeQJ8QoaClILKgpqCyYKhQseCqELFgr2C+gJTAy5CWwMlgmLDHIJiwxnCYsMVwmDDEsJewxACVwMGQk9DPEIDgyQCMAL4Ad9C0wHYgsVB0cL4gYrC8MGDAurBu0KnAbKCowGugqMBqoKjAabCpQGjwqcBoAKswZgCvIGLgjPBtIGrwY6BqAGoQWUBoYFlAYFBZgG8gRtBuIETgbSBDYGvwQ2BrsENgazBDYGpAQ+BpQERgaABF0GbQR1BmEEpAZVBMsGRgQ4BzYEpQcbBBMI/wOECOgDqwjUA9YIsQP1CIoDFQmCAygJewM0CXsDPAl7A0MJfwNHCYYDUwmaA1cJ/ANLCW0EOAk=",
+                "qP9IALH/8f+z/+n/yP+n/wYAsP8AALD/AACw//L/sP/o/7P/1/+3/8X/yv+w/+P/sP8AALD/EwDH/0IA7/9PAPn/TwD5/1AA9v9PAPX/TwDz/08A8/9PAPP/TwD6/1AAAABQAA0AUAAcAEsAMABDAD0ANQBQAB4AUAAAAFAA3/8/AM3/NgDC/yAAt/8UALL/CwCx/9oAz/8uAEEAMgA/AEoAKQBQAAYAUAAAAFAA6/9GANn/UADs/1AA+v9eAGAA8/9PAAEAUQARAE4AFgBNAB4ASwAnAEYAMwA/ADsANQBQAB8AUAAAAFAA6P9DANT/QQDQ/z8Azv9EANb/SQDe/0kA3/9JAN3/RwDb/0IA0v83AMX/KgC8/yIAt/8RALD/AACw/+7/sP/Y/7v/xv/G/7r/2P/Q/63/BgCw/wgAsf8HALD/AwCw////sP8zAK7/SADd/0UA1/8rALD/AACw/wAAsP/t/7D/3P+4/83/wP/D/83/t//b/7P/6v+y/+7/sf/1/7L/8f+y/+3/tv/h/7n/2/+//9D/zf/D/77/zv+5/9v/sP/o/7D/AACw/yIAwf8zAND/SAD9/1EACwBPAAMAUAA="
+              ],
+              [
+                "MLQ2Q2Q2LLL",
+                "ZQYwBzYG+QjzBe4ItQXmCHYF2ggwBcoI7gS/COIEvwigBMMIAQUhB0QFIQc=",
+                "qP9MALn/o/8MALD/DACx/xAAsv8QALL/BwCw//7/sP9mAKn/QABQAP3/UAA="
+              ],
+              [
+                "MQ2Q2LQ2Q2LLQ2LQ2L",
+                "mAb9CuoG6QrxBtIK+Qa+CvkGswr5BqsK+QafCvUGhArtBl0K7QYPCu0Gegm6CLkJuggqCr4IgAq+CK8KvgjaCroI6QqfCDAL",
+                "5ADw/z0ARABLABsAUAAQAFAAAABQAAAAUAD6/08A8v9QAPj/UAAAAFAAXACw/0YAsP8CALD/AgCw/wAAsP/2/7T/6P/L/6r/"
+              ],
+              [
+                "MLLL",
+                "BQc8B3wIawerCEsJ8QYRCQ==",
+                "TABaALb/RwCm/6T/UwC6/w=="
+              ],
+              [
+                "MQ2Q2Q2LQ2Q2Q2Q2LQ2Q2LLL",
+                "KAl3B4YJhge0CYoH4wmSB/cJkgcaCo4HTQp6B4cKYwefCqUHtgrcB84KFwjhClkI9QqYCPwK0ggEC/0IBAsZCQQLKAkAC0AJ8QpXCeEKawmbCmsJgwprCRoKZwmGCV8J",
+                "ZABhAPb/UAD2/1AA+v9QAAQAUAATAE4AHQBLANH/aQC1/x4Atv8fALT/GgC0/xcAsf8RALH/DQCw/wcAsP8AALD/+v+0/+H/v//R/9r/sP8AALD/AgCw/wQAsP9CALP/"
+              ],
+              [
+                "MLQ2Q2Q2Q2LQ2LQ2Q2Q2LLQ2Q2LQ2Q2",
+                "kwgdBd4G7gSzBuoEIgbmBJIF5gRjBf4EOAUZBSQFMQUVBUAFFQVQBRUFVAUZBWMFSAVnBc4GigVjB5YF/wexBZMIyQX5COAFSwn0BXoJ9AWGCfQF1AngBQ4K0QU9Cq4FYAqOBWAKfwVgCncFYAprBUkKXwU5ClQFIgpUBQ==",
+                "CgCx/wgAsP8FALD/AQCw/+3/sP/Y/7r/yv/D/8X/yv+w/9//sP8AALD/CgDA/0sA+f9QAPn/UAD2/1AA8/9PAPH/TgDu/04A9/9QAAAAUAAJAFAAFABOACQASQAzAD4AUAAkAFAAAABQAAAAUADP/yoAvP8bALD/BQCw/w=="
+              ],
+              [
+                "MQ2LQ2Q2LQ2Q2Q2LQ2Q2LQ2Q2L",
+                "uAkrAq0JOwKtCUMCrQlGArAJTgLMCVIC2AlSAvMJSgKAChsC7QrwAXoLmwEGDEUBOQz6AGwMtABsDFYAbAxHAGgMBABJDN3/KQy6/wYMuv/+C7r/2wu6/7AL5f96CxQAMwtqAPsJ4QE=",
+                "wv/N/7D/5f+w/wAAsP8TAMz/SgD6/1AACwBQABgATQAbAEwAJABIACkARAA4ADsAQQAuAFAAGgBQAAAAUAD9/04A4v89AM3/JACw/wAAsP8AALD/3/+w/8r/xf/G/8j/wv/N/8P/zP8="
+              ]
+            ],
+            "sg": [
+              [
+                0,
+                [
+                  2
+                ]
+              ],
+              [
+                1,
+                [
+                  2
+                ]
+              ],
+              [
+                2,
+                [
+                  2,
+                  4,
+                  5
+                ]
+              ],
+              [
+                3,
+                [
+                  2,
+                  3
+                ]
+              ],
+              [
+                4,
+                [
+                  2,
+                  6
+                ]
+              ],
+              [
+                5,
+                [
+                  2
+                ]
+              ],
+              [
+                6,
+                [
+                  7
+                ]
+              ],
+              [
+                7,
+                [
+                  0
+                ]
+              ],
+              [
+                8,
+                [
+                  0
+                ]
+              ],
+              [
+                9,
+                [
+                  1
+                ]
+              ],
+              [
+                10,
+                [
+                  8
+                ]
+              ]
+            ],
+            "v": 1,
+            "w": [
+              48.19,
+              37.13
+            ]
+          },
+          "P": [
+            "B",
+            "L",
+            "R",
+            "⿸1",
+            "⿺1"
+          ],
+          "f": [
+            1,
+            0.1348,
+            -0.0897,
+            0.8701,
+            0.7794,
+            0.896,
+            -0.1672,
+            0,
+            0.0625,
+            0.4375,
+            0.625,
+            0.5625,
+            0.6875,
+            0.125,
+            0,
+            0,
+            0.25,
+            0.4375,
+            0.4375,
+            0.625,
+            0.5625,
+            0.6875,
+            0.0625,
+            0,
+            0.4375,
+            0,
+            0.5625,
+            0.625,
+            0.25,
+            0.6875,
+            0,
+            0,
+            0.1875,
+            0.25,
+            0.3125,
+            0.5,
+            0.25,
+            0.0625,
+            0,
+            0,
+            0,
+            0.25,
+            0.3125,
+            0.4375,
+            0.25,
+            0.375,
+            0.3125,
+            0.4375,
+            0.5625,
+            0.25,
+            0.625,
+            0.4375,
+            0.375,
+            0.25,
+            0.1875,
+            0.0625,
+            0.625,
+            0.0625,
+            0.5,
+            0,
+            0.1875,
+            0.6875,
+            0.0625,
+            0.1875,
+            0,
+            0,
+            0.5,
+            0,
+            0,
+            0.125,
+            0.0625
+          ],
+          "ink": 7781.6,
+          "nl": 9,
+          "o": 9,
+          "s": "⿱覀示",
+          "u": {
+            "B": [
+              [
+                193.8,
+                -79,
+                846.2,
+                573.3
+              ],
+              [
+                31.74,
+                1.95,
+                3.42,
+                29.3
+              ],
+              2
+            ],
+            "L": [
+              [
+                76.9,
+                -13.8,
+                501.2,
+                742.4
+              ],
+              [
+                31.52,
+                33.35,
+                47.31,
+                19.74
+              ],
+              15
+            ],
+            "R": [
+              [
+                391.2,
+                -46.5,
+                921.6,
+                761.7
+              ],
+              [
+                37.62,
+                25.18,
+                27.05,
+                16.73
+              ],
+              30
+            ],
+            "T": [
+              [
+                127,
+                150.5,
+                865.2,
+                804.8
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "⿴1": [
+              [
+                289.1,
+                83.1,
+                708,
+                674.9
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "⿸1": [
+              [
+                341.5,
+                -74.1,
+                875.3,
+                545.3
+              ],
+              [
+                6.44,
+                17.97,
+                42.8,
+                107.76
+              ],
+              3
+            ],
+            "⿺1": [
+              [
+                504.9,
+                89,
+                918.9,
+                766.7
+              ],
+              [
+                27.34,
+                25.39,
+                2.93,
+                5.86
+              ],
+              2
+            ]
+          }
+        }
+      }
+    },
+    "pen-writing": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "DENSER": 1.7,
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 0,
+          "HEAVY": 400,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SHARES": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              70,
+              0
+            ],
+            [
+              70,
+              0
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "face": [
+            64.5,
+            -88,
+            949,
+            799
+          ],
+          "stem": [
+            [
+              53.596,
+              93.596
+            ],
+            [
+              50.684,
+              90.684
+            ]
+          ]
+        },
+        "heavy": 400,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {
+        "㐓": {
+          "G": {
+            "b": [
+              131,
+              -62,
+              921,
+              777
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ3Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2",
+                "uAR0ALgE5P+wBdT/kAbA/0QIwP/4CcD/nAwcAAQNKABADXAAnA3IAPgNmAIQDggDLA4MA0AO/AJMDpQCQA44ARwOVAD8DYD/1AxY/8QKCP/YBgj/BAYI/0wFDP+YBBT/OAR4/9wD4P/cA1gA3APQACQEPAFoBKwBTAVcAjAGDAOsCGAEBAmMBAgJkAQICZQECAmYBAQJnAQACZwEQAMgBBADIATgAiAEvAI8BJwCVASAApAEbALIBGgC3ATEAswECAPMBFADzATECVQFEApUBUwKJAWECvAEhArEBIQKmARgCowEYAqMBGAKjARAB/QC4AXkAbgEAAG4BHQA",
+                "UAAAAFAASwAGAFAABABQAAAAUAD7/1AA9v9PANf/TADF/zcAtv8oALL/EAC9/0cAFwBUAEwAKgBQAAMAUAD4/08A9P9GALn/CwCx/wYAsP8AALD///+w//3/sP/c/7L/xf/K/7D/4v+w/wAAsP8YALz/KwDD/zYAz/8/ANT/QwDb/0cA0f9CALD/IQCw/wAAsP/f/9//sP8DALD/AwCw/wAAsP/l/7D/z//A/8D/zP+2/+L/s//r/5v/YwAHAFAAAABQAP3/UAD9/1AAHABQADQAPQBQACMAUAAAAFAAxv8fALb/HwC2/x8Atv8rALz/MQDB/1AA2f9QAAAA"
+              ],
+              [
+                "MLQ3Q2LLQ2Q2LQ2Q2Q2Q2LQ2Q2Q2Q2Q2Q2LQ3Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q3Q2",
+                "UAswBkQLIAtECyQLQAsoCzwLKAs8CygLPAsoC2ADvArwArQKcAK0CigCNAsQAmALDAJ0CxACdAsYAnQLHAJwCxwCcAsgAnALYAJgC9QCYAvUAmAL1AJgC3AM7Av4DPQLWA0YDHQNJAyEDSQMrA0kDOAN/AsYDtQLQA6kC2QOdAtkDmwLZA5cCwQOVAsMDDgLCAw4CwQMNAsEDDALFAyMBhgMYAYcDBAGHAzEBfgLnAXUC3QFqAtgBYALUAV0C1AFHAtQBQAK8AVoCUQGMAlwBgQJmAb8CKgGBAmoBhQJqAYoCagG4Al4BpgKSAZICygGSAsoBlALLAZQCzAGUAswBlALMAY=",
+                "G//+/7D/AACw/9//3/+w/wIAsP8CALD/AgCw/wUAsP8DALD/0f+w/7r/2f+0/+T/nv9QAAAAUAAhAFAAIQBQACEAUAAKAFAACgBQAP7/UAD+/1AA/v9QAPv/UADv/08A4v9KAPD/UAAAAFAAGwBQADAAQAA3ADsAPwAyAFAAGwBQAAAAUAC2/wYAsP8CALD/IQCw/1AA3/9QAAEAUAAEAFAABgBQAAIAUADh/zsAyv8wAL7/HwC2/w8AsP8AALD/6/+w/9n/uv/U/73/zP/D/7//z/9//1AAAABQAAAAUAAKAFAAFABNABEATgD0/1MA9P9TALD/MQCw/wAAsP8AABv//v8="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2LQ3LQ2Q2Q2Q2LQ2Q2Q2Q2Q2Q2LLQ2Q2",
+                "BAkgCQQJEAn4CPgI6AjgCKAIoAegCKAHoAicB/AINAf0CBgH8AgYB+wIFAc0BdgGMAXYBiwF1AYsBdAGMAV4BjAFTAYYBUwGCAVMBuAEWAa0BGQGkAR8BnAEkAZwBMAGcATEBngE8AZ4BAwHeASEB1gEMAgkBEAJ+AOcCfADpAnwA7AJIASwCfgEXAn8BFwJ/ARcCSwInAlYCJwJnAicCdAIdAkECUgJBAkgCQ==",
+                "UAAAAFAA7f9FANj/SwDg/1AA9/9QAPf/UAAbAEwAIABcALD/IQCw/yMAsv8DALD/IQCw/1AA3/9QAAIAUAACAFAAsP8AALD/9P+w/+r/s//e/7b/1f+9/7D/1P+w/wAAsP8HALD/BwCw/wAAsP/5/7H/8f+z/+f/vv/R/7D/3/+w/1AADwBQAA8AUAD9/1AA/f9QAP3/UAAAAFAAGwBQADIAPgBQACUAUAAAAA=="
+              ],
+              [
+                "MLQ3Q2LQ2LQ2LQ3Q2",
+                "JAgICfAE0AjsBNAI6ATMCOgEyAjoBMgI6ATICBwFZAccBVwHJAVcB/AHiAf4B4gH+AeQBywIAAksCAQJKAgICSQICAkkCAgJJAgICQ==",
+                "EAAc/wMAsP8hALD/UADf/1AABgBQAAYAUAAGAFAABgBQAFAA/v9QAP7/UACw/1AAsP8GALD/BgCw/9//3/+w/wAAsP8AALD/EAAc/w=="
+              ]
+            ],
+            "v": 1,
+            "w": [
+              47.91,
+              44.01
+            ]
+          },
+          "f": [
+            1,
+            0.131,
+            -0.062,
+            0.921,
+            0.777,
+            0.8974,
+            -0.0602,
+            0.25,
+            0.25,
+            0.4375,
+            0.5,
+            0.5,
+            0.375,
+            0.5625,
+            0.4375,
+            0,
+            0.3125,
+            0.25,
+            0.5,
+            0.1875,
+            0,
+            0.5,
+            0,
+            0,
+            0.4375,
+            0.0625,
+            0.3125,
+            0.3125,
+            0,
+            0.5,
+            0,
+            0,
+            0.25,
+            0.25,
+            0.1875,
+            0.125,
+            0.375,
+            0.5,
+            0,
+            0.3125,
+            0.25,
+            0.4375,
+            0.5,
+            0.6875,
+            0.25,
+            0.0625,
+            0,
+            0,
+            0,
+            0.25,
+            0.5,
+            0.125,
+            0,
+            0,
+            0.125,
+            0,
+            0.375,
+            0.25,
+            0,
+            0,
+            0,
+            0,
+            0.375,
+            0,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.4375,
+            0.4375
+          ],
+          "ink": 7891.5,
+          "nl": 4,
+          "o": 4,
+          "s": "⿱可乙"
+        },
+        "㐙": {
+          "G": {
+            "b": [
+              102,
+              -60,
+              923,
+              782
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q3Q2LLQ2LQ3LQ2LQ2Q2Q2Q2Q3Q2Q2LQ2Q2Q2Q2Q2Q2Q2LQ2Q2LLQ2Q2Q3Q2",
+                "1ANQCiQEQAqMBBQKkAQUCpAEFAp8BzQKCAtwClALUAp8CwwKUAsACVALhAhQC4AIUAuACIgLHAiMC/QHRAvgBwAKzAf8CcwH+AnIB/gJxAf4CcQH+AnEBwgKAAdMCRQGTAkUBkwJEAZMCdQFTAnQBVAJzAVUCcwFRAzMBRQNzAWQDUAFkA00BZANMAWMDTAFiA0wBYANLAVsDSQFTA0gBUwNIAVMDSQFTA0oBUgNLAVEDSwF/AwsBcAMHAUUCywFBAosBUgJLAX8CCwFrAg8BawIPAWsCDwFaAUcBTQCvAToAbwEmAFMBZwBUAWoAVAFlAJQBcQFxAXMBcQFzAXMBcwFAAbMBQQGyAUIBiQESAckBHAHJASABzQE3Ac0BNwHNATgBxgELAjkA0QK5ANICuADTArcA0wK2ANMCtQDUAo=",
+                "Nv9sABgATQAQAFAA/v9QAP7/UAD8/1AADgBRADYAPwBUABIAUAD5/1AAAABQABUAUAAVAE4AGQBWAMX/DQCx/wIAsP8hALD/UADf/1AAAwBQAAMAUAADAFIA5/9QAOT/UADk/1AAAABQAAAAUAAhACEAUAAAAFAAAABQACQAUABQAB4AUAAAAFAAsP8AALD/EwCw/yEAt/8UALL/sP+l/7D/pf+w/wAAsP/f/9//sP8AALD/CgCw/wkAsP///7D/AACw/wAAsP/4/7D/+v+w//r/sP/6/7D/BgCw/wUAsP/R/7D/nf8OAN//UAAAAFAA+v9QAPr/UACw/1AAsP8AALD/AACw/9//y//E/7D/2P+w/wAAsP8HALD/BwCw/wcAsP/y/7H/7v+w//z/sP/f/9//sP8AALD/3/+w/zb/bAA="
+              ],
+              [
+                "MQ2Q2LQ2Q2Q2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ3Q2LQ2Q2Q2LQ2Q2",
+                "SAlYBGwKWAQACzgEjAscBIwL6AOMC7QD+AqgAyAGgAFYBPQAWARcAFgEJAAIBQgAsAXw/wQH8P/QCvD/iA3w/4wNoADIDewAJA6AAkgO/AFsDtgAbA4EAAwOnP+sDTD/8Aww//AMMP/wDDD/XAsQ/wwLEP+IByD/3AUg/9QDUP+oAywAqAN4AJgDhACkA2ABIAeIAiAHiAIgB4gCgAfQAmAJYANkCWADZAloA2QJrANkCbADYAm0A1wJtANcCbQDXAm0A6gDWANkA6wDQAPUAzAD5AMoA+wDKAPwAywD8ANcA+gDXAPoA1wD6AMUCFgESAlYBA==",
+                "AABQAAkAUAAQAE4AUABCAFAAAABQALr/FgCy/xwAtf9QAMX/UAAAAFAARAAMAE8ABgBQAAAAUAAAAFAAsv9QALH/HQC2/yMA+//lAE8ADwBQAAUAUADh/zsAyv8kALD/AwCw/wMAsP8DALD/AwCw////sP///7D//P+w/73/tv+w//j/sP/Y/67/2v+z/zsA2v9IANr/SADa/0gA2/9JAPT/UACw/1AAsP8AALD/AACw/9//3/+w/wMAsP8DALD/AwCw/9z/rv/D/8z/xv/J/8f/x/+w/9//sP9QAAcAUAADAFEAAwBRAAMAUQD8/1AAAABQAA=="
+              ],
+              [
+                "MQ2Q3Q2LLQ3Q2Q2Q3Q2Q2Q3LQ2LQ2Q3Q2Q2Q2Q2Q3",
+                "2AR4CdgEcAnMBHAJyARwCcQEbAnEBGgJxARoCcQEaAnYBOQIxAQoCMQEJAjIBCAIzAQgCMwEIAjMBCAI2AQgCNgEFAjYBBAI3AQMCOAEDAjgBAwI4AQMCPAIfAh0CnwIeAp8CHwKgAh8CoQIjAo0CYwKNAmMCjQJjApoCZQKaAmcCmgJoApoCaQKbAmkCnAJpApwCaQKdAmICtAJYArQCWAK0AlgCtAJfAWACeAEgAncBIAJ2AR8CdgEeAk=",
+                "UAAAAFAAsP8AALD/IQCw/1AA3/9QAAYAUAAGAFAABgBRAAIAUAD8/1AAIQAhAFAAAABQAAAAUAAAAFAAUABQAFAAAABQACEAIQBQAPz/UAD8/1AA/P9QAPz/UAAAAFAA3/9QALD/IQCw/wQAsP8EALD/BACw/wQAsP9QAAAAUAAAAFAA3/9QALD/IQCw/wAAsP8AALD/9P/F/7D/AwCw/wMAsP8DALD/AwCw/wAAsP8hALD/UADf/1AAAAA="
+              ],
+              [
+                "MQ2Q2Q2Q2Q2Q2Q2Q2Q2Q2LQ2",
+                "vAK4C9QCtAvoAqgL6AKoC+wCqAskCNgLBAw4DJgMAAyYDKgLmAyYC2QMiAssDHgLvAtsC9wKVAsYCVQLGAlUCxgJVAvYBhgLKAQYCygEGAsoBBgLjAMICygDCAu8ArQL",
+                "sP9eABwATAAWAFAAFgBQAP//UAD7/1AACwBRAFAANwBQAAAAUADF/xcAs/8PALH/CQCw/wQAsP8EALD/BACw/wQAsP8EALD/BACw/wQAsP8EALD/BACw/9T/sP+w/+n/"
+              ],
+              [
+                "MLQ3LQ2LQ2LQ2LQ3LQ2Q2Q2LQ3Q2Q3",
+                "yAR0B8gELAfIBCgHzAQkB9AEJAf4BCQH/AQkB/wEJAcQBTAHFAa8BkgGSAYgBgAGIAYABiAG/AUgBtQFIAbQBSQGzAUoBswF6AbMBcwHzAVACOQFtAj4BbgILAZUCfwGVAmAB1QJxAdUCcgHUAnMB0wJzAfwCMwH0AR8B8wEfAfIBHgHyAR0Bw==",
+                "UAAAAFAAAABQACEAIQBQAAAAUAAAAFAA6v9QAOr/UAD7/1oAPQA9AFkA/P9QAOv/UADr/1AAAABQAAAAUAAhACEAUAAAAFAAAABQAPj/UADx/08Atf9EALL/HQCw/xsAsP8AALD/AACw/9//3/+w/wAAsP8DALD/AwCw/yEAsP9QAN//UAAAAA=="
+              ]
+            ],
+            "v": 1,
+            "w": [
+              49.68,
+              41.12
+            ]
+          },
+          "f": [
+            1,
+            0.102,
+            -0.06,
+            0.923,
+            0.782,
+            0.9138,
+            -0.0253,
+            0.0625,
+            0.5,
+            0.5,
+            0.375,
+            0.3125,
+            0.5,
+            0.375,
+            0,
+            0,
+            0.375,
+            0.4375,
+            0.25,
+            0.25,
+            0.6875,
+            0.0625,
+            0,
+            0,
+            0.5,
+            0.25,
+            0.3125,
+            0.5625,
+            0.6875,
+            0,
+            0,
+            0,
+            0.0625,
+            0.4375,
+            0,
+            0.4375,
+            0.0625,
+            0,
+            0,
+            0.25,
+            0.5,
+            0.3125,
+            0.4375,
+            0.5,
+            0.5,
+            0.25,
+            0.0625,
+            0,
+            0.375,
+            0.25,
+            0.375,
+            0.625,
+            0.4375,
+            0.0625,
+            0,
+            0,
+            0.1875,
+            0.375,
+            0.25,
+            0,
+            0,
+            0,
+            0.25,
+            0,
+            0.4375,
+            0.4375,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.75
+          ],
+          "ink": 9297.8,
+          "nl": 5,
+          "o": 5,
+          "s": "⿱豆乙"
+        },
+        "㐒": {
+          "G": {
+            "b": [
+              146,
+              -62,
+              917,
+              787
+            ],
+            "p": [
+              [
+                "MQ2Q2Q2Q2Q3Q2Q3Q2Q2Q2Q2Q2Q2LQ3Q2LQ2Q2LQ2Q2LQ2Q2Q2Q2Q3Q2Q2Q2Q3Q2Q2Q2LQ2Q2Q2LQ2Q3LQ2Q2LLQ2Q2Q2Q2LQ3Q2Q2LLQ2Q2Q2Q2Q2Q2",
+                "+AjsCfgI7An8COwJMArQCUALkAlIC4wJUAuUCewLOArsC4wL7AuQC+ALnAvcC5wL3AucC9wLnAvcC6AL0AusC8wLrAvMC6wLzAuoC7QJhAuoCGQLIAhUC9wHSAuUBzgLkAcgCyAHCAqEBYAIfAV8CHwFdAh8BTgIfAU0CIgFKAiMBSgIjAUoCIwFLAjgCmQIvAtYCCwMNAiQDBQIkAzgBxgMLAYUDCgGGAwgBlQMqAVgDJAFYAyABWAMgAVgDIAFWAx4BUgMdAUkDGwF3AtgBdwLYAXcC2QF3AtoBdALdAXMC3QFzAt0BcwLcAUwC2AFDAtgBSwKYAU8BTQFNAUwBSwFKAUsBSQFLAXsBCgF1AQkBcgEIAXEBCAFxAQgBcQE/ATEBMAE6ASkBPwElAQIBYwEEAWMBBAFjAQUBYwE3AWMBGAGeASUB3gEnAdwBKQHbASkB0QEpAdABKQHQASgB5QCAAdIAvgGSAL8BkgCAAdcAhQHuAR8CLgEfAi8BIAITAYYCpgG9AqcBvQKnAb4CpwGLAucBjALkAY8C4wGPAsQBjwLfAMgC0ADIAv0ArAL9ALUCzwMTAy4DBwMwAz0C8AMIArYCwgJvAsACWQLzAi0CswIJAnUCSAJ2AkcCdgJBAnYCfgI7Ak=",
+                "c/9QAHP/UAAEAFAADQBPABsATADw/2EAx/84ALD/IACw/wAAsP/f/9//sP+w/7D/sP+w/7D/sP+w/9//3/+w/1AAsP9QALD/UAC1/wcAsP8JALH/DACx/xAAsv9GAL7/TQDq/0QA0v8uAL7/UADP/1AAAABQAAAAUAAhACEAUACw/1AAsP9QALD/TQABAFAADwBPABgATABQADoAUAD1/0gA1v9hAPD/SAAkAEgAJABQABMAUADf/1AA3/9QAN//KQC4/xIAsv8PALH/sP+i/7D/ov+w/wAAsP/f/9//sP9QALD/UACw/1AAuP8EALD/AACw/wEAsP8UALH/LwC+/1AA3/9QAAAAUAD5/04A7f9GANX/IQCw/yEAsP8hALD/6v+w/9T/vf/R/7//y//D/7D/3/+w/9//sP8AALD/AACw//3/sP/9/7D/3//f/7D/AACw/wAAsP9QALD/UADI/xIAsv+w/6f/sP8AALD/IQDO/0AAzv9AAM7/QADH/zgAuv8rAMf/UACw/1AAsP8AALD/AACw/9//3/+w/wAAsP8CALD/AgCw/9D/sP+w/+z/sP9MAA0AUQBGADsAUAAIAFAA4/8uALr/IAC2/xYAsP/o/7D/zf/C/9//sP8AALD/0/+w/3P/UAA="
+              ],
+              [
+                "MQ2LQ2Q2Q2Q2Q2LQ2Q2LQ2Q2Q2Q2Q2Q2Q2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q3LQ3Q2LQ2LQ2LQ2Q2",
+                "DAtQBDgLUARoCwgEaAv0A2gL4AMIC6gDpApsA9QJEAM0CFQC+AQYAfgEGAH4BBgBNATEADQEPAA0BBwANAQQAEAEEADgBNz/PAbc/8gG3P8wCtz/5AsQALwMKAAsDUwAnA1wAKANqADEDdwA/A18AhQOhAIcDogCVA5wAVQOUAAMDjj/2As4/9gLOP/YCzj/HAYI/4ADOP+AA0AAgANEAHgDSAB0A0wAcANQAHADUABwA1wAcAPgAIwEfAGwBRwC/AfMAvwHzAIACMwCoAgcA4AJTAOECUwDjAlUA4wJWAOMCawDjAmwA4AJvAN8CbwDfAm8A3wJuAMUBGgDEARoAxAEaAPwA2ADvANgA1QDAAS8A/QDvAPwA7wD9AP0B1AEDAtQBA==",
+                "AABQACsAUABQABgAUAAAAFAA0v8pALv/JQC5/yEAt/8fALb/HgC2/x4Atv8eALb/UADL/1AAAABQAAAAUABQAA0AUAANAFAAAABQAAAAUAD7/1AA9/9PAO//TwDo/0wAtP88ALL/HACz/x4At/88AOH/SgA6AHYAUAAIAFAA9v8+ALD/AQCw/wEAsP8BALD//v+w/7D/tv+w/wAAsP/P/9H/vv/H/8f/sP/f/7D/3/+w/wAAsP8vANr/RgDh/0oA9P9QAPT/UADt/1AA5f9MAPj/UADf/1AAsP8hALD/AACw/wAAsP/f/9//sP9QALD/UACw/1AAtP8CALD/CgCw/woAsP8KALD/1f+w/2D/YwBQAEcAAAAAALD/SQD9/1AAAABQAA=="
+              ],
+              [
+                "MQ2LQ3Q2LQ2Q2Q2LQ3LQ2Q3",
+                "IAV0BywFjAYsBSgGLAXUBSwF0AU4BcQFPAXEBTwFxAU8BcgFXAsIBmgLCAZoCxAGjAukBpwLQAegC0AHnAtEB4gLuAeIC7wHgAvEB3wLxAfwCsQHCAjEBywFgAckBYAHHAV4ByAFdAc=",
+                "TgAjAFAAAgBQAAAAUAAAAFAAIQAhAFAAsP9QALD/UACw/00A/v9QALD/UACw/woAsf8OALj/UAA//1AAtf/Z/7D/+f+w/9//3/+w/wAAsP8AALD/BACw/wQAsP8hALD/cQAAAE4AIwA="
+              ]
+            ],
+            "v": 1,
+            "w": [
+              49.02,
+              41.27
+            ]
+          },
+          "f": [
+            1,
+            0.146,
+            -0.062,
+            0.917,
+            0.787,
+            0.908,
+            -0.0964,
+            0.1875,
+            0.5,
+            0.5625,
+            0.5625,
+            0.5,
+            0.5,
+            0.6875,
+            0,
+            0,
+            0,
+            0.4375,
+            0.0625,
+            0.0625,
+            0.375,
+            0.5,
+            0,
+            0.125,
+            0.625,
+            0.4375,
+            0.25,
+            0.25,
+            0.4375,
+            0.3125,
+            0,
+            0.0625,
+            0.5,
+            0,
+            0.125,
+            0.25,
+            0.25,
+            0.4375,
+            0,
+            0,
+            0.25,
+            0.25,
+            0.375,
+            0.5,
+            0.5,
+            0.1875,
+            0,
+            0.0625,
+            0.25,
+            0.25,
+            0.4375,
+            0.5625,
+            0.375,
+            0,
+            0,
+            0,
+            0.375,
+            0.375,
+            0.125,
+            0,
+            0,
+            0,
+            0.3125,
+            0.0625,
+            0.4375,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.4375
+          ],
+          "ink": 8773.8,
+          "nl": 3,
+          "o": 3,
+          "s": "⿱召乙"
+        },
+        "票": {
+          "G": {
+            "b": [
+              86,
+              -83,
+              929,
+              770
+            ],
+            "p": [
+              [
+                "MLQ2Q2LQ3Q3LLLLQ2Q4Q3Q2LLQ3LQ2Q3Q3Q3LLLQ2Q2Q3Q3LQ2Q3LQ3Q2L",
+                "LARsBlQM2AaUDOAGlAwAB5QMKAdADHwHqAw0CawMRAnADGQJwAx4CcAMkAl4DNwJMAzcCRwM3AmECbQJoAkkCzAMSAt8DFALfAx8C3wMqAs0DOgL4AsIDNQLCAzMCwgMuAsEDKwLAAx0C+gLHAvkC/gDcAvYA3ALsANwC2ADfAs8A4ALNAOACxwDgAscA2wLHANoCyADZAsgA1wLQAPoCrQDwArQA8AK4APACggEwAokBMQKzAXkCugFgAnYA2AJNAOkCfQCpAnMAqQJzAKMCcwCgAncAmQJ5AJUCQQDJAkgA8AIKAOMCFwDMAdoA+gGaAO4BmgDqAZoA5AGZAOABmQDdAZkAzAG4AP8BfwD/AU0BPwFNAQwBjQEOAY=",
+                "o/9LAPn/UACw/0cAsP8AALD/3/+o/+f/sv8TALX/IACw/xcAsP8AALD/4P/e/7D/AACw/wIAsP+p/6v/tv9MAPr/UACw/0gAsP8AALD/3P/W/7r/8f+w/wAAsP8IALD/FQCz/xwAtf8SALH/BACw/wMAsP8AALD/+v+w//b/sf/8/7D/AACw/1AAsP9QAAAAUAAhAFAAIQBQAAsAQgA+AA0AUAAAAFAAAABQAPr/UAD3/1AASgBWAFYAtf/y/6//8P+w/wAAsP9QALD/UAAAAFAAFQBHACYARQAoAEoAIgBOABEATwAMAE8ADABQAAcAUAAAAFAAAABQAPb/UAD2/1AAAABQADUAEABQAAAAUACw/1AAsP8AALD/+v8="
+              ],
+              [
+                "MLLL",
+                "4AgUC8wIqAmcBogJiAbwCg==",
+                "VQBVAEwAtP+1/6z/rP9LAA=="
+              ],
+              [
+                "MLLL",
+                "3As0CYQLbAdUCVAHeAkUCQ==",
+                "YgBVAEMAs/+p/6z/tv9MAA=="
+              ],
+              [
+                "MLLL",
+                "wAgICaAIRAfIBiwHqAbsCA==",
+                "VgBVAEsAtP+2/6z/qv9MAA=="
+              ],
+              [
+                "MLLL",
+                "+AXkCBwGJAcUBAgH2APACA==",
+                "SQBVAFYAtf+7/6z/pf9KAA=="
+              ],
+              [
+                "MLQ2Q3Q3Q3LLQ3Q2Q2Q2Q3Q2",
+                "GAWsBGALAAWoCwgFqAsoBagLQAU8C7QFBAu0BfwKtAXsCrAF5AqsBcQKoAV8CpgFUAqUBewETAXUBEwFrARMBVwEWAU4BGAFMARkBSQEZAUUBGQFFARUBRQESAUYBEAFIAQkBUwE5ARoBMQEgASsBMwErAQ=",
+                "/v9QAPn/UACw/0gAsP8AALD/4f/d/7D/AACw/woAsP8cALX/IAC3/xMAsv8IALD/BgCw/wIAsP8AALD/+v+w//H/sf/l/7T/7f+w/wAAsP9QALD/UAAAAFAAEwBLAB0ASQAjAD8AMQA6ADcAIQBQAAAAUAA="
+              ],
+              [
+                "MLQ2Q4Q2Q2LLQ2LQ2Q3Q2LLLQ3Q2Q2Q6Q4Q3",
+                "OAj8AkwOQAOEDkgDhA5sA4QOjANADtAD7A0EBNANBAS8DQQEsA0ABHAN7APkDOQDSAJoAygCaAPYAWgDgAF8A3QBfANYAXwDWAFoA1gBYAOEAQADrAHYAswBuAIwArgCaAK4AngH8AJ8B5j/GAe0/zgGDADcBTgAkAVcAGgFXABEBVwARAVEAEQFKACwBcT/WAZU/wwH9P6YB7T+tAe0/rwHtP4ACMz+RAgM/0QISP9ECGD/PAiY/zwIvP8=",
+                "sP9NAPn/UACw/0UAsP8AALD/3//O/8H/6f+w/wAAsP8NALD/GQC0/w4Asf8EALD/AgCw/wAAsP/3/7D/9/+w/wAAsP9QALD/UAAAAFAAEQBDAC4AOQA5ACEAUAAAAFAA/v9QAFAAVABQAJb/5/+0/+D/t//e/7j/7v+w/wAAsP9QALD/UAAAAFAAIwAyAD8AKQBFACMASAARAFAAAABQAPL/UADV/0YAsP8jALD/AACw//r/sP/6/7D/AAA="
+              ],
+              [
+                "MQ4Q2Q5Q2Q2Q6",
+                "lAWYAZQFvAFYBRACDAVMAvgETALgBEwC3AQwAswE8AE8BEQBcAOUAJQC+P88AsD/1AGI/9QBVP/UATz//AE8/zgCPP8UA6j/GARMAAAF+ACUBYABlAWYAQ==",
+                "sP8AALD/5v/G/8j/5P+w/wAAsP9FALD/TwDx/0kA2/85AMj/MQDB/y0Avv8oALv/UADQ/1AAAABQAFAAAABQAO3/UADZ/0YA0/9CAM3/PgCw/yMAsP8AAA=="
+              ],
+              [
+                "MQ3Q4Q2Q3Q2Q3Q2",
+                "HA2I/0gNiP+EDez/hA0IAIQNKAAMDZAAwAtoAYAKLAJkCkACSApAAkQKQALsCQwC7AnYAewJsAEUCpgBvAo0ATQMMADUDKz/AA2I/xwNiP8=",
+                "AABQANP/UACw/xYAsP8AALD/2//Q/8D/1f+8/9T/vf/m/7D/AACw/xYAsP9QANL/UAAAAFAALQApAEUAKwBDADAAQAAzAD4AHQBQAAAAUAA="
+              ]
+            ],
+            "sg": [
+              [
+                0,
+                [
+                  0,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0
+                ]
+              ],
+              [
+                2,
+                [
+                  0,
+                  3,
+                  4
+                ]
+              ],
+              [
+                3,
+                [
+                  0
+                ]
+              ],
+              [
+                4,
+                [
+                  0,
+                  2
+                ]
+              ],
+              [
+                5,
+                [
+                  0
+                ]
+              ],
+              [
+                6,
+                [
+                  5
+                ]
+              ],
+              [
+                7,
+                [
+                  6
+                ]
+              ],
+              [
+                8,
+                [
+                  6
+                ]
+              ],
+              [
+                9,
+                [
+                  7
+                ]
+              ],
+              [
+                10,
+                [
+                  8
+                ]
+              ]
+            ],
+            "v": 1,
+            "w": [
+              45.76,
+              41.9
+            ]
+          },
+          "P": [
+            "B",
+            "L",
+            "R",
+            "⿸1",
+            "⿺1"
+          ],
+          "f": [
+            1,
+            0.086,
+            -0.083,
+            0.929,
+            0.77,
+            0.9154,
+            -0.0118,
+            0,
+            0.4375,
+            0.5625,
+            0.5,
+            0.5,
+            0.4375,
+            0.375,
+            0,
+            0,
+            0.5,
+            0.625,
+            0.4375,
+            0.625,
+            0.4375,
+            0.5625,
+            0,
+            0,
+            0.375,
+            0.1875,
+            0.25,
+            0.5,
+            0.25,
+            0.5625,
+            0,
+            0,
+            0.3125,
+            0.25,
+            0.25,
+            0.25,
+            0.375,
+            0.125,
+            0,
+            0,
+            0.0625,
+            0.5,
+            0.25,
+            0.25,
+            0.25,
+            0.0625,
+            0.125,
+            0.25,
+            0.3125,
+            0.5,
+            0.625,
+            0.625,
+            0.375,
+            0.25,
+            0.25,
+            0,
+            0.375,
+            0.3125,
+            0.25,
+            0.25,
+            0.3125,
+            0.4375,
+            0,
+            0.1875,
+            0.1875,
+            0.125,
+            0.625,
+            0.1875,
+            0,
+            0.125,
+            0.125
+          ],
+          "ink": 9452,
+          "nl": 9,
+          "o": 9,
+          "s": "⿱覀示",
+          "u": {
+            "L": [
+              [
+                61,
+                -64.7,
+                531.3,
+                733
+              ],
+              [
+                6.98,
+                11.61,
+                69.92,
+                4.32
+              ],
+              3
+            ],
+            "R": [
+              [
+                375.9,
+                -86.5,
+                945,
+                748.5
+              ],
+              [
+                46.1,
+                1.02,
+                3.77,
+                2.42
+              ],
+              10
+            ],
+            "⿸1": [
+              [
+                254,
+                -90,
+                921,
+                612
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ],
+            "⿺1": [
+              [
+                554,
+                82,
+                931,
+                754
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              1
+            ]
+          }
+        }
+      }
+    },
+    "woodblock": {
+      "manifest": {
+        "constants": {
+          "ALONE_STRETCH": 1.6,
+          "ANALYSIS": "X",
+          "ASCENT": 880,
+          "AXIS": {
+            "⿰": 0,
+            "⿱": 1,
+            "⿲": 0,
+            "⿳": 1
+          },
+          "AXIS_STACK": "⿱",
+          "BELOW_VOWELS": [
+            "ᅩ",
+            "ᅭ",
+            "ᅮ",
+            "ᅲ",
+            "ᅳ"
+          ],
+          "BINARY": [
+            "⿰",
+            "⿱",
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿸",
+            "⿹",
+            "⿺",
+            "⿻",
+            "⿼",
+            "⿽",
+            "㇯"
+          ],
+          "CELL_ROOM": 0.06,
+          "CELL_STRETCH": 2.2,
+          "CLEARED": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿺"
+          ],
+          "COLLIDE": 0.03,
+          "COLUMN_CLEARANCE": {
+            "pen-writing": [
+              0.104,
+              0.028
+            ],
+            "serif": [
+              0.088,
+              0.011
+            ]
+          },
+          "COMBINING_PLACES": [
+            "⿺0"
+          ],
+          "COVERING": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷"
+          ],
+          "COVER_BAR": 0.72,
+          "COVER_GAP": -24,
+          "COVER_ROOTS": [
+            "冖",
+            "宀",
+            "穴",
+            "雨"
+          ],
+          "CROSSING_SIZE": 64,
+          "DENSER": 1.7,
+          "DOT_VOWELS": [
+            "ᆞ",
+            "ᆟ"
+          ],
+          "EM": 1000,
+          "ENCLOSE": {
+            "⿴": "LRBT",
+            "⿵": "LRT",
+            "⿶": "LRB",
+            "⿷": "LBT",
+            "⿸": "LT",
+            "⿹": "RT",
+            "⿺": "LB",
+            "⿼": "RBT",
+            "⿽": "RB"
+          },
+          "ENCLOSING_LEAST": 0.5,
+          "ENCLOSING_PLACES": [
+            "⿴0",
+            "⿵0",
+            "⿶0",
+            "⿷0",
+            "⿸0",
+            "⿹0",
+            "⿼0",
+            "⿽0"
+          ],
+          "ENCLOSING_STRETCH": 1.4,
+          "ENTITY_LONGEST": 48,
+          "EVEN_LEAST": 60,
+          "EXPAND_DEPTH": 2,
+          "EXPAND_FEW": 3,
+          "EXTRA_OUTLINES": 2,
+          "FACING": [
+            72,
+            53
+          ],
+          "FACING_LEAST": [
+            24,
+            21
+          ],
+          "FACING_PLACES": {
+            "B": "T",
+            "L": "R",
+            "R": "L",
+            "T": "B"
+          },
+          "FOREIGN_COST": 0.5,
+          "FORM_POSITION": {
+            "bottom": "B",
+            "left": "L",
+            "right": "R",
+            "top": "T"
+          },
+          "FULL": "國圖體觀讀鬱識護議變顯襲驚響露臨",
+          "GROWN": 1,
+          "GROW_Y": 0,
+          "HEAVY": 400,
+          "HELD_AGREE": 0.5,
+          "HELD_OFTEN": 8,
+          "HOST_EXTENT": 1.25,
+          "HOST_SNAP": 1.05,
+          "INSIDE": {
+            "⿴": [
+              0.2,
+              0.15,
+              0.8,
+              0.8
+            ],
+            "⿵": [
+              0.2,
+              0,
+              0.8,
+              0.8
+            ],
+            "⿶": [
+              0.2,
+              0.2,
+              0.8,
+              1
+            ],
+            "⿷": [
+              0.2,
+              0.15,
+              1,
+              0.85
+            ],
+            "⿸": [
+              0.3,
+              0,
+              1,
+              0.78
+            ],
+            "⿹": [
+              0,
+              0,
+              0.75,
+              0.78
+            ],
+            "⿺": [
+              0.3,
+              0.25,
+              1,
+              1
+            ],
+            "⿼": [
+              0,
+              0.15,
+              0.8,
+              0.85
+            ],
+            "⿽": [
+              0,
+              0.25,
+              0.7,
+              1
+            ]
+          },
+          "INSTANCE_HOSTS": 12,
+          "INSTANCE_KEPT": 0.75,
+          "JAMO": [
+            [
+              "L",
+              4352,
+              4446
+            ],
+            [
+              "L",
+              43360,
+              43388
+            ],
+            [
+              "V",
+              4449,
+              4519
+            ],
+            [
+              "V",
+              55216,
+              55238
+            ],
+            [
+              "T",
+              4520,
+              4607
+            ],
+            [
+              "T",
+              55243,
+              55291
+            ]
+          ],
+          "JAPANESE_USE": 3,
+          "KEPT": 0.5,
+          "KIN_COST": 0.5,
+          "KIN_HOSTS": 24,
+          "KIN_NARROW": 0.8,
+          "KIN_OUTER_HOSTS": 3,
+          "KIN_PLACES": {
+            "⿸1": "R",
+            "⿺1": "R"
+          },
+          "KIN_TRIED": 16,
+          "LIKENESS": 0.45,
+          "LIKENESS_OVERLAID": 0.35,
+          "MODIFIABLE": [
+            "⿴",
+            "⿵",
+            "⿶",
+            "⿷",
+            "⿻",
+            "⿼",
+            "㇯"
+          ],
+          "MODIFIER_LONGEST": 64,
+          "OPENING_SHARE": 0.85,
+          "OPEN_ONE_SIDE": 4,
+          "OPEN_ROOM": 0.15,
+          "OVERLAY": "⿻",
+          "OVERLAY_ANY": 60,
+          "OVERLAY_CROSS": 0.5,
+          "OVERLAY_GROUPS": "⿻*",
+          "OVERLAY_HOSTS": 24,
+          "OVERLAY_INK": 2,
+          "PART_SCALE_LEAST": 0.2,
+          "PART_SPREAD": [
+            1.13,
+            1.26
+          ],
+          "PART_STEMS": [
+            0.37,
+            0.295
+          ],
+          "PLACED_NESTED": 0.5,
+          "PLACED_UNITS": 40,
+          "RERANK": 2,
+          "RERANK_WEIGHTS": [
+            -0.0193,
+            0.3709,
+            0.004,
+            0.0014
+          ],
+          "ROOM_HOSTS": 3,
+          "ROOM_MARGIN": 0.4,
+          "ROOM_TRUST": 0.5,
+          "ROW_STRETCH": 4,
+          "SEARCHED": 1,
+          "SHARES": {
+            "⿰,2": [
+              0.5,
+              0.2,
+              1,
+              -0.034
+            ],
+            "⿱,2": [
+              0.3,
+              0.5,
+              1,
+              -0.015
+            ],
+            "⿲,3": [
+              0.5,
+              0.2,
+              0.85,
+              -0.009
+            ],
+            "⿳,3": [
+              0.5,
+              0.4,
+              0.75,
+              -0.006
+            ]
+          },
+          "SHARES_OLD": {
+            "⿲,3": [
+              0.5,
+              0.95
+            ],
+            "⿳,3": [
+              0.85,
+              0.75
+            ]
+          },
+          "SIDED": 0.8,
+          "SIDED_PLACES": [
+            "L",
+            "T"
+          ],
+          "SLOTS": {
+            "⿰": "LR",
+            "⿱": "TB",
+            "⿲": "LCR",
+            "⿳": "TMB"
+          },
+          "SQUEEZE": 0.15,
+          "STATIC": true,
+          "STATIC_GROW": 20,
+          "STEM_CURVE": [
+            [
+              65.09,
+              -1.129
+            ],
+            [
+              28.14,
+              -0.417
+            ]
+          ],
+          "STEM_SPAN": 90,
+          "STRETCH": 1.6,
+          "STRETCHED": 4,
+          "STROKE_EVIDENCE": 4,
+          "STROKE_HOSTS": 60,
+          "STROKE_SHARE": 0.25,
+          "SUBTRACT": "㇯",
+          "SURE": 0.9,
+          "SWEEP_END": 0.12,
+          "SWEEP_FOOT": 0.3,
+          "SWEEP_PRESSED": 0.4,
+          "SWEEP_REACH": [
+            0.15,
+            0.25
+          ],
+          "SWEEP_RISE": 0.3,
+          "TEACHERS_OVERLAY": 3,
+          "TEMPLATES": 5,
+          "TEMPLATE_GROW": 1,
+          "TEMPLATE_ON": 0.6,
+          "TEMPLATE_SIZE": 48,
+          "TERNARY": [
+            "⿲",
+            "⿳"
+          ],
+          "TONES": "〮〯",
+          "TRANSPLANT_CANDIDATES": 20,
+          "TRANSPLANT_HOSTS": 80,
+          "TRANSPLANT_TOLERANCE": 40,
+          "TYPICAL_AGREE": 2,
+          "TYPICAL_EXTRA": 0.1,
+          "TYPICAL_FEW": 4,
+          "TYPICAL_GLYPH": 0.2,
+          "TYPICAL_HOSTS": 24,
+          "TYPICAL_MISSING": 0.1,
+          "TYPICAL_SHARE": 0.3333333333333333,
+          "TYPICAL_SIZE": 32,
+          "UNARY": [
+            "⿾",
+            "⿿",
+            "〾"
+          ],
+          "UNJAPANESE_COST": 0.5,
+          "UNLIKE": 2,
+          "UPPER_HOSTS": 8,
+          "VARIANT": "〾",
+          "WEIGHT_GROWTH": 3,
+          "face": [
+            49,
+            -120,
+            948,
+            878.5
+          ],
+          "stem": [
+            [
+              62,
+              102
+            ],
+            [
+              24,
+              64
+            ]
+          ]
+        },
+        "weighted": true,
+        "heavy": 400,
+        "spelled": [],
+        "files": {
+          "hosts": {
+            "bytes": 0
+          }
+        }
+      },
+      "records": {}
+    }
+  }
+}
