@@ -2821,23 +2821,24 @@ export class Composer {
 
   /** 吉祥如意: 陈坚, 2011-01-12 (https://news.fznews.com.cn/kjww/2011-1-12/2011112ql7wk9qCih23027.shtml).
    *  Sets top 士 (host 吉) directly over the shared 口 beside left-radical 女 (host 如), with
-   *  full-height 意 on the right and balanced 祥 below across all five faces. */
+   *  lower wings 女 and 意, and a narrow, tall 祥 descending beneath the shared mouth. */
   auspiciousInscription(node, region) {
     if (!Array.isArray(node) || node[0] !== '⿳' || keyOf(node) !== '⿳士⿲女口意祥') return null
     const cells = [
-      ['士', [0.27, 0.73, 0.57, 0.99]],
-      ['女', [0.02, 0.41, 0.29, 0.81]],
-      ['口', [0.32, 0.44, 0.52, 0.69]],
-      ['意', [0.57, 0.41, 0.97, 0.96]],
-      ['祥', [0.10, 0.00, 0.90, 0.38]],
+      ['士', [0.30, 0.79, 0.70, 0.99]],
+      ['女', [0.02, 0.43, 0.36, 0.75]],
+      ['口', [0.39, 0.49, 0.61, 0.72]],
+      ['意', [0.64, 0.42, 0.97, 0.78]],
+      // 羊's stem is right of its glyph centre: this optical offset aligns it with 吉.
+      ['祥', [0.15, 0.00, 0.68, 0.44]],
     ]
     if (cells.some(([ch]) => this.excluded(ch))) return null
     const emboldenByStyle = {
-      sans: [[0.04, -0.06], [0.16, 0.06], [0.38, 0.26], [0.18, 0.04], [-0.24, 0.24]],
-      serif: [[0.10, 0.02], [0.18, 0.08], [0.44, 0.26], [0.20, 0.04], [-0.20, 0.22]],
-      fangsong: [[0.08, 0.04], [0.08, 0.04], [0.20, 0.14], [0.06, 0.02], [-0.12, 0.16]],
-      regular: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [-0.10, 0.12]],
-      'pen-writing': [[0.06, 0.04], [0.08, 0.04], [0.18, 0.12], [0.06, 0.02], [-0.12, 0.14]],
+      sans: [[0.04, -0.06], [0.16, 0.06], [0.38, 0.26], [0.18, 0.04], [0.12, 0.08]],
+      serif: [[0.10, 0.02], [0.18, 0.08], [0.44, 0.26], [0.20, 0.04], [0.16, 0.08]],
+      fangsong: [[0.08, 0.04], [0.08, 0.04], [0.20, 0.14], [0.06, 0.02], [0.06, 0.04]],
+      regular: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [0.04, 0.04]],
+      'pen-writing': [[0.06, 0.04], [0.08, 0.04], [0.18, 0.12], [0.06, 0.02], [0.06, 0.04]],
     }
     const embolden = emboldenByStyle[this.fontStyle] ?? emboldenByStyle.sans
     let frame = region
@@ -2848,19 +2849,37 @@ export class Composer {
       const topInset = region[3] < this.face[3] - 0.02 * fh ? 0.05 * rh : 0
       if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
     }
+    // These exports separate 礻 from 羊. Lift the short radical's foot while preserving
+    // both masters and the full-height 羊; the last stem then makes the diamond's point.
+    const shortRadicalContours = {
+      '260f27c8dd4b79815c34a8238f9cddd1181fe14df3b0ccb0770455fecf00f373': [6, 7, 8, 9, 10],
+      '74b40eb316f2cd55cb4aeb65711028d1a1293e20aebc9d9c9028cd5819f8c029': [6, 7, 8, 9, 10],
+      '2358cd0b8c52ed7888571b2c1315d403eff930b87cf1b5f2d42d869dae9feeb8': [1, 2],
+      'bc317e2201e8d626176aba3c8b77de02ef59953140fbb5dc7b94e14259b3abe3': [0, 1],
+      'a479e240d126b198575775b2de25a9b3c24294b808ceaf24244df4aa31052d5f': [0, 3],
+    }
+    const taperedAuspice = glyph => {
+      const record = this.glyphRecord?.('祥')
+      const indices = record?.p && shortRadicalContours[hexOf(JSON.stringify(record.p))]
+      if (!indices) return glyph
+      const lift = points => points.map((v, i) => i % 2 ? glyph.box[3] + (v - glyph.box[3]) * 0.76 : v)
+      return derived(glyph, glyph.contours.map((c, i) => indices.includes(i)
+        ? { ...c, light: lift(c.light), heavy: lift(c.heavy) } : c))
+    }
     const parts = []
     for (let i = 0; i < cells.length; i++) {
       const [ch, box] = cells[i]
       const target = mapped(box, [0, 0, 1, 1], frame)
       const cut = (this.data || this._customHost)
-        ? (ch === '士' ? this.host('⿱', 0, '士', ['口'], target) : ch === '女' ? this.host('⿰', 0, '女', ['口'], target) : null)
+        ? (ch === '士' && !this.excluded('吉') ? this.host('⿱', 0, '士', ['口'], target) : ch === '女' && !this.excluded('如') ? this.host('⿰', 0, '女', ['口'], target) : null)
         : null
       let base
-      if (cut) {
+      if (cut && !this.excluded(cut.record.h)) {
         base = placed(cut.piece, cut.piece.box, target, partInk(cut.piece), `host ${cut.record.h}`)
       } else {
-        const glyph = this.glyph(ch)
+        let glyph = this.glyph(ch)
         if (!glyph) return null
+        if (ch === '祥') glyph = taperedAuspice(glyph)
         base = placed(glyph, glyph.box, target, partInk(glyph), `glyph ${ch}`)
       }
       const dir = growthDirection(base)
