@@ -36,8 +36,10 @@ it('draws a component no code point names from the form cut for it', async () =>
     expect(isComponentForm(ENTITY, style)).toBe(true)
     expect(componentDrawing(ENTITY, style)?.d).toMatch(/^M/)
   }
-  // Kaisho and Fangsong draw only their own forms; a form written by hand is not replaced.
-  expect(isComponentForm(ENTITY, 'pen-writing')).toBe(false)
+  // Kaisho and Fangsong draw only their own forms; a Sans-only form never leaks into them, and a form written by hand is not replaced.
+  const sansOnly = Object.keys(data.forms.sans).find(k => !data.forms['pen-writing']?.[k] && !Object.values(data.aliases ?? {}).includes(k))
+  expect(sansOnly).toBeDefined()
+  expect(isComponentForm(sansOnly, 'pen-writing')).toBe(false)
   expect(componentDrawing('#(-𠃍㇉)', 'sans')?.d).toBe(handWritten)
   const source = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
   const { parts } = await compose(source, `⿰木${ENTITY}`, { fontStyle: 'sans' })
