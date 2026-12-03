@@ -979,22 +979,25 @@ export const COMPONENT_FIXES = {
       if (parts.length !== 2) return parts
       const [water, walk] = parts
       // These hosts spell the left side with 氵. R+02BE writes the full 水.
-      if (!['learned 沼', 'learned 洽', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
+      if (!['learned 沼', 'learned 洽', 'learned 泊', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
       if (composer.excluded('水')) return parts
       let origin = 'glyph 水'
+      let donorChar = '水'
       let glyph = composer.glyph('水')
       if (!glyph) return parts
-      // 沀 supplies a full 水 already drawn for a narrow left column.
+      // 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
       const donors = {
-        regular: ['6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', [0, 2]],
-        'pen-writing': ['14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', [1, 2]],
+        regular: ['沀', '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', [0, 2]],
+        'pen-writing': ['沀', '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', [1, 2]],
+        woodblock: ['沝', '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', [0, 1]],
       }
       const donor = donors[composer.fontStyle]
-      const record = donor && !composer.excluded('沀') && composer.glyphRecord('沀')
-      if (record && hexOf(JSON.stringify(record.p)) === donor[0]) {
+      const record = donor && !composer.excluded(donor[0]) && composer.glyphRecord(donor[0])
+      if (record && hexOf(JSON.stringify(record.p)) === donor[1]) {
         const host = partOf(record)
-        glyph = derived(host, donor[1].map(i => host.contours[i]))
-        origin = '水 from 沀'
+        glyph = derived(host, donor[2].map(i => host.contours[i]))
+        donorChar = donor[0]
+        origin = `水 from ${donorChar}`
       }
       if (!composer.partial) {
         if (composer.weighted) composer.balance(parts)
@@ -1002,11 +1005,11 @@ export const COMPONENT_FIXES = {
       }
       const inkOf = part => union(groupRings([part], 24).map(pointsBox))
       const left = inkOf(water), right = inkOf(walk), frame = union([left, right])
-      // The full 水 needs a two-sided column, as in 沀. Keep each part's vertical extent.
+      // The full 水 needs a two-sided column. Keep each part's vertical extent.
       const width = widthOf(frame)
       const leftRoom = [frame[0], left[1], frame[0] + .43 * width, left[3]]
       const rightRoom = [frame[0] + .46 * width, right[1], frame[2], right[3]]
-      const full = placed(glyph, glyph.box, leftRoom, composer.ink(origin === 'glyph 水' ? '水' : '沀'), origin)
+      const full = placed(glyph, glyph.box, leftRoom, composer.ink(donorChar), origin)
       const neighbour = { ...walk, target: mapped(walk.target, right, rightRoom), fixed: true }
       if (!composer.partial && composer.staticFace) composer.staticBalance([full, neighbour])
       return [{ ...full, target: mapped(full.target, inkOf(full), leftRoom), fixed: true }, neighbour]
