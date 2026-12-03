@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'bun:test'
 import { COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
 import { Composer, designedSources } from 'han-compose/compose'
+import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
 import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
 import { character, constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
@@ -829,6 +830,14 @@ describe('爨 in a sparse Pen export', () => {
       expect(Composer.prototype.cuanParts.call({ ...composer, ...change }, node, region, true)).toBeNull()
     }
   })
+  it('stores four valid Woodblock 爨 groups', () => {
+    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.groups).toHaveLength(4)
+    for (const group of cuanForms.woodblock.groups) {
+      expect(group.b.every(Number.isFinite)).toBe(true)
+      expect(group.p.length).toBeGreaterThan(0)
+    }
+  })
 })
 
 it('opens both gaps around 从 while preserving the bars of ⿱一丛', () => {
@@ -1206,7 +1215,8 @@ describe('招財進寶 ⿺辶⿱宀⿱⿰王尔⿲隹貝招', () => {
       expect(nested[0][0]).toBeGreaterThan(unnested[0][0])
       expect(nested[1][3]).toBeLessThan(unnested[1][3])
     }
-    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'unknown', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toHaveLength(7)
   })
 
   it('uses standalone 貝 in Sans unless 貝 is excluded', () => {
