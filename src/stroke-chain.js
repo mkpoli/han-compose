@@ -23,6 +23,13 @@ const SEGMENTS = {
   乛: 'H', 亅: 'S', 𠃊: 'SH', 𠃋: 'PH', 𠃌: 'HS', 𠃍: 'HS', 𠃑: 'SHS', 𠄌: 'ST', 𠄎: 'HSHS', '⺄': 'HN',
   '◝': 'a', '◞': 'b', '◟': 'c', '◜': 'd',
 }
+/** CJK Strokes block (U+31C0–U+31E5) aliases for the canonical Han strokes the exports carry.
+ *  @type {Readonly<Record<string, string>>} */
+const STROKE_ALIASES = {
+  '㇆': '𠃌', '㇏': '乀', '㇐': '一', '㇑': '丨', '㇒': '丿', '㇓': '丿', '㇔': '丶',
+  '㇕': '𠃍', '㇖': '乛', '㇗': '𠃊', '㇙': '𠄌', '㇚': '亅', '㇜': '𠃋', '㇞': '𠃑',
+  '㇟': '乚', '㇠': '乙', '㇡': '𠄎',
+}
 /** A segment's direction, x then y, y up. @type {Record<string, [number, number]>} */
 const STEP = { L: [-1, 0], H: [1, 0], S: [0, -1], P: [-1, -1], N: [1, -1], T: [1, 1], a: [1, -1], b: [-1, -1], c: [-1, 1], d: [1, 1] }
 /** How many orderings of one axis are tried. */
@@ -69,6 +76,7 @@ export function parseChain(text) {
         if (named && SEGMENTS[named]) { char = named; end = stop; break }
       }
     }
+    if (char) char = STROKE_ALIASES[char] ?? char
     if (!char || !SEGMENTS[char]) return null
     at = end
     let cross = null

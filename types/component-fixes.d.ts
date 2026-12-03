@@ -23,6 +23,10 @@ export declare function dotIn(composer: any, band: any): {
     native: any;
     origin: any;
 } | null;
+/** Preserve the native final-乙 drawing when its two operands are edited separately. */
+export declare function nativeEulParts(composer: any, key: any, region: any): any[] | null;
+/** Exact glyph donors needed before either the whole or separated drawing is evaluated. */
+export declare function eulSources(key: any, style: any): any[];
 export declare const WEALTH_IDS = "\u2FFA\u8FB6\u2FF1\u5B80\u2FF1\u2FF0\u738B\u5C14\u2FF2\u96B9\u8C9D\u62DB";
 /** Whether a positive weight widens (+1) or thins (-1) `part`'s contours. */
 export declare function growthDirection(part: any): -1 | 1;
@@ -52,7 +56,48 @@ export declare function enclosedZeroTarget(zero: any, opening: any): any[];
  * The corrections, by description. `glyphs` ties each to the outlines it was read against.
  * A correction that cannot find the parts it names leaves the drawing as it is.
  */
+export declare const WATER_XING_DONORS: {
+    regular: {
+        char: string;
+        hash: string;
+        contours: number[];
+    };
+    'pen-writing': {
+        char: string;
+        hash: string;
+        contours: number[];
+    };
+    woodblock: {
+        char: string;
+        hash: string;
+        contours: number[];
+    };
+};
 export declare const COMPONENT_FIXES: {
+    '\u2FF1\u53EF\u4E59': {
+        glyphs: {};
+        matches(composer: any): boolean;
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u8C46\u4E59': {
+        glyphs: {};
+        matches(composer: any): boolean;
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u53EC\u4E59': {
+        glyphs: {};
+        matches(composer: any): boolean;
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u8980\u4E59': {
+        glyphs: {};
+        matches(composer: any): boolean;
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u2FF0\u864E\u2FFF\u864E\u8C9D': {
+        glyphs: {};
+        apply(parts: any, composer: any): any;
+    };
     '\u2FF2\u5B50\u5B50\u5B50': {
         glyphs: {};
         apply(parts: any, composer: any): any;

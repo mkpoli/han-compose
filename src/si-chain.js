@@ -36,6 +36,11 @@ const cuts = {
     hostHash: 'a160d275562817e739d6717abcbe8c2464d0990ac52ed945bcbbf7a55217d119',
     donorHash: 'b1fec889891c0d2a7290929f9335180465f407b5e2f3da34d97fe30ab75bdfa1',
   },
+  'woodblock': {
+    donor: '四', host: [1, 29, 20], bend: [1, 11, 21], stretch: [13, 18],
+    hostHash: 'c34784e10911a293e07319323e58c67ab018c60533e3e889630863d2d268e198',
+    donorHash: 'd955a8d005e059035ab44544fa3920a8029703dfaa1a4df38c0364379f8c7157',
+  },
 }
 
 export const siBendDonor = (/** @type {string} */ style) => cuts[style]?.donor

@@ -110,6 +110,17 @@ export declare function raster(group: any, size?: number): Uint8Array<ArrayBuffe
 export declare const runsBack: (p: any) => boolean;
 /** A contour's segments drawn the other way round: the same outline, wound as the glyph was drawn. */
 export declare function backwards(segs: any): (string | any[])[][];
+/** Preserve the Bezier outlines of several placed pieces as one editable IDS operand.
+ * @param {any[]} pieces @param {string} origin */
+export declare function joinedDrawing(pieces: any[], origin: string): {
+    part: any;
+    source: any;
+    target: any;
+    weight: number[];
+    native: any;
+    origin: any;
+    fixed: boolean;
+};
 /** Placed parts as one SVG path in a 1000 × 1000 box, y down from the em's top (`compose.svg_path`);
  *  fill it with the nonzero rule. A part whose source runs the other way, or whose flip turns it
  *  over, is drawn backwards as a whole, so overlapping ink adds up and its counters stay holes. */

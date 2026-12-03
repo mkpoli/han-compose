@@ -316,6 +316,135 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
+const recordMatches = (composer, char, digest) => {
+  const record = composer.glyphRecord(char)
+  return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
+}
+
+// Native whole glyphs stay together through weighting, then split into editable operands.
+// Each tuple names the encoded character, exact outline digest and final 乙 contours.
+const EUL_NATIVE = {
+  'sans': {
+    '⿱可乙': ['㐓', '1b5a5819ddec081bd1053a89edf522ac237c8c0f4079a75644e3af942730e439', [4, 5]],
+    '⿱豆乙': ['㐙', 'ea904c973a2e1ad5ef1c266f4d5169afe113dd9ba7dc68fded4daec90c35bd41', [6, 7]],
+    '⿱召乙': ['㐒', '5aecf973e8e72427b6cb0f738dd3fcf1c08a15ff632c103dcad6dbf1932e5f14', [5, 6]],
+    '⿱覀乙': ['𰀽', 'ad246b9fd80b8dbc8844f5e1e3aed26636f76187e1342545a9da19ad9e590ec3', [1]],
+  },
+  'serif': {
+    '⿱可乙': ['㐓', '57d71439effc77dacc6bad5459b681bf21ac167bfaf8d8cc9fbd171b47ac4488', [0, 1]],
+    '⿱豆乙': ['㐙', 'de0b8067f351a18a4052d787987026645b5ba113be4153bad9821da194cabcbd', [7, 8]],
+    '⿱召乙': ['㐒', 'f0613c932ac660cf1adb114b8ebe32118e91e229a21e705f7953aa78214c67b6', [0, 1]],
+    '⿱覀乙': ['𰀽', '657b00bb9dfead9e20ae6714c4654f8dd22664adac0f999be27880ba732bffdf', [0]],
+  },
+  'regular': {
+    '⿱可乙': ['㐓', 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b', [3]],
+    '⿱豆乙': ['㐙', '925f8d0a6fd915cf8fb0918c9960296f5b2109e0c209c4fdd55a5f55cfb7d246', [4]],
+    '⿱召乙': ['㐒', '2c4871dbd93dd7004a1233ffe00808613501dc6771867c83b42e8e6deb6af48c', [2]],
+  },
+  'pen-writing': {
+    '⿱可乙': ['㐓', 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c', [0]],
+    '⿱豆乙': ['㐙', 'a47445a2b534c8f60562688b23e3a890367058734881c724a5f638cc15a60514', [1]],
+    '⿱召乙': ['㐒', 'cefb81464cf80c0f222793e2bacc5276c2026c42dfe3100a5f1023d4f6f8d237', [1]],
+  },
+}
+
+/** Preserve the native final-乙 drawing when its two operands are edited separately. */
+export function nativeEulParts(composer, key, region) {
+  const spec = EUL_NATIVE[composer.fontStyle]?.[key]
+  if (!spec) return null
+  const [char, hash, lower] = spec
+  if ([char, ...Array.from(key).slice(1)].some(ch => composer.excluded(ch)) || !recordMatches(composer, char, hash)) return null
+  const glyph = composer.glyph(char)
+  if (!glyph) return null
+  const host = composer.place(glyph, region, composer.ink(char), `glyph ${char}`)
+  if (!composer.separate) return [host]
+  const leafParts = final => [
+    [derived(final, final.contours.filter((_, i) => !lower.includes(i))), `${Array.from(key)[1]} from ${char}`],
+    [derived(final, lower.map(i => final.contours[i])), `乙 from ${char}`],
+  ]
+  return [{ ...host, rccGroup: { key }, rccLeaf: 0, rccLeafCount: 2, leafParts }]
+}
+
+// FangSong's 艺 supplies a wide final with intact shoulder and diagonal. The static master
+// grows outward here: positive y weight restores the upper component's compressed horizontals.
+// Operand boxes are fractions of the ink frame, y up; source contours remain unwarped.
+const EUL_DONORS = {
+  'fangsong': {
+    可: '1b236dbe1708e746b40fb9b00b00ab909a55e920ca2edd36613f5ccb7bbfd265',
+    豆: 'ee425c6f679c87e7c719d56534404a810d3133f40c5399ffecda6d15005230ce',
+    召: '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
+    票: 'dcf0f309529651aa5b71483bcfffee074620f3cdc99843abf1e1d54ee91bcde6',
+    艺: '3d40ab2c26c551aa98085602162abff3c77a4b7215ad73082b9adddf36fe1d43',
+  },
+  'regular': {
+    票: '390afc4c29f5f0f707108c3340b9d4eec48a4d53c1f81a75c40b93ef5c8d2600',
+    㐓: 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b',
+  },
+  'pen-writing': {
+    票: '6e910b2a567c6a6d7dc2916f5ed12b65d072213f9308869f921bf76200f724e3',
+    㐓: 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c',
+  },
+}
+
+const EUL_LAYOUTS = {
+  fangsong: {
+    face: [53, -110, 949.5, 800],
+    可: { frame: [48, -89.2, 938.8, 760], upper: '可', top: [0.00, 0.47, 1.00, 1.00], bottom: [0.08, 0.00, 0.97, 0.45], weight: [0, 0.32] },
+    豆: { frame: [29.2, -78.7, 959.2, 771.6], upper: '豆', top: [0.00, 0.46, 1.00, 1.00], bottom: [0.08, 0.00, 0.97, 0.43], weight: [0, 0.28] },
+    召: { frame: [62.1, -79.3, 888.5, 778], upper: '召', top: [0.00, 0.46, 0.96, 1.00], bottom: [0.08, 0.00, 1.00, 0.43], weight: [0, 0.30] },
+    覀: { frame: [113.5, -77.5, 866.1, 766.6], upper: '票', contours: [0, 5, 6, 7, 8], top: [0.00, 0.47, 0.98, 1.00], bottom: [0.04, 0.00, 1.00, 0.44], weight: [0, 0] },
+    lower: '艺', contour: 0,
+  },
+  regular: {
+    face: [89.36, -56.05, 914.55, 799.9],
+    覀: { frame: [122.4, -56.0, 881.5, 799.9], upper: '票', contours: [2, 3, 4, 5, 6], top: [0.04, 0.49, 0.94, 1.00], bottom: [0.12, 0.00, 0.96, 0.47], weight: [0, 0] },
+    lower: '㐓', contour: 3,
+  },
+  'pen-writing': {
+    face: [64.5, -88, 949, 799],
+    覀: { frame: [99.9, -88.0, 913.6, 799.0], upper: '票', contours: [0, 1, 2, 3, 4], top: [0.04, 0.49, 0.94, 1.00], bottom: [0.06, 0.00, 0.96, 0.46], weight: [0, 0] },
+    lower: '㐓', contour: 0,
+  },
+}
+
+/** Exact glyph donors needed before either the whole or separated drawing is evaluated. */
+export function eulSources(key, style) {
+  const native = EUL_NATIVE[style]?.[key]
+  if (native) return [native[0]]
+  if (!/^⿱[可豆召覀]乙$/u.test(key)) return []
+  const face = EUL_LAYOUTS[style], spec = face?.[Array.from(key)[1]]
+  return spec ? [spec.upper, face.lower] : []
+}
+
+function eulFix(top) {
+  return {
+    glyphs: {},
+    matches(composer) {
+      const style = composer.fontStyle, face = EUL_LAYOUTS[style], spec = face?.[top]
+      return Boolean(spec && [spec.upper, face.lower].every(ch => recordMatches(composer, ch, EUL_DONORS[style][ch])))
+    },
+    apply(parts, composer, region) {
+      const face = EUL_LAYOUTS[composer.fontStyle], spec = face?.[top]
+      if (!spec || parts.length !== 2 || [top, '乙', spec.upper, face.lower].some(ch => composer.excluded(ch))) return parts
+      const host = composer.glyph(spec.upper), donor = composer.glyph(face.lower)
+      if (!host || !donor) return parts
+      const upper = spec.contours ? derived(host, spec.contours.map(i => host.contours[i])) : host
+      const lower = derived(donor, [donor.contours[face.contour]])
+      const put = (glyph, char, box, weight, origin) => ({
+        ...placed(glyph, glyph.box, mapped(box, [0, 0, 1, 1], region), composer.ink(char), origin, weight), fixed: true,
+      })
+      const frame = mapped(spec.frame, face.face, region)
+      const group = [
+        put(upper, spec.upper, spec.top, spec.weight, spec.contours ? `${top} from ${spec.upper}` : `glyph ${top}`),
+        put(lower, face.lower, spec.bottom, [0, 0], `乙 from ${face.lower}`),
+      ]
+      // FangSong keeps its ink extent; Regular and Pen use the native Korean family’s span.
+      const ink = union(groupRings(group, 48).map(pointsBox))
+      return group.map(p => ({ ...p, target: mapped(p.target, ink, frame) }))
+    },
+  }
+}
+
 export const WEALTH_IDS = '⿺辶⿱宀⿱⿰王尔⿲隹貝招'
 // Normalized face coordinates and stroke weight adjustments across all five faces,
 // in reading order of the seven leaves of ⿺辶⿱宀⿱⿰王尔⿲隹貝招: 辶, 宀, 王, 尔, 隹, 貝, 招.
@@ -727,7 +856,55 @@ function regularHuPart(hu, qi) {
  * The corrections, by description. `glyphs` ties each to the outlines it was read against.
  * A correction that cannot find the parts it names leaves the drawing as it is.
  */
+// 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
+export const WATER_XING_DONORS = {
+  regular: { char: '沀', hash: '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', contours: [0, 2] },
+  'pen-writing': { char: '沀', hash: '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', contours: [1, 2] },
+  woodblock: { char: '沝', hash: '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', contours: [0, 1] },
+}
+
 export const COMPONENT_FIXES = {
+  '⿱可乙': eulFix('可'),
+  '⿱豆乙': eulFix('豆'),
+  '⿱召乙': eulFix('召'),
+  '⿱覀乙': eulFix('覀'),
+  '⿱⿰虎⿿虎貝': {
+    glyphs: {},
+    apply(parts, composer) {
+      if (parts.length !== 3) return parts
+      const [left, turned, shell] = parts
+      if (composer.fontStyle === 'fangsong' && turned.flips?.length) {
+        // Keep the two tigers clear of each other and above 貝, centering the
+        // flipped tiger’s pivot on its box so it stays aligned with the left one.
+        const frame = union(parts.map(part => part.target))
+        const leftBox = mapped([0, 0.515, 0.48, 1], [0, 0, 1, 1], frame)
+        const rightBox = mapped([0.52, 0.515, 1, 1], [0, 0, 1, 1], frame)
+        const shellBox = mapped([0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
+        const pivot = [centreX(rightBox), centreY(rightBox)]
+        const right = {
+          ...turned,
+          target: rightBox,
+          flips: turned.flips.map(flip => ({ ...flip, about: pivot })),
+        }
+        return [{ ...left, target: leftBox }, right, { ...shell, target: shellBox }]
+      }
+      if (composer.fontStyle !== 'pen-writing' || !['host 虤', 'learned 虤'].includes(left.origin) ||
+          turned.origin !== 'glyph 虎' || !turned.flips?.length) return parts
+      // Both tigers occupy the same band. Rotate the same left-hand cut to preserve its stroke weight.
+      const tigers = [{ ...left }, { ...turned, part: left.part, source: left.source,
+        native: left.native, origin: left.origin, weight: left.weight }]
+      if (!composer.partial && composer.staticFace) {
+        // Match the two cuts at their existing weight before reducing the lower component.
+        composer.staticBalance([...tigers, { ...shell }])
+        for (const tiger of tigers) tiger.fixed = true
+      }
+      // In Pen (WenKai), negative weight emboldens strokes to match the tigers above
+      // once 貝 is reduced into the lower band.
+      return [...tigers, { ...shell,
+        target: mapped([.06, 0, .94, .86], [0, 0, 1, 1], shell.target),
+        weight: [-.30, -.30], fixed: true }]
+    },
+  },
   '⿲子子子': {
     glyphs: {},
     apply(parts, composer) {
@@ -979,22 +1156,19 @@ export const COMPONENT_FIXES = {
       if (parts.length !== 2) return parts
       const [water, walk] = parts
       // These hosts spell the left side with 氵. R+02BE writes the full 水.
-      if (!['learned 沼', 'learned 洽', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
+      if (!['learned 沼', 'learned 洽', 'learned 泊', 'transplant 汭', 'host 汳'].includes(water.origin)) return parts
       if (composer.excluded('水')) return parts
       let origin = 'glyph 水'
+      let donorChar = '水'
       let glyph = composer.glyph('水')
       if (!glyph) return parts
-      // 沀 supplies a full 水 already drawn for a narrow left column.
-      const donors = {
-        regular: ['6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', [0, 2]],
-        'pen-writing': ['14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', [1, 2]],
-      }
-      const donor = donors[composer.fontStyle]
-      const record = donor && !composer.excluded('沀') && composer.glyphRecord('沀')
-      if (record && hexOf(JSON.stringify(record.p)) === donor[0]) {
+      const donor = WATER_XING_DONORS[composer.fontStyle]
+      const record = donor && !composer.excluded(donor.char) && composer.glyphRecord(donor.char)
+      if (record && hexOf(JSON.stringify(record.p)) === donor.hash) {
         const host = partOf(record)
-        glyph = derived(host, donor[1].map(i => host.contours[i]))
-        origin = '水 from 沀'
+        glyph = derived(host, donor.contours.map(i => host.contours[i]))
+        donorChar = donor.char
+        origin = `水 from ${donorChar}`
       }
       if (!composer.partial) {
         if (composer.weighted) composer.balance(parts)
@@ -1002,11 +1176,11 @@ export const COMPONENT_FIXES = {
       }
       const inkOf = part => union(groupRings([part], 24).map(pointsBox))
       const left = inkOf(water), right = inkOf(walk), frame = union([left, right])
-      // The full 水 needs a two-sided column, as in 沀. Keep each part's vertical extent.
+      // The full 水 needs a two-sided column. Keep each part's vertical extent.
       const width = widthOf(frame)
       const leftRoom = [frame[0], left[1], frame[0] + .43 * width, left[3]]
       const rightRoom = [frame[0] + .46 * width, right[1], frame[2], right[3]]
-      const full = placed(glyph, glyph.box, leftRoom, composer.ink(origin === 'glyph 水' ? '水' : '沀'), origin)
+      const full = placed(glyph, glyph.box, leftRoom, composer.ink(donorChar), origin)
       const neighbour = { ...walk, target: mapped(walk.target, right, rightRoom), fixed: true }
       if (!composer.partial && composer.staticFace) composer.staticBalance([full, neighbour])
       return [{ ...full, target: mapped(full.target, inkOf(full), leftRoom), fixed: true }, neighbour]
@@ -1701,7 +1875,7 @@ export const COMPONENT_FIXES = {
 
 /** Whether `composer`'s glyphs are the outlines a correction was read against. */
 function matches(fix, composer) {
-  return Object.entries(fix.glyphs).every(([ch, digests]) => {
+  return (!fix.matches || fix.matches(composer)) && Object.entries(fix.glyphs).every(([ch, digests]) => {
     const record = composer.glyphRecord(ch)
     return record && [digests].flat().includes(hexOf(JSON.stringify(record.p)))
   })

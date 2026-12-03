@@ -44,7 +44,7 @@ import { grassShape } from './variants.js'
 // before drawing again). A store that holds the export's identity table also answers
 // `data.identity(key)`: the key's sequence and the character it describes, without its record; one
 // over an export with a kin table answers `data.kin()` with it (`kin`, `kinOuter`).
-import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, makePart, mapped, partInk, partOf,
+import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
   placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { brushFace, ownFormsOnly, componentParts, componentPosition, componentPositionBox, componentRecord, containsComponentForm, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -55,9 +55,11 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
+import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
+import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
-import { componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -192,7 +194,7 @@ const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
-const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨'])
+const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
 const ROOF_BODIES = new Set(['𠆢', '人', '入'])
@@ -212,7 +214,7 @@ const BOX_HEAD = 0.72
 const BOX_BODY = 0.85
 // Covers whose only ink below the bar is their side strokes. 穴 and 雨 hang a middle stroke too,
 // where a child touching it is drawn as it is.
-const SIDE_COVERS = new Set(['宀', '冖'])
+const SIDE_COVERS = new Set(['宀', '冖', '&X-00004;', '{4}'])
 // Covers whose upper edge is their bar: below a stack they close on the part above, as 學 and 覺
 // set the 冖 on the 𦥑. 宀 and 穴 carry a dot above the bar, which would meet the part first.
 const CLOSING_COVERS = new Set(['冖', '雨'])
@@ -991,8 +993,10 @@ export const designedSources = (tree, style = 'sans') => {
     const key = keyOf(node)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
-    if (key === '⿰水行' && (style === 'regular' || style === 'pen-writing')) out.add('沀')
+    const waterXing = WATER_XING_DONORS[style]
+    if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
+    for (const char of eulSources(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
     if (key.includes('#(')) {
       const reference = recordedDonor(key)
@@ -1022,6 +1026,21 @@ export const designedSources = (tree, style = 'sans') => {
     if (!Array.isArray(node)) return
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
+    const entry = referenceLayout(node, style)
+    if (entry) {
+      if (entry.encoded) out.add(entry.encoded)
+      for (const [char] of entry.cells) {
+        out.add(char)
+        for (const [source] of referenceSources(char, style) ?? []) out.add(source)
+      }
+      for (const donor of Object.values(entry.donors ?? {})) {
+        if (donor.parts) for (const piece of donor.parts) out.add(piece.char)
+        else {
+          out.add(donor.char)
+          if (donor.dots) out.add(donor.dots.char)
+        }
+      }
+    }
     if ((op === '⿱' && keyOf(node) === '⿱五⿻足⿰矢隹') || (op === '⿻' && keyOf(node) === '⿻足⿰矢隹')) {
       for (const char of '五足矢隹知') out.add(char)
     }
@@ -2286,7 +2305,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         for (const box of boxes || designed.map(part => part.target)) out.push({ index: out.length, box, empty: false })
@@ -2816,6 +2835,102 @@ export class Composer {
     return parts.length ? parts : null
   }
 
+  /** Native brush drawings at the operand bounds recorded for a particular character. */
+  referenceParts(node, region) {
+    const entry = referenceLayout(node, this.fontStyle)
+    if (!entry || (entry.encoded && this.own(entry.encoded)) || node.slice(1).some(child => typeof child === 'string' && this.excluded(child))) return null
+    const { cells, donors } = entry
+    const cuts = donors && cells.map(([source, , , donorKey]) => {
+      const donor = donors[donorKey ?? source]
+      if (!donor) return donorKey ? null : undefined
+      if (donor.parts) {
+        const contours = []
+        let reverse = false
+        for (const piece of donor.parts) {
+          if (this.excluded(piece.char)) return null
+          const record = this.glyphRecord(piece.char)
+          if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== piece.digest) return null
+          const parent = partOf(record)
+          if (!contours.length) reverse = parent.reverse
+          const selected = derived(parent, piece.indices.map(k => parent.contours[k]))
+          const from = selected.box, to = piece.box ?? from
+          const sx = (to[2] - to[0]) / (from[2] - from[0]) || 1
+          const sy = (to[3] - to[1]) / (from[3] - from[1]) || 1
+          const fit = pts => {
+            const out = new Float64Array(pts.length)
+            for (let j = 0; j < pts.length; j += 2) {
+              out[j] = to[0] + (pts[j] - from[0]) * sx
+              out[j + 1] = to[1] + (pts[j + 1] - from[1]) * sy
+            }
+            return out
+          }
+          for (const c of selected.contours) contours.push({ ...c, light: fit(c.light), heavy: fit(c.heavy) })
+        }
+        const glyph = makePart(contours)
+        glyph.reverse = reverse
+        const chars = [...new Set(donor.parts.map(p => p.char))].join('')
+        return {
+          glyph,
+          box: donor.box ? mapped(donor.box, EM_BOX, region) : null,
+          origin: `${source} from ${chars}`,
+        }
+      }
+      if (this.excluded(donor.char)) return null
+      const record = this.glyphRecord(donor.char)
+      if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== donor.digest) return null
+      const parent = partOf(record)
+      if (donor.variant === 'jian-birang') {
+        const dots = donor.dots
+        if (!dots || this.excluded(dots.char)) return null
+        const dotsRecord = this.glyphRecord(dots.char)
+        if (dotsRecord?.v !== 1 || hexOf(JSON.stringify(dotsRecord.p)) !== dots.digest) return null
+        return {
+          glyph: fangsongJianBirang(parent, partOf(dotsRecord)),
+          box: mapped(donor.box, EM_BOX, region),
+          origin: `${source} from ${donor.char}+${dots.char}`,
+        }
+      }
+      return {
+        glyph: derived(parent, donor.indices.map(k => parent.contours[k])),
+        box: mapped(donor.box, EM_BOX, region),
+        origin: `${source} from ${donor.char}`,
+      }
+    })
+    // The contextual cuts share a placement. Standalone forms have their own boxes.
+    const useCuts = cuts && cuts.some(Boolean) && cuts.every(cut => cut !== null)
+    const boxes = referenceBoxes(cells, region)
+    const parts = []
+    for (const [i, [source, , weight]] of cells.entries()) {
+      if (this.excluded(source)) return null
+      const cut = useCuts ? cuts[i] : null
+      let glyph = cut?.glyph ?? this.glyph(source), origin = cut?.origin ?? `glyph ${source}`
+      if (!glyph && source === '𭕄') {
+        const [host, digest, indices] = this.fontStyle === 'fangsong'
+          ? ['脳', 'f937dce6dd7e1605c22ec245ba082ea03c4aa15bf225553056332c8f0fb934e5', [3, 4, 5]] : ['巣', '6f947f2ce7bf188981c71dbe42c21792117c0d979527cf84c4af737e36243386', [5, 6, 7]]
+        const record = !this.excluded(host) && this.glyphRecord(host)
+        if (record && hexOf(JSON.stringify(record.p)) === digest) {
+          const native = partOf(record)
+          glyph = derived(native, indices.map(i => native.contours[i]))
+          origin = `host ${host}`
+        }
+      }
+      if (!glyph) {
+        const fragments = []
+        for (const [ch, box] of referenceSources(source, this.fontStyle) ?? []) {
+          if (this.excluded(ch)) return null
+          const part = this.glyph(ch)
+          if (!part) return null
+          fragments.push(placed(part, part.box, box, partInk(part), `glyph ${ch}`))
+        }
+        if (!fragments.length) return null
+        glyph = joinedDrawing(fragments, source).part
+        origin = `${source} from ${fragments.map(part => part.origin.slice(6)).join('')}`
+      }
+      parts.push({ ...placed(glyph, glyph.box, cut?.box ?? boxes[i], partInk(glyph), origin, weight), fixed: true })
+    }
+    return parts
+  }
+
   sharedMouthInscription(node, region) {
     // 唯吾知足: UHK 港生活, 2015-02-12 (https://hk.ulifestyle.com.hk/topic/detail/200474/).
     // Primary 4-leaf form: ⿱五⿻足⿰矢隹 (and its lower 3-leaf form ⿻足⿰矢隹), keeping 足 natively
@@ -3211,6 +3326,8 @@ export class Composer {
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
     const inscription = this.sharedMouthInscription(node, region)
     if (inscription) return inscription
+    const eul = nativeEulParts(this, keyOf(node), region)
+    if (eul) return eul
     const korean = this.koreanPair(node, region, atRoot)
     if (korean) return korean
     const cuan = this.cuanParts(node, region, atRoot)
@@ -3242,6 +3359,8 @@ export class Composer {
     if (qi) return qi
     const ghost = ghostParts(this, node, region, atRoot)
     if (ghost) return ghost
+    const reference = this.referenceParts(node, region)
+    if (reference) return reference
     const kana = this.muKoParts(node, region)
     if (kana) return kana
     // Use an encoded glyph first when the donor is specific to a rectangular counter.
@@ -6027,6 +6146,7 @@ export class Composer {
     if (!record) return null
     const range = {
       '7d61f638d6977488862a868d07925e50569a21b9d55320d0151cc9d753c3b032': [17, 23],
+      'a216f999c6dadb8ccfdfa7729777a67d9278f7b25e02a6ec2dba22b3a2ec04b3': [102, 119],
       'e9bcc28600894e9768fbb816568ccbb6fa474cb43dacdb8d1bea046a50aa0a91': [21, 24],
       '6086b33c41080a75d11dd593ab28f19a61225f3a89b29b8c41ea9a3458160b48': [18, 20],
     }[hexOf(JSON.stringify(record.p))]
@@ -6477,7 +6597,19 @@ export class Composer {
     if (!(typeof children[1] === 'string' && CLOSING_COVERS.has(children[1]))) return
     const above = groups[0], below = groups[1]
     if (!above?.length || !below?.length) return
-    const gap = inkBounds(above)[1] - inkBounds(below)[3]
+    const aboveInk = inkBounds(above), belowInk = inkBounds(below)
+    if (children[1] === '冖' && keyOf(children[0]) === '㇯业一') {
+      // Weld the two vertical stems of ㇯业一 into 冖's horizontal bar across slanted/flat faces.
+      const barJoin = belowInk[3] - 0.24 * (belowInk[3] - belowInk[1])
+      const shift = aboveInk[1] - barJoin
+      if (shift > 0 && shift < this.C.FACING[1] + 0.35 * (belowInk[3] - belowInk[1])) {
+        const box = bounds(below)
+        const to = [box[0], box[1] + shift, box[2], box[3] + shift]
+        for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      }
+      return
+    }
+    const gap = aboveInk[1] - belowInk[3]
     if (!(gap > 0 && gap < this.C.FACING[1])) return
     const box = bounds(below)
     const to = [box[0], box[1] + gap, box[2], box[3] + gap]
@@ -6503,6 +6635,33 @@ export class Composer {
         for (const p of groups[1]) p.target = [p.target[0], raise(p.target[1]), p.target[2], raise(p.target[3])]
       }
       return
+    }
+    if (op === '⿱' && (children[0] === '&X-00004;' || children[0] === '{4}') && groups[0]?.length && groups[1]?.length) {
+      // Keep the &X-00004; cover in the upper ~40% band (matching 䝉 across faces) and seat the
+      // child cleanly inside its 冖 pocket (~18% of cover height) below the horizontal bar.
+      let coverInk = inkBounds(groups[0])
+      const lowerInk = inkBounds(groups[1])
+      const wholeH = coverInk[3] - lowerInk[1]
+      if (wholeH > 0 && (coverInk[3] - coverInk[1]) > 0.44 * wholeH) {
+        const wantCoverH = 0.40 * wholeH
+        const scaleTop = wantCoverH / (coverInk[3] - coverInk[1])
+        const top = coverInk[3]
+        const fitTop = y => top - (top - y) * scaleTop
+        for (const p of groups[0]) p.target = [p.target[0], fitTop(p.target[1]), p.target[2], fitTop(p.target[3])]
+        coverInk = inkBounds(groups[0])
+      }
+      const coverH = coverInk[3] - coverInk[1], lowerH = lowerInk[3] - lowerInk[1]
+      if (coverH > 0 && lowerH > 0) {
+        const overlap = (lowerInk[3] - coverInk[1]) / coverH
+        if (overlap < 0.14 || overlap > 0.24) {
+          const wantTop = coverInk[1] + 0.18 * coverH
+          const scaleY = (wantTop - lowerInk[1]) / lowerH
+          if (scaleY > 0.5 && scaleY < 1.8) {
+            const fit = y => lowerInk[1] + (y - lowerInk[1]) * scaleY
+            for (const p of groups[1]) p.target = [p.target[0], fit(p.target[1]), p.target[2], fit(p.target[3])]
+          }
+        }
+      }
     }
     const cover = ch => COVER_ROOTS.has(ch) || COVERS.has(ch) || Boolean(this?.isCover?.(ch))
     const pairs = op === '⿱' ? (cover(children[0]) ? [[0, 1]] : [])
