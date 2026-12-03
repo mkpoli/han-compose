@@ -229,7 +229,7 @@ const COVER_CLOSE_SHARE = 0.5
 // whole the top takes, where the face's own band leaves ⺊ too short. `KRM_GAP` is how far 人's apex
 // stands below the bar, as a share of the whole: the manuscript tucks it close under the roof.
 // Kureedo's roof underside at the centred stem is about 448 in its 274–546 ink band.
-const KRM_TOP = { sans: { bar: 0.24, height: 0.7 }, serif: { bar: 0.34, height: null }, regular: { bar: 0.36, height: null }, 'pen-writing': { bar: 0.36, height: null } }
+const KRM_TOP = { sans: { bar: 0.24, height: 0.7 }, serif: { bar: 0.34, height: null }, regular: { bar: 0.36, height: null }, 'pen-writing': { bar: 0.36, height: null }, woodblock: { bar: 0.34, height: null } }
 const KRM_GAP = 0.035
 // Share of its own height a component's top band covers, and the share of the component's width
 // the ink in that band must span for the component to count as flat-topped.
@@ -2859,6 +2859,11 @@ export class Composer {
         boxes: [[0.27, 0.705, 0.73, 1.00], [0.16, 0.00, 0.85, 0.668], [0.005, 0.35, 0.315, 0.715], [0.68, 0.325, 0.995, 0.715]],
         embolden: [[0.75, 0.75], [-0.04, -0.06], [0.72, 0.68], [0.80, 0.72]],
       },
+      woodblock: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.275, 0.715, 0.725, 0.995], [0.14, 0.005, 0.87, 0.67], [0.01, 0.34, 0.335, 0.72], [0.675, 0.315, 0.995, 0.72]],
+        embolden: [[0, 0], [0, 0], [0, 0], [0, 0]],
+      },
     }
     const splitSpecs = {
       sans: {
@@ -2885,6 +2890,11 @@ export class Composer {
         frame: [-0.02, -0.01, 1.02, 1.00],
         boxes: [[0.275, 0.70, 0.725, 1.00], [0.01, 0.34, 0.34, 0.72], [0.378, 0.43, 0.622, 0.668], [0.665, 0.325, 0.995, 0.72], [0.12, 0.00, 0.90, 0.478]],
         embolden: [[0.75, 0.75], [0.72, 0.68], [0.75, 0.75], [0.80, 0.72], [-0.15, -0.20]],
+      },
+      woodblock: {
+        frame: [0.00, 0.00, 1.00, 1.00],
+        boxes: [[0.285, 0.715, 0.715, 0.995], [0.01, 0.375, 0.335, 0.725], [0.378, 0.43, 0.622, 0.665], [0.695, 0.365, 0.995, 0.725], [0.125, 0.005, 0.895, 0.483]],
+        embolden: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
       },
     }
     // Digest-pinned narrowing of Sans/Serif 足's wide 口 (shifting left/right walls inward so wall
@@ -2930,7 +2940,7 @@ export class Composer {
     for (let i = 0; i < chars.length; i++) {
       const ch = chars[i]
       const target = mapped(boxes[i], [0, 0, 1, 1], inkFrame)
-      const useFoot = ch === '龰' && this.fontStyle === 'fangsong' && !this.own('龰') && !this.excluded('足')
+      const useFoot = ch === '龰' && ['fangsong', 'woodblock'].includes(this.fontStyle) && !this.own('龰') && !this.excluded('足')
       const arrowCut = ch === '矢' && (this.data || this._customHost) ? this.host('⿰', 0, '矢', ['口'], target) : null
       let base
       if (arrowCut) {
@@ -6021,6 +6031,7 @@ export class Composer {
     if (!record) return null
     const range = {
       '7d61f638d6977488862a868d07925e50569a21b9d55320d0151cc9d753c3b032': [17, 23],
+      'a216f999c6dadb8ccfdfa7729777a67d9278f7b25e02a6ec2dba22b3a2ec04b3': [102, 119],
       'e9bcc28600894e9768fbb816568ccbb6fa474cb43dacdb8d1bea046a50aa0a91': [21, 24],
       '6086b33c41080a75d11dd593ab28f19a61225f3a89b29b8c41ea9a3458160b48': [18, 20],
     }[hexOf(JSON.stringify(record.p))]

@@ -3,6 +3,7 @@ import { pathMask } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import nativeDonors from './fixtures/bird-donors.json'
+import woodblockBird from './fixtures/woodblock-bird.json'
 import { birdOutlineParts } from '../src/bird-outline.js'
 import { birdChainChar, birdChainParts } from '../src/bird-chain.js'
 import { character, constants, files, records, shards } from './fixtures/small-export.js'
@@ -114,4 +115,15 @@ it('respects excluded operands when drawing the four-dot chicken', () => {
   for (const excluded of [key, '又', '丿', '丶', '灬']) {
     expect(birdOutlineParts({ excluded: ch => ch === excluded }, key, [0, 0, 1000, 1000])).toBeNull()
   }
+})
+
+it('cuts the Woodblock bird frame, crest, left 又, and four-dot row from native donors', async () => {
+  const overrides = Object.fromEntries(Object.entries(woodblockBird).map(([ch, G]) => [ch, { G }]))
+  const data = source(overrides)
+  const bird = await compose(data, `⿱丿⿹⿴${CHAIN}丶灬`, { fontStyle: 'woodblock', separate: true })
+  expect(bird.parts.map(p => p.origin)).toEqual(['host 鸟', 'host 鸟', 'host 鸟', 'host 鳮'])
+  expect(bird.parts[3].d.match(/M/g)).toHaveLength(4)
+  const chicken = await compose(data, `⿰又⿱丿⿹⿴${CHAIN}丶灬`, { fontStyle: 'woodblock', separate: true })
+  expect(chicken.parts.map(p => p.origin)).toEqual(['host 鸡', 'host 鸡', 'host 鸡', 'host 鸡', 'host 鳮'])
+  expect(chicken.parts[0].box[0] + chicken.parts[0].box[2]).toBeLessThan(500)
 })
