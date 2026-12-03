@@ -151,14 +151,16 @@ def _compose_fangsong_x00004(gs: Any, cmap: dict[int, str], upm: float, ye_cut: 
     assert yb is not None and mb is not None
     comb = pathops.Path()
     cpen = comb.getPen()
-    # Seat the two verticals directly onto 冖's top bar (y ≈ 585..825), matching the 䝉 cuts.
+    # Scale standalone 冖 to match the 䝉 cover proportions (height ~220, y ≈ 450..640) and
+    # seat the two verticals directly onto 冖's top bar (y ≈ 575..820).
+    m_sy = 0.72
+    m_ty = 640.0 - mb[3] * m_sy
+    mi_p.draw(TransformPen(cpen, (1, 0, 0, m_sy, 0, m_ty)))
     sx = 620.0 / (yb[2] - yb[0])
-    sy = 250.0 / (yb[3] - yb[1])
+    sy = 245.0 / (yb[3] - yb[1])
     tx = 500.0 - (yb[0] + yb[2]) * 0.5 * sx
-    ty = 585.0 - yb[1] * sy
+    ty = 580.0 - yb[1] * sy
     ye_cut.draw(TransformPen(cpen, (sx, 0, 0, sy, tx, ty)))
-    m_ty = 640.0 - mb[3]
-    mi_p.draw(TransformPen(cpen, (1, 0, 0, 1, 0, m_ty)))
     return comb
 
 

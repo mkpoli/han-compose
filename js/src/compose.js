@@ -194,7 +194,7 @@ const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
-const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨'])
+const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
 const ROOF_BODIES = new Set(['𠆢', '人', '入'])
@@ -214,7 +214,7 @@ const BOX_HEAD = 0.72
 const BOX_BODY = 0.85
 // Covers whose only ink below the bar is their side strokes. 穴 and 雨 hang a middle stroke too,
 // where a child touching it is drawn as it is.
-const SIDE_COVERS = new Set(['宀', '冖'])
+const SIDE_COVERS = new Set(['宀', '冖', '&X-00004;', '{4}'])
 // Covers whose upper edge is their bar: below a stack they close on the part above, as 學 and 覺
 // set the 冖 on the 𦥑. 宀 and 穴 carry a dot above the bar, which would meet the part first.
 const CLOSING_COVERS = new Set(['冖', '雨'])
@@ -6620,6 +6620,33 @@ export class Composer {
         for (const p of groups[1]) p.target = [p.target[0], raise(p.target[1]), p.target[2], raise(p.target[3])]
       }
       return
+    }
+    if (op === '⿱' && (children[0] === '&X-00004;' || children[0] === '{4}') && groups[0]?.length && groups[1]?.length) {
+      // Keep the &X-00004; cover in the upper ~40% band (matching 䝉 across faces) and seat the
+      // child cleanly inside its 冖 pocket (~18% of cover height) below the horizontal bar.
+      let coverInk = inkBounds(groups[0])
+      const lowerInk = inkBounds(groups[1])
+      const wholeH = coverInk[3] - lowerInk[1]
+      if (wholeH > 0 && (coverInk[3] - coverInk[1]) > 0.44 * wholeH) {
+        const wantCoverH = 0.40 * wholeH
+        const scaleTop = wantCoverH / (coverInk[3] - coverInk[1])
+        const top = coverInk[3]
+        const fitTop = y => top - (top - y) * scaleTop
+        for (const p of groups[0]) p.target = [p.target[0], fitTop(p.target[1]), p.target[2], fitTop(p.target[3])]
+        coverInk = inkBounds(groups[0])
+      }
+      const coverH = coverInk[3] - coverInk[1], lowerH = lowerInk[3] - lowerInk[1]
+      if (coverH > 0 && lowerH > 0) {
+        const overlap = (lowerInk[3] - coverInk[1]) / coverH
+        if (overlap < 0.14 || overlap > 0.24) {
+          const wantTop = coverInk[1] + 0.18 * coverH
+          const scaleY = (wantTop - lowerInk[1]) / lowerH
+          if (scaleY > 0.5 && scaleY < 1.8) {
+            const fit = y => lowerInk[1] + (y - lowerInk[1]) * scaleY
+            for (const p of groups[1]) p.target = [p.target[0], fit(p.target[1]), p.target[2], fit(p.target[3])]
+          }
+        }
+      }
     }
     const cover = ch => COVER_ROOTS.has(ch) || COVERS.has(ch) || Boolean(this?.isCover?.(ch))
     const pairs = op === '⿱' ? (cover(children[0]) ? [[0, 1]] : [])
