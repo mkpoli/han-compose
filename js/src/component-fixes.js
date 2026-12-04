@@ -1626,11 +1626,12 @@ export const COMPONENT_FIXES = {
       return [{ ...top, target: [top.target[0], peak - height, top.target[2], peak], fixed: true }, heart]
     },
   },
-  // ⿻日丿: the 丿 comes from 屮, where it stands as tall as the glyph; over 日 it runs out above
-  // the top horizontal. It is cut off at the underside of that bar.
+  // ⿻日丿: in Sans the 丿 comes from 屮, where it stands as tall as the glyph; over 日 it runs out
+  // above the top horizontal and is cut off at its underside. In Woodblock, standalone 日 is tall
+  // and narrow so 昌's wide lower 日 frames a clipped, centered glyph 丿 sweeping below the base.
   '⿻日丿': {
     glyphs: {},
-    apply(parts, composer) {
+    apply(parts, composer, region) {
       const frame = partFrom(parts, 'overlay 甲') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 日') : null)
       const slash = partFrom(parts, 'overlay 屮') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 丿') : null)
       if (!frame || !slash) return parts
@@ -1643,13 +1644,39 @@ export const COMPONENT_FIXES = {
         const thickness = Math.min(...bars.map(({ box }) => heightOf(box)))
         return parts.map(part => part === slash ? clippedAbove(part, part.part.contours.map((_, i) => i), top - thickness) : part)
       }
-      if (!matches({ glyphs: { '日': '2eb4e32995b5af25c3fc95f34552923f5522e1d34f596168789fab14e78d119a' } }, composer) || frame.part.contours.length < 2) return parts
-      // Contour 1 is 日's upper inner counter; its top edge is the underside of 日's top bar.
-      const inner = boxIn(frame, frame.part.contours[1])
-      const clipped = clippedAbove(slash, slash.part.contours.map((_, i) => i), inner[3])
-      const dx = centreX(inner) - (boxOf(clipped)[2] - 0.1 * widthOf(boxOf(clipped)))
-      const centered = { ...clipped, target: clipped.target.map((v, i) => i % 2 ? v : v + dx) }
-      return parts.map(part => part === slash ? centered : part)
+      if (parts.length !== 2 || ['日', '丿', '昌'].some(ch => composer.excluded?.(ch))) return parts
+      if (!matches({ glyphs: {
+        '昌': '64d2d0ea93f4cc5b54acbd81f4caad476efea8bf1aac8fc5b79c2be0e0e7aaad',
+        '丿': 'd20bd22aa7c5a4ef6c56a7cae519ff1fc9f3ee710d3d11e03c71bb581bac6563',
+      } }, composer)) return parts
+      const host = composer.glyph('昌'), pie = composer.glyph('丿')
+      if (!host || !pie || host.contours.length < 4 || !pie.contours.length) return parts
+      const box = region ?? union(parts.map(boxOf))
+      // Contours [0, 2, 3] of 昌 are its wide lower 日; index 2 in that slice (contour 3) is the upper counter.
+      const wideRi = derived(host, [0, 2, 3].map(i => host.contours[i]))
+      const riTarget = mapped([0.04, 0.30, 0.96, 0.96], [0, 0, 1, 1], box)
+      const riPlaced = {
+        ...placed(wideRi, wideRi.box, riTarget, composer.ink('昌'), '日 from 昌'),
+        ...(frame.leaf !== undefined ? { leaf: frame.leaf } : {}),
+        fixed: true,
+      }
+      const inner = boxIn(riPlaced, wideRi.contours[2])
+      const pts = pie.contours[0].light, py0 = pie.box[1], py1 = pie.box[3]
+      const topXs = []
+      for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] > py1 - 0.25 * (py1 - py0)) topXs.push(pts[i])
+      if (!topXs.length) return parts
+      const stemXFrac = ((Math.min(...topXs) + Math.max(...topXs)) / 2 - pie.box[0]) / widthOf(pie.box)
+      const pyBot = box[1], pyTop = box[1] + 0.98 * heightOf(box)
+      const natW = (pyTop - pyBot) * (widthOf(pie.box) / heightOf(pie.box)) * 0.85
+      const maxW = stemXFrac > 0 ? (centreX(inner) - riTarget[0]) / stemXFrac : natW
+      const pieW = Math.min(natW, maxW)
+      const px0 = centreX(inner) - stemXFrac * pieW
+      const piePlaced = clippedAbove({
+        ...placed(pie, pie.box, [px0, pyBot, px0 + pieW, pyTop], composer.ink('丿'), 'glyph 丿'),
+        ...(slash.leaf !== undefined ? { leaf: slash.leaf } : {}),
+        fixed: true,
+      }, [0], inner[3] + 0.008 * heightOf(box))
+      return parts.map(part => part === frame ? riPlaced : part === slash ? piePlaced : part)
     },
   },
   // ⿻二丿: 二 drawn on its own has its lower line sitting lower than 龵 draws the pair under a
