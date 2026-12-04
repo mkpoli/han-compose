@@ -14,7 +14,7 @@ import gongRecord from './fixtures/fangsong-gong.json' with { type: 'json' }
 import kuruma from './fixtures/kuruma-to.json' with { type: 'json' }
 import regularBirdHost from './fixtures/regular-bird-host.json' with { type: 'json' }
 import huKnife from './fixtures/regular-hu-knife.json' with { type: 'json' }
-import woodblockRiPie from './fixtures/woodblock-ri-pie.json' with { type: 'json' }
+import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 
@@ -360,69 +360,76 @@ describe('C087 ⿻日丿', () => {
     expect(top).toBeGreaterThan(650)
   })
 
-  it('uses Woodblock 昌’s wide lower 日 with centered clipped 丿 and honors guards', async () => {
+  it('frames clipped centered glyph 丿 inside 昌’s wide lower 日 across all six faces and honors guards', async () => {
     const face = [50, -100, 950, 860]
-    const glyphs = Object.fromEntries(Object.entries(woodblockRiPie).map(([ch, rec]) => [ch, partOf(rec)]))
-    const mockComposer = (overrides = {}) => ({
-      fontStyle: 'woodblock',
-      face,
-      excluded: () => false,
-      glyphRecord: ch => woodblockRiPie[ch] ?? null,
-      glyph: ch => glyphs[ch] ?? null,
-      ink: () => 1000,
-      ...overrides,
-    })
-    const input = [
-      { ...placed(glyphs.日, glyphs.日.box, face, 1000, 'glyph 日'), leaf: 0 },
-      { ...placed(glyphs.丿, glyphs.丿.box, face, 1000, 'glyph 丿'), leaf: 1 },
+    for (const [fontStyle, faceRecs] of Object.entries(riPieSixFaces)) {
+      const staticFace = !['sans', 'serif'].includes(fontStyle)
+      const glyphs = Object.fromEntries(Object.entries(faceRecs).map(([ch, rec]) => [ch, partOf(rec)]))
+      const mockComposer = (overrides = {}) => ({
+        fontStyle,
+        staticFace,
+        face,
+        excluded: () => false,
+        glyphRecord: ch => faceRecs[ch] ?? null,
+        glyph: ch => glyphs[ch] ?? null,
+        ink: () => 1000,
+        ...overrides,
+      })
+      const input = [
+        { ...placed(glyphs.日, glyphs.日.box, face, 1000, 'glyph 日'), leaf: 0 },
+        { ...placed(glyphs.丿, glyphs.丿.box, face, 1000, 'glyph 丿'), leaf: 1 },
+      ]
+      for (const region of [face, [420, 320, 940, 860]]) {
+        const [ri, pie] = componentFix('⿻日丿', input, mockComposer(), region)
+        expect(ri.origin).toBe('日 from 昌')
+        expect(pie.origin).toBe('glyph 丿')
+        expect(ri.leaf).toBe(0)
+        expect(pie.leaf).toBe(1)
+        expect(Boolean(ri.fixed)).toBe(staticFace)
+        expect(Boolean(pie.fixed)).toBe(staticFace)
+        const riBox = union(groupRings([ri], 24).map(pointsBox))
+        const pieBox = union(groupRings([pie], 24).map(pointsBox))
+        // Wide 日 sits in the upper band; 丿 stays beneath the top bar, sweeps below 日, and never crosses the left leg.
+        expect(pieBox[3]).toBeLessThan(riBox[3])
+        expect(pieBox[1]).toBeLessThan(riBox[1])
+        expect(pieBox[0]).toBeGreaterThanOrEqual(riBox[0] - 2)
+      }
+
+      const manifest = {
+        format: 7,
+        files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+        constants: { ...smallConstants, face, ...(staticFace ? { STATIC: true } : {}) },
+        spelled: [],
+      }
+      const entries = Object.entries(faceRecs).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
+      const source = sourceOver({
+        'manifest.json': JSON.stringify(manifest),
+        'layout.json': JSON.stringify(smallLayout),
+        ...shards('g', entries),
+      })
+      const normal = await compose(source, '⿻日丿', { fontStyle })
+      const separated = await compose(source, '⿻日丿', { fontStyle, separate: true })
+      expect(normal.origins).toEqual(['日 from 昌', 'glyph 丿'])
+      expect(separated.origins).toEqual(['日 from 昌', 'glyph 丿'])
+      expect(normal.d).toBe(separated.d)
+      expect(designedSources(['⿻', '日', '丿'], fontStyle)).toContain('昌')
+
+      for (const ch of ['日', '丿', '昌']) {
+        expect(componentFix('⿻日丿', input, mockComposer({ excluded: x => x === ch }), face)).toBe(input)
+      }
+      for (const bad of [
+        { glyphRecord: () => null },
+        { glyphRecord: ch => ch === '昌' ? { ...faceRecs.昌, p: [] } : faceRecs[ch] },
+        { glyphRecord: ch => ch === '丿' ? { ...faceRecs.丿, p: [] } : faceRecs[ch] },
+      ]) {
+        expect(componentFix('⿻日丿', input, mockComposer(bad), face)).toBe(input)
+      }
+    }
+    const unknown = [
+      part('glyph 日', face, face, [face]),
+      part('glyph 丿', face, face, [face]),
     ]
-    for (const region of [face, [420, 320, 940, 860]]) {
-      const [ri, pie] = componentFix('⿻日丿', input, mockComposer(), region)
-      expect(ri.origin).toBe('日 from 昌')
-      expect(pie.origin).toBe('glyph 丿')
-      expect(ri.leaf).toBe(0)
-      expect(pie.leaf).toBe(1)
-      expect(ri.part.contours).toHaveLength(3)
-      const riBox = union(groupRings([ri], 24).map(pointsBox))
-      const pieBox = union(groupRings([pie], 24).map(pointsBox))
-      // Wide 日 sits in the upper band; 丿 stays beneath the top bar, sweeps below 日, and never crosses the left leg.
-      expect(pieBox[3]).toBeLessThan(riBox[3])
-      expect(pieBox[1]).toBeLessThan(riBox[1])
-      expect(pieBox[0]).toBeGreaterThanOrEqual(riBox[0] - 2)
-    }
-
-    const manifest = {
-      format: 7,
-      files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
-      constants: { ...smallConstants, face, STATIC: true },
-      spelled: [],
-    }
-    const entries = Object.entries(woodblockRiPie).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
-    const source = sourceOver({
-      'manifest.json': JSON.stringify(manifest),
-      'layout.json': JSON.stringify(smallLayout),
-      ...shards('g', entries),
-    })
-    const normal = await compose(source, '⿻日丿', { fontStyle: 'woodblock' })
-    const separated = await compose(source, '⿻日丿', { fontStyle: 'woodblock', separate: true })
-    expect(normal.origins).toEqual(['日 from 昌', 'glyph 丿'])
-    expect(separated.origins).toEqual(['日 from 昌', 'glyph 丿'])
-    expect(normal.d).toBe(separated.d)
-    expect(designedSources(['⿻', '日', '丿'], 'woodblock')).toContain('昌')
-
-    for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
-      expect(componentFix('⿻日丿', input, mockComposer({ fontStyle }), face)).toBe(input)
-    }
-    for (const ch of ['日', '丿', '昌']) {
-      expect(componentFix('⿻日丿', input, mockComposer({ excluded: x => x === ch }), face)).toBe(input)
-    }
-    for (const bad of [
-      { glyphRecord: () => null },
-      { glyphRecord: ch => ch === '昌' ? { ...woodblockRiPie.昌, p: [] } : woodblockRiPie[ch] },
-      { glyphRecord: ch => ch === '丿' ? { ...woodblockRiPie.丿, p: [] } : woodblockRiPie[ch] },
-    ]) {
-      expect(componentFix('⿻日丿', input, mockComposer(bad), face)).toBe(input)
-    }
+    expect(componentFix('⿻日丿', unknown, { fontStyle: 'unknown', glyphRecord: () => null }, face)).toBe(unknown)
   })
 })
 

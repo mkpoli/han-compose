@@ -929,6 +929,45 @@ export const WATER_XING_DONORS = {
   woodblock: { char: '沝', hash: '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', contours: [0, 1] },
 }
 
+// Wide lower 日 from 昌 and standalone glyph 丿 per face for ⿻日丿 (C087).
+// `counter` names the upper inner counter contour inside `contours` (or `inner: [cx, topY]` in
+// 昌's source coordinates where the face builds 日 from positive strokes rather than hole counters).
+const RI_PIE_FACES = {
+  sans: {
+    chang: '9f1e38d2b584b1939dc8f1286135912a850443f83cb03b5109b7cb836979380f',
+    pie: 'be6e7c77ed22a138be59cae82446668db20e3f4a9ecd6cf3beaa3e60b9777751',
+    contours: [3, 4, 5], inner: [501.5, 295],
+  },
+  serif: {
+    chang: '16a07bf7631e026b23094d53b7f9ed21118f1bb9138c5b9efae1d49c07c95106',
+    pie: '12e1853850e8835f94404d0791cbab5c3699809e4343e8e04a636126138fa7d9',
+    contours: [4, 5, 6, 7], inner: [498, 315],
+  },
+  fangsong: {
+    chang: 'cd0ad2c0c5f845e064e6440980c6a17628f36d9164dbb207f8c9b8d98625eb8f',
+    pie: '28ae5a6b2a054b8427219468f99f957470444028396162ba75dfa52335a4016e',
+    contours: [0, 1], counter: 1,
+  },
+  regular: {
+    chang: 'e71e857af5fde1c50f680fee4f5cfb65b3c172039861281ce39b753ac9b16bcb',
+    pie: '2c3ed20c614721563f10e4e3ae4267510c13589322618e0fee0a46fce44ea50e',
+    contours: [0, 1, 2], counter: 1,
+  },
+  'pen-writing': {
+    chang: '581a19d1fbf673e6717e0f54934bd057f8abd704b8c370a938ef36b397644422',
+    pie: 'ea4cd61f8ca90215144de4b8b1f0e4387c61097afd0b5820c7bb204d5c75d46e',
+    contours: [3, 4, 5], counter: 1,
+  },
+  woodblock: {
+    chang: '64d2d0ea93f4cc5b54acbd81f4caad476efea8bf1aac8fc5b79c2be0e0e7aaad',
+    pie: 'd20bd22aa7c5a4ef6c56a7cae519ff1fc9f3ee710d3d11e03c71bb581bac6563',
+    contours: [0, 2, 3], counter: 2,
+  },
+}
+
+/** Whether `style` has a verified 昌 + 丿 pair for ⿻日丿. */
+export const riPieSources = style => RI_PIE_FACES[style] ? ['昌'] : []
+
 export const COMPONENT_FIXES = {
   '⿱可乙': eulFix('可'),
   '⿱豆乙': eulFix('豆'),
@@ -1626,57 +1665,58 @@ export const COMPONENT_FIXES = {
       return [{ ...top, target: [top.target[0], peak - height, top.target[2], peak], fixed: true }, heart]
     },
   },
-  // ⿻日丿: in Sans the 丿 comes from 屮, where it stands as tall as the glyph; over 日 it runs out
-  // above the top horizontal and is cut off at its underside. In Woodblock, standalone 日 is tall
-  // and narrow so 昌's wide lower 日 frames a clipped, centered glyph 丿 sweeping below the base.
+  // ⿻日丿: frame a clipped, centered glyph 丿 inside 昌’s wide lower 日 across all six faces so 丿
+  // begins beneath 日’s top bar and sweeps cleanly below its base without crossing the left leg.
+  // Falls back to clipping overlay 屮 under overlay 甲 when 昌 is excluded or no export matches.
   '⿻日丿': {
     glyphs: {},
     apply(parts, composer, region) {
-      const frame = partFrom(parts, 'overlay 甲') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 日') : null)
-      const slash = partFrom(parts, 'overlay 屮') ?? (composer?.fontStyle === 'woodblock' ? partFrom(parts, 'glyph 丿') : null)
+      const spec = RI_PIE_FACES[composer?.fontStyle]
+      if (spec && parts.length === 2 && !['日', '丿', '昌'].some(ch => composer.excluded?.(ch)) &&
+          matches({ glyphs: { '昌': spec.chang, '丿': spec.pie } }, composer)) {
+        const host = composer.glyph('昌'), pie = composer.glyph('丿')
+        if (host && pie && Math.max(...spec.contours) < host.contours.length && pie.contours.length) {
+          const [frame, slash] = parts
+          const box = region ?? union(parts.map(boxOf))
+          const wideRi = derived(host, spec.contours.map(i => host.contours[i]))
+          const riTarget = mapped([0.04, 0.30, 0.96, 0.96], [0, 0, 1, 1], box)
+          const riPlaced = {
+            ...placed(wideRi, wideRi.box, riTarget, composer.ink('昌'), '日 from 昌'),
+            ...(frame.leaf !== undefined ? { leaf: frame.leaf } : {}),
+            ...(composer.staticFace ? { fixed: true } : {}),
+          }
+          const inner = spec.counter !== undefined
+            ? boxIn(riPlaced, wideRi.contours[spec.counter])
+            : mapped([spec.inner[0], spec.inner[1], spec.inner[0], spec.inner[1]], wideRi.box, riTarget)
+          const cx = centreX(inner), topY = inner[3]
+          const pts = pie.contours[0].light, py0 = pie.box[1], py1 = pie.box[3]
+          const topXs = []
+          for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] > py1 - 0.25 * (py1 - py0)) topXs.push(pts[i])
+          if (topXs.length) {
+            const stemXFrac = ((Math.min(...topXs) + Math.max(...topXs)) / 2 - pie.box[0]) / widthOf(pie.box)
+            const pyBot = box[1], pyTop = box[1] + 0.98 * heightOf(box)
+            const natW = (pyTop - pyBot) * (widthOf(pie.box) / heightOf(pie.box)) * 0.85
+            const maxW = stemXFrac > 0 ? (cx - riTarget[0]) / stemXFrac : natW
+            const pieW = Math.min(natW, maxW)
+            const px0 = cx - stemXFrac * pieW
+            const piePlaced = clippedAbove({
+              ...placed(pie, pie.box, [px0, pyBot, px0 + pieW, pyTop], composer.ink('丿'), 'glyph 丿'),
+              ...(slash.leaf !== undefined ? { leaf: slash.leaf } : {}),
+              ...(composer.staticFace ? { fixed: true } : {}),
+            }, [0], topY + 0.008 * heightOf(box))
+            return [riPlaced, piePlaced]
+          }
+        }
+      }
+      const frame = partFrom(parts, 'overlay 甲'), slash = partFrom(parts, 'overlay 屮')
       if (!frame || !slash) return parts
-      if (frame.origin === 'overlay 甲') {
-        if (composer?.glyphRecord && !matches({ glyphs: { '甲': 'db4b5893a98a4005abf097b7100d8f9cf6eff88240aceb25c7b474b1ce9ce3ef',
-          '屮': '52041b363c2da211e721574b5136ec16e60fc243bffae7d6116ff071ac0498d1' } }, composer)) return parts
-        const bars = barsOf(frame)
-        if (!bars.length) return parts
-        const top = Math.max(...frame.part.contours.map(c => boxIn(frame, c)[3]))
-        const thickness = Math.min(...bars.map(({ box }) => heightOf(box)))
-        return parts.map(part => part === slash ? clippedAbove(part, part.part.contours.map((_, i) => i), top - thickness) : part)
-      }
-      if (parts.length !== 2 || ['日', '丿', '昌'].some(ch => composer.excluded?.(ch))) return parts
-      if (!matches({ glyphs: {
-        '昌': '64d2d0ea93f4cc5b54acbd81f4caad476efea8bf1aac8fc5b79c2be0e0e7aaad',
-        '丿': 'd20bd22aa7c5a4ef6c56a7cae519ff1fc9f3ee710d3d11e03c71bb581bac6563',
-      } }, composer)) return parts
-      const host = composer.glyph('昌'), pie = composer.glyph('丿')
-      if (!host || !pie || host.contours.length < 4 || !pie.contours.length) return parts
-      const box = region ?? union(parts.map(boxOf))
-      // Contours [0, 2, 3] of 昌 are its wide lower 日; index 2 in that slice (contour 3) is the upper counter.
-      const wideRi = derived(host, [0, 2, 3].map(i => host.contours[i]))
-      const riTarget = mapped([0.04, 0.30, 0.96, 0.96], [0, 0, 1, 1], box)
-      const riPlaced = {
-        ...placed(wideRi, wideRi.box, riTarget, composer.ink('昌'), '日 from 昌'),
-        ...(frame.leaf !== undefined ? { leaf: frame.leaf } : {}),
-        fixed: true,
-      }
-      const inner = boxIn(riPlaced, wideRi.contours[2])
-      const pts = pie.contours[0].light, py0 = pie.box[1], py1 = pie.box[3]
-      const topXs = []
-      for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] > py1 - 0.25 * (py1 - py0)) topXs.push(pts[i])
-      if (!topXs.length) return parts
-      const stemXFrac = ((Math.min(...topXs) + Math.max(...topXs)) / 2 - pie.box[0]) / widthOf(pie.box)
-      const pyBot = box[1], pyTop = box[1] + 0.98 * heightOf(box)
-      const natW = (pyTop - pyBot) * (widthOf(pie.box) / heightOf(pie.box)) * 0.85
-      const maxW = stemXFrac > 0 ? (centreX(inner) - riTarget[0]) / stemXFrac : natW
-      const pieW = Math.min(natW, maxW)
-      const px0 = centreX(inner) - stemXFrac * pieW
-      const piePlaced = clippedAbove({
-        ...placed(pie, pie.box, [px0, pyBot, px0 + pieW, pyTop], composer.ink('丿'), 'glyph 丿'),
-        ...(slash.leaf !== undefined ? { leaf: slash.leaf } : {}),
-        fixed: true,
-      }, [0], inner[3] + 0.008 * heightOf(box))
-      return parts.map(part => part === frame ? riPlaced : part === slash ? piePlaced : part)
+      if (composer?.glyphRecord && !matches({ glyphs: { '甲': 'db4b5893a98a4005abf097b7100d8f9cf6eff88240aceb25c7b474b1ce9ce3ef',
+        '屮': '52041b363c2da211e721574b5136ec16e60fc243bffae7d6116ff071ac0498d1' } }, composer)) return parts
+      const bars = barsOf(frame)
+      if (!bars.length) return parts
+      const top = Math.max(...frame.part.contours.map(c => boxIn(frame, c)[3]))
+      const thickness = Math.min(...bars.map(({ box }) => heightOf(box)))
+      return parts.map(part => part === slash ? clippedAbove(part, part.part.contours.map((_, i) => i), top - thickness) : part)
     },
   },
   // ⿻二丿: 二 drawn on its own has its lower line sitting lower than 龵 draws the pair under a
