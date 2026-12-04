@@ -2,11 +2,12 @@
 // and tied to the outlines it was read against, so these tests exercise the correction itself on
 // the shapes it was written for, and the guard that leaves another export's drawing alone.
 import { describe, expect, it } from 'bun:test'
-import { COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
-import { Composer } from 'han-compose/compose'
+import { eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
+import { Composer, designedSources } from 'han-compose/compose'
+import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
 import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
-import { constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
+import { character, constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 import zhou from './fixtures/zhou-miao.json' with { type: 'json' }
 import gongRecord from './fixtures/fangsong-gong.json' with { type: 'json' }
@@ -14,6 +15,7 @@ import kuruma from './fixtures/kuruma-to.json' with { type: 'json' }
 import regularBirdHost from './fixtures/regular-bird-host.json' with { type: 'json' }
 import huKnife from './fixtures/regular-hu-knife.json' with { type: 'json' }
 import { hexOf } from 'han-compose/sha256'
+import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -613,8 +615,8 @@ describe('C080 ⿻一止', () => {
     const parts = [line(), three]
     expect(fix.apply(parts)).toBe(parts)
   })
-  it('lists the four faces’ 止 and leaves any other outline alone', () => {
-    expect(fix.glyphs['止']).toHaveLength(4)
+  it('lists the five faces’ 止 and leaves any other outline alone', () => {
+    expect(fix.glyphs['止']).toHaveLength(5)
     const other = [[0, 0]]
     expect(fix.glyphs['止']).not.toContain(hexOf(JSON.stringify(other)))
     const parts = [line(), stop(ORDERS.serif)]
@@ -829,6 +831,17 @@ describe('爨 in a sparse Pen export', () => {
       expect(Composer.prototype.cuanParts.call({ ...composer, ...change }, node, region, true)).toBeNull()
     }
   })
+  it('stores four valid Woodblock 爨 groups', () => {
+    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.groups).toHaveLength(4)
+    for (const group of cuanForms.woodblock.groups) {
+      expect(group.b.every(Number.isFinite)).toBe(true)
+      expect(group.p.length).toBeGreaterThan(0)
+      const decoded = union(partOf(group).contours.map(c => pointsBox(c.light)))
+      expect(decoded[2] - decoded[0]).toBeCloseTo(group.b[2] - group.b[0], 0)
+      expect(decoded[3] - decoded[1]).toBeCloseTo(group.b[3] - group.b[1], 0)
+    }
+  })
 })
 
 it('opens both gaps around 从 while preserving the bars of ⿱一丛', () => {
@@ -977,6 +990,292 @@ describe('ムーブメント ⿻Mo', () => {
   })
 })
 
+describe('吉祥如意 ⿳士⿲女口意祥', () => {
+  const frame = [0, 0, 1000, 1000]
+  const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
+  const tree = ['⿳', '士', ['⿲', '女', '口', '意'], '祥']
+  const styles = ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']
+  const makeComposer = fontStyle => {
+    const face = [50, -80, 950, 840]
+    const composer = Object.create(Composer.prototype)
+    composer.fontStyle = fontStyle
+    composer.face = face
+    composer.excluded = () => false
+    composer.glyph = ch => sample(`glyph ${ch}`).part
+    composer.glyphRecord = () => null
+    return { composer, face }
+  }
+
+  it('forms a centered crown, lower wings and a tall taper in all five faces and nested regions', () => {
+    for (const fontStyle of styles) {
+      const { composer, face } = makeComposer(fontStyle)
+      const out = composer.auspiciousInscription(tree, face)
+      expect(out).toHaveLength(5)
+      expect(out.map(p => p.origin)).toEqual(['glyph 士', 'glyph 女', 'glyph 口', 'glyph 意', 'glyph 祥'])
+      expect(out.every(p => p.fixed && p.weight.length === 2 && p.weight.every(Number.isFinite))).toBe(true)
+      const [scholar, woman, mouth, mind, auspice] = out.map(p => p.target)
+      const cx = (face[0] + face[2]) / 2, w = face[2] - face[0], h = face[3] - face[1]
+      expect((scholar[0] + scholar[2]) / 2).toBeCloseTo(cx, 6)
+      expect((mouth[0] + mouth[2]) / 2).toBeCloseTo(cx, 6)
+      expect(scholar[1]).toBeGreaterThan(Math.max(mouth[3], woman[3], mind[3]))
+      expect(woman[2]).toBeLessThan(mouth[0])
+      expect(mouth[2]).toBeLessThan(mind[0])
+      expect((woman[0] + woman[2] + mind[0] + mind[2]) / 4).toBeCloseTo(cx - 0.0025 * w, 6)
+      expect(auspice[3]).toBeLessThan(mouth[1])
+      expect((auspice[3] - auspice[1]) / h).toBeCloseTo(0.44, 6)
+      expect((auspice[2] - auspice[0]) / w).toBeCloseTo(0.53, 6)
+      expect(auspice[0]).toBeGreaterThan(woman[0])
+      expect(auspice[2]).toBeLessThan(mind[2])
+
+      for (const region of [[450, -80, 950, 840], [50, -80, 950, 560]]) {
+        const nested = composer.auspiciousInscription(tree, region)
+        const inset = region.slice()
+        if (region[0] > face[0]) inset[0] += 0.05 * (region[2] - region[0])
+        if (region[3] < face[3]) inset[3] -= 0.05 * (region[3] - region[1])
+        nested.forEach((p, i) => {
+          mapped(out[i].target, face, inset).forEach((v, j) => expect(p.target[j]).toBeCloseTo(v, 6))
+          expect(p.weight).toEqual(out[i].weight)
+          expect(p.fixed).toBe(true)
+        })
+      }
+    }
+  })
+
+  it('uses contextual cuts when available, falls back for excluded donors, and rejects excluded leaves', () => {
+    const { composer, face } = makeComposer('sans')
+    composer._customHost = true
+    composer.host = (op, idx, ch) => {
+      if (op === '⿱' && idx === 0 && ch === '士') return { piece: sample('host 吉').part, record: { h: '吉' } }
+      if (op === '⿰' && idx === 0 && ch === '女') return { piece: sample('host 如').part, record: { h: '如' } }
+      return null
+    }
+    expect(composer.auspiciousInscription(tree, face).map(p => p.origin))
+      .toEqual(['host 吉', 'host 如', 'glyph 口', 'glyph 意', 'glyph 祥'])
+    for (const [donor, i, leaf] of [['吉', 0, '士'], ['如', 1, '女']]) {
+      composer.excluded = ch => ch === donor
+      expect(composer.auspiciousInscription(tree, face)[i].origin).toBe(`glyph ${leaf}`)
+    }
+    for (const leaf of '士女口意祥') {
+      composer.excluded = ch => ch === leaf
+      expect(composer.auspiciousInscription(tree, face)).toBeNull()
+    }
+    composer.excluded = () => false
+    composer.glyph = ch => ch === '意' ? null : sample(`glyph ${ch}`).part
+    expect(composer.auspiciousInscription(tree, face)).toBeNull()
+    expect(composer.auspiciousInscription(['⿳', '土', tree[2], '祥'], face)).toBeNull()
+  })
+
+  it('adapts weight tuning to inward and outward heavy masters without changing fixed placement', () => {
+    for (const fontStyle of styles) {
+      const { composer, face } = makeComposer(fontStyle)
+      const draw = inward => {
+        const contour = {
+          ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+          light: Float64Array.from([200, 200, 800, 200, 800, 800, 200, 800]),
+          heavy: Float64Array.from(inward
+            ? [260, 260, 740, 260, 740, 740, 260, 740]
+            : [140, 140, 860, 140, 860, 860, 140, 860]),
+        }
+        composer.glyph = () => makePart([contour], frame)
+        return composer.auspiciousInscription(tree, face)
+      }
+      const outward = draw(false), inward = draw(true)
+      inward.forEach((p, i) => {
+        expect(p.weight).toEqual(outward[i].weight.map(v => -v))
+        expect(p.target).toEqual(outward[i].target)
+        expect(p.fixed).toBe(true)
+      })
+    }
+  })
+
+  it('leaves unfamiliar 祥 outlines intact and preloads contextual donors when nested', () => {
+    const { composer, face } = makeComposer('sans')
+    const glyph = sample('glyph 祥').part
+    composer.glyph = () => glyph
+    composer.glyphRecord = () => ({ p: [] })
+    expect(composer.auspiciousInscription(tree, face)[4].part).toBe(glyph)
+    for (const style of styles) {
+      expect(designedSources(['⿰', '木', tree], style)).toEqual(expect.arrayContaining([...'士女口意祥吉如']))
+    }
+  })
+
+  it('renders identical normal and separated paths in reading order, standalone and nested', async () => {
+    const entries = [...'士女口意祥木艹'].map(ch => [ch, character(ch, [[100, 0, 900, 800]])])
+    const source = sourceOver({
+      'manifest.json': JSON.stringify({
+        format: 7, files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+        constants: { ...smallConstants, STATIC: true }, spelled: [],
+      }),
+      'layout.json': JSON.stringify(smallLayout),
+      ...shards('g', entries),
+    })
+    for (const fontStyle of styles) {
+      for (const prefix of ['', '⿰木', '⿱艹']) {
+        const sequence = `${prefix}⿳士⿲女口意祥`
+        const normal = await compose(source, sequence, { fontStyle })
+        const separate = await compose(source, sequence, { fontStyle, separate: true })
+        expect(separate.d).toBe(normal.d)
+        expect(separate.cut).toBe(normal.cut)
+        expect(separate.origins.slice(-5)).toEqual(['glyph 士', 'glyph 女', 'glyph 口', 'glyph 意', 'glyph 祥'])
+        expect(separate.parts).toHaveLength(prefix ? 6 : 5)
+      }
+    }
+  })
+})
+
+describe('Korean final 乙 placement', () => {
+  const sequences = ['⿱可乙', '⿱豆乙', '⿱召乙', '⿱覀乙']
+  const encoded = ['㐓', '㐙', '㐒', '𰀽']
+  const corrected = [
+    ['fangsong', '⿱可乙', '可', '艺', 0, [0, 0.32]],
+    ['fangsong', '⿱豆乙', '豆', '艺', 0, [0, 0.28]],
+    ['fangsong', '⿱召乙', '召', '艺', 0, [0, 0.30]],
+    ['fangsong', '⿱覀乙', '票', '艺', 0, [0, 0]],
+    ['regular', '⿱覀乙', '票', '㐓', 3, [0, 0]],
+    ['pen-writing', '⿱覀乙', '票', '㐓', 0, [0, 0]],
+  ]
+  const makeComposer = (fontStyle, options = {}, records = eulFixture.faces[fontStyle].records) => {
+    const manifest = eulFixture.faces[fontStyle].manifest
+    return new Composer({ manifest, rec: ch => records[ch] ?? null, hosts: () => [], places: () => [], layout: null }, { fontStyle, ...options })
+  }
+  const input = () => [part('upper', [0, 0, 1000, 1000], [80, 350, 920, 800], [[80, 350, 920, 800]]),
+    part('lower', [0, 0, 1000, 1000], [120, -80, 900, 330], [[120, -80, 900, 330]])]
+  const corrupt = (style, char) => {
+    const records = structuredClone(eulFixture.faces[style].records)
+    // Change a real donor outline while retaining a valid record and identical bounding box.
+    records[char].G.p[0][1] = records[char].G.p[0][1].replace(/^./, c => c === 'A' ? 'B' : 'A')
+    return records
+  }
+
+  for (const [style, sequence, upperDonor, lowerDonor, contour, topWeight] of corrected) {
+    it(`${style} ${sequence} uses intact native contours with a wide, clear final`, () => {
+      const c = makeComposer(style), parts = input()
+      const [upper, lower] = componentFix(sequence, parts, c)
+      expect(upper.fixed && lower.fixed).toBe(true)
+      expect(lower.origin).toBe(`乙 from ${lowerDonor}`)
+      expect(lower.part.contours).toEqual([c.glyph(lowerDonor).contours[contour]])
+      expect(lower.part.contours[0]).toBe(c.glyph(lowerDonor).contours[contour])
+      for (const contour of upper.part.contours) expect(c.glyph(upperDonor).contours).toContain(contour)
+      expect(upper.part.reverse).toBe(c.glyph(upperDonor).reverse)
+      expect(lower.part.reverse).toBe(c.glyph(lowerDonor).reverse)
+      expect(upper.weight).toEqual(topWeight)
+      expect(lower.weight).toEqual([0, 0])
+      const a = union(groupRings([upper], 48).map(pointsBox)), b = union(groupRings([lower], 48).map(pointsBox))
+      expect(a[1] - b[3]).toBeGreaterThan(10)
+      expect((b[2] - b[0]) / (a[2] - a[0])).toBeGreaterThan(0.85)
+      expect(Math.abs((a[0] + a[2] - b[0] - b[2]) / 2)).toBeLessThan(60)
+      expect(designedSources(['⿱', Array.from(sequence)[1], '乙'], style)).toEqual(expect.arrayContaining([upperDonor, lowerDonor]))
+    })
+
+    it(`${style} ${sequence} guards every donor digest, absence and exclusion`, () => {
+      const parts = input(), c = makeComposer(style)
+      expect(componentFix(sequence, parts, c)).not.toBe(parts)
+      for (const char of new Set([upperDonor, lowerDonor])) {
+        const changed = makeComposer(style, {}, corrupt(style, char))
+        expect(componentFix(sequence, parts, changed)).toBe(parts)
+        const records = { ...eulFixture.faces[style].records }
+        delete records[char]
+        expect(componentFix(sequence, parts, makeComposer(style, {}, records))).toBe(parts)
+      }
+      for (const char of new Set([Array.from(sequence)[1], '乙', upperDonor, lowerDonor]))
+        expect(componentFix(sequence, parts, makeComposer(style, { exclude: [char] }))).toBe(parts)
+      expect(componentFix(sequence, parts.slice(0, 1), c)).toHaveLength(1)
+    })
+
+    it(`${style} ${sequence} carries the same design into a nested region`, () => {
+      const c = makeComposer(style), region = [120, 180, 610, 700]
+      const full = componentFix(sequence, input(), c)
+      const nested = componentFix(sequence, input(), c, region)
+      full.forEach((p, i) => {
+        const expected = mapped(p.target, c.face, region)
+        nested[i].target.forEach((edge, axis) => expect(edge).toBeCloseTo(expected[axis], 7))
+      })
+    })
+  }
+
+  it('FangSong positive weights add ink and the final keeps its native weight', () => {
+    const c = makeComposer('fangsong'), g = c.glyph('艺')
+    const glyph = placed(g, g.box, g.box, c.ink('艺'), 'glyph 艺')
+    const ink = w => fill(groupRings([{ ...glyph, weight: w }], 24), 256, c.face).reduce((sum, n) => sum + n, 0)
+    expect(ink([0.3, 0])).toBeGreaterThan(ink([0, 0]))
+    expect(ink([0, 0.3])).toBeGreaterThan(ink([0, 0]))
+    expect(ink([-0.3, 0])).toBeLessThan(ink([0, 0]))
+  })
+
+  for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
+    for (const [i, sequence] of sequences.entries()) {
+      if (i === 3 && !['sans', 'serif'].includes(style)) continue
+      it(`${style} ${sequence} separates the native glyph after weighting with identical ink`, () => {
+        const c = makeComposer(style), editable = makeComposer(style, { separate: true })
+        const normal = c.compose(sequence), separate = editable.compose(sequence)
+        expect(normal).toHaveLength(1)
+        expect(separate).toHaveLength(2)
+        expect(separate.map(p => p.leaf)).toEqual([0, 1])
+        expect(separate.map(p => p.origin)).toEqual([`${Array.from(sequence)[1]} from ${encoded[i]}`, `乙 from ${encoded[i]}`])
+        // Contour order may change when counters join their operand; every weighted point stays exact.
+        const outlines = parts => parts.flatMap(p => groupRings([p], 24).map(ring => JSON.stringify(ring))).sort()
+        expect(outlines(separate)).toEqual(outlines(normal))
+        expect(designedSources(['⿱', Array.from(sequence)[1], '乙'], style)).toContain(encoded[i])
+      })
+      it(`${style} ${sequence} guards its native donor and both operands`, () => {
+        const c = makeComposer(style)
+        expect(nativeEulParts(c, sequence, c.face)).not.toBeNull()
+        expect(nativeEulParts(makeComposer(style, {}, corrupt(style, encoded[i])), sequence, c.face)).toBeNull()
+        const records = { ...eulFixture.faces[style].records }
+        delete records[encoded[i]]
+        expect(nativeEulParts(makeComposer(style, {}, records), sequence, c.face)).toBeNull()
+        for (const char of [encoded[i], Array.from(sequence)[1], '乙'])
+          expect(nativeEulParts(makeComposer(style, { exclude: [char] }), sequence, c.face)).toBeNull()
+      })
+    }
+  }
+
+  it('leaves Woodblock and unrelated sequences to their existing composition', () => {
+    const c = makeComposer('woodblock'), parts = input()
+    for (const sequence of sequences) {
+      expect(componentFix(sequence, parts, c)).toBe(parts)
+      expect(nativeEulParts(c, sequence, c.face)).toBeNull()
+      expect(eulSources(sequence, 'woodblock')).toEqual([])
+    }
+    expect(eulSources('⿱木乙', 'fangsong')).toEqual([])
+    expect(nativeEulParts(makeComposer('regular'), '⿱木乙', c.face)).toBeNull()
+  })
+})
+
+describe('⿱⿰虎⿿虎貝', () => {
+  const em = [0, 0, 1000, 1000]
+  it('separates both FangSong tigers from each other and from 貝 with a centered flip pivot', () => {
+    const left = part('glyph 虎', em, [66, 348, 479, 811], [em])
+    const turned = { ...part('glyph 虎', em, [527, 333, 950, 813], [em]), flips: [{ x: true, y: true, about: [713, 573] }] }
+    const shell = part('learned 贄', em, [138, -124, 795, 385], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'fangsong' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(r.flips[0].about[1]).toBeCloseTo((r.target[1] + r.target[3]) / 2, 6)
+    expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((66 + 950) / 2, 6)
+  })
+
+  it('reduces Pen 貝 while emboldening it with negative weight to match the paired tigers', () => {
+    const left = part('host 虤', em, [93, 385, 489, 815], [em])
+    const turned = { ...part('glyph 虎', em, [522, 385, 919, 815], [em]), flips: [{ x: true, y: true, about: [720, 600] }] }
+    const shell = part('learned 贅', em, [138, -87, 836, 423], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], {
+      fontStyle: 'pen-writing', staticFace: true, staticBalance: () => {},
+    })
+    expect(r.part).toBe(left.part)
+    expect(l.fixed).toBe(true)
+    expect(r.fixed).toBe(true)
+    expect(s.target[3]).toBeLessThan(shell.target[3])
+    expect(s.weight[0]).toBeLessThan(0)
+    expect(s.weight[1]).toBeLessThan(0)
+    expect(s.fixed).toBe(true)
+    // Unmatched faces stay unchanged.
+    expect(componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'serif' })).toEqual([left, turned, shell])
+  })
+})
+
 describe('唯吾知足 ⿱五⿻足⿰矢隹 / ⿳五⿲矢口隹龰', () => {
   const frame = [0, 0, 1000, 1000]
   const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
@@ -1097,7 +1396,8 @@ describe('招財進寶 ⿺辶⿱宀⿱⿰王尔⿲隹貝招', () => {
       expect(nested[0][0]).toBeGreaterThan(unnested[0][0])
       expect(nested[1][3]).toBeLessThan(unnested[1][3])
     }
-    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'unknown', face, face)).toBeNull()
+    expect(wealthBoxes(WEALTH_IDS, 'woodblock', face, face)).toHaveLength(7)
   })
 
   it('uses standalone 貝 in Sans unless 貝 is excluded', () => {
