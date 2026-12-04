@@ -4122,11 +4122,13 @@ class Composer:
             width = max(bb[2] - ba[0], 1.0)
             push = max(0.0, least - float(gaps.min()), FACING[0] - float(np.median(gaps)))
             pg = _post_apart_gaps(re, le, ba, bb, push, FACING_PAIR_SIZE) if push > 0 else gaps
+            post_min = float(pg.min())
+            overlap_pen = 1e6 - 100.0 * post_min if post_min < 0.0 else 0.0
             post_p10 = float(np.percentile(pg, 10))
             post_p25 = float(np.percentile(pg, 25))
             post_med = float(np.median(pg))
             target = 0.78 * broad * width
-            return (max(0.0, post_p10 - target) + 0.5 * max(0.0, post_p25 - 1.55 * target)
+            return (overlap_pen + max(0.0, post_p10 - target) + 0.5 * max(0.0, post_p25 - 1.55 * target)
                     + 0.3 * max(0.0, post_med - 2.4 * target)
                     + 0.35 * max(0.0, push - FACING_PAIR_MIN_PUSH))
 

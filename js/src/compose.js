@@ -5482,8 +5482,9 @@ export class Composer {
       const width = Math.max(bb[2] - ba[0], 1)
       const push = Math.max(0, least - g.min, C.FACING[0] - g.median)
       const pg = push > 0 ? postApartGaps(re, le, ba, bb, push, C.SQUEEZE, FACING_PAIR_SIZE) : g
+      const overlapPen = pg.min < 0 ? 1e6 - 100 * pg.min : 0
       const target = 0.78 * broad * width
-      return Math.max(0, pg.p10 - target) + 0.5 * Math.max(0, pg.p25 - 1.55 * target)
+      return overlapPen + Math.max(0, pg.p10 - target) + 0.5 * Math.max(0, pg.p25 - 1.55 * target)
         + 0.3 * Math.max(0, pg.median - 2.4 * target)
         + 0.35 * Math.max(0, push - FACING_PAIR_MIN_PUSH)
     }

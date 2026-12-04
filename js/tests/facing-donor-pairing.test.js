@@ -205,3 +205,23 @@ it('triggers search on large collision pushes even when post-p10 is below the br
   c.pairHorizontalDonors(['鳥', '惠'], boxes, groups, null)
   expect(groups[0][0].origin).toBe('learned 乙')
 })
+
+it('rejects candidates whose simulated minimum gap remains overlapping after capped squeeze', () => {
+  const left = part([40, 0, 200, 800], [200, 720, 440, 800])
+  const right = part([650, 0, 960, 800], [260, 0, 650, 80])
+  const overlappingAlt = part([40, 0, 440, 800])
+  const boxes = [left.box, right.box]
+
+  const c = mockComposer({ ownChars: new Set(['甲', '乙', '丙']) })
+  c.ranked = (_op, i) => i === 0
+    ? [[0.10, { record: { h: '甲', v: 1, wh: 0 }, piece: left }],
+       [0.15, { record: { h: '乙', v: 1, wh: 0 }, piece: overlappingAlt }]]
+    : [[0.10, { record: { h: '丙', v: 1, wh: 0 }, piece: right }]]
+
+  const groups = [
+    [placed(left, left.box, boxes[0], 10, 'learned 甲')],
+    [placed(right, right.box, boxes[1], 10, 'learned 丙')],
+  ]
+  c.pairHorizontalDonors(['鳥', '惠'], boxes, groups, null)
+  expect(groups[0][0].origin).toBe('learned 甲')
+})

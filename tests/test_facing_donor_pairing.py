@@ -194,3 +194,23 @@ def test_large_collision_push_triggers_search_even_below_p10_target() -> None:
     assert groups[0][0].origin == "learned 乙"
 
 
+def test_rejects_candidate_with_persistent_overlap_after_capped_squeeze() -> None:
+    # Default pair clears cleanly (+64u min); alternative still overlaps after SQUEEZE-capped apart().
+    left = _part((40, 0, 200, 800), (200, 720, 440, 800))
+    right = _part((650, 0, 960, 800), (260, 0, 650, 80))
+    overlapping_alt = _part((40, 0, 440, 800))
+
+    c = _composer({"甲", "乙", "丙"})
+    boxes = [left.box, right.box]
+    c._ranked = lambda op, idx, child, sibs, box, placed=False: (
+        [((False, 0.10), _host("甲", left), 0), ((False, 0.15), _host("乙", overlapping_alt), 0)]
+        if idx == 0 else [((False, 0.10), _host("丙", right), 0)]
+    )
+    groups = [
+        [C.Placed(left, left.box, boxes[0], origin="learned 甲")],
+        [C.Placed(right, right.box, boxes[1], origin="learned 丙")],
+    ]
+    c._pair_horizontal_donors(["鳥", "惠"], boxes, groups, None)
+    assert groups[0][0].origin == "learned 甲"
+
+
