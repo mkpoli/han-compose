@@ -316,11 +316,70 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
+// Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in the four static faces.
+// Positive weights embolden; growthDirection(piece) flips the sign for inward-winding faces (Pen).
+const KU_LAYOUTS = {
+  woodblock: {
+    cover: { box: [0.02, 0.01, 0.97, 0.99], weight: [0, 0] },
+    car: { box: [0.25, 0.365, 0.94, 0.795], weight: [0.40, 0.95] },
+    mouth: { box: [0.245, 0.035, 0.565, 0.31], weight: [1.05, 1.10] },
+    dagger: { box: [0.60, 0.015, 0.945, 0.325], weight: [1.00, 1.00] },
+  },
+  fangsong: {
+    cover: { box: [0.00, 0.00, 0.985, 0.99], weight: [0, 0] },
+    car: { box: [0.305, 0.358, 0.945, 0.738], weight: [0.35, 0.95] },
+    mouth: { box: [0.295, 0.02, 0.575, 0.295], weight: [1.00, 1.05] },
+    dagger: { box: [0.605, 0.005, 0.945, 0.315], weight: [0.95, 0.85] },
+  },
+  regular: {
+    cover: { box: [-0.03, -0.02, 1.01, 1.01], weight: [0, 0] },
+    car: { box: [0.29, 0.355, 0.96, 0.74], weight: [0.40, 0.95] },
+    mouth: { box: [0.285, 0.02, 0.575, 0.295], weight: [1.05, 1.10] },
+    dagger: { box: [0.605, 0.005, 0.96, 0.32], weight: [0.95, 0.85] },
+  },
+  'pen-writing': {
+    cover: { box: [0.00, 0.00, 0.985, 0.99], weight: [0, 0] },
+    car: { box: [0.265, 0.36, 0.945, 0.75], weight: [0.45, 1.10] },
+    mouth: { box: [0.265, 0.025, 0.565, 0.30], weight: [1.15, 1.15] },
+    dagger: { box: [0.595, 0.01, 0.945, 0.32], weight: [1.10, 0.95] },
+  },
+}
+
+export const KU_ENCLOSURE_IDS = '⿸庫𠮟'
+export const kuEnclosureDonors = (key, style) => key === KU_ENCLOSURE_IDS && Object.hasOwn(KU_LAYOUTS, style)
+  ? ['广', '車', '口', '匕'] : []
+
 // In 廤 the 广 and 車 are one written operand, with 𠮟 (口匕) on the lower row.
-export function kuRows(region) {
+export function kuRows(region, style = 'fangsong') {
+  const spec = KU_LAYOUTS[style] ?? KU_LAYOUTS.fangsong
   const target = box => mapped(box, [0, 0, 1, 1], region)
-  return [[0.025, 0.045, 0.96, 0.985], [0.31, 0.355, 0.935, 0.765],
-    [0.26, 0.035, 0.935, 0.315]].map(target)
+  return [target(spec.cover.box), target(spec.car.box), union([target(spec.mouth.box), target(spec.dagger.box)])]
+}
+
+export function kuEnclosureParts(composer, key, region) {
+  const spec = key === KU_ENCLOSURE_IDS ? KU_LAYOUTS[composer.fontStyle] : null
+  if (!spec || ['庫', '广', '車', '𠮟', '口', '匕'].some(ch => composer.excluded(ch))) return null
+  const coverGlyph = composer.glyph('广'), carGlyph = composer.glyph('車')
+  const mouthGlyph = composer.glyph('口'), daggerGlyph = composer.glyph('匕')
+  if (!coverGlyph || !carGlyph || !mouthGlyph || !daggerGlyph) return null
+  const target = box => mapped(box, [0, 0, 1, 1], region)
+  const put = (glyph, ch, item) => {
+    const piece = placed(glyph, glyph.box, target(item.box), composer.ink(ch), `glyph ${ch}`)
+    const [wx, wy] = item.weight
+    if (wx || wy) {
+      const dir = growthDirection(piece)
+      piece.weight = [wx * dir, wy * dir]
+    }
+    return piece
+  }
+  const cover = put(coverGlyph, '广', spec.cover)
+  const car = put(carGlyph, '車', spec.car)
+  const mouth = put(mouthGlyph, '口', spec.mouth)
+  const dagger = put(daggerGlyph, '匕', spec.dagger)
+  return [
+    joinedDrawing([cover, car], '庫 广車'),
+    joinedDrawing([mouth, dagger], '𠮟 口匕'),
+  ]
 }
 
 const recordMatches = (composer, char, digest) => {
@@ -871,26 +930,6 @@ export const WATER_XING_DONORS = {
 }
 
 export const COMPONENT_FIXES = {
-  '⿸庫𠮟': {
-    glyphs: {},
-    apply(parts, composer, region) {
-      if (!['fangsong', 'regular', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 3 ||
-          ['庫', '广', '車', '𠮟', '口', '七'].some(ch => composer.excluded(ch))) return parts
-      const [coverBox, carBox, footBox] = kuRows(region)
-      // The standalone 广 used under another radical has a lower roof than the cut from a host.
-      if (parts[0].origin === 'glyph 广') carBox[3] -= 0.10 * heightOf(region)
-      const cover = joinedDrawing([{ ...parts[0], target: coverBox }, { ...parts[1], target: carBox }], '庫 广車')
-      const foot = composer.own('𠮟') && composer.glyph('𠮟')
-      if (foot) return [cover, placed(foot, foot.box, footBox, composer.ink('𠮟'), 'glyph 𠮟')]
-      const mouth = composer.glyph('口'), seven = composer.glyph('七')
-      if (!mouth || !seven) return parts
-      const target = box => mapped(box, [0, 0, 1, 1], footBox)
-      return [cover, joinedDrawing([
-        placed(mouth, mouth.box, target([0, 0.08, 0.42, 0.90]), composer.ink('口'), 'glyph 口'),
-        placed(seven, seven.box, target([0.47, 0, 1, 1]), composer.ink('七'), 'glyph 七'),
-      ], '𠮟 口七')]
-    },
-  },
   '⿱可乙': eulFix('可'),
   '⿱豆乙': eulFix('豆'),
   '⿱召乙': eulFix('召'),
