@@ -1022,7 +1022,10 @@ export const designedSources = (tree, style = 'sans') => {
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch] of cell) out.add(ch)
-    if (op === '⿴' && keyOf(node) === '⿴𰀪⺀' && ['fangsong', 'regular'].includes(style)) out.add('彡')
+    if (op === '⿴' && keyOf(node) === '⿴𰀪⺀') {
+      if (['fangsong', 'regular'].includes(style)) { out.add('彡'); out.add('㇒'); out.add('丿'); out.add('丶') }
+      else out.add('𫜵')
+    }
     if (op === '⿺' && keyOf(node) === '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心' && style === 'pen-writing') out.add('𰻞')
     if ((op === '⿱' && keyOf(node) === '⿱五⿻足⿰矢隹') || (op === '⿻' && keyOf(node) === '⿻足⿰矢隹')) {
       for (const char of '五足矢隹知') out.add(char)
