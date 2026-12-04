@@ -1585,7 +1585,8 @@ export const COMPONENT_FIXES = {
   // which keeps its shape.
   '⿻一止': {
     glyphs: { '止': ['d9cf7eaf2648b8013a21bd390043e9d8f757f7af0f35af748ec96357a65ea6d0', '5c3b9c7da7f4c9120ea1966ca6f3c7ffebfe374b344fff5e3e9b4ece8440201f',
-      '057fcad4bac3a40f3749acaaec39e7beff5e18d0e01deb18b074bc3e06367174', '2e7bfdb342d36055f8d4138b9b64ceaa892cc6504d62ea76c696800d6faf3221'] },
+      '057fcad4bac3a40f3749acaaec39e7beff5e18d0e01deb18b074bc3e06367174', '2e7bfdb342d36055f8d4138b9b64ceaa892cc6504d62ea76c696800d6faf3221',
+      '5b6ad905a25d1b050e00cbf2880c5dbe39f474faace65f2ec048a660daf41103'] },
     apply(parts) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
       if (!stop || !bar || heightOf(bar.target) > 0.2 * widthOf(bar.target)) return parts
