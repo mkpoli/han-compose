@@ -65,3 +65,10 @@ def test_column_clearance_covers_every_face() -> None:
     assert set(C.COLUMN_CLEARANCE) == set(C.STYLES)
     for broad, nearest in C.COLUMN_CLEARANCE.values():
         assert 0 < nearest < broad < 0.25
+
+
+def test_column_settling_preserves_facing_least_on_narrow_rows() -> None:
+    a = _placed((0, 0, 30, 700), (130, 0, 150, 700), (150, 300, 226, 320))
+    b = _placed((250, 0, 270, 700), (465, 0, 500, 700))
+    C._settle_columns([[[a], [b]]], [a, b], C.COLUMN_CLEARANCE["regular"], C.STYLES["regular"].facing_least[0])
+    assert b.target[0] - a.target[2] >= 24.0

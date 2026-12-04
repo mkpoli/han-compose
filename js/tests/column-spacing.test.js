@@ -62,3 +62,16 @@ it('keeps a positive row registered inside a larger subtractive drawing with its
   settleColumns([[[a], [b]]], [a, b, cut], 'serif')
   expect(a.target).toBe(old)
 })
+
+it('preserves the style minimum stroke gap on narrow rows with a protruding stroke', () => {
+  const rect = (x0, y0, x1, y1) => {
+    const light = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])
+    return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light, heavy: light }
+  }
+  const aPart = makePart([rect(0, 0, 30, 700), rect(130, 0, 150, 700), rect(150, 300, 226, 320)], [0, 0, 226, 700])
+  const bPart = makePart([rect(250, 0, 270, 700), rect(465, 0, 500, 700)], [250, 0, 500, 700])
+  const a = placed(aPart, aPart.box, aPart.box, 0, 'host 甲')
+  const b = placed(bPart, bPart.box, bPart.box, 0, 'host 乙')
+  settleColumns([[[a], [b]]], [a, b], 'regular', 24)
+  expect(b.target[0] - a.target[2]).toBeGreaterThanOrEqual(24)
+})

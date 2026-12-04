@@ -14,14 +14,14 @@ export const columnClearance = {
 const size = 250, maxStretch = 1.06
 
 /** Settle independently placed columns after their final stroke weights are known.
- * @param {any[][][]} rows @param {any[]} parts @param {string} style */
-export function settleColumns(rows, parts, style) {
+ * @param {any[][][]} rows @param {any[]} parts @param {string} style @param {number} [least] */
+export function settleColumns(rows, parts, style, least = 0) {
   if (!rows.length || parts.some(p => p.cut)) return
   const widths = new Map(parts.map(p => [p, p.target[2] - p.target[0]]))
   for (const groups of rows) {
     let run = []
     for (let i = 1; i <= groups.length; i++) {
-      const pair = i < groups.length && columnPair(groups[i - 1], groups[i], widths, columnClearance[style])
+      const pair = i < groups.length && columnPair(groups[i - 1], groups[i], widths, columnClearance[style], least)
       if (pair) run.push(pair)
       else if (run.length) {
         fitRun(groups.slice(i - run.length - 1, i), run, widths)
@@ -31,8 +31,8 @@ export function settleColumns(rows, parts, style) {
   }
 }
 
-/** @param {any[]} left @param {any[]} right @param {Map<any, number>} widths @param {number[]} clearance */
-function columnPair(left, right, widths, [broad, nearest]) {
+/** @param {any[]} left @param {any[]} right @param {Map<any, number>} widths @param {number[]} clearance @param {number} least */
+function columnPair(left, right, widths, [broad, nearest], least) {
   const parts = [...left, ...right]
   if (!left.length || !right.length || parts.some(p => !widths.has(p) || p.fixed || p.cut || p.flips ||
     p.nativeAspect || p.balanceBox || p.weightLimit || p.finishOutline || p.empty !== undefined || p.operandOnly)) return
@@ -59,7 +59,8 @@ function columnPair(left, right, widths, [broad, nearest]) {
   // expand columns that have white space between strokes on at least 1/4 of their rows.
   if (gaps.length < 5 || split.some((n, i) => 4 * n < occupied[i])) return
   gaps.sort((a, b) => a - b)
-  const distance = width * Math.min(gaps[Math.floor(gaps.length / 10)] - broad, gaps[0] - nearest)
+  const floor = least > 0 ? Math.max(width * nearest, least + width / size) : width * nearest
+  const distance = Math.min(width * (gaps[Math.floor(gaps.length / 10)] - broad), width * gaps[0] - floor)
   if (distance > 0) return { boxes, distance }
 }
 

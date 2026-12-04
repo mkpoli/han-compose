@@ -3398,7 +3398,8 @@ class Composer:
         if spec:
             placed = self._construct(spec, placed)
         if self._columns and SUBTRACT not in sequence:
-            _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name])
+            least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
+            _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         return placed
     def _reranked(self, tree: Node, placed: list[Placed]) -> list[tuple[float, list[Placed], list[float]]]:
         """A two-part ⿰ or ⿱ character drawn by the learned layout from two hosts, and drawn again
@@ -4980,7 +4981,7 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
     return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, has_counters(first) and has_counters(second)
 
 
-def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float]) -> None:
+def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float], least: float = 0.0) -> None:
     """Fit independent columns horizontally, keeping their final weights and visible outer edges."""
     if any(p.cut for p in placed):
         return
@@ -4998,7 +4999,8 @@ def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, fl
                 profile = _column_profile(left, right) if eligible and not same_host else None
                 if profile is not None:
                     boxes, width, low, closest, counters = profile
-                    distance = width * min(low - broad, closest - nearest)
+                    floor = max(width * nearest, least + width / 250) if least > 0 else width * nearest
+                    distance = min(width * (low - broad), width * closest - floor)
                     if counters and distance > 0:
                         run.append((boxes, distance))
                         continue

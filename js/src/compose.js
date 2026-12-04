@@ -1961,7 +1961,7 @@ export class Composer {
       for (const part of out) if (part.finishOutline) Object.assign(part, part.finishOutline(part, out))
       fitClawInterior(out, tree, this.fontStyle)
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
-      if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle)
+      if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
       if (!marks) fitRecordedInk(this, sequence, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
@@ -6684,15 +6684,16 @@ export class Composer {
    *  the closest strokes keep the style's least gap as well, and an export without one settles
    *  overlapping ink by the overlap. */
   /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
-   *  used when an export carries no `FACING_LEAST` of its own. */
-  facingLeast() {
-    return this.C.FACING_LEAST ?? STYLE_FACING_LEAST[this.fontStyle] ?? DEFAULT_FACING_LEAST
+   *  resolved per axis when an export omits or partially specifies `FACING_LEAST`. */
+  facingLeast(axis) {
+    const fallback = STYLE_FACING_LEAST[this.fontStyle] ?? DEFAULT_FACING_LEAST
+    return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
   space(axis, groups, nested = false) {
     if (this.partial) return
     const C = this.C
-    const least = this.facingLeast()[axis]
+    const least = this.facingLeast(axis)
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
       if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
@@ -6708,14 +6709,14 @@ export class Composer {
   /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
    *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
   clear(out) {
-    const least = this.facingLeast()
     const drawn = new Set(out)
     for (const [axis, a, b] of this.spaced) {
       const parts = [...a, ...b]
       if (!parts.every(p => drawn.has(p) && !p.fixed && !p.cut)) continue
       if (!parts.some(p => p.weight?.some(Boolean))) continue
       const gaps = facing(a, b, axis)
-      if (gaps && least[axis] > gaps.min) apart(a, b, axis, least[axis] - gaps.min, this.C.SQUEEZE)
+      const least = this.facingLeast(axis)
+      if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
     }
   }
 
