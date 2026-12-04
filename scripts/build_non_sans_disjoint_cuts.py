@@ -89,6 +89,7 @@ SKIP_LIFTS: set[tuple[str, str]] = {
     ("regular", "&U-i002+9B32;"),
     ("regular", "&U-v001+5C75;"),
     ("regular", "&U-v003+5A41;"),
+    ("fangsong", "&CDP-8CDE;"),
     ("pen-writing", "&CDP-89F4;"),
 }
 FACE_STACKS: dict[str, list[tuple[str, str]]] = {
