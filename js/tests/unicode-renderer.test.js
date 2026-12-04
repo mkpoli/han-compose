@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { compose } from '../src/loader.js'
-import { unicodeSource, hasUnicodeGlyph } from '../src/unicode.js'
+import { UNICODE_COVERAGE, unicodeSource, hasUnicodeGlyph } from '../src/unicode.js'
 import { onlyBundled } from '../src/local.js'
 import { hasJurchen } from '../src/jurchen.js'
 import metadata from '../data/unicode/outlines.json'
@@ -74,6 +74,7 @@ describe('Unicode fallback outlines', () => {
     expect(selected.store().rec('〇')).toMatchObject({ s: '⿰口口', P: ['L'], G: { v: 0 } })
   })
   it('ships every advertised outline with reproducible hashes and valid geometry', () => {
+    expect(UNICODE_COVERAGE).toEqual(metadata.ranges)
     let count = 0
     for (const [name, info] of Object.entries(metadata.shards)) {
       const bytes = readFileSync(new URL(`../data/unicode/outlines/${name}.json.gz`, import.meta.url))
