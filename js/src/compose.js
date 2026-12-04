@@ -26,6 +26,7 @@ import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { grassShape } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
+import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -50,7 +51,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { brushFace, ownFormsOnly, componentParts, componentPosition, componentPositionBox, componentRecord, containsComponentForm, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
-import { features, forward } from './layout.js'
+import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
 import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
@@ -1198,6 +1199,8 @@ export class Composer {
     this.stem0 = c.stem
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
+    this.subtreeFeatures = new Map()
+    this._probingSubtrees = new Set()
     this.expanding = new Set()
     // The pairs written as operands of a row along their own axis, by their node and by their
     // operand list (`narrowRow`).
@@ -4872,6 +4875,55 @@ export class Composer {
     return null
   }
 
+  /** Bottom-up shape record `{ o, f }` for an unseen compound operand whose export record lacks `f`. */
+  subtreeRecord(child, baseRec) {
+    if (baseRec?.f || !Array.isArray(child) || this.partial || !this.layout?.shape) return baseRec
+    const raw = keyOf(child)
+    if (this.subtreeFeatures.has(raw)) {
+      const cached = this.subtreeFeatures.get(raw)
+      return cached ? { ...baseRec, ...cached } : baseRec
+    }
+    if (this._probingSubtrees.has(raw)) return baseRec
+    this._probingSubtrees.add(raw)
+    const cols = this.columns.length, sp = this.spaced.length, jts = this.joints.length, sw = this.sweeps.length
+    const prevTrace = this.ruleTrace
+    this.ruleTrace = null
+    let measured = null
+    try {
+      const parts = this.node(child, this.face)
+      if (!this.partial && parts?.length) measured = shapeFeaturesFromParts(parts, this.ink(child), this.layout.shape)
+    } catch {
+      measured = null
+    } finally {
+      this._probingSubtrees.delete(raw)
+      this.columns.length = cols
+      this.spaced.length = sp
+      this.joints.length = jts
+      this.sweeps.length = sw
+      this.ruleTrace = prevTrace
+    }
+    this.subtreeFeatures.set(raw, measured)
+    return measured ? { ...baseRec, ...measured } : baseRec
+  }
+
+  /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
+  inkShareBoxes(axis, children) {
+    const w0 = Math.sqrt(Math.max(this.ink(children[0]), 1))
+    const w1 = Math.sqrt(Math.max(this.ink(children[1]), 1))
+    const f = this.face, lo = f[axis], span = f[axis + 2] - lo, gap = 0.04 * span
+    const usable = span - gap, s0 = usable * w0 / (w0 + w1)
+    if (axis === 1) {
+      return [
+        [f[0], f[3] - s0, f[2], f[3]],
+        [f[0], f[1], f[2], f[3] - s0 - gap],
+      ]
+    }
+    return [
+      [lo, f[1], lo + s0, f[3]],
+      [lo + s0 + gap, f[1], f[2], f[3]],
+    ]
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
@@ -4886,7 +4938,13 @@ export class Composer {
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt)?.u?.[place]) ?? normalized
     })
-    return forward(this.layout, features(this.layout, op, keys.map(k => this.rec(k)), places))
+    const records = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
+    if (op in this.AXIS && children.length === 2 && spread > 55
+      && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
+      return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
+    }
+    return boxes
   }
 
   /**
