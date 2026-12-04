@@ -2968,7 +2968,16 @@ class Composer:
             self._root_ranks = [float(score[1]) for score, _, _ in ranked[:RERANK + 1]]
             if 0 < self._rank_pick < len(ranked):
                 return ranked[self._rank_pick][1], ranked[self._rank_pick][2]
-        return ranked[0][1], ranked[0][2]
+        best_host, best_i = ranked[0][1], ranked[0][2]
+        if op in AXIS and isinstance(node, str) and node not in self.exclude:
+            glyph_fn = getattr(self.font, "glyph", None)
+            own = glyph_fn(node) if glyph_fn is not None else None
+            if own is not None:
+                host_stretch = self._stretch(best_host.pieces[best_i].box, box)
+                own_stretch = self._stretch(own.box, box)
+                if host_stretch > STRETCH and own_stretch <= STRETCH and own_stretch < host_stretch:
+                    return None
+        return best_host, best_i
 
     def _ranked(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
                 placed: bool = False) -> list[tuple[tuple, Host, int]]:
@@ -3023,12 +3032,14 @@ class Composer:
                 shape = abs(math.log(((piece[2] - piece[0]) / max(piece[3] - piece[1], 1)) / aspect))
                 size = abs(math.log(max(piece[2] - piece[0], 1) * max(piece[3] - piece[1], 1)
                                     / max((box[2] - box[0]) * (box[3] - box[1]), 1)))
+                s = self._stretch(piece, box)
+                stretch_pen = 2.0 * math.log(s / STRETCH) if s > STRETCH else 0.0
                 near = 0.0
                 if placed:
                     # A piece from the facing side stands across the em from its box wherever it is drawn.
                     near = (float(np.mean(np.abs(np.array(piece) - np.array(box)))) / PLACED_UNITS if found.whole and not facing
                             else PLACED_NESTED)
-                return ((exact, ratio + shape + 0.5 * size + 0.1 * depth + near + KIN_COST * alien
+                return ((exact, ratio + shape + 0.5 * size + stretch_pen + 0.1 * depth + near + KIN_COST * alien
                          + FOREIGN_COST * (not self.font.own(found.char))
                          + UNJAPANESE_COST * (found.char not in self.japanese)), found, i)
 
@@ -3069,6 +3080,19 @@ class Composer:
                 # its design, where theirs draws another (人 in 𱎠 for 囚, 井 in 𡈇 for 囲).
                 return []
             if found_all:
+                native_logs = [math.log(max(f.pieces[k].box[2] - f.pieces[k].box[0], 1) / max(f.pieces[k].box[3] - f.pieces[k].box[1], 1))
+                               for _, f, k in found_all if self.font.own(f.char)]
+                if len(native_logs) >= 3:
+                    consensus = float(np.median(native_logs))
+                    target_log = math.log(aspect)
+                    adjusted = []
+                    for score, f, k in found_all:
+                        b = f.pieces[k].box
+                        cut_log = math.log(max(b[2] - b[0], 1) / max(b[3] - b[1], 1))
+                        pen = (0.35 * abs(cut_log - consensus)
+                               if abs(cut_log - target_log) > abs(consensus - target_log) else 0.0)
+                        adjusted.append(((score[0], score[1] + pen), f, k))
+                    found_all = adjusted
                 return self._native_shapes(sorted(found_all, key=lambda r: r[0]))
         return []
 
