@@ -63,6 +63,15 @@ export declare const INCOME_IDS = "\u2FF1\u2FF0\u65E5\u6597\u2FFA\u8FB6\u2FF0\u9
  * @returns {number[][] | null}
  */
 export declare function incomeBoxes(key: string, style: string, region: number[], face?: number[] | null): number[][] | null;
+/**
+ * The two leaf boxes of `⿻Mo` (ムーブメント, Geba-ji) centered inside `region`, with clearance on
+ * interior edges when nested inside a larger `face`.
+ * @param {string} key
+ * @param {number[]} region
+ * @param {number[] | null} [face]
+ * @returns {number[][] | null}
+ */
+export declare function moOverlayBoxes(key: string, region: number[], face?: number[] | null): number[][] | null;
 export declare function enclosedZeroTarget(zero: any, opening: any): any[];
 /**
  * The corrections, by description. `glyphs` ties each to the outlines it was read against.
@@ -86,6 +95,10 @@ export declare const WATER_XING_DONORS: {
     };
 };
 export declare const COMPONENT_FIXES: {
+    '\u2FFBMo': {
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
+    };
     '\u2FF1\u53EF\u4E59': {
         glyphs: {};
         matches(composer: any): boolean;
