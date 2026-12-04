@@ -34,10 +34,10 @@ const faces = {
   },
   fangsong: {
     grass: [90, 608, 908, 818],
-    top: { host: '贊', sections: [[6, 0, 13], [6, 26, 83]], digest: '94dc9e439f3822418f8580adf6293923dd21d5db977ec8d3022aee8e86f18923', box: [60, 294, 468, 608], weight: [0.15, 0.25] },
+    top: { host: '贊', sections: [[6, 0, 13], [6, 26, 83]], digest: '94dc9e439f3822418f8580adf6293923dd21d5db977ec8d3022aee8e86f18923', box: [66, 294, 482, 608], weight: [0.15, 0.25] },
     // In 處, contour 1 encloses 夂 with 几 fused at commands 35..71, and contour 2 opens its counter.
-    foot: { host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923', box: [42, -96, 954, 304], weight: [-0.08, 0.02], sweep: [535, 746, 260] },
-    jade: [488, 44, 948, 606],
+    foot: { host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923', box: [52, -96, 954, 304], weight: [-0.08, 0.02], sweep: [535, 746, 175] },
+    jade: [452, 36, 940, 604],
     jadeWeight: [0.65, 0.30],
     fixedWeight: true,
   },
