@@ -1679,6 +1679,20 @@ export const COMPONENT_FIXES = {
       return parts.map(part => targets.has(part) ? { ...part, target: targets.get(part) } : part)
     },
   },
+  // Standalone 𦉪 in Woodblock expands to ⿵冂儿; connect 儿 to the underside of 冂’s top bar.
+  '𦉪': {
+    glyphs: {},
+    apply(parts, composer) {
+      if (composer.fontStyle !== 'woodblock' || parts.length !== 2) return parts
+      const jiong = composer.glyph('冂'), er = composer.glyph('儿')
+      if (!jiong || !er) return parts
+      const target = union(parts.map(boxOf))
+      return [
+        placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂'),
+        placed(er, er.box, mapped([0.19, 0.10, 0.80, 0.945], [0, 0, 1, 1], target), composer.ink('儿'), 'glyph 儿'),
+      ]
+    },
+  },
   // 鬲 supplies the complete lower frame. Fit it to the enclosing component’s full height.
   // Woodblock draws 鬲 with 丷, so its ⿵𦉪丅 composes native 冂, 儿, and 丅 instead.
   '⿵𦉪丅': {
@@ -1697,8 +1711,6 @@ export const COMPONENT_FIXES = {
         const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
         const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
         const cross = placed(ding, ding.box, mapped([0.21, 0.04, 0.79, 0.47], unit, target), composer.ink('丅'), 'glyph 丅')
-        legs.fixed = true
-        cross.fixed = true
         return [frame, legs, cross]
       }
       const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
@@ -1737,8 +1749,6 @@ export const COMPONENT_FIXES = {
         const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
         const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
         const ten = placed(cross, cross.box, mapped([0.21, 0.04, 0.79, 0.68], unit, target), composer.ink('十'), 'glyph 十')
-        legs.fixed = true
-        ten.fixed = true
         return [frame, legs, ten]
       }
       // The frame, the 丅 bar and stem 鬲 draws, and the 十 contour that is the bar: Sans orders 十
