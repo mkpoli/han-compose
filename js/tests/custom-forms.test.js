@@ -1,8 +1,8 @@
-import { expect, it } from 'bun:test'
+import { afterAll, beforeEach, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { addCutForms, componentDrawing, isComponentForm } from '../src/component-forms.js'
-import { hasCustomComponent } from '../src/custom-forms.js'
+import { hasCustomComponent, resetCustomForms } from '../src/custom-forms.js'
 import { compose, createSource } from '../src/loader.js'
 import { sourceFor, traitsOf } from '../src/source.js'
 import componentDonors from './fixtures/chain-component-donors.json' with { type: 'json' }
@@ -12,6 +12,9 @@ import { files, records, shards } from './fixtures/small-export.js'
 const data = JSON.parse(gunzipSync(readFileSync(new URL('../data/custom-forms.json.gz', import.meta.url))).toString('utf8'))
 // &CDP-8958; is 冐 without ⺜ in both faces; #(-𠃍㇉) has a form written by hand.
 const ENTITY = '&CDP-8958;'
+
+beforeEach(() => resetCustomForms())
+afterAll(() => resetCustomForms())
 
 it('names the sequences that call for the cut forms', () => {
   for (const text of ['⿰木&CDP-8958;', '⿱#(丿𠃊)卩', '⿰亻&X-00011;', '⿱&X-00067;灬', '⿰木&X-00033;']) expect(hasCustomComponent(text)).toBe(true)
@@ -33,12 +36,17 @@ it('draws a component no code point names from the form cut for it', async () =>
     expect(isComponentForm(ENTITY, style)).toBe(true)
     expect(componentDrawing(ENTITY, style)?.d).toMatch(/^M/)
   }
-  // Kaisho and Fangsong draw only their own forms; a form written by hand is not replaced.
-  expect(isComponentForm(ENTITY, 'pen-writing')).toBe(false)
+  // Kaisho and Fangsong draw only their own forms; a Sans-only form never leaks into them, and a form written by hand is not replaced.
+  const sansOnly = Object.keys(data.forms.sans).find(k => !data.forms['pen-writing']?.[k] && !Object.values(data.aliases ?? {}).includes(k))
+  expect(sansOnly).toBeDefined()
+  expect(isComponentForm(sansOnly, 'pen-writing')).toBe(false)
   expect(componentDrawing('#(-𠃍㇉)', 'sans')?.d).toBe(handWritten)
   const source = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
   const { parts } = await compose(source, `⿰木${ENTITY}`, { fontStyle: 'sans' })
   expect(parts.some(part => part.origin === `${data.forms.sans[ENTITY].face}: ${ENTITY}, cut from ${data.forms.sans[ENTITY].from}`)).toBe(true)
+  resetCustomForms()
+  expect(isComponentForm(ENTITY, 'sans')).toBe(false)
+  expect(componentDrawing('#(-𠃍㇉)', 'sans')?.d).toBe(handWritten)
 })
 
 it('draws what it can when the cut forms cannot be read, and asks again next time', async () => {
@@ -89,7 +97,7 @@ it('draws a description that names one through the source a page asks for', asyn
 it('prefers the selected face’s 之 over a cached Plangothic cut on the public source path', async () => {
   const key = '#(㇇乀)'
   const options = { fontStyle: 'sans', read: async () => data }
-  const fallback = await compose(sourceFor(key, options), key)
+  const fallback = await compose(sourceFor(key, { ...options, bundled: true }), key)
   expect(fallback.origins).toEqual(['Plangothic P2: #(㇇乀), cut from 𱦍'])
 
   // Noto Sans CJK JP 2.004 (SIL OFL 1.1), as encoded by format 7.
@@ -133,4 +141,62 @@ it('resolves hosted &X-NNNNN; entities directly to their cut forms and positiona
   const fetch = async url => { const file = files[String(url).slice(base.length)]; return file === undefined ? new Response('', { status: 404 }) : new Response(file) }
   const drawn = await compose(sourceFor('⿰木&X-00033;', { base, fetch, read: async () => data }), '⿰木&X-00033;', { fontStyle: 'sans' })
   expect(drawn.parts.length).toBeGreaterThan(1)
+})
+
+it('does not register IDS descriptions from custom-forms aliases as component forms', () => {
+  expect(data.aliases['⿱囪心']).toBeUndefined()
+  addCutForms({ forms: { sans: { [ENTITY]: data.forms.sans[ENTITY] } }, aliases: { '⿱囪心': ENTITY } })
+  expect(isComponentForm('⿱囪心', 'sans')).toBe(false)
+})
+
+it('ignores stale in-flight loads and reloads existing sources after resetCustomForms', async () => {
+  const { customFormsSource } = await import('../src/custom-forms.js')
+  let release
+  const stale = customFormsSource({ load: () => new Promise(resolve => { release = resolve }) })
+  const pending = stale.ready()
+  resetCustomForms()
+  release(data)
+  await pending
+  expect(isComponentForm(ENTITY, 'sans')).toBe(false)
+
+  let loads = 0
+  const reusable = customFormsSource({ load: async () => { loads++; return data }, style: 'sans' })
+  await reusable.ready()
+  expect(loads).toBe(1)
+  expect(isComponentForm(ENTITY, 'sans')).toBe(true)
+  resetCustomForms()
+  expect(isComponentForm(ENTITY, 'sans')).toBe(false)
+  await reusable.ready()
+  expect(loads).toBe(2)
+  expect(isComponentForm(ENTITY, 'sans')).toBe(true)
+})
+
+it('draws ㇯业一 and &X-00004; from each face’s own cut across all six styles', () => {
+  addCutForms(data)
+  const styles = ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing']
+  for (const style of styles) {
+    expect(isComponentForm('㇯业一', style)).toBe(true)
+    expect(componentDrawing('㇯业一', style)?.d).toMatch(/^M/)
+    expect(isComponentForm('&X-00004;', style)).toBe(true)
+    expect(componentDrawing('&X-00004;', style)?.d).toMatch(/^M/)
+  }
+  // Distinct per-face outlines: non-Sans faces never inherit Sans cuts.
+  const sansX4 = componentDrawing('&X-00004;', 'sans')?.d
+  for (const style of styles.slice(1)) {
+    expect(componentDrawing('&X-00004;', style)?.d).not.toBe(sansX4)
+  }
+})
+
+it('lifts formerly serif-only forms into native cuts across multiple faces', () => {
+  addCutForms(data)
+  for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
+    expect(isComponentForm('&CDP-8CAB;', style)).toBe(true)
+    expect(componentDrawing('&CDP-8CAB;', style)?.d).toMatch(/^M/)
+  }
+  const serifCab = componentDrawing('&CDP-8CAB;', 'serif')?.d
+  expect(componentDrawing('&CDP-8CAB;', 'sans')?.d).not.toBe(serifCab)
+  for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
+    expect(isComponentForm('&AJ1-18056;', style)).toBe(true)
+    expect(componentDrawing('&AJ1-18056;', style)?.d).toMatch(/^M/)
+  }
 })

@@ -1,0 +1,436 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fonttools>=4.55", "numpy>=2", "pillow>=10", "resvg-py>=0.2"]
+# ///
+"""Lift high-precision disjoint contour cuts from non-Sans fonts into `data/custom-forms.json.gz`.
+
+For every custom form in `forms.sans` cut from a single host character `H`, this script checks
+each non-Sans face (`serif`, `woodblock`, `regular`, `fangsong`, `pen-writing`) that does not
+yet have that form and contains `H`. It aligns the candidate face's `H` bounding box to Noto Sans's
+`H` bounding box to match disjoint contours against the verified Sans cut mask, accepts only
+high-precision / high-recall disjoint contour groups (never partial cuts of merged strokes), and
+writes the native face outlines into `data/custom-forms.json.gz`.
+
+Run from the repository root:
+    uv run scripts/build_non_sans_disjoint_cuts.py --fonts cache/fonts
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import math
+import re
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import resvg_py
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+CUSTOM_OUT = ROOT / "data" / "custom-forms.json.gz"
+
+SANS_FONT = "NotoSansCJKjp-VF-2.004.ttf"
+# Host glyphs where the target font draws a structurally different component variant
+# or loses inner strokes (e.g. 多 vs 夛, 夹/小 vs 火, 吏 vs 央, リ vs 夕, 巨 vs E,
+# 埶 vs 𣏾, 弓+冫 vs 弓, or partial 厂 cut) compared to the Serif reference.
+SKIP_LIFTS: set[tuple[str, str]] = {
+    ("sans", "&AJ1-21253;"),
+    ("sans", "&CDP-85E0;"),
+    ("sans", "&CDP-8670;"),
+    ("sans", "&CDP-88B8;"),
+    ("sans", "&MJ009496;"),
+    ("sans", "&MJ014391;"),
+    ("regular", "&CDP-86B9;"),
+    ("regular", "&CDP-8841;"),
+    ("regular", "&CDP-88B8;"),
+    ("regular", "&CDP-8CC4;"),
+    ("regular", "&GT-00154;"),
+    ("regular", "&U-v001+5C75;"),
+    ("pen-writing", "&CDP-89F4;"),
+}
+FACE_STACKS: dict[str, list[tuple[str, str]]] = {
+    "sans": [
+        ("NotoSansCJKjp-VF-2.004.ttf", "Noto Sans CJK JP"),
+        ("PlangothicP1-Regular.ttf", "Plangothic P1"),
+        ("PlangothicP2-Regular.ttf", "Plangothic P2"),
+    ],
+    "serif": [
+        ("NotoSerifCJKjp-VF-2.003.ttf", "Noto Serif CJK JP"),
+        ("Jigmo-20250912-Jigmo.ttf", "Jigmo Regular"),
+        ("Jigmo-20250912-Jigmo2.ttf", "Jigmo2 Regular"),
+        ("Jigmo-20250912-Jigmo3.ttf", "Jigmo3 Regular"),
+    ],
+    "woodblock": [
+        ("NomNaTong-Regular-5.20.ttf", "Nôm Na Tống"),
+    ],
+    "regular": [
+        ("TW-Kai.ttf", "TW-Kai"),
+        ("TW-Kai-Ext-B.ttf", "TW-Kai-Ext-B"),
+        ("TW-Kai-Ext-G.ttf", "TW-Kai-Ext-G"),
+        ("TW-Kai-Plus.ttf", "TW-Kai-Plus"),
+    ],
+    "fangsong": [
+        ("ZhuqueFangsong-v0.212-Regular.ttf", "Zhuque Fangsong"),
+    ],
+    "pen-writing": [
+        ("KureedoFull-Regular.ttf", "Kureedo"),
+    ],
+}
+FACES: dict[str, tuple[str, str]] = {k: v[0] for k, v in FACE_STACKS.items() if k != "sans"}
+
+
+def _g_to_svg_d(g: list[Any]) -> str:
+    cmds: list[str] = []
+    for group in g:
+        for ops_str, pts in group:
+            idx = 0
+            for m in re.finditer(r"([MLQC])(\d*)", ops_str):
+                op, n = m.group(1), m.group(2)
+                if op == "M":
+                    cmds.append(f"M{pts[idx]},{880 - pts[idx + 1]}")
+                    idx += 2
+                elif op == "L":
+                    cmds.append(f"L{pts[idx]},{880 - pts[idx + 1]}")
+                    idx += 2
+                elif op == "Q":
+                    cnt = int(n) if n else 2
+                    qpts = [(pts[idx + 2 * k], 880 - pts[idx + 2 * k + 1]) for k in range(cnt)]
+                    idx += 2 * cnt
+                    if cnt == 2:
+                        cmds.append(f"Q{qpts[0][0]},{qpts[0][1]} {qpts[1][0]},{qpts[1][1]}")
+                    else:
+                        for k in range(cnt - 2):
+                            cx, cy = qpts[k]
+                            nx = (qpts[k][0] + qpts[k + 1][0]) / 2
+                            ny = (qpts[k][1] + qpts[k + 1][1]) / 2
+                            cmds.append(f"Q{cx},{cy} {nx},{ny}")
+                        cmds.append(f"Q{qpts[-2][0]},{qpts[-2][1]} {qpts[-1][0]},{qpts[-1][1]}")
+                elif op == "C":
+                    cmds.append(
+                        f"C{pts[idx]},{880 - pts[idx + 1]} "
+                        f"{pts[idx + 2]},{880 - pts[idx + 3]} "
+                        f"{pts[idx + 4]},{880 - pts[idx + 5]}"
+                    )
+                    idx += 6
+            cmds.append("Z")
+    return " ".join(cmds)
+
+
+def _raster_mask(svg_d: str, size: int = 64) -> np.ndarray:
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 1000 1000"><path d="{svg_d}" fill="#000"/></svg>'
+    im = Image.open(BytesIO(resvg_py.svg_to_bytes(svg_string=svg))).convert("RGBA")
+    return np.array(im)[:, :, 3] > 32
+
+
+def _dilate(mask: np.ndarray, radius: int = 3) -> np.ndarray:
+    im = Image.fromarray(mask.astype(np.uint8) * 255)
+    im = im.filter(ImageFilter.MaxFilter(2 * radius + 1))
+    return np.array(im) > 127
+
+
+def _split_contours(gs: Any, gname: str) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    rec = DecomposingRecordingPen(gs)
+    gs[gname].draw(rec)
+    cs: list[list[tuple[str, tuple[Any, ...]]]] = []
+    cur: list[tuple[str, tuple[Any, ...]]] = []
+    for op, args in rec.value:
+        if op == "moveTo":
+            if cur:
+                cs.append(cur)
+            cur = [(op, args)]
+        else:
+            cur.append((op, args))
+    if cur:
+        cs.append(cur)
+    return cs
+
+
+def _glyph_bbox(gs: Any, gname: str) -> tuple[float, float, float, float] | None:
+    bp = BoundsPen(gs)
+    gs[gname].draw(bp)
+    return bp.bounds
+
+
+def _ops_to_svg_d(ops: list[tuple[str, tuple[Any, ...]]], matrix: tuple[float, float, float, float, float, float]) -> str:
+    pen = SVGPathPen(None)
+    tpen = TransformPen(pen, matrix)
+    for op, args in ops:
+        getattr(tpen, op)(*args)
+    return pen.getCommands()
+
+
+def _contours_to_han_compose(
+    contours: list[list[tuple[str, tuple[Any, ...]]]], scale: float, dy: float
+) -> list[list[Any]]:
+    out: list[list[Any]] = []
+    for c in contours:
+        ops: list[str] = []
+        pts: list[float] = []
+        for op, args in c:
+            if op == "moveTo":
+                ops.append("M")
+                pts.extend([round(args[0][0] * scale, 2), round(args[0][1] * scale + dy, 2)])
+            elif op == "lineTo":
+                ops.append("L")
+                pts.extend([round(args[0][0] * scale, 2), round(args[0][1] * scale + dy, 2)])
+            elif op == "qCurveTo":
+                if args[-1] is None:
+                    continue
+                ops.append(f"Q{len(args)}")
+                for x, y in args:
+                    pts.extend([round(x * scale, 2), round(y * scale + dy, 2)])
+            elif op == "curveTo":
+                ops.append("C")
+                for x, y in args:
+                    pts.extend([round(x * scale, 2), round(y * scale + dy, 2)])
+        if ops:
+            out.append(["".join(ops), pts])
+    return out
+
+
+def _record_for(contours: list[list[Any]]) -> dict[str, Any]:
+    xs = [pts[i] for _, pts in contours for i in range(0, len(pts), 2)]
+    ys = [pts[i + 1] for _, pts in contours for i in range(0, len(pts), 2)]
+    box = [min(xs), min(ys), max(xs), max(ys)]
+    ink = 0.0
+    for _, pts in contours:
+        n = len(pts) // 2
+        for i in range(n):
+            x0, y0 = pts[2 * i], pts[2 * i + 1]
+            x1, y1 = pts[2 * ((i + 1) % n)], pts[2 * ((i + 1) % n) + 1]
+            ink += math.hypot(x1 - x0, y1 - y0)
+    w = max(box[2] - box[0], 1.0)
+    h = max(box[3] - box[1], 1.0)
+    grid = [0.0] * 64
+    for _, pts in contours:
+        for i in range(0, len(pts), 2):
+            ci = min(7, max(0, int((pts[i] - box[0]) / w * 8)))
+            ri = min(7, max(0, int((box[3] - pts[i + 1]) / h * 8)))
+            grid[ri * 8 + ci] = min(1.0, grid[ri * 8 + ci] + 0.25)
+    feats = [
+        1.0,
+        box[0] / 1000.0,
+        box[1] / 1000.0,
+        box[2] / 1000.0,
+        box[3] / 1000.0,
+        math.log(max(ink, 1.0)) / 10.0,
+        math.log(w / h),
+        *grid,
+    ]
+    return {"ink": round(ink, 1), "o": len(contours), "f": [round(v, 4) for v in feats], "u": {}, "P": []}
+
+
+def _load_stack(fonts_dir: Path, style: str) -> list[tuple[str, Any, dict[int, str], float]]:
+    loaded: list[tuple[str, Any, dict[int, str], float]] = []
+    for fname, face_name in FACE_STACKS[style]:
+        path = fonts_dir / fname
+        if not path.exists():
+            continue
+        font = TTFont(path)
+        cmap = font.getBestCmap()
+        gs = font.getGlyphSet(location={"wght": 400}) if "fvar" in font else font.getGlyphSet()
+        scale = 1000.0 / float(font["head"].unitsPerEm)
+        loaded.append((face_name, gs, cmap, scale))
+    return loaded
+
+
+def _find_in_stack(
+    stack: list[tuple[str, Any, dict[int, str], float]], ch: str, prefer_face: str | None = None
+) -> tuple[str, Any, str, float] | None:
+    cp = ord(ch)
+    if prefer_face:
+        for face_name, gs, cmap, scale in stack:
+            if face_name == prefer_face and cp in cmap:
+                return face_name, gs, cmap[cp], scale
+    for face_name, gs, cmap, scale in stack:
+        if cp in cmap:
+            return face_name, gs, cmap[cp], scale
+    return None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fonts", type=Path, default=ROOT / "cache" / "fonts")
+    parser.add_argument("--preview", type=Path, default=None)
+    parser.add_argument(
+        "--source",
+        choices=("sans", "serif-only", "both"),
+        default="sans",
+        help="Which reference forms to lift: sans (default), serif-only, or both.",
+    )
+    args = parser.parse_args()
+
+    custom = json.loads(gzip.decompress(CUSTOM_OUT.read_bytes()))
+    sans = custom["forms"]["sans"]
+    serif = custom["forms"]["serif"]
+
+    stacks: dict[str, list[tuple[str, Any, dict[int, str], float]]] = {}
+
+    def get_stack(style: str) -> list[tuple[str, Any, dict[int, str], float]]:
+        if style not in stacks:
+            stacks[style] = _load_stack(args.fonts, style)
+        return stacks[style]
+
+    passes: list[tuple[str, dict[str, Any], list[str]]] = []
+    if args.source in ("sans", "both"):
+        passes.append(("sans", dict(sans), ["serif", "woodblock", "regular", "fangsong", "pen-writing"]))
+    if args.source in ("serif-only", "both"):
+        serif_only = {k: v for k, v in serif.items() if k not in sans}
+        passes.append(("serif", serif_only, ["sans", "woodblock", "regular", "fangsong", "pen-writing"]))
+
+    added_samples: list[tuple[str, str, str, str, str]] = []  # (style, key, ch, ref_d, cut_d)
+    counts: dict[str, int] = {}
+
+    for ref_style, ref_forms, target_styles in passes:
+        ref_stack = get_stack(ref_style)
+        ref_masks: dict[str, tuple[np.ndarray, tuple[float, float, float, float] | None]] = {}
+        for key, entry in ref_forms.items():
+            ch = entry.get("from", "")
+            if len(ch) == 1:
+                found = _find_in_stack(ref_stack, ch, entry.get("face"))
+                raw_sb = _glyph_bbox(found[1], found[2]) if found else None
+                sb = (
+                    (raw_sb[0] * found[3], raw_sb[1] * found[3], raw_sb[2] * found[3], raw_sb[3] * found[3])
+                    if found and raw_sb
+                    else None
+                )
+                ref_masks[key] = (_raster_mask(_g_to_svg_d(entry["g"])), sb)
+
+        for style in target_styles:
+            stack = get_stack(style)
+            dy = 60.0 if style == "regular" else 0.0
+            target_map = custom.setdefault("forms", {}).setdefault(style, {})
+            added = 0
+
+            for key, entry in sorted(ref_forms.items()):
+                if key in target_map or (style, key) in SKIP_LIFTS:
+                    continue
+                ch = entry.get("from", "")
+                if len(ch) != 1:
+                    continue
+                hit = _find_in_stack(stack, ch)
+                if not hit:
+                    continue
+                face_name, gs, gname, scale = hit
+                m_ref, sb = ref_masks[key]
+                if m_ref.sum() < 15:
+                    continue
+                cs = _split_contours(gs, gname)
+                if len(cs) < 2:
+                    continue
+                hb = _glyph_bbox(gs, gname)
+                if not hb or (hb[2] - hb[0]) < 1 or (hb[3] - hb[1]) < 1:
+                    continue
+
+                # Align host glyph bbox onto reference host bbox for contour selection only.
+                if sb and (sb[2] - sb[0]) > 1 and (sb[3] - sb[1]) > 1:
+                    sx = (sb[2] - sb[0]) / (hb[2] - hb[0])
+                    sy = (sb[3] - sb[1]) / (hb[3] - hb[1])
+                    tx = sb[0] - hb[0] * sx
+                    ty_svg = (880.0 - sb[1]) + hb[1] * sy
+                    align_mat = (sx, 0.0, 0.0, -sy, tx, ty_svg)
+                else:
+                    align_mat = (scale, 0.0, 0.0, -scale, 0.0, 880.0 - dy)
+
+                m_ref_dil = _dilate(m_ref, 3)
+                # Group inner counter contours with their enclosing outer contour so hollow shapes
+                # (like △, 口, 日) never lose their interior holes during mask matching.
+                c_boxes: list[tuple[float, float, float, float] | None] = []
+                for c in cs:
+                    bp = BoundsPen(None)
+                    for op, cargs in c:
+                        getattr(bp, op)(*cargs)
+                    c_boxes.append(bp.bounds)
+
+                def _inside(inner: tuple[float, float, float, float], outer: tuple[float, float, float, float]) -> bool:
+                    return inner[0] > outer[0] and inner[1] > outer[1] and inner[2] < outer[2] and inner[3] < outer[3]
+
+                kept_idx: set[int] = set()
+                m_cut = np.zeros_like(m_ref)
+                for idx, c in enumerate(cs):
+                    mc = _raster_mask(_ops_to_svg_d(c, align_mat))
+                    area = int(mc.sum())
+                    if area == 0:
+                        continue
+                    if (mc & m_ref_dil).sum() / area >= 0.80:
+                        kept_idx.add(idx)
+                        m_cut |= mc
+                # Preserve any counter contour strictly enclosed by a kept contour.
+                for idx, cb in enumerate(c_boxes):
+                    if idx in kept_idx or cb is None:
+                        continue
+                    if any(c_boxes[k] is not None and _inside(cb, c_boxes[k]) for k in list(kept_idx)):
+                        kept_idx.add(idx)
+                kept = [cs[i] for i in sorted(kept_idx)]
+
+                if not kept or len(kept) == len(cs):
+                    continue
+                # Re-rasterize kept contours together so counter holes carve out cleanly.
+                kept_svg = " ".join(_ops_to_svg_d(c, align_mat) for c in kept)
+                m_cut = _raster_mask(kept_svg)
+                m_cut_dil = _dilate(m_cut, 3)
+                recall = float((m_ref & m_cut_dil).sum() / m_ref.sum())
+                prec_all = float((m_cut & m_ref_dil).sum() / max(int(m_cut.sum()), 1))
+                iou = float((m_cut & m_ref_dil).sum() / max(int((m_cut | m_ref).sum()), 1))
+                if recall >= 0.80 and prec_all >= 0.88 and iou >= 0.58:
+                    contours = _contours_to_han_compose(kept, scale, dy)
+                    if not contours:
+                        continue
+                    target_map[key] = {
+                        "g": [contours],
+                        "record": _record_for(contours),
+                        "from": ch,
+                        "face": face_name,
+                    }
+                    added += 1
+                    added_samples.append((style, key, ch, _g_to_svg_d(entry["g"]), _g_to_svg_d([contours])))
+            counts[style] = counts.get(style, 0) + added
+            print(f"{ref_style} -> {style:12s}: +{added:3d} new cuts (total {len(target_map)})")
+
+    CUSTOM_OUT.write_bytes(
+        gzip.compress(json.dumps(custom, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), mtime=0)
+    )
+    print(f"Updated {CUSTOM_OUT} (total added: {sum(counts.values())})")
+
+    if args.preview and added_samples:
+        by_style: dict[str, list[tuple[str, str, str, str]]] = {}
+        for style, key, ch, ref_d, cut_d in added_samples:
+            by_style.setdefault(style, []).append((key, ch, ref_d, cut_d))
+        styles = [s for s in FACE_STACKS if s in by_style]
+        max_cols = 8
+        rows_spec: list[tuple[str, list[tuple[str, str, str, str]]]] = []
+        for s in styles:
+            items = by_style[s]
+            for start in range(0, len(items), max_cols):
+                rows_spec.append((s if start == 0 else f"{s}+", items[start : start + max_cols]))
+        cols = max(len(items) for _, items in rows_spec)
+        W, H = cols * 180 + 110, len(rows_spec) * 110 + 40
+        svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
+               '<rect width="100%" height="100%" fill="#fff"/>']
+        for ri, (label, items) in enumerate(rows_spec):
+            y = 20 + ri * 110
+            svg.append(f'<text x="95" y="{y + 50}" font-family="sans-serif" font-size="12" text-anchor="end" fill="#222">{label}</text>')
+            for ci, (key, ch, ref_d, cut_d) in enumerate(items):
+                x = 105 + ci * 180
+                svg.append(f'<rect x="{x}" y="{y}" width="80" height="80" fill="#f5f5f5" stroke="#ddd"/>')
+                svg.append(f'<g transform="translate({x+4},{y+4}) scale(0.072)"><path d="{ref_d}" fill="#666"/></g>')
+                svg.append(f'<rect x="{x+84}" y="{y}" width="80" height="80" fill="#fafafa" stroke="#ccc"/>')
+                svg.append(f'<g transform="translate({x+88},{y+4}) scale(0.072)"><path d="{cut_d}" fill="#111"/></g>')
+                esc = key.replace("&", "&amp;")
+                svg.append(f'<text x="{x+82}" y="{y+95}" font-family="sans-serif" font-size="9" text-anchor="middle" fill="#444">{esc} ({ch})</text>')
+        svg.append("</svg>")
+        args.preview.write_bytes(resvg_py.svg_to_bytes(svg_string="\n".join(svg), zoom=2))
+        print(f"Wrote preview {args.preview}")
+
+
+if __name__ == "__main__":
+    main()
