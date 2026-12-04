@@ -186,3 +186,17 @@ it('draws ㇯业一 and &X-00004; from each face’s own cut across all six styl
     expect(componentDrawing('&X-00004;', style)?.d).not.toBe(sansX4)
   }
 })
+
+it('lifts formerly serif-only forms into native cuts across multiple faces', () => {
+  addCutForms(data)
+  for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
+    expect(isComponentForm('&CDP-8CAB;', style)).toBe(true)
+    expect(componentDrawing('&CDP-8CAB;', style)?.d).toMatch(/^M/)
+  }
+  const serifCab = componentDrawing('&CDP-8CAB;', 'serif')?.d
+  expect(componentDrawing('&CDP-8CAB;', 'sans')?.d).not.toBe(serifCab)
+  for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
+    expect(isComponentForm('&AJ1-18056;', style)).toBe(true)
+    expect(componentDrawing('&AJ1-18056;', style)?.d).toMatch(/^M/)
+  }
+})
