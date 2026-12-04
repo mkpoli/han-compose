@@ -998,7 +998,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
     const waterXing = WATER_XING_DONORS[style]
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
-    if (key === '⿻日丿') for (const char of riPieSources(style)) out.add(char)
+    for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)

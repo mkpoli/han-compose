@@ -459,6 +459,126 @@ describe('C087 ⿻日丿', () => {
     ]
     expect(componentFix('⿻日丿', unknown, { fontStyle: 'unknown', glyphRecord: () => null }, face)).toBe(unknown)
   })
+
+  it('frames ⿱㇒⿻日丿, ⿱⿻日丿十, and ⿱⿱㇒⿻日丿十 with native top ㇒ and lower 十 across all six faces', () => {
+    const face = [50, -100, 950, 860]
+    const narrow = [420, -100, 940, 860]
+    const expectedTop = { sans: '卑', serif: '卑', fangsong: '光', regular: '妥', 'pen-writing': '光', woodblock: '采' }
+    const expectedShiWide = { sans: '卑', serif: '卑', fangsong: '粹', regular: '萃', 'pen-writing': '俾', woodblock: '早' }
+    const expectedShiNarrow = { ...expectedShiWide, woodblock: '陴' }
+
+    for (const [fontStyle, faceRecs] of Object.entries(riPieSixFaces)) {
+      const staticFace = !['sans', 'serif'].includes(fontStyle)
+      const glyphs = Object.fromEntries(Object.entries(faceRecs).map(([ch, rec]) => [ch, partOf(rec)]))
+      const mockComposer = (overrides = {}) => ({
+        fontStyle,
+        staticFace,
+        face,
+        excluded: () => false,
+        glyphRecord: ch => faceRecs[ch] ?? null,
+        glyph: ch => glyphs[ch] ?? null,
+        ink: () => 1000,
+        ...overrides,
+      })
+      const stub = leaf => ({ ...placed(glyphs.日, glyphs.日.box, face, 1000, 'stub'), leaf })
+
+      // designedSources preloads昌, 丿, top ㇒, and lower 十 donors for all three compound forms.
+      expect(designedSources(['⿱', '㇒', ['⿻', '日', '丿']], fontStyle)).toEqual(
+        expect.arrayContaining(['昌', '丿', expectedTop[fontStyle]]),
+      )
+      expect(designedSources(['⿱', ['⿻', '日', '丿'], '十'], fontStyle)).toEqual(
+        expect.arrayContaining(['昌', '丿', expectedShiNarrow[fontStyle]]),
+      )
+      expect(designedSources(['⿱', ['⿱', '㇒', ['⿻', '日', '丿']], '十'], fontStyle)).toEqual(
+        expect.arrayContaining(['昌', '丿', expectedTop[fontStyle], expectedShiNarrow[fontStyle]]),
+      )
+
+      // 1. ⿱㇒⿻日丿 (both 3-leaf separate and 1-part bundled normal mode)
+      const [tp, ri1, pie1] = componentFix('⿱㇒⿻日丿', [stub(0), stub(1), stub(2)], mockComposer(), face)
+      expect([tp.origin, ri1.origin, pie1.origin]).toEqual([`㇒ from ${expectedTop[fontStyle]}`, '日 from 昌', 'glyph 丿'])
+      expect([tp.leaf, ri1.leaf, pie1.leaf]).toEqual([0, 1, 2])
+      const tpBox = union(groupRings([tp], 24).map(pointsBox))
+      const ri1Box = union(groupRings([ri1], 24).map(pointsBox))
+      const pie1Box = union(groupRings([pie1], 24).map(pointsBox))
+      expect(tpBox[3]).toBeLessThanOrEqual(face[3] + 2)
+      expect(tpBox[1]).toBeLessThan(ri1Box[3]) // top ㇒ joins into 日 top bar with no floating gap
+      expect(pie1Box[3]).toBeLessThan(ri1Box[3])
+      expect(pie1Box[1]).toBeLessThan(ri1Box[1])
+      const bundledTop = componentFix('⿱㇒⿻日丿', [stub(undefined)], mockComposer(), face)
+      expect(bundledTop).toHaveLength(3)
+
+      // 2. ⿱⿻日丿十 (full-width & narrow column, plus 1-part instance cut override)
+      for (const [region, shiMap] of [[face, expectedShiWide], [narrow, expectedShiNarrow]]) {
+        const [ri2, pie2, shi2] = componentFix('⿱⿻日丿十', [stub(0), stub(1), stub(2)], mockComposer(), region)
+        expect([ri2.origin, pie2.origin, shi2.origin]).toEqual(['日 from 昌', 'glyph 丿', `十 from ${shiMap[fontStyle]}`])
+        expect([ri2.leaf, pie2.leaf, shi2.leaf]).toEqual([0, 1, 2])
+        const ri2Box = union(groupRings([ri2], 24).map(pointsBox))
+        const pie2Box = union(groupRings([pie2], 24).map(pointsBox))
+        const shi2Box = union(groupRings([shi2], 24).map(pointsBox))
+        expect(shi2Box[3]).toBeLessThanOrEqual(ri2Box[1] + 2)
+        expect(pie2Box[1]).toBeGreaterThan(shi2Box[1]) // 丿 ends cleanly on 十's bar, not below 十's foot
+        expect(pie2Box[1]).toBeLessThan(shi2Box[3])
+      }
+      expect(componentFix('⿱⿻日丿十', [stub(0), stub(2)], mockComposer(), face)).toHaveLength(3)
+      expect(componentFix('⿱⿻日丿十', [stub(undefined)], mockComposer(), face)).toHaveLength(3)
+
+      // 3. ⿱⿱㇒⿻日丿十 (4-leaf separate, 2-part bundled+十, and 1-part instance override)
+      const [tp3, ri3, pie3, shi3] = componentFix('⿱⿱㇒⿻日丿十', [stub(0), stub(1), stub(2), stub(3)], mockComposer(), narrow)
+      expect([tp3.origin, ri3.origin, pie3.origin, shi3.origin]).toEqual([
+        `㇒ from ${expectedTop[fontStyle]}`, '日 from 昌', 'glyph 丿', `十 from ${expectedShiNarrow[fontStyle]}`,
+      ])
+      expect([tp3.leaf, ri3.leaf, pie3.leaf, shi3.leaf]).toEqual([0, 1, 2, 3])
+      expect(componentFix('⿱⿱㇒⿻日丿十', [stub(undefined), stub(3)], mockComposer(), face)).toHaveLength(4)
+      expect(componentFix('⿱⿱㇒⿻日丿十', [stub(undefined)], mockComposer(), face)).toHaveLength(4)
+
+      // Weighted composition keeps top ㇒ inside 日’s top bar and 丿 inside 十’s bar in normal and tall slots.
+      const yRangeAtX = (rings, x) => {
+        const hits = []
+        for (const ring of rings) {
+          for (let i = 0; i < ring.length; i += 2) {
+            const j = (i + 2) % ring.length
+            const x1 = ring[i], y1 = ring[i + 1], x2 = ring[j], y2 = ring[j + 1]
+            if ((x1 <= x && x < x2) || (x2 <= x && x < x1)) hits.push(y1 + (x - x1) / (x2 - x1) * (y2 - y1))
+          }
+        }
+        return hits.sort((a, b) => a - b)
+      }
+      for (const slotFace of [face, [50, -100, 950, 1500]]) {
+        const store = {
+          manifest: { format: 7, ...(staticFace ? { weighted: false } : {}), constants: { ...smallConstants, face: slotFace }, spelled: [] },
+          layout: null,
+          rec: ch => {
+            const g = faceRecs[ch] ?? (ch === '㇒' ? faceRecs.丿 : null)
+            return g ? { G: g, ink: 1000, nl: g.p.length, o: g.p.length } : null
+          },
+          hosts: () => [],
+          places: () => [],
+        }
+        const [wTp, wRi, wPie, wShi] = new Composer(store, { fontStyle, separate: true }).compose('⿱⿱㇒⿻日丿十')
+        const wTpBox = union(groupRings([wTp], 24).map(pointsBox))
+        const riHits = yRangeAtX(groupRings([wRi], 24), (wTpBox[0] + wTpBox[2]) / 2)
+        expect(wTpBox[1]).toBeGreaterThanOrEqual(riHits[riHits.length - 2] - 1)
+        expect(wTpBox[1]).toBeLessThanOrEqual(riHits[riHits.length - 1] + 1)
+        const wPieRings = groupRings([wPie], 24)
+        const wPieBox = union(wPieRings.map(pointsBox))
+        let minY = Infinity, minX = 0
+        for (const ring of wPieRings) {
+          for (let i = 0; i < ring.length; i += 2) if (ring[i + 1] < minY) { minY = ring[i + 1]; minX = ring[i] }
+        }
+        const shiHits = yRangeAtX(groupRings([wShi], 24), minX)
+        expect(wPieBox[1]).toBeGreaterThanOrEqual(shiHits[0] - 1)
+        expect(wPieBox[1]).toBeLessThanOrEqual(shiHits[shiHits.length - 1] + 1)
+      }
+
+      // Donor exclusion and digest guards decline cleanly.
+      const topIn = [stub(0), stub(1), stub(2)]
+      expect(componentFix('⿱㇒⿻日丿', topIn, mockComposer({ excluded: ch => ch === expectedTop[fontStyle] }), face)).toBe(topIn)
+      expect(componentFix('⿱㇒⿻日丿', topIn, mockComposer({ glyphRecord: ch => ch === expectedTop[fontStyle] ? { ...faceRecs[ch], p: [] } : faceRecs[ch] }), face)).toBe(topIn)
+      const shiIn = [stub(0), stub(1), stub(2)]
+      expect(componentFix('⿱⿻日丿十', shiIn, mockComposer({ excluded: ch => ch === expectedShiWide[fontStyle] }), face)).toBe(shiIn)
+      expect(componentFix('⿱⿻日丿十', shiIn, mockComposer({ glyphRecord: ch => ch === expectedShiWide[fontStyle] ? { ...faceRecs[ch], p: [] } : faceRecs[ch] }), face)).toBe(shiIn)
+    }
+  })
 })
 
 
