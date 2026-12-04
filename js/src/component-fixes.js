@@ -1768,11 +1768,30 @@ export const COMPONENT_FIXES = {
   },
   // 鬲 supplies the complete lower frame. Fit it to the enclosing component’s full height.
   '⿵𦉪丅': {
-    glyphs: { '鬲': '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6' },
+    glyphs: {
+      '鬲': [
+        '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
+        'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
+        'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
+        '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
+      ],
+    },
     apply(parts, composer) {
-      const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
+      if (composer.fontStyle === 'regular' && !composer.excluded('裔') && !composer.excluded('丅')) {
+        const yi = composer.glyph('裔'), ding = composer.glyph('丅')
+        if (yi && ding && yi.contours.length === 5) {
+          const frameContour = yi.contours[2], source = pointsBox(frameContour.light)
+          const target = union(parts.map(boxOf)), unit = [0, 0, 1, 1]
+          return [
+            placed(derived(yi, [frameContour], source), source, target, composer.ink('裔'), 'host 裔'),
+            placed(ding, ding.box, mapped([0.22, 0.03, 0.78, 0.50], unit, target), composer.ink('丅'), 'glyph 丅'),
+          ]
+        }
+      }
+      const frame = partFrom(parts, 'glyph 𦉪') ?? parts.find(part => /鬲/.test(part.origin)), glyph = composer.glyph('鬲')
       if (!frame || !glyph) return parts
-      const contours = [1, 2, 3, 4, 5, 8].map(index => glyph.contours[index])
+      const indices = glyph.contours.length === 10 ? [0, 1, 3, 4, 8, 9] : glyph.contours.length === 5 ? [0] : [1, 2, 3, 4, 5, 8]
+      const contours = indices.map(index => glyph.contours[index])
       const source = union(contours.map(contour => pointsBox(contour.light)))
       const target = boxOf(frame)
       return [placed(derived(glyph, contours, source), source, target, composer.ink('鬲'), 'body 鬲')]
@@ -1788,14 +1807,30 @@ export const COMPONENT_FIXES = {
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
         'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
         'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
+        '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
+        '6aceaee1f1f374c069a8ec8ea0689b46ecbae0d035ef137e6183c486dedf9310',
       ],
       '十': [
         'ce6ceba94c9cff059884ae9f408b550499c7fd68870f52d4b58249bc654f8c48',
         '8ba0401e9267ccab67dd66212c1cb4d456dec0c706ea12d995a7ec7493512d3f',
         'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
+        '0b14b79b7a3e5edda08ab22dbfe5aceddd8e6bee2d2d420ec2b6d27ba0b51e3d',
+        '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
       ],
     },
     apply(parts, composer) {
+      if ((composer.fontStyle === 'regular' || composer.fontStyle === 'pen-writing') && !composer.excluded('裔') && !composer.excluded('十')) {
+        const yi = composer.glyph('裔'), cross = composer.glyph('十')
+        const idx = composer.fontStyle === 'regular' ? 2 : 1
+        if (yi && cross && yi.contours[idx]) {
+          const frameContour = yi.contours[idx], source = pointsBox(frameContour.light)
+          const target = union(parts.map(boxOf)), unit = [0, 0, 1, 1]
+          return [
+            placed(derived(yi, [frameContour], source), source, target, composer.ink('裔'), 'host 裔'),
+            placed(cross, cross.box, mapped([0.22, 0.02, 0.78, 0.62], unit, target), composer.ink('十'), 'glyph 十'),
+          ]
+        }
+      }
       // The frame, the 丅 bar and stem 鬲 draws, and the 十 contour that is the bar: Sans orders 十
       // as bar then stem, Serif as stem then bar.
       const faces = {
@@ -1815,10 +1850,10 @@ export const COMPONENT_FIXES = {
           // 穴's two legs stand under the frame's top bar, the 儿 the face draws in its 𦉪.
           const cave = composer.glyph('穴')
           const legs = cave ? placed(derived(cave, [0, 1].map(i => cave.contours[i]), union([0, 1].map(i => pointsBox(cave.contours[i].light)))),
-            union([0, 1].map(i => pointsBox(cave.contours[i].light))), [t[0] + 0.08 * (t[2] - t[0]), t[1] + 0.08 * (t[3] - t[1]), t[2] - 0.08 * (t[2] - t[0]), t[1] + 0.52 * (t[3] - t[1])], composer.ink('穴'), 'designed 穴') : null
-          const c = cross.box, width = 0.50 * (t[2] - t[0]), scale = width / Math.max(c[2] - c[0], 1)
+            union([0, 1].map(i => pointsBox(cave.contours[i].light))), [t[0] + 0.14 * (t[2] - t[0]), t[1] + 0.50 * (t[3] - t[1]), t[2] - 0.14 * (t[2] - t[0]), t[1] + 0.90 * (t[3] - t[1])], composer.ink('穴'), 'designed 穴') : null
+          const c = cross.box, width = 0.56 * (t[2] - t[0]), scale = width / Math.max(c[2] - c[0], 1)
           const height = (c[3] - c[1]) * scale, bar = c[1] + 0.45 * (c[3] - c[1])
-          const want = t[1] + 0.16 * (t[3] - t[1])
+          const want = t[1] + 0.42 * (t[3] - t[1])
           const x0 = (t[0] + t[2]) / 2 - width / 2, y0 = want - (bar - c[1]) * scale
           const out = parts.map(part => part === ten ? placed(cross, c, [x0, y0, x0 + width, y0 + height], composer.ink('十'), 'glyph 十') : part === learned ? clean : part)
           return legs ? [...out, legs] : out

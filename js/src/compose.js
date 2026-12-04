@@ -1080,6 +1080,14 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (usesGhostForm(node, style)) out.add('鬼')
     for (const ch of qiFamilyDonors(node)) out.add(ch)
+    if (key === '⿵𦉪丅' || key === '⿵𦉪十') {
+      if (style === 'fangsong' && key === '⿵𦉪十') out.add('穴')
+      if (style === 'regular' || (style === 'pen-writing' && key === '⿵𦉪十')) out.add('裔')
+    }
+    if (key === '⿱羔⿱口⿵𦉪十' || key === '⿳羔口⿵𦉪十') {
+      for (const [, [char]] of Object.entries(GAO_MOUTH_CUTS)) out.add(char)
+      if (style === 'fangsong') { out.add('冂'); out.add('儿') }
+    }
     if (muKoForms[style] && isMuKo(node)) {
       out.add('む')
       if (style !== 'serif') out.add('子')
@@ -3717,13 +3725,15 @@ export class Composer {
       return [...hooked.parts, ...inner]
     }
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
-    if (this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
+    const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
+      && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
+    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
       const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)))
       if (learned) return learned
     }
-    if (!this.separate && !hasRepetition && atRoot && op in this.AXIS && !this.rowHoldsEnclosure(node) && !this.forced(node)) {
+    if (!binaryGaoMouth && !this.separate && !hasRepetition && atRoot && op in this.AXIS && !this.rowHoldsEnclosure(node) && !this.forced(node)) {
       const moved = this.transplant(op, children)
       if (moved) return moved
     }
@@ -5563,9 +5573,11 @@ export class Composer {
       return [...outer, ...inner]
     }
     const axis = this.AXIS[op]
+    const binaryGaoMouth = axis === 1 && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
+      && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     // A stack the layout can place takes its learned boxes even where a component form kept `learned`
     // from running: sharing ink would leave an arbitrary band gap (the 冖 under ⿴𦥑同).
-    if (axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
+    if (!binaryGaoMouth && axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
       const learned = this.learned(op, children, atRoot ? null : region)
       if (learned) return learned
     }
@@ -5573,7 +5585,7 @@ export class Composer {
     // wide as the right one; a font draws it narrow instead. The learned boxes say how wide each
     // part is, so take the split from them, give both the full across-axis extent, and let each
     // glyph fill its share.
-    if (!this.hasHosts(op, children) && this.layout && children.length === 2) {
+    if (!binaryGaoMouth && !this.hasHosts(op, children) && this.layout && children.length === 2) {
       const boxes = this.predict(op, children), frame = union(boxes)
       if (frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1])) {
         const [first, second] = boxes.map(b => mapped(b, frame, region))
@@ -5601,8 +5613,10 @@ export class Composer {
     // reference, and each part takes the font's cut of it from a character that draws it in that
     // place — the top 羔 from a stack over it, the middle 口 from under a cover — rather than the
     // standalone glyph, which is drawn for a character of its own.
-    if (axis === 1 && children.length === 3 && ENCLOSED_MIDDLE.has(children[1]) && Array.isArray(children[2]) && !this.partial && !this.isCover(children[0])) {
-      const gaoMouth = children[0] === '羔' && children[1] === '口' && keyOf(children[2]) === '⿵𦉪十' && this.ruleOn('gao-mouth')
+    if (binaryGaoMouth || (axis === 1 && children.length === 3 && ENCLOSED_MIDDLE.has(children[1]) && Array.isArray(children[2]) && !this.partial && !this.isCover(children[0]))) {
+      const stackChildren = binaryGaoMouth ? [children[0], children[1][1], children[1][2]] : children
+      const stackOp = binaryGaoMouth ? '⿳' : op
+      const gaoMouth = binaryGaoMouth || (stackChildren[0] === '羔' && stackChildren[1] === '口' && keyOf(stackChildren[2]) === '⿵𦉪十' && this.ruleOn('gao-mouth'))
       const exportStyle = this.data.manifest.style ?? this.fontStyle
       const style = exportStyle === 'kaisho' ? 'pen-writing' : exportStyle
       const bands = gaoMouth ? gaoMouthBands(region, style) : stackBands(region)
@@ -5611,14 +5625,14 @@ export class Composer {
       if (!gaoMouth && this.fontStyle === 'serif') bands.foot[3] = region[1] + 0.47 * (region[3] - region[1])
       const parts = []
       const goals = [bands.top, bands.mouth, bands.foot]
-      for (const [i, child] of children.entries()) {
+      for (const [i, child] of stackChildren.entries()) {
         const box = goals[i]
         if (gaoMouth && i === 2) {
           const foot = this.gaoMouthFoot(box, style)
           if (foot) { parts.push(foot); continue }
         }
         const mouth = gaoMouth && i === 1 && this.fontStyle === 'fangsong' && !this.excluded('口') ? this.designedCut(child, GAO_MOUTH_CUTS) : null
-        const cut = mouth ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], box)
+        const cut = mouth ?? this.host(stackOp, i, child, [...stackChildren.slice(0, i), ...stackChildren.slice(i + 1)], box)
         if (cut) {
           const source = this.pieceFor(child, cut.piece)
           // The cut's ink fills the band, not its own padded box, so the band leaves no gap.
@@ -5629,13 +5643,13 @@ export class Composer {
           parts.push(part)
           continue
         }
-        const group = this.row(child, box, this.narrowRow(children), false, this.beside.has(children))
+        const group = this.row(child, box, this.narrowRow(stackChildren), false, this.beside.has(stackChildren))
         const from = union(group.map(drawnBox))
         const target = gaoMouth ? box : fitted(from, box, C.STRETCH)
         for (const part of group) part.target = targetFor(part, mapped(drawnBox(part), from, target))
         parts.push(group)
       }
-      const stack = this.flatten(parts)
+      const stack = binaryGaoMouth ? this.flatten([parts[0], this.flatten([parts[1], parts[2]])]) : this.flatten(parts)
       if (gaoMouth && atRoot && !this.separate) balanceGaoMouth(stack, style)
       return stack
     }
