@@ -199,6 +199,7 @@ export declare const dataUrls: {
     'sources/small-seal/outlines.json.gz': string;
     'sources/shuishu/outlines.json.gz': string;
     'sources/jurchen/outlines.json.gz': string;
+    'sources/regular-latin/outlines.json.gz': string;
     'sources/palette/outlines.json.gz': string;
     'numbered-sans-outlines.json.gz': string;
     'numbered-five-context.json': string;

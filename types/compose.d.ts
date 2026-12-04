@@ -47,6 +47,8 @@ export declare class Composer {
     data: any;
     C: any;
     exclude: Set<any>;
+    disabledRules: Set<any> | null;
+    ruleTrace: Set<any> | null;
     footlessCuts: Map<any, any>;
     footlessPieces: WeakMap<WeakKey, any>;
     _forced: Map<any, any>;
@@ -95,13 +97,17 @@ export declare class Composer {
      * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
      * so a view that changes one part can address its leaf.
      */
-    constructor(data: any, { exclude, face, separate, fontStyle, keepBars }?: {
+    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, disableRules, traceRules }?: {
+        disableRules?: null | undefined;
         exclude?: never[] | undefined;
         face?: null | undefined;
         fontStyle?: string | undefined;
         keepBars?: boolean | undefined;
         separate?: boolean | undefined;
+        traceRules?: boolean | undefined;
     });
+    /** Whether a registered special-case rule is enabled; records it when tracing is active. */
+    ruleOn(...ids: any[]): boolean;
     arity: (ch: any) => any;
     reviewedLeaves(node: any): any;
     standaloneYao(text: any): {

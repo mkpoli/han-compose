@@ -7,13 +7,14 @@ export declare function traitsOf(sequence: any): {
     newKorean: boolean;
     shuishu: boolean;
     jurchen: boolean;
+    regularLatin: boolean;
     palette: boolean;
     custom: boolean;
     entity: boolean;
     variation: boolean;
 };
-/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits */
-export declare const traitKey: (traits: ReturnType<typeof traitsOf>) => string;
+/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] */
+export declare const traitKey: (traits: ReturnType<typeof traitsOf>, fontStyle?: string) => string;
 /**
  * The source `sequence` draws from over the export at `base`. `loaders` gives the URL each bundled
  * file is served at, by its path under the package's `data/` (`sources/tangut/outlines.json.gz`),

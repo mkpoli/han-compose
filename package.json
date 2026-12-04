@@ -110,6 +110,10 @@
       "types": "./types/bundled.d.ts",
       "default": "./src/bundled.js"
     },
+    "./regular-latin": {
+      "types": "./types/regular-latin.d.ts",
+      "default": "./src/regular-latin.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
@@ -260,5 +264,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "24d4ceac556785f99e1a6aa1bbfbf8e9f713f7cc"
+  "gitHead": "c4993cf4952078dd4eda51c8150e3e7360f4949a"
 }
