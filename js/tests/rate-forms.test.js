@@ -2,8 +2,13 @@ import { expect, test } from 'bun:test'
 import { rateFormsFor, rateHosts } from '../src/rate-forms.js'
 import { rateDrawing } from '../src/rate-drawing.js'
 import { Composer } from '../src/compose.js'
-import { commands, svgPath } from '../src/geometry.js'
+import { commands, pathRings, pointsBox, svgPath, union } from '../src/geometry.js'
 import regular from '../data/rate-forms/regular.json' with { type: 'json' }
+import woodblock from '../data/rate-forms/woodblock.json' with { type: 'json' }
+import pen from '../data/rate-forms/pen-writing.json' with { type: 'json' }
+import sans from '../data/rate-forms/sans.json' with { type: 'json' }
+import serif from '../data/rate-forms/serif.json' with { type: 'json' }
+import fangsong from '../data/rate-forms/fangsong.json' with { type: 'json' }
 import { onlyBundled } from '../src/local.js'
 import { constants, records } from './fixtures/small-export.js'
 
@@ -13,7 +18,7 @@ test('all 37 hosts round-trip through four selectable IDS forms and each face dr
   for (const host of rateHosts) {
     const forms = rateFormsFor(host)
     for (const form of forms) expect(rateFormsFor(form.text)).toBe(forms)
-    for (const style of ['regular','sans','serif','fangsong','pen-writing']) {
+    for (const style of ['regular','sans','serif','fangsong','pen-writing','woodblock']) {
       const composer = new Composer(store,{fontStyle:style,separate:true})
       const paths = forms.map(({text}) => {
         expect(onlyBundled(text,true,false,style)).toBe(true)
@@ -56,9 +61,19 @@ test('every spelling owns one editable subtree and leaves its sibling in place',
   }
 })
 
-test('each 正楷 contour consumes all of its control points', () => {
-  for (const [ops, coordinates] of regular.contours) {
-    const points = commands(ops).reduce((sum, [, count]) => sum + count, 0)
-    expect(coordinates.split(' ').length).toBe(2 * points)
+test('each bundled rate-form contour consumes all of its control points', () => {
+  for (const data of [regular, woodblock, pen, sans, serif, fangsong]) {
+    for (const [ops, coordinates] of data.contours) {
+      const points = commands(ops).reduce((sum, [, count]) => sum + count, 0)
+      expect(coordinates.split(' ').length).toBe(2 * points)
+    }
+  }
+})
+
+test('woodblock native hosts carry the face vertical lift and stay within the em bottom', () => {
+  for (const form of rateFormsFor('𳅀')) {
+    const [, yMin, , yMax] = union(pathRings(rateDrawing(form.text, 'woodblock'), 8).map(pointsBox))
+    expect(yMin).toBeGreaterThanOrEqual(-120.5)
+    expect(yMax).toBeLessThanOrEqual(885)
   }
 })
