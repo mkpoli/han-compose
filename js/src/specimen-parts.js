@@ -13,6 +13,14 @@ const specimens = {
       [['瓜', [118, -72, 889, 361]]],
     ],
   },
+  // 𫜵
+  '⿴𰀪⺀': {
+    styles: ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'],
+    cells: [
+      [['㇒', [75, 465, 765, 860]], ['㇒', [80, -85, 950, 585]]],
+      [['丶', [420, 355, 665, 535]], ['丶', [200, 180, 455, 365]]],
+    ],
+  },
   // 𱁬
   '⿱䨺龘': {
     styles: ['serif', 'sans', 'fangsong', 'regular', 'pen-writing'],
@@ -249,10 +257,102 @@ function biangBrushParts(composer, region) {
   return parts
 }
 
+const NOM_SLASHES_IDS = '⿴𰀪⺀'
+
+// Verified 4-contour native 𫜵 splits ([slashes, dots]) so separate: true matches native 𫜵.
+const NOM_NATIVE_CUTS = {
+  sans: { digest: 'e6f8ee7b2b8c00ba6fa96c1e1b195aa569019f95dffdf928d8fd35a25578ce4d', cuts: [[0, 1], [2, 3]] },
+  serif: { digest: '6b90ceddeec6974417a19f212948eaba3a156ca2799203e542ff3dfc0cd51555', cuts: [[3, 0], [1, 2]] },
+  woodblock: { digest: '91c88a6a075dbffb44a56a7f8d4ceac5ba8fd6993d29a40c75f2e8ff361edfac', cuts: [[3, 2], [1, 0]] },
+  'pen-writing': { digest: '41b43b1354837e4651660716ca0afc765f88ba26a469dd24d46b0be6f46657e4', cuts: [[3, 2], [0, 1]] },
+}
+
+// Per-face 𫜵 layout for FangSong and Regular: natural-aspect 彡 slashes framing ⺀ parallel dots.
+const NOM_SLASHES_SPECS = {
+  fangsong: {
+    sanDigest: 'c7a877801a49e4366e576bfa213413bd93bcd85de0bb44fe8d31b6e9dbfbb33f',
+    dotsDigest: null,
+    slashes: [
+      { source: '彡', contour: 1, box: [75, 465, 765, 860], weight: [-0.22, -0.22] },
+      { source: '彡', contour: 0, box: [80, -85, 950, 585], weight: [-0.28, -0.28] },
+    ],
+    dots: [
+      { contour: 1, box: [425, 360, 665, 540], weight: [0.30, 0.30] },
+      { contour: 0, box: [205, 185, 460, 370], weight: [0.30, 0.30] },
+    ],
+  },
+  regular: {
+    sanDigest: '70c4ce24513a01606667bfa0a4a47821af49d1cf609840de1ef9202852cbc16a',
+    dotsDigest: null,
+    slashes: [
+      { source: '彡', contour: 2, box: [55, 475, 765, 880], weight: [-0.38, -0.38] },
+      { source: '彡', contour: 2, box: [60, -95, 965, 585], weight: [-0.42, -0.42] },
+    ],
+    dots: [
+      { contour: 1, box: [425, 355, 675, 535], weight: [0.25, 0.25] },
+      { contour: 0, box: [205, 185, 465, 370], weight: [0.25, 0.25] },
+    ],
+  },
+}
+
+function nomSlashesParts(composer, region) {
+  const nativeSpec = NOM_NATIVE_CUTS[composer.fontStyle]
+  if (nativeSpec) {
+    if (composer.excluded('𫜵')) return null
+    const rec = composer.glyphRecord('𫜵')
+    if (!rec || hexOf(JSON.stringify(rec.p)) !== nativeSpec.digest) return null
+    const glyph = partOf(rec)
+    return nativeSpec.cuts.map(indices => {
+      const cut = derived(glyph, indices.map(i => glyph.contours[i]))
+      return { ...placed(cut, cut.box, mapped(cut.box, composer.C.face, region), partInk(cut), 'host 𫜵'), fixed: true }
+    })
+  }
+  const spec = NOM_SLASHES_SPECS[composer.fontStyle]
+  if (!spec) return null
+  const dotsRec = !composer.excluded('⺀') && composer.glyphRecord('⺀')
+  const dotsDonor = dotsRec && dotsRec.p?.length === 2 ? partOf(dotsRec) : null
+  const fallbackDot = !composer.excluded('丶') ? composer.glyph('丶') : null
+  if (!dotsDonor && !fallbackDot) return null
+  const sanRec = !composer.excluded('彡') && composer.glyphRecord('彡')
+  const sanDonor = sanRec && hexOf(JSON.stringify(sanRec.p)) === spec.sanDigest ? partOf(sanRec) : null
+  const emBox = [0, -120, 1000, 880]
+  const placeWeighted = (glyph, box, origin, [wx, wy]) => {
+    const base = placed(glyph, glyph.box, mapped(box, emBox, region), partInk(glyph), origin)
+    const dir = (wx || wy) ? growthDirection(base) : 1
+    return { ...base, weight: [dir * wx, dir * wy], fixed: true }
+  }
+  const slashPieces = []
+  for (const item of spec.slashes) {
+    let glyph = null, origin = `glyph ${item.source}`
+    if (item.source === '彡' && sanDonor && sanDonor.contours[item.contour]) {
+      glyph = derived(sanDonor, [sanDonor.contours[item.contour]])
+      origin = 'host 彡'
+    } else if (!composer.excluded('㇒')) {
+      glyph = composer.glyph('㇒')
+      origin = 'glyph ㇒'
+    } else if (!composer.excluded('丿')) {
+      glyph = composer.glyph('丿')
+      origin = 'glyph 丿'
+    }
+    if (!glyph) return null
+    slashPieces.push(placeWeighted(glyph, item.box, origin, item.weight))
+  }
+  const dotPieces = spec.dots.map(item => {
+    const glyph = dotsDonor ? derived(dotsDonor, [dotsDonor.contours[item.contour]]) : fallbackDot
+    return placeWeighted(glyph, item.box, dotsDonor ? 'glyph ⺀' : 'glyph 丶', item.weight)
+  })
+  const slashOrigin = slashPieces.every(p => p.origin === 'host 彡') ? 'host 彡' : 'components ㇒㇒'
+  return [
+    joinedDrawing(slashPieces, slashOrigin),
+    joinedDrawing(dotPieces, dotsDonor ? 'glyph ⺀' : 'components 丶丶'),
+  ]
+}
+
 export function specimenParts(composer, node, region, keyOf) {
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null
   for (const ch of node.flat(Infinity)) if (composer.excluded(ch)) return null
+  if (keyOf(node) === NOM_SLASHES_IDS) return nomSlashesParts(composer, region)
   if (keyOf(node) === BIANG_IDS) {
     if (composer.fontStyle === 'pen-writing' && !composer.excluded('𰻞')) {
       // Eleven disjoint sets cover all 31 contours of the font's own 𰻞, including the counters.
@@ -276,11 +376,11 @@ export function specimenParts(composer, node, region, keyOf) {
     const pieces = []
     for (const [ch, box] of cell) {
       if (composer.excluded(ch)) return null
-      const glyph = composer.glyph(ch)
+      const glyph = composer.glyph(ch), origin = `glyph ${ch}`
       if (!glyph) return null
       const weight = ch === '瓜' && composer.fontStyle === 'pen-writing' && cell.length === 1 ? [0.54, 0] : [0, 0]
       pieces.push({ ...placed(glyph, glyph.box, mapped(box, [0, -120, 1000, 880], region),
-        partInk(glyph), `glyph ${ch}`, weight), fixed: true })
+        partInk(glyph), origin, weight), fixed: true })
     }
     out.push(pieces.length === 1 ? pieces[0] : joinedDrawing(pieces, `components ${cell.map(([ch]) => ch).join('')}`))
   }
