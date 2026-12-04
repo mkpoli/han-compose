@@ -7,7 +7,7 @@ import { Composer, designedSources } from 'han-compose/compose'
 import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
 import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
-import { constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
+import { character, constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 import zhou from './fixtures/zhou-miao.json' with { type: 'json' }
 import gongRecord from './fixtures/fangsong-gong.json' with { type: 'json' }
@@ -615,8 +615,8 @@ describe('C080 ⿻一止', () => {
     const parts = [line(), three]
     expect(fix.apply(parts)).toBe(parts)
   })
-  it('lists the four faces’ 止 and leaves any other outline alone', () => {
-    expect(fix.glyphs['止']).toHaveLength(4)
+  it('lists the five faces’ 止 and leaves any other outline alone', () => {
+    expect(fix.glyphs['止']).toHaveLength(5)
     const other = [[0, 0]]
     expect(fix.glyphs['止']).not.toContain(hexOf(JSON.stringify(other)))
     const parts = [line(), stop(ORDERS.serif)]
@@ -963,6 +963,139 @@ describe('日進斗金 ⿱⿰日斗⿺辶⿰隹金', () => {
     const unrelated = ['glyph 日', 'glyph 辶', 'learned 䳡', 'learned 唫'].map(sample)
     expect(COMPONENT_FIXES[INCOME_IDS].apply(unrelated, { fontStyle: 'regular' }, region)).toBe(unrelated)
     expect(incomeBoxes('⿰⿱日斗⿱進金', 'regular', region)).toBeNull()
+  })
+})
+
+describe('吉祥如意 ⿳士⿲女口意祥', () => {
+  const frame = [0, 0, 1000, 1000]
+  const sample = origin => part(origin, frame, frame, [[100, 100, 900, 900]])
+  const tree = ['⿳', '士', ['⿲', '女', '口', '意'], '祥']
+  const styles = ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']
+  const makeComposer = fontStyle => {
+    const face = [50, -80, 950, 840]
+    const composer = Object.create(Composer.prototype)
+    composer.fontStyle = fontStyle
+    composer.face = face
+    composer.excluded = () => false
+    composer.glyph = ch => sample(`glyph ${ch}`).part
+    composer.glyphRecord = () => null
+    return { composer, face }
+  }
+
+  it('forms a centered crown, lower wings and a tall taper in all five faces and nested regions', () => {
+    for (const fontStyle of styles) {
+      const { composer, face } = makeComposer(fontStyle)
+      const out = composer.auspiciousInscription(tree, face)
+      expect(out).toHaveLength(5)
+      expect(out.map(p => p.origin)).toEqual(['glyph 士', 'glyph 女', 'glyph 口', 'glyph 意', 'glyph 祥'])
+      expect(out.every(p => p.fixed && p.weight.length === 2 && p.weight.every(Number.isFinite))).toBe(true)
+      const [scholar, woman, mouth, mind, auspice] = out.map(p => p.target)
+      const cx = (face[0] + face[2]) / 2, w = face[2] - face[0], h = face[3] - face[1]
+      expect((scholar[0] + scholar[2]) / 2).toBeCloseTo(cx, 6)
+      expect((mouth[0] + mouth[2]) / 2).toBeCloseTo(cx, 6)
+      expect(scholar[1]).toBeGreaterThan(Math.max(mouth[3], woman[3], mind[3]))
+      expect(woman[2]).toBeLessThan(mouth[0])
+      expect(mouth[2]).toBeLessThan(mind[0])
+      expect((woman[0] + woman[2] + mind[0] + mind[2]) / 4).toBeCloseTo(cx - 0.0025 * w, 6)
+      expect(auspice[3]).toBeLessThan(mouth[1])
+      expect((auspice[3] - auspice[1]) / h).toBeCloseTo(0.44, 6)
+      expect((auspice[2] - auspice[0]) / w).toBeCloseTo(0.53, 6)
+      expect(auspice[0]).toBeGreaterThan(woman[0])
+      expect(auspice[2]).toBeLessThan(mind[2])
+
+      for (const region of [[450, -80, 950, 840], [50, -80, 950, 560]]) {
+        const nested = composer.auspiciousInscription(tree, region)
+        const inset = region.slice()
+        if (region[0] > face[0]) inset[0] += 0.05 * (region[2] - region[0])
+        if (region[3] < face[3]) inset[3] -= 0.05 * (region[3] - region[1])
+        nested.forEach((p, i) => {
+          mapped(out[i].target, face, inset).forEach((v, j) => expect(p.target[j]).toBeCloseTo(v, 6))
+          expect(p.weight).toEqual(out[i].weight)
+          expect(p.fixed).toBe(true)
+        })
+      }
+    }
+  })
+
+  it('uses contextual cuts when available, falls back for excluded donors, and rejects excluded leaves', () => {
+    const { composer, face } = makeComposer('sans')
+    composer._customHost = true
+    composer.host = (op, idx, ch) => {
+      if (op === '⿱' && idx === 0 && ch === '士') return { piece: sample('host 吉').part, record: { h: '吉' } }
+      if (op === '⿰' && idx === 0 && ch === '女') return { piece: sample('host 如').part, record: { h: '如' } }
+      return null
+    }
+    expect(composer.auspiciousInscription(tree, face).map(p => p.origin))
+      .toEqual(['host 吉', 'host 如', 'glyph 口', 'glyph 意', 'glyph 祥'])
+    for (const [donor, i, leaf] of [['吉', 0, '士'], ['如', 1, '女']]) {
+      composer.excluded = ch => ch === donor
+      expect(composer.auspiciousInscription(tree, face)[i].origin).toBe(`glyph ${leaf}`)
+    }
+    for (const leaf of '士女口意祥') {
+      composer.excluded = ch => ch === leaf
+      expect(composer.auspiciousInscription(tree, face)).toBeNull()
+    }
+    composer.excluded = () => false
+    composer.glyph = ch => ch === '意' ? null : sample(`glyph ${ch}`).part
+    expect(composer.auspiciousInscription(tree, face)).toBeNull()
+    expect(composer.auspiciousInscription(['⿳', '土', tree[2], '祥'], face)).toBeNull()
+  })
+
+  it('adapts weight tuning to inward and outward heavy masters without changing fixed placement', () => {
+    for (const fontStyle of styles) {
+      const { composer, face } = makeComposer(fontStyle)
+      const draw = inward => {
+        const contour = {
+          ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+          light: Float64Array.from([200, 200, 800, 200, 800, 800, 200, 800]),
+          heavy: Float64Array.from(inward
+            ? [260, 260, 740, 260, 740, 740, 260, 740]
+            : [140, 140, 860, 140, 860, 860, 140, 860]),
+        }
+        composer.glyph = () => makePart([contour], frame)
+        return composer.auspiciousInscription(tree, face)
+      }
+      const outward = draw(false), inward = draw(true)
+      inward.forEach((p, i) => {
+        expect(p.weight).toEqual(outward[i].weight.map(v => -v))
+        expect(p.target).toEqual(outward[i].target)
+        expect(p.fixed).toBe(true)
+      })
+    }
+  })
+
+  it('leaves unfamiliar 祥 outlines intact and preloads contextual donors when nested', () => {
+    const { composer, face } = makeComposer('sans')
+    const glyph = sample('glyph 祥').part
+    composer.glyph = () => glyph
+    composer.glyphRecord = () => ({ p: [] })
+    expect(composer.auspiciousInscription(tree, face)[4].part).toBe(glyph)
+    for (const style of styles) {
+      expect(designedSources(['⿰', '木', tree], style)).toEqual(expect.arrayContaining([...'士女口意祥吉如']))
+    }
+  })
+
+  it('renders identical normal and separated paths in reading order, standalone and nested', async () => {
+    const entries = [...'士女口意祥木艹'].map(ch => [ch, character(ch, [[100, 0, 900, 800]])])
+    const source = sourceOver({
+      'manifest.json': JSON.stringify({
+        format: 7, files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+        constants: { ...smallConstants, STATIC: true }, spelled: [],
+      }),
+      'layout.json': JSON.stringify(smallLayout),
+      ...shards('g', entries),
+    })
+    for (const fontStyle of styles) {
+      for (const prefix of ['', '⿰木', '⿱艹']) {
+        const sequence = `${prefix}⿳士⿲女口意祥`
+        const normal = await compose(source, sequence, { fontStyle })
+        const separate = await compose(source, sequence, { fontStyle, separate: true })
+        expect(separate.d).toBe(normal.d)
+        expect(separate.cut).toBe(normal.cut)
+        expect(separate.origins.slice(-5)).toEqual(['glyph 士', 'glyph 女', 'glyph 口', 'glyph 意', 'glyph 祥'])
+        expect(separate.parts).toHaveLength(prefix ? 6 : 5)
+      }
+    }
   })
 })
 
