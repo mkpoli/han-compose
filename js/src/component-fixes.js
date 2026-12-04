@@ -1682,14 +1682,16 @@ export const COMPONENT_FIXES = {
   // Standalone 𦉪 in Woodblock expands to ⿵冂儿; connect 儿 to the underside of 冂’s top bar.
   '𦉪': {
     glyphs: {},
-    apply(parts, composer) {
+    apply(parts, composer, region) {
       if (composer.fontStyle !== 'woodblock' || parts.length !== 2) return parts
       const jiong = composer.glyph('冂'), er = composer.glyph('儿')
       if (!jiong || !er) return parts
-      const target = union(parts.map(boxOf))
+      const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
+      const dx = region ? centreX(region) - (base[0] + 0.47 * widthOf(base)) : 0
+      const target = [base[0] + dx, base[1], base[2] + dx, base[3]]
       return [
         placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂'),
-        placed(er, er.box, mapped([0.19, 0.10, 0.80, 0.945], [0, 0, 1, 1], target), composer.ink('儿'), 'glyph 儿'),
+        placed(er, er.box, mapped([0.175, 0.14, 0.775, 0.922], [0, 0, 1, 1], target), composer.ink('儿'), 'glyph 儿'),
       ]
     },
   },
@@ -1702,15 +1704,18 @@ export const COMPONENT_FIXES = {
         'a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604',
       ],
     },
-    apply(parts, composer) {
+    apply(parts, composer, region) {
       if (composer.fontStyle === 'woodblock') {
         const jiong = composer.glyph('冂'), er = composer.glyph('儿'), ding = composer.glyph('丅')
         if (!jiong || !er || !ding || !parts.length) return parts
-        const target = union(parts.map(boxOf))
+        const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
+        const w = Math.max(widthOf(base), region ? 0.76 * widthOf(region) : 0)
+        const x0 = region ? centreX(region) - 0.47 * w : base[0]
+        const target = [x0, base[1], x0 + w, base[3]]
         const unit = [0, 0, 1, 1]
         const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
-        const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
-        const cross = placed(ding, ding.box, mapped([0.21, 0.04, 0.79, 0.47], unit, target), composer.ink('丅'), 'glyph 丅')
+        const legs = placed(er, er.box, mapped([0.175, 0.50, 0.775, 0.922], unit, target), composer.ink('儿'), 'glyph 儿')
+        const cross = placed(ding, ding.box, mapped([0.195, 0.04, 0.755, 0.47], unit, target), composer.ink('丅'), 'glyph 丅')
         return [frame, legs, cross]
       }
       const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
@@ -1740,15 +1745,18 @@ export const COMPONENT_FIXES = {
         'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
       ],
     },
-    apply(parts, composer) {
+    apply(parts, composer, region) {
       if (composer.fontStyle === 'woodblock') {
         const jiong = composer.glyph('冂'), er = composer.glyph('儿'), cross = composer.glyph('十')
         if (!jiong || !er || !cross || !parts.length) return parts
-        const target = union(parts.map(boxOf))
+        const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
+        const w = Math.max(widthOf(base), region ? 0.76 * widthOf(region) : 0)
+        const x0 = region ? centreX(region) - 0.47 * w : base[0]
+        const target = [x0, base[1], x0 + w, base[3]]
         const unit = [0, 0, 1, 1]
         const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
-        const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
-        const ten = placed(cross, cross.box, mapped([0.21, 0.04, 0.79, 0.68], unit, target), composer.ink('十'), 'glyph 十')
+        const legs = placed(er, er.box, mapped([0.175, 0.50, 0.775, 0.922], unit, target), composer.ink('儿'), 'glyph 儿')
+        const ten = placed(cross, cross.box, mapped([0.195, 0.04, 0.755, 0.68], unit, target), composer.ink('十'), 'glyph 十')
         return [frame, legs, ten]
       }
       // The frame, the 丅 bar and stem 鬲 draws, and the 十 contour that is the bar: Sans orders 十
