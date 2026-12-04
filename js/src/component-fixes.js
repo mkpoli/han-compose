@@ -1885,5 +1885,7 @@ function matches(fix, composer) {
  *  was read against. */
 export function componentFix(sequence, parts, composer, region = composer.face) {
   const fix = COMPONENT_FIXES[sequence]
-  return fix && matches(fix, composer) ? fix.apply(parts, composer, region) : parts
+  if (!fix || !matches(fix, composer)) return parts
+  if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${sequence}`)) return parts
+  return fix.apply(parts, composer, region)
 }
