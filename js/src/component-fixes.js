@@ -321,6 +321,85 @@ const recordMatches = (composer, char, digest) => {
   return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
 }
 
+// Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights
+// enclose x=224..783. The projecting top-right serif is outside that opening.
+const WOODBLOCK_GE = {
+  '冂': '12f4eb06be4410ce914a879e1cb8c49bbc081d36a01c0eb6d87d652b80798820',
+  '儿': '38f324d48a5bcc8dc6e6c26c45406911147692908197ab06aa5ee5ac6592fc28',
+  '丅': '4ba00f77b061ad483d9ed2a48fbcd96f95f06183e83bbd54d1a754952e75211a',
+  '十': 'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
+  '羔': 'af9ac70fc0d176db35187fe70cc88998650c4233f8f99887613d11a5ce9c013a',
+  '口': '36f5303d3a183a5555edafba7e7edfc2af71596d6521319000f3fb065fd18f89',
+}
+const WOODBLOCK_GE_STACK = '⿱羔⿱口⿵𦉪十'
+export function woodblockGeSources(key, style) {
+  if (style !== 'woodblock') return []
+  if (key === WOODBLOCK_GE_STACK || key === '⿳羔口⿵𦉪十') return ['羔', '口', '冂', '儿', '十']
+  if (key === '𦉪') return ['冂', '儿']
+  return key === '⿵𦉪丅' || key === '⿵𦉪十' ? ['冂', '儿', key.at(-1)] : []
+}
+
+/** Native Woodblock strokes, fitted together before enclosure layout or weight balancing. */
+export function woodblockGeParts(composer, key, region) {
+  const donors = woodblockGeSources(key, composer.fontStyle)
+  if (!donors.length || [key, '𦉪', ...donors].some(ch => composer.excluded(ch))) return null
+  if (composer.glyphRecord('𦉪')?.v === 1) return null
+  // Read every record even during a partial load, so the loader discovers every missing donor.
+  if (!donors.map(ch => recordMatches(composer, ch, WOODBLOCK_GE[ch])).every(Boolean)) return null
+  const glyphs = Object.fromEntries(donors.map(ch => [ch, composer.glyph(ch)]))
+  if (Object.values(glyphs).some(g => !g)) return null
+  const unit = [0, 0, 1, 1]
+  const put = (ch, target, weight = [0, 0]) => ({
+    ...placed(glyphs[ch], glyphs[ch].box, target, composer.ink(ch), `glyph ${ch}`), fixed: true, weight,
+  })
+  const frameParts = (target, inside) => {
+    const w = widthOf(target), h = heightOf(target)
+    const axis = target[0] + (503.5 - 164) / 728 * w
+    const frame = put('冂', target, [-0.20, 0])
+    const legs = put('儿', [axis - (458 - 51) / 904 * 0.62 * w,
+      target[1] + (inside ? 0.53 : 0.16) * h,
+      axis + (955 - 458) / 904 * 0.62 * w, target[1] + 0.941 * h], [0.80, 0])
+    legs.sameLeaf = true
+    if (!inside) return [frame, legs]
+    frame.branch = [0]; legs.branch = [0]
+    const glyph = glyphs[inside], stem = inside === '十' ? 483 : 500
+    const x0 = axis - (stem - glyph.box[0]) / widthOf(glyph.box) * 0.58 * w
+    const cross = put(inside, [x0, target[1] + 0.04 * h, x0 + 0.58 * w,
+      target[1] + (inside === '十' ? 0.66 : 0.505) * h], [0.60, 0])
+    // Both flat bars stand at the same height below 儿. Map the stem independently
+    // so 十 rises between the legs without lowering its bar or lengthening its foot.
+    const knots = inside === '十' ? [-117, 477, 500, 885] : [-121, 759, 787, 838]
+    const heights = [0.04, 0.45, 0.47, inside === '十' ? 0.66 : 0.505]
+    const warp = points => points.map((v, i) => {
+      if (!(i % 2)) return v
+      const k = v <= knots[1] ? 0 : v <= knots[2] ? 1 : 2
+      const y = heights[k] + (v - knots[k]) / (knots[k + 1] - knots[k]) * (heights[k + 1] - heights[k])
+      return glyph.box[1] + (y - heights[0]) / (heights[3] - heights[0]) * heightOf(glyph.box)
+    })
+    cross.part = derived(glyph, glyph.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), glyph.box)
+    cross.branch = [1]
+    return [frame, legs, cross]
+  }
+  if (donors.includes('羔')) {
+    const top = put('羔', mapped([0.10, 0.52, 0.90, 1], unit, region), [0, 0.45])
+    const mouth = put('口', mapped([0.14, 0.335, 0.86, 0.48], unit, region), [0, 1])
+    const mouthShift = (531 - 507.5) / 610 * widthOf(mouth.target)
+    mouth.target = mouth.target.map((v, i) => i % 2 ? v : v + mouthShift)
+    const footBox = mapped([0.10, 0, 0.90, 0.30], unit, region)
+    // Center the opening, rather than its projecting serif, under the other bands.
+    const dx = centreX(region) - (footBox[0] + (503.5 - 164) / 728 * widthOf(footBox))
+    const foot = frameParts(footBox.map((v, i) => i % 2 ? v : v + dx), '十')
+    for (const p of foot) p.weight[1] = 0.45
+    const ternary = key.startsWith('⿳')
+    top.branch = [0]; mouth.branch = ternary ? [1] : [1, 0]
+    for (const p of foot) p.branch = [...(ternary ? [2] : [1, 1]), ...p.branch]
+    return [top, mouth, ...foot]
+  }
+  const w = 0.93 * widthOf(region), h = heightOf(region)
+  const x0 = centreX(region) - (503.5 - 164) / 728 * w
+  return frameParts([x0, region[1] + 0.08 * h, x0 + w, region[3] - 0.08 * h], key === '𦉪' ? null : key.at(-1))
+}
+
 // Native whole glyphs stay together through weighting, then split into editable operands.
 // Each tuple names the encoded character, exact outline digest and final 乙 contours.
 const EUL_NATIVE = {
@@ -1679,45 +1758,14 @@ export const COMPONENT_FIXES = {
       return parts.map(part => targets.has(part) ? { ...part, target: targets.get(part) } : part)
     },
   },
-  // Standalone 𦉪 in Woodblock expands to ⿵冂儿; connect 儿 to the underside of 冂’s top bar.
-  '𦉪': {
-    glyphs: {},
-    apply(parts, composer, region) {
-      if (composer.fontStyle !== 'woodblock' || parts.length !== 2) return parts
-      const jiong = composer.glyph('冂'), er = composer.glyph('儿')
-      if (!jiong || !er) return parts
-      const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
-      const dx = region ? centreX(region) - (base[0] + 0.47 * widthOf(base)) : 0
-      const target = [base[0] + dx, base[1], base[2] + dx, base[3]]
-      return [
-        placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂'),
-        placed(er, er.box, mapped([0.175, 0.14, 0.775, 0.922], [0, 0, 1, 1], target), composer.ink('儿'), 'glyph 儿'),
-      ]
-    },
-  },
   // 鬲 supplies the complete lower frame. Fit it to the enclosing component’s full height.
-  // Woodblock draws 鬲 with 丷, so its ⿵𦉪丅 composes native 冂, 儿, and 丅 instead.
   '⿵𦉪丅': {
     glyphs: {
       '鬲': [
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
-        'a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604',
       ],
     },
-    apply(parts, composer, region) {
-      if (composer.fontStyle === 'woodblock') {
-        const jiong = composer.glyph('冂'), er = composer.glyph('儿'), ding = composer.glyph('丅')
-        if (!jiong || !er || !ding || !parts.length) return parts
-        const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
-        const w = Math.max(widthOf(base), region ? 0.76 * widthOf(region) : 0)
-        const x0 = region ? centreX(region) - 0.47 * w : base[0]
-        const target = [x0, base[1], x0 + w, base[3]]
-        const unit = [0, 0, 1, 1]
-        const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
-        const legs = placed(er, er.box, mapped([0.175, 0.50, 0.775, 0.922], unit, target), composer.ink('儿'), 'glyph 儿')
-        const cross = placed(ding, ding.box, mapped([0.195, 0.04, 0.755, 0.47], unit, target), composer.ink('丅'), 'glyph 丅')
-        return [frame, legs, cross]
-      }
+    apply(parts, composer) {
       const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
       if (!frame || !glyph) return parts
       const contours = [1, 2, 3, 4, 5, 8].map(index => glyph.contours[index])
@@ -1736,29 +1784,14 @@ export const COMPONENT_FIXES = {
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
         'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
         'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
-        'a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604',
       ],
       '十': [
         'ce6ceba94c9cff059884ae9f408b550499c7fd68870f52d4b58249bc654f8c48',
         '8ba0401e9267ccab67dd66212c1cb4d456dec0c706ea12d995a7ec7493512d3f',
         'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
-        'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
       ],
     },
-    apply(parts, composer, region) {
-      if (composer.fontStyle === 'woodblock') {
-        const jiong = composer.glyph('冂'), er = composer.glyph('儿'), cross = composer.glyph('十')
-        if (!jiong || !er || !cross || !parts.length) return parts
-        const base = boxOf(partFrom(parts, 'glyph 冂') ?? parts[0])
-        const w = Math.max(widthOf(base), region ? 0.76 * widthOf(region) : 0)
-        const x0 = region ? centreX(region) - 0.47 * w : base[0]
-        const target = [x0, base[1], x0 + w, base[3]]
-        const unit = [0, 0, 1, 1]
-        const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
-        const legs = placed(er, er.box, mapped([0.175, 0.50, 0.775, 0.922], unit, target), composer.ink('儿'), 'glyph 儿')
-        const ten = placed(cross, cross.box, mapped([0.195, 0.04, 0.755, 0.68], unit, target), composer.ink('十'), 'glyph 十')
-        return [frame, legs, ten]
-      }
+    apply(parts, composer) {
       // The frame, the 丅 bar and stem 鬲 draws, and the 十 contour that is the bar: Sans orders 十
       // as bar then stem, Serif as stem then bar.
       const faces = {
