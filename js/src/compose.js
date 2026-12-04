@@ -1098,7 +1098,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -1133,10 +1133,9 @@ const DESIGNED_CUTS = {
   䒑: ['前', {
     '56b0a45b06ac33ea462799b1ba3cc806f464d5a09236012da3ed1616e523aef2': [0, 3],
   }],
-  // Zhuque and Woodblock omit 𦉪 and draw 鬲's lower frame as one body.
+  // Zhuque draws 鬲's lower frame as one outline; its own 𦉪 is not in the face.
   𦉪: ['鬲', {
     de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f: [0],
-    a9c456e4a1bb0133087cd94c9d327752f097e69b60e290e59f2f3af41ee8d604: [1, 2],
   }],
 }
 

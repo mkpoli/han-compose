@@ -1680,6 +1680,7 @@ export const COMPONENT_FIXES = {
     },
   },
   // 鬲 supplies the complete lower frame. Fit it to the enclosing component’s full height.
+  // Woodblock draws 鬲 with 丷, so its ⿵𦉪丅 composes native 冂, 儿, and 丅 instead.
   '⿵𦉪丅': {
     glyphs: {
       '鬲': [
@@ -1688,10 +1689,21 @@ export const COMPONENT_FIXES = {
       ],
     },
     apply(parts, composer) {
-      const frame = partFrom(parts, 'glyph 𦉪') ?? parts.find(part => /鬲/.test(part.origin)), glyph = composer.glyph('鬲')
+      if (composer.fontStyle === 'woodblock') {
+        const jiong = composer.glyph('冂'), er = composer.glyph('儿'), ding = composer.glyph('丅')
+        if (!jiong || !er || !ding || !parts.length) return parts
+        const target = union(parts.map(boxOf))
+        const unit = [0, 0, 1, 1]
+        const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
+        const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
+        const cross = placed(ding, ding.box, mapped([0.21, 0.04, 0.79, 0.47], unit, target), composer.ink('丅'), 'glyph 丅')
+        legs.fixed = true
+        cross.fixed = true
+        return [frame, legs, cross]
+      }
+      const frame = partFrom(parts, 'glyph 𦉪'), glyph = composer.glyph('鬲')
       if (!frame || !glyph) return parts
-      const indices = glyph.contours.length === 5 ? [1, 2] : [1, 2, 3, 4, 5, 8]
-      const contours = indices.map(index => glyph.contours[index])
+      const contours = [1, 2, 3, 4, 5, 8].map(index => glyph.contours[index])
       const source = union(contours.map(contour => pointsBox(contour.light)))
       const target = boxOf(frame)
       return [placed(derived(glyph, contours, source), source, target, composer.ink('鬲'), 'body 鬲')]
@@ -1717,6 +1729,18 @@ export const COMPONENT_FIXES = {
       ],
     },
     apply(parts, composer) {
+      if (composer.fontStyle === 'woodblock') {
+        const jiong = composer.glyph('冂'), er = composer.glyph('儿'), cross = composer.glyph('十')
+        if (!jiong || !er || !cross || !parts.length) return parts
+        const target = union(parts.map(boxOf))
+        const unit = [0, 0, 1, 1]
+        const frame = placed(jiong, jiong.box, target, composer.ink('冂'), 'glyph 冂')
+        const legs = placed(er, er.box, mapped([0.19, 0.50, 0.80, 0.945], unit, target), composer.ink('儿'), 'glyph 儿')
+        const ten = placed(cross, cross.box, mapped([0.21, 0.04, 0.79, 0.68], unit, target), composer.ink('十'), 'glyph 十')
+        legs.fixed = true
+        ten.fixed = true
+        return [frame, legs, ten]
+      }
       // The frame, the 丅 bar and stem 鬲 draws, and the 十 contour that is the bar: Sans orders 十
       // as bar then stem, Serif as stem then bar.
       const faces = {
@@ -1724,21 +1748,9 @@ export const COMPONENT_FIXES = {
         10: { frame: [3, 4, 8, 9], bar: 1, geBar: 0, geStem: 1, barBox: [270, 96, 754, 166], stemBox: [452, -65, 537, 300], rise: 0.12 },
       }
       const frame = partFrom(parts, 'glyph 𦉪'), body = composer.glyph('鬲'), cross = composer.glyph('十')
-      // Woodblock's 鬲 lower body (c1 + c2) already holds the complete frame, inner strokes, and 丅;
-      // extending the stem upward with 十's own upper vertical turns 丅 into 十.
-      const learned = parts.find(part => /鬲/.test(part.origin)) ?? null
-      if (learned && body && body.contours.length === 5 && cross && cross.contours.length === 1) {
-        const contours = [1, 2].map(index => body.contours[index])
-        const source = union(contours.map(contour => pointsBox(contour.light)))
-        const target = boxOf(learned)
-        const stem = contourSections(cross.contours, [0, 4, 8])
-        const stemSource = pointsBox(stem.light)
-        const head = placed(derived(cross, [stem], stemSource), stemSource, mapped([453, 175, 520, 316], source, target), composer.ink('十'), 'glyph 十')
-        head.fixed = true
-        return [placed(derived(body, contours, source), source, target, composer.ink('鬲'), 'body 鬲'), head]
-      }
       // Zhuque's frame is 鬲's lower part, and its 十 is one outline: set the whole glyph in the
       // frame, its bar under the inner strokes and its stem on the frame's middle.
+      const learned = parts.find(part => /鬲/.test(part.origin)) ?? null
       if (learned && cross && cross.contours.length < 2) {
         const ten = partFrom(parts, 'glyph 十'), t = boxOf(learned)
         if (ten) {
