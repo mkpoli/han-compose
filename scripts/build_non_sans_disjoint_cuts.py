@@ -39,6 +39,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CUSTOM_OUT = ROOT / "data" / "custom-forms.json.gz"
 
 SANS_FONT = "NotoSansCJKjp-VF-2.004.ttf"
+# Host glyphs where the target font draws a structurally different component variant
+# (e.g. 多 vs 夛, 夹/小 vs 火, 吏 vs 央, リ vs 夕, or partial 厂 cut) than the Serif reference.
+SKIP_LIFTS: set[tuple[str, str]] = {
+    ("sans", "&CDP-88B8;"),
+    ("regular", "&CDP-88B8;"),
+    ("sans", "&MJ009496;"),
+    ("regular", "&GT-00154;"),
+    ("pen-writing", "&CDP-89F4;"),
+    ("regular", "&U-v001+5C75;"),
+}
 FACE_STACKS: dict[str, list[tuple[str, str]]] = {
     "sans": [
         ("NotoSansCJKjp-VF-2.004.ttf", "Noto Sans CJK JP"),
@@ -294,7 +304,7 @@ def main() -> None:
             added = 0
 
             for key, entry in sorted(ref_forms.items()):
-                if key in target_map:
+                if key in target_map or (style, key) in SKIP_LIFTS:
                     continue
                 ch = entry.get("from", "")
                 if len(ch) != 1:
