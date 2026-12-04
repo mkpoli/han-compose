@@ -28,12 +28,13 @@ from typing import Any
 
 import numpy as np
 import resvg_py
+from fontTools.pens.areaPen import AreaPen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 CUSTOM_OUT = ROOT / "data" / "custom-forms.json.gz"
@@ -49,12 +50,46 @@ SKIP_LIFTS: set[tuple[str, str]] = {
     ("sans", "&CDP-88B8;"),
     ("sans", "&MJ009496;"),
     ("sans", "&MJ014391;"),
+    ("serif", "#(𠃍乀)"),
+    ("serif", "&AJ1-01755;"),
+    ("serif", "&AJ1-02413;"),
+    ("serif", "&AJ1-14417;"),
+    ("serif", "&AJ1-14542;"),
+    ("serif", "&C1-5059;"),
+    ("serif", "&C1-6B43;"),
+    ("serif", "&CDP-8574;"),
+    ("serif", "&CDP-85AE;"),
+    ("serif", "&CDP-85CB;"),
+    ("serif", "&CDP-85EF;"),
+    ("serif", "&CDP-867A;"),
+    ("serif", "&CDP-88C0;"),
+    ("serif", "&CDP-8DB6;"),
+    ("serif", "&MJ008880;"),
+    ("serif", "&MJ008934;"),
+    ("serif", "&MJ016747;"),
+    ("serif", "&MJ022061;"),
+    ("serif", "&MJ029807;"),
+    ("serif", "&U-i002+9B32;"),
+    ("serif", "&U-i013+864E;"),
+    ("serif", "&U-v001+9B32;"),
+    ("serif", "&U-v003+5A41;"),
+    ("regular", "&C1-5059;"),
+    ("regular", "&C1-6B43;"),
+    ("regular", "&CDP-8574;"),
+    ("regular", "&CDP-85CB;"),
     ("regular", "&CDP-86B9;"),
     ("regular", "&CDP-8841;"),
     ("regular", "&CDP-88B8;"),
+    ("regular", "&CDP-88C0;"),
+    ("regular", "&CDP-8A84;"),
     ("regular", "&CDP-8CC4;"),
     ("regular", "&GT-00154;"),
+    ("regular", "&GT-K02241;"),
+    ("regular", "&U-i001+9B32;"),
+    ("regular", "&U-i002+9B32;"),
     ("regular", "&U-v001+5C75;"),
+    ("regular", "&U-v003+5A41;"),
+    ("fangsong", "&CDP-8CDE;"),
     ("pen-writing", "&CDP-89F4;"),
 }
 FACE_STACKS: dict[str, list[tuple[str, str]]] = {
@@ -345,30 +380,46 @@ def main() -> None:
                 # Group inner counter contours with their enclosing outer contour so hollow shapes
                 # (like △, 口, 日) never lose their interior holes during mask matching.
                 c_boxes: list[tuple[float, float, float, float] | None] = []
+                c_areas: list[float] = []
+                c_masks: list[np.ndarray] = []
                 for c in cs:
                     bp = BoundsPen(None)
+                    ap = AreaPen(None)
                     for op, cargs in c:
                         getattr(bp, op)(*cargs)
+                        getattr(ap, op)(*cargs)
                     c_boxes.append(bp.bounds)
+                    c_areas.append(float(ap.value))
+                    c_masks.append(_raster_mask(_ops_to_svg_d(c, align_mat)))
 
                 def _inside(inner: tuple[float, float, float, float], outer: tuple[float, float, float, float]) -> bool:
                     return inner[0] > outer[0] and inner[1] > outer[1] and inner[2] < outer[2] and inner[3] < outer[3]
 
                 kept_idx: set[int] = set()
                 m_cut = np.zeros_like(m_ref)
-                for idx, c in enumerate(cs):
-                    mc = _raster_mask(_ops_to_svg_d(c, align_mat))
+                for idx, mc in enumerate(c_masks):
                     area = int(mc.sum())
                     if area == 0:
                         continue
                     if (mc & m_ref_dil).sum() / area >= 0.80:
                         kept_idx.add(idx)
                         m_cut |= mc
-                # Preserve any counter contour strictly enclosed by a kept contour.
+                # Preserve only true interior counter holes: strictly inside a kept contour's
+                # bounding box, opposite winding sign, and raster-contained inside that contour.
                 for idx, cb in enumerate(c_boxes):
                     if idx in kept_idx or cb is None:
                         continue
-                    if any(c_boxes[k] is not None and _inside(cb, c_boxes[k]) for k in list(kept_idx)):
+                    mc = c_masks[idx]
+                    area = int(mc.sum())
+                    if area == 0:
+                        continue
+                    if any(
+                        c_boxes[k] is not None
+                        and _inside(cb, c_boxes[k])
+                        and c_areas[idx] * c_areas[k] < 0
+                        and (mc & c_masks[k]).sum() / area >= 0.85
+                        for k in list(kept_idx)
+                    ):
                         kept_idx.add(idx)
                 kept = [cs[i] for i in sorted(kept_idx)]
 
@@ -411,24 +462,29 @@ def main() -> None:
         for s in styles:
             items = by_style[s]
             for start in range(0, len(items), max_cols):
-                rows_spec.append((s if start == 0 else f"{s}+", items[start : start + max_cols]))
+                rows_spec.append((s, items[start : start + max_cols]))
         cols = max(len(items) for _, items in rows_spec)
-        W, H = cols * 180 + 110, len(rows_spec) * 110 + 40
-        svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
-               '<rect width="100%" height="100%" fill="#fff"/>']
-        for ri, (label, items) in enumerate(rows_spec):
-            y = 20 + ri * 110
-            svg.append(f'<text x="95" y="{y + 50}" font-family="sans-serif" font-size="12" text-anchor="end" fill="#222">{label}</text>')
-            for ci, (key, ch, ref_d, cut_d) in enumerate(items):
-                x = 105 + ci * 180
-                svg.append(f'<rect x="{x}" y="{y}" width="80" height="80" fill="#f5f5f5" stroke="#ddd"/>')
-                svg.append(f'<g transform="translate({x+4},{y+4}) scale(0.072)"><path d="{ref_d}" fill="#666"/></g>')
-                svg.append(f'<rect x="{x+84}" y="{y}" width="80" height="80" fill="#fafafa" stroke="#ccc"/>')
-                svg.append(f'<g transform="translate({x+88},{y+4}) scale(0.072)"><path d="{cut_d}" fill="#111"/></g>')
-                esc = key.replace("&", "&amp;")
-                svg.append(f'<text x="{x+82}" y="{y+95}" font-family="sans-serif" font-size="9" text-anchor="middle" fill="#444">{esc} ({ch})</text>')
-        svg.append("</svg>")
-        args.preview.write_bytes(resvg_py.svg_to_bytes(svg_string="\n".join(svg), zoom=2))
+        cell_w, cell_h = 190, 118
+        pad_x, pad_y = 12, 16
+        canvas = Image.new("RGB", (cols * cell_w + pad_x * 2, len(rows_spec) * cell_h + pad_y * 2), (255, 255, 255))
+        draw = ImageDraw.Draw(canvas)
+
+        def _render_glyph(d: str, color: str) -> Image.Image:
+            glyph_svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 1000 1000"><path d="{d}" fill="{color}"/></svg>'
+            return Image.open(BytesIO(resvg_py.svg_to_bytes(svg_string=glyph_svg))).convert("RGBA")
+
+        for ri, (style_label, items) in enumerate(rows_spec):
+            y = pad_y + ri * cell_h
+            for ci, (key, _ch, ref_d, cut_d) in enumerate(items):
+                x = pad_x + ci * cell_w
+                draw.rectangle([x + 2, y + 2, x + 88, y + 88], fill=(244, 244, 244), outline=(214, 214, 214))
+                draw.rectangle([x + 92, y + 2, x + 178, y + 88], fill=(250, 250, 250), outline=(184, 184, 184))
+                im_ref = _render_glyph(ref_d, "#666")
+                im_cut = _render_glyph(cut_d, "#111")
+                canvas.paste(im_ref, (x + 3, y + 3), im_ref)
+                canvas.paste(im_cut, (x + 93, y + 3), im_cut)
+                draw.text((x + 4, y + 92), f"{style_label} {key}", fill=(30, 30, 30))
+        canvas.save(args.preview)
         print(f"Wrote preview {args.preview}")
 
 
