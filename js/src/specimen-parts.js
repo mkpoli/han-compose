@@ -17,8 +17,8 @@ const specimens = {
   '⿴𰀪⺀': {
     styles: ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'],
     cells: [
-      [['㇒', [70, 340, 550, 865]], ['㇒', [155, -85, 920, 625]]],
-      [['丶', [490, 385, 700, 535]], ['丶', [330, 195, 540, 345]]],
+      [['㇒', [75, 465, 765, 860]], ['㇒', [80, -85, 950, 585]]],
+      [['丶', [420, 355, 665, 535]], ['丶', [200, 180, 455, 365]]],
     ],
   },
   // 𱁬
@@ -267,28 +267,30 @@ const NOM_NATIVE_CUTS = {
   'pen-writing': { digest: '41b43b1354837e4651660716ca0afc765f88ba26a469dd24d46b0be6f46657e4', cuts: [[3, 2], [0, 1]] },
 }
 
-// Per-face 𫜵 layout for FangSong and Regular matching Woodblock/Pen's wide diagonal corridor.
+// Per-face 𫜵 layout for FangSong and Regular: natural-aspect 彡 slashes framing ⺀ parallel dots.
 const NOM_SLASHES_SPECS = {
   fangsong: {
     sanDigest: 'c7a877801a49e4366e576bfa213413bd93bcd85de0bb44fe8d31b6e9dbfbb33f',
+    dotsDigest: null,
     slashes: [
-      { source: '彡', contour: 2, box: [60, 345, 560, 865], weight: [-0.05, -0.05] },
-      { source: '㇒', box: [155, -85, 920, 625], weight: [-0.25, -0.25] },
+      { source: '彡', contour: 1, box: [75, 465, 765, 860], weight: [-0.22, -0.22] },
+      { source: '彡', contour: 0, box: [80, -85, 950, 585], weight: [-0.28, -0.28] },
     ],
     dots: [
-      { box: [490, 385, 700, 535], weight: [0.22, 0.22] },
-      { box: [325, 195, 535, 345], weight: [0.22, 0.22] },
+      { contour: 1, box: [425, 360, 665, 540], weight: [0.30, 0.30] },
+      { contour: 0, box: [205, 185, 460, 370], weight: [0.30, 0.30] },
     ],
   },
   regular: {
     sanDigest: '70c4ce24513a01606667bfa0a4a47821af49d1cf609840de1ef9202852cbc16a',
+    dotsDigest: null,
     slashes: [
-      { source: '彡', contour: 2, box: [50, 330, 560, 885], weight: [-0.15, -0.15] },
-      { source: '彡', contour: 2, box: [145, -105, 945, 650], weight: [-0.28, -0.28] },
+      { source: '彡', contour: 2, box: [55, 475, 765, 880], weight: [-0.38, -0.38] },
+      { source: '彡', contour: 2, box: [60, -95, 965, 585], weight: [-0.42, -0.42] },
     ],
     dots: [
-      { box: [500, 375, 705, 530], weight: [0.12, 0.12] },
-      { box: [325, 185, 530, 340], weight: [0.12, 0.12] },
+      { contour: 1, box: [425, 355, 675, 535], weight: [0.25, 0.25] },
+      { contour: 0, box: [205, 185, 465, 370], weight: [0.25, 0.25] },
     ],
   },
 }
@@ -306,9 +308,11 @@ function nomSlashesParts(composer, region) {
     })
   }
   const spec = NOM_SLASHES_SPECS[composer.fontStyle]
-  if (!spec || composer.excluded('丶')) return null
-  const dotGlyph = composer.glyph('丶')
-  if (!dotGlyph) return null
+  if (!spec) return null
+  const dotsRec = !composer.excluded('⺀') && composer.glyphRecord('⺀')
+  const dotsDonor = dotsRec && dotsRec.p?.length === 2 ? partOf(dotsRec) : null
+  const fallbackDot = !composer.excluded('丶') ? composer.glyph('丶') : null
+  if (!dotsDonor && !fallbackDot) return null
   const sanRec = !composer.excluded('彡') && composer.glyphRecord('彡')
   const sanDonor = sanRec && hexOf(JSON.stringify(sanRec.p)) === spec.sanDigest ? partOf(sanRec) : null
   const emBox = [0, -120, 1000, 880]
@@ -333,11 +337,14 @@ function nomSlashesParts(composer, region) {
     if (!glyph) return null
     slashPieces.push(placeWeighted(glyph, item.box, origin, item.weight))
   }
-  const dotPieces = spec.dots.map(item => placeWeighted(dotGlyph, item.box, 'glyph 丶', item.weight))
+  const dotPieces = spec.dots.map(item => {
+    const glyph = dotsDonor ? derived(dotsDonor, [dotsDonor.contours[item.contour]]) : fallbackDot
+    return placeWeighted(glyph, item.box, dotsDonor ? 'glyph ⺀' : 'glyph 丶', item.weight)
+  })
   const slashOrigin = slashPieces.every(p => p.origin === 'host 彡') ? 'host 彡' : 'components ㇒㇒'
   return [
     joinedDrawing(slashPieces, slashOrigin),
-    joinedDrawing(dotPieces, 'components 丶丶'),
+    joinedDrawing(dotPieces, dotsDonor ? 'glyph ⺀' : 'components 丶丶'),
   ]
 }
 

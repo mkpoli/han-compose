@@ -36,8 +36,8 @@ describe('⿴𰀪⺀ (𫜵) six-face Nôm slash enclosure', () => {
       expect(parts).toHaveLength(2)
       expect(parts[0].origin).toBe('components ㇒㇒')
       expect(parts[1].origin).toBe('components 丶丶')
-      // Dots stay well inside the outer slash envelope.
-      expect(parts[1].target[0]).toBeGreaterThan(parts[0].target[0] + 150)
+      // Dots stay cleanly inside the outer slash envelope.
+      expect(parts[1].target[0]).toBeGreaterThan(parts[0].target[0] + 100)
       expect(parts[1].target[2]).toBeLessThan(parts[0].target[2] - 150)
     }
   })
