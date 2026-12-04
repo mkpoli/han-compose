@@ -110,6 +110,10 @@
       "types": "./types/bundled.d.ts",
       "default": "./src/bundled.js"
     },
+    "./regular-latin": {
+      "types": "./types/regular-latin.d.ts",
+      "default": "./src/regular-latin.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
@@ -260,6 +264,7 @@
     "test": "bun test tests",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
+    "bench:ablation": "bun scripts/bench-ablation.js",
     "check": "tsrs -p tsconfig.json --noEmit",
     "lint": "oxlint src scripts tests examples",
     "types": "tsrs -p tsconfig.json",
