@@ -14,24 +14,25 @@ const boxGlyph = (l, b, r, t, reverse = false) => {
 }
 
 describe('⿸庫𠮟 six-face enclosure with 口匕', () => {
-  const staticStyles = ['woodblock', 'fangsong', 'regular', 'pen-writing']
+  const customStyles = ['woodblock', 'fangsong']
 
-  it('preloads 广, 車, 口, 匕 (not 七) for the four static faces and leaves Sans/Serif untouched', () => {
-    for (const style of staticStyles) {
+  it('preloads 广, 車, 口, 匕 (not 七) for Woodblock and FangSong and leaves the other four faces native', () => {
+    for (const style of customStyles) {
       expect(kuEnclosureDonors('⿸庫𠮟', style)).toEqual(['广', '車', '口', '匕'])
     }
-    expect(kuEnclosureDonors('⿸庫𠮟', 'sans')).toEqual([])
-    expect(kuEnclosureDonors('⿸庫𠮟', 'serif')).toEqual([])
+    for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
+      expect(kuEnclosureDonors('⿸庫𠮟', style)).toEqual([])
+    }
     expect(kuEnclosureDonors('⿸庫叱', 'fangsong')).toEqual([])
   })
 
-  it('builds two editor operands (庫 广車 and 𠮟 口匕) across all four static faces at root and nested regions', () => {
-    for (const style of staticStyles) {
+  it('builds two editor operands (庫 广車 and 𠮟 口匕) for Woodblock and FangSong at root and nested regions', () => {
+    for (const style of customStyles) {
       const composer = {
         fontStyle: style,
         excluded: () => false,
         ink: () => 1000,
-        glyph: ch => ['广', '車', '口', '匕'].includes(ch) ? boxGlyph(100, 0, 900, 800, style === 'pen-writing') : null,
+        glyph: ch => ['广', '車', '口', '匕'].includes(ch) ? boxGlyph(100, 0, 900, 800) : null,
       }
       const rootParts = kuEnclosureParts(composer, '⿸庫𠮟', [0, -120, 1000, 880])
       expect(rootParts).toHaveLength(2)
