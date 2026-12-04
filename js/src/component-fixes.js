@@ -316,8 +316,8 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
-// Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in the four static faces.
-// Positive weights embolden; growthDirection(piece) flips the sign for inward-winding faces (Pen).
+// Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in Woodblock (missing 𠮟)
+// and FangSong (whose 𠮟 draws 口七); Sans, Serif, Regular, and Pen already compose 口匕 natively.
 const KU_LAYOUTS = {
   woodblock: {
     cover: { box: [0.02, 0.01, 0.97, 0.99], weight: [0, 0] },
@@ -330,18 +330,6 @@ const KU_LAYOUTS = {
     car: { box: [0.305, 0.358, 0.945, 0.738], weight: [0.35, 0.95] },
     mouth: { box: [0.295, 0.02, 0.575, 0.295], weight: [1.00, 1.05] },
     dagger: { box: [0.605, 0.005, 0.945, 0.315], weight: [0.95, 0.85] },
-  },
-  regular: {
-    cover: { box: [-0.03, -0.02, 1.01, 1.01], weight: [0, 0] },
-    car: { box: [0.29, 0.355, 0.96, 0.74], weight: [0.40, 0.95] },
-    mouth: { box: [0.285, 0.02, 0.575, 0.295], weight: [1.05, 1.10] },
-    dagger: { box: [0.605, 0.005, 0.96, 0.32], weight: [0.95, 0.85] },
-  },
-  'pen-writing': {
-    cover: { box: [0.00, 0.00, 0.985, 0.99], weight: [0, 0] },
-    car: { box: [0.265, 0.36, 0.945, 0.75], weight: [0.45, 1.10] },
-    mouth: { box: [0.265, 0.025, 0.565, 0.30], weight: [1.15, 1.15] },
-    dagger: { box: [0.595, 0.01, 0.945, 0.32], weight: [1.10, 0.95] },
   },
 }
 
