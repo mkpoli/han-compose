@@ -59,3 +59,9 @@ def test_a_styles_least_gap_is_the_one_kept() -> None:
                           {}, weighted=False)
     composer._space(0, [[left], [right]])
     assert C._facing_gaps([left], [right], 0).min() >= 28
+
+
+def test_column_clearance_covers_every_face() -> None:
+    assert set(C.COLUMN_CLEARANCE) == set(C.STYLES)
+    for broad, nearest in C.COLUMN_CLEARANCE.values():
+        assert 0 < nearest < broad < 0.25

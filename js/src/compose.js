@@ -361,6 +361,17 @@ const MIDDLE_ACROSS = 0.72
 /** How much of a pair's height the learned layout may give its top before its ink has to agree:
  *  past `LEARNED_TOP`, a top holding under `LEARNED_INK` of the pair's ink fills too little of it. */
 const LEARNED_TOP = 0.55, LEARNED_INK = 0.4
+/** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
+ *  used when an export carries no `FACING_LEAST` of its own. */
+const STYLE_FACING_LEAST = {
+  sans: [8, 4],
+  serif: [12, 8],
+  woodblock: [24, 21],
+  fangsong: [16, 16],
+  regular: [24, 20],
+  'pen-writing': [25, 24],
+}
+const DEFAULT_FACING_LEAST = [12, 12]
 /** Characters whose middle horizontal the font runs out past its right vertical: the textbooks
  *  end 丑's third stroke inside that vertical. Their own glyph and any host cut of them are drawn
  *  with the bar cut back to the vertical. A glyph the cut cannot be made in (a brush outline
@@ -6672,17 +6683,22 @@ export class Composer {
    *  A median gap can look clear while one stroke reaches into the other (𠂊's hook into 巾's bar);
    *  the closest strokes keep the style's least gap as well, and an export without one settles
    *  overlapping ink by the overlap. */
+  /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
+   *  used when an export carries no `FACING_LEAST` of its own. */
+  facingLeast() {
+    return this.C.FACING_LEAST ?? STYLE_FACING_LEAST[this.fontStyle] ?? DEFAULT_FACING_LEAST
+  }
+
   space(axis, groups, nested = false) {
     if (this.partial) return
     const C = this.C
+    const least = this.facingLeast()[axis]
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
       if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
       const gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
-      // Match Python's default FACING_LEAST (12, 12) when an older export omits it.
-      const least = C.FACING_LEAST?.[axis] ?? 12
       const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
       if (short <= 0) continue
       apart(a, b, axis, short, C.SQUEEZE)
@@ -6692,7 +6708,7 @@ export class Composer {
   /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
    *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
   clear(out) {
-    const least = this.C.FACING_LEAST ?? [12, 12]
+    const least = this.facingLeast()
     const drawn = new Set(out)
     for (const [axis, a, b] of this.spaced) {
       const parts = [...a, ...b]

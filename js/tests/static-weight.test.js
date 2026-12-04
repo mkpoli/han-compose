@@ -152,3 +152,22 @@ it('keeps the least gap at the closest strokes where the median gap looks clear'
   expect(spaced(undefined)).toBe(40)
   expect(spaced([60, 60])).toBeGreaterThanOrEqual(56)
 })
+
+it('falls back to each style calibrated least gap when an export omits FACING_LEAST', async () => {
+  const loaded = source()
+  await loaded.ready()
+  const rect = (x0, y0, x1, y1) => ({ ops: commands('MLLL'), light: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]),
+    heavy: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]), width: [60, 45] })
+  const gapFor = fontStyle => {
+    const composer = new Composer(loaded.store(), { fontStyle })
+    composer.C.FACING_LEAST = undefined
+    const left = placed(makePart([rect(100, 0, 400, 800), rect(400, 380, 564, 420)]), [100, 0, 564, 800], [100, 0, 564, 800], 0, 'test')
+    const right = part([560, 0, 860, 800], [560, 0, 860, 800], [60, 45])
+    composer.space(0, [[left], [right]])
+    return right.target[0] - left.target[2]
+  }
+  // Sans keeps an 8u minimum clearance while pen-writing keeps 25u, without blowing open to FACING (72u).
+  expect(gapFor('sans')).toBeLessThan(20)
+  expect(gapFor('pen-writing')).toBeGreaterThan(gapFor('sans'))
+  expect(gapFor('pen-writing')).toBeLessThan(35)
+})

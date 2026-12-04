@@ -12,14 +12,16 @@ function column(origin, x, width, solid = false) {
   return placed(makePart(contours, source), source, target, 0, origin)
 }
 
-it('settles wide seams at final weight and keeps all four outer edges', () => {
-  const left = column('host 甲', 0, 390), right = column('host 乙', 550, 390)
-  settleColumns([[[left], [right]]], [left, right], 'serif')
-  expect(left.target[2]).toBeGreaterThan(390)
-  expect(right.target[0]).toBeLessThan(550)
-  expect(left.target.slice(0, 2)).toEqual([0, 0])
-  expect(right.target[2]).toBeCloseTo(940)
-  expect(right.target[3]).toBe(700)
+it('settles wide seams at final weight and keeps all four outer edges across all six faces', () => {
+  for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
+    const left = column('host 甲', 0, 390), right = column('host 乙', 550, 390)
+    settleColumns([[[left], [right]]], [left, right], style)
+    expect(left.target[2]).toBeGreaterThan(390)
+    expect(right.target[0]).toBeLessThan(550)
+    expect(left.target.slice(0, 2)).toEqual([0, 0])
+    expect(right.target[2]).toBeCloseTo(940)
+    expect(right.target[3]).toBe(700)
+  }
 })
 
 it('shares one stretch budget across nested and three-column layouts', () => {

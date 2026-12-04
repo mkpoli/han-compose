@@ -4942,8 +4942,15 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
     return False
 
 
-# Tenth-percentile and nearest clearances relative to a native pair's width.
-COLUMN_CLEARANCE = {"serif": (0.088, 0.011), "pen-writing": (0.104, 0.028)}
+# Tenth-percentile and nearest clearances relative to a native pair's width (`calibrate-columns`).
+COLUMN_CLEARANCE = {
+    "sans": (0.084, 0.016),
+    "serif": (0.088, 0.011),
+    "fangsong": (0.080, 0.016),
+    "regular": (0.104, 0.024),
+    "pen-writing": (0.096, 0.028),
+    "woodblock": (0.120, 0.027),
+}
 
 
 def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:

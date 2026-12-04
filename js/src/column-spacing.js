@@ -3,7 +3,14 @@ import { fill, groupRings, pointsBox, union } from './geometry.js'
 // calibrate-columns: upper quartile of the tenth-percentile clearance, and lower
 // quartile of the nearest clearance, as fractions of a native pair's visible width.
 /** @type {Record<string, number[]>} */
-export const columnClearance = { serif: [0.088, 0.011], 'pen-writing': [0.104, 0.028] }
+export const columnClearance = {
+  sans: [0.084, 0.016],
+  serif: [0.088, 0.011],
+  fangsong: [0.080, 0.016],
+  regular: [0.104, 0.024],
+  'pen-writing': [0.096, 0.028],
+  woodblock: [0.120, 0.027],
+}
 const size = 250, maxStretch = 1.06
 
 /** Settle independently placed columns after their final stroke weights are known.
