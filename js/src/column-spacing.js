@@ -55,43 +55,87 @@ function columnPair(left, right, widths, [broad, nearest], least) {
     }
     if (last[0] >= 0 && first[1] >= 0) gaps.push((first[1] - last[0]) / size)
   }
-  // A lone upright or diagonal would spend the added width on its stroke. Only
-  // expand columns that have white space between strokes on at least 1/4 of their rows.
-  if (gaps.length < 5 || split.some((n, i) => 4 * n < occupied[i])) return
+  // A lone upright or diagonal would spend the added width on its stroke. Track
+  // which columns have white space between strokes on at least 1/4 of their rows,
+  // and only expand those columns (translating single-stroke columns unchanged).
+  const counters = split.map((n, i) => 4 * n >= occupied[i])
+  if (gaps.length < 5 || !counters.some(Boolean)) return
   gaps.sort((a, b) => a - b)
   const floor = least > 0 ? Math.max(width * nearest, least + width / size) : width * nearest
   const distance = Math.min(width * (gaps[Math.floor(gaps.length / 10)] - broad), width * gaps[0] - floor)
-  if (distance > 0) return { boxes, distance }
+  if (distance > 0) return { boxes, distance, counters }
 }
 
 /** Remove the excess at adjacent seams together, then restore the row's original
- * ink width in one affine transform. The middle of a ternary row gets the same scale
- * as its neighbours. Nested rows share one stretch budget.
+ * ink width. Columns without internal counters translate unchanged while counter-bearing
+ * columns absorb the expansion within `maxStretch`.
  * @param {any[][]} groups @param {any[]} seams @param {Map<any, number>} widths */
 function fitRun(groups, seams, widths) {
   const boxes = [seams[0].boxes[0], ...seams.map(s => s.boxes[1])]
+  const stretchable = [seams[0].counters[0], ...seams.map(s => s.counters[1])]
+  for (let i = 0; i < seams.length; i++) {
+    stretchable[i] = stretchable[i] && seams[i].counters[0]
+    stretchable[i + 1] = stretchable[i + 1] && seams[i].counters[1]
+  }
   const left = boxes[0][0], right = boxes.at(-1)[2], width = right - left
   const total = seams.reduce((sum, seam) => sum + seam.distance, 0)
-  let scale = 1, offset = 0
-  for (const [i, group] of groups.entries()) {
-    // An overhang may reach beyond the last shared scanline. Keep it within both edges.
-    if (offset > 0) scale = Math.min(scale, (boxes[i][0] - left) / offset)
-    if (total > offset) scale = Math.min(scale, (right - boxes[i][2]) / (total - offset))
-    for (const p of group) {
-      const current = p.target[2] - p.target[0], original = widths.get(p) ?? 0
-      if (!(original > 0)) return
-      scale = Math.min(scale, width / total * (1 - current / (original * maxStretch)))
+  if (stretchable.every(Boolean)) {
+    let scale = 1, offset = 0
+    for (const [i, group] of groups.entries()) {
+      // An overhang may reach beyond the last shared scanline. Keep it within both edges.
+      if (offset > 0) scale = Math.min(scale, (boxes[i][0] - left) / offset)
+      if (total > offset) scale = Math.min(scale, (right - boxes[i][2]) / (total - offset))
+      for (const p of group) {
+        const current = p.target[2] - p.target[0], original = widths.get(p) ?? 0
+        if (!(original > 0)) return
+        scale = Math.min(scale, width / total * (1 - current / (original * maxStretch)))
+      }
+      offset += seams[i]?.distance ?? 0
     }
-    offset += seams[i]?.distance ?? 0
+    if (!(scale > 0)) return
+    const stretch = width / (width - scale * total)
+    offset = 0
+    for (const [i, group] of groups.entries()) {
+      for (const p of group) {
+        const [x0, y0, x1, y1] = p.target
+        p.target = [left + (x0 - left - offset) * stretch, y0, left + (x1 - left - offset) * stretch, y1]
+      }
+      offset += scale * (seams[i]?.distance ?? 0)
+    }
+    return
+  }
+  const colWidths = boxes.map(b => b[2] - b[0])
+  const flexSpan = colWidths.reduce((sum, w, i) => sum + (stretchable[i] ? w : 0), 0)
+  if (!(flexSpan > 0 && total > 0)) return
+  let scale = 1, flexBefore = 0, distBefore = 0
+  for (const [i, group] of groups.entries()) {
+    const w = colWidths[i], flexAfter = flexBefore + (stretchable[i] ? w : 0)
+    const dLeft = total * (flexBefore / flexSpan) - distBefore
+    const dRight = total * (flexAfter / flexSpan) - distBefore
+    if (dLeft < 0) scale = Math.min(scale, (boxes[i][0] - left) / (-dLeft))
+    if (dRight > 0) scale = Math.min(scale, (right - boxes[i][2]) / dRight)
+    if (stretchable[i]) {
+      for (const p of group) {
+        const current = p.target[2] - p.target[0], original = widths.get(p) ?? 0
+        if (!(original > 0 && current > 0)) return
+        scale = Math.min(scale, flexSpan / total * (original * maxStretch / current - 1))
+      }
+    }
+    flexBefore = flexAfter
+    distBefore += seams[i]?.distance ?? 0
   }
   if (!(scale > 0)) return
-  const stretch = width / (width - scale * total)
-  offset = 0
+  const stretch = 1 + scale * total / flexSpan
+  let newLeft = left, prevRight = left
   for (const [i, group] of groups.entries()) {
+    const box = boxes[i], w = colWidths[i]
+    if (i > 0) newLeft = prevRight + (box[0] - boxes[i - 1][2]) - scale * seams[i - 1].distance
+    const factor = stretchable[i] ? stretch : 1
+    prevRight = newLeft + w * factor
+    if (!stretchable[i] && newLeft === box[0]) continue
     for (const p of group) {
       const [x0, y0, x1, y1] = p.target
-      p.target = [left + (x0 - left - offset) * stretch, y0, left + (x1 - left - offset) * stretch, y1]
+      p.target = [newLeft + (x0 - box[0]) * factor, y0, newLeft + (x1 - box[0]) * factor, y1]
     }
-    offset += scale * (seams[i]?.distance ?? 0)
   }
 }

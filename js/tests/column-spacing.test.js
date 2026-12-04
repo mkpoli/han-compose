@@ -33,16 +33,30 @@ it('shares one stretch budget across nested and three-column layouts', () => {
   expect(b.target[0] - a.target[2]).toBeCloseTo(c.target[0] - b.target[2])
 })
 
-it('retains narrow strokes, native donor pairs, and fixed component metrics', () => {
+it('retains double-solid pairs, native donor pairs, and fixed component metrics', () => {
   const a = column('host 甲', 0, 100), b = column('host 甲', 600, 250)
   const own = [a.target, b.target]
-  for (const other of [b, column('丨', 600, 100, true), { ...b, origin: '⿴', fixed: true },
-    { ...b, origin: '乙', nativeAspect: true }]) {
+  for (const other of [b, { ...b, origin: '⿴', fixed: true }, { ...b, origin: '乙', nativeAspect: true }]) {
     const original = other.target
     settleColumns([[[a], [other]]], [a, other], 'serif')
     expect(other.target).toBe(original)
     expect(a.target).toBe(own[0])
   }
+  const s0 = column('丨', 0, 100, true), s1 = column('丨', 600, 100, true)
+  const sOrig = [s0.target, s1.target]
+  settleColumns([[[s0], [s1]]], [s0, s1], 'serif')
+  expect(s0.target).toBe(sOrig[0])
+  expect(s1.target).toBe(sOrig[1])
+})
+
+it('closes wide seams beside a thin single-stroke radical without stretching the radical', () => {
+  const thin = column('host 氵', 50, 150, true), body = column('host 惠', 360, 500)
+  settleColumns([[[thin], [body]]], [thin, body], 'regular', 24)
+  expect(thin.target[2] - thin.target[0]).toBeCloseTo(150)
+  expect(thin.target[0]).toBeCloseTo(50)
+  expect(body.target[0]).toBeLessThan(360)
+  expect(body.target[2]).toBeCloseTo(860)
+  expect(body.target[2] - body.target[0]).toBeLessThanOrEqual(500 * 1.06 + 1e-6)
 })
 
 it('contains an overhang outside the scanlines shared with the other column', () => {

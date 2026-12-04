@@ -4978,7 +4978,7 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
         starts = mask[:, 0].astype(int) + np.count_nonzero(mask[:, 1:] & ~mask[:, :-1].astype(bool), axis=1)
         return 4 * np.count_nonzero(starts >= 2) >= np.count_nonzero(occupied)
 
-    return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, has_counters(first) and has_counters(second)
+    return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, (has_counters(first), has_counters(second))
 
 
 def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float], least: float = 0.0) -> None:
@@ -5001,8 +5001,8 @@ def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, fl
                     boxes, width, low, closest, counters = profile
                     floor = max(width * nearest, least + width / 250) if least > 0 else width * nearest
                     distance = min(width * (low - broad), width * closest - floor)
-                    if counters and distance > 0:
-                        run.append((boxes, distance))
+                    if any(counters) and distance > 0:
+                        run.append((boxes, distance, counters))
                         continue
             if run:
                 _fit_column_run(groups[i-len(run)-1:i], run, widths)
@@ -5010,32 +5010,77 @@ def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, fl
 
 
 def _fit_column_run(groups: list, seams: list, widths: dict) -> None:
-    """Close all excess seams in the run together, so its middle column scales once."""
-    boxes = [seams[0][0][0], *(pair[1] for pair, _ in seams)]
+    """Close all excess seams in the run together, keeping single-stroke columns unstretched."""
+    boxes = [seams[0][0][0], *(pair[1] for pair, _, _ in seams)]
+    stretchable = [seams[0][2][0], *(c[1] for _, _, c in seams)]
+    for idx, (_, _, c) in enumerate(seams):
+        stretchable[idx] = stretchable[idx] and c[0]
+        stretchable[idx + 1] = stretchable[idx + 1] and c[1]
     left, right = boxes[0][0], boxes[-1][2]
     width = right - left
-    distances = [distance for _, distance in seams] + [0.]
+    distances = [distance for _, distance, _ in seams] + [0.]
     total = sum(distances)
-    scale, offset = 1., 0.
-    for group, box, distance in zip(groups, boxes, distances, strict=True):
-        if offset > 0:
-            scale = min(scale, (box[0] - left) / offset)
-        if total > offset:
-            scale = min(scale, (right - box[2]) / (total - offset))
-        for p in group:
-            current, original = p.target[2] - p.target[0], widths[id(p)]
-            if original <= 0:
-                return
-            scale = min(scale, width / total * (1 - current / (original * 1.06)))
-        offset += distance
+    if all(stretchable):
+        scale, offset = 1., 0.
+        for group, box, distance in zip(groups, boxes, distances, strict=True):
+            if offset > 0:
+                scale = min(scale, (box[0] - left) / offset)
+            if total > offset:
+                scale = min(scale, (right - box[2]) / (total - offset))
+            for p in group:
+                current, original = p.target[2] - p.target[0], widths[id(p)]
+                if original <= 0:
+                    return
+                scale = min(scale, width / total * (1 - current / (original * 1.06)))
+            offset += distance
+        if scale <= 0:
+            return
+        stretch, offset = width / (width - scale * total), 0.
+        for group, distance in zip(groups, distances, strict=True):
+            for p in group:
+                x0, y0, x1, y1 = p.target
+                p.target = (left + (x0 - left - offset) * stretch, y0, left + (x1 - left - offset) * stretch, y1)
+            offset += scale * distance
+        return
+    # Only columns with internal white space expand; single-stroke columns translate unchanged.
+    col_widths = [b[2] - b[0] for b in boxes]
+    flex_span = sum(w for w, ok in zip(col_widths, stretchable, strict=True) if ok)
+    if flex_span <= 0 or total <= 0:
+        return
+    scale, flex_before, dist_before = 1., 0., 0.
+    for group, box, w, ok, distance in zip(groups, boxes, col_widths, stretchable, distances, strict=True):
+        flex_after = flex_before + (w if ok else 0.)
+        d_left = total * (flex_before / flex_span) - dist_before
+        d_right = total * (flex_after / flex_span) - dist_before
+        if d_left < 0:
+            scale = min(scale, (box[0] - left) / (-d_left))
+        if d_right > 0:
+            scale = min(scale, (right - box[2]) / d_right)
+        if ok:
+            for p in group:
+                current, original = p.target[2] - p.target[0], widths[id(p)]
+                if original <= 0 or current <= 0:
+                    return
+                scale = min(scale, flex_span / total * (original * 1.06 / current - 1))
+        flex_before = flex_after
+        dist_before += distance
     if scale <= 0:
         return
-    stretch, offset = width / (width - scale * total), 0.
-    for group, distance in zip(groups, distances, strict=True):
+    stretch = 1. + scale * total / flex_span
+    new_left = left
+    for i, (group, box, ok) in enumerate(zip(groups, boxes, stretchable, strict=True)):
+        w = box[2] - box[0]
+        if i > 0:
+            prev_box = boxes[i - 1]
+            new_left = prev_right + (box[0] - prev_box[2]) - scale * distances[i - 1]
+        new_w = w * stretch if ok else w
+        prev_right = new_left + new_w
+        if not ok and new_left == box[0]:
+            continue
+        factor = stretch if ok else 1.
         for p in group:
             x0, y0, x1, y1 = p.target
-            p.target = (left + (x0 - left - offset) * stretch, y0, left + (x1 - left - offset) * stretch, y1)
-        offset += scale * distance
+            p.target = (new_left + (x0 - box[0]) * factor, y0, new_left + (x1 - box[0]) * factor, y1)
 
 
 def _squeeze(group: list[Placed], axis: int, low: float, high: float) -> None:
