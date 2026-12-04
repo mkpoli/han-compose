@@ -6,8 +6,8 @@ import { hexOf } from './sha256.js'
 // hanging plaque (Taisuke.Kasuya, CC BY-SA 4.0,
 // https://commons.wikimedia.org/wiki/File:Mika-jinja(Misato,Saitama)_Hengaku.jpg).
 // Assembles ⿱艹⿺夌玉 across all six faces using each face's standard 艹,
-// the upper ⿱土儿 of 夌 (圥 in Woodblock, 侁 minus its top-left 丿 in Zhuque Fangsong),
-// the enclosing 夂 from 處, 处, or 麵, and 玉 proportioned after 𦼆 and 𭐨.
+// the upper ⿱土儿 of 夌 (圥 in Woodblock, 贊 upper-right 先 minus its top-left 丿 in Zhuque Fangsong),
+// the enclosing 夂 from 處 or 麵, and 玉 proportioned after 𦼆 and 𭐨.
 // Related encoded forms 𦼆 (⿱艹⿺麦玉) and 𭐨 (⿺夌主) show the same enclosing structure.
 
 const faces = {
@@ -34,10 +34,10 @@ const faces = {
   },
   fangsong: {
     grass: [90, 608, 908, 818],
-    top: { host: '侁', sections: [[0, 0, 15], [0, 32, 103]], digest: 'daede3c829b5e7e53e2e34ed05c086f0f5eb63163e03bde5f7b18cfd6a34a843', box: [64, 297, 472, 605], weight: [0.65, 0.75] },
-    // 处 supplies a continuous, already enclosing 夂, with its own counter.
-    foot: { host: '处', contours: [0, 2], digest: '9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9', box: [41, -96, 956, 282], weight: [0, 0.12], sweep: [540, 739, 95] },
-    jade: [486, 42, 948, 606],
+    top: { host: '贊', sections: [[6, 0, 13], [6, 26, 83]], digest: '94dc9e439f3822418f8580adf6293923dd21d5db977ec8d3022aee8e86f18923', box: [60, 294, 468, 608], weight: [0.15, 0.25] },
+    // In 處, contour 1 encloses 夂 with 几 fused at commands 35..71, and contour 2 opens its counter.
+    foot: { host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923', box: [42, -96, 954, 304], weight: [-0.08, 0.02], sweep: [535, 746, 260] },
+    jade: [488, 44, 948, 606],
     jadeWeight: [0.65, 0.30],
     fixedWeight: true,
   },
@@ -82,7 +82,10 @@ function pinnedCut(composer, entry) {
   if (rec?.v !== 1 || rec.f || rec.k || recordDigest(rec) !== entry.digest) return null
   const glyph = partOf(rec)
   if (!entry.sections) return cutContours(glyph, entry.contours)
-  return derived(glyph, [contourSections(glyph.contours, ...entry.sections)])
+  return derived(glyph, [
+    contourSections(glyph.contours, ...entry.sections),
+    ...(entry.contours ?? []).map(i => glyph.contours[i]),
+  ])
 }
 
 function fitContours(part, target, weight = null, sweep = null) {
