@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { rateFormsFor, rateHosts } from '../src/rate-forms.js'
 import { rateDrawing } from '../src/rate-drawing.js'
 import { Composer } from '../src/compose.js'
-import { commands, svgPath } from '../src/geometry.js'
+import { commands, pathRings, pointsBox, svgPath, union } from '../src/geometry.js'
 import regular from '../data/rate-forms/regular.json' with { type: 'json' }
 import woodblock from '../data/rate-forms/woodblock.json' with { type: 'json' }
 import pen from '../data/rate-forms/pen-writing.json' with { type: 'json' }
@@ -67,5 +67,13 @@ test('each bundled rate-form contour consumes all of its control points', () => 
       const points = commands(ops).reduce((sum, [, count]) => sum + count, 0)
       expect(coordinates.split(' ').length).toBe(2 * points)
     }
+  }
+})
+
+test('woodblock native hosts carry the face vertical lift and stay within the em bottom', () => {
+  for (const form of rateFormsFor('𳅀')) {
+    const [, yMin, , yMax] = union(pathRings(rateDrawing(form.text, 'woodblock'), 8).map(pointsBox))
+    expect(yMin).toBeGreaterThanOrEqual(-120.5)
+    expect(yMax).toBeLessThanOrEqual(885)
   }
 })

@@ -25,6 +25,7 @@ Zhuque Fangsong (technical preview) — Version 0.212
 Copyright 2023 JadeFoci
 
 Nôm Na Tống — Version 5.20
+© 2011–2026 The Vietnamese Nom Preservation Foundation — Nom Na Group. All rights reserved.
 Copyright (c) 2019 nomfoundation (https://github.com/nomfoundation/font). MIT License (copied below).
 
 TW-Kai-Ext-B 11510.2. Ministry of Digital Affairs, Taiwan. https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip
