@@ -23,6 +23,18 @@ export declare function dotIn(composer: any, band: any): {
     native: any;
     origin: any;
 } | null;
+export declare const KU_ENCLOSURE_IDS = "\u2FF8\u5EAB\uD842\uDF9F";
+export declare const kuEnclosureDonors: (key: any, style: any) => string[];
+export declare function kuRows(region: any, style?: string): any[][];
+export declare function kuEnclosureParts(composer: any, key: any, region: any): {
+    part: any;
+    source: any;
+    target: any;
+    weight: number[];
+    native: any;
+    origin: any;
+    fixed: boolean;
+}[] | null;
 /** Preserve the native final-乙 drawing when its two operands are edited separately. */
 export declare function nativeEulParts(composer: any, key: any, region: any): any[] | null;
 /** Exact glyph donors needed before either the whole or separated drawing is evaluated. */
