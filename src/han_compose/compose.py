@@ -3841,10 +3841,16 @@ class Composer:
         if region is not None:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
-        if op in ENCLOSE and region is None and _area(boxes[0]) < ENCLOSING_LEAST * _area(self.face):
-            # An enclosing part spans most of a character; a smaller box is the network guessing at
-            # a shape it was never shown (⿷ around ⿱甶儿 in 鬼).
-            boxes[0] = self.face
+        if op in ENCLOSE and region is None:
+            unseen_outer = (op in COVERING and hasattr(self.layout, "table")
+                            and self.layout.table.usual(slot(op, 0), keys[0])[2] == 0)
+            face_w, face_h = self.face[2] - self.face[0], self.face[3] - self.face[1]
+            outer_w, outer_h = boxes[0][2] - boxes[0][0], boxes[0][3] - boxes[0][1]
+            if (_area(boxes[0]) < ENCLOSING_LEAST * _area(self.face)
+                    or (unseen_outer and (outer_w < 0.85 * face_w or outer_h < 0.85 * face_h))):
+                # An enclosing part spans most of a character; a smaller box is the network guessing at
+                # a shape it was never shown (⿷ around ⿱甶儿 in 鬼).
+                boxes[0] = self.face
         if op in COVERING:
             # An enclosing part closed on three sides holds the part it encloses: a network box for
             # 乃 that stops above 子 is 乃 squeezed atop another part (盈), not wrapped round one
@@ -3897,13 +3903,19 @@ class Composer:
                         room = self._enclosed_room(op, children[0], groups[0])
                         if room is not None:
                             box = _moved_into(box, room)
+                    opening = self._room(op, groups[0], region or self.face)
+                    unseen_inner = (room is None and opening is not None and hasattr(self.layout, "table")
+                                    and self.layout.table.usual(slot(op, 1), key(child))[2] == 0)
+                    undersized = unseen_inner and (_area(box) < 0.35 * _area(opening) or _within(box, opening) < ROOM_TRUST)
+                    inner_box = _shrunk(opening, OPENING_SHARE) if undersized else box
                     # Drawn into its learned box, then kept clear of the enclosing strokes (面
                     # beside 麦's sweep in 麺), growing up to the opening where that is larger
                     # (目 fills the room under 龵 in 看).
-                    groups.append(self._node(child, box))
-                    opening = self._room(op, groups[0], region or self.face)
+                    placed_inner = self._node(child, inner_box)
+                    _cap_flat_inner(placed_inner, inner_box)
+                    groups.append(placed_inner)
                     # The opening already includes stroke clearance from _room.
-                    limit = box if opening is None or _area(opening) <= _area(box) else opening
+                    limit = inner_box if undersized or opening is None or _area(opening) <= _area(inner_box) else opening
                     if outer_hosted and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
@@ -3925,7 +3937,12 @@ class Composer:
                         placed = as_kin and self._kin_outer(op, child, kin, children[1], as_kin[0], as_kin[1])
                         if placed:
                             boxes = as_kin
-                    groups.append(placed or self._node(child, box))
+                    group = placed or self._node(child, box)
+                    if op == "⿱" and isinstance(child, str) and len(group) == 1 and group[0].origin == f"glyph {child}":
+                        stretch = _wide_band_stretch(group[0].source, box)
+                        if stretch > STRETCH:
+                            group[0].target = fitted(group[0].source, box, stretch)
+                    groups.append(group)
                 continue
             drawn, k = part
             source = drawn.pieces[k]
@@ -3979,6 +3996,12 @@ class Composer:
                 across = 1 - AXIS[op]
                 box = tuple(source.box[k] if k % 2 == across else box[k] for k in range(4))
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
+                glyph_fn = getattr(self.font, "glyph", None)
+                own = glyph_fn(child) if glyph_fn is not None and isinstance(child, str) and child not in self.exclude else None
+                own_stretch = _wide_band_stretch(own.box, box) if op == "⿱" and own is not None else STRETCH
+                if own is not None and self._stretch(own.box, box) <= own_stretch:
+                    groups.append([Placed(own, own.box, fitted(own.box, box, own_stretch), native=self.ink(child), origin=f"glyph {child}")])
+                    continue
                 return None
             groups.append([Placed(source, source.box, box, native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
             if i == 0:
@@ -4588,12 +4611,19 @@ class Composer:
         if op in ENCLOSE:
             outer = self._node(children[0], region)
             room = self._room(op, outer, region)
+            fallback = room is None
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
-            inner = self._node(children[1], room)
-            _fit_inside(outer, inner, region, self.font.stem[0][0])
+            covering_room = _shrunk(room, OPENING_SHARE) if not fallback and op in COVERING else None
+            inner_room = covering_room or room
+            inner = self._node(children[1], inner_room)
+            _cap_flat_inner(inner, inner_room)
+            if covering_room is not None:
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=covering_room)
+            else:
+                _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
         if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
@@ -4848,6 +4878,32 @@ def _visible_inside(group: list[Placed], region: Box, size: int = 256) -> bool:
         if not fill(_rings(p.part.contours, points), size, region).any():
             return False
     return True
+
+
+def _wide_band_stretch(source: Box, target: Box) -> float:
+    """A square-ish standalone glyph placed into a wide vertical-stack (`⿱`) band may widen up to
+    `CELL_STRETCH` so it fills the band width instead of pinching narrower than its sibling."""
+    sw = max(source[2] - source[0], 1.0)
+    sh = max(source[3] - source[1], 1.0)
+    sx = (target[2] - target[0]) / sw
+    sy = (target[3] - target[1]) / sh
+    return max(STRETCH, CELL_STRETCH) if sw / sh >= 0.65 and sx > sy else STRETCH
+
+
+def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
+    """Keep a naturally wide, flat single glyph (such as `亠`, `一`, `冖`) from stretching vertically
+    to fill an enclosure opening taller than its own proportions."""
+    if len(inner) != 1:
+        return
+    p = inner[0]
+    sw = max(p.source[2] - p.source[0], 1.0)
+    sh = max(p.source[3] - p.source[1], 1.0)
+    if sw / sh < 1.5:
+        return
+    sx = (p.target[2] - p.target[0]) / sw
+    sy = (p.target[3] - p.target[1]) / sh
+    if sy > sx * 1.15:
+        p.target = fitted(p.source, room, 1.15)
 
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
