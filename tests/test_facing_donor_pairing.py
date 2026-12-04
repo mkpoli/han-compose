@@ -152,3 +152,45 @@ def test_repeated_horizontal_operands_skip_re_pairing() -> None:
     assert placed is not None
     assert placed[0].origin == "learned 甲"
 
+
+def test_post_apart_gaps_applies_bounded_affine_squeeze() -> None:
+    # A stroke indented at x=300 in [100, 500] moves half as far as a tip at x=500 under _apart().
+    size = 100
+    re = np.full(size, -1, dtype=int)
+    le = np.full(size, -1, dtype=int)
+    for y in range(10, 30):
+        re[y] = 29   # ~295 (halfway across [100, 500])
+        le[y] = 50   # ~505 (left edge of [500, 800])
+    for y in range(30, 40):
+        re[y] = 49   # ~495 (right edge of [100, 500])
+        le[y] = 50   # ~505
+    ba, bb = (100.0, 0.0, 500.0, 800.0), (500.0, 0.0, 800.0, 800.0)
+    raw = C._gaps_from_edges(re, le, size)
+    post = C._post_apart_gaps(re, le, ba, bb, 20.0, size)
+    assert raw is not None
+    # Indented rows shift by ~15u (5u from left + 10u from right); tip rows shift by ~20u.
+    delta = post - raw
+    assert 14.0 <= float(delta[0]) <= 16.0
+    assert 19.0 <= float(delta[-1]) <= 20.5
+
+
+def test_large_collision_push_triggers_search_even_below_p10_target() -> None:
+    # A sharp corner collision (-35u -> push ~51u) blows up median seam even when p10 stays modest.
+    colliding = _part((40, 0, 380, 800), (380, 0, 470, 50))
+    clean = _part((40, 0, 410, 800))
+    right = _part((460, 0, 960, 800), (425, 0, 460, 50))
+
+    c = _composer({"甲", "乙", "丙"}, style="fangsong")
+    boxes = [(40.0, 0.0, 470.0, 800.0), (425.0, 0.0, 960.0, 800.0)]
+    c._ranked = lambda op, idx, child, sibs, box, placed=False: (
+        [((False, 0.10), _host("甲", colliding), 0), ((False, 0.25), _host("乙", clean), 0)]
+        if idx == 0 else [((False, 0.10), _host("丙", right), 0)]
+    )
+    groups = [
+        [C.Placed(colliding, colliding.box, boxes[0], origin="learned 甲")],
+        [C.Placed(right, right.box, boxes[1], origin="learned 丙")],
+    ]
+    c._pair_horizontal_donors(["鳥", "惠"], boxes, groups, None)
+    assert groups[0][0].origin == "learned 乙"
+
+

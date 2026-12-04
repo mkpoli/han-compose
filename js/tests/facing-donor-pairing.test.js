@@ -185,3 +185,23 @@ it('applies pieceFor contour adjustments to replacement donors', () => {
   expect(groups[0][0].origin).toBe('learned 乙')
   expect(calledWith).toBe('丑')
 })
+
+it('triggers search on large collision pushes even when post-p10 is below the broad target', () => {
+  const colliding = part([40, 0, 380, 800], [380, 0, 470, 50])
+  const clean = part([40, 0, 410, 800])
+  const right = part([460, 0, 960, 800], [425, 0, 460, 50])
+  const boxes = [[40, 0, 470, 800], [425, 0, 960, 800]]
+
+  const c = mockComposer({ ownChars: new Set(['甲', '乙', '丙']), style: 'fangsong' })
+  c.ranked = (_op, i) => i === 0
+    ? [[0.10, { record: { h: '甲', v: 1, wh: 0 }, piece: colliding }],
+       [0.25, { record: { h: '乙', v: 1, wh: 0 }, piece: clean }]]
+    : [[0.10, { record: { h: '丙', v: 1, wh: 0 }, piece: right }]]
+
+  const groups = [
+    [placed(colliding, colliding.box, boxes[0], 10, 'learned 甲')],
+    [placed(right, right.box, boxes[1], 10, 'learned 丙')],
+  ]
+  c.pairHorizontalDonors(['鳥', '惠'], boxes, groups, null)
+  expect(groups[0][0].origin).toBe('learned 乙')
+})

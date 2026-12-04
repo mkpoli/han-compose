@@ -5421,7 +5421,7 @@ export class Composer {
     if (groups.length !== 2 || !groups[0]?.length || !groups[1]?.length) return
     if (groups.every(g => g.length !== 1 || !g[0].origin?.startsWith('learned '))) return
     const C = this.C
-    const least = this.facingLeast ? this.facingLeast(0) : (C.FACING_LEAST?.[0] ?? 12)
+    const least = this.facingLeast ? this.facingLeast(0) : (C.FACING_LEAST?.[0] ?? FACING_PAIR_LEAST[this.fontStyle] ?? 12)
     const broad = columnClearance[this.fontStyle]?.[0] ?? FACING_PAIR_BROAD[this.fontStyle] ?? 0.088
     const re0 = facingEdge(groups[0], 0, FACING_PAIR_SIZE)
     const le0 = facingEdge(groups[1], 1, FACING_PAIR_SIZE)
@@ -5431,10 +5431,8 @@ export class Composer {
     const b0Def = boxOf(groups[0]), b1Def = boxOf(groups[1])
     const w0 = Math.max(b1Def[2] - b0Def[0], 1)
     const push0 = Math.max(0, least - g0.min, C.FACING[0] - g0.median)
-    const postP10_0 = g0.p10 + push0
-    const postP25_0 = g0.p25 + push0
-    const target0 = 0.78 * broad * w0
-    if (postP10_0 <= broad * w0 && !(push0 >= FACING_PAIR_MIN_PUSH && (postP10_0 > target0 || postP25_0 > 1.55 * target0))) return
+    const pg0 = push0 > 0 ? postApartGaps(re0, le0, b0Def, b1Def, push0, C.SQUEEZE, FACING_PAIR_SIZE) : g0
+    if (pg0.p10 <= broad * w0 && push0 < FACING_PAIR_MIN_PUSH && pg0.p25 <= 1.55 * broad * w0) return
 
     const cands = []
     for (let i = 0; i < 2; i++) {
@@ -5480,23 +5478,24 @@ export class Composer {
     const prof0 = [re0, ...cands[0].slice(1).map(c => facingEdge(c.group, 0, FACING_PAIR_SIZE))]
     const prof1 = [le0, ...cands[1].slice(1).map(c => facingEdge(c.group, 1, FACING_PAIR_SIZE))]
 
-    const seamCost = (g, width) => {
+    const seamCost = (re, le, g, ba, bb) => {
+      const width = Math.max(bb[2] - ba[0], 1)
       const push = Math.max(0, least - g.min, C.FACING[0] - g.median)
-      const postP10 = g.p10 + push
-      const postP25 = g.p25 + push
+      const pg = push > 0 ? postApartGaps(re, le, ba, bb, push, C.SQUEEZE, FACING_PAIR_SIZE) : g
       const target = 0.78 * broad * width
-      return Math.max(0, postP10 - target) + 0.5 * Math.max(0, postP25 - 1.55 * target) + 0.25 * Math.max(0, push - FACING_PAIR_MIN_PUSH)
+      return Math.max(0, pg.p10 - target) + 0.5 * Math.max(0, pg.p25 - 1.55 * target)
+        + 0.3 * Math.max(0, pg.median - 2.4 * target)
+        + 0.35 * Math.max(0, push - FACING_PAIR_MIN_PUSH)
     }
 
-    const baseCost = seamCost(g0, w0)
+    const baseCost = seamCost(re0, le0, g0, b0Def, b1Def)
     let bestCost = baseCost, bestA = 0, bestB = 0
     for (let a = 0; a < cands[0].length; a++) {
       for (let b = 0; b < cands[1].length; b++) {
         if (a === 0 && b === 0) continue
         const g = gapsFromEdges(prof0[a], prof1[b], FACING_PAIR_SIZE)
         if (!g) continue
-        const width = Math.max(cands[1][b].box[2] - cands[0][a].box[0], 1)
-        const cost = seamCost(g, width) + FACING_PAIR_RANK_WEIGHT * (cands[0][a].dr + cands[1][b].dr)
+        const cost = seamCost(prof0[a], prof1[b], g, cands[0][a].box, cands[1][b].box) + FACING_PAIR_RANK_WEIGHT * (cands[0][a].dr + cands[1][b].dr)
         if (cost < bestCost) { bestCost = cost; bestA = a; bestB = b }
       }
     }
@@ -7796,6 +7795,14 @@ const FACING_PAIR_BROAD = {
   'pen-writing': 0.096,
   woodblock: 0.120,
 }
+const FACING_PAIR_LEAST = {
+  sans: 8,
+  serif: 12,
+  fangsong: 16,
+  regular: 24,
+  'pen-writing': 25,
+  woodblock: 24,
+}
 const FACING_PAIR_HOSTS = 20
 const FACING_PAIR_SIZE = 128
 const FACING_PAIR_RANK_DELTA = 1.8
@@ -7834,6 +7841,29 @@ function gapsFromEdges(rightEdge, leftEdge, size = 128) {
     return (gaps[lo] + (gaps[hi] - gaps[lo]) * (pos - lo)) * scale
   }
   return { min: gaps[0] * scale, p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
+}
+
+function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
+  const scale = 1000 / size
+  const aw = Math.max(ba[2] - ba[0], 1), bw = Math.max(bb[2] - bb[0], 1)
+  const half = push / 2
+  const da = Math.min(half, squeeze * aw), db = Math.min(half, squeeze * bw)
+  const gaps = []
+  for (let y = 0; y < size; y++) {
+    const re = rightEdge[y], le = leftEdge[y]
+    if (re >= 0 && le >= 0) {
+      const ta = Math.min(1, Math.max(0, ((re + 0.5) * scale - ba[0]) / aw))
+      const tb = Math.min(1, Math.max(0, (bb[2] - (le + 0.5) * scale) / bw))
+      gaps.push((le - re) * scale + da * ta + db * tb)
+    }
+  }
+  gaps.sort((a, b) => a - b)
+  const n = gaps.length
+  const pct = p => {
+    const pos = p * (n - 1), lo = Math.floor(pos), hi = Math.ceil(pos)
+    return gaps[lo] + (gaps[hi] - gaps[lo]) * (pos - lo)
+  }
+  return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
 }
 
 /** The median gap between two groups along their facing edges, and the nearest gap, in font units

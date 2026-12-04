@@ -4066,20 +4066,23 @@ class Composer:
         g0 = _gaps_from_edges(re0, le0, FACING_PAIR_SIZE)
         if g0 is None:
             return
-        w0 = max(max(p.target[2] for p in groups[1]) - min(p.target[0] for p in groups[0]), 1.0)
+        ba0 = (min(p.target[0] for p in groups[0]), min(p.target[1] for p in groups[0]),
+               max(p.target[2] for p in groups[0]), max(p.target[3] for p in groups[0]))
+        bb0 = (min(p.target[0] for p in groups[1]), min(p.target[1] for p in groups[1]),
+               max(p.target[2] for p in groups[1]), max(p.target[3] for p in groups[1]))
+        w0 = max(bb0[2] - ba0[0], 1.0)
         push0 = max(0.0, least - float(g0.min()), FACING[0] - float(np.median(g0)))
-        post_p10_0 = float(np.percentile(g0, 10)) + push0
-        post_p25_0 = float(np.percentile(g0, 25)) + push0
-        target0 = 0.78 * broad * w0
-        if post_p10_0 <= broad * w0 and not (push0 >= FACING_PAIR_MIN_PUSH and (post_p10_0 > target0 or post_p25_0 > 1.55 * target0)):
+        pg0 = _post_apart_gaps(re0, le0, ba0, bb0, push0, FACING_PAIR_SIZE) if push0 > 0 else g0
+        post_p10_0 = float(np.percentile(pg0, 10))
+        post_p25_0 = float(np.percentile(pg0, 25))
+        if post_p10_0 <= broad * w0 and push0 < FACING_PAIR_MIN_PUSH and post_p25_0 <= 1.55 * broad * w0:
             return
 
         cands: list[list[tuple[float, list[Placed], Box]]] = []
         for i in (0, 1):
             child = children[i]
             box = boxes[i]
-            default_box = (min(p.target[0] for p in groups[i]), min(p.target[1] for p in groups[i]),
-                           max(p.target[2] for p in groups[i]), max(p.target[3] for p in groups[i]))
+            default_box = ba0 if i == 0 else bb0
             pool: list[tuple[float, list[Placed], Box]] = [(0.0, groups[i], default_box)]
             if len(groups[i]) == 1 and groups[i][0].origin.startswith("learned "):
                 ranked = self._ranked("⿰", i, child, [children[1 - i]], box, placed=region is None)
@@ -4115,15 +4118,19 @@ class Composer:
         prof0 = [re0] + [_facing_edge(grp, 0, FACING_PAIR_SIZE) for _, grp, _ in cands[0][1:]]
         prof1 = [le0] + [_facing_edge(grp, 1, FACING_PAIR_SIZE) for _, grp, _ in cands[1][1:]]
 
-        def seam_cost(gaps: np.ndarray, width: float) -> float:
+        def seam_cost(re: np.ndarray, le: np.ndarray, gaps: np.ndarray, ba: Box, bb: Box) -> float:
+            width = max(bb[2] - ba[0], 1.0)
             push = max(0.0, least - float(gaps.min()), FACING[0] - float(np.median(gaps)))
-            post_p10 = float(np.percentile(gaps, 10)) + push
-            post_p25 = float(np.percentile(gaps, 25)) + push
+            pg = _post_apart_gaps(re, le, ba, bb, push, FACING_PAIR_SIZE) if push > 0 else gaps
+            post_p10 = float(np.percentile(pg, 10))
+            post_p25 = float(np.percentile(pg, 25))
+            post_med = float(np.median(pg))
             target = 0.78 * broad * width
             return (max(0.0, post_p10 - target) + 0.5 * max(0.0, post_p25 - 1.55 * target)
-                    + 0.25 * max(0.0, push - FACING_PAIR_MIN_PUSH))
+                    + 0.3 * max(0.0, post_med - 2.4 * target)
+                    + 0.35 * max(0.0, push - FACING_PAIR_MIN_PUSH))
 
-        base_cost = seam_cost(g0, w0)
+        base_cost = seam_cost(re0, le0, g0, ba0, bb0)
         best_cost = base_cost
         best_ij = (0, 0)
         for a, (dr0, _, ba) in enumerate(cands[0]):
@@ -4133,8 +4140,7 @@ class Composer:
                 gaps = _gaps_from_edges(prof0[a], prof1[b], FACING_PAIR_SIZE)
                 if gaps is None:
                     continue
-                width = max(bb[2] - ba[0], 1.0)
-                cost = seam_cost(gaps, width) + FACING_PAIR_RANK_WEIGHT * (dr0 + dr1)
+                cost = seam_cost(prof0[a], prof1[b], gaps, ba, bb) + FACING_PAIR_RANK_WEIGHT * (dr0 + dr1)
                 if cost < best_cost:
                     best_cost = cost
                     best_ij = (a, b)
@@ -5077,6 +5083,23 @@ def _gaps_from_edges(right_edge: np.ndarray, left_edge: np.ndarray, size: int = 
     if int(both.sum()) < 5:
         return None
     return (left_edge[both] - right_edge[both]).astype(float) * EM / size
+
+
+def _post_apart_gaps(right_edge: np.ndarray, left_edge: np.ndarray, ba: Box, bb: Box,
+                     push: float, size: int = 128) -> np.ndarray:
+    """Row-wise horizontal gaps after the bounded affine squeeze `_apart(a, b, 0, push)`."""
+    both = (right_edge >= 0) & (left_edge >= 0)
+    scale = EM / size
+    re = right_edge[both].astype(float)
+    le = left_edge[both].astype(float)
+    aw = max(ba[2] - ba[0], 1.0)
+    bw = max(bb[2] - bb[0], 1.0)
+    half = push / 2.0
+    da = min(half, SQUEEZE * aw)
+    db = min(half, SQUEEZE * bw)
+    ta = np.clip(((re + 0.5) * scale - ba[0]) / aw, 0.0, 1.0)
+    tb = np.clip((bb[2] - (le + 0.5) * scale) / bw, 0.0, 1.0)
+    return (le - re) * scale + da * ta + db * tb
 
 
 def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
