@@ -381,11 +381,11 @@ export function woodblockGeParts(composer, key, region) {
     return [frame, legs, cross]
   }
   if (donors.includes('羔')) {
-    const top = put('羔', mapped([0.10, 0.52, 0.90, 1], unit, region), [0, 0.45])
-    const mouth = put('口', mapped([0.14, 0.335, 0.86, 0.48], unit, region), [0, 1])
+    const top = put('羔', mapped([0.10, 0.53, 0.90, 0.99], unit, region), [0, 0.45])
+    const mouth = put('口', mapped([0.34, 0.39, 0.66, 0.52], unit, region), [0.35, 0.90])
     const mouthShift = (531 - 507.5) / 610 * widthOf(mouth.target)
     mouth.target = mouth.target.map((v, i) => i % 2 ? v : v + mouthShift)
-    const footBox = mapped([0.10, 0, 0.90, 0.30], unit, region)
+    const footBox = mapped([0.10, 0, 0.90, 0.37], unit, region)
     // Center the opening, rather than its projecting serif, under the other bands.
     const dx = centreX(region) - (footBox[0] + (503.5 - 164) / 728 * widthOf(footBox))
     const foot = frameParts(footBox.map((v, i) => i % 2 ? v : v + dx), '十')
