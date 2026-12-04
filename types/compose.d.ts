@@ -471,6 +471,18 @@ export declare class Composer {
     /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
      *  榛 the narrow 𡗗. The sweep is 处’s in Zhuque and 麵’s in TW-Kai. */
     wheatFaceParts(node: any, region: any): any[] | null;
+    /** 吉祥如意: 陈坚, 2011-01-12 (https://news.fznews.com.cn/kjww/2011-1-12/2011112ql7wk9qCih23027.shtml).
+     *  Sets top 士 (host 吉) directly over the shared 口 beside left-radical 女 (host 如), with
+     *  lower wings 女 and 意, and a narrow, tall 祥 descending beneath the shared mouth. */
+    auspiciousInscription(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        native: any;
+        origin: any;
+        weight: number[];
+        fixed: boolean;
+    }[] | null;
     /** Native brush drawings at the operand bounds recorded for a particular character. */
     referenceParts(node: any, region: any): {
         part: any;

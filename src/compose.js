@@ -1030,6 +1030,9 @@ export const designedSources = (tree, style = 'sans') => {
     if (!Array.isArray(node)) return
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
+    if (op === '⿳' && keyOf(node) === '⿳士⿲女口意祥') {
+      for (const char of '士女口意祥吉如') out.add(char)
+    }
     const entry = referenceLayout(node, style)
     if (entry) {
       if (entry.encoded) out.add(entry.encoded)
@@ -1968,7 +1971,7 @@ export class Composer {
     const key = keyOf(tree)
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
     if (key.includes(WEALTH_IDS)) return false
-    if (key.includes(INCOME_IDS)) return false
+    if (key.includes(INCOME_IDS) || key.includes('⿳士⿲女口意祥')) return false
     if (containsRateForm(key) || (containsU26201(key) && this.hasYaoChoice(tree)) || this.bySequence(key) || this.spelled.has(key)) return false
     if (isGroupedForm(key, this.fontStyle) || isComponentForm(key, this.fontStyle)) return false
     let leaves = 0, supported = true
@@ -2327,7 +2330,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         for (const box of boxes || designed.map(part => part.target)) out.push({ index: out.length, box, empty: false })
@@ -2857,6 +2860,76 @@ export class Composer {
     return parts.length ? parts : null
   }
 
+  /** 吉祥如意: 陈坚, 2011-01-12 (https://news.fznews.com.cn/kjww/2011-1-12/2011112ql7wk9qCih23027.shtml).
+   *  Sets top 士 (host 吉) directly over the shared 口 beside left-radical 女 (host 如), with
+   *  lower wings 女 and 意, and a narrow, tall 祥 descending beneath the shared mouth. */
+  auspiciousInscription(node, region) {
+    if (!Array.isArray(node) || node[0] !== '⿳' || keyOf(node) !== '⿳士⿲女口意祥') return null
+    const cells = [
+      ['士', [0.30, 0.79, 0.70, 0.99]],
+      ['女', [0.02, 0.43, 0.36, 0.75]],
+      ['口', [0.39, 0.49, 0.61, 0.72]],
+      ['意', [0.64, 0.42, 0.97, 0.78]],
+      // 羊's stem is right of its glyph centre: this optical offset aligns it with 吉.
+      ['祥', [0.15, 0.00, 0.68, 0.44]],
+    ]
+    if (cells.some(([ch]) => this.excluded(ch))) return null
+    const emboldenByStyle = {
+      sans: [[0.04, -0.06], [0.16, 0.06], [0.38, 0.26], [0.18, 0.04], [0.12, 0.08]],
+      serif: [[0.10, 0.02], [0.18, 0.08], [0.44, 0.26], [0.20, 0.04], [0.16, 0.08]],
+      fangsong: [[0.08, 0.04], [0.08, 0.04], [0.20, 0.14], [0.06, 0.02], [0.06, 0.04]],
+      regular: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [0.04, 0.04]],
+      'pen-writing': [[0.06, 0.04], [0.08, 0.04], [0.18, 0.12], [0.06, 0.02], [0.06, 0.04]],
+    }
+    const embolden = emboldenByStyle[this.fontStyle] ?? emboldenByStyle.sans
+    let frame = region
+    if (this.face) {
+      const fw = this.face[2] - this.face[0], fh = this.face[3] - this.face[1]
+      const rw = region[2] - region[0], rh = region[3] - region[1]
+      const leftInset = region[0] > this.face[0] + 0.02 * fw ? 0.05 * rw : 0
+      const topInset = region[3] < this.face[3] - 0.02 * fh ? 0.05 * rh : 0
+      if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
+    }
+    // These exports separate 礻 from 羊. Lift the short radical's foot while preserving
+    // both masters and the full-height 羊; the last stem then makes the diamond's point.
+    const shortRadicalContours = {
+      '260f27c8dd4b79815c34a8238f9cddd1181fe14df3b0ccb0770455fecf00f373': [6, 7, 8, 9, 10],
+      '74b40eb316f2cd55cb4aeb65711028d1a1293e20aebc9d9c9028cd5819f8c029': [6, 7, 8, 9, 10],
+      '2358cd0b8c52ed7888571b2c1315d403eff930b87cf1b5f2d42d869dae9feeb8': [1, 2],
+      'bc317e2201e8d626176aba3c8b77de02ef59953140fbb5dc7b94e14259b3abe3': [0, 1],
+      'a479e240d126b198575775b2de25a9b3c24294b808ceaf24244df4aa31052d5f': [0, 3],
+    }
+    const taperedAuspice = glyph => {
+      const record = this.glyphRecord?.('祥')
+      const indices = record?.p && shortRadicalContours[hexOf(JSON.stringify(record.p))]
+      if (!indices) return glyph
+      const lift = points => points.map((v, i) => i % 2 ? glyph.box[3] + (v - glyph.box[3]) * 0.76 : v)
+      return derived(glyph, glyph.contours.map((c, i) => indices.includes(i)
+        ? { ...c, light: lift(c.light), heavy: lift(c.heavy) } : c))
+    }
+    const parts = []
+    for (let i = 0; i < cells.length; i++) {
+      const [ch, box] = cells[i]
+      const target = mapped(box, [0, 0, 1, 1], frame)
+      const cut = (this.data || this._customHost)
+        ? (ch === '士' && !this.excluded('吉') ? this.host('⿱', 0, '士', ['口'], target) : ch === '女' && !this.excluded('如') ? this.host('⿰', 0, '女', ['口'], target) : null)
+        : null
+      let base
+      if (cut && !this.excluded(cut.record.h)) {
+        base = placed(cut.piece, cut.piece.box, target, partInk(cut.piece), `host ${cut.record.h}`)
+      } else {
+        let glyph = this.glyph(ch)
+        if (!glyph) return null
+        if (ch === '祥') glyph = taperedAuspice(glyph)
+        base = placed(glyph, glyph.box, target, partInk(glyph), `glyph ${ch}`)
+      }
+      const dir = growthDirection(base)
+      const [ex, ey] = embolden[i]
+      parts.push({ ...base, weight: [dir * ex, dir * ey], fixed: true })
+    }
+    return parts
+  }
+
   /** Native brush drawings at the operand bounds recorded for a particular character. */
   referenceParts(node, region) {
     const entry = referenceLayout(node, this.fontStyle)
@@ -3346,6 +3419,8 @@ export class Composer {
   }
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
+    const auspicious = this.auspiciousInscription(node, region)
+    if (auspicious) return auspicious
     const inscription = this.sharedMouthInscription(node, region)
     if (inscription) return inscription
     const eul = nativeEulParts(this, keyOf(node), region)
