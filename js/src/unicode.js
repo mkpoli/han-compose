@@ -78,8 +78,10 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
       ])
     },
     // Remote records load first; their own glyphs always take precedence over fallback outlines.
-    filesOf(keys) {
-      return fallback ? fallback.filesOf(keys) : new Set(keys.filter(hasUnicodeGlyph).map(fileOf))
+    filesOf(keys, exclude = []) {
+      if (fallback) return fallback.filesOf(keys, exclude)
+      const skip = exclude.length ? new Set(exclude) : null
+      return new Set(keys.filter(k => (!skip || !skip.has(k)) && hasUnicodeGlyph(k)).map(fileOf))
     },
     store() {
       const remote = fallback?.store(), missing = remote?.missing ?? new Set()

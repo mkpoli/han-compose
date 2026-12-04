@@ -197,4 +197,31 @@ it('does not fetch fallback Unicode outline shards for excluded characters or me
   const drawn = await compose(src, '⿰〇〇', { exclude: ['𲴃'], separate: true })
   expect(drawn.parts).toHaveLength(2)
   expect(requested).not.toContain('unicode/32d')
+
+  // Direct unicodeSource without remote fallback also skips preloading excluded operands and metadata checks.
+  const localRequested = []
+  const localOnly = unicodeSource({
+    load: async name => {
+      localRequested.push(name)
+      if (name === 'unicode/32d') throw new Error('unexpected preload of excluded shard')
+      return data(name)
+    },
+  })
+  await localOnly.ready()
+  const localStore = localOnly.store()
+  const { Composer } = await import('../src/compose.js')
+  const comp = new Composer(localStore, { exclude: ['𲴃'] })
+  expect(comp.alternatives('〇', 'L')).toEqual(['〇'])
+  expect(comp.sequenceOf('&HC-u3007-full;')).toBeNull()
+  expect([...localStore.missing]).toEqual([])
+  expect([...localOnly.filesOf(['𲴃', '〇'], ['𲴃'])]).toEqual(['unicode/030'])
+
+  // Bundled wrapper preserves needGlyph=false through to unicodeSource.
+  const { bundledSource } = await import('../src/bundled.js')
+  const wrapped = bundledSource({ load: async () => ({}), matches: () => false, fallback: localOnly })
+  await wrapped.ready()
+  const wrappedStore = wrapped.store()
+  const wrappedComp = new Composer(wrappedStore, { exclude: ['𲴃'] })
+  expect(wrappedComp.sequenceOf('𲴃')).toBe('⿰石惠')
+  expect([...wrappedStore.missing]).toEqual([])
 })
