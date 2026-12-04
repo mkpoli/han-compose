@@ -527,9 +527,9 @@ describe('⿵𦉪十', () => {
     parts.forEach((p, i) => expect(p.target).toEqual(before[i]))
   })
 
-  it('lists both faces’ 鬲 and 十 digests and leaves missing, unsupported, or unmatched glyphs alone', () => {
-    expect(fix.glyphs['鬲']).toHaveLength(3)
-    expect(fix.glyphs['十']).toHaveLength(3)
+  it('lists all four faces’ 鬲 and 十 digests and leaves missing, unsupported, or unmatched glyphs alone', () => {
+    expect(fix.glyphs['鬲']).toHaveLength(4)
+    expect(fix.glyphs['十']).toHaveLength(4)
     const frame = part('glyph 𦉪', [0, 0, 800, 800], [100, 0, 900, 800], [[0, 0, 800, 800]])
     expect(fix.apply([frame], composerOf(null, sansTen().part))).toEqual([frame])
     expect(fix.apply([frame], composerOf(sansGe().part, null))).toEqual([frame])
