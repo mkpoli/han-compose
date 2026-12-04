@@ -40,14 +40,22 @@ CUSTOM_OUT = ROOT / "data" / "custom-forms.json.gz"
 
 SANS_FONT = "NotoSansCJKjp-VF-2.004.ttf"
 # Host glyphs where the target font draws a structurally different component variant
-# (e.g. 多 vs 夛, 夹/小 vs 火, 吏 vs 央, リ vs 夕, or partial 厂 cut) than the Serif reference.
+# or loses inner strokes (e.g. 多 vs 夛, 夹/小 vs 火, 吏 vs 央, リ vs 夕, 巨 vs E,
+# 埶 vs 𣏾, 弓+冫 vs 弓, or partial 厂 cut) compared to the Serif reference.
 SKIP_LIFTS: set[tuple[str, str]] = {
+    ("sans", "&AJ1-21253;"),
+    ("sans", "&CDP-85E0;"),
+    ("sans", "&CDP-8670;"),
     ("sans", "&CDP-88B8;"),
-    ("regular", "&CDP-88B8;"),
     ("sans", "&MJ009496;"),
+    ("sans", "&MJ014391;"),
+    ("regular", "&CDP-86B9;"),
+    ("regular", "&CDP-8841;"),
+    ("regular", "&CDP-88B8;"),
+    ("regular", "&CDP-8CC4;"),
     ("regular", "&GT-00154;"),
-    ("pen-writing", "&CDP-89F4;"),
     ("regular", "&U-v001+5C75;"),
+    ("pen-writing", "&CDP-89F4;"),
 }
 FACE_STACKS: dict[str, list[tuple[str, str]]] = {
     "sans": [
