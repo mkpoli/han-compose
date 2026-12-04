@@ -68,6 +68,8 @@ export declare class Composer {
     stem0: any;
     arities: Map<any, any>;
     crossingCache: Map<any, any>;
+    subtreeFeatures: Map<any, any>;
+    _probingSubtrees: Set<any>;
     expanding: Set<any>;
     beside: WeakSet<WeakKey>;
     approximate: Set<any>;
@@ -783,6 +785,10 @@ export declare class Composer {
     nativeShapes(ranked: any): any;
     /** Encoded character whose learned layout profile and shape features match a designed operand. */
     shapeProxy(child: any): any;
+    /** Bottom-up shape record `{ o, f }` for an unseen compound operand whose export record lacks `f`. */
+    subtreeRecord(child: any, baseRec: any): any;
+    /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
+    inkShareBoxes(axis: any, children: any): any[][];
     /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
      *  no character of its own, and is read as the character it is a shape of (`like`). */
     predict(op: any, children: any): number[][];
