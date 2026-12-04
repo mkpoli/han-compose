@@ -78,8 +78,10 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
       ])
     },
     // Remote records load first; their own glyphs always take precedence over fallback outlines.
-    filesOf(keys) {
-      return fallback ? fallback.filesOf(keys) : new Set(keys.filter(hasUnicodeGlyph).map(fileOf))
+    filesOf(keys, exclude = []) {
+      if (fallback) return fallback.filesOf(keys, exclude)
+      const skip = exclude.length ? new Set(exclude) : null
+      return new Set(keys.filter(k => (!skip || !skip.has(k)) && hasUnicodeGlyph(k)).map(fileOf))
     },
     store() {
       const remote = fallback?.store(), missing = remote?.missing ?? new Set()
@@ -87,10 +89,10 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
         manifest: source.manifest, missing,
         get layout() { return remote?.layout ?? null },
         identity: key => remote?.identity?.(key),
-        rec(key) {
-          const record = remote?.rec(key)
+        rec(key, needGlyph = true) {
+          const record = remote?.rec(key, needGlyph)
           // If a remote record is still loading, finish that round before fetching a fallback.
-          if (record?.G || !hasUnicodeGlyph(key) || [...missing].some(name => !name.startsWith('unicode/'))) return record ?? null
+          if (!needGlyph || record?.G || !hasUnicodeGlyph(key) || [...missing].some(name => !name.startsWith('unicode/'))) return record ?? null
           const name = fileOf(key)
           if (!files.has(name)) { missing.add(name); return record ?? null }
           const glyph = files.get(name)[key]

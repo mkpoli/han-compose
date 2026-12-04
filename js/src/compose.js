@@ -1308,19 +1308,24 @@ export class Composer {
     const tree = parseTree(sequence, this.arity, true)
     return containsRateForm(sequence) || containsU26201(sequence) || containsYaoVariant(sequence) ? this.reviewedLeaves(tree) : tree
   }
-  yaoHostRecord(key) {
-    if (this.standaloneYao(key)) return this.data.rec('幺')
+  yaoHostRecord(key, needGlyph = true) {
+    if (this.standaloneYao(key)) return this.data.rec('幺', needGlyph)
     const surgical = this.surgicalYao(key)
-    return surgical ? this.data.rec(surgical.host) : null
+    return surgical ? this.data.rec(surgical.host, needGlyph) : null
   }
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
-  rec = key => key.includes(EMPTY) ? null : this.formRecord(key) ?? this.variantRecord(key) ?? this.fullRecord(key) ?? this.yaoHostRecord(key) ?? this.data.rec(key) ?? componentRecord(key, this.fontStyle)
+  // Metadata-only lookups and excluded characters never request fallback glyph outlines.
+  rec = (key, needGlyph = true) => {
+    if (key.includes(EMPTY)) return null
+    const glyph = needGlyph && !this.excluded(key)
+    return this.formRecord(key) ?? this.variantRecord(key, glyph) ?? this.fullRecord(key, glyph) ?? this.yaoHostRecord(key, glyph) ?? this.data.rec(key, glyph) ?? componentRecord(key, this.fontStyle)
+  }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
-  fullRecord(key) {
+  fullRecord(key, needGlyph = true) {
     const base = fullFormOf(key)
-    if (!base) return null
-    const { s: _sequence, e: _described, a: _forms, P: _places, ...record } = this.rec(base) ?? {}
+    if (!base || !needGlyph) return null
+    const { s: _sequence, e: _described, a: _forms, P: _places, ...record } = this.rec(base, needGlyph) ?? {}
     return record.G ? record : null
   }
   /**
@@ -1329,12 +1334,12 @@ export class Composer {
    * features, its usual boxes, its places) is the base's. Null where the font draws no such sequence
    * or the export records a layout of its own for it.
    */
-  variantRecord(key) {
+  variantRecord(key, needGlyph = true) {
     const base = variantBase(key)
-    if (!base) return null
-    const own = this.data.rec(key)
+    if (!base || !needGlyph) return null
+    const own = this.data.rec(key, true)
     if (!own?.G || own.f) return null
-    const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base) ?? {}
+    const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
   /** A component form's record, which stands in for the export's; a native form's does only where
@@ -1354,7 +1359,7 @@ export class Composer {
     const form = this.formRecord(key)
     if (form) return form
     const known = this.data.identity?.(key)
-    return known === undefined ? this.data.rec(key) : known
+    return known === undefined ? this.data.rec(key, false) : known
   }
   /** The learned layout. A store reads it when a node first asks, so a lone character is drawn without it. */
   get layout() { return this.data.layout }
@@ -1596,13 +1601,13 @@ export class Composer {
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which
    *  the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : null) }
+  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : null) }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
     return sequence && !this.excluded(ch) && ![...sequence].some(key => this.excluded(key)) ? sequence : null
   }
-  atomic(ch) { return this.rec(ch)?.at === 1 }
+  atomic(ch) { return this.rec(ch, false)?.at === 1 }
 
   /** Outline length: a glyph's, or for an excluded or glyphless character its sequence's operands'. */
   ink(node, seen = new Set()) {
@@ -2433,7 +2438,7 @@ export class Composer {
   alternatives(node, place) {
     const key = this.renderKey(node), raw = Array.isArray(node) ? keyOf(node) : key
     const out = raw !== key ? [raw, key] : [key]
-    for (const form of this.rec(key)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
+    for (const form of this.rec(key, false)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
     return out
   }
 
@@ -5011,8 +5016,8 @@ export class Composer {
       const normalized = resolved === '⺿' || resolved === '⻀' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
       // then its normalized/spelled character, then that character's positional forms in `place`.
-      const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw)?.a?.[place] ?? [])]
-      return candidates.find(alt => this.rec(alt)?.u?.[place]) ?? normalized
+      const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
+      return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
     const records = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
