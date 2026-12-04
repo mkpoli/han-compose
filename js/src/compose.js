@@ -61,7 +61,7 @@ import { referenceLayout, referenceBoxes, referenceSources } from './reference-l
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
-import { eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -999,6 +999,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
     if (key.includes('#(')) {
       const reference = recordedDonor(key)
@@ -2289,6 +2290,13 @@ export class Composer {
     if (partitioned) return partitioned
     const out = []
     const walk = (node, region, atRoot) => {
+      if (Array.isArray(node) && node[0] === '⿸' && keyOf(node) === KU_ENCLOSURE_IDS &&
+          kuEnclosureDonors(KU_ENCLOSURE_IDS, this.fontStyle).length) {
+        const [cover, car, foot] = kuRows(region, this.fontStyle)
+        out.push({ index: out.length, box: union([cover, car]), empty: false })
+        out.push({ index: out.length, box: foot, empty: false })
+        return
+      }
       if (Array.isArray(node) && (node[0] === '⿺' || node[0] === '⿱')) {
         const boxes = wealthBoxes(keyOf(node), this.fontStyle, region, this.face)
           ?? incomeBoxes(keyOf(node), this.fontStyle, region, this.face)
@@ -3339,6 +3347,8 @@ export class Composer {
     if (inscription) return inscription
     const eul = nativeEulParts(this, keyOf(node), region)
     if (eul) return eul
+    const ku = kuEnclosureParts(this, keyOf(node), region)
+    if (ku) return ku
     const korean = this.koreanPair(node, region, atRoot)
     if (korean) return korean
     const cuan = this.cuanParts(node, region, atRoot)
