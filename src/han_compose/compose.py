@@ -1480,6 +1480,9 @@ KIN_COST = 0.5
 #: whose hosts the variable font draws in its own design (半 left of 刂 in 判, held there only by
 #: Plangothic's Chinese 半, whose stem bends; this font's 伴 and 畔 hold it on the right).
 FACING_PLACES = {"L": "R", "R": "L", "T": "B", "B": "T"}
+PLACE_AXIS = {"L": 0, "C": 0, "R": 0, "T": 1, "M": 1, "B": 1}
+#: Max ratio of stroke thickness to stroke length along a place's axis for parallel-stroke glyphs.
+ACROSS_THICK = 0.3
 #: How much a host a fallback font draws is ranked down: its strokes are merged into fewer outlines
 #: and drawn to another design (令 in 𧰾, whose foot is not this font's 卩).
 FOREIGN_COST = 0.5
@@ -2995,7 +2998,7 @@ class Composer:
             # Never from the record of a character being redrawn to test: it would choose by itself.
             char = self.by_sequence.get(key(drawn), "")
             hand = self.hands.get(char) if char not in self.exclude else None
-        def weighed(candidates: list, facing: bool = False) -> list[tuple[tuple, Host, int]]:
+        def weighed(candidates: list, facing: bool = False, empty_slot: bool = False) -> list[tuple[tuple, Host, int]]:
             scored = []
             for (char, tree, path, i), alien in candidates:
                 if char in self.exclude:
@@ -3026,13 +3029,21 @@ class Composer:
                 found = self._host_node(char, tree, path)
                 if found is None:
                     return None
-                if alien and len(found.pieces[i].contours) != self._outlines(node):
-                    return None
+                if alien:
+                    need = self._outlines(node)
+                    count = len(found.pieces[i].contours)
+                    if empty_slot:
+                        if need and (count < INSTANCE_KEPT * need or count > need + EXTRA_OUTLINES):
+                            return None
+                    elif count != need:
+                        return None
                 piece = found.pieces[i].box
                 shape = abs(math.log(((piece[2] - piece[0]) / max(piece[3] - piece[1], 1)) / aspect))
                 size = abs(math.log(max(piece[2] - piece[0], 1) * max(piece[3] - piece[1], 1)
                                     / max((box[2] - box[0]) * (box[3] - box[1]), 1)))
-                s = self._stretch(piece, box)
+                s = Composer._stretch(piece, box)
+                if empty_slot and s > STRETCH:
+                    return None
                 stretch_pen = 2.0 * math.log(s / STRETCH) if s > STRETCH else 0.0
                 near = 0.0
                 if placed:
@@ -3060,16 +3071,37 @@ class Composer:
                             break
             return found_all
 
-        for written in self.alternatives(node, slot(op, index)):
-            kin = KIN_PLACES.get(slot(op, index))
-            candidates = [(entry, False) for entry in hosts.get((slot(op, index), written), [])]
+        place = slot(op, index)
+        facing = FACING_PLACES.get(place)
+
+        def finalize(found_all: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
+            native_logs = [math.log(max(f.pieces[k].box[2] - f.pieces[k].box[0], 1) / max(f.pieces[k].box[3] - f.pieces[k].box[1], 1))
+                           for _, f, k in found_all if self.font.own(f.char)]
+            if len(native_logs) >= 3:
+                consensus = float(np.median(native_logs))
+                target_log = math.log(aspect)
+                adjusted = []
+                for score, f, k in found_all:
+                    b = f.pieces[k].box
+                    cut_log = math.log(max(b[2] - b[0], 1) / max(b[3] - b[1], 1))
+                    pen = (0.35 * abs(cut_log - consensus)
+                           if abs(cut_log - target_log) > abs(consensus - target_log) else 0.0)
+                    adjusted.append(((score[0], score[1] + pen), f, k))
+                found_all = adjusted
+            return self._native_shapes(sorted(found_all, key=lambda r: r[0]))
+
+        strokes_along = getattr(self, "_strokes_along", None)
+        for written in self.alternatives(node, place):
+            kin = KIN_PLACES.get(place)
+            candidates = [(entry, False) for entry in hosts.get((place, written), [])]
             if kin:
                 # Few characters hold a part inside a half-enclosure; many write it whole where it
                 # stands the same way (頁 on the right for 題's lower right).
                 candidates += [(entry, True) for entry in hosts.get((kin, written), [])[:KIN_HOSTS]]
             found_all = weighed(candidates)
-            facing = FACING_PLACES.get(slot(op, index))
             if facing and found_all and not any(self.font.own(f.char) for _, f, _ in found_all):
+                if strokes_along is not None and strokes_along(written, PLACE_AXIS.get(place)):
+                    return []
                 found_all += weighed([(entry, True) for entry in hosts.get((facing, written), [])
                                       if self.font.own(entry[0])][:KIN_HOSTS], facing=True)
                 local = [row for row in found_all if self.font.own(row[1].char) and row[1].char in self.japanese]
@@ -3080,21 +3112,41 @@ class Composer:
                 # its design, where theirs draws another (人 in 𱎠 for 囚, 井 in 𡈇 for 囲).
                 return []
             if found_all:
-                native_logs = [math.log(max(f.pieces[k].box[2] - f.pieces[k].box[0], 1) / max(f.pieces[k].box[3] - f.pieces[k].box[1], 1))
-                               for _, f, k in found_all if self.font.own(f.char)]
-                if len(native_logs) >= 3:
-                    consensus = float(np.median(native_logs))
-                    target_log = math.log(aspect)
-                    adjusted = []
-                    for score, f, k in found_all:
-                        b = f.pieces[k].box
-                        cut_log = math.log(max(b[2] - b[0], 1) / max(b[3] - b[1], 1))
-                        pen = (0.35 * abs(cut_log - consensus)
-                               if abs(cut_log - target_log) > abs(consensus - target_log) else 0.0)
-                        adjusted.append(((score[0], score[1] + pen), f, k))
-                    found_all = adjusted
-                return self._native_shapes(sorted(found_all, key=lambda r: r[0]))
+                return finalize(found_all)
+        # When no positional alternative yields any usable cut in `place`, borrow native cuts from
+        # a non-sided facing place (R -> L, B -> T) rather than collapsing to a squeezed square glyph.
+        stroked_fn = getattr(self, "stroked", None)
+        if (facing and facing not in SIDED_PLACES and op not in ENCLOSE
+                and isinstance(node, str)
+                and not (stroked_fn is not None and stroked_fn(node))
+                and not (strokes_along is not None and strokes_along(node, PLACE_AXIS.get(place)))):
+            written = key(node)
+            found_all = weighed([(entry, True) for entry in hosts.get((facing, written), [])
+                                 if self.font.own(entry[0])][:KIN_HOSTS], facing=True, empty_slot=True)
+            local = [row for row in found_all if self.font.own(row[1].char) and row[1].char in self.japanese]
+            found_all = local or found_all
+            if found_all:
+                return finalize(found_all)
         return []
+
+    def _strokes_along(self, ch: str, axis: int | None) -> bool:
+        """Whether the face's own glyph of `ch` consists solely of strokes running along `axis`
+        (level strokes in a row, upright ones in a stack), each no thicker than `ACROSS_THICK`."""
+        if not isinstance(ch, str) or axis is None or not self.font.own(ch) or ch in self.exclude:
+            return False
+        glyph_fn = getattr(self.font, "glyph", None)
+        glyph = glyph_fn(ch) if glyph_fn is not None else None
+        if glyph is None or not glyph.contours:
+            return False
+        for contour in glyph.contours:
+            pts = contour.light
+            box = (float(pts[:, 0].min()), float(pts[:, 1].min()),
+                   float(pts[:, 0].max()), float(pts[:, 1].max()))
+            along = box[2 + axis] - box[axis]
+            thick = box[3 - axis] - box[1 - axis]
+            if not (along > 0 and thick <= ACROSS_THICK * along):
+                return False
+        return True
 
     def _native_shapes(self, ranked: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
         """Reject a fallback cut with an extra detached bar absent from accepted native cuts.
@@ -3635,7 +3687,7 @@ class Composer:
             squeezed = glyph is not None and self.hosted and self._stretch(glyph.box, region) > STRETCH
             # A sequence of bare strokes (𠂊 as ⿱𠂆㇇) names no designed parts, and an atomic
             # character (日 as ⿴囗一) is a part in its own right: the glyph stays.
-            if tree is not None and (self.stroked(tree) or encoded in self.atomic):
+            if encoded in self.atomic or self.stroked(tree if tree is not None else encoded):
                 squeezed = False
             if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
@@ -3643,6 +3695,12 @@ class Composer:
                 # glyph stays where the sequence names a CJK stroke or cannot be drawn. `stroked`
                 # is no test here: a brush face draws 走 as one outline.
                 squeezed = True
+            if glyph is not None and squeezed and tree is None and not at_root and encoded not in self.spelled:
+                # A squeezed leaf without an IDS decomposition still reuses a non-sided host cut
+                # (such as 惠 from 穗) rather than collapsing its height inside `fitted(..., STRETCH)`.
+                leaf_instance = self._instance(encoded, region)
+                if leaf_instance is not None:
+                    return [leaf_instance]
             if glyph is not None and not (squeezed and tree is not None):
                 return [self._place(glyph, region, self.ink(encoded), f"glyph {encoded}")]
             if tree is None:
@@ -4287,10 +4345,10 @@ class Composer:
                 break
         return found
 
-    def _instance(self, node: tuple, region: Box) -> Placed | None:
-        """A sequence drawn whole somewhere in the font, in any place: 爫 (⿱㇒𭕄) over 采, 丘 in 岳.
-        A designer drew it as one shape, which a composition of its strokes cannot match. The
-        instance closest to the region's proportions is used, if it needs no more than `STRETCH`."""
+    def _instance(self, node: Node, region: Box) -> Placed | None:
+        """A sequence or undecomposed leaf drawn whole somewhere in the font, in any non-sided place:
+        爫 (⿱㇒𭕄) over 采, 丘 in 岳, 惠 in 穗. The instance closest to the region's proportions is
+        used, if it needs no more than `STRETCH`."""
         if not self.hosted:
             return None
         names = {key(node)} | ({self.by_sequence[key(node)]} if key(node) in self.by_sequence else set())
@@ -4300,6 +4358,8 @@ class Composer:
             # shape, and drawn inside another character (鉄) is the only way to have it.
             return None
         best = None
+        is_leaf = isinstance(node, str)
+        need = self._outlines(node)
         for place, written in (k for name in names for k in self._places.get(name, ())):
             if place in SIDED_PLACES:
                 # A part written on the left or on top takes a positional form (皿's last stroke
@@ -4308,16 +4368,20 @@ class Composer:
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
                 if char in self.exclude:
                     continue
+                if is_leaf and not self.font.own(char):
+                    continue
                 host = self._host_node(char, tree, path)
                 if host is None:
                     continue
                 piece = host.pieces[i]
-                if self.stroked(node) and len(piece.contours) != self._outlines(node):
+                if self.stroked(node) and len(piece.contours) != need:
                     # A sequence of strokes says how many it has: 刀 (⿹𠃌丿) is two, not 𠃌 alone.
                     continue
-                if len(piece.contours) < INSTANCE_KEPT * self._outlines(node):
+                if len(piece.contours) < INSTANCE_KEPT * need:
                     # A piece short of a quarter of its parts' outlines lost a part (⿱田月 cut
                     # from 䬑 as 田 alone).
+                    continue
+                if is_leaf and need and len(piece.contours) > need + EXTRA_OUTLINES:
                     continue
                 stretch = self._stretch(piece.box, region)
                 if stretch <= STRETCH and (best is None or stretch < best[0]):
