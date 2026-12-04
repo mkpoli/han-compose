@@ -201,6 +201,7 @@ export function summarizeMetrics(rows) {
   const widths = ok.map(r => r.frameWidthRatio ?? 1)
   const rx = ok.map(r => r.strokeRatio?.[0] ?? 1)
   const ry = ok.map(r => r.strokeRatio?.[1] ?? 1)
+  /** @param {number[]} arr */
   const mean = arr => arr.reduce((s, v) => s + v, 0) / arr.length
   return {
     count: rows.length,
