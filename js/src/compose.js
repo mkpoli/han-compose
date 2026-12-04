@@ -5446,11 +5446,12 @@ export class Composer {
           const baseSc = ranked[0][0]
           const baseOwn = ranked[0][1].record.v === 1
           for (const [sc, found] of ranked.slice(1, FACING_PAIR_HOSTS)) {
-            const dr = sc - baseSc
+            const dr = Math.max(0, sc - baseSc)
             if (dr > FACING_PAIR_RANK_DELTA) continue
             if (baseOwn && found.record.v !== 1) continue
-            const source = found.piece
-            if (!source?.contours?.length) continue
+            const raw = found.piece
+            if (!raw?.contours?.length) continue
+            const source = this.pieceFor(child, raw)
             let b = box
             if (!region && found.record.wh) {
               const s = stretchOf(source.box, b)

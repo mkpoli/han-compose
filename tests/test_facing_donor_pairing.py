@@ -114,3 +114,41 @@ def test_considers_right_bare_glyph_when_right_hosts_are_sparse() -> None:
     ]
     c._pair_horizontal_donors(["石", "恵"], boxes, groups, None)
     assert groups[1][0].origin == "glyph 恵"
+
+
+def test_lower_ranked_donor_never_gets_negative_rank_bonus() -> None:
+    # An exact nested match can have a higher numeric score than a non-exact donor ranked after it;
+    # clamping dr >= 0 ensures identical geometry never switches away from #0.
+    left = _part((40, 0, 340, 800), (340, 0, 440, 80))
+    right = _part((460, 0, 960, 800), (390, 0, 460, 80))
+
+    c = _composer({"甲", "乙", "丙"})
+    boxes = [(40.0, 0.0, 440.0, 800.0), (390.0, 0.0, 960.0, 800.0)]
+    c._ranked = lambda op, idx, child, sibs, box, placed=False: (
+        [((False, 0.80), _host("甲", left), 0), ((True, 0.50), _host("乙", left), 0)]
+        if idx == 0 else [((False, 0.10), _host("丙", right), 0)]
+    )
+    groups = [
+        [C.Placed(left, left.box, boxes[0], origin="learned 甲")],
+        [C.Placed(right, right.box, boxes[1], origin="learned 丙")],
+    ]
+    c._pair_horizontal_donors(["魚", "惠"], boxes, groups, None)
+    assert groups[0][0].origin == "learned 甲"
+
+
+def test_repeated_horizontal_operands_skip_re_pairing() -> None:
+    flared = _part((40, 0, 340, 800), (340, 0, 440, 80))
+    compact = _part((40, 0, 360, 800))
+    right = _part((460, 0, 960, 800), (390, 0, 460, 80))
+
+    c = _composer({"甲", "乙", "丙"})
+    boxes = [(40.0, 0.0, 440.0, 800.0), (390.0, 0.0, 960.0, 800.0)]
+    c._learned_boxes = lambda op, keys, region: boxes
+    c._ranked = lambda op, idx, child, sibs, box, placed=False: (
+        [((False, 0.10), _host("甲", flared), 0), ((False, 0.35), _host("乙", compact), 0)]
+        if idx == 0 else [((False, 0.10), _host("丙", right), 0)]
+    )
+    placed = c._learned("⿰", ["木", "木"], None)
+    assert placed is not None
+    assert placed[0].origin == "learned 甲"
+

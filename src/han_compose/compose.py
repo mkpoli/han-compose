@@ -4037,7 +4037,7 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
-        if op == "⿰" and len(children) == 2 and self._rank_pick == 0:
+        if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
             self._space(AXIS[op], groups)
@@ -4087,7 +4087,7 @@ class Composer:
                     base_sc = float(ranked[0][0][1])
                     base_own = self.font.own(ranked[0][1].char)
                     for sc, drawn, k in ranked[1:FACING_PAIR_HOSTS]:
-                        dr = float(sc[1]) - base_sc
+                        dr = max(0.0, float(sc[1]) - base_sc)
                         if dr > FACING_PAIR_RANK_DELTA:
                             continue
                         if base_own and not self.font.own(drawn.char):

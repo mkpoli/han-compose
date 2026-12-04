@@ -128,4 +128,60 @@ it('waits without mutating groups when loading candidate pieces triggers missing
   c.pairHorizontalDonors(['魚', '惠'], boxes, groups, null)
   expect(missing.has('outlines/eth.json.gz')).toBe(true)
   expect(groups[0][0].origin).toBe('learned 甲')
+
+  // Once the missing shard is loaded, the retry selects the compact donor cleanly.
+  missing.clear()
+  const compactLeft = part([40, 0, 360, 800])
+  c.ranked = (_op, i) => i === 0
+    ? [[0.10, { record: { h: '甲', v: 1, wh: 0 }, piece: flaredLeft }],
+       [0.35, { record: { h: '乙', v: 1, wh: 0 }, piece: compactLeft }]]
+    : [[0.10, { record: { h: '丙', v: 1, wh: 0 }, piece: right }]]
+  c.pairHorizontalDonors(['魚', '惠'], boxes, groups, null)
+  expect(groups[0][0].origin).toBe('learned 乙')
+})
+
+it('clamps lower-ranked score delta at zero so exact-tier #0 never loses to identical contours', () => {
+  const left = part([40, 0, 340, 800], [340, 0, 440, 80])
+  const right = part([460, 0, 960, 800], [390, 0, 460, 80])
+  const boxes = [[40, 0, 440, 800], [390, 0, 960, 800]]
+
+  const c = mockComposer({ ownChars: new Set(['甲', '乙', '丙']) })
+  c.ranked = (_op, i) => i === 0
+    ? [[0.80, { record: { h: '甲', v: 1, wh: 0 }, piece: left }],
+       [0.50, { record: { h: '乙', v: 1, wh: 0 }, piece: left }]]
+    : [[0.10, { record: { h: '丙', v: 1, wh: 0 }, piece: right }]]
+
+  const groups = [
+    [placed(left, left.box, boxes[0], 10, 'learned 甲')],
+    [placed(right, right.box, boxes[1], 10, 'learned 丙')],
+  ]
+  c.pairHorizontalDonors(['魚', '惠'], boxes, groups, null)
+  expect(groups[0][0].origin).toBe('learned 甲')
+})
+
+it('applies pieceFor contour adjustments to replacement donors', () => {
+  const flaredLeft = part([40, 0, 340, 800], [340, 0, 440, 80])
+  const altLeft = part([40, 0, 340, 800], [40, 0, 360, 40], [40, 380, 360, 420], [40, 760, 360, 800])
+  const right = part([460, 0, 960, 800], [390, 0, 460, 80])
+  const boxes = [[40, 0, 440, 800], [390, 0, 960, 800]]
+
+  const c = mockComposer({ ownChars: new Set(['甲', '乙', '丙']) })
+  let calledWith = null
+  const origPieceFor = c.pieceFor.bind(c)
+  c.pieceFor = (child, piece) => {
+    if (piece === altLeft) calledWith = child
+    return origPieceFor(child, piece)
+  }
+  c.ranked = (_op, i) => i === 0
+    ? [[0.10, { record: { h: '甲', v: 1, wh: 0 }, piece: flaredLeft }],
+       [0.35, { record: { h: '乙', v: 1, wh: 0 }, piece: altLeft }]]
+    : [[0.10, { record: { h: '丙', v: 1, wh: 0 }, piece: right }]]
+
+  const groups = [
+    [placed(flaredLeft, flaredLeft.box, boxes[0], 10, 'learned 甲')],
+    [placed(right, right.box, boxes[1], 10, 'learned 丙')],
+  ]
+  c.pairHorizontalDonors(['丑', '惠'], boxes, groups, null)
+  expect(groups[0][0].origin).toBe('learned 乙')
+  expect(calledWith).toBe('丑')
 })
