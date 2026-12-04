@@ -397,8 +397,9 @@ describe('C087 ⿻日丿', () => {
 
       const manifest = {
         format: 7,
+        ...(staticFace ? { weighted: false } : {}),
         files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
-        constants: { ...smallConstants, face, ...(staticFace ? { STATIC: true } : {}) },
+        constants: { ...smallConstants, face },
         spelled: [],
       }
       const entries = Object.entries(faceRecs).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
@@ -413,6 +414,33 @@ describe('C087 ⿻日丿', () => {
       expect(separated.origins).toEqual(['日 from 昌', 'glyph 丿'])
       expect(normal.d).toBe(separated.d)
       expect(designedSources(['⿻', '日', '丿'], fontStyle)).toContain('昌')
+      if (!staticFace) {
+        // Variable-face weighting keeps 丿 anchored inside 日’s top horizontal bar even in tall slots.
+        for (const tallFace of [face, [50, -100, 950, 1500]]) {
+          const store = {
+            manifest: { format: 7, constants: { ...smallConstants, face: tallFace }, spelled: [] },
+            layout: smallLayout,
+            rec: ch => faceRecs[ch] ? { G: faceRecs[ch], ink: 1000, nl: faceRecs[ch].p.length, o: faceRecs[ch].p.length } : null,
+            hosts: () => [],
+            places: () => [],
+          }
+          const [wRi, wPie] = new Composer(store, { fontStyle, separate: true }).compose('⿻日丿')
+          const riRings = groupRings([wRi], 24)
+          const pieBox = union(groupRings([wPie], 24).map(pointsBox))
+          const cx = (pieBox[0] + pieBox[2]) / 2
+          const hits = []
+          for (const ring of riRings) {
+            for (let i = 0; i < ring.length; i += 2) {
+              const j = (i + 2) % ring.length
+              const x1 = ring[i], y1 = ring[i + 1], x2 = ring[j], y2 = ring[j + 1]
+              if ((x1 <= cx && cx < x2) || (x2 <= cx && cx < x1)) hits.push(y1 + (cx - x1) / (x2 - x1) * (y2 - y1))
+            }
+          }
+          hits.sort((a, b) => a - b)
+          expect(pieBox[3]).toBeGreaterThanOrEqual(hits[hits.length - 2])
+          expect(pieBox[3]).toBeLessThanOrEqual(hits[hits.length - 1])
+        }
+      }
 
       for (const ch of ['日', '丿', '昌']) {
         expect(componentFix('⿻日丿', input, mockComposer({ excluded: x => x === ch }), face)).toBe(input)

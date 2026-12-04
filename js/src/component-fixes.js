@@ -936,12 +936,12 @@ const RI_PIE_FACES = {
   sans: {
     chang: '9f1e38d2b584b1939dc8f1286135912a850443f83cb03b5109b7cb836979380f',
     pie: 'be6e7c77ed22a138be59cae82446668db20e3f4a9ecd6cf3beaa3e60b9777751',
-    contours: [3, 4, 5], inner: [501.5, 295],
+    contours: [3, 4, 5], inner: [501.5, 327.5],
   },
   serif: {
     chang: '16a07bf7631e026b23094d53b7f9ed21118f1bb9138c5b9efae1d49c07c95106',
     pie: '12e1853850e8835f94404d0791cbab5c3699809e4343e8e04a636126138fa7d9',
-    contours: [4, 5, 6, 7], inner: [498, 315],
+    contours: [4, 5, 6, 7], inner: [498, 330],
   },
   fangsong: {
     chang: 'cd0ad2c0c5f845e064e6440980c6a17628f36d9164dbb207f8c9b8d98625eb8f',
@@ -1699,11 +1699,14 @@ export const COMPONENT_FIXES = {
             const maxW = stemXFrac > 0 ? (cx - riTarget[0]) / stemXFrac : natW
             const pieW = Math.min(natW, maxW)
             const px0 = cx - stemXFrac * pieW
+            // Static faces cut right into the top bar underside; variable faces cut at the
+            // horizontal bar midline so weight balancing neither detaches nor protrudes 丿.
+            const clipY = spec.counter !== undefined ? topY + 0.008 * heightOf(box) : topY
             const piePlaced = clippedAbove({
               ...placed(pie, pie.box, [px0, pyBot, px0 + pieW, pyTop], composer.ink('丿'), 'glyph 丿'),
               ...(slash.leaf !== undefined ? { leaf: slash.leaf } : {}),
               ...(composer.staticFace ? { fixed: true } : {}),
-            }, [0], topY + 0.008 * heightOf(box))
+            }, [0], clipY)
             return [riPlaced, piePlaced]
           }
         }
