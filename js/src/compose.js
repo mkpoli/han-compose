@@ -25,6 +25,7 @@ import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { grassShape } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
+import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -4678,7 +4679,14 @@ export class Composer {
     // not used; the sequence is drawn through `node` instead.
     if (this.separate && Array.isArray(node)) return null
     const ranked = this.ranked(op, index, node, siblings, box, isPlaced)
-    if (ranked.length) return ranked[0][1]
+    if (ranked.length) {
+      const best = ranked[0][1]
+      if (op in this.AXIS && typeof node === 'string' && !this.excluded(node)) {
+        const own = this.glyph(node)
+        if (own && preferOwnOverStretchedHost(best.piece.box, own.box, box, this.C.STRETCH)) return null
+      }
+      return best
+    }
     return this.designedCut(node)
   }
 
@@ -4753,10 +4761,11 @@ export class Composer {
         const b = cut.box
         const shape = Math.abs(Math.log(((b[2] - b[0]) / Math.max(b[3] - b[1], 1)) / aspect))
         const size = Math.abs(Math.log(Math.max(b[2] - b[0], 1) * Math.max(b[3] - b[1], 1) / Math.max((box[2] - box[0]) * (box[3] - box[1]), 1)))
+        const stretch = stretchPenalty(b, box, C.STRETCH)
         let near = 0
         if (isPlaced) near = h.wh && !facing ? [0, 1, 2, 3].reduce((s, k) => s + Math.abs(b[k] - box[k]), 0) / 4 / C.PLACED_UNITS : C.PLACED_NESTED
-        return [notExact, ratio + shape + 0.5 * size + 0.1 * depth + near + C.KIN_COST * alien
-          + C.FOREIGN_COST * (h.v !== 1) + C.UNJAPANESE_COST * (h.j !== 1), h]
+        return [notExact, ratio + shape + 0.5 * size + stretch + 0.1 * depth + near + C.KIN_COST * alien
+          + C.FOREIGN_COST * (h.v !== 1) + C.UNJAPANESE_COST * (h.j !== 1), h, b]
       }
       for (const row of [...mineAll.slice(0, limit), ...foreignAll.slice(0, limit)].sort(cmp4)) {
         const entry = scoreCandidate(row)
@@ -4791,6 +4800,11 @@ export class Composer {
       }
       if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && found.length && !found.some(r => r[2].v === 1)) return []
       if (found.length) {
+        const consensus = consensusLogAspect(found.map(r => ({ v: r[2].v, box: r[3] })))
+        const targetLogAspect = Math.log(aspect)
+        for (const row of found) {
+          row[1] += consensusAspectPenalty(logAspect(row[3]), targetLogAspect, consensus)
+        }
         found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
         return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]))
       }
