@@ -162,3 +162,39 @@ it('prefers vector fonts including Plangothic over GNU Unifont for CJK, hierogly
   expect(isUnifontGrid(data('unicode/202')['𠉀'])).toBe(false)
   expect(isUnifontGrid(data('unicode/2ce')['𬺢'])).toBe(false)
 })
+
+it('does not fetch fallback Unicode outline shards for excluded characters or metadata lookups', async () => {
+  const requested = []
+  const remote = {
+    manifest: { constants: (await import('../src/constants.json', { with: { type: 'json' } })).default, spelled: [] },
+    ready: async () => {},
+    load: async () => {},
+    filesOf: () => new Set(),
+    modelFiles: () => [],
+    store: () => ({
+      manifest: remote.manifest,
+      missing: new Set(),
+      layout: null,
+      identity: () => null,
+      rec: key => {
+        const glyphs = data('unicode/030')
+        if (key === '〇') return glyphs['〇']
+        return null
+      },
+      hosts: () => [],
+      places: () => [],
+      kin: () => null,
+    }),
+  }
+  const src = unicodeSource({
+    fallback: remote,
+    load: async name => {
+      requested.push(name)
+      if (name === 'unicode/32d') throw new Error('unexpected fetch of excluded shard')
+      return data(name)
+    },
+  })
+  const drawn = await compose(src, '⿰〇〇', { exclude: ['𲴃'], separate: true })
+  expect(drawn.parts).toHaveLength(2)
+  expect(requested).not.toContain('unicode/32d')
+})
