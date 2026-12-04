@@ -260,6 +260,7 @@
     "test": "bun test tests",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
+    "bench:ablation": "bun scripts/bench-ablation.js",
     "check": "tsrs -p tsconfig.json --noEmit",
     "lint": "oxlint src scripts tests examples",
     "types": "tsrs -p tsconfig.json",

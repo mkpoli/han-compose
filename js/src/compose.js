@@ -24,6 +24,7 @@ import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { grassShape } from './variants.js'
+import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -1161,11 +1162,13 @@ export class Composer {
    * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
    * so a view that changes one part can address its leaf.
    */
-  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false } = {}) {
+  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, disableRules = null, traceRules = false } = {}) {
     this.data = data
     const m = data.manifest, c = m.constants
     this.C = c
     this.exclude = new Set(exclude)
+    this.disabledRules = disableRules?.length ? new Set(disableRules) : null
+    this.ruleTrace = traceRules ? new Set() : null
     this.footlessCuts = new Map()
     this.footlessPieces = new WeakMap()
     this._forced = new Map()
@@ -1216,6 +1219,13 @@ export class Composer {
     this.sweeps = []
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
     this.carried = 1
+  }
+
+  /** Whether a registered special-case rule is enabled; records it when tracing is active. */
+  ruleOn(...ids) {
+    if (isRuleDisabled(this.disabledRules, ...ids)) return false
+    recordRuleFired(this.ruleTrace, ...ids)
+    return true
   }
 
   arity = ch => this.arities.get(ch) ?? 0
@@ -1913,7 +1923,7 @@ export class Composer {
       const construct = CONSTRUCTS[sequence]
       // The bundled body is Noto's: a face with its own forms keeps the drawing it made. A nested
       // construct is drawn where its description is a component (`node`), not here.
-      if (construct && !construct.nested && !ownFormsOnly(this.fontStyle)) {
+      if (construct && !construct.nested && !ownFormsOnly(this.fontStyle) && this.ruleOn('constructs')) {
         const hosts = constructHosts(construct)
         if (![...hosts].some(host => this.excluded(host)))
           out = constructParts(construct, out, Object.fromEntries([...hosts].map(host => [host, this.glyphRecord(host)])), this.face)
@@ -4680,6 +4690,7 @@ export class Composer {
     if (!record) return null
     const indices = cuts[hexOf(JSON.stringify(record.p))]
     if (!indices) return null
+    if (!this.ruleOn('designed-cuts')) return null
     const glyph = partOf(record)
     return { record: { h: char }, piece: derived(glyph, indices.map(i => glyph.contours[i])) }
   }
@@ -4822,17 +4833,17 @@ export class Composer {
   /** Encoded character whose learned layout profile and shape features match a designed operand. */
   shapeProxy(child) {
     const raw = keyOf(child)
-    if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return CONSTRUCTS[raw].like
+    if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
     if (!Array.isArray(child)) return null
-    if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return '鬼'
+    if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
     if (isQiFamily(child) && !this.excluded('器') && !this.excluded('吅') && !this.excluded('犬') &&
-        !child.slice(1).some(ch => this.excluded(ch))) return '器'
-    if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return '爨'
+        !child.slice(1).some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '器' : null
+    if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
     if (yiHost) {
       const proxy = yiHost === '戴' ? '𢦏' : yiHost
       if (![yiHost, proxy, '弋', '十'].some(ch => this.excluded(ch)) &&
-          !(yiHost === '哉' && this.excluded('口'))) return proxy
+          !(yiHost === '哉' && this.excluded('口'))) return this.ruleOn('shape-proxy') ? proxy : null
     }
     return null
   }
@@ -4941,17 +4952,18 @@ export class Composer {
     if (op === '⿱' && children.length === 2 && Array.isArray(children[0]) && !Array.isArray(children[1])) {
       const frame = union(boxes), span = frame[3] - frame[1]
       const ink = this.ink(children[0]), other = this.ink(children[1])
-      if (span > 0 && (boxes[0][3] - boxes[0][1]) / span > LEARNED_TOP && ink < LEARNED_INK * (ink + other)) return null
+      if (span > 0 && (boxes[0][3] - boxes[0][1]) / span > LEARNED_TOP && ink < LEARNED_INK * (ink + other)
+        && this.ruleOn('learned-short-stack-fallback')) return null
     }
     // 𭰲 (⿰氵⿵冂并) keeps about a fifth of a stem between the water and the frame; a described
     // ⿰氵⿵冂… tends to close it to nothing.
-    const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵'
+    const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵' && this.ruleOn('water-frame')
     if (waterFrame) {
       const gap = 0.02 * (this.face[2] - this.face[0]), b = boxes[1]
       if (b[2] - b[0] > gap * 4) { b[0] = b[0] + gap; b[2] = Math.min(b[2] + gap, this.face[2]) }
     }
     // 王 as the left part of a compound body takes its combining form and a narrow column.
-    const wangLeft = !region && op === '⿰' && children[0] === '王'
+    const wangLeft = !region && op === '⿰' && children[0] === '王' && this.ruleOn('wang-left')
     if (wangLeft) {
       const frame = union(boxes), split = frame[0] + 0.28 * (frame[2] - frame[0])
       boxes[0] = [frame[0], frame[1], split, frame[3]]
@@ -5193,12 +5205,14 @@ export class Composer {
       }
     }
     if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
-    this.closeUnderCover(op, children, groups)
-    this.fitUnderCover(op, children, groups)
-    this.clearUnderCover(op, children, groups)
-    this.openUnderCover(op, children, groups)
-    this.containUnderCover(op, children, groups)
-    this.joinUnderCover(op, children, groups)
+    if (this.ruleOn('cover-stack-adjustments')) {
+      this.closeUnderCover(op, children, groups)
+      this.fitUnderCover(op, children, groups)
+      this.clearUnderCover(op, children, groups)
+      this.openUnderCover(op, children, groups)
+      this.containUnderCover(op, children, groups)
+      this.joinUnderCover(op, children, groups)
+    }
     // 𭰲 (⿰氵⿵冂并) sets the water at 5–31% and the frame at 33–93% of the face; a described
     // row stretched the frame wider. Keep the reference's shares and the gap between them.
     if (waterFrame) {
@@ -5361,7 +5375,7 @@ export class Composer {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
       }
-      const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍'
+      const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0
       const huRoom = hu ? [hx0 + 0.30 * hw, hy0 + 0.0 * hh, hx0 + 0.97 * hw, hy0 + 0.55 * hh] : null
       const inner = this.node(children[1], hu ? huRoom : room)
@@ -5411,7 +5425,7 @@ export class Composer {
     // place — the top 羔 from a stack over it, the middle 口 from under a cover — rather than the
     // standalone glyph, which is drawn for a character of its own.
     if (axis === 1 && children.length === 3 && ENCLOSED_MIDDLE.has(children[1]) && Array.isArray(children[2]) && !this.partial && !this.isCover(children[0])) {
-      const gaoMouth = children[0] === '羔' && children[1] === '口' && keyOf(children[2]) === '⿵𦉪十'
+      const gaoMouth = children[0] === '羔' && children[1] === '口' && keyOf(children[2]) === '⿵𦉪十' && this.ruleOn('gao-mouth')
       const exportStyle = this.data.manifest.style ?? this.fontStyle
       const style = exportStyle === 'kaisho' ? 'pen-writing' : exportStyle
       const bands = gaoMouth ? gaoMouthBands(region, style) : stackBands(region)
