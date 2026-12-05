@@ -63,7 +63,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -995,6 +995,7 @@ export const designedSources = (tree, style = 'sans') => {
       if (bend) out.add(bend)
     }
     const key = keyOf(node)
+    for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
     const waterXing = WATER_XING_DONORS[style]
@@ -1080,8 +1081,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (usesGhostForm(node, style)) out.add('鬼')
     for (const ch of qiFamilyDonors(node)) out.add(ch)
     if (key === '⿵𦉪丅' || key === '⿵𦉪十') {
-      if (style === 'fangsong' && key === '⿵𦉪十') out.add('穴')
-      if (style === 'regular' || (style === 'pen-writing' && key === '⿵𦉪十')) out.add('裔')
+      if (style === 'regular') out.add('裔')
     }
     if (key === '⿱羔⿱口⿵𦉪十' || key === '⿳羔口⿵𦉪十') {
       for (const [, [char]] of Object.entries(GAO_MOUTH_CUTS)) out.add(char)
@@ -2531,7 +2531,7 @@ export class Composer {
     if (reviewed) return reviewed
     const dotted = isDottedHe(node)
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
-    const parts = pair ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
+    const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
     if (dotted) markDottedHe(parts, this)
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)

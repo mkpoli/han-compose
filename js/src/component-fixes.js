@@ -4,7 +4,7 @@
 // description it corrects, the SHA-256 outlines of the glyphs it was read against, and the parts it
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
-import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
+import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
 import { hexOf } from './sha256.js'
 import { penGrassKu } from './grass-ku.js'
 
@@ -15,13 +15,6 @@ const mouthWeights = {
   fangsong: ['e6685a3625d9c79a9f80323a1a4aa9fe41a9abbefce6d69ecc42ce06b27d045d', 1.65],
   'pen-writing': ['068b4bb60a0c0088ab291df86718480e499001dddeb79758e9e1054ddf3104af', -1.4],
 }
-
-const FANGSONG_FRAME = {
-  ops: [['M', 1], ['L', 1], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['C', 3], ['C', 3], ['C', 3], ['L', 1], ['L', 1], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['C', 3], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['C', 3], ['C', 3], ['L', 1], ['C', 3], ['C', 3], ['C', 3], ['L', 1], ['L', 1], ['C', 3], ['C', 3], ['C', 3], ['C', 3], ['L', 1]],
-  light: Float64Array.from([371.60, 101.90, 374.00, 105.90, 377.20, 110.70, 419.47, 92.63, 451.43, 80.13, 473.10, 73.20, 477.30, 75.87, 479.40, 79.33, 479.40, 83.60, 482.60, 101.90, 486.80, 123.17, 489.43, 139.10, 490.50, 149.70, 495.77, 197.03, 499.20, 233.17, 500.80, 258.10, 502.40, 272.43, 503.20, 286.77, 503.20, 301.10, 504.80, 329.80, 504.80, 334.60, 351.80, 326.70, 304.00, 323.00, 254.77, 322.05, 206.40, 319.10, 123.20, 314.03, 77.37, 310.70, 68.90, 309.10, 68.10, 251.70, 68.10, 220.37, 68.63, 173.37, 69.70, 110.70, 70.77, 68.17, 71.30, 36.53, 71.30, 15.80, 64.20, 11.10, 56.80, 15.83, 49.13, 22.07, 41.20, 29.80, 33.27, 37.47, 25.60, 45.03, 18.20, 52.50, 23.70, 73.20, 27.43, 86.47, 29.30, 100.57, 29.30, 115.50, 27.70, 170.40, 26.63, 220.40, 25.57, 257.60, 24.50, 282.00, 22.97, 317.07, 15.33, 347.10, 1.60, 372.10, 0.00, 376.10, 7.10, 380.80, 58.60, 341.80, 233.00, 351.40, 350.20, 359.30, 375.60, 360.90, 411.80, 364.37, 458.80, 369.70, 468.33, 370.23, 477.33, 373.17, 485.80, 378.50, 507.20, 392.00, 525.13, 380.87, 547.30, 364.93, 573.70, 344.20, 572.63, 340.47, 571.60, 338.07, 570.60, 337.00, 558.93, 326.40, 551.80, 309.93, 549.20, 287.60, 534.10, 166.50, 524.60, 87.60, 520.40, 56.20, 509.30, 29.63, 491.30, 7.90, 489.17, 4.70, 487.20, 2.70, 485.40, 1.90, 483.53, 1.10, 480.50, 0.70, 476.30, 0.70, 446.17, 37.37, 411.27, 71.10, 371.60, 101.90, 371.60, 101.90]),
-}
-FANGSONG_FRAME.heavy = FANGSONG_FRAME.light.slice()
-FANGSONG_FRAME.width = null
 
 /** The scale a placed part is drawn at, along x and y. */
 const scaleOf = part => [(part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1),
@@ -314,6 +307,75 @@ export function dotIn(composer, band) {
   const scale = Math.min(fit, em), middle = (band[0] + band[2]) / 2
   const target = [middle - width * scale / 2, band[1], middle + width * scale / 2, band[1] + height * scale]
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
+}
+
+const GE_DONORS = {
+  fangsong: {
+    冂: '1540bc73b468535943737d402161078936ba09458e915935d0d5980e8f647576',
+    儿: '7e1c56ed3c64c221cc3d624c48eb4488aeff55dc75bf884ddacdfe29a2e99098',
+    丅: 'c855dc3aa69a0b863c3062a014e876708b73d2b3b213773f679529340d4dcbdf',
+    十: 'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
+  },
+  'pen-writing': {
+    裔: '3618847597c0f20438df7a89dd8ffb72617473b2db94c7bf02abac85e8121f84',
+    十: '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
+  },
+}
+
+/** Native outlines used by the full-height 𦉪 forms, including a standalone leaf. */
+export function geFrameDonors(key, style) {
+  if (style === 'fangsong' && ['𦉪', '⿵𦉪丅', '⿵𦉪十'].includes(key)) {
+    return ['冂', '儿', ...(key === '𦉪' ? [] : [key.endsWith('丅') ? '丅' : '十'])]
+  }
+  return style === 'pen-writing' && key === '⿵𦉪十' ? ['裔', '十'] : []
+}
+
+/** The native frame fills its local face; inner strokes keep their weight after compression. */
+export function geFrameParts(composer, key, region) {
+  const style = composer.fontStyle, donors = geFrameDonors(key, style)
+  if (!donors.length || ['𦉪', ...donors].some(ch => composer.excluded(ch))) return null
+  if (!matches({ glyphs: Object.fromEntries(donors.map(ch => [ch, GE_DONORS[style][ch]])) }, composer)) return null
+  if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${key}`)) return null
+  const glyphs = donors.map(ch => composer.glyph(ch))
+  if (glyphs.some(glyph => !glyph)) return null
+  const put = (glyph, ch, slot, weight = [0, 0]) => {
+    const base = placed(glyph, glyph.box, mapped(slot, [0, 0, 1, 1], region), composer.ink(ch), `glyph ${ch}`)
+    const dir = weight.some(Boolean) ? growthDirection(base) : 1
+    const weighted = { ...base, weight: weight.map(w => w * dir) }
+    return { ...weighted, ...fitInk(weighted, base), fixed: true }
+  }
+  let outer, inner
+  if (style === 'fangsong') {
+    const [frame, legs, inside] = glyphs
+    const legSlot = [0.14, inside ? 0.51 : 0.25, 0.82, 0.93]
+    outer = [put(frame, '冂', [0, 0, 1, 1])]
+    // Keep a channel between 十's head and 乚's upright. Both 儿 strokes join the lintel.
+    for (const [i, contour] of legs.contours.entries()) {
+      const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
+      if (i === 0) slot[0] += 0.04
+      const leg = put(derived(legs, [contour]), '儿', slot, [0.65, inside ? 1.3 : 0.45])
+      leg.sameLeaf = true
+      outer.push(leg)
+    }
+    if (inside) {
+      const cross = key.endsWith('十')
+      inner = put(inside, cross ? '十' : '丅', cross ? [0.22, 0.03, 0.78, 0.68] : [0.22, 0.03, 0.78, 0.41], cross ? [0.8, 0.75] : [0.8, 1.65])
+    }
+  } else {
+    const [yi, cross] = glyphs
+    const frame = derived(yi, [yi.contours[1]])
+    outer = [put(frame, '裔', [0, 0, 1, 1])]
+    outer[0].origin = 'host 裔'
+    inner = put(cross, '十', [0.22, 0.03, 0.78, 0.62], [1.25, 1.15])
+  }
+  if (!inner) return outer
+  for (const p of outer) p.branch = [0]
+  inner.branch = [1]
+  if (composer.separate) {
+    const group = { key }
+    for (const p of [...outer, inner]) { p.rccGroup = group; p.rccLeaf = p === inner ? 1 : 0 }
+  }
+  return [...outer, inner]
 }
 
 // Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in the four static faces.
@@ -1784,7 +1846,6 @@ export const COMPONENT_FIXES = {
       '鬲': [
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
         'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
-        'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
         '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
       ],
     },
@@ -1818,22 +1879,18 @@ export const COMPONENT_FIXES = {
       '鬲': [
         '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
         'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
-        'de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f',
         '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
-        '6aceaee1f1f374c069a8ec8ea0689b46ecbae0d035ef137e6183c486dedf9310',
       ],
       '十': [
         'ce6ceba94c9cff059884ae9f408b550499c7fd68870f52d4b58249bc654f8c48',
         '8ba0401e9267ccab67dd66212c1cb4d456dec0c706ea12d995a7ec7493512d3f',
-        'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
         '0b14b79b7a3e5edda08ab22dbfe5aceddd8e6bee2d2d420ec2b6d27ba0b51e3d',
-        '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
       ],
     },
     apply(parts, composer) {
-      if ((composer.fontStyle === 'regular' || composer.fontStyle === 'pen-writing') && !composer.excluded('裔') && !composer.excluded('十')) {
+      if (composer.fontStyle === 'regular' && !composer.excluded('裔') && !composer.excluded('十')) {
         const yi = composer.glyph('裔'), cross = composer.glyph('十')
-        const idx = composer.fontStyle === 'regular' ? 2 : 1
+        const idx = 2
         if (yi && cross && yi.contours[idx]) {
           const frameContour = yi.contours[idx], source = pointsBox(frameContour.light)
           const target = union(parts.map(boxOf)), unit = [0, 0, 1, 1]
@@ -1850,27 +1907,6 @@ export const COMPONENT_FIXES = {
         10: { frame: [3, 4, 8, 9], bar: 1, geBar: 0, geStem: 1, barBox: [270, 96, 754, 166], stemBox: [452, -65, 537, 300], rise: 0.12 },
       }
       const frame = partFrom(parts, 'glyph 𦉪'), body = composer.glyph('鬲'), cross = composer.glyph('十')
-      // Zhuque's frame is 鬲's lower part, and its 十 is one outline: set the whole glyph in the
-      // frame, its bar under the inner strokes and its stem on the frame's middle.
-      const learned = parts.find(part => /鬲/.test(part.origin)) ?? null
-      if (learned && cross && cross.contours.length < 2) {
-        const ten = partFrom(parts, 'glyph 十'), t = boxOf(learned)
-        if (ten) {
-          // The face's own lower frame, cut clean of the ¥: a traced outline in a 574 by 392 box.
-          const from = [0, 0, 574, 392]
-          const clean = placed(makePart([FANGSONG_FRAME], from), from, t, composer.ink('鬲'), 'designed 鬲')
-          // 穴's two legs stand under the frame's top bar, the 儿 the face draws in its 𦉪.
-          const cave = composer.glyph('穴')
-          const legs = cave ? placed(derived(cave, [0, 1].map(i => cave.contours[i]), union([0, 1].map(i => pointsBox(cave.contours[i].light)))),
-            union([0, 1].map(i => pointsBox(cave.contours[i].light))), [t[0] + 0.14 * (t[2] - t[0]), t[1] + 0.50 * (t[3] - t[1]), t[2] - 0.14 * (t[2] - t[0]), t[1] + 0.90 * (t[3] - t[1])], composer.ink('穴'), 'designed 穴') : null
-          const c = cross.box, width = 0.56 * (t[2] - t[0]), scale = width / Math.max(c[2] - c[0], 1)
-          const height = (c[3] - c[1]) * scale, bar = c[1] + 0.45 * (c[3] - c[1])
-          const want = t[1] + 0.42 * (t[3] - t[1])
-          const x0 = (t[0] + t[2]) / 2 - width / 2, y0 = want - (bar - c[1]) * scale
-          const out = parts.map(part => part === ten ? placed(cross, c, [x0, y0, x0 + width, y0 + height], composer.ink('十'), 'glyph 十') : part === learned ? clean : part)
-          return legs ? [...out, legs] : out
-        }
-      }
       const face = body && faces[body.contours.length]
       if (!frame || !face || !cross || cross.contours.length < 2) return parts
       const bar = cross.contours[face.bar], stem = cross.contours[1 - face.bar]

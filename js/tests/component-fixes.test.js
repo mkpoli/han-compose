@@ -2,7 +2,7 @@
 // and tied to the outlines it was read against, so these tests exercise the correction itself on
 // the shapes it was written for, and the guard that leaves another export's drawing alone.
 import { describe, expect, it } from 'bun:test'
-import { eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
+import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
 import { Composer, designedSources } from 'han-compose/compose'
 import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
@@ -16,6 +16,7 @@ import regularBirdHost from './fixtures/regular-bird-host.json' with { type: 'js
 import huKnife from './fixtures/regular-hu-knife.json' with { type: 'json' }
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
+import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -527,9 +528,9 @@ describe('⿵𦉪十', () => {
     parts.forEach((p, i) => expect(p.target).toEqual(before[i]))
   })
 
-  it('lists all five faces’ 鬲 and 十 digests and leaves missing, unsupported, or unmatched glyphs alone', () => {
-    expect(fix.glyphs['鬲']).toHaveLength(5)
-    expect(fix.glyphs['十']).toHaveLength(5)
+  it('lists the three 鬲-based faces’ 鬲 and 十 digests and leaves missing, unsupported, or unmatched glyphs alone', () => {
+    expect(fix.glyphs['鬲']).toHaveLength(3)
+    expect(fix.glyphs['十']).toHaveLength(3)
     const frame = part('glyph 𦉪', [0, 0, 800, 800], [100, 0, 900, 800], [[0, 0, 800, 800]])
     expect(fix.apply([frame], composerOf(null, sansTen().part))).toEqual([frame])
     expect(fix.apply([frame], composerOf(sansGe().part, null))).toEqual([frame])
@@ -1610,6 +1611,117 @@ describe('Regular ⿰虍刂', () => {
       { glyphRecord: ch => ch === '虍' ? { ...huKnife.虍, p: [] } : huKnife[ch] },
     ]) {
       expect(componentFix('⿰虍刂', fallback, mockComposer(bad), face)).toBe(fallback)
+    }
+  })
+})
+
+describe('native FangSong and Pen 𦉪 frames', () => {
+  const face = [50, -80, 950, 840]
+  const sequences = ['𦉪', '⿵𦉪丅', '⿵𦉪十']
+  const composerFor = fontStyle => ({
+    fontStyle, face, excluded: () => false, ink: () => 1000,
+    glyphRecord: ch => geRecords[fontStyle][ch] ?? null,
+    glyph: ch => geRecords[fontStyle][ch] ? partOf(geRecords[fontStyle][ch]) : null,
+  })
+  const raster = parts => fill(groupRings(parts, 24), 1000, face)
+  const overlap = (a, b) => {
+    const ma = raster(a), mb = raster(b)
+    return ma.reduce((n, ink, i) => n + Boolean(ink && mb[i]), 0)
+  }
+  const sourceFor = fontStyle => sourceOver({
+    'manifest.json': JSON.stringify({ format: 7, style: fontStyle, files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } }, constants: smallConstants, spelled: [] }),
+    'layout.json': JSON.stringify(smallLayout),
+    ...shards('g', Object.entries({ 木: character('木', [[100, 0, 900, 800]]), ...Object.fromEntries(Object.entries(geRecords[fontStyle]).map(([ch, G]) => [ch, { G, ink: 1000 }])) })),
+  })
+
+  it('uses native 冂 and both 儿 strokes, with joined heads and a clear channel around 十', () => {
+    const composer = composerFor('fangsong')
+    for (const sequence of sequences) {
+      const parts = geFrameParts(composer, sequence, face)
+      expect(parts.slice(0, 3).map(p => p.origin)).toEqual(['glyph 冂', 'glyph 儿', 'glyph 儿'])
+      expect(parts[0].part.contours).toEqual(composer.glyph('冂').contours)
+      for (const leg of parts.slice(1, 3)) expect(overlap([parts[0]], [leg])).toBeGreaterThan(0)
+      if (parts[3]) expect(overlap(parts.slice(1, 3), [parts[3]])).toBe(0)
+      expect(parts.every(p => p.fixed)).toBe(true)
+      for (const [i, edge] of union(groupRings(parts, 24).map(pointsBox)).entries()) expect(edge).toBeCloseTo(face[i], 1)
+    }
+  })
+
+  it('aligns 丅 and 十 bars below 儿 and gives them comparable stroke weights', () => {
+    const composer = composerFor('fangsong')
+    // Read each bar away from the stem and brush terminals, in normalized raster coordinates.
+    const bar = sequence => {
+      const mask = raster([geFrameParts(composer, sequence, face).at(-1)])
+      const ys = Array.from({ length: 1000 }, (_, y) => y).filter(y => mask[y * 1000 + 350])
+      return { middle: (ys[0] + ys.at(-1)) / 2, width: ys.length }
+    }
+    const ding = bar(sequences[1]), cross = bar(sequences[2])
+    expect(Math.abs(ding.middle - cross.middle)).toBeLessThan(30)
+    expect(cross.width / ding.width).toBeGreaterThan(0.7)
+    expect(cross.width / ding.width).toBeLessThan(1.5)
+  })
+
+  it('fills Pen’s full-height face and compensates 十’s inward-winding strokes', () => {
+    const composer = composerFor('pen-writing')
+    const [frame, cross] = geFrameParts(composer, sequences[2], face)
+    expect(frame.target).toEqual(face)
+    expect(cross.weight.every(w => w < 0)).toBe(true)
+    const mask = raster([cross]), native = raster([{ ...cross, weight: [0, 0] }])
+    expect(mask.reduce((a, b) => a + b, 0)).toBeGreaterThan(1.5 * native.reduce((a, b) => a + b, 0))
+    expect(overlap([frame], [cross])).toBe(0)
+    expect(cross.fixed).toBe(true)
+  })
+
+  it('keeps the same proportions and weight in a nested region', () => {
+    const nested = [200, 300, 600, 650]
+    for (const fontStyle of ['fangsong', 'pen-writing']) {
+      const composer = composerFor(fontStyle)
+      const full = geFrameParts(composer, sequences[2], face), small = geFrameParts(composer, sequences[2], nested)
+      for (const [i, p] of small.entries()) {
+        expect(p.weight).toEqual(full[i].weight)
+        const want = mapped(full[i].target, face, nested)
+        p.target.forEach((edge, axis) => expect(edge).toBeCloseTo(want[axis], 6))
+      }
+    }
+  })
+
+  it('preloads every actual donor for standalone and nested forms, with no 穴 dependency', () => {
+    for (const fontStyle of ['fangsong', 'pen-writing']) for (const sequence of sequences) {
+      const tree = sequence === '𦉪' ? sequence : ['⿵', '𦉪', sequence.endsWith('十') ? '十' : '丅']
+      for (const root of [tree, ['⿰', '木', tree]]) {
+        const sources = designedSources(root, fontStyle)
+        for (const ch of geFrameDonors(sequence, fontStyle)) expect(sources).toContain(ch)
+        expect(sources).not.toContain('穴')
+      }
+    }
+  })
+
+  it('guards every donor digest, missing glyph, exclusion, face, and disabled rule', () => {
+    for (const fontStyle of ['fangsong', 'pen-writing']) for (const sequence of sequences) {
+      const composer = composerFor(fontStyle), donors = geFrameDonors(sequence, fontStyle)
+      if (!donors.length) { expect(geFrameParts(composer, sequence, face)).toBeNull(); continue }
+      for (const ch of donors) {
+        expect(geFrameParts({ ...composer, glyphRecord: c => c === ch ? null : composer.glyphRecord(c) }, sequence, face)).toBeNull()
+        expect(geFrameParts({ ...composer, glyphRecord: c => c === ch ? { p: [] } : composer.glyphRecord(c) }, sequence, face)).toBeNull()
+        expect(geFrameParts({ ...composer, glyph: c => c === ch ? null : composer.glyph(c) }, sequence, face)).toBeNull()
+      }
+      for (const ch of ['𦉪', ...donors]) expect(geFrameParts({ ...composer, excluded: c => c === ch }, sequence, face)).toBeNull()
+      expect(geFrameParts({ ...composer, ruleOn: () => false }, sequence, face)).toBeNull()
+      expect(geFrameParts({ ...composer, fontStyle: 'sans' }, sequence, face)).toBeNull()
+    }
+  })
+
+  it('preserves separate-mode ownership and identical outlines, including nested leaves', async () => {
+    for (const fontStyle of ['fangsong', 'pen-writing']) {
+      const source = sourceFor(fontStyle)
+      for (const sequence of fontStyle === 'fangsong' ? sequences : [sequences[2]]) {
+        const normal = await compose(source, sequence, { fontStyle })
+        const separate = await compose(source, sequence, { fontStyle, separate: true })
+        expect(separate.d).toBe(normal.d)
+        expect(separate.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1] : sequence === '𦉪' ? [0, 0, 0] : [0, 0, 0, 1])
+      }
+      const nested = await compose(source, '⿰木⿵𦉪十', { fontStyle, separate: true })
+      expect(nested.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1, 2] : [0, 1, 1, 1, 2])
     }
   })
 })
