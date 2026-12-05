@@ -21,7 +21,7 @@ export function detectTwoWallFrame(part, size = 64) {
   const sw = x1 - x0, sh = y1 - y0
   if (sw <= 0 || sh <= 0) return null
 
-  const polys = rings(part.contours, part.contours.map(c => c.light), 4)
+  const polys = rings(part.contours, part.contours.map((/** @type {any} */ c) => c.light), 4)
   if (!polys.length) return null
   const mask = fill(polys, size, part.box)
 
@@ -108,7 +108,7 @@ export function applyStemPreservingStretch(placedPart, fontStyle) {
     return out
   }
 
-  const warpedContours = placedPart.part.contours.map(c => ({
+  const warpedContours = placedPart.part.contours.map((/** @type {any} */ c) => ({
     ...c,
     light: warpPts(c.light),
     heavy: c.heavy === c.light ? warpPts(c.light) : warpPts(c.heavy),
