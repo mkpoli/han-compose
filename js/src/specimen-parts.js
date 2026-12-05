@@ -5,6 +5,14 @@ import { derived, partOf, joinedDrawing, mapped, partInk, placed } from './geome
 
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
 const specimens = {
+  // 壥
+  '⿰土㕓': {
+    styles: ['fangsong'],
+    cells: [
+      [['土', [0, 40, 329, 828], { host: '地', fallbackBox: [0, 40, 302, 828], digest: '6fd8d0c376ff12525c4fd7e26fd930c043f303b424f62fb2d1159ca0cc4933ae', indices: [1] }]],
+      [['厂', [230, -120, 998, 880], { host: '厘', digest: '6118bc69b8bee48fd4afb61eec210a8803d92b95e3095678abb5c50e4ae2f707', indices: [0] }], ['墨', [439, -106, 1000, 690]]],
+    ],
+  },
   // 𤬑
   '⿱㼌瓜': {
     styles: ['fangsong', 'pen-writing'],
@@ -274,15 +282,21 @@ export function specimenParts(composer, node, region, keyOf) {
   const out = []
   for (const cell of cells) {
     const pieces = []
-    for (const [ch, box] of cell) {
+    for (const [ch, box, donor] of cell) {
       if (composer.excluded(ch)) return null
-      const glyph = composer.glyph(ch)
+      const record = donor && !composer.excluded(donor.host) ? composer.glyphRecord(donor.host) : null
+      const useCut = record?.v === 1 && hexOf(JSON.stringify(record.p)) === donor.digest
+      const parent = useCut ? partOf(record) : null
+      const glyph = parent ? derived(parent, donor.indices.map(i => parent.contours[i])) : composer.glyph(ch)
       if (!glyph) return null
       const weight = ch === '瓜' && composer.fontStyle === 'pen-writing' && cell.length === 1 ? [0.54, 0] : [0, 0]
-      pieces.push({ ...placed(glyph, glyph.box, mapped(box, [0, -120, 1000, 880], region),
-        partInk(glyph), `glyph ${ch}`, weight), fixed: true })
+      pieces.push({ ...placed(glyph, glyph.box, mapped(parent ? box : donor?.fallbackBox ?? box, [0, -120, 1000, 880], region),
+        partInk(glyph), parent ? `${ch} from ${donor.host}` : `glyph ${ch}`, weight), fixed: true })
     }
-    out.push(pieces.length === 1 ? pieces[0] : joinedDrawing(pieces, `components ${cell.map(([ch]) => ch).join('')}`))
+    const origin = cell.some(([, , donor]) => donor)
+      ? pieces.map(p => p.origin).join(' + ')
+      : `components ${cell.map(([ch]) => ch).join('')}`
+    out.push(pieces.length === 1 ? pieces[0] : joinedDrawing(pieces, origin))
   }
   return out
 }
