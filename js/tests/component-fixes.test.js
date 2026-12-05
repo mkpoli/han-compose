@@ -502,6 +502,7 @@ describe('C087 ⿻日丿', () => {
       const pie1Box = union(groupRings([pie1], 24).map(pointsBox))
       expect(tpBox[3]).toBeLessThanOrEqual(face[3] + 2)
       expect(tpBox[1]).toBeLessThan(ri1Box[3]) // top ㇒ joins into 日 top bar with no floating gap
+      expect((tpBox[0] + tpBox[2]) / 2).toBeLessThan((ri1Box[0] + ri1Box[2]) / 2) // centered slightly left of 日 centerline like native 卑/白
       expect(pie1Box[3]).toBeLessThan(ri1Box[3])
       expect(pie1Box[1]).toBeLessThan(ri1Box[1])
       const bundledTop = componentFix('⿱㇒⿻日丿', [stub(undefined)], mockComposer(), face)

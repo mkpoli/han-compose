@@ -992,12 +992,6 @@ export function riPieSources(key, style) {
   return []
 }
 
-function bottomTipXFrac(contour, box) {
-  const pts = contour.light, y0 = box[1], h = heightOf(box), xs = []
-  for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] < y0 + 0.15 * h) xs.push(pts[i])
-  return xs.length ? ((Math.min(...xs) + Math.max(...xs)) / 2 - box[0]) / widthOf(box) : 0.15
-}
-
 /** Shared six-face builder for ⿻日丿, ⿱㇒⿻日丿, ⿱⿻日丿十, and ⿱⿱㇒⿻日丿十. */
 function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi = false }) {
   const spec = RI_PIE_FACES[composer?.fontStyle]
@@ -1041,9 +1035,9 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
   const leafOf = leaf => (leaf !== undefined ? { leaf } : {})
   const wideRi = derived(host, spec.contours.map(i => host.contours[i]))
   const riFrac = !hasTopPie && !hasShi ? [0.04, 0.30, 0.96, 0.96]
-    : hasTopPie && !hasShi ? [0.05, 0.24, 0.95, 0.83]
+    : hasTopPie && !hasShi ? [0.05, 0.24, 0.95, 0.85]
     : !hasTopPie && hasShi ? [0.09, 0.45, 0.91, 0.96]
-    : [0.10, 0.43, 0.90, 0.84]
+    : [0.10, 0.43, 0.90, 0.86]
   const riTarget = mapped(riFrac, [0, 0, 1, 1], box)
   const riPlaced = {
     ...placed(wideRi, wideRi.box, riTarget, composer.ink('昌'), '日 from 昌'),
@@ -1061,12 +1055,12 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
     const tpHost = composer.glyph(spec.topPie.char)
     if (!tpHost || spec.topPie.contour >= tpHost.contours.length) return null
     const tp = derived(tpHost, [tpHost.contours[spec.topPie.contour]])
-    const tpBot = barY, tpTop = Math.min(box[3], riTarget[3] + 0.16 * h), tpH = tpTop - tpBot
+    const tpBot = barY, tpTop = Math.min(box[3], riTarget[3] + 0.13 * h), tpH = tpTop - tpBot
     if (!(tpH > 0)) return null
     const tpW = Math.min(tpH * (widthOf(tp.box) / heightOf(tp.box)), 0.24 * w)
-    const tpX0 = cx - bottomTipXFrac(tp.contours[0], tp.box) * tpW
-    // Keep top ㇒ anchored at 日’s top-bar midline (fixed: true) so variable-face balancing
-    // never shrinks or lifts the short stroke off 日’s top bar.
+    // Center top ㇒ slightly left of 日’s vertical centerline (matching native 卑/俾/白 across all six faces)
+    // and keep fixed: true so variable-face balancing never detaches it from 日’s top bar.
+    const tpX0 = cx - 0.04 * widthOf(riTarget) - 0.5 * tpW
     out.push({
       ...placed(tp, tp.box, [tpX0, tpBot, tpX0 + tpW, tpTop], composer.ink(spec.topPie.char), `㇒ from ${spec.topPie.char}`),
       ...leafOf(topLeaf),
