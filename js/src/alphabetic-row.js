@@ -217,13 +217,12 @@ export function alphabeticBlockParts(composer, lines, region, atRoot = false) {
       const { char, glyph } = row.items[i]
       const r = row.rects[i]
       const raw = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
-      const part = placed(glyph, glyph.box, mapped(raw, sourceFrame, targetFrame), composer.ink(char), `glyph ${char}`)
+      const base = placed(glyph, glyph.box, mapped(raw, sourceFrame, targetFrame), composer.ink(char), `glyph ${char}`)
       // Keep narrow single-stem letters (i, l, I) at their laid-out target box so balance()
       // adjusts them via stroke weight instead of widening their bounding box into neighbours.
-      if (glyph.box[2] - glyph.box[0] < row.refH * 0.5) {
-        part.balanceBox = [0, glyph.box[1], row.refH * 0.5, glyph.box[3]]
-      }
-      parts.push(part)
+      parts.push(glyph.box[2] - glyph.box[0] < row.refH * 0.5
+        ? { ...base, balanceBox: [0, glyph.box[1], row.refH * 0.5, glyph.box[3]] }
+        : base)
     }
     top -= row.height + lineGap
   }
