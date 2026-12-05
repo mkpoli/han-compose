@@ -5375,7 +5375,7 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups)
@@ -5743,7 +5743,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups)
@@ -6692,7 +6692,7 @@ export class Composer {
    *  A median gap can look clear while one stroke reaches into the other (𠂊's hook into 巾's bar);
    *  the closest strokes keep the style's least gap as well, and an export without one settles
    *  overlapping ink by the overlap. */
-  space(axis, groups, nested = false) {
+  space(axis, groups, nested = false, yieldEnabled = true) {
     if (this.partial) return
     const C = this.C
     for (let k = 0; k + 1 < groups.length; k++) {
@@ -6703,8 +6703,8 @@ export class Composer {
       this.spaced.push([axis, a, b])
       // Match Python's default FACING_LEAST (12, 12) when an older export omits it.
       const least = C.FACING_LEAST?.[axis] ?? 12
-      if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
-          && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
+      if (yieldEnabled && (axis === 0 || axis === 1) && gaps.min < least && gaps.median - gaps.min >= 25
+          && yieldFacingProtrusions(a, b, { axis, least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
       const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
