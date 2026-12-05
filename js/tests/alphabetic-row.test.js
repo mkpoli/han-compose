@@ -2,9 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Composer } from '../src/compose.js'
-import { alphabeticLines, alphabeticRun, fitMetricFrame, isMetricLetter } from '../src/alphabetic-row.js'
+import { alphabeticLines, alphabeticRun, fitMetricFrame, hasAlphabeticBlock, isMetricLetter } from '../src/alphabetic-row.js'
+import { sketch } from '../src/loader.js'
+import { regularLatinSource } from '../src/regular-latin.js'
 import constants from '../src/constants.json' with { type: 'json' }
-import { partOf } from '../src/geometry.js'
+import { fill, groupRings, partOf } from '../src/geometry.js'
 
 const regularLatin = JSON.parse(
   gunzipSync(readFileSync(new URL('../data/sources/regular-latin/outlines.json.gz', import.meta.url))),
@@ -32,13 +34,19 @@ function makeStore(extra = {}) {
 }
 
 describe('alphabetic-row metric helpers', () => {
-  it('recognizes baseline-metric scripts and rejects CJK, punctuation, and empty slots', () => {
-    for (const ch of ['X', 'e', '0', '9', 'é', 'Ａ', 'ａ', 'Δ', 'α', 'А', 'б']) {
+  it('recognizes baseline-metric scripts and rejects CJK, punctuation, symbols, and empty slots', () => {
+    for (const ch of ['X', 'e', '0', '9', '０', '９', 'é', 'Ａ', 'ａ', 'Δ', 'α', 'А', 'б']) {
       expect(isMetricLetter(ch)).toBe(true)
     }
-    for (const ch of ['气', '木', 'あ', '한', 'ㄅ', '-', '.', '⬚', '⿰', 'Xe', '']) {
+    for (const ch of ['气', '木', 'あ', '한', 'ㄅ', '҂', '-', '.', '⬚', '⿰', 'Xe', '']) {
       expect(isMetricLetter(ch)).toBe(false)
     }
+  })
+
+  it('detects nested alphabetic blocks for sketch shard loading', () => {
+    expect(hasAlphabeticBlock(['⿰', 'X', 'e'])).toBe(true)
+    expect(hasAlphabeticBlock(['⿹', '气', ['⿰', 'X', 'e']])).toBe(true)
+    expect(hasAlphabeticBlock(['⿰', '木', '口'])).toBe(false)
   })
 
   it('flattens horizontal alphabetic runs and splits vertical alphabetic stacks into lines', () => {
@@ -148,5 +156,41 @@ describe('alphabetic block composition with bundled Kai Latin (Yuji Syuku)', () 
     expect(hE).toBeLessThan(hX)
     expect(pE.target[3]).toBeLessThan(pX.target[3])
     expect(pE.target[0]).toBeGreaterThan(pX.target[2])
+  })
+
+  it('keeps narrow repeated stems separated after stroke balancing in ⿲WW⿰ll', () => {
+    const composer = new Composer(makeStore(), { fontStyle: 'regular' })
+    const parts = composer.compose('⿲WW⿰ll')
+    expect(parts.map(p => p.origin)).toEqual(['glyph W', 'glyph W', 'glyph l', 'glyph l'])
+    const [l1, l2] = parts.slice(-2)
+    expect(l2.target[0]).toBeGreaterThan(l1.target[2])
+    const [m1, m2] = [l1, l2].map(p => fill(groupRings([p]), 256, constants.face))
+    let overlap = 0
+    for (let i = 0; i < m1.length; i++) if (m1[i] && m2[i]) overlap++
+    expect(overlap).toBe(0)
+  })
+
+  it('keeps pure alphabetic blocks out of automatic cell layout even at 8+ leaves', () => {
+    const composer = new Composer(makeStore(), { fontStyle: 'regular' })
+    const tree = composer.parse('⿰⿰⿰Aa⿰Aa⿰⿰Aa⿰Aa')
+    expect(composer.cellsFor(tree)).toBe(false)
+    const parts = composer.compose('⿰⿰⿰Aa⿰Aa⿰⿰Aa⿰Aa')
+    expect(parts.length).toBe(8)
+    expect(parts[1].target[3] - parts[1].target[1]).toBeLessThan(parts[0].target[3] - parts[0].target[1])
+  })
+
+  it('aligns woodblock native (+31) and fallback (v=0) glyphs onto one baseline', () => {
+    const nativeH = { G: { ...regularLatin.H.G, b: [17, 31, 702, 693], v: 1 }, ink: 3000 }
+    const fallbackEta = { G: { ...regularLatin.H.G, b: [97, 0, 643, 714], v: 0 }, ink: 3000 }
+    const composer = new Composer(makeStore({ H: nativeH, 'Η': fallbackEta }), { fontStyle: 'woodblock' })
+    const [pH, pEta] = composer.compose('⿰HΗ')
+    expect(Math.abs(pH.target[1] - pEta.target[1])).toBeLessThan(1)
+  })
+
+  it('loads letter outlines for a cold loader.sketch() of ⿰Xe', async () => {
+    const src = regularLatinSource()
+    const leaves = await sketch(src, '⿰Xe', { fontStyle: 'regular' })
+    expect(leaves.length).toBe(2)
+    expect(leaves[1].box[3]).toBeLessThan(leaves[0].box[3])
   })
 })

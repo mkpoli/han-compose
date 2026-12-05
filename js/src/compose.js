@@ -1986,6 +1986,7 @@ export class Composer {
     if (key.includes(INCOME_IDS) || key.includes('⿳士⿲女口意祥')) return false
     if (containsRateForm(key) || (containsU26201(key) && this.hasYaoChoice(tree)) || this.bySequence(key) || this.spelled.has(key)) return false
     if (isGroupedForm(key, this.fontStyle) || isComponentForm(key, this.fontStyle)) return false
+    if (alphabeticLines(tree)) return false
     let leaves = 0, supported = true
     const walk = node => {
       if (!Array.isArray(node)) {

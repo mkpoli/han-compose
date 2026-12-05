@@ -9,6 +9,8 @@ import { mapped, placed } from './geometry.js'
 
 /** Scripts whose glyphs share a font baseline, cap-height, x-height, ascenders, and descenders. */
 const METRIC_SCRIPTS = new Set(['latin', 'Grek', 'cyrillic'])
+/** Unicode Letter or Decimal Digit — excludes script-block symbols such as Cyrillic ҂ (U+0482). */
+const LETTER_OR_DIGIT = /^[\p{L}\p{Nd}]$/u
 
 /** Inter-letter ink gap on one line as a fraction of the line's reference height. */
 const TRACK_RATIO = 0.09
@@ -18,6 +20,8 @@ const LINE_GAP_RATIO = 0.14
 const MAX_CONDENSE = 1.35
 /** Maximum horizontal expansion (`sx / sy`) allowed when fitting a narrow block into a wide region. */
 const MAX_EXTEND = 1.05
+/** Native Latin baseline shift in Nôm Na Tống (Woodblock) relative to standard y=0 fallback outlines. */
+const WOODBLOCK_BASELINE = 31
 
 /**
  * Whether `node` is a single literal letter (or digit) from a baseline-metric script.
@@ -26,7 +30,9 @@ const MAX_EXTEND = 1.05
  */
 export function isMetricLetter(node) {
   if (typeof node !== 'string' || isEmpty(node)) return false
-  if ([...node].length !== 1) return false
+  if ([...node].length !== 1 || !LETTER_OR_DIGIT.test(node)) return false
+  const cp = /** @type {number} */ (node.codePointAt(0))
+  if (cp >= 0xFF10 && cp <= 0xFF19) return true
   const script = characterScript(node)
   return script !== null && METRIC_SCRIPTS.has(script)
 }
@@ -92,6 +98,18 @@ export function alphabeticLines(node) {
 }
 
 /**
+ * Whether `node` or any subtree inside it is a metric alphabetic block (used by `sketch()` so cold
+ * sketches load the letter shards they need to measure native case heights).
+ * @param {any} node
+ * @returns {boolean}
+ */
+export function hasAlphabeticBlock(node) {
+  if (!Array.isArray(node)) return false
+  if (alphabeticLines(node)) return true
+  return node.slice(1).some(hasAlphabeticBlock)
+}
+
+/**
  * Fit `source` into `region` keeping aspect distortion within `[1 / MAX_EXTEND, MAX_CONDENSE]`.
  * @param {number[]} source
  * @param {number[]} region
@@ -124,11 +142,11 @@ export function fitMetricFrame(source, region) {
  * @returns {any[] | null}
  */
 export function alphabeticBlockParts(composer, lines, region, atRoot = false) {
-  /** @type {{ char: string, glyph: any }[][]} */
+  /** @type {{ char: string, glyph: any, fallback: boolean }[][]} */
   const resolvedLines = []
   let complete = true
   for (const line of lines) {
-    /** @type {{ char: string, glyph: any }[]} */
+    /** @type {{ char: string, glyph: any, fallback: boolean }[]} */
     const row = []
     for (const ch of line) {
       if (composer.excluded(ch) || composer.forced(ch)) { complete = false; continue }
@@ -136,22 +154,31 @@ export function alphabeticBlockParts(composer, lines, region, atRoot = false) {
       if (!glyph || !glyph.box) { complete = false; continue }
       const [x0, y0, x1, y1] = glyph.box
       if (!(x1 > x0 && y1 > y0)) { complete = false; continue }
-      row.push({ char: ch, glyph })
+      const rec = composer.data?.rec?.(ch)
+      const fallback = Boolean(glyph.contours?.[0]?.foreign || rec?.G?.v === 0)
+      row.push({ char: ch, glyph, fallback })
     }
     resolvedLines.push(row)
   }
   if (!complete) return null
 
-  /** @type {{ items: { char: string, glyph: any }[], rects: number[][], width: number, yMin: number, yMax: number, height: number }[]} */
+  const wbMixed = composer.fontStyle === 'woodblock'
+    && resolvedLines.some(row => row.some(item => !item.fallback))
+    && resolvedLines.some(row => row.some(item => item.fallback))
+
+  /** @type {{ items: { char: string, glyph: any, fallback: boolean }[], rects: number[][], width: number, yMin: number, yMax: number, height: number, refH: number }[]} */
   const laid = []
   let maxRowW = 0
   let maxRowH = 0
   for (const row of resolvedLines) {
     let yMin = Infinity
     let yMax = -Infinity
-    for (const { glyph } of row) {
-      if (glyph.box[1] < yMin) yMin = glyph.box[1]
-      if (glyph.box[3] > yMax) yMax = glyph.box[3]
+    for (const { glyph, fallback } of row) {
+      const shiftY = wbMixed && fallback ? WOODBLOCK_BASELINE : 0
+      const gy0 = glyph.box[1] + shiftY
+      const gy1 = glyph.box[3] + shiftY
+      if (gy0 < yMin) yMin = gy0
+      if (gy1 > yMax) yMax = gy1
     }
     const height = yMax - yMin
     if (!(height > 0)) return null
@@ -161,15 +188,17 @@ export function alphabeticBlockParts(composer, lines, region, atRoot = false) {
     const rects = []
     let cursor = 0
     for (let i = 0; i < row.length; i++) {
-      const [x0, y0, x1, y1] = row[i].glyph.box
+      const { glyph, fallback } = row[i]
+      const shiftY = wbMixed && fallback ? WOODBLOCK_BASELINE : 0
+      const [x0, y0, x1, y1] = glyph.box
       const w = x1 - x0
       if (i > 0) cursor += gap
-      rects.push([cursor, y0, cursor + w, y1])
+      rects.push([cursor, y0 + shiftY, cursor + w, y1 + shiftY])
       cursor += w
     }
     if (cursor > maxRowW) maxRowW = cursor
     if (height > maxRowH) maxRowH = height
-    laid.push({ items: row, rects, width: cursor, yMin, yMax, height })
+    laid.push({ items: row, rects, width: cursor, yMin, yMax, height, refH })
   }
 
   const lineGap = LINE_GAP_RATIO * Math.max(500, Math.min(maxRowH, 750))
@@ -188,7 +217,13 @@ export function alphabeticBlockParts(composer, lines, region, atRoot = false) {
       const { char, glyph } = row.items[i]
       const r = row.rects[i]
       const raw = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
-      parts.push(placed(glyph, glyph.box, mapped(raw, sourceFrame, targetFrame), composer.ink(char), `glyph ${char}`))
+      const part = placed(glyph, glyph.box, mapped(raw, sourceFrame, targetFrame), composer.ink(char), `glyph ${char}`)
+      // Keep narrow single-stem letters (i, l, I) at their laid-out target box so balance()
+      // adjusts them via stroke weight instead of widening their bounding box into neighbours.
+      if (glyph.box[2] - glyph.box[0] < row.refH * 0.5) {
+        part.balanceBox = [0, glyph.box[1], row.refH * 0.5, glyph.box[3]]
+      }
+      parts.push(part)
     }
     top -= row.height + lineGap
   }
