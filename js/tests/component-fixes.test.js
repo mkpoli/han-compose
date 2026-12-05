@@ -1639,7 +1639,8 @@ describe('native FangSong and Pen 𦉪 frames', () => {
     for (const sequence of sequences) {
       const parts = geFrameParts(composer, sequence, face)
       expect(parts.slice(0, 3).map(p => p.origin)).toEqual(['glyph 冂', 'glyph 儿', 'glyph 儿'])
-      expect(parts[0].part.contours).toEqual(composer.glyph('冂').contours)
+      if (sequence === '𦉪') expect(parts[0].part.contours[0].ops.length).toBeLessThan(composer.glyph('冂').contours[0].ops.length)
+      else expect(parts[0].part.contours).toEqual(composer.glyph('冂').contours)
       for (const leg of parts.slice(1, 3)) expect(overlap([parts[0]], [leg])).toBeGreaterThan(0)
       if (parts[3]) expect(overlap(parts.slice(1, 3), [parts[3]])).toBe(0)
       expect(parts.every(p => p.fixed)).toBe(true)

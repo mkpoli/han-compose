@@ -320,6 +320,9 @@ const GE_DONORS = {
     裔: '3618847597c0f20438df7a89dd8ffb72617473b2db94c7bf02abac85e8121f84',
     十: '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
   },
+  regular: {
+    𦉪: 'b5de50fff906291bb7e0399db6507494e0e3c4994a9046fdc13aa10ecf8d3b7d',
+  },
 }
 
 /** Native outlines used by the full-height 𦉪 forms, including a standalone leaf. */
@@ -327,6 +330,7 @@ export function geFrameDonors(key, style) {
   if (style === 'fangsong' && ['𦉪', '⿵𦉪丅', '⿵𦉪十'].includes(key)) {
     return ['冂', '儿', ...(key === '𦉪' ? [] : [key.endsWith('丅') ? '丅' : '十'])]
   }
+  if (style === 'regular' && key === '𦉪') return ['𦉪']
   return style === 'pen-writing' && key === '⿵𦉪十' ? ['裔', '十'] : []
 }
 
@@ -345,10 +349,18 @@ export function geFrameParts(composer, key, region) {
     return { ...weighted, ...fitInk(weighted, base), fixed: true }
   }
   let outer, inner
+  if (style === 'regular') {
+    const [ge] = glyphs
+    // Trim the bottom-right hook of Regular 𦉪 (ops 21..25) to match Sans, Serif, and Pen.
+    const hookless = derived(ge, [contourSections(ge.contours, [0, 0, 20], [0, 26, ge.contours[0].ops.length - 1])])
+    return [placed(hookless, hookless.box, fitted(hookless.box, region, composer.C.STRETCH), composer.ink('𦉪'), 'glyph 𦉪')]
+  }
   if (style === 'fangsong') {
     const [frame, legs, inside] = glyphs
+    // Trim the bottom-right hook of standalone FangSong 𦉪 (ops 0..8) to match Sans, Serif, and Pen.
+    const frameBody = inside ? frame : derived(frame, [contourSections(frame.contours, [0, 8, 44])])
     const legSlot = [0.14, inside ? 0.51 : 0.25, 0.82, 0.93]
-    outer = [put(frame, '冂', [0, 0, 1, 1])]
+    outer = [put(frameBody, '冂', [0, 0, 1, 1])]
     // Keep a channel between 十's head and 乚's upright. Both 儿 strokes join the lintel.
     for (const [i, contour] of legs.contours.entries()) {
       const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
