@@ -938,42 +938,42 @@ const RI_PIE_FACES = {
     chang: '9f1e38d2b584b1939dc8f1286135912a850443f83cb03b5109b7cb836979380f',
     pie: 'be6e7c77ed22a138be59cae82446668db20e3f4a9ecd6cf3beaa3e60b9777751',
     contours: [3, 4, 5], inner: [501.5, 327.5],
-    topPie: { char: '卑', hash: '57944f6ff8d18e1ac9ac91772e081fcc0d83245de3cb08e60ed42f799ffa49b2', contour: 3 },
+    topPie: { char: '卑', hash: '57944f6ff8d18e1ac9ac91772e081fcc0d83245de3cb08e60ed42f799ffa49b2', contour: 3, x0: 0.37, x1: 0.56, hAbove: 0.115, riTop: 0.875 },
     shi: { char: '卑', hash: '57944f6ff8d18e1ac9ac91772e081fcc0d83245de3cb08e60ed42f799ffa49b2', contours: [6, 7], barFrac: 0.55 },
   },
   serif: {
     chang: '16a07bf7631e026b23094d53b7f9ed21118f1bb9138c5b9efae1d49c07c95106',
     pie: '12e1853850e8835f94404d0791cbab5c3699809e4343e8e04a636126138fa7d9',
     contours: [4, 5, 6, 7], inner: [498, 330],
-    topPie: { char: '卑', hash: '9b351b72b99a6e103bf37a8873ab5eeddd3cccee5062b82f127193583f3379f2', contour: 7 },
+    topPie: { char: '卑', hash: '9b351b72b99a6e103bf37a8873ab5eeddd3cccee5062b82f127193583f3379f2', contour: 7, x0: 0.40, x1: 0.61, hAbove: 0.13, riTop: 0.86 },
     shi: { char: '卑', hash: '9b351b72b99a6e103bf37a8873ab5eeddd3cccee5062b82f127193583f3379f2', contours: [1, 2], barFrac: 0.51 },
   },
   fangsong: {
     chang: 'cd0ad2c0c5f845e064e6440980c6a17628f36d9164dbb207f8c9b8d98625eb8f',
     pie: '28ae5a6b2a054b8427219468f99f957470444028396162ba75dfa52335a4016e',
     contours: [0, 1], counter: 1,
-    topPie: { char: '光', hash: 'ab5c83eda89f627cd9374f1bdc55f297590ea0904d332f618ca12920ab8f01fa', contour: 3 },
+    topPie: { char: '光', hash: 'ab5c83eda89f627cd9374f1bdc55f297590ea0904d332f618ca12920ab8f01fa', contour: 3, x0: 0.30, x1: 0.55, hAbove: 0.185, riTop: 0.81 },
     shi: { char: '粹', hash: 'fdcb89274ddca43a518db94fa8dac9e6786e7e0d195bcf90acfbd3646eb4933e', contours: [1], barFrac: 0.62, shiftX: 0.025 },
   },
   regular: {
     chang: 'e71e857af5fde1c50f680fee4f5cfb65b3c172039861281ce39b753ac9b16bcb',
     pie: '2c3ed20c614721563f10e4e3ae4267510c13589322618e0fee0a46fce44ea50e',
     contours: [0, 1, 2], counter: 1,
-    topPie: { char: '妥', hash: '87ca122a7dac3000add98d1b3f675496729539c1107705633e1810710d6374d2', contour: 3 },
+    topPie: { char: '妥', hash: '87ca122a7dac3000add98d1b3f675496729539c1107705633e1810710d6374d2', contour: 3, x0: 0.26, x1: 0.54, hAbove: 0.165, riTop: 0.83 },
     shi: { char: '萃', hash: 'a8be2a94460222872952e6b059941cfbb60ddd4573252c956d87f59501d1d288', contours: [2], barFrac: 0.64, shiftX: 0.03 },
   },
   'pen-writing': {
     chang: '581a19d1fbf673e6717e0f54934bd057f8abd704b8c370a938ef36b397644422',
     pie: 'ea4cd61f8ca90215144de4b8b1f0e4387c61097afd0b5820c7bb204d5c75d46e',
     contours: [3, 4, 5], counter: 1,
-    topPie: { char: '光', hash: 'd8b834d97a1754c49a6582b3b4a0dcc688ed157239e9d05cbd36894c2d580432', contour: 1 },
+    topPie: { char: '光', hash: 'd8b834d97a1754c49a6582b3b4a0dcc688ed157239e9d05cbd36894c2d580432', contour: 1, x0: 0.26, x1: 0.51, hAbove: 0.155, riTop: 0.84 },
     shi: { char: '俾', hash: 'dd0ed24469fc2daabc134d0c250b4ad30686d99c862b131dcc5242cca10aae1b', contours: [6], barFrac: 0.60 },
   },
   woodblock: {
     chang: '64d2d0ea93f4cc5b54acbd81f4caad476efea8bf1aac8fc5b79c2be0e0e7aaad',
     pie: 'd20bd22aa7c5a4ef6c56a7cae519ff1fc9f3ee710d3d11e03c71bb581bac6563',
     contours: [0, 2, 3], counter: 2,
-    topPie: { char: '采', hash: 'a749114efe0b0d1a67404ac15b04f9fc66332d614ce81d509ffa84ec0a3d7372', contour: 4 },
+    topPie: { char: '采', hash: 'a749114efe0b0d1a67404ac15b04f9fc66332d614ce81d509ffa84ec0a3d7372', contour: 4, x0: 0.28, x1: 0.52, hAbove: 0.145, riTop: 0.855 },
     shi: {
       char: '陴', hash: '81feff4ab784fc28e0617ccae7bee3c8ac894e1ae652d3a8a9309f72f61250b6', contours: [5], barFrac: 0.56,
       wide: { char: '早', hash: 'f6ab67f758633a735710321d2b4f2d34bb6ce02a9d8d40b343032109f17e0b43', contours: [2], barFrac: 0.59, shiftX: 0.03 },
@@ -1034,10 +1034,11 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
   const fixed = composer.staticFace ? { fixed: true } : {}
   const leafOf = leaf => (leaf !== undefined ? { leaf } : {})
   const wideRi = derived(host, spec.contours.map(i => host.contours[i]))
+  const rt = spec.topPie.riTop
   const riFrac = !hasTopPie && !hasShi ? [0.04, 0.30, 0.96, 0.96]
-    : hasTopPie && !hasShi ? [0.05, 0.24, 0.95, 0.85]
+    : hasTopPie && !hasShi ? [0.05, 0.24, 0.95, rt]
     : !hasTopPie && hasShi ? [0.09, 0.45, 0.91, 0.96]
-    : [0.10, 0.43, 0.90, 0.86]
+    : [0.10, 0.43, 0.90, rt]
   const riTarget = mapped(riFrac, [0, 0, 1, 1], box)
   const riPlaced = {
     ...placed(wideRi, wideRi.box, riTarget, composer.ink('昌'), '日 from 昌'),
@@ -1055,14 +1056,15 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
     const tpHost = composer.glyph(spec.topPie.char)
     if (!tpHost || spec.topPie.contour >= tpHost.contours.length) return null
     const tp = derived(tpHost, [tpHost.contours[spec.topPie.contour]])
-    const tpBot = barY, tpTop = Math.min(box[3], riTarget[3] + 0.13 * h), tpH = tpTop - tpBot
-    if (!(tpH > 0)) return null
-    const tpW = Math.min(tpH * (widthOf(tp.box) / heightOf(tp.box)), 0.24 * w)
-    // Center top ㇒ slightly left of 日’s vertical centerline (matching native 卑/俾/白 across all six faces)
-    // and keep fixed: true so variable-face balancing never detaches it from 日’s top bar.
-    const tpX0 = cx - 0.04 * widthOf(riTarget) - 0.5 * tpW
+    const riW = widthOf(riTarget)
+    const tpBot = barY, tpTop = Math.min(box[3], riTarget[3] + spec.topPie.hAbove * h)
+    if (!(tpTop > tpBot)) return null
+    // Place and size top ㇒ directly from each face’s measured native 卑/俾 position relative to 日,
+    // keeping fixed: true so variable-face balancing never shrinks or detaches it from 日’s top bar.
+    const tpX0 = riTarget[0] + spec.topPie.x0 * riW
+    const tpX1 = riTarget[0] + spec.topPie.x1 * riW
     out.push({
-      ...placed(tp, tp.box, [tpX0, tpBot, tpX0 + tpW, tpTop], composer.ink(spec.topPie.char), `㇒ from ${spec.topPie.char}`),
+      ...placed(tp, tp.box, [tpX0, tpBot, tpX1, tpTop], composer.ink(spec.topPie.char), `㇒ from ${spec.topPie.char}`),
       ...leafOf(topLeaf),
       fixed: true,
     })
