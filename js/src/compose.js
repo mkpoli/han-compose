@@ -1025,6 +1025,7 @@ export const designedSources = (tree, style = 'sans') => {
       out.add(ch)
       if (donor) out.add(donor.host)
     }
+    if (op === '⿺' && keyOf(node) === '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心' && style === 'pen-writing') out.add('𰻞')
     if ((op === '⿱' && keyOf(node) === '⿱五⿻足⿰矢隹') || (op === '⿻' && keyOf(node) === '⿻足⿰矢隹')) {
       for (const char of '五足矢隹知') out.add(char)
     }
