@@ -29,6 +29,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
+import { nestUnderArch } from './arch-nesting.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -5375,7 +5376,7 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups)
@@ -5743,7 +5744,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups)
@@ -6692,7 +6693,7 @@ export class Composer {
    *  A median gap can look clear while one stroke reaches into the other (𠂊's hook into 巾's bar);
    *  the closest strokes keep the style's least gap as well, and an export without one settles
    *  overlapping ink by the overlap. */
-  space(axis, groups, nested = false) {
+  space(axis, groups, nested = false, yieldEnabled = true) {
     if (this.partial) return
     const C = this.C
     for (let k = 0; k + 1 < groups.length; k++) {
@@ -6705,6 +6706,9 @@ export class Composer {
       const least = C.FACING_LEAST?.[axis] ?? 12
       if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
           && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
+        gaps = facing(a, b, axis) ?? gaps
+      } else if (axis === 1 && yieldEnabled
+          && nestUnderArch(a, b, { least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
       const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
