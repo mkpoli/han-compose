@@ -6,7 +6,7 @@ import { alphabeticLines, alphabeticRun, fitMetricFrame, hasAlphabeticBlock, isM
 import { sketch } from '../src/loader.js'
 import { regularLatinSource } from '../src/regular-latin.js'
 import constants from '../src/constants.json' with { type: 'json' }
-import { fill, groupRings, partOf } from '../src/geometry.js'
+import { drawnBox, fill, groupRings, partOf } from '../src/geometry.js'
 
 const regularLatin = JSON.parse(
   gunzipSync(readFileSync(new URL('../data/sources/regular-latin/outlines.json.gz', import.meta.url))),
@@ -180,11 +180,18 @@ describe('alphabetic block composition with bundled Kai Latin (Yuji Syuku)', () 
   })
 
   it('aligns woodblock native (+31) and fallback (v=0) glyphs onto one baseline', () => {
-    const nativeH = { G: { ...regularLatin.H.G, b: [17, 31, 702, 693], v: 1 }, ink: 3000 }
-    const fallbackEta = { G: { ...regularLatin.H.G, b: [97, 0, 643, 714], v: 0 }, ink: 3000 }
+    const rectGlyph = (b, v) => {
+      const [x0, y0, x1, y1] = b
+      const pts = Int16Array.from([x0, y0, x1, y0, x1, y1, x0, y1].map(n => Math.round(n * 4)))
+      const light = Buffer.from(pts.buffer).toString('base64')
+      const zero = Buffer.from(new Int16Array(8).buffer).toString('base64')
+      return { G: { b, p: [['MLLL', light, zero]], v }, ink: 3000 }
+    }
+    const nativeH = rectGlyph([17, 31, 702, 693], 1)
+    const fallbackEta = rectGlyph([97, 0, 643, 714], 0)
     const composer = new Composer(makeStore({ H: nativeH, 'Η': fallbackEta }), { fontStyle: 'woodblock' })
     const [pH, pEta] = composer.compose('⿰HΗ')
-    expect(Math.abs(pH.target[1] - pEta.target[1])).toBeLessThan(1)
+    expect(Math.abs(drawnBox(pH)[1] - drawnBox(pEta)[1])).toBeLessThan(1)
   })
 
   it('loads letter outlines for a cold loader.sketch() of ⿰Xe', async () => {
