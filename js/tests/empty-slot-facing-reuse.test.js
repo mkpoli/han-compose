@@ -136,4 +136,42 @@ describe('empty-slot non-sided facing reuse', () => {
     const atRoot = c.node('惠', [50, 0, 450, 850], true)
     expect(atRoot[0].origin).toBe('glyph 惠')
   })
+
+  test('rejects post-HOST_SNAP stretch overflow and borrows cleaner non-sided enclosure cut (⿺1)', () => {
+    const store = makeStore({
+      records: {
+        㒸: { G: { b: [70, -95, 976, 813], p: rectContours(70, -95, 976, 813, 2), v: 1 }, ink: 100, v: 1 },
+        䃍: { ink: 100, v: 1 },
+        鐩: { ink: 100, v: 1 },
+      },
+      hostMap: {
+        'R:㒸': [hostEntry('䃍', '⿰', ['石'], [335, -86, 985, 800], 2, { v: 1, j: 1, wh: 1 })],
+        '⿺1:㒸': [hostEntry('鐩', '⿺', ['辶'], [568, 38, 946, 793], 2, { v: 1, j: 0, wh: 0 })],
+      },
+    })
+    const c = new Composer(store, { fontStyle: 'pen-writing' })
+    const res = c.ranked('⿰', 0, '㒸', ['龠'], [45, -78, 448, 774], true)
+    expect(res.map(r => r[1].record.h)).toEqual(['鐩'])
+  })
+
+  test('does not snap cross-axis host coordinates into an orthogonal linear layout', () => {
+    const store = makeStore({
+      records: {
+        惠: { G: { b: [0, 0, 1000, 1000], p: rectContours(0, 0, 1000, 1000, 6) }, ink: 100, v: 1 },
+        心: { G: { b: [100, 0, 900, 300], p: rectContours(100, 0, 900, 300, 4) }, ink: 100, v: 1 },
+        穗: { ink: 100, v: 1 },
+        慈: { ink: 100, v: 1 },
+      },
+      hostMap: {
+        'R:惠': [hostEntry('穗', '⿰', ['禾'], [400, 0, 950, 500], 6, { v: 1, j: 1, wh: 1 })],
+        'B:心': [hostEntry('慈', '⿱', ['兹'], [100, 0, 900, 280], 4, { v: 1, j: 1, wh: 1 })],
+      },
+    })
+    const c = new Composer(store, { fontStyle: 'regular' })
+    c.learnedBoxes = () => [[100, 300, 900, 800], [100, 0, 900, 280]]
+    const out = c.learned('⿱', ['惠', '心'], null)
+    expect(out).not.toBeNull()
+    expect(out[0].target[0]).toBe(100)
+    expect(out[0].target[2]).toBe(900)
+  })
 })

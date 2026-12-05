@@ -4873,7 +4873,17 @@ export class Composer {
         const b = cut.box
         const shape = Math.abs(Math.log(((b[2] - b[0]) / Math.max(b[3] - b[1], 1)) / aspect))
         const size = Math.abs(Math.log(Math.max(b[2] - b[0], 1) * Math.max(b[3] - b[1], 1) / Math.max((box[2] - box[0]) * (box[3] - box[1]), 1)))
-        if (emptySlot && stretchOf(b, box) > C.STRETCH) return null
+        if (emptySlot) {
+          let placedBox = box
+          if (isPlaced && h.wh && op in this.AXIS && (!h.op || this.AXIS[h.op] === this.AXIS[op])) {
+            const s = stretchOf(b, box)
+            if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
+              const across = 1 - this.AXIS[op]
+              placedBox = [0, 1, 2, 3].map(k => k % 2 === across ? b[k] : box[k])
+            }
+          }
+          if (stretchOf(b, placedBox) > C.STRETCH) return null
+        }
         const stretch = stretchPenalty(b, box, C.STRETCH)
         let near = 0
         if (isPlaced) near = h.wh && !facing ? [0, 1, 2, 3].reduce((s, k) => s + Math.abs(b[k] - box[k]), 0) / 4 / C.PLACED_UNITS : C.PLACED_NESTED
@@ -4924,14 +4934,26 @@ export class Composer {
       if (found.length) return finalize(found)
     }
     // When no positional alternative yields any usable cut in `place`, borrow native cuts from
-    // a non-sided facing place (R -> L, B -> T) rather than collapsing to a squeezed square glyph.
+    // non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
     if (facing && !C.SIDED_PLACES.includes(facing) && !(op in this.ENCLOSE)
         && typeof node === 'string' && !this.stroked(node)
         && !this.strokesAlong(this.renderKey(node), PLACE_AXIS[place])) {
       const written = this.renderKey(node)
-      let found = weighed(this.hostsOf(written, facing, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS).map(h => [h, true]), written, true, true)
-      const local = found.filter(r => r[2].v === 1 && r[2].j === 1)
-      if (local.length) found = local
+      const extraPlaces = [facing]
+      for (const p of this.data.places(written)) {
+        if (p !== facing && !C.SIDED_PLACES.includes(p)
+            && !C.ENCLOSING_PLACES.includes(p) && !C.COMBINING_PLACES.includes(p)
+            && !p.startsWith('⿻') && !extraPlaces.includes(p)) {
+          extraPlaces.push(p)
+        }
+      }
+      const candRows = []
+      for (const p of extraPlaces) {
+        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS)) {
+          candRows.push([h, true])
+        }
+      }
+      const found = weighed(candRows, written, true, true)
       if (found.length) return finalize(found)
     }
     return []
@@ -5351,7 +5373,7 @@ export class Composer {
           continue
         }
       }
-      if (!region && op in this.AXIS && drawn.wh) {
+      if (!region && op in this.AXIS && drawn.wh && (!drawn.op || this.AXIS[drawn.op] === this.AXIS[op])) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]

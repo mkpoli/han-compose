@@ -1715,6 +1715,8 @@ class Host:
     layout: list[Box] | None = None
     #: Whether the node is the whole character, so its pieces stand where the designer put them in the em.
     whole: bool = False
+    #: Operator of the host node (`⿰`, `⿺`, ...), when known.
+    op: str = ""
 
 
 class _FittedEnclosure(list[Placed]):
@@ -2873,7 +2875,7 @@ class Composer:
         cut = self._cut(part, node, strict)
         if cut is None or self._traded(cut[0], node[1:]):
             return self._cover_stack_host(char, tree, path, strict)
-        return Host(char, cut[0], part.box, cut[1], whole=not path)
+        return Host(char, cut[0], part.box, cut[1], whole=not path, op=node[0])
 
 
 
@@ -2905,7 +2907,7 @@ class Composer:
                               if isinstance(operand, str)):
             return None
         gap = ((pieces[0].box[1] - pieces[1].box[3]) + (pieces[1].box[1] - pieces[2].box[3])) / 2
-        return Host(char, pieces, glyph.box, gap, whole=True)
+        return Host(char, pieces, glyph.box, gap, whole=True, op=node[0])
 
     def _traded(self, pieces: list[Part], operands: list[Node]) -> bool:
         """Whether pieces the variable font draws traded a stroke: one has fewer outlines than its
@@ -3042,8 +3044,14 @@ class Composer:
                 size = abs(math.log(max(piece[2] - piece[0], 1) * max(piece[3] - piece[1], 1)
                                     / max((box[2] - box[0]) * (box[3] - box[1]), 1)))
                 s = Composer._stretch(piece, box)
-                if empty_slot and s > STRETCH:
-                    return None
+                if empty_slot:
+                    placed_box = box
+                    host_op = getattr(found, "op", "")
+                    if placed and found.whole and op in AXIS and (not host_op or AXIS.get(host_op) == AXIS[op]) and not HOST_SNAP < s <= HOST_EXTENT:
+                        across = 1 - AXIS[op]
+                        placed_box = tuple(piece[k] if k % 2 == across else box[k] for k in range(4))
+                    if Composer._stretch(piece, placed_box) > STRETCH:
+                        return None
                 stretch_pen = 2.0 * math.log(s / STRETCH) if s > STRETCH else 0.0
                 near = 0.0
                 if placed:
@@ -3114,17 +3122,26 @@ class Composer:
             if found_all:
                 return finalize(found_all)
         # When no positional alternative yields any usable cut in `place`, borrow native cuts from
-        # a non-sided facing place (R -> L, B -> T) rather than collapsing to a squeezed square glyph.
+        # non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
         stroked_fn = getattr(self, "stroked", None)
         if (facing and facing not in SIDED_PLACES and op not in ENCLOSE
                 and isinstance(node, str)
                 and not (stroked_fn is not None and stroked_fn(node))
                 and not (strokes_along is not None and strokes_along(node, PLACE_AXIS.get(place)))):
             written = key(node)
-            found_all = weighed([(entry, True) for entry in hosts.get((facing, written), [])
-                                 if self.font.own(entry[0])][:KIN_HOSTS], facing=True, empty_slot=True)
-            local = [row for row in found_all if self.font.own(row[1].char) and row[1].char in self.japanese]
-            found_all = local or found_all
+            places_map = getattr(self, "_places", None)
+            extra_places = [facing]
+            if places_map is not None:
+                for p, w in places_map.get(written, ()):
+                    if (w == written and p != facing and p not in SIDED_PLACES
+                            and p not in ENCLOSING_PLACES and p not in COMBINING_PLACES
+                            and not p.startswith("⿻") and p not in extra_places):
+                        extra_places.append(p)
+            cand_rows = []
+            for p in extra_places:
+                cand_rows += [(entry, True) for entry in hosts.get((p, written), [])
+                              if self.font.own(entry[0])][:KIN_HOSTS]
+            found_all = weighed(cand_rows, facing=True, empty_slot=True)
             if found_all:
                 return finalize(found_all)
         return []
@@ -4057,7 +4074,8 @@ class Composer:
                     feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=room, anchor=anchor)
                     inner_fitted = inner_fitted and feasible
                     continue
-            if region is None and op in AXIS and drawn.whole and not HOST_SNAP < self._stretch(source.box, box) <= HOST_EXTENT:
+            host_op = getattr(drawn, "op", "")
+            if region is None and op in AXIS and drawn.whole and (not host_op or AXIS.get(host_op) == AXIS[op]) and not HOST_SNAP < self._stretch(source.box, box) <= HOST_EXTENT:
                 across = 1 - AXIS[op]
                 box = tuple(source.box[k] if k % 2 == across else box[k] for k in range(4))
             if op in AXIS and self._stretch(source.box, box) > STRETCH:

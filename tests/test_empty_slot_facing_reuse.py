@@ -8,7 +8,8 @@ from han_compose import compose as C
 
 def _rect(x0: float, y0: float, x1: float, y1: float) -> C.Part:
     pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
-    contour = C.Contour(ops=[("M", 1), ("L", 1), ("L", 1), ("L", 1)], light=pts, heavy=pts)
+    ops = (("moveTo", 1, False),) + (("lineTo", 1, False),) * 3
+    contour = C.Contour(ops=ops, light=pts, heavy=pts)
     return C.Part([contour])
 
 
@@ -63,7 +64,50 @@ def _mock_composer(*, op="⿰", index=0, node="惠", alts=None, same=(), facing=
 def test_empty_left_slot_borrows_native_right_cut():
     c, _ = _mock_composer(op="⿰", index=0, node="惠", same=(), facing="穗蟪", native="穗蟪", japanese="穗")
     res = C.Composer._ranked(c, "⿰", 0, "惠", ["龠"], (0, 0, 400, 800))
-    assert [h.char for _, h, _ in res] == ["穗"]
+    assert [h.char for _, h, _ in res] == ["穗", "蟪"]
+
+
+def test_empty_slot_rejects_post_host_snap_stretch_overflow_and_uses_non_sided_enclosure():
+    # R host 䃍 has raw stretch 1.55 <= 1.6, but HOST_SNAP to its taller y pushes stretch to 1.62 > 1.6.
+    # Non-sided enclosure inner cut 鐩 (⿺1) fits cleanly at stretch ~1.07 without aborting learned().
+    entries = {
+        ("R", "㒸"): [("䃍", ("⿰", "石", "㒸"), (), 1)],
+        ("⿺1", "㒸"): [("鐩", ("⿺", "辶", "㒸"), (), 1)],
+    }
+    boxes = {"䃍": (335, -86, 985, 800), "鐩": (568, 38, 946, 793)}
+    ops = {"䃍": "⿰", "鐩": "⿺"}
+
+    def host(ch, tree, path):
+        p = _part_with_n(boxes[ch], 2)
+        return NS(char=ch, pieces=[p, p], whole=(ch == "䃍"), op=ops[ch])
+
+    font = NS(own=lambda ch: ch in boxes, glyph=lambda ch: None, style=NS(own_hosts=False))
+    c = NS(
+        hosted=True, _index=(entries, {}), _places={"㒸": [("R", "㒸"), ("⿺1", "㒸")]},
+        font=font, exclude=set(), japanese={"䃍"}, ink=lambda n: 100.0,
+        alternatives=lambda n, p: ["㒸"], _host_node=host, _outlines=lambda n: 2,
+        _native_shapes=lambda rows: rows, _stretch=C.Composer._stretch,
+        stroked=lambda n: False, _strokes_along=lambda ch, axis: False,
+    )
+    res = C.Composer._ranked(c, "⿰", 0, "㒸", ["龠"], (45, -78, 448, 774), placed=True)
+    assert [h.char for _, h, _ in res] == ["鐩"]
+
+
+def test_cross_axis_host_does_not_snap_in_learned_axis():
+    # A right-side ⿰ cut borrowed into a top ⿱ slot must not snap its x coordinates to the right half.
+    top_cut = _part_with_n((400, 0, 950, 500), 6)
+    bot_cut = _part_with_n((100, 0, 900, 300), 4)
+    font = NS(own=lambda ch: True, has=lambda ch: True, glyph=lambda ch: None,
+              style=NS(name="regular", own_hosts=False, weighted=False, facing_least=(24.0, 20.0)))
+    comp = C.Composer(font, {}, weighted=False)
+    comp._learned_boxes = lambda op, keys, region: [(100.0, 300.0, 900.0, 800.0), (100.0, 0.0, 900.0, 280.0)]
+    comp._host = lambda op, i, child, sibs, box, placed=False: (
+        (C.Host("穗", [top_cut, top_cut], top_cut.box, 0.0, whole=True, op="⿰"), 1)
+        if i == 0 else (C.Host("慈", [bot_cut, bot_cut], bot_cut.box, 0.0, whole=True, op="⿱"), 1)
+    )
+    placed = comp._learned("⿱", ["惠", "心"], None)
+    assert placed is not None
+    assert placed[0].target[0] == 100.0 and placed[0].target[2] == 900.0
 
 
 def test_excluded_or_uncut_left_slot_borrows_native_right_cut():
