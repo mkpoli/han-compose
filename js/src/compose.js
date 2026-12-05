@@ -7320,7 +7320,11 @@ function fitGaoUprights(piece, target) {
 
 // Calibrated against the em-square ink coverage of 羹, 羸, 簋, 營, 膏 and 薑.
 function balanceGaoMouth(parts, style) {
-  const frame = parts.find(part => part.branch[0] === 2 && part.branch[1] === 0)
+  const binary = !parts.some(part => part.branch[0] === 2)
+  const slotOf = part => binary
+    ? (part.branch[0] === 0 ? [0, undefined] : part.branch[1] === 0 ? [1, undefined] : [2, part.branch[2]])
+    : part.branch
+  const frame = parts.find(part => { const [band, inner] = slotOf(part); return band === 2 && inner === 0 })
   let weights
   // In this Kureedo export the second outline is lighter. Moving away from it adds ink.
   if (style === 'pen-writing' && frame?.origin === 'host 裔') weights = [-0.14, -0.48, -0.10, -0.64]
@@ -7328,7 +7332,7 @@ function balanceGaoMouth(parts, style) {
   else if (style === 'fangsong' && frame?.origin === 'glyph 冂') weights = [0.21, 0.73, 0.12, 0.76]
   else return
   for (const part of parts) {
-    const [band, inner] = part.branch
+    const [band, inner] = slotOf(part)
     const weight = style === 'fangsong' && part.origin === 'host 兜' && band === 2
       ? 0.45 : weights[band === 2 && inner === 1 ? 3 : band]
     part.weight = Array.isArray(weight) ? weight.slice() : [weight, weight]
