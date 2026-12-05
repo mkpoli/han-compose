@@ -82,38 +82,6 @@ describe('contextual yielding (避讓)', () => {
     expect(aPart.part.contours[0].light[2]).toBeCloseTo(420, 5)
   })
 
-  test('retracts a localized vertical stem protrusion in vertical stacks (axis 1)', () => {
-    // Top operand: horizontal bar [100..900, 620..700] + descending center stem [460..540, 480..700]
-    const topBar = rectContour(100, 620, 900, 700, 8)
-    const topStem = rectContour(460, 480, 540, 700, 8)
-    const origStemLight = Float64Array.from(topStem.light)
-    const origStemHeavy = Float64Array.from(topStem.heavy)
-    const topPart = makePlaced([topBar, topStem], [100, 480, 900, 700], [100, 480, 900, 700], 'glyph 十')
-
-    // Bottom operand: flat horizontal top edge [100..900, 120..500] (overlaps stem by 20 units)
-    const botBox = rectContour(100, 120, 900, 500)
-    const botPart = makePlaced([botBox], [100, 120, 900, 500], [100, 120, 900, 500], 'glyph 口')
-
-    const changed = yieldFacingProtrusions([topPart], [botPart], { axis: 1, least: 16, stem: 80 })
-    expect(changed).toBe(true)
-
-    // Original arrays are untouched.
-    expect(Array.from(topStem.light)).toEqual(Array.from(origStemLight))
-
-    // Descending stem tip lifted clear of bottom operand's top edge (500 + 16 = 516).
-    const newStem = topPart.part.contours[1]
-    const newStemBottom = Math.min(newStem.light[1], newStem.light[3])
-    expect(newStemBottom).toBeGreaterThanOrEqual(515)
-
-    // Heavy-light delta is preserved on retracted y coordinates.
-    for (let i = 1; i < newStem.light.length; i += 2) {
-      expect(newStem.heavy[i] - newStem.light[i]).toBeCloseTo(origStemHeavy[i] - origStemLight[i], 5)
-    }
-
-    // Flat bottom operand did not protrude and stays untouched.
-    expect(botPart.part.contours[0].light[5]).toBeCloseTo(500, 5)
-  })
-
   test('skips full-height parallel collisions and same-origin designed cuts', () => {
     // Two tall rectangles overlapping across their full height -> not a localized protrusion.
     const aTall = makePlaced([rectContour(100, 100, 510, 900)], [100, 100, 510, 900], [100, 100, 510, 900], 'glyph A')

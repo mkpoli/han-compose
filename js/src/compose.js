@@ -29,6 +29,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
+import { nestUnderArch } from './arch-nesting.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -6703,8 +6704,11 @@ export class Composer {
       this.spaced.push([axis, a, b])
       // Match Python's default FACING_LEAST (12, 12) when an older export omits it.
       const least = C.FACING_LEAST?.[axis] ?? 12
-      if (yieldEnabled && (axis === 0 || axis === 1) && gaps.min < least && gaps.median - gaps.min >= 25
-          && yieldFacingProtrusions(a, b, { axis, least, stem: this.stem0[0][0] })) {
+      if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
+          && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
+        gaps = facing(a, b, axis) ?? gaps
+      } else if (axis === 1 && yieldEnabled
+          && nestUnderArch(a, b, { least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
       const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
