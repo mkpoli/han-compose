@@ -123,7 +123,7 @@ function retractGroup(group, side, profile, stem) {
     const anchor = side === 'right' ? tx1 - zoneW : tx0 + zoneW
 
     let partChanged = false
-    const newContours = p.part.contours.map(c => {
+    const newContours = p.part.contours.map((/** @type {any} */ c) => {
       const srcL = c.light
       const srcH = c.heavy
       const sameHeavy = srcH === srcL
