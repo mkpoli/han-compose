@@ -359,18 +359,18 @@ export function geFrameParts(composer, key, region) {
     const [shu, bar, legs] = glyphs
     const left = put(shu, '丨', [0.05, 0.04, 0.17, 0.94])
     const top = put(bar, '一', [0.06, 0.82, 0.96, 0.96])
-    const right = put(shu, '丨', [0.83, 0.04, 0.95, 0.94])
+    const right = put(shu, '丨', [0.83, 0.04, 0.95, 0.92])
     top.sameLeaf = true
     right.sameLeaf = true
     outer = [left, top, right]
-    const legSlot = [0.16, 0.22, 0.82, 0.90]
-    for (const [i, contour] of legs.contours.entries()) {
-      const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
-      if (i === 0) slot[0] += 0.03
-      const leg = put(derived(legs, [contour]), '儿', slot, [0.45, 0.35])
-      leg.sameLeaf = true
-      outer.push(leg)
-    }
+    const legBoxes = legs.contours.map(c => pointsBox(c.light))
+    const leftIdx = legBoxes[0][0] <= legBoxes[1][0] ? 0 : 1
+    const rightIdx = 1 - leftIdx
+    const pie = put(derived(legs, [legs.contours[leftIdx]]), '儿', [0.18, 0.22, 0.44, 0.885], [0.45, 0.35])
+    const wan = put(derived(legs, [legs.contours[rightIdx]]), '儿', [0.54, 0.24, 0.80, 0.90], [0.45, 0.35])
+    pie.sameLeaf = true
+    wan.sameLeaf = true
+    outer.push(pie, wan)
     return outer
   }
   if (key === '𦉪' && style === 'regular') {
@@ -378,15 +378,15 @@ export function geFrameParts(composer, key, region) {
     const zhe = nativeStroke('𠃍', style, ch => composer.glyphRecord(ch))
     if (!zhe) return null
     const [shu, legs] = glyphs
-    const left = put(shu, '丨', [0.03, 0.06, 0.17, 0.94])
-    const turn = put(zhe, '𠃍', [0.06, 0.05, 0.99, 0.98])
+    const left = put(shu, '丨', [0.03, 0.06, 0.17, 0.925])
+    const turn = put(zhe, '𠃍', [0.05, 0.05, 0.99, 0.98])
     turn.sameLeaf = true
     outer = [left, turn]
     const legBoxes = legs.contours.map(c => pointsBox(c.light))
     const leftIdx = legBoxes[0][0] <= legBoxes[1][0] ? 0 : 1
     const rightIdx = 1 - leftIdx
-    const pie = put(derived(legs, [legs.contours[leftIdx]]), '儿', [0.15, 0.26, 0.43, 0.93], [0.25, 0.25])
-    const wan = put(derived(legs, [legs.contours[rightIdx]]), '儿', [0.51, 0.27, 0.84, 0.93], [0.25, 0.25])
+    const pie = put(derived(legs, [legs.contours[leftIdx]]), '儿', [0.15, 0.26, 0.43, 0.895], [0.25, 0.25])
+    const wan = put(derived(legs, [legs.contours[rightIdx]]), '儿', [0.51, 0.27, 0.84, 0.90], [0.25, 0.25])
     pie.sameLeaf = true
     wan.sameLeaf = true
     outer.push(pie, wan)
@@ -411,9 +411,11 @@ export function geFrameParts(composer, key, region) {
   } else {
     const [yi, cross] = glyphs
     const frame = derived(yi, [yi.contours[1]])
-    outer = [put(frame, '裔', [0, 0, 1, 1])]
+    const sx = (region[2] - region[0]) / Math.max(frame.box[2] - frame.box[0], 1)
+    const sy = (region[3] - region[1]) / Math.max(frame.box[3] - frame.box[1], 1)
+    outer = [put(frame, '裔', [0, 0, 1, 1], [-Math.min(0.15, Math.max(0, sx - 1) * 0.22), -Math.min(0.22, Math.max(0, sy - 1) * 0.22)])]
     outer[0].origin = 'host 裔'
-    inner = put(cross, '十', [0.22, 0.03, 0.78, 0.62], [1.25, 1.15])
+    inner = put(cross, '十', [0.22, 0.03, 0.78, 0.62], [1.25, 1.65])
   }
   if (!inner) return outer
   for (const p of outer) p.branch = [0]

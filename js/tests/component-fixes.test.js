@@ -6,7 +6,7 @@ import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXE
 import { Composer, designedSources } from 'han-compose/compose'
 import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
-import { drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
+import { drawnBox, drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
 import { character, constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 import zhou from './fixtures/zhou-miao.json' with { type: 'json' }
@@ -1669,7 +1669,9 @@ describe('native FangSong and Pen 𦉪 frames', () => {
   it('fills Pen’s full-height face and compensates 十’s inward-winding strokes', () => {
     const composer = composerFor('pen-writing')
     const [frame, cross] = geFrameParts(composer, sequences[2], face)
-    expect(frame.target).toEqual(face)
+    const ink = pointsBox(drawnContours(frame)[0])
+    ink.forEach((edge, axis) => expect(edge).toBeCloseTo(face[axis], 2))
+    expect(frame.weight.every(w => w > 0)).toBe(true)
     expect(cross.weight.every(w => w < 0)).toBe(true)
     const mask = raster([cross]), native = raster([{ ...cross, weight: [0, 0] }])
     expect(mask.reduce((a, b) => a + b, 0)).toBeGreaterThan(1.5 * native.reduce((a, b) => a + b, 0))
@@ -1683,9 +1685,14 @@ describe('native FangSong and Pen 𦉪 frames', () => {
       const composer = composerFor(fontStyle)
       const full = geFrameParts(composer, sequences[2], face), small = geFrameParts(composer, sequences[2], nested)
       for (const [i, p] of small.entries()) {
-        expect(p.weight).toEqual(full[i].weight)
-        const want = mapped(full[i].target, face, nested)
-        p.target.forEach((edge, axis) => expect(edge).toBeCloseTo(want[axis], 6))
+        if (fontStyle === 'pen-writing' && i === 0) {
+          expect(p.weight.every(w => w === 0)).toBe(true)
+          drawnBox(p).forEach((edge, axis) => expect(edge).toBeCloseTo(nested[axis], 2))
+        } else {
+          expect(p.weight).toEqual(full[i].weight)
+          const want = mapped(full[i].target, face, nested)
+          p.target.forEach((edge, axis) => expect(edge).toBeCloseTo(want[axis], 6))
+        }
       }
     }
   })

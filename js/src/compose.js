@@ -7327,7 +7327,7 @@ function balanceGaoMouth(parts, style) {
   const frame = parts.find(part => { const [band, inner] = slotOf(part); return band === 2 && inner === 0 })
   let weights
   // In this Kureedo export the second outline is lighter. Moving away from it adds ink.
-  if (style === 'pen-writing' && frame?.origin === 'host 裔') weights = [-0.14, -0.48, -0.10, -0.64]
+  if (style === 'pen-writing' && frame?.origin === 'host 裔') weights = [-0.14, -0.48, -0.10, [-0.75, -1.15]]
   else if (style === 'regular' && frame?.origin === 'host 裔') weights = [0, 0.40, -0.09, [0.76, 0.53]]
   else if (style === 'fangsong' && frame?.origin === 'glyph 冂') weights = [0.21, 0.73, 0.12, 0.76]
   else return
