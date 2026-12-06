@@ -54,20 +54,20 @@ const layouts = {
     '⿱由攵': {
       encoded: '',
       donors: {
-        由: { char: '胄', digest: '7526b95e4cae1bd5ad763511ce726487296b8034d841aec7aa48c3cddecec81e', indices: [0, 1, 2, 3, 4], box: [145, 430, 885, 878] },
-        攵: { char: '變', digest: '138d686be81f1374bb983026b362ae89d24e90d6a47aaa983b7443732b87c8db', indices: [0, 1, 2, 26], box: [30, -115, 965, 405] },
+        由: { char: '胄', digest: '7526b95e4cae1bd5ad763511ce726487296b8034d841aec7aa48c3cddecec81e', indices: [0, 1, 2, 3, 4], box: [148, 359, 872, 889] },
+        攵: { char: '變', digest: '138d686be81f1374bb983026b362ae89d24e90d6a47aaa983b7443732b87c8db', indices: [0, 1, 2, 26], box: [29, -122, 969, 419] },
       },
-      cells: [['由', [145, 445, 885, 878]], ['攵', [65, -115, 945, 415]]],
+      cells: [['由', [148, 375, 872, 889]], ['攵', [65, -122, 945, 425]]],
     },
   },
   woodblock: {
     '⿱由攵': {
       encoded: '',
       donors: {
-        由: { char: '胄', digest: '6a07b8468e74faa35c50ab120efe66773a422dd2aa360c7c85f39f772ea19a4a', indices: [1, 4, 5, 6, 7], box: [160, 400, 850, 858] },
-        攵: { char: '變', digest: '7c1af0837c947c54b9eddd6ce217084221faa0b69d6eb3cf2eab89ac9e793ede', indices: [0, 2], box: [55, -110, 950, 375] },
+        由: { char: '胄', digest: '6a07b8468e74faa35c50ab120efe66773a422dd2aa360c7c85f39f772ea19a4a', indices: [1, 4, 5, 6, 7], box: [146, 346, 874, 846] },
+        攵: { char: '變', digest: '7c1af0837c947c54b9eddd6ce217084221faa0b69d6eb3cf2eab89ac9e793ede', indices: [0, 2], box: [34, -95, 980, 421] },
       },
-      cells: [['由', [160, 420, 850, 858]], ['攵', [120, -110, 885, 400]]],
+      cells: [['由', [146, 365, 874, 846]], ['攵', [110, -95, 895, 430]]],
     },
   },
   sans: {
@@ -193,10 +193,10 @@ const layouts = {
     '⿱由攵': {
       encoded: '',
       donors: {
-        由: { char: '胄', digest: 'a21d1fd2fc87adf60d856e49afdde4020e4196ce549fd90f0d46de02ed673d59', indices: [0, 2, 3, 4], box: [105, 415, 895, 908] },
-        攵: { char: '變', digest: 'b28310bfdd8ce9bee324fcc7cd6f506740fb4df143d2b22c852314cfe25f60ed', indices: [0], box: [15, -130, 985, 390] },
+        由: { char: '胄', digest: 'a21d1fd2fc87adf60d856e49afdde4020e4196ce549fd90f0d46de02ed673d59', indices: [0, 2, 3, 4], box: [136, 383, 867, 918] },
+        攵: { char: '變', digest: 'b28310bfdd8ce9bee324fcc7cd6f506740fb4df143d2b22c852314cfe25f60ed', indices: [0], box: [36, -104, 973, 447] },
       },
-      cells: [['由', [105, 435, 895, 908]], ['攵', [55, -130, 955, 415]]],
+      cells: [['由', [136, 400, 867, 918]], ['攵', [65, -104, 945, 455]]],
     },
   },
 }

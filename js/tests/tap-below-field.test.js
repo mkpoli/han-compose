@@ -14,11 +14,14 @@ describe('⿱由攵 reference layout (Serif, Woodblock, FangSong)', () => {
 
       const youBox = entry.donors['由'].box
       const puBox = entry.donors['攵'].box
-      expect(youBox[1]).toBeGreaterThan(puBox[3])
+      // 攵's top-left 丿 tucks tightly right under 由's bottom bar (just above 由's hanging vertical feet).
+      expect(puBox[3]).toBeGreaterThan(youBox[1])
+      expect(puBox[3] - youBox[1]).toBeLessThanOrEqual(80)
 
       const [, fallbackYou] = entry.cells[0]
       const [, fallbackPu] = entry.cells[1]
-      expect(fallbackYou[1]).toBeGreaterThan(fallbackPu[3])
+      expect(fallbackPu[3]).toBeGreaterThan(fallbackYou[1])
+      expect(fallbackPu[3] - fallbackYou[1]).toBeLessThanOrEqual(80)
 
       const sources = designedSources(tree, style)
       for (const ch of ['由', '攵', '胄', '變']) {
