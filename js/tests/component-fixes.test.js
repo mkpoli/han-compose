@@ -1634,17 +1634,21 @@ describe('native FangSong and Pen 𦉪 frames', () => {
     ...shards('g', Object.entries({ 木: character('木', [[100, 0, 900, 800]]), ...Object.fromEntries(Object.entries(geRecords[fontStyle]).map(([ch, G]) => [ch, { G, ink: 1000 }])) })),
   })
 
-  it('uses native 冂 and both 儿 strokes, with joined heads and a clear channel around 十', () => {
+  it('uses native unhooked 丨/𠃍 for standalone 𦉪, native 冂 for ⿵𦉪丅/⿵𦉪十, and joined 儿 strokes', () => {
     const composer = composerFor('fangsong')
     for (const sequence of sequences) {
       const parts = geFrameParts(composer, sequence, face)
-      expect(parts.slice(0, 3).map(p => p.origin)).toEqual(['glyph 冂', 'glyph 儿', 'glyph 儿'])
-      if (sequence === '𦉪') expect(parts[0].part.contours[0].ops.length).toBeLessThan(composer.glyph('冂').contours[0].ops.length)
-      else expect(parts[0].part.contours).toEqual(composer.glyph('冂').contours)
-      for (const leg of parts.slice(1, 3)) expect(overlap([parts[0]], [leg])).toBeGreaterThan(0)
-      if (parts[3]) expect(overlap(parts.slice(1, 3), [parts[3]])).toBe(0)
+      if (sequence === '𦉪') {
+        expect(parts.map(p => p.origin)).toEqual(['glyph 丨', 'glyph 𠃍', 'glyph 儿', 'glyph 儿'])
+        for (const leg of parts.slice(2, 4)) expect(overlap([parts[1]], [leg])).toBeGreaterThan(0)
+      } else {
+        expect(parts.slice(0, 3).map(p => p.origin)).toEqual(['glyph 冂', 'glyph 儿', 'glyph 儿'])
+        expect(parts[0].part.contours).toEqual(composer.glyph('冂').contours)
+        for (const leg of parts.slice(1, 3)) expect(overlap([parts[0]], [leg])).toBeGreaterThan(0)
+        expect(overlap(parts.slice(1, 3), [parts[3]])).toBe(0)
+        for (const [i, edge] of union(groupRings(parts, 24).map(pointsBox)).entries()) expect(edge).toBeCloseTo(face[i], 1)
+      }
       expect(parts.every(p => p.fixed)).toBe(true)
-      for (const [i, edge] of union(groupRings(parts, 24).map(pointsBox)).entries()) expect(edge).toBeCloseTo(face[i], 1)
     }
   })
 
@@ -1719,7 +1723,7 @@ describe('native FangSong and Pen 𦉪 frames', () => {
         const normal = await compose(source, sequence, { fontStyle })
         const separate = await compose(source, sequence, { fontStyle, separate: true })
         expect(separate.d).toBe(normal.d)
-        expect(separate.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1] : sequence === '𦉪' ? [0, 0, 0] : [0, 0, 0, 1])
+        expect(separate.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1] : sequence === '𦉪' ? [0, 0, 0, 0] : [0, 0, 0, 1])
       }
       const nested = await compose(source, '⿰木⿵𦉪十', { fontStyle, separate: true })
       expect(nested.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1, 2] : [0, 1, 1, 1, 2])

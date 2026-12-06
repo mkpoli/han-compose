@@ -6,6 +6,7 @@
 // so the corrections work wherever the description is drawn, at any depth.
 import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
 import { hexOf } from './sha256.js'
+import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
 
 // Interpolation factors for the hosted 口 outlines when fitted beside 乎.
@@ -312,6 +313,8 @@ export function dotIn(composer, band) {
 const GE_DONORS = {
   fangsong: {
     冂: '1540bc73b468535943737d402161078936ba09458e915935d0d5980e8f647576',
+    丨: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae',
+    马: '0526547dc938b6ef17ee451d1d30973aed734f3d848979462017f6993d6887fa',
     儿: '7e1c56ed3c64c221cc3d624c48eb4488aeff55dc75bf884ddacdfe29a2e99098',
     丅: 'c855dc3aa69a0b863c3062a014e876708b73d2b3b213773f679529340d4dcbdf',
     十: 'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
@@ -321,16 +324,18 @@ const GE_DONORS = {
     十: '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
   },
   regular: {
-    𦉪: 'b5de50fff906291bb7e0399db6507494e0e3c4994a9046fdc13aa10ecf8d3b7d',
+    丨: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632',
+    儿: '7c510e94f82009f09bb08ab4e2132f37a7b2f2ccaf82e8f3091b21dc024267b4',
   },
 }
 
 /** Native outlines used by the full-height 𦉪 forms, including a standalone leaf. */
 export function geFrameDonors(key, style) {
-  if (style === 'fangsong' && ['𦉪', '⿵𦉪丅', '⿵𦉪十'].includes(key)) {
-    return ['冂', '儿', ...(key === '𦉪' ? [] : [key.endsWith('丅') ? '丅' : '十'])]
+  if (style === 'fangsong' && key === '𦉪') return ['丨', '马', '儿']
+  if (style === 'fangsong' && (key === '⿵𦉪丅' || key === '⿵𦉪十')) {
+    return ['冂', '儿', key.endsWith('丅') ? '丅' : '十']
   }
-  if (style === 'regular' && key === '𦉪') return ['𦉪']
+  if (style === 'regular' && key === '𦉪') return ['丨', '儿']
   return style === 'pen-writing' && key === '⿵𦉪十' ? ['裔', '十'] : []
 }
 
@@ -349,18 +354,29 @@ export function geFrameParts(composer, key, region) {
     return { ...weighted, ...fitInk(weighted, base), fixed: true }
   }
   let outer, inner
-  if (style === 'regular') {
-    const [ge] = glyphs
-    // Trim the bottom-right hook of Regular 𦉪 (ops 21..25) to match Sans, Serif, and Pen.
-    const hookless = derived(ge, [contourSections(ge.contours, [0, 0, 20], [0, 26, ge.contours[0].ops.length - 1])])
-    return [placed(hookless, hookless.box, fitted(hookless.box, region, composer.C.STRETCH), composer.ink('𦉪'), 'glyph 𦉪')]
+  if (key === '𦉪' && (style === 'fangsong' || style === 'regular')) {
+    // Compose standalone 𦉪 from native unhooked 丨, 𠃍 (马 / ㇕), and 儿 strokes.
+    const zhe = nativeStroke('𠃍', style, ch => composer.glyphRecord(ch))
+    if (!zhe) return null
+    const shu = glyphs[0], legs = glyphs.at(-1), isFs = style === 'fangsong'
+    const left = put(shu, '丨', isFs ? [0.03, 0.04, 0.16, 0.94] : [0.03, 0.06, 0.17, 0.94])
+    const turn = put(zhe, '𠃍', isFs ? [0.06, 0.04, 0.99, 0.98] : [0.06, 0.05, 0.99, 0.98], isFs ? [-0.12, -0.20] : [0, 0])
+    turn.sameLeaf = true
+    outer = [left, turn]
+    const legSlot = isFs ? [0.16, 0.22, 0.78, 0.91] : [0.17, 0.23, 0.83, 0.94]
+    for (const [i, contour] of legs.contours.entries()) {
+      const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
+      if (isFs && i === 0) slot[0] += 0.03
+      const leg = put(derived(legs, [contour]), '儿', slot, isFs ? [0.45, 0.35] : [0, 0])
+      leg.sameLeaf = true
+      outer.push(leg)
+    }
+    return outer
   }
   if (style === 'fangsong') {
     const [frame, legs, inside] = glyphs
-    // Trim the bottom-right hook of standalone FangSong 𦉪 (ops 0..8) to match Sans, Serif, and Pen.
-    const frameBody = inside ? frame : derived(frame, [contourSections(frame.contours, [0, 8, 44])])
-    const legSlot = [0.14, inside ? 0.51 : 0.25, 0.82, 0.93]
-    outer = [put(frameBody, '冂', [0, 0, 1, 1])]
+    const legSlot = [0.14, 0.51, 0.82, 0.93]
+    outer = [put(frame, '冂', [0, 0, 1, 1])]
     // Keep a channel between 十's head and 乚's upright. Both 儿 strokes join the lintel.
     for (const [i, contour] of legs.contours.entries()) {
       const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
