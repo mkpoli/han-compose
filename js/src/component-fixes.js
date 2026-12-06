@@ -316,8 +316,8 @@ export function dotIn(composer, band) {
   return placed(glyph, glyph.box, target, composer.ink('丶'), 'dot 丶')
 }
 
-// Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in the four static faces.
-// Positive weights embolden; growthDirection(piece) flips the sign for inward-winding faces (Pen).
+// Per-face 廤 proportions and emboldening for ⿸庫𠮟 (广 + 車 over 口匕) in Woodblock (missing 𠮟)
+// and FangSong (whose 𠮟 draws 口七); Sans, Serif, Regular, and Pen already compose 口匕 natively.
 const KU_LAYOUTS = {
   woodblock: {
     cover: { box: [0.02, 0.01, 0.97, 0.99], weight: [0, 0] },
@@ -330,18 +330,6 @@ const KU_LAYOUTS = {
     car: { box: [0.305, 0.358, 0.945, 0.738], weight: [0.35, 0.95] },
     mouth: { box: [0.295, 0.02, 0.575, 0.295], weight: [1.00, 1.05] },
     dagger: { box: [0.605, 0.005, 0.945, 0.315], weight: [0.95, 0.85] },
-  },
-  regular: {
-    cover: { box: [-0.03, -0.02, 1.01, 1.01], weight: [0, 0] },
-    car: { box: [0.29, 0.355, 0.96, 0.74], weight: [0.40, 0.95] },
-    mouth: { box: [0.285, 0.02, 0.575, 0.295], weight: [1.05, 1.10] },
-    dagger: { box: [0.605, 0.005, 0.96, 0.32], weight: [0.95, 0.85] },
-  },
-  'pen-writing': {
-    cover: { box: [0.00, 0.00, 0.985, 0.99], weight: [0, 0] },
-    car: { box: [0.265, 0.36, 0.945, 0.75], weight: [0.45, 1.10] },
-    mouth: { box: [0.265, 0.025, 0.565, 0.30], weight: [1.15, 1.15] },
-    dagger: { box: [0.595, 0.01, 0.945, 0.32], weight: [1.10, 0.95] },
   },
 }
 
@@ -759,6 +747,30 @@ export function incomeBoxes(key, style, region, face = null) {
   return table.map(box => inIncome(box, frame))
 }
 
+/**
+ * The two leaf boxes of `⿻Mo` (ムーブメント, Geba-ji) centered inside `region`, with clearance on
+ * interior edges when nested inside a larger `face`.
+ * @param {string} key
+ * @param {number[]} region
+ * @param {number[] | null} [face]
+ * @returns {number[][] | null}
+ */
+export function moOverlayBoxes(key, region, face = null) {
+  if (key !== '⿻Mo') return null
+  let frame = region
+  if (face) {
+    const fw = face[2] - face[0], fh = face[3] - face[1]
+    const rw = region[2] - region[0], rh = region[3] - region[1]
+    const leftInset = region[0] > face[0] + 0.02 * fw ? 0.04 * rw : 0
+    const topInset = region[3] < face[3] - 0.02 * fh ? 0.05 * rh : 0
+    if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
+  }
+  return [
+    mapped([0.05, 0.06, 0.95, 0.94], [0, 0, 1, 1], frame),
+    mapped([0.28, 0.24, 0.72, 0.66], [0, 0, 1, 1], frame),
+  ]
+}
+
 export function enclosedZeroTarget(zero, opening) {
   return targetFor(zero, mapped([0.16, 0.14, 0.84, 0.86], [0, 0, 1, 1], opening))
 }
@@ -1116,6 +1128,14 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
 }
 
 export const COMPONENT_FIXES = {
+  '⿻Mo': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      const boxes = moOverlayBoxes('⿻Mo', region, composer.face)
+      if (!boxes || parts.length !== 2) return parts
+      return parts.map((part, i) => ({ ...part, target: boxes[i] }))
+    },
+  },
   '⿱可乙': eulFix('可'),
   '⿱豆乙': eulFix('豆'),
   '⿱召乙': eulFix('召'),

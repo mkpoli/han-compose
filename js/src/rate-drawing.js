@@ -4,6 +4,7 @@ import serif from '../data/rate-forms/serif.json' with { type: 'json' }
 import regular from '../data/rate-forms/regular.json' with { type: 'json' }
 import pen from '../data/rate-forms/pen-writing.json' with { type: 'json' }
 import fangsong from '../data/rate-forms/fangsong.json' with { type: 'json' }
+import woodblock from '../data/rate-forms/woodblock.json' with { type: 'json' }
 import slots from './rate-yao-slots.json' with { type: 'json' }
 import design from './yao-serif.json' with { type: 'json' }
 import { prepareWeight } from './mix-contours.js'
@@ -13,7 +14,7 @@ import { ASCENT, commands, fill, makePart, mapped, partInk, pathRings, placed, p
 import constants from './constants.json' with { type: 'json' }
 
 /** @type {Record<string,{contours:string[][],forms:Record<string,number[][]>}>} */
-const faces = {sans, serif, regular, 'pen-writing':pen, fangsong}
+const faces = {sans, serif, regular, 'pen-writing':pen, fangsong, woodblock}
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const cache = new Map()
 
