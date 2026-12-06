@@ -94,6 +94,8 @@ export declare const WATER_XING_DONORS: {
         contours: number[];
     };
 };
+/** Donor characters preloaded for the ⿻日丿 family in `style`. */
+export declare function riPieSources(key: any, style: any): any[];
 export declare const COMPONENT_FIXES: {
     '\u2FFBMo': {
         glyphs: {};
@@ -285,11 +287,20 @@ export declare const COMPONENT_FIXES: {
         apply(parts: any, composer: any): any;
     };
     '\u2FFB\u65E5\u4E3F': {
-        glyphs: {
-            甲: string;
-            屮: string;
-        };
-        apply(parts: any): any;
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u31D2\u2FFB\u65E5\u4E3F': {
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u2FFB\u65E5\u4E3F\u5341': {
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
+    };
+    '\u2FF1\u2FF1\u31D2\u2FFB\u65E5\u4E3F\u5341': {
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
     };
     '\u2FFB\u4E00\u6B62': {
         glyphs: {
