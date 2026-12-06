@@ -6,7 +6,7 @@
 
 uv run --script build-data.py <proofs> <fonts>
 
-<proofs> holds the reviewed whole-glyph records: rate-<face>.json for the five
+<proofs> holds the reviewed whole-glyph records: rate-<face>.json for the six
 faces, rate-matrix-<face>.json for the host's own centre, and
 rate-regional-serif.json for the regional Noto Serif CJK glyphs.
 <fonts> holds PlangothicP1-Regular-2.9.5795.ttf and PlangothicP2-Regular-2.9.5795.ttf.
@@ -19,16 +19,19 @@ from pathlib import Path
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib.path.parser import parse_path
 from fontTools.ttLib import TTFont
 
 HERE = Path(__file__).resolve().parent
-FACES = ("sans", "serif", "regular", "fangsong", "pen-writing")
+FACES = ("sans", "serif", "regular", "fangsong", "pen-writing", "woodblock")
+Y_SHIFT = {"woodblock": 31.0}
 NATIVE = {
     "sans": "Noto Sans CJK JP 2.004",
     "serif": "Noto Serif CJK JP 2.003",
     "regular": "TW-Kai 11510.1",
     "fangsong": "Zhuque Fangsong 0.212",
     "pen-writing": "Kureedo Full 0.5.0",
+    "woodblock": "Nôm Na Tống 5.20",
 }
 DOTS = {"other": "chevron", "rate-vs18": "strokes"}
 REVIEWED = "率蟀摔"  # regional glyphs whose centre and dots were read from the outlines
@@ -37,8 +40,12 @@ RELEASE = "2.9.5795"
 ASCENT = 880  # top of the 1000-unit em above the baseline
 
 
-def compact(path):
+def compact(path, dy=0.0):
     """One decimal place is a tenth of a unit in a 1000-unit em."""
+    if dy:
+        pen = SVGPathPen(None, lambda v: f"{v:.1f}".removesuffix(".0"))
+        parse_path(path, TransformPen(pen, (1, 0, 0, 1, 0, -dy)))
+        path = pen.getCommands()
     return re.sub(r"-?\d+\.\d+", lambda m: f"{float(m[0]):.1f}".removesuffix(".0"), path)
 
 
@@ -57,13 +64,14 @@ def regions(sources):
 def originals(proofs, face, regional):
     records = json.loads((proofs / f"rate-{face}.json").read_text())
     centres = json.loads((proofs / f"rate-matrix-{face}.json").read_text())
+    dy = Y_SHIFT.get(face, 0.0)
     out = {}
     for char, record in records.items():
         supplement = record.get("source")
         first = {
             "kind": "supplement" if supplement else "native",
             "source": supplement or NATIVE[face],
-            "d": compact(record["d"]),
+            "d": compact(record["d"], dy),
             "centre": centres[char]["hostCenter"],
             "dots": DOTS.get(record["form"]),
         }

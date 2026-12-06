@@ -29,6 +29,7 @@ export function numeralDonors(key, style) {
   if (!form) return []
   let chars = donors[form]
   if (style === 'fangsong') chars = chars.replace('〥', '〇丿一').replace('〧', '丄㇀刁').replace('〤', '乂').replace('１', '1').replace('２', '2')
+  if (style === 'woodblock') chars = chars.replace('１', '1').replace('２', '2')
   if (style === 'pen-writing' && form === 'exercise') chars += '一'
   return [...new Set(chars)]
 }
@@ -49,6 +50,7 @@ const shi = {
   regular: ['062b5b14afea66854b96fc3f08ca91298a838a751a98925501fddcd169f54eed', [0, 5, 6, 7]],
   fangsong: ['3a751fa9778257252420e4f5f0607634c779df3c3b6dca6e87f34da7371d8da6', [1, 3]],
   'pen-writing': ['be6365b6ed6e9ae9cbbb73dfeec4c6441a64d3d095dbedd76999982a4471e80b', [1, 2, 3, 6]],
+  woodblock: ['51b5a108c14fb5f22958c85891d5beca867d26d0869c9e81d36e02a9f6e9fbe4', [2, 3, 5, 8]],
 }
 
 /** 《復興日報》, 1948-05-31, 《想像中的「代辭字」》. The mark sits beside the 日 of 是.
@@ -74,6 +76,7 @@ const digitCuts = {
   serif: ['d2129db167a828f9669ca9fdc5d05646db07ff142d1a6cdbde0534d58161cc32', [[1]], [[0]]],
   regular: ['6f508f5a9c5f1736252e22c027087561fa844a3ab5c1e5fda2de4789b008cdd3', [[0, 10, 17], [0, 0, 2]], [[0, 2, 10]]],
   fangsong: ['bbbb0bb6289ca25fbf4998b8ecb64a01419b3739d3ce24ff4ee2d5a9338f958f', [[0, 0, 10]], [[0, 10, 18]]],
+  woodblock: ['5a256dda947c0d05566f11aecc887dc3a953c118552ceb76f034a1827ac46a93', [[0, 1, 9]], [[0, 9, 14], [0, 0, 1]]],
 }
 
 /** Intersections of native ink with a vertical (axis 0) or horizontal (axis 1) line.

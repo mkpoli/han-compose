@@ -398,7 +398,7 @@ class Cutter:
             axis = C.AXIS[node[0]]
             spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
             gap = float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
-        return C.Host(char, pieces, whole_box, gap, whole=not path)
+        return C.Host(char, pieces, whole_box, gap, whole=not path, op=node[0])
 
 
 def _stroke_types(kind: str) -> list[str]:
