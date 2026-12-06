@@ -6701,7 +6701,7 @@ export class Composer {
       if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
-        resolveInterlockCollision(a, b)
+        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
         continue
       }
       let gaps = facing(a, b, axis)

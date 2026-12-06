@@ -53,4 +53,29 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(inner.target[3]).toBeLessThan(390)
     expect((inner.target[0] + inner.target[2]) / 2).toBeCloseTo(origInnerCx, 5)
   })
+
+  test('shrinks a T/丁-style topmost horizontal bar to fit between flanking arch legs without moving lower strokes', () => {
+    // Arch with left leg [120..220, 200..700] and right leg [780..880, 200..700] (opening [220..780])
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // T-shaped lower operand: wide top bar [160..840, 380..440] colliding with legs + vertical stem [460..540, 60..440]
+    const topBar = rectContour(160, 380, 840, 440)
+    const stemC = rectContour(460, 60, 540, 440)
+    const origBarLight = Float64Array.from(topBar.light)
+    const lowerT = makePlaced([topBar, stemC], [160, 60, 840, 440])
+
+    expect(resolveInterlockCollision([topArch], [lowerT], { stem: 80 })).toBe(true)
+
+    // Original cached contour array is untouched.
+    expect(Array.from(topBar.light)).toEqual(Array.from(origBarLight))
+
+    // Top bar shrunk cleanly inside the [220..780] arch opening, while the lower stem and vertical position stayed intact.
+    const newBar = lowerT.part.contours[0]
+    expect(Math.min(newBar.light[0], newBar.light[6])).toBeGreaterThanOrEqual(235)
+    expect(Math.max(newBar.light[2], newBar.light[4])).toBeLessThanOrEqual(765)
+    expect(lowerT.target[3]).toBeCloseTo(440, 5)
+  })
 })
