@@ -6,8 +6,9 @@
 import { EM_BOX, fill, groupRings, union } from './geometry.js'
 
 const GRID_SIZE = 160
-const SCALES = [1.0, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64]
-const MAX_VERTICAL_EXPAND = 1.18
+const SCALES = [1.0, 0.94, 0.88, 0.82, 0.76]
+const MAX_VERTICAL_EXPAND = 1.22
+const NARROW_PENALTY = 160
 
 /**
  * Whether `parts` are all cuts from the same native host glyph.
@@ -84,7 +85,7 @@ export function nestUnderArch(a, b, { least = 12, stem = 80, size = GRID_SIZE } 
   if (archDepth < Math.max(55, 0.7 * stem)) return false
 
   const archCx = EM_BOX[0] + ((cMin + cMax + 1) / 2) * unit
-  const targetGap = Math.max(least, 18)
+  const targetGap = Math.max(least, 12)
 
   /**
    * Maximum collision-free upward shift of `b` (in font units) when `b` is scaled horizontally
@@ -99,10 +100,7 @@ export function nestUnderArch(a, b, { least = 12, stem = 80, size = GRID_SIZE } 
       const x = EM_BOX[0] + (c + 0.5) * unit
       const nx = archCx + (x - archCx) * sx
       const nc = Math.max(0, Math.min(size - 1, Math.round((nx - EM_BOX[0]) / unit - 0.5)))
-      // Check immediate neighbours to prevent 1-pixel diagonal grazing.
-      let la = lastA[nc]
-      if (nc > 0 && lastA[nc - 1] > la) la = lastA[nc - 1]
-      if (nc + 1 < size && lastA[nc + 1] > la) la = lastA[nc + 1]
+      const la = lastA[nc]
       if (la < 0) continue
       shared++
       const gap = (firstB[c] - la) * unit - targetGap
@@ -118,26 +116,32 @@ export function nestUnderArch(a, b, { least = 12, stem = 80, size = GRID_SIZE } 
   if (!(widthA > 0 && widthB > 0)) return false
 
   const baseLift = maxLiftFor(1.0)
+  const capLift = (/** @type {number} */ raw) => Math.min(raw, archDepth * 0.92)
   let bestSx = 1.0
-  let bestLift = Math.min(baseLift, archDepth * 0.90)
+  let bestLift = capLift(baseLift)
+  let bestScore = bestLift
 
-  if (baseLift < 0) {
-    // Only narrow b to resolve a real collision when b is an inner-width component (not a full-width base).
-    if (widthB <= 0.85 * widthA) {
-      for (const sx of SCALES) {
-        if (sx === 1.0) continue
-        const rawLift = maxLiftFor(sx)
-        if (Number.isFinite(rawLift) && rawLift >= 0) {
-          bestSx = sx
-          bestLift = Math.min(rawLift, archDepth * 0.90)
-          break
-        }
+  // Only allow horizontal narrowing when resolving a real collision at full width (baseLift < 0)
+  // AND b is an inner-width component (not a full-width base like 可 in 奇).
+  if (baseLift < 0 && widthB <= 0.85 * widthA) {
+    for (const sx of SCALES) {
+      if (sx === 1.0) continue
+      const rawLift = maxLiftFor(sx)
+      if (!Number.isFinite(rawLift)) continue
+      const lifted = capLift(rawLift)
+      const score = lifted - NARROW_PENALTY * (1 - sx)
+      if (score > bestScore) {
+        bestScore = score
+        bestSx = sx
+        bestLift = lifted
       }
     }
+  }
+
+  if (baseLift < 0) {
     if (bestLift < 0) return false
-  } else {
-    // Already clear at full width: allow a clean rigid upward tuck without narrowing b.
-    if (bestLift < 20) return false
+  } else if (bestLift < 20) {
+    return false
   }
 
   const origBottom = Math.min(boxA[1], boxB[1])
