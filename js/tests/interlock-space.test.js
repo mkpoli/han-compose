@@ -74,8 +74,8 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
 
     // Top bar shrunk cleanly inside the [220..780] arch opening, while the lower stem and vertical position stayed intact.
     const newBar = lowerT.part.contours[0]
-    expect(Math.min(newBar.light[0], newBar.light[6])).toBeGreaterThanOrEqual(235)
-    expect(Math.max(newBar.light[2], newBar.light[4])).toBeLessThanOrEqual(765)
+    expect(Math.min(newBar.light[0], newBar.light[6])).toBeGreaterThanOrEqual(225)
+    expect(Math.max(newBar.light[2], newBar.light[4])).toBeLessThanOrEqual(775)
     expect(lowerT.target[3]).toBeCloseTo(440, 5)
   })
 })

@@ -77,7 +77,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 
   const unitX = (EM_BOX[2] - EM_BOX[0]) / size
   const unitY = (EM_BOX[3] - EM_BOX[1]) / size
-  const margin = Math.max(18, 0.28 * Math.max(stem, 40))
+  const margin = Math.max(8, 0.12 * Math.max(stem, 40))
   let changed = false
 
   for (const p of b) {
@@ -103,37 +103,31 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     }
     if (!best) continue
 
-    // Find the inner opening [leftWall, rightWall] of `a` flanking this bar's vertical band.
+    // Find the inner opening [leftWall, rightWall] of `a` flanking this bar's vertical midpoint
+    // (diagonal arch legs flare outward downward, so sampling at the midpoint avoids over-pinching).
     const rowTop = Math.max(0, Math.floor((EM_BOX[3] - best.y1) / unitY))
     const rowBot = Math.min(size - 1, Math.ceil((EM_BOX[3] - best.y0) / unitY))
+    const midRow = Math.round((rowTop + rowBot) / 2)
     const barCx = (best.x0 + best.x1) / 2
     const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))
 
     let leftWallCol = -1
     let rightWallCol = size
-    for (let r = rowTop; r <= rowBot; r++) {
-      const base = r * size
-      for (let c = midCol; c >= 0; c--) {
-        if (maskA[base + c]) {
-          if (c > leftWallCol) leftWallCol = c
-          break
-        }
-      }
-      for (let c = midCol; c < size; c++) {
-        if (maskA[base + c]) {
-          if (c < rightWallCol) rightWallCol = c
-          break
-        }
-      }
+    const base = midRow * size
+    for (let c = midCol; c >= 0; c--) {
+      if (maskA[base + c]) { leftWallCol = c; break }
+    }
+    for (let c = midCol; c < size; c++) {
+      if (maskA[base + c]) { rightWallCol = c; break }
     }
     if (leftWallCol < 0 || rightWallCol >= size || rightWallCol <= leftWallCol + 2) continue
 
     const leftWall = EM_BOX[0] + (leftWallCol + 1) * unitX
     const rightWall = EM_BOX[0] + rightWallCol * unitX
     const openW = (rightWall - leftWall) - 2 * margin
-    if (!(openW < best.w - 8 && openW >= 0.38 * best.w)) continue
+    if (!(openW < best.w - 8 && openW >= 0.45 * best.w)) continue
 
-    const want = Math.max(openW, 0.45 * best.w)
+    const want = Math.max(openW, 0.58 * best.w)
     const factor = want / best.w
     const targetCx = Math.min(
       Math.max(barCx, leftWall + margin + want / 2),
