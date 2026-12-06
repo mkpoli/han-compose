@@ -34,8 +34,14 @@ export function settleColumns(rows, parts, style, least = 0) {
 /** @param {any[]} left @param {any[]} right @param {Map<any, number>} widths @param {number[]} clearance @param {number} least */
 function columnPair(left, right, widths, [broad, nearest], least) {
   const parts = [...left, ...right]
-  if (!left.length || !right.length || parts.some(p => !widths.has(p) || p.fixed || p.cut || p.flips ||
-    p.nativeAspect || p.balanceBox || p.weightLimit || p.finishOutline || p.empty !== undefined || p.operandOnly)) return
+  /** @param {any[]} group */
+  const unsharedBalance = group => {
+    const counts = new Map()
+    for (const p of group) if (p.balanceBox) counts.set(p.balanceBox, (counts.get(p.balanceBox) ?? 0) + 1)
+    return group.some(p => p.balanceBox && (counts.get(p.balanceBox) ?? 0) < 2)
+  }
+  if (!left.length || !right.length || unsharedBalance(left) || unsharedBalance(right) || parts.some(p => !widths.has(p) || p.fixed || p.cut || p.flips ||
+    p.nativeAspect || p.weightLimit || p.finishOutline || p.empty !== undefined || p.operandOnly)) return
   // Two cuts from one native character already share its designed spacing.
   if (/^(learned|host|teacher) /.test(parts[0].origin) && parts.every(p => p.origin === parts[0].origin)) return
   const rings = [left, right].map(group => groupRings(group, 24))
