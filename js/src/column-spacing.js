@@ -52,14 +52,20 @@ function columnPair(left, right, widths, [broad, nearest], least) {
   const [a, b] = rings.map(group => fill(group, size, frame)), gaps = []
   const occupied = [0, 0], split = [0, 0]
   for (let y = 0; y < size; y++) {
-    const rows = [a, b].map(mask => mask.subarray(y * size, (y + 1) * size))
-    const first = rows.map(row => row.indexOf(1)), last = rows.map(row => row.lastIndexOf(1))
-    for (let i = 0; i < 2; i++) if (first[i] >= 0) {
-      occupied[i]++
-      const white = rows[i].indexOf(0, first[i])
-      if (white >= 0 && white < last[i]) split[i]++
+    const base = y * size, end = base + size
+    const fa = a.indexOf(1, base), la = fa >= 0 && fa < end ? a.lastIndexOf(1, end - 1) : -1
+    if (la >= base) {
+      occupied[0]++
+      const white = a.indexOf(0, fa)
+      if (white >= 0 && white < la) split[0]++
     }
-    if (last[0] >= 0 && first[1] >= 0) gaps.push((first[1] - last[0]) / size)
+    const fb = b.indexOf(1, base), lb = fb >= 0 && fb < end ? b.lastIndexOf(1, end - 1) : -1
+    if (lb >= base) {
+      occupied[1]++
+      const white = b.indexOf(0, fb)
+      if (white >= 0 && white < lb) split[1]++
+    }
+    if (la >= base && fb >= base && fb < end) gaps.push((fb - la) / size)
   }
   // A lone upright or diagonal would spend the added width on its stroke. Track
   // which columns have white space between strokes on at least 1/4 of their rows,
