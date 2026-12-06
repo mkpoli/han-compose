@@ -9,8 +9,8 @@
 import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 
 const GRID_SIZE = 128
-const COLLISION_TOL = 0.045
-const DOWN_SHIFTS = [0, -15, -30, -45, -60, -80]
+const COLLISION_TOL = 0.015
+const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60, -80]
 const NARROW_SCALES = [1.0, 0.94, 0.90, 0.88]
 
 /**
@@ -120,30 +120,42 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     for (let c = midCol; c < size; c++) {
       if (maskA[base + c]) { rightWallCol = c; break }
     }
-    if (leftWallCol < 0 || rightWallCol >= size || rightWallCol <= leftWallCol + 2) continue
+    const leftWall = leftWallCol >= 0 ? EM_BOX[0] + (leftWallCol + 1) * unitX : -Infinity
+    const rightWall = rightWallCol < size ? EM_BOX[0] + rightWallCol * unitX : Infinity
+    if (!Number.isFinite(leftWall) && !Number.isFinite(rightWall)) continue
+    if (Number.isFinite(leftWall) && Number.isFinite(rightWall) && rightWall <= leftWall + 2 * margin) continue
 
-    const leftWall = EM_BOX[0] + (leftWallCol + 1) * unitX
-    const rightWall = EM_BOX[0] + rightWallCol * unitX
-    const openW = (rightWall - leftWall) - 2 * margin
-    if (!(openW < best.w - 8 && openW >= 0.45 * best.w)) continue
+    // Clamp each side independently so an already-clear end stays anchored (e.g. 券's 刀 only
+    // retracts on the left while keeping its right hook corner intact).
+    let newX0 = Number.isFinite(leftWall) ? Math.max(best.x0, leftWall + margin) : best.x0
+    let newX1 = Number.isFinite(rightWall) ? Math.min(best.x1, rightWall - margin) : best.x1
+    const shrinkL = newX0 - best.x0
+    const shrinkR = best.x1 - newX1
+    if (shrinkL + shrinkR < 8) continue
 
-    const want = Math.max(openW, 0.58 * best.w)
-    const factor = want / best.w
-    const targetCx = Math.min(
-      Math.max(barCx, leftWall + margin + want / 2),
-      rightWall - margin - want / 2,
-    )
+    const minW = 0.58 * best.w
+    if (newX1 - newX0 < minW) {
+      const deficit = minW - (newX1 - newX0)
+      const total = shrinkL + shrinkR
+      newX0 -= deficit * (shrinkL / total)
+      newX1 += deficit * (shrinkR / total)
+    }
+    if (newX1 - newX0 >= best.w - 4) continue
 
     const orig = p.part.contours[best.index]
     const outL = Float64Array.from(orig.light)
     const sameHeavy = orig.heavy === orig.light
     const outH = sameHeavy ? outL : Float64Array.from(orig.heavy)
     const [bx0, , bx1] = pointsBox(orig.light)
-    const srcCx = (bx0 + bx1) / 2
-    const shiftSrc = (targetCx - barCx) / sx
+    const bSpan = bx1 - bx0
+    if (!(bSpan > 0)) continue
+    const nextBx0 = bx0 + (newX0 - best.x0) / sx
+    const nextBx1 = bx1 + (newX1 - best.x1) / sx
+    const nextSpan = nextBx1 - nextBx0
 
     for (let i = 0; i < outL.length; i += 2) {
-      const nextX = srcCx + shiftSrc + (orig.light[i] - srcCx) * factor
+      const t = (orig.light[i] - bx0) / bSpan
+      const nextX = nextBx0 + t * nextSpan
       const delta = nextX - orig.light[i]
       outL[i] = nextX
       if (!sameHeavy) outH[i] = orig.heavy[i] + delta
