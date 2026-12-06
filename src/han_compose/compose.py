@@ -4113,6 +4113,8 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+        if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
+            self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
@@ -4122,6 +4124,107 @@ class Composer:
                 and _collision(groups[0], groups[1], self.face, size=256) <= COLLIDE):
             return _FittedEnclosure(placed)
         return placed
+
+    def _pair_horizontal_donors(self, children: list[Node], boxes: list[Box],
+                                groups: list[list[Placed]], region: Box | None) -> None:
+        """Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
+        pinch or an excessively wide seam, choosing a bounded pair whose facing profiles interlock
+        cleanly near the style's native spacing."""
+        if len(groups) != 2 or not groups[0] or not groups[1]:
+            return
+        if all(len(g) != 1 or not g[0].origin.startswith("learned ") for g in groups):
+            return
+        style_name = getattr(getattr(self.font, "style", None), "name", None)
+        least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
+        broad = COLUMN_CLEARANCE.get(style_name, (FACING_PAIR_BROAD.get(style_name, 0.088), 0.016))[0]
+        re0 = _facing_edge(groups[0], 0, FACING_PAIR_SIZE)
+        le0 = _facing_edge(groups[1], 1, FACING_PAIR_SIZE)
+        g0 = _gaps_from_edges(re0, le0, FACING_PAIR_SIZE)
+        if g0 is None:
+            return
+        ba0 = (min(p.target[0] for p in groups[0]), min(p.target[1] for p in groups[0]),
+               max(p.target[2] for p in groups[0]), max(p.target[3] for p in groups[0]))
+        bb0 = (min(p.target[0] for p in groups[1]), min(p.target[1] for p in groups[1]),
+               max(p.target[2] for p in groups[1]), max(p.target[3] for p in groups[1]))
+        w0 = max(bb0[2] - ba0[0], 1.0)
+        push0 = max(0.0, least - float(g0.min()), FACING[0] - float(np.median(g0)))
+        pg0 = _post_apart_gaps(re0, le0, ba0, bb0, push0, FACING_PAIR_SIZE) if push0 > 0 else g0
+        post_p10_0 = float(np.percentile(pg0, 10))
+        post_p25_0 = float(np.percentile(pg0, 25))
+        if post_p10_0 <= broad * w0 and push0 < FACING_PAIR_MIN_PUSH and post_p25_0 <= 1.55 * broad * w0:
+            return
+
+        cands: list[list[tuple[float, list[Placed], Box]]] = []
+        for i in (0, 1):
+            child = children[i]
+            box = boxes[i]
+            default_box = ba0 if i == 0 else bb0
+            pool: list[tuple[float, list[Placed], Box]] = [(0.0, groups[i], default_box)]
+            if len(groups[i]) == 1 and groups[i][0].origin.startswith("learned "):
+                ranked = self._ranked("⿰", i, child, [children[1 - i]], box, placed=region is None)
+                if ranked and ranked[0][1].char == groups[i][0].origin[8:]:
+                    base_sc = float(ranked[0][0][1])
+                    base_own = self.font.own(ranked[0][1].char)
+                    for sc, drawn, k in ranked[1:FACING_PAIR_HOSTS]:
+                        dr = max(0.0, float(sc[1]) - base_sc)
+                        if dr > FACING_PAIR_RANK_DELTA:
+                            continue
+                        if base_own and not self.font.own(drawn.char):
+                            continue
+                        source = drawn.pieces[k]
+                        b = box
+                        if region is None and drawn.whole and not HOST_SNAP < self._stretch(source.box, b) <= HOST_EXTENT:
+                            b = (b[0], source.box[1], b[2], source.box[3])
+                        if self._stretch(source.box, b) > STRETCH:
+                            continue
+                        pool.append((dr, [Placed(source, source.box, b, native=self.ink(drawn.char),
+                                                 origin=f"learned {drawn.char}")], b))
+                    if (i == 1 and len(ranked) <= 3 and isinstance(child, str)
+                            and child not in self.exclude and self.font.own(child)):
+                        own = self.font.glyph(child)
+                        if own is not None and self._stretch(own.box, box) <= STRETCH * 1.05:
+                            fit_box = fitted(own.box, box)
+                            pool.append((FACING_PAIR_GLYPH_COST,
+                                         [Placed(own, own.box, fit_box, native=self.ink(child), origin=f"glyph {child}")],
+                                         fit_box))
+            cands.append(pool)
+
+        if len(cands[0]) <= 1 and len(cands[1]) <= 1:
+            return
+        prof0 = [re0] + [_facing_edge(grp, 0, FACING_PAIR_SIZE) for _, grp, _ in cands[0][1:]]
+        prof1 = [le0] + [_facing_edge(grp, 1, FACING_PAIR_SIZE) for _, grp, _ in cands[1][1:]]
+
+        def seam_cost(re: np.ndarray, le: np.ndarray, gaps: np.ndarray, ba: Box, bb: Box) -> float:
+            width = max(bb[2] - ba[0], 1.0)
+            push = max(0.0, least - float(gaps.min()), FACING[0] - float(np.median(gaps)))
+            pg = _post_apart_gaps(re, le, ba, bb, push, FACING_PAIR_SIZE) if push > 0 else gaps
+            post_min = float(pg.min())
+            overlap_pen = 1e6 - 100.0 * post_min if post_min < 0.0 else 0.0
+            post_p10 = float(np.percentile(pg, 10))
+            post_p25 = float(np.percentile(pg, 25))
+            post_med = float(np.median(pg))
+            target = 0.78 * broad * width
+            return (overlap_pen + max(0.0, post_p10 - target) + 0.5 * max(0.0, post_p25 - 1.55 * target)
+                    + 0.3 * max(0.0, post_med - 2.4 * target)
+                    + 0.35 * max(0.0, push - FACING_PAIR_MIN_PUSH))
+
+        base_cost = seam_cost(re0, le0, g0, ba0, bb0)
+        best_cost = base_cost
+        best_ij = (0, 0)
+        for a, (dr0, _, ba) in enumerate(cands[0]):
+            for b, (dr1, _, bb) in enumerate(cands[1]):
+                if a == 0 and b == 0:
+                    continue
+                gaps = _gaps_from_edges(prof0[a], prof1[b], FACING_PAIR_SIZE)
+                if gaps is None:
+                    continue
+                cost = seam_cost(prof0[a], prof1[b], gaps, ba, bb) + FACING_PAIR_RANK_WEIGHT * (dr0 + dr1)
+                if cost < best_cost:
+                    best_cost = cost
+                    best_ij = (a, b)
+        if best_ij != (0, 0) and best_cost < base_cost - FACING_PAIR_MIN_GAIN:
+            groups[0] = cands[0][best_ij[0]][1]
+            groups[1] = cands[1][best_ij[1]][1]
 
     def _descend_enclosure_stem(self, outer: list[Placed], inner: list[Placed], region: Box) -> None:
         """Let a narrow descending bottom stem (e.g. 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
@@ -5026,6 +5129,61 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
 
 # Tenth-percentile and nearest clearances relative to a native pair's width.
 COLUMN_CLEARANCE = {"serif": (0.088, 0.011), "pen-writing": (0.104, 0.028)}
+# Calibrated 75th-percentile horizontal clearances across all faces for facing-aware donor pairing.
+FACING_PAIR_BROAD = {
+    "sans": 0.084,
+    "serif": 0.088,
+    "fangsong": 0.080,
+    "regular": 0.104,
+    "pen-writing": 0.096,
+    "woodblock": 0.120,
+}
+FACING_PAIR_HOSTS = 20
+FACING_PAIR_SIZE = 128
+FACING_PAIR_RANK_DELTA = 1.8
+FACING_PAIR_RANK_WEIGHT = 25.0
+FACING_PAIR_MIN_GAIN = 4.0
+FACING_PAIR_MIN_PUSH = 16.0
+FACING_PAIR_GLYPH_COST = 0.35
+
+
+def _facing_edge(group: list[Placed], side: int, size: int = 128) -> np.ndarray:
+    """Per-row rightmost (side=0) or leftmost (side=1) ink column of `group` on the em grid."""
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    mask = fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box)
+    edges = np.full(size, -1, dtype=np.int16)
+    occupied = np.any(mask, axis=1)
+    if occupied.any():
+        if side == 0:
+            edges[occupied] = (size - 1) - np.argmax(mask[occupied, ::-1], axis=1)
+        else:
+            edges[occupied] = np.argmax(mask[occupied], axis=1)
+    return edges
+
+
+def _gaps_from_edges(right_edge: np.ndarray, left_edge: np.ndarray, size: int = 128) -> np.ndarray | None:
+    """Row-wise horizontal ink gaps in font units from precomputed 1D edge profiles."""
+    both = (right_edge >= 0) & (left_edge >= 0)
+    if int(both.sum()) < 5:
+        return None
+    return (left_edge[both] - right_edge[both]).astype(float) * EM / size
+
+
+def _post_apart_gaps(right_edge: np.ndarray, left_edge: np.ndarray, ba: Box, bb: Box,
+                     push: float, size: int = 128) -> np.ndarray:
+    """Row-wise horizontal gaps after the bounded affine squeeze `_apart(a, b, 0, push)`."""
+    both = (right_edge >= 0) & (left_edge >= 0)
+    scale = EM / size
+    re = right_edge[both].astype(float)
+    le = left_edge[both].astype(float)
+    aw = max(ba[2] - ba[0], 1.0)
+    bw = max(bb[2] - bb[0], 1.0)
+    half = push / 2.0
+    da = min(half, SQUEEZE * aw)
+    db = min(half, SQUEEZE * bw)
+    ta = np.clip(((re + 0.5) * scale - ba[0]) / aw, 0.0, 1.0)
+    tb = np.clip((bb[2] - (le + 0.5) * scale) / bw, 0.0, 1.0)
+    return (le - re) * scale + da * ta + db * tb
 
 
 def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
