@@ -1067,6 +1067,9 @@ export declare class Composer {
      *  A median gap can look clear while one stroke reaches into the other (𠂊's hook into 巾's bar);
      *  the closest strokes keep the style's least gap as well, and an export without one settles
      *  overlapping ink by the overlap. */
+    /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
+     *  resolved per axis when an export omits or partially specifies `FACING_LEAST`. */
+    facingLeast(axis: any): any;
     space(axis: any, groups: any, nested?: boolean): void;
     /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
      *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
