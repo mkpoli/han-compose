@@ -534,3 +534,114 @@ describe('a turned stroke swept round another part', () => {
     expect(sweptPart(whole, 950, constants)).toBeNull()
   })
 })
+
+describe('a foot joined to the strokes above it in one outline', () => {
+  // The lower half of a brush 是: a bar across the glyph, a stroke falling from under it and the
+  // foot that stroke runs into, drawn as one outline under a separate upper part.
+  const joined = [100, 440, 900, 440, 900, 380, 520, 380, 600, 100, 900, 100, 900, 0, 500, 0, 440, 380, 100, 380]
+  const upper = [150, 500, 700, 500, 700, 800, 150, 800]
+  const int16 = (/** @type {number[]} */ values) => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+  const contour = (/** @type {number[]} */ points) => ['M' + 'L'.repeat(points.length / 2 - 1), int16(points.map(v => v * 4)), int16(points.map(() => 0))]
+  const glyph = partOf({ v: 1, b: [100, 0, 900, 800], p: [contour(upper), contour(joined)] })
+  const whole = placed(glyph, glyph.box, glyph.box.slice(), 6400, 'glyph 是')
+
+  it('presses the bar with the upper part and keeps the foot drawn out', () => {
+    const swept = sweptPart(whole, 450, constants)
+    expect(swept).toHaveLength(2)
+    if (!swept) return
+    const [drawn] = swept[1].part.contours
+    const at = (/** @type {number} */ x, /** @type {number} */ y) => {
+      for (let i = 0; i < joined.length; i += 2) if (joined[i] === x && joined[i + 1] === y) return drawn.light[i]
+      return NaN
+    }
+    // The upper part is pressed from 600 units wide to the edge, and the bar by the same share.
+    const pressed = (450 - 100) / (700 - 100)
+    expect(at(900, 440)).toBeCloseTo(100 + 800 * pressed, 5)
+    expect(at(100, 440)).toBeCloseTo(100, 5)
+    // The foot still ends where the glyph ends it.
+    expect(at(900, 0)).toBeCloseTo(900, 5)
+    expect(at(900, 100)).toBeCloseTo(900, 5)
+  })
+})
+
+describe('a foot drawn as a stroke of its own', () => {
+  // A Mincho 是 low down: a part above, an upright of its own outline, and a foot that rises less
+  // than SWEEP_RISE from under the upright out to the right.
+  const int16 = (/** @type {number[]} */ values) => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+  const contour = (/** @type {number[]} */ points) => ['M' + 'L'.repeat(points.length / 2 - 1), int16(points.map(v => v * 4)), int16(points.map(() => 0))]
+  const foot = [260, 0, 900, 0, 900, 60, 500, 60, 330, 220, 280, 220]
+  const glyph = partOf({ v: 1, b: [100, 0, 900, 800], p: [contour([100, 400, 700, 400, 700, 800, 100, 800]), contour([300, 100, 360, 100, 360, 400, 300, 400]), contour(foot)] })
+  const whole = placed(glyph, glyph.box, glyph.box.slice(), 6400, 'glyph 是')
+
+  it('is swept, its start pressed as the upright above it is', () => {
+    const swept = sweptPart(whole, 450, constants)
+    expect(swept).toHaveLength(2)
+    if (!swept) return
+    const pressed = (450 - 100) / (700 - 100)
+    const [drawn] = swept[1].part.contours
+    // The foot's start stays under the upright: both are pressed toward the glyph's left edge.
+    expect(drawn.light[0]).toBeCloseTo(100 + (260 - 100) * pressed, 5)
+    expect(drawn.light[10]).toBeCloseTo(100 + (280 - 100) * pressed, 5)
+    expect(drawn.light[2]).toBeCloseTo(900, 5)
+  })
+})
+
+describe('a glyph drawn as one outline', () => {
+  // An upright between a bar above and a foot below, all one outline, as a Kai 走 is drawn.
+  const int16 = (/** @type {number[]} */ values) => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+  const outline = [100, 0, 900, 0, 900, 80, 360, 80, 360, 700, 900, 700, 900, 760, 100, 760, 100, 700, 300, 700, 300, 80, 100, 80]
+  const glyph = partOf({ v: 1, b: [100, 0, 900, 760], p: [['M' + 'L'.repeat(outline.length / 2 - 1), int16(outline.map(v => v * 4)), int16(outline.map(() => 0))]] })
+  const whole = placed(glyph, glyph.box, glyph.box.slice(), 3200, 'glyph 走')
+
+  it('is pressed above its foot, the upright keeping its width', () => {
+    const swept = sweptPart(whole, 500, constants)
+    expect(swept).toHaveLength(1)
+    if (!swept) return
+    const [drawn] = swept[0].part.contours
+    const x = (/** @type {number} */ i) => drawn.light[2 * i]
+    // The bar is pressed to the edge; the upright, points 8 to 10 of the outline, keeps 60 units.
+    expect(x(5)).toBeCloseTo(500, 0)
+    // Read in columns, it keeps its width to within one column.
+    expect(Math.abs(x(4) - x(9) - 60)).toBeLessThan(800 / 96)
+    // The foot still ends where the glyph ends it.
+    expect(x(1)).toBeCloseTo(900, 5)
+  })
+
+  it('sweeps a single-outline arch with a rising hook, keeping the hook at the right edge', () => {
+    // A brush 几 drawn as one outline: left leg, top bar, straight right leg, horizontal foot and
+    // an upturned hook rising to ~45% of the height on the right.
+    const arch = [
+      100, 0, 160, 0, 160, 700, 540, 700, 540, 80, 860, 80, 860, 320,
+      920, 320, 920, 0, 480, 0, 480, 640, 100, 640,
+    ]
+    const archGlyph = partOf({ v: 1, b: [100, 0, 920, 700], p: [['M' + 'L'.repeat(arch.length / 2 - 1), int16(arch.map(v => v * 4)), int16(arch.map(() => 0))]] })
+    const placedArch = placed(archGlyph, archGlyph.box, archGlyph.box.slice(), 3200, 'glyph 几')
+    const swept = sweptPart(placedArch, 360, constants)
+    expect(swept).toHaveLength(1)
+    if (!swept) return
+    const [drawn] = swept[0].part.contours
+    const x = (/** @type {number} */ i) => drawn.light[2 * i]
+    // The right leg of the arch moves left of edge; the upturned hook stays at the right edge.
+    expect(x(3)).toBeLessThanOrEqual(370)
+    expect(x(7)).toBeCloseTo(920, 5)
+    expect(x(8)).toBeCloseTo(920, 5)
+  })
+
+  it('centers a separate upper part inside the pressed head instead of crushing it beside empty space', () => {
+    const joined = [100, 440, 900, 440, 900, 380, 520, 380, 600, 100, 900, 100, 900, 0, 500, 0, 440, 380, 100, 380]
+    const centeredUpper = [320, 500, 680, 500, 680, 800, 320, 800]
+    const contour = (/** @type {number[]} */ points) => ['M' + 'L'.repeat(points.length / 2 - 1), int16(points.map(v => v * 4)), int16(points.map(() => 0))]
+    const shi = partOf({ v: 1, b: [100, 0, 900, 800], p: [contour(centeredUpper), contour(joined)] })
+    const placedShi = placed(shi, shi.box, shi.box.slice(), 6400, 'glyph 是')
+    const swept = sweptPart(placedShi, 380, constants)
+    expect(swept).toHaveLength(2)
+    if (!swept) return
+    const [left, , right] = swept[0].target
+    // Centered over the pressed lower body and wider than the naive (360 * 280 / 580 ≈ 174) sliver.
+    const bodyPts = swept[1].part.contours[0].light
+    let bodyRight = 380
+    for (let i = 0; i < bodyPts.length; i += 2) if (bodyPts[i + 1] > 200) bodyRight = Math.max(bodyRight, bodyPts[i])
+    expect((left + right) / 2).toBeCloseTo((100 + bodyRight) / 2, 0)
+    expect(right - left).toBeGreaterThan(200)
+  })
+})
