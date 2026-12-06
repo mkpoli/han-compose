@@ -3,9 +3,9 @@
 // 奏, 秦, 分, 豢, 奉, 全, 奈): when the learned layout already tucks the bottom operand deep inside
 // the top operand's vertical span (`boxB[3] - boxA[1] >= threshold`), preserve that interlock
 // instead of letting 1D column facing() + apart() push them apart. If the bottom operand's first
-// stroke is a wide top horizontal bar flanked by the top operand's arch legs (like 天 in 奏 or
-// 王 in 全), shrink that top bar to fit the arch opening (similar to fitUnderCover for 宀/冖),
-// then resolve any remaining 2D ink weld via minimal rigid movement of `b`.
+// stroke is a wide top horizontal bar or slanted top stroke flanked by the top operand's arch legs
+// (whether a separate contour or welded into a single outline like serif 豕 in 豢), clamp the
+// protruding side(s) to fit the arch opening, then resolve any remaining 2D ink weld rigidly.
 import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 
 const GRID_SIZE = 128
@@ -60,10 +60,29 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80 } = {}
 }
 
 /**
- * Shrink a T/丁-style topmost horizontal bar on `b` (first stroke in the top 30% of `b`) when
- * `a`'s arch legs flank it on both sides and crowd or collide with its ends, mirroring
- * `fitUnderCover`'s bar-shrinking for `宀`/`冖`. Preserves `heavy - light` point deltas without
- * mutating cached glyph contours.
+ * Scan `maskA` outward from `(midCol, row)` to find the nearest left or right arch wall x-coord.
+ * @param {Uint8Array} maskA
+ * @param {number} size
+ * @param {number} row
+ * @param {number} midCol
+ * @param {-1 | 1} dir
+ * @param {number} unitX
+ */
+function scanArchWall(maskA, size, row, midCol, dir, unitX) {
+  const r = Math.max(0, Math.min(size - 1, row))
+  const base = r * size
+  for (let c = midCol; c >= 0 && c < size; c += dir) {
+    if (maskA[base + c]) {
+      return dir < 0 ? EM_BOX[0] + (c + 1) * unitX : EM_BOX[0] + c * unitX
+    }
+  }
+  return dir < 0 ? -Infinity : Infinity
+}
+
+/**
+ * Shrink a T/丁-style topmost horizontal bar (or slanted top stroke like 禾 in 秦) on `b` when
+ * `a`'s arch legs flank it and crowd or collide with its ends. Handles both separate top-bar
+ * contours and welded single-contour glyphs (like serif 豕 in 豢) without mutating cached glyphs.
  * @param {Uint8Array} maskA
  * @param {any[]} b
  * @param {{ stem?: number, size?: number }} [options]
@@ -88,7 +107,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const sx = (tx1 - tx0) / (sx1 - sx0)
     const sy = (ty1 - ty0) / (sy1 - sy0)
 
-    /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number } | null} */
+    /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number, yAtLeft: number, yAtRight: number } | null} */
     let best = null
     for (let idx = 0; idx < p.part.contours.length; idx++) {
       const c = p.part.contours[idx]
@@ -99,70 +118,144 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const y1 = ty0 + (cy1 - sy0) * sy
       const w = x1 - x0, h = y1 - y0
       if (w < 0.45 * widthB || h > 0.24 * widthB || y1 < boxB[3] - 0.30 * heightB) continue
-      if (!best || w > best.w) best = { index: idx, x0, y0, x1, y1, w }
+      // Find the y-height of the leftmost and rightmost extremes so slanted top strokes (e.g. 秦's 禾)
+      // sample each arch leg at the exact height where that end actually meets the leg.
+      let leftY = (y0 + y1) / 2, rightY = (y0 + y1) / 2
+      let minPx = Infinity, maxPx = -Infinity
+      for (let i = 0; i < c.light.length; i += 2) {
+        const px = c.light[i], py = ty0 + (c.light[i + 1] - sy0) * sy
+        if (px < minPx) { minPx = px; leftY = py }
+        if (px > maxPx) { maxPx = px; rightY = py }
+      }
+      if (!best || w > best.w) best = { index: idx, x0, y0, x1, y1, w, yAtLeft: leftY, yAtRight: rightY }
     }
-    if (!best) continue
 
-    // Find the inner opening [leftWall, rightWall] of `a` flanking this bar's vertical midpoint
-    // (diagonal arch legs flare outward downward, so sampling at the midpoint avoids over-pinching).
-    const rowTop = Math.max(0, Math.floor((EM_BOX[3] - best.y1) / unitY))
-    const rowBot = Math.min(size - 1, Math.ceil((EM_BOX[3] - best.y0) / unitY))
-    const midRow = Math.round((rowTop + rowBot) / 2)
-    const barCx = (best.x0 + best.x1) / 2
+    if (best) {
+      const barCx = (best.x0 + best.x1) / 2
+      const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))
+      const rowLeft = Math.round((EM_BOX[3] - best.yAtLeft) / unitY)
+      const rowRight = Math.round((EM_BOX[3] - best.yAtRight) / unitY)
+      const leftWall = scanArchWall(maskA, size, rowLeft, midCol, -1, unitX)
+      const rightWall = scanArchWall(maskA, size, rowRight, midCol, 1, unitX)
+      if (!Number.isFinite(leftWall) && !Number.isFinite(rightWall)) continue
+      if (Number.isFinite(leftWall) && Number.isFinite(rightWall) && rightWall <= leftWall + 2 * margin) continue
+
+      let newX0 = Number.isFinite(leftWall) ? Math.max(best.x0, leftWall + margin) : best.x0
+      let newX1 = Number.isFinite(rightWall) ? Math.min(best.x1, rightWall - margin) : best.x1
+      const shrinkL = newX0 - best.x0
+      const shrinkR = best.x1 - newX1
+      if (shrinkL + shrinkR < 8) continue
+
+      const minW = 0.58 * best.w
+      if (newX1 - newX0 < minW) {
+        const deficit = minW - (newX1 - newX0)
+        const total = shrinkL + shrinkR
+        newX0 -= deficit * (shrinkL / total)
+        newX1 += deficit * (shrinkR / total)
+      }
+      if (newX1 - newX0 >= best.w - 4) continue
+
+      const orig = p.part.contours[best.index]
+      const outL = Float64Array.from(orig.light)
+      const sameHeavy = orig.heavy === orig.light
+      const outH = sameHeavy ? outL : Float64Array.from(orig.heavy)
+      const [bx0, , bx1] = pointsBox(orig.light)
+      const bSpan = bx1 - bx0
+      if (!(bSpan > 0)) continue
+      const nextBx0 = bx0 + (newX0 - best.x0) / sx
+      const nextBx1 = bx1 + (newX1 - best.x1) / sx
+      const nextSpan = nextBx1 - nextBx0
+
+      for (let i = 0; i < outL.length; i += 2) {
+        const t = (orig.light[i] - bx0) / bSpan
+        const nextX = nextBx0 + t * nextSpan
+        const delta = nextX - orig.light[i]
+        outL[i] = nextX
+        if (!sameHeavy) outH[i] = orig.heavy[i] + delta
+      }
+
+      const newContours = p.part.contours.slice()
+      newContours[best.index] = { ...orig, light: outL, heavy: outH }
+      p.part = { ...p.part, contours: newContours }
+      changed = true
+      continue
+    }
+
+    // Fallback for welded single-contour lower operands (e.g. serif 豕 in 豢): detect a wide top
+    // horizontal bar in the top 22% of the part's raster mask and smoothly retract only points in
+    // that top bar band that crowd or cross the flanking arch legs.
+    const ringsP = groupRings([p])
+    if (!ringsP.length) continue
+    const maskP = fill(ringsP, size, EM_BOX)
+    const rTop = Math.max(0, Math.floor((EM_BOX[3] - ty1) / unitY))
+    const rLimit = Math.min(size - 1, Math.ceil((EM_BOX[3] - (ty1 - 0.22 * (ty1 - ty0))) / unitY))
+    let barRow = -1, barX0 = Infinity, barX1 = -Infinity, barW = 0
+    for (let r = rTop; r <= rLimit; r++) {
+      const base = r * size
+      let c0 = -1, c1 = -1
+      for (let c = 0; c < size; c++) {
+        if (maskP[base + c]) { if (c0 < 0) c0 = c; c1 = c }
+      }
+      if (c0 >= 0) {
+        const w = (c1 - c0 + 1) * unitX
+        if (w >= 0.45 * widthB && w > barW) {
+          barRow = r
+          barW = w
+          barX0 = EM_BOX[0] + c0 * unitX
+          barX1 = EM_BOX[0] + (c1 + 1) * unitX
+        }
+      }
+    }
+    if (barRow < 0) continue
+
+    const barY = EM_BOX[3] - (barRow + 0.5) * unitY
+    const barCx = (barX0 + barX1) / 2
     const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))
-
-    let leftWallCol = -1
-    let rightWallCol = size
-    const base = midRow * size
-    for (let c = midCol; c >= 0; c--) {
-      if (maskA[base + c]) { leftWallCol = c; break }
-    }
-    for (let c = midCol; c < size; c++) {
-      if (maskA[base + c]) { rightWallCol = c; break }
-    }
-    const leftWall = leftWallCol >= 0 ? EM_BOX[0] + (leftWallCol + 1) * unitX : -Infinity
-    const rightWall = rightWallCol < size ? EM_BOX[0] + rightWallCol * unitX : Infinity
+    const leftWall = scanArchWall(maskA, size, barRow, midCol, -1, unitX)
+    const rightWall = scanArchWall(maskA, size, barRow, midCol, 1, unitX)
     if (!Number.isFinite(leftWall) && !Number.isFinite(rightWall)) continue
     if (Number.isFinite(leftWall) && Number.isFinite(rightWall) && rightWall <= leftWall + 2 * margin) continue
 
-    // Clamp each side independently so an already-clear end stays anchored (e.g. 券's 刀 only
-    // retracts on the left while keeping its right hook corner intact).
-    let newX0 = Number.isFinite(leftWall) ? Math.max(best.x0, leftWall + margin) : best.x0
-    let newX1 = Number.isFinite(rightWall) ? Math.min(best.x1, rightWall - margin) : best.x1
-    const shrinkL = newX0 - best.x0
-    const shrinkR = best.x1 - newX1
+    let newX0 = Number.isFinite(leftWall) ? Math.max(barX0, leftWall + margin) : barX0
+    let newX1 = Number.isFinite(rightWall) ? Math.min(barX1, rightWall - margin) : barX1
+    const shrinkL = newX0 - barX0
+    const shrinkR = barX1 - newX1
     if (shrinkL + shrinkR < 8) continue
 
-    const minW = 0.58 * best.w
+    const minW = 0.58 * barW
     if (newX1 - newX0 < minW) {
       const deficit = minW - (newX1 - newX0)
       const total = shrinkL + shrinkR
       newX0 -= deficit * (shrinkL / total)
       newX1 += deficit * (shrinkR / total)
     }
-    if (newX1 - newX0 >= best.w - 4) continue
+    if (newX1 - newX0 >= barW - 4) continue
 
-    const orig = p.part.contours[best.index]
-    const outL = Float64Array.from(orig.light)
-    const sameHeavy = orig.heavy === orig.light
-    const outH = sameHeavy ? outL : Float64Array.from(orig.heavy)
-    const [bx0, , bx1] = pointsBox(orig.light)
-    const bSpan = bx1 - bx0
-    if (!(bSpan > 0)) continue
-    const nextBx0 = bx0 + (newX0 - best.x0) / sx
-    const nextBx1 = bx1 + (newX1 - best.x1) / sx
-    const nextSpan = nextBx1 - nextBx0
-
-    for (let i = 0; i < outL.length; i += 2) {
-      const t = (orig.light[i] - bx0) / bSpan
-      const nextX = nextBx0 + t * nextSpan
-      const delta = nextX - orig.light[i]
-      outL[i] = nextX
-      if (!sameHeavy) outH[i] = orig.heavy[i] + delta
-    }
-
-    const newContours = p.part.contours.slice()
-    newContours[best.index] = { ...orig, light: outL, heavy: outH }
+    const bandLo = barY - Math.max(0.10 * heightB, 0.45 * Math.max(stem, 40))
+    const fadeH = Math.max(0.06 * heightB, 0.25 * Math.max(stem, 40))
+    const newContours = p.part.contours.map((/** @type {any} */ c) => {
+      const srcL = c.light, srcH = c.heavy, sameHeavy = srcH === srcL
+      /** @type {Float64Array | null} */ let outL = null
+      /** @type {Float64Array | null} */ let outH = null
+      for (let i = 0; i < srcL.length; i += 2) {
+        const tx = tx0 + (srcL[i] - sx0) * sx
+        const ty = ty0 + (srcL[i + 1] - sy0) * sy
+        if (ty < bandLo - fadeH) continue
+        const wy = ty >= bandLo ? 1 : (ty - (bandLo - fadeH)) / fadeH
+        const t = Math.max(0, Math.min(1, (tx - barX0) / Math.max(barX1 - barX0, 1)))
+        const targetTx = newX0 + t * (newX1 - newX0)
+        const deltaTx = (targetTx - tx) * wy
+        if (Math.abs(deltaTx) < 0.5) continue
+        const deltaSrc = deltaTx / sx
+        if (!outL) {
+          outL = Float64Array.from(srcL)
+          outH = sameHeavy ? outL : Float64Array.from(srcH)
+        }
+        outL[i] += deltaSrc
+        if (!sameHeavy && outH) outH[i] += deltaSrc
+      }
+      return outL ? { ...c, light: outL, heavy: sameHeavy ? outL : outH } : c
+    })
     p.part = { ...p.part, contours: newContours }
     changed = true
   }
@@ -172,8 +265,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 
 /**
  * Resolve collisions on an interlocked vertical pair:
- * 1. If `b` has a T/丁-style topmost horizontal bar flanked by `a`'s arch legs, shrink that bar
- *    to fit the arch opening (without moving or squishing the rest of `b`).
+ * 1. If `b` has a T/丁-style topmost horizontal bar (separate or welded) or slanted top stroke
+ *    flanked by `a`'s arch legs, clamp the protruding side(s) to fit the arch opening.
  * 2. If 2D rasterized ink still welds past `COLLISION_TOL`, apply the minimum rigid downward
  *    shift or bounded narrowing (`sx >= 0.88` around `b`'s own horizontal centre) to `b`.
  * Never mutates `a`. Returns `true` if `b` was adjusted.

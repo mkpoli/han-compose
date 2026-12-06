@@ -78,4 +78,32 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(Math.max(newBar.light[2], newBar.light[4])).toBeLessThanOrEqual(775)
     expect(lowerT.target[3]).toBeCloseTo(440, 5)
   })
+
+  test('shrinks the top bar of a welded single-contour glyph (like serif 豕 in 豢) without moving its lower body', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Single welded T-polygon: top bar [150..850, 380..440] welded to lower body [440..560, 60..380]
+    const weldedPts = Float64Array.from([
+      150, 440, 850, 440, 850, 380, 560, 380,
+      560, 60, 440, 60, 440, 380, 150, 380,
+    ])
+    const welded = {
+      ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1]],
+      light: weldedPts,
+      heavy: weldedPts,
+    }
+    const lowerWelded = makePlaced([welded], [150, 60, 850, 440])
+
+    expect(resolveInterlockCollision([topArch], [lowerWelded], { stem: 80 })).toBe(true)
+    const out = lowerWelded.part.contours[0].light
+    // Top bar ends retracted inside [220..780]
+    expect(out[0]).toBeGreaterThanOrEqual(225)
+    expect(out[2]).toBeLessThanOrEqual(775)
+    // Lower stem base [440..560, y=60] stayed untouched
+    expect(out[8]).toBeCloseTo(560, 5)
+    expect(out[10]).toBeCloseTo(440, 5)
+  })
 })
