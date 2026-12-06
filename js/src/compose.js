@@ -5202,7 +5202,15 @@ export class Composer {
     const C = this.C
     let boxes = this.predict(op, children)
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
-    if (op in this.ENCLOSE && !region && area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)) boxes[0] = this.face.slice()
+    if (op in this.ENCLOSE && !region) {
+      const unseenOuter = C.COVERING.includes(op) && !this.rec(keyOf(children[0]))?.u?.[this.slot(op, 0)]
+      const faceW = this.face[2] - this.face[0], faceH = this.face[3] - this.face[1]
+      const outerW = boxes[0][2] - boxes[0][0], outerH = boxes[0][3] - boxes[0][1]
+      if (area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)
+        || (unseenOuter && (outerW < 0.85 * faceW || outerH < 0.85 * faceH))) {
+        boxes[0] = this.face.slice()
+      }
+    }
     if (C.COVERING.includes(op)) boxes[0] = union(boxes)
     return boxes.some(b => b[2] <= b[0] || b[3] <= b[1]) ? null : boxes
   }
@@ -5313,19 +5321,23 @@ export class Composer {
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
       // beyond STRETCH is no form for that place (示's square glyph in a left column); 身 also takes
       // the left column's narrow form from 射, 躬 or 躭.
+      const unseenEnclosed = op in this.ENCLOSE && i === 1 && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+        && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
       if (!part && ownParts && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
-        && !(op in this.ENCLOSE && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
+        && !(op in this.ENCLOSE && i === 1 && (this.keptRoom(op, children[0], groups[0], box) || unseenEnclosed))) {
         const designed = this.designedCut(child)
         if (designed) {
           groups.push([this.place(designed.piece, box, this.ink(designed.record.h), `host ${designed.record.h}`)])
           continue
         }
         const own = this.glyph(child)
+        const ownStretch = op === '⿱' && own ? wideBandStretch(own.box, box, C) : C.STRETCH
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
-        if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
-          const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
+        if (own && (i > 0 || stretchOf(own.box, box) <= ownStretch)) {
+          const group = [placed(own, own.box, fitted(own.box, box, ownStretch), this.ink(child), `glyph ${child}`)]
+          if (own.fixed) group[0].fixed = true
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
           // The lower turn of む holds the inner glyph. The learned box can cross the kana.
           if (i === 1 && op === '⿶' && children[0] === 'む') {
@@ -5355,19 +5367,27 @@ export class Composer {
           // under an enclosing part cut from a host it stays in the room that part's own characters
           // give what they enclose (`_enclosed_room`).
           const kept = this.keptRoom(op, children[0], groups[0], box)
+          const unseenInner = !kept && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+          const undersized = unseenInner && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
-          const inner = kept ?? (tight ? opening : box)
+          const inner = kept ?? (undersized ? shrunk(opening, C.OPENING_SHARE) : (tight ? opening : box))
           // A part centred in a room alone would sit away from a short arm: open the room out over
           // the sides the enclosure closes.
-          const anchor = !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
-          groups.push(grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner))
+          const anchor = !kept && opening && (tight || undersized || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
+          const placedInner = grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner)
+          capFlatInner(placedInner, inner)
+          groups.push(placedInner)
           this.fit(groups[0], groups[1], frameOf, stem, C, { room: inner, anchor })
           if (op === '⿺' && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
             this.descendEnclosureStem(groups[0], groups[1], frameOf, stem)
           }
         } else {
           const cell = even ? even[i] : box, group = this.node(child, cell)
+          if (op === '⿱' && typeof child === 'string' && group.length === 1 && group[0].origin === `glyph ${child}`) {
+            const stretch = wideBandStretch(group[0].source, cell, C)
+            if (stretch > C.STRETCH) group[0].target = fitted(group[0].source, cell, stretch)
+          }
           groups.push(narrow ? this.fillCell(child, group, cell, this.beside.has(children)) : group)
         }
         continue
@@ -5432,7 +5452,17 @@ export class Composer {
           box = [0, 1, 2, 3].map(k => k % 2 === across ? source.box[k] : box[k])
         }
       }
-      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
+      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) {
+        const own = typeof child === 'string' && !this.excluded(child) ? this.glyph(child) : null
+        const ownStretch = op === '⿱' && own ? wideBandStretch(own.box, box, C) : C.STRETCH
+        if (own && stretchOf(own.box, box) <= ownStretch) {
+          const p = placed(own, own.box, fitted(own.box, box, ownStretch), this.ink(child), `glyph ${child}`)
+          if (own.fixed) p.fixed = true
+          groups.push([p])
+          continue
+        }
+        return null
+      }
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
         const hostGlyph = this.glyph(drawn.h)
@@ -5750,9 +5780,13 @@ export class Composer {
       const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0
       const huRoom = hu ? [hx0 + 0.30 * hw, hy0 + 0.0 * hh, hx0 + 0.97 * hw, hy0 + 0.55 * hh] : null
-      const inner = this.node(children[1], hu ? huRoom : room)
+      const coveringRoom = !hu && !fallback && !held && C.COVERING.includes(op) ? shrunk(room, C.OPENING_SHARE) : null
+      const innerRoom = hu ? huRoom : (coveringRoom ?? room)
+      const inner = this.node(children[1], innerRoom)
+      capFlatInner(inner, innerRoom)
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        fallback && op === '⿽' ? { room, bounds: room } : undefined)
+        fallback && op === '⿽' ? { room, bounds: room }
+          : coveringRoom ? { room: coveringRoom, anchor: centre(this.held(coveringRoom, op, region)) } : undefined)
       if ((lowerLeftFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]
@@ -7894,6 +7928,25 @@ function squeeze(group, axis, low, high) {
     t[axis + 2] = newLo + (p.target[axis + 2] - lo) * scale
     p.target = t
   }
+}
+
+/** A square-ish standalone glyph placed into a wide vertical-stack (`⿱`) band may widen up to
+ *  `CELL_STRETCH` so it fills the band width instead of pinching narrower than its sibling. */
+function wideBandStretch(source, target, C) {
+  const sw = Math.max(source[2] - source[0], 1), sh = Math.max(source[3] - source[1], 1)
+  const sx = (target[2] - target[0]) / sw, sy = (target[3] - target[1]) / sh
+  return sw / sh >= 0.65 && sx > sy ? Math.max(C.STRETCH, C.CELL_STRETCH) : C.STRETCH
+}
+
+/** Keep a naturally wide, flat single glyph (such as `亠`, `一`, `冖`) from stretching vertically
+ *  to fill an enclosure opening taller than its own proportions. */
+function capFlatInner(inner, room) {
+  if (inner.length !== 1) return
+  const p = inner[0]
+  const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
+  if (sw / sh < 1.5) return
+  const sx = (p.target[2] - p.target[0]) / sw, sy = (p.target[3] - p.target[1]) / sh
+  if (sy > sx * 1.15) p.target = fitted(p.source, room, 1.15)
 }
 
 /** `piece` marked as cut along KanjiVG's groups, which a drawing using it credits. */
