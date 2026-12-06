@@ -19,13 +19,13 @@ export declare function plainVariantSource({ fallback, style }: {
     ready: () => any;
     modelFiles: (/** @type {any} */ options: any) => any;
     load: (/** @type {string[]} */ names: string[]) => any;
-    filesOf: (/** @type {string[]} */ keys: string[]) => any;
+    filesOf: (/** @type {string[]} */ keys: string[], /** @type {string[]} */ exclude?: string[]) => any;
     store(): {
         manifest: any;
         missing: any;
         readonly layout: any;
         identity: (/** @type {string} */ key: string) => any;
-        rec: (/** @type {string} */ key: string) => any;
+        rec: (/** @type {string} */ key: string, /** @type {boolean} */ needGlyph?: boolean) => any;
         hosts: (/** @type {string} */ key: string, /** @type {any} */ place: any) => any;
         places: (/** @type {string} */ key: string) => any;
         kin: () => any;

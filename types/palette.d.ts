@@ -13,13 +13,13 @@ export declare const paletteSource: ({ load, sans, style, fallback, under }?: {
     ready(): any;
     modelFiles: (options: any) => any;
     load: (names: any) => any;
-    filesOf: (keys: any) => any;
+    filesOf: (keys: any, exclude?: any[]) => any;
     store(): {
         manifest: null;
         missing: any;
         readonly layout: any;
         identity: (key: any) => any;
-        rec: (key: any) => any;
+        rec: (key: any, needGlyph?: boolean) => any;
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;

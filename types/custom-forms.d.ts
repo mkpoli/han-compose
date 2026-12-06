@@ -20,12 +20,12 @@ export declare function customFormsSource({ fallback, load, style }?: {
     ready: () => any;
     modelFiles: (options: any) => any;
     load: (names: any) => any;
-    filesOf: (keys: any) => any;
+    filesOf: (keys: any, exclude?: any[]) => any;
     store(): {
         manifest: null;
         layout: null;
         missing: any;
-        rec: (key: any) => any;
+        rec: (key: any, needGlyph?: boolean) => any;
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;

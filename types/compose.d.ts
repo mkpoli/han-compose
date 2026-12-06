@@ -134,18 +134,18 @@ export declare class Composer {
         origin: any;
     }[] | null;
     parse: (sequence: any) => any;
-    yaoHostRecord(key: any): any;
-    rec: (key: any) => any;
+    yaoHostRecord(key: any, needGlyph?: boolean): any;
+    rec: (key: any, needGlyph?: boolean) => any;
     /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
      *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
-    fullRecord(key: any): any;
+    fullRecord(key: any, needGlyph?: boolean): any;
     /**
      * The record of a character under a variation selector: its own outline, laid out as its base is.
      * The export records a variation sequence's outline alone, so what the layout reads of it (its
      * features, its usual boxes, its places) is the base's. Null where the font draws no such sequence
      * or the export records a layout of its own for it.
      */
-    variantRecord(key: any): any;
+    variantRecord(key: any, needGlyph?: boolean): any;
     /** A component form's record, which stands in for the export's; a native form's does only where
      *  the export records nothing. */
     formRecord: (key: any) => any;

@@ -47,13 +47,13 @@ export declare function fromUrl(base: any, { suffix, fetch: get, load }?: {
     ready(): any;
     modelFiles: (options: any) => any;
     load(names: any): Promise<void>;
-    filesOf(keys: any): any;
+    filesOf(keys: any, exclude?: any[]): any;
     store(): {
         manifest: null;
         missing: any;
         readonly layout: any;
         identity: (key: any) => any;
-        rec(key: any): any;
+        rec(key: any, needGlyph?: boolean): any;
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
