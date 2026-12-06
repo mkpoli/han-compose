@@ -23,6 +23,10 @@ export declare function dotIn(composer: any, band: any): {
     native: any;
     origin: any;
 } | null;
+/** Native outlines used by the full-height 𦉪 forms, including a standalone leaf. */
+export declare function geFrameDonors(key: any, style: any): string[];
+/** The native frame fills its local face; inner strokes keep their weight after compression. */
+export declare function geFrameParts(composer: any, key: any, region: any): any[] | null;
 export declare const KU_ENCLOSURE_IDS = "\u2FF8\u5EAB\uD842\uDF9F";
 export declare const kuEnclosureDonors: (key: any, style: any) => string[];
 export declare function kuRows(region: any, style?: string): any[][];
@@ -341,7 +345,7 @@ export declare const COMPONENT_FIXES: {
     };
     '\u2FF5\uD858\uDE6A\u4E05': {
         glyphs: {
-            鬲: string;
+            鬲: string[];
         };
         apply(parts: any, composer: any): any;
     };
