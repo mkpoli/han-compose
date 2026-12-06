@@ -3166,12 +3166,14 @@ class Composer:
         return True
 
     def _native_shapes(self, ranked: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
-        """Reject a fallback cut with an extra detached bar absent from accepted native cuts.
-        A finer mask catches the horizontal taken from 鬲 into 羔 in 𩱋."""
+        """Reject a fallback cut missing structure or carrying a detached bar absent from native cuts.
+        A finer mask catches the horizontal taken from 鬲 into 羔 in 𩱋 and missing parts like 宀 in 𦈅."""
         native = [_square(host.pieces[i], 64) for _, host, i in ranked if self.font.own(host.char)]
         if not native or all(self.font.own(host.char) for _, host, _ in ranked):
             return ranked
-        references = [(mask, _grown_mask(mask, 2)) for mask in native]
+        references = [(mask, _grown_mask(mask, 2), int(mask.sum())) for mask in native if mask.any()]
+        if not references:
+            return ranked
         kept = []
         for row in ranked:
             _, host, i = row
@@ -3180,11 +3182,23 @@ class Composer:
                 continue
             piece = host.pieces[i]
             mask = _square(piece, 64)
+            total = int(mask.sum())
+            if not total:
+                continue
             grown = _grown_mask(mask, 2)
-            agrees = any((mask & ~expanded).sum() <= TYPICAL_EXTRA * mask.sum()
-                         and (reference & ~grown).sum() <= TYPICAL_GLYPH * reference.sum()
-                         for reference, expanded in references)
-            if agrees or not _extra_bar(piece, mask, [expanded for _, expanded in references]):
+            agrees = False
+            complete = False
+            for reference, expanded, ref_total in references:
+                extra_frac = float((mask & ~expanded).sum()) / total
+                missing_frac = float((reference & ~grown).sum()) / ref_total
+                if extra_frac <= TYPICAL_EXTRA and missing_frac <= TYPICAL_GLYPH:
+                    agrees = True
+                    break
+                if missing_frac <= TYPICAL_GLYPH and not (
+                    missing_frac > TYPICAL_EXTRA and extra_frac + missing_frac > TYPICAL_EXTRA + TYPICAL_GLYPH
+                ):
+                    complete = True
+            if agrees or (complete and not _extra_bar(piece, mask, [expanded for _, expanded, _ in references])):
                 kept.append(row)
         return kept
 
