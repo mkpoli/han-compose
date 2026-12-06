@@ -82,12 +82,12 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
     },
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     load: names => fallback ? fallback.load(names) : Promise.resolve(),
-    filesOf: keys => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key))) : new Set(),
+    filesOf: (keys, exclude = []) => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key)), exclude) : new Set(),
     store() {
       const remote = fallback?.store()
       return {
         manifest: source.manifest, layout: source.layout, missing: remote?.missing ?? new Set(),
-        rec: key => remote?.rec(key) ?? null,
+        rec: (key, needGlyph = true) => remote?.rec(key, needGlyph) ?? null,
         hosts: (key, place) => {
           const canonical = hostKey(key)
           if (!canonical) return remote?.hosts(key, place) ?? []

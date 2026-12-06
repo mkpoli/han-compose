@@ -29,10 +29,25 @@ def test_three_columns_keep_their_weight_ratio_and_outer_ink(style):
 def test_leaves_sparse_strokes_and_native_pairs_alone(origin):
     a, b = column(0, 100), column(600, 250)
     a.origin = b.origin = origin
-    for right in (b, column(650, 100, solid=True)):
-        original = a.target, right.target
-        C._settle_columns([[[a], [right]]], [a, right], C.COLUMN_CLEARANCE["serif"])
-        assert (a.target, right.target) == original
+    original = a.target, b.target
+    C._settle_columns([[[a], [b]]], [a, b], C.COLUMN_CLEARANCE["serif"])
+    assert (a.target, b.target) == original
+    # Two counter-less strokes are left untouched.
+    s0, s1 = column(0, 100, solid=True), column(650, 100, solid=True)
+    orig_solid = s0.target, s1.target
+    C._settle_columns([[[s0], [s1]]], [s0, s1], C.COLUMN_CLEARANCE["serif"])
+    assert (s0.target, s1.target) == orig_solid
+
+
+def test_single_stroke_radical_translates_without_stretching():
+    # Thin left radical (like 氵/亻, solid=True) stays at 1.0x width while the counter-bearing right closes the seam.
+    thin, body = column(50, 150, solid=True), column(360, 500)
+    C._settle_columns([[[thin], [body]]], [thin, body], C.COLUMN_CLEARANCE["regular"], 24)
+    assert thin.target[2] - thin.target[0] == pytest.approx(150)
+    assert thin.target[0] == pytest.approx(50)
+    assert body.target[0] < 360
+    assert body.target[2] == pytest.approx(860)
+    assert body.target[2] - body.target[0] <= 500 * 1.06 + 1e-6
 
 
 def test_a_mask_belongs_to_the_entire_row():

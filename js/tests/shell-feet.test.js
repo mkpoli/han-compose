@@ -9,7 +9,7 @@ const host = { h: '賦', d: 0, i: 0, j: 1, op: '⿰', ok: ['武'], r: 21, si: 80
   c: { b: [55, -95, 423, 714], fr: [55, -107, 935, 814], g: -139, k: [1, 2, 3], wh: 1 } }
 function src(donor = fu) {
   const assets = { ...files, 'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), weighted: false }),
-    ...shards('g', Object.entries({ 賦: donor, 貝: records.口, 並: records.木 })),
+    ...shards('g', Object.entries({ 賦: donor, 貝: records.口, 並: records.口 })),
     ...shards('p', [['L\t貝', [host]]]) }
   return createSource(async name => assets[name] === undefined ? null : new Uint8Array(Buffer.from(assets[name])).buffer)
 }
