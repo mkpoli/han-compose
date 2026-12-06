@@ -3573,9 +3573,15 @@ export class Composer {
         if (typeof tree === 'string') tree = null
       }
       let squeezed = glyph !== null && stretchOf(glyph.box, region) > C.STRETCH
-      if (tree && (this.stroked(tree) || this.atomic(encoded))) squeezed = false
+      if (this.atomic(encoded) || this.stroked(tree ?? encoded)) squeezed = false
       if (glyph && this.forced(encoded)) {
         return this.replaceGlyph(this.place(glyph, region, this.ink(encoded), `glyph ${encoded}`), encoded, tree)
+      }
+      if (glyph && squeezed && !tree && !atRoot && !this.separate && !this.spelled.has(encoded)) {
+        // A squeezed leaf without an IDS decomposition still reuses a non-sided host cut
+        // (such as 惠 from 穗) rather than collapsing its height inside `fitted(..., STRETCH)`.
+        const leafInstance = this.instance(encoded, region)
+        if (leafInstance) return [leafInstance]
       }
       if (glyph && !(squeezed && tree)) {
         if (sideBySide && encoded === '\u{F2A9}' && this.fontStyle === 'sans') {
@@ -4858,7 +4864,7 @@ export class Composer {
       // The hand forms are read from KanjiVG's stroke types.
       if (hand !== null) this.handForms = true
     }
-    const weighed = (candidates, written, facing = false) => {
+    const weighed = (candidates, written, facing = false, emptySlot = false) => {
       const scored = []
       for (const [h, alien] of candidates) {
         if (this.excluded(h.h)) continue
@@ -4880,10 +4886,26 @@ export class Composer {
         // An entry the composer could not cut takes its place among those weighed, and is passed over.
         const cut = this.cutOf(h)
         if (!cut) return null
-        if (alien && cut.count !== this.outlines(node)) return null
+        if (alien) {
+          const need = this.outlines(node)
+          if (emptySlot) {
+            if (need && (cut.count < C.INSTANCE_KEPT * need || cut.count > need + (C.EXTRA_OUTLINES ?? 2))) return null
+          } else if (cut.count !== need) return null
+        }
         const b = cut.box
         const shape = Math.abs(Math.log(((b[2] - b[0]) / Math.max(b[3] - b[1], 1)) / aspect))
         const size = Math.abs(Math.log(Math.max(b[2] - b[0], 1) * Math.max(b[3] - b[1], 1) / Math.max((box[2] - box[0]) * (box[3] - box[1]), 1)))
+        if (emptySlot) {
+          let placedBox = box
+          if (isPlaced && h.wh && op in this.AXIS && (!h.op || this.AXIS[h.op] === this.AXIS[op])) {
+            const s = stretchOf(b, box)
+            if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
+              const across = 1 - this.AXIS[op]
+              placedBox = [0, 1, 2, 3].map(k => k % 2 === across ? b[k] : box[k])
+            }
+          }
+          if (stretchOf(b, placedBox) > C.STRETCH) return null
+        }
         const stretch = stretchPenalty(b, box, C.STRETCH)
         let near = 0
         if (isPlaced) near = h.wh && !facing ? [0, 1, 2, 3].reduce((s, k) => s + Math.abs(b[k] - box[k]), 0) / 4 / C.PLACED_UNITS : C.PLACED_NESTED
@@ -4906,12 +4928,21 @@ export class Composer {
       }
       return found
     }
+    const finalize = found => {
+      const consensus = consensusLogAspect(found.map(r => ({ v: r[2].v, box: r[3] })))
+      const targetLogAspect = Math.log(aspect)
+      for (const row of found) {
+        row[1] += consensusAspectPenalty(logAspect(row[3]), targetLogAspect, consensus)
+      }
+      found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
+      return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]))
+    }
+    const facing = C.FACING_PLACES[place]
     for (const written of this.alternatives(node, place)) {
       const kin = C.KIN_PLACES[place]
       let candidates = this.hostsOf(written, place, true).map(h => [h, false])
       if (kin) candidates = candidates.concat(upTo(this.hostsOf(written, kin, true), C.KIN_HOSTS).map(h => [h, true]))
       let found = weighed(candidates, written)
-      const facing = C.FACING_PLACES[place]
       if (facing && found.length && !found.some(r => r[2].v === 1)) {
         // Strokes that all run along the row (二 beside 爲) or the stack have no stroke of their
         // own to set how far apart they stand: on the facing side they are spread to the
@@ -4922,15 +4953,30 @@ export class Composer {
         if (local.length) found = local
       }
       if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && found.length && !found.some(r => r[2].v === 1)) return []
-      if (found.length) {
-        const consensus = consensusLogAspect(found.map(r => ({ v: r[2].v, box: r[3] })))
-        const targetLogAspect = Math.log(aspect)
-        for (const row of found) {
-          row[1] += consensusAspectPenalty(logAspect(row[3]), targetLogAspect, consensus)
+      if (found.length) return finalize(found)
+    }
+    // When no positional alternative yields any usable cut in `place`, borrow native cuts from
+    // non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
+    if (facing && !C.SIDED_PLACES.includes(facing) && !(op in this.ENCLOSE)
+        && typeof node === 'string' && !this.stroked(node)
+        && !this.strokesAlong(this.renderKey(node), PLACE_AXIS[place])) {
+      const written = this.renderKey(node)
+      const extraPlaces = [facing]
+      for (const p of this.data.places(written)) {
+        if (p !== facing && !C.SIDED_PLACES.includes(p)
+            && !C.ENCLOSING_PLACES.includes(p) && !C.COMBINING_PLACES.includes(p)
+            && !p.startsWith('⿻') && !extraPlaces.includes(p)) {
+          extraPlaces.push(p)
         }
-        found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
-        return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]))
       }
+      const candRows = []
+      for (const p of extraPlaces) {
+        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS)) {
+          candRows.push([h, true])
+        }
+      }
+      const found = weighed(candRows, written, true, true)
+      if (found.length) return finalize(found)
     }
     return []
   }
@@ -5349,7 +5395,7 @@ export class Composer {
           continue
         }
       }
-      if (!region && op in this.AXIS && drawn.wh) {
+      if (!region && op in this.AXIS && drawn.wh && (!drawn.op || this.AXIS[drawn.op] === this.AXIS[op])) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
@@ -5396,6 +5442,9 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
+    if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
+      this.pairHorizontalDonors(children, boxes, groups, region)
+    }
     if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
@@ -5432,6 +5481,97 @@ export class Composer {
     this.recordJoints(op, groups)
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !waterFrame) this.columns.push(groups)
     return this.flatten(groups)
+  }
+
+  /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
+   *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
+  pairHorizontalDonors(children, boxes, groups, region) {
+    if (groups.length !== 2 || !groups[0]?.length || !groups[1]?.length) return
+    if (groups.every(g => g.length !== 1 || !g[0].origin?.startsWith('learned '))) return
+    const C = this.C
+    const least = this.facingLeast ? this.facingLeast(0) : (C.FACING_LEAST?.[0] ?? FACING_PAIR_LEAST[this.fontStyle] ?? 12)
+    const broad = columnClearance[this.fontStyle]?.[0] ?? FACING_PAIR_BROAD[this.fontStyle] ?? 0.088
+    const re0 = facingEdge(groups[0], 0, FACING_PAIR_SIZE)
+    const le0 = facingEdge(groups[1], 1, FACING_PAIR_SIZE)
+    const g0 = gapsFromEdges(re0, le0, FACING_PAIR_SIZE)
+    if (!g0) return
+    const boxOf = grp => union(grp.map(p => p.target))
+    const b0Def = boxOf(groups[0]), b1Def = boxOf(groups[1])
+    const w0 = Math.max(b1Def[2] - b0Def[0], 1)
+    const push0 = Math.max(0, least - g0.min, C.FACING[0] - g0.median)
+    const pg0 = push0 > 0 ? postApartGaps(re0, le0, b0Def, b1Def, push0, C.SQUEEZE, FACING_PAIR_SIZE) : g0
+    if (pg0.p10 <= broad * w0 && push0 < FACING_PAIR_MIN_PUSH && pg0.p25 <= 1.55 * broad * w0) return
+
+    const cands = []
+    for (let i = 0; i < 2; i++) {
+      const child = children[i], box = boxes[i]
+      const pool = [{ dr: 0, group: groups[i], box: i === 0 ? b0Def : b1Def }]
+      if (groups[i].length === 1 && groups[i][0].origin?.startsWith('learned ')) {
+        const ranked = this.ranked('⿰', i, child, [children[1 - i]], box, region === null)
+        if (ranked.length && ranked[0][1].record.h === groups[i][0].origin.slice(8)) {
+          const baseSc = ranked[0][0]
+          const baseOwn = ranked[0][1].record.v === 1
+          for (const [sc, found] of ranked.slice(1, FACING_PAIR_HOSTS)) {
+            const dr = Math.max(0, sc - baseSc)
+            if (dr > FACING_PAIR_RANK_DELTA) continue
+            if (baseOwn && found.record.v !== 1) continue
+            const raw = found.piece
+            if (!raw?.contours?.length) continue
+            const source = this.pieceFor(child, raw)
+            let b = box
+            if (!region && found.record.wh) {
+              const s = stretchOf(source.box, b)
+              if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) b = [b[0], source.box[1], b[2], source.box[3]]
+            }
+            if (stretchOf(source.box, b) > C.STRETCH) continue
+            pool.push({ dr, group: [placed(source, source.box, b, this.ink(found.record.h), `learned ${found.record.h}`)], box: b })
+          }
+          if (i === 1 && ranked.length <= 3 && typeof child === 'string'
+            && !this.excluded(child) && this.own(child) && !this.forced(child)) {
+            const own = this.glyph(child)
+            if (own?.contours?.length && stretchOf(own.box, box) <= C.STRETCH * 1.05) {
+              const fitBox = fitted(own.box, box, C.STRETCH)
+              pool.push({ dr: FACING_PAIR_GLYPH_COST, group: [placed(own, own.box, fitBox, this.ink(child), `glyph ${child}`)], box: fitBox })
+            }
+          }
+        }
+      }
+      cands.push(pool)
+    }
+
+    // Wait for one parallel batch load if any candidate piece/glyph was not yet cached.
+    if (this.partial) return
+    if (cands[0].length <= 1 && cands[1].length <= 1) return
+
+    const prof0 = [re0, ...cands[0].slice(1).map(c => facingEdge(c.group, 0, FACING_PAIR_SIZE))]
+    const prof1 = [le0, ...cands[1].slice(1).map(c => facingEdge(c.group, 1, FACING_PAIR_SIZE))]
+
+    const seamCost = (re, le, g, ba, bb) => {
+      const width = Math.max(bb[2] - ba[0], 1)
+      const push = Math.max(0, least - g.min, C.FACING[0] - g.median)
+      const pg = push > 0 ? postApartGaps(re, le, ba, bb, push, C.SQUEEZE, FACING_PAIR_SIZE) : g
+      const overlapPen = pg.min < 0 ? 1e6 - 100 * pg.min : 0
+      const target = 0.78 * broad * width
+      return overlapPen + Math.max(0, pg.p10 - target) + 0.5 * Math.max(0, pg.p25 - 1.55 * target)
+        + 0.3 * Math.max(0, pg.median - 2.4 * target)
+        + 0.35 * Math.max(0, push - FACING_PAIR_MIN_PUSH)
+    }
+
+    const baseCost = seamCost(re0, le0, g0, b0Def, b1Def)
+    let bestCost = baseCost, bestA = 0, bestB = 0
+    for (let a = 0; a < cands[0].length; a++) {
+      for (let b = 0; b < cands[1].length; b++) {
+        if (a === 0 && b === 0) continue
+        const g = gapsFromEdges(prof0[a], prof1[b], FACING_PAIR_SIZE)
+        if (!g) continue
+        const cost = seamCost(prof0[a], prof1[b], g, cands[0][a].box, cands[1][b].box) + FACING_PAIR_RANK_WEIGHT * (cands[0][a].dr + cands[1][b].dr)
+        if (cost < bestCost) { bestCost = cost; bestA = a; bestB = b }
+      }
+    }
+    if ((bestA !== 0 || bestB !== 0) && bestCost < baseCost - FACING_PAIR_MIN_GAIN) {
+      groups[0] = cands[0][bestA].group
+      groups[1] = cands[1][bestB].group
+    }
   }
 
   /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */
@@ -5943,6 +6083,7 @@ export class Composer {
     const redrawn = names.some(n => this.excluded(n)) || (mapped !== null && this.excluded(mapped))
     if (redrawn && !this.stroked(node)) return null
     let best = null
+    const isLeaf = typeof node === 'string'
     const need = this.outlines(node), stroked = this.stroked(node)
     for (const name of names) {
       for (const place of this.data.places(name)) {
@@ -5950,9 +6091,11 @@ export class Composer {
         for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
+          if (isLeaf && h.v !== 1) continue
           const cut = this.cutOf(h)
           if (stroked && cut.count !== need) continue
           if (cut.count < C.INSTANCE_KEPT * need) continue
+          if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           if (s <= C.STRETCH && (!best || s < best[0])) best = [s, h]
         }
@@ -7718,6 +7861,85 @@ function squeeze(group, axis, low, high) {
 function kanjivgCut(piece) {
   if (!piece.kv) Object.defineProperty(piece, 'kv', { value: true, enumerable: false })
   return piece
+}
+
+const FACING_PAIR_BROAD = {
+  sans: 0.084,
+  serif: 0.088,
+  fangsong: 0.080,
+  regular: 0.104,
+  'pen-writing': 0.096,
+  woodblock: 0.120,
+}
+const FACING_PAIR_LEAST = {
+  sans: 8,
+  serif: 12,
+  fangsong: 16,
+  regular: 24,
+  'pen-writing': 25,
+  woodblock: 24,
+}
+const FACING_PAIR_HOSTS = 20
+const FACING_PAIR_SIZE = 128
+const FACING_PAIR_RANK_DELTA = 1.8
+const FACING_PAIR_RANK_WEIGHT = 25
+const FACING_PAIR_MIN_GAIN = 4
+const FACING_PAIR_MIN_PUSH = 16
+const FACING_PAIR_GLYPH_COST = 0.35
+
+/** Per-row rightmost (side=0) or leftmost (side=1) ink column of `group` on the em grid. */
+function facingEdge(group, side, size = 128) {
+  const mask = fill(groupRings(group), size, EM_BOX)
+  const edges = new Int16Array(size)
+  edges.fill(-1)
+  for (let y = 0; y < size; y++) {
+    const off = y * size
+    if (side === 0) {
+      for (let x = size - 1; x >= 0; x--) if (mask[off + x]) { edges[y] = x; break }
+    } else {
+      for (let x = 0; x < size; x++) if (mask[off + x]) { edges[y] = x; break }
+    }
+  }
+  return edges
+}
+
+/** Row-wise horizontal gap percentiles in font units from precomputed 1D edge profiles. */
+function gapsFromEdges(rightEdge, leftEdge, size = 128) {
+  const gaps = []
+  for (let y = 0; y < size; y++) {
+    if (rightEdge[y] >= 0 && leftEdge[y] >= 0) gaps.push(leftEdge[y] - rightEdge[y])
+  }
+  if (gaps.length < 5) return null
+  gaps.sort((a, b) => a - b)
+  const n = gaps.length, scale = 1000 / size
+  const pct = p => {
+    const pos = p * (n - 1), lo = Math.floor(pos), hi = Math.ceil(pos)
+    return (gaps[lo] + (gaps[hi] - gaps[lo]) * (pos - lo)) * scale
+  }
+  return { min: gaps[0] * scale, p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
+}
+
+function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
+  const scale = 1000 / size
+  const aw = Math.max(ba[2] - ba[0], 1), bw = Math.max(bb[2] - bb[0], 1)
+  const half = push / 2
+  const da = Math.min(half, squeeze * aw), db = Math.min(half, squeeze * bw)
+  const gaps = []
+  for (let y = 0; y < size; y++) {
+    const re = rightEdge[y], le = leftEdge[y]
+    if (re >= 0 && le >= 0) {
+      const ta = Math.min(1, Math.max(0, ((re + 0.5) * scale - ba[0]) / aw))
+      const tb = Math.min(1, Math.max(0, (bb[2] - (le + 0.5) * scale) / bw))
+      gaps.push((le - re) * scale + da * ta + db * tb)
+    }
+  }
+  gaps.sort((a, b) => a - b)
+  const n = gaps.length
+  const pct = p => {
+    const pos = p * (n - 1), lo = Math.floor(pos), hi = Math.ceil(pos)
+    return gaps[lo] + (gaps[hi] - gaps[lo]) * (pos - lo)
+  }
+  return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
 }
 
 /** The median gap between two groups along their facing edges, and the nearest gap, in font units

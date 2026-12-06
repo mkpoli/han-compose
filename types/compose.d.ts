@@ -827,6 +827,9 @@ export declare class Composer {
      *  when nested; null when one has no extent. */
     learnedBoxes(op: any, children: any, region: any): number[][] | null;
     learned(op: any, children: any, region: any, ownParts?: boolean): any;
+    /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
+     *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
+    pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
     /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */
     transplant(op: any, children: any): any;
     /** The box a short two-part stack takes at the top of a tall column (`SHORT_STACK_PART`,
