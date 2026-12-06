@@ -451,10 +451,10 @@ def test_the_identity_table_names_only_what_the_listing_does_not_imply() -> None
     sequences = {"甲": "⿰木口", "乙": "⿰木口", "丙": "⿱三永"}
     described = {"⿰木口": "甲", "言": "訁"}
     table = web_export.identity(sequences, described, {"木", "口"})
-    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"⿱三永": None, "言": "訁"}, "plain": "口\n木"}
+    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"言": "訁"}, "plain": "口\n木", "undrawn": "丙"}
     assert web_export.read_identity(table) == (sequences, described, {"木", "口"})
     # Where the sequence describes the earlier of the two, the table says so.
-    assert web_export.identity(sequences, {"⿰木口": "乙"})["e"] == {"⿰木口": "乙", "⿱三永": None}
+    assert web_export.identity(sequences, {"⿰木口": "乙"})["e"] == {"⿰木口": "乙"}
     assert web_export.read_identity(web_export.identity({}, {})) == ({}, {}, set())
 
 
@@ -878,3 +878,25 @@ def test_a_full_pack_publishes_the_kin_table_the_export_wrote(composer: compose.
     packed = web_export.pack(out, log=lambda _: None)
     assert (out / web_export.KIN).read_bytes() == b'{"cuts":{},"upper":{}}'
     assert packed["files"]["kin"]["kins"] == 0 and packed["paths"]["kin"] == web_export.PATHS["kin"]
+
+
+def test_export_includes_sequences_for_characters_absent_from_font(tmp_path: Path) -> None:
+    # A character in composer.sequences with no glyph in the font (e.g. 実 in Woodblock) still gets
+    # its IDS exported into identity.json so the browser engine can compose it from its parts.
+    from han_compose.vocab import cache_root
+
+    style = compose.STYLES["woodblock"]
+    font = cache_root() / "fonts" / style.font.file
+    layout = cache_root() / "compose" / compose_layout.layout_file("woodblock")
+    if not font.exists() or not layout.exists():
+        pytest.skip("The woodblock font or layout model is not cached.")
+    c = compose.Composer(compose.Font.of("woodblock"), compose.japanese_sequences())
+    c.layout = compose_layout.LayoutModel.load(layout)
+    assert not c.font.has("実") and c.sequences["実"] == "⿱宀⿱一夫"
+    web_export.export(c, tmp_path, only={"実", "宀", "一", "夫"}, pairs=set(), workers=1, log=lambda _: None)
+    rec = _record(tmp_path, "実")
+    assert rec["s"] == "⿱宀⿱一夫" and "G" not in rec
+    table = json.loads((tmp_path / web_export.IDENTITY).read_text())
+    assert "実" in table.get("undrawn", "") and "⿱宀⿱一夫" not in table["e"]
+    sequences, described, _ = web_export.read_identity(table)
+    assert sequences["実"] == "⿱宀⿱一夫" and "⿱宀⿱一夫" not in described

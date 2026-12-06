@@ -5,7 +5,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from '../src/stroke-dono
 // Zhuque FangSong 0.212 (SIL OFL 1.1), pinned donor outlines used by the FangSong export.
 import glyphs from './fixtures/fangsong-stroke-donor.json' with { type: 'json' }
 
-const styles = ['sans', 'serif', 'regular', 'fangsong', 'pen-writing']
+const styles = ['sans', 'serif', 'regular', 'fangsong', 'pen-writing', 'woodblock']
 
 it('cuts the four arcs from each primary face’s ideographic zero', () => {
   for (const style of styles) {

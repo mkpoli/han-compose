@@ -18,6 +18,7 @@ import { ASCENT } from './geometry.js'
 import { drawnBox, svgPath } from './geometry.js'
 import { readLayout } from './layout.js'
 import { isComponentForm, isAtomicForm, isGroupedForm } from './component-forms.js'
+import { hasAlphabeticBlock } from './alphabetic-row.js'
 import { hexOf } from './sha256.js'
 import { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
 import { birdChainChar } from './bird-chain.js'
@@ -92,11 +93,15 @@ const NEITHER = Object.freeze({})
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
  *  sequence describes the last character listed with it, except where `e` names another, or none
  *  (null); `plain` lists the keys that have a record with neither. */
-function readIdentity({ characters, sequences, e, plain }) {
+function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
+  const skip = new Set(undrawn ? undrawn.split('\n') : [])
   if (characters) {
     const written = sequences.split('\n')
-    characters.split('\n').forEach((character, i) => { sequenceOf.set(character, written[i]); described.set(written[i], character) })
+    characters.split('\n').forEach((character, i) => {
+      sequenceOf.set(character, written[i])
+      if (!skip.has(character)) described.set(written[i], character)
+    })
   }
   for (const [sequence, character] of Object.entries(e)) {
     if (character === null) described.delete(sequence)
@@ -354,7 +359,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans' } = {}) {
   await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = recorded(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
@@ -403,7 +408,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   if (tooLarge(tree)) throw new LookupError(`${sequence} is larger than a preview draws.`)
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
-  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)]), ...modelOf(source, tree)])
+  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)], exclude), ...modelOf(source, tree)])
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false

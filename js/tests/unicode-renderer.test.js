@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { compose } from '../src/loader.js'
-import { unicodeSource, hasUnicodeGlyph } from '../src/unicode.js'
+import { UNICODE_COVERAGE, unicodeSource, hasUnicodeGlyph } from '../src/unicode.js'
 import { onlyBundled } from '../src/local.js'
 import { hasJurchen } from '../src/jurchen.js'
 import metadata from '../data/unicode/outlines.json'
@@ -74,6 +74,7 @@ describe('Unicode fallback outlines', () => {
     expect(selected.store().rec('〇')).toMatchObject({ s: '⿰口口', P: ['L'], G: { v: 0 } })
   })
   it('ships every advertised outline with reproducible hashes and valid geometry', () => {
+    expect(UNICODE_COVERAGE).toEqual(metadata.ranges)
     let count = 0
     for (const [name, info] of Object.entries(metadata.shards)) {
       const bytes = readFileSync(new URL(`../data/unicode/outlines/${name}.json.gz`, import.meta.url))
@@ -160,4 +161,67 @@ it('prefers vector fonts including Plangothic over GNU Unifont for CJK, hierogly
     record.G.p.every(([ops]) => !ops.includes('Q') && !ops.includes('C'))
   expect(isUnifontGrid(data('unicode/202')['𠉀'])).toBe(false)
   expect(isUnifontGrid(data('unicode/2ce')['𬺢'])).toBe(false)
+})
+
+it('does not fetch fallback Unicode outline shards for excluded characters or metadata lookups', async () => {
+  const requested = []
+  const remote = {
+    manifest: { constants: (await import('../src/constants.json', { with: { type: 'json' } })).default, spelled: [] },
+    ready: async () => {},
+    load: async () => {},
+    filesOf: () => new Set(),
+    modelFiles: () => [],
+    store: () => ({
+      manifest: remote.manifest,
+      missing: new Set(),
+      layout: null,
+      identity: () => null,
+      rec: key => {
+        const glyphs = data('unicode/030')
+        if (key === '〇') return glyphs['〇']
+        return null
+      },
+      hosts: () => [],
+      places: () => [],
+      kin: () => null,
+    }),
+  }
+  const src = unicodeSource({
+    fallback: remote,
+    load: async name => {
+      requested.push(name)
+      if (name === 'unicode/32d') throw new Error('unexpected fetch of excluded shard')
+      return data(name)
+    },
+  })
+  const drawn = await compose(src, '⿰〇〇', { exclude: ['𲴃'], separate: true })
+  expect(drawn.parts).toHaveLength(2)
+  expect(requested).not.toContain('unicode/32d')
+
+  // Direct unicodeSource without remote fallback also skips preloading excluded operands and metadata checks.
+  const localRequested = []
+  const localOnly = unicodeSource({
+    load: async name => {
+      localRequested.push(name)
+      if (name === 'unicode/32d') throw new Error('unexpected preload of excluded shard')
+      return data(name)
+    },
+  })
+  await localOnly.ready()
+  const localStore = localOnly.store()
+  const { Composer } = await import('../src/compose.js')
+  const comp = new Composer(localStore, { exclude: ['𲴃'] })
+  expect(comp.alternatives('〇', 'L')).toEqual(['〇'])
+  expect(comp.sequenceOf('&HC-u3007-full;')).toBeNull()
+  expect([...localStore.missing]).toEqual([])
+  expect([...localOnly.filesOf(['𲴃', '〇'], ['𲴃'])]).toEqual(['unicode/030'])
+
+  // Bundled wrapper preserves needGlyph=false through to unicodeSource.
+  const { bundledSource } = await import('../src/bundled.js')
+  const wrapped = bundledSource({ load: async () => ({}), matches: () => false, fallback: localOnly })
+  await wrapped.ready()
+  const wrappedStore = wrapped.store()
+  const wrappedComp = new Composer(wrappedStore, { exclude: ['𲴃'] })
+  expect(wrappedComp.sequenceOf('𲴃')).toBe('⿰石惠')
+  expect([...wrappedStore.missing]).toEqual([])
 })
