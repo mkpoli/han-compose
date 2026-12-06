@@ -36,8 +36,10 @@ it('draws a component no code point names from the form cut for it', async () =>
     expect(isComponentForm(ENTITY, style)).toBe(true)
     expect(componentDrawing(ENTITY, style)?.d).toMatch(/^M/)
   }
-  // Kaisho and Fangsong draw only their own forms; a form written by hand is not replaced.
-  expect(isComponentForm(ENTITY, 'pen-writing')).toBe(false)
+  // Kaisho and Fangsong draw only their own forms; a Sans-only form never leaks into them, and a form written by hand is not replaced.
+  const sansOnly = Object.keys(data.forms.sans).find(k => !data.forms['pen-writing']?.[k] && !Object.values(data.aliases ?? {}).includes(k))
+  expect(sansOnly).toBeDefined()
+  expect(isComponentForm(sansOnly, 'pen-writing')).toBe(false)
   expect(componentDrawing('#(-𠃍㇉)', 'sans')?.d).toBe(handWritten)
   const source = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
   const { parts } = await compose(source, `⿰木${ENTITY}`, { fontStyle: 'sans' })
@@ -182,5 +184,19 @@ it('draws ㇯业一 and &X-00004; from each face’s own cut across all six styl
   const sansX4 = componentDrawing('&X-00004;', 'sans')?.d
   for (const style of styles.slice(1)) {
     expect(componentDrawing('&X-00004;', style)?.d).not.toBe(sansX4)
+  }
+})
+
+it('lifts formerly serif-only forms into native cuts across multiple faces', () => {
+  addCutForms(data)
+  for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
+    expect(isComponentForm('&CDP-8CAB;', style)).toBe(true)
+    expect(componentDrawing('&CDP-8CAB;', style)?.d).toMatch(/^M/)
+  }
+  const serifCab = componentDrawing('&CDP-8CAB;', 'serif')?.d
+  expect(componentDrawing('&CDP-8CAB;', 'sans')?.d).not.toBe(serifCab)
+  for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
+    expect(isComponentForm('&AJ1-18056;', style)).toBe(true)
+    expect(componentDrawing('&AJ1-18056;', style)?.d).toMatch(/^M/)
   }
 })
