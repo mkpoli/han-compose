@@ -4918,7 +4918,9 @@ export class Composer {
         const size = Math.abs(Math.log(Math.max(b[2] - b[0], 1) * Math.max(b[3] - b[1], 1) / Math.max((box[2] - box[0]) * (box[3] - box[1]), 1)))
         if (emptySlot) {
           let placedBox = box
-          if (isPlaced && h.wh && op in this.AXIS && (!h.op || this.AXIS[h.op] === this.AXIS[op])) {
+          const sameAxis = !h.op || this.AXIS[h.op] === this.AXIS[op]
+          const sameSlot = sameAxis && (!h.op || h.i == null || this.slot(h.op, h.i) === place)
+          if (isPlaced && h.wh && op in this.AXIS && sameSlot) {
             const s = stretchOf(b, box)
             if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
               const across = 1 - this.AXIS[op]
@@ -5425,7 +5427,9 @@ export class Composer {
           continue
         }
       }
-      if (!region && op in this.AXIS && drawn.wh && (!drawn.op || this.AXIS[drawn.op] === this.AXIS[op])) {
+      const sameAxis = !drawn.op || this.AXIS[drawn.op] === this.AXIS[op]
+      const sameSlot = sameAxis && (!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i))
+      if (!region && op in this.AXIS && drawn.wh && sameSlot) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
@@ -5549,7 +5553,9 @@ export class Composer {
             if (!raw?.contours?.length) continue
             const source = this.pieceFor(child, raw)
             let b = box
-            if (!region && found.record.wh) {
+            const sameAxis = !found.record.op || this.AXIS[found.record.op] === this.AXIS['⿰']
+            const sameSlot = sameAxis && (!found.record.op || found.record.i == null || this.slot(found.record.op, found.record.i) === this.slot('⿰', i))
+            if (!region && found.record.wh && sameSlot) {
               const s = stretchOf(source.box, b)
               if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) b = [b[0], source.box[1], b[2], source.box[3]]
             }
