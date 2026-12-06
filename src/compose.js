@@ -5014,22 +5014,30 @@ export class Composer {
     })
   }
 
-  /** A fallback cut with a detached bar the native cuts lack is left out (`_native_shapes`). */
+  /** A fallback cut missing structure or carrying a detached bar the native cuts lack is left out (`_native_shapes`). */
   nativeShapes(ranked) {
     if (this.partial) return ranked
     const own = ranked.filter(r => r[1].record.v === 1)
     if (!own.length || own.length === ranked.length) return ranked
-    const references = own.map(r => { const m = square(r[1].piece, 64); return [m, grown(m, 64, 2)] })
+    const references = own.map(r => { const m = square(r[1].piece, 64); return [m, grown(m, 64, 2), count(m)] }).filter(r => r[2] > 0)
+    if (!references.length) return ranked
+    const extraLimit = this.C.TYPICAL_EXTRA, missingLimit = this.C.TYPICAL_GLYPH
     return ranked.filter(row => {
       if (row[1].record.v === 1) return true
       const piece = row[1].piece, mask = square(piece, 64), g = grown(mask, 64, 2)
       const total = count(mask)
-      const agrees = references.some(([reference, expanded]) => {
+      if (!total) return false
+      let agrees = false, complete = false
+      for (const [reference, expanded, refTotal] of references) {
         let extra = 0, missing = 0
         for (let i = 0; i < mask.length; i++) { extra += mask[i] & (1 - expanded[i]); missing += reference[i] & (1 - g[i]) }
-        return extra <= this.C.TYPICAL_EXTRA * total && missing <= this.C.TYPICAL_GLYPH * count(reference)
-      })
-      return agrees || !extraBar(piece, mask, references.map(r => r[1]))
+        const extraFrac = extra / total, missingFrac = missing / refTotal
+        if (extraFrac <= extraLimit && missingFrac <= missingLimit) { agrees = true; break }
+        if (missingFrac <= missingLimit && !(missingFrac > extraLimit && extraFrac + missingFrac > extraLimit + missingLimit)) complete = true
+      }
+      if (agrees) return true
+      if (!complete) return false
+      return !extraBar(piece, mask, references.map(r => r[1]))
     })
   }
 
