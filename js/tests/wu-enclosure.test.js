@@ -63,6 +63,26 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     expect(composer.roof('𠆢', composer.face)).toBe(true)
   })
 
+  it('recognizes outline-carried (h.p) ⿵ cuts and ignores parity-only (h.pc) cuts without exclusions', () => {
+    const withP = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (key === '戊' ? wuRecord : null),
+      hosts: () => [{ h: '咸', op: '⿵', i: 0, p: wuRecord.G.p, b: wuRecord.G.b, ok: true }],
+      places: () => [],
+    })
+    expect(withP.roof('戊', withP.face)).toBe(false)
+
+    const withPc = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (key === '戊' ? wuRecord : null),
+      hosts: () => [{ h: '咸', op: '⿵', i: 0, k: [0, 1, 2], b: wuRecord.G.b, pc: true, ok: true }],
+      places: () => [],
+    })
+    expect(withPc.roof('戊', withPc.face)).toBe(true)
+  })
+
   it('keeps fit() inside the target room instead of jumping to an open pocket on the opposite side', () => {
     const composer = new Composer({
       manifest: { constants, spelled: [] },
@@ -84,5 +104,22 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     const [x0, , x1] = inner[0].target
     expect(x0).toBeGreaterThanOrEqual(160)
     expect(x1).toBeLessThanOrEqual(580)
+  })
+
+  it('falls back to unbounded fit() when the target room has no collision-free placement', () => {
+    const composer = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: () => null,
+      hosts: () => [],
+      places: () => [],
+    })
+    const region = [0, -120, 1000, 880]
+    const wuPart = partOf(wuRecord.G)
+    const gouPart = partOf(gouRecord.G)
+    const outer = [placed(wuPart, wuPart.box, wuPart.box, 1000, 'learned 戌')]
+    const blockedRoom = [130, 100, 190, 500]
+    const inner = [placed(gouPart, gouPart.box, [130, 100, 190, 500], 1000, 'glyph 𠃌')]
+    expect(composer.fit(outer, inner, region, 60, constants, { room: blockedRoom, anchor: [160, 300] })).toBe(true)
   })
 })

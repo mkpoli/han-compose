@@ -6845,9 +6845,13 @@ export class Composer {
     if (typeof ch !== 'string') return false
     const hosts = this.data.hosts(ch, this.slot('⿵', 0))
     const faceH = this.face[3] - this.face[1]
-    if (hosts.some(h => h.op === '⿵' && h.k && !this.excluded(h.h) && h.b
-      && h.b[3] - h.b[1] > 0.6 * (h.b[2] - h.b[0])
-      && h.b[3] - h.b[1] > 0.5 * faceH)) return false
+    if (hosts.some(h => {
+      if (h.op !== '⿵' || this.excluded(h.h)) return false
+      const cut = this.cutOf(h)
+      return Boolean(cut?.box)
+        && cut.box[3] - cut.box[1] > 0.6 * (cut.box[2] - cut.box[0])
+        && cut.box[3] - cut.box[1] > 0.5 * faceH
+    })) return false
     const glyph = this.drawnGlyph(ch)
     if (!glyph) return false
     const part = placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(ch), `glyph ${ch}`)
