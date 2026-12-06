@@ -314,7 +314,7 @@ const GE_DONORS = {
   fangsong: {
     冂: '1540bc73b468535943737d402161078936ba09458e915935d0d5980e8f647576',
     丨: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae',
-    马: '0526547dc938b6ef17ee451d1d30973aed734f3d848979462017f6993d6887fa',
+    一: 'fd758feb7055a5bd8c8ff3a068c16e099fc23012b156b3c6004c45355f387531',
     儿: '7e1c56ed3c64c221cc3d624c48eb4488aeff55dc75bf884ddacdfe29a2e99098',
     丅: 'c855dc3aa69a0b863c3062a014e876708b73d2b3b213773f679529340d4dcbdf',
     十: 'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
@@ -331,7 +331,7 @@ const GE_DONORS = {
 
 /** Native outlines used by the full-height 𦉪 forms, including a standalone leaf. */
 export function geFrameDonors(key, style) {
-  if (style === 'fangsong' && key === '𦉪') return ['丨', '马', '儿']
+  if (style === 'fangsong' && key === '𦉪') return ['丨', '一', '儿']
   if (style === 'fangsong' && (key === '⿵𦉪丅' || key === '⿵𦉪十')) {
     return ['冂', '儿', key.endsWith('丅') ? '丅' : '十']
   }
@@ -354,23 +354,42 @@ export function geFrameParts(composer, key, region) {
     return { ...weighted, ...fitInk(weighted, base), fixed: true }
   }
   let outer, inner
-  if (key === '𦉪' && (style === 'fangsong' || style === 'regular')) {
-    // Compose standalone 𦉪 from native unhooked 丨, 𠃍 (马 / ㇕), and 儿 strokes.
-    const zhe = nativeStroke('𠃍', style, ch => composer.glyphRecord(ch))
-    if (!zhe) return null
-    const shu = glyphs[0], legs = glyphs.at(-1), isFs = style === 'fangsong'
-    const left = put(shu, '丨', isFs ? [0.03, 0.04, 0.16, 0.94] : [0.03, 0.06, 0.17, 0.94])
-    const turn = put(zhe, '𠃍', isFs ? [0.06, 0.04, 0.99, 0.98] : [0.06, 0.05, 0.99, 0.98], isFs ? [-0.12, -0.20] : [0, 0])
-    turn.sameLeaf = true
-    outer = [left, turn]
-    const legSlot = isFs ? [0.16, 0.22, 0.78, 0.91] : [0.17, 0.23, 0.83, 0.94]
+  if (key === '𦉪' && style === 'fangsong') {
+    // Compose standalone FangSong 𦉪 from upright native 丨, 一, 丨, and 儿 strokes.
+    const [shu, bar, legs] = glyphs
+    const left = put(shu, '丨', [0.05, 0.04, 0.17, 0.94])
+    const top = put(bar, '一', [0.06, 0.82, 0.96, 0.96])
+    const right = put(shu, '丨', [0.83, 0.04, 0.95, 0.94])
+    top.sameLeaf = true
+    right.sameLeaf = true
+    outer = [left, top, right]
+    const legSlot = [0.16, 0.22, 0.82, 0.90]
     for (const [i, contour] of legs.contours.entries()) {
       const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
-      if (isFs && i === 0) slot[0] += 0.03
-      const leg = put(derived(legs, [contour]), '儿', slot, isFs ? [0.45, 0.35] : [0, 0])
+      if (i === 0) slot[0] += 0.03
+      const leg = put(derived(legs, [contour]), '儿', slot, [0.45, 0.35])
       leg.sameLeaf = true
       outer.push(leg)
     }
+    return outer
+  }
+  if (key === '𦉪' && style === 'regular') {
+    // Compose standalone Regular 𦉪 from native unhooked 丨, ㇕, and balanced 儿 strokes.
+    const zhe = nativeStroke('𠃍', style, ch => composer.glyphRecord(ch))
+    if (!zhe) return null
+    const [shu, legs] = glyphs
+    const left = put(shu, '丨', [0.03, 0.06, 0.17, 0.94])
+    const turn = put(zhe, '𠃍', [0.06, 0.05, 0.99, 0.98])
+    turn.sameLeaf = true
+    outer = [left, turn]
+    const legBoxes = legs.contours.map(c => pointsBox(c.light))
+    const leftIdx = legBoxes[0][0] <= legBoxes[1][0] ? 0 : 1
+    const rightIdx = 1 - leftIdx
+    const pie = put(derived(legs, [legs.contours[leftIdx]]), '儿', [0.15, 0.26, 0.43, 0.93], [0.25, 0.25])
+    const wan = put(derived(legs, [legs.contours[rightIdx]]), '儿', [0.51, 0.27, 0.84, 0.93], [0.25, 0.25])
+    pie.sameLeaf = true
+    wan.sameLeaf = true
+    outer.push(pie, wan)
     return outer
   }
   if (style === 'fangsong') {
@@ -381,13 +400,13 @@ export function geFrameParts(composer, key, region) {
     for (const [i, contour] of legs.contours.entries()) {
       const slot = mapped(pointsBox(contour.light), legs.box, legSlot)
       if (i === 0) slot[0] += 0.04
-      const leg = put(derived(legs, [contour]), '儿', slot, [0.65, inside ? 1.3 : 0.45])
+      const leg = put(derived(legs, [contour]), '儿', slot, [0.65, 1.3])
       leg.sameLeaf = true
       outer.push(leg)
     }
     if (inside) {
       const cross = key.endsWith('十')
-      inner = put(inside, cross ? '十' : '丅', cross ? [0.22, 0.03, 0.78, 0.68] : [0.22, 0.03, 0.78, 0.41], cross ? [0.8, 0.75] : [0.8, 1.65])
+      inner = put(inside, cross ? '十' : '丅', cross ? [0.22, 0.13, 0.78, 0.62] : [0.22, 0.08, 0.78, 0.44], cross ? [0.8, 0.75] : [0.8, 1.65])
     }
   } else {
     const [yi, cross] = glyphs
