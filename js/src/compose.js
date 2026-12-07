@@ -4239,32 +4239,64 @@ export class Composer {
         oneSlope = (avg(rYs) - avg(lYs)) / (ow * 0.8)
       }
     }
-    const targetH = oh * (extra === 1 ? 0.56 : 0.48)
+    const targetH = oh * (extra === 1 ? 0.62 : 0.54)
+    const isHighBar = opening[3] > by0 + 0.68 * bh
     const tx0 = bx0 + 0.01 * bw, tx1 = bx1 - 0.09 * bw
-    const tcx = (tx0 + tx1) / 2
     const deltaSlope = Math.max(-0.08, Math.min(0.10, barSlope - oneSlope * (targetH / oh)))
-    const step = targetH * (extra === 1 ? 1.80 : 1.55)
-    const startTop = opening[3] - (extra === 1 ? 0.45 : 0.30) * targetH
-    const mapPts = (pts, ty0, ty1) => {
+    const mapPts = (pts, ty0, ty1, x0 = tx0, x1 = tx1) => {
+      const cx = (x0 + x1) / 2
       const out = new Float64Array(pts.length)
       for (let i = 0; i < pts.length; i += 2) {
-        const x = tx0 + (pts[i] - ob[0]) * (tx1 - tx0) / ow
-        const y = ty0 + (pts[i + 1] - ob[1]) * (ty1 - ty0) / oh + (x - tcx) * deltaSlope
+        const x = x0 + (pts[i] - ob[0]) * (x1 - x0) / ow
+        const y = ty0 + (pts[i + 1] - ob[1]) * (ty1 - ty0) / oh + (x - cx) * deltaSlope
         out[i] = x
         out[i + 1] = y
       }
       return out
     }
     const added = []
-    let lowestBottom = startTop
-    for (let k = 0; k < extra; k++) {
-      const ty1 = startTop - k * step, ty0 = ty1 - targetH
-      const light = mapPts(one.light, ty0, ty1)
-      const heavy = mapPts(one.heavy, ty0, ty1)
-      lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
-      added.push({ ...one, light, heavy })
+    let lowestBottom = opening[3] + 28
+    let nextContours = contours
+    if (!isHighBar) {
+      // In FangSong, Regular, and Pen-Writing, 戒's bar already sits in the middle-upper band with
+      // generous room above it. Place the shorter upper bar ABOVE 戒's bar (lifting the dot cleanly)
+      // so 戋 steals zero height from the lower-left cavity, and 㦮 splits one above and one below.
+      const dotIdx = contours.findIndex(c => {
+        const b = pointsBox(c.light)
+        return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
+      })
+      if (dotIdx >= 0) {
+        const liftDot = extra === 1 ? 62 : 70
+        const shiftY = pts => pts.map((v, i) => i % 2 ? v + liftDot : v)
+        nextContours = contours.map((c, idx) => idx === dotIdx ? { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) } : c)
+      }
+      // Estimate 戒's top bar top edge above opening[3] and place the shorter upper bar above it.
+      const barMidY = barYs.length ? barYs.reduce((s, v) => s + v, 0) / barYs.length : opening[3] + targetH
+      const upX0 = tx0 + 0.06 * (tx1 - tx0), upX1 = tx1 - 0.04 * (tx1 - tx0)
+      const upTy0 = barMidY + targetH * 1.15, upTy1 = upTy0 + targetH * 0.92
+      added.push({ ...one, light: mapPts(one.light, upTy0, upTy1, upX0, upX1), heavy: mapPts(one.heavy, upTy0, upTy1, upX0, upX1) })
+      if (extra === 2) {
+        const loTy1 = opening[3] - 0.45 * targetH, loTy0 = loTy1 - targetH
+        const light = mapPts(one.light, loTy0, loTy1, tx0 - 0.02 * bw, tx1 + 0.02 * bw)
+        const heavy = mapPts(one.heavy, loTy0, loTy1, tx0 - 0.02 * bw, tx1 + 0.02 * bw)
+        lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
+        added.push({ ...one, light, heavy })
+      }
+    } else {
+      // Woodblock's 戒 bar sits high under 丶; place extra bar(s) below with matching weight and clear gap.
+      const wbH = oh * (extra === 1 ? 0.72 : 0.60)
+      const step = wbH * (extra === 1 ? 1.85 : 1.55)
+      const startTop = opening[3] - (extra === 1 ? 0.75 : 0.50) * wbH
+      for (let k = 0; k < extra; k++) {
+        const ty1 = startTop - k * step, ty0 = ty1 - wbH
+        const grow = k === extra - 1 ? 0.02 * bw : 0
+        const light = mapPts(one.light, ty0, ty1, tx0 - grow, tx1 + grow)
+        const heavy = mapPts(one.heavy, ty0, ty1, tx0 - grow, tx1 + grow)
+        lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
+        added.push({ ...one, light, heavy })
+      }
     }
-    const result = derived(glyph, [...contours, ...added])
+    const result = derived(glyph, [...nextContours, ...added])
     result.barBottom = lowestBottom
     return result
   }
@@ -4276,9 +4308,9 @@ export class Composer {
     const gap = Math.max(28, bh * 0.032)
     const top = piece.barBottom !== undefined ? Math.min(t, piece.barBottom - gap) : t
     // Trim the right edge just enough to clear 戈's curved 丿 without uniformly shrinking the inner glyph.
-    const maxRight = char === '戴' ? bx0 + 0.545 * bw : char === '貳' ? r : bx0 + 0.485 * bw
+    const maxRight = char === '戴' ? bx0 + 0.545 * bw : char === '貳' ? r : Math.min(r, bx0 + 0.52 * bw)
     const right = Math.min(r, maxRight)
-    const left = Math.max(l, bx0 - 20)
+    const left = l
     if (top > b + 60 && right > left + 60) {
       piece.held = [left, b, right, top]
     } else {
