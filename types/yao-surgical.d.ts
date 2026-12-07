@@ -32,13 +32,14 @@ export declare function findYaoGroups(part: {
     contours: any[];
     box: number[];
 }, expectedCount: number): YaoGroup[];
-/** Fit `yaoPart(formId)` to `targetBox` and adjust its stroke weight isotropically in target
- * coordinates to match the ink density of `originalPart`.
- * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox */
+/** Fit `yaoPart(formId, fontStyle)` to `targetBox` and adjust its stroke weight isotropically in
+ * target coordinates to match the ink density of `originalPart`.
+ * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox
+ * @param {string} [fontStyle] */
 export declare function matchedYaoForTarget(formId: string, originalPart: {
     contours: any[];
     box: number[];
-}, targetBox: number[]): any;
+}, targetBox: number[], fontStyle?: string): any;
 /** Look up `han-decompose`-verified contour indices for `host` on primary Source Han Serif glyphs,
  * returning site-aligned groups without running geometric search, or null when uncatalogued.
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host @param {number} siteCount

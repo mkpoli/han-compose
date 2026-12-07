@@ -1310,13 +1310,15 @@ export class Composer {
     const pair = this.yaoChoice(text)
     const form = this.standaloneYao(text)
     if (pair || form) {
-      let part = form ? yaoPart(form.id) : u26201Part(pair)
-      if (form && !atRoot) {
+      let part = form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair)
+      if (form && (!atRoot || (this.fontStyle === 'pen-writing' && form.id === 'returning'))) {
         const nativeYao = this.drawnGlyph('幺')
-        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, region)
+        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, atRoot ? nativeYao.box : region, this.fontStyle)
       }
       const target = atRoot ? mapped(part.box, componentConstants.face, region) : region
-      const origin = form ? 'Noto Serif CJK · 幺（重繪）' : '文津宋體 · 𦈁'
+      const origin = form
+        ? (this.fontStyle === 'pen-writing' && form.id === 'returning' ? 'Kureedo · 幺（重繪）' : 'Noto Serif CJK · 幺（重繪）')
+        : '文津宋體 · 𦈁'
       return [{ ...placed(part, part.box, target, partInk(part), origin), fixed: true }]
     }
     const rate = rateRenderChoice(text)
