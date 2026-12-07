@@ -2024,6 +2024,7 @@ export const COMPONENT_FIXES = {
     apply(parts, composer) {
       const [left, right, bottom] = parts
       if (composer.fontStyle === 'woodblock' && parts.length === 2 && left.origin === 'glyph 呼') {
+        if (['呼', '口', '乙'].some(ch => composer.excluded?.(ch))) return parts
         const [x, y, end, top] = left.target
         const foot = Math.max(y, right.target[3] + 0.06 * (top - right.target[1]))
         if (foot >= top) return parts

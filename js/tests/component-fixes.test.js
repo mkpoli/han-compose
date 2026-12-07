@@ -2151,6 +2151,12 @@ describe('Woodblock ⿱呼乙', () => {
     expect(fallbackHu.part).toBe(hu.part)
     expect(fallbackYi).toBe(yi)
 
+    // Exclusions leave the layout untouched.
+    const pair = [hu, yi]
+    for (const ch of ['呼', '口', '乙']) {
+      expect(componentFix('⿱呼乙', pair, { ...composer, excluded: c => c === ch })).toBe(pair)
+    }
+
     // End-to-end normal === separate parity in an offline Woodblock export.
     const manifest = {
       format: 7,
