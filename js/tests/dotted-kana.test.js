@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { designedSources } from '../src/compose.js'
 import { referenceLayout } from '../src/reference-layout.js'
 
-describe('⿱龸ド Regular reference layout', () => {
+describe('⿱龸ド reference layout (Regular and Woodblock)', () => {
   const tree = ['⿱', '龸', 'ド']
 
   it('keeps Regular ド upright and clear of 龸 hook', () => {
@@ -19,7 +20,22 @@ describe('⿱龸ド Regular reference layout', () => {
     expect(bot[3]).toBeLessThanOrEqual(top[1] + 25)
   })
 
-  for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
+  it('builds Woodblock ド from native 卜 and 丶 donors with centered fallback', () => {
+    const entry = referenceLayout(tree, 'woodblock')
+    expect(entry).not.toBeNull()
+    const donor = entry?.donors?.['ド']
+    expect(donor && 'parts' in donor).toBe(true)
+    const parts = 'parts' in donor ? donor.parts : []
+    expect(parts.map(p => p.char)).toEqual(['卜', '丶', '丶'])
+    const sources = designedSources(tree, 'woodblock')
+    for (const ch of ['龸', 'ド', '卜', '丶']) {
+      expect(sources).toContain(ch)
+    }
+    const [, fallbackBot] = entry.cells[1]
+    expect((fallbackBot[2] - fallbackBot[0]) / (fallbackBot[3] - fallbackBot[1])).toBeLessThan(1.0)
+  })
+
+  for (const style of ['sans', 'serif', 'fangsong', 'pen-writing']) {
     it(`leaves ${style} untouched`, () => {
       expect(referenceLayout(tree, style)).toBeNull()
     })
