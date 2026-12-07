@@ -106,4 +106,22 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(out[8]).toBeCloseTo(560, 5)
     expect(out[10]).toBeCloseTo(440, 5)
   })
+
+  test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Frame with top bar [160..840, 380..440] + left vertical [160..220, 60..440] + right vertical [780..840, 60..440]
+    const topBar = rectContour(160, 380, 840, 440)
+    const leftWall = rectContour(160, 60, 220, 440)
+    const rightWall = rectContour(780, 60, 840, 440)
+    const origBarLight = Float64Array.from(topBar.light)
+    const boxFrame = makePlaced([topBar, leftWall, rightWall], [160, 60, 840, 440])
+
+    resolveInterlockCollision([topArch], [boxFrame], { stem: 80 })
+    // The top bar contour itself must NOT be shrunk independently of the side walls.
+    expect(Array.from(boxFrame.part.contours[0].light)).toEqual(Array.from(origBarLight))
+  })
 })
