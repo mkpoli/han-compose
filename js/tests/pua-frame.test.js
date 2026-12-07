@@ -102,11 +102,69 @@ describe('PUA item detection and framing', () => {
   })
 
   it('preserves and interpolates PUA item boxes in mixDrawings', () => {
-    const a = { d: '', parts: [], pua: [{ text: '\uE000', codePoint: 'U+E000', box: [0, 0, 400, 1000] }], stroke: [80, 80] }
-    const b = { d: '', parts: [], pua: [{ text: '\uE000', codePoint: 'U+E000', box: [200, 0, 600, 1000] }], stroke: [80, 80] }
+    const a = { d: '', parts: [], pua: [{ text: '\uE000', codePoint: 'U+E000', box: [0, 0, 400, 1000], leaf: 0 }], stroke: [80, 80] }
+    const b = { d: '', parts: [], pua: [{ text: '\uE000', codePoint: 'U+E000', box: [200, 0, 600, 1000], leaf: 0 }], stroke: [80, 80] }
     const mixed = mixDrawings([a, b], [0.5, 0.5], 1)
     expect(mixed.pua).toHaveLength(1)
     expect(mixed.pua[0].codePoint).toBe('U+E000')
     expect(mixed.pua[0].box).toEqual([100, 0, 500, 1000])
+  })
+
+  it('keeps distinct PUA items separate and remaps part indices when mixing faces', () => {
+    const a = {
+      d: 'M0 0L10 0L10 10Z',
+      parts: [
+        { leaf: 0, origin: 'pua \uE000', box: [0, 0, 500, 1000], d: '' },
+        { leaf: 1, origin: 'glyph \uE001', box: [500, 0, 500, 1000], d: 'M0 0L10 0L10 10Z' },
+      ],
+      pua: [{ text: '\uE000', codePoint: 'U+E000', box: [0, 0, 500, 1000], leaf: 0, part: 0 }],
+      stroke: [80, 80],
+    }
+    const b = {
+      d: 'M0 0L10 0L10 10Z',
+      parts: [
+        { leaf: 0, origin: 'glyph \uE000', box: [0, 0, 500, 1000], d: 'M0 0L10 0L10 10Z' },
+        { leaf: 1, origin: 'pua \uE001', box: [500, 0, 500, 1000], d: '' },
+      ],
+      pua: [{ text: '\uE001', codePoint: 'U+E001', box: [500, 0, 500, 1000], leaf: 1, part: 1 }],
+      stroke: [80, 80],
+    }
+    const mixed = mixDrawings([a, b], [0.5, 0.5], 1)
+    expect(mixed.pua).toHaveLength(2)
+    expect(mixed.pua[0]).toMatchObject({ codePoint: 'U+E000', box: [0, 0, 500, 1000], leaf: 0, part: 0 })
+    expect(mixed.pua[1]).toMatchObject({ codePoint: 'U+E001', box: [500, 0, 500, 1000], leaf: 1, part: 1 })
+  })
+
+  it('falls back to a PUA frame when a glyphless PUA has an undrawable decomposition', async () => {
+    const base = source()
+    await base.ready()
+    const custom = {
+      ...base,
+      filesOf: (keys, exclude) => base.filesOf(keys, exclude),
+      store() {
+        const inner = base.store()
+        return {
+          ...inner,
+          rec(key, needGlyph = true) {
+            if (key === '\uE000') return { s: '⿰\u0378\u0379' }
+            return inner.rec(key, needGlyph)
+          },
+        }
+      },
+    }
+    const drawn = await compose(custom, '\uE000')
+    expect(drawn.d).toBe('')
+    expect(drawn.pua).toHaveLength(1)
+    expect(drawn.pua[0]).toMatchObject({ text: '\uE000', codePoint: 'U+E000' })
+    expect(drawn.missing).toEqual([])
+  })
+
+  it('rejects overflowing box coordinates in drawingSvg without emitting Infinity', () => {
+    const svg = drawingSvg({
+      d: '',
+      pua: [{ text: '\uE000', codePoint: 'U+E000', box: [1e308, 0, 1e308, 1000] }],
+    })
+    expect(svg).not.toContain('Infinity')
+    expect(svg).not.toContain('NaN')
   })
 })

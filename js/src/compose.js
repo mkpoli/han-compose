@@ -3662,6 +3662,10 @@ export class Composer {
         const designed = glyph ? null : this.designedCut(encoded)
         if (designed) return [this.place(designed.piece, region, this.ink(encoded), `designed ${designed.record.h}`)]
         const whole = glyph ?? this.borrowedGlyph(encoded, !atRoot)
+        if (!whole && isPua(encoded)) {
+          this.missingGlyphs.delete(encoded)
+          return [this.puaPlaceholder(encoded, region)]
+        }
         // A bundled sequence is not what was written: the failure names the character itself.
         if (!whole && typeof node === 'string' && !this.rec(encoded)?.s) throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         if (!whole) throw error

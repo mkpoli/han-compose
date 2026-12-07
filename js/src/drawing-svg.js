@@ -126,13 +126,14 @@ export function drawingSvg(drawing, { background = null, ink = '#000000', paddin
     out.push(transform ? `<g transform="${transform}">${content}</g>` : content)
   }
   const strokeWidth = num(drawing.stroke?.[0], STROKE)
-  /** @param {number} v */ const r = v => Math.round(v * 100) / 100
+  /** @param {number} v */ const r = v => { const n = Math.round(v * 100) / 100; return Number.isFinite(n) ? n : 0 }
   /** @param {{ codePoint?: string, box?: number[], part?: number, cut?: boolean }} item */
   const puaOf = item => {
     const box = (item.box ?? []).slice(0, 4).map((/** @type {unknown} */ v) => num(v, 0))
     if (box.length < 4) return ''
     const cp = typeof item.codePoint === 'string' && /^U\+[0-9A-F]{4,6}$/.test(item.codePoint) ? item.codePoint : ''
     const f = puaFrame(box, strokeWidth, cp)
+    if (![f.x, f.y, f.width, f.height, f.rx, f.strokeWidth, f.cx, f.labelY, f.labelSize, f.subY, f.subSize].every(v => Number.isFinite(v) && Number.isFinite(v * 100))) return ''
     const title = cp ? `PUA (${cp})` : 'PUA'
     const parts = [
       `<g class="pua-frame"${cp ? ` data-pua="${cp}"` : ''}>`,

@@ -630,6 +630,41 @@ export function mixDrawings(drawings, shares, weight, sketches = []) {
       if (d || edge.d) d = settleOutline(edge.d, d, settled, radius)
       if (cut || edge.cut) cut = settleOutline(edge.cut ?? '', cut, settled, radius)
     }
+  /** @param {NonNullable<Drawing['pua']>[number]} item @param {number} occurrence */
+  const puaKey = (item, occurrence) =>
+    `${Number.isInteger(item.leaf) ? `L${item.leaf}` : `O${occurrence}`}:${item.text ?? item.codePoint ?? ''}:${item.cut ? 1 : 0}`
+  /** @type {Map<string, { item: NonNullable<Drawing['pua']>[number], entries: { box: number[], share: number }[] }>} */
+  const puaGroups = new Map()
+  for (let dIndex = 0; dIndex < drawings.length; dIndex++) {
+    const counts = new Map()
+    for (const item of drawings[dIndex].pua ?? []) {
+      const base = `${item.text ?? item.codePoint ?? ''}:${item.cut ? 1 : 0}`
+      const occ = counts.get(base) ?? 0
+      counts.set(base, occ + 1)
+      const key = puaKey(item, occ)
+      let group = puaGroups.get(key)
+      if (!group) {
+        group = { item, entries: [] }
+        puaGroups.set(key, group)
+      }
+      group.entries.push({ box: item.box, share: shares[dIndex] })
+    }
+  }
+  const mixedPua = [...puaGroups.values()].map(({ item, entries }) => {
+    const total = entries.reduce((sum, e) => sum + e.share, 0)
+    const weights = total > 0 ? entries.map((e) => e.share / total) : entries.map(() => 1 / entries.length)
+    const partIndex = mixed.findIndex((p) =>
+      !!p.cut === !!item.cut &&
+      (Number.isInteger(item.leaf) ? p.leaf === item.leaf : p.origin === `pua ${item.text}`)
+    )
+    const out = {
+      ...item,
+      box: mixBox(entries.map((e) => e.box), weights)
+    }
+    if (partIndex >= 0) out.part = partIndex
+    else delete out.part
+    return out
+  })
   return {
     d,
     cut,
@@ -642,19 +677,7 @@ export function mixDrawings(drawings, shares, weight, sketches = []) {
         shares
       )
     })),
-    ...(first.pua?.length
-      ? {
-          pua: first.pua.map((item, i) => ({
-            ...item,
-            box: mixBox(
-              drawings.map((d) => d.pua?.[i]?.box ?? item.box),
-              shares
-            )
-          }))
-        }
-      : drawings.some((d) => d.pua?.length)
-        ? { pua: drawings.find((d) => d.pua?.length)?.pua }
-        : {}),
+    ...(mixedPua.length ? { pua: mixedPua } : {}),
     leaves: first.leaves,
     normalization: { capped: drawings.some((d) => d.normalization?.capped) },
     ...(drawings.every((d) => d.cells) ? { cells: true } : {}),
