@@ -11,6 +11,7 @@ import { chainHost } from './host-chain.js'
 import { drawingChain } from './chain-corrections.js'
 import { hasNewKorean } from './new-korean.js'
 import { hasUnicodeGlyph } from './unicode.js'
+import { isPua } from './pua.js'
 
 /** Whether every filled leaf has bundled outlines.
  *  @param {string} sequence @param {boolean} [separate] @param {boolean} [unicode] @param {string} [fontStyle] @param {boolean} [preferNativeHosts]
@@ -41,7 +42,7 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     if (isNode(node) && node.op === '㇯') return false
     if (isNode(node)) return node.parts.every(local)
     filled = true
-    return (unicode && (hasUnicodeGlyph(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && hasPaletteGlyph(node)) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
+    return (unicode && (hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && hasPaletteGlyph(node)) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }
   return local(tree) && filled
 }

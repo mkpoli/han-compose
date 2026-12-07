@@ -98,8 +98,13 @@
       height: 88%;
     }
     #proof svg path:not([fill]),
-    #proof svg path[fill='#000000'] {
+    #proof svg path[fill='#000000'],
+    #proof svg .pua-frame rect[fill='#000000'],
+    #proof svg .pua-frame text[fill='#000000'] {
       fill: currentColor;
+    }
+    #proof svg .pua-frame rect[stroke='#000000'] {
+      stroke: currentColor;
     }
     #status {
       position: absolute;

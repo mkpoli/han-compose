@@ -642,6 +642,19 @@ export function mixDrawings(drawings, shares, weight, sketches = []) {
         shares
       )
     })),
+    ...(first.pua?.length
+      ? {
+          pua: first.pua.map((item, i) => ({
+            ...item,
+            box: mixBox(
+              drawings.map((d) => d.pua?.[i]?.box ?? item.box),
+              shares
+            )
+          }))
+        }
+      : drawings.some((d) => d.pua?.length)
+        ? { pua: drawings.find((d) => d.pua?.length)?.pua }
+        : {}),
     leaves: first.leaves,
     normalization: { capped: drawings.some((d) => d.normalization?.capped) },
     ...(drawings.every((d) => d.cells) ? { cells: true } : {}),

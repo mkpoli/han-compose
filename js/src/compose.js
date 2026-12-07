@@ -31,6 +31,7 @@ import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.j
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
+import { isPua } from './pua.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -2157,7 +2158,15 @@ export class Composer {
         const glyph = this.glyph(node) ?? this.borrowedGlyph(node)
         if (!glyph) {
           const sequence = this.missingDescription(node)
-          if (!sequence) throw new LookupError(`No glyph draws ${node}.`)
+          if (!sequence) {
+            if (isPua(node)) {
+              const part = this.puaPlaceholder(node, inset(target(box)))
+              if (leafIndices) part.leaf = leaf++
+              out.push(part)
+              return
+            }
+            throw new LookupError(`No glyph draws ${node}.`)
+          }
           const parts = this.cellLayout(this.parse(sequence), inset(target(box)), { leafIndices: false })
           if (leafIndices) {
             for (const part of parts) part.leaf = leaf
@@ -2482,6 +2491,11 @@ export class Composer {
   /** An empty slot's placeholder: no ink, in the box its node gives it, with the slot's number. */
   placeholder(node, region) {
     return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, 'empty'), empty: Number(node.slice(1)) }
+  }
+
+  /** An unhandled PUA character's placeholder: no ink, in the box its node gives it. */
+  puaPlaceholder(node, region) {
+    return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, `pua ${node}`), pua: node, fixed: true }
   }
 
   /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
@@ -2865,7 +2879,7 @@ export class Composer {
       let bounds = null
       try {
         const baseline = ordinary.compose(key)
-        if (baseline.length && baseline.every(part => part.empty === undefined && !part.cut)) {
+        if (baseline.length && baseline.every(part => part.empty === undefined && part.pua === undefined && !part.cut)) {
           const ink = union(groupRings(baseline, 32).map(pointsBox))
           if (ink.every(Number.isFinite) && ink[2] > ink[0] && ink[3] > ink[1]) bounds = ink
         }
@@ -3630,6 +3644,7 @@ export class Composer {
         if (designed) return [this.place(designed.piece, region, this.ink(encoded), `designed ${designed.record.h}`)]
         const borrowed = this.borrowedGlyph(encoded, !atRoot)
         if (borrowed) return [this.place(borrowed, region, this.ink(encoded), `glyph ${encoded}`)]
+        if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
       if (!glyph) this.missingGlyphs.add(encoded)
@@ -3656,7 +3671,10 @@ export class Composer {
     }
     if (typeof node === 'string') {
       const glyph = this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot)
-      if (!glyph) throw new LookupError(`No glyph or sequence draws ${node}.`)
+      if (!glyph) {
+        if (isPua(node)) return [this.puaPlaceholder(node, region)]
+        throw new LookupError(`No glyph or sequence draws ${node}.`)
+      }
       return [this.place(glyph, region, this.ink(node), `glyph ${node}`)]
     }
     if (deferredCounter) {
