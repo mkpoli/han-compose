@@ -2450,6 +2450,55 @@ export const COMPONENT_FIXES = {
   // 監 supplies either a single right-hand cut or two separate strokes. Split the cut before
   // sizing the pair, so 臣 stays compact and the lower 一 spans the right column.
 
+  // ⿵戊𠃌: in 成, 𠃌 joins the inner edge of 戊's left sweep around mid-height instead of floating
+  // away from it or stretching up to 戊's top bar. Split native 成 directly where its contours are
+  // separate (Sans, Serif), and seat 𠃌 flush against 戊's left sweep in fused faces.
+  '⿵戊𠃌': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      if (parts.length !== 2) return parts
+      const [outer, inner] = parts
+      if (!composer.excluded('成')) {
+        const cheng = composer.glyph('成')
+        if (cheng && cheng.contours.length === 7) {
+          const [cx0, cy0, cx1, cy1] = cheng.box, cw = cx1 - cx0, ch = cy1 - cy0
+          const boxes = cheng.contours.map(c => pointsBox(c.light))
+          const isGou = b => b[2] < cx0 + 0.56 * cw && b[3] < cy0 + 0.66 * ch && b[1] > cy0 + 0.08 * ch
+          if (isGou(boxes[0]) && isGou(boxes[1])) {
+            const wuPart = cutContours(cheng, [2, 3, 4, 5, 6])
+            const gouPart = cutContours(cheng, [0, 1])
+            const frame = fitted(cheng.box, region, composer.C.STRETCH)
+            const ink = composer.ink('成')
+            return [
+              { ...placed(wuPart, wuPart.box, mapped(wuPart.box, cheng.box, frame), ink, '成 戊'), fixed: true },
+              { ...placed(gouPart, gouPart.box, mapped(gouPart.box, cheng.box, frame), ink, '成 𠃌'), fixed: true },
+            ]
+          }
+        }
+      }
+      const [ox0, oy0, ox1, oy1] = outer.target, ow = ox1 - ox0, oh = oy1 - oy0
+      // Find the inner edge of 戊's left sweep at mid-height so 𠃌's horizontal bar connects cleanly.
+      const size = 128
+      const mask = fill(groupRings([outer]), size, outer.target)
+      const probeRow = Math.round(size * (1 - 0.52))
+      let joinCol = Math.round(size * 0.18)
+      for (let c = 0; c < Math.floor(size * 0.4); c++) {
+        if (mask[probeRow * size + c]) {
+          while (c < Math.floor(size * 0.4) && mask[probeRow * size + c]) c++
+          joinCol = Math.max(0, c - 2)
+          break
+        }
+      }
+      const leftX = ox0 + (joinCol / size) * ow
+      const target = [
+        leftX,
+        oy0 + 0.16 * oh,
+        ox0 + 0.46 * ow,
+        oy0 + 0.55 * oh,
+      ]
+      return [outer, { ...inner, target }]
+    },
+  },
   // The three columns of ⿲木十木 share by ink, leaving the middle 十 a sliver. The middle takes
   // 90% of the gap the two 木 leave, centered; a designer's row of three gives it that room.
   '⿲木十木': {
