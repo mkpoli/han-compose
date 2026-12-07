@@ -67,7 +67,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -1019,6 +1019,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of woodblockGeSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
     if (key.includes('#(')) {
@@ -1132,7 +1133,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -2577,6 +2578,8 @@ export class Composer {
   node(node, region, atRoot = false, sideBySide = false) {
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
+    const ge = woodblockGeParts(this, keyOf(node), region)
+    if (ge) return ge
     const dotted = isDottedHe(node)
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
