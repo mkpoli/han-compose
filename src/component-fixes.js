@@ -486,6 +486,85 @@ const recordMatches = (composer, char, digest) => {
   return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
 }
 
+// Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights
+// enclose x=224..783. The projecting top-right serif is outside that opening.
+const WOODBLOCK_GE = {
+  '冂': '12f4eb06be4410ce914a879e1cb8c49bbc081d36a01c0eb6d87d652b80798820',
+  '儿': '38f324d48a5bcc8dc6e6c26c45406911147692908197ab06aa5ee5ac6592fc28',
+  '丅': '4ba00f77b061ad483d9ed2a48fbcd96f95f06183e83bbd54d1a754952e75211a',
+  '十': 'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
+  '羔': 'af9ac70fc0d176db35187fe70cc88998650c4233f8f99887613d11a5ce9c013a',
+  '口': '36f5303d3a183a5555edafba7e7edfc2af71596d6521319000f3fb065fd18f89',
+}
+const WOODBLOCK_GE_STACK = '⿱羔⿱口⿵𦉪十'
+export function woodblockGeSources(key, style) {
+  if (style !== 'woodblock') return []
+  if (key === WOODBLOCK_GE_STACK || key === '⿳羔口⿵𦉪十') return ['羔', '口', '冂', '儿', '十']
+  if (key === '𦉪') return ['冂', '儿']
+  return key === '⿵𦉪丅' || key === '⿵𦉪十' ? ['冂', '儿', key.at(-1)] : []
+}
+
+/** Native Woodblock strokes, fitted together before enclosure layout or weight balancing. */
+export function woodblockGeParts(composer, key, region) {
+  const donors = woodblockGeSources(key, composer.fontStyle)
+  if (!donors.length || [key, '𦉪', ...donors].some(ch => composer.excluded(ch))) return null
+  if (composer.glyphRecord('𦉪')?.v === 1) return null
+  // Read every record even during a partial load, so the loader discovers every missing donor.
+  if (!donors.map(ch => recordMatches(composer, ch, WOODBLOCK_GE[ch])).every(Boolean)) return null
+  const glyphs = Object.fromEntries(donors.map(ch => [ch, composer.glyph(ch)]))
+  if (Object.values(glyphs).some(g => !g)) return null
+  const unit = [0, 0, 1, 1]
+  const put = (ch, target, weight = [0, 0]) => ({
+    ...placed(glyphs[ch], glyphs[ch].box, target, composer.ink(ch), `glyph ${ch}`), fixed: true, weight,
+  })
+  const frameParts = (target, inside) => {
+    const w = widthOf(target), h = heightOf(target)
+    const axis = target[0] + (503.5 - 164) / 728 * w
+    const frame = put('冂', target, [-0.20, 0])
+    const legs = put('儿', [axis - (458 - 51) / 904 * 0.62 * w,
+      target[1] + (inside ? 0.53 : 0.16) * h,
+      axis + (955 - 458) / 904 * 0.62 * w, target[1] + 0.941 * h], [0.80, 0])
+    legs.sameLeaf = true
+    if (!inside) return [frame, legs]
+    frame.branch = [0]; legs.branch = [0]
+    const glyph = glyphs[inside], stem = inside === '十' ? 483 : 500
+    const x0 = axis - (stem - glyph.box[0]) / widthOf(glyph.box) * 0.58 * w
+    const cross = put(inside, [x0, target[1] + 0.04 * h, x0 + 0.58 * w,
+      target[1] + (inside === '十' ? 0.66 : 0.505) * h], [0.60, 0])
+    // Both flat bars stand at the same height below 儿. Map the stem independently
+    // so 十 rises between the legs without lowering its bar or lengthening its foot.
+    const knots = inside === '十' ? [-117, 477, 500, 885] : [-121, 759, 787, 838]
+    const heights = [0.04, 0.45, 0.47, inside === '十' ? 0.66 : 0.505]
+    const warp = points => points.map((v, i) => {
+      if (!(i % 2)) return v
+      const k = v <= knots[1] ? 0 : v <= knots[2] ? 1 : 2
+      const y = heights[k] + (v - knots[k]) / (knots[k + 1] - knots[k]) * (heights[k + 1] - heights[k])
+      return glyph.box[1] + (y - heights[0]) / (heights[3] - heights[0]) * heightOf(glyph.box)
+    })
+    cross.part = derived(glyph, glyph.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), glyph.box)
+    cross.branch = [1]
+    return [frame, legs, cross]
+  }
+  if (donors.includes('羔')) {
+    const top = put('羔', mapped([0.10, 0.53, 0.90, 0.99], unit, region), [0, 0.45])
+    const mouth = put('口', mapped([0.34, 0.39, 0.66, 0.52], unit, region), [0.35, 0.90])
+    const mouthShift = (531 - 507.5) / 610 * widthOf(mouth.target)
+    mouth.target = mouth.target.map((v, i) => i % 2 ? v : v + mouthShift)
+    const footBox = mapped([0.10, 0, 0.90, 0.37], unit, region)
+    // Center the opening, rather than its projecting serif, under the other bands.
+    const dx = centreX(region) - (footBox[0] + (503.5 - 164) / 728 * widthOf(footBox))
+    const foot = frameParts(footBox.map((v, i) => i % 2 ? v : v + dx), '十')
+    for (const p of foot) p.weight[1] = 0.45
+    const ternary = key.startsWith('⿳')
+    top.branch = [0]; mouth.branch = ternary ? [1] : [1, 0]
+    for (const p of foot) p.branch = [...(ternary ? [2] : [1, 1]), ...p.branch]
+    return [top, mouth, ...foot]
+  }
+  const w = 0.93 * widthOf(region), h = heightOf(region)
+  const x0 = centreX(region) - (503.5 - 164) / 728 * w
+  return frameParts([x0, region[1] + 0.08 * h, x0 + w, region[3] - 0.08 * h], key === '𦉪' ? null : key.at(-1))
+}
+
 // Native whole glyphs stay together through weighting, then split into editable operands.
 // Each tuple names the encoded character, exact outline digest and final 乙 contours.
 const EUL_NATIVE = {

@@ -39,6 +39,17 @@ export declare function kuEnclosureParts(composer: any, key: any, region: any): 
     origin: any;
     fixed: boolean;
 }[] | null;
+export declare function woodblockGeSources(key: any, style: any): any[];
+/** Native Woodblock strokes, fitted together before enclosure layout or weight balancing. */
+export declare function woodblockGeParts(composer: any, key: any, region: any): {
+    part: any;
+    source: any;
+    target: any;
+    native: any;
+    origin: any;
+    fixed: boolean;
+    weight: number[];
+}[] | null;
 /** Preserve the native final-乙 drawing when its two operands are edited separately. */
 export declare function nativeEulParts(composer: any, key: any, region: any): any[] | null;
 /** Exact glyph donors needed before either the whole or separated drawing is evaluated. */
