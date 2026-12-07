@@ -62,6 +62,11 @@ describe('a stroke correction', () => {
     expect(lower.target[3]).toBeGreaterThan(560)
     expect(lower.target[3]).toBeLessThan(720)
     expect(upper.target[3]).toBe(1000)
+    // Woodblock lifts 龹 cleanly into [.04, .53, .96, 1] so 幸 rises into its arch.
+    const [wbUpper, wbLower] = COMPONENT_FIXES['⿱龹幸'].apply([juan, xingPart], { ...composer, fontStyle: 'woodblock' })
+    expect(wbUpper.target).toEqual([40, 530, 960, 1000])
+    expect(wbLower.target[1]).toBe(0)
+    expect(wbLower.target[3]).toBeGreaterThan(560)
     // Excluded 幸 leaves both parts unchanged.
     expect(COMPONENT_FIXES['⿱龹幸'].apply([juan, xingPart], { ...composer, excluded: () => true })).toEqual([juan, xingPart])
   })
