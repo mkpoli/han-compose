@@ -33,7 +33,11 @@ describe('Unicode fallback outlines', () => {
   })
   it('does not invent private-use glyphs or silently discard variation selectors', async () => {
     for (const key of ['\uE000', '〇\u{E0100}', '〇木', '⬚', '⿰']) expect(hasUnicodeGlyph(key)).toBe(false)
-    await expect(compose(source(), '\uE000')).rejects.toThrow('No glyph')
+    const pua = await compose(source(), '\uE000')
+    expect(pua.d).toBe('')
+    expect(pua.pua).toHaveLength(1)
+    expect(pua.pua[0]).toMatchObject({ text: '\uE000', codePoint: 'U+E000' })
+    await expect(compose(source(), '〇\u{E0100}')).rejects.toThrow('No glyph')
   })
   it('loads every required shard together, deduplicates reads and retries failures', async () => {
     const calls = []

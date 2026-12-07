@@ -24,6 +24,7 @@ import { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
 import { birdChainChar } from './bird-chain.js'
 import { isChain, parseChain } from './stroke-chain.js'
 import { unicodeSource } from './unicode.js'
+import { puaCodePoint } from './pua.js'
 import { download } from './retry.js'
 
 export { LookupError } from './compose.js'
@@ -430,9 +431,18 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     if (failure) throw failure
     const ink = drawn.filter(p => p.empty === undefined)
     const visible = ink.filter(p => !p.operandOnly)
+    const pua = ink.flatMap((p, part) => p.pua === undefined ? [] : [{
+      text: p.pua,
+      codePoint: puaCodePoint(p.pua) ?? '',
+      box: svgBox(drawnBox(p)),
+      part,
+      ...(p.leaf === undefined ? {} : { leaf: p.leaf }),
+      ...(p.cut ? { cut: true } : {}),
+    }])
     return { d: svgPath(visible.filter(p => !p.cut)), cut: svgPath(visible.filter(p => p.cut)),
       slots: drawn.filter(p => p.empty !== undefined).map(p => ({ index: p.empty, box: svgBox(drawnBox(p)) })),
       missing: [...(composer.missingGlyphs ?? [])],
+      ...(pua.length ? { pua } : {}),
       normalization: { capped: [...composer.resolutions.values()].some(plan => plan.capped) },
       stroke: composer.stroke ?? null,
       parts: ink.map(p => ({ ...(p.leaf === undefined ? {} : { leaf: p.leaf }), ...(p.operandOnly ? { operandOnly: true } : {}), origin: p.origin, box: svgBox(drawnBox(p)), d: svgPath([p]), cut: Boolean(p.cut), ...(p.part.strokes ? { strokes: p.part.strokes.map(([id, contours]) => [id, [...contours]]) } : {}) })), origins: ink.map(p => p.origin),
