@@ -2115,3 +2115,44 @@ describe('native FangSong and Pen 𦉪 frames', () => {
     }
   })
 })
+
+describe('Woodblock ⿳丷冖兀', () => {
+  const fix = COMPONENT_FIXES['⿳丷冖兀']
+  const glyph = (box) => makePart([[box[0], box[1], box[2], box[1], box[2], box[3], box[0], box[3]]], box)
+  const region = [50, -80, 950, 840]
+  const baseParts = [
+    placed(glyph([100, 600, 900, 880]), [100, 600, 900, 880], [50, 600, 950, 840], 1000, 'host 𬎿'),
+    placed(glyph([50, 400, 950, 620]), [50, 400, 950, 620], [50, 420, 950, 600], 1000, 'host 受'),
+    placed(glyph([80, 0, 920, 450]), [80, 0, 920, 450], [50, -80, 950, 400], 1000, 'host 𡵉'),
+  ]
+  const composerOf = (overrides = {}) => ({
+    fontStyle: 'woodblock',
+    excluded: () => false,
+    glyph: ch => ch === '一' ? glyph([100, 400, 900, 480]) : ch === '儿' ? glyph([120, 0, 880, 700]) : null,
+    ink: () => 1000,
+    ...overrides,
+  })
+
+  it('shortens 一 inside 冖 and seats 丷 and 儿 proportionally at root and nested regions', () => {
+    for (const box of [region, [350, 0, 920, 800]]) {
+      const out = fix.apply(baseParts, composerOf(), box)
+      expect(out.map(p => p.origin)).toEqual(['host 𬎿', 'host 受', 'glyph 一', 'glyph 儿'])
+      const [dots, cover, bar, legs] = out
+      expect(dots.target[1]).toBeGreaterThan(cover.target[3])
+      expect(bar.target[0]).toBeGreaterThan(cover.target[0])
+      expect(bar.target[2]).toBeLessThan(cover.target[2])
+      expect(bar.target[3]).toBeLessThanOrEqual(cover.target[1])
+      expect(legs.target[1]).toBeCloseTo(box[1], 6)
+      expect(bar.fixed).toBe(true)
+      expect(legs.fixed).toBe(true)
+    }
+  })
+
+  it('leaves parts unchanged when a donor is excluded or missing', () => {
+    for (const ch of ['一', '儿', '兀']) {
+      expect(fix.apply(baseParts, composerOf({ excluded: c => c === ch }), region)).toBe(baseParts)
+    }
+    expect(fix.apply(baseParts, composerOf({ glyph: () => null }), region)).toBe(baseParts)
+    expect(fix.apply(baseParts.slice(0, 2), composerOf(), region)).toEqual(baseParts.slice(0, 2))
+  })
+})

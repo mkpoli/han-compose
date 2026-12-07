@@ -1403,6 +1403,17 @@ export const COMPONENT_FIXES = {
           legs,
         ]
       }
+      if (style === 'woodblock') {
+        const dotsBox = fitted(dots.source, cell([0.22, 0.73, 0.78, 0.98]), 1.35)
+        const bar = { ...placed(yi, yi.box, cell([0.22, 0.40, 0.78, 0.50]), composer.ink('一'), 'glyph 一', [0, 0]), fixed: true }
+        const legs = { ...placed(er, er.box, cell([0.09, 0.00, 0.91, 0.46]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
+        return [
+          { ...dots, target: dotsBox },
+          { ...cover, target: cell([0.04, 0.50, 0.96, 0.71]) },
+          bar,
+          legs,
+        ]
+      }
       return parts
     },
   },
