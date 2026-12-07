@@ -1013,7 +1013,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
-    if (key === '⿳丷冖兀') { out.add('一'); out.add('儿'); out.add('兀') }
+    if (key === '⿳丷冖兀') { out.add('冖'); out.add('一'); out.add('儿'); out.add('兀') }
     const waterXing = WATER_XING_DONORS[style]
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     for (const char of riPieSources(key, style)) out.add(char)

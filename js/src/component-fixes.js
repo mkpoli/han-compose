@@ -1324,6 +1324,26 @@ export const COMPONENT_FIXES = {
           legs,
         ]
       }
+      if (style === 'woodblock' && !composer.excluded('冖') && matches({ glyphs: {
+        '冖': '4c9aa9a65c4972306450063875dcff568dd0020a42e8ae781a0dc639fbeb66a6',
+        '一': '75bc33c64c05afd192f3f09bf07a8c66266fc9d8c0ce64f9eb29c7c00d5d199f',
+        '儿': '38f324d48a5bcc8dc6e6c26c45406911147692908197ab06aa5ee5ac6592fc28',
+      } }, composer)) {
+        const mi = composer.glyph('冖')
+        if (!mi) return parts
+        const wuLeaf = parts[2].leaf !== undefined ? { leaf: parts[2].leaf } : {}
+        const coverLeaf = cover.leaf !== undefined ? { leaf: cover.leaf } : {}
+        const dotsBox = fitted(dots.source, cell([0.16, 0.71, 0.84, 0.98]), 1.35)
+        const miPlaced = { ...placed(mi, mi.box, cell([0.03, 0.51, 0.97, 0.73]), composer.ink('冖'), 'glyph 冖'), ...coverLeaf, fixed: true }
+        const bar = { ...placed(yi, yi.box, cell([0.21, 0.41, 0.79, 0.49]), composer.ink('一'), 'glyph 一'), ...wuLeaf, fixed: true }
+        const legs = { ...placed(er, er.box, cell([0.07, 0.00, 0.93, 0.46]), composer.ink('儿'), 'glyph 儿'), ...wuLeaf, sameLeaf: true, fixed: true }
+        return [
+          { ...dots, target: dotsBox, fixed: true },
+          miPlaced,
+          bar,
+          legs,
+        ]
+      }
       return parts
     },
   },
