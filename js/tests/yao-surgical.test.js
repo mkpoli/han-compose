@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { alignedYaoGroups, classifyDetachedYao5, collapseYaoHost, collectYaoHosts, decomposedYaoGroups, findYaoGroups, replaceYaoInPart } from '../src/yao-surgical.js'
+import { alignedYaoGroups, classifyDetachedYao5, collapseYaoHost, collectYaoHosts, decomposedYaoGroups, findYaoGroups, matchedYaoForTarget, replaceYaoInPart } from '../src/yao-surgical.js'
 import decomposeCuts from '../src/yao-decompose-cuts.json' with { type: 'json' }
 import { selectYao, yaoOccurrences } from '../src/yao-occurrences.js'
 import { Composer } from '../src/compose.js'
@@ -119,4 +119,13 @@ test('decomposedYaoGroups consumes han-decompose verified cuts on primary serif 
   expect(decomposedYaoGroups(dummy, '牽', 1, 'sans', true)).toBeNull()
   expect(decomposedYaoGroups(dummy, '牽', 1, 'serif', false)).toBeNull()
   expect(decomposedYaoGroups({ contours: dummy.contours.slice(0, -1), box: dummy.box }, '牽', 1, 'serif', true)).toBeNull()
+})
+
+test('matchedYaoForTarget keeps pen-writing returning 幺 separate from serif in both output and cache', () => {
+  const folded = yaoPart('folded')
+  const box = [100, 0, 500, 600]
+  const serifRet = matchedYaoForTarget('returning', folded, box, 'serif')
+  const penRet = matchedYaoForTarget('returning', folded, box, 'pen-writing')
+  expect(penRet).not.toBe(serifRet)
+  expect(svgPath([placed(penRet, penRet.box, box, 0, '')])).not.toBe(svgPath([placed(serifRet, serifRet.box, box, 0, '')]))
 })
