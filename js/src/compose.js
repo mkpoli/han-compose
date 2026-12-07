@@ -5366,9 +5366,13 @@ export class Composer {
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
           const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
-          // The lower turn of む holds the inner glyph. The learned box can cross the kana.
+          // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
+          // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占).
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
+          } else if (i === 1 && C.CLEARED.includes(op) && this.collide(groups[0], group, frameOf, 64) > C.COLLIDE) {
+            const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+            this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
           }
           continue
         }
@@ -6737,7 +6741,21 @@ export class Composer {
   // While a drawing meets data not loaded yet it is drawn again once that has loaded, so until then the
   // mask-based fitting is skipped: the pass only has to find out what else the drawing needs.
   get partial() { return (this.data.missing?.size ?? 0) > 0 }
-  fit(outer, inner, region, stem, C, options) { return this.partial ? false : fitInside(outer, inner, region, stem, C, options) }
+  fit(outer, inner, region, stem, C, options) {
+    if (this.partial) return false
+    if (options?.room && !options.bounds) {
+      const r = options.room
+      const padX = 0.1 * (r[2] - r[0]), padY = 0.1 * (r[3] - r[1])
+      const bounds = [
+        Math.max(region[0], r[0] - padX),
+        Math.max(region[1], r[1] - padY),
+        Math.min(region[2], r[2] + padX),
+        Math.min(region[3], r[3] + padY),
+      ]
+      if (fitInside(outer, inner, region, stem, C, { ...options, bounds })) return true
+    }
+    return fitInside(outer, inner, region, stem, C, options)
+  }
   collide(outer, inner, region, size) { return this.partial ? 0 : collision(outer, inner, region, size) }
 
   /** A cross or T keeps its full glyph while the operand fits proportionally in its open quadrant.
@@ -6851,13 +6869,24 @@ export class Composer {
 
   /** Whether `ch` is a roof in a ⿵ rather than a frame: the opening its ink closes is narrower
    *  than half its width, as the slot between 入's legs is, so the part below hangs under it rather
-   *  than sitting inside. */
+   *  than sitting inside. A character with full-height ⿵ host cuts (such as 戊 in 咸/戌/戍/戚,
+   *  𠘨 in 凧/凨, or 几 in 凡) is an enclosing frame even when its standalone glyph has a narrow
+   *  pocket. */
   roof(ch, region) {
     if (typeof ch !== 'string') return false
+    const hosts = this.data.hosts(ch, this.slot('⿵', 0))
+    const faceH = this.face[3] - this.face[1]
+    if (hosts.some(h => {
+      if (h.op !== '⿵' || this.excluded(h.h)) return false
+      const cut = this.cutOf(h)
+      return Boolean(cut?.box)
+        && cut.box[3] - cut.box[1] > 0.6 * (cut.box[2] - cut.box[0])
+        && cut.box[3] - cut.box[1] > 0.5 * faceH
+    })) return false
     const glyph = this.drawnGlyph(ch)
     if (!glyph) return false
     const part = placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(ch), `glyph ${ch}`)
-    const room = this.room('⿵', [part], region)
+    const room = this.roomFromInk('⿵', [part], region)
     return !room || room[2] - room[0] < 0.5 * (region[2] - region[0])
   }
 
