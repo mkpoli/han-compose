@@ -391,6 +391,10 @@ export declare const COMPONENT_FIXES: {
         };
         apply(parts: any): any;
     };
+    '\u2FF5\u620A\uD840\uDCCC': {
+        glyphs: {};
+        apply(parts: any, composer: any, region: any): any;
+    };
     '\u2FF2\u6728\u5341\u6728': {
         glyphs: {};
         apply(parts: any): any;

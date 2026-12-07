@@ -1051,7 +1051,9 @@ export declare class Composer {
     held(room: any, op: any, region: any, size?: number): any[];
     /** Whether `ch` is a roof in a ⿵ rather than a frame: the opening its ink closes is narrower
      *  than half its width, as the slot between 入's legs is, so the part below hangs under it rather
-     *  than sitting inside. */
+     *  than sitting inside. A character with full-height ⿵ host cuts (such as 戊 in 咸/戌/戍/戚,
+     *  𠘨 in 凧/凨, or 几 in 凡) is an enclosing frame even when its standalone glyph has a narrow
+     *  pocket. */
     roof(ch: any, region: any): boolean;
     /** A stack's neighbouring operands, remembered so their ink can be settled after weighting. */
     recordJoints(op: any, groups: any): void;
