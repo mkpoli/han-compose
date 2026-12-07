@@ -2023,6 +2023,24 @@ export const COMPONENT_FIXES = {
     glyphs: {},
     apply(parts, composer) {
       const [left, right, bottom] = parts
+      if (composer.fontStyle === 'woodblock' && parts.length === 2 && left.origin === 'glyph 呼') {
+        const [x, y, end, top] = left.target
+        const foot = Math.max(y, right.target[3] + 0.06 * (top - right.target[1]))
+        if (foot >= top) return parts
+        const upper = { ...left, target: [x, foot, end, top], fixed: true }
+        if (!matches({ glyphs: { '呼': 'b73f8bbbd1687712617bf708c60d9514fa0ab8b48a557a30444751a8a9fb66e9' } }, composer)) return [upper, right]
+        // Lower the two contours of 口 (indices 0, 1) so 口 sits balanced beside 乎 while raising 呼 clear of 乙.
+        const dyMouth = -0.14 * heightOf(left.source)
+        const contours = left.part.contours.map((c, i) => {
+          if (i >= 2) return c
+          const shift = coords => coords.map((v, j) => v + (j % 2 ? dyMouth : 0))
+          return { ...c, light: shift(c.light), heavy: shift(c.heavy) }
+        })
+        const source = union(contours.map(c => pointsBox(c.light)))
+        const [x0, y0, x1, y1] = right.target, inset = 0.06 * (x1 - x0)
+        return [{ ...upper, source, target: mapped(source, left.source, upper.target),
+          part: { ...left.part, box: source, contours } }, { ...right, target: [x0 + inset, y0, x1 - inset, y1], fixed: true }]
+      }
       if (composer.fontStyle === 'regular' && parts.length === 2 && left.origin === 'glyph 呼') {
         const [x, y, end, top] = left.target
         const foot = Math.max(y, right.target[3] + 0.05 * (top - right.target[1]))
