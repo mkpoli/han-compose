@@ -77,3 +77,22 @@ test('woodblock native hosts carry the face vertical lift and stay within the em
     expect(yMax).toBeLessThanOrEqual(885)
   }
 })
+
+test('𳅀 left 率 matches 遺 vertical height across all six faces without 1.6x stretch crushing', () => {
+  for (const [style, data] of [['sans', sans], ['serif', serif], ['woodblock', woodblock], ['fangsong', fangsong], ['regular', regular], ['pen-writing', pen]]) {
+    for (const cell of data.forms['𳅀']) {
+      let leftMin = Infinity, leftMax = -Infinity, rightMin = Infinity, rightMax = -Infinity
+      for (const idx of cell) {
+        const vals = data.contours[idx][1].split(' ').map(Number)
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+        for (let i = 0; i < vals.length; i += 2) {
+          x0 = Math.min(x0, vals[i]); x1 = Math.max(x1, vals[i])
+          y0 = Math.min(y0, vals[i + 1]); y1 = Math.max(y1, vals[i + 1])
+        }
+        if ((x0 + x1) / 2 < 420) { leftMin = Math.min(leftMin, y0); leftMax = Math.max(leftMax, y1) }
+        else { rightMin = Math.min(rightMin, y0); rightMax = Math.max(rightMax, y1) }
+      }
+      expect((leftMax - leftMin) / (rightMax - rightMin), style).toBeGreaterThan(0.92)
+    }
+  }
+})

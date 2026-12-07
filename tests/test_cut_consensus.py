@@ -571,3 +571,44 @@ def test_excluding_a_character_excludes_its_twins():
     c.exclude = {"胶"}
     c._reference_context()
     assert set(set.__iter__(c.exclude)) == {"胶", "㬵"}
+
+
+def test_native_shapes_rejects_truncated_fallback_but_keeps_merged_intact(monkeypatch):
+    c = compose.Composer(SimpleNamespace(own=lambda char: char == "native"), {}, weighted=True)
+    # Full reference shape (e.g. 宀 + 且)
+    ref = np.zeros((64, 64), dtype=bool)
+    ref[4:10, 28:36] = True
+    ref[10:16, 6:58] = True
+    ref[24:56, 14:20] = True
+    ref[24:56, 44:50] = True
+    ref[38:44, 14:50] = True
+    ref[56:62, 6:58] = True
+
+    # Truncated fallback: missing top 宀, stretched vertically (both extra and missing > 10%, sum > 30%)
+    shifted = np.zeros((64, 64), dtype=bool)
+    shifted[4:56, 14:20] = True
+    shifted[4:56, 44:50] = True
+    shifted[4:10, 14:50] = True
+    shifted[28:34, 14:50] = True
+    shifted[56:62, 6:58] = True
+
+    # Truncated fallback: missing interior strokes with same outer bbox (missing > 20%)
+    hollow = np.zeros((64, 64), dtype=bool)
+    hollow[4:10, 28:36] = True
+    hollow[56:62, 6:58] = True
+
+    # Merged-contour intact fallback: identical raster mask to ref
+    merged = ref.copy()
+
+    rows = [
+        ((rank,), SimpleNamespace(char=char, pieces=[mask]), 0)
+        for rank, (char, mask) in enumerate((
+            ("shifted", shifted),
+            ("hollow", hollow),
+            ("merged", merged),
+            ("native", ref),
+        ))
+    ]
+    monkeypatch.setattr(compose, "_square", lambda part, size: part)
+    monkeypatch.setattr(compose, "_extra_bar", lambda *args: False)
+    assert [host.char for _, host, _ in c._native_shapes(rows)] == ["merged", "native"]

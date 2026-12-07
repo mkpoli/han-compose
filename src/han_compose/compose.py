@@ -3047,7 +3047,8 @@ class Composer:
                 if empty_slot:
                     placed_box = box
                     host_op = getattr(found, "op", "")
-                    if placed and found.whole and op in AXIS and (not host_op or AXIS.get(host_op) == AXIS[op]) and not HOST_SNAP < s <= HOST_EXTENT:
+                    same_slot = not host_op or slot(host_op, i) == place
+                    if placed and found.whole and op in AXIS and same_slot and not HOST_SNAP < s <= HOST_EXTENT:
                         across = 1 - AXIS[op]
                         placed_box = tuple(piece[k] if k % 2 == across else box[k] for k in range(4))
                     if Composer._stretch(piece, placed_box) > STRETCH:
@@ -3149,7 +3150,8 @@ class Composer:
     def _strokes_along(self, ch: str, axis: int | None) -> bool:
         """Whether the face's own glyph of `ch` consists solely of strokes running along `axis`
         (level strokes in a row, upright ones in a stack), each no thicker than `ACROSS_THICK`."""
-        if not isinstance(ch, str) or axis is None or not self.font.own(ch) or ch in self.exclude:
+        own = getattr(self.font, "own", None)
+        if not isinstance(ch, str) or axis is None or not (own is not None and own(ch)) or ch in self.exclude:
             return False
         glyph_fn = getattr(self.font, "glyph", None)
         glyph = glyph_fn(ch) if glyph_fn is not None else None
@@ -3166,12 +3168,14 @@ class Composer:
         return True
 
     def _native_shapes(self, ranked: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
-        """Reject a fallback cut with an extra detached bar absent from accepted native cuts.
-        A finer mask catches the horizontal taken from 鬲 into 羔 in 𩱋."""
+        """Reject a fallback cut missing structure or carrying a detached bar absent from native cuts.
+        A finer mask catches the horizontal taken from 鬲 into 羔 in 𩱋 and missing parts like 宀 in 𦈅."""
         native = [_square(host.pieces[i], 64) for _, host, i in ranked if self.font.own(host.char)]
         if not native or all(self.font.own(host.char) for _, host, _ in ranked):
             return ranked
-        references = [(mask, _grown_mask(mask, 2)) for mask in native]
+        references = [(mask, _grown_mask(mask, 2), int(mask.sum())) for mask in native if mask.any()]
+        if not references:
+            return ranked
         kept = []
         for row in ranked:
             _, host, i = row
@@ -3180,11 +3184,23 @@ class Composer:
                 continue
             piece = host.pieces[i]
             mask = _square(piece, 64)
+            total = int(mask.sum())
+            if not total:
+                continue
             grown = _grown_mask(mask, 2)
-            agrees = any((mask & ~expanded).sum() <= TYPICAL_EXTRA * mask.sum()
-                         and (reference & ~grown).sum() <= TYPICAL_GLYPH * reference.sum()
-                         for reference, expanded in references)
-            if agrees or not _extra_bar(piece, mask, [expanded for _, expanded in references]):
+            agrees = False
+            complete = False
+            for reference, expanded, ref_total in references:
+                extra_frac = float((mask & ~expanded).sum()) / total
+                missing_frac = float((reference & ~grown).sum()) / ref_total
+                if extra_frac <= TYPICAL_EXTRA and missing_frac <= TYPICAL_GLYPH:
+                    agrees = True
+                    break
+                if missing_frac <= TYPICAL_GLYPH and not (
+                    missing_frac > TYPICAL_EXTRA and extra_frac + missing_frac > TYPICAL_EXTRA + TYPICAL_GLYPH
+                ):
+                    complete = True
+            if agrees or (complete and not _extra_bar(piece, mask, [expanded for _, expanded, _ in references])):
                 kept.append(row)
         return kept
 
@@ -4076,7 +4092,8 @@ class Composer:
                     inner_fitted = inner_fitted and feasible
                     continue
             host_op = getattr(drawn, "op", "")
-            if region is None and op in AXIS and drawn.whole and (not host_op or AXIS.get(host_op) == AXIS[op]) and not HOST_SNAP < self._stretch(source.box, box) <= HOST_EXTENT:
+            same_slot = not host_op or slot(host_op, k) == slot(op, i)
+            if region is None and op in AXIS and drawn.whole and same_slot and not HOST_SNAP < self._stretch(source.box, box) <= HOST_EXTENT:
                 across = 1 - AXIS[op]
                 box = tuple(source.box[k] if k % 2 == across else box[k] for k in range(4))
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
@@ -4174,7 +4191,9 @@ class Composer:
                             continue
                         source = drawn.pieces[k]
                         b = box
-                        if region is None and drawn.whole and not HOST_SNAP < self._stretch(source.box, b) <= HOST_EXTENT:
+                        host_op = getattr(drawn, "op", "")
+                        same_slot = not host_op or slot(host_op, k) == slot("⿰", i)
+                        if region is None and drawn.whole and same_slot and not HOST_SNAP < self._stretch(source.box, b) <= HOST_EXTENT:
                             b = (b[0], source.box[1], b[2], source.box[3])
                         if self._stretch(source.box, b) > STRETCH:
                             continue

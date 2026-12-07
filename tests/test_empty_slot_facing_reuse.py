@@ -67,9 +67,9 @@ def test_empty_left_slot_borrows_native_right_cut():
     assert [h.char for _, h, _ in res] == ["穗", "蟪"]
 
 
-def test_empty_slot_rejects_post_host_snap_stretch_overflow_and_uses_non_sided_enclosure():
-    # R host 䃍 has raw stretch 1.55 <= 1.6, but HOST_SNAP to its taller y pushes stretch to 1.62 > 1.6.
-    # Non-sided enclosure inner cut 鐩 (⿺1) fits cleanly at stretch ~1.07 without aborting learned().
+def test_empty_slot_skips_opposite_slot_host_snap_and_ranks_cleaner_enclosure_first():
+    # R host 䃍 (i=1) borrowed into L (i=0) must not HOST_SNAP to its taller R y-bounds;
+    # non-sided enclosure inner cut 鐩 (⿺1) still ranks ahead at stretch ~1.07.
     entries = {
         ("R", "㒸"): [("䃍", ("⿰", "石", "㒸"), (), 1)],
         ("⿺1", "㒸"): [("鐩", ("⿺", "辶", "㒸"), (), 1)],
@@ -90,7 +90,25 @@ def test_empty_slot_rejects_post_host_snap_stretch_overflow_and_uses_non_sided_e
         stroked=lambda n: False, _strokes_along=lambda ch, axis: False,
     )
     res = C.Composer._ranked(c, "⿰", 0, "㒸", ["龠"], (45, -78, 448, 774), placed=True)
-    assert [h.char for _, h, _ in res] == ["鐩"]
+    assert [h.char for _, h, _ in res] == ["鐩", "䃍"]
+
+
+def test_opposite_slot_borrowed_host_does_not_snap_vertical_bounds():
+    # Borrowing R 率 from 膟 (⿰月率, i=1, taller y=[-100, 813]) into L (i=0) of ⿰率遺
+    # must preserve the predicted vertical bounds [-87, 795] rather than snapping to R's height.
+    left_cut = _part_with_n((366, -100, 952, 813), 7)
+    right_cut = _part_with_n((363, -69, 982, 793), 10)
+    font = NS(own=lambda ch: True, has=lambda ch: True, glyph=lambda ch: None,
+              style=NS(name="pen-writing", own_hosts=False, weighted=False, facing_least=(25.0, 20.0)))
+    comp = C.Composer(font, {}, weighted=False)
+    comp._learned_boxes = lambda op, keys, region: [(55.0, -87.0, 452.0, 795.0), (460.0, -69.0, 982.0, 793.0)]
+    comp._host = lambda op, i, child, sibs, box, placed=False: (
+        (C.Host("膟", [left_cut, left_cut], left_cut.box, 0.0, whole=True, op="⿰"), 1)
+        if i == 0 else (C.Host("𨯯", [right_cut, right_cut], right_cut.box, 0.0, whole=True, op="⿰"), 1)
+    )
+    placed = comp._learned("⿰", ["率", "遺"], None)
+    assert placed is not None
+    assert placed[0].target[1] == -87.0 and placed[0].target[3] == 795.0
 
 
 def test_cross_axis_host_does_not_snap_in_learned_axis():
