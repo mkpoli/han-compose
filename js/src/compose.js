@@ -4071,67 +4071,148 @@ export class Composer {
     return { record: { h: char }, piece }
   }
 
-  /** Add one (戋) or two (㦮) horizontal bars beneath 戒's top bar across ㇂. */
+  /** Add one (戋) or two (㦮) horizontal bars to 戒's 戈 frame, matching bar slant and proportions. */
   addHalberdBars(glyph, basePiece, contours, extra) {
     const [bx0, by0, bx1, by1] = basePiece.box, bw = bx1 - bx0, bh = by1 - by0
-    const bar = contours.find(c => {
+    const barIdx = contours.findIndex(c => {
       const b = pointsBox(c.light)
       return (b[2] - b[0]) > 0.7 * bw && (b[3] - b[1]) < 0.22 * bh
     })
-    const added = []
-    if (bar) {
+    if (barIdx >= 0) {
+      const bar = contours[barIdx]
       const lb = pointsBox(bar.light), hb = pointsBox(bar.heavy)
-      const factor = extra === 1 ? 1.75 : 1.5
-      const stepLight = (lb[3] - lb[1]) * factor
-      const stepHeavy = Math.max((hb[3] - hb[1]) * (extra === 1 ? 1.25 : 1.12), stepLight)
-      const shift = (pts, dy) => pts.map((v, i) => i % 2 ? v + dy : v)
-      for (let k = 1; k <= extra; k++) {
-        added.push({
-          ...bar,
-          light: shift(bar.light, -k * stepLight),
-          heavy: shift(bar.heavy, -k * stepHeavy),
-        })
-      }
-    } else {
-      if (this.excluded('一')) return null
-      const oneGlyph = this.glyph('一')
-      if (!oneGlyph?.contours?.length) return null
-      const baseFrame = placed(basePiece, basePiece.box, basePiece.box, 0, 'host 戒')
-      const opening = this.roomFromInk('⿹', [baseFrame], basePiece.box)
-      if (!opening) return null
-      const one = oneGlyph.contours[0]
-      const ob = pointsBox(one.light), ow = ob[2] - ob[0] || 1, oh = ob[3] - ob[1] || 1
-      const targetH = oh * 0.72
-      const tx0 = bx0, tx1 = bx1 - 0.08 * bw
-      const step = extra === 1 ? targetH * 1.55 : targetH * 1.35
-      const startTop = opening[3] - 0.15 * targetH
-      const mapPts = (pts, ty0, ty1) => {
+      const lh = lb[3] - lb[1], hh = hb[3] - hb[1]
+      const lift = extra === 1 ? 26 : 42
+      const scaleY = extra === 1 ? 0.88 : 0.80
+      const scaleYHeavy = extra === 1 ? 0.82 : 0.72
+      const stepLight = lh * (extra === 1 ? 1.48 : 1.28)
+      const stepHeavy = Math.max(hh * scaleYHeavy * (extra === 1 ? 1.32 : 1.18), stepLight)
+      const transformBar = (pts, box, sy, dy, trimLeft, trimRight) => {
+        const cy = (box[1] + box[3]) / 2
+        const [x0, , x1] = box, w = x1 - x0 || 1
+        const tx0 = x0 + trimLeft * w, tx1 = x1 - trimRight * w
         const out = new Float64Array(pts.length)
         for (let i = 0; i < pts.length; i += 2) {
-          out[i] = tx0 + (pts[i] - ob[0]) * (tx1 - tx0) / ow
-          out[i + 1] = ty0 + (pts[i + 1] - ob[1]) * (ty1 - ty0) / oh
+          out[i] = tx0 + (pts[i] - x0) * (tx1 - tx0) / w
+          out[i + 1] = cy + (pts[i + 1] - cy) * sy + dy
         }
         return out
       }
-      for (let k = 0; k < extra; k++) {
-        const ty1 = startTop - k * step, ty0 = ty1 - targetH
-        added.push({ ...one, light: mapPts(one.light, ty0, ty1), heavy: mapPts(one.heavy, ty0, ty1) })
+      // Lift the upper dot slightly so it stays clear of the raised top bar.
+      const dotIdx = contours.findIndex((c, idx) => {
+        if (idx === barIdx) return false
+        const b = pointsBox(c.light)
+        return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
+      })
+      const nextContours = contours.map((c, idx) => {
+        if (idx === barIdx) {
+          return {
+            ...c,
+            light: transformBar(c.light, lb, scaleY, lift, 0.045, 0.02),
+            heavy: transformBar(c.heavy, hb, scaleYHeavy, lift, 0.045, 0.02),
+          }
+        }
+        if (idx === dotIdx) {
+          const shiftY = pts => pts.map((v, i) => i % 2 ? v + lift * 0.9 : v)
+          return { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) }
+        }
+        return c
+      })
+      let lowestBottom = lb[1] + lift
+      for (let k = 1; k <= extra; k++) {
+        const isLast = k === extra
+        const tl = isLast ? 0 : 0.025, tr = isLast ? 0 : 0.01
+        const light = transformBar(bar.light, lb, scaleY, lift - k * stepLight, tl, tr)
+        const heavy = transformBar(bar.heavy, hb, scaleYHeavy, lift - k * stepHeavy, tl, tr)
+        const lBot = pointsBox(light)[1], hBot = pointsBox(heavy)[1]
+        lowestBottom = Math.min(lowestBottom, lBot - 0.55 * Math.max(0, lBot - hBot))
+        nextContours.push({ ...bar, light, heavy })
+      }
+      const result = derived(glyph, nextContours)
+      result.barBottom = lowestBottom
+      return result
+    }
+    if (this.excluded('一')) return null
+    const oneGlyph = this.glyph('一')
+    if (!oneGlyph?.contours?.length) return null
+    const baseFrame = placed(basePiece, basePiece.box, basePiece.box, 0, 'host 戒')
+    const opening = this.roomFromInk('⿹', [baseFrame], basePiece.box)
+    if (!opening) return null
+    // Measure the upward-right slant of 戒's merged top bar so the added bar runs parallel to it.
+    const mainPts = contours.reduce((best, c) => c.light.length > best.length ? c.light : best, contours[0].light)
+    const barXs = [], barYs = []
+    for (let i = 0; i < mainPts.length; i += 2) {
+      if (mainPts[i + 1] >= opening[3] - 40 && mainPts[i + 1] <= by1 - 80 && mainPts[i] < bx1 - 90) {
+        barXs.push(mainPts[i]); barYs.push(mainPts[i + 1])
       }
     }
-    return derived(glyph, [...contours, ...added])
+    let barSlope = 0
+    if (barXs.length >= 4) {
+      const minX = Math.min(...barXs), maxX = Math.max(...barXs)
+      const leftYs = barYs.filter((_, i) => barXs[i] <= minX + 120)
+      const rightYs = barYs.filter((_, i) => barXs[i] >= maxX - 140)
+      if (leftYs.length && rightYs.length && maxX - minX > 200) {
+        const avg = a => a.reduce((s, v) => s + v, 0) / a.length
+        barSlope = (avg(rightYs) - avg(leftYs)) / (maxX - minX)
+      }
+    }
+    const one = oneGlyph.contours[0]
+    const ob = pointsBox(one.light), ow = ob[2] - ob[0] || 1, oh = ob[3] - ob[1] || 1
+    // Measure 一's own slant to apply only the delta shear needed to match 戒's bar.
+    let oneSlope = 0
+    {
+      const lYs = [], rYs = []
+      for (let i = 0; i < one.light.length; i += 2) {
+        if (one.light[i] <= ob[0] + ow * 0.2) lYs.push(one.light[i + 1])
+        else if (one.light[i] >= ob[2] - ow * 0.2) rYs.push(one.light[i + 1])
+      }
+      if (lYs.length && rYs.length) {
+        const avg = a => a.reduce((s, v) => s + v, 0) / a.length
+        oneSlope = (avg(rYs) - avg(lYs)) / (ow * 0.8)
+      }
+    }
+    const targetH = oh * (extra === 1 ? 0.56 : 0.48)
+    const tx0 = bx0 + 0.01 * bw, tx1 = bx1 - 0.09 * bw
+    const tcx = (tx0 + tx1) / 2
+    const deltaSlope = Math.max(-0.08, Math.min(0.10, barSlope - oneSlope * (targetH / oh)))
+    const step = targetH * (extra === 1 ? 1.65 : 1.48)
+    const startTop = opening[3] - 0.25 * targetH
+    const mapPts = (pts, ty0, ty1) => {
+      const out = new Float64Array(pts.length)
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = tx0 + (pts[i] - ob[0]) * (tx1 - tx0) / ow
+        const y = ty0 + (pts[i + 1] - ob[1]) * (ty1 - ty0) / oh + (x - tcx) * deltaSlope
+        out[i] = x
+        out[i + 1] = y
+      }
+      return out
+    }
+    const added = []
+    let lowestBottom = startTop
+    for (let k = 0; k < extra; k++) {
+      const ty1 = startTop - k * step, ty0 = ty1 - targetH
+      const light = mapPts(one.light, ty0, ty1)
+      const heavy = mapPts(one.heavy, ty0, ty1)
+      lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
+      added.push({ ...one, light, heavy })
+    }
+    const result = derived(glyph, [...contours, ...added])
+    result.barBottom = lowestBottom
+    return result
   }
 
-  /** Intersect a ⿹ donor's interior with the ink-free lower-left cavity of its frame at both masters. */
+  /** Set the lower-left cavity of a ⿹ donor frame, keeping full baseline height beneath the lowest bar. */
   clearRightTopRoom(piece, char) {
-    const frame = placed(piece, piece.box, piece.box, 0, `host ${char}`)
-    let clear = piece.held.slice()
-    for (const weight of [[0, 0], [0.75, 0.75]]) {
-      const opening = this.roomFromInk('⿹', [{ ...frame, weight }], piece.box)
-      if (!opening) continue
-      const next = [Math.max(clear[0], opening[0]), Math.max(clear[1], opening[1]), Math.min(clear[2], opening[2]), Math.min(clear[3], opening[3])]
-      if (next[0] < next[2] && next[1] < next[3]) clear = next
+    const [l, b, r, t] = piece.held
+    const gap = Math.max(32, (piece.box[3] - piece.box[1]) * 0.04)
+    const top = piece.barBottom !== undefined ? Math.min(t, piece.barBottom - gap) : t
+    if (top > b + 60) {
+      piece.held = [l, b, r, top]
+    } else {
+      const frame = placed(piece, piece.box, piece.box, 0, `host ${char}`)
+      const opening = this.roomFromInk('⿹', [frame], piece.box)
+      if (opening) piece.held = [Math.max(l, opening[0]), Math.max(b, opening[1]), Math.min(r, opening[2]), Math.min(t, opening[3])]
     }
-    piece.held = shrunk(clear, 0.94)
     return piece
   }
 
@@ -4293,6 +4374,12 @@ export class Composer {
       if (p.flips) p.flips = p.flips.map(flip => ({
         ...flip, about: mapped([...flip.about, ...flip.about], box, seat).slice(0, 2),
       }))
+    }
+    if (op === '⿹' && rightTopFrames.has(children[0])) {
+      const fitRegion = union([...groups[0].map(p => p.target), room])
+      if (near(groups[0], groups[1], fitRegion, Math.max(16, 0.35 * this.stem0[0][0]), 128)) {
+        this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0] * 1.8, this.C, { size: 128, room, anchor: centre(room), bounds: room })
+      }
     }
   }
 
