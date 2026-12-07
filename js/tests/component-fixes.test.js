@@ -18,6 +18,7 @@ import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json'
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
+import woodblockZuoBars from './fixtures/woodblock-zuo-bars.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -2112,6 +2113,82 @@ describe('native FangSong and Pen 𦉪 frames', () => {
       }
       const nested = await compose(source, '⿰木⿵𦉪十', { fontStyle, separate: true })
       expect(nested.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1, 2] : [0, 1, 1, 1, 2])
+    }
+  })
+})
+
+describe('Woodblock ⿳𠂇一𠄠 and ⿱𠂇𠄠', () => {
+  const face = [50, -100, 950, 860]
+  const glyphs = Object.fromEntries(Object.entries(woodblockZuoBars).map(([ch, rec]) => [ch, partOf(rec)]))
+  const mockComposer = (overrides = {}) => ({
+    fontStyle: 'woodblock',
+    staticFace: true,
+    face,
+    excluded: () => false,
+    glyphRecord: ch => woodblockZuoBars[ch] ?? null,
+    glyph: ch => glyphs[ch] ?? null,
+    ink: () => 1000,
+    ...overrides,
+  })
+  const input3 = [
+    placed(glyphs['𠂇'], glyphs['𠂇'].box, face, 1000, 'glyph 𠂇'),
+    placed(glyphs['一'], glyphs['一'].box, face, 1000, 'host 𡵂'),
+    placed(glyphs['一'], glyphs['一'].box, face, 1000, 'glyph 一'),
+    placed(glyphs['二'], glyphs['二'].box, face, 1000, 'learned 二'),
+  ]
+  const input2 = [
+    placed(glyphs['𠂇'], glyphs['𠂇'].box, face, 1000, 'glyph 𠂇'),
+    placed(glyphs['二'], glyphs['二'].box, face, 1000, 'host 二'),
+    placed(glyphs['二'], glyphs['二'].box, face, 1000, 'host 二'),
+  ]
+
+  it('pairs native 𠂇, 一, and 二 with balanced spacing, preloads, guards, and offline parity', async () => {
+    const out3 = componentFix('⿳𠂇一𠄠', input3, mockComposer(), face)
+    expect(out3.map(p => p.origin)).toEqual(['glyph 𠂇', 'glyph 一', 'glyph 二'])
+    expect(out3[0].target[3]).toBeGreaterThan(out3[1].target[3])
+    expect(out3[1].target[1]).toBeGreaterThan(out3[2].target[3])
+
+    const out2 = componentFix('⿱𠂇𠄠', input2, mockComposer(), face)
+    expect(out2.map(p => p.origin)).toEqual(['glyph 𠂇', 'glyph 二'])
+    expect(out2[0].target[3]).toBeGreaterThan(out2[1].target[3])
+
+    expect(designedSources(['⿳', '𠂇', '一', '𠄠'], 'woodblock')).toEqual(expect.arrayContaining(['𠂇', '一', '二']))
+    expect(designedSources(['⿱', '𠂇', '𠄠'], 'woodblock')).toEqual(expect.arrayContaining(['𠂇', '一', '二']))
+
+    // Guard exclusions, digest mismatches, non-woodblock styles, and native 𠄠.
+    for (const ch of ['𠂇', '一', '二', '𠄠']) {
+      expect(componentFix('⿳𠂇一𠄠', input3, mockComposer({ excluded: c => c === ch }), face)).toBe(input3)
+    }
+    for (const ch of ['𠂇', '二', '𠄠']) {
+      expect(componentFix('⿱𠂇𠄠', input2, mockComposer({ excluded: c => c === ch }), face)).toBe(input2)
+    }
+    expect(componentFix('⿳𠂇一𠄠', input3, mockComposer({ glyphRecord: c => c === '二' ? { p: [] } : woodblockZuoBars[c] }), face)).toBe(input3)
+    expect(componentFix('⿱𠂇𠄠', input2, mockComposer({ glyph: c => c === '𠄠' ? glyphs['二'] : glyphs[c] ?? null }), face)).toBe(input2)
+    expect(componentFix('⿳𠂇一𠄠', input3, mockComposer({ fontStyle: 'serif' }), face)).toBe(input3)
+
+    // End-to-end normal === separate parity in an offline Woodblock export without 𠄠 glyph.
+    const manifest = {
+      format: 7,
+      weighted: false,
+      files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+      constants: { ...smallConstants, face },
+      spelled: [],
+    }
+    const entries = [
+      ...Object.entries(woodblockZuoBars).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }]),
+      ['𠄠', { s: '⿱一一', ink: 1000, nl: 2, o: 2 }],
+    ]
+    const source = sourceOver({
+      'manifest.json': JSON.stringify(manifest),
+      'layout.json': JSON.stringify(smallLayout),
+      'identity.json': JSON.stringify({ characters: '𠄠', sequences: '⿱一一', e: {}, plain: '' }),
+      ...shards('g', entries),
+    })
+    for (const [seq, count] of [['⿳𠂇一𠄠', 3], ['⿱𠂇𠄠', 2]]) {
+      const normal = await compose(source, seq, { fontStyle: 'woodblock' })
+      const separated = await compose(source, seq, { fontStyle: 'woodblock', separate: true })
+      expect(normal.d).toBe(separated.d)
+      expect(separated.parts).toHaveLength(count)
     }
   })
 })

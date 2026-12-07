@@ -2514,6 +2514,44 @@ export const COMPONENT_FIXES = {
       return parts
     },
   },
+  // Woodblock lacks standalone 𠄠, so ⿳𠂇一𠄠 and ⿱𠂇𠄠 fall back to a narrow 𠂇 over
+  // widely gapped 二 cuts. Pair native 𠂇, 一, and 二 into balanced rows matching the other faces.
+  '⿳𠂇一𠄠': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      if (composer.fontStyle !== 'woodblock' || ['𠂇', '一', '二', '𠄠'].some(ch => composer.excluded(ch)) || composer.glyph('𠄠')) return parts
+      if (!matches({ glyphs: {
+        '𠂇': '466bc76807c61a796deefad213ae07178311c2664739ae90e94a40c688a1243d',
+        '一': '75bc33c64c05afd192f3f09bf07a8c66266fc9d8c0ce64f9eb29c7c00d5d199f',
+        '二': 'c75301c0b77c17e2008ea27962f08bef6c0534acf345775a07a9e4c57c35b2ee',
+      } }, composer)) return parts
+      const zuo = composer.glyph('𠂇'), one = composer.glyph('一'), two = composer.glyph('二')
+      if (!zuo || !one || !two) return parts
+      const cell = b => mapped(b, [0, 0, 1, 1], region)
+      return [
+        placed(zuo, zuo.box, cell([0.08, 0.48, 0.88, 0.96]), composer.ink('𠂇'), 'glyph 𠂇'),
+        placed(one, one.box, cell([0.05, 0.41, 0.95, 0.50]), composer.ink('一'), 'glyph 一'),
+        placed(two, two.box, cell([0.05, 0.04, 0.95, 0.37]), composer.ink('二'), 'glyph 二'),
+      ]
+    },
+  },
+  '⿱𠂇𠄠': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      if (composer.fontStyle !== 'woodblock' || ['𠂇', '二', '𠄠'].some(ch => composer.excluded(ch)) || composer.glyph('𠄠')) return parts
+      if (!matches({ glyphs: {
+        '𠂇': '466bc76807c61a796deefad213ae07178311c2664739ae90e94a40c688a1243d',
+        '二': 'c75301c0b77c17e2008ea27962f08bef6c0534acf345775a07a9e4c57c35b2ee',
+      } }, composer)) return parts
+      const zuo = composer.glyph('𠂇'), two = composer.glyph('二')
+      if (!zuo || !two) return parts
+      const cell = b => mapped(b, [0, 0, 1, 1], region)
+      return [
+        placed(zuo, zuo.box, cell([0.08, 0.38, 0.90, 0.95]), composer.ink('𠂇'), 'glyph 𠂇'),
+        placed(two, two.box, cell([0.05, 0.06, 0.95, 0.42]), composer.ink('二'), 'glyph 二'),
+      ]
+    },
+  },
 }
 
 /** Whether `composer`'s glyphs are the outlines a correction was read against. */
