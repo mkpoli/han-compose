@@ -1636,6 +1636,21 @@ describe('⿱⿰虎⿿虎貝', () => {
     expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((66 + 950) / 2, 6)
   })
 
+  it('aligns and separates both Woodblock tigers above a centered wider 貝', () => {
+    const left = part('glyph 虎', em, [73, 390, 525, 869], [em])
+    const turned = { ...part('glyph 虎', em, [514, 340, 929, 798], [em]), flips: [{ x: true, y: true, about: [721, 569] }] }
+    const shell = part('learned 贅', em, [92, -130, 874, 361], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'woodblock' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeCloseTo(r.target[1], 6)
+    expect(l.target[3]).toBeCloseTo(r.target[3], 6)
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(r.flips[0].about[1]).toBeCloseTo((r.target[1] + r.target[3]) / 2, 6)
+    expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((73 + 929) / 2, 6)
+    expect(s.target[2] - s.target[0]).toBeCloseTo(0.88 * (929 - 73), 5)
+  })
+
   it('reduces Pen 貝 while emboldening it with negative weight to match the paired tigers', () => {
     const left = part('host 虤', em, [93, 385, 489, 815], [em])
     const turned = { ...part('glyph 虎', em, [522, 385, 919, 815], [em]), flips: [{ x: true, y: true, about: [720, 600] }] }

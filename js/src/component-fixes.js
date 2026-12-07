@@ -1434,13 +1434,13 @@ export const COMPONENT_FIXES = {
     apply(parts, composer) {
       if (parts.length !== 3) return parts
       const [left, turned, shell] = parts
-      if (composer.fontStyle === 'fangsong' && turned.flips?.length) {
+      if (['fangsong', 'woodblock'].includes(composer.fontStyle) && turned.flips?.length) {
         // Keep the two tigers clear of each other and above 貝, centering the
         // flipped tiger’s pivot on its box so it stays aligned with the left one.
         const frame = union(parts.map(part => part.target))
         const leftBox = mapped([0, 0.515, 0.48, 1], [0, 0, 1, 1], frame)
         const rightBox = mapped([0.52, 0.515, 1, 1], [0, 0, 1, 1], frame)
-        const shellBox = mapped([0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
+        const shellBox = mapped(composer.fontStyle === 'woodblock' ? [0.06, 0, 0.94, 0.49] : [0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
         const pivot = [centreX(rightBox), centreY(rightBox)]
         const right = {
           ...turned,
