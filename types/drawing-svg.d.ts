@@ -42,6 +42,14 @@ export type DrawingForSvg = {
         cut?: boolean;
         restored?: boolean;
     }[];
+    pua?: {
+        text?: string;
+        codePoint?: string;
+        box: number[];
+        leaf?: number;
+        part?: number;
+        cut?: boolean;
+    }[];
 };
 /**
  * @typedef {object} DrawingForSvg
@@ -52,6 +60,7 @@ export type DrawingForSvg = {
  * @property {{ d: string, cut?: boolean, leaf?: number, operandOnly?: boolean }[]} [parts]
  * @property {(string | null)[]} [transforms]
  * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji]
+ * @property {{ text?: string, codePoint?: string, box: number[], leaf?: number, part?: number, cut?: boolean }[]} [pua]
  */
 /**
  * A drawing as a file of its own: an SVG of its ink in `ink` on `background` (none for a transparent

@@ -21,6 +21,7 @@ export declare function composeMixed(sources: Partial<Record<FontStyle, Paramete
     cut: string;
     slots: any;
     missing: any[];
+    pua?: any;
     normalization: {
         capped: boolean;
     };

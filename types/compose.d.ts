@@ -321,6 +321,17 @@ export declare class Composer {
         origin: any;
         empty: number;
     };
+    /** An unhandled PUA character's placeholder: no ink, in the box its node gives it. */
+    puaPlaceholder(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        pua: any;
+        fixed: boolean;
+    };
     /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
      *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
     alternatives(node: any, place: any): any[];

@@ -3,6 +3,7 @@
 // slots, the way the editor draws them. Nothing but SVG commands and finite numbers reaches the
 // file, whatever the drawing holds.
 import { placeholder, STROKE } from './slot-placeholder.js'
+import { puaFrame } from './pua.js'
 
 /** The filter that turns an emoji's ink into a hole in what ㇯ subtracts it from. */
 export const EMOJI_CUT_MATRIX = '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'
@@ -46,6 +47,7 @@ const colour = (value, fallback) => /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8}
  * @property {{ d: string, cut?: boolean, leaf?: number, operandOnly?: boolean }[]} [parts]
  * @property {(string | null)[]} [transforms]
  * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji]
+ * @property {{ text?: string, codePoint?: string, box: number[], leaf?: number, part?: number, cut?: boolean }[]} [pua]
  */
 
 /**
@@ -77,6 +79,7 @@ export function drawingSvg(drawing, { background = null, ink = '#000000', paddin
   const transforms = Array.isArray(drawing.transforms) ? drawing.transforms : null
   const pieces = Array.isArray(drawing.parts) ? drawing.parts : null
   const emoji = drawing.emoji ?? []
+  const pua = drawing.pua ?? []
   const hasCut = Boolean(cut || emoji.some(item => item.cut))
   /** Whether an emoji names a drawn part, so it paints in that part's turn. @param {{ part?: number }} item */
   const inPart = item => Number.isInteger(item.part) && /** @type {number} */ (item.part) >= 0 && /** @type {number} */ (item.part) < (pieces?.length ?? 0)
@@ -122,11 +125,40 @@ export function drawingSvg(drawing, { background = null, ink = '#000000', paddin
     const transform = part >= 0 && transforms ? transformData(transforms[part]) : ''
     out.push(transform ? `<g transform="${transform}">${content}</g>` : content)
   }
+  const strokeWidth = num(drawing.stroke?.[0], STROKE)
+  /** @param {number} v */ const r = v => { const n = Math.round(v * 100) / 100; return Number.isFinite(n) ? n : 0 }
+  /** @param {{ codePoint?: string, box?: number[], part?: number, cut?: boolean }} item */
+  const puaOf = item => {
+    const box = (item.box ?? []).slice(0, 4).map((/** @type {unknown} */ v) => num(v, 0))
+    if (box.length < 4) return ''
+    const cp = typeof item.codePoint === 'string' && /^U\+[0-9A-F]{4,6}$/.test(item.codePoint) ? item.codePoint : ''
+    const f = puaFrame(box, strokeWidth, cp)
+    if (![f.x, f.y, f.width, f.height, f.rx, f.strokeWidth, f.cx, f.tagY, f.tagSize, f.codeSize, f.codeStartY, f.codeStep].every(v => Number.isFinite(v) && Number.isFinite(v * 100))) return ''
+    const title = cp ? `PUA (${cp})` : 'PUA'
+    const parts = [
+      `<g class="pua-frame"${cp ? ` data-pua="${cp}"` : ''}>`,
+      `<title>${title}</title>`,
+      `<rect x="${r(f.x)}" y="${r(f.y)}" width="${r(f.width)}" height="${r(f.height)}" rx="${r(f.rx)}" fill="${fill}" fill-opacity="0.06" stroke="${fill}" stroke-opacity="0.82" stroke-width="${r(f.strokeWidth)}" stroke-dasharray="${r(f.strokeWidth * 2.2)} ${r(f.strokeWidth * 1.1)}"/>`,
+      `<text x="${r(f.cx)}" y="${r(f.tagY)}" text-anchor="middle" dominant-baseline="central" fill="${fill}"${f.codeLines.length ? ' fill-opacity="0.72"' : ''} font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-weight="600" font-size="${r(f.tagSize)}">PUA</text>`,
+    ]
+    for (let i = 0; i < f.codeLines.length; i++) {
+      parts.push(`<text x="${r(f.cx)}" y="${r(f.codeStartY + i * f.codeStep)}" text-anchor="middle" dominant-baseline="central" fill="${fill}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="${r(f.codeSize)}">${f.codeLines[i]}</text>`)
+    }
+    parts.push('</g>')
+    return parts.join('')
+  }
+  for (const item of pua) {
+    if (item.cut) continue
+    const content = puaOf(item)
+    if (!content) continue
+    const part = item.part ?? -1
+    const transform = part >= 0 && transforms ? transformData(transforms[part]) : ''
+    out.push(transform ? `<g transform="${transform}">${content}</g>` : content)
+  }
   if (placeholders) for (const slot of drawing.slots ?? []) {
     const box = (slot.box ?? []).slice(0, 4).map((/** @type {unknown} */ v) => num(v, 0))
     if (box.length < 4) continue
-    const p = placeholder(box, num(drawing.stroke?.[0], STROKE))
-    /** @param {number} v */ const r = v => Math.round(v * 100) / 100
+    const p = placeholder(box, strokeWidth)
     out.push(`<rect x="${r(p.x)}" y="${r(p.y)}" width="${r(p.width)}" height="${r(p.height)}" rx="${r(p.rx)}" fill="none" stroke="${fill}" stroke-opacity="0.5" stroke-width="${r(p.dot)}" stroke-linecap="round" pathLength="${p.dots}" stroke-dasharray="0 1"/>`)
   }
   out.push('</svg>')

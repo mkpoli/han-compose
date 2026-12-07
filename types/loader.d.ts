@@ -112,6 +112,7 @@ export declare function compose(source: any, sequence: any, { exclude, face, sep
     cut: string;
     slots: any;
     missing: any[];
+    pua?: any;
     normalization: {
         capped: boolean;
     };

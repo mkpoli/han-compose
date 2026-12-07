@@ -1,7 +1,7 @@
 import { createPlayback } from './playback.js'
 import { mixPad } from './pad.js'
 import { tour } from './route.js'
-import { composerPreview, FONT_STYLES, drawingSvg } from '../../src/index.js'
+import { composerPreview, FONT_STYLES, drawingSvg, formatPuaNotice } from '../../src/index.js'
 
 const get = (id) => document.getElementById(id)
 const names = {
@@ -89,7 +89,15 @@ let preview,
   pending = null,
   running = null,
   revision = 0,
-  visibleSequence = ''
+  visibleSequence = '',
+  visibleStatus = ''
+function statusFor(drawn) {
+  const notes = []
+  const pua = formatPuaNotice(drawn.pua)
+  if (pua) notes.push(pua)
+  if (drawn.missing?.length) notes.push('Missing glyphs: ' + drawn.missing.join(' '))
+  return notes.join(' · ')
+}
 function syncRange(slider, output, percentage) {
   const label = Math.round(percentage * 10) / 10 + '%'
   slider.style.setProperty(
@@ -139,11 +147,12 @@ function schedule() {
       }
     : null
   if (running && running.sequence !== sequence) running.controller.abort()
-  if (sequence === visibleSequence) get('status').textContent = ''
+  if (sequence === visibleSequence) get('status').textContent = visibleStatus
   if (sequence !== visibleSequence) {
     get('glyph').replaceChildren()
     get('status').textContent = sequence ? 'Composing…' : 'Enter an ideographic description.'
     visibleSequence = ''
+    visibleStatus = ''
   }
   if (!sequence) get('status').textContent = 'Enter an ideographic description.'
   if (!frame && !running && pending && preview) frame = requestAnimationFrame(render)
@@ -165,12 +174,14 @@ async function render() {
     if (controller.signal.aborted) return
     get('glyph').replaceChildren(svgNode(drawn))
     visibleSequence = request.sequence
-    get('status').textContent = drawn.missing?.length ? 'Missing glyphs: ' + drawn.missing.join(' ') : ''
+    visibleStatus = statusFor(drawn)
+    get('status').textContent = visibleStatus
     get('save').disabled = request.version !== revision
   } catch (error) {
     if (!controller.signal.aborted && request.version === revision) {
       get('glyph').replaceChildren()
       visibleSequence = ''
+      visibleStatus = ''
       get('status').textContent = error.message
     }
   } finally {
