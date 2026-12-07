@@ -5339,9 +5339,13 @@ export class Composer {
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
           const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
-          // The lower turn of む holds the inner glyph. The learned box can cross the kana.
+          // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
+          // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占).
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
+          } else if (i === 1 && C.CLEARED.includes(op) && this.collide(groups[0], group, frameOf, 64) > C.COLLIDE) {
+            const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+            this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
           }
           continue
         }

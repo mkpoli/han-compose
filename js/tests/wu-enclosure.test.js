@@ -122,4 +122,37 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     const inner = [placed(gouPart, gouPart.box, [130, 100, 190, 500], 1000, 'glyph 𠃌')]
     expect(composer.fit(outer, inner, region, 60, constants, { room: blockedRoom, anchor: [160, 300] })).toBe(true)
   })
+
+  it('splits 7-contour native 成 for ⿵戊𠃌 unless excluded, and joins 𠃌 flush to 戊 left sweep otherwise', () => {
+    const cheng7 = glyph([40, -80, 960, 840],
+      // contours 0, 1: 𠃌 inside lower-left pocket
+      [180, 380, 440, 380, 440, 440, 180, 440],
+      [380, 80, 440, 80, 440, 440, 380, 440],
+      // contours 2..6: 戊
+      [680, 680, 880, 680, 880, 820, 680, 820],
+      [400, -70, 880, 500, 840, 520, 380, -50],
+      [180, 600, 950, 600, 950, 670, 180, 670],
+      [40, -80, 200, -80, 200, 670, 40, 670],
+      [540, -70, 960, -70, 620, 840, 540, 840],
+    )
+    const data = {
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (key === '成' ? cheng7 : key === '戊' ? wuRecord : key === '𠃌' ? gouRecord : null),
+      hosts: (key, place) => (key === '戊' && place === '⿵0'
+        ? [{ h: '咸', op: '⿵', i: 0, k: [0, 1, 2], b: [40, -80, 960, 840], ok: true }]
+        : []),
+      places: () => [],
+    }
+    const split = new Composer(data, { separate: true }).compose('⿵戊𠃌')
+    expect(split.map(p => p.origin)).toEqual(['成 戊', '成 𠃌'])
+
+    const excluded = new Composer(data, { separate: true, exclude: ['成'] }).compose('⿵戊𠃌')
+    expect(excluded.map(p => p.origin)).not.toEqual(['成 戊', '成 𠃌'])
+    const [outer, inner] = excluded.map(p => p.target)
+    // Inner 𠃌 connects to 戊's left sweep and stays in the mid-lower pocket.
+    expect(inner[0]).toBeLessThan(outer[0] + 0.25 * (outer[2] - outer[0]))
+    expect(inner[2]).toBeLessThan(outer[0] + 0.5 * (outer[2] - outer[0]))
+    expect(inner[3]).toBeLessThan(outer[1] + 0.6 * (outer[3] - outer[1]))
+  })
 })
