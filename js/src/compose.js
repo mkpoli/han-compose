@@ -31,6 +31,7 @@ import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.j
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
+import { isPua } from './pua.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -67,7 +68,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -1019,6 +1020,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of woodblockGeSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
     if (key.includes('#(')) {
@@ -1132,7 +1134,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -1310,13 +1312,15 @@ export class Composer {
     const pair = this.yaoChoice(text)
     const form = this.standaloneYao(text)
     if (pair || form) {
-      let part = form ? yaoPart(form.id) : u26201Part(pair)
-      if (form && !atRoot) {
+      let part = form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair)
+      if (form && (!atRoot || (this.fontStyle === 'pen-writing' && form.id === 'returning'))) {
         const nativeYao = this.drawnGlyph('幺')
-        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, region)
+        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, atRoot ? nativeYao.box : region, this.fontStyle)
       }
       const target = atRoot ? mapped(part.box, componentConstants.face, region) : region
-      const origin = form ? 'Noto Serif CJK · 幺（重繪）' : '文津宋體 · 𦈁'
+      const origin = form
+        ? (this.fontStyle === 'pen-writing' && form.id === 'returning' ? 'Kureedo · 幺（重繪）' : 'Noto Serif CJK · 幺（重繪）')
+        : '文津宋體 · 𦈁'
       return [{ ...placed(part, part.box, target, partInk(part), origin), fixed: true }]
     }
     const rate = rateRenderChoice(text)
@@ -2157,7 +2161,15 @@ export class Composer {
         const glyph = this.glyph(node) ?? this.borrowedGlyph(node)
         if (!glyph) {
           const sequence = this.missingDescription(node)
-          if (!sequence) throw new LookupError(`No glyph draws ${node}.`)
+          if (!sequence) {
+            if (isPua(node)) {
+              const part = this.puaPlaceholder(node, inset(target(box)))
+              if (leafIndices) part.leaf = leaf++
+              out.push(part)
+              return
+            }
+            throw new LookupError(`No glyph draws ${node}.`)
+          }
           const parts = this.cellLayout(this.parse(sequence), inset(target(box)), { leafIndices: false })
           if (leafIndices) {
             for (const part of parts) part.leaf = leaf
@@ -2484,6 +2496,11 @@ export class Composer {
     return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, 'empty'), empty: Number(node.slice(1)) }
   }
 
+  /** An unhandled PUA character's placeholder: no ink, in the box its node gives it. */
+  puaPlaceholder(node, region) {
+    return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, `pua ${node}`), pua: node, fixed: true }
+  }
+
   /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
    *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
   alternatives(node, place) {
@@ -2575,6 +2592,8 @@ export class Composer {
   node(node, region, atRoot = false, sideBySide = false) {
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
+    const ge = woodblockGeParts(this, keyOf(node), region)
+    if (ge) return ge
     const dotted = isDottedHe(node)
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
@@ -2865,7 +2884,7 @@ export class Composer {
       let bounds = null
       try {
         const baseline = ordinary.compose(key)
-        if (baseline.length && baseline.every(part => part.empty === undefined && !part.cut)) {
+        if (baseline.length && baseline.every(part => part.empty === undefined && part.pua === undefined && !part.cut)) {
           const ink = union(groupRings(baseline, 32).map(pointsBox))
           if (ink.every(Number.isFinite) && ink[2] > ink[0] && ink[3] > ink[1]) bounds = ink
         }
@@ -3630,6 +3649,7 @@ export class Composer {
         if (designed) return [this.place(designed.piece, region, this.ink(encoded), `designed ${designed.record.h}`)]
         const borrowed = this.borrowedGlyph(encoded, !atRoot)
         if (borrowed) return [this.place(borrowed, region, this.ink(encoded), `glyph ${encoded}`)]
+        if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
       if (!glyph) this.missingGlyphs.add(encoded)
@@ -3647,6 +3667,10 @@ export class Composer {
         const designed = glyph ? null : this.designedCut(encoded)
         if (designed) return [this.place(designed.piece, region, this.ink(encoded), `designed ${designed.record.h}`)]
         const whole = glyph ?? this.borrowedGlyph(encoded, !atRoot)
+        if (!whole && isPua(encoded)) {
+          this.missingGlyphs.delete(encoded)
+          return [this.puaPlaceholder(encoded, region)]
+        }
         // A bundled sequence is not what was written: the failure names the character itself.
         if (!whole && typeof node === 'string' && !this.rec(encoded)?.s) throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         if (!whole) throw error
@@ -3656,7 +3680,10 @@ export class Composer {
     }
     if (typeof node === 'string') {
       const glyph = this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot)
-      if (!glyph) throw new LookupError(`No glyph or sequence draws ${node}.`)
+      if (!glyph) {
+        if (isPua(node)) return [this.puaPlaceholder(node, region)]
+        throw new LookupError(`No glyph or sequence draws ${node}.`)
+      }
       return [this.place(glyph, region, this.ink(node), `glyph ${node}`)]
     }
     if (deferredCounter) {

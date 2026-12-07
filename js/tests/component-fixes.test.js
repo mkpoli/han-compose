@@ -2,11 +2,11 @@
 // and tied to the outlines it was read against, so these tests exercise the correction itself on
 // the shapes it was written for, and the guard that leaves another export's drawing alone.
 import { describe, expect, it } from 'bun:test'
-import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
+import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours, woodblockGeParts, woodblockGeSources } from 'han-compose/component-fixes'
 import { Composer, designedSources } from 'han-compose/compose'
 import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
-import { drawnBox, drawnContours, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
+import { drawnBox, drawnContours, svgPath, fill, groupRings, makePart, mapped, partOf, placed, pointsBox, union } from 'han-compose/geometry'
 import { character, constants as smallConstants, layout as smallLayout, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 import zhou from './fixtures/zhou-miao.json' with { type: 'json' }
@@ -624,6 +624,161 @@ describe('C015 ⿰𠄠𠄠', () => {
   })
 })
 
+
+
+// Nom Na Tong 5.20 native records; outline digests are checked by the construction.
+const woodblockGeRecords = {
+  "冂": {"G":{"v":1,"b":[164.0,-115.0,892.0,853.0],"p":[["MQ3LLLLLLLQ2LQ2LLQ4Q3LQ4Q3","xAzY/uQMCP8wDbT/MA3s/zANeAvwDUAMvAxUDfQLcAykA3AMkAI0DZACNP4QA1T+gAOU/oADUAuwA/gLsAMEDDwMBAw8DFwAPAwoANgL9P9cC+T/OAvk/9QK5P8ECvz/nAkMAIwJ5P8ECsj//Apw/6ALzP6gCzT+9AtI/pAMlP7EDNj+","QQDR/0YA2f9QAO//UAAAAFAA4P9zAAQA+f9yANz/UAAaAFAAsP+bALD/mv8eALX/UADS/1AA9f9QAPX/UACw/7D/sP+w/wAAsP8xAOj/TgD7/1AAAABQAAUAUAALAE8Azf9ZAJP/x//p/7P/1P+7/7D/3/+w/5v/GwC0/zQAwP9BANH/"]],"w":[60.23,24.65]},"ink":5334.303852984725,"nl":1,"o":1},
+  "儿": {"G":{"v":1,"b":[51.0,-121.0,955.0,883.0],"p":[["MQ2Q3Q3LLQ2Q5LQ4","7AWMBvwF1AcEBhgJBAbYCQgGrAoMBhQLDAZ8CxAGDAwUBhQMaAY8DRQFzA0gBRwMIAVsCiAFlAjwBEQFJARMAmACnP/MAGT+3AAc/oQCIP+sBJAB0AWcBOwFjAY=","UAD8/1AA/f9QAP//UAD//1AA/v9QAP7/UAD//08A7P9LAOP/YAAuAK3/egCw////sP8AALD/AgCx/w0Atv8hAMT/NwCn/yAAyv+B/zQAwv9GANb/TwDv/1AA/P8="],["MLQ2Q4LLQ2Q3Q3Q2LQ3Q2LQ3LLQ4LQ5","7A7g/+wO4P/sDgAA0A4cAFQOQADsDfwA1A3sAdANVALIDdADkA3MA4gNZAOIDfwCiA3kAowNSAKMDcgBjA2EAYQNuABgDWwAOA0cANAMHAD8ChwApAocAEQKtAAwChgBHAp8ARwKvAEcCtQLRApcDHgKHA2ACjANPAnIDTwJ8AA8CaQAiAnc/xQKSP9wCkj/9AxI/xQNSP+4DVD/bA5w/+wOrP/sDuD/","UAAAAFAAAABQACEAKgBHADYARABOABgAUAAGAFAAAgBOAFYAtv9LALD/AwCw/wAAsP///7D///+w/wAAsP8CALH/EwC4/yMAz/9QAAAAUAAAAFAALABQAEwAHgBOABAAUAAIAFAAAABQAPT/TQDq/0wA5/9mACgAsP9+ALD/AACw//H/u//V/97/sP8AALD/AACw/wIAsP8JALD/GACz/1AAzf9QAAAA"]],"w":[56.35,50.62]},"ink":5198.878803069655,"nl":2,"o":2},
+  "丅": {"G":{"v":1,"b":[78.0,-121.0,926.0,838.0],"p":[["MLQ3LLLLLLQ4LLLQ3","PAgkCjwIJApcCJwKjAhQC5QIWAuYB9wLeA7cC1ANGA1gDEwMOAFMDJgBmAucAZgL+AGsC2wCyAuUAtQLvALcC2QH3AtoBxz+tAcc/iAIfP48CLz+","UAD2/1AA9v9NAOv/SADX/4YAFADeAMn/uQCw/wYAbgDj/1AAe/9QAND/sP8JALD/EgCy/xUAs/8TALL/CACw/7D/sP+w/7D/HgCw/0IA0P9QAO//"]],"w":[50.3,25.53]},"ink":3599.158457933679,"nl":1,"o":1},
+  "十": {"G":{"v":1,"b":[123.0,-117.0,873.0,885.0],"p":[["MLLLLLQ3LLLLQ2LQ2Q3LLQ2","/Ad0B6QNdAeMDJgIwAvQB/wH0Af8B0AMIAioDFwIQA1cCEwNHAfUDRwH0AfsAdAHSAI4B1ACPAeMAkwHAANoBzQDdAc0A3QHNAN0BzQDdAc0A3QHIAd0ByAHLP7QB1j+/Aec/g==","UACw/7wAsP8CAHIA3/9QAFAAUABQAPP/SwDk/1AA8f9QADUAsP95ALD/UABy/1AA4v+X/xwAtf8UALL/EgCy/wkAsP8JALD/CQCw/wkAsP8JALD/sP+w/7D/mv8yALr/UADo/w=="]],"w":[55.14,25.5]},"ink":3516.8079466413496,"nl":1,"o":1},
+  "鬲": {"G":{"v":1,"b":[58.0,-122.0,953.0,862.0],"p":[["MLLLL","zARMCpQKTAqUCoQIpASECKQEFAo=","KQCw/7D/sP+w/1AAUABQAFAA5v8="],["MQ5LQ3Q3Q2Q3","GAesAxgH7AOoBoQEAAYMBVQFZAUYBWQFAAVkBUQFPAW0BdQE3AWQBPgFZAQ0BqwDXAZgA4AGFAOwBhQD6AYUAxgHgAMYB6wD","UAAAAFAAGgA6ADgALABDABMAUAAAAFAAI/88AND/v//B/83/vP/W/7f/3v+2/+H/uP/c/83/sP8AALD/NACw/1AA7/9QAAAA"],["MLLLLLLQ3LLLQ5LLQ3LLQ2LQ3LLLLLQ5Q2LLLLQ3Q3LQ3Q3Q2","2AxkBVAN6AVcDJgGuAvoBVwD6AVEApwGRAJk/oACZP4MA5D+MAPE/jADZAVcA6gFNAmoBSwJcAXkCLwEhAj0AygIRAMMCAwDsAMMA/wDiAIsBJACrAS0AtwEtAIUB7QCFAeI/hwHhP4oB4T+PAeE/mgHhP68B6D+5Ae0/uQHtAKMC7QChAqkA+gJDAMsCAwDPAgcA8QIpANgCUgE1AnABNAJwATQCcAE0AnABDwK9ARUCagF6AuoBegLrP/oC1z/iAso/0ALKP/0Cij/WApE/wwKVP8ECij/bAoY/1gLyP6YC2T+pAtU/rwLLP7MCxj+2AyE/tgMrP8=","UADh/3cADAD2/2oA3f9QABcAUACw/5MAsP+w/wwAsP8yALz/UADn/1AA6P8sALD/pP+w/7L/FQC3/yAAuP8kALn/JADP/1AAdv9QANb/qP8RALL/CwCw/wAAsP+w/7D/sP/P/+3/sP8AALD/AACw/w0AsP8fALb/UADP/1AAsP/PALD//v9uAN//UADBAFAAOQDH/zkAyP86AMn/vQBQAN8AMwDfADMA3wAzAJcA8P/YALb/sP+w/7D/AACw/zAA7P9QAAAAUAAHAFAADwBPAMD/XwCj/73/7f+y/8z/vf++/9L/vv/T/77/0v/n/6D/UADK/1AAAAA="],["MLLLLLLLLLLQ3","pAQsCGQLLAhkCwwK1At0ChALIAuUCqgKwASoCugDEAvoA8AH8APABwgEuAc0BLgHfATQB6QE4Ac=","UACw/1AAsP9QAN3/dwACAP3/bQDg/1AAEgBQALD/fwCw/7D/8/+w//P/sP8NALD/HAC1/1AAyv8="],["MLLLLQ3","5A5cDLANeA3gDLQM6AC0DDABKAx8ATQMMAJcDHwCXAw=","zQCw////bQDg/1AAff9QANP/qP8PALH/CQCw/wAAsP8="]],"w":[57.45,21.46]},"ink":10275.788701168693,"nl":5,"o":5},
+  "羔": {"G":{"v":1,"b":[81.0,-117.0,938.0,883.0],"p":[["MLQ3LLLLQ3LLLLLLLQ3LQ3LQ2Q4LQ4Q2LQ2Q3LLQ4LLLLLQ3Q2Q3LLLLQ4L","qA7oA6gO6ANcDjQEvA3ABGwNCAWEDEAENAhABDQIFAd0DRgHMA1cB5wM1AdUDBQIhAtkBzQIZAc0CDQK3A00CswMTAvkC4gKJAmICqAJOAuwCkgMaAu0DFgKvA0QCuQMMAlMC7wIiAp4BogK+AaoCvgGNAv4BtQLRAbMDDwFiA3ABMwNtATEDfwEhA2IBbwM6AXcC+gFeAvoBWwL5AVoC9wFRAvYBUAL2AUwC9gF7Ar8BcAKGAaICvQBiAo8AvAJQALwCZQCBAoAAxwKJAMoCkgDMApEBzAKRAdkB6QCZAfgAtgG5ALcBlQD+AaMAwgHvAMYB7wDGAe8AxgHvAMYB7wDGAdEBxgHRAdABEgBQASkAagDqAGoAwACvANsAtQDlALcA7wC5AM=","wQCw/8EAsP83ADoANQA8AAEAawDi/1AAUABQAFAAsP/BALH/NgA8ADQAPQABAGoA4/9QAFAAUABQALD/vQCw/wUAbQDj/1AAmgBQAD0AzP8xAMD/gwDw/9z/kgC2/yAAuv8oANL/UADjABwAUADC/1AAAABQABoAOQA6ACsARAD8/10Aff8JAMT/yv+6/9n/sP/w/7D/AACw/yEAt/8oALf/KACw/yEAsP8AALD/4/+8/9T/f/9QAIL/UADN/7D/CQCw/xIAsv8VALP/FQCz/wkAsP+w/7D/sP9QAIf/UADl/3T/KQC4/xUAs/8YALT/DQCw/w0AsP8NALD/DQCw/w0AsP+w/7D/sP9QAHL/UADT/7D/CQCw/xIAsv8RALL/EACy/wgAsP8="],["MQ2LQ3Q3Q3Q2Q3Q5","UAM4AVADoAFEAwwCOAMMAigDqAH8AtgAzAJ8AJACDADgAWj/kAEI/4AB+P5sAdT+WAHI/kQBvP5EAaj+RAFc/sQBMP4AAjD+dAIw/vwC4P48A+T/UAPoAFADOAE=","UAAAAFAABABIAFAAvP9QALH/DwC0/xsAuf8lAMD/MQDG/zcAxf82AMD/MQDE/zoA1/9FALD/LQCw/wAAsP/H//P/sP8AALD/JwCw/0oA3P9PAPP/UAD9/1AAAAA="],["MLQ4LQ3Q3Q2Q4","AAdc/wAHXP8AB+j/aAbkAJAFwAEwBRgCKAUYAqwFVAHkBQAA5AUg/+QF5P7wBYT+AAZc/hgGLP5QBiz+kAYs/twGnP4AByz/AAdc/w==","UAAAAFAAAABQABYAQAAxADgAOgAfAFAAav9QALT/4v+w//n/sP8AALD/+/+y/+z/t//f/8//sP8AALD/KgCw/0oA3/9QAPb/UAAAAA=="],["MQ4LQ3Q3Q3Q4","pApI/6QK4P/oCfgA3AjYAWQIIAJcCCAC1AiIAWgJFABoCUz/aAks/2AJ1P5gCcD+YAmU/ngJOP60CTj+9Ak4/mAKkP6kChD/pApI/w==","UAAAAFAAGAA8ADYALwBBABYAUABb/1AAuv/Y/7D/8f+w/wAAsP8EALD/BACw/wAAsP/2/8L/sP8AALD/HACw/z8AzP9QAOz/UAAAAA=="],["MQ4Q4Q3Q3Q3Q4","qA6c/6gOCAAUDrAASA0sAfQMVAHgDGQBSAywAbgL9AGoC/QBbAxsAWQNCACUDSD/mA0E/5wN0P6gDbj+qA2c/tANYP7wDWD+KA5g/ngO2P6oDnD/qA6c/w==","UAAAAFAAHgA0AD4AJgBGACsARAArAEQAIwBIABIAUAAm/0QAx//G/7X/4P+x//L/sP/3/7H/9v+y/+7/t//e/9X/sP8AALD/KwCw/0kA3f9QAPT/UAAAAA=="]],"w":[61.08,21.03]},"ink":8826.418870842748,"nl":5,"o":5},
+  "口": {"G":{"v":1,"b":[226.0,-8.0,836.0,840.0],"p":[["MLLLLLLLLQ3","dAQAAmQMAAJkDFALEA38C/ALIA04C1AMsARQDIgDDA2IA+D/0APo/0gEOAB0BHAA","UACw/1AAsP9QAN//cQAAAP3/dQDc/1AAFwBQALD/kgCw/6f/HACz/zcAxf9QAOT/"],["MQ3LLL","dASMC3QEoAuABNQLhAToC2gL6AtoC2ACdARgAg==","UAAAAFAA9/9OAO//QgCw/7D/sP+w/1AAUABQAA=="]],"w":[62.16,24.83]},"ink":4963.845916754356,"nl":2,"o":2},
+}
+describe('Woodblock 𦉪 frames', () => {
+  const sequences = ['𦉪', '⿵𦉪丅', '⿵𦉪十', '⿱羔⿱口⿵𦉪十']
+  const face = [50, -120, 950, 880]
+  const data = records => ({
+    manifest: { constants: { ...smallConstants, STATIC: true }, spelled: [] }, layout: null,
+    rec: ch => records[ch] ?? null, hosts: () => [], places: () => [],
+  })
+  const makeComposer = (options = {}, records = woodblockGeRecords) =>
+    new Composer(data(records), { fontStyle: 'woodblock', face, ...options })
+  const draw = (key, region = face) => woodblockGeParts(makeComposer(), key, region)
+  const width = b => b[2] - b[0], height = b => b[3] - b[1]
+  const x = (p, value) => p.target[0] + (value - p.source[0]) / width(p.source) * width(p.target)
+  const y = (p, value) => p.target[1] + (value - p.source[1]) / height(p.source) * height(p.target)
+
+  it('uses one nearly square outer frame with centered inner stems for all three forms', () => {
+    const drawings = sequences.slice(0, 3).map(key => draw(key))
+    for (const [frame, legs, cross] of drawings) {
+      expect(frame.target).toEqual(drawings[0][0].target)
+      expect(width(frame.target) / height(frame.target)).toBeGreaterThan(0.98)
+      expect(width(frame.target) / height(frame.target)).toBeLessThan(1.02)
+      const axis = (x(frame, 224) + x(frame, 783)) / 2
+      expect(axis).toBeCloseTo(500, 6)
+      expect((x(legs, 325) + x(legs, 591)) / 2).toBeCloseTo(axis, 6)
+      expect(legs.target[3]).toBeGreaterThan(y(frame, 769))
+      expect(legs.target[3]).toBeLessThanOrEqual(y(frame, 796))
+      if (cross) expect(x(cross, cross.origin === 'glyph 十' ? 483 : 500)).toBeCloseTo(axis, 6)
+    }
+    expect(drawings[0][1].target[1]).toBeLessThan(drawings[1][1].target[1])
+  })
+
+  it('aligns 丅 and 十 bars and feet, leaves clearance under 儿 and contains the upper stem', () => {
+    const ding = draw('⿵𦉪丅'), ten = draw('⿵𦉪十')
+    const flatY = (p, sourceY) => {
+      const original = partOf(woodblockGeRecords[p.origin.slice(6)].G).contours[0].light
+      const i = original.findIndex((v, i) => i % 2 && v === sourceY)
+      return y(p, p.part.contours[0].light[i])
+    }
+    expect(flatY(ding[2], 759)).toBeCloseTo(flatY(ten[2], 477), 6)
+    expect(flatY(ding[2], 787)).toBeCloseTo(flatY(ten[2], 500), 6)
+    expect(ding[2].target[1]).toBeCloseTo(ten[2].target[1], 6)
+    for (const [frame, legs, cross] of [ding, ten]) {
+      expect(flatY(cross, cross.origin === 'glyph 十' ? 500 : 787)).toBeLessThan(legs.target[1])
+      expect(cross.target[1]).toBeGreaterThan(frame.target[1])
+      expect(cross.target[3]).toBeLessThan(y(frame, 769))
+      const stemTop = cross.origin === 'glyph 十' ? cross.target[3] : flatY(cross, 787)
+      expect(stemTop).toBeGreaterThan(flatY(cross, cross.origin === 'glyph 十' ? 477 : 759))
+    }
+    expect(ten[2].target[3]).toBeGreaterThan(ding[2].target[3])
+    // The synthetic heavy master remains finite and cannot overshoot the mapped top catastrophically.
+    expect(pointsBox(ten[2].part.contours[0].heavy)[3]).toBeLessThan(1000)
+  })
+
+  it('centers the nested mouth and frame openings with clear bands and a narrower mouth', () => {
+    const [top, mouth, frame, legs, ten] = draw(sequences[3])
+    expect(width(mouth.target)).toBeLessThan(width(frame.target))
+    expect(width(top.target)).toBeCloseTo(width(frame.target), 6)
+    expect((x(mouth, 285) + x(mouth, 730)) / 2).toBeCloseTo(500, 6)
+    expect((x(frame, 224) + x(frame, 783)) / 2).toBeCloseTo(500, 6)
+    expect(top.target[1]).toBeGreaterThan(mouth.target[3])
+    expect(mouth.target[1]).toBeGreaterThan(frame.target[3])
+    expect(height(frame.target)).toBeGreaterThan(height(mouth.target))
+    expect(ten.target[3]).toBeLessThan(legs.target[3])
+    const ternary = draw('⿳羔口⿵𦉪十')
+    expect(svgPath(ternary)).toBe(svgPath([top, mouth, frame, legs, ten]))
+    expect(ternary.map(p => p.branch)).toEqual([[0], [1], [2, 0], [2, 0], [2, 1]])
+    expect([top, mouth, frame, legs, ten].map(p => p.branch)).toEqual([[0], [1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 1]])
+  })
+
+  it('preserves the same geometry and weights in narrow and shallow regions', () => {
+    for (const key of sequences) for (const region of [[450, -80, 650, 700], [100, -80, 900, 180]]) {
+      const root = draw(key), nested = draw(key, region)
+      nested.forEach((p, i) => {
+        mapped(root[i].target, face, region).forEach((v, axis) => expect(p.target[axis]).toBeCloseTo(v, 6))
+        expect(p.weight).toEqual(root[i].weight)
+        expect(p.fixed).toBe(true)
+      })
+      const c = makeComposer(), before = svgPath(nested)
+      c.balance(nested); c.staticBalance(nested)
+      expect(svgPath(nested)).toBe(before)
+    }
+  })
+
+  it('guards every actual donor against exclusion, missing records and changed outlines', () => {
+    for (const key of sequences) {
+      for (const donor of woodblockGeSources(key, 'woodblock')) {
+        expect(woodblockGeParts(makeComposer({ exclude: [donor] }), key, face)).toBeNull()
+        const missing = { ...woodblockGeRecords, [donor]: undefined }
+        expect(woodblockGeParts(makeComposer({}, missing), key, face)).toBeNull()
+        const changed = { ...woodblockGeRecords, [donor]: { G: { ...woodblockGeRecords[donor].G, p: [] } } }
+        expect(woodblockGeParts(makeComposer({}, changed), key, face)).toBeNull()
+      }
+      for (const excluded of [key, '𦉪'])
+        expect(woodblockGeParts(makeComposer({ exclude: [excluded] }), key, face)).toBeNull()
+      // 鬲 is not a donor for these Woodblock forms.
+      const withoutGe = { ...woodblockGeRecords, 鬲: undefined }
+      expect(svgPath(woodblockGeParts(makeComposer({ exclude: ['鬲'] }, withoutGe), key, face))).toBe(svgPath(draw(key)))
+    }
+    const nativeFrame = { ...woodblockGeRecords, '𦉪': woodblockGeRecords['冂'] }
+    expect(woodblockGeParts(makeComposer({}, nativeFrame), '𦉪', face)).toBeNull()
+  })
+
+  it('leaves all five comparison faces and unrelated sequences untouched', () => {
+    for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+      for (const key of sequences) {
+        expect(woodblockGeParts(makeComposer({ fontStyle }), key, face)).toBeNull()
+        expect(woodblockGeSources(key, fontStyle)).toEqual([])
+      }
+    }
+    expect(woodblockGeParts(makeComposer(), '⿵冂十', face)).toBeNull()
+  })
+
+  it('preloads the actual donors, including when the frame is deeply nested', () => {
+    for (const key of sequences) {
+      const c = makeComposer(), tree = c.parse(`⿰木${key}`)
+      expect(designedSources(tree, 'woodblock')).toEqual(expect.arrayContaining(woodblockGeSources(key, 'woodblock')))
+    }
+  })
+
+  it('renders identical normal and separate paths with correct editable leaf ownership', async () => {
+    const entries = [...Object.entries(woodblockGeRecords), ['木', character('木', [[100, 0, 900, 800]])]]
+    const source = sourceOver({
+      'manifest.json': JSON.stringify({
+        format: 7, files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+        constants: { ...smallConstants, STATIC: true }, spelled: [],
+      }),
+      'layout.json': JSON.stringify(smallLayout), ...shards('g', entries),
+    })
+    for (const key of sequences) for (const prefix of ['', '⿰木', '⿱木']) {
+      const options = { fontStyle: 'woodblock' }
+      const normal = await compose(source, prefix + key, options)
+      const separate = await compose(source, prefix + key, { ...options, separate: true })
+      expect(separate.d).toBe(normal.d)
+      expect(separate.cut).toBe(normal.cut)
+      expect(separate.missing).toEqual([])
+      const frame = separate.parts.find(p => p.origin === 'glyph 冂')
+      const legs = separate.parts.find(p => p.origin === 'glyph 儿')
+      expect(legs.leaf).toBe(frame.leaf)
+      expect(frame.leaf).toBeDefined()
+      const cross = separate.parts.find(p => p.origin === 'glyph 十' || p.origin === 'glyph 丅')
+      if (cross) expect(cross.leaf).toBe(frame.leaf + 1)
+    }
+  })
+})
 
 describe('C072 ⿵𦉪丅', () => {
   it('fits the complete native frame and hooks into the enclosing component', () => {
