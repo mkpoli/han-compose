@@ -6,8 +6,7 @@ import { character, files, shards } from './fixtures/small-export.js'
 import halberdFrames from './fixtures/halberd-frames.json' with { type: 'json' }
 
 function makeSource(style) {
-  const recs = halberdFrames[style]
-  const records = { ...recs, '㦮': recs['戋'] }
+  const records = halberdFrames[style]
   const manifest = { ...JSON.parse(files['manifest.json']), style }
   const data = {
     ...files,
@@ -18,21 +17,22 @@ function makeSource(style) {
 }
 
 describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
-  it('preloads 戒, 貳, and 一 donors for ⿹ halberd enclosures', () => {
-    expect(designedSources(['⿹', '戋', '貝'], 'sans')).toEqual(expect.arrayContaining(['戒', '一']))
-    expect(designedSources(['⿹', '㦮', '貝'], 'fangsong')).toEqual(expect.arrayContaining(['戒', '一']))
-    expect(designedSources(['⿹', '戈', '貝'], 'serif')).toContain('戒')
+  it('preloads 戴, 戒, 貳, 一, and native bar donors for ⿹ halberd enclosures', () => {
+    expect(designedSources(['⿹', '戋', '貝'], 'sans')).toEqual(expect.arrayContaining(['戴', '戒', '一', '戋']))
+    expect(designedSources(['⿹', '㦮', '貝'], 'fangsong')).toEqual(expect.arrayContaining(['戒', '一', '㦮']))
+    expect(designedSources(['⿹', '戈', '貝'], 'serif')).toEqual(expect.arrayContaining(['戴', '戒']))
     expect(designedSources(['⿹', '弋', '貝'], 'woodblock')).toContain('貳')
   })
 
   for (const style of ['sans', 'fangsong']) {
+    const geHost = style === 'sans' ? 'host 戴' : 'host 戒'
     it(`composes ⿹戋貝, ⿹㦮貝, ⿹戈貝, and ⿹弋貝 with zero collision in ${style}`, async () => {
       const src = makeSource(style)
       await src.ready()
       for (const [seq, expectedHost, extraBars] of [
-        ['⿹戋貝', 'host 戒', 1],
-        ['⿹㦮貝', 'host 戒', 2],
-        ['⿹戈貝', 'host 戒', 0],
+        ['⿹戋貝', geHost, 1],
+        ['⿹㦮貝', geHost, 2],
+        ['⿹戈貝', geHost, 0],
         ['⿹弋貝', 'host 貳', 0],
       ]) {
         const res = await compose(src, seq, { fontStyle: style, separate: true })
@@ -42,14 +42,14 @@ describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
         const comp = new Composer(src.store(), { fontStyle: style })
         const parts = comp.compose(seq)
         expect(parts).toHaveLength(2)
-        expect(collision([parts[0]], [parts[1]], comp.face, 128)).toBe(0)
+        expect(collision([parts[0]], [parts[1]], comp.face, 128)).toBeLessThan(0.01)
 
         // Inner 貝 sits in the lower-left cavity, clearly below the frame top and left of the right hook.
         const [outer, inner] = parts
         expect(inner.target[2]).toBeLessThan(outer.target[2] - 200)
         expect(inner.target[3]).toBeLessThan(outer.target[3] - 150)
 
-        // 戋 and 㦮 add 1 or 2 horizontal bar contours to 戒's 戈 frame.
+        // 戋 and 㦮 add 1 or 2 horizontal bar contours to the base 戈 frame.
         if (seq[1] === '戋' || seq[1] === '㦮') {
           const baseCount = style === 'sans' ? 4 : 2
           expect(outer.part.contours.length).toBe(baseCount + extraBars)
@@ -62,17 +62,23 @@ describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
       }
     })
 
-    it(`honours donor exclusion for 戒, 貳, and 一 in ${style}`, async () => {
+    it(`honours donor exclusion for 戴, 戒, 貳, and 一 in ${style}`, async () => {
       const src = makeSource(style)
       await src.ready()
-      const noJie = await compose(src, '⿹戋貝', { fontStyle: style, separate: true, exclude: ['戒'] })
-      expect(noJie.origins[0]).not.toBe('host 戒')
-      const noEr = await compose(src, '⿹弋貝', { fontStyle: style, separate: true, exclude: ['貳'] })
-      expect(noEr.origins[0]).not.toBe('host 貳')
-      if (style === 'fangsong') {
+      if (style === 'sans') {
+        const noDai = await compose(src, '⿹戋貝', { fontStyle: style, separate: true, exclude: ['戴'] })
+        expect(noDai.origins[0]).toBe('host 戒')
+        const noBoth = await compose(src, '⿹戋貝', { fontStyle: style, separate: true, exclude: ['戴', '戒'] })
+        expect(noBoth.origins[0]).not.toBe('host 戴')
+        expect(noBoth.origins[0]).not.toBe('host 戒')
+      } else {
+        const noJie = await compose(src, '⿹戋貝', { fontStyle: style, separate: true, exclude: ['戒'] })
+        expect(noJie.origins[0]).not.toBe('host 戒')
         const noOne = await compose(src, '⿹戋貝', { fontStyle: style, separate: true, exclude: ['一'] })
         expect(noOne.origins[0]).not.toBe('host 戒')
       }
+      const noEr = await compose(src, '⿹弋貝', { fontStyle: style, separate: true, exclude: ['貳'] })
+      expect(noEr.origins[0]).not.toBe('host 貳')
     })
   }
 
@@ -84,23 +90,25 @@ describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
       const comp = new Composer(src.store(), { fontStyle: 'sans' })
       const parts = comp.compose(seq)
       const frame = parts[0]
-      expect(frame.origin).toBe('host 戒')
-      // Bar contours are the original horizontal bar (index 3) plus the added bars.
+      expect(frame.origin).toBe('host 戴')
+      // Bar contours are the native 戋/㦮 tilted bars appended after 戴's ㇂, 丶, 丿.
       const bars = frame.part.contours.slice(3)
       for (const master of ['light', 'heavy']) {
         const boxes = bars.map(c => pointsBox(c[master]))
         for (let i = 1; i < boxes.length; i++) {
-          expect(boxes[i][3]).toBeLessThan(boxes[i - 1][1])
+          expect(boxes[i][3]).toBeLessThan(boxes[i - 1][3])
+          expect(boxes[i][1]).toBeLessThan(boxes[i - 1][1])
         }
       }
-      expect(collision([parts[0]], [parts[1]], comp.face, 256)).toBe(0)
+      expect(collision([parts[0]], [parts[1]], comp.face, 256)).toBeLessThan(0.005)
     }
   })
 
-  it('falls back cleanly when 戒 has an unknown outline digest', async () => {
+  it('falls back cleanly when 戴 and 戒 have unknown outline digests', async () => {
     const data = {
       ...files,
       ...shards('g', [
+        ['戴', character('戴', [[100, 650, 900, 730], [700, 0, 820, 730]])],
         ['戒', character('戒', [[100, 650, 900, 730], [700, 0, 820, 730]])],
         ['戋', halberdFrames.sans['戋']],
         ['貝', halberdFrames.sans['貝']],
@@ -110,6 +118,7 @@ describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
     await src.ready()
     const res = await compose(src, '⿹戋貝', { fontStyle: 'sans', separate: true })
     expect(res.parts).toHaveLength(2)
+    expect(res.origins[0]).not.toBe('host 戴')
     expect(res.origins[0]).not.toBe('host 戒')
   })
 

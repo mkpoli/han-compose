@@ -602,6 +602,11 @@ const GE_FRAME = ['戒', {
   '3d0de2a0a33eb7bacb11a124489d86822964a800902e4533f6bf92690ff7bfa4': [1, 2],
   '8bf0a955d1400a0ae6278ed51ca95cf1cab980f3c5332ef6f10eb00f2864aa63': [0, 1],
 }]
+// 戴 sets 戈's ㇂ and 丿 much further right than 戒 in Sans and Serif, leaving full width for 貝/木.
+const DAI_GE_FRAME = ['戴', {
+  '1a7a67a7ad01be67495525bc66e040c4ae16488e3267cf49004756cdc44d8024': [3, 4, 7, 15],
+  '0ed80397704b1fafdcc350b8811d35d3ad183a8a5865496e617e7abb1e207c4f': [10, 11, 12, 16],
+}]
 const YI_FRAME = ['貳', {
   'fa492c5e07ae520de61ef709a0dae0438e8d48d42d7a6bfad7d82d48481b30e0': [0, 2, 10],
   '90ccb9869e03c21537e4977394052a0e6a48903c371a4f9fc304e82420ffe032': [0, 3, 4],
@@ -1003,6 +1008,7 @@ const enclosureEntry = (op, outer, style) => {
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
   if (op === '⿺' && outer === '米' && brushFace(style)) return RICE_DOTS
+  if (op === '⿹' && (outer === '戈' || outer === '戋' || outer === '㦮') && (style === 'sans' || style === 'serif')) return DAI_GE_FRAME
   return ENCLOSURE_FORMS[op]?.[outer]
 }
 
@@ -1138,7 +1144,8 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const frame = enclosureEntry(op, children[0], style)
     if (frame) out.add(frame[0])
-    if (op === '⿹' && (children[0] === '戋' || children[0] === '㦮')) out.add('一')
+    if (op === '⿹' && (children[0] === '戈' || children[0] === '戋' || children[0] === '㦮')) out.add('戒')
+    if (op === '⿹' && (children[0] === '戋' || children[0] === '㦮')) { out.add('一'); out.add(children[0]) }
     const inner = unflippedOperand(children[1])
     if (op === '⿺' && counterBox(children[0], inner, true, style)) {
       if (counterFrames[children[0]]) out.add(counterFrames[children[0]][0])
@@ -4011,11 +4018,19 @@ export class Composer {
   /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
    *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
   enclosureForm(op, node, counterEntry = null) {
-    const entry = counterEntry ?? (typeof node === 'string' ? enclosureEntry(op, node, this.fontStyle) : null)
+    let entry = counterEntry ?? (typeof node === 'string' ? enclosureEntry(op, node, this.fontStyle) : null)
     if (!entry || this.excluded(node)) return null
-    const [char, cuts] = entry, record = this.glyphRecord(char)
+    let [char, cuts] = entry, record = this.glyphRecord(char)
+    if ((!record || this.excluded(char)) && entry === DAI_GE_FRAME) {
+      entry = GE_FRAME; [char, cuts] = entry; record = this.glyphRecord(char)
+    }
     if (!record || this.excluded(char)) return null
-    const digest = hexOf(JSON.stringify(record.p)), indices = cuts[digest]
+    let digest = hexOf(JSON.stringify(record.p)), indices = cuts[digest]
+    if (!indices && entry === DAI_GE_FRAME) {
+      entry = GE_FRAME; [char, cuts] = entry; record = this.glyphRecord(char)
+      if (!record || this.excluded(char)) return null
+      digest = hexOf(JSON.stringify(record.p)); indices = cuts[digest]
+    }
     if (!indices) return null
     const glyph = partOf(record)
     if (entry === RICE_DOTS) return this.brushRiceFrame(glyph, indices)
@@ -4051,10 +4066,14 @@ export class Composer {
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (op === '⿹' && (node === '戋' || node === '㦮')) {
-      const multi = this.addHalberdBars(glyph, piece, contours, node === '戋' ? 1 : 2)
+      const multi = this.addHalberdBars(glyph, piece, contours, node === '戋' ? 1 : 2, node)
       if (!multi) return null
       multi.held = piece.held
       piece = multi
+    } else if (op === '⿹' && char === '戴') {
+      const [bx0, by0, bx1, by1] = piece.box, bw = bx1 - bx0, bh = by1 - by0
+      const bar = contours.find(c => { const b = pointsBox(c.light); return (b[2] - b[0]) > 0.7 * bw && (b[3] - b[1]) < 0.22 * bh })
+      if (bar) piece.barBottom = pointsBox(bar.light)[1]
     }
     // 寸 interlocks with the crossbar and hook of 克. A box-shaped replacement
     // needs clearance at both corners, even though 寸 itself leaves them empty.
@@ -4071,8 +4090,8 @@ export class Composer {
     return { record: { h: char }, piece }
   }
 
-  /** Add one (戋) or two (㦮) horizontal bars to 戒's 戈 frame, matching bar slant and proportions. */
-  addHalberdBars(glyph, basePiece, contours, extra) {
+  /** Add one (戋) or two (㦮) horizontal bars to 戴/戒's 戈 frame, using native 戋/㦮 bars when separate. */
+  addHalberdBars(glyph, basePiece, contours, extra, node) {
     const [bx0, by0, bx1, by1] = basePiece.box, bw = bx1 - bx0, bh = by1 - by0
     const barIdx = contours.findIndex(c => {
       const b = pointsBox(c.light)
@@ -4082,6 +4101,61 @@ export class Composer {
       const bar = contours[barIdx]
       const lb = pointsBox(bar.light), hb = pointsBox(bar.heavy)
       const lh = lb[3] - lb[1], hh = hb[3] - hb[1]
+      const dotIdx = contours.findIndex((c, idx) => {
+        if (idx === barIdx) return false
+        const b = pointsBox(c.light)
+        return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
+      })
+      // Use the face's own tilted horizontal bars from native 戋/㦮 when available as separate contours.
+      const nativeSource = !this.excluded(node) ? this.glyph(node) : null
+      const nativeBars = nativeSource?.contours?.filter(c => {
+        const b = pointsBox(c.light)
+        const sbox = nativeSource.box, sw = sbox[2] - sbox[0] || 1, sh = sbox[3] - sbox[1] || 1
+        return (b[2] - b[0]) > 0.65 * sw && (b[3] - b[1]) < 0.24 * sh
+      }) ?? []
+      if (nativeBars.length === extra + 1) {
+        // Sort bars top-to-bottom.
+        nativeBars.sort((a, b) => pointsBox(b.light)[3] - pointsBox(a.light)[3])
+        const topBarY = extra === 1 ? by1 - 0.12 * bh : by1 - 0.10 * bh
+        const barSpanL = extra === 1 ? 0.23 * bh : 0.28 * bh
+        const barSpanH = extra === 1 ? 0.27 * bh : 0.34 * bh
+        const scaleBarY = extra === 1 ? 0.85 : 0.76
+        const scaleBarYH = extra === 1 ? 0.78 : 0.68
+        const nextContours = contours.filter((_, idx) => idx !== barIdx).map((c, idx) => {
+          const origIdx = idx >= barIdx ? idx + 1 : idx
+          if (origIdx === dotIdx) {
+            const shiftY = pts => pts.map((v, i) => i % 2 ? v + (extra === 1 ? 26 : 38) : v)
+            return { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) }
+          }
+          return c
+        })
+        const mapNativeBar = (pts, box, targetCenterY, sy) => {
+          const cy = (box[1] + box[3]) / 2
+          const out = new Float64Array(pts.length)
+          for (let i = 0; i < pts.length; i += 2) {
+            out[i] = bx0 + (pts[i] - nativeSource.box[0]) * bw / (nativeSource.box[2] - nativeSource.box[0] || 1)
+            out[i + 1] = targetCenterY + (pts[i + 1] - cy) * sy
+          }
+          return out
+        }
+        let lowestBottom = topBarY
+        const count = nativeBars.length
+        for (let k = 0; k < count; k++) {
+          const nb = nativeBars[k]
+          const nlb = pointsBox(nb.light), nhb = pointsBox(nb.heavy)
+          const t = count > 1 ? k / (count - 1) : 0
+          const cyL = topBarY - (nlb[3] - nlb[1]) * scaleBarY * 0.5 - t * (barSpanL - (nlb[3] - nlb[1]) * scaleBarY)
+          const cyH = topBarY - (nhb[3] - nhb[1]) * scaleBarYH * 0.5 - t * (barSpanH - (nhb[3] - nhb[1]) * scaleBarYH)
+          const light = mapNativeBar(nb.light, nlb, cyL, scaleBarY)
+          const heavy = mapNativeBar(nb.heavy, nhb, cyH, scaleBarYH)
+          const lBot = pointsBox(light)[1], hBot = pointsBox(heavy)[1]
+          lowestBottom = Math.min(lowestBottom, lBot - 0.50 * Math.max(0, lBot - hBot))
+          nextContours.push({ ...nb, light, heavy })
+        }
+        const result = derived(glyph, nextContours)
+        result.barBottom = lowestBottom
+        return result
+      }
       const lift = extra === 1 ? 26 : 42
       const scaleY = extra === 1 ? 0.88 : 0.80
       const scaleYHeavy = extra === 1 ? 0.82 : 0.72
@@ -4098,12 +4172,6 @@ export class Composer {
         }
         return out
       }
-      // Lift the upper dot slightly so it stays clear of the raised top bar.
-      const dotIdx = contours.findIndex((c, idx) => {
-        if (idx === barIdx) return false
-        const b = pointsBox(c.light)
-        return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
-      })
       const nextContours = contours.map((c, idx) => {
         if (idx === barIdx) {
           return {
@@ -4175,8 +4243,8 @@ export class Composer {
     const tx0 = bx0 + 0.01 * bw, tx1 = bx1 - 0.09 * bw
     const tcx = (tx0 + tx1) / 2
     const deltaSlope = Math.max(-0.08, Math.min(0.10, barSlope - oneSlope * (targetH / oh)))
-    const step = targetH * (extra === 1 ? 1.65 : 1.48)
-    const startTop = opening[3] - 0.25 * targetH
+    const step = targetH * (extra === 1 ? 1.80 : 1.55)
+    const startTop = opening[3] - (extra === 1 ? 0.45 : 0.30) * targetH
     const mapPts = (pts, ty0, ty1) => {
       const out = new Float64Array(pts.length)
       for (let i = 0; i < pts.length; i += 2) {
@@ -4201,17 +4269,22 @@ export class Composer {
     return result
   }
 
-  /** Set the lower-left cavity of a ⿹ donor frame, keeping full baseline height beneath the lowest bar. */
+  /** Set the lower-left cavity of a ⿹ donor frame, keeping full baseline height and clear right edge. */
   clearRightTopRoom(piece, char) {
     const [l, b, r, t] = piece.held
-    const gap = Math.max(32, (piece.box[3] - piece.box[1]) * 0.04)
+    const [bx0, by0, bx1, by1] = piece.box, bw = bx1 - bx0, bh = by1 - by0
+    const gap = Math.max(28, bh * 0.032)
     const top = piece.barBottom !== undefined ? Math.min(t, piece.barBottom - gap) : t
-    if (top > b + 60) {
-      piece.held = [l, b, r, top]
+    // Trim the right edge just enough to clear 戈's curved 丿 without uniformly shrinking the inner glyph.
+    const maxRight = char === '戴' ? bx0 + 0.545 * bw : char === '貳' ? r : bx0 + 0.485 * bw
+    const right = Math.min(r, maxRight)
+    const left = Math.max(l, bx0 - 20)
+    if (top > b + 60 && right > left + 60) {
+      piece.held = [left, b, right, top]
     } else {
       const frame = placed(piece, piece.box, piece.box, 0, `host ${char}`)
       const opening = this.roomFromInk('⿹', [frame], piece.box)
-      if (opening) piece.held = [Math.max(l, opening[0]), Math.max(b, opening[1]), Math.min(r, opening[2]), Math.min(t, opening[3])]
+      if (opening) piece.held = [Math.max(left, opening[0]), Math.max(b, opening[1]), Math.min(right, opening[2]), Math.min(t, opening[3])]
     }
     return piece
   }
@@ -4377,8 +4450,8 @@ export class Composer {
     }
     if (op === '⿹' && rightTopFrames.has(children[0])) {
       const fitRegion = union([...groups[0].map(p => p.target), room])
-      if (near(groups[0], groups[1], fitRegion, Math.max(16, 0.35 * this.stem0[0][0]), 128)) {
-        this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0] * 1.8, this.C, { size: 128, room, anchor: centre(room), bounds: room })
+      if (this.collide(groups[0], groups[1], fitRegion, 128) > 0) {
+        this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
       }
     }
   }
