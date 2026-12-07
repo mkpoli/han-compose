@@ -2115,3 +2115,26 @@ describe('native FangSong and Pen 𦉪 frames', () => {
     }
   })
 })
+
+describe('⿲子子子', () => {
+  const left = part('host 孺', [0, 0, 300, 900], [50, 0, 330, 900], [[0, 0, 300, 900]])
+  const middle = part('glyph 子', [0, 0, 400, 800], [365, 80, 631, 880], [[0, 0, 400, 800]])
+  const right = part('host 𫲤', [0, 0, 300, 900], [668, 0, 948, 900], [[0, 0, 300, 900]])
+
+  it('gives the middle 子 the left side-cut and vertical bounds in Woodblock, FangSong, and Pen', () => {
+    for (const fontStyle of ['woodblock', 'fangsong', 'pen-writing']) {
+      const [l, m, r] = componentFix('⿲子子子', [left, middle, right], { fontStyle })
+      expect(l).toBe(left)
+      expect(r).toBe(right)
+      expect(m.part).toBe(left.part)
+      expect(m.origin).toBe(left.origin)
+      expect(m.target).toEqual([middle.target[0], left.target[1], middle.target[2], left.target[3]])
+    }
+    for (const fontStyle of ['sans', 'serif', 'regular']) {
+      const input = [left, middle, right]
+      expect(componentFix('⿲子子子', input, { fontStyle })).toBe(input)
+    }
+    const alreadyCut = [left, { ...middle, origin: 'host 孺' }, right]
+    expect(componentFix('⿲子子子', alreadyCut, { fontStyle: 'woodblock' })).toBe(alreadyCut)
+  })
+})

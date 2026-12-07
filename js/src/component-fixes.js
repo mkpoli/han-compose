@@ -1469,7 +1469,7 @@ export const COMPONENT_FIXES = {
   '⿲子子子': {
     glyphs: {},
     apply(parts, composer) {
-      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 3) return parts
+      if (!['fangsong', 'pen-writing', 'woodblock'].includes(composer.fontStyle) || parts.length !== 3) return parts
       const [left, middle, right] = parts
       if (left.origin === 'glyph 子' || middle.origin !== 'glyph 子') return parts
       // Give the middle 子 the same rising-stroke (提) side cut as the left column, matching Sans, Serif and Regular 𡦪.
