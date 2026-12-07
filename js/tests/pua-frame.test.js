@@ -80,11 +80,12 @@ describe('PUA item detection and framing', () => {
   })
 
   it('draws a labelled PUA frame in drawingSvg with sanitized code point and finite geometry', () => {
-    const frame = puaFrame([0, 0, 500, 1000])
-    expect([frame.x, frame.y, frame.width, frame.height, frame.rx, frame.labelSize].every(Number.isFinite)).toBe(true)
+    const frame = puaFrame([0, 0, 500, 1000], undefined, 'U+E000')
+    expect([frame.x, frame.y, frame.width, frame.height, frame.rx, frame.tagSize, frame.codeSize].every(Number.isFinite)).toBe(true)
+    expect(frame.codeSize).toBeGreaterThanOrEqual(frame.tagSize)
     const svg = drawingSvg({
       d: 'M10 10L90 10L90 90Z',
-      pua: [{ text: '\uE000', codePoint: 'U+E000', box: [500, 0, 500, 1000], part: 1 }],
+      pua: [{ text: '\uE000', codePoint: 'U+E000', box: [0, 0, 1000, 1000], part: 1 }],
     }, { ink: 'currentColor' })
     expect(svg).toContain('class="pua-frame"')
     expect(svg).toContain('data-pua="U+E000"')
@@ -92,6 +93,13 @@ describe('PUA item detection and framing', () => {
     expect(svg).toContain('>PUA</text>')
     expect(svg).toContain('>U+E000</text>')
     expect(svg).toContain('stroke="currentColor"')
+
+    const narrow = drawingSvg({
+      d: '',
+      pua: [{ text: '\uE123', codePoint: 'U+E123', box: [500, 0, 260, 900], part: 0 }],
+    })
+    expect(narrow).toContain('>U+</text>')
+    expect(narrow).toContain('>E123</text>')
 
     const malicious = drawingSvg({
       d: '',

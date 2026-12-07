@@ -58,6 +58,7 @@ export function puaCodePoint(text) {
 
 /**
  * Frame geometry and label sizing for a PUA item in `box` (`[x, y, width, height]`, y down).
+ * Gives the Unicode code point (`U+XXXX`) primary prominence alongside a balanced `PUA` tag.
  * @param {number[]} box
  * @param {number} [stroke]
  * @param {string} [codePoint]
@@ -70,25 +71,54 @@ export function puaFrame(box, stroke = STROKE, codePoint = '') {
   const w = Math.max(bw, 1), h = Math.max(bh, 1)
   const minDim = Math.min(w, h)
   const strokeWidth = Math.max(12, Math.min(stroke * 0.45, minDim * 0.06))
-  const inset = Math.min(strokeWidth / 2 + Math.min(minDim * 0.04, 24), w / 4, h / 4)
+  const inset = Math.min(strokeWidth / 2 + Math.min(minDim * 0.035, 20), w / 4, h / 4)
   const width = Math.max(w - 2 * inset, 1)
   const height = Math.max(h - 2 * inset, 1)
   const x = bx + inset
   const y = by + inset
   const rx = Math.min(Math.min(width, height) * 0.12, strokeWidth * 2.5)
-  const padX = Math.max(strokeWidth * 1.1, width * 0.09)
-  const padY = Math.max(strokeWidth * 0.9, height * 0.08)
+  const padX = Math.max(strokeWidth * 0.9, width * 0.07)
+  const padY = Math.max(strokeWidth * 0.75, height * 0.07)
   const innerW = Math.max(width - 2 * padX, 1)
   const innerH = Math.max(height - 2 * padY, 1)
-  const labelSize = Math.max(10, Math.min(innerW / 2.45, innerH * 0.36))
-  const cpLen = Math.max(codePoint.length, 6)
-  const subSize = Math.max(0, Math.min(innerW / (cpLen * 0.72), labelSize * 0.46))
-  const showCodePoint = subSize >= 24 && innerH >= labelSize + subSize * 1.5
   const cx = x + width / 2
   const cy = y + height / 2
-  const labelY = showCodePoint ? cy - subSize * 0.58 : cy
-  const subY = cy + labelSize * 0.55
-  return { x, y, width, height, rx, strokeWidth, cx, labelY, labelSize, subY, subSize, showCodePoint }
+
+  if (!codePoint) {
+    const tagSize = Math.max(10, Math.min(innerW / 2.45, innerH * 0.36))
+    return {
+      x, y, width, height, rx, strokeWidth, cx,
+      tagY: cy, tagSize,
+      codeLines: /** @type {string[]} */ ([]),
+      codeSize: 0, codeStartY: cy, codeStep: 0,
+    }
+  }
+
+  const charW = 0.68
+  const s1 = Math.min(innerW / (codePoint.length * charW), innerH * 0.46)
+  const canSplit = codePoint.startsWith('U+') && codePoint.length > 2
+  const hex = canSplit ? codePoint.slice(2) : codePoint
+  const s2 = canSplit ? Math.min(innerW / (Math.max(2, hex.length) * charW), innerH * 0.28) : 0
+  const split = canSplit && s2 > s1 * 1.15 && s2 >= 20
+  const codeLines = split ? ['U+', hex] : [codePoint]
+  let codeSize = Math.max(10, split ? s2 : s1)
+  let tagSize = Math.max(10, Math.min(codeSize * 0.72, innerW / 2.2, innerH * 0.24))
+  let tagGap = tagSize * 0.32
+  let codeStep = codeSize * 1.08
+  const rawH = tagSize + tagGap + codeSize + (codeLines.length - 1) * codeStep
+  if (rawH > innerH) {
+    const scale = innerH / rawH
+    codeSize *= scale
+    tagSize *= scale
+    tagGap *= scale
+    codeStep *= scale
+  }
+  const totalH = tagSize + tagGap + codeSize + (codeLines.length - 1) * codeStep
+  const top = y + (height - totalH) / 2
+  const tagY = top + tagSize / 2
+  const codeStartY = top + tagSize + tagGap + codeSize / 2
+
+  return { x, y, width, height, rx, strokeWidth, cx, tagY, tagSize, codeLines, codeSize, codeStartY, codeStep }
 }
 
 /**

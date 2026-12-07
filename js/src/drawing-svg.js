@@ -133,16 +133,16 @@ export function drawingSvg(drawing, { background = null, ink = '#000000', paddin
     if (box.length < 4) return ''
     const cp = typeof item.codePoint === 'string' && /^U\+[0-9A-F]{4,6}$/.test(item.codePoint) ? item.codePoint : ''
     const f = puaFrame(box, strokeWidth, cp)
-    if (![f.x, f.y, f.width, f.height, f.rx, f.strokeWidth, f.cx, f.labelY, f.labelSize, f.subY, f.subSize].every(v => Number.isFinite(v) && Number.isFinite(v * 100))) return ''
+    if (![f.x, f.y, f.width, f.height, f.rx, f.strokeWidth, f.cx, f.tagY, f.tagSize, f.codeSize, f.codeStartY, f.codeStep].every(v => Number.isFinite(v) && Number.isFinite(v * 100))) return ''
     const title = cp ? `PUA (${cp})` : 'PUA'
     const parts = [
       `<g class="pua-frame"${cp ? ` data-pua="${cp}"` : ''}>`,
       `<title>${title}</title>`,
       `<rect x="${r(f.x)}" y="${r(f.y)}" width="${r(f.width)}" height="${r(f.height)}" rx="${r(f.rx)}" fill="${fill}" fill-opacity="0.06" stroke="${fill}" stroke-opacity="0.82" stroke-width="${r(f.strokeWidth)}" stroke-dasharray="${r(f.strokeWidth * 2.2)} ${r(f.strokeWidth * 1.1)}"/>`,
-      `<text x="${r(f.cx)}" y="${r(f.labelY)}" text-anchor="middle" dominant-baseline="central" fill="${fill}" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-weight="700" font-size="${r(f.labelSize)}">PUA</text>`,
+      `<text x="${r(f.cx)}" y="${r(f.tagY)}" text-anchor="middle" dominant-baseline="central" fill="${fill}"${f.codeLines.length ? ' fill-opacity="0.72"' : ''} font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-weight="600" font-size="${r(f.tagSize)}">PUA</text>`,
     ]
-    if (cp && f.showCodePoint) {
-      parts.push(`<text x="${r(f.cx)}" y="${r(f.subY)}" text-anchor="middle" dominant-baseline="central" fill="${fill}" fill-opacity="0.72" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="${r(f.subSize)}">${cp}</text>`)
+    for (let i = 0; i < f.codeLines.length; i++) {
+      parts.push(`<text x="${r(f.cx)}" y="${r(f.codeStartY + i * f.codeStep)}" text-anchor="middle" dominant-baseline="central" fill="${fill}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" font-size="${r(f.codeSize)}">${f.codeLines[i]}</text>`)
     }
     parts.push('</g>')
     return parts.join('')
