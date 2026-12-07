@@ -131,7 +131,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 
   const unitX = (EM_BOX[2] - EM_BOX[0]) / size
   const unitY = (EM_BOX[3] - EM_BOX[1]) / size
-  const margin = Math.max(8, 0.12 * Math.max(stem, 40))
+  const margin = Math.max(14, 0.18 * Math.max(stem, 40))
   let changed = false
 
   for (const p of b) {
@@ -142,7 +142,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const sx = (tx1 - tx0) / (sx1 - sx0)
     const sy = (ty1 - ty0) / (sy1 - sy0)
 
-    /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number, yAtLeft: number, yAtRight: number } | null} */
+    /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number } | null} */
     let best = null
     for (let idx = 0; idx < p.part.contours.length; idx++) {
       const c = p.part.contours[idx]
@@ -153,16 +153,9 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const y1 = ty0 + (cy1 - sy0) * sy
       const w = x1 - x0, h = y1 - y0
       if (w < 0.45 * widthB || h > 0.24 * widthB || y1 < boxB[3] - 0.30 * heightB) continue
-      // Find the y-height of the leftmost and rightmost extremes so slanted top strokes (e.g. 秦's 禾)
-      // sample each arch leg at the exact height where that end actually meets the leg.
-      let leftY = (y0 + y1) / 2, rightY = (y0 + y1) / 2
-      let minPx = Infinity, maxPx = -Infinity
-      for (let i = 0; i < c.light.length; i += 2) {
-        const px = c.light[i], py = ty0 + (c.light[i + 1] - sy0) * sy
-        if (px < minPx) { minPx = px; leftY = py }
-        if (px > maxPx) { maxPx = px; rightY = py }
+      if (!best || y1 > best.y1 + 0.04 * heightB || (Math.abs(y1 - best.y1) <= 0.04 * heightB && w > best.w)) {
+        best = { index: idx, x0, y0, x1, y1, w }
       }
-      if (!best || w > best.w) best = { index: idx, x0, y0, x1, y1, w, yAtLeft: leftY, yAtRight: rightY }
     }
 
     const ringsP = groupRings([p])
@@ -175,21 +168,46 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const rightCorner = hasCornerStemBelow(maskP, size, best.x1 - cornerSpan, best.x1, best.y0, heightB, unitX, unitY)
       if (leftCorner && rightCorner) continue
 
+      // Scan every rasterized row of the candidate top bar / slanted top stroke against maskA so
+      // angled end caps and diagonal arch legs (e.g. 禾's top flat 丿 under 𡗗 in 秦) get true
+      // clearance at the closest point, not just at the single extreme-x vertex.
+      const orig = p.part.contours[best.index]
+      const maskBar = fill(groupRings([{ ...p, part: { ...p.part, contours: [orig] } }]), size, EM_BOX)
       const barCx = (best.x0 + best.x1) / 2
       const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))
-      const rowLeft = Math.round((EM_BOX[3] - best.yAtLeft) / unitY)
-      const rowRight = Math.round((EM_BOX[3] - best.yAtRight) / unitY)
-      const leftWall = leftCorner ? -Infinity : scanArchWall(maskA, size, rowLeft, midCol, -1, unitX)
-      const rightWall = rightCorner ? Infinity : scanArchWall(maskA, size, rowRight, midCol, 1, unitX)
-      if (!Number.isFinite(leftWall) && !Number.isFinite(rightWall)) continue
-      if (Number.isFinite(leftWall) && Number.isFinite(rightWall) && rightWall <= leftWall + 2 * margin) continue
 
-      let newX0 = Number.isFinite(leftWall) ? Math.max(best.x0, leftWall + margin) : best.x0
-      let newX1 = Number.isFinite(rightWall) ? Math.min(best.x1, rightWall - margin) : best.x1
-      const shrinkL = newX0 - best.x0
-      const shrinkR = best.x1 - newX1
+      let shrinkL = 0, shrinkR = 0
+      let sawLeftWall = false, sawRightWall = false
+      for (let r = 0; r < size; r++) {
+        const base = r * size
+        let c0 = -1, c1 = -1
+        for (let c = 0; c < size; c++) {
+          if (maskBar[base + c]) { if (c0 < 0) c0 = c; c1 = c }
+        }
+        if (c0 < 0) continue
+        const lw = leftCorner ? -Infinity : scanArchWall(maskA, size, r, midCol, -1, unitX)
+        const rw = rightCorner ? Infinity : scanArchWall(maskA, size, r, midCol, 1, unitX)
+        if (Number.isFinite(lw) && Number.isFinite(rw) && rw <= lw + 2 * margin) continue
+        const rowX0 = EM_BOX[0] + c0 * unitX
+        const rowX1 = EM_BOX[0] + (c1 + 1) * unitX
+        if (Number.isFinite(lw)) {
+          sawLeftWall = true
+          const t = Math.max(0, Math.min(0.45, (rowX0 - best.x0) / best.w))
+          const need = ((lw + margin) - rowX0) / (1 - t)
+          if (need > shrinkL) shrinkL = need
+        }
+        if (Number.isFinite(rw)) {
+          sawRightWall = true
+          const t = Math.max(0.55, Math.min(1, (rowX1 - best.x0) / best.w))
+          const need = (rowX1 - (rw - margin)) / t
+          if (need > shrinkR) shrinkR = need
+        }
+      }
+      if (!sawLeftWall && !sawRightWall) continue
       if (shrinkL + shrinkR < 8) continue
 
+      let newX0 = best.x0 + shrinkL
+      let newX1 = best.x1 - shrinkR
       const minW = 0.58 * best.w
       if (newX1 - newX0 < minW) {
         const deficit = minW - (newX1 - newX0)
@@ -199,7 +217,6 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       }
       if (newX1 - newX0 >= best.w - 4) continue
 
-      const orig = p.part.contours[best.index]
       const outL = Float64Array.from(orig.light)
       const sameHeavy = orig.heavy === orig.light
       const outH = sameHeavy ? outL : Float64Array.from(orig.heavy)
@@ -335,16 +352,20 @@ export function resolveInterlockCollision(a, b, { tol = COLLISION_TOL, stem = 80
   const origTargets = b.map(p => p.target.slice())
   const boxB = union(origTargets)
   const bCx = (boxB[0] + boxB[2]) / 2
+  const bY0 = boxB[1]
+  const bH = Math.max(boxB[3] - boxB[1], 1)
 
   /** @param {number} sx @param {number} dy */
   const applyCandidate = (sx, dy) => {
+    // Anchor b's bottom when lowering its top so b never drops below the em-box floor.
+    const sy = Math.max(0.75, (bH + dy) / bH)
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [
         bCx + (x0 - bCx) * sx,
-        y0 + dy,
+        bY0 + (y0 - bY0) * sy,
         bCx + (x1 - bCx) * sx,
-        y1 + dy,
+        bY0 + (y1 - bY0) * sy,
       ]
     }
   }
