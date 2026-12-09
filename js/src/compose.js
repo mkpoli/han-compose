@@ -4206,49 +4206,50 @@ export class Composer {
     const baseFrame = placed(basePiece, basePiece.box, basePiece.box, 0, 'host 戒')
     const opening = this.roomFromInk('⿹', [baseFrame], basePiece.box)
     if (!opening) return null
-    // Measure the upward-right slant of 戒's merged top bar so the added bar runs parallel to it.
-    const mainPts = contours.reduce((best, c) => c.light.length > best.length ? c.light : best, contours[0].light)
-    const barXs = [], barYs = []
-    for (let i = 0; i < mainPts.length; i += 2) {
-      if (mainPts[i + 1] >= opening[3] - 40 && mainPts[i + 1] <= by1 - 80 && mainPts[i] < bx1 - 90) {
-        barXs.push(mainPts[i]); barYs.push(mainPts[i + 1])
+    // Measure 戒's horizontal bar thickness and slope via vertical scanlines strictly left of ㇂.
+    const measureBar = (part, box, frac1, frac2, yMin, yMax) => {
+      const N = 256, mask = fill(groupRings([part]), N, box)
+      const w = box[2] - box[0] || 1, h = box[3] - box[1] || 1
+      const sample = frac => {
+        const col = Math.round(frac * (N - 1))
+        const rMin = Math.max(0, Math.floor((box[3] - yMax) / h * N))
+        const rMax = Math.min(N - 1, Math.ceil((box[3] - yMin) / h * N))
+        let top = -1, bot = -1
+        for (let r = rMin; r <= rMax; r++) {
+          if (mask[r * N + col]) {
+            if (top < 0) top = r
+            bot = r
+          } else if (top >= 0) break
+        }
+        if (top < 0) return null
+        const yTop = box[3] - top / N * h, yBot = box[3] - (bot + 1) / N * h
+        return { x: box[0] + frac * w, mid: (yTop + yBot) / 2, thick: yTop - yBot }
+      }
+      const s1 = sample(frac1), s2 = sample(frac2)
+      if (!s1 || !s2) return null
+      return {
+        thick: (s1.thick + s2.thick) / 2,
+        slope: (s2.mid - s1.mid) / (s2.x - s1.x),
+        midAt: x => s1.mid + (x - s1.x) * (s2.mid - s1.mid) / (s2.x - s1.x),
       }
     }
-    let barSlope = 0
-    if (barXs.length >= 4) {
-      const minX = Math.min(...barXs), maxX = Math.max(...barXs)
-      const leftYs = barYs.filter((_, i) => barXs[i] <= minX + 120)
-      const rightYs = barYs.filter((_, i) => barXs[i] >= maxX - 140)
-      if (leftYs.length && rightYs.length && maxX - minX > 200) {
-        const avg = a => a.reduce((s, v) => s + v, 0) / a.length
-        barSlope = (avg(rightYs) - avg(leftYs)) / (maxX - minX)
-      }
-    }
+    const geM = measureBar(baseFrame, basePiece.box, 0.15, 0.35, by0 + 0.45 * bh, by1 - 40)
+    const onePart = placed(oneGlyph, oneGlyph.box, oneGlyph.box, 0, '一')
+    const oneM = measureBar(onePart, oneGlyph.box, 0.25, 0.75, oneGlyph.box[1], oneGlyph.box[3])
+    if (!geM || !oneM) return null
     const one = oneGlyph.contours[0]
-    const ob = pointsBox(one.light), ow = ob[2] - ob[0] || 1, oh = ob[3] - ob[1] || 1
-    // Measure 一's own slant to apply only the delta shear needed to match 戒's bar.
-    let oneSlope = 0
-    {
-      const lYs = [], rYs = []
-      for (let i = 0; i < one.light.length; i += 2) {
-        if (one.light[i] <= ob[0] + ow * 0.2) lYs.push(one.light[i + 1])
-        else if (one.light[i] >= ob[2] - ow * 0.2) rYs.push(one.light[i + 1])
-      }
-      if (lYs.length && rYs.length) {
-        const avg = a => a.reduce((s, v) => s + v, 0) / a.length
-        oneSlope = (avg(rYs) - avg(lYs)) / (ow * 0.8)
-      }
-    }
-    const targetH = oh * (extra === 1 ? 0.62 : 0.54)
-    const isHighBar = opening[3] > by0 + 0.68 * bh
+    const ob = pointsBox(one.light), ow = ob[2] - ob[0] || 1
+    const oneCy = oneM.midAt((ob[0] + ob[2]) / 2)
+    const barScaleY = (geM.thick / oneM.thick) * (extra === 1 ? 1.0 : 0.90)
+    const isHighBar = geM.midAt(bx0 + 0.3 * bw) > by0 + 0.68 * bh
     const tx0 = bx0 + 0.01 * bw, tx1 = bx1 - 0.09 * bw
-    const deltaSlope = Math.max(-0.08, Math.min(0.10, barSlope - oneSlope * (targetH / oh)))
-    const mapPts = (pts, ty0, ty1, x0 = tx0, x1 = tx1) => {
-      const cx = (x0 + x1) / 2
+    const mapBar = (pts, targetMidAtCenter, x0 = tx0, x1 = tx1, sy = barScaleY) => {
+      const cx = (x0 + x1) / 2, sx = (x1 - x0) / ow
+      const deltaSlope = geM.slope - oneM.slope * (sy / sx)
       const out = new Float64Array(pts.length)
       for (let i = 0; i < pts.length; i += 2) {
-        const x = x0 + (pts[i] - ob[0]) * (x1 - x0) / ow
-        const y = ty0 + (pts[i + 1] - ob[1]) * (ty1 - ty0) / oh + (x - cx) * deltaSlope
+        const x = x0 + (pts[i] - ob[0]) * sx
+        const y = targetMidAtCenter + (pts[i + 1] - oneCy) * sy + (x - cx) * deltaSlope
         out[i] = x
         out[i + 1] = y
       }
@@ -4257,10 +4258,11 @@ export class Composer {
     const added = []
     let lowestBottom = opening[3] + 28
     let nextContours = contours
+    const stepY = Math.max(geM.thick * (extra === 1 ? 2.55 : 2.25), bh * (extra === 1 ? 0.125 : 0.105))
     if (!isHighBar) {
-      // In FangSong, Regular, and Pen-Writing, 戒's bar already sits in the middle-upper band with
-      // generous room above it. Place the shorter upper bar ABOVE 戒's bar (lifting the dot cleanly)
-      // so 戋 steals zero height from the lower-left cavity, and 㦮 splits one above and one below.
+      // In FangSong, Regular, and Pen-Writing, 戒's bar sits in the middle-upper band with generous
+      // room above it. Place the shorter upper bar ABOVE 戒's bar (parallel and weight-matched),
+      // lifting 丶 cleanly above it, and split 㦮 one above and one below.
       const dotIdx = contours.findIndex(c => {
         const b = pointsBox(c.light)
         return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
@@ -4270,28 +4272,26 @@ export class Composer {
         const shiftY = pts => pts.map((v, i) => i % 2 ? v + liftDot : v)
         nextContours = contours.map((c, idx) => idx === dotIdx ? { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) } : c)
       }
-      // Estimate 戒's top bar top edge above opening[3] and place the shorter upper bar above it.
-      const barMidY = barYs.length ? barYs.reduce((s, v) => s + v, 0) / barYs.length : opening[3] + targetH
-      const upX0 = tx0 + 0.06 * (tx1 - tx0), upX1 = tx1 - 0.04 * (tx1 - tx0)
-      const upTy0 = barMidY + targetH * 1.15, upTy1 = upTy0 + targetH * 0.92
-      added.push({ ...one, light: mapPts(one.light, upTy0, upTy1, upX0, upX1), heavy: mapPts(one.heavy, upTy0, upTy1, upX0, upX1) })
+      const upX0 = tx0 + 0.07 * (tx1 - tx0), upX1 = tx1 - 0.04 * (tx1 - tx0)
+      const upMid = geM.midAt((upX0 + upX1) / 2) + stepY
+      added.push({ ...one, light: mapBar(one.light, upMid, upX0, upX1), heavy: mapBar(one.heavy, upMid, upX0, upX1) })
       if (extra === 2) {
-        const loTy1 = opening[3] - 0.45 * targetH, loTy0 = loTy1 - targetH
-        const light = mapPts(one.light, loTy0, loTy1, tx0 - 0.02 * bw, tx1 + 0.02 * bw)
-        const heavy = mapPts(one.heavy, loTy0, loTy1, tx0 - 0.02 * bw, tx1 + 0.02 * bw)
+        const loX0 = tx0 - 0.02 * bw, loX1 = tx1 + 0.02 * bw
+        const loMid = geM.midAt((loX0 + loX1) / 2) - stepY
+        const light = mapBar(one.light, loMid, loX0, loX1)
+        const heavy = mapBar(one.heavy, loMid, loX0, loX1)
         lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
         added.push({ ...one, light, heavy })
       }
     } else {
-      // Woodblock's 戒 bar sits high under 丶; place extra bar(s) below with matching weight and clear gap.
-      const wbH = oh * (extra === 1 ? 0.72 : 0.60)
-      const step = wbH * (extra === 1 ? 1.85 : 1.55)
-      const startTop = opening[3] - (extra === 1 ? 0.75 : 0.50) * wbH
-      for (let k = 0; k < extra; k++) {
-        const ty1 = startTop - k * step, ty0 = ty1 - wbH
-        const grow = k === extra - 1 ? 0.02 * bw : 0
-        const light = mapPts(one.light, ty0, ty1, tx0 - grow, tx1 + grow)
-        const heavy = mapPts(one.heavy, ty0, ty1, tx0 - grow, tx1 + grow)
+      // Woodblock's 戒 bar sits high under 丶; place weight- and angle-matched bar(s) below it.
+      const wbStep = Math.max(geM.thick * (extra === 1 ? 3.2 : 2.6), bh * (extra === 1 ? 0.115 : 0.095))
+      for (let k = 1; k <= extra; k++) {
+        const grow = k === extra ? 0.02 * bw : 0
+        const x0 = tx0 - grow, x1 = tx1 + grow
+        const mid = geM.midAt((x0 + x1) / 2) - k * wbStep
+        const light = mapBar(one.light, mid, x0, x1)
+        const heavy = mapBar(one.heavy, mid, x0, x1)
         lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
         added.push({ ...one, light, heavy })
       }
