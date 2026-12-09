@@ -1021,6 +1021,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
     for (const char of baMiWuSources(key, style)) out.add(char)
+    if (key === '⿲子子子' && style === 'woodblock') out.add('𪦸')
     const waterXing = WATER_XING_DONORS[style]
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     for (const char of riPieSources(key, style)) out.add(char)
