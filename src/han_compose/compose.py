@@ -4848,12 +4848,16 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
-            outer = self._lower_right_frame(op, children[0], region) or self._node(children[0], region)
+            designed = self._lower_right_frame(op, children[0], region)
+            outer = designed or self._node(children[0], region)
             room = self._room(op, outer, region)
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
+            elif designed is not None:
+                stem = self.font.stem[0][0]
+                room = (room[0] + 0.35 * stem, room[1] + 0.65 * stem, room[2] - 0.25 * stem, room[3] - 0.15 * stem)
             inner = self._node(children[1], room)
             if op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=room)

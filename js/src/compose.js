@@ -5782,9 +5782,13 @@ export class Composer {
       }
       // Standalone 弋 and 戈 keep their stem near the centre and crossbar high, leaving a tight
       // upper-left corner; the designed 𢦏/戴 frame lowers the crossbar and shifts the stem right.
+      let designedLowerRight = false
       if (op === '⿽' && typeof children[0] === 'string' && (children[0] === '弋' || children[0] === '戈')) {
         const designedFrame = yiLowerRightFrame(this, children[0], region)
-        if (designedFrame) outer = designedFrame
+        if (designedFrame) {
+          outer = designedFrame
+          designedLowerRight = true
+        }
       }
       // A glyph round the lower left of another part is swept under it inside a larger description
       // as it is at the root, from the box the layout gives the part it holds (⿺几力 under 助).
@@ -5804,6 +5808,9 @@ export class Composer {
       if (!room) {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
+      } else if (designedLowerRight) {
+        const stem = this.stem0[0][0]
+        room = [room[0] + 0.35 * stem, room[1] + 0.65 * stem, room[2] - 0.25 * stem, room[3] - 0.15 * stem]
       }
       const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0
