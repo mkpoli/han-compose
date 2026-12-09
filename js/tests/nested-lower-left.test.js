@@ -9,6 +9,8 @@ import keDonor from './fixtures/sans-ke.json' with { type: 'json' }
 import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 尺 contours [0, 2] from 咫, plus 日.
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
+import woodblockMi from './fixtures/woodblock-mi.json' with { type: 'json' }
 // Noto Serif CJK JP 2.003, SIL OFL 1.1. The lower body of 百 supplies the seat.
 import baiDonor from './fixtures/serif-ke-bai.json' with { type: 'json' }
 // Noto Sans CJK JP and Zhuque Fangsong (SIL OFL 1.1).
@@ -564,5 +566,19 @@ describe('Woodblock ⿺尺 enclosure', () => {
     const [frame, inner] = separate.parts
     expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.4)
     expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.85)
+  })
+})
+
+describe('Woodblock ⿺米 enclosure', () => {
+  it('assembles 米 from Woodblock 丷 strokes and enclosing 木, seating 罒 above the sweep', async () => {
+    const from = source(woodblockMi)
+    const normal = await compose(from, '⿺米罒', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺米罒', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['host 米', 'glyph 罒'])
+    const [frame, inner] = separate.parts
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.35)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
   })
 })

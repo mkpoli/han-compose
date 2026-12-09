@@ -666,6 +666,10 @@ const RICE_DOTS = ['米', {
   '8fbccf83460cc3c74c1f22434f2bc416355805fb0bf63514df1316fb081dd6cf': [1, 2],
   'c18496a92711cf9afa9354af46782e82d7634ecec3c5a63342644546e396f1bd': [2, 1],
 }]
+const WOODBLOCK_RICE_DOTS = ['丷', {
+  // Left dot, right flick in Nôm Na Tống (Woodblock); 米 joins its right flick to the stem.
+  '2e637792398bb43834b2cfa07b60ff3690bbf85ffcc7f797e6087955f23a2901': [1, 0],
+}]
 // The four brush 米 strokes use single outlines without a weight master.
 // Offset each stroke about its own centreline, including its Bézier controls.
 function strengthenRiceStroke(contour, radius) {
@@ -926,11 +930,12 @@ const brushClaw = (outer, style) => outer === '爪' && brushFace(style)
 function counterBox(outer, inner, nested, style) {
   const brush = brushFace(style)
   if (outer === '米') {
-    if (inner === '罒') return brush ? [0.43, 0.455, 0.985, 0.795] : [0.43, 0.375, 0.99, 0.715]
-    if (inner === '口' && !brush) return [0.57, 0.30, 0.99, 0.84]
-    if (inner === '口' && (style === 'fangsong' || style === 'regular')) return [0.535, 0.42, 0.985, 0.905]
+    const riceBrush = brush || style === 'woodblock'
+    if (inner === '罒') return riceBrush ? [0.43, 0.455, 0.985, 0.795] : [0.43, 0.375, 0.99, 0.715]
+    if (inner === '口' && !riceBrush) return [0.57, 0.30, 0.99, 0.84]
+    if (inner === '口' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return [0.535, 0.42, 0.985, 0.905]
     if (inner === '日' && style === 'fangsong') return [0.58, 0.365, 0.95, 0.950]
-    if (inner === '日' && brush) return [0.515, 0.43, 0.985, 0.975]
+    if (inner === '日' && riceBrush) return [0.515, 0.43, 0.985, 0.975]
   }
   if (outer === '毛') {
     if (inner === '口') return [0.50, 0.23, 0.94, 0.77]
@@ -987,6 +992,7 @@ const enclosureEntry = (op, outer, style) => {
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
   if (op === '⿺' && outer === '米' && brushFace(style)) return RICE_DOTS
+  if (op === '⿺' && outer === '米' && style === 'woodblock') return WOODBLOCK_RICE_DOTS
   return ENCLOSURE_FORMS[op]?.[outer]
 }
 
@@ -2770,6 +2776,7 @@ export class Composer {
         fangsong: 0.095,
         regular: 0,
         'pen-writing': flipped ? 0.065 : 0.025,
+        woodblock: 0.08,
       }
       const shift = (clearance[this.fontStyle] ?? 0.115) * (frame.target[2] - frame.target[0])
       const left = frame.target[0], right = Math.max(frame.target[2], target[2] + shift)
@@ -4050,7 +4057,7 @@ export class Composer {
     const digest = hexOf(JSON.stringify(record.p)), indices = cuts[digest]
     if (!indices) return null
     const glyph = partOf(record)
-    if (entry === RICE_DOTS) return this.brushRiceFrame(glyph, indices)
+    if (entry === RICE_DOTS || entry === WOODBLOCK_RICE_DOTS) return this.brushRiceFrame(glyph, indices)
     let contours = indices.map(i => glyph.contours[i])
     if (digest === FANGSONG_ZHI_HASH) {
       // In 咫 the left leg of 八 branches off 尺's sweep at (522, 172)
