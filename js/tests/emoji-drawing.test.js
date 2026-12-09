@@ -86,5 +86,15 @@ describe('an Emoji in a drawing', () => {
 
     const leaves = await sketch(source, wrapped)
     expect(leaves.map(leaf => leaf.empty)).toEqual([false, false])
+
+    const behind = await compose(source, `⿻#(${shrug})丨`)
+    expect(behind.parts.map(p => p.origin)).toEqual(['emoji', 'glyph 丨'])
+    expect(behind.emoji[0].part).toBe(0)
+    const behindSvg = drawingSvg(behind)
+    expect(behindSvg.indexOf(shrug)).toBeLessThan(behindSvg.indexOf('<path'))
+
+    const bothEmoji = await compose(source, `⿻#(${shrug})#(👩🏽‍💻)`)
+    expect(bothEmoji.emoji.map(e => e.text)).toEqual([shrug, '👩🏽‍💻'])
+    expect(bothEmoji.parts.map(p => p.leaf)).toEqual([0, 1])
   })
 })

@@ -90,11 +90,20 @@ export function withEmoji(drawn, emoji, sketch) {
   const pieces = drawn.parts ?? []
   const oldLeaves = sketch?.map(leaf => ({ ...leaf, empty: emoji.some(item => item.leaf === leaf.index) || leaf.empty })) ?? null
   const groups = pieces.length ? groupParts(pieces, oldLeaves ?? []) : null
-  if (!groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
+  if (pieces.length && !groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
   const parts = pieces.map(piece => ({ ...piece }))
   for (const group of groups ?? []) for (const index of group.parts) parts[index] = { ...parts[index], leaf: group.index }
   // An Emoji has a part even in a drawing with no other: a document reads its geometry from them.
-  for (const item of items) { item.part = parts.length; parts.push({ leaf: item.leaf, origin: 'emoji', box: item.box, d: '' }) }
-  return { drawn: { ...drawn, parts, emoji: items,
+  // Insert each Emoji part in reading order by leaf so overlays paint back-to-front.
+  const entries = parts.map((part, order) => ({ part, order, item: /** @type {(typeof items)[number] | null} */ (null) }))
+  for (const item of items) entries.push({ part: { leaf: item.leaf, origin: 'emoji', box: item.box, d: '' }, order: entries.length, item })
+  if (entries.every(entry => Number.isInteger(entry.part.leaf))) {
+    entries.sort((a, b) => /** @type {number} */ (a.part.leaf) - /** @type {number} */ (b.part.leaf) || a.order - b.order)
+  }
+  const ordered = entries.map((entry, index) => {
+    if (entry.item) entry.item.part = index
+    return entry.part
+  })
+  return { drawn: { ...drawn, parts: ordered, emoji: items,
     slots: slots.filter(slot => !emoji.some(item => item.slot === slot.index)).map((slot, index) => ({ ...slot, index })) }, sketch: leaves }
 }

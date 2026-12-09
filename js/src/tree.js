@@ -122,8 +122,12 @@ export const isEmojiPart = part => emojiPrefix(part) === part && ([...part].leng
  */
 export function emojiChain(chars, at) {
   if (chars[at] !== '#' || chars[at + 1] !== '(') return null
-  const close = chars.indexOf(')', at + 2)
-  if (close < 0 || close - at > CUSTOM_LONGEST) return null
+  const limit = Math.min(chars.length, at + CUSTOM_LONGEST + 1)
+  let close = -1
+  for (let i = at + 2; i < limit; i++) {
+    if (chars[i] === ')') { close = i; break }
+  }
+  if (close < 0) return null
   const body = chars.slice(at + 2, close).join('')
   return isEmojiPart(body) ? { char: body, end: close + 1 } : null
 }
