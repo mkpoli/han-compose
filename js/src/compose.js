@@ -116,6 +116,10 @@ const muKoForms = {
     mu: 'dcb934a7b5b56b3b072091c98f1eb2bada60516aebbf2ba191a55893fe8fda44',
     outer: [71, -73, 938, 755], inner: [354, 116, 835, 619], innerWeight: -0.375,
   },
+  'woodblock': {
+    mu: '3733f9d3b2fae0cd4cc97650429bb25b488260830baded39aa9c5088405a84df',
+    outer: [72, -62, 928, 796], inner: [395, 68, 765, 485], innerWeight: 0,
+  },
 }
 
 // Right-hand 朿 in the two-operand glyph 棘, including exports without leaf metadata.
