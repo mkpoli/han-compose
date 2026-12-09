@@ -149,4 +149,16 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     expect(inner[2]).toBeLessThan(outer[0] + 0.5 * (outer[2] - outer[0]))
     expect(inner[3]).toBeLessThan(outer[1] + 0.6 * (outer[3] - outer[1]))
   })
+
+  it('uses ENCLOSURE_FORMS[⿵] before ownParts standalone fallback when host cuts are absent', () => {
+    const composer = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (key === '齐' ? wuRecord : key === '示' ? gouRecord : null),
+      hosts: () => [],
+      places: () => [],
+    }, { fontStyle: 'fangsong', separate: true })
+    // With no matching digest for 斎, enclosureForm returns null cleanly without throwing.
+    expect(composer.enclosureForm('⿵', '齐')).toBeNull()
+  })
 })

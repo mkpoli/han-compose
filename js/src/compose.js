@@ -641,10 +641,38 @@ const ENCLOSURE_FORMS = {
       '009071aeb3455d8806aca0e9a6152e47751512ff5ace34d924e91d6bcee89c6e': [0, 1, 7, 8],
     }],
   },
-  // 𭰲 (⿰氵⿵冂并) is the only encoded character with this shape; its frame serves the ⿵冂 enclosure.
+  // Enclosing forms cut from canonical ⿵ hosts so their internal strokes leave a wide lower opening.
   '⿵': {
+    // 𭰲 (⿰氵⿵冂并) is the only encoded character with this shape; its frame serves the ⿵冂 enclosure.
     冂: ['𭰲', {
       '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': [3],
+    }],
+    // 齋 opens the lower pocket of 齊 above 示 (Sans, Serif, FangSong).
+    齊: ['齋', {
+      '2d8e51acd897c20fa908215369fd9ab6a5d496a3f4e4e33202142b139f736e6b': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+      '2728b5feb03378ba959d07476f86ddd11b2e57d0769b07def38f9a7ee4956807': [0, 1, 2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17],
+      'e7cac0a387d82d67961a13146a72b51fd5ae627a8510d3cd66f49d4a64e6c860': [0, 1, 5, 7, 8, 9],
+    }],
+    // 斎 opens the lower pocket of 齐 above 示 across all five faces.
+    齐: ['斎', {
+      'cd5bdb3ab77941eebbd53f8faea5c7fc5fec194d307df303e151c5e3af5b0942': [0, 3, 4, 6, 7, 9],
+      'a3dc24f3fac6c7db6ff754e69cdec824be307c3c026a60db860c831a72296630': [0, 1, 4, 5, 8, 10],
+      '28a3dfef39f8e684d198c7724529a3416f895669c09fa3c554dfea84207d4231': [0, 5],
+      'aaae64b066c4b22fccb52233a6808c2c9e6b74c00f437db92ab0783a24c2cff1': [0, 1],
+      '8606eb91b5cb8d942667f69a6041dd3ff69bcc3ca074dc91262cf4b20c3ce3d7': [0, 1, 5, 7],
+    }],
+    // 威 raises 戌's inner horizontal bar to leave room for the enclosed component (Sans, Serif, Regular).
+    戌: ['威', {
+      '24ef1639f1446312bf3f637c9e393a71cadafee34a933e666e2054cfe2e5a0ed': [0, 2, 5, 6, 7, 8],
+      'ba81dcf9ad22aa9bf1f598887b1b3b7fdd9569b9f75b74f0df8e9c80150be283': [1, 5, 6, 7, 8, 9],
+      'f0c9dc848d5a00ab74f3820e140a055261e190749cd30ae0dc98208c26e60fcd': [0, 1, 2],
+    }],
+    // 罔 compresses 网's internal strokes into the upper half (Sans, Serif, Regular, Woodblock).
+    网: ['罔', {
+      'f2b51fa5644c7127820b9735a106562dfb0bd916b395e9bd792df7a11ca29ae7': [0, 3, 4, 6, 7],
+      '6fa5ed909328c767e97f9c8760e7bd4596c1f44529db76035664024b30dff7c4': [0, 1, 2, 3, 7],
+      '35db8a861035965076091a5f5e3dcabc3051ec0da74ecd2b1e169a57c590cbf0': [0, 1, 2],
+      'c2f816e31c99ee77054ec661332e1b588ab1337e24f2f995a93e9eec64fb4cfc': [1, 2, 3],
     }],
   },
 }
@@ -5354,6 +5382,7 @@ export class Composer {
           continue
         }
       }
+      if (!part && op in this.ENCLOSE && i === 0) part = this.enclosureForm(op, child)
       // An operand with no host cut is drawn from its own glyph, which keeps the part inside its box.
       // A repeated component still has its cuts (⿱丑丑 takes both halves from 峱), so the glyph is
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
