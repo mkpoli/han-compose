@@ -4066,7 +4066,7 @@ export class Composer {
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (op === '⿹' && (node === '戋' || node === '㦮')) {
-      const multi = this.addHalberdBars(glyph, piece, contours, node === '戋' ? 1 : 2, node)
+      const multi = this.addHalberdBars(glyph, piece, contours, node === '戋' ? 1 : 2)
       if (!multi) return null
       multi.held = piece.held
       piece = multi
@@ -4090,8 +4090,8 @@ export class Composer {
     return { record: { h: char }, piece }
   }
 
-  /** Add one (戋) or two (㦮) horizontal bars to 戴/戒's 戈 frame, using native 戋/㦮 bars when separate. */
-  addHalberdBars(glyph, basePiece, contours, extra, node) {
+  /** Add one (戋) or two (㦮) horizontal bars to 戴/戒's 戈 frame, matching bar weight and angle. */
+  addHalberdBars(glyph, basePiece, contours, extra) {
     const [bx0, by0, bx1, by1] = basePiece.box, bw = bx1 - bx0, bh = by1 - by0
     const barIdx = contours.findIndex(c => {
       const b = pointsBox(c.light)
@@ -4106,61 +4106,12 @@ export class Composer {
         const b = pointsBox(c.light)
         return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
       })
-      // Use the face's own tilted horizontal bars from native 戋/㦮 when available as separate contours.
-      const nativeSource = !this.excluded(node) ? this.glyph(node) : null
-      const nativeBars = nativeSource?.contours?.filter(c => {
-        const b = pointsBox(c.light)
-        const sbox = nativeSource.box, sw = sbox[2] - sbox[0] || 1, sh = sbox[3] - sbox[1] || 1
-        return (b[2] - b[0]) > 0.65 * sw && (b[3] - b[1]) < 0.24 * sh
-      }) ?? []
-      if (nativeBars.length === extra + 1) {
-        // Sort bars top-to-bottom.
-        nativeBars.sort((a, b) => pointsBox(b.light)[3] - pointsBox(a.light)[3])
-        const topBarY = extra === 1 ? by1 - 0.12 * bh : by1 - 0.10 * bh
-        const barSpanL = extra === 1 ? 0.23 * bh : 0.28 * bh
-        const barSpanH = extra === 1 ? 0.27 * bh : 0.34 * bh
-        const scaleBarY = extra === 1 ? 0.85 : 0.76
-        const scaleBarYH = extra === 1 ? 0.78 : 0.68
-        const nextContours = contours.filter((_, idx) => idx !== barIdx).map((c, idx) => {
-          const origIdx = idx >= barIdx ? idx + 1 : idx
-          if (origIdx === dotIdx) {
-            const shiftY = pts => pts.map((v, i) => i % 2 ? v + (extra === 1 ? 26 : 38) : v)
-            return { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) }
-          }
-          return c
-        })
-        const mapNativeBar = (pts, box, targetCenterY, sy) => {
-          const cy = (box[1] + box[3]) / 2
-          const out = new Float64Array(pts.length)
-          for (let i = 0; i < pts.length; i += 2) {
-            out[i] = bx0 + (pts[i] - nativeSource.box[0]) * bw / (nativeSource.box[2] - nativeSource.box[0] || 1)
-            out[i + 1] = targetCenterY + (pts[i + 1] - cy) * sy
-          }
-          return out
-        }
-        let lowestBottom = topBarY
-        const count = nativeBars.length
-        for (let k = 0; k < count; k++) {
-          const nb = nativeBars[k]
-          const nlb = pointsBox(nb.light), nhb = pointsBox(nb.heavy)
-          const t = count > 1 ? k / (count - 1) : 0
-          const cyL = topBarY - (nlb[3] - nlb[1]) * scaleBarY * 0.5 - t * (barSpanL - (nlb[3] - nlb[1]) * scaleBarY)
-          const cyH = topBarY - (nhb[3] - nhb[1]) * scaleBarYH * 0.5 - t * (barSpanH - (nhb[3] - nhb[1]) * scaleBarYH)
-          const light = mapNativeBar(nb.light, nlb, cyL, scaleBarY)
-          const heavy = mapNativeBar(nb.heavy, nhb, cyH, scaleBarYH)
-          const lBot = pointsBox(light)[1], hBot = pointsBox(heavy)[1]
-          lowestBottom = Math.min(lowestBottom, lBot - 0.50 * Math.max(0, lBot - hBot))
-          nextContours.push({ ...nb, light, heavy })
-        }
-        const result = derived(glyph, nextContours)
-        result.barBottom = lowestBottom
-        return result
-      }
-      const lift = extra === 1 ? 26 : 42
-      const scaleY = extra === 1 ? 0.88 : 0.80
-      const scaleYHeavy = extra === 1 ? 0.82 : 0.72
-      const stepLight = lh * (extra === 1 ? 1.48 : 1.28)
-      const stepHeavy = Math.max(hh * scaleYHeavy * (extra === 1 ? 1.32 : 1.18), stepLight)
+      // Clone 戴/戒's own flat horizontal bar (no slant, matching woodblock) with staggered upper/lower widths.
+      const lift = extra === 1 ? 58 : 88
+      const scaleY = extra === 1 ? 0.90 : 0.80
+      const scaleYHeavy = extra === 1 ? 0.80 : 0.68
+      const stepLight = Math.max(lh * (extra === 1 ? 1.85 : 1.55), bh * (extra === 1 ? 0.125 : 0.105))
+      const stepHeavy = Math.max(hh * scaleYHeavy * (extra === 1 ? 1.35 : 1.18), stepLight)
       const transformBar = (pts, box, sy, dy, trimLeft, trimRight) => {
         const cy = (box[1] + box[3]) / 2
         const [x0, , x1] = box, w = x1 - x0 || 1
@@ -4176,12 +4127,12 @@ export class Composer {
         if (idx === barIdx) {
           return {
             ...c,
-            light: transformBar(c.light, lb, scaleY, lift, 0.045, 0.02),
-            heavy: transformBar(c.heavy, hb, scaleYHeavy, lift, 0.045, 0.02),
+            light: transformBar(c.light, lb, scaleY, lift, 0.08, 0.03),
+            heavy: transformBar(c.heavy, hb, scaleYHeavy, lift, 0.08, 0.03),
           }
         }
         if (idx === dotIdx) {
-          const shiftY = pts => pts.map((v, i) => i % 2 ? v + lift * 0.9 : v)
+          const shiftY = pts => pts.map((v, i) => i % 2 ? v + lift * 0.82 : v)
           return { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) }
         }
         return c
@@ -4189,11 +4140,11 @@ export class Composer {
       let lowestBottom = lb[1] + lift
       for (let k = 1; k <= extra; k++) {
         const isLast = k === extra
-        const tl = isLast ? 0 : 0.025, tr = isLast ? 0 : 0.01
+        const tl = isLast ? 0 : 0.04, tr = isLast ? 0 : 0.015
         const light = transformBar(bar.light, lb, scaleY, lift - k * stepLight, tl, tr)
         const heavy = transformBar(bar.heavy, hb, scaleYHeavy, lift - k * stepHeavy, tl, tr)
         const lBot = pointsBox(light)[1], hBot = pointsBox(heavy)[1]
-        lowestBottom = Math.min(lowestBottom, lBot - 0.55 * Math.max(0, lBot - hBot))
+        lowestBottom = Math.min(lowestBottom, lBot - 0.50 * Math.max(0, lBot - hBot))
         nextContours.push({ ...bar, light, heavy })
       }
       const result = derived(glyph, nextContours)
@@ -4483,7 +4434,32 @@ export class Composer {
       }))
     }
     if (op === '⿹' && rightTopFrames.has(children[0])) {
-      if (this.fontStyle === 'pen-writing' && !this.partial) this.staticBalance([frame, ...groups[1]])
+      if (this.fontStyle === 'pen-writing' && !this.partial) {
+        // Kureedo's synthetic heavy master grows inward, so staticBalance's STATIC_WEIGHT / 2 cap
+        // (0.375) leaves scaled inner glyphs noticeably thinner than the full-scale outer frame.
+        const stem = this.stem0
+        const ratio = [0, 1].map(axis => stem[axis][1] / stem[axis][0] - 1)
+        const fScale = scaleOf(frame), fMeasured = frame.part.contours[0]?.width
+        const aim = [0, 1].map(axis => fScale[axis] * (fMeasured ? fMeasured[axis] : this.C.STEM_CURVE[axis][0]))
+        for (const p of groups[1]) {
+          if (p.empty !== undefined || p.fixed) continue
+          const scale = scaleOf(p), measured = p.part.contours[0]?.width
+          const ink = w => {
+            const was = p.weight
+            p.weight = [w, w]
+            const mask = raster([p], 32)
+            p.weight = was
+            return mask.reduce((sum, value) => sum + value, 0)
+          }
+          const dir = ink(1) >= ink(0) ? 1 : -1
+          p.weight = [0, 1].map(axis => {
+            const current = scale[axis] * (measured ? measured[axis] : this.C.STEM_CURVE[axis][0])
+            if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+            const lift = Math.min(0.95, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / ratio[axis])
+            return dir * lift
+          })
+        }
+      }
       const fitRegion = union([...groups[0].map(p => p.target), room])
       if (this.collide(groups[0], groups[1], fitRegion, 128) > 0) {
         this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })

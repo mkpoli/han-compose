@@ -91,8 +91,8 @@ describe('⿹ halberd enclosure frames (戋, 㦮, 戈, 弋)', () => {
       const parts = comp.compose(seq)
       const frame = parts[0]
       expect(frame.origin).toBe('host 戴')
-      // Bar contours are the native 戋/㦮 tilted bars appended after 戴's ㇂, 丶, 丿.
-      const bars = frame.part.contours.slice(3)
+      // Bar contours are 戴's horizontal bar (index 2) plus the cloned lower bar(s) appended after index 3.
+      const bars = [frame.part.contours[2], ...frame.part.contours.slice(4)]
       for (const master of ['light', 'heavy']) {
         const boxes = bars.map(c => pointsBox(c[master]))
         for (let i = 1; i < boxes.length; i++) {
