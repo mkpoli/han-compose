@@ -304,6 +304,50 @@ describe('米 and 走 lower-left frames', () => {
     }
   })
 
+  it('prefers native 走:⿺0 hosts over the designed 趄 cut and keeps borrowed host proportions in designed frames', async () => {
+    // When a native 走 ⿺0 host (超) is present, ⿺走充 uses it rather than forcing 趄 and
+    // preserves the learned inner box instead of crushing 充 via seatInDesignedFrame.
+    const chaoWalk = { ...frameDonors.walk, b: [34, -81, 966, 840] }
+    const narrowChong = { ...records.木, G: { ...records.木.G, b: [340, -80, 970, 840] } }
+    const baseSrc = source({
+      ...extra,
+      超: { G: chaoWalk, ink: 5000 },
+      統: narrowChong,
+      充: { ...records.木, G: { ...records.木.G, b: [40, -80, 960, 840] } },
+    })
+    await compose(baseSrc, '⿺走充')
+    const store = baseSrc.store()
+    const walkHost = { h: '超', op: '⿺', r: 1, k: [4, 5, 6, 7, 8, 9, 10], b: chaoWalk.b, v: 1, j: 0, d: 0, wh: 1, si: 3000, ok: ['召'] }
+    const chongHost = { h: '統', op: '⿰', r: 1, k: [0], b: [340, -80, 970, 840], v: 1, j: 0, d: 0, wh: 1, si: 2500, ok: ['糸'] }
+    const withWalkHosts = {
+      ...store,
+      hosts: (key, place) => {
+        if (key === '走' && place === '⿺0') return [walkHost]
+        if (key === '充' && place === 'R') return [chongHost]
+        return store.hosts(key, place)
+      },
+      places: key => key === '走' ? ['⿺0'] : key === '充' ? ['R'] : store.places(key),
+    }
+    const withNativeWalk = new Composer(withWalkHosts).compose('⿺走充')
+    expect(withNativeWalk[0].origin).toBe('learned 超')
+    const innerH = withNativeWalk[1].target[3] - withNativeWalk[1].target[1]
+    const outerH = withNativeWalk[0].target[3] - withNativeWalk[0].target[1]
+    expect(innerH).toBeGreaterThan(outerH * 0.65)
+
+    // Even when falling back to designed 趄 (no 走:⿺0 hosts), a borrowed narrow inner host
+    // keeps its tall proportions inside the opening instead of using square standalone 充 + 1.15 cap.
+    const withoutWalkHosts = {
+      ...store,
+      hosts: (key, place) => (key === '充' && place === 'R') ? [chongHost] : store.hosts(key, place),
+      places: key => key === '充' ? ['R'] : store.places(key),
+    }
+    const fallbackParts = new Composer(withoutWalkHosts).compose('⿺走充')
+    expect(fallbackParts[0].origin).toBe('learned 趄')
+    const fbInnerH = fallbackParts[1].target[3] - fallbackParts[1].target[1]
+    const fbInnerW = fallbackParts[1].target[2] - fallbackParts[1].target[0]
+    expect(fbInnerH / fbInnerW).toBeGreaterThan(1.25)
+  })
+
   it('draws the Fangsong net from the four contours above 正 in 罡', async () => {
     const src = source({ 米: { G: frameDonors.brushRice, ink: 5000 }, 罡: { G: frameDonors.brushNet, ink: 5000 } })
     for (const layout of ['composed', 'cells']) {
