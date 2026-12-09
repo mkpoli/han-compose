@@ -16,13 +16,18 @@ function makePlaced(contours, box, target = box, origin = 'glyph test') {
 }
 
 describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
-  test('detects deep learned vertical interlocks and ignores shallow or separated stacks', () => {
-    const topArch = makePlaced([rectContour(100, 200, 900, 840)], [100, 200, 900, 840])
+  test('detects deep arch-pocket interlocks and rejects shallow stacks or non-arch solid blocks', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 200, 760)
+    const rightLeg = rectContour(800, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+    const solidTop = makePlaced([rectContour(100, 200, 900, 840)], [100, 200, 900, 840])
     const deepInner = makePlaced([rectContour(250, 0, 750, 340)], [250, 0, 750, 340])
     const shallowInner = makePlaced([rectContour(250, 0, 750, 240)], [250, 0, 750, 240])
 
     expect(isInterlockedVerticalPair([topArch], [deepInner], { facingY: 20, stem: 80 })).toBe(true)
     expect(isInterlockedVerticalPair([topArch], [shallowInner], { facingY: 20, stem: 80 })).toBe(false)
+    expect(isInterlockedVerticalPair([solidTop], [deepInner], { facingY: 20, stem: 80 })).toBe(false)
   })
 
   test('leaves interlocked pairs untouched when 2D ink overlap is within tolerance', () => {
@@ -123,5 +128,22 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     resolveInterlockCollision([topArch], [boxFrame], { stem: 80 })
     // The top bar contour itself must NOT be shrunk independently of the side walls.
     expect(Array.from(boxFrame.part.contours[0].light)).toEqual(Array.from(origBarLight))
+  })
+
+  test('detects thin-stroke near-touches via dilated clearance and narrows a cornered frame as a whole', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Cornered frame whose outer walls graze [222..778] (2 units from legs: zero raw overlap, fails dilated clearance).
+    const topBar = rectContour(222, 380, 778, 420)
+    const leftWall = rectContour(222, 60, 252, 420)
+    const rightWall = rectContour(748, 60, 778, 420)
+    const boxFrame = makePlaced([topBar, leftWall, rightWall], [222, 60, 778, 420])
+
+    expect(resolveInterlockCollision([topArch], [boxFrame], { stem: 60 })).toBe(true)
+    // Whole frame narrowed symmetrically instead of leaving grazing walls untouched.
+    expect(boxFrame.target[2] - boxFrame.target[0]).toBeLessThan(778 - 222)
   })
 })

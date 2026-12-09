@@ -9,9 +9,10 @@
 import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 
 const GRID_SIZE = 128
-const COLLISION_TOL = 0.015
-const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60, -80]
-const NARROW_SCALES = [1.0, 0.94, 0.90, 0.88]
+const RAW_OVERLAP_TOL = 0.005
+const CLEAR_OVERLAP_TOL = 0.035
+const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
+const NARROW_SCALES = [1.0, 0.95, 0.90, 0.86, 0.82]
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning.
@@ -24,39 +25,50 @@ function isMovablePart(p) {
 }
 
 /**
- * Fraction of `b`'s rasterized ink overlapping `a`'s mask `maskA`.
- * @param {Uint8Array} maskA
- * @param {any[]} b
+ * Dilate a binary `size x size` raster mask by `radius` cells (Chebyshev neighborhood) so
+ * near-touches within `FACING_LEAST` are detected alongside direct ink welds.
+ * @param {Uint8Array} mask
  * @param {number} size
+ * @param {number} radius
  */
-function overlapFraction(maskA, b, size) {
-  const ringsB = groupRings(b)
-  if (!ringsB.length) return 0
-  const maskB = fill(ringsB, size, EM_BOX)
-  let both = 0, total = 0
-  for (let i = 0; i < maskB.length; i++) {
-    if (maskB[i]) {
-      total++
-      if (maskA[i]) both++
+function dilateMask(mask, size, radius) {
+  if (radius <= 0) return mask
+  const out = new Uint8Array(mask.length)
+  for (let r = 0; r < size; r++) {
+    const r0 = Math.max(0, r - radius), r1 = Math.min(size - 1, r + radius)
+    for (let c = 0; c < size; c++) {
+      if (!mask[r * size + c]) continue
+      const c0 = Math.max(0, c - radius), c1 = Math.min(size - 1, c + radius)
+      for (let rr = r0; rr <= r1; rr++) {
+        const base = rr * size
+        for (let cc = c0; cc <= c1; cc++) out[base + cc] = 1
+      }
     }
   }
-  return both / Math.max(total, 1)
+  return out
 }
 
 /**
- * Whether vertical pair `(a, b)` carries a learned interlock deep enough that 1D column spacing
- * (`facing` + `apart`) should yield to interlock preservation.
- * @param {any[]} a
+ * Measure both raw 2D ink overlap and dilated clearance overlap of `b` against `a`.
+ * @param {Uint8Array} maskA
+ * @param {Uint8Array} clearMaskA
  * @param {any[]} b
- * @param {{ facingY?: number, stem?: number }} [options]
+ * @param {number} size
  */
-export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80 } = {}) {
-  if (!a?.length || !b?.length) return false
-  if (a.some(p => p.cut) || b.some(p => p.cut)) return false
-  const boxA = union(a.map(p => p.target))
-  const boxB = union(b.map(p => p.target))
-  const interlock = boxB[3] - boxA[1]
-  return interlock >= Math.max(95, 1.2 * Math.max(stem, 40), facingY * 1.5)
+function overlapMetrics(maskA, clearMaskA, b, size) {
+  const ringsB = groupRings(b)
+  if (!ringsB.length) return { raw: 0, clear: 0 }
+  const maskB = fill(ringsB, size, EM_BOX)
+  let rawBoth = 0, clearBoth = 0, total = 0
+  for (let i = 0; i < maskB.length; i++) {
+    if (maskB[i]) {
+      total++
+      if (maskA[i]) rawBoth++
+      if (clearMaskA[i]) clearBoth++
+    }
+  }
+  const denom = Math.max(total, 1)
+  return { raw: rawBoth / denom, clear: clearBoth / denom }
 }
 
 /**
@@ -77,6 +89,50 @@ function scanArchWall(maskA, size, row, midCol, dir, unitX) {
     }
   }
   return dir < 0 ? -Infinity : Infinity
+}
+
+/**
+ * Whether vertical pair `(a, b)` is a genuine arch-pocket interlock:
+ * 1. The learned boxes interlock deeply (`boxB[3] - boxA[1] >= max(95, 1.2 * stem, 1.5 * facingY)`).
+ * 2. `a`'s raster mask actually forms an open pocket flanked by ink legs on BOTH sides of `b`'s
+ *    horizontal centre inside the overlap band (so non-arch stacks like 蜝 fall through to normal
+ *    spacing).
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ facingY?: number, stem?: number, size?: number }} [options]
+ */
+export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size = GRID_SIZE } = {}) {
+  if (!a?.length || !b?.length) return false
+  if (a.some(p => p.cut) || b.some(p => p.cut)) return false
+  const boxA = union(a.map(p => p.target))
+  const boxB = union(b.map(p => p.target))
+  const interlock = boxB[3] - boxA[1]
+  if (interlock < Math.max(95, 1.2 * Math.max(stem, 40), facingY * 1.5)) return false
+
+  const widthB = boxB[2] - boxB[0]
+  if (!(widthB > 0)) return false
+  const ringsA = groupRings(a)
+  if (!ringsA.length) return false
+  const maskA = fill(ringsA, size, EM_BOX)
+  const unitX = (EM_BOX[2] - EM_BOX[0]) / size
+  const unitY = (EM_BOX[3] - EM_BOX[1]) / size
+  const midCol = Math.max(0, Math.min(size - 1, Math.round(((boxB[0] + boxB[2]) / 2 - EM_BOX[0]) / unitX - 0.5)))
+
+  let openPocketRows = 0
+  const samples = 5
+  const yLo = boxA[1] + 0.10 * interlock
+  const yHi = boxB[3] - 0.15 * interlock
+  for (let s = 0; s < samples; s++) {
+    const y = yLo + (yHi - yLo) * (s / (samples - 1))
+    const r = Math.max(0, Math.min(size - 1, Math.round((EM_BOX[3] - y) / unitY)))
+    if (maskA[r * size + midCol]) continue
+    const lw = scanArchWall(maskA, size, r, midCol, -1, unitX)
+    const rw = scanArchWall(maskA, size, r, midCol, 1, unitX)
+    if (Number.isFinite(lw) && Number.isFinite(rw) && rw - lw >= 0.35 * widthB) {
+      openPocketRows++
+    }
+  }
+  return openPocketRows >= 2
 }
 
 /**
@@ -223,15 +279,25 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const [bx0, , bx1] = pointsBox(orig.light)
       const bSpan = bx1 - bx0
       if (!(bSpan > 0)) continue
-      const nextBx0 = bx0 + (newX0 - best.x0) / sx
-      const nextBx1 = bx1 + (newX1 - best.x1) / sx
-      const nextSpan = nextBx1 - nextBx0
+      const deltaL = (newX0 - best.x0) / sx
+      const deltaR = (best.x1 - newX1) / sx
+      // Preserve serif end-caps and slanted stroke bevels by rigidly translating outer cap zones
+      // and absorbing the shortening linearly across the interior shaft.
+      const capW = Math.min(0.22 * bSpan, (1.1 * Math.max(stem, 40)) / sx)
+      const innerLo = bx0 + capW
+      const innerHi = bx1 - capW
+      const innerSpan = Math.max(innerHi - innerLo, 1)
 
       for (let i = 0; i < outL.length; i += 2) {
-        const t = (orig.light[i] - bx0) / bSpan
-        const nextX = nextBx0 + t * nextSpan
-        const delta = nextX - orig.light[i]
-        outL[i] = nextX
+        const x = orig.light[i]
+        let delta
+        if (x <= innerLo) delta = deltaL
+        else if (x >= innerHi) delta = -deltaR
+        else {
+          const u = (x - innerLo) / innerSpan
+          delta = deltaL * (1 - u) - deltaR * u
+        }
+        outL[i] = x + delta
         if (!sameHeavy) outH[i] = orig.heavy[i] + delta
       }
 
@@ -242,12 +308,14 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       continue
     }
 
-    // Fallback for welded single-contour lower operands (e.g. serif 豕 in 豢): detect a wide top
-    // horizontal bar in the top 22% of the part's raster mask and smoothly retract only points in
-    // that top bar band that crowd or cross the flanking arch legs (preserving any 直角 corner).
+    // Fallback for welded single-contour lower operands (e.g. serif 豕 in 豢): scan all rows in
+    // the top 22% of the part's raster mask (handles both horizontal bars and slanted strokes) and
+    // smoothly retract only points in that top band that crowd or cross flanking arch legs.
     const rTop = Math.max(0, Math.floor((EM_BOX[3] - ty1) / unitY))
     const rLimit = Math.min(size - 1, Math.ceil((EM_BOX[3] - (ty1 - 0.22 * (ty1 - ty0))) / unitY))
-    let barRow = -1, barX0 = Infinity, barX1 = -Infinity, barW = 0
+    let barX0 = Infinity, barX1 = -Infinity, barRow = -1
+    /** @type {Array<{ r: number, x0: number, x1: number }>} */
+    const bandRows = []
     for (let r = rTop; r <= rLimit; r++) {
       const base = r * size
       let c0 = -1, c1 = -1
@@ -255,16 +323,16 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
         if (maskP[base + c]) { if (c0 < 0) c0 = c; c1 = c }
       }
       if (c0 >= 0) {
-        const w = (c1 - c0 + 1) * unitX
-        if (w >= 0.45 * widthB && w > barW) {
-          barRow = r
-          barW = w
-          barX0 = EM_BOX[0] + c0 * unitX
-          barX1 = EM_BOX[0] + (c1 + 1) * unitX
-        }
+        const rx0 = EM_BOX[0] + c0 * unitX
+        const rx1 = EM_BOX[0] + (c1 + 1) * unitX
+        bandRows.push({ r, x0: rx0, x1: rx1 })
+        if (rx0 < barX0) barX0 = rx0
+        if (rx1 > barX1) barX1 = rx1
+        if (barRow < 0 || (rx1 - rx0) > (bandRows[0]?.x1 - bandRows[0]?.x0)) barRow = r
       }
     }
-    if (barRow < 0) continue
+    const barW = barX1 - barX0
+    if (!bandRows.length || barW < 0.45 * widthB) continue
 
     const barY = EM_BOX[3] - (barRow + 0.5) * unitY
     const barBotY = barY - 0.5 * Math.max(stem, 40)
@@ -275,16 +343,30 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 
     const barCx = (barX0 + barX1) / 2
     const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))
-    const leftWall = leftCorner ? -Infinity : scanArchWall(maskA, size, barRow, midCol, -1, unitX)
-    const rightWall = rightCorner ? Infinity : scanArchWall(maskA, size, barRow, midCol, 1, unitX)
-    if (!Number.isFinite(leftWall) && !Number.isFinite(rightWall)) continue
-    if (Number.isFinite(leftWall) && Number.isFinite(rightWall) && rightWall <= leftWall + 2 * margin) continue
-
-    let newX0 = Number.isFinite(leftWall) ? Math.max(barX0, leftWall + margin) : barX0
-    let newX1 = Number.isFinite(rightWall) ? Math.min(barX1, rightWall - margin) : barX1
-    const shrinkL = newX0 - barX0
-    const shrinkR = barX1 - newX1
+    let shrinkL = 0, shrinkR = 0
+    let sawLeftWall = false, sawRightWall = false
+    for (const row of bandRows) {
+      const lw = leftCorner ? -Infinity : scanArchWall(maskA, size, row.r, midCol, -1, unitX)
+      const rw = rightCorner ? Infinity : scanArchWall(maskA, size, row.r, midCol, 1, unitX)
+      if (Number.isFinite(lw) && Number.isFinite(rw) && rw <= lw + 2 * margin) continue
+      if (Number.isFinite(lw)) {
+        sawLeftWall = true
+        const t = Math.max(0, Math.min(0.45, (row.x0 - barX0) / barW))
+        const need = ((lw + margin) - row.x0) / (1 - t)
+        if (need > shrinkL) shrinkL = need
+      }
+      if (Number.isFinite(rw)) {
+        sawRightWall = true
+        const t = Math.max(0.55, Math.min(1, (row.x1 - barX0) / barW))
+        const need = (row.x1 - (rw - margin)) / t
+        if (need > shrinkR) shrinkR = need
+      }
+    }
+    if (!sawLeftWall && !sawRightWall) continue
     if (shrinkL + shrinkR < 8) continue
+
+    let newX0 = barX0 + shrinkL
+    let newX1 = barX1 - shrinkR
 
     const minW = 0.58 * barW
     if (newX1 - newX0 < minW) {
@@ -330,24 +412,26 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 /**
  * Resolve collisions on an interlocked vertical pair:
  * 1. If `b` has a T/丁-style topmost horizontal bar (separate or welded) or slanted top stroke
- *    flanked by `a`'s arch legs, clamp the protruding side(s) to fit the arch opening.
- * 2. If 2D rasterized ink still welds past `COLLISION_TOL`, apply the minimum rigid downward
- *    shift or bounded narrowing (`sx >= 0.88` around `b`'s own horizontal centre) to `b`.
+ *    flanked by `a`'s arch legs, clamp the protruding non-corner side(s) to fit the arch opening.
+ * 2. If 2D ink still welds or encroaches inside dilated clearance (`radius = 1` cell ≈ 8 units),
+ *    apply the minimum bottom-anchored lowering or bounded narrowing (`sx >= 0.82` around `b`'s
+ *    own horizontal centre) to `b`.
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ tol?: number, stem?: number, size?: number }} [options]
  */
-export function resolveInterlockCollision(a, b, { tol = COLLISION_TOL, stem = 80, size = GRID_SIZE } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
   const maskA = fill(ringsA, size, EM_BOX)
+  const clearMaskA = dilateMask(maskA, size, 1)
 
   const shrunkBar = shrinkTopBarUnderArch(maskA, b, { stem, size })
 
-  const baseOverlap = overlapFraction(maskA, b, size)
-  if (baseOverlap <= tol) return shrunkBar
+  const base = overlapMetrics(maskA, clearMaskA, b, size)
+  if (base.raw <= RAW_OVERLAP_TOL && base.clear <= tol) return shrunkBar
 
   const origTargets = b.map(p => p.target.slice())
   const boxB = union(origTargets)
@@ -358,7 +442,7 @@ export function resolveInterlockCollision(a, b, { tol = COLLISION_TOL, stem = 80
   /** @param {number} sx @param {number} dy */
   const applyCandidate = (sx, dy) => {
     // Anchor b's bottom when lowering its top so b never drops below the em-box floor.
-    const sy = Math.max(0.75, (bH + dy) / bH)
+    const sy = Math.max(0.82, (bH + dy) / bH)
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [
@@ -370,24 +454,26 @@ export function resolveInterlockCollision(a, b, { tol = COLLISION_TOL, stem = 80
     }
   }
 
-  let best = { sx: 1.0, dy: 0, overlap: baseOverlap, cost: Infinity, clears: false }
+  const baseScore = 3 * base.raw + base.clear
+  let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
 
   for (const sx of NARROW_SCALES) {
     for (const dy of DOWN_SHIFTS) {
       if (sx === 1.0 && dy === 0) continue
       if (sx < 1.0 && dy < -45) continue
       applyCandidate(sx, dy)
-      const ov = overlapFraction(maskA, b, size)
-      const clears = ov <= tol
-      const cost = Math.abs(dy) + 500 * (1 - sx)
+      const ov = overlapMetrics(maskA, clearMaskA, b, size)
+      const score = 3 * ov.raw + ov.clear
+      const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
+      const cost = 1.2 * Math.abs(dy) + 380 * (1 - sx)
       const better = (clears && !best.clears)
         || (clears && best.clears && cost < best.cost)
-        || (!clears && !best.clears && ov < best.overlap - 0.005)
-      if (better) best = { sx, dy, overlap: ov, cost, clears }
+        || (!clears && !best.clears && score < best.score - 0.005)
+      if (better) best = { sx, dy, score, cost, clears }
     }
   }
 
-  if (best.overlap < baseOverlap - 0.005) {
+  if (best.clears || best.score < baseScore - 0.005) {
     applyCandidate(best.sx, best.dy)
     return true
   }
