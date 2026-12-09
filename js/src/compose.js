@@ -207,6 +207,7 @@ const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
+const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
@@ -3752,7 +3753,7 @@ export class Composer {
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
-    if (atRoot && op === '⿵' && this.roof(children[0], region ?? this.face)) return this.shares('⿱', children, region, atRoot)
+    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
@@ -6873,27 +6874,12 @@ export class Composer {
       sides.includes('B') ? Math.min(region[3], room[3] + along * h) : room[3]]
   }
 
-  /** Whether `ch` is a roof in a ⿵ rather than a frame: the opening its ink closes is narrower
-   *  than half its width, as the slot between 入's legs is, so the part below hangs under it rather
-   *  than sitting inside. A character with full-height ⿵ host cuts (such as 戊 in 咸/戌/戍/戚,
-   *  𠘨 in 凧/凨, or 几 in 凡) is an enclosing frame even when its standalone glyph has a narrow
-   *  pocket. */
-  roof(ch, region) {
-    if (typeof ch !== 'string') return false
-    const hosts = this.data.hosts(ch, this.slot('⿵', 0))
-    const faceH = this.face[3] - this.face[1]
-    if (hosts.some(h => {
-      if (h.op !== '⿵' || this.excluded(h.h)) return false
-      const cut = this.cutOf(h)
-      return Boolean(cut?.box)
-        && cut.box[3] - cut.box[1] > 0.6 * (cut.box[2] - cut.box[0])
-        && cut.box[3] - cut.box[1] > 0.5 * faceH
-    })) return false
-    const glyph = this.drawnGlyph(ch)
-    if (!glyph) return false
-    const part = placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(ch), `glyph ${ch}`)
-    const room = this.roomFromInk('⿵', [part], region)
-    return !room || room[2] - room[0] < 0.5 * (region[2] - region[0])
+  /** Whether `ch` is a chevron roof in a ⿵ rather than an enclosing frame: 入, 人, 𠆢 and 八
+   *  have no enclosing walls, so the operand below hangs under them as a stack rather than sitting
+   *  between their legs. Other ⿵ outers (such as 戊, 戌, 几, 齊, 齐, 网, 乃, 内, 冇, 冈, 夙) are
+   *  enclosing frames even when their standalone glyph has a narrow pocket or no host cuts. */
+  roof(ch) {
+    return typeof ch === 'string' && ROOF_OUTERS.has(ch)
   }
 
   /** A stack's neighbouring operands, remembered so their ink can be settled after weighting. */

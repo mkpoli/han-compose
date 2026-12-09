@@ -63,24 +63,18 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     expect(composer.roof('𠆢', composer.face)).toBe(true)
   })
 
-  it('recognizes outline-carried (h.p) ⿵ cuts and ignores parity-only (h.pc) cuts without exclusions', () => {
-    const withP = new Composer({
+  it('treats only chevron roofs (入, 人, 𠆢, 八) as ⿵ roofs and keeps narrow-pocket frames even without host cuts', () => {
+    const composer = new Composer({
       manifest: { constants, spelled: [] },
       layout: null,
       rec: key => (key === '戊' ? wuRecord : null),
-      hosts: () => [{ h: '咸', op: '⿵', i: 0, p: wuRecord.G.p, b: wuRecord.G.b, ok: true }],
+      hosts: () => [],
       places: () => [],
     })
-    expect(withP.roof('戊', withP.face)).toBe(false)
-
-    const withPc = new Composer({
-      manifest: { constants, spelled: [] },
-      layout: null,
-      rec: key => (key === '戊' ? wuRecord : null),
-      hosts: () => [{ h: '咸', op: '⿵', i: 0, k: [0, 1, 2], b: wuRecord.G.b, pc: true, ok: true }],
-      places: () => [],
-    })
-    expect(withPc.roof('戊', withPc.face)).toBe(true)
+    for (const roof of ['入', '人', '𠆢', '八']) expect(composer.roof(roof)).toBe(true)
+    for (const frame of ['戊', '戌', '几', '齊', '齐', '网', '乃', '内', '冇', '冈', '夙', '冂', '門']) {
+      expect(composer.roof(frame)).toBe(false)
+    }
   })
 
   it('keeps fit() inside the target room instead of jumping to an open pocket on the opposite side', () => {
