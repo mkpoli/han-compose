@@ -1469,8 +1469,23 @@ export const COMPONENT_FIXES = {
   '⿲子子子': {
     glyphs: {},
     apply(parts, composer) {
-      if (!['fangsong', 'pen-writing', 'woodblock'].includes(composer.fontStyle) || parts.length !== 3) return parts
+      if (parts.length !== 3) return parts
       const [left, middle, right] = parts
+      if (composer.fontStyle === 'woodblock') {
+        if (['子', '𪦸'].some(ch => composer.excluded?.(ch))) return parts
+        if (!matches({ glyphs: { '𪦸': '27fb55b3ec51bbc4c620779065c1e409f0dc1fbe9006aa12315b616555880a52' } }, composer)) return parts
+        const host = composer.glyph?.('𪦸')
+        if (!host || !host.contours[0]) return parts
+        // Use 𪦸's native rising-stroke (提) left 子 on both left and middle columns, matching Sans, Serif, FangSong, Regular, and Pen.
+        const ti = derived(host, [host.contours[0]])
+        const ink = composer.ink('𪦸')
+        return [
+          placed(ti, ti.box, left.target, ink, '子 from 𪦸'),
+          placed(ti, ti.box, [middle.target[0], left.target[1], middle.target[2], left.target[3]], ink, '子 from 𪦸'),
+          right,
+        ]
+      }
+      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle)) return parts
       if (left.origin === 'glyph 子' || middle.origin !== 'glyph 子') return parts
       // Give the middle 子 the same rising-stroke (提) side cut as the left column, matching Sans, Serif and Regular 𡦪.
       return [

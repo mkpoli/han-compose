@@ -18,6 +18,7 @@ import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json'
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
+import woodblockTripleZi from './fixtures/woodblock-triple-zi.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -2121,8 +2122,8 @@ describe('⿲子子子', () => {
   const middle = part('glyph 子', [0, 0, 400, 800], [365, 80, 631, 880], [[0, 0, 400, 800]])
   const right = part('host 𫲤', [0, 0, 300, 900], [668, 0, 948, 900], [[0, 0, 300, 900]])
 
-  it('gives the middle 子 the left side-cut and vertical bounds in Woodblock, FangSong, and Pen', () => {
-    for (const fontStyle of ['woodblock', 'fangsong', 'pen-writing']) {
+  it('gives the middle 子 the left side-cut and vertical bounds in FangSong and Pen', () => {
+    for (const fontStyle of ['fangsong', 'pen-writing']) {
       const [l, m, r] = componentFix('⿲子子子', [left, middle, right], { fontStyle })
       expect(l).toBe(left)
       expect(r).toBe(right)
@@ -2134,7 +2135,51 @@ describe('⿲子子子', () => {
       const input = [left, middle, right]
       expect(componentFix('⿲子子子', input, { fontStyle })).toBe(input)
     }
-    const alreadyCut = [left, { ...middle, origin: 'host 孺' }, right]
-    expect(componentFix('⿲子子子', alreadyCut, { fontStyle: 'woodblock' })).toBe(alreadyCut)
+  })
+
+  it('uses native rising-提 子 from 𪦸 on left and middle columns in Woodblock with guards and parity', async () => {
+    const donorPart = partOf(woodblockTripleZi['𪦸'])
+    const composer = (overrides = {}) => ({
+      fontStyle: 'woodblock',
+      excluded: () => false,
+      glyphRecord: ch => woodblockTripleZi[ch] ?? null,
+      glyph: ch => ch === '𪦸' ? donorPart : null,
+      ink: () => 1000,
+      ...overrides,
+    })
+    const input = [left, middle, right]
+    const [l, m, r] = componentFix('⿲子子子', input, composer())
+    expect(l.origin).toBe('子 from 𪦸')
+    expect(m.origin).toBe('子 from 𪦸')
+    expect(l.part.contours).toEqual([donorPart.contours[0]])
+    expect(m.part.contours).toEqual([donorPart.contours[0]])
+    expect(m.target).toEqual([middle.target[0], left.target[1], middle.target[2], left.target[3]])
+    expect(r).toBe(right)
+
+    expect(designedSources(['⿲', '子', '子', '子'], 'woodblock')).toEqual(expect.arrayContaining(['𪦸']))
+    for (const ch of ['子', '𪦸']) {
+      expect(componentFix('⿲子子子', input, composer({ excluded: c => c === ch }))).toBe(input)
+    }
+    expect(componentFix('⿲子子子', input, composer({ glyphRecord: () => ({ p: [] }) }))).toBe(input)
+
+    // End-to-end offline normal === separate parity.
+    const face = [50, -100, 950, 860]
+    const manifest = {
+      format: 7,
+      weighted: false,
+      files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+      constants: { ...smallConstants, face },
+      spelled: [],
+    }
+    const entries = Object.entries(woodblockTripleZi).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
+    const source = sourceOver({
+      'manifest.json': JSON.stringify(manifest),
+      'layout.json': JSON.stringify(smallLayout),
+      ...shards('g', entries),
+    })
+    const normal = await compose(source, '⿲子子子', { fontStyle: 'woodblock' })
+    const separated = await compose(source, '⿲子子子', { fontStyle: 'woodblock', separate: true })
+    expect(normal.d).toBe(separated.d)
+    expect(separated.parts).toHaveLength(3)
   })
 })
