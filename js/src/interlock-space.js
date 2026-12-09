@@ -10,9 +10,9 @@ import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 
 const GRID_SIZE = 128
 const RAW_OVERLAP_TOL = 0.005
-const CLEAR_OVERLAP_TOL = 0.035
+const CLEAR_OVERLAP_TOL = 0.055
 const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
-const NARROW_SCALES = [1.0, 0.95, 0.90, 0.86, 0.82]
+const NARROW_SCALES = [1.0, 0.94, 0.88, 0.84, 0.80]
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning.
@@ -502,7 +502,7 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
       const ov = overlapMetrics(maskA, clearMaskA, b, size)
       const score = 3 * ov.raw + ov.clear
       const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-      const cost = 1.2 * Math.abs(dy) + 380 * (1 - sx)
+      const cost = 1.5 * Math.abs(dy) + 220 * (1 - sx)
       const better = (clears && !best.clears)
         || (clears && best.clears && cost < best.cost)
         || (!clears && !best.clears && score < best.score - 0.005)
