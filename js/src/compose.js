@@ -2961,11 +2961,11 @@ export class Composer {
         }
       }
     }
-    if (!this.atomic(child) && stretchOf(tightBox(own), bay) > this.C.STRETCH) {
+    if (!this.atomic(child) && stretchOf(own.box, bay) > this.C.STRETCH) {
       const sequence = this.sequenceOf(child)
       if (sequence) {
         try {
-          if (Array.isArray(this.parse(sequence))) return { room: [floorRoom[0], bay[1], floorRoom[2], bay[3]] }
+          if (Array.isArray(this.parse(sequence))) return { room: [floorRoom[0], bay[1], floorRoom[2], bay[3]], expanded: true }
         } catch {}
       }
     }
@@ -3908,7 +3908,7 @@ export class Composer {
         return [...hooked.parts, { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true }]
       }
       const inner = this.node(node[2], hooked.room)
-      if (!this.partial && this.collide(hooked.parts, inner, region, 64) > this.C.COLLIDE) {
+      if (hooked.expanded && !this.partial && this.collide(hooked.parts, inner, region, 64) > this.C.COLLIDE) {
         this.fit(hooked.parts, inner, region, this.stem0[0][0], this.C, { room: hooked.room })
       }
       for (const part of inner) part.fixed = true
