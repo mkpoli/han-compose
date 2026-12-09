@@ -54,6 +54,7 @@ import numpy as np
 
 from . import compose as C
 from . import compose_layout as L
+from .variant_witness import variant_witness_ok
 from . import kanjivg_cuts as K
 
 #: The export's own format; a change to any file's shape makes a new one. 4 is the style-aware
@@ -381,7 +382,13 @@ def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict 
     if host is None:
         return None
     char, tree, path, i = entry
+    here = _here(tree, path)
+    operand = here[1 + i]
     piece = host.pieces[i]
+    if isinstance(operand, str) and not variant_witness_ok(
+        piece, operand, lambda ch: composer.font.glyph(ch), C._square
+    ):
+        return None
     at = {id(c): k for k, c in enumerate(composer.font.glyph(char).contours)}
     out = {"b": _r(piece.box), "fr": _r(host.frame), "wh": int(host.whole), "g": round(float(host.gap), 2)}
     indices = [at.get(id(c)) for c in piece.contours]

@@ -23,7 +23,10 @@ import { hexOf } from './sha256.js'
 import { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
 import { birdChainChar } from './bird-chain.js'
 import { isChain, parseChain } from './stroke-chain.js'
-import { unicodeSource } from './unicode.js'
+import { hasUnicodeGlyph, unicodeSource } from './unicode.js'
+import { emojiChain } from './tree.js'
+import { puaCodePoint } from './pua.js'
+import { emojiSlots, withEmoji } from './emoji.js'
 import { download } from './retry.js'
 
 export { LookupError } from './compose.js'
@@ -333,10 +336,20 @@ export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
  * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
  * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
  */
-export async function sketch(source, sequence, { fontStyle = 'sans' } = {}) {
+/** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
+const hasEmojiChain = text => {
+  if (!text.includes('#(')) return false
+  const chars = [...text]
+  for (let at = 0; at < chars.length; at++) if (emojiChain(chars, at)) return true
+  return false
+}
+
+export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = /** @type {number[]} */ ([]) } = {}) {
   await source.ready()
+  const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   // Loose marks hang off the drawing; they are not leaves of it.
-  const { base, marks } = splitDescription(sequence)
+  const { base, marks } = splitDescription(work)
   const arity = ch => { const c = source.manifest.constants; return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0 }
   const description = normaliseHangul(hangulOfIds(base) ?? base, arity)
   // A partitioned glyph lays its leaves out from its own outlines, so its record loads before the layout.
@@ -356,6 +369,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans' } = {}) {
   }
   const tree = parseTree(description, arity, true)
   const donors = [...wheatFaceHosts(description), ...designedSources(tree, fontStyle)]
+  if (carSlots.length && sequence.includes('車')) donors.push('車')
   await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
@@ -363,12 +377,15 @@ export async function sketch(source, sequence, { fontStyle = 'sans' } = {}) {
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
-    try { leaves = new Composer(store, { fontStyle }).sketch(description, marks) }
+    try { leaves = new Composer(store, { fontStyle, carSlots }).sketch(description, marks) }
     catch (error) {
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
     const missing = measured ? [...store.missing] : source.modelFiles().filter(name => store.missing.has(name))
-    if (!missing.length || (!measured && round > 0)) return leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
+    if (!missing.length || (!measured && round > 0)) {
+      const mapped = leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
+      return prepared.emoji.length ? withEmoji({ d: '' }, prepared.emoji, mapped).sketch ?? mapped : mapped
+    }
     await source.load(missing)
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
@@ -391,13 +408,15 @@ export async function sketch(source, sequence, { fontStyle = 'sans' } = {}) {
  * `cells: true` and its parts' `origin` reads `cells <char>`.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false } = {}) {
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {}) {
   await source.ready()
+  const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   const arity = ch => {
     const c = source.manifest.constants
     return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0
   }
-  const { base, marks } = splitDescription(sequence)
+  const { base, marks } = splitDescription(work)
   if (layout === 'cells' && marks) throw new LookupError('Cells layout does not draw loose marks.')
   // A Hangul syllable described letter by letter draws as the syllable: ⿰ㄱㅏ is 가.
   const syllable = hangulOfIds(base)
@@ -413,7 +432,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -421,7 +440,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing
@@ -430,15 +449,28 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     if (failure) throw failure
     const ink = drawn.filter(p => p.empty === undefined)
     const visible = ink.filter(p => !p.operandOnly)
-    return { d: svgPath(visible.filter(p => !p.cut)), cut: svgPath(visible.filter(p => p.cut)),
+    const pua = ink.flatMap((p, part) => p.pua === undefined ? [] : [{
+      text: p.pua,
+      codePoint: puaCodePoint(p.pua) ?? '',
+      box: svgBox(drawnBox(p)),
+      part,
+      ...(p.leaf === undefined ? {} : { leaf: p.leaf }),
+      ...(p.cut ? { cut: true } : {}),
+    }])
+    const result = { d: svgPath(visible.filter(p => !p.cut)), cut: svgPath(visible.filter(p => p.cut)),
       slots: drawn.filter(p => p.empty !== undefined).map(p => ({ index: p.empty, box: svgBox(drawnBox(p)) })),
       missing: [...(composer.missingGlyphs ?? [])],
+      ...(pua.length ? { pua } : {}),
       normalization: { capped: [...composer.resolutions.values()].some(plan => plan.capped) },
       stroke: composer.stroke ?? null,
       parts: ink.map(p => ({ ...(p.leaf === undefined ? {} : { leaf: p.leaf }), ...(p.operandOnly ? { operandOnly: true } : {}), origin: p.origin, box: svgBox(drawnBox(p)), d: svgPath([p]), cut: Boolean(p.cut), ...(p.part.strokes ? { strokes: p.part.strokes.map(([id, contours]) => [id, [...contours]]) } : {}) })), origins: ink.map(p => p.origin),
       kanjivg: Boolean(composer.handForms) || drawn.some(p => p.part.kv),
       approximate: [...new Set([...extraOperators(composer.cancelTransforms(tree), composer), ...composer.approximate, ...(composer.nativeEnclosures.size ? modifiedOperators(tree, composer.nativeEnclosures) : modified)])],
       ...(cells ? { cells: true } : {}) }
+    if (!prepared.emoji.length) return result
+    let leaves = null
+    try { leaves = composer.sketch(description, marks).map(leaf => ({ ...leaf, box: svgBox(leaf.box) })) } catch { leaves = null }
+    return withEmoji(result, prepared.emoji, leaves).drawn
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
 }

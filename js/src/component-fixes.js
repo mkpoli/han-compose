@@ -4,7 +4,7 @@
 // description it corrects, the SHA-256 outlines of the glyphs it was read against, and the parts it
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
-import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partInk, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
+import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
 import { hexOf } from './sha256.js'
 import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
@@ -484,6 +484,85 @@ export function kuEnclosureParts(composer, key, region) {
 const recordMatches = (composer, char, digest) => {
   const record = composer.glyphRecord(char)
   return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
+}
+
+// Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights
+// enclose x=224..783. The projecting top-right serif is outside that opening.
+const WOODBLOCK_GE = {
+  '冂': '12f4eb06be4410ce914a879e1cb8c49bbc081d36a01c0eb6d87d652b80798820',
+  '儿': '38f324d48a5bcc8dc6e6c26c45406911147692908197ab06aa5ee5ac6592fc28',
+  '丅': '4ba00f77b061ad483d9ed2a48fbcd96f95f06183e83bbd54d1a754952e75211a',
+  '十': 'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
+  '羔': 'af9ac70fc0d176db35187fe70cc88998650c4233f8f99887613d11a5ce9c013a',
+  '口': '36f5303d3a183a5555edafba7e7edfc2af71596d6521319000f3fb065fd18f89',
+}
+const WOODBLOCK_GE_STACK = '⿱羔⿱口⿵𦉪十'
+export function woodblockGeSources(key, style) {
+  if (style !== 'woodblock') return []
+  if (key === WOODBLOCK_GE_STACK || key === '⿳羔口⿵𦉪十') return ['羔', '口', '冂', '儿', '十']
+  if (key === '𦉪') return ['冂', '儿']
+  return key === '⿵𦉪丅' || key === '⿵𦉪十' ? ['冂', '儿', key.at(-1)] : []
+}
+
+/** Native Woodblock strokes, fitted together before enclosure layout or weight balancing. */
+export function woodblockGeParts(composer, key, region) {
+  const donors = woodblockGeSources(key, composer.fontStyle)
+  if (!donors.length || [key, '𦉪', ...donors].some(ch => composer.excluded(ch))) return null
+  if (composer.glyphRecord('𦉪')?.v === 1) return null
+  // Read every record even during a partial load, so the loader discovers every missing donor.
+  if (!donors.map(ch => recordMatches(composer, ch, WOODBLOCK_GE[ch])).every(Boolean)) return null
+  const glyphs = Object.fromEntries(donors.map(ch => [ch, composer.glyph(ch)]))
+  if (Object.values(glyphs).some(g => !g)) return null
+  const unit = [0, 0, 1, 1]
+  const put = (ch, target, weight = [0, 0]) => ({
+    ...placed(glyphs[ch], glyphs[ch].box, target, composer.ink(ch), `glyph ${ch}`), fixed: true, weight,
+  })
+  const frameParts = (target, inside) => {
+    const w = widthOf(target), h = heightOf(target)
+    const axis = target[0] + (503.5 - 164) / 728 * w
+    const frame = put('冂', target, [-0.20, 0])
+    const legs = put('儿', [axis - (458 - 51) / 904 * 0.62 * w,
+      target[1] + (inside ? 0.53 : 0.16) * h,
+      axis + (955 - 458) / 904 * 0.62 * w, target[1] + 0.941 * h], [0.80, 0])
+    legs.sameLeaf = true
+    if (!inside) return [frame, legs]
+    frame.branch = [0]; legs.branch = [0]
+    const glyph = glyphs[inside], stem = inside === '十' ? 483 : 500
+    const x0 = axis - (stem - glyph.box[0]) / widthOf(glyph.box) * 0.58 * w
+    const cross = put(inside, [x0, target[1] + 0.04 * h, x0 + 0.58 * w,
+      target[1] + (inside === '十' ? 0.66 : 0.505) * h], [0.60, 0])
+    // Both flat bars stand at the same height below 儿. Map the stem independently
+    // so 十 rises between the legs without lowering its bar or lengthening its foot.
+    const knots = inside === '十' ? [-117, 477, 500, 885] : [-121, 759, 787, 838]
+    const heights = [0.04, 0.45, 0.47, inside === '十' ? 0.66 : 0.505]
+    const warp = points => points.map((v, i) => {
+      if (!(i % 2)) return v
+      const k = v <= knots[1] ? 0 : v <= knots[2] ? 1 : 2
+      const y = heights[k] + (v - knots[k]) / (knots[k + 1] - knots[k]) * (heights[k + 1] - heights[k])
+      return glyph.box[1] + (y - heights[0]) / (heights[3] - heights[0]) * heightOf(glyph.box)
+    })
+    cross.part = derived(glyph, glyph.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), glyph.box)
+    cross.branch = [1]
+    return [frame, legs, cross]
+  }
+  if (donors.includes('羔')) {
+    const top = put('羔', mapped([0.10, 0.53, 0.90, 0.99], unit, region), [0, 0.45])
+    const mouth = put('口', mapped([0.34, 0.39, 0.66, 0.52], unit, region), [0.35, 0.90])
+    const mouthShift = (531 - 507.5) / 610 * widthOf(mouth.target)
+    mouth.target = mouth.target.map((v, i) => i % 2 ? v : v + mouthShift)
+    const footBox = mapped([0.10, 0, 0.90, 0.37], unit, region)
+    // Center the opening, rather than its projecting serif, under the other bands.
+    const dx = centreX(region) - (footBox[0] + (503.5 - 164) / 728 * widthOf(footBox))
+    const foot = frameParts(footBox.map((v, i) => i % 2 ? v : v + dx), '十')
+    for (const p of foot) p.weight[1] = 0.45
+    const ternary = key.startsWith('⿳')
+    top.branch = [0]; mouth.branch = ternary ? [1] : [1, 0]
+    for (const p of foot) p.branch = [...(ternary ? [2] : [1, 1]), ...p.branch]
+    return [top, mouth, ...foot]
+  }
+  const w = 0.93 * widthOf(region), h = heightOf(region)
+  const x0 = centreX(region) - (503.5 - 164) / 728 * w
+  return frameParts([x0, region[1] + 0.08 * h, x0 + w, region[3] - 0.08 * h], key === '𦉪' ? null : key.at(-1))
 }
 
 // Native whole glyphs stay together through weighting, then split into editable operands.
@@ -1258,73 +1337,96 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
   return out
 }
 
+// Native 丷, 冖, and tucked-bar 兀 cuts for ⿳丷冖兀 across all six faces so normal and separate
+// modes emit the same three leaves with native brushwork instead of synthetic 一 + 儿 splits.
+const BA_MI_WU_FACES = {
+  sans: {
+    ba: 'a7d83adb63d8abef18d447c89346e2aa7ecac9f32fad9bca7762bf0d128625d4',
+    mi: '626e1c688d553a5cd8972230756effa50aba14a731958b70f23ee1fe8501187a',
+    wu: { char: '兀', hash: 'fc785893a778272e59f9d201f34911cc20896b37f470412488bd4fbc8042d394', bar: [0.19, 0.81] },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.04, 0.50, 0.96, 0.72],
+    wuBox: [0.06, 0.00, 0.94, 0.54],
+  },
+  serif: {
+    ba: '4b8f8db412c7c7633bd3febdb33475d5f650904bcc30199a57c095b7bbc855bf',
+    mi: '718c71dc91481884a49536f209abfb4c6d7718853b78180d611d482383333fee',
+    wu: { char: '兀', hash: 'ddb71fcf8badbd98c1445491bb98f5b7b82b0830cddee0b925f8c4fa2f0f2988', bar: [0.18, 0.82] },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.04, 0.50, 0.96, 0.72],
+    wuBox: [0.04, 0.00, 0.96, 0.54],
+  },
+  fangsong: {
+    ba: '75df10fc214d3f0f4cd8eab1b0e71b0bb8a20d6ab03819d21001cb447ca46edf',
+    mi: '46bca6d27b489c993b1528fe0de384f140361ab0772023b5e2c6a3a4ff43ad49',
+    wu: { char: '完', hash: '913a28910fcb6eeb57f9d1a3346351528707a0178230f861c0a05893414465f1', contour: 0 },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.03, 0.50, 0.97, 0.72],
+    wuBox: [0.06, 0.00, 0.94, 0.53],
+  },
+  regular: {
+    ba: 'b398ed58a802b105a17d2bcf1155590efb51d229bd96a3c5884e3fe10367416c',
+    mi: 'a2d28965752c20a4fbbebf4de1a14868b7516f654ac0ff888382275cbba39281',
+    wu: { char: '完', hash: '23e2464a9903cf1ec49f72ff385987195b9a4ee85e51bae02e0998042aaece2f', contour: 0 },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.05, 0.50, 0.95, 0.72],
+    wuBox: [0.07, 0.00, 0.93, 0.53],
+  },
+  'pen-writing': {
+    ba: 'caea2ab4b3e622710cc41a0b8de065dc0e775dea595f5736ac335b4c20a93ec9',
+    mi: 'dd26ee32d7d39672fb794a827bc79bc449f0295bf92541613aaf38f69532bddf',
+    wu: { char: '浣', hash: '016d596493f164e974817fd6d0105771e1065d8be7d20bce605a27d5e4cc4942', contour: 4 },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.03, 0.50, 0.97, 0.72],
+    wuBox: [0.06, 0.00, 0.94, 0.53],
+  },
+  woodblock: {
+    ba: '2e637792398bb43834b2cfa07b60ff3690bbf85ffcc7f797e6087955f23a2901',
+    mi: '4c9aa9a65c4972306450063875dcff568dd0020a42e8ae781a0dc639fbeb66a6',
+    wu: { char: '尧', hash: 'ae80bbd371cca0f877d1ed30586a91b312904536525b88d16402d9678fc23fdb', contour: 0 },
+    dotsBox: [0.18, 0.72, 0.82, 0.98],
+    miBox: [0.03, 0.50, 0.97, 0.72],
+    wuBox: [0.06, 0.00, 0.94, 0.53],
+  },
+}
+
+/** Donor glyphs preloaded for `⿳丷冖兀` on `style`. */
+export function baMiWuSources(key, style) {
+  if (key !== '⿳丷冖兀') return []
+  const spec = BA_MI_WU_FACES[style]
+  return spec ? [...new Set(['丷', '冖', '兀', spec.wu.char])] : ['丷', '冖', '兀']
+}
+
 export const COMPONENT_FIXES = {
   '⿳丷冖兀': {
     glyphs: {},
     apply(parts, composer, region) {
-      if (['一', '儿', '兀'].some(ch => composer.excluded(ch))) return parts
-      const style = composer.fontStyle
+      if (parts.length !== 2 && parts.length !== 3) return parts
+      const spec = BA_MI_WU_FACES[composer.fontStyle]
+      if (!spec) return parts
+      const needed = [...new Set(['丷', '冖', '兀', spec.wu.char])]
+      if (needed.some(ch => composer.excluded?.(ch))) return parts
+      if (!matches({ glyphs: { '丷': spec.ba, '冖': spec.mi, [spec.wu.char]: spec.wu.hash } }, composer)) return parts
+      const ba = composer.glyph('丷'), mi = composer.glyph('冖'), donor = composer.glyph(spec.wu.char)
+      if (!ba || !mi || !donor) return parts
       const cell = box => mapped(box, [0, 0, 1, 1], region)
-      const [dots] = parts
-      if (!dots) return parts
-
-      // Keep 冖 and 儿 (丿 + 乚) completely untransformed: break 兀 into 一 + 儿 and shorten ONLY 一
-      // so the top horizontal bar tucks cleanly inside 冖's walls across all five faces.
-      if (parts.length === 2 && ['sans', 'serif'].includes(style)) {
-        const lower = parts[1], wu = composer.glyph('兀')
-        if (lower.part.contours.length !== 2 || !wu || wu.contours.length !== 3) return parts
-        const boxes = lower.part.contours.map(c => pointsBox(c.light))
-        const coverIdx = boxes[0][1] > boxes[1][1] ? 0 : 1
-        const coverContour = lower.part.contours[coverIdx]
-        const coverPart = derived(lower.part, [coverContour])
-        const cover = placed(coverPart, coverPart.box, cell([0.04, 0.50, 0.96, 0.72]), partInk(coverPart), lower.origin)
-        const wuBox = cell(style === 'sans' ? [0.06, 0.00, 0.94, 0.54] : [0.04, 0.00, 0.96, 0.54])
-        const wuPlaced = placed(wu, wu.box, wuBox, composer.ink('兀'), 'glyph 兀')
-        // Contour 2 in Noto Sans / Serif 兀 is the standalone 一 bar; contours 0 & 1 are untouched 丿 and 乚.
-        const barSpan = cell(style === 'sans' ? [0.19, 0, 0.81, 0] : [0.18, 0, 0.82, 0])
-        const wuShort = respanned(wuPlaced, 2, barSpan[0], barSpan[2])
-        return [dots, cover, wuShort]
+      const baPlaced = placed(ba, ba.box, fitted(ba.box, cell(spec.dotsBox), 1.35), composer.ink('丷'), 'glyph 丷')
+      const miPlaced = placed(mi, mi.box, cell(spec.miBox), composer.ink('冖'), 'glyph 冖')
+      let wuPlaced
+      if (spec.wu.bar) {
+        if (donor.contours.length !== 3) return parts
+        const raw = placed(donor, donor.box, cell(spec.wuBox), composer.ink('兀'), 'glyph 兀')
+        const [x0, x1] = spec.wu.bar
+        const span = cell([x0, 0, x1, 0])
+        wuPlaced = respanned(raw, 2, span[0], span[2])
+      } else {
+        const contour = donor.contours[spec.wu.contour]
+        if (!contour) return parts
+        const cut = derived(donor, [contour])
+        wuPlaced = placed(cut, cut.box, cell(spec.wuBox), composer.ink(spec.wu.char), `兀 from ${spec.wu.char}`)
       }
-
-      const yi = composer.glyph('一'), er = composer.glyph('儿')
-      if (!yi || !er) return parts
-
-      if (style === 'regular' && parts.length === 2) {
-        const lower = parts[1]
-        if (lower.part.contours.length !== 2) return parts
-        const boxes = lower.part.contours.map(c => pointsBox(c.light))
-        const coverIdx = boxes[0][1] > boxes[1][1] ? 0 : 1
-        const coverPart = derived(lower.part, [lower.part.contours[coverIdx]])
-        const cover = { ...placed(coverPart, coverPart.box, cell([0.06, 0.49, 0.94, 0.71]), partInk(coverPart), lower.origin), fixed: true }
-        const bar = { ...placed(yi, yi.box, cell([0.21, 0.38, 0.79, 0.49]), composer.ink('一'), 'glyph 一', [0.14, 0.14]), fixed: true }
-        const legs = { ...placed(er, er.box, cell([0.11, 0.00, 0.89, 0.45]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
-        return [dots, cover, bar, legs]
-      }
-
-      if (parts.length !== 3) return parts
-      const [, cover] = parts
-      if (style === 'fangsong') {
-        const dotsBox = fitted(dots.source, cell([0.20, 0.72, 0.80, 0.98]), 1.35)
-        const bar = { ...placed(yi, yi.box, cell([0.21, 0.39, 0.79, 0.50]), composer.ink('一'), 'glyph 一', [0.18, 0.18]), fixed: true }
-        const legs = { ...placed(er, er.box, cell([0.10, 0.00, 0.90, 0.45]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
-        return [
-          { ...dots, target: dotsBox },
-          { ...cover, target: cell([0.03, 0.49, 0.97, 0.72]) },
-          bar,
-          legs,
-        ]
-      }
-      if (style === 'pen-writing') {
-        const bar = { ...placed(yi, yi.box, cell([0.21, 0.40, 0.79, 0.50]), composer.ink('一'), 'glyph 一', [0, 0]), fixed: true }
-        const legs = { ...placed(er, er.box, cell([0.08, 0.00, 0.92, 0.46]), composer.ink('儿'), 'glyph 儿', [0, 0]), fixed: true }
-        return [
-          dots,
-          { ...cover, target: cell([0.03, 0.50, 0.97, 0.73]) },
-          bar,
-          legs,
-        ]
-      }
-      return parts
+      const fixed = !['sans', 'serif'].includes(composer.fontStyle)
+      return [baPlaced, miPlaced, wuPlaced].map(p => (fixed ? { ...p, fixed: true } : p))
     },
   },
   '⿱加𠃍': {
@@ -1390,8 +1492,23 @@ export const COMPONENT_FIXES = {
   '⿲子子子': {
     glyphs: {},
     apply(parts, composer) {
-      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle) || parts.length !== 3) return parts
+      if (parts.length !== 3) return parts
       const [left, middle, right] = parts
+      if (composer.fontStyle === 'woodblock') {
+        if (['子', '𪦸'].some(ch => composer.excluded?.(ch))) return parts
+        if (!matches({ glyphs: { '𪦸': '27fb55b3ec51bbc4c620779065c1e409f0dc1fbe9006aa12315b616555880a52' } }, composer)) return parts
+        const host = composer.glyph?.('𪦸')
+        if (!host || !host.contours[0]) return parts
+        // Use 𪦸's native rising-stroke (提) left 子 on both left and middle columns, matching Sans, Serif, FangSong, Regular, and Pen.
+        const ti = derived(host, [host.contours[0]])
+        const ink = composer.ink('𪦸')
+        return [
+          placed(ti, ti.box, left.target, ink, '子 from 𪦸'),
+          placed(ti, ti.box, [middle.target[0], left.target[1], middle.target[2], left.target[3]], ink, '子 from 𪦸'),
+          right,
+        ]
+      }
+      if (!['fangsong', 'pen-writing'].includes(composer.fontStyle)) return parts
       if (left.origin === 'glyph 子' || middle.origin !== 'glyph 子') return parts
       // Give the middle 子 the same rising-stroke (提) side cut as the left column, matching Sans, Serif and Regular 𡦪.
       return [
@@ -1944,6 +2061,25 @@ export const COMPONENT_FIXES = {
     glyphs: {},
     apply(parts, composer) {
       const [left, right, bottom] = parts
+      if (composer.fontStyle === 'woodblock' && parts.length === 2 && left.origin === 'glyph 呼') {
+        if (['呼', '口', '乙'].some(ch => composer.excluded?.(ch))) return parts
+        const [x, y, end, top] = left.target
+        const foot = Math.max(y, right.target[3] + 0.06 * (top - right.target[1]))
+        if (foot >= top) return parts
+        const upper = { ...left, target: [x, foot, end, top], fixed: true }
+        if (!matches({ glyphs: { '呼': 'b73f8bbbd1687712617bf708c60d9514fa0ab8b48a557a30444751a8a9fb66e9' } }, composer)) return [upper, right]
+        // Lower the two contours of 口 (indices 0, 1) so 口 sits balanced beside 乎 while raising 呼 clear of 乙.
+        const dyMouth = -0.14 * heightOf(left.source)
+        const contours = left.part.contours.map((c, i) => {
+          if (i >= 2) return c
+          const shift = coords => coords.map((v, j) => v + (j % 2 ? dyMouth : 0))
+          return { ...c, light: shift(c.light), heavy: shift(c.heavy) }
+        })
+        const source = union(contours.map(c => pointsBox(c.light)))
+        const [x0, y0, x1, y1] = right.target, inset = 0.06 * (x1 - x0)
+        return [{ ...upper, source, target: mapped(source, left.source, upper.target),
+          part: { ...left.part, box: source, contours } }, { ...right, target: [x0 + inset, y0, x1 - inset, y1], fixed: true }]
+      }
       if (composer.fontStyle === 'regular' && parts.length === 2 && left.origin === 'glyph 呼') {
         const [x, y, end, top] = left.target
         const foot = Math.max(y, right.target[3] + 0.05 * (top - right.target[1]))
@@ -2371,6 +2507,55 @@ export const COMPONENT_FIXES = {
   // 監 supplies either a single right-hand cut or two separate strokes. Split the cut before
   // sizing the pair, so 臣 stays compact and the lower 一 spans the right column.
 
+  // ⿵戊𠃌: in 成, 𠃌 joins the inner edge of 戊's left sweep around mid-height instead of floating
+  // away from it or stretching up to 戊's top bar. Split native 成 directly where its contours are
+  // separate (Sans, Serif), and seat 𠃌 flush against 戊's left sweep in fused faces.
+  '⿵戊𠃌': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      if (parts.length !== 2) return parts
+      const [outer, inner] = parts
+      if (!composer.excluded('成')) {
+        const cheng = composer.glyph('成')
+        if (cheng && cheng.contours.length === 7) {
+          const [cx0, cy0, cx1, cy1] = cheng.box, cw = cx1 - cx0, ch = cy1 - cy0
+          const boxes = cheng.contours.map(c => pointsBox(c.light))
+          const isGou = b => b[2] < cx0 + 0.56 * cw && b[3] < cy0 + 0.66 * ch && b[1] > cy0 + 0.08 * ch
+          if (isGou(boxes[0]) && isGou(boxes[1])) {
+            const wuPart = cutContours(cheng, [2, 3, 4, 5, 6])
+            const gouPart = cutContours(cheng, [0, 1])
+            const frame = fitted(cheng.box, region, composer.C.STRETCH)
+            const ink = composer.ink('成')
+            return [
+              { ...placed(wuPart, wuPart.box, mapped(wuPart.box, cheng.box, frame), ink, '成 戊'), fixed: true },
+              { ...placed(gouPart, gouPart.box, mapped(gouPart.box, cheng.box, frame), ink, '成 𠃌'), fixed: true },
+            ]
+          }
+        }
+      }
+      const [ox0, oy0, ox1, oy1] = outer.target, ow = ox1 - ox0, oh = oy1 - oy0
+      // Find the inner edge of 戊's left sweep at mid-height so 𠃌's horizontal bar connects cleanly.
+      const size = 128
+      const mask = fill(groupRings([outer]), size, outer.target)
+      const probeRow = Math.round(size * (1 - 0.52))
+      let joinCol = Math.round(size * 0.18)
+      for (let c = 0; c < Math.floor(size * 0.4); c++) {
+        if (mask[probeRow * size + c]) {
+          while (c < Math.floor(size * 0.4) && mask[probeRow * size + c]) c++
+          joinCol = Math.max(0, c - 2)
+          break
+        }
+      }
+      const leftX = ox0 + (joinCol / size) * ow
+      const target = [
+        leftX,
+        oy0 + 0.16 * oh,
+        ox0 + 0.46 * ow,
+        oy0 + 0.55 * oh,
+      ]
+      return [outer, { ...inner, target }]
+    },
+  },
   // The three columns of ⿲木十木 share by ink, leaving the middle 十 a sliver. The middle takes
   // 90% of the gap the two 木 leave, centered; a designer's row of three gives it that room.
   '⿲木十木': {
