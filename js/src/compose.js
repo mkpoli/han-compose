@@ -5785,7 +5785,6 @@ export class Composer {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]
       }
-      const fallback = !room
       if (!room) {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
@@ -5795,7 +5794,7 @@ export class Composer {
       const huRoom = hu ? [hx0 + 0.30 * hw, hy0 + 0.0 * hh, hx0 + 0.97 * hw, hy0 + 0.55 * hh] : null
       const inner = this.node(children[1], hu ? huRoom : room)
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        fallback && op === '⿽' ? { room, bounds: room } : undefined)
+        op === '⿽' ? { room, bounds: room } : undefined)
       if ((lowerLeftFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]
@@ -6812,7 +6811,7 @@ export class Composer {
     }
     const rows = [sides.includes('T') ? 0 : inkTop, sides.includes('B') ? size : inkBottom + 1]
     const cols = [sides.includes('L') ? 0 : inkLeft, sides.includes('R') ? size : inkRight + 1]
-    let best = null
+    let best = null, bestOpen = null
     const heights = new Int32Array(size)
     for (let row = rows[0]; row < rows[1]; row++) {
       for (let c = 0; c < size; c++) heights[c] = blocked[row * size + c] ? 0 : heights[c] + 1
@@ -6825,11 +6824,20 @@ export class Composer {
           if (!height || !width) continue
           const r0 = row - height + 1, r1 = row + 1, c0 = left, c1 = col
           const closed = { L: sum(r0, r1, 0, c0), R: sum(r0, r1, c1, size), T: sum(0, r0, c0, c1), B: sum(r1, size, c0, c1) }
-          if ([...sides].every(s => closed[s] > 0) && (!best || height * width > best[0])) best = [height * width, r0, r1, c0, c1]
+          if ([...sides].every(s => closed[s] > 0)) {
+            const area = height * width
+            if (!best || area > best[0]) best = [area, r0, r1, c0, c1]
+            // A lower-right enclosure (⿽) opens above and to the left: prefer a room
+            // whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
+            if (op === '⿽' && closed.T === 0 && closed.L === 0 && (!bestOpen || area > bestOpen[0])) {
+              bestOpen = [area, r0, r1, c0, c1]
+            }
+          }
         }
         stack.push(col)
       }
     }
+    if (bestOpen) best = bestOpen
     if (!best) return null
     const [, r0, r1, c0, c1] = best, w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
     return [region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h]

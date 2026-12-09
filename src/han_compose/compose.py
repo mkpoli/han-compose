@@ -3843,6 +3843,7 @@ class Composer:
             return self._shares(op, children, region, at_root)
         host, same = found
         groups: list[list[Placed]] = []
+        inner_room: Box | None = None
         for i, (child, piece) in enumerate(zip(children, host.pieces)):
             if host.layout:
                 box = mapped(host.layout[i], (0, 0, 1, 1), (0.0, ASCENT - EM, EM, ASCENT) if at_root else region)
@@ -3851,6 +3852,7 @@ class Composer:
             if op in ENCLOSE and i == 1 and not same[0]:
                 # The teacher's room was left by another enclosing part: the room is found in this one.
                 box = self._room(op, groups[0], region) or box
+                inner_room = box
             if same[i]:
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
@@ -3887,7 +3889,10 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         elif not same[0]:
-            _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
+            if op == "⿽" and inner_room is not None:
+                _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
+            else:
+                _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
@@ -4688,7 +4693,7 @@ class Composer:
             step[:, :-1] |= grown[:, 1:]
             grown = step
         free = ~grown
-        best, heights = None, np.zeros(size, int)
+        best_open, best, heights = None, None, np.zeros(size, int)
         for row in range(size):
             heights = np.where(free[row], heights + 1, 0)
             stack: list[int] = []
@@ -4703,9 +4708,18 @@ class Composer:
                     r0, r1, c0, c1 = row - height + 1, row + 1, left, col
                     # Each closed side must have ink between the room and the region's edge.
                     sides = {"L": ink[r0:r1, :c0], "R": ink[r0:r1, c1:], "T": ink[:r0, c0:c1], "B": ink[r1:, c0:c1]}
-                    if all(sides[side].any() for side in ENCLOSE[op]) and (best is None or height * width > best[0]):
-                        best = (height * width, r0, r1, c0, c1)
+                    if all(sides[side].any() for side in ENCLOSE[op]):
+                        area = height * width
+                        if best is None or area > best[0]:
+                            best = (area, r0, r1, c0, c1)
+                        # A lower-right enclosure (⿽) opens above and to the left: prefer a room
+                        # whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
+                        if (op == "⿽" and not sides["T"].any() and not sides["L"].any()
+                                and (best_open is None or area > best_open[0])):
+                            best_open = (area, r0, r1, c0, c1)
                 stack.append(col)
+        if best_open is not None:
+            best = best_open
         if best is None:
             return None
         _, r0, r1, c0, c1 = best
@@ -4822,7 +4836,10 @@ class Composer:
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
             inner = self._node(children[1], room)
-            _fit_inside(outer, inner, region, self.font.stem[0][0])
+            if op == "⿽":
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=room)
+            else:
+                _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
         if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
@@ -5080,7 +5097,8 @@ def _visible_inside(group: list[Placed], region: Box, size: int = 256) -> bool:
 
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
-                room: Box | None = None, anchor: tuple[float, float] | None = None) -> bool:
+                room: Box | None = None, anchor: tuple[float, float] | None = None,
+                bounds: Box | None = None) -> bool:
     """The enclosed parts moved and scaled, together and in proportion, to the largest size at which
     their ink fits the enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, at the
     place nearest where they stand. Their own outline is fitted, not their box, so a part may tuck
@@ -5129,6 +5147,15 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
         kernel = np.fft.rfft2(mask[::-1, ::-1].astype(float), s=(2 * size, 2 * size))
         overlap = np.fft.irfft2(blocked * kernel, s=(2 * size, 2 * size))[mh - 1:size, mw - 1:size]
         free = overlap < 0.5
+        if bounds is not None:
+            rr_all, cc_all = np.indices(free.shape)
+            in_bounds = (
+                (region[0] + cc_all * w >= bounds[0])
+                & (region[0] + (cc_all + mw) * w <= bounds[2])
+                & (region[3] - (rr_all + mh) * h >= bounds[1])
+                & (region[3] - rr_all * h <= bounds[3])
+            )
+            free = free & in_bounds
         if not free.any():
             continue
         # The free top-left corners nearest the preferred centre, in grid coordinates.
