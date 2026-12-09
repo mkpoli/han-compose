@@ -161,4 +161,20 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     // With no matching digest for 斎, enclosureForm returns null cleanly without throwing.
     expect(composer.enclosureForm('⿵', '齐')).toBeNull()
   })
+
+  it('filters out the fused Woodblock 齋 host cut for 齊', () => {
+    const composer = new Composer({
+      manifest: { constants, spelled: [], style: 'woodblock' },
+      layout: null,
+      rec: () => null,
+      hosts: (key, place) => (key === '齊' && place === '⿵0'
+        ? [
+          { h: '齋', op: '⿵', i: 0, k: [1, 3, 5, 6, 7], b: [45, -116, 956, 885], ok: true },
+          { h: '齎', op: '⿵', i: 0, k: [3, 4, 7, 8, 9], b: [46, -125, 968, 889], ok: true },
+        ]
+        : []),
+      places: () => [],
+    }, { fontStyle: 'woodblock' })
+    expect(composer.hostsOf('齊', '⿵0').map(h => h.h)).toEqual(['齎'])
+  })
 })

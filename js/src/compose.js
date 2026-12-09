@@ -677,6 +677,10 @@ const ENCLOSURE_FORMS = {
   },
 }
 
+// Woodblock 齋 fuses 示's stem into 齊's lower frame contour; 齎 keeps 齊 clean above 貝.
+const WOODBLOCK_QI = ['齎', {
+  '6a1a6d30b03a4ad0df30e695f2f04eb7780ec95ba8153c7cbb8965d9f1f0be88': [3, 4, 7, 8, 9],
+}]
 // In 兡 the font already seats a rectangular 百 above the hooked foot.
 const SERIF_BAI_HASH = '84034012b3affecc9e357a89b924ff8f29bfd4fe31a79b11239772e285f3f826'
 const KE_BAI = ['兡', {
@@ -1010,6 +1014,7 @@ function counterBox(outer, inner, nested, style) {
 }
 
 const enclosureEntry = (op, outer, style) => {
+  if (op === '⿵' && outer === '齊' && style === 'woodblock') return WOODBLOCK_QI
   if (op === '⿺' && outer === '克' && (style === 'serif' || style === 'regular')) return KE_BAI
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
@@ -2564,6 +2569,10 @@ export class Composer {
     // Older Zhuque exports index 練 and 煉 by their Japanese descriptions. Their right cut is 柬.
     if (written === '東' && (this.data.manifest?.style ?? this.fontStyle) === 'fangsong') {
       list = list.filter(h => h.h !== '練' && h.h !== '煉')
+    }
+    // Woodblock 齋 fuses 示's stem into 齊's lower frame contour; fall through to WOODBLOCK_QI (齎).
+    if (written === '齊' && (this.data.manifest?.style ?? this.fontStyle) === 'woodblock') {
+      list = list.filter(h => h.h !== '齋')
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }
