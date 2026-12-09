@@ -5942,6 +5942,19 @@ export class Composer {
     const weights = children.map((child, k) => this.ink(child) ** share.power
       * (share.crossed ? this.crossings(child, axis) ** share.crossed : 1)
       * (k > 0 && k < children.length - 1 && !wholeMiddles[k] ? share.middle : 1))
+    // A single horizontal bar (一) in a two-part vertical stack should not claim nearly half the
+    // cell height and stretch into a thick slab (e.g. Regular ⿵入一 / ⿵人一 falling back to shares).
+    if (axis === 1 && children.length === 2 && children[0] !== children[1]) {
+      const barIdx = children.indexOf('一')
+      if (barIdx >= 0) {
+        const total = weights[0] + weights[1]
+        const cap = 0.14 * total
+        if (weights[barIdx] > cap) {
+          weights[1 - barIdx] += weights[barIdx] - cap
+          weights[barIdx] = cap
+        }
+      }
+    }
     if (axis === 1 && children.length === 3) {
       const total = weights.reduce((a, b) => a + b, 0)
       // A single component over a cover is the roof of one unit: past its third the bottom takes

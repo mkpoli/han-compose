@@ -177,4 +177,20 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     }, { fontStyle: 'woodblock' })
     expect(composer.hostsOf('齊', '⿵0').map(h => h.h)).toEqual(['齎'])
   })
+
+  it('caps the vertical band of 一 in a two-part roof stack so shares() does not stretch it into a slab', () => {
+    const bar = { ...glyph([500, 510, 800, 570], [500, 510, 800, 510, 800, 570, 500, 570]), ink: 18000 }
+    const roof = { ...flatRoofRecord, ink: 50000 }
+    const composer = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (key === '入' ? roof : key === '一' ? bar : null),
+      hosts: () => [],
+      places: () => [],
+    })
+    const [top, bottom] = composer.compose('⿵入一').map(p => p.target)
+    const barH = bottom[3] - bottom[1]
+    const totalH = top[3] - bottom[1]
+    expect(barH).toBeLessThan(0.2 * totalH)
+  })
 })
