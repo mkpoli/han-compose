@@ -467,6 +467,18 @@ export declare class Composer {
         };
         room: any[];
     } | null;
+    /** Place a designed ⿹ halberd frame (戈, 戋, 㦮, 弋) and map its lower-left cavity into the cell. */
+    rightTopFrame(node: any, region: any): {
+        frame: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        };
+        room: any[];
+    } | null;
     /** Reuse the 木 and the opening from the manuscript form. The dot in 术 sits
      * beside an ordinary 木 and keeps the export's existing glyph or layout. */
     woodFrame(node: any, region: any): {
@@ -638,6 +650,13 @@ export declare class Composer {
             box: number[];
         };
     } | null;
+    /** Add one (戋) or two (㦮) horizontal bars to 戴/戒's 戈 frame, matching bar weight and angle. */
+    addHalberdBars(glyph: any, basePiece: any, contours: any, extra: any): {
+        contours: any[];
+        box: number[];
+    } | null;
+    /** Set the lower-left cavity of a ⿹ donor frame, keeping full baseline height and clear right edge. */
+    clearRightTopRoom(piece: any, char: any): any;
     /** Intersect a donor's interior with the ink-free space above its foot.
      * A rectangular replacement fills corners the original inner glyph left open. */
     clearLowerLeftRoom(piece: any, char: any): any;
