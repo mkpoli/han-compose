@@ -187,7 +187,7 @@ export function reconstructStroke(char, style, glyphOf) {
     return { ...part, strokeSource: `reconstructed ${char} from ${recipe}` }
   }
 
-  const reflected = style === 'fangsong' ? reflectedStrokes[char] : null
+  const reflected = style === 'fangsong' ? reflectedStrokes[char] : style === 'woodblock' && char === '㇘' ? '㇄' : null
   const donor = reflected ? glyphOf(reflected) : null
   if (!donor) return null
   // The 撇 in ㇢ slopes to the left on its way down.
