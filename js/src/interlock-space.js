@@ -198,6 +198,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const sx = (tx1 - tx0) / (sx1 - sx0)
     const sy = (ty1 - ty0) / (sy1 - sy0)
 
+    const maxBarH = Math.max(1.6 * Math.max(stem, 40), 0.16 * widthB)
     /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number } | null} */
     let best = null
     for (let idx = 0; idx < p.part.contours.length; idx++) {
@@ -208,7 +209,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const x1 = tx0 + (cx1 - sx0) * sx
       const y1 = ty0 + (cy1 - sy0) * sy
       const w = x1 - x0, h = y1 - y0
-      if (w < 0.45 * widthB || h > 0.24 * widthB || y1 < boxB[3] - 0.30 * heightB) continue
+      if (w < 0.45 * widthB || h > maxBarH || y1 < boxB[3] - 0.30 * heightB) continue
       if (!best || y1 > best.y1 + 0.04 * heightB || (Math.abs(y1 - best.y1) <= 0.04 * heightB && w > best.w)) {
         best = { index: idx, x0, y0, x1, y1, w }
       }
@@ -218,11 +219,34 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     if (!ringsP.length) continue
     const maskP = fill(ringsP, size, EM_BOX)
 
+    /**
+     * Whether `[xLo..xHi]` has any ink below `barBottomY` within `0.35 * heightB` (e.g. 弓's 2nd bar).
+     * @param {number} xLo
+     * @param {number} xHi
+     * @param {number} barBottomY
+     */
+    const hasSupportBelow = (xLo, xHi, barBottomY) => {
+      const c0 = Math.max(0, Math.floor((xLo - EM_BOX[0]) / unitX))
+      const c1 = Math.min(size - 1, Math.ceil((xHi - EM_BOX[0]) / unitX))
+      const r0 = Math.max(0, Math.floor((EM_BOX[3] - (barBottomY - 0.02 * heightB)) / unitY))
+      const r1 = Math.min(size - 1, Math.ceil((EM_BOX[3] - (barBottomY - 0.35 * heightB)) / unitY))
+      for (let r = r0; r <= r1; r++) {
+        const base = r * size
+        for (let c = c0; c <= c1; c++) if (maskP[base + c]) return true
+      }
+      return false
+    }
+
     if (best) {
       const cornerSpan = Math.max(0.16 * best.w, 0.9 * Math.max(stem, 40))
       const leftCorner = hasCornerStemBelow(maskP, size, best.x0, best.x0 + cornerSpan, best.y0, heightB, unitX, unitY)
       const rightCorner = hasCornerStemBelow(maskP, size, best.x1 - cornerSpan, best.x1, best.y0, heightB, unitX, unitY)
       if (leftCorner && rightCorner) continue
+      // When one end forms a right-angle corner (e.g. 弓 vs 刀), only allow retracting the opposite
+      // end if it is a true cantilever overhanging empty space (like 刀), not aligned over another
+      // stacked bar/wall (like 弓).
+      if (rightCorner && hasSupportBelow(best.x0, best.x0 + cornerSpan, best.y0)) continue
+      if (leftCorner && hasSupportBelow(best.x1 - cornerSpan, best.x1, best.y0)) continue
 
       // Scan every rasterized row of the candidate top bar / slanted top stroke against maskA so
       // angled end caps and diagonal arch legs (e.g. 禾's top flat 丿 under 𡗗 in 秦) get true
@@ -308,19 +332,27 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       continue
     }
 
-    // Fallback for welded single-contour lower operands (e.g. serif 豕 in 豢): scan all rows in
-    // the top 22% of the part's raster mask (handles both horizontal bars and slanted strokes) and
-    // smoothly retract only points in that top band that crowd or cross flanking arch legs.
+    // Fallback strictly for welded single/two-contour lower operands (e.g. serif 豕 in 豢, serif 刀
+    // in 券): never run on multi-contour non-bar tops like 糸 (幺) or 韋. Require a genuine
+    // continuous horizontal bar run spanning >= 45% of widthB in the top 22% of the raster mask.
+    if (p.part.contours.length > 2) continue
     const rTop = Math.max(0, Math.floor((EM_BOX[3] - ty1) / unitY))
     const rLimit = Math.min(size - 1, Math.ceil((EM_BOX[3] - (ty1 - 0.22 * (ty1 - ty0))) / unitY))
-    let barX0 = Infinity, barX1 = -Infinity, barRow = -1
+    let barX0 = Infinity, barX1 = -Infinity, barRow = -1, maxContigRun = 0
     /** @type {Array<{ r: number, x0: number, x1: number }>} */
     const bandRows = []
     for (let r = rTop; r <= rLimit; r++) {
       const base = r * size
-      let c0 = -1, c1 = -1
+      let c0 = -1, c1 = -1, run = 0, bestRun = 0
       for (let c = 0; c < size; c++) {
-        if (maskP[base + c]) { if (c0 < 0) c0 = c; c1 = c }
+        if (maskP[base + c]) {
+          if (c0 < 0) c0 = c
+          c1 = c
+          run++
+          if (run > bestRun) bestRun = run
+        } else {
+          run = 0
+        }
       }
       if (c0 >= 0) {
         const rx0 = EM_BOX[0] + c0 * unitX
@@ -328,11 +360,14 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
         bandRows.push({ r, x0: rx0, x1: rx1 })
         if (rx0 < barX0) barX0 = rx0
         if (rx1 > barX1) barX1 = rx1
-        if (barRow < 0 || (rx1 - rx0) > (bandRows[0]?.x1 - bandRows[0]?.x0)) barRow = r
+        if (bestRun * unitX > maxContigRun) {
+          maxContigRun = bestRun * unitX
+          barRow = r
+        }
       }
     }
     const barW = barX1 - barX0
-    if (!bandRows.length || barW < 0.45 * widthB) continue
+    if (!bandRows.length || maxContigRun < 0.45 * widthB) continue
 
     const barY = EM_BOX[3] - (barRow + 0.5) * unitY
     const barBotY = barY - 0.5 * Math.max(stem, 40)
@@ -340,6 +375,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const leftCorner = hasCornerStemBelow(maskP, size, barX0, barX0 + cornerSpan, barBotY, heightB, unitX, unitY)
     const rightCorner = hasCornerStemBelow(maskP, size, barX1 - cornerSpan, barX1, barBotY, heightB, unitX, unitY)
     if (leftCorner && rightCorner) continue
+    if (rightCorner && hasSupportBelow(barX0, barX0 + cornerSpan, barBotY)) continue
+    if (leftCorner && hasSupportBelow(barX1 - cornerSpan, barX1, barBotY)) continue
 
     const barCx = (barX0 + barX1) / 2
     const midCol = Math.max(0, Math.min(size - 1, Math.round((barCx - EM_BOX[0]) / unitX - 0.5)))

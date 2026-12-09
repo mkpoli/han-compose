@@ -146,4 +146,32 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     // Whole frame narrowed symmetrically instead of leaving grazing walls untouched.
     expect(boxFrame.target[2] - boxFrame.target[0]).toBeLessThan(778 - 222)
   })
+
+  test('never warps multi-contour non-bar tops (like 糸 in 綦) or 1-corner stacked zigzags (like 弓 in 弮)', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // 1-corner zigzag (弓-like): top bar [160..840, 380..440], right corner stem [780..840, 280..440],
+    // and second bar directly below left end [160..840, 260..310].
+    const zTop = rectContour(160, 380, 840, 440)
+    const zRight = rectContour(780, 280, 840, 440)
+    const zMid = rectContour(160, 260, 840, 310)
+    const origZTop = Float64Array.from(zTop.light)
+    const zigzag = makePlaced([zTop, zRight, zMid], [160, 60, 840, 440])
+
+    resolveInterlockCollision([topArch], [zigzag], { stem: 80 })
+    expect(Array.from(zigzag.part.contours[0].light)).toEqual(Array.from(origZTop))
+
+    // Multi-contour non-bar top (糸/幺-like): 3 small disjoint strokes in top band.
+    const s1 = rectContour(180, 360, 320, 440)
+    const s2 = rectContour(440, 360, 560, 440)
+    const s3 = rectContour(680, 360, 820, 440)
+    const origS1 = Float64Array.from(s1.light)
+    const multi = makePlaced([s1, s2, s3], [180, 60, 820, 440])
+
+    resolveInterlockCollision([topArch], [multi], { stem: 80 })
+    expect(Array.from(multi.part.contours[0].light)).toEqual(Array.from(origS1))
+  })
 })
