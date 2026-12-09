@@ -4483,6 +4483,7 @@ export class Composer {
       }))
     }
     if (op === '⿹' && rightTopFrames.has(children[0])) {
+      if (this.fontStyle === 'pen-writing' && !this.partial) this.staticBalance([frame, ...groups[1]])
       const fitRegion = union([...groups[0].map(p => p.target), room])
       if (this.collide(groups[0], groups[1], fitRegion, 128) > 0) {
         this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
