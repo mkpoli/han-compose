@@ -111,6 +111,8 @@ export declare const WATER_XING_DONORS: {
 };
 /** Donor characters preloaded for the ⿻日丿 family in `style`. */
 export declare function riPieSources(key: any, style: any): any[];
+/** Donor glyphs preloaded for `⿳丷冖兀` on `style`. */
+export declare function baMiWuSources(key: any, style: any): any[];
 export declare const COMPONENT_FIXES: {
     '\u2FF3\u4E37\u5196\u5140': {
         glyphs: {};
