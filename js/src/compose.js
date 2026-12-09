@@ -600,6 +600,9 @@ const ENCLOSURE_TAILS = {
 }
 
 const FANGSONG_ZHI_HASH = '8107afd7a4e2fc5956fbc890568088655068a3cb02247e4e91635edca08b531c'
+const FANGSONG_WANG_HASH = '5f1413e7973240fdd6bcea9965a358d00d4a632506f3c3843318fd3f1c4438b9'
+const FANGSONG_WU_HASH = 'ba94a9484190bce03984471958af88df403a51eb50a5737b9ea57df067940900'
+const WOODBLOCK_WEI_HASH = 'de0128cda4a50463e89957508eaf0393f19703bb1c5bfd11ccd2c898ee63b072'
 const ENCLOSURE_FORMS = {
   '⿺': {
     // 𮇇 is ⿺米日. Keep both upper dots and the stroke below 日.
@@ -680,6 +683,17 @@ const ENCLOSURE_FORMS = {
 // Woodblock 齋 fuses 示's stem into 齊's lower frame contour; 齎 keeps 齊 clean above 貝.
 const WOODBLOCK_QI = ['齎', {
   '6a1a6d30b03a4ad0df30e695f2f04eb7780ec95ba8153c7cbb8965d9f1f0be88': [3, 4, 7, 8, 9],
+}]
+// FangSong 网 has separate 乂 contours that compress cleanly into the upper half of 冂.
+const FANGSONG_WANG = ['网', {
+  [FANGSONG_WANG_HASH]: [0, 1, 2],
+}]
+// FangSong 戊 and Woodblock 威[2] supply clean 戊 frames; a raised 一 bar completes enclosing 戌.
+const FANGSONG_XU = ['戊', {
+  [FANGSONG_WU_HASH]: [0, 1],
+}]
+const WOODBLOCK_XU = ['威', {
+  [WOODBLOCK_WEI_HASH]: [2],
 }]
 // In 兡 the font already seats a rectangular 百 above the hooked foot.
 const SERIF_BAI_HASH = '84034012b3affecc9e357a89b924ff8f29bfd4fe31a79b11239772e285f3f826'
@@ -1015,6 +1029,9 @@ function counterBox(outer, inner, nested, style) {
 
 const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'woodblock') return WOODBLOCK_QI
+  if (op === '⿵' && outer === '网' && style === 'fangsong') return FANGSONG_WANG
+  if (op === '⿵' && outer === '戌' && style === 'fangsong') return FANGSONG_XU
+  if (op === '⿵' && outer === '戌' && style === 'woodblock') return WOODBLOCK_XU
   if (op === '⿺' && outer === '克' && (style === 'serif' || style === 'regular')) return KE_BAI
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
@@ -4081,10 +4098,36 @@ export class Composer {
       })
       contours = contours.map(c => ({ ...c, light: narrow(c.light), heavy: narrow(c.heavy) }))
     }
+    if (digest === FANGSONG_WANG_HASH) {
+      // Compress FangSong 网's two internal 乂 contours into the upper half of 冂, opening the lower pocket.
+      const mapY = points => points.map((v, i) => i % 2 ? 395 + ((v - 50) / (624 - 50)) * (665 - 395) : v)
+      contours = contours.map((c, idx) => idx === 0 ? c : { ...c, light: mapY(c.light), heavy: mapY(c.heavy) })
+    }
+    if (digest === FANGSONG_WU_HASH || digest === WOODBLOCK_WEI_HASH) {
+      // Add a raised 一 bar inside the 戊 frame to form an open 戌 enclosing frame (matching 威).
+      const barGlyph = !this.excluded('一') ? this.glyph('一') : null
+      if (barGlyph) {
+        const barBox = digest === WOODBLOCK_WEI_HASH ? [255, 515, 555, 580] : [255, 460, 520, 515]
+        const barPlaced = placed(barGlyph, barGlyph.box, barBox, 0, '一')
+        const barPts = drawnContours(barPlaced)
+        contours = [...contours, ...barGlyph.contours.map((c, k) => ({ ...c, light: barPts[k], heavy: barPts[k] }))]
+      }
+    }
     const piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
+    if (digest === FANGSONG_WANG_HASH) piece.held = [255, 25, 735, 355]
+    if (digest === FANGSONG_WU_HASH) piece.held = [225, 55, 500, 425]
+    if (digest === WOODBLOCK_WEI_HASH) piece.held = [215, 0, 565, 480]
+    if (char === '罔' && piece.held) {
+      // Keep the enclosed component clear below 罔's middle horizontal bar so top dots do not fuse into it.
+      const bars = contours.map(c => pointsBox(c.light)).filter(b => b[2] - b[0] > 350 && b[1] > 350 && b[3] < 660)
+      if (bars.length) {
+        const barBottom = Math.min(...bars.map(b => b[1]))
+        piece.held = [piece.held[0], piece.held[1], piece.held[2], Math.min(piece.held[3], barBottom - 25)]
+      }
+    }
     // 寸 interlocks with the crossbar and hook of 克. A box-shaped replacement
     // needs clearance at both corners, even though 寸 itself leaves them empty.
     if (char === '兡') {
@@ -5845,7 +5888,7 @@ export class Composer {
       const inner = this.node(children[1], hu ? huRoom : room)
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
         fallback && op === '⿽' ? { room, bounds: room } : undefined)
-      if ((lowerLeftFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
+      if ((op === '⿵' || lowerLeftFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]
     }
