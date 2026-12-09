@@ -6,7 +6,7 @@ import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
 import { hasPaletteGlyph } from './palette.js'
 import { hasBundledGlyph } from './bundled-coverage.js'
-import { grassShape } from './variants.js'
+import { grassShape, partKey } from './variants.js'
 import { chainHost } from './host-chain.js'
 import { drawingChain } from './chain-corrections.js'
 import { hasNewKorean } from './new-korean.js'
@@ -26,11 +26,11 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
   // A tone mark on a syllable loads like a loose one; the syllable decides the rest.
   if (![...tonesOf(tree)].every(hasUnicodeGlyph)) return false
   let filled = false
-  /** @param {import('./tree.js').Part} part */
-  const local = part => {
+  /** @param {import('./tree.js').Part} part @param {number} [depth] @returns {boolean} */
+  const local = (part, depth = 0) => {
     if (part === null) return true
     const bare = isNode(part) ? part : /** @type {string} */ (withoutMarks(part))
-    const node = typeof bare === 'string' ? grassShape(bare) ?? bare : bare
+    const node = typeof bare === 'string' ? (depth > 0 ? partKey(bare) : grassShape(bare) ?? bare) : bare
     // A cached component cut can coexist with a cut in the export's own font.
     const key = write(node)
     if ((key === '𦈁' || key === '幺󠄀') && preferNativeHosts) return false
@@ -40,7 +40,7 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     // What ㇯ leaves of a character is read from the character's description and cuts, which only
     // the export holds: its outlines alone do not draw it.
     if (isNode(node) && node.op === '㇯') return false
-    if (isNode(node)) return node.parts.every(local)
+    if (isNode(node)) return node.parts.every(child => local(child, depth + 1))
     filled = true
     return (unicode && (hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && hasPaletteGlyph(node)) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }

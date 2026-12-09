@@ -419,3 +419,32 @@ it('fits the saved outward 倘 IDS to the Zhuque whole glyph in composed layout'
   const result = await compose(src, ids, { fontStyle: 'fangsong' })
   expect(result.origins).toEqual(['Zhuque Fangsong: ' + ids])
 })
+
+it('draws 卝 in compounds from the ⻀ component form across all six faces while preserving the written token', async () => {
+  const guan = character('卝', [[100, 620, 480, 800], [520, 620, 900, 800]])
+  const chen = character('辰', [[100, 0, 900, 520]])
+  const input = { ...files, ...shards('g', Object.entries({ ...records, 卝: guan, 辰: chen })) }
+  const source = () => createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  const faces = [
+    ['sans', 'Noto Sans CJK: ⻀'],
+    ['serif', 'Noto Serif CJK: ⻀'],
+    ['fangsong', 'Zhuque Fangsong: ⻀'],
+    ['pen-writing', 'Kureedo: ⻀'],
+    ['regular', 'TW-Kai: ⻀'],
+    ['woodblock', 'Nôm Na Tống: ⻀'],
+  ]
+  for (const [fontStyle, expectedOrigin] of faces) {
+    const drawn = await compose(source(), '⿱卝辰', { fontStyle })
+    expect(drawn.parts.some(part => part.origin === expectedOrigin)).toBe(true)
+    const standalone = await compose(source(), '卝', { fontStyle })
+    expect(standalone.parts.every(part => part.origin === 'glyph 卝')).toBe(true)
+    const composer = new Composer({ manifest: { constants, spelled: [] }, layout: null,
+      rec: () => null, hosts: () => [], places: () => [] }, { fontStyle })
+    const cells = composer.cellLayout(['⿰', '卝', '卝'])
+    expect(cells.map(cell => cell.leaf)).toEqual([0, 1])
+    expect(onlyBundled('⿱卝⺿', false, false, fontStyle)).toBe(true)
+  }
+  const parser = new Composer({ manifest: { constants, spelled: [] }, layout: null,
+    rec: () => null, hosts: () => [], places: () => [] })
+  expect(parser.parse('⿰女⿱卝辰')).toEqual(['⿰', '女', ['⿱', '卝', '辰']])
+})
