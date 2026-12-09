@@ -66,3 +66,19 @@ def test_rejects_multi_contour_cut_whose_mask_matches_sibling_better() -> None:
 def test_unrelated_operand_passes_through() -> None:
     refs = {"木": _FakePart([0], _connected_grass_mask())}
     assert variant_witness_ok(refs["木"], "木", refs.get, lambda p: p.mask)
+
+
+def test_rejects_wrong_sibling_in_walk_and_small_families() -> None:
+    # Two distinct masks representing 1-dot 辶 vs 2-dot ⻎ (or 小 vs ⺌)
+    mask_a = _connected_grass_mask()
+    mask_b = _split_guan_mask()
+    refs = {
+        "辶": _FakePart([0, 1], mask_a),
+        "⻎": _FakePart([0, 1, 2], mask_b),
+        "小": _FakePart([0, 1, 2], mask_a),
+        "⺌": _FakePart([0, 1, 2], mask_b),
+    }
+    assert not variant_witness_ok(_FakePart([0, 1], mask_a), "⻎", refs.get, lambda p: p.mask)
+    assert variant_witness_ok(_FakePart([0, 1, 2], mask_b), "⻎", refs.get, lambda p: p.mask)
+    assert not variant_witness_ok(_FakePart([0, 1, 2], mask_a), "⺌", refs.get, lambda p: p.mask)
+    assert variant_witness_ok(_FakePart([0, 1, 2], mask_b), "⺌", refs.get, lambda p: p.mask)

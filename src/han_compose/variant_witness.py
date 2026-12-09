@@ -20,10 +20,35 @@ if TYPE_CHECKING:
 
 #: Sibling variant groups whose members can be mis-indexed by host IDS across fonts.
 VARIANT_SIBLINGS: dict[str, tuple[str, ...]] = {
+    # Grass family: connected 艹 vs split ⺿ vs inward ⻀ / 卝
     "卝": ("艹", "⺿", "⻀"),
     "⻀": ("艹", "⺿"),
     "⺿": ("艹", "⻀"),
     "艹": ("⺿", "⻀", "卝"),
+    # Small top family: 小 vs ⺌ vs ⺍
+    "小": ("⺌", "⺍"),
+    "⺌": ("小", "⺍"),
+    "⺍": ("小", "⺌"),
+    # Walk family: 1-dot 辶 vs 2-dot ⻎
+    "辶": ("⻎",),
+    "⻎": ("辶",),
+    # Net top family: 罒 vs 㓁 vs 罓
+    "罒": ("㓁", "罓"),
+    "㓁": ("罒", "罓"),
+    "罓": ("罒", "㓁"),
+    # Cover / West top family: 覀 vs 西
+    "覀": ("西",),
+    "西": ("覀",),
+    # Spirit family: 示 vs 礻
+    "示": ("礻",),
+    "礻": ("示",),
+    # Snout family: 彐 vs 彑 vs 𫜹
+    "彐": ("彑", "𫜹"),
+    "彑": ("彐", "𫜹"),
+    "𫜹": ("彐", "彑"),
+    # Eat left family: 飠 vs 𩙿 vs 食
+    "飠": ("𩙿", "食"),
+    "𩙿": ("飠", "食"),
 }
 
 #: Minimum contour count required for a cut of a split/inward variant (rejects 1-contour `艹`).

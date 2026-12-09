@@ -45,18 +45,38 @@ const grassShapes = new Map([
 export const grassShape = text => grassShapes.get(text)
 
 // Equivalent compositional parts that share a cut/form pool while retaining their own
-// written code point in the parsed tree (exact radical-supplement duplicates + 卝 -> ⻀).
+// written code point in the parsed tree (all non-split CJK Radical Supplement duplicates,
+// exact CJK Stroke equivalents, 卝 -> ⻀, and 1-dot walk compat/IVS forms -> 辶).
 const partKeys = new Map([
   ['卝', '⻀'],
-  ['⺅', '亻'], ['⺉', '刂'], ['⺖', '忄'], ['⺘', '扌'], ['⺙', '攵'],
-  ['⺡', '氵'], ['⺢', '氺'], ['⺣', '灬'], ['⺤', '爫'], ['⺥', '爫'],
-  ['⺦', '丬'], ['⺨', '犭'], ['⺪', '𤴔'], ['⺭', '礻'], ['⺮', '𥫗'],
-  ['⺯', '糹'], ['⺰', '纟'], ['⺲', '罒'], ['⺳', '㓁'], ['⺷', '𦍌'],
-  ['⺹', '耂'], ['⺺', '肀'], ['⻂', '衤'], ['⻃', '覀'], ['⻈', '讠'],
-  ['⻉', '贝'], ['⻊', '𧾷'], ['⻋', '车'], ['⻌', '辶'], ['⻍', '辶'],
-  ['⻎', '辶'], ['⻏', '阝'], ['⻖', '阝'], ['⻗', '雨'], ['⻝', '飠'],
-  ['⻟', '飠'], ['⻠', '饣'], ['⻥', '鱼'], ['⻦', '鸟'], ['⻨', '麦'],
-  ['⻩', '黄'], ['⻬', '齐'], ['⻮', '齿'], ['⻰', '龙'],
+  ['辶', '辶'], ['辶\uFE00', '辶'], ['辶\u{E0102}', '辶'],
+  // CJK Radical Supplement (U+2E80..U+2EFF) -> compositional Unified Ideograph head
+  ['⺁', '厂'], ['⺂', '乛'], ['⺃', '乚'], ['⺄', '乙'], ['⺅', '亻'],
+  ['⺆', '冂'], ['⺇', '𠘨'], ['⺉', '刂'], ['⺊', '卜'], ['⺋', '㔾'],
+  ['⺎', '兀'], ['⺏', '尣'], ['⺐', '尢'], ['⺑', '𡯂'], ['⺒', '巳'],
+  ['⺓', '幺'], ['⺔', '彑'], ['⺕', '𫜹'], ['⺖', '忄'], ['⺘', '扌'],
+  ['⺙', '攵'], ['⺛', '旡'], ['⺝', '月'], ['⺞', '歺'], ['⺟', '母'],
+  ['⺠', '民'], ['⺡', '氵'], ['⺢', '氺'], ['⺣', '灬'], ['⺤', '爫'],
+  ['⺥', '爫'], ['⺦', '丬'], ['⺨', '犭'], ['⺩', '王'], ['⺪', '𤴔'],
+  ['⺫', '目'], ['⺬', '示'], ['⺭', '礻'], ['⺮', '𥫗'], ['⺯', '糹'],
+  ['⺰', '纟'], ['⺱', '罓'], ['⺲', '罒'], ['⺳', '㓁'], ['⺴', '冗'],
+  ['⺵', '𦉫'], ['⺶', '羊'], ['⺷', '𦍌'], ['⺸', '𦍋'], ['⺹', '耂'],
+  ['⺺', '肀'], ['⺻', '聿'], ['⺽', '𦥑'], ['⻁', '虎'], ['⻂', '衤'],
+  ['⻃', '覀'], ['⻄', '西'], ['⻅', '见'], ['⻆', '角'], ['⻇', '𧢲'],
+  ['⻈', '讠'], ['⻉', '贝'], ['⻊', '𧾷'], ['⻋', '车'], ['⻌', '辶'],
+  ['⻍', '辶'], ['⻎', '辶'], ['⻏', '阝'], ['⻐', '钅'], ['⻑', '長'],
+  ['⻒', '镸'], ['⻓', '长'], ['⻔', '门'], ['⻕', '𨸏'], ['⻖', '阝'],
+  ['⻗', '雨'], ['⻘', '青'], ['⻙', '韦'], ['⻚', '页'], ['⻛', '风'],
+  ['⻜', '飞'], ['⻝', '飠'], ['⻞', '𩙿'], ['⻟', '飠'], ['⻠', '饣'],
+  ['⻡', '𩠐'], ['⻢', '马'], ['⻣', '骨'], ['⻤', '鬼'], ['⻥', '鱼'],
+  ['⻦', '鸟'], ['⻧', '卤'], ['⻨', '麦'], ['⻩', '黄'], ['⻪', '黾'],
+  ['⻫', '斉'], ['⻬', '齐'], ['⻭', '歯'], ['⻮', '齿'], ['⻯', '竜'],
+  ['⻰', '龙'], ['⻱', '龜'], ['⻲', '亀'], ['⻳', '龟'],
+  // CJK Strokes (U+31C0..U+31E5) with exact Unicode EUI Unified Ideograph equivalents
+  ['㇆', '𠃌'], ['㇏', '乀'], ['㇐', '一'], ['㇑', '丨'], ['㇒', '丿'],
+  ['㇓', '丿'], ['㇔', '丶'], ['㇕', '𠃍'], ['㇖', '乛'], ['㇗', '𠃊'],
+  ['㇘', '𠃎'], ['㇙', '𠄌'], ['㇚', '亅'], ['㇛', '𡿨'], ['㇜', '𠃋'],
+  ['㇝', '乀'], ['㇞', '𠃑'], ['㇟', '乚'], ['㇠', '乙'], ['㇡', '𠄎'],
 ])
 
 /** Minimum contour count required for a host cut of a split/inward grass part (rejects 1-contour 艹 cuts). */
@@ -64,8 +84,16 @@ export const MIN_VARIANT_CONTOURS = new Map([
   ['卝', 2], ['⺿', 2], ['⻀', 2],
 ])
 
-/** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
-export const partKey = text => partKeys.get(text) ?? grassShapes.get(text) ?? text
+/** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, Kangxi Radicals U+2F00..U+2FD5 -> Unified Ideographs, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
+export const partKey = text => {
+  const mapped = partKeys.get(text) ?? grassShapes.get(text)
+  if (mapped) return mapped
+  if (text.length === 1) {
+    const cp = text.charCodeAt(0)
+    if (cp >= 0x2F00 && cp <= 0x2FD5) return text.normalize('NFKC')
+  }
+  return text
+}
 
 /** Attested spellings of the grass radical, grouped by the contextual shape used by the
  * composer. The literal drawings are feature values. Look up each exact sequence in the
