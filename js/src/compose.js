@@ -4524,7 +4524,15 @@ export class Composer {
     if (op === '⿺' && !bai && !this.partial) {
       const fitRegion = union([...groups[0].map(p => p.target), room])
       if (this.collide(groups[0], groups[1], fitRegion, 128) > this.C.COLLIDE) {
-        this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
+        const beforeFit = union(groups[1].map(drawnBox))
+        if (this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })) {
+          const afterFit = union(groups[1].map(drawnBox))
+          for (const p of groups[1]) {
+            if (p.flips) p.flips = p.flips.map(flip => ({
+              ...flip, about: mapped([...flip.about, ...flip.about], beforeFit, afterFit).slice(0, 2),
+            }))
+          }
+        }
       }
     }
     if (op === '⿹' && rightTopFrames.has(children[0])) {
