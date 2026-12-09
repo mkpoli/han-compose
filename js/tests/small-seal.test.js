@@ -2,6 +2,7 @@ import { expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { smallSealSource } from '../src/small-seal.js'
+import { sourceFor } from '../src/source.js'
 import { onlyBundled } from '../src/local.js'
 import { compose } from '../src/loader.js'
 
@@ -24,4 +25,19 @@ it('draws supported seal glyphs locally, including edited descriptions and empty
   expect(partial.slots).toHaveLength(1)
   for (const char of chars.slice(0, 200)) expect(onlyBundled(char)).toBe(true)
   await expect(compose(source, `⿰${jade}${String.fromCodePoint(0x3FC3F)}`)).rejects.toThrow()
+})
+
+it('composes any Unicode 18.0 Small Seal character via Sealie Unicode fallback shards', async () => {
+  const last = String.fromCodePoint(0x3FC3F)
+  const seq = `⿰${jade}${last}`
+  expect(onlyBundled(seq, false, true)).toBe(true)
+  const source = sourceFor(seq, { bundled: true })
+  const drawn = await compose(source, seq)
+  expect(drawn.d.length).toBeGreaterThan(100)
+
+  // Recursive Small Seal IDS for 福 (U+3D01E): ⿰𽀒⿱⿱𽀀𽍴𿤒
+  const fuSeq = '⿰\u{3D012}⿱⿱\u{3D000}\u{3D374}\u{3F912}'
+  expect(onlyBundled(fuSeq, false, true)).toBe(true)
+  const fuDrawn = await compose(sourceFor(fuSeq, { bundled: true }), fuSeq)
+  expect(fuDrawn.d.length).toBeGreaterThan(100)
 })
