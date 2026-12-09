@@ -680,6 +680,11 @@ const ENCLOSURE_FORMS = {
   },
 }
 
+// TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use 闸's 门 frame with a centered inner room.
+const REGULAR_MEN_HASH = 'b97d358c3bcf15eb2ac1886c13f9d89fc29a49f3c4dd1241c0e4d5c1558090d3'
+const REGULAR_MEN = ['闸', {
+  [REGULAR_MEN_HASH]: [1, 2, 7],
+}]
 // Woodblock 齋 fuses 示's stem into 齊's lower frame contour; 齎 keeps 齊 clean above 貝.
 const WOODBLOCK_QI = ['齎', {
   '6a1a6d30b03a4ad0df30e695f2f04eb7780ec95ba8153c7cbb8965d9f1f0be88': [3, 4, 7, 8, 9],
@@ -1029,6 +1034,7 @@ function counterBox(outer, inner, nested, style) {
 
 const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'woodblock') return WOODBLOCK_QI
+  if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
   if (op === '⿵' && outer === '网' && style === 'fangsong') return FANGSONG_WANG
   if (op === '⿵' && outer === '戌' && style === 'fangsong') return FANGSONG_XU
   if (op === '⿵' && outer === '戌' && style === 'woodblock') return WOODBLOCK_XU
@@ -2591,6 +2597,10 @@ export class Composer {
     if (written === '齊' && (this.data.manifest?.style ?? this.fontStyle) === 'woodblock') {
       list = list.filter(h => h.h !== '齋')
     }
+    // TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use REGULAR_MEN (间) instead.
+    if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
+      return []
+    }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }
 
@@ -4117,6 +4127,7 @@ export class Composer {
     // Where the designed character sets what the frame holds: 巴's box in 爬.
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
+    if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
     if (digest === FANGSONG_WANG_HASH) piece.held = [255, 25, 735, 355]
     if (digest === FANGSONG_WU_HASH) piece.held = [225, 55, 500, 425]
     if (digest === WOODBLOCK_WEI_HASH) piece.held = [215, 0, 565, 480]
@@ -4279,7 +4290,7 @@ export class Composer {
   /** Seat the inner group where the designed character sets its own: ⿺爪口's 口 in 巴's place in
    *  爬, so the inner part keeps clear of the sweep. */
   seatInDesignedFrame(op, children, groups) {
-    if (!ENCLOSURE_FORMS[op]?.[children[0]]) return
+    if (!enclosureEntry(op, children[0], this.fontStyle)) return
     const frame = groups[0]?.find(p => p.part?.held)
     if (!frame || !groups[1]?.length) return
     const room = mapped(frame.part.held, frame.source, frame.target)
@@ -5566,6 +5577,14 @@ export class Composer {
         }
       }
       if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
+      // Never thicken a single horizontal bar (一) vertically past its donor stroke height in a stack.
+      if (this.AXIS[op] === 1 && child === '一') {
+        const srcH = source.box[3] - source.box[1], boxH = box[3] - box[1]
+        if (srcH > 0 && boxH > srcH) {
+          const cy = (box[1] + box[3]) / 2
+          box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
+        }
+      }
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
         const hostGlyph = this.glyph(drawn.h)

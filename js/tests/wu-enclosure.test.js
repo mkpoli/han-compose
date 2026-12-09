@@ -193,4 +193,46 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     const totalH = top[3] - bottom[1]
     expect(barH).toBeLessThan(0.2 * totalH)
   })
+
+  it('caps 一 vertical height to its donor stroke height in learned() vertical stacks', () => {
+    const barDonor = {
+      ...glyph([100, 100, 900, 860],
+        [200, 300, 800, 300, 800, 860, 200, 860],
+        [100, 100, 900, 100, 900, 190, 100, 190]),
+      ink: 72000,
+    }
+    const bar = { ...glyph([100, 100, 900, 190], [100, 100, 900, 100, 900, 190, 100, 190]), ink: 72000 }
+    const roof = { ...glyph([100, 260, 900, 860], [100, 260, 900, 260, 900, 860, 100, 860]), ink: 200000 }
+    const composer = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: {},
+      rec: key => (key === '入' ? roof : key === '丕' ? barDonor : key === '一' ? bar : null),
+      hosts: (key, place) => (key === '一' && place === 'B'
+        ? [{ h: '丕', op: '⿱', i: 1, k: [1], b: [100, 100, 900, 190], g: 20, ok: true }]
+        : []),
+      places: () => [],
+    }, { fontStyle: 'fangsong' })
+    composer.learnedBoxes = () => [[80, 260, 920, 860], [80, 50, 920, 200]]
+    const parts = composer.learned('⿱', ['入', '一'], [80, 50, 920, 860])
+    expect(parts).not.toBeNull()
+    expect(parts[1].origin).toBe('learned 丕')
+    const barTarget = parts[1].target
+    expect(barTarget[3] - barTarget[1]).toBeLessThanOrEqual(90.5)
+  })
+
+  it('skips simplified 门 host cuts on regular/kaisho so REGULAR_MEN seats the inner part', () => {
+    const gate = { ...glyph([112, -67, 864, 790], [112, -67, 864, -67, 864, 790, 112, 790]), ink: 80000 }
+    const makeComposer = (manifestStyle, fontStyle) => new Composer({
+      manifest: { constants, spelled: [], style: manifestStyle },
+      layout: null,
+      rec: key => (key === '闸' ? gate : null),
+      hosts: (key, place) => (key === '门' && place === '⿵0'
+        ? [{ h: '闸', op: '⿵', i: 0, k: [0], b: [112, -67, 864, 790], ok: true }]
+        : []),
+      places: () => [],
+    }, { fontStyle })
+    expect(makeComposer('kaisho', 'regular').hostsOf('门', '⿵0')).toEqual([])
+    expect(makeComposer('regular', 'regular').hostsOf('门', '⿵0')).toEqual([])
+    expect(makeComposer('sans', 'sans').hostsOf('门', '⿵0').map(h => h.h)).toEqual(['闸'])
+  })
 })
