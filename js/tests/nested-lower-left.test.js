@@ -329,7 +329,11 @@ describe('米 and 走 lower-left frames', () => {
       places: key => key === '走' ? ['⿺0'] : key === '充' ? ['R'] : store.places(key),
     }
     const withNativeWalk = new Composer(withWalkHosts).compose('⿺走充')
+    const walkSketch = new Composer(withWalkHosts).sketch('⿺走充')
     expect(withNativeWalk[0].origin).toBe('learned 超')
+    // sketch() skips the designed 趄 fallback when a native 走:⿺0 host exists, matching learned().
+    expect(walkSketch[1].box[0]).toBeCloseTo(withNativeWalk[1].target[0], 0)
+    expect(walkSketch[1].box[2]).toBeCloseTo(withNativeWalk[1].target[2], 0)
     const innerH = withNativeWalk[1].target[3] - withNativeWalk[1].target[1]
     const outerH = withNativeWalk[0].target[3] - withNativeWalk[0].target[1]
     expect(innerH).toBeGreaterThan(outerH * 0.65)
@@ -346,6 +350,11 @@ describe('米 and 走 lower-left frames', () => {
     const fbInnerH = fallbackParts[1].target[3] - fallbackParts[1].target[1]
     const fbInnerW = fallbackParts[1].target[2] - fallbackParts[1].target[0]
     expect(fbInnerH / fbInnerW).toBeGreaterThan(1.25)
+    // Open sides (top, right) of clearLowerLeftRoom stay open up to the frame's ink opening
+    // rather than shrinking the donor's held box by 0.90.
+    const designedWalk = new Composer(withoutWalkHosts).enclosureForm('⿺', '走')
+    expect(designedWalk.piece.held[3]).toBeCloseTo(designedWalk.piece.box[3], 0)
+    expect(fallbackParts[1].target[3]).toBeGreaterThan(fallbackParts[0].target[3] * 0.85)
   })
 
   it('draws the Fangsong net from the four contours above 正 in 罡', async () => {

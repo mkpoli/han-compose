@@ -2732,7 +2732,7 @@ export class Composer {
       return [room[0] + width * ((flipped ? 0.09 : 0.07) + narrow * 0.09), room[1] - height * (flipped ? 0.10 : 0.18),
         room[2] - width * 0.035, room[3] + height * 0.22]
     }
-    if (typeof inner !== 'string' || isEmpty(inner) || this.excluded(inner)) return null
+    if ((inner !== '口' && inner !== '日') || this.excluded(inner)) return null
     const own = this.glyph(inner)
     if (!own) return null
     const seat = fitted(tightBox(own), room, 1.12)
@@ -2970,9 +2970,15 @@ export class Composer {
     return this.hookInkMeasurements.get(key)
   }
 
+  /** Whether an enclosing lower-left operand has a usable native `⿺0` host library. */
+  hasNativeLowerLeftHost(outer) {
+    return outer === '走' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && this.cutOf(h))
+  }
+
   /** Place the enclosing strokes and map their opening into the same cell. */
   lowerLeftFrame(node, region, counterEntry = null) {
     if (!Array.isArray(node) || node[0] !== '⿺' || !(counterEntry || lowerLeftFrames.has(node[1]) || brushClaw(node[1], this.fontStyle))) return null
+    if (!counterEntry && this.hasNativeLowerLeftHost(node[1])) return null
     const cut = this.enclosureForm('⿺', node[1], counterEntry)
     if (!cut?.piece.held) return null
     const { piece } = cut
@@ -4155,12 +4161,17 @@ export class Composer {
     // needs clearance at both corners, even though 寸 itself leaves them empty.
     if (char === '兡') {
       // Serif's 百 projects its top 一 over 克. Its rectangular body is the
-      // usable seat. In TW-Kai the body and cap are a continuous contour.
+      // usable seat for baiSeat operands; other operands use the full ink-free opening.
       const body = digest === SERIF_BAI_HASH
         ? union([2, 3, 4, 5].map(i => pointsBox(glyph.contours[i].light))) : piece.held
       piece.held = digest === SERIF_BAI_HASH
         ? [body[0] - 48, body[1] + 85, body[2] - 7, body[3]]
         : shrunk(body, 0.92)
+      const opening = this.roomFromInk('⿺', [placed(piece, piece.box, piece.box, 0, 'host 兡')], piece.box)
+      if (opening) {
+        const tipInset = (piece.box[2] - piece.box[0]) * 0.02
+        piece.openHeld = [opening[0], opening[1], opening[2] - tipInset, opening[3]]
+      }
     } else if ((lowerLeftFrames.has(node) || brushClaw(node, this.fontStyle)) && piece.held) this.clearLowerLeftRoom(piece, char)
     else if (op === '⿹' && rightTopFrames.has(node) && piece.held) this.clearRightTopRoom(piece, char)
     return { record: { h: char }, piece }
@@ -4350,18 +4361,17 @@ export class Composer {
     return piece
   }
 
-  /** Intersect a donor's interior with the ink-free space above its foot.
-   * A rectangular replacement fills corners the original inner glyph left open. */
+  /** Intersect a donor's interior with the ink-free space above its foot on the closed sides
+   *  (left, bottom), while keeping the full ink-free opening on the open sides (right, top)
+   *  with a small sweep-tip allowance on the right. */
   clearLowerLeftRoom(piece, char) {
     const frame = placed(piece, piece.box, piece.box, 0, `host ${char}`)
     const opening = this.roomFromInk('⿺', [frame], piece.box)
     if (opening) {
-      const [l, b, r, t] = piece.held
-      const clear = [Math.max(l, opening[0]), Math.max(b, opening[1]), Math.min(r, opening[2]), Math.min(t, opening[3])]
-      if (clear[0] < clear[2] && clear[1] < clear[3]) {
-        piece.held = shrunk(clear, 0.90)
-        if (char !== '尅') piece.held[0] += (piece.held[2] - piece.held[0]) * 0.055
-      }
+      const [l, b] = piece.held
+      const tipInset = (piece.box[2] - piece.box[0]) * 0.02
+      const clear = [Math.max(l, opening[0]), Math.max(b, opening[1]), opening[2] - tipInset, opening[3]]
+      if (clear[0] < clear[2] && clear[1] < clear[3]) piece.held = clear
     }
     return piece
   }
@@ -4490,13 +4500,14 @@ export class Composer {
     if (!ENCLOSURE_FORMS[op]?.[children[0]]) return
     const frame = groups[0]?.find(p => p.part?.held)
     if (!frame || !groups[1]?.length) return
-    const room = mapped(frame.part.held, frame.source, frame.target)
+    let room = mapped(frame.part.held, frame.source, frame.target)
     const box = union(groups[1].map(drawnBox))
     const inner = unflippedOperand(children[1])
     const borrowed = groups[1].every(p => /^(learned|host) /.test(p.origin ?? ''))
+    const bai = enclosureEntry(op, children[0], this.fontStyle) === KE_BAI && this.baiSeat(children[1], room)
+    if (!bai && frame.part.openHeld) room = mapped(frame.part.openHeld, frame.source, frame.target)
     const own = (children[0] === '米' || children[0] === '走') && !borrowed && typeof inner === 'string' && !isEmpty(inner) && !this.excluded(inner) && this.glyph(inner)
-    const ownSeat = own ? fitted(tightBox(own), room, 1.15)
-      : enclosureEntry(op, children[0], this.fontStyle) === KE_BAI && this.baiSeat(children[1], room)
+    const ownSeat = own ? fitted(tightBox(own), room, 1.15) : bai
     const seat = ownSeat || fitted(box, room, this.C.STRETCH)
     const mouth = children[0] === '克' && ownSeat && groups[1].length === 1 && this.baiMouth(children[1], groups[1][0].target)
     if (mouth) {
@@ -4509,6 +4520,12 @@ export class Composer {
       if (p.flips) p.flips = p.flips.map(flip => ({
         ...flip, about: mapped([...flip.about, ...flip.about], box, seat).slice(0, 2),
       }))
+    }
+    if (op === '⿺' && !bai && !this.partial) {
+      const fitRegion = union([...groups[0].map(p => p.target), room])
+      if (this.collide(groups[0], groups[1], fitRegion, 128) > this.C.COLLIDE) {
+        this.fit(groups[0], groups[1], fitRegion, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
+      }
     }
     if (op === '⿹' && rightTopFrames.has(children[0])) {
       if (this.fontStyle === 'pen-writing' && !this.partial) {
@@ -5181,7 +5198,7 @@ export class Composer {
     // 走 has native ⿺ host libraries (超, 趙, 赿, …), so prefer its best ranked ⿺ host
     // and fall back to the designed 趄 cut only when no native ⿺ host is present.
     const walkOuter = op === '⿺' && index === 0 && node === '走'
-    if ((op === '⿺' && index === 0 && (node === '爪' || (!walkOuter && lowerLeftFrames.has(node))))
+    if ((op === '⿺' && index === 0 && (node === '爪' || (lowerLeftFrames.has(node) && !this.hasNativeLowerLeftHost(node))))
       || (op === '⿹' && index === 0 && rightTopFrames.has(node))) {
       const designed = this.enclosureForm(op, node)
       if (designed) return designed
