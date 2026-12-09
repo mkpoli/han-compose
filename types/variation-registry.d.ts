@@ -114,3 +114,27 @@ export declare function ucvFamilies<E extends UcvEntry, S, G>(data: {
     source: S;
     groups: G;
 }[];
+export type PartIndexSpelling = {
+    text: string;
+    tier: 'exact' | 'near';
+    source?: string;
+    evidence?: string[];
+};
+export type PartIndexEntry = {
+    id: string;
+    head: string;
+    kind: 'encoded' | 'unencoded';
+    family?: string;
+    spellings: PartIndexSpelling[];
+};
+/** @typedef {{ text: string, tier: 'exact' | 'near', source?: string, evidence?: string[] }} PartIndexSpelling */
+/** @typedef {{ id: string, head: string, kind: 'encoded' | 'unencoded', family?: string, spellings: PartIndexSpelling[] }} PartIndexEntry */
+/**
+ * Import a Han Part Index (`ids-input/han-part-index` v1) as variation families.
+ * Multi-spelling parts become families keyed by `part/<id>` whose forms preserve each
+ * exact or near spelling without collapsing them.
+ * @param {{ parts: PartIndexEntry[] }} data
+ */
+export declare function partFamilies(data: {
+    parts: PartIndexEntry[];
+}): VariationFamily[];

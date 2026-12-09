@@ -15,7 +15,9 @@ export declare const grassIVS: Readonly<{
 }>;
 /** Contextual drawing key for a single grass radical token. @param {string} text */
 export declare const grassShape: (text: string) => string | undefined;
-/** Compositional part key for form/cut lookup (`卝` -> `⻀`, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
+/** Minimum contour count required for a host cut of a split/inward grass part (rejects 1-contour 艹 cuts). */
+export declare const MIN_VARIANT_CONTOURS: Map<string, number>;
+/** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
 export declare const partKey: (text: string) => string;
 /** Attested spellings of the grass radical, grouped by the contextual shape used by the
  * composer. The literal drawings are feature values. Look up each exact sequence in the
