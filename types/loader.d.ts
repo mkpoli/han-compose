@@ -76,7 +76,8 @@ export declare function size(tree: any): {
 export declare const tooLarge: (tree: any) => boolean;
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */
 export declare const svgBox: (b: any) => any[];
-export declare function sketch(source: any, sequence: any, { fontStyle }?: {
+export declare function sketch(source: any, sequence: any, { fontStyle, carSlots }?: {
+    carSlots?: number[] | undefined;
     fontStyle?: string | undefined;
 }): Promise<any>;
 /**
@@ -96,7 +97,8 @@ export declare function sketch(source: any, sequence: any, { fontStyle }?: {
  * `cells: true` and its parts' `origin` reads `cells <char>`.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export declare function compose(source: any, sequence: any, { exclude, face, separate, fontStyle, layout, keepBars }?: {
+export declare function compose(source: any, sequence: any, { exclude, face, separate, fontStyle, layout, keepBars, carSlots }?: {
+    carSlots?: number[] | undefined;
     exclude?: never[] | undefined;
     face?: null | undefined;
     fontStyle?: string | undefined;

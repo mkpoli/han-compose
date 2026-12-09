@@ -60,6 +60,7 @@ export declare class Composer {
     SLOTS: any;
     face: any;
     separate: boolean;
+    carSlots: any[];
     fontStyle: string;
     keepBars: boolean;
     hosted: boolean;
@@ -99,7 +100,8 @@ export declare class Composer {
      * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
      * so a view that changes one part can address its leaf.
      */
-    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, disableRules, traceRules }?: {
+    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, traceRules }?: {
+        carSlots?: never[] | undefined;
         disableRules?: null | undefined;
         exclude?: never[] | undefined;
         face?: null | undefined;
@@ -495,7 +497,15 @@ export declare class Composer {
         fixed: boolean;
     }[] | null;
     /** Native brush drawings at the operand bounds recorded for a particular character. */
-    referenceParts(node: any, region: any): {
+    referenceParts(node: any, region: any): ({
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        empty: number;
+    } | {
         part: any;
         source: any;
         target: any;
@@ -503,7 +513,7 @@ export declare class Composer {
         native: any;
         origin: any;
         fixed: boolean;
-    }[] | null;
+    })[] | null;
     sharedMouthInscription(node: any, region: any): {
         part: any;
         source: any;
