@@ -631,6 +631,7 @@ const ENCLOSURE_FORMS = {
       '32acd8662f39756ae47755e87be4cae6a5172496083c5700703f3dfdaef4a335': [0, 1, 2],
       '66f0f2aff64d0e5454190791c8ec41c54a53da22420fff7cabfbeef5cfd5dbdb': [0, 1, 2, 3, 4],
       '26a8dba8b102e3c211aafb6a6f20104e2029f1effd7d1be7931ee26070bb7bbe': [0, 2],
+      'a6d934cbc0a666ee1013d730e8f066142522a82ad658eedd48e46ebdbd22c395': [0, 2],
     }],
     // The enclosing strokes of 爬, separate from 巴 in both Noto faces, Fangsong and Kureedo.
     爪: ['爬', {
