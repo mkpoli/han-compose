@@ -1668,6 +1668,28 @@ describe('⿱⿰虎⿿虎貝', () => {
     // Unmatched faces stay unchanged.
     expect(componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'serif' })).toEqual([left, turned, shell])
   })
+
+  it('separates and emboldens Pen (Kureedo) full-em glyph 虎 pairs and supports learned 䖘 cuts', () => {
+    const left = part('glyph 虎', em, [98, 424, 463, 801], [em])
+    const turned = { ...part('glyph 虎', em, [452, 411, 907, 798], [em]), flips: [{ x: true, y: true, about: [680, 604] }] }
+    const shell = part('learned 贅', em, [138, -88, 836, 389], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'pen-writing' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeCloseTo(r.target[1], 6)
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(Math.abs(l.weight[0])).toBeCloseTo(0.65, 5)
+    expect(l.weight).toEqual(r.weight)
+    expect(l.fixed && r.fixed && s.fixed).toBe(true)
+
+    const nestedLeft = part('learned 䖘', em, [269, 403, 560, 776], [em])
+    const [nl, nr, ns] = componentFix('⿱⿰虎⿿虎貝', [nestedLeft, turned, shell], {
+      fontStyle: 'pen-writing', staticFace: true, staticBalance: () => {},
+    })
+    expect(nr.part).toBe(nestedLeft.part)
+    expect(nr.target[0]).toBeGreaterThan(nl.target[2])
+    expect(ns.fixed).toBe(true)
+  })
 })
 
 describe('唯吾知足 ⿱五⿻足⿰矢隹 / ⿳五⿲矢口隹龰', () => {
