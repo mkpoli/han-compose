@@ -373,6 +373,18 @@ export function shrunk(box, share) {
   return [cx - hw, cy - hh, cx + hw, cy + hh]
 }
 
+/** `box` inset by `(1 - share) / 2` on the closed sides in `sides`, leaving open sides flush. */
+export function insetOpening(box, sides, share) {
+  const [x0, y0, x1, y1] = box
+  const dx = (x1 - x0) * (1 - share) / 2, dy = (y1 - y0) * (1 - share) / 2
+  return [
+    sides.includes('L') ? x0 + dx : x0,
+    sides.includes('B') ? y0 + dy : y0,
+    sides.includes('R') ? x1 - dx : x1,
+    sides.includes('T') ? y1 - dy : y1,
+  ]
+}
+
 /** The share of `box` lying inside `room`. */
 export function within(box, room) {
   const w = Math.max(0, Math.min(box[2], room[2]) - Math.max(box[0], room[0]))

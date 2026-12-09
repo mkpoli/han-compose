@@ -4065,12 +4065,35 @@ class Composer:
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
                 # part keeps its learned box, kept clear of those strokes.
-                groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
-                _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=box)
+                g_drawn, g_k, g_source = drawn, k, source
+                if self._stretch(g_source.box, box) > STRETCH:
+                    other = self._host(op, i, child, children[:1], box)
+                    if other is not None:
+                        g_drawn, g_k = other
+                        g_source = g_drawn.pieces[g_k]
+                if self._stretch(g_source.box, box) > STRETCH:
+                    cand = self._node(child, box)
+                else:
+                    cand = [Placed(g_source, g_source.box, fitted(g_source.box, box), native=self.ink(g_drawn.char), origin=f"learned {g_drawn.char}")]
+                _fit_inside(groups[0], cand, region or self.face, self.font.stem[0][0], room=box)
+                opening = self._room(op, groups[0], region or self.face)
+                room = opening and _inset_opening(opening, ENCLOSE[op], OPENING_SHARE)
+                cand_area = _area(_union_boxes([p.target for p in cand]))
+                if room is not None and _within(box, room) >= ROOM_TRUST and cand_area < _area(room) * 0.72:
+                    r_drawn, r_k = self._host(op, i, child, children[:1], room) or (drawn, k)
+                    r_source = r_drawn.pieces[r_k]
+                    if self._stretch(r_source.box, room) > STRETCH:
+                        reshaped = self._node(child, room)
+                    else:
+                        reshaped = [self._place(r_source, room, self.ink(r_drawn.char), f"learned {r_drawn.char}")]
+                    if (_fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=room)
+                            and _area(_union_boxes([p.target for p in reshaped])) > cand_area * 1.15):
+                        cand = reshaped
+                groups.append(cand)
                 continue
             if op in ENCLOSE and i == 1:
                 room = self._room(op, groups[0], region or self.face)
-                room = room and _shrunk(room, OPENING_SHARE)
+                room = room and _inset_opening(room, ENCLOSE[op], OPENING_SHARE)
                 if room is not None and (_within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
@@ -4129,8 +4152,19 @@ class Composer:
                 # clear of them, within that box or the opening where that is larger (子 under 乃's
                 # fold in 孕).
                 opening = self._room(op, groups[0], region or self.face)
-                limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
+                limit = box if opening is None or _area(opening) <= _area(box) else _inset_opening(opening, ENCLOSE[op], OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+                if opening is not None and self._stretch(source.box, limit) > STRETCH:
+                    cur_area = _area(_union_boxes([p.target for p in groups[1]]))
+                    r_drawn, r_k = self._host(op, i, child, children[:1], limit) or (drawn, k)
+                    r_source = r_drawn.pieces[r_k]
+                    if self._stretch(r_source.box, limit) > STRETCH:
+                        reshaped = self._node(child, limit)
+                    else:
+                        reshaped = [self._place(r_source, limit, self.ink(r_drawn.char), f"learned {r_drawn.char}")]
+                    if (_fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=limit)
+                            and _area(_union_boxes([p.target for p in reshaped])) > cur_area * 1.15):
+                        groups[1] = reshaped
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
@@ -4957,11 +4991,30 @@ def _ink_box(group: list[Placed]) -> Box:
             max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
+def _union_boxes(boxes: list[Box]) -> Box:
+    return (
+        min(b[0] for b in boxes), min(b[1] for b in boxes),
+        max(b[2] for b in boxes), max(b[3] for b in boxes),
+    )
+
+
 def _shrunk(box: Box, share: float) -> Box:
     """`box` scaled by `share` about its centre."""
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     hw, hh = (box[2] - box[0]) * share / 2, (box[3] - box[1]) * share / 2
     return (cx - hw, cy - hh, cx + hw, cy + hh)
+
+
+def _inset_opening(box: Box, sides: str, share: float) -> Box:
+    """`box` inset by `(1 - share) / 2` on the closed sides in `sides`, leaving open sides flush."""
+    x0, y0, x1, y1 = box
+    dx, dy = (x1 - x0) * (1 - share) / 2, (y1 - y0) * (1 - share) / 2
+    return (
+        x0 + dx if "L" in sides else x0,
+        y0 + dy if "B" in sides else y0,
+        x1 - dx if "R" in sides else x1,
+        y1 - dy if "T" in sides else y1,
+    )
 
 
 def _area(box: Box) -> float:

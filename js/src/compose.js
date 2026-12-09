@@ -53,7 +53,7 @@ import { isPua } from './pua.js'
 // `data.identity(key)`: the key's sequence and the character it describes, without its record; one
 // over an export with a kin table answers `data.kin()` with it (`kin`, `kinOuter`).
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
-  placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
+  placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, insetOpening, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { brushFace, ownFormsOnly, componentParts, componentPosition, componentPositionBox, componentRecord, containsComponentForm, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
@@ -5712,7 +5712,7 @@ export class Composer {
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
             && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > C.COLLIDE) {
             if (C.CLEARED.includes(op)) {
-              const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+              const limit = !opening || area(opening) <= area(box) ? box : insetOpening(opening, this.ENCLOSE[op], C.OPENING_SHARE)
               this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
             } else {
               const fitRoom = opening && within(box, opening) >= C.ROOM_TRUST ? opening : box
@@ -5796,13 +5796,36 @@ export class Composer {
         }
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
-        groups.push([placed(source, source.box, fitted(source.box, box, C.STRETCH), this.ink(drawn.h), `learned ${drawn.h}`)])
-        this.fit(groups[0], groups[1], frameOf, stem, C, { room: box })
+        let gDrawn = drawn, gSource = source
+        if (stretchOf(gSource.box, box) > C.STRETCH) {
+          const other = this.host(op, i, child, children.slice(0, 1), box)
+          if (other) ({ record: gDrawn, piece: gSource } = other)
+        }
+        let cand = stretchOf(gSource.box, box) > C.STRETCH
+          ? this.node(child, box)
+          : [placed(gSource, gSource.box, fitted(gSource.box, box, C.STRETCH), this.ink(gDrawn.h), `learned ${gDrawn.h}`)]
+        this.fit(groups[0], cand, frameOf, stem, C, { room: box })
+        const opening = this.room(op, groups[0], frameOf)
+        const room = opening && insetOpening(opening, this.ENCLOSE[op], C.OPENING_SHARE)
+        const candArea = area(union(cand.map(p => p.target)))
+        if (room && within(box, room) >= C.ROOM_TRUST && candArea < area(room) * 0.72) {
+          let rDrawn = drawn, rSource = source
+          const other = this.host(op, i, child, children.slice(0, 1), room)
+          if (other) ({ record: rDrawn, piece: rSource } = other)
+          const reshaped = stretchOf(rSource.box, room) > C.STRETCH
+            ? this.node(child, room)
+            : [this.place(rSource, room, this.ink(rDrawn.h), `learned ${rDrawn.h}`)]
+          if (this.fit(groups[0], reshaped, frameOf, stem, C, { room, anchor: centre(this.held(room, op, frameOf)) })
+            && area(union(reshaped.map(p => p.target))) > candArea * 1.15) {
+            cand = reshaped
+          }
+        }
+        groups.push(cand)
         continue
       }
       if (op in this.ENCLOSE && i === 1) {
         let room = this.room(op, groups[0], frameOf)
-        room = room && shrunk(room, C.OPENING_SHARE)
+        room = room && insetOpening(room, this.ENCLOSE[op], C.OPENING_SHARE)
         if (room && (within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
@@ -5858,8 +5881,21 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { size: 256, room: box })
       if (C.CLEARED.includes(op) && i === 1 && this.collide(groups[0], groups[1], frameOf, 64) > C.COLLIDE) {
         const opening = this.room(op, groups[0], frameOf)
-        const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+        const limit = !opening || area(opening) <= area(box) ? box : insetOpening(opening, this.ENCLOSE[op], C.OPENING_SHARE)
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
+        if (opening && stretchOf(source.box, limit) > C.STRETCH) {
+          const curArea = area(union(groups[1].map(p => p.target)))
+          let rDrawn = drawn, rSource = source
+          const other = this.host(op, i, child, children.slice(0, 1), limit)
+          if (other) ({ record: rDrawn, piece: rSource } = other)
+          const reshaped = stretchOf(rSource.box, limit) > C.STRETCH
+            ? this.node(child, limit)
+            : [this.place(rSource, limit, this.ink(rDrawn.h), `learned ${rDrawn.h}`)]
+          if (this.fit(groups[0], reshaped, frameOf, stem, C, { room: limit, anchor: centre(limit) })
+            && area(union(reshaped.map(p => p.target))) > curArea * 1.15) {
+            groups[1] = reshaped
+          }
+        }
       }
     }
     if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
