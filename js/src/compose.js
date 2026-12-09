@@ -24,7 +24,7 @@ import { isQiFamily, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { grassShape, partKey } from './variants.js'
+import { grassShape, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
@@ -2515,7 +2515,10 @@ export class Composer {
   alternatives(node, place) {
     const key = this.renderKey(node), raw = Array.isArray(node) ? keyOf(node) : key
     const out = raw !== key ? [raw, key] : [key]
+    const pk = partKey(key)
+    if (pk !== key && !out.includes(pk)) out.push(pk)
     for (const form of this.rec(key, false)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
+    if (pk !== key) for (const form of this.rec(pk, false)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
     return out
   }
 
@@ -2538,6 +2541,15 @@ export class Composer {
     // Older Zhuque exports index 練 and 煉 by their Japanese descriptions. Their right cut is 柬.
     if (written === '東' && (this.data.manifest?.style ?? this.fontStyle) === 'fangsong') {
       list = list.filter(h => h.h !== '練' && h.h !== '煉')
+    }
+    // Variant witness guard: reject host cuts whose contour count cannot match a split/inward part
+    // (e.g. a 1-contour connected 艹 cut from 𬵴 or 𦆇 indexed under 卝).
+    const minContours = MIN_VARIANT_CONTOURS.get(written)
+    if (minContours !== undefined) {
+      list = list.filter(h => {
+        const cut = this.cutOf(h)
+        return !cut || cut.count >= minContours
+      })
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }

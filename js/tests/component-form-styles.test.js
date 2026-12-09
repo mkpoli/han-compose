@@ -448,3 +448,19 @@ it('draws 卝 in compounds from the ⻀ component form across all six faces whil
     rec: () => null, hosts: () => [], places: () => [] })
   expect(parser.parse('⿰女⿱卝辰')).toEqual(['⿰', '女', ['⿱', '卝', '辰']])
 })
+
+it('rejects 1-contour wrong-variant cuts for 卝 and shares host alternatives for radical duplicates', () => {
+  const oneContour = { h: '𬵴', p: [['MLLL', [0, 0, 10, 0, 10, 10, 0, 10]]], b: [0, 0, 10, 10] }
+  const twoContours = { h: '茍', p: [['MLLL', [0, 0, 4, 0, 4, 10, 0, 10]], ['MLLL', [6, 0, 10, 0, 10, 10, 6, 10]]], b: [0, 0, 10, 10] }
+  const composer = new Composer({
+    manifest: { constants, spelled: [] },
+    layout: null,
+    rec: () => null,
+    hosts: ch => ch === '卝' ? [oneContour, twoContours] : [],
+    places: () => [],
+  })
+  expect(composer.hostsOf('卝', 'T').map(h => h.h)).toEqual(['茍'])
+  expect(composer.alternatives('⺅', 'L')).toContain('亻')
+  expect(composer.alternatives('⺉', 'R')).toContain('刂')
+  expect(composer.alternatives('⺡', 'L')).toContain('氵')
+})
