@@ -49,26 +49,42 @@ function dilateMask(mask, size, radius) {
 }
 
 /**
- * Measure both raw 2D ink overlap and dilated clearance overlap of `b` against `a`.
+ * Measure both raw 2D ink overlap and dilated clearance overlap of `b` against `a`, split across
+ * `bCx` so `resolveInterlockCollision` can distinguish a two-sided arch squeeze from a one-sided
+ * serif tail touch.
  * @param {Uint8Array} maskA
  * @param {Uint8Array} clearMaskA
  * @param {any[]} b
+ * @param {number} bCx
  * @param {number} size
  */
-function overlapMetrics(maskA, clearMaskA, b, size) {
+function overlapMetrics(maskA, clearMaskA, b, bCx, size) {
   const ringsB = groupRings(b)
-  if (!ringsB.length) return { raw: 0, clear: 0 }
+  if (!ringsB.length) return { raw: 0, clear: 0, left: 0, right: 0 }
   const maskB = fill(ringsB, size, EM_BOX)
+  const unitX = (EM_BOX[2] - EM_BOX[0]) / size
+  const midCol = Math.max(0, Math.min(size - 1, Math.round((bCx - EM_BOX[0]) / unitX - 0.5)))
   let rawBoth = 0, clearBoth = 0, total = 0
-  for (let i = 0; i < maskB.length; i++) {
-    if (maskB[i]) {
+  let leftWeighted = 0, rightWeighted = 0
+  for (let r = 0; r < size; r++) {
+    const base = r * size
+    for (let c = 0; c < size; c++) {
+      const i = base + c
+      if (!maskB[i]) continue
       total++
-      if (maskA[i]) rawBoth++
-      if (clearMaskA[i]) clearBoth++
+      const rw = maskA[i] ? 1 : 0
+      const cw = clearMaskA[i] ? 1 : 0
+      rawBoth += rw
+      clearBoth += cw
+      const w = 3 * rw + cw
+      if (w) {
+        if (c < midCol) leftWeighted += w
+        else rightWeighted += w
+      }
     }
   }
   const denom = Math.max(total, 1)
-  return { raw: rawBoth / denom, clear: clearBoth / denom }
+  return { raw: rawBoth / denom, clear: clearBoth / denom, left: leftWeighted / denom, right: rightWeighted / denom }
 }
 
 /**
@@ -112,12 +128,16 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size 
   const widthB = boxB[2] - boxB[0]
   if (!(widthB > 0)) return false
   const ringsA = groupRings(a)
-  if (!ringsA.length) return false
+  const ringsB = groupRings(b)
+  if (!ringsA.length || !ringsB.length) return false
   const maskA = fill(ringsA, size, EM_BOX)
+  const maskB = fill(ringsB, size, EM_BOX)
   const unitX = (EM_BOX[2] - EM_BOX[0]) / size
   const unitY = (EM_BOX[3] - EM_BOX[1]) / size
   const midCol = Math.max(0, Math.min(size - 1, Math.round(((boxB[0] + boxB[2]) / 2 - EM_BOX[0]) / unitX - 0.5)))
 
+  // Gate on b's actual ink inside the pocket, not empty space between box edges: a's flanking legs
+  // must run beside rows where b actually has ink.
   let openPocketRows = 0
   const samples = 5
   const yLo = boxA[1] + 0.10 * interlock
@@ -128,9 +148,15 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size 
     if (maskA[r * size + midCol]) continue
     const lw = scanArchWall(maskA, size, r, midCol, -1, unitX)
     const rw = scanArchWall(maskA, size, r, midCol, 1, unitX)
-    if (Number.isFinite(lw) && Number.isFinite(rw) && rw - lw >= 0.35 * widthB) {
-      openPocketRows++
+    if (!Number.isFinite(lw) || !Number.isFinite(rw) || rw - lw < 0.35 * widthB) continue
+    const cLo = Math.max(0, Math.floor((lw - EM_BOX[0]) / unitX))
+    const cHi = Math.min(size - 1, Math.ceil((rw - EM_BOX[0]) / unitX))
+    let hasBInk = false
+    const base = r * size
+    for (let c = cLo; c <= cHi; c++) {
+      if (maskB[base + c]) { hasBInk = true; break }
     }
+    if (hasBInk) openPocketRows++
   }
   return openPocketRows >= 2
 }
@@ -467,14 +493,22 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
 
   const shrunkBar = shrinkTopBarUnderArch(maskA, b, { stem, size })
 
-  const base = overlapMetrics(maskA, clearMaskA, b, size)
-  if (base.raw <= RAW_OVERLAP_TOL && base.clear <= tol) return shrunkBar
-
   const origTargets = b.map(p => p.target.slice())
   const boxB = union(origTargets)
   const bCx = (boxB[0] + boxB[2]) / 2
   const bY0 = boxB[1]
   const bH = Math.max(boxB[3] - boxB[1], 1)
+
+  const base = overlapMetrics(maskA, clearMaskA, b, bCx, size)
+  if (base.raw <= RAW_OVERLAP_TOL && base.clear <= tol) return shrunkBar
+
+  // Only allow aggressive symmetrical narrowing when BOTH sides of b are squeezed by the arch legs;
+  // a one-sided serif tail touch (like 大 over 區/区 in 奩/奁) should lower b or narrow gently at
+  // most, never crush the whole component to 0.80.
+  const maxSide = Math.max(base.left, base.right)
+  const minSide = Math.min(base.left, base.right)
+  const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
+  const scales = twoSidedSqueeze ? NARROW_SCALES : [1.0, 0.94]
 
   /** @param {number} sx @param {number} dy */
   const applyCandidate = (sx, dy) => {
@@ -494,15 +528,15 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const baseScore = 3 * base.raw + base.clear
   let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
 
-  for (const sx of NARROW_SCALES) {
+  for (const sx of scales) {
     for (const dy of DOWN_SHIFTS) {
       if (sx === 1.0 && dy === 0) continue
       if (sx < 1.0 && dy < -45) continue
       applyCandidate(sx, dy)
-      const ov = overlapMetrics(maskA, clearMaskA, b, size)
+      const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
       const score = 3 * ov.raw + ov.clear
       const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-      const cost = 1.5 * Math.abs(dy) + 220 * (1 - sx)
+      const cost = 1.5 * Math.abs(dy) + (twoSidedSqueeze ? 220 : 380) * (1 - sx)
       const better = (clears && !best.clears)
         || (clears && best.clears && cost < best.cost)
         || (!clears && !best.clears && score < best.score - 0.005)

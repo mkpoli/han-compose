@@ -174,4 +174,26 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     resolveInterlockCollision([topArch], [multi], { stem: 80 })
     expect(Array.from(multi.part.contours[0].light)).toEqual(Array.from(origS1))
   })
+
+  test('gates pocket on actual b ink and refuses aggressive symmetrical narrowing on one-sided contact', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 200, 760)
+    const rightLeg = rectContour(800, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+
+    // b has a tall target box [250..750, 0..340], but its only ink sits at [250..750, 0..180] (below arch legs).
+    const emptyTopB = makePlaced([rectContour(250, 0, 750, 180)], [250, 0, 750, 340])
+    expect(isInterlockedVerticalPair([topArch], [emptyTopB], { facingY: 20, stem: 80 })).toBe(false)
+
+    // One-sided left corner touch only ([195..720, 60..420] touches leftLeg [100..200], far from rightLeg [800..900]).
+    const oneSided = makePlaced([
+      rectContour(195, 380, 720, 420),
+      rectContour(195, 60, 235, 420),
+      rectContour(680, 60, 720, 420),
+    ], [195, 60, 720, 420])
+    const origW = oneSided.target[2] - oneSided.target[0]
+    resolveInterlockCollision([topArch], [oneSided], { stem: 60 })
+    // Must not aggressively narrow below 0.94 on a one-sided touch.
+    expect((oneSided.target[2] - oneSided.target[0]) / origW).toBeGreaterThanOrEqual(0.93)
+  })
 })
