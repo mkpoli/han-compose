@@ -25,9 +25,11 @@ describe('a host-less export', () => {
   it('lays a sequence out by its plain shares', async () => {
     const boxes = async hosts => (await compose(exportWith({ hosts }), '⿰木口')).parts.map(part => part.box)
     const [plain, learned] = [await boxes({ bytes: 0 }), await boxes({ bytes: 1 })]
-    // The split follows the learned boxes at x 560; the glyphs fill the full height instead of the
-    // learned part boxes, and stay apart.
-    expect(learned[1][0]).toBeCloseTo(560, 0)
+    // The split follows the learned boxes (x 440 / 560, settled inward for sans clearance);
+    // the host-less glyphs fill the full height instead of the learned part boxes, and stay apart.
+    expect(learned[0][0] + learned[0][2]).toBeCloseTo(440, 0)
+    expect(learned[1][0]).toBeGreaterThan(520)
+    expect(learned[1][0]).toBeLessThanOrEqual(560)
     expect(plain[0][3]).toBeGreaterThan(learned[0][3] + 100)
     expect(plain[0][0] + plain[0][2]).toBeLessThan(plain[1][0])
   })

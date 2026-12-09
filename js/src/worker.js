@@ -35,7 +35,7 @@ self.onmessage = async ({ data }) => {
           v + share*(sketches.get(j)?.[i]?.box[k] ?? leaf.box[k]),0))})))
     }
     const results = await Promise.all(data.faces.map(async ({style, base}, index) => {
-      const key = JSON.stringify([data.sequence,base,data.separate,data.loaders,data.preferExport])
+      const key = JSON.stringify([data.sequence,base,data.separate,data.loaders,data.preferExport,data.carSlots])
       const cached = lastFace.get(style)
       if (cached?.key === key) {
         heard(index,cached.leaves)
@@ -62,13 +62,13 @@ self.onmessage = async ({ data }) => {
   }
 }
 
-async function drawFace({ sequence, base, separate, fontStyle, warm, preferExport, loaders, faces }, sendSketch) {
+async function drawFace({ sequence, base, separate, fontStyle, warm, preferExport, loaders, faces, carSlots }, sendSketch) {
   const traits = !warm ? traitsOf(sequence) : null
   // Whether the sequence draws from bundled outlines is part of the key: `onlyBundled` reads the
   // sequence, which the traits alone do not cover.
   const local = !warm && !preferExport && (traits.empty || onlyBundled(sequence, separate, false, fontStyle, Boolean(base)))
   // Where the bundled files are read from is part of the key: a later `loaders` must reach its source.
-  const key = `${JSON.stringify(loaders ?? {})}:${base}:${warm ? 'warm' : `${local ? 'local' : 'remote'}:${traitKey(traits)}`}:${separate}:${fontStyle}:${preferExport ? 'export' : 'any'}`
+  const key = `${JSON.stringify(loaders ?? {})}:${base}:${warm ? 'warm' : `${local ? 'local' : 'remote'}:${traitKey(traits, fontStyle)}`}:${separate}:${fontStyle}:${preferExport ? 'export' : 'any'}`
   if (!sources.has(key)) {
     const at = `${JSON.stringify(loaders ?? {})}:${base}`
     if (!local && !exported.has(at)) exported.set(at, exportSource(base, { loaders }))
@@ -90,8 +90,8 @@ async function drawFace({ sequence, base, separate, fontStyle, warm, preferExpor
   if (warm) return
   /** The sketch and then the drawing of the sequence, from one source. */
   const draw = async from => {
-    sendSketch(await sketch(from, sequence, { fontStyle, loaders }))
-    const drawn = await compose(from, sequence, { separate, fontStyle, loaders })
+    sendSketch(await sketch(from, sequence, { fontStyle, loaders, carSlots }))
+    const drawn = await compose(from, sequence, { separate, fontStyle, loaders, carSlots })
     // The leaves in reading order and the leaf of each slot, so a view can place parts beside the
     // drawing without a tree of its own.
     let leaves = null

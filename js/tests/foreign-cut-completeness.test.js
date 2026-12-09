@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import constants from '../src/constants.json' with { type: 'json' }
+
+function rectGlyph(boxes, v = 1) {
+  const b = [
+    Math.min(...boxes.map(x => x[0])),
+    Math.min(...boxes.map(x => x[1])),
+    Math.max(...boxes.map(x => x[2])),
+    Math.max(...boxes.map(x => x[3])),
+  ]
+  const p = boxes.map(([x0, y0, x1, y1]) => {
+    const pts = Int16Array.from([x0, y0, x1, y0, x1, y1, x0, y1].map(n => Math.round(n * 4)))
+    const light = Buffer.from(pts.buffer).toString('base64')
+    const zero = Buffer.from(new Int16Array(8).buffer).toString('base64')
+    return ['MLLL', light, zero]
+  })
+  return { b, p, v }
+}
+
+function makeStore(records, hostsByKey) {
+  return {
+    manifest: { constants, style: 'sans', face: constants.face, stem: constants.stem, rooms: {} },
+    missing: new Set(),
+    layout: null,
+    rec: key => records[key] ?? null,
+    hosts: (key, place) => hostsByKey[`${key}:${place}`] ?? [],
+    places: key => Object.keys(hostsByKey).filter(k => k.startsWith(`${key}:`)).map(k => k.split(':')[1]),
+    identity: key => records[key] ?? null,
+    kin: () => null,
+  }
+}
+
+describe('nativeShapes fallback cut completeness', () => {
+  const yiRoofAndBody = [
+    [450, 740, 550, 820], // top dot of 宀
+    [100, 620, 900, 700], // roof bar of 宀
+    [100, 480, 170, 660], // left eave of 宀
+    [830, 480, 900, 660], // right eave of 宀
+    [220, 120, 300, 520], // left wall of 且
+    [700, 120, 780, 520], // right wall of 且
+    [220, 440, 780, 520], // top bar of 且
+    [220, 280, 780, 360], // middle bar of 且
+    [80, 20, 920, 100], // base bar of 且
+  ]
+  const qieOnly = yiRoofAndBody.slice(4)
+
+  it('rejects a truncated fallback cut missing an outer subcomponent (宀) when a native cut exists', () => {
+    const records = {
+      '宜': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 4000 },
+      '便': { G: rectGlyph([[100, 100, 900, 800]], 1), o: 1, ink: 11000 },
+      '𦈅': { G: rectGlyph(qieOnly, 0), o: qieOnly.length, ink: 14000 },
+      '𱻅': { G: rectGlyph(yiRoofAndBody, 0), o: yiRoofAndBody.length, ink: 6000 },
+      '萓': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 3600 },
+    }
+    const hostsB = [
+      { h: '𦈅', op: '⿱', r: 0, k: qieOnly.map((_, i) => i), b: records['𦈅'].G.b, v: 0, j: 0, d: 1, wh: 0, si: 11500, ok: ['畾'] },
+      { h: '𱻅', op: '⿱', r: 0, k: yiRoofAndBody.map((_, i) => i), b: records['𱻅'].G.b, v: 0, j: 0, d: 0, wh: 1, si: 6000, ok: ['罒'] },
+      { h: '萓', op: '⿱', r: 1, k: yiRoofAndBody.map((_, i) => i), b: records['萓'].G.b, v: 1, j: 1, d: 0, wh: 1, si: 3600, ok: ['艹'] },
+    ]
+    const composer = new Composer(makeStore(records, { '宜:B': hostsB }), { fontStyle: 'sans' })
+    const ranked = composer.ranked('⿱', 1, '宜', ['便'], [50, -60, 950, 370], true)
+    const names = ranked.map(([, chosen]) => chosen.record.h)
+    expect(names).not.toContain('𦈅')
+    expect(names).toContain('𱻅')
+    expect(names).toContain('萓')
+  })
+
+  it('keeps an intact fallback cut whose strokes are merged into fewer contours', () => {
+    // 4 adjacent vertical strips vs 1 merged rectangle covering the exact same ink region
+    const fourStrips = [
+      [100, 100, 300, 800],
+      [300, 100, 500, 800],
+      [500, 100, 700, 800],
+      [700, 100, 900, 800],
+    ]
+    const mergedOne = [[100, 100, 900, 800]]
+    const records = {
+      '頁': { G: rectGlyph(fourStrips, 1), o: 4, ink: 4000 },
+      '人': { G: rectGlyph([[100, 100, 900, 800]], 1), o: 1, ink: 4000 },
+      '鿓': { G: rectGlyph(fourStrips, 1), o: 4, ink: 4000 },
+      '𩔒': { G: rectGlyph(mergedOne, 0), o: 1, ink: 4000 },
+    }
+    const hostsB = [
+      { h: '𩔒', op: '⿱', r: 0, k: [0], b: records['𩔒'].G.b, v: 0, j: 0, d: 0, wh: 1, si: 4000, ok: ['人'] },
+      { h: '鿓', op: '⿱', r: 1, k: [0, 1, 2, 3], b: records['鿓'].G.b, v: 1, j: 1, d: 0, wh: 1, si: 4000, ok: ['人'] },
+    ]
+    const composer = new Composer(makeStore(records, { '頁:B': hostsB }), { fontStyle: 'sans' })
+    const ranked = composer.ranked('⿱', 1, '頁', ['人'], [50, -60, 950, 400], true)
+    expect(ranked.map(([, chosen]) => chosen.record.h)).toContain('𩔒')
+    expect(ranked.map(([, chosen]) => chosen.record.h)).toContain('鿓')
+  })
+
+  it('rejects truncated fallback cuts identically for compound operands and their encoded glyph', () => {
+    const records = {
+      '林': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 4000 },
+      '木': { G: rectGlyph([[100, 100, 900, 800]], 1), o: 1, ink: 4000 },
+      '⿰木木': { e: '林' },
+      '森': { G: rectGlyph(qieOnly, 0), o: qieOnly.length, ink: 4000 },
+      '彬': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 4000 },
+    }
+    const hostsB = [
+      { h: '森', op: '⿱', r: 0, k: qieOnly.map((_, i) => i), b: records['森'].G.b, v: 0, j: 0, d: 0, wh: 1, si: 4000, ok: ['木'] },
+      { h: '彬', op: '⿱', r: 1, k: yiRoofAndBody.map((_, i) => i), b: records['彬'].G.b, v: 1, j: 1, d: 0, wh: 1, si: 4000, ok: ['木'] },
+    ]
+    const store = makeStore(records, { '林:B': hostsB, '⿰木木:B': hostsB })
+    const composer = new Composer(store, { fontStyle: 'sans' })
+    const single = composer.ranked('⿱', 1, '林', ['木'], [50, -60, 950, 400], true).map(([, c]) => c.record.h)
+    const compound = composer.ranked('⿱', 1, ['⿰', '木', '木'], ['木'], [50, -60, 950, 400], true).map(([, c]) => c.record.h)
+    expect(single).toEqual(['彬'])
+    expect(compound).toEqual(['彬'])
+  })
+
+  it('rejects a fallback cut missing interior strokes inside the same bounding box', () => {
+    // Keep only outer perimeter (first & last bars), drop all interior bars
+    const shellOnly = [yiRoofAndBody[0], yiRoofAndBody[1], yiRoofAndBody[8]]
+    const records = {
+      '宜': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 4000 },
+      '便': { G: rectGlyph([[100, 100, 900, 800]], 1), o: 1, ink: 4000 },
+      '𦈅': { G: rectGlyph(shellOnly, 0), o: shellOnly.length, ink: 4000 },
+      '萓': { G: rectGlyph(yiRoofAndBody, 1), o: yiRoofAndBody.length, ink: 4000 },
+    }
+    const hostsB = [
+      { h: '𦈅', op: '⿱', r: 0, k: [0, 1, 2], b: records['𦈅'].G.b, v: 0, j: 0, d: 0, wh: 1, si: 4000, ok: ['便'] },
+      { h: '萓', op: '⿱', r: 1, k: yiRoofAndBody.map((_, i) => i), b: records['萓'].G.b, v: 1, j: 1, d: 0, wh: 1, si: 4000, ok: ['便'] },
+    ]
+    const composer = new Composer(makeStore(records, { '宜:B': hostsB }), { fontStyle: 'sans' })
+    const ranked = composer.ranked('⿱', 1, '宜', ['便'], [50, -60, 950, 400], true)
+    expect(ranked.map(([, chosen]) => chosen.record.h)).toEqual(['萓'])
+  })
+})

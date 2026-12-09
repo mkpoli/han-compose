@@ -9,17 +9,16 @@ const junctions = new Map([
   ['鸡/regular', [2, 9]],
   ['鸡/fangsong', [30, 41]],
   ['鸡/pen-writing', [8, 24]],
+  ['鸡/woodblock', [25, 30]],
   ['鸟/regular', [3, 10]],
   ['鸟/fangsong', [29, 41, 0.875]],
   ['鸟/pen-writing', [69, 83]],
+  ['鸟/woodblock', [37, 44]],
 ])
 
-/** Split a verified contour into 丿 and the rest of the frame. Their closing
- * chords run in opposite directions along the same junction in both masters.
- * @param {Contour} contour @param {string} style @param {string} [char] */
-export function splitBirdCrest(contour, style, char = '鸡') {
-  const splitAt = junctions.get(`${char}/${style}`)
-  if (!splitAt) return null
+/** Split a contour along two segment indices into [inner, outer].
+ * @param {Contour} contour @param {number[]} splitAt */
+export function splitContourAt(contour, splitAt) {
   const [first, last, fraction] = splitAt
 
   /** @param {Float64Array} points @returns {Segment[][]} */
@@ -45,4 +44,12 @@ export function splitBirdCrest(contour, style, char = '鸡') {
     heavy: coordinates(heavy[i]),
     width: contour.width,
   }))
+}
+
+/** Split a verified contour into 丿 and the rest of the frame. Their closing
+ * chords run in opposite directions along the same junction in both masters.
+ * @param {Contour} contour @param {string} style @param {string} [char] */
+export function splitBirdCrest(contour, style, char = '鸡') {
+  const splitAt = junctions.get(`${char}/${style}`)
+  return splitAt ? splitContourAt(contour, splitAt) : null
 }
