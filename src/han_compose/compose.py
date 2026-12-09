@@ -3838,7 +3838,7 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
-        found = self._template(op, children, region, absolute=at_root)
+        found = None if self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
         host, same = found
@@ -4822,6 +4822,25 @@ class Composer:
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
         return group
 
+    def _lower_right_frame(self, op: str, outer: Node, region: Box) -> list[Placed] | None:
+        """Designed lowered-crossbar, right-shifted ⿽ outer frame for 弋 and 戈, cut from 𢦏."""
+        if op != "⿽" or not isinstance(outer, str) or outer not in ("弋", "戈"):
+            return None
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        indices_by_style = {
+            "sans": {"弋": (0, 1, 2), "戈": (0, 1, 2, 5)},
+            "serif": {"弋": (0, 2, 3), "戈": (0, 2, 3, 4)},
+        }
+        indices = indices_by_style.get(style, {}).get(outer)
+        if not indices or "𢦏" in self.exclude or outer in self.exclude:
+            return None
+        donor = self.font.glyph("𢦏")
+        if donor is None or len(donor.contours) != 6:
+            return None
+        part = Part([donor.contours[i] for i in indices])
+        target = mapped(part.box, donor.box, region)
+        return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
+
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
@@ -4829,7 +4848,7 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
-            outer = self._node(children[0], region)
+            outer = self._lower_right_frame(op, children[0], region) or self._node(children[0], region)
             room = self._room(op, outer, region)
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]

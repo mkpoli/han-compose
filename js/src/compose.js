@@ -19,7 +19,7 @@ import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
-import { yiCrossDonor, yiCrossParts } from './yi-cross.js'
+import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
 import { isQiFamily, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
@@ -1098,7 +1098,7 @@ export const designedSources = (tree, style = 'sans') => {
       if (children[0] === '丷') out.add('半')
       if (typeof children[0] === 'string') out.add(children[0])
     }
-    const yiHost = yiCrossDonor(node, style)
+    const yiHost = yiCrossDonor(node, style) ?? yiLowerRightDonor(node, style)
     if (yiHost) {
       out.add(yiHost)
       if (yiHost === '戴') out.add('𢦏')
@@ -5779,6 +5779,12 @@ export class Composer {
       if (op === '⿸' && typeof children[0] === 'string' && children[0] === '虍') {
         const cut = this.host(op, 0, children[0], children.slice(1), region)
         if (cut) outer = [placed(cut.piece, cut.piece.box, mapped(cut.piece.box, cut.piece.box, region), this.ink(cut.record.h), `host ${cut.record.h}`)]
+      }
+      // Standalone 弋 and 戈 keep their stem near the centre and crossbar high, leaving a tight
+      // upper-left corner; the designed 𢦏/戴 frame lowers the crossbar and shifts the stem right.
+      if (op === '⿽' && typeof children[0] === 'string' && (children[0] === '弋' || children[0] === '戈')) {
+        const designedFrame = yiLowerRightFrame(this, children[0], region)
+        if (designedFrame) outer = designedFrame
       }
       // A glyph round the lower left of another part is swept under it inside a larger description
       // as it is at the root, from the box the layout gives the part it holds (⿺几力 under 助).
