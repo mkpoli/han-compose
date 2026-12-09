@@ -444,7 +444,7 @@ const matchedCache = new Map()
  * @param {string} [fontStyle] */
 export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
-  const faceKey = fontStyle === 'pen-writing' && formId === 'returning' ? 'pen-writing' : ''
+  const faceKey = formId === 'returning' && fontStyle !== 'serif' ? fontStyle : ''
   const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
