@@ -44,6 +44,15 @@ const grassShapes = new Map([
 /** Contextual drawing key for a single grass radical token. @param {string} text */
 export const grassShape = text => grassShapes.get(text)
 
+// Near-equivalent compositional parts that share a dedicated component form's cut pool
+// while retaining their own written code point in the parsed tree.
+const partKeys = new Map([
+  ['卝', '⻀'],
+])
+
+/** Compositional part key for form/cut lookup (`卝` -> `⻀`, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
+export const partKey = text => partKeys.get(text) ?? grassShapes.get(text) ?? text
+
 /** Attested spellings of the grass radical, grouped by the contextual shape used by the
  * composer. The literal drawings are feature values. Look up each exact sequence in the
  * IVD catalogue for its collection-specific glyph identifiers. */

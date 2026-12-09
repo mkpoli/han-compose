@@ -24,7 +24,7 @@ import { isQiFamily, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { grassShape } from './variants.js'
+import { grassShape, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
@@ -1811,15 +1811,16 @@ export class Composer {
   }
   /** A registered native cut takes precedence over the bundled form at every placement. */
   declaredParts(key, region, atRoot = false, allowBundled = true) {
-    if (!isComponentForm(key, this.fontStyle)) return null
-    if (isChain(key)) {
-      const canonical = drawingChain(key)
-      if (this.excluded(key) || this.excluded(canonical) ||
+    const formKey = !atRoot && !isComponentForm(key, this.fontStyle) ? partKey(key) : key
+    if (!isComponentForm(formKey, this.fontStyle)) return null
+    if (isChain(formKey)) {
+      const canonical = drawingChain(formKey)
+      if (this.excluded(formKey) || this.excluded(canonical) ||
           (this.exclude.size && parseChain(canonical)?.strokes.some(stroke => this.excluded(stroke.char)))) return null
-      const own = hostChainParts(this, canonical, region, atRoot, key)
+      const own = hostChainParts(this, canonical, region, atRoot, formKey)
       if (own) return own
     }
-    return allowBundled ? componentParts(key, region, this.fontStyle, atRoot, this.exclude) : null
+    return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
   }
   chainParts(node, region, atRoot = false) {
     if (!isChain(node) || this.excluded(node)) return null
@@ -2037,7 +2038,8 @@ export class Composer {
       if (!Array.isArray(node)) {
         leaves++
         const { rest } = typeof node === 'string' ? splitToneMarks(node) : { rest: node }
-        if (!isEmpty(node) && !(rest === '⺿' || rest === '⻀' || rest === '艹' && isComponentForm(rest, this.fontStyle)) && !this.glyph(rest)) supported = false
+        const mapped = partKey(rest)
+        if (!isEmpty(node) && !(mapped === '⺿' || mapped === '⻀' || mapped === '艹' && isComponentForm(mapped, this.fontStyle)) && !this.glyph(rest)) supported = false
         return
       }
       const op = node[0]
@@ -2155,8 +2157,9 @@ export class Composer {
           out.push(...group)
           return
         }
-        if (node === '艹' || node === '⺿' || node === '⻀' || isAtomicForm(node, this.fontStyle)) {
-          const form = componentParts(node, undefined, this.fontStyle)?.[0]
+        const formKey = depth > 0 ? partKey(node) : node
+        if (formKey === '艹' || formKey === '⺿' || formKey === '⻀' || isAtomicForm(node, this.fontStyle)) {
+          const form = componentParts(formKey, undefined, this.fontStyle)?.[0]
           if (form) {
             form.target = fitted(form.source, inset(target(box)), Math.max(this.C.STRETCH, CELL_STRETCH))
             if (leafIndices) form.leaf = leaf++
@@ -5162,7 +5165,7 @@ export class Composer {
       const place = places[i], raw = keyOf(child)
       const like = this.shapeProxy(child)
       const resolved = like || this.renderKey(child)
-      const normalized = resolved === '⺿' || resolved === '⻀' ? '艹' : resolved
+      const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
       // then its normalized/spelled character, then that character's positional forms in `place`.
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
