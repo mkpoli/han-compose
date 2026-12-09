@@ -9,7 +9,7 @@
 import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 
 const GRID_SIZE = 128
-const RAW_OVERLAP_TOL = 0.005
+const RAW_OVERLAP_TOL = 0.0005
 const CLEAR_OVERLAP_TOL = 0.055
 const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
 const NARROW_SCALES = [1.0, 0.94, 0.88, 0.84, 0.80]
