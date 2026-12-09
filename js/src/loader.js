@@ -18,11 +18,15 @@ import { ASCENT } from './geometry.js'
 import { drawnBox, svgPath } from './geometry.js'
 import { readLayout } from './layout.js'
 import { isComponentForm, isAtomicForm, isGroupedForm } from './component-forms.js'
+import { hasAlphabeticBlock } from './alphabetic-row.js'
 import { hexOf } from './sha256.js'
 import { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
 import { birdChainChar } from './bird-chain.js'
 import { isChain, parseChain } from './stroke-chain.js'
-import { unicodeSource } from './unicode.js'
+import { hasUnicodeGlyph, unicodeSource } from './unicode.js'
+import { emojiChain } from './tree.js'
+import { puaCodePoint } from './pua.js'
+import { emojiSlots, withEmoji } from './emoji.js'
 import { download } from './retry.js'
 
 export { LookupError } from './compose.js'
@@ -92,11 +96,15 @@ const NEITHER = Object.freeze({})
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
  *  sequence describes the last character listed with it, except where `e` names another, or none
  *  (null); `plain` lists the keys that have a record with neither. */
-function readIdentity({ characters, sequences, e, plain }) {
+function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
+  const skip = new Set(undrawn ? undrawn.split('\n') : [])
   if (characters) {
     const written = sequences.split('\n')
-    characters.split('\n').forEach((character, i) => { sequenceOf.set(character, written[i]); described.set(written[i], character) })
+    characters.split('\n').forEach((character, i) => {
+      sequenceOf.set(character, written[i])
+      if (!skip.has(character)) described.set(written[i], character)
+    })
   }
   for (const [sequence, character] of Object.entries(e)) {
     if (character === null) described.delete(sequence)
@@ -328,10 +336,20 @@ export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
  * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
  * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
  */
+/** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
+const hasEmojiChain = text => {
+  if (!text.includes('#(')) return false
+  const chars = [...text]
+  for (let at = 0; at < chars.length; at++) if (emojiChain(chars, at)) return true
+  return false
+}
+
 export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = /** @type {number[]} */ ([]) } = {}) {
   await source.ready()
+  const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   // Loose marks hang off the drawing; they are not leaves of it.
-  const { base, marks } = splitDescription(sequence)
+  const { base, marks } = splitDescription(work)
   const arity = ch => { const c = source.manifest.constants; return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0 }
   const description = normaliseHangul(hangulOfIds(base) ?? base, arity)
   // A partitioned glyph lays its leaves out from its own outlines, so its record loads before the layout.
@@ -355,7 +373,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = recorded(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
@@ -364,7 +382,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
     const missing = measured ? [...store.missing] : source.modelFiles().filter(name => store.missing.has(name))
-    if (!missing.length || (!measured && round > 0)) return leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
+    if (!missing.length || (!measured && round > 0)) {
+      const mapped = leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
+      return prepared.emoji.length ? withEmoji({ d: '' }, prepared.emoji, mapped).sketch ?? mapped : mapped
+    }
     await source.load(missing)
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
@@ -389,11 +410,13 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  */
 export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {}) {
   await source.ready()
+  const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   const arity = ch => {
     const c = source.manifest.constants
     return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0
   }
-  const { base, marks } = splitDescription(sequence)
+  const { base, marks } = splitDescription(work)
   if (layout === 'cells' && marks) throw new LookupError('Cells layout does not draw loose marks.')
   // A Hangul syllable described letter by letter draws as the syllable: ⿰ㄱㅏ is 가.
   const syllable = hangulOfIds(base)
@@ -404,7 +427,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   if (tooLarge(tree)) throw new LookupError(`${sequence} is larger than a preview draws.`)
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
-  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)]), ...modelOf(source, tree)])
+  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)], exclude), ...modelOf(source, tree)])
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
@@ -426,15 +449,28 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     if (failure) throw failure
     const ink = drawn.filter(p => p.empty === undefined)
     const visible = ink.filter(p => !p.operandOnly)
-    return { d: svgPath(visible.filter(p => !p.cut)), cut: svgPath(visible.filter(p => p.cut)),
+    const pua = ink.flatMap((p, part) => p.pua === undefined ? [] : [{
+      text: p.pua,
+      codePoint: puaCodePoint(p.pua) ?? '',
+      box: svgBox(drawnBox(p)),
+      part,
+      ...(p.leaf === undefined ? {} : { leaf: p.leaf }),
+      ...(p.cut ? { cut: true } : {}),
+    }])
+    const result = { d: svgPath(visible.filter(p => !p.cut)), cut: svgPath(visible.filter(p => p.cut)),
       slots: drawn.filter(p => p.empty !== undefined).map(p => ({ index: p.empty, box: svgBox(drawnBox(p)) })),
       missing: [...(composer.missingGlyphs ?? [])],
+      ...(pua.length ? { pua } : {}),
       normalization: { capped: [...composer.resolutions.values()].some(plan => plan.capped) },
       stroke: composer.stroke ?? null,
       parts: ink.map(p => ({ ...(p.leaf === undefined ? {} : { leaf: p.leaf }), ...(p.operandOnly ? { operandOnly: true } : {}), origin: p.origin, box: svgBox(drawnBox(p)), d: svgPath([p]), cut: Boolean(p.cut), ...(p.part.strokes ? { strokes: p.part.strokes.map(([id, contours]) => [id, [...contours]]) } : {}) })), origins: ink.map(p => p.origin),
       kanjivg: Boolean(composer.handForms) || drawn.some(p => p.part.kv),
       approximate: [...new Set([...extraOperators(composer.cancelTransforms(tree), composer), ...composer.approximate, ...(composer.nativeEnclosures.size ? modifiedOperators(tree, composer.nativeEnclosures) : modified)])],
       ...(cells ? { cells: true } : {}) }
+    if (!prepared.emoji.length) return result
+    let leaves = null
+    try { leaves = composer.sketch(description, marks).map(leaf => ({ ...leaf, box: svgBox(leaf.box) })) } catch { leaves = null }
+    return withEmoji(result, prepared.emoji, leaves).drawn
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
 }
