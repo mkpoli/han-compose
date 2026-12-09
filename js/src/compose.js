@@ -600,7 +600,12 @@ const ENCLOSURE_TAILS = {
 }
 
 const FANGSONG_ZHI_HASH = '8107afd7a4e2fc5956fbc890568088655068a3cb02247e4e91635edca08b531c'
-const FANGSONG_WANG_HASH = '5f1413e7973240fdd6bcea9965a358d00d4a632506f3c3843318fd3f1c4438b9'
+// Three-contour 网 glyphs whose two internal 乂 strokes compress cleanly into the upper half of 冂.
+const COMPRESSED_WANG = {
+  '5f1413e7973240fdd6bcea9965a358d00d4a632506f3c3843318fd3f1c4438b9': { frame: 0, srcY: [50, 624], dstY: [395, 665], held: [255, 25, 735, 355] },
+  '653a50fedccc34e543acbaea6624d9760ff7bd8d0165695e39e3b9fd9c137f04': { frame: 0, srcY: [33, 642], dstY: [385, 650], held: [255, 20, 735, 345] },
+  'd4e762ee5a934503686f271b5c7a6a6eeb65adec3c93a0029a0aaf1921e2a42f': { frame: 1, srcY: [90, 688], dstY: [440, 720], held: [255, -20, 765, 395] },
+}
 const ENCLOSURE_FORMS = {
   '⿺': {
     // 𮇇 is ⿺米日. Keep both upper dots and the stroke below 日.
@@ -648,11 +653,12 @@ const ENCLOSURE_FORMS = {
     冂: ['𭰲', {
       '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': [3],
     }],
-    // 齋 opens the lower pocket of 齊 above 示 (Sans, Serif, FangSong).
-    齊: ['齋', {
-      '2d8e51acd897c20fa908215369fd9ab6a5d496a3f4e4e33202142b139f736e6b': [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
-      '2728b5feb03378ba959d07476f86ddd11b2e57d0769b07def38f9a7ee4956807': [0, 1, 2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17],
-      'e7cac0a387d82d67961a13146a72b51fd5ae627a8510d3cd66f49d4a64e6c860': [0, 1, 5, 7, 8, 9],
+    // 齎 raises 齊's lower crossbars and keeps a clean opening above 貝 (Sans, Serif, Regular, Woodblock).
+    齊: ['齎', {
+      '8d97dc51093a37f436c4ec7ca6b55d28daca21b9f1cd85d08f27fcb7a5ebcab5': [0, 1, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+      '63fabb449c8ff2797e98b627050c8f71655843bfb0cdd0153904859a3359f43c': [0, 1, 2, 3, 4, 5, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+      '273548090c69ffde1fa55cf6521e7b1ef63ae3b56832d17dcafb2d6225b9021f': [0, 1, 2, 3, 4, 5, 6],
+      '6a1a6d30b03a4ad0df30e695f2f04eb7780ec95ba8153c7cbb8965d9f1f0be88': [3, 4, 7, 8, 9],
     }],
     // 斎 opens the lower pocket of 齐 above 示 across all five faces.
     齐: ['斎', {
@@ -662,12 +668,10 @@ const ENCLOSURE_FORMS = {
       'aaae64b066c4b22fccb52233a6808c2c9e6b74c00f437db92ab0783a24c2cff1': [0, 1],
       '8606eb91b5cb8d942667f69a6041dd3ff69bcc3ca074dc91262cf4b20c3ce3d7': [0, 1, 5, 7],
     }],
-    // 罔 compresses 网's internal strokes into the upper half (Sans, Serif, Regular, Woodblock).
+    // 罔 compresses 网's internal strokes into the upper half (Sans, Serif).
     网: ['罔', {
       'f2b51fa5644c7127820b9735a106562dfb0bd916b395e9bd792df7a11ca29ae7': [0, 3, 4, 6, 7],
       '6fa5ed909328c767e97f9c8760e7bd4596c1f44529db76035664024b30dff7c4': [0, 1, 2, 3, 7],
-      '35db8a861035965076091a5f5e3dcabc3051ec0da74ecd2b1e169a57c590cbf0': [0, 1, 2],
-      'c2f816e31c99ee77054ec661332e1b588ab1337e24f2f995a93e9eec64fb4cfc': [1, 2, 3],
     }],
   },
 }
@@ -677,14 +681,16 @@ const REGULAR_MEN_HASH = 'b97d358c3bcf15eb2ac1886c13f9d89fc29a49f3c4dd1241c0e4d5
 const REGULAR_MEN = ['闸', {
   [REGULAR_MEN_HASH]: [1, 2, 7],
 }]
-// Woodblock 齋 fuses 示's stem into 齊's lower frame contour; 齎 keeps 齊 clean above 貝.
-const WOODBLOCK_QI = ['齎', {
-  '6a1a6d30b03a4ad0df30e695f2f04eb7780ec95ba8153c7cbb8965d9f1f0be88': [3, 4, 7, 8, 9],
+// FangSong lacks 齎; use 齋 for enclosing 齊.
+const FANGSONG_QI = ['齋', {
+  'e7cac0a387d82d67961a13146a72b51fd5ae627a8510d3cd66f49d4a64e6c860': [0, 1, 5, 7, 8, 9],
 }]
-// FangSong 网 has separate 乂 contours that compress cleanly into the upper half of 冂.
-const FANGSONG_WANG = ['网', {
-  [FANGSONG_WANG_HASH]: [0, 1, 2],
+// FangSong 几 has narrow standalone legs; 风 provides a wide enclosing 几 frame.
+const FANGSONG_JI = ['风', {
+  '4b316055b0a068ea25ff26141ecd44a8bfc275790b8fca4321b283d9988bae3e': [0],
 }]
+// FangSong, Regular, and Woodblock 网 have separate 乂 contours that compress cleanly into the upper half of 冂.
+const WANG_COMPRESSED = ['网', Object.fromEntries(Object.keys(COMPRESSED_WANG).map(h => [h, [0, 1, 2]]))]
 // In 兡 the font already seats a rectangular 百 above the hooked foot.
 const SERIF_BAI_HASH = '84034012b3affecc9e357a89b924ff8f29bfd4fe31a79b11239772e285f3f826'
 const KE_BAI = ['兡', {
@@ -1018,9 +1024,10 @@ function counterBox(outer, inner, nested, style) {
 }
 
 const enclosureEntry = (op, outer, style) => {
-  if (op === '⿵' && outer === '齊' && style === 'woodblock') return WOODBLOCK_QI
+  if (op === '⿵' && outer === '齊' && style === 'fangsong') return FANGSONG_QI
+  if (op === '⿵' && outer === '几' && style === 'fangsong') return FANGSONG_JI
   if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
-  if (op === '⿵' && outer === '网' && style === 'fangsong') return FANGSONG_WANG
+  if (op === '⿵' && outer === '网' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return WANG_COMPRESSED
   if (op === '⿺' && outer === '克' && (style === 'serif' || style === 'regular')) return KE_BAI
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
@@ -4091,17 +4098,19 @@ export class Composer {
       })
       contours = contours.map(c => ({ ...c, light: narrow(c.light), heavy: narrow(c.heavy) }))
     }
-    if (digest === FANGSONG_WANG_HASH) {
-      // Compress FangSong 网's two internal 乂 contours into the upper half of 冂, opening the lower pocket.
-      const mapY = points => points.map((v, i) => i % 2 ? 395 + ((v - 50) / (624 - 50)) * (665 - 395) : v)
-      contours = contours.map((c, idx) => idx === 0 ? c : { ...c, light: mapY(c.light), heavy: mapY(c.heavy) })
+    const wangSpec = COMPRESSED_WANG[digest]
+    if (wangSpec) {
+      // Compress 网's two internal 乂 contours into the upper half of 冂, opening the lower pocket.
+      const [s0, s1] = wangSpec.srcY, [d0, d1] = wangSpec.dstY
+      const mapY = points => points.map((v, i) => i % 2 ? d0 + ((v - s0) / (s1 - s0)) * (d1 - d0) : v)
+      contours = contours.map((c, idx) => idx === wangSpec.frame ? c : { ...c, light: mapY(c.light), heavy: mapY(c.heavy) })
     }
     const piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
-    if (digest === FANGSONG_WANG_HASH) piece.held = [255, 25, 735, 355]
+    if (wangSpec) piece.held = wangSpec.held
     if (char === '罔' && piece.held) {
       // Keep the enclosed component clear below 罔's middle horizontal bar so top dots do not fuse into it.
       const bars = contours.map(c => pointsBox(c.light)).filter(b => b[2] - b[0] > 350 && b[1] > 350 && b[3] < 660)
@@ -4271,6 +4280,15 @@ export class Composer {
     const ownSeat = own ? fitted(tightBox(own), room, 1.15)
       : enclosureEntry(op, children[0], this.fontStyle) === KE_BAI && this.baiSeat(children[1], room)
     const seat = ownSeat || fitted(box, room, this.C.STRETCH)
+    // Never enlarge a single dot (丶) to fill a multi-stroke donor room (e.g. 风's 乂 room in 凡 ⿵几丶).
+    if (children[1] === '丶') {
+      const bw = box[2] - box[0], bh = box[3] - box[1]
+      const sw = seat[2] - seat[0], sh = seat[3] - seat[1]
+      if (sw > bw && sh > bh) {
+        const cx = (room[0] + room[2]) / 2, cy = (room[1] + room[3]) / 2
+        seat[0] = cx - bw / 2; seat[1] = cy - bh / 2; seat[2] = cx + bw / 2; seat[3] = cy + bh / 2
+      }
+    }
     const mouth = children[0] === '克' && ownSeat && groups[1].length === 1 && this.baiMouth(children[1], groups[1][0].target)
     if (mouth) {
       Object.assign(groups[1][0], mouth)
