@@ -3122,6 +3122,10 @@ export class Composer {
       }
       if (this.excluded(source)) return null
       const cut = useCuts ? cuts[i] : null
+      if (!cut && containsForcedForm(source, this.fontStyle)) {
+        const forced = componentParts(source, boxes[i], this.fontStyle, false, this.exclude)
+        if (forced) { parts.push(...forced); continue }
+      }
       let glyph = cut?.glyph ?? this.glyph(source), origin = cut?.origin ?? `glyph ${source}`
       if (!glyph && source === '𭕄') {
         const [host, digest, indices] = this.fontStyle === 'fangsong'
