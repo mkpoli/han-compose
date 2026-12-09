@@ -606,6 +606,7 @@ const ENCLOSURE_FORMS = {
     米: ['𮇇', {
       'fbd4d23f4115d3e27d2f7d40a37c2617d42efd2a2bd8d309a76671c3c7056097': [0, 1, 2],
       'dba389255ed37438a7dff7a7e52946fe55aa0b89dd950ef675a6054382718855': [0, 4, 5],
+      '9b5dbfc3fad02f175184d4456b5af98dff0a5b039c8a86f2c95a496b70abe5cd': [0, 1, 2],
     }],
     // 趄 is ⿺走且. The remaining contours describe the opening above 走.
     走: ['趄', {
