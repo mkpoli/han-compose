@@ -67,7 +67,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
@@ -1013,7 +1013,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
-    if (key === '⿳丷冖兀') { out.add('冖'); out.add('一'); out.add('儿'); out.add('兀') }
+    for (const char of baMiWuSources(key, style)) out.add(char)
     const waterXing = WATER_XING_DONORS[style]
     if (key === '⿰水行' && waterXing) out.add(waterXing.char)
     for (const char of riPieSources(key, style)) out.add(char)

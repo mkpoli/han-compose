@@ -2,7 +2,7 @@
 // and tied to the outlines it was read against, so these tests exercise the correction itself on
 // the shapes it was written for, and the guard that leaves another export's drawing alone.
 import { describe, expect, it } from 'bun:test'
-import { geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
+import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, COMPONENT_FIXES, INCOME_IDS, WEALTH_IDS, clippedAbove, componentFix, dotIn, incomeBoxes, moOverlayBoxes, respanned, wealthBoxes, withoutContours } from 'han-compose/component-fixes'
 import { Composer, designedSources } from 'han-compose/compose'
 import cuanForms from '../src/cuan-forms.json' with { type: 'json' }
 import { compose } from 'han-compose/loader'
@@ -18,7 +18,7 @@ import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json'
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
-import woodblockBaMiWu from './fixtures/woodblock-ba-mi-wu.json' with { type: 'json' }
+import baMiWuSixFaces from './fixtures/ba-mi-wu-six-faces.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -1962,68 +1962,81 @@ describe('native FangSong and Pen 𦉪 frames', () => {
   })
 })
 
-describe('Woodblock ⿳丷冖兀', () => {
+describe('Six-face ⿳丷冖兀', () => {
   const face = [50, -100, 950, 860]
-  const glyphs = Object.fromEntries(Object.entries(woodblockBaMiWu).map(([ch, rec]) => [ch, partOf(rec)]))
-  const mockComposer = (overrides = {}) => ({
-    fontStyle: 'woodblock',
-    staticFace: true,
-    face,
-    excluded: () => false,
-    glyphRecord: ch => woodblockBaMiWu[ch] ?? null,
-    glyph: ch => glyphs[ch] ?? null,
-    ink: () => 1000,
-    ...overrides,
-  })
-  const input = [
-    { ...placed(glyphs.丷, glyphs.丷.box, face, 1000, 'glyph 丷'), leaf: 0 },
-    { ...placed(glyphs.冖, glyphs.冖.box, face, 1000, 'host 受'), leaf: 1 },
-    { ...placed(glyphs.兀, glyphs.兀.box, face, 1000, 'glyph 兀'), leaf: 2 },
-  ]
+  const expectedDonors = {
+    sans: '兀',
+    serif: '兀',
+    fangsong: '完',
+    regular: '完',
+    'pen-writing': '浣',
+    woodblock: '尧',
+  }
 
-  it('restores native glyph 冖 and tucks shortened 一 above 儿 with leaf ownership and guards', async () => {
-    const out = componentFix('⿳丷冖兀', input, mockComposer(), face)
-    expect(out).toHaveLength(4)
-    expect(out.map(p => p.origin)).toEqual(['glyph 丷', 'glyph 冖', 'glyph 一', 'glyph 儿'])
-    expect(out.map(p => p.leaf)).toEqual([0, 1, 2, 2])
-    expect(out.every(p => p.fixed)).toBe(true)
-    const [dotsBox, miBox, barBox, erBox] = out.map(p => union(groupRings([p], 24).map(pointsBox)))
-    expect(dotsBox[1]).toBeGreaterThan(miBox[3] - 40)
-    expect(barBox[0]).toBeGreaterThan(miBox[0])
-    expect(barBox[2]).toBeLessThan(miBox[2])
-    expect(barBox[3]).toBeLessThan(miBox[3])
-    expect(erBox[1]).toBeLessThan(barBox[1])
+  it('uses native 丷, 冖, and tucked-bar 兀 cuts with 2/3-part parity and guards across all six faces', async () => {
+    for (const [fontStyle, donor] of Object.entries(expectedDonors)) {
+      const records = baMiWuSixFaces[fontStyle]
+      const glyphs = Object.fromEntries(Object.entries(records).map(([ch, rec]) => [ch, partOf(rec)]))
+      const mockComposer = (overrides = {}) => ({
+        fontStyle,
+        staticFace: !['sans', 'serif'].includes(fontStyle),
+        face,
+        excluded: () => false,
+        glyphRecord: ch => records[ch] ?? null,
+        glyph: ch => glyphs[ch] ?? null,
+        ink: () => 1000,
+        ...overrides,
+      })
+      const input3 = [
+        placed(glyphs['丷'], glyphs['丷'].box, face, 1000, 'glyph 丷'),
+        placed(glyphs['冖'], glyphs['冖'].box, face, 1000, 'host 受'),
+        placed(glyphs[donor], glyphs[donor].box, face, 1000, 'glyph 兀'),
+      ]
+      const input2 = [input3[0], input3[1]]
 
-    expect(designedSources(['⿳', '丷', '冖', '兀'], 'woodblock')).toEqual(
-      expect.arrayContaining(['冖', '一', '儿', '兀']),
-    )
+      const out3 = componentFix('⿳丷冖兀', input3, mockComposer(), face)
+      const out2 = componentFix('⿳丷冖兀', input2, mockComposer(), face)
+      expect(out3).toHaveLength(3)
+      expect(out2).toHaveLength(3)
+      expect(out3.map(p => p.origin)).toEqual(['glyph 丷', 'glyph 冖', donor === '兀' ? 'glyph 兀' : `兀 from ${donor}`])
+      expect(out2.map(p => p.origin)).toEqual(out3.map(p => p.origin))
+      expect(out2.map(p => p.target)).toEqual(out3.map(p => p.target))
 
-    // Guard exclusions and digest mismatches cleanly.
-    for (const ch of ['冖', '一', '儿', '兀']) {
-      expect(componentFix('⿳丷冖兀', input, mockComposer({ excluded: c => c === ch }), face)).toBe(input)
+      const [dotsBox, miBox, wuBox] = out3.map(p => union(groupRings([p], 24).map(pointsBox)))
+      expect(dotsBox[1]).toBeGreaterThan(miBox[3] - 40)
+      expect(wuBox[3]).toBeLessThan(miBox[3])
+      expect(wuBox[1]).toBeLessThan(miBox[1])
+
+      expect(baMiWuSources('⿳丷冖兀', fontStyle)).toEqual(expect.arrayContaining(['丷', '冖', '兀', donor]))
+      expect(designedSources(['⿳', '丷', '冖', '兀'], fontStyle)).toEqual(expect.arrayContaining(['丷', '冖', '兀', donor]))
+
+      // Guard exclusions and digest mismatches cleanly.
+      for (const ch of new Set(['丷', '冖', '兀', donor])) {
+        expect(componentFix('⿳丷冖兀', input3, mockComposer({ excluded: c => c === ch }), face)).toBe(input3)
+      }
+      for (const ch of new Set(['丷', '冖', donor])) {
+        expect(componentFix('⿳丷冖兀', input3, mockComposer({ glyphRecord: c => c === ch ? { p: [] } : records[c] }), face)).toBe(input3)
+      }
+
+      // End-to-end normal === separate parity in offline export (with 兀 glyph for sans/serif or fallback via donor).
+      const manifest = {
+        format: 7,
+        weighted: ['sans', 'serif'].includes(fontStyle),
+        files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+        constants: { ...smallConstants, face },
+        spelled: [],
+      }
+      const entries = Object.entries(records).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
+      if (!records['兀']) entries.push(['兀', { G: records[donor], ink: 1000, nl: records[donor].p.length, o: records[donor].p.length }])
+      const source = sourceOver({
+        'manifest.json': JSON.stringify(manifest),
+        'layout.json': JSON.stringify(smallLayout),
+        ...shards('g', entries),
+      })
+      const normal = await compose(source, '⿳丷冖兀', { fontStyle })
+      const separated = await compose(source, '⿳丷冖兀', { fontStyle, separate: true })
+      expect(normal.d).toBe(separated.d)
+      expect(separated.parts).toHaveLength(3)
     }
-    for (const ch of ['冖', '一', '儿']) {
-      expect(componentFix('⿳丷冖兀', input, mockComposer({ glyphRecord: c => c === ch ? { p: [] } : woodblockBaMiWu[c] }), face)).toBe(input)
-    }
-
-    // End-to-end normal === separate parity in offline Woodblock export.
-    const manifest = {
-      format: 7,
-      weighted: false,
-      files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
-      constants: { ...smallConstants, face },
-      spelled: [],
-    }
-    const entries = Object.entries(woodblockBaMiWu).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
-    const source = sourceOver({
-      'manifest.json': JSON.stringify(manifest),
-      'layout.json': JSON.stringify(smallLayout),
-      ...shards('g', entries),
-    })
-    const normal = await compose(source, '⿳丷冖兀', { fontStyle: 'woodblock' })
-    const separated = await compose(source, '⿳丷冖兀', { fontStyle: 'woodblock', separate: true })
-    expect(normal.d).toBe(separated.d)
-    expect(normal.origins).toEqual(['glyph 丷', 'glyph 冖', 'glyph 一', 'glyph 儿'])
-    expect(separated.parts.map(p => p.leaf)).toEqual([0, 1, 2, 2])
   })
 })
