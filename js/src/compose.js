@@ -5809,8 +5809,32 @@ export class Composer {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
       } else if (designedLowerRight) {
-        const stem = this.stem0[0][0]
-        room = [room[0] + 0.35 * stem, room[1] + 0.65 * stem, room[2] - 0.25 * stem, room[3] - 0.15 * stem]
+        const rw = region[2] - region[0], rh = region[3] - region[1]
+        // Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
+        let barTop = room[1]
+        for (const p of outer) {
+          const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+          const mx = x => tx0 + (x - sx0) / (sx1 - sx0) * (tx1 - tx0)
+          const my = y => ty0 + (y - sy0) / (sy1 - sy0) * (ty1 - ty0)
+          for (const c of p.part.contours) {
+            let minX = Infinity, maxX = -Infinity
+            for (let i = 0; i < c.light.length; i += 2) {
+              const x = mx(c.light[i])
+              if (x < minX) minX = x
+              if (x > maxX) maxX = x
+            }
+            if (maxX - minX > 0.65 * rw) {
+              for (let i = 0; i < c.light.length; i += 2) {
+                if (mx(c.light[i]) <= room[2]) {
+                  const y = my(c.light[i + 1])
+                  if (y > barTop) barTop = y
+                }
+              }
+            }
+          }
+        }
+        const floorY = Math.max(room[1] + 0.05 * rh, barTop + 0.075 * rh)
+        room = [room[0] + 0.04 * rw, floorY, room[2] - 0.03 * rw, room[3] - 0.02 * rh]
       }
       const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0

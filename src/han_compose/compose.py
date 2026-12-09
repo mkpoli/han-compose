@@ -4856,8 +4856,18 @@ class Composer:
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
             elif designed is not None:
-                stem = self.font.stem[0][0]
-                room = (room[0] + 0.35 * stem, room[1] + 0.65 * stem, room[2] - 0.25 * stem, room[3] - 0.15 * stem)
+                rw, rh = region[2] - region[0], region[3] - region[1]
+                # Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
+                bar_top = room[1]
+                for part in outer:
+                    for pts in part.contours():
+                        xs, ys = pts[:, 0], pts[:, 1]
+                        if xs.max() - xs.min() > 0.65 * rw:
+                            in_x = xs <= room[2]
+                            if in_x.any():
+                                bar_top = max(bar_top, float(ys[in_x].max()))
+                floor_y = max(room[1] + 0.05 * rh, bar_top + 0.075 * rh)
+                room = (room[0] + 0.04 * rw, floor_y, room[2] - 0.03 * rw, room[3] - 0.02 * rh)
             inner = self._node(children[1], room)
             if op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=room)
