@@ -113,6 +113,20 @@ export function emojiPrefix(text) {
   const segment = segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? ''
   return EMOJI.test(segment) ? segment : ''
 }
+/** Whether a part is an Emoji rather than a component: a sequence of one, or one pictograph. @param {string} part */
+export const isEmojiPart = part => emojiPrefix(part) === part && ([...part].length > 1 || /\p{Emoji_Presentation}/u.test(part))
+/**
+ * The Emoji wrapped in `#(...)` starting at `chars[at]` and where it ends, or null where none
+ * starts there. A multi-code-point Emoji such as `#(🤷‍♀️)` is sometimes grouped like a chain.
+ * @param {string[]} chars @param {number} at @returns {{ char: string, end: number } | null}
+ */
+export function emojiChain(chars, at) {
+  if (chars[at] !== '#' || chars[at + 1] !== '(') return null
+  const close = chars.indexOf(')', at + 2)
+  if (close < 0 || close - at > CUSTOM_LONGEST) return null
+  const body = chars.slice(at + 2, close).join('')
+  return isEmojiPart(body) ? { char: body, end: close + 1 } : null
+}
 
 /** The class of a conjoining jamo, or null for anything else. @param {string | undefined} char */
 const jamoClass = char => {
@@ -254,7 +268,7 @@ function readDescription(sequence, customs) {
     const char = emoji || chars[at]
     at += emoji ? [...emoji].length : 1
     if (char === undefined) { short = true; return null }
-    // A stroke chain that names a character stands for that character.
+    // A stroke chain that names a character, or a wrapped Emoji, stands for what it names.
     if (char === '#' && !emoji) {
       const chain = strokeChain(chars, at - 1)
       if (chain) {
@@ -264,6 +278,14 @@ function readDescription(sequence, customs) {
         const tones = chars.slice(at, end).join('')
         at = end
         return written + tones
+      }
+      const wrapped = emojiChain(chars, at - 1)
+      if (wrapped) {
+        at = wrapped.end
+        const end = toneMarksAt(chars, at)
+        const tones = chars.slice(at, end).join('')
+        at = end
+        return wrapped.char + tones
       }
     }
     // A component no code point names is one part, written as its source writes it.
@@ -329,6 +351,8 @@ function endOf(chars, at, customs) {
   const chain = strokeChain(chars, at)
   // A stroke chain stands for the character it names, and takes a variation selector like one.
   if (chain) return toneMarksAt(chars, isSelector(chars[chain.end]) ? chain.end + 1 : chain.end)
+  const wrapped = emojiChain(chars, at)
+  if (wrapped) return toneMarksAt(chars, wrapped.end)
   const custom = customs ? customAt(chars, at) : null
   if (custom) return custom.end
   const n = arity(char)

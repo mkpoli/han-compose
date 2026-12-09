@@ -3,7 +3,10 @@
 // so it takes an empty slot in a draft of the description: the layout gives it a box like any slot,
 // and a view draws the Emoji there as text. A view may also mirror it, half-turn it, cut it by ㇯ or
 // lay it over another part, which is what the flags below say.
-import { isNode, parseDescription, writeDescription } from './tree.js'
+import { groupParts } from './group-parts.js'
+import { emojiPrefix, isEmojiPart, isNode, parseDescription, writeDescription } from './tree.js'
+
+export { emojiPrefix, isEmojiPart }
 
 /**
  * An Emoji part of a draft: its text and the slot it stands in.
@@ -17,28 +20,16 @@ import { isNode, parseDescription, writeDescription } from './tree.js'
  * @property {boolean} [overlay] Whether ⿻ lays it over another part.
  */
 
-const SEGMENT = new Intl.Segmenter('und', { granularity: 'grapheme' })
-const START = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*])/u
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3/u
-
-/** The Emoji sequence a text starts with, or ''. @param {string} text */
-export function emojiPrefix(text) {
-  if (!START.test(text)) return ''
-  const segment = SEGMENT.segment(text)[Symbol.iterator]().next().value?.segment ?? ''
-  return EMOJI.test(segment) ? segment : ''
-}
-
-/** Whether a part is an Emoji rather than a component: a sequence of one, or one pictograph. @param {string} part */
-export const isEmojiPart = part => emojiPrefix(part) === part && ([...part].length > 1 || /\p{Emoji_Presentation}/u.test(part))
-
 /**
  * A draft with its Emoji parts turned into slots, and what each was: `{ sequence, emoji }`, the
  * sequence the composer draws (every Emoji a ⬚) and the Emoji in reading order, each with its slot.
- * A draft that does not read is its own sequence with no Emoji.
+ * A draft that does not read is its own sequence with no Emoji. When `keep` returns true for an
+ * Emoji part, it stays as a component in `sequence` instead of becoming a slot.
  * @param {string} sequence
+ * @param {{ keep?: (part: string) => boolean }} [options]
  * @returns {{ sequence: string, emoji: EmojiPart[] }}
  */
-export function emojiSlots(sequence) {
+export function emojiSlots(sequence, { keep } = {}) {
   let tree
   try { tree = parseDescription(sequence) } catch { return { sequence, emoji: [] } }
   /** @type {EmojiPart[]} */
@@ -56,7 +47,7 @@ export function emojiSlots(sequence) {
     if (!isNode(part)) {
       const index = leaf++
       if (part === null) { slot++; return null }
-      if (!isEmojiPart(part)) return part
+      if (!isEmojiPart(part) || keep?.(part)) return part
       /** @type {EmojiPart} */
       const item = { text: part, slot: slot++, leaf: index }
       if (x || y) item.flip = [x, y]
@@ -75,4 +66,35 @@ export function emojiSlots(sequence) {
   }
   const drawn = convert(tree, false, false, false, false, false)
   return { sequence: writeDescription(drawn), emoji }
+}
+
+/**
+ * A drawing as the caller asked for it: its Emoji drawn back where the slots were, each a piece of
+ * its own so a view can select it, and the slots that remain the ones the caller wrote.
+ * @template {{ d: string, slots?: { index: number, box: number[], leaf?: number }[], parts?: { leaf?: number, origin: string, box: number[], d: string, cut?: boolean, operandOnly?: boolean, strokes?: [number, number[]][] }[] }} D
+ * @param {D} drawn
+ * @param {EmojiPart[]} emoji
+ * @param {{ index: number, box: number[], empty: boolean }[] | null} sketch
+ */
+export function withEmoji(drawn, emoji, sketch) {
+  if (!emoji.length) return { drawn, sketch }
+  const slots = drawn.slots ?? []
+  const leaves = sketch?.map(leaf => emoji.some(item => item.leaf === leaf.index) ? { ...leaf, empty: false } : leaf) ?? null
+  /** Emoji are drawn as text in their slot's box. */
+  const items = emoji.flatMap(item => {
+    const slot = slots[item.slot]
+    if (!slot) return []
+    return [{ text: item.text, box: slot.box, leaf: item.leaf, part: -1, ...(item.flip ? { flip: item.flip } : {}),
+      ...(item.cut ? { cut: true } : item.restored ? { restored: true } : {}) }]
+  })
+  const pieces = drawn.parts ?? []
+  const oldLeaves = sketch?.map(leaf => ({ ...leaf, empty: emoji.some(item => item.leaf === leaf.index) || leaf.empty })) ?? null
+  const groups = pieces.length ? groupParts(pieces, oldLeaves ?? []) : null
+  if (!groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
+  const parts = pieces.map(piece => ({ ...piece }))
+  for (const group of groups ?? []) for (const index of group.parts) parts[index] = { ...parts[index], leaf: group.index }
+  // An Emoji has a part even in a drawing with no other: a document reads its geometry from them.
+  for (const item of items) { item.part = parts.length; parts.push({ leaf: item.leaf, origin: 'emoji', box: item.box, d: '' }) }
+  return { drawn: { ...drawn, parts, emoji: items,
+    slots: slots.filter(slot => !emoji.some(item => item.slot === slot.index)).map((slot, index) => ({ ...slot, index })) }, sketch: leaves }
 }
