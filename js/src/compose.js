@@ -2151,7 +2151,7 @@ export class Composer {
           out.push(...group)
           return
         }
-        const formKey = partKey(node)
+        const formKey = depth > 0 ? partKey(node) : node
         if (formKey === '艹' || formKey === '⺿' || formKey === '⻀' || isAtomicForm(node, this.fontStyle)) {
           const form = componentParts(formKey, undefined, this.fontStyle)?.[0]
           if (form) {
