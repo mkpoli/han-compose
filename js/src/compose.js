@@ -5786,6 +5786,20 @@ export class Composer {
         const cut = this.host(op, 0, children[0], children.slice(1), region)
         if (cut) outer = [placed(cut.piece, cut.piece.box, mapped(cut.piece.box, cut.piece.box, region), this.ink(cut.record.h), `host ${cut.record.h}`)]
       }
+      if (op === '⿽') {
+        let outerTree = children[0]
+        if (typeof outerTree === 'string') {
+          const seq = this.sequenceOf(outerTree)
+          if (seq) {
+            try { outerTree = this.parse(seq) } catch { /* keep literal */ }
+          }
+        }
+        if (Array.isArray(outerTree) && outerTree.length === 3 && outerTree[0] === '⿹'
+            && (outerTree[1] === '戈' || outerTree[1] === '弋')
+            && yiLowerRightFrame(this, outerTree[1], region)) {
+          return this.node(['⿹', ['⿽', outerTree[1], children[1]], outerTree[2]], region)
+        }
+      }
       // Standalone 弋 and 戈 keep their stem near the centre and crossbar high, leaving a tight
       // upper-left corner; the designed 𢦏/戴 frame lowers the crossbar and shifts the stem right.
       let designedLowerRight = false
@@ -5811,13 +5825,15 @@ export class Composer {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]
       }
+      let fitBounds = room
       if (!room) {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
+        fitBounds = room
       } else if (designedLowerRight) {
         const rw = region[2] - region[0], rh = region[3] - region[1]
         // Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
-        let barTop = room[1]
+        let barTop = region[1]
         for (const p of outer) {
           const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
           const mx = x => tx0 + (x - sx0) / (sx1 - sx0) * (tx1 - tx0)
@@ -5839,15 +5855,18 @@ export class Composer {
             }
           }
         }
-        const floorY = Math.max(room[1] + 0.05 * rh, barTop + 0.075 * rh)
-        room = [room[0] + 0.04 * rw, floorY, room[2] - 0.03 * rw, room[3] - 0.02 * rh]
+        const floorY = Math.max(room[1], barTop + 0.06 * rh)
+        const topY = room[3] - 0.03 * rh
+        room = [room[0] + 0.03 * rw, floorY, room[2] - 0.015 * rw, topY]
+        // Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
+        fitBounds = [room[0] - 0.02 * rw, floorY - 0.02 * rh, room[2] + 0.02 * rw, topY + 0.02 * rh]
       }
       const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0
       const huRoom = hu ? [hx0 + 0.30 * hw, hy0 + 0.0 * hh, hx0 + 0.97 * hw, hy0 + 0.55 * hh] : null
       const inner = this.node(children[1], hu ? huRoom : room)
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        op === '⿽' ? { room, bounds: room } : undefined)
+        op === '⿽' ? { room, bounds: fitBounds } : undefined)
       if ((lowerLeftFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]

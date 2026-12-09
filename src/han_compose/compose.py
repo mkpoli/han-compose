@@ -4854,6 +4854,17 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
+            if op == "⿽":
+                outer_tree = children[0]
+                if isinstance(outer_tree, str) and (seq := self.sequences.get(outer_tree)):
+                    try:
+                        outer_tree = parse(seq)
+                    except ValueError:
+                        outer_tree = children[0]
+                if (isinstance(outer_tree, tuple) and len(outer_tree) == 3 and outer_tree[0] == "⿹"
+                        and outer_tree[1] in ("戈", "弋")
+                        and self._lower_right_frame("⿽", outer_tree[1], region) is not None):
+                    return self._node(("⿹", ("⿽", outer_tree[1], children[1]), outer_tree[2]), region)
             designed = self._lower_right_frame(op, children[0], region)
             if designed is not None and children[0] == "弋" and children[1] == "十" and "十" not in self.exclude:
                 style = getattr(getattr(self.font, "style", None), "name", None)
@@ -4865,14 +4876,16 @@ class Composer:
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             outer = designed or self._node(children[0], region)
             room = self._room(op, outer, region)
+            fit_bounds = room
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
+                fit_bounds = room
             elif designed is not None:
                 rw, rh = region[2] - region[0], region[3] - region[1]
                 # Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
-                bar_top = room[1]
+                bar_top = region[1]
                 for part in outer:
                     for pts in part.contours():
                         xs, ys = pts[:, 0], pts[:, 1]
@@ -4880,11 +4893,14 @@ class Composer:
                             in_x = xs <= room[2]
                             if in_x.any():
                                 bar_top = max(bar_top, float(ys[in_x].max()))
-                floor_y = max(room[1] + 0.05 * rh, bar_top + 0.075 * rh)
-                room = (room[0] + 0.04 * rw, floor_y, room[2] - 0.03 * rw, room[3] - 0.02 * rh)
+                floor_y = max(room[1], bar_top + 0.06 * rh)
+                top_y = room[3] - 0.03 * rh
+                room = (room[0] + 0.03 * rw, floor_y, room[2] - 0.015 * rw, top_y)
+                # Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
+                fit_bounds = (room[0] - 0.02 * rw, floor_y - 0.02 * rh, room[2] + 0.02 * rw, top_y + 0.02 * rh)
             inner = self._node(children[1], room)
             if op == "⿽":
-                _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=room)
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
