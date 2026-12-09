@@ -615,6 +615,7 @@ const ENCLOSURE_FORMS = {
       'ae84ef672359ae6623803e35731ecc3e67ff219d45927bc13358728a70289272': [0, 2, 3, 4, 5, 8],
       '59500d3d2cfd9d7852b3ae0ae80801610a2c76d676c333efed708021f9443979': [1, 2, 3, 4],
       'c900407c27c59b2fe74a9460b6117a98e9e32f25b02be67d1a6c2ea3c742a79a': [0, 3],
+      '427d067ba0337bde80395c18730de50ac38f788a93542a0a857a53a5456bdbfe': [0, 1],
     }],
     电: ['𫌷', {
       '656184795d653a390844e1bfd99e8efddfb5c36be68d683d9d8986984f150a85': [0, 1, 2, 3, 4],
@@ -828,7 +829,7 @@ const metricKeInners = new Set([...'兆朱累黍甾𢼸屯石成勿𡵂少鹿矣
 const metricKeSeats = {
   sans: [0.575, 0.244, 0.945, 1.005], serif: [0.50, 0.215, 0.99, 1.01],
   fangsong: [0.625, 0.226, 0.923, 1.005], regular: [0.505, 0.235, 0.922, 1.01],
-  'pen-writing': [0.55, 0.22, 0.962, 1.01],
+  'pen-writing': [0.55, 0.22, 0.962, 1.01], woodblock: [0.535, 0.22, 0.965, 1.005],
 }
 
 // Horizontal moves toward the body of 克, in steps of 1.6% of its width.
@@ -839,6 +840,7 @@ const metricKeLeftMoves = {
   'fangsong': ['兆累𢼸息密', '⿱从韭黍成𡵂', '朱石勿少鹿矣莫基亥卡生'],
   'regular': ['少亥密', '兆朱黍𢼸屯𡵂矣基生', '累石成勿鹿莫意卡息'],
   'pen-writing': ['兆𢼸亥', '⿱从韭累黍', '朱屯石成勿少鹿矣莫意基卡息生'],
+  'woodblock': ['', '', ''],
 }
 
 function metricKeSeat(tree, style, frame) {
