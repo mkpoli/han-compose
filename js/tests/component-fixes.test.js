@@ -18,6 +18,7 @@ import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json'
 import { hexOf } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
+import woodblockHuYi from './fixtures/woodblock-hu-yi.json' with { type: 'json' }
 
 /** A placed part of rectangular contours: `boxes` in font units, drawn from `source` into `target`. */
 function part(origin, source, target, boxes) {
@@ -2113,5 +2114,66 @@ describe('native FangSong and Pen 𦉪 frames', () => {
       const nested = await compose(source, '⿰木⿵𦉪十', { fontStyle, separate: true })
       expect(nested.parts.map(p => p.leaf)).toEqual(fontStyle === 'pen-writing' ? [0, 1, 2] : [0, 1, 1, 1, 2])
     }
+  })
+})
+
+describe('Woodblock ⿱呼乙', () => {
+  const face = [50, -100, 950, 860]
+  const huPart = partOf(woodblockHuYi['呼'])
+  const yiPart = partOf(woodblockHuYi['乙'])
+
+  it('lowers 口 beside 乎, lifts 呼 clear of 乙, insets 乙, and guards digest mismatches', async () => {
+    const hu = placed(huPart, huPart.box, [120, 320, 880, 850], 1000, 'glyph 呼')
+    const yi = placed(yiPart, yiPart.box, [100, -80, 900, 350], 1000, 'learned 乴')
+    const composer = {
+      fontStyle: 'woodblock',
+      glyphRecord: ch => woodblockHuYi[ch] ?? null,
+    }
+    const [fixedHu, fixedYi] = componentFix('⿱呼乙', [hu, yi], composer)
+    expect(fixedHu.fixed).toBe(true)
+    expect(fixedYi.fixed).toBe(true)
+    // 呼 clears 乙 vertically.
+    expect(fixedHu.target[1]).toBeGreaterThan(fixedYi.target[3])
+    // 口 contours (0, 1) drop while 乎 contours (2, 3, 4) stay put in source space.
+    expect(box(fixedHu.part.contours[0])[1]).toBeLessThan(box(huPart.contours[0])[1])
+    expect(box(fixedHu.part.contours[1])[1]).toBeLessThan(box(huPart.contours[1])[1])
+    expect(box(fixedHu.part.contours[2])).toEqual(box(huPart.contours[2]))
+    // 乙 is inset horizontally by 6% on each side.
+    expect(fixedYi.target[0]).toBeCloseTo(100 + 0.06 * 800, 5)
+    expect(fixedYi.target[2]).toBeCloseTo(900 - 0.06 * 800, 5)
+
+    // Digest mismatch still lifts 呼 clear of 乙 while leaving 呼 contours and 乙 untouched.
+    const [fallbackHu, fallbackYi] = componentFix('⿱呼乙', [hu, yi], {
+      fontStyle: 'woodblock',
+      glyphRecord: () => ({ p: [] }),
+    })
+    expect(fallbackHu.target[1]).toBeGreaterThan(yi.target[3])
+    expect(fallbackHu.part).toBe(hu.part)
+    expect(fallbackYi).toBe(yi)
+
+    // Exclusions leave the layout untouched.
+    const pair = [hu, yi]
+    for (const ch of ['呼', '口', '乙']) {
+      expect(componentFix('⿱呼乙', pair, { ...composer, excluded: c => c === ch })).toBe(pair)
+    }
+
+    // End-to-end normal === separate parity in an offline Woodblock export.
+    const manifest = {
+      format: 7,
+      weighted: false,
+      files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } },
+      constants: { ...smallConstants, face },
+      spelled: [],
+    }
+    const entries = Object.entries(woodblockHuYi).map(([ch, G]) => [ch, { G, ink: 1000, nl: G.p.length, o: G.p.length }])
+    const source = sourceOver({
+      'manifest.json': JSON.stringify(manifest),
+      'layout.json': JSON.stringify(smallLayout),
+      ...shards('g', entries),
+    })
+    const normal = await compose(source, '⿱呼乙', { fontStyle: 'woodblock' })
+    const separated = await compose(source, '⿱呼乙', { fontStyle: 'woodblock', separate: true })
+    expect(normal.d).toBe(separated.d)
+    expect(separated.parts).toHaveLength(2)
   })
 })

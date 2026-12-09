@@ -5,9 +5,8 @@ import { activeFaces } from './font-mix.js'
 export { FONT_STYLES, composeMixed } from './font-mix.js'
 import { APPROXIMATE, EMPTY } from './compose.js'
 import { createDrawer } from './client.js'
-import { emojiSlots } from './emoji.js'
+import { emojiSlots, withEmoji } from './emoji.js'
 import { sourceFor } from './source.js'
-import { groupParts } from './group-parts.js'
 import { onlyBundled } from './local.js'
 import { LIMITS, LookupError, PYRAMID_LAYERS, compose, createSource, fromUrl, size, sketch, svgBox, tooLarge } from './loader.js'
 import { parseTree } from './compose.js'
@@ -114,41 +113,13 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
       if (oldest !== undefined) drawings.delete(oldest)
     }
   }
-  /**
-   * A drawing as the caller asked for it: its Emoji drawn back where the slots were, each a piece of
-   * its own so a view can select it, and the slots that remain the ones the caller wrote.
-   * @param {Drawing} drawn @param {import('./emoji.js').EmojiPart[]} emoji @param {SketchLeaf[] | null} sketch
-   */
-  function withEmoji(drawn, emoji, sketch) {
-    if (!emoji.length) return { drawn, sketch }
-    const slots = drawn.slots ?? []
-    const leaves = sketch?.map(leaf => emoji.some(item => item.leaf === leaf.index) ? { ...leaf, empty: false } : leaf) ?? null
-    /** Emoji are drawn as text in their slot's box. */
-    const items = emoji.flatMap(item => {
-      const slot = slots[item.slot]
-      if (!slot) return []
-      return [{ text: item.text, box: slot.box, leaf: item.leaf, part: -1, ...(item.flip ? { flip: item.flip } : {}),
-        ...(item.cut ? { cut: true } : item.restored ? { restored: true } : {}) }]
-    })
-    const pieces = drawn.parts ?? []
-    const oldLeaves = sketch?.map(leaf => ({ ...leaf, empty: emoji.some(item => item.leaf === leaf.index) || leaf.empty })) ?? null
-    const groups = pieces.length ? groupParts(pieces, oldLeaves ?? []) : null
-    if (!groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
-    /** @type {NonNullable<Drawing['parts']>} */
-    const parts = pieces.map(piece => ({ ...piece }))
-    for (const group of groups ?? []) for (const index of group.parts) parts[index] = { ...parts[index], leaf: group.index }
-    // An Emoji has a part even in a drawing with no other: a document reads its geometry from them.
-    for (const item of items) { item.part = parts.length; parts.push({ leaf: item.leaf, origin: 'emoji', box: item.box, d: '' }) }
-    return { drawn: { ...drawn, parts, emoji: items,
-      slots: slots.filter(slot => !emoji.some(item => item.slot === slot.index)).map((slot, index) => ({ ...slot, index })) }, sketch: leaves }
-  }
   /** @type {ReturnType<typeof composerPreview>} */
   const preview = async (sequence, options = {}) => {
     const { signal, onSketch, mix } = options
     // The loose marks travel with the sequence: the composer draws them, and the size check skips them.
     const text = sequence
     const prepared = emojiSlots(text)
-    if (tooLarge(parseLoose(splitDescription(text).base || text))) throw new TooLargeError(`${text} is larger than ${LIMITS.nodes} operators or ${LIMITS.depth} levels.`)
+    if (tooLarge(parseLoose(splitDescription(prepared.sequence).base || prepared.sequence))) throw new TooLargeError(`${text} is larger than ${LIMITS.nodes} operators or ${LIMITS.depth} levels.`)
     signal?.throwIfAborted()
     const faces = mix && activeFaces(mix).map(face => {
       const url = faceBases[face.style] ?? (face.style === fontStyle ? base : null)

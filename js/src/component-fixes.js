@@ -2023,6 +2023,25 @@ export const COMPONENT_FIXES = {
     glyphs: {},
     apply(parts, composer) {
       const [left, right, bottom] = parts
+      if (composer.fontStyle === 'woodblock' && parts.length === 2 && left.origin === 'glyph 呼') {
+        if (['呼', '口', '乙'].some(ch => composer.excluded?.(ch))) return parts
+        const [x, y, end, top] = left.target
+        const foot = Math.max(y, right.target[3] + 0.06 * (top - right.target[1]))
+        if (foot >= top) return parts
+        const upper = { ...left, target: [x, foot, end, top], fixed: true }
+        if (!matches({ glyphs: { '呼': 'b73f8bbbd1687712617bf708c60d9514fa0ab8b48a557a30444751a8a9fb66e9' } }, composer)) return [upper, right]
+        // Lower the two contours of 口 (indices 0, 1) so 口 sits balanced beside 乎 while raising 呼 clear of 乙.
+        const dyMouth = -0.14 * heightOf(left.source)
+        const contours = left.part.contours.map((c, i) => {
+          if (i >= 2) return c
+          const shift = coords => coords.map((v, j) => v + (j % 2 ? dyMouth : 0))
+          return { ...c, light: shift(c.light), heavy: shift(c.heavy) }
+        })
+        const source = union(contours.map(c => pointsBox(c.light)))
+        const [x0, y0, x1, y1] = right.target, inset = 0.06 * (x1 - x0)
+        return [{ ...upper, source, target: mapped(source, left.source, upper.target),
+          part: { ...left.part, box: source, contours } }, { ...right, target: [x0 + inset, y0, x1 - inset, y1], fixed: true }]
+      }
       if (composer.fontStyle === 'regular' && parts.length === 2 && left.origin === 'glyph 呼') {
         const [x, y, end, top] = left.target
         const foot = Math.max(y, right.target[3] + 0.05 * (top - right.target[1]))
@@ -2450,6 +2469,55 @@ export const COMPONENT_FIXES = {
   // 監 supplies either a single right-hand cut or two separate strokes. Split the cut before
   // sizing the pair, so 臣 stays compact and the lower 一 spans the right column.
 
+  // ⿵戊𠃌: in 成, 𠃌 joins the inner edge of 戊's left sweep around mid-height instead of floating
+  // away from it or stretching up to 戊's top bar. Split native 成 directly where its contours are
+  // separate (Sans, Serif), and seat 𠃌 flush against 戊's left sweep in fused faces.
+  '⿵戊𠃌': {
+    glyphs: {},
+    apply(parts, composer, region) {
+      if (parts.length !== 2) return parts
+      const [outer, inner] = parts
+      if (!composer.excluded('成')) {
+        const cheng = composer.glyph('成')
+        if (cheng && cheng.contours.length === 7) {
+          const [cx0, cy0, cx1, cy1] = cheng.box, cw = cx1 - cx0, ch = cy1 - cy0
+          const boxes = cheng.contours.map(c => pointsBox(c.light))
+          const isGou = b => b[2] < cx0 + 0.56 * cw && b[3] < cy0 + 0.66 * ch && b[1] > cy0 + 0.08 * ch
+          if (isGou(boxes[0]) && isGou(boxes[1])) {
+            const wuPart = cutContours(cheng, [2, 3, 4, 5, 6])
+            const gouPart = cutContours(cheng, [0, 1])
+            const frame = fitted(cheng.box, region, composer.C.STRETCH)
+            const ink = composer.ink('成')
+            return [
+              { ...placed(wuPart, wuPart.box, mapped(wuPart.box, cheng.box, frame), ink, '成 戊'), fixed: true },
+              { ...placed(gouPart, gouPart.box, mapped(gouPart.box, cheng.box, frame), ink, '成 𠃌'), fixed: true },
+            ]
+          }
+        }
+      }
+      const [ox0, oy0, ox1, oy1] = outer.target, ow = ox1 - ox0, oh = oy1 - oy0
+      // Find the inner edge of 戊's left sweep at mid-height so 𠃌's horizontal bar connects cleanly.
+      const size = 128
+      const mask = fill(groupRings([outer]), size, outer.target)
+      const probeRow = Math.round(size * (1 - 0.52))
+      let joinCol = Math.round(size * 0.18)
+      for (let c = 0; c < Math.floor(size * 0.4); c++) {
+        if (mask[probeRow * size + c]) {
+          while (c < Math.floor(size * 0.4) && mask[probeRow * size + c]) c++
+          joinCol = Math.max(0, c - 2)
+          break
+        }
+      }
+      const leftX = ox0 + (joinCol / size) * ow
+      const target = [
+        leftX,
+        oy0 + 0.16 * oh,
+        ox0 + 0.46 * ow,
+        oy0 + 0.55 * oh,
+      ]
+      return [outer, { ...inner, target }]
+    },
+  },
   // The three columns of ⿲木十木 share by ink, leaving the middle 十 a sliver. The middle takes
   // 90% of the gap the two 木 leave, centered; a designer's row of three gives it that room.
   '⿲木十木': {
