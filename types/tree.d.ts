@@ -58,6 +58,17 @@ export declare function customAt(chars: string[], at?: number): {
 export declare const isCustom: (component: string | null | undefined) => boolean;
 /** The Emoji sequence a text starts with, or ''. @param {string} text */
 export declare function emojiPrefix(text: string): string;
+/** Whether a part is an Emoji rather than a component: a sequence of one, or one pictograph. @param {string} part */
+export declare const isEmojiPart: (part: string) => boolean;
+/**
+ * The Emoji wrapped in `#(...)` starting at `chars[at]` and where it ends, or null where none
+ * starts there. A multi-code-point Emoji such as `#(🤷‍♀️)` is sometimes grouped like a chain.
+ * @param {string[]} chars @param {number} at @returns {{ char: string, end: number } | null}
+ */
+export declare function emojiChain(chars: string[], at: number): {
+    char: string;
+    end: number;
+} | null;
 /** A jamo run that composes to a syllable, as the one component a field shows: initials, medials, finals.
  *  @param {string[]} chars @param {number} at @returns {{ text: string, end: number } | null} */
 export declare function hangulClusterAt(chars: string[], at: number): {

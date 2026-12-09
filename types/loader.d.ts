@@ -76,10 +76,6 @@ export declare function size(tree: any): {
 export declare const tooLarge: (tree: any) => boolean;
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */
 export declare const svgBox: (b: any) => any[];
-/**
- * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
- * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
- */
 export declare function sketch(source: any, sequence: any, { fontStyle }?: {
     fontStyle?: string | undefined;
 }): Promise<any>;
