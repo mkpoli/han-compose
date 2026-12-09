@@ -606,6 +606,7 @@ const ENCLOSURE_FORMS = {
     米: ['𮇇', {
       'fbd4d23f4115d3e27d2f7d40a37c2617d42efd2a2bd8d309a76671c3c7056097': [0, 1, 2],
       'dba389255ed37438a7dff7a7e52946fe55aa0b89dd950ef675a6054382718855': [0, 4, 5],
+      '9b5dbfc3fad02f175184d4456b5af98dff0a5b039c8a86f2c95a496b70abe5cd': [0, 1, 2],
     }],
     // 趄 is ⿺走且. The remaining contours describe the opening above 走.
     走: ['趄', {
@@ -4250,7 +4251,8 @@ export class Composer {
     const room = mapped(frame.part.held, frame.source, frame.target)
     const box = union(groups[1].map(drawnBox))
     const inner = unflippedOperand(children[1])
-    const own = (children[0] === '米' || children[0] === '走') && typeof inner === 'string' && !isEmpty(inner) && !this.excluded(inner) && this.glyph(inner)
+    const borrowed = groups[1].every(p => /^(learned|host) /.test(p.origin ?? ''))
+    const own = (children[0] === '米' || children[0] === '走') && !borrowed && typeof inner === 'string' && !isEmpty(inner) && !this.excluded(inner) && this.glyph(inner)
     const ownSeat = own ? fitted(tightBox(own), room, 1.15)
       : enclosureEntry(op, children[0], this.fontStyle) === KE_BAI && this.baiSeat(children[1], room)
     const seat = ownSeat || fitted(box, room, this.C.STRETCH)
@@ -4902,7 +4904,10 @@ export class Composer {
       if (designed) return designed
     }
     // Use the enclosing posture drawn in 爬 or 尅 before borrowing a generic host.
-    if (op === '⿺' && index === 0 && (node === '爪' || lowerLeftFrames.has(node))) {
+    // 走 has native ⿺ host libraries (超, 趙, 赿, …), so prefer its best ranked ⿺ host
+    // and fall back to the designed 趄 cut only when no native ⿺ host is present.
+    const walkOuter = op === '⿺' && index === 0 && node === '走'
+    if (op === '⿺' && index === 0 && (node === '爪' || (!walkOuter && lowerLeftFrames.has(node)))) {
       const designed = this.enclosureForm(op, node)
       if (designed) return designed
     }
@@ -4918,6 +4923,12 @@ export class Composer {
     // not used; the sequence is drawn through `node` instead.
     if (this.separate && Array.isArray(node)) return null
     const ranked = this.ranked(op, index, node, siblings, box, isPlaced)
+    if (walkOuter) {
+      const walkMatch = ranked.find(([, cand]) => cand.record?.op === '⿺')
+      if (walkMatch) return walkMatch[1]
+      const designed = this.enclosureForm(op, node)
+      if (designed) return designed
+    }
     if (ranked.length) {
       const best = ranked[0][1]
       if (op in this.AXIS && typeof node === 'string' && !this.excluded(node)) {
