@@ -4241,7 +4241,7 @@ export class Composer {
     const ob = pointsBox(one.light), ow = ob[2] - ob[0] || 1
     const oneCy = oneM.midAt((ob[0] + ob[2]) / 2)
     const barScaleY = (geM.thick / oneM.thick) * (extra === 1 ? 1.0 : 0.90)
-    const isHighBar = geM.midAt(bx0 + 0.3 * bw) > by0 + 0.68 * bh
+    const isHighBar = geM.midAt(bx0 + 0.3 * bw) > by0 + 0.74 * bh
     const tx0 = bx0 + 0.01 * bw, tx1 = bx1 - 0.09 * bw
     const mapBar = (pts, targetMidAtCenter, x0 = tx0, x1 = tx1, sy = barScaleY) => {
       const cx = (x0 + x1) / 2, sx = (x1 - x0) / ow
@@ -4256,9 +4256,9 @@ export class Composer {
       return out
     }
     const added = []
-    let lowestBottom = opening[3] + 28
+    let lowestBottom
     let nextContours = contours
-    const stepY = Math.max(geM.thick * (extra === 1 ? 2.55 : 2.25), bh * (extra === 1 ? 0.125 : 0.105))
+    const stepY = Math.max(geM.thick * (extra === 1 ? 2.85 : 2.45), bh * (extra === 1 ? 0.135 : 0.115))
     if (!isHighBar) {
       // In FangSong, Regular, and Pen-Writing, 戒's bar sits in the middle-upper band with generous
       // room above it. Place the shorter upper bar ABOVE 戒's bar (parallel and weight-matched),
@@ -4268,11 +4268,11 @@ export class Composer {
         return (b[2] - b[0]) < 0.35 * bw && b[1] > by0 + 0.6 * bh
       })
       if (dotIdx >= 0) {
-        const liftDot = extra === 1 ? 62 : 70
+        const liftDot = extra === 1 ? 72 : 76
         const shiftY = pts => pts.map((v, i) => i % 2 ? v + liftDot : v)
         nextContours = contours.map((c, idx) => idx === dotIdx ? { ...c, light: shiftY(c.light), heavy: shiftY(c.heavy) } : c)
       }
-      const upX0 = tx0 + 0.07 * (tx1 - tx0), upX1 = tx1 - 0.04 * (tx1 - tx0)
+      const upX0 = tx0 + 0.16 * (tx1 - tx0), upX1 = tx1 - 0.06 * (tx1 - tx0)
       const upMid = geM.midAt((upX0 + upX1) / 2) + stepY
       added.push({ ...one, light: mapBar(one.light, upMid, upX0, upX1), heavy: mapBar(one.heavy, upMid, upX0, upX1) })
       if (extra === 2) {
@@ -4280,24 +4280,26 @@ export class Composer {
         const loMid = geM.midAt((loX0 + loX1) / 2) - stepY
         const light = mapBar(one.light, loMid, loX0, loX1)
         const heavy = mapBar(one.heavy, loMid, loX0, loX1)
-        lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
+        lowestBottom = pointsBox(light)[1]
         added.push({ ...one, light, heavy })
       }
     } else {
-      // Woodblock's 戒 bar sits high under 丶; place weight- and angle-matched bar(s) below it.
-      const wbStep = Math.max(geM.thick * (extra === 1 ? 3.2 : 2.6), bh * (extra === 1 ? 0.115 : 0.095))
+      // Woodblock's 戒 bar sits high under 丶; place weight- and angle-matched bar(s) below it,
+      // slightly wider than the upper bar like native 戋/㦮.
+      const wbStep = Math.max(geM.thick * (extra === 1 ? 3.5 : 2.8), bh * (extra === 1 ? 0.125 : 0.105))
       for (let k = 1; k <= extra; k++) {
-        const grow = k === extra ? 0.02 * bw : 0
-        const x0 = tx0 - grow, x1 = tx1 + grow
+        const growL = k === extra ? 0.03 * bw : 0.01 * bw
+        const growR = k === extra ? 0.02 * bw : 0.01 * bw
+        const x0 = tx0 - growL, x1 = tx1 + growR
         const mid = geM.midAt((x0 + x1) / 2) - k * wbStep
-        const light = mapBar(one.light, mid, x0, x1)
-        const heavy = mapBar(one.heavy, mid, x0, x1)
-        lowestBottom = Math.min(lowestBottom, pointsBox(light)[1])
+        const light = mapBar(one.light, mid, x0, x1, barScaleY * 0.96)
+        const heavy = mapBar(one.heavy, mid, x0, x1, barScaleY * 0.96)
+        lowestBottom = lowestBottom === undefined ? pointsBox(light)[1] : Math.min(lowestBottom, pointsBox(light)[1])
         added.push({ ...one, light, heavy })
       }
     }
     const result = derived(glyph, [...nextContours, ...added])
-    result.barBottom = lowestBottom
+    if (lowestBottom !== undefined) result.barBottom = lowestBottom
     return result
   }
 
