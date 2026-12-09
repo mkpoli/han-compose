@@ -601,8 +601,6 @@ const ENCLOSURE_TAILS = {
 
 const FANGSONG_ZHI_HASH = '8107afd7a4e2fc5956fbc890568088655068a3cb02247e4e91635edca08b531c'
 const FANGSONG_WANG_HASH = '5f1413e7973240fdd6bcea9965a358d00d4a632506f3c3843318fd3f1c4438b9'
-const FANGSONG_WU_HASH = 'ba94a9484190bce03984471958af88df403a51eb50a5737b9ea57df067940900'
-const WOODBLOCK_WEI_HASH = 'de0128cda4a50463e89957508eaf0393f19703bb1c5bfd11ccd2c898ee63b072'
 const ENCLOSURE_FORMS = {
   '⿺': {
     // 𮇇 is ⿺米日. Keep both upper dots and the stroke below 日.
@@ -664,12 +662,6 @@ const ENCLOSURE_FORMS = {
       'aaae64b066c4b22fccb52233a6808c2c9e6b74c00f437db92ab0783a24c2cff1': [0, 1],
       '8606eb91b5cb8d942667f69a6041dd3ff69bcc3ca074dc91262cf4b20c3ce3d7': [0, 1, 5, 7],
     }],
-    // 威 raises 戌's inner horizontal bar to leave room for the enclosed component (Sans, Serif, Regular).
-    戌: ['威', {
-      '24ef1639f1446312bf3f637c9e393a71cadafee34a933e666e2054cfe2e5a0ed': [0, 2, 5, 6, 7, 8],
-      'ba81dcf9ad22aa9bf1f598887b1b3b7fdd9569b9f75b74f0df8e9c80150be283': [1, 5, 6, 7, 8, 9],
-      'f0c9dc848d5a00ab74f3820e140a055261e190749cd30ae0dc98208c26e60fcd': [0, 1, 2],
-    }],
     // 罔 compresses 网's internal strokes into the upper half (Sans, Serif, Regular, Woodblock).
     网: ['罔', {
       'f2b51fa5644c7127820b9735a106562dfb0bd916b395e9bd792df7a11ca29ae7': [0, 3, 4, 6, 7],
@@ -692,13 +684,6 @@ const WOODBLOCK_QI = ['齎', {
 // FangSong 网 has separate 乂 contours that compress cleanly into the upper half of 冂.
 const FANGSONG_WANG = ['网', {
   [FANGSONG_WANG_HASH]: [0, 1, 2],
-}]
-// FangSong 戊 and Woodblock 威[2] supply clean 戊 frames; a raised 一 bar completes enclosing 戌.
-const FANGSONG_XU = ['戊', {
-  [FANGSONG_WU_HASH]: [0, 1],
-}]
-const WOODBLOCK_XU = ['威', {
-  [WOODBLOCK_WEI_HASH]: [2],
 }]
 // In 兡 the font already seats a rectangular 百 above the hooked foot.
 const SERIF_BAI_HASH = '84034012b3affecc9e357a89b924ff8f29bfd4fe31a79b11239772e285f3f826'
@@ -1036,8 +1021,6 @@ const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'woodblock') return WOODBLOCK_QI
   if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
   if (op === '⿵' && outer === '网' && style === 'fangsong') return FANGSONG_WANG
-  if (op === '⿵' && outer === '戌' && style === 'fangsong') return FANGSONG_XU
-  if (op === '⿵' && outer === '戌' && style === 'woodblock') return WOODBLOCK_XU
   if (op === '⿺' && outer === '克' && (style === 'serif' || style === 'regular')) return KE_BAI
   if (op === '⿺' && outer === '尺' && style === 'regular') return RULER_STOP
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
@@ -4113,24 +4096,12 @@ export class Composer {
       const mapY = points => points.map((v, i) => i % 2 ? 395 + ((v - 50) / (624 - 50)) * (665 - 395) : v)
       contours = contours.map((c, idx) => idx === 0 ? c : { ...c, light: mapY(c.light), heavy: mapY(c.heavy) })
     }
-    if (digest === FANGSONG_WU_HASH || digest === WOODBLOCK_WEI_HASH) {
-      // Add a raised 一 bar inside the 戊 frame to form an open 戌 enclosing frame (matching 威).
-      const barGlyph = !this.excluded('一') ? this.glyph('一') : null
-      if (barGlyph) {
-        const barBox = digest === WOODBLOCK_WEI_HASH ? [255, 515, 555, 580] : [255, 460, 520, 515]
-        const barPlaced = placed(barGlyph, barGlyph.box, barBox, 0, '一')
-        const barPts = drawnContours(barPlaced)
-        contours = [...contours, ...barGlyph.contours.map((c, k) => ({ ...c, light: barPts[k], heavy: barPts[k] }))]
-      }
-    }
     const piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
     if (digest === FANGSONG_WANG_HASH) piece.held = [255, 25, 735, 355]
-    if (digest === FANGSONG_WU_HASH) piece.held = [225, 55, 500, 425]
-    if (digest === WOODBLOCK_WEI_HASH) piece.held = [215, 0, 565, 480]
     if (char === '罔' && piece.held) {
       // Keep the enclosed component clear below 罔's middle horizontal bar so top dots do not fuse into it.
       const bars = contours.map(c => pointsBox(c.light)).filter(b => b[2] - b[0] > 350 && b[1] > 350 && b[3] < 660)
@@ -4859,6 +4830,10 @@ export class Composer {
     if (grid) return grid.tree
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
+    // ⿵戌X (威, 咸, etc.) stacks 一 over X inside 戊 rather than squeezing X below standalone 戌's bar.
+    if (node[0] === '⿵' && node.length === 3 && node[1] === '戌' && !this.excluded('戊') && !this.excluded('一')) {
+      return ['⿵', '戊', ['⿱', '一', node[2]]]
+    }
     if (node[0] !== '⿸' || node.length !== 3 || typeof node[1] !== 'string') return node
     let outer
     try { outer = this.parse(this.sequenceOf(node[1]) ?? '') } catch { return node }

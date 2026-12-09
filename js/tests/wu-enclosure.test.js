@@ -235,4 +235,17 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     expect(makeComposer('regular', 'regular').hostsOf('门', '⿵0')).toEqual([])
     expect(makeComposer('sans', 'sans').hostsOf('门', '⿵0').map(h => h.h)).toEqual(['闸'])
   })
+
+  it('respells ⿵戌X into ⿵戊⿱一X unless 戊 or 一 is excluded', () => {
+    const makeComposer = (exclude = []) => new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: () => null,
+      hosts: () => [],
+      places: () => [],
+    }, { exclude })
+    expect(makeComposer().respelled(['⿵', '戌', '女'])).toEqual(['⿵', '戊', ['⿱', '一', '女']])
+    expect(makeComposer(['戊']).respelled(['⿵', '戌', '女'])).toEqual(['⿵', '戌', '女'])
+    expect(makeComposer(['一']).respelled(['⿵', '戌', '女'])).toEqual(['⿵', '戌', '女'])
+  })
 })
