@@ -5102,6 +5102,12 @@ export class Composer {
       if (![yiHost, proxy, '弋', '十'].some(ch => this.excluded(ch)) &&
           !(yiHost === '哉' && this.excluded('口'))) return this.ruleOn('shape-proxy') ? proxy : null
     }
+    if (!yiHost) {
+      const lrHost = yiLowerRightDonor(child, this.fontStyle)
+      if (lrHost && ![lrHost, '𢦏', child[1], child[2]].some(ch => typeof ch === 'string' && this.excluded(ch))) {
+        return this.ruleOn('shape-proxy') ? '𢦏' : null
+      }
+    }
     return null
   }
 

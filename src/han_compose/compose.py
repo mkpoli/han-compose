@@ -3958,7 +3958,13 @@ class Composer:
         """The boxes the learned layout gives a node's two operands (`_learned`), carried into
         `region` when nested; None when one has no extent."""
         tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
-        boxes = self.layout.predict(self, op, keys, tested)
+        predict_keys = [
+            "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
+                     and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
+                     and self._lower_right_frame("⿽", k[1], self.face) is not None) else k
+            for k in keys
+        ]
+        boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
@@ -4849,6 +4855,14 @@ class Composer:
         enclosing part leaves."""
         if op in ENCLOSE:
             designed = self._lower_right_frame(op, children[0], region)
+            if designed is not None and children[0] == "弋" and children[1] == "十" and "十" not in self.exclude:
+                style = getattr(getattr(self.font, "style", None), "name", None)
+                ten_idx = {"sans": (3, 4), "serif": (1, 5)}.get(style)
+                donor = self.font.glyph("𢦏")
+                if ten_idx and donor is not None and len(donor.contours) == 6:
+                    ten = Part([donor.contours[i] for i in ten_idx])
+                    ten_target = mapped(ten.box, donor.box, region)
+                    return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             outer = designed or self._node(children[0], region)
             room = self._room(op, outer, region)
             if room is None:
