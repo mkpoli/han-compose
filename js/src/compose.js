@@ -5807,15 +5807,15 @@ export class Composer {
         this.fit(groups[0], cand, frameOf, stem, C, { room: box })
         const opening = this.room(op, groups[0], frameOf)
         const room = opening && insetOpening(opening, this.ENCLOSE[op], C.OPENING_SHARE)
-        const candArea = area(union(cand.map(p => p.target)))
-        if (room && within(box, room) >= C.ROOM_TRUST && candArea < area(room) * 0.72) {
+        const candArea = cand.length ? area(union(cand.map(p => p.target))) : 0
+        if (room && cand.length && within(box, room) >= C.ROOM_TRUST && candArea < area(room) * 0.72) {
           let rDrawn = drawn, rSource = source
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: rDrawn, piece: rSource } = other)
           const reshaped = stretchOf(rSource.box, room) > C.STRETCH
             ? this.node(child, room)
             : [this.place(rSource, room, this.ink(rDrawn.h), `learned ${rDrawn.h}`)]
-          if (this.fit(groups[0], reshaped, frameOf, stem, C, { room, anchor: centre(this.held(room, op, frameOf)) })
+          if (reshaped.length && this.fit(groups[0], reshaped, frameOf, stem, C, { room, anchor: centre(room) })
             && area(union(reshaped.map(p => p.target))) > candArea * 1.15) {
             cand = reshaped
           }
@@ -5883,7 +5883,7 @@ export class Composer {
         const opening = this.room(op, groups[0], frameOf)
         const limit = !opening || area(opening) <= area(box) ? box : insetOpening(opening, this.ENCLOSE[op], C.OPENING_SHARE)
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
-        if (opening && stretchOf(source.box, limit) > C.STRETCH) {
+        if (opening && groups[1].length === 1 && !groups[1][0].flips && !groups[1][0].fixed && stretchOf(source.box, limit) > C.STRETCH) {
           const curArea = area(union(groups[1].map(p => p.target)))
           let rDrawn = drawn, rSource = source
           const other = this.host(op, i, child, children.slice(0, 1), limit)
@@ -5891,7 +5891,7 @@ export class Composer {
           const reshaped = stretchOf(rSource.box, limit) > C.STRETCH
             ? this.node(child, limit)
             : [this.place(rSource, limit, this.ink(rDrawn.h), `learned ${rDrawn.h}`)]
-          if (this.fit(groups[0], reshaped, frameOf, stem, C, { room: limit, anchor: centre(limit) })
+          if (reshaped.length && this.fit(groups[0], reshaped, frameOf, stem, C, { room: limit, anchor: centre(limit) })
             && area(union(reshaped.map(p => p.target))) > curArea * 1.15) {
             groups[1] = reshaped
           }

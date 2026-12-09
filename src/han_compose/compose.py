@@ -4076,17 +4076,18 @@ class Composer:
                 else:
                     cand = [Placed(g_source, g_source.box, fitted(g_source.box, box), native=self.ink(g_drawn.char), origin=f"learned {g_drawn.char}")]
                 _fit_inside(groups[0], cand, region or self.face, self.font.stem[0][0], room=box)
-                opening = self._room(op, groups[0], region or self.face)
-                room = opening and _inset_opening(opening, ENCLOSE[op], OPENING_SHARE)
-                cand_area = _area(_union_boxes([p.target for p in cand]))
-                if room is not None and _within(box, room) >= ROOM_TRUST and cand_area < _area(room) * 0.72:
-                    r_drawn, r_k = self._host(op, i, child, children[:1], room) or (drawn, k)
+                g_opening = self._room(op, groups[0], region or self.face)
+                g_room = g_opening and _inset_opening(g_opening, ENCLOSE[op], OPENING_SHARE)
+                cand_area = _area(_union_boxes([p.target for p in cand])) if cand else 0.0
+                if g_room is not None and cand and _within(box, g_room) >= ROOM_TRUST and cand_area < _area(g_room) * 0.72:
+                    r_drawn, r_k = self._host(op, i, child, children[:1], g_room) or (drawn, k)
                     r_source = r_drawn.pieces[r_k]
-                    if self._stretch(r_source.box, room) > STRETCH:
-                        reshaped = self._node(child, room)
+                    if self._stretch(r_source.box, g_room) > STRETCH:
+                        reshaped = self._node(child, g_room)
                     else:
-                        reshaped = [self._place(r_source, room, self.ink(r_drawn.char), f"learned {r_drawn.char}")]
-                    if (_fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=room)
+                        reshaped = [self._place(r_source, g_room, self.ink(r_drawn.char), f"learned {r_drawn.char}")]
+                    g_anchor = ((g_room[0] + g_room[2]) / 2, (g_room[1] + g_room[3]) / 2)
+                    if (reshaped and _fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=g_room, anchor=g_anchor)
                             and _area(_union_boxes([p.target for p in reshaped])) > cand_area * 1.15):
                         cand = reshaped
                 groups.append(cand)
@@ -4154,7 +4155,7 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _inset_opening(opening, ENCLOSE[op], OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
-                if opening is not None and self._stretch(source.box, limit) > STRETCH:
+                if opening is not None and len(groups[1]) == 1 and not groups[1][0].fixed and self._stretch(source.box, limit) > STRETCH:
                     cur_area = _area(_union_boxes([p.target for p in groups[1]]))
                     r_drawn, r_k = self._host(op, i, child, children[:1], limit) or (drawn, k)
                     r_source = r_drawn.pieces[r_k]
@@ -4162,7 +4163,8 @@ class Composer:
                         reshaped = self._node(child, limit)
                     else:
                         reshaped = [self._place(r_source, limit, self.ink(r_drawn.char), f"learned {r_drawn.char}")]
-                    if (_fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=limit)
+                    lim_anchor = ((limit[0] + limit[2]) / 2, (limit[1] + limit[3]) / 2)
+                    if (reshaped and _fit_inside(groups[0], reshaped, region or self.face, self.font.stem[0][0], room=limit, anchor=lim_anchor)
                             and _area(_union_boxes([p.target for p in reshaped])) > cur_area * 1.15):
                         groups[1] = reshaped
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
