@@ -240,3 +240,32 @@ export function ucvFamilies(data) {
     return { id, evidenceOnly: true, subjects: [...subjects], forms, entry, source: data.source, groups: data.groups }
   })
 }
+
+/** @typedef {{ text: string, tier: 'exact' | 'near', source?: string, evidence?: string[] }} PartIndexSpelling */
+/** @typedef {{ id: string, head: string, kind: 'encoded' | 'unencoded', family?: string, spellings: PartIndexSpelling[] }} PartIndexEntry */
+/**
+ * Import a Han Part Index (`ids-input/han-part-index` v1) as variation families.
+ * Multi-spelling parts become families keyed by `part/<id>` whose forms preserve each
+ * exact or near spelling without collapsing them.
+ * @param {{ parts: PartIndexEntry[] }} data
+ */
+export function partFamilies(data) {
+  /** @type {VariationFamily[]} */
+  const out = []
+  for (const part of data.parts ?? []) {
+    const valid = part.spellings.filter(s => isSpelling(s.text))
+    if (valid.length < 2) continue
+    out.push({
+      id: `part/${part.id}`,
+      subjects: valid.map(s => s.text),
+      reference: isSpelling(part.head) ? part.head : valid[0].text,
+      axes: [{ id: 'tier', property: 'equivalence', locus: [{ path: [] }], values: ['exact', 'near'] }],
+      forms: valid.map((s, idx) => ({
+        id: `${part.id}-${idx + 1}`,
+        text: s.text,
+        traits: { tier: s.tier },
+      })),
+    })
+  }
+  return out
+}

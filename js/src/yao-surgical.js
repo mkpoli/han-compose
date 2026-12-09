@@ -438,15 +438,17 @@ function inkDensity(ringList, box) {
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const matchedCache = new Map()
 
-/** Fit `yaoPart(formId)` to `targetBox` and adjust its stroke weight isotropically in target
- * coordinates to match the ink density of `originalPart`.
- * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox */
-export function matchedYaoForTarget(formId, originalPart, targetBox) {
+/** Fit `yaoPart(formId, fontStyle)` to `targetBox` and adjust its stroke weight isotropically in
+ * target coordinates to match the ink density of `originalPart`.
+ * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox
+ * @param {string} [fontStyle] */
+export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
-  const key = [formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
+  const faceKey = fontStyle === 'pen-writing' && formId === 'returning' ? 'pen-writing' : ''
+  const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
-  const base = yaoPart(formId)
+  const base = yaoPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const ringPts = pathRings(fittedSvg, 10).map(flat => {
     const pts = []
@@ -729,7 +731,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
   if (kept.length) pieces.push(placed(derived(glyph, kept, glyph.box), glyph.box, glyph.box, partInk(glyph), `glyph ${host}`))
   for (const { group, formId } of wholeSwaps) {
     const orig = makePart(group.indices.map(i => glyph.contours[i]))
-    const rep = matchedYaoForTarget(formId, orig, group.box)
+    const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
     pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
   }
   const merged = svgPart(svgPath(pieces))
