@@ -472,4 +472,6 @@ it('rejects 1-contour wrong-variant cuts for 卝 and shares host alternatives fo
   expect(composer.alternatives('⼈', 'L')).toContain('人')
   expect(composer.alternatives('⽊', 'L')).toContain('木')
   expect(composer.alternatives('㇖', 'T')).toContain('乛')
+  // Horizontal top eye ⺫ stays distinct from vertical 目
+  expect(composer.alternatives('⺫', 'T')).not.toContain('目')
 })
