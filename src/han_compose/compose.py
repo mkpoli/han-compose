@@ -4898,7 +4898,13 @@ class Composer:
                 room = (room[0] + 0.03 * rw, floor_y, room[2] - 0.015 * rw, top_y)
                 # Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
                 fit_bounds = (room[0] - 0.02 * rw, floor_y - 0.02 * rh, room[2] + 0.02 * rw, top_y + 0.02 * rh)
-            inner = self._node(children[1], room)
+            host = self._host("⿱", 0, children[1], [children[0]], room) if designed is not None else None
+            if host is not None:
+                drawn, k = host
+                source = drawn.pieces[k]
+                inner = [Placed(source, source.box, fitted(source.box, room), native=self.ink(drawn.char), origin=f"host {drawn.char}")]
+            else:
+                inner = self._node(children[1], room)
             if op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
             else:
