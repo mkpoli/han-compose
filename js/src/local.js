@@ -45,7 +45,8 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
       return node.parts.every(child => local(child, nextRoot))
     }
     filled = true
-    return (unicode && (hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && hasPaletteGlyph(node)) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
+    const written = /** @type {string} */ (bare)
+    return (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }
   return local(tree) && filled
 }

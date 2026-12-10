@@ -333,3 +333,51 @@ it('positions 首 for the face and the silhouette of its hook', async () => {
     }
   }
 })
+
+it('seats non-counter hook operands via a narrow bay host cut or IDS expansion', async () => {
+  // Narrow host cut of 羽 (aspect ~0.48) vs square standalone 羽 (aspect 1.0).
+  const squareInner = character('羽', [
+    [50, 50, 140, 850], [50, 760, 420, 850], [340, 50, 420, 850],
+    [530, 50, 620, 850], [530, 760, 900, 850], [820, 50, 900, 850],
+  ])
+  const tallHost = character('翻', [
+    [40, 40, 420, 860],
+    [520, 40, 590, 860], [520, 790, 710, 860], [650, 40, 710, 860],
+    [760, 40, 830, 860], [760, 790, 950, 860], [890, 40, 950, 860],
+  ])
+  const hostEntry = {
+    h: '翻', op: '⿰', i: 1, r: 0,
+    c: { k: [1, 2, 3, 4, 5, 6], b: [520, 40, 950, 860], fr: [0, 0, 1000, 1000] },
+  }
+  const input = {
+    ...files,
+    ...shards('g', Object.entries({
+      ...donors.sans,
+      羽: { ...squareInner, P: ['R'] },
+      翻: tallHost,
+    })),
+    ...shards('p', [['R\t羽', [hostEntry]]]),
+  }
+  const withHost = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  const withoutHost = source('sans', { 羽: squareInner })
+
+  const base = await compose(withoutHost, '⿺𡕚羽', { separate: true, fontStyle: 'sans' })
+  const hosted = await compose(withHost, '⿺𡕚羽', { separate: true, fontStyle: 'sans' })
+  const preview = await sketch(withHost, '⿺𡕚羽', { fontStyle: 'sans' })
+
+  expect(hosted.parts[1].origin).toBe('host 翻')
+  expect(hosted.parts[1].box[3]).toBeGreaterThan(base.parts[1].box[3] * 1.25)
+  expect(preview.map(p => p.box)).toEqual(hosted.parts.map(p => p.box))
+  const frameMask = pathMask(hosted.parts[0].d, 256)
+  expect(pathMask(hosted.parts[1].d, 256).some((ink, i) => ink && frameMask[i])).toBe(false)
+
+  // Without a bay host, a compound inner expands its IDS description into the tall bay.
+  const topPart = character('亠', [[100, 100, 900, 220], [450, 220, 550, 800]])
+  const botPart = character('允', [[150, 100, 850, 220], [150, 100, 250, 850], [750, 100, 850, 850]])
+  const compound = { ...squareInner, s: '⿱亠允' }
+  const expanded = await compose(source('sans', { 充: compound, 亠: topPart, 允: botPart }), '⿺𡕚充', {
+    separate: true, fontStyle: 'sans',
+  })
+  const innerUnion = union(expanded.parts.slice(1).map(({ box: [x, y, w, h] }) => [x, y, x + w, y + h]))
+  expect(innerUnion[3] - innerUnion[1]).toBeGreaterThan(base.parts[1].box[3] * 1.2)
+})
