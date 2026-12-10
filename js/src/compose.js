@@ -1394,7 +1394,8 @@ export class Composer {
     const collapsed = collapseYaoHost(text, k => this.bySequence(k))
     if (!collapsed || collapsed.host === '幺' || this.excluded(collapsed.host)) return null
     const glyph = this.drawnGlyph(collapsed.host)
-    if (!glyph || !alignedYaoGroups(glyph, collapsed.host, collapsed.paths.length)) return null
+    const isPrimary = this.glyphRecord(collapsed.host)?.v === 1
+    if (!glyph || !alignedYaoGroups(glyph, collapsed.host, collapsed.paths.length, this.fontStyle, isPrimary, this.drawnGlyph('幺'))) return null
     return { ...collapsed, glyph }
   }
   reviewedMetric(text) {
@@ -1442,6 +1443,7 @@ export class Composer {
         fontStyle: this.fontStyle,
         isPrimary,
         nativeInk: this.ink(surgical.host),
+        nativeYao: this.drawnGlyph('幺'),
       })
     }
     return null
