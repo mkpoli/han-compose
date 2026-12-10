@@ -90,8 +90,13 @@ async function drawFace({ sequence, base, separate, fontStyle, warm, preferExpor
   if (warm) return
   /** The sketch and then the drawing of the sequence, from one source. */
   const draw = async from => {
-    sendSketch(await sketch(from, sequence, { fontStyle, loaders, carSlots }))
+    const pre = await sketch(from, sequence, { fontStyle, loaders, carSlots })
+    sendSketch(pre)
     const drawn = await compose(from, sequence, { separate, fontStyle, loaders, carSlots })
+    // Composing loads glyph records that `predict()` reads; refresh the sketch so document
+    // coordinates match a warm source and server-side rendering.
+    const post = await sketch(from, sequence, { fontStyle, loaders, carSlots })
+    if (JSON.stringify(post) !== JSON.stringify(pre)) sendSketch(post)
     // The leaves in reading order and the leaf of each slot, so a view can place parts beside the
     // drawing without a tree of its own.
     let leaves = null
