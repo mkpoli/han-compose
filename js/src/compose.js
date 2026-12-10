@@ -204,6 +204,11 @@ const variantBase = key => {
 
 const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u
 const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
+// Rendering decompositions: 内's overlaid 人 and 戌's bar become the upper inner band.
+const FILLED_TOP_FRAMES = new Map([
+  ['戌', ['戊', '一']], ['内', ['冂', '人']], ['冈', ['冂', '㐅']],
+  ['夙', ['𠘨', '歹']], ['𦉪', ['冂', '儿']],
+])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
@@ -649,6 +654,12 @@ const ENCLOSURE_FORMS = {
   },
   // Enclosing forms cut from canonical ⿵ hosts so their internal strokes leave a wide lower opening.
   '⿵': {
+    // 夃 keeps 乃's full-height sweep and opens its lower hook around 又.
+    乃: ['夃', {
+      'e87ef0a847168a74fe4745fc387d7637f3566dcb0a205d634febea2603f7db26': [0, 1, 2, 5, 6],
+      '6b9b8531e12f2a19a79bbaf0ddcec015668b71913df19942f259d9a190256fdd': [3, 4, 5, 6, 7, 8],
+      '3f712a52d5827fc82051bb24913aae754aace02c475bbc613bbeb36c5b01ab8b': [0],
+    }],
     // 𭰲 (⿰氵⿵冂并) is the only encoded character with this shape; its frame serves the ⿵冂 enclosure.
     冂: ['𭰲', {
       '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': [3],
@@ -2056,6 +2067,7 @@ export class Composer {
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
       if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
       if (!marks) fitRecordedInk(this, sequence, out)
+      this.preserveTopFrameInk(tree, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
@@ -4063,6 +4075,7 @@ export class Composer {
   /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
    *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
   enclosureForm(op, node, counterEntry = null) {
+    if (op === '⿵' && node === '乃' && !this.ruleOn('top-enclosure-layout')) return null
     const entry = counterEntry ?? (typeof node === 'string' ? enclosureEntry(op, node, this.fontStyle) : null)
     if (!entry || this.excluded(node)) return null
     const [char, cuts] = entry, record = this.glyphRecord(char)
@@ -4625,8 +4638,17 @@ export class Composer {
         const [frame] = walk(node[1])
         return [frame, frame, ...walk(node[2])]
       }
+      // Native 𦉪 forms already mark their internal strokes as the frame's leaf.
+      if (node[0] === '⿵' && node[1] === '𦉪'
+        && (woodblockGeParts(this, keyOf(node), this.face) || geFrameParts(this, keyOf(node), this.face))) return node.slice(1).flatMap(walk)
+      const written = this.respelled(node)
+      if (written !== node && node[0] === '⿵' && FILLED_TOP_FRAMES.has(node[1])) {
+        split = true
+        const [frame] = walk(node[1])
+        return [frame, frame, ...walk(node[2])]
+      }
       // Other rewrites can merge or introduce leaves; leave their grouping to geometry.
-      if (this.respelled(node) !== node) valid = false
+      if (written !== node) valid = false
       return node.slice(1).flatMap(walk)
     }
     const owners = walk(tree)
@@ -4848,9 +4870,12 @@ export class Composer {
     if (grid) return grid.tree
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
-    // ⿵戌X (威, 咸, etc.) stacks 一 over X inside 戊 rather than squeezing X below standalone 戌's bar.
-    if (node[0] === '⿵' && node.length === 3 && node[1] === '戌' && !this.excluded('戊') && !this.excluded('一')) {
-      return ['⿵', '戊', ['⿱', '一', node[2]]]
+    // A filled frame shares its opening between its existing content and the new operand.
+    if (node[0] === '⿵' && node.length === 3) {
+      const outer = node[1]
+      const filled = outer === '戌' || this.ruleOn('top-enclosure-layout')
+        ? Array.isArray(outer) && outer[0] === '⿵' && outer.length === 3 ? outer.slice(1) : FILLED_TOP_FRAMES.get(outer) : null
+      if (filled && filled.every(part => leafTexts(part).every(ch => !this.excluded(ch)))) return ['⿵', filled[0], ['⿱', filled[1], node[2]]]
     }
     if (node[0] !== '⿸' || node.length !== 3 || typeof node[1] !== 'string') return node
     let outer
@@ -5379,6 +5404,8 @@ export class Composer {
     let outerBay = null
     for (let i = 0; i < children.length; i++) {
       const child = children[i]
+      const seated = i === 1 && this.topFrameInner(op, children, groups[0], frameOf)
+      if (seated) { groups.push(seated); continue }
       // A repeated glyph takes one cell per operand, whichever path draws it.
       let box = even ? even[i] : boxes[i]
       if (wangLeft && i === 0) {
@@ -5502,7 +5529,8 @@ export class Composer {
             this.descendEnclosureStem(groups[0], groups[1], frameOf, stem)
           }
         } else {
-          const cell = even ? even[i] : box, group = this.node(child, cell)
+          const cell = even ? even[i] : box
+          const group = op === '⿵' && i === 0 && child === '凢' ? this.enclosing(op, children, cell) : this.node(child, cell)
           groups.push(narrow ? this.fillCell(child, group, cell, this.beside.has(children)) : group)
         }
         continue
@@ -5827,11 +5855,73 @@ export class Composer {
   /** The enclosing operand as `shares` draws it over `region`: its designed form where it has one,
    *  its own drawing otherwise. */
   enclosing(op, children, region) {
+    // 凢's slash crosses 几's roof. A face lacking 凢 must keep that contact instead of
+    // allocating half the frame to a standalone ㇒ above a short 几.
+    if (op === '⿵' && children[0] === '凢' && this.ruleOn('top-enclosure-layout') && !this.glyph('凢') && !['凢', '几', '㇒'].some(ch => this.excluded(ch))) {
+      const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+      const frame = this.enclosing(op, ['几', children[1]], [x0, y0, x1, y1 - 0.16 * h])
+      const slash = this.node('㇒', [x0 + 0.39 * w, y1 - 0.27 * h, x0 + 0.57 * w, y1])
+      return [...slash, ...frame]
+    }
     const outer = this.node(children[0], region)
     const designed = this.enclosureForm(op, children[0])
     return designed
       ? [placed(designed.piece, designed.piece.box, fitted(designed.piece.box, region, this.C.STRETCH), this.ink(designed.record.h), `host ${designed.record.h}`)]
       : outer
+  }
+
+  /** Simple top frames keep the incoming in their opening, including a bar's full width.
+   *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
+  topFrameInner(op, children, outer, region) {
+    if (op !== '⿵' || !['冇', '凢', '丹'].includes(children[0]) || this.partial || !this.ruleOn('top-enclosure-layout')) return null
+    const scan = region.slice()
+    if (children[0] === '丹') {
+      const box = bounds(outer)
+      scan[3] = box[1] + 0.55 * (box[3] - box[1])
+    }
+    const child = children[1]
+    const glyph = typeof child === 'string' && !this.excluded(child) && !this.forced(child) && this.glyph(child)
+    const room = this.room(op, outer, scan)
+    if (!room) return null
+    const target = glyph && fitted(glyph.box, room, 1.15)
+    // A dot keeps its stroke size even when the opening could hold a whole character.
+    if (target && child === '丶') {
+      const frame = bounds(outer), w = frame[2] - frame[0], h = frame[3] - frame[1]
+      const dots = outer.flatMap(p => drawnContours(p).map(pointsBox))
+        .filter(b => b[2] - b[0] < w / 2 && b[3] - b[1] < h / 2 && centre(b)[1] > centre(frame)[1])
+        .sort((a, b) => area(b) - area(a))
+      const dot = dots[0] ?? glyph.box
+      const width = Math.min(target[2] - target[0], dot[2] - dot[0])
+      const height = Math.min(target[3] - target[1], dot[3] - dot[1])
+      const [cx, cy] = centre(target)
+      target.splice(0, 4, cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2)
+    }
+    const inner = glyph ? [placed(glyph, glyph.box, target, this.ink(child), `glyph ${child}`)] : this.node(child, room)
+    if (this.collide(outer, inner, region, 64) > this.C.COLLIDE)
+      this.fit(outer, inner, region, this.stem0[0][0], this.C, { room, anchor: centre(room) })
+    return inner
+  }
+
+  /** Rearrange the interior without changing the established visible size at the same em. */
+  preserveTopFrameInk(tree, parts) {
+    if (this.partial || !Array.isArray(tree) || tree[0] !== '⿵'
+      || !['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
+      || !this.ruleOn('top-enclosure-layout') || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
+    const ordinary = new Composer(this.data, {
+      face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars,
+      disableRules: [...(this.disabledRules ?? []), 'top-enclosure-layout'],
+    })
+    let baseline
+    try { baseline = ordinary.compose(keyOf(tree)) } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      return
+    }
+    const before = inkBounds(baseline), after = inkBounds(parts)
+    if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
+    for (const part of parts) {
+      part.target = mapped(part.target, after, before)
+      if (part.flips) part.flips = part.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], after, before).slice(0, 2) }))
+    }
   }
 
   /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
@@ -5868,6 +5958,8 @@ export class Composer {
           }
         }
       }
+      const seated = this.topFrameInner(op, children, outer, region)
+      if (seated) return [...outer, ...seated]
       // 虍's whole glyph leaves the inner only the narrow hook. The export's designed 虍 cuts
       // (from 慮, 虜, 虞 …) open wider, so take one when the outer is 虍.
       if (op === '⿸' && typeof children[0] === 'string' && children[0] === '虍') {
