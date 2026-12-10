@@ -569,7 +569,7 @@ export declare class Composer {
         weight: number[];
         native: any;
         origin: any;
-        empty: number;
+        fixed: boolean;
     } | {
         part: any;
         source: any;
@@ -577,7 +577,7 @@ export declare class Composer {
         weight: number[];
         native: any;
         origin: any;
-        fixed: boolean;
+        empty: number;
     })[] | null;
     sharedMouthInscription(node: any, region: any): {
         part: any;
