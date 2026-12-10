@@ -2259,12 +2259,12 @@ export class Composer {
           out.push(part)
         }
         if (hooked.counterFit) {
-          const { part, source } = hooked.counterFit, box = inset(hooked.room)
+          const { part, source, ink } = hooked.counterFit, box = inset(hooked.room)
           // Carry the fitted baseline shift into the cell with the original bottom inset.
           const baseline = inset(hooked.previous)[1] + (hooked.room[1] - hooked.previous[1])
           box[3] += baseline - box[1]
           box[1] = baseline
-          emitCell({ ...placed(part, source, box, this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true }, node[2])
+          emitCell({ ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true }, node[2])
           return
         }
         const [x0, y0, x1, y1] = hooked.room
@@ -2897,7 +2897,7 @@ export class Composer {
       place(derived(hook.part, hook.part.contours.slice(0, topCount)), outer[1]),
       place(derived(hook.part, hook.part.contours.slice(topCount)), outer[2]),
     ] : [place(hook.part, outer)]
-    let room = mapped(hook.room, glyph.box, region), counterFit = null
+    let fullRoom = mapped(hook.room, glyph.box, region), room = fullRoom, counterFit = null
     const inner = typeof node[2] === 'string' && !this.forced(node[2]) && this.glyph(node[2])
     if (inner) {
       const ink = tightBox(inner), fit = fitted(ink, room, 1.15)
@@ -2913,6 +2913,7 @@ export class Composer {
         const actual = union(groupRings(parts, 32).map(pointsBox))
         if (actual[2] > actual[0] && actual[3] > actual[1]) {
           for (const part of parts) part.target = mapped(part.target, actual, reference)
+          fullRoom = mapped(fullRoom, actual, reference)
           room = mapped(room, actual, reference)
           region = mapped(region, actual, reference)
         }
@@ -2940,7 +2941,68 @@ export class Composer {
       room = [room[0], room[1], room[2], room[3] + (room[3] - room[1]) * counterFit.factor]
       return { parts, room, previous, counterFit }
     }
+    if (inner && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
+      const baySeat = this.seatInHookBay(parts, hook, glyph.box, node[1], node[2], inner, fullRoom, room, region)
+      if (baySeat) return { parts, ...baySeat }
+    }
     return { parts, room }
+  }
+
+  /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
+   *  1) a host cut proportioned for the bay, fitted within `STRETCH` and lowered toward the floor;
+   *  2) its IDS description composed into the bay when standalone proportions would crush it;
+   *  3) otherwise null to keep the 1.15 floor-pinned standalone seat. */
+  seatInHookBay(frameParts, hook, frameBox, outer, child, own, fullRoom, floorRoom, region) {
+    const bay = [fullRoom[0], Math.min(fullRoom[1], floorRoom[1]), fullRoom[2], fullRoom[3]]
+    const candidates = []
+    if (this.hosted) {
+      for (const op of ['⿺', '⿰']) {
+        const found = this.host(op, 1, child, [outer], bay)
+        if (found?.piece?.contours?.length) candidates.push(found)
+      }
+    }
+    if (candidates.length) {
+      const scored = candidates.map(c => {
+        const ink = tightBox(c.piece)
+        return { c, ink, stretch: stretchOf(ink, bay) }
+      }).sort((a, b) => a.stretch - b.stretch)
+      const best = scored[0]
+      const fit = fitted(best.ink, fullRoom, this.C.STRETCH)
+      if ((fit[3] - fit[1]) > (floorRoom[3] - floorRoom[1]) * 1.05 || (bay[3] - bay[1]) > (floorRoom[3] - floorRoom[1]) * 1.12) {
+        const seat = [fit[0], fullRoom[1], fit[2], fullRoom[1] + fit[3] - fit[1]]
+        let seated = lowerHookSeat(hook.part, frameBox, best.c.piece, best.ink, seat, region, hook.floor)
+        if (fullRoom[3] > seated[3] + 10) {
+          const tallerBay = [seated[0], seated[1], seated[2], fullRoom[3]]
+          const tallFit = fitted(best.ink, tallerBay, this.C.STRETCH)
+          const grown = [tallFit[0], seated[1], tallFit[2], seated[1] + tallFit[3] - tallFit[1]]
+          const probe = [placed(best.c.piece, best.ink, grown, 0, `host ${best.c.record.h}`)]
+          if (grown[3] > seated[3] + 5 && this.collide(frameParts, probe, region, 128) <= this.C.COLLIDE) {
+            seated = grown
+          }
+        }
+        if ((seated[3] - seated[1]) > (floorRoom[3] - floorRoom[1]) * 1.05) {
+          return {
+            room: seated,
+            previous: floorRoom,
+            counterFit: {
+              part: best.c.piece,
+              source: best.ink,
+              origin: `host ${best.c.record.h}`,
+              ink: this.ink(best.c.record.h),
+            },
+          }
+        }
+      }
+    }
+    if (!this.atomic(child) && stretchOf(own.box, bay) > this.C.STRETCH) {
+      const sequence = this.sequenceOf(child)
+      if (sequence) {
+        try {
+          if (Array.isArray(this.parse(sequence))) return { room: [floorRoom[0], bay[1], floorRoom[2], bay[3]], expanded: true }
+        } catch {}
+      }
+    }
+    return null
   }
 
   /** Keep the established root ink extent, including overshoot after stroke weighting.
@@ -2998,12 +3060,12 @@ export class Composer {
     if (!parts) return null
     const [, frame, net] = parts
     const bounds = union([frame.target, net.target])
-    const room = net.target.slice()
-    // A taller operand can use half the space above 罒 while the top of 木 stays visible.
-    room[3] = (room[3] + bounds[3]) / 2
     frame.target = mapped(frame.target, bounds, region)
     frame.origin = 'enclosing 木'
-    return { frame, room: mapped(room, bounds, region) }
+    const fallback = net.target.slice()
+    fallback[3] = (fallback[3] + bounds[3]) / 2
+    const opening = this.roomFromInk('⿺', [frame], region)
+    return { frame, room: opening ?? mapped(fallback, bounds, region) }
   }
 
   /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
@@ -3885,10 +3947,13 @@ export class Composer {
     const hooked = this.hookFrame(node, region, atRoot)
     if (hooked) {
       if (hooked.counterFit) {
-        const { part, source } = hooked.counterFit
-        return [...hooked.parts, { ...placed(part, source, hooked.room, this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true }]
+        const { part, source, ink } = hooked.counterFit
+        return [...hooked.parts, { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true }]
       }
       const inner = this.node(node[2], hooked.room)
+      if (hooked.expanded && !this.partial && this.collide(hooked.parts, inner, region, 64) > this.C.COLLIDE) {
+        this.fit(hooked.parts, inner, region, this.stem0[0][0], this.C, { room: hooked.room })
+      }
       for (const part of inner) part.fixed = true
       return [...hooked.parts, ...inner]
     }
