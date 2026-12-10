@@ -1672,7 +1672,7 @@ describe('⿱⿰虎⿿虎貝', () => {
     expect(componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'serif' })).toEqual([left, turned, shell])
   })
 
-  it('separates and emboldens Pen (Kureedo) full-em glyph 虎 pairs and supports learned 䖘 cuts', () => {
+  it('separates and emboldens Pen (Kureedo) glyph 虎 pairs standalone and when nested beside 亻', () => {
     const left = part('glyph 虎', em, [98, 424, 463, 801], [em])
     const turned = { ...part('glyph 虎', em, [452, 411, 907, 798], [em]), flips: [{ x: true, y: true, about: [680, 604] }] }
     const shell = part('learned 贅', em, [138, -88, 836, 389], [em])
@@ -1681,16 +1681,25 @@ describe('⿱⿰虎⿿虎貝', () => {
     expect(l.target[1]).toBeCloseTo(r.target[1], 6)
     expect(l.target[1]).toBeGreaterThan(s.target[3])
     expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
-    expect(Math.abs(l.weight[0])).toBeCloseTo(0.65, 5)
+    expect(Math.abs(l.weight[0])).toBeCloseTo(0.70, 5)
     expect(l.weight).toEqual(r.weight)
     expect(l.fixed && r.fixed && s.fixed).toBe(true)
 
     const nestedLeft = part('learned 䖘', em, [269, 403, 560, 776], [em])
-    const [nl, nr, ns] = componentFix('⿱⿰虎⿿虎貝', [nestedLeft, turned, shell], {
-      fontStyle: 'pen-writing', staticFace: true, staticBalance: () => {},
+    const nestedTurned = { ...part('glyph 虎', em, [568, 391, 953, 772], [em]), flips: [{ x: true, y: true, about: [760, 581] }] }
+    const nestedShell = part('learned 贒', em, [291, -83, 937, 375], [em])
+    const [nl, nr, ns] = componentFix('⿱⿰虎⿿虎貝', [nestedLeft, nestedTurned, nestedShell], {
+      fontStyle: 'pen-writing',
+      face: [50, -90, 950, 840],
+      excluded: () => false,
+      glyph: ch => ch === '虎' ? left.part : null,
+      ink: () => 1000,
     })
-    expect(nr.part).toBe(nestedLeft.part)
+    expect(nl.origin).toBe('glyph 虎')
+    expect(nr.part).toBe(left.part)
     expect(nr.target[0]).toBeGreaterThan(nl.target[2])
+    expect(Math.abs(nl.weight[0])).toBeCloseTo(0.95, 5)
+    expect(nl.weight).toEqual(nr.weight)
     expect(ns.fixed).toBe(true)
   })
 })
