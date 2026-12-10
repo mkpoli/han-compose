@@ -438,6 +438,39 @@ export declare class Composer {
             factor: number;
         };
     } | {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+            fixed: boolean;
+        }[];
+        room: any;
+        previous: any;
+        counterFit: {
+            part: any;
+            source: any;
+            origin: string;
+            ink: any;
+        };
+        expanded?: undefined;
+    } | {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+            fixed: boolean;
+        }[];
+        previous?: undefined;
+        counterFit?: undefined;
+        room: any[];
+        expanded: boolean;
+    } | {
         previous?: undefined;
         counterFit?: undefined;
         parts: {
@@ -450,6 +483,26 @@ export declare class Composer {
             fixed: boolean;
         }[];
         room: any[];
+    } | null;
+    /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
+     *  1) a host cut proportioned for the bay, fitted within `STRETCH` and lowered toward the floor;
+     *  2) its IDS description composed into the bay when standalone proportions would crush it;
+     *  3) otherwise null to keep the 1.15 floor-pinned standalone seat. */
+    seatInHookBay(frameParts: any, hook: any, frameBox: any, outer: any, child: any, own: any, fullRoom: any, floorRoom: any, region: any): {
+        room: any;
+        previous: any;
+        counterFit: {
+            part: any;
+            source: any;
+            origin: string;
+            ink: any;
+        };
+        expanded?: undefined;
+    } | {
+        previous?: undefined;
+        counterFit?: undefined;
+        room: any[];
+        expanded: boolean;
     } | null;
     /** Keep the established root ink extent, including overshoot after stroke weighting.
      * A fresh composer isolates the ordinary layout's joints and weight adjustments.
