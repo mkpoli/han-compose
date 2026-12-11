@@ -3,6 +3,13 @@ import { parsePath, splitSubpaths } from './document-path.js'
 import { ASCENT, makePart, wound } from './geometry.js'
 import { renderU26201, yaoOutline } from './render-u26201.js'
 import penDesign from './yao-pen.json' with { type: 'json' }
+import returningFaces from './yao-returning-faces.json' with { type: 'json' }
+
+/** @type {Record<string, string>} */
+const returningFaceOutlines = {
+  ...returningFaces,
+  'pen-writing': penDesign.forms.returning.standalone,
+}
 
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const cache = new Map()
@@ -20,11 +27,11 @@ export function u26201Part({ left, right }) {
 
 /** @param {string} id Canonical variant ID. @param {string} [style] */
 export function yaoPart(id, style) {
-  const pen = style === 'pen-writing' && id === 'returning'
-  const key = pen ? 'pen-writing:' + id : id
+  const custom = id === 'returning' && style && style in returningFaceOutlines ? returningFaceOutlines[style] : null
+  const key = custom ? `${style}:${id}` : id
   const saved = cache.get(key)
   if (saved) return saved
-  const part = svgPart(pen ? penDesign.forms.returning.standalone : yaoOutline(id).d)
+  const part = svgPart(custom ?? yaoOutline(id).d)
   cache.set(key, part)
   return part
 }

@@ -8,6 +8,7 @@ import woodblock from '../data/rate-forms/woodblock.json' with { type: 'json' }
 import slots from './rate-yao-slots.json' with { type: 'json' }
 import design from './yao-serif.json' with { type: 'json' }
 import penDesign from './yao-pen.json' with { type: 'json' }
+import returningFaces from './yao-returning-faces.json' with { type: 'json' }
 import { prepareWeight } from './mix-contours.js'
 import { svgPart } from './u26201-part.js'
 import { rateRenderChoice } from './rate-forms.js'
@@ -25,17 +26,20 @@ function density(rings) {
   return mask.reduce((sum, value) => sum + value, 0) / mask.length
 }
 
-/** Start with the face's returning 幺 outline (Kureedo pen-kai for pen-writing,
- * the contextual 𦈁 drawing for the other faces), then match the proportion of
- * ink in the receiving center. Fit it to its original slot below.
- * @type {Map<string, ReturnType<typeof prepareWeight>>} */
+/** @type {Record<string, string>} */
+const returningSources = {
+  ...returningFaces,
+  'pen-writing': penDesign.forms.returning.standalone,
+  serif: design.forms.returning.right,
+}
+/** @type {Map<string, ReturnType<typeof prepareWeight>>} */
 const weightReturning = new Map()
 /** @param {ReturnType<typeof makePart>} target @param {string} style */
 function matchedReturning(target, style) {
-  const key = style === 'pen-writing' ? 'pen-writing' : 'default'
+  const key = style in returningSources ? style : 'serif'
   let weight = weightReturning.get(key)
   if (!weight) {
-    const source = key === 'pen-writing' ? penDesign.forms.returning.standalone : design.forms.returning.right
+    const source = returningSources[key]
     const rings = pathRings(source, 12).map(flat => {
       const points = []
       for (let i = 0; i < flat.length; i += 2) points.push([flat[i], flat[i+1]])
