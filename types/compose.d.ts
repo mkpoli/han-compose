@@ -1069,6 +1069,21 @@ export declare class Composer {
     /** The repetition mark in 日本的汉字 (2019), p. 95, has two turns offset vertically
      *  by three tenths of the total ink height. Their opposed diagonals cross once. */
     doubleTurnParts(node: any, region: any): any;
+    /** Normalized horizontal center of 乚's vertical stem inside its own bounding box. */
+    yinStemShare(part: any, size?: number): number;
+    /** Whether `body` is a box, frame, or stacked-box structure pierced vertically by 乚. */
+    isYinPierceBody(body: any): boolean;
+    /** Target boxes for 乚 piercing vertically through the center of a box, frame, or stacked body
+     *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.), shared by `overlay` and `sketch`. */
+    yinPierceBoxes(children: any, region: any): any[][] | null;
+    /** 乚 piercing vertically through the center of a box, frame, or stacked body. */
+    yinPierce(children: any, region: any): any;
+    /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
+     *  口 sits at the top, 乚 bisects 口 from its top bar down to the bottom hook, <left> fills the
+     *  lower-left quadrant, and <right> fills the lower-right opening inside 乚's hook. */
+    minFrameBoxes(node: any, region: any): any[][] | null;
+    /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
+    minFrame(node: any, region: any): any[] | null;
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
     overlay(children: any, region: any): any;

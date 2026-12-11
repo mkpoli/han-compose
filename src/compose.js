@@ -369,6 +369,16 @@ const CLOSED_SPAN = 0.6
 const MIDDLE_BAND = 0.4
 /** Middle operands drawn as a closed box: they need height to keep their counter open. */
 const ENCLOSED_MIDDLE = new Set(['口', '日', '田', '目', '罒', '回', '囗', '曰'])
+/** Box, frame, and stacked-box bodies pierced down the vertical center by 乚 in ⿻ overlays
+ *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.). */
+const YIN_PIERCE_BODIES = new Set([
+  '口', '日', '曰', '田', '目', '白', '自', '四', '囗', '臼',
+  '吕', '呂', '昌', '品', '凵', '冂', '冃', '冊', '曲', '由', '甲', '申', '凸', '凹', 'コ',
+])
+/** Cover or bar parts that may accompany a box body in a 乚-pierced vertical stack (e.g. ⿻乚⿱冖冂). */
+const YIN_PIERCE_STACK_EXTRAS = new Set(['冖', '一'])
+/** Enclosure operators whose frame outer (in YIN_PIERCE_BODIES) 乚 pierces down the vertical centerline. */
+const YIN_PIERCE_ENCLOSURES = new Set(['⿴', '⿵', '⿶'])
 /** The most of a three-band stack's height a single component over a cover takes: a hollow roof
  *  (𰀉 over 冖, the top of 橐) otherwise reads as one band too many, with the bottom squeezed. */
 const TOP_BAND = 1 / 3
@@ -1197,6 +1207,9 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('坐')
       if (children[0] === '丷') out.add('半')
       if (typeof children[0] === 'string') out.add(children[0])
+    }
+    if (op === '⿻' && children.length === 2 && (children[0] === '乚' || children[1] === '乚')) {
+      out.add('乚')
     }
     const yiHost = yiCrossDonor(node, style) ?? yiLowerRightDonor(node, style)
     if (yiHost) {
@@ -2579,6 +2592,16 @@ export class Composer {
         if (Array.isArray(kids[0])) earthPair.slice(1).forEach((child, i) => walk(child, earth.rooms[i], false))
         else walk(kids[0], union(earth.rooms), false)
         walk(kids[1], earth.frame.target, false)
+        return
+      }
+      const yinBoxes = op === '⿻' && this.yinPierceBoxes(kids, region)
+      if (yinBoxes) {
+        kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
+        return
+      }
+      const min = this.minFrameBoxes(node, region)
+      if (min) {
+        min.forEach(([child, box]) => walk(child, box, false))
         return
       }
       if (kids.length === 2 && this.hosted && this.layout && this.hasHosts(op, kids) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
@@ -3986,6 +4009,8 @@ export class Composer {
     if (op === VARIANT) return this.node(children[0], region, atRoot)
     if (op === SUBTRACT) return this.subtracted(node, region, atRoot)
     if (!(op in this.AXIS) && !(op in this.ENCLOSE) && op !== '⿻') throw new LookupError(`${op} is not laid out.`)
+    const min = this.minFrame(node, region)
+    if (min) return min
     if (op === '⿻') return this.overlay(children, region)
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -7294,6 +7319,104 @@ export class Composer {
     return parts.map((part, i) => ({ ...part, target: mapped(part.target, ink, rows[i]), fixed: true }))
   }
 
+  /** Normalized horizontal center of 乚's vertical stem inside its own bounding box. */
+  yinStemShare(part, size = 48) {
+    const [x0, y0, x1, y1] = part.box
+    if (!(x1 > x0 && y1 > y0)) return 0.10
+    const mask = fill(rings(part.contours, part.contours.map(c => c.light), 8), size, part.box)
+    const centers = []
+    for (let row = Math.floor(size * 0.25); row < Math.ceil(size * 0.55); row++) {
+      let lo = -1, hi = -1
+      for (let col = 0; col < size; col++) {
+        if (mask[row * size + col]) {
+          if (lo < 0) lo = col
+          hi = col
+        } else if (lo >= 0) {
+          break
+        }
+      }
+      if (lo >= 0) centers.push((lo + hi + 1) / (2 * size))
+    }
+    if (!centers.length) return 0.10
+    centers.sort((a, b) => a - b)
+    const mid = centers[Math.floor(centers.length / 2)]
+    return Math.max(0.04, Math.min(0.30, mid))
+  }
+
+  /** Whether `body` is a box, frame, or stacked-box structure pierced vertically by 乚. */
+  isYinPierceBody(body) {
+    if (typeof body === 'string') return YIN_PIERCE_BODIES.has(body)
+    if (!Array.isArray(body) || body.length < 3) return false
+    const [op, ...kids] = body
+    if (op === '⿱' || op === '⿳') {
+      return kids.some(k => typeof k === 'string' && YIN_PIERCE_BODIES.has(k))
+        && kids.every(k => typeof k === 'string' && (YIN_PIERCE_BODIES.has(k) || YIN_PIERCE_STACK_EXTRAS.has(k)))
+    }
+    return YIN_PIERCE_ENCLOSURES.has(op) && typeof kids[0] === 'string' && YIN_PIERCE_BODIES.has(kids[0])
+  }
+
+  /** Target boxes for 乚 piercing vertically through the center of a box, frame, or stacked body
+   *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.), shared by `overlay` and `sketch`. */
+  yinPierceBoxes(children, region) {
+    if (children.length !== 2) return null
+    const yinIdx = children[0] === '乚' ? 0 : children[1] === '乚' ? 1 : -1
+    if (yinIdx < 0) return null
+    const body = children[1 - yinIdx]
+    if (!this.isYinPierceBody(body)) return null
+    const keys = children.map(keyOf)
+    if (this.overlayTeachers(children).some(t => t.written[0] === keys[0] && t.written[1] === keys[1])) return null
+    const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
+    const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
+    const bodyNorm = body === '口' ? [0.00, 0.24, 0.86, 0.78] : [0.00, 0.22, 0.86, 0.83]
+    const cx = (bodyNorm[0] + bodyNorm[2]) / 2
+    const yinLeft = Math.max(0.25, Math.min(0.45, (cx - stem) / (1 - stem)))
+    const yinNorm = [yinLeft, 0.00, 1.00, 1.00]
+    const norms = yinIdx === 0 ? [yinNorm, bodyNorm] : [bodyNorm, yinNorm]
+    return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
+  }
+
+  /** 乚 piercing vertically through the center of a box, frame, or stacked body. */
+  yinPierce(children, region) {
+    const boxes = this.yinPierceBoxes(children, region)
+    if (!boxes) return null
+    return children.flatMap((child, j) => this.node(child, boxes[j]))
+  }
+
+  /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
+   *  口 sits at the top, 乚 bisects 口 from its top bar down to the bottom hook, <left> fills the
+   *  lower-left quadrant, and <right> fills the lower-right opening inside 乚's hook. */
+  minFrameBoxes(node, region) {
+    if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿷') return null
+    const [, wrap, right] = node
+    if (!Array.isArray(wrap) || wrap.length !== 3 || wrap[0] !== '⿹') return null
+    const [, core, left] = wrap
+    if (!Array.isArray(core) || core.length !== 3 || core[0] !== '⿻') return null
+    const yinIdx = core[1] === '乚' && core[2] === '口' ? 0 : core[1] === '口' && core[2] === '乚' ? 1 : -1
+    if (yinIdx < 0) return null
+    const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
+    const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
+    const kouNorm = [0.06, 0.62, 0.86, 0.96]
+    const cx = (kouNorm[0] + kouNorm[2]) / 2
+    const yinLeft = Math.max(0.28, Math.min(0.46, (cx - stem) / (1 - stem)))
+    const yinNorm = [yinLeft, 0.00, 1.00, 0.96]
+    const leftNorm = [0.04, 0.04, cx - 0.08, 0.58]
+    const rightNorm = [cx + 0.08, 0.22, 0.90, 0.58]
+    const toBox = norm => mapped(norm, [0, 0, 1, 1], region)
+    return [
+      [core[1], toBox(yinIdx === 0 ? yinNorm : kouNorm)],
+      [core[2], toBox(yinIdx === 0 ? kouNorm : yinNorm)],
+      [left, toBox(leftNorm)],
+      [right, toBox(rightNorm)],
+    ]
+  }
+
+  /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
+  minFrame(node, region) {
+    const entries = this.minFrameBoxes(node, region)
+    if (!entries) return null
+    return entries.flatMap(([child, box]) => this.node(child, box))
+  }
+
   /** Operands drawn across each other (⿻): whole from a character that draws them so
    *  (`overlayGroup`), else where characters overlaying like operands put them. */
   overlay(children, region) {
@@ -7301,6 +7424,8 @@ export class Composer {
     if (corners) return corners
     const whole = this.overlayGroup(children, region)
     if (whole) return [whole]
+    const pierced = this.yinPierce(children, region)
+    if (pierced) return pierced
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
