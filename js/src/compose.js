@@ -4179,17 +4179,19 @@ export class Composer {
     const sweepIndex = SERIF_ZHI_SWEEP[hexOf(JSON.stringify(zhiRecord.p))]
     if (sweepIndex === undefined) return null
     const zhi = partOf(zhiRecord)
-    const bake = (part, target, lightWeight) => {
+    const bake = (part, target, lightWeight, heavyWeight = [1, 1]) => {
       const base = placed(part, part.box, target, 0, '米')
       const light = drawnContours({ ...base, weight: lightWeight })
-      const heavy = drawnContours({ ...base, weight: [1, 1] })
+      const heavy = drawnContours({ ...base, weight: heavyWeight })
       return part.contours.map((c, i) => ({ ops: c.ops, light: light[i], heavy: heavy[i] }))
     }
     const miLeft = derived(rice, indices.map(i => rice.contours[i]))
     const sweep = derived(zhi, [zhi.contours[sweepIndex]])
+    // Narrowing 米 to ~47% width thins its vertical stem; compensate its light master
+    // to match native 𮇇/咫 (~60 em) and preserve full heavy-master travel for nested columns.
     const piece = derived(rice, [
-      ...bake(miLeft, [45, -75, 445, 835], [0.45, 0.05]),
-      ...bake(sweep, [252, -52, 952, 437], [0, 0]),
+      ...bake(miLeft, [45, -75, 445, 835], [0.90, 0.05], [1.85, 1.05]),
+      ...bake(sweep, [252, -52, 952, 437], [0, 0], [1, 1]),
     ])
     piece.held = [470, 220, 940, 760]
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
