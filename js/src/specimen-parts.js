@@ -4,26 +4,7 @@ import { hexOf } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed } from './geometry.js'
 
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
-const WOODBLOCK_XIE_CELLS = [
-  [['宀', [80, 615, 925, 880]]],
-  [['丨', [248, 285, 316, 612]]],
-  [['冂', [362, 288, 778, 612]]],
-  [['一', [375, 438, 764, 494]]],
-  [['一', [375, 290, 764, 348]]],
-  [['𠃌', [205, -115, 868, 306]]],
-  [['灬', [170, -25, 735, 182]]],
-]
-
 const specimens = {
-  // JYN00003 (寫 variant) in Woodblock — the other five faces use bundled JYN00003 editorial outlines.
-  '⿳宀⿰丨⿴⿻冂一一⿹𠃌灬': {
-    styles: ['woodblock'],
-    cells: WOODBLOCK_XIE_CELLS,
-  },
-  '⿱宀⿱⿰丨⿴⿻冂一一⿹𠃌灬': {
-    styles: ['woodblock'],
-    cells: WOODBLOCK_XIE_CELLS,
-  },
   // 壥
   '⿰土㕓': {
     styles: ['fangsong'],
