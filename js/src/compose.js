@@ -765,6 +765,13 @@ const WOODBLOCK_RICE_DOTS = ['丷', {
   // Left dot, right flick in Nôm Na Tống (Woodblock); 米 joins its right flick to the stem.
   '2e637792398bb43834b2cfa07b60ff3690bbf85ffcc7f797e6087955f23a2901': [1, 0],
 }]
+const SERIF_RICE_SWEEP = ['米', {
+  // Noto Serif CJK 米 keeps crossbar, stem, left sweep, and upper dots; 咫 contour 4 supplies the unscaled sweeping foot.
+  '686eaed9d2ee55abb30bb15ca371b8d06aebe5d53bba578c0fb95b4614d6ef43': [0, 1, 2, 4, 5],
+}]
+const SERIF_ZHI_SWEEP = {
+  '66f0f2aff64d0e5454190791c8ec41c54a53da22420fff7cabfbeef5cfd5dbdb': 4,
+}
 // The four brush 米 strokes use single outlines without a weight master.
 // Offset each stroke about its own centreline, including its Bézier controls.
 function strengthenRiceStroke(contour, radius) {
@@ -1027,6 +1034,7 @@ function counterBox(outer, inner, nested, style) {
   const brush = brushFace(style)
   if (outer === '米') {
     const riceBrush = brush || style === 'woodblock'
+    if (inner === '罒' && style === 'serif') return [0.475, 0.37, 0.965, 0.82]
     if (inner === '罒') return riceBrush ? [0.43, 0.455, 0.985, 0.795] : [0.43, 0.375, 0.99, 0.715]
     if (inner === '口' && !riceBrush) return [0.57, 0.30, 0.99, 0.84]
     if (inner === '口' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return [0.535, 0.42, 0.985, 0.905]
@@ -1093,6 +1101,7 @@ const enclosureEntry = (op, outer, style) => {
   if (op === '⿺' && outer === '爪' && style === 'regular') return KAI_CLAW
   if (op === '⿺' && outer === '米' && brushFace(style)) return RICE_DOTS
   if (op === '⿺' && outer === '米' && style === 'woodblock') return WOODBLOCK_RICE_DOTS
+  if (op === '⿺' && outer === '米' && style === 'serif') return SERIF_RICE_SWEEP
   if (op === '⿹' && (outer === '戈' || outer === '戋' || outer === '㦮') && (style === 'sans' || style === 'serif')) return DAI_GE_FRAME
   return ENCLOSURE_FORMS[op]?.[outer]
 }
@@ -1234,6 +1243,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const frame = enclosureEntry(op, children[0], style)
     if (frame) out.add(frame[0])
+    if (frame === SERIF_RICE_SWEEP) { out.add('咫'); out.add('𮇇') }
     if (op === '⿹' && (children[0] === '戈' || children[0] === '戋' || children[0] === '㦮')) out.add('戒')
     if (op === '⿹' && (children[0] === '戋' || children[0] === '㦮')) { out.add('一'); out.add(children[0]) }
     const inner = unflippedOperand(children[1])
@@ -2910,7 +2920,7 @@ export class Composer {
       const flipped = node[2] !== inner
       const clearance = {
         sans: flipped ? 0.105 : 0.075,
-        serif: 0.115,
+        serif: frame.origin === 'host 米' ? 0 : 0.115,
         fangsong: 0.095,
         regular: 0,
         'pen-writing': flipped ? 0.065 : 0.025,
@@ -4292,6 +4302,33 @@ export class Composer {
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
   }
 
+  /** Noto Serif CJK 𮇇 has a narrow, chopped right foot. Build the enclosing 米
+   * from native 米 (dropping its short right diagonal) and 咫's unscaled sweeping foot. */
+  serifRiceFrame(rice, indices) {
+    if (this.excluded('咫')) return null
+    const zhiRecord = this.glyphRecord('咫')
+    if (!zhiRecord) return null
+    const sweepIndex = SERIF_ZHI_SWEEP[hexOf(JSON.stringify(zhiRecord.p))]
+    if (sweepIndex === undefined) return null
+    const zhi = partOf(zhiRecord)
+    const bake = (part, target, lightWeight, heavyWeight = [1, 1]) => {
+      const base = placed(part, part.box, target, 0, '米')
+      const light = drawnContours({ ...base, weight: lightWeight })
+      const heavy = drawnContours({ ...base, weight: heavyWeight })
+      return part.contours.map((c, i) => ({ ops: c.ops, light: light[i], heavy: heavy[i] }))
+    }
+    const miLeft = derived(rice, indices.map(i => rice.contours[i]))
+    const sweep = derived(zhi, [zhi.contours[sweepIndex]])
+    // Narrowing 米 to ~47% width thins its vertical stem; compensate its light master
+    // to match native 𮇇/咫 (~60 em) and preserve full heavy-master travel for nested columns.
+    const piece = derived(rice, [
+      ...bake(miLeft, [45, -75, 445, 835], [0.90, 0.05], [1.85, 1.05]),
+      ...bake(sweep, [252, -52, 952, 437], [0, 0], [1, 1]),
+    ])
+    piece.held = [470, 220, 940, 760]
+    return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
+  }
+
   /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
    *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
   enclosureForm(op, node, counterEntry = null) {
@@ -4299,19 +4336,26 @@ export class Composer {
     let entry = counterEntry ?? (typeof node === 'string' ? enclosureEntry(op, node, this.fontStyle) : null)
     if (!entry || this.excluded(node)) return null
     let [char, cuts] = entry, record = this.glyphRecord(char)
-    if ((!record || this.excluded(char)) && entry === DAI_GE_FRAME) {
-      entry = GE_FRAME; [char, cuts] = entry; record = this.glyphRecord(char)
+    if ((!record || this.excluded(char)) && (entry === DAI_GE_FRAME || entry === SERIF_RICE_SWEEP)) {
+      entry = entry === DAI_GE_FRAME ? GE_FRAME : ENCLOSURE_FORMS['⿺']['米']
+      ;[char, cuts] = entry; record = this.glyphRecord(char)
     }
     if (!record || this.excluded(char)) return null
     let digest = hexOf(JSON.stringify(record.p)), indices = cuts[digest]
-    if (!indices && entry === DAI_GE_FRAME) {
-      entry = GE_FRAME; [char, cuts] = entry; record = this.glyphRecord(char)
+    if (!indices && (entry === DAI_GE_FRAME || entry === SERIF_RICE_SWEEP)) {
+      entry = entry === DAI_GE_FRAME ? GE_FRAME : ENCLOSURE_FORMS['⿺']['米']
+      ;[char, cuts] = entry; record = this.glyphRecord(char)
       if (!record || this.excluded(char)) return null
       digest = hexOf(JSON.stringify(record.p)); indices = cuts[digest]
     }
     if (!indices) return null
     const glyph = partOf(record)
     if (entry === RICE_DOTS || entry === WOODBLOCK_RICE_DOTS) return this.brushRiceFrame(glyph, indices)
+    if (entry === SERIF_RICE_SWEEP) {
+      const built = this.serifRiceFrame(glyph, indices)
+      if (built) return built
+      return this.enclosureForm(op, node, ENCLOSURE_FORMS['⿺']['米'])
+    }
     let contours = indices.map(i => glyph.contours[i])
     if (digest === FANGSONG_ZHI_HASH) {
       // In 咫 the left leg of 八 branches off 尺's sweep at (522, 172)
