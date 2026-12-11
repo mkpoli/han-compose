@@ -33,6 +33,14 @@ export const RULE_CATEGORIES = Object.freeze([
  */
 export const RULES = Object.freeze([
   {
+    id: 'top-enclosure-layout',
+    category: 'layout',
+    ops: ['⿵'],
+    witnesses: ['⿵内人', '⿵冈古', '⿵夙玉', '⿵凢口', '⿵丹丶', '⿵冇一', '⿵乃又', '⿵𦉪十'],
+    retirable: true,
+    description: 'Share filled top frames between stacked interiors and seat simple interiors in their measured openings, preserving root ink extent.',
+  },
+  {
     id: 'component-fixes',
     category: 'yielding',
     ops: ['⿰', '⿱', '⿲', '⿳', '⿴', '⿵', '⿶', '⿷', '⿸', '⿹', '⿺', '⿻'],
