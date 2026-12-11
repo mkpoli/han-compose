@@ -55,7 +55,17 @@ it('composes Sealie reviewed positional Small Seal templates (&SEAL-...;) alongs
   const tplOnly = await compose(smallSealTemplatesSource({ load: async () => tplDoc }), leftClothes)
   expect(tplOnly.d.length).toBeGreaterThan(100)
 
-  const mixedSeq = `⿰${leftClothes}${jade}`
-  const mixed = await compose(sourceFor(mixedSeq, { bundled: true }), mixedSeq)
+  // Every bundled template key parses cleanly and classifies as locally bundled; unknown keys do not.
+  for (const key of keys) {
+    expect(onlyBundled(key)).toBe(true)
+  }
+  expect(onlyBundled('&SEAL-nonexistent-template;')).toBe(false)
+
+  // Longest bundled template key (>49 chars) composes end-to-end without `{ bundled: true }`.
+  const longest = keys.reduce((a, b) => (b.length > a.length ? b : a))
+  expect(longest.length).toBeGreaterThan(55)
+  const mixedSeq = `⿰${longest}${jade}`
+  expect(onlyBundled(mixedSeq)).toBe(true)
+  const mixed = await compose(sourceFor(mixedSeq), mixedSeq)
   expect(mixed.d.length).toBeGreaterThan(200)
 })

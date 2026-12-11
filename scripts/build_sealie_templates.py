@@ -208,7 +208,9 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     payload = (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     args.out.write_bytes(gzip.compress(payload, mtime=0))
-    print(f"Wrote {args.out} ({args.out.stat().st_size:,} bytes): {len(records)} templates")
+    index_path = args.out.parent / "templates-index.json"
+    index_path.write_text(json.dumps(sorted(records.keys()), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"Wrote {args.out} ({args.out.stat().st_size:,} bytes) and {index_path.name}: {len(records)} templates")
 
 
 if __name__ == "__main__":
