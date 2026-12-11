@@ -2,16 +2,18 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0"]
 # ///
-"""Add Sealie (OFL-1.1) fallback outline shards for Small Seal code points absent from
-data/sources/small-seal/outlines.json.gz into data/unicode/outlines/3d0.json.gz..3fc.json.gz,
-and update data/unicode/coverage.json and data/unicode/outlines.json.
+"""Add Sealie 1.4.0 variable-font (`wght=400` light + `wght=700` heavy, SIL OFL 1.1) fallback
+outline shards for Small Seal code points absent from data/sources/small-seal/outlines.json.gz
+into data/unicode/outlines/3d0.json.gz..3fc.json.gz, and update data/unicode/coverage.json and
+data/unicode/outlines.json.
 
-Sealie's stroked TrueType outlines carry dense polyline vertices (~400+ commands/glyph), so
-contours are simplified with Ramer-Douglas-Peucker at `eps=2.5` (0.25% of 1000-unit em),
-shrinking the 45 shards from ~58 MB to ~8 MB with visually lossless geometry.
+Sealie's variable font (`fonts/variable/U*.woff`) shares identical contour/point topology between
+`wght=400` and `wght=700`. Contours are simplified in lockstep with RDP (`eps=2.5` on the light
+master), keeping the exact same vertex indices from the heavy master so `han-compose`'s `balance()`
+can interpolate stroke weight cleanly (`G.v = 1`).
 
 Run:
-  uv run scripts/build_sealie_unicode_shards.py ~/projects/Fonts/sealie/fonts/Sealie-Regular.woff
+  uv run scripts/build_sealie_unicode_shards.py ~/projects/Fonts/sealie/fonts/variable
 """
 from __future__ import annotations
 
@@ -40,30 +42,43 @@ def packed(values: list[int]) -> str:
     return base64.b64encode(struct.pack("<" + "h" * len(values), *values)).decode("ascii")
 
 
-def rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
-    if len(pts) <= 3:
-        return pts
-    ax, ay = pts[0]
-    bx, by = pts[-1]
-    dx, dy = bx - ax, by - ay
-    denom = math.hypot(dx, dy)
-    best_d, best_i = -1.0, 0
-    for i in range(1, len(pts) - 1):
-        px, py = pts[i]
-        d = abs(dy * (px - ax) - dx * (py - ay)) / denom if denom > 1e-9 else math.hypot(px - ax, py - ay)
-        if d > best_d:
-            best_d, best_i = d, i
-    if best_d > eps:
-        return rdp(pts[: best_i + 1], eps)[:-1] + rdp(pts[best_i:], eps)
-    return [pts[0], pts[-1]]
+def rdp_indices(pts: list[tuple[float, float]], eps: float) -> list[int]:
+    """Return indices of vertices kept by Ramer-Douglas-Peucker simplification."""
+    n = len(pts)
+    if n <= 3:
+        return list(range(n))
+
+    def rec(lo: int, hi: int) -> list[int]:
+        if hi - lo <= 1:
+            return [lo, hi]
+        ax, ay = pts[lo]
+        bx, by = pts[hi]
+        dx, dy = bx - ax, by - ay
+        denom = math.hypot(dx, dy)
+        best_d, best_i = -1.0, lo
+        for i in range(lo + 1, hi):
+            px, py = pts[i]
+            d = abs(dy * (px - ax) - dx * (py - ay)) / denom if denom > 1e-9 else math.hypot(px - ax, py - ay)
+            if d > best_d:
+                best_d, best_i = d, i
+        if best_d > eps:
+            return rec(lo, best_i)[:-1] + rec(best_i, hi)
+        return [lo, hi]
+
+    return rec(0, n - 1)
 
 
-class SimplifiedPolyPen(BasePen):
-    def __init__(self, glyphs, scale: float, eps: float):
+class PolyCollectorPen(BasePen):
+    """Collect flattened polygon contours with fixed per-curve step counts for lockstep VF sampling."""
+
+    def __init__(self, glyphs, scale: float, eps: float, step_schedule: list[int] | None = None):
         super().__init__(glyphs)
         self.scale = scale
         self.eps = eps
-        self.contours: list[list[str]] = []
+        self.step_schedule = step_schedule
+        self.recorded_steps: list[int] = []
+        self._step_idx = 0
+        self.contours: list[list[tuple[float, float]]] = []
         self.cur: list[tuple[float, float]] = []
 
     def _moveTo(self, p: tuple[float, float]) -> None:
@@ -76,11 +91,16 @@ class SimplifiedPolyPen(BasePen):
         ax, ay = self.cur[-1]
         cx, cy = c[0] * self.scale, c[1] * self.scale
         bx, by = b[0] * self.scale, b[1] * self.scale
-        mx, my = 0.25 * ax + 0.5 * cx + 0.25 * bx, 0.25 * ay + 0.5 * cy + 0.25 * by
-        dx, dy = bx - ax, by - ay
-        denom = math.hypot(dx, dy)
-        dev = abs(dy * (mx - ax) - dx * (my - ay)) / denom if denom > 1e-9 else 0.0
-        steps = max(1, min(6, math.ceil(math.sqrt(dev / max(self.eps, 0.5)))))
+        if self.step_schedule is not None:
+            steps = self.step_schedule[self._step_idx]
+            self._step_idx += 1
+        else:
+            mx, my = 0.25 * ax + 0.5 * cx + 0.25 * bx, 0.25 * ay + 0.5 * cy + 0.25 * by
+            dx, dy = bx - ax, by - ay
+            denom = math.hypot(dx, dy)
+            dev = abs(dy * (mx - ax) - dx * (my - ay)) / denom if denom > 1e-9 else 0.0
+            steps = max(1, min(6, math.ceil(math.sqrt(dev / max(self.eps, 0.5)))))
+            self.recorded_steps.append(steps)
         for k in range(1, steps + 1):
             t = k / steps
             mt = 1.0 - t
@@ -88,12 +108,73 @@ class SimplifiedPolyPen(BasePen):
 
     def _closePath(self) -> None:
         if len(self.cur) >= 3:
-            pts = rdp(self.cur + [self.cur[0]], self.eps)[:-1]
-            if len(pts) >= 3:
-                ops = "M" + "L" * (len(pts) - 1)
-                flat = [round(v * 4) for p in pts for v in p]
-                self.contours.append([ops, packed(flat), packed([0] * len(flat))])
+            self.contours.append(self.cur)
         self.cur = []
+
+
+def extract_vf_record(
+    font: TTFont,
+    glyph_name: str,
+    ch: str,
+    scale: float,
+    eps: float,
+    light_gs,
+    heavy_gs,
+) -> dict | None:
+    light_glyph = light_gs[glyph_name]
+    bounds = BoundsPen(light_gs)
+    light_glyph.draw(bounds)
+    if not bounds.bounds or bounds.bounds[0] == bounds.bounds[2] or bounds.bounds[1] == bounds.bounds[3]:
+        return None
+    light_pen = PolyCollectorPen(light_gs, scale, eps)
+    perimeter = PerimeterPen(light_gs)
+    light_glyph.draw(light_pen)
+    light_glyph.draw(perimeter)
+    if not light_pen.contours:
+        return None
+
+    heavy_contours: list[list[tuple[float, float]]] | None = None
+    if heavy_gs is not None:
+        heavy_pen = PolyCollectorPen(heavy_gs, scale, eps, step_schedule=light_pen.recorded_steps)
+        heavy_gs[glyph_name].draw(heavy_pen)
+        if len(heavy_pen.contours) == len(light_pen.contours) and all(
+            len(hc) == len(lc) for hc, lc in zip(heavy_pen.contours, light_pen.contours)
+        ):
+            heavy_contours = heavy_pen.contours
+
+    packed_contours: list[list[str]] = []
+    has_vf = heavy_contours is not None
+    for idx, lc in enumerate(light_pen.contours):
+        closed_l = lc + [lc[0]]
+        kept = rdp_indices(closed_l, eps)[:-1]
+        if len(kept) < 3:
+            continue
+        l_pts = [closed_l[i] for i in kept]
+        ops = "M" + "L" * (len(l_pts) - 1)
+        l_flat = [round(v * 4) for p in l_pts for v in p]
+        if has_vf:
+            closed_h = heavy_contours[idx] + [heavy_contours[idx][0]]
+            h_pts = [closed_h[i] for i in kept]
+            h_flat = [round(v * 4) for p in h_pts for v in p]
+            d_flat = [h - l for h, l in zip(h_flat, l_flat)]
+        else:
+            d_flat = [0] * len(l_flat)
+        packed_contours.append([ops, packed(l_flat), packed(d_flat)])
+
+    if not packed_contours:
+        return None
+    return {
+        "k": ch,
+        "G": {"v": 1 if has_vf else 0, "b": [round(v * scale, 4) for v in bounds.bounds], "p": packed_contours},
+        "ink": round(perimeter.value * scale, 4),
+        "o": len(packed_contours),
+    }
+
+
+def iter_sealie_fonts(font_source: Path) -> list[Path]:
+    if font_source.is_dir():
+        return sorted(font_source.glob("U*.woff"))
+    return [font_source]
 
 
 def compact_ranges(points: list[int]) -> list[list[int]]:
@@ -108,7 +189,7 @@ def compact_ranges(points: list[int]) -> list[list[int]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("font", type=Path, help="Path to Sealie Regular WOFF/TTF")
+    parser.add_argument("font", type=Path, help="Path to Sealie variable font directory or Regular WOFF/TTF")
     parser.add_argument("--eps", type=float, default=2.5, help="RDP simplification tolerance in 1000-unit em")
     parser.add_argument(
         "--url",
@@ -117,7 +198,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Code points already covered by the dedicated Kaiyuan Small Seal bundle stay there.
     small_seal = json.loads(gzip.decompress((DATA / "sources/small-seal/outlines.json.gz").read_bytes()))
     already_bundled = {
         ord(key)
@@ -125,91 +205,73 @@ def main() -> None:
         if len(key) == 1 and rec.get("G", {}).get("p")
     }
 
-    font_bytes = args.font.read_bytes()
-    font_sha = hashlib.sha256(font_bytes).hexdigest()
-
+    font_paths = iter_sealie_fonts(args.font)
+    hasher = hashlib.sha256()
     records: dict[int, dict] = {}
-    with TTFont(args.font) as font:
-        cmap = font.getBestCmap()
-        scale = 1000.0 / font["head"].unitsPerEm
-        glyphs = font.getGlyphSet(location={"wght": 400}) if "fvar" in font else font.getGlyphSet()
-        copyright_text = font["name"].getDebugName(0) or "Sealie (SIL OFL 1.1)"
-        for cp in range(SEAL_LO, SEAL_HI + 1):
-            if cp in already_bundled or cp not in cmap:
-                continue
-            glyph = glyphs[cmap[cp]]
-            bounds = BoundsPen(glyphs)
-            glyph.draw(bounds)
-            if not bounds.bounds or bounds.bounds[0] == bounds.bounds[2] or bounds.bounds[1] == bounds.bounds[3]:
-                continue
-            pen = SimplifiedPolyPen(glyphs, scale, args.eps)
-            perimeter = PerimeterPen(glyphs)
-            glyph.draw(pen)
-            glyph.draw(perimeter)
-            if not pen.contours:
-                continue
-            ch = chr(cp)
-            records[cp] = {
-                "k": ch,
-                "G": {"v": 0, "b": [round(v * scale, 4) for v in bounds.bounds], "p": pen.contours},
-                "ink": round(perimeter.value * scale, 4),
-                "o": len(pen.contours),
-            }
+    copyright_text = "Sealie (SIL OFL 1.1)"
 
+    for fp in font_paths:
+        hasher.update(fp.read_bytes())
+        with TTFont(fp) as font:
+            cmap = font.getBestCmap()
+            scale = 1000.0 / font["head"].unitsPerEm
+            is_vf = "fvar" in font
+            light_gs = font.getGlyphSet(location={"wght": 400}) if is_vf else font.getGlyphSet()
+            heavy_gs = font.getGlyphSet(location={"wght": 700}) if is_vf else None
+            name0 = font["name"].getDebugName(0)
+            if name0:
+                copyright_text = name0
+            for cp, gname in cmap.items():
+                if not (SEAL_LO <= cp <= SEAL_HI) or cp in already_bundled or cp in records:
+                    continue
+                rec = extract_vf_record(font, gname, chr(cp), scale, args.eps, light_gs, heavy_gs)
+                if rec is not None:
+                    records[cp] = rec
+
+    font_sha = hasher.hexdigest()
     shards: dict[str, dict[str, dict]] = {}
     for cp, rec in sorted(records.items()):
-        shards.setdefault(f"{cp >> 8:03x}", {})[chr(cp)] = rec
-
-    manifest_path = DATA / "unicode/outlines.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    coverage_path = DATA / "unicode/coverage.json"
-    existing_ranges: list[list[int]] = json.loads(coverage_path.read_text(encoding="utf-8"))
-
-    existing_points = {
-        cp for lo, hi in existing_ranges for cp in range(lo, hi + 1) if not (SEAL_LO <= cp <= SEAL_HI)
-    }
-    for shard_id in list(manifest["shards"]):
-        if len(shard_id) == 3 and 0x3D0 <= int(shard_id, 16) <= 0x3FC:
-            manifest["shards"].pop(shard_id, None)
-            old = OUT / f"{shard_id}.json.gz"
-            if old.exists():
-                old.unlink()
+        shard = f"{cp >> 8:03x}"
+        shards.setdefault(shard, {})[chr(cp)] = rec
 
     total_bytes = 0
-    for shard_id, rows in sorted(shards.items()):
-        raw = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        gz = bytearray(gzip.compress(raw, compresslevel=9, mtime=0))
-        gz[9] = 255
-        data = bytes(gz)
-        (OUT / f"{shard_id}.json.gz").write_bytes(data)
-        total_bytes += len(data)
-        manifest["shards"][shard_id] = {
-            "count": len(rows),
-            "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
-        }
+    for shard, payload in sorted(shards.items()):
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip.compress(raw, mtime=0)
+        (OUT / f"{shard}.json.gz").write_bytes(gz)
+        total_bytes += len(gz)
 
-    all_points = sorted(existing_points | set(records))
-    new_ranges = compact_ranges(all_points)
-    manifest["count"] = len(all_points)
-    manifest["ranges"] = new_ranges
+    cov_path = DATA / "unicode" / "coverage.json"
+    cov = json.loads(cov_path.read_text(encoding="utf-8"))
+    existing = set()
+    for lo, hi in cov:
+        existing.update(range(lo, hi + 1))
+    existing.update(records.keys())
+    cov_path.write_text(json.dumps(compact_ranges(sorted(existing)), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    manifest_path = DATA / "unicode" / "outlines.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for shard, payload in sorted(shards.items()):
+        manifest["shards"][shard] = len(payload)
+    manifest["shards"] = dict(sorted(manifest["shards"].items()))
+    manifest["count"] = sum(manifest["shards"].values())
     manifest["sources"] = [s for s in manifest["sources"] if not s.get("file", "").startswith("Sealie")]
     manifest["sources"].append(
         {
-            "file": args.font.name,
+            "file": "Sealie-VF (wght 400..700)" if args.font.is_dir() else args.font.name,
             "sha256": font_sha,
-            "url": args.url,
-            "license": "SIL OFL 1.1",
-            "count": len(records),
+            "license": "OFL-1.1",
             "copyright": copyright_text,
+            "url": args.url,
+            "glyphs": len(records),
+            "eps": args.eps,
         }
     )
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    coverage_path.write_text(json.dumps(new_ranges, separators=(",", ":")) + "\n", encoding="utf-8")
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(
-        f"Wrote {len(shards)} Sealie shards ({len(records)} glyphs, {total_bytes:,} bytes total); "
-        f"unicode total={len(all_points)}"
+        f"Wrote {len(shards)} Sealie VF shards ({len(records)} glyphs, {total_bytes:,} bytes total); "
+        f"unicode outlines.json count={manifest['count']}"
     )
 
 
