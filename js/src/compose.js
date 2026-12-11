@@ -5331,9 +5331,23 @@ export class Composer {
     // A filled frame shares its opening between its existing content and the new operand.
     if (node[0] === '⿵' && node.length === 3) {
       const outer = node[1]
-      const filled = outer === '戌' || this.ruleOn('top-enclosure-layout')
-        ? Array.isArray(outer) && outer[0] === '⿵' && outer.length === 3 ? outer.slice(1) : FILLED_TOP_FRAMES.get(outer) : null
-      if (filled && filled.every(part => leafTexts(part).every(ch => !this.excluded(ch)))) return ['⿵', filled[0], ['⿱', filled[1], node[2]]]
+      let filled = null
+      if (outer === '戌' || this.ruleOn('top-enclosure-layout')) {
+        if (Array.isArray(outer) && outer[0] === '⿵' && outer.length === 3) {
+          filled = outer.slice(1)
+        } else if (typeof outer === 'string') {
+          filled = FILLED_TOP_FRAMES.get(outer) ?? null
+          if (!filled && !this.roof(outer) && !enclosureEntry('⿵', outer, this.fontStyle) && !this.hostsOf(outer, '⿵0').length) {
+            let parsed = null
+            try { parsed = this.parse(this.sequenceOf(outer) ?? '') } catch {}
+            if (Array.isArray(parsed) && parsed[0] === '⿵' && parsed.length === 3) filled = parsed.slice(1)
+          }
+        }
+      }
+      if (filled && filled.every(part => leafTexts(part).every(ch => !this.excluded(ch)))) {
+        const next = ['⿵', filled[0], ['⿱', filled[1], node[2]]]
+        return typeof filled[0] === 'string' && FILLED_TOP_FRAMES.has(filled[0]) ? this.respelled(next) : next
+      }
     }
     if (node[0] !== '⿸' || node.length !== 3 || typeof node[1] !== 'string') return node
     let outer
