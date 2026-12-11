@@ -508,6 +508,17 @@ def test_requested_enclosure_normalization_keeps_nested_slots_and_unrelated_layo
         assert c._normalize_requested_enclosures(tree) == tree
 
 
+def test_biao_upper_left_enclosure_splits_into_chang_and_shan_stack():
+    c = compose.Composer(None, {})
+    for outer in ("髟", "⾽", "⿰镸彡"):
+        assert compose.key(c._normalize_requested_enclosures(compose.parse(f"⿸{outer}龰"))) == "⿰镸⿱彡龰"
+    assert compose.key(c._normalize_requested_enclosures(compose.parse("⿱⿸髟犬首"))) == "⿱⿰镸⿱彡犬首"
+    assert compose.key(c._normalize_requested_enclosures(compose.parse("⿸髟⬚"))) == "⿰镸⿱彡⬚"
+    for other in ("⿱髟龰", "⿵髟龰", "⿸厂木", "⿸广木"):
+        tree = compose.parse(other)
+        assert c._normalize_requested_enclosures(tree) == tree
+
+
 @pytest.mark.parametrize("inner", ["米", "⬚", "⿱木口"])
 def test_mountain_enclosure_opens_below_the_middle_bar(inner):
     c = compose.Composer(None, {})
