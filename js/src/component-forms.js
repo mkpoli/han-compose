@@ -12,8 +12,10 @@ import waterStrokeRow from './water-stroke-row.json' with { type: 'json' }
 import numbered from '../data/numbered-forms.json' with { type: 'json' }
 import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
+import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
+import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
   [...new Set([...Object.keys(a), ...Object.keys(b)])].map(style => [style,
@@ -56,7 +58,7 @@ for (const [style, characters] of Object.entries(dotForms.dots)) {
     pair.forEach((contours, i) => {
       const form = { ...formOf([contours]), atomic: true }
       for (const selector of [0xE0100 + i, 0xE0102 + i]) {
-        styles[style].set(char + String.fromCodePoint(selector), form)
+        (styles[style] ??= new Map()).set(char + String.fromCodePoint(selector), form)
       }
     })
   }
@@ -70,12 +72,15 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
   const form = formOf(groups)
-  styles[style].set('⿰氵⿺木罒', form)
+  const map = styles[style] ??= new Map()
+  map.set('⿰氵⿺木罒', form)
   const [water, wood, net] = groups
-  styles[style].set('⿺沐罒', formOf([[...water, ...wood], net]))
+  map.set('⿺沐罒', formOf([[...water, ...wood], net]))
 }
 // 潮語十五音: the bends sit above the sweeping foot of 水. Zhuque supplies both bends from 巛.
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
+// 业 less its bottom 一, cut from each face's own 业 so ㇯业一 and ⿱㇯业一冖 keep 丶丨丨丶.
+for (const [style, groups] of Object.entries(yeMinusYi)) (styles[style] ??= new Map()).set('㇯业一', { ...formOf(groups), donors: ['业'] })
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
@@ -128,20 +133,42 @@ export function componentRecord(text, style = 'sans') {
   // A cut form carries what the layout reads of its component: usual boxes by place and shape features.
   return form ? { ink: form.ink, o: form.parts.reduce((n, p) => n + p.contours.length, 0), ...form.record } : null
 }
+const cutKeys = new Map()
 /**
- * Forms cut from characters for components no code point names (a zi.tools stroke chain, a CHISE
- * entity), by their own text, loaded with `custom-forms.json.gz` once a sequence names one. A form
- * written above stays where both have one; TW-Kai, Wen Kai and Fangsong take none, having no cut of their own.
- * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>> }} data
+ * Forms cut from characters for components no code point names (`&X-NNNNN;`, a zi.tools stroke
+ * chain, a CHISE entity), loaded with `custom-forms.json.gz` once a sequence names one. A form
+ * written above stays where both have one; every face loads only entries explicitly cut for it.
+ * @param {{ forms?: Record<string, Record<string, { g: any[], from: string, face: string, record?: object }>>, aliases?: Record<string, string> }} data
  */
 export function addCutForms(data) {
+  const aliases = data?.aliases ?? {}
   for (const [style, entries] of Object.entries(data?.forms ?? {})) {
-    const map = ownFormsOnly(style) ? null : styles[style]
-    if (!map) continue
+    const map = styles[style] ?? (styles[style] = new Map())
+    let added = cutKeys.get(style)
+    if (!added) { added = new Set(); cutKeys.set(style, added) }
     for (const [text, entry] of Object.entries(entries)) {
-      if (!map.has(text)) map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
+      if (!map.has(text)) {
+        map.set(text, { ...formOf(entry.g), origin: `${entry.face}: ${text}, cut from ${entry.from}`, record: entry.record })
+        added.add(text)
+      }
+    }
+    for (const [alias, target] of Object.entries(aliases)) {
+      if (!isCustom(alias)) continue
+      const form = map.get(target)
+      if (form && !map.has(alias)) {
+        map.set(alias, form)
+        added.add(alias)
+      }
     }
   }
+}
+/** Remove every form previously registered by `addCutForms`, leaving built-in forms untouched. */
+export function resetCutForms() {
+  for (const [style, keys] of cutKeys) {
+    const map = styles[style]
+    if (map) for (const key of keys) map.delete(key)
+  }
+  cutKeys.clear()
 }
 export function componentParts(text, region = constants.face, style = 'sans', atRoot = true, exclude = undefined) {
   const form = forms(style)?.get(text)

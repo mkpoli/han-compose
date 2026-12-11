@@ -1,7 +1,7 @@
 // @ts-check
 // The tokens of a sequence field: each part, operator and loose mark with the offsets a caret and a
 // selection use. The syntax is the text layer's (`tree.js`); a token is one description at one path.
-import { EMPTY_MARKS, arity, customAt, emojiPrefix, hangulClusterAt, isMark, isNode, isSelector, isToneMark, modifierAt, parseDescription, strokeChain, takesModifier } from './tree.js'
+import { EMPTY_MARKS, arity, customAt, emojiChain, emojiPrefix, hangulClusterAt, isMark, isNode, isSelector, isSpace, isToneMark, modifierAt, parseDescription, strokeChain, takesModifier } from './tree.js'
 
 /**
  * @typedef {{ path: number[], start: number, end: number, tokenEnd: number, text: string, noteStart?: number, noteEnd?: number }} Token
@@ -37,11 +37,18 @@ export function tokens(text) {
   function read(path) {
     const start = at
     const chars = rest()
-    // A stroke chain that names a character is one component, its text the chain as written.
+    // A stroke chain that names a character, or a wrapped Emoji, is one component, its text as written.
     const chain = strokeChain(chars, 0)
     if (chain) {
       at += chars.slice(0, chain.end).join('').length
       selector()
+      tones()
+      out.push({ path, start, end: at, tokenEnd: at, text: text.slice(start, at) })
+      return
+    }
+    const wrapped = emojiChain(chars, 0)
+    if (wrapped) {
+      at += chars.slice(0, wrapped.end).join('').length
       tones()
       out.push({ path, start, end: at, tokenEnd: at, text: text.slice(start, at) })
       return
@@ -63,10 +70,10 @@ export function tokens(text) {
       if (n) {
         const note = takesModifier(char) ? modifierAt(chars, 1) : ''
         if (note) { noteStart = at; at += note.length + 2; noteEnd = at }
-      } else selector()
+      } else if (!isSpace(char)) selector()
     }
-    // An empty slot keeps a mark out, as it parses.
-    if (!n && !EMPTY_MARKS.includes(char)) tones()
+    // An empty slot or blank space keeps a mark out, as it parses.
+    if (!n && !EMPTY_MARKS.includes(char) && !isSpace(char)) tones()
     /** @type {Token} */
     const token = { path, start, end: at, tokenEnd: at, text: text.slice(start, at), ...(noteStart ? { noteStart, noteEnd } : {}) }
     out.push(token)

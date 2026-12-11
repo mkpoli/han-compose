@@ -6,18 +6,21 @@
 import { bundledSource } from './bundled.js'
 import { fromUrl, unpack } from './loader.js'
 import { onlyBundled } from './local.js'
-import { fetchBundled, unicodeSource } from './unicode.js'
+import { fetchBundled, hasUnicodeGlyph, unicodeSource } from './unicode.js'
 import { hasTangut, tangutSource } from './tangut.js'
 import { hasBopomofo, bopomofoSource } from './bopomofo.js'
 import { hasSmallSeal, smallSealSource } from './small-seal.js'
 import { hasNewKorean, newKoreanSource } from './new-korean.js'
 import { hasShuishu, shuishuSource } from './shuishu.js'
 import { hasJurchen, jurchenSource } from './jurchen.js'
+import { hasRegularLatin, regularLatinSource } from './regular-latin.js'
+import { hasWoodblockKatakana, woodblockKatakanaSource } from './woodblock-katakana.js'
 import { hasPaletteGlyph, paletteSource } from './palette.js'
 import { CUSTOM_FORMS, customFormsSource, hasCustomComponent } from './custom-forms.js'
 import { HOST_OUTLINES, hasEntity, hostSource } from './host.js'
 import { hasPlainVariants, hasVariationSelector, plainVariantSource } from './plain-variants.js'
-import { isEmpty, isNode, parseDescription as parse, splitDescription, tonesOf } from './tree.js'
+import { emojiSlots } from './emoji.js'
+import { emojiChain, isEmpty, isNode, parseDescription as parse, splitDescription, tonesOf } from './tree.js'
 
 /**
  * What in a sequence calls for bundled outlines instead of the export: a tree of empty slots draws
@@ -30,28 +33,49 @@ const onlySlots = tree => {
   const walk = node => isEmpty(node) || isNode(node) && node.parts.every(walk)
   return tree !== null && walk(tree)
 }
+/** Whether a parsed tree holds a literal Latin leaf (ignoring entity/chain syntax). @param {import('./tree.js').Part} tree @param {string} sequence */
+const hasLatinLeaf = (tree, sequence) => {
+  if (tree === null) return [...sequence].length === 1 && hasRegularLatin(sequence)
+  const walk = node => isNode(node) ? node.parts.some(walk) : typeof node === 'string' && [...node].length === 1 && hasRegularLatin(node)
+  return walk(tree)
+}
+/** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
+const hasEmojiChain = text => {
+  if (!text.includes('#(')) return false
+  const chars = [...text]
+  for (let at = 0; at < chars.length; at++) if (emojiChain(chars, at)) return true
+  return false
+}
 export function traitsOf(sequence) {
+  const raw = sequence ?? ''
+  const prepared = emojiSlots(raw, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(raw) ? prepared.sequence : raw
   let tree = null
-  try { tree = parse(sequence) } catch { /* not a description: no traits */ }
+  try { tree = parse(work) } catch { /* not a description: no traits */ }
   const empty = onlySlots(tree)
   return {
     empty,
-    loose: splitDescription(sequence).marks !== '' || (tree !== null && tonesOf(tree) !== ''),
-    tangut: hasTangut(sequence),
-    bopomofo: hasBopomofo(sequence),
-    seal: hasSmallSeal(sequence),
-    newKorean: hasNewKorean(sequence),
-    shuishu: hasShuishu(sequence),
-    jurchen: hasJurchen(sequence),
-    palette: [...sequence].some(hasPaletteGlyph),
-    custom: hasCustomComponent(sequence),
-    entity: hasEntity(sequence),
-    variation: hasVariationSelector(sequence),
+    loose: splitDescription(work).marks !== '' || (tree !== null && tonesOf(tree) !== ''),
+    tangut: hasTangut(work),
+    bopomofo: hasBopomofo(work),
+    seal: hasSmallSeal(work),
+    newKorean: hasNewKorean(work),
+    shuishu: hasShuishu(work),
+    jurchen: hasJurchen(work),
+    regularLatin: hasLatinLeaf(tree, work),
+    woodblockKatakana: hasWoodblockKatakana(work),
+    palette: [...work].some(hasPaletteGlyph),
+    custom: hasCustomComponent(work),
+    entity: hasEntity(work),
+    variation: hasVariationSelector(work),
   }
 }
 
-/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits */
-export const traitKey = traits => Object.entries(traits).map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
+/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] */
+export const traitKey = (traits, fontStyle) => Object.entries(traits)
+  .filter(([name]) => (!fontStyle || fontStyle === 'regular' || name !== 'regularLatin')
+    && (!fontStyle || fontStyle === 'woodblock' || name !== 'woodblockKatakana'))
+  .map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
 
 /**
  * The source `sequence` draws from over the export at `base`. `loaders` gives the URL each bundled
@@ -68,9 +92,12 @@ export const traitKey = traits => Object.entries(traits).map(([name, on]) => `${
  * @param {{ base?: string, fontStyle?: string, separate?: boolean, bundled?: boolean, remote?: boolean, loaders?: Record<string, string>, traits?: ReturnType<typeof traitsOf>, exported?: ReturnType<typeof exportSource> | null, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response> }} [options]
  */
 export function sourceFor(sequence, { base, fontStyle = 'sans', separate = false, bundled = false, remote = false, loaders = {}, traits = null, exported = null, fetch: get, read } = {}) {
-  traits = traits ?? traitsOf(sequence ?? '')
+  const raw = sequence ?? ''
+  const prepared = emojiSlots(raw, { keep: hasUnicodeGlyph })
+  const work = prepared.emoji.length || hasEmojiChain(raw) ? prepared.sequence : raw
+  traits = traits ?? traitsOf(work)
   const nativeBopomofo = fontStyle === 'fangsong' && traits.bopomofo && (base || exported)
-  const local = !remote && (bundled || traits.empty || (!nativeBopomofo && onlyBundled(sequence, separate, false, fontStyle, Boolean(base || exported))))
+  const local = !remote && (bundled || traits.empty || (!nativeBopomofo && onlyBundled(work, separate, false, fontStyle, Boolean(base || exported))))
   /** The source of one script or palette, over `fallback`, reading its file by path or URL. A kind
    *  that reads one file asks for it by no name and gets `path`; the Unicode fallback asks for the
    *  shard it needs, so the name a kind passes is the file that is read. A host that lists none of
@@ -91,6 +118,8 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', separate = false
   if (traits.newKorean) source = overlay(newKoreanSource, source, 'sources/new-korean/outlines.json.gz')
   if (traits.shuishu) source = overlay(shuishuSource, source, 'sources/shuishu/outlines.json.gz')
   if (traits.jurchen) source = overlay(jurchenSource, source, 'sources/jurchen/outlines.json.gz')
+  if (fontStyle === 'regular' && traits.regularLatin) source = overlay(regularLatinSource, source, 'sources/regular-latin/outlines.json.gz')
+  if (fontStyle === 'woodblock' && traits.woodblockKatakana) source = overlay(woodblockKatakanaSource, source, 'sources/woodblock-katakana/outlines.json.gz')
   if (traits.palette) {
     // In Sans the palette reads a second file, the cuts of the numbered components. A host that
     // reads or lists it answers for it as for the first.

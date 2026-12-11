@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test'
 import { composerPreview } from '../src/index.js'
+import { fill, pathRings, windingOf } from '../src/geometry.js'
+import { rateDrawing } from '../src/rate-drawing.js'
+import { yaoPart } from '../src/u26201-part.js'
+import penDesign from '../src/yao-pen.json' with { type: 'json' }
 import { selectYao, yaoOccurrences } from '../src/yao-occurrences.js'
 import { u26201Forms } from '../src/yao-forms.js'
 
 test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in every face', async () => {
   const [site] = yaoOccurrences('𳅀')
-  for (const fontStyle of ['sans', 'serif', 'regular', 'fangsong', 'pen-writing']) {
+  for (const fontStyle of ['sans', 'serif', 'regular', 'fangsong', 'pen-writing', 'woodblock']) {
     const draw = composerPreview({ base: '', separate: true, fontStyle })
     const paths = new Set()
     for (const form of u26201Forms) {
@@ -17,4 +21,63 @@ test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in ev
     }
     expect(paths.size).toBe(3)
   }
+})
+
+test('woodblock returning 幺 preserves the upper vertical stem of 十 in 率', () => {
+  const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', 'woodblock')
+  expect(d).toBeTruthy()
+  const box = [0, -120, 1000, 880]
+  const size = 200
+  const mask = fill(pathRings(/** @type {string} */ (d), 12), size, box)
+  for (const [x, y] of [[500, 231], [500, 251], [500, 280]]) {
+    const gx = Math.floor(((x - box[0]) / (box[2] - box[0])) * size)
+    const gy = Math.floor(((y - box[1]) / (box[3] - box[1])) * size)
+    expect(mask[gy * size + gx]).toBe(1)
+  }
+})
+
+test('pen-writing returning 幺 uses a Kureedo pen-kai outline in both standalone and 率 hosts', async () => {
+  expect(windingOf(pathRings(penDesign.forms.returning.standalone, 12))).toBe(1)
+  const penYao = yaoPart('returning', 'pen-writing')
+  const serifYao = yaoPart('returning', 'serif')
+  expect(penYao).not.toBe(serifYao)
+  expect(penYao.contours).toHaveLength(1)
+  const w = penYao.box[2] - penYao.box[0]
+  const h = penYao.box[3] - penYao.box[1]
+  expect(w / h).toBeGreaterThan(0.84)
+  expect(w / h).toBeLessThan(0.92)
+  // Standalone preview switches only returning to the pen-kai outline, keeping folded/detached and serif unchanged.
+  const penDraw = composerPreview({ base: '', separate: true, fontStyle: 'pen-writing' })
+  const serifDraw = composerPreview({ base: '', separate: true, fontStyle: 'serif' })
+  expect((await penDraw('&VR-5E7A-03;')).d).not.toBe((await serifDraw('&VR-5E7A-03;')).d)
+  expect((await penDraw('&VR-5E7A-02;')).d).toBe((await serifDraw('&VR-5E7A-02;')).d)
+  expect((await penDraw('幺󠄀')).d).toBe((await serifDraw('幺󠄀')).d)
+  // Rate hosts keep distinct folded/detached/returning outlines, preserve Kureedo's native lower half,
+  // and only reshape the upper turn with matching ink density.
+  const rateRet = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', 'pen-writing')
+  const rateFold = rateDrawing('⿳亠⿴{11}&VR-5E7A-02;十', 'pen-writing')
+  expect(rateRet).toBeTruthy()
+  expect(rateRet).not.toBe(rateFold)
+  const box = [0, -120, 1000, 880]
+  const size = 200
+  const retMask = fill(pathRings(/** @type {string} */ (rateRet), 12), size, box)
+  const foldMask = fill(pathRings(/** @type {string} */ (rateFold), 12), size, box)
+  let upperDiff = 0, lowerInter = 0, lowerUnion = 0, retInk = 0, foldInk = 0
+  for (let gy = 0; gy < size; gy++) {
+    const y = box[3] - ((gy + 0.5) / size) * (box[3] - box[1])
+    for (let gx = 0; gx < size; gx++) {
+      const x = box[0] + ((gx + 0.5) / size) * (box[2] - box[0])
+      const r = retMask[gy * size + gx], f = foldMask[gy * size + gx]
+      retInk += r
+      foldInk += f
+      if (x >= 330 && x <= 700 && y >= 240 && y <= 410) {
+        if (r && f) lowerInter++
+        if (r || f) lowerUnion++
+      }
+      if (x >= 330 && x <= 700 && y > 410 && y <= 660 && r !== f) upperDiff++
+    }
+  }
+  expect(lowerInter / lowerUnion).toBeGreaterThan(0.9)
+  expect(upperDiff).toBeGreaterThan(150)
+  expect(Math.abs(retInk - foldInk) / foldInk).toBeLessThan(0.03)
 })

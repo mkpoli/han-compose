@@ -113,6 +113,24 @@ export function emojiPrefix(text) {
   const segment = segmenter.segment(text)[Symbol.iterator]().next().value?.segment ?? ''
   return EMOJI.test(segment) ? segment : ''
 }
+/** Whether a part is an Emoji rather than a component: a sequence of one, or one pictograph. @param {string} part */
+export const isEmojiPart = part => emojiPrefix(part) === part && ([...part].length > 1 || /\p{Emoji_Presentation}/u.test(part))
+/**
+ * The Emoji wrapped in `#(...)` starting at `chars[at]` and where it ends, or null where none
+ * starts there. A multi-code-point Emoji such as `#(🤷‍♀️)` is sometimes grouped like a chain.
+ * @param {string[]} chars @param {number} at @returns {{ char: string, end: number } | null}
+ */
+export function emojiChain(chars, at) {
+  if (chars[at] !== '#' || chars[at + 1] !== '(') return null
+  const limit = Math.min(chars.length, at + CUSTOM_LONGEST + 1)
+  let close = -1
+  for (let i = at + 2; i < limit; i++) {
+    if (chars[i] === ')') { close = i; break }
+  }
+  if (close < 0) return null
+  const body = chars.slice(at + 2, close).join('')
+  return isEmojiPart(body) ? { char: body, end: close + 1 } : null
+}
 
 /** The class of a conjoining jamo, or null for anything else. @param {string | undefined} char */
 const jamoClass = char => {
@@ -163,6 +181,10 @@ export const isNode = part => part !== null && typeof part === 'object'
 
 /** Whether `node` is an empty slot, `⬚` or numbered (`⬚0`). @param {unknown} node */
 export const isEmpty = node => node === null || typeof node === 'string' && node[0] === EMPTY
+
+/** Whether `char` is a blank space operand: ASCII space (`U+0020`) or ideographic space (`U+3000`).
+ *  @param {string | undefined | null} char */
+export const isSpace = char => char === ' ' || char === '\u3000'
 
 /** Whether `char` may stand as a component: a graphic character (or one at a bundled allocation the
  *  engine draws: Small Seal, the New Korean letters, Shuishu) that is no operator and no slot.
@@ -254,7 +276,7 @@ function readDescription(sequence, customs) {
     const char = emoji || chars[at]
     at += emoji ? [...emoji].length : 1
     if (char === undefined) { short = true; return null }
-    // A stroke chain that names a character stands for that character.
+    // A stroke chain that names a character, or a wrapped Emoji, stands for what it names.
     if (char === '#' && !emoji) {
       const chain = strokeChain(chars, at - 1)
       if (chain) {
@@ -265,6 +287,14 @@ function readDescription(sequence, customs) {
         at = end
         return written + tones
       }
+      const wrapped = emojiChain(chars, at - 1)
+      if (wrapped) {
+        at = wrapped.end
+        const end = toneMarksAt(chars, at)
+        const tones = chars.slice(at, end).join('')
+        at = end
+        return wrapped.char + tones
+      }
     }
     // A component no code point names is one part, written as its source writes it.
     const custom = emoji || !customs ? null : customAt(chars, at - 1)
@@ -272,6 +302,7 @@ function readDescription(sequence, customs) {
     const n = arity(char)
     if (!n) {
       if (EMPTY_MARKS.includes(char)) return null
+      if (isSpace(char)) return char
       // An Emoji sequence may hold zero-width joiners; other invisible characters are not components.
       if (!emoji && /[\p{Cc}\p{Cf}\p{Z}]/u.test(char)) throw new SyntaxError(`${JSON.stringify(char)} is not a component.`)
       if (!isComponent(char)) throw new SyntaxError(`${JSON.stringify(char)} is not a component.`)
@@ -329,12 +360,15 @@ function endOf(chars, at, customs) {
   const chain = strokeChain(chars, at)
   // A stroke chain stands for the character it names, and takes a variation selector like one.
   if (chain) return toneMarksAt(chars, isSelector(chars[chain.end]) ? chain.end + 1 : chain.end)
+  const wrapped = emojiChain(chars, at)
+  if (wrapped) return toneMarksAt(chars, wrapped.end)
   const custom = customs ? customAt(chars, at) : null
   if (custom) return custom.end
   const n = arity(char)
   if (!n) {
     const emoji = EMOJI_START.test(char) ? emojiPrefix(chars.slice(at).join('')) : ''
     if (emoji) return toneMarksAt(chars, at + [...emoji].length)
+    if (isSpace(char)) return at + 1
     if (!isComponent(char) && !EMPTY_MARKS.includes(char)) return -1
     const cluster = hangulClusterAt(chars, at)
     if (cluster) return toneMarksAt(chars, cluster.end)

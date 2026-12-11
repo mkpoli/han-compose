@@ -23,5 +23,10 @@
     "鸡": {"frameUnderside": 274, "digest": "3a75de435c8234d172e3f93c0ac2d67e7f5a914238c1971bc55d87d268c031ee", "left": [1], "crest": null, "frame": [0], "eye": 3, "bar": 2},
     "鸟": {"frameUnderside": 271, "digest": "6fba1ca5558198202c9555487bf39c3be6028c0d570835038d903f4ccc308316", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
     "鳮": {"frameUnderside": 235, "digest": "30e6dc1d8efb0234dc20cab849acdd8bda308f70322e9200eaabac97e1965fee", "dots": [3, 4, 5, 6]}
+  },
+  "woodblock": {
+    "鸡": {"frameUnderside": 298, "digest": "6b2f2f8b81804fac8262f8821e191798e9a10d81242f69a45a2803f582f13b46", "left": [0], "leftCut": [9, 19], "crest": null, "frame": [1], "eye": 2, "bar": 0},
+    "鸟": {"frameUnderside": 298, "digest": "90db1326121241d1b589ba2db5bfd0a2580a63379a9ce11c3bd52aa4cc2de4fb", "left": [], "crest": null, "frame": [2], "eye": 1, "bar": 0},
+    "鳮": {"frameUnderside": 263, "digest": "7da27a61d18bfdd7aeb2ecd2568c65baead1adb0889480f61e4c5b82ad8a71e1", "dots": [2, 3, 4, 5]}
   }
 }
