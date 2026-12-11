@@ -1086,7 +1086,7 @@ export declare class Composer {
     minFrame(node: any, region: any): any[] | null;
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
-    overlay(children: any, region: any): any;
+    overlay(children: any, region: any, note?: string): any;
     /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */
     cells(op: any, outer: any, region: any, inner: any): any[] | null;
     /** ⿾ its operand mirrored left to right, ⿿ turned half round, about the region's centre. */
