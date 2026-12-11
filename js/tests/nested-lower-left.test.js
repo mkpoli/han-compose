@@ -202,6 +202,8 @@ describe('克 enclosing another component', () => {
       expect(frame.d.match(/M/g)).toHaveLength(6)
       expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] / 2)
       expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3])
+      // 尅 keeps its shoulder-aligned top cap so 口 stays proportional below 克's vertical tip.
+      if (layout === 'composed') expect(inner.box[1]).toBeGreaterThan(frame.box[1] + frame.box[3] * 0.04)
     })
   }
   it('keeps the next column outside a nested 克 enclosure', async () => {
@@ -333,7 +335,11 @@ describe('米 and 走 lower-left frames', () => {
       places: key => key === '走' ? ['⿺0'] : key === '充' ? ['R'] : store.places(key),
     }
     const withNativeWalk = new Composer(withWalkHosts).compose('⿺走充')
+    const walkSketch = new Composer(withWalkHosts).sketch('⿺走充')
     expect(withNativeWalk[0].origin).toBe('learned 超')
+    // sketch() skips the designed 趄 fallback when a native 走:⿺0 host exists, matching learned().
+    expect(walkSketch[1].box[0]).toBeCloseTo(withNativeWalk[1].target[0], 0)
+    expect(walkSketch[1].box[2]).toBeCloseTo(withNativeWalk[1].target[2], 0)
     const innerH = withNativeWalk[1].target[3] - withNativeWalk[1].target[1]
     const outerH = withNativeWalk[0].target[3] - withNativeWalk[0].target[1]
     expect(innerH).toBeGreaterThan(outerH * 0.65)
@@ -350,6 +356,11 @@ describe('米 and 走 lower-left frames', () => {
     const fbInnerH = fallbackParts[1].target[3] - fallbackParts[1].target[1]
     const fbInnerW = fallbackParts[1].target[2] - fallbackParts[1].target[0]
     expect(fbInnerH / fbInnerW).toBeGreaterThan(1.25)
+    // Open sides (top, right) of clearLowerLeftRoom stay open up to the frame's ink opening
+    // rather than shrinking the donor's held box by 0.90.
+    const designedWalk = new Composer(withoutWalkHosts).enclosureForm('⿺', '走')
+    expect(designedWalk.piece.held[3]).toBeCloseTo(designedWalk.piece.box[3], 0)
+    expect(fallbackParts[1].target[3]).toBeGreaterThan(fallbackParts[0].target[3] * 0.85)
   })
 
   it('draws the Fangsong net from the four contours above 正 in 罡', async () => {
@@ -385,6 +396,11 @@ describe('米 and 走 lower-left frames', () => {
     const options = { fontStyle: 'fangsong', separate: true }
     const { parts } = await compose(src, '⿺米口', options)
     expect(parts[0].d.match(/M/g)).toHaveLength(4)
+    const riceCut = new Composer(src.store(), options).enclosureForm('⿺', '米')
+    const frameH = riceCut.piece.box[3] - riceCut.piece.box[1]
+    const heldH = riceCut.piece.held[3] - riceCut.piece.held[1]
+    // Lowering the borrowed 木 sweep opens >65% of the frame height for tall operands.
+    expect(heldH).toBeGreaterThan(frameH * 0.65)
     const composer = new Composer(src.store(), { ...options, exclude: ['木'] })
     expect(composer.enclosureForm('⿺', '米')).toBeNull()
   })
