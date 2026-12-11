@@ -1393,6 +1393,15 @@ def enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
     return cuts
 
 
+# The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
+STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛")
+
+
+def _is_stroke(node: Node) -> bool:
+    """Whether an operand is a single stroke."""
+    return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
+
+
 def _names_stroke(node: Node) -> bool:
     """Whether a sequence names a CJK Strokes character (㇇) among its operands."""
     if isinstance(node, str):
@@ -3424,16 +3433,44 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
-        if not isinstance(node, tuple) or node[0] != "⿸" or len(node) != 3 or not isinstance(node[1], str):
+        if not isinstance(node, tuple) or len(node) != 3 or not isinstance(node[1], str):
             return node
         try:
             outer = parse(self.sequences.get(node[1], ""))
-        except ValueError:
+        except (ValueError, StopIteration):
+            return node
+        if not isinstance(outer, tuple) or len(outer) != 3:
             return node
         # One level only: a corner that is itself spelled as a corner (甲 ⿸乙口, 乙 ⿸甲木) is a cycle.
-        if isinstance(outer, tuple) and outer[0] == "⿸" and len(outer) == 3 and not (
-                isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸")):
+        if node[0] == "⿸" and outer[0] == "⿸":
+            if isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸"):
+                return node
             return ("⿸", outer[1], ("⿱", outer[2], node[2]))
+        return self._split_between(node, outer)
+
+    def _split_between(self, node: Node, outer: Node) -> Node:
+        """An enclosure round a character that two parts spell (`outer`) and no character is
+        written round: a whole character leaves no room inside it, so the enclosed part stands
+        between its two parts or beside the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as
+        ⿱日⿰十一). A character ending in a part that characters are written round on the lower
+        left holds the enclosed part there, whatever is written round the whole (⿺礼X as
+        ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole."""
+        op, inner = node[0], node[2]
+        head, first, second = outer
+        if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
+            return ("⿰", first, ("⿺", second, inner))
+        if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
+            return node
+        if (op, head) == ("⿴", "⿰"):
+            return ("⿲", first, inner, second)
+        if (op, head) == ("⿴", "⿱"):
+            return ("⿳", first, inner, second)
+        if (op, head) == ("⿸", "⿱"):
+            return ("⿱", first, ("⿰", second, inner))
+        if (op, head) == ("⿹", "⿰"):
+            return ("⿰", ("⿱", first, inner), second)
+        if (op, head) == ("⿷", "⿸"):
+            return ("⿸", first, ("⿱", inner, second))
         return node
 
     def _normalize_repeated_grids(self, node: Node) -> Node:

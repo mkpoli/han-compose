@@ -1,0 +1,60 @@
+import { expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { compose, createSource, sketch } from '../src/loader.js'
+import { groupParts } from '../src/group-parts.js'
+import { files, shards } from './fixtures/small-export.js'
+
+const SEQUENCES = { 排: '⿰扌非', 早: '⿱日十', 好: '⿰女子', 墨: '⿱黒土', 厘: '⿸厂里', 礼: '⿰礻乚', 勹: '⿰㇒𠃌', 厂: '⿱一丿' }
+const PLACES = { 礼: ['⿺0'] }
+const CHARS = '木口日十女子土黒厂里礻乚丿一㇒𠃌排扌非早好墨厘礼勹'
+
+const fixture = (places = PLACES) => {
+  const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+  const extra = shards('g', [...CHARS].map((ch, i) => [ch, {
+    k: ch, G: { v: 1, b: [100, 0, 300 + i, 800], p: [['MLLL', int16([400, 0, 1200 + 4 * i, 0, 1200 + 4 * i, 3200, 400, 3200]), int16(Array(8).fill(0))]] },
+    ink: 2000, nl: 1, o: 1, ...(SEQUENCES[ch] ? { s: SEQUENCES[ch] } : {}), ...(places[ch] ? { P: places[ch] } : {}),
+  }]))
+  return createSource(async name => {
+    const body = extra[name] ?? files[name]
+    return body === undefined ? null : new Uint8Array(Buffer.from(body)).buffer
+  })
+}
+const inkOnly = drawing => ({ ...drawing, parts: drawing.parts.map(({ leaf: _leaf, ...part }) => part) })
+
+const cases = [
+  ['⿴排', '⿲扌{inner}非'], ['⿴墨', '⿳黒{inner}土'], ['⿸早', '⿱日⿰十{inner}'],
+  ['⿹好', '⿰⿱女{inner}子'], ['⿷厘', '⿸厂⿱{inner}里'],
+]
+
+it('stands an enclosed part between the parts of its enclosing character', async () => {
+  const source = fixture()
+  for (const [prefix, layout] of cases) for (const inner of ['木', '⬚', '⿱木⬚']) {
+    const text = prefix + inner, explicit = layout.replace('{inner}', inner)
+    for (const separate of [false, true])
+      expect(inkOnly(await compose(source, text, { separate }))).toEqual(inkOnly(await compose(source, explicit, { separate })))
+    // The enclosing character stays one editable leaf, before what it encloses.
+    const leaves = await sketch(source, text)
+    const inside = (await sketch(source, explicit)).length - 2
+    expect(leaves).toHaveLength(1 + inside)
+    expect(leaves.filter(leaf => leaf.empty)).toHaveLength(inner.includes('⬚') ? 1 : 0)
+    const drawing = await compose(source, text, { separate: true })
+    const groups = groupParts(drawing.parts, leaves)
+    expect(groups).not.toBeNull()
+    expect(drawing.parts.filter(part => part.leaf === 0)).toHaveLength(2)
+  }
+})
+
+it('keeps frames, attested enclosures and other operators as they are', async () => {
+  const source = fixture()
+  await compose(source, '⿴排木')
+  const c = new Composer(source.store())
+  // Strokes spell a frame; 礼 is written round other characters; 木 has no sequence.
+  for (const text of ['⿹勹木', '⿸厂木', '⿵排木', '⿸排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
+    expect(c.splitEnclosure(c.parse(text))).toBeNull()
+  expect(c.splitEnclosure(c.parse('⿴排木'))).toEqual({ tree: ['⿲', '扌', '木', '非'], innerIndex: 1 })
+
+  const written = fixture({ ...PLACES, 好: ['⿹0'], 早: ['⿸0'] })
+  for (const text of ['⿹好木', '⿸早木']) await compose(written, text)
+  const held = new Composer(written.store())
+  for (const text of ['⿹好木', '⿸早木']) expect(held.splitEnclosure(held.parse(text))).toBeNull()
+})
