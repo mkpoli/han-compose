@@ -1684,9 +1684,11 @@ export const COMPONENT_FIXES = {
       const [top, bottom] = parts, frame = union([top.target, bottom.target])
       const upperBox = composer.fontStyle === 'pen-writing'
         ? mapped([.06, .50, .94, 1], [0, 0, 1, 1], frame)
-        : composer.fontStyle === 'serif'
-          ? mapped([.04, .50, .96, 1], [0, 0, 1, 1], frame)
-          : top.target
+        : composer.fontStyle === 'woodblock'
+          ? mapped([.04, .53, .96, 1], [0, 0, 1, 1], frame)
+          : composer.fontStyle === 'serif'
+            ? mapped([.04, .50, .96, 1], [0, 0, 1, 1], frame)
+            : top.target
       const upper = { ...top, target: upperBox }
       const fw = frame[2] - frame[0], fh = frame[3] - frame[1], cx = (frame[0] + frame[2]) / 2
       const minW = composer.fontStyle === 'pen-writing' ? 0.84 : 0.78
