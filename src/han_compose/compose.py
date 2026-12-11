@@ -385,6 +385,10 @@ TEMPLATE_ON = 0.6
 COVERING = frozenset("⿴⿵⿶⿷")
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
+#: Top-only cover radicals that have no upper-left L-frame form: written with ⿸, they stack as ⿱.
+_UPPER_LEFT_COVER_OUTERS = frozenset(
+    "髟⾽耂⺹宀⼧冖⼍穴⽳雨⾬⻗癶⽨艹⺾⺿⻀𥫗⺮爫⺤⺥罒⺲龸覀⻃襾"
+)
 
 
 @cache
@@ -3336,8 +3340,8 @@ class Composer:
         return replace(best, layout=layout), same
 
     def _requested_enclosure(self, node: Node) -> Node:
-        """The four literal insertion conventions, without changing other enclosure policies."""
-        if isinstance(node, tuple) and len(node) == 3:
+        """Literal insertion conventions and top-only cover radicals written with ⿸."""
+        if isinstance(node, tuple) and len(node) == 3 and not getattr(node, "note", None):
             op, outer, inner = node
             if op == "⿹" and key(outer) in ("須", "⿰彡頁"):
                 return ("⿰", ("⿱", "彡", inner), "頁")
@@ -3347,6 +3351,8 @@ class Composer:
                 return ("⿱", "宀", ("⿰", "爿", inner))
             if op == "⿸" and key(outer) in ("朕", "⿰月关"):
                 return ("⿰", "月", ("⿱", "关", inner))
+            if op == "⿸" and isinstance(outer, str) and outer in _UPPER_LEFT_COVER_OUTERS:
+                return ("⿱", outer, inner)
         return node
 
     def _normalize_requested_enclosures(self, node: Node) -> Node:
