@@ -701,11 +701,11 @@ const WOODBLOCK_RICE_DOTS = ['丷', {
   '2e637792398bb43834b2cfa07b60ff3690bbf85ffcc7f797e6087955f23a2901': [1, 0],
 }]
 const SERIF_RICE_SWEEP = ['米', {
-  // Noto Serif CJK 米 keeps crossbar, stem, left sweep, and upper dots; 廷 contour 8 supplies the sweeping foot.
+  // Noto Serif CJK 米 keeps crossbar, stem, left sweep, and upper dots; 咫 contour 4 supplies the unscaled sweeping foot.
   '686eaed9d2ee55abb30bb15ca371b8d06aebe5d53bba578c0fb95b4614d6ef43': [0, 1, 2, 4, 5],
 }]
-const SERIF_TING_SWEEP = {
-  '96707f671b6004014a8ab6c525c22dabbc12e3ad00089d8f61c65aafb98b4a57': 8,
+const SERIF_ZHI_SWEEP = {
+  '66f0f2aff64d0e5454190791c8ec41c54a53da22420fff7cabfbeef5cfd5dbdb': 4,
 }
 // The four brush 米 strokes use single outlines without a weight master.
 // Offset each stroke about its own centreline, including its Bézier controls.
@@ -1171,7 +1171,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const frame = enclosureEntry(op, children[0], style)
     if (frame) out.add(frame[0])
-    if (frame === SERIF_RICE_SWEEP) { out.add('廷'); out.add('𮇇') }
+    if (frame === SERIF_RICE_SWEEP) { out.add('咫'); out.add('𮇇') }
     if (op === '⿹' && (children[0] === '戈' || children[0] === '戋' || children[0] === '㦮')) out.add('戒')
     if (op === '⿹' && (children[0] === '戋' || children[0] === '㦮')) { out.add('一'); out.add(children[0]) }
     const inner = unflippedOperand(children[1])
@@ -4171,14 +4171,14 @@ export class Composer {
   }
 
   /** Noto Serif CJK 𮇇 has a narrow, chopped right foot. Build the enclosing 米
-   * from native 米 (dropping its short right diagonal) and 廷's sweeping 平捺. */
+   * from native 米 (dropping its short right diagonal) and 咫's unscaled sweeping foot. */
   serifRiceFrame(rice, indices) {
-    if (this.excluded('廷')) return null
-    const tingRecord = this.glyphRecord('廷')
-    if (!tingRecord) return null
-    const sweepIndex = SERIF_TING_SWEEP[hexOf(JSON.stringify(tingRecord.p))]
+    if (this.excluded('咫')) return null
+    const zhiRecord = this.glyphRecord('咫')
+    if (!zhiRecord) return null
+    const sweepIndex = SERIF_ZHI_SWEEP[hexOf(JSON.stringify(zhiRecord.p))]
     if (sweepIndex === undefined) return null
-    const ting = partOf(tingRecord)
+    const zhi = partOf(zhiRecord)
     const bake = (part, target, lightWeight) => {
       const base = placed(part, part.box, target, 0, '米')
       const light = drawnContours({ ...base, weight: lightWeight })
@@ -4186,10 +4186,10 @@ export class Composer {
       return part.contours.map((c, i) => ({ ops: c.ops, light: light[i], heavy: heavy[i] }))
     }
     const miLeft = derived(rice, indices.map(i => rice.contours[i]))
-    const sweep = derived(ting, [ting.contours[sweepIndex]])
+    const sweep = derived(zhi, [zhi.contours[sweepIndex]])
     const piece = derived(rice, [
       ...bake(miLeft, [45, -75, 445, 835], [0.45, 0.05]),
-      ...bake(sweep, [242, -55, 955, 465], [0.05, 0.05]),
+      ...bake(sweep, [252, -52, 952, 437], [0, 0]),
     ])
     piece.held = [470, 220, 940, 760]
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
