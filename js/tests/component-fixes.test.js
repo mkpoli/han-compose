@@ -1639,6 +1639,21 @@ describe('⿱⿰虎⿿虎貝', () => {
     expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((66 + 950) / 2, 6)
   })
 
+  it('aligns and separates both Woodblock tigers above a centered wider 貝', () => {
+    const left = part('glyph 虎', em, [73, 390, 525, 869], [em])
+    const turned = { ...part('glyph 虎', em, [514, 340, 929, 798], [em]), flips: [{ x: true, y: true, about: [721, 569] }] }
+    const shell = part('learned 贅', em, [92, -130, 874, 361], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'woodblock' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeCloseTo(r.target[1], 6)
+    expect(l.target[3]).toBeCloseTo(r.target[3], 6)
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(r.flips[0].about[1]).toBeCloseTo((r.target[1] + r.target[3]) / 2, 6)
+    expect((s.target[0] + s.target[2]) / 2).toBeCloseTo((73 + 929) / 2, 6)
+    expect(s.target[2] - s.target[0]).toBeCloseTo(0.88 * (929 - 73), 5)
+  })
+
   it('reduces Pen 貝 while emboldening it with negative weight to match the paired tigers', () => {
     const left = part('host 虤', em, [93, 385, 489, 815], [em])
     const turned = { ...part('glyph 虎', em, [522, 385, 919, 815], [em]), flips: [{ x: true, y: true, about: [720, 600] }] }
@@ -1655,6 +1670,37 @@ describe('⿱⿰虎⿿虎貝', () => {
     expect(s.fixed).toBe(true)
     // Unmatched faces stay unchanged.
     expect(componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'serif' })).toEqual([left, turned, shell])
+  })
+
+  it('separates and emboldens Pen (Kureedo) glyph 虎 pairs standalone and when nested beside 亻', () => {
+    const left = part('glyph 虎', em, [98, 424, 463, 801], [em])
+    const turned = { ...part('glyph 虎', em, [452, 411, 907, 798], [em]), flips: [{ x: true, y: true, about: [680, 604] }] }
+    const shell = part('learned 贅', em, [138, -88, 836, 389], [em])
+    const [l, r, s] = componentFix('⿱⿰虎⿿虎貝', [left, turned, shell], { fontStyle: 'pen-writing' })
+    expect(r.target[0]).toBeGreaterThan(l.target[2])
+    expect(l.target[1]).toBeCloseTo(r.target[1], 6)
+    expect(l.target[1]).toBeGreaterThan(s.target[3])
+    expect(r.flips[0].about[0]).toBeCloseTo((r.target[0] + r.target[2]) / 2, 6)
+    expect(Math.abs(l.weight[0])).toBeCloseTo(0.70, 5)
+    expect(l.weight).toEqual(r.weight)
+    expect(l.fixed && r.fixed && s.fixed).toBe(true)
+
+    const nestedLeft = part('learned 䖘', em, [269, 403, 560, 776], [em])
+    const nestedTurned = { ...part('glyph 虎', em, [568, 391, 953, 772], [em]), flips: [{ x: true, y: true, about: [760, 581] }] }
+    const nestedShell = part('learned 贒', em, [291, -83, 937, 375], [em])
+    const [nl, nr, ns] = componentFix('⿱⿰虎⿿虎貝', [nestedLeft, nestedTurned, nestedShell], {
+      fontStyle: 'pen-writing',
+      face: [50, -90, 950, 840],
+      excluded: () => false,
+      glyph: ch => ch === '虎' ? left.part : null,
+      ink: () => 1000,
+    })
+    expect(nl.origin).toBe('glyph 虎')
+    expect(nr.part).toBe(left.part)
+    expect(nr.target[0]).toBeGreaterThan(nl.target[2])
+    expect(Math.abs(nl.weight[0])).toBeCloseTo(0.95, 5)
+    expect(nl.weight).toEqual(nr.weight)
+    expect(ns.fixed).toBe(true)
   })
 })
 
