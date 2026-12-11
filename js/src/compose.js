@@ -1158,7 +1158,11 @@ export const designedSources = (tree, style = 'sans') => {
     if (!Array.isArray(node)) return
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
-    for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch] of cell) out.add(ch)
+    for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
+      out.add(ch)
+      if (donor) out.add(donor.host)
+    }
+    if (op === '⿺' && keyOf(node) === '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心' && style === 'pen-writing') out.add('𰻞')
     if (isShrineJade(node)) shrineJadeSources(style).forEach(ch => out.add(ch))
     if (op === '⿳' && keyOf(node) === '⿳士⿲女口意祥') {
       for (const char of '士女口意祥吉如') out.add(char)
