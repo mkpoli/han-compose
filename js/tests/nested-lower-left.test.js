@@ -202,6 +202,8 @@ describe('克 enclosing another component', () => {
       expect(frame.d.match(/M/g)).toHaveLength(6)
       expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] / 2)
       expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3])
+      // 尅 keeps its shoulder-aligned top cap so 口 stays proportional below 克's vertical tip.
+      if (layout === 'composed') expect(inner.box[1]).toBeGreaterThan(frame.box[1] + frame.box[3] * 0.04)
     })
   }
   it('keeps the next column outside a nested 克 enclosure', async () => {
@@ -394,6 +396,11 @@ describe('米 and 走 lower-left frames', () => {
     const options = { fontStyle: 'fangsong', separate: true }
     const { parts } = await compose(src, '⿺米口', options)
     expect(parts[0].d.match(/M/g)).toHaveLength(4)
+    const riceCut = new Composer(src.store(), options).enclosureForm('⿺', '米')
+    const frameH = riceCut.piece.box[3] - riceCut.piece.box[1]
+    const heldH = riceCut.piece.held[3] - riceCut.piece.held[1]
+    // Lowering the borrowed 木 sweep opens >65% of the frame height for tall operands.
+    expect(heldH).toBeGreaterThan(frameH * 0.65)
     const composer = new Composer(src.store(), { ...options, exclude: ['木'] })
     expect(composer.enclosureForm('⿺', '米')).toBeNull()
   })

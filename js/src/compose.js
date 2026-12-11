@@ -4161,8 +4161,27 @@ export class Composer {
     }
     // Coordinates in the 木 outline, before the entire frame is fitted.
     const dots = [dot(left, [218, 554, 333, 695]), dot(right, [426, 561, 529, 728])]
-    const piece = derived(wood.part, [...wood.part.contours, ...dots])
-    piece.held = [542, 260, 924, 724]
+    // The borrowed ⿰氵⿺木罒 sweep starts high (~480) for a flat 罒. Shear its
+    // separate 捺 contour down along 木's stem (~230) so tall operands seat cleanly
+    // above a low lower-left sweep while keeping the native brush tail intact.
+    const woodContours = wood.part.contours.map((c, idx) => {
+      if (idx !== 1 || wood.part.contours.length !== 2) return c
+      const [x0, , x1] = pointsBox(c.light)
+      let leftY = 0, minX = Infinity
+      for (let k = 0; k < c.light.length; k += 2) {
+        if (c.light[k] < minX) { minX = c.light[k]; leftY = c.light[k + 1] }
+      }
+      const drop = Math.max(0, leftY - 230)
+      if (drop < 20 || x1 <= x0) return c
+      const shear = pts => pts.map((v, k) => {
+        if (k % 2 === 0) return v
+        const t = Math.max(0, Math.min(1, (pts[k - 1] - x0) / (x1 - x0)))
+        return v - drop * (1 - t)
+      })
+      return { ...c, light: shear(c.light), heavy: shear(c.heavy) }
+    })
+    const piece = derived(wood.part, [...woodContours, ...dots])
+    piece.held = [480, 120, 940, 790]
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
   }
 
@@ -4432,15 +4451,23 @@ export class Composer {
 
   /** Intersect a donor's interior with the ink-free space above its foot on the closed sides
    *  (left, bottom), while keeping the full ink-free opening on the open sides (right, top)
-   *  with a small sweep-tip allowance on the right. */
+   *  with a small sweep-tip allowance on the right. Keep 尅's shoulder-aligned cap so 口/日
+   *  in 克 stay proportional; let 𮇇/米 use the full opening without 亡's narrow left inset. */
   clearLowerLeftRoom(piece, char) {
     const frame = placed(piece, piece.box, piece.box, 0, `host ${char}`)
     const opening = this.roomFromInk('⿺', [frame], piece.box)
     if (opening) {
-      const [l, b] = piece.held
-      const tipInset = (piece.box[2] - piece.box[0]) * 0.02
-      const clear = [Math.max(l, opening[0]), Math.max(b, opening[1]), opening[2] - tipInset, opening[3]]
-      if (clear[0] < clear[2] && clear[1] < clear[3]) piece.held = clear
+      const [l, b, r, t] = piece.held
+      if (char === '尅') {
+        const clear = [Math.max(l, opening[0]), Math.max(b, opening[1]), Math.min(r, opening[2]), Math.min(t, opening[3])]
+        if (clear[0] < clear[2] && clear[1] < clear[3]) piece.held = shrunk(clear, 0.90)
+      } else {
+        const tipInset = (piece.box[2] - piece.box[0]) * 0.02
+        const left = (char === '𮇇' || char === '米') ? opening[0] : Math.max(l, opening[0])
+        const bottom = (char === '𮇇' || char === '米') ? opening[1] : Math.max(b, opening[1])
+        const clear = [left, bottom, opening[2] - tipInset, opening[3]]
+        if (clear[0] < clear[2] && clear[1] < clear[3]) piece.held = clear
+      }
     }
     return piece
   }
