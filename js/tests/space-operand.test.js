@@ -18,8 +18,8 @@ describe('space operands (U+0020 and U+3000)', () => {
     for (const ch of ['\t', '\n', '\r', '\u00A0', '\u2003', '⬚', '木', '']) {
       expect(isSpace(ch)).toBe(false)
     }
-    expect(isComponent(' ')).toBe(true)
-    expect(isComponent('\u3000')).toBe(true)
+    expect(isComponent(' ')).toBe(false)
+    expect(isComponent('\u3000')).toBe(false)
     expect(isComponent('\t')).toBe(false)
     expect(isComponent('\u00A0')).toBe(false)
   })
