@@ -3954,7 +3954,10 @@ export class Composer {
         if (isPua(node)) return [this.puaPlaceholder(node, region)]
         throw new LookupError(`No glyph or sequence draws ${node}.`)
       }
-      return [this.place(glyph, region, this.ink(node), `glyph ${node}`)]
+      const standaloneCut = atRoot && (node === '&X-00070;' || node === '&CDP-8CAC;')
+      const target = standaloneCut ? mapped(glyph.box, this.C.face, region) : region
+      const part = this.place(glyph, target, this.ink(node), `glyph ${node}`)
+      return [standaloneCut ? { ...part, fixed: true } : part]
     }
     if (deferredCounter) {
       const fitted = this.counterInFrame(node, region, !atRoot)
