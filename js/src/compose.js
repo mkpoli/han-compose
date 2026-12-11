@@ -8297,7 +8297,7 @@ export class Composer {
     const SEAL_TARGET = 40
     const isSealPart = p => /[\u{3D000}-\u{3FC3F}]|&SEAL-[A-Za-z0-9_-]+;/u.test(p.origin ?? p.part?.char ?? '')
     // The stroke widths the whole drawing is brought to, which a placeholder's outline follows.
-    this.stroke = group.length && group.every(p => p.empty !== undefined || isSealPart(p))
+    this.stroke = group.some(isSealPart) && group.every(p => p.empty !== undefined || isSealPart(p))
       ? [SEAL_TARGET, SEAL_TARGET]
       : [curve(density, 0), curve(density, 1)]
     // The powers of a part's scale its stroke width follows in the font's own characters.
@@ -8309,6 +8309,7 @@ export class Composer {
       if (p.empty !== undefined || p.fixed) continue
       const weight = [], target = p.target.slice(), scale = scaleOf(p)
       if (isSealPart(p)) {
+        const baked = p.part.contours[0]?.scaled ?? [1, 1]
         for (const axis of [0, 1]) {
           const box = p.balanceBox ?? p.source
           const extent = box[axis + 2] - box[axis]
@@ -8319,7 +8320,7 @@ export class Composer {
             weight.push(0)
             continue
           }
-          const raw = (SEAL_TARGET / (Math.max(scale[axis], 0.1) * SEAL_STEM) - 1) / SEAL_RATIO
+          const raw = (SEAL_TARGET / (Math.max(scale[axis] * baked[axis], 0.1) * SEAL_STEM) - 1) / SEAL_RATIO
           weight.push(Math.min(p.weightLimit?.[axis] ?? 1.8, Math.max(-0.75, raw)))
         }
         p.target = target
