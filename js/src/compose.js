@@ -1021,6 +1021,11 @@ const counterFrames = {
 }
 const lowerLeftFrames = new Set(['克', '米', '走', '尺'])
 const rightTopFrames = new Set(['戈', '戋', '㦮', '弋'])
+// Frames round the upper right whose sweep runs down past the part they hold, so that part's last
+// horizontal stroke rises as it does on the left (工 in 式, ⿱口䒑 in 鐡): a positional form.
+const HALBERD_ENCLOSURES = new Set(['戈', '弋', '𢦏', '𢦒', '戉', '戊', '戌', '戋', '㦮', '㦰', '或'])
+/** Whether host `h` holds its part at `place` inside one of `HALBERD_ENCLOSURES`. */
+const underHalberd = (place, h) => place === '⿹1' && !!h.ok?.some(other => HALBERD_ENCLOSURES.has(other))
 const brushClaw = (outer, style) => outer === '爪' && brushFace(style)
 /** Rectangular counters in the openings of 𮇇 and 趄, in frame-relative
  * coordinates. The brush 米 has a higher diagonal foot than the Noto cut. */
@@ -5663,6 +5668,7 @@ export class Composer {
       const candRows = []
       for (const p of extraPlaces) {
         for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS)) {
+          if (underHalberd(p, h)) continue
           candRows.push([h, true])
         }
       }
@@ -7014,6 +7020,7 @@ export class Composer {
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
         for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
+          if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
           if (isLeaf && h.v !== 1) continue
