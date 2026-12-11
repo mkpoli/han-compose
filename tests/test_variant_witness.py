@@ -131,3 +131,39 @@ def test_cut_completeness_rejects_outer_and_interior_truncations_without_peers()
         _FakePart([0, 1, 2, 3], outer_trunc), "乎", "⿺0", refs.get, lambda p: p.mask, C._grown_mask, empty_peers,
         skip_places=C.COMBINING_PLACES | C.ENCLOSING_PLACES,
     )
+
+
+def test_native_peer_masks_dedups_after_success_bounds_attempts_and_caches(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from han_compose import web_export as W
+
+    calls = []
+    entries = [
+        ("甲", ("⿱", "乎", "乎"), (0,), 0),
+        ("甲", ("⿱", "乎", "乎"), (1,), 0),
+    ]
+
+    def cut(ch, tree, path, strict=True):
+        calls.append((ch, path))
+        return None if path == (0,) else SimpleNamespace(pieces=[object()])
+
+    c = SimpleNamespace(_index=({("B", "乎"): entries}, {}), font=SimpleNamespace(own=lambda ch: True), _host_node=cut)
+    monkeypatch.setattr(W.C, "_square", lambda part, size=32: np.ones((64, 64), dtype=bool))
+    masks = W._native_peer_masks_64(c, "B", "乎", "乙")
+    assert len(masks) == 1
+    assert calls == [("甲", (0,)), ("甲", (1,))]
+    # Second call reuses bucket cache without re-cutting
+    masks2 = W._native_peer_masks_64(c, "B", "乎", "乙")
+    assert len(masks2) == 1
+    assert len(calls) == 2
+
+    # Sparse bucket stops at PEER_MASK_ATTEMPT_LIMIT
+    sparse_calls = []
+    sparse_entries = [(str(i), (), (), 0) for i in range(W.PEER_MASK_ATTEMPT_LIMIT + 100)]
+    c2 = SimpleNamespace(
+        _index=({("B", "乎"): sparse_entries}, {}),
+        font=SimpleNamespace(own=lambda ch: True),
+        _host_node=lambda ch, tree, path, strict=True: sparse_calls.append(ch) or None,
+    )
+    assert W._native_peer_masks_64(c2, "B", "乎", "excluded") == []
+    assert len(sparse_calls) == W.PEER_MASK_ATTEMPT_LIMIT

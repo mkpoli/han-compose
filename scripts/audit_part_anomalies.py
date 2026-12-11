@@ -63,7 +63,7 @@ def audit_style(style: str) -> dict:
         return val
 
     buckets: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    seen_bucket_host: set[tuple[str, str, str]] = set()
+    seen_bucket_cut: set[tuple[str, str, str, str, tuple, int]] = set()
     accepted_nodes = 0
     accepted_pieces = 0
     t1 = time.time()
@@ -80,8 +80,8 @@ def audit_style(style: str) -> dict:
                 if not isinstance(operand, str) or len(operand) != 1:
                     continue
                 place = C.slot(op_code, idx)
-                bh = (place, operand, ch)
-                if bh in seen_bucket_host:
+                cut_key = (place, operand, ch, C.key(tree), path, idx)
+                if cut_key in seen_bucket_cut:
                     continue
                 ref = get_ref(operand)
                 if ref is None:
@@ -90,7 +90,7 @@ def audit_style(style: str) -> dict:
                 m_sum = int(m64.sum())
                 if m_sum == 0:
                     continue
-                seen_bucket_host.add(bh)
+                seen_bucket_cut.add(cut_key)
                 accepted_pieces += 1
                 ref_m, ref_g, ref_sum, _own_cnt, _ref_ink = ref
                 g64 = C._grown_mask(m64, 2)
@@ -132,7 +132,15 @@ def audit_style(style: str) -> dict:
         mode_cnt = unmerged_cnts.most_common(1)[0][0] if unmerged_cnts else own_cnt
         median_ink = float(np.median([c["ink"] for c in cuts])) if cuts else ref_ink
 
-        peer_sample = cuts[:16]
+        peer_sample = []
+        seen_peer_ch: set[str] = set()
+        for p in cuts:
+            if p["ch"] in seen_peer_ch:
+                continue
+            seen_peer_ch.add(p["ch"])
+            peer_sample.append(p)
+            if len(peer_sample) >= 16:
+                break
         peer_m = [np.unpackbits(p["m64_bits"]).astype(bool) for p in peer_sample]
         peer_g = [np.unpackbits(p["g64_bits"]).astype(bool) for p in peer_sample]
         peer_sum = [p["m_sum"] for p in peer_sample]

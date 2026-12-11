@@ -374,24 +374,46 @@ def _sibling_ink(composer: C.Composer, entry: tuple) -> float:
     return sum(composer.ink(n) for k, n in enumerate(here[1:]) if k != i)
 
 
+PEER_MASK_ATTEMPT_LIMIT = 3 * C.TYPICAL_HOSTS
+
+
 def _native_peer_masks_64(composer: C.Composer, place: str, operand: str, exclude_char: str) -> list:
-    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`."""
+    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`,
+    cached per `(place, operand)` on `composer` and bounded in host attempts."""
+    cache = getattr(composer, "_export_peer_masks_64", None)
+    if cache is None:
+        cache = {}
+        try:
+            composer._export_peer_masks_64 = cache
+        except AttributeError:
+            cache = None
+    bucket_key = (place, operand)
+    if cache is not None and bucket_key in cache:
+        return [m for ch, m in cache[bucket_key] if ch != exclude_char]
+
     index, _ = composer._index
-    masks = []
-    seen = {exclude_char}
-    for ch, tree, path, idx in index.get((place, operand), []):
+    entries = index.get(bucket_key, [])
+    collected: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    attempts = 0
+    for ch, tree, path, idx in entries:
         if ch in seen or not composer.font.own(ch):
             continue
-        seen.add(ch)
+        if attempts >= PEER_MASK_ATTEMPT_LIMIT:
+            break
+        attempts += 1
         found = composer._host_node(ch, tree, path, strict=True)
         if found is None:
             continue
         m = C._square(found.pieces[idx], 64)
         if m.any():
-            masks.append(m)
-            if len(masks) >= C.TYPICAL_HOSTS:
+            seen.add(ch)
+            collected.append((ch, m))
+            if len(collected) >= C.TYPICAL_HOSTS + 1:
                 break
-    return masks
+    if cache is not None:
+        cache[bucket_key] = collected
+    return [m for ch, m in collected if ch != exclude_char]
 
 
 def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict | None:
@@ -481,6 +503,8 @@ def _clear_host_caches(composer: C.Composer) -> None:
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_own_counts"):
         getattr(composer, name).clear()
+    if hasattr(composer, "_export_peer_masks_64"):
+        composer._export_peer_masks_64.clear()
     composer.__dict__.pop("_plain", None)
     gc.collect()
 
