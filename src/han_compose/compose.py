@@ -2400,7 +2400,12 @@ class Composer:
                     break
                 known.append(score)
             else:
-                rank = (-min(known, default=0.0), -sum(known), crossing, cuts)
+                # Maximize total likeness across operands rather than minimax: a positional form
+                # (e.g. top 雨) naturally scores lower against its standalone glyph than its sibling
+                # (乎 in 雽), so minimax rewards stealing a stroke from the sibling to pad the lower
+                # score. Subtract a small crossing penalty so negligible likeness gains cannot
+                # justify a boundary that cuts across strokes (e.g. 䴍, 鳪).
+                rank = (-(sum(known) - 0.15 * crossing[1]), -min(known, default=0.0), crossing, cuts)
                 if best is None or rank < best[0]:
                     best = rank, pieces
         return None if best is None else best[1]
@@ -3083,7 +3088,7 @@ class Composer:
         place = slot(op, index)
         facing = FACING_PLACES.get(place)
 
-        def finalize(found_all: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
+        def finalize(found_all: list[tuple[tuple, Host, int]], written: str | None = None) -> list[tuple[tuple, Host, int]]:
             native_logs = [math.log(max(f.pieces[k].box[2] - f.pieces[k].box[0], 1) / max(f.pieces[k].box[3] - f.pieces[k].box[1], 1))
                            for _, f, k in found_all if self.font.own(f.char)]
             if len(native_logs) >= 3:
@@ -3097,7 +3102,10 @@ class Composer:
                            if abs(cut_log - target_log) > abs(consensus - target_log) else 0.0)
                     adjusted.append(((score[0], score[1] + pen), f, k))
                 found_all = adjusted
-            return self._native_shapes(sorted(found_all, key=lambda r: r[0]))
+            ordered = sorted(found_all, key=lambda r: r[0])
+            complete_native = getattr(self, "_complete_native", None)
+            ranked = complete_native(ordered, written, place) if complete_native is not None else ordered
+            return self._native_shapes(ranked)
 
         strokes_along = getattr(self, "_strokes_along", None)
         for written in self.alternatives(node, place):
@@ -3121,7 +3129,9 @@ class Composer:
                 # its design, where theirs draws another (人 in 𱎠 for 囚, 井 in 𡈇 for 囲).
                 return []
             if found_all:
-                return finalize(found_all)
+                kept = finalize(found_all, written)
+                if kept:
+                    return kept
         # When no positional alternative yields any usable cut in `place`, borrow native cuts from
         # non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
         stroked_fn = getattr(self, "stroked", None)
@@ -3144,7 +3154,9 @@ class Composer:
                               if self.font.own(entry[0])][:KIN_HOSTS]
             found_all = weighed(cand_rows, facing=True, empty_slot=True)
             if found_all:
-                return finalize(found_all)
+                kept = finalize(found_all, written)
+                if kept:
+                    return kept
         return []
 
     def _strokes_along(self, ch: str, axis: int | None) -> bool:
@@ -3166,6 +3178,67 @@ class Composer:
             if not (along > 0 and thick <= ACROSS_THICK * along):
                 return False
         return True
+
+    def _complete_native(
+        self,
+        ranked: list[tuple[tuple, Host, int]],
+        written: str | None = None,
+        place: str | None = None,
+    ) -> list[tuple[tuple, Host, int]]:
+        """Reject isolated truncated native cuts missing strokes vs standalone without peer consensus
+        (such as 雽's 乎 missing top 丿, or 厴's 甲 missing an interior stroke)."""
+        if not (
+            isinstance(written, str)
+            and len(written) == 1
+            and place is not None
+            and place not in COMBINING_PLACES
+            and place not in ENCLOSING_PLACES
+            and not place.startswith(OVERLAY)
+            and written not in self.exclude
+            and self.font.own(written)
+        ):
+            return ranked
+        ref = self.font.glyph(written)
+        if ref is None or not ref.contours or ref.contours[0].measured:
+            return ranked
+        ref_mask = _square(ref, 64)
+        ref_total = int(ref_mask.sum())
+        if ref_total <= 0:
+            return ranked
+        ref_exp = _grown_mask(ref_mask, 2)
+        own_rows = [row for row in ranked if self.font.own(row[1].char)]
+        own_masks = [
+            (row[1].char, m, int(m.sum()))
+            for row in own_rows
+            for m in (_square(row[1].pieces[row[2]], 64),)
+            if m.any()
+        ]
+        bad_own: set[int] = set()
+        for row in own_rows:
+            piece = row[1].pieces[row[2]]
+            if not (piece.contours and not piece.contours[0].measured and len(piece.contours) < len(ref.contours)):
+                continue
+            m = _square(piece, 64)
+            total = int(m.sum())
+            if not total:
+                bad_own.add(id(row))
+                continue
+            g = _grown_mask(m, 2)
+            missing_frac = float((ref_mask & ~g).sum()) / ref_total
+            extra_frac = float((m & ~ref_exp).sum()) / total
+            # Reject outer-stroke truncation (missing > 20% + shifted/stretched extra > 15%)
+            # or severe interior-stroke loss inside the same bounding box (missing > 25%).
+            if not ((missing_frac > TYPICAL_GLYPH and extra_frac > 0.15) or missing_frac > 0.25):
+                continue
+            # Keep legitimate positional variants supported by another native peer.
+            peer_agrees = any(
+                float((pm & ~g).sum()) / pt <= 0.15
+                for pch, pm, pt in own_masks
+                if pch != row[1].char
+            )
+            if not peer_agrees:
+                bad_own.add(id(row))
+        return [row for row in ranked if id(row) not in bad_own] if bad_own else ranked
 
     def _native_shapes(self, ranked: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
         """Reject a fallback cut missing structure or carrying a detached bar absent from native cuts.

@@ -5518,14 +5518,14 @@ export class Composer {
       }
       return found
     }
-    const finalize = found => {
+    const finalize = (found, written = null) => {
       const consensus = consensusLogAspect(found.map(r => ({ v: r[2].v, box: r[3] })))
       const targetLogAspect = Math.log(aspect)
       for (const row of found) {
         row[1] += consensusAspectPenalty(logAspect(row[3]), targetLogAspect, consensus)
       }
       found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
-      return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]))
+      return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]), written, place)
     }
     const facing = C.FACING_PLACES[place]
     for (const written of this.alternatives(node, place)) {
@@ -5543,7 +5543,10 @@ export class Composer {
         if (local.length) found = local
       }
       if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && found.length && !found.some(r => r[2].v === 1)) return []
-      if (found.length) return finalize(found)
+      if (found.length) {
+        const kept = finalize(found, written)
+        if (kept.length) return kept
+      }
     }
     // When no positional alternative yields any usable cut in `place`, borrow native cuts from
     // non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
@@ -5566,7 +5569,10 @@ export class Composer {
         }
       }
       const found = weighed(candRows, written, true, true)
-      if (found.length) return finalize(found)
+      if (found.length) {
+        const kept = finalize(found, written)
+        if (kept.length) return kept
+      }
     }
     return []
   }
@@ -5583,9 +5589,47 @@ export class Composer {
     })
   }
 
-  /** A fallback cut missing structure or carrying a detached bar the native cuts lack is left out (`_native_shapes`). */
-  nativeShapes(ranked) {
+  /** Truncated native cuts (missing strokes vs standalone without peer consensus) and fallback
+   *  cuts missing structure or carrying a detached bar the native cuts lack are left out (`_native_shapes`). */
+  nativeShapes(ranked, written = null, place = null) {
     if (this.partial) return ranked
+    const C = this.C
+    if (typeof written === 'string' && [...written].length === 1 && place != null
+        && !C.COMBINING_PLACES.includes(place) && !C.ENCLOSING_PLACES.includes(place)
+        && !place.startsWith('⿻') && !this.excluded(written) && this.own(written)) {
+      const ref = this.glyph(written)
+      if (ref?.contours.length && !ref.contours[0]?.width) {
+        const refMask = square(ref, 64), refTotal = count(refMask)
+        if (refTotal > 0) {
+          const refExp = grown(refMask, 64, 2)
+          const ownRows = ranked.filter(r => r[1].record.v === 1)
+          const ownMasks = ownRows
+            .map(r => { const m = square(r[1].piece, 64); return [r[1].record.h, m, count(m)] })
+            .filter(r => r[2] > 0)
+          const badOwn = new Set()
+          for (const row of ownRows) {
+            const piece = row[1].piece
+            if (!(piece.contours.length && !piece.contours[0]?.width && piece.contours.length < ref.contours.length)) continue
+            const m = square(piece, 64), total = count(m)
+            if (!total) { badOwn.add(row); continue }
+            const g = grown(m, 64, 2)
+            let extra = 0, missing = 0
+            for (let i = 0; i < m.length; i++) { extra += m[i] & (1 - refExp[i]); missing += refMask[i] & (1 - g[i]) }
+            const missingFrac = missing / refTotal, extraFrac = extra / total
+            if (!((missingFrac > C.TYPICAL_GLYPH && extraFrac > 0.15) || missingFrac > 0.25)) continue
+            let peerAgrees = false
+            for (const [pch, pm, pt] of ownMasks) {
+              if (pch === row[1].record.h) continue
+              let pmMissing = 0
+              for (let i = 0; i < pm.length; i++) pmMissing += pm[i] & (1 - g[i])
+              if (pmMissing / pt <= 0.15) { peerAgrees = true; break }
+            }
+            if (!peerAgrees) badOwn.add(row)
+          }
+          if (badOwn.size) ranked = ranked.filter(row => !badOwn.has(row))
+        }
+      }
+    }
     const own = ranked.filter(r => r[1].record.v === 1)
     if (!own.length || own.length === ranked.length) return ranked
     const references = own.map(r => { const m = square(r[1].piece, 64); return [m, grown(m, 64, 2), count(m)] }).filter(r => r[2] > 0)
