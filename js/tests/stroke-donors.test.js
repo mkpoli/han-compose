@@ -45,6 +45,9 @@ it('labels a reconstruction and leaves it unavailable when its constituent is ex
   expect(result.strokeSource).toBe('reconstructed ㇘ from ㇄')
   expect(result.box).toEqual(donor.box)
   expect(reconstructStroke('㇘', 'fangsong', () => null)).toBeNull()
+  expect(reconstructStroke('㇘', 'woodblock', glyphOf).strokeSource).toBe('reconstructed ㇘ from ㇄')
+  expect(reconstructStroke('㇘', 'woodblock', () => null)).toBeNull()
+  expect(reconstructStroke('㇢', 'woodblock', glyphOf)).toBeNull()
   expect(reconstructStroke('㇘', 'sans', glyphOf)).toBeNull()
 })
 
