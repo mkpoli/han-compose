@@ -937,6 +937,11 @@ export declare class Composer {
     /** The enclosing operand as `shares` draws it over `region`: its designed form where it has one,
      *  its own drawing otherwise. */
     enclosing(op: any, children: any, region: any): any;
+    /** Simple top frames keep the incoming in their opening, including a bar's full width.
+     *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
+    topFrameInner(op: any, children: any, outer: any, region: any): any;
+    /** Rearrange the interior without changing the established visible size at the same em. */
+    preserveTopFrameInk(tree: any, parts: any): void;
     /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
      *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
      *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
@@ -1131,12 +1136,11 @@ export declare class Composer {
     /** `room` opened out over the sides `op` closes, where it is short of `FIT_FLOOR` of the region: a
      *  part centred in the room alone would sit away from a short arm. */
     held(room: any, op: any, region: any, size?: number): any[];
-    /** Whether `ch` is a roof in a ⿵ rather than a frame: the opening its ink closes is narrower
-     *  than half its width, as the slot between 入's legs is, so the part below hangs under it rather
-     *  than sitting inside. A character with full-height ⿵ host cuts (such as 戊 in 咸/戌/戍/戚,
-     *  𠘨 in 凧/凨, or 几 in 凡) is an enclosing frame even when its standalone glyph has a narrow
-     *  pocket. */
-    roof(ch: any, region: any): boolean;
+    /** Whether `ch` is a chevron roof in a ⿵ rather than an enclosing frame: 入, 人, 𠆢 and 八
+     *  have no enclosing walls, so the operand below hangs under them as a stack rather than sitting
+     *  between their legs. Other ⿵ outers (such as 戊, 戌, 几, 齊, 齐, 网, 乃, 内, 冇, 冈, 夙) are
+     *  enclosing frames even when their standalone glyph has a narrow pocket or no host cuts. */
+    roof(ch: any): boolean;
     /** A stack's neighbouring operands, remembered so their ink can be settled after weighting. */
     recordJoints(op: any, groups: any): void;
     /** Two stacked operands whose bands share an edge but whose ink, lightened by `balance`, leaves a
