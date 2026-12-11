@@ -1,0 +1,223 @@
+import { describe, expect, test } from 'bun:test'
+import { isInterlockedVerticalPair, resolveInterlockCollision } from '../src/interlock-space.js'
+import { placed } from '../src/geometry.js'
+
+function rectContour(x0, y0, x1, y1) {
+  const light = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])
+  return {
+    ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+    light,
+    heavy: light,
+  }
+}
+
+function makePlaced(contours, box, target = box, origin = 'glyph test') {
+  return placed({ contours, box }, box, target, 100, origin)
+}
+
+describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
+  test('detects deep arch-pocket interlocks and rejects shallow stacks or non-arch solid blocks', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 200, 760)
+    const rightLeg = rectContour(800, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+    const solidTop = makePlaced([rectContour(100, 200, 900, 840)], [100, 200, 900, 840])
+    const deepInner = makePlaced([rectContour(250, 0, 750, 340)], [250, 0, 750, 340])
+    const shallowInner = makePlaced([rectContour(250, 0, 750, 240)], [250, 0, 750, 240])
+
+    expect(isInterlockedVerticalPair([topArch], [deepInner], { facingY: 20, stem: 80 })).toBe(true)
+    expect(isInterlockedVerticalPair([topArch], [shallowInner], { facingY: 20, stem: 80 })).toBe(false)
+    expect(isInterlockedVerticalPair([solidTop], [deepInner], { facingY: 20, stem: 80 })).toBe(false)
+  })
+
+  test('leaves interlocked pairs untouched when 2D ink overlap is within tolerance', () => {
+    const roof = rectContour(100, 680, 900, 760)
+    const leftLeg = rectContour(100, 200, 200, 760)
+    const rightLeg = rectContour(800, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 760])
+    const inner = makePlaced([rectContour(260, 40, 740, 420)], [260, 40, 740, 420])
+    const origTarget = inner.target.slice()
+
+    expect(resolveInterlockCollision([topArch], [inner])).toBe(false)
+    expect(inner.target).toEqual(origTarget)
+  })
+
+  test('resolves a real 2D ink weld by moving only the bottom operand rigidly while keeping top intact', () => {
+    const roof = rectContour(100, 360, 900, 440)
+    const leftLeg = rectContour(100, 200, 200, 440)
+    const rightLeg = rectContour(800, 200, 900, 440)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 440])
+    const origTopTarget = topArch.target.slice()
+
+    // Bottom operand overlaps top roof bar by 30 units (well above COLLISION_TOL).
+    const inner = makePlaced([rectContour(260, 80, 740, 390)], [260, 80, 740, 390])
+    const origInnerCx = (inner.target[0] + inner.target[2]) / 2
+
+    expect(resolveInterlockCollision([topArch], [inner])).toBe(true)
+    expect(topArch.target).toEqual(origTopTarget)
+    expect(inner.target[3]).toBeLessThan(390)
+    expect((inner.target[0] + inner.target[2]) / 2).toBeCloseTo(origInnerCx, 5)
+  })
+
+  test('shrinks a T/丁-style topmost horizontal bar to fit between flanking arch legs without moving lower strokes', () => {
+    // Arch with left leg [120..220, 200..700] and right leg [780..880, 200..700] (opening [220..780])
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // T-shaped lower operand: wide top bar [160..840, 380..440] colliding with legs + vertical stem [460..540, 60..440]
+    const topBar = rectContour(160, 380, 840, 440)
+    const stemC = rectContour(460, 60, 540, 440)
+    const origBarLight = Float64Array.from(topBar.light)
+    const lowerT = makePlaced([topBar, stemC], [160, 60, 840, 440])
+
+    expect(resolveInterlockCollision([topArch], [lowerT], { stem: 80 })).toBe(true)
+
+    // Original cached contour array is untouched.
+    expect(Array.from(topBar.light)).toEqual(Array.from(origBarLight))
+
+    // Top bar shrunk cleanly inside the [220..780] arch opening, while the lower stem and vertical position stayed intact.
+    const newBar = lowerT.part.contours[0]
+    expect(Math.min(newBar.light[0], newBar.light[6])).toBeGreaterThanOrEqual(225)
+    expect(Math.max(newBar.light[2], newBar.light[4])).toBeLessThanOrEqual(775)
+    expect(lowerT.target[3]).toBeCloseTo(440, 5)
+  })
+
+  test('shrinks the top bar of a welded single-contour glyph (like serif 豕 in 豢) without moving its lower body', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Single welded T-polygon: top bar [150..850, 380..440] welded to lower body [440..560, 60..380]
+    const weldedPts = Float64Array.from([
+      150, 440, 850, 440, 850, 380, 560, 380,
+      560, 60, 440, 60, 440, 380, 150, 380,
+    ])
+    const welded = {
+      ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1]],
+      light: weldedPts,
+      heavy: weldedPts,
+    }
+    const lowerWelded = makePlaced([welded], [150, 60, 850, 440])
+
+    expect(resolveInterlockCollision([topArch], [lowerWelded], { stem: 80 })).toBe(true)
+    const out = lowerWelded.part.contours[0].light
+    // Top bar ends retracted inside [220..780]
+    expect(out[0]).toBeGreaterThanOrEqual(225)
+    expect(out[2]).toBeLessThanOrEqual(775)
+    // Lower stem base [440..560, y=60] stayed untouched
+    expect(out[8]).toBeCloseTo(560, 5)
+    expect(out[10]).toBeCloseTo(440, 5)
+  })
+
+  test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Frame with top bar [160..840, 380..440] + left vertical [160..220, 60..440] + right vertical [780..840, 60..440]
+    const topBar = rectContour(160, 380, 840, 440)
+    const leftWall = rectContour(160, 60, 220, 440)
+    const rightWall = rectContour(780, 60, 840, 440)
+    const origBarLight = Float64Array.from(topBar.light)
+    const boxFrame = makePlaced([topBar, leftWall, rightWall], [160, 60, 840, 440])
+
+    resolveInterlockCollision([topArch], [boxFrame], { stem: 80 })
+    // The top bar contour itself must NOT be shrunk independently of the side walls.
+    expect(Array.from(boxFrame.part.contours[0].light)).toEqual(Array.from(origBarLight))
+  })
+
+  test('detects thin-stroke near-touches via dilated clearance and narrows a cornered frame as a whole', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // Cornered frame whose outer walls graze [222..778] (2 units from legs: zero raw overlap, fails dilated clearance).
+    const topBar = rectContour(222, 380, 778, 420)
+    const leftWall = rectContour(222, 60, 252, 420)
+    const rightWall = rectContour(748, 60, 778, 420)
+    const boxFrame = makePlaced([topBar, leftWall, rightWall], [222, 60, 778, 420])
+
+    expect(resolveInterlockCollision([topArch], [boxFrame], { stem: 60 })).toBe(true)
+    // Whole frame narrowed symmetrically instead of leaving grazing walls untouched.
+    expect(boxFrame.target[2] - boxFrame.target[0]).toBeLessThan(778 - 222)
+  })
+
+  test('never warps multi-contour non-bar tops (like 糸 in 綦) or 1-corner stacked zigzags (like 弓 in 弮)', () => {
+    const leftLeg = rectContour(120, 200, 220, 700)
+    const rightLeg = rectContour(780, 200, 880, 700)
+    const roof = rectContour(120, 620, 880, 700)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [120, 200, 880, 700])
+
+    // 1-corner zigzag (弓-like): top bar [160..840, 380..440], right corner stem [780..840, 280..440],
+    // and second bar directly below left end [160..840, 260..310].
+    const zTop = rectContour(160, 380, 840, 440)
+    const zRight = rectContour(780, 280, 840, 440)
+    const zMid = rectContour(160, 260, 840, 310)
+    const origZTop = Float64Array.from(zTop.light)
+    const zigzag = makePlaced([zTop, zRight, zMid], [160, 60, 840, 440])
+
+    resolveInterlockCollision([topArch], [zigzag], { stem: 80 })
+    expect(Array.from(zigzag.part.contours[0].light)).toEqual(Array.from(origZTop))
+
+    // Multi-contour non-bar top (糸/幺-like): 3 small disjoint strokes in top band.
+    const s1 = rectContour(180, 360, 320, 440)
+    const s2 = rectContour(440, 360, 560, 440)
+    const s3 = rectContour(680, 360, 820, 440)
+    const origS1 = Float64Array.from(s1.light)
+    const multi = makePlaced([s1, s2, s3], [180, 60, 820, 440])
+
+    resolveInterlockCollision([topArch], [multi], { stem: 80 })
+    expect(Array.from(multi.part.contours[0].light)).toEqual(Array.from(origS1))
+  })
+
+  test('gates pocket on actual b ink and refuses aggressive symmetrical narrowing on one-sided contact', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 200, 760)
+    const rightLeg = rectContour(800, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+
+    // b has a tall target box [250..750, 0..340], but its only ink sits at [250..750, 0..180] (below arch legs).
+    const emptyTopB = makePlaced([rectContour(250, 0, 750, 180)], [250, 0, 750, 340])
+    expect(isInterlockedVerticalPair([topArch], [emptyTopB], { facingY: 20, stem: 80 })).toBe(false)
+
+    // A closed counter (口) has legs on both sides and a floor: no pocket opens downward.
+    const counter = makePlaced([roof, leftLeg, rightLeg, rectContour(100, 200, 900, 280)], [100, 200, 900, 840])
+    const inside = makePlaced([rectContour(300, 0, 700, 600)], [300, 0, 700, 600])
+    expect(isInterlockedVerticalPair([topArch], [inside], { facingY: 20, stem: 80 })).toBe(true)
+    expect(isInterlockedVerticalPair([counter], [inside], { facingY: 20, stem: 80 })).toBe(false)
+
+    // One-sided left corner touch only ([195..720, 60..420] touches leftLeg [100..200], far from rightLeg [800..900]).
+    const oneSided = makePlaced([
+      rectContour(195, 380, 720, 420),
+      rectContour(195, 60, 235, 420),
+      rectContour(680, 60, 720, 420),
+    ], [195, 60, 720, 420])
+    const origW = oneSided.target[2] - oneSided.target[0]
+    resolveInterlockCollision([topArch], [oneSided], { stem: 60 })
+    // A one-sided touch narrows to 0.95 and lowers by 20 units at most.
+    expect((oneSided.target[2] - oneSided.target[0]) / origW).toBeGreaterThanOrEqual(0.949)
+    expect(oneSided.target[3]).toBeGreaterThanOrEqual(420 - 20.5)
+  })
+
+  test('caps whole-component narrowing at 0.90 when both arch legs squeeze a full-width frame', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 260, 760)
+    const rightLeg = rectContour(740, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+
+    // A cornered frame 80 units wider than the opening between the legs, as 门 under 入.
+    const frame = makePlaced([
+      rectContour(220, 380, 780, 420),
+      rectContour(220, 60, 260, 420),
+      rectContour(740, 60, 780, 420),
+    ], [220, 60, 780, 420])
+    const origW = frame.target[2] - frame.target[0]
+    resolveInterlockCollision([topArch], [frame], { stem: 60 })
+    expect((frame.target[2] - frame.target[0]) / origW).toBeGreaterThanOrEqual(0.899)
+  })
+})

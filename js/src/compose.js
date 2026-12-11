@@ -30,6 +30,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
+import { isInterlockedVerticalPair, resolveInterlockCollision } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
@@ -6217,7 +6218,7 @@ export class Composer {
     if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups)
@@ -6829,7 +6830,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups)
@@ -7912,13 +7913,19 @@ export class Composer {
     return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
-  space(axis, groups, nested = false) {
+  space(axis, groups, nested = false, yieldEnabled = true) {
     if (this.partial) return
     const C = this.C
     const least = this.facingLeast(axis)
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
-      if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
+      const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
+      if (axis === 1 && yieldEnabled
+          && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
+        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+        continue
+      }
+      if (closed) continue
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
