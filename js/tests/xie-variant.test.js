@@ -3,7 +3,7 @@ import { bundledSource } from '../src/bundled.js'
 import { componentDrawing, componentParts } from '../src/component-forms.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { onlyBundled } from '../src/local.js'
-import { raster } from '../src/geometry.js'
+import { pathRings, pointsBox, raster, union } from '../src/geometry.js'
 import { groupParts } from '../src/group-parts.js'
 import { files } from './fixtures/small-export.js'
 
@@ -35,7 +35,7 @@ function components(mask, size) {
   return count
 }
 
-for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
   it(`draws JYN00003 and its connected body offline in ${fontStyle}`, async () => {
     for (const [text, leaves] of [[full, 7], [binary, 7], [body, 6]]) {
       expect(onlyBundled(text, false, false, fontStyle)).toBe(true)
@@ -66,7 +66,7 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     for (const x of [580, 600, 620]) {
       let runs = 0, previous = 0, gap = 0
       const openings = []
-      for (let row = Math.floor((880 - 680) * .512); row < (880 - 180) * .512; row++) {
+      for (let row = 0; row < (880 - dots.source[3]) * .512; row++) {
         const ink = frame[row * 512 + Math.floor(x * .512)]
         if (ink && !previous) {
           if (runs) openings.push(gap)
@@ -109,6 +109,21 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     }
   })
 }
+
+it('fits the Woodblock export at the visible dimensions of the main specimens', async () => {
+  const face = [49, -120, 948, 878.5] // Nôm Na Tống 5.20 export face
+  for (const [text, expected] of [
+    [full, [51, -120, 979, 875]],
+    [binary, [51, -120, 979, 875]],
+    [body, [65, -120, 877, 876]],
+  ]) {
+    const drawn = await compose(local(), text, { fontStyle: 'woodblock', face })
+    const bounds = union(pathRings(drawn.d).map(pointsBox))
+    for (const [i, coordinate] of bounds.entries()) {
+      expect(Math.abs(coordinate - expected[i])).toBeLessThan(1)
+    }
+  }
+})
 
 it('matches native Kaisho upright weight and a restrained frame slant', () => {
   const [upright, frame, lower, upper] = componentParts(body, undefined, 'pen-writing')
@@ -180,5 +195,5 @@ it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () =>
 })
 
 it('uses distinct font-derived faces', async () => {
-  expect(new Set(['sans', 'serif', 'fangsong', 'regular', 'pen-writing'].map(style => componentDrawing(full, style).d)).size).toBe(5)
+  expect(new Set(['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'].map(style => componentDrawing(full, style).d)).size).toBe(6)
 })
