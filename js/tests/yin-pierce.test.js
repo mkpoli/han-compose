@@ -26,9 +26,13 @@ const source = () => {
     [100, 180, 900, 660],
     [440, 0, 560, 840],
   ])
+  const er = character('二', [
+    [140, 560, 860, 630],
+    [100, 180, 900, 250],
+  ])
   const data = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong })),
+    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er })),
     // Include 中 as a real ⿻口丨 host so overlayTeachers(['口', '乚']) finds it,
     // verifying ⿻口乚 is not hijacked into 中's narrow 丨 slot.
     ...shards('p', [
@@ -81,12 +85,14 @@ for (const seq of ['⿻乚口', '⿻口乚']) {
   })
 }
 
-for (const seq of ['⿻乚昌', '⿻乚⿱口口']) {
-  it(`pierces stacked bodies down the vertical center with 乚 for ${seq}`, async () => {
+for (const seq of ['⿻乚昌', '⿻乚⿱口口', '⿻二乚', '⿻木乚']) {
+  it(`pierces general bodies down the vertical center with 乚 for ${seq}`, async () => {
     const { parts } = await compose(source(), seq, { separate: true })
-    const yinBox = parts[0].box
-    const bodyLeft = Math.min(...parts.slice(1).map(p => p.box[0]))
-    const bodyRight = Math.max(...parts.slice(1).map(p => p.box[0] + p.box[2]))
+    const yinIdx = seq[1] === '乚' ? 0 : parts.length - 1
+    const yinBox = parts[yinIdx].box
+    const others = parts.filter((_, i) => i !== yinIdx)
+    const bodyLeft = Math.min(...others.map(p => p.box[0]))
+    const bodyRight = Math.max(...others.map(p => p.box[0] + p.box[2]))
     const bodyMidX = (bodyLeft + bodyRight) / 2
     expect(yinBox[0]).toBeGreaterThan(bodyLeft + (bodyRight - bodyLeft) * 0.25)
     expect(yinBox[0]).toBeLessThan(bodyMidX)
@@ -126,9 +132,10 @@ for (const seq of ['⿷⿹⿻乚口口昌', '⿷⿹⿻口乚口昌']) {
     const kouBox = parts[1 - yinIdx].box
     const leftBox = parts[2].box
     const rightBox = parts[3].box
-    // 口 sits at the top above both lower-left and lower-right operands (y-down SVG).
+    // 口 sits full-width at the top above both lower-left and lower-right operands (y-down SVG).
     expect(kouBox[1] + kouBox[3]).toBeLessThan(leftBox[1])
     expect(kouBox[1] + kouBox[3]).toBeLessThan(rightBox[1])
+    expect(kouBox[2]).toBeGreaterThan((rightBox[0] + rightBox[2] - leftBox[0]) * 0.85)
     // Lower-left sits to the left of 乚's stem; lower-right sits to the right and above 乚's bottom hook.
     expect(leftBox[0] + leftBox[2]).toBeLessThan(rightBox[0])
     expect(rightBox[1] + rightBox[3]).toBeLessThan(yinBox[1] + yinBox[3])
@@ -137,3 +144,21 @@ for (const seq of ['⿷⿹⿻乚口口昌', '⿷⿹⿻口乚口昌']) {
     expect(warm).toHaveLength(4)
   })
 }
+
+for (const seq of ['⿻乚⬚', '⿻乚⿱口乚', '⿻乚⿱丶⿰丶丶']) {
+  it(`does not pierce ${seq}`, async () => {
+    const src = source()
+    await sketch(src, '⿻乚口')
+    const composer = new Composer(src.store())
+    const tree = seq === '⿻乚⬚' ? '⬚0' : seq === '⿻乚⿱口乚' ? ['⿱', '口', '乚'] : ['⿱', '丶', ['⿰', '丶', '丶']]
+    expect(composer.isYinPierceBody(tree)).toBe(false)
+  })
+}
+
+it('crosses a level bar under either of its names', async () => {
+  const src = source()
+  await sketch(src, '⿻乚口')
+  const composer = new Composer(src.store())
+  expect(composer.isYinPierceBody('一')).toBe(true)
+  expect(composer.isYinPierceBody('㇐')).toBe(true)
+})
