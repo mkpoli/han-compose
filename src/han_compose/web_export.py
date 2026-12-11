@@ -54,7 +54,7 @@ import numpy as np
 
 from . import compose as C
 from . import compose_layout as L
-from .variant_witness import variant_witness_ok
+from .variant_witness import cut_completeness_ok, variant_witness_ok
 from . import kanjivg_cuts as K
 
 #: The export's own format; a change to any file's shape makes a new one. 4 is the style-aware
@@ -374,6 +374,48 @@ def _sibling_ink(composer: C.Composer, entry: tuple) -> float:
     return sum(composer.ink(n) for k, n in enumerate(here[1:]) if k != i)
 
 
+PEER_MASK_ATTEMPT_LIMIT = 3 * C.TYPICAL_HOSTS
+
+
+def _native_peer_masks_64(composer: C.Composer, place: str, operand: str, exclude_char: str) -> list:
+    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`,
+    cached per `(place, operand)` on `composer` and bounded in host attempts."""
+    cache = getattr(composer, "_export_peer_masks_64", None)
+    if cache is None:
+        cache = {}
+        try:
+            composer._export_peer_masks_64 = cache
+        except AttributeError:
+            cache = None
+    bucket_key = (place, operand)
+    if cache is not None and bucket_key in cache:
+        return [m for ch, m in cache[bucket_key] if ch != exclude_char]
+
+    index, _ = composer._index
+    entries = index.get(bucket_key, [])
+    collected: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    attempts = 0
+    for ch, tree, path, idx in entries:
+        if ch in seen or not composer.font.own(ch):
+            continue
+        if attempts >= PEER_MASK_ATTEMPT_LIMIT:
+            break
+        attempts += 1
+        found = composer._host_node(ch, tree, path, strict=True)
+        if found is None:
+            continue
+        m = C._square(found.pieces[idx], 64)
+        if m.any():
+            seen.add(ch)
+            collected.append((ch, m))
+            if len(collected) >= C.TYPICAL_HOSTS + 1:
+                break
+    if cache is not None:
+        cache[bucket_key] = collected
+    return [m for ch, m in collected if ch != exclude_char]
+
+
 def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict | None:
     """An entry's cut: None when `_host_node` does not cut it cleanly; else the piece as the indices
     `k` of the host glyph's contours it keeps (its outlines `p` instead, should a piece hold a
@@ -389,6 +431,21 @@ def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict 
         piece, operand, lambda ch: composer.font.glyph(ch), C._square
     ):
         return None
+    if isinstance(operand, str) and len(operand) == 1 and composer.font.own(operand):
+        place = C.slot(here[0], i)
+        if not cut_completeness_ok(
+            piece,
+            operand,
+            place,
+            lambda ch: composer.font.glyph(ch),
+            lambda p: C._square(p, 64),
+            C._grown_mask,
+            lambda: _native_peer_masks_64(composer, place, operand, char),
+            missing_limit=C.TYPICAL_GLYPH,
+            skip_places=C.COMBINING_PLACES | C.ENCLOSING_PLACES,
+            overlay=C.OVERLAY,
+        ):
+            return None
     at = {id(c): k for k, c in enumerate(composer.font.glyph(char).contours)}
     out = {"b": _r(piece.box), "fr": _r(host.frame), "wh": int(host.whole), "g": round(float(host.gap), 2)}
     indices = [at.get(id(c)) for c in piece.contours]
@@ -446,6 +503,8 @@ def _clear_host_caches(composer: C.Composer) -> None:
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_own_counts"):
         getattr(composer, name).clear()
+    if hasattr(composer, "_export_peer_masks_64"):
+        composer._export_peer_masks_64.clear()
     composer.__dict__.pop("_plain", None)
     gc.collect()
 
