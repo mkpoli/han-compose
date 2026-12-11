@@ -13,6 +13,8 @@ const sequence = `⿰${jade}${jade}`
 
 it('draws supported seal glyphs locally, including edited descriptions and empty slots', async () => {
   const source = smallSealSource({ load: async () => outlines })
+  expect(outlines.font).toBe('Sealie 1.4.0 Regular')
+  expect(outlines.license).toBe('OFL-1.1')
   expect(chars.length).toBeGreaterThan(1000)
   expect(onlyBundled(sequence)).toBe(true)
   expect(onlyBundled(`⿰${jade}木`)).toBe(false)
