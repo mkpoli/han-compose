@@ -651,11 +651,19 @@ def test_native_shapes_rejects_isolated_truncated_native_cut(monkeypatch):
         ((0,), SimpleNamespace(char="雽", pieces=[bad_native]), 0),
         ((1,), SimpleNamespace(char="𥬏", pieces=[good_fallback]), 0),
     ]
-    assert [host.char for _, host, _ in c._native_shapes(rows, "乎", "B")] == ["𥬏"]
+    assert [host.char for _, host, _ in c._complete_native(rows, "乎", "B")] == ["𥬏"]
+
+    # Also reject severe interior-stroke loss inside the same bounding box (zero extra ink).
+    hollow = full.copy()
+    hollow[24:36, 14:20] = False
+    hollow[24:36, 44:50] = False
+    hollow[40:46, 4:60] = False
+    rows_hollow = [((0,), SimpleNamespace(char="雽", pieces=[make_piece(2, hollow)]), 0)]
+    assert c._complete_native(rows_hollow, "乎", "B") == []
 
     # If a second native peer agrees with the variant shape, both native peers are kept.
     rows_with_peer = [
         ((0,), SimpleNamespace(char="雽", pieces=[bad_native]), 0),
         ((1,), SimpleNamespace(char="peer_trunc", pieces=[make_piece(4, truncated)]), 0),
     ]
-    assert [host.char for _, host, _ in c._native_shapes(rows_with_peer, "乎", "B")] == ["雽", "peer_trunc"]
+    assert [host.char for _, host, _ in c._complete_native(rows_with_peer, "乎", "B")] == ["雽", "peer_trunc"]

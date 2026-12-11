@@ -5530,7 +5530,10 @@ export class Composer {
         if (local.length) found = local
       }
       if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && found.length && !found.some(r => r[2].v === 1)) return []
-      if (found.length) return finalize(found, written)
+      if (found.length) {
+        const kept = finalize(found, written)
+        if (kept.length) return kept
+      }
     }
     // When no positional alternative yields any usable cut in `place`, borrow native cuts from
     // non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
@@ -5553,7 +5556,10 @@ export class Composer {
         }
       }
       const found = weighed(candRows, written, true, true)
-      if (found.length) return finalize(found, written)
+      if (found.length) {
+        const kept = finalize(found, written)
+        if (kept.length) return kept
+      }
     }
     return []
   }
@@ -5596,7 +5602,8 @@ export class Composer {
             const g = grown(m, 64, 2)
             let extra = 0, missing = 0
             for (let i = 0; i < m.length; i++) { extra += m[i] & (1 - refExp[i]); missing += refMask[i] & (1 - g[i]) }
-            if (missing / refTotal <= C.TYPICAL_GLYPH || extra / total <= 0.15) continue
+            const missingFrac = missing / refTotal, extraFrac = extra / total
+            if (!((missingFrac > C.TYPICAL_GLYPH && extraFrac > 0.15) || missingFrac > 0.25)) continue
             let peerAgrees = false
             for (const [pch, pm, pt] of ownMasks) {
               if (pch === row[1].record.h) continue
