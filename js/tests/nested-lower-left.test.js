@@ -11,6 +11,8 @@ import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
 import woodblockMi from './fixtures/woodblock-mi.json' with { type: 'json' }
+// Noto Serif CJK, SIL OFL 1.1. Enclosing 米 from native 米 [0, 1, 2, 4, 5] + 廷 [8] sweep, plus 罒.
+import serifMiTing from './fixtures/serif-mi-ting.json' with { type: 'json' }
 // Noto Serif CJK JP 2.003, SIL OFL 1.1. The lower body of 百 supplies the seat.
 import baiDonor from './fixtures/serif-ke-bai.json' with { type: 'json' }
 // Noto Sans CJK JP and Zhuque Fangsong (SIL OFL 1.1).
@@ -628,5 +630,31 @@ describe('Woodblock ⿺米 enclosure', () => {
     const [frame, inner] = separate.parts
     expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.35)
     expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
+  })
+})
+
+describe('Serif ⿺米 enclosure', () => {
+  it('assembles 米 from native 米 and 廷 sweep, seating 罒 cleanly above the sweep', async () => {
+    const from = source(serifMiTing)
+    const normal = await compose(from, '⿺米罒', { fontStyle: 'serif', layout: 'composed' })
+    const separate = await compose(from, '⿺米罒', { fontStyle: 'serif', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['host 米', 'glyph 罒'])
+    const [frame, inner] = separate.parts
+    expect(frame.d.match(/M/g).length).toBe(6)
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.42)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
+  })
+
+  it('preloads 廷 and 𮇇 for Serif ⿺米 and falls back when 廷 is excluded', async () => {
+    const preloaded = designedSources(['⿺', '米', '罒'], 'serif')
+    expect(preloaded).toContain('米')
+    expect(preloaded).toContain('廷')
+    expect(preloaded).toContain('𮇇')
+    const from = source(serifMiTing)
+    await compose(from, '⿺米罒', { fontStyle: 'serif' })
+    const composer = new Composer(from.store(), { fontStyle: 'serif', exclude: ['廷'] })
+    expect(composer.enclosureForm('⿺', '米')).toBeNull()
   })
 })
