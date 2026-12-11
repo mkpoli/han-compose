@@ -19,7 +19,7 @@ import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
-import { yiCrossDonor, yiCrossParts } from './yi-cross.js'
+import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
 import { isQiFamily, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
@@ -1197,7 +1197,7 @@ export const designedSources = (tree, style = 'sans') => {
       if (children[0] === '丷') out.add('半')
       if (typeof children[0] === 'string') out.add(children[0])
     }
-    const yiHost = yiCrossDonor(node, style)
+    const yiHost = yiCrossDonor(node, style) ?? yiLowerRightDonor(node, style)
     if (yiHost) {
       out.add(yiHost)
       if (yiHost === '戴') out.add('𢦏')
@@ -5614,6 +5614,12 @@ export class Composer {
       if (![yiHost, proxy, '弋', '十'].some(ch => this.excluded(ch)) &&
           !(yiHost === '哉' && this.excluded('口'))) return this.ruleOn('shape-proxy') ? proxy : null
     }
+    if (!yiHost) {
+      const lrHost = yiLowerRightDonor(child, this.fontStyle)
+      if (lrHost && ![lrHost, '𢦏', child[1], child[2]].some(ch => typeof ch === 'string' && this.excluded(ch))) {
+        return this.ruleOn('shape-proxy') ? '𢦏' : null
+      }
+    }
     return null
   }
 
@@ -6374,6 +6380,30 @@ export class Composer {
         const cut = this.host(op, 0, children[0], children.slice(1), region)
         if (cut) outer = [placed(cut.piece, cut.piece.box, mapped(cut.piece.box, cut.piece.box, region), this.ink(cut.record.h), `host ${cut.record.h}`)]
       }
+      if (op === '⿽') {
+        let outerTree = children[0]
+        if (typeof outerTree === 'string') {
+          const seq = this.sequenceOf(outerTree)
+          if (seq) {
+            try { outerTree = this.parse(seq) } catch { /* keep literal */ }
+          }
+        }
+        if (Array.isArray(outerTree) && outerTree.length === 3 && outerTree[0] === '⿹'
+            && (outerTree[1] === '戈' || outerTree[1] === '弋')
+            && yiLowerRightFrame(this, outerTree[1], region)) {
+          return this.node(['⿹', ['⿽', outerTree[1], children[1]], outerTree[2]], region)
+        }
+      }
+      // Standalone 弋 and 戈 keep their stem near the centre and crossbar high, leaving a tight
+      // upper-left corner; the designed 𢦏/戴 frame lowers the crossbar and shifts the stem right.
+      let designedLowerRight = false
+      if (op === '⿽' && typeof children[0] === 'string' && (children[0] === '弋' || children[0] === '戈')) {
+        const designedFrame = yiLowerRightFrame(this, children[0], region)
+        if (designedFrame) {
+          outer = designedFrame
+          designedLowerRight = true
+        }
+      }
       // A glyph round the lower left of another part is swept under it inside a larger description
       // as it is at the root, from the box the layout gives the part it holds (⿺几力 under 助).
       const under = op === '⿺' ? this.sweptUnder(children, outer, region) : null
@@ -6389,17 +6419,60 @@ export class Composer {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]
       }
-      const fallback = !room
+      let fitBounds = room
       if (!room) {
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         room = [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
+        fitBounds = room
+      } else if (designedLowerRight) {
+        const rw = region[2] - region[0], rh = region[3] - region[1]
+        // Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
+        let barTop = region[1]
+        for (const p of outer) {
+          const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+          const mx = x => tx0 + (x - sx0) / (sx1 - sx0) * (tx1 - tx0)
+          const my = y => ty0 + (y - sy0) / (sy1 - sy0) * (ty1 - ty0)
+          for (const c of p.part.contours) {
+            let minX = Infinity, maxX = -Infinity
+            for (let i = 0; i < c.light.length; i += 2) {
+              const x = mx(c.light[i])
+              if (x < minX) minX = x
+              if (x > maxX) maxX = x
+            }
+            if (maxX - minX > 0.65 * rw) {
+              for (let i = 0; i < c.light.length; i += 2) {
+                if (mx(c.light[i]) <= room[2]) {
+                  const y = my(c.light[i + 1])
+                  if (y > barTop) barTop = y
+                }
+              }
+            }
+          }
+        }
+        let floorY = Math.max(room[1], barTop + 0.06 * rh)
+        let topY = room[3] - 0.03 * rh
+        if (children[1] === '二') {
+          // Keep 二's internal bar gap equal to its gap above the crossbar, matching native 𧑰/貳.
+          floorY = Math.max(floorY, barTop + 0.08 * rh)
+          topY = Math.min(topY, floorY + 0.185 * rh)
+        }
+        room = [room[0] + 0.03 * rw, floorY, room[2] - 0.015 * rw, topY]
+        // Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
+        fitBounds = [room[0] - 0.02 * rw, floorY - 0.02 * rh, room[2] + 0.02 * rw, topY + 0.02 * rh]
       }
       const hu = op === '⿸' && typeof children[0] === 'string' && children[0] === '虍' && this.ruleOn('hu-room')
       const [hx0, hy0, hx1, hy1] = region, hw = hx1 - hx0, hh = hy1 - hy0
       const huRoom = hu ? [hx0 + 0.30 * hw, hy0 + 0.0 * hh, hx0 + 0.97 * hw, hy0 + 0.55 * hh] : null
-      const inner = this.node(children[1], hu ? huRoom : room)
+      const cut = designedLowerRight ? this.host('⿱', 0, children[1], [children[0]], room) : null
+      let inner
+      if (cut) {
+        const source = this.pieceFor(children[1], cut.piece)
+        inner = [placed(source, source.box, fitted(source.box, room, C.STRETCH), this.ink(cut.record.h), `host ${cut.record.h}`)]
+      } else {
+        inner = this.node(children[1], hu ? huRoom : room)
+      }
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        fallback && op === '⿽' ? { room, bounds: room } : undefined)
+        op === '⿽' ? { room, bounds: fitBounds } : undefined)
       if ((op === '⿵' || lowerLeftFrames.has(children[0]) || rightTopFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]
@@ -7443,7 +7516,7 @@ export class Composer {
     }
     const rows = [sides.includes('T') ? 0 : inkTop, sides.includes('B') ? size : inkBottom + 1]
     const cols = [sides.includes('L') ? 0 : inkLeft, sides.includes('R') ? size : inkRight + 1]
-    let best = null
+    let best = null, bestOpen = null
     const heights = new Int32Array(size)
     for (let row = rows[0]; row < rows[1]; row++) {
       for (let c = 0; c < size; c++) heights[c] = blocked[row * size + c] ? 0 : heights[c] + 1
@@ -7456,11 +7529,20 @@ export class Composer {
           if (!height || !width) continue
           const r0 = row - height + 1, r1 = row + 1, c0 = left, c1 = col
           const closed = { L: sum(r0, r1, 0, c0), R: sum(r0, r1, c1, size), T: sum(0, r0, c0, c1), B: sum(r1, size, c0, c1) }
-          if ([...sides].every(s => closed[s] > 0) && (!best || height * width > best[0])) best = [height * width, r0, r1, c0, c1]
+          if ([...sides].every(s => closed[s] > 0)) {
+            const area = height * width
+            if (!best || area > best[0]) best = [area, r0, r1, c0, c1]
+            // A lower-right enclosure (⿽) opens above and to the left: prefer a room
+            // whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
+            if (op === '⿽' && closed.T === 0 && closed.L === 0 && (!bestOpen || area > bestOpen[0])) {
+              bestOpen = [area, r0, r1, c0, c1]
+            }
+          }
         }
         stack.push(col)
       }
     }
+    if (bestOpen) best = bestOpen
     if (!best) return null
     const [, r0, r1, c0, c1] = best, w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
     return [region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h]
