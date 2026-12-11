@@ -12,7 +12,9 @@ const GRID_SIZE = 128
 const RAW_OVERLAP_TOL = 0.0005
 const CLEAR_OVERLAP_TOL = 0.055
 const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
-const NARROW_SCALES = [1.0, 0.94, 0.88, 0.84, 0.80]
+const NARROW_SCALES = [1.0, 0.95, 0.90]
+const ONE_SIDED_SCALES = [1.0, 0.95]
+const ONE_SIDED_SHIFTS = [0, -10, -20]
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning.
@@ -477,8 +479,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
  * 1. If `b` has a T/丁-style topmost horizontal bar (separate or welded) or slanted top stroke
  *    flanked by `a`'s arch legs, clamp the protruding non-corner side(s) to fit the arch opening.
  * 2. If 2D ink still welds or encroaches inside dilated clearance (`radius = 1` cell ≈ 8 units),
- *    apply the minimum bottom-anchored lowering or bounded narrowing (`sx >= 0.82` around `b`'s
- *    own horizontal centre) to `b`.
+ *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90` around `b`'s own
+ *    horizontal centre) to `b`, with tighter bounds when only one side touches.
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
@@ -502,13 +504,14 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const base = overlapMetrics(maskA, clearMaskA, b, bCx, size)
   if (base.raw <= RAW_OVERLAP_TOL && base.clear <= tol) return shrunkBar
 
-  // Only allow aggressive symmetrical narrowing when BOTH sides of b are squeezed by the arch legs;
-  // a one-sided serif tail touch (like 大 over 區/区 in 奩/奁) should lower b or narrow gently at
-  // most, never crush the whole component to 0.80.
+  // A squeeze between both arch legs may narrow b to 0.90 and lower it by up to 60 units. A touch
+  // on one side (a serif tail, as 大 over 區 in 奩, or the 丿 of 手 under 𠔉 in 拳) moves b by 20
+  // units and 0.95 at most, since the native designs keep such a stroke tucked under the arch.
   const maxSide = Math.max(base.left, base.right)
   const minSide = Math.min(base.left, base.right)
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
-  const scales = twoSidedSqueeze ? NARROW_SCALES : [1.0, 0.94]
+  const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
+  const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
   /** @param {number} sx @param {number} dy */
   const applyCandidate = (sx, dy) => {
@@ -529,14 +532,14 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
 
   for (const sx of scales) {
-    for (const dy of DOWN_SHIFTS) {
+    for (const dy of shifts) {
       if (sx === 1.0 && dy === 0) continue
       if (sx < 1.0 && dy < -45) continue
       applyCandidate(sx, dy)
       const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
       const score = 3 * ov.raw + ov.clear
       const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-      const cost = 1.5 * Math.abs(dy) + (twoSidedSqueeze ? 220 : 380) * (1 - sx)
+      const cost = Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
       const better = (clears && !best.clears)
         || (clears && best.clears && cost < best.cost)
         || (!clears && !best.clears && score < best.score - 0.005)

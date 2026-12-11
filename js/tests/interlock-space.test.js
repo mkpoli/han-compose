@@ -193,7 +193,25 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     ], [195, 60, 720, 420])
     const origW = oneSided.target[2] - oneSided.target[0]
     resolveInterlockCollision([topArch], [oneSided], { stem: 60 })
-    // Must not aggressively narrow below 0.94 on a one-sided touch.
-    expect((oneSided.target[2] - oneSided.target[0]) / origW).toBeGreaterThanOrEqual(0.93)
+    // A one-sided touch narrows to 0.95 and lowers by 20 units at most.
+    expect((oneSided.target[2] - oneSided.target[0]) / origW).toBeGreaterThanOrEqual(0.949)
+    expect(oneSided.target[3]).toBeGreaterThanOrEqual(420 - 20.5)
+  })
+
+  test('caps whole-component narrowing at 0.90 when both arch legs squeeze a full-width frame', () => {
+    const roof = rectContour(100, 680, 900, 840)
+    const leftLeg = rectContour(100, 200, 260, 760)
+    const rightLeg = rectContour(740, 200, 900, 760)
+    const topArch = makePlaced([roof, leftLeg, rightLeg], [100, 200, 900, 840])
+
+    // A cornered frame 80 units wider than the opening between the legs, as 门 under 入.
+    const frame = makePlaced([
+      rectContour(220, 380, 780, 420),
+      rectContour(220, 60, 260, 420),
+      rectContour(740, 60, 780, 420),
+    ], [220, 60, 780, 420])
+    const origW = frame.target[2] - frame.target[0]
+    resolveInterlockCollision([topArch], [frame], { stem: 60 })
+    expect((frame.target[2] - frame.target[0]) / origW).toBeGreaterThanOrEqual(0.899)
   })
 })
