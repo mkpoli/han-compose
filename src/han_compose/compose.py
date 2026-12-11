@@ -678,6 +678,16 @@ def key(node: Node) -> str:
     return node if isinstance(node, str) else operator(node) + "".join(key(n) for n in node[1:])
 
 
+def under_halberd(place: str, tree: Node, path: tuple[int, ...]) -> bool:
+    """Whether a host holds its part at `place` inside one of `HALBERD_ENCLOSURES`; `path` leads
+    from the host's `tree` to the node the part is an operand of."""
+    if place != "⿹1":
+        return False
+    for step in path:
+        tree = tree[1 + step]
+    return not isinstance(tree, str) and key(tree[1]) in HALBERD_ENCLOSURES
+
+
 #: A sequence's source regions: (GJ), (G[B]) or (UTC2003).
 REGIONS = re.compile(r"^(.*?)\(([A-Z0-9\[\]]+)\)$")
 
@@ -1491,6 +1501,9 @@ FOREIGN_COST = 0.5
 UNJAPANESE_COST = 0.5
 #: Places whose parts take positional forms, so an instance there does not stand for the part elsewhere.
 SIDED_PLACES = frozenset({"L", "T"})
+#: Frames round the upper right whose sweep runs down past the part they hold, so that part's last
+#: horizontal stroke rises as it does on the left (工 in 式, ⿱口䒑 in 鐡): a positional form.
+HALBERD_ENCLOSURES = frozenset({"戈", "弋", "𢦏", "𢦒", "戉", "戊", "戌", "戋", "㦮", "㦰", "或"})
 #: Places round another part whose parts take a combining form unlike the one they stand alone in:
 #: round the lower left a sweep runs out under the other part (走 under 召 in 超, 瓦 under 十 in 瓧).
 #: Above or round the upper left the form is kept (厂 in 原, 疒 in 病).
@@ -3151,7 +3164,7 @@ class Composer:
             cand_rows = []
             for p in extra_places:
                 cand_rows += [(entry, True) for entry in hosts.get((p, written), [])
-                              if self.font.own(entry[0])][:KIN_HOSTS]
+                              if self.font.own(entry[0]) and not under_halberd(p, entry[1], entry[2])][:KIN_HOSTS]
             found_all = weighed(cand_rows, facing=True, empty_slot=True)
             if found_all:
                 kept = finalize(found_all, written)
@@ -4593,6 +4606,8 @@ class Composer:
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
                 if char in self.exclude:
                     continue
+                if under_halberd(place, tree, path):
+                    continue
                 if is_leaf and not self.font.own(char):
                     continue
                 host = self._host_node(char, tree, path)
@@ -4652,6 +4667,8 @@ class Composer:
                     continue
                 for host_char, tree_, path, i in hosts[(place, written)][:INSTANCE_HOSTS]:
                     if host_char in self.exclude:
+                        continue
+                    if under_halberd(place, tree_, path):
                         continue
                     host = self._host_node(host_char, tree_, path)
                     if host is None:
