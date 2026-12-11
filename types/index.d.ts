@@ -14,7 +14,7 @@ export { isPua, isPuaCodePoint, puaCodePoint, puaFrame, formatPuaNotice } from '
 export { drawingSvg, EMOJI_CUT_MATRIX, emojiTransform } from './drawing-svg.js';
 export { groupParts } from './group-parts.js';
 export { pyramidOnBase, pyramidRows } from './pyramid-rows.js';
-export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isComponent, isLetter, isMark, isMarks } from './tree.js';
+export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isSpace, isComponent, isLetter, isMark, isMarks } from './tree.js';
 export { pyramidSequence, pyramidCount } from './pyramid-sequence.js';
 export { emojiPrefix, emojiSlots } from './emoji.js';
 export { tokens } from './tokens.js';

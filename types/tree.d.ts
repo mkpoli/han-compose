@@ -83,6 +83,9 @@ export declare const isSelector: (char: string | undefined) => boolean;
 export declare const isNode: (part: Part | undefined) => part is Node;
 /** Whether `node` is an empty slot, `⬚` or numbered (`⬚0`). @param {unknown} node */
 export declare const isEmpty: (node: unknown) => boolean;
+/** Whether `char` is a blank space operand: ASCII space (`U+0020`) or ideographic space (`U+3000`).
+ *  @param {string | undefined | null} char */
+export declare const isSpace: (char: string | undefined | null) => char is " " | "　";
 /** Whether `char` may stand as a component: a graphic character (or one at a bundled allocation the
  *  engine draws: Small Seal, the New Korean letters, Shuishu) that is no operator and no slot.
  *  @param {string | undefined | null} char */

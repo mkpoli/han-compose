@@ -334,6 +334,17 @@ export declare class Composer {
         pua: any;
         fixed: boolean;
     };
+    /** A blank space operand: no ink, in the box its node gives it. */
+    spacePlaceholder(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        space: any;
+        fixed: boolean;
+    };
     /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
      *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
     alternatives(node: any, place: any): any[];
