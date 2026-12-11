@@ -519,6 +519,8 @@ export declare class Composer {
      * A fresh composer isolates the ordinary layout's joints and weight adjustments.
      * The result is local to this loader pass, since more source shards can arrive. */
     hookInkBounds(node: any): any;
+    /** Whether an enclosing lower-left operand has a usable native `⿺0` host library. */
+    hasNativeLowerLeftHost(outer: any): any;
     /** Place the enclosing strokes and map their opening into the same cell. */
     lowerLeftFrame(node: any, region: any, counterEntry?: null): {
         frame: {
@@ -721,8 +723,10 @@ export declare class Composer {
     } | null;
     /** Set the lower-left cavity of a ⿹ donor frame, keeping full baseline height and clear right edge. */
     clearRightTopRoom(piece: any, char: any): any;
-    /** Intersect a donor's interior with the ink-free space above its foot.
-     * A rectangular replacement fills corners the original inner glyph left open. */
+    /** Intersect a donor's interior with the ink-free space above its foot on the closed sides
+     *  (left, bottom), while keeping the full ink-free opening on the open sides (right, top)
+     *  with a small sweep-tip allowance on the right. Keep 尅's shoulder-aligned cap so 口/日
+     *  in 克 stay proportional; let 𮇇/米 use the full opening without 亡's narrow left inset. */
     clearLowerLeftRoom(piece: any, char: any): any;
     /** The kin an enclosing part is drawn as (`_kin`): of the characters written over the same lower
      *  part that many hold in that place (走 for 足, 麥 for ⿱𡗗夂), the one with most hosts there, as
