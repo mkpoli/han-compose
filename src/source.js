@@ -9,7 +9,7 @@ import { onlyBundled } from './local.js'
 import { fetchBundled, hasUnicodeGlyph, unicodeSource } from './unicode.js'
 import { hasTangut, tangutSource } from './tangut.js'
 import { hasBopomofo, bopomofoSource } from './bopomofo.js'
-import { hasSmallSeal, smallSealSource } from './small-seal.js'
+import { hasSmallSeal, hasSmallSealTemplate, smallSealSource, smallSealTemplatesSource } from './small-seal.js'
 import { hasNewKorean, newKoreanSource } from './new-korean.js'
 import { hasShuishu, shuishuSource } from './shuishu.js'
 import { hasJurchen, jurchenSource } from './jurchen.js'
@@ -59,6 +59,7 @@ export function traitsOf(sequence) {
     tangut: hasTangut(work),
     bopomofo: hasBopomofo(work),
     seal: hasSmallSeal(work),
+    sealTemplates: hasSmallSealTemplate(work),
     newKorean: hasNewKorean(work),
     shuishu: hasShuishu(work),
     jurchen: hasJurchen(work),
@@ -115,6 +116,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', separate = false
   if (traits.tangut) source = overlay(tangutSource, source, 'sources/tangut/outlines.json.gz')
   if (traits.bopomofo) source = overlay(bopomofoSource, source, 'sources/bopomofo/outlines.json.gz', { style: fontStyle })
   if (traits.seal) source = overlay(smallSealSource, source, 'sources/small-seal/outlines.json.gz')
+  if (traits.sealTemplates) source = overlay(smallSealTemplatesSource, source, 'sources/small-seal/templates.json.gz')
   if (traits.newKorean) source = overlay(newKoreanSource, source, 'sources/new-korean/outlines.json.gz')
   if (traits.shuishu) source = overlay(shuishuSource, source, 'sources/shuishu/outlines.json.gz')
   if (traits.jurchen) source = overlay(jurchenSource, source, 'sources/jurchen/outlines.json.gz')

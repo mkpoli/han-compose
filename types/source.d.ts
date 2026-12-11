@@ -4,6 +4,7 @@ export declare function traitsOf(sequence: any): {
     tangut: boolean;
     bopomofo: boolean;
     seal: boolean;
+    sealTemplates: boolean;
     newKorean: boolean;
     shuishu: boolean;
     jurchen: boolean;

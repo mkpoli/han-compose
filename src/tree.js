@@ -74,7 +74,7 @@ export function strokeChain(chars, at) {
 }
 
 /** The longest custom component, in code points. */
-const CUSTOM_LONGEST = 48
+const CUSTOM_LONGEST = 128
 /** @type {ReadonlyArray<readonly ['numbered' | 'entity' | 'chain', string, string, RegExp]>} */
 const CUSTOM_FORMS = [
   ['numbered', '{', '}', /^[0-9]{1,4}$/],

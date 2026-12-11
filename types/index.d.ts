@@ -203,6 +203,7 @@ export declare const dataUrls: {
     'sources/bopomofo/outlines.json.gz': string;
     'sources/new-korean/outlines.json.gz': string;
     'sources/small-seal/outlines.json.gz': string;
+    'sources/small-seal/templates.json.gz': string;
     'sources/shuishu/outlines.json.gz': string;
     'sources/jurchen/outlines.json.gz': string;
     'sources/regular-latin/outlines.json.gz': string;
