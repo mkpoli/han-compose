@@ -1,8 +1,14 @@
+export type StemCut = {
+    yCut: number;
+    stemX0: number;
+    stemX1: number;
+};
 export type YaoGroup = {
     indices: number[];
     box: number[];
     score: number;
     rawScore: number;
+    stemCut?: StemCut;
 };
 export type CollapsedYaoHost = {
     host: string;
@@ -27,11 +33,21 @@ export declare function collectYaoHosts(text: string): string[];
 export declare function collapseYaoHost(text: string, lookupEncoded?: ((seq: string) => string | null) | null): CollapsedYaoHost | null;
 /** Detect up to `expectedCount` 幺 contour groups in `part` (handles both stroke-separated and merged fonts).
  * @param {{ contours: any[], box: number[] }} part @param {number} expectedCount
+ * @param {{ nativeYao?: { contours: any[], box: number[] } | null, sites?: { center: [number, number], hasBelow: boolean }[] }} [opts]
  * @returns {YaoGroup[]} */
 export declare function findYaoGroups(part: {
     contours: any[];
     box: number[];
-}, expectedCount: number): YaoGroup[];
+}, expectedCount: number, opts?: {
+    nativeYao?: {
+        contours: any[];
+        box: number[];
+    } | null;
+    sites?: {
+        center: [number, number];
+        hasBelow: boolean;
+    }[];
+}): YaoGroup[];
 /** Fit `yaoPart(formId, fontStyle)` to `targetBox` and adjust its stroke weight isotropically in
  * target coordinates to match the ink density of `originalPart`.
  * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox
@@ -50,14 +66,17 @@ export declare function decomposedYaoGroups(glyph: {
 }, host: string, siteCount: number, fontStyle?: string, isPrimary?: boolean): YaoGroup[] | null;
 /** Cached site-aligned 幺 groups for `glyph`: prefers `han-decompose`'s verified contour cuts on
  * primary Source Han Serif glyphs, falling back to geometric detection on uncatalogued hosts or
- * other faces (rejecting fused glyphs that swallow a lower stacked sibling).
+ * other faces (supporting both separate 幺 contours and stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host @param {number} siteCount
- * @param {string} [fontStyle] @param {boolean} [isPrimary]
+ * @param {string} [fontStyle] @param {boolean} [isPrimary] @param {{ contours: any[], box: number[] } | null} [nativeYao]
  * @returns {YaoGroup[] | null} */
 export declare function alignedYaoGroups(glyph: {
     contours: any[];
     box: number[];
-}, host: string, siteCount: number, fontStyle?: string, isPrimary?: boolean): YaoGroup[] | null;
+}, host: string, siteCount: number, fontStyle?: string, isPrimary?: boolean, nativeYao?: {
+    contours: any[];
+    box: number[];
+} | null): YaoGroup[] | null;
 /**
  * Identify the 5 separate Noto Serif strokes of a native detached 幺 (`bar`, `dot`, `midDiag`,
  * `topDiag`, `shortDot`). Returns null for merged/non-5-contour or non-detached faces so callers
@@ -127,11 +146,12 @@ export declare function classifyDetachedYao5(glyph: {
 /** Replace only the edited 幺 occurrence(s) inside `glyph`, keeping every other stroke and layout
  * proportion native to `host`. On 5-contour native detached 幺 glyphs (Noto Serif CJK JP), keeps
  * native strokes untouched for `detached` and edits only the upper turn for `folded`/`returning`;
- * falls back to weight-matched whole-幺 replacement on merged/other glyphs.
+ * falls back to weight-matched whole-幺 replacement on merged/other glyphs (preserving the lower
+ * vertical stem intact on stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
  * @param {number[][]} paths @param {{ index: number, path: number[], formId: string }[]} edits
  * @param {number[]} region @param {boolean} atRoot
- * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null }} [opts] */
+ * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null, nativeYao?: { contours: any[], box: number[] } | null }} [opts] */
 export declare function replaceYaoInPart(glyph: {
     contours: any[];
     box: number[];
@@ -143,6 +163,10 @@ export declare function replaceYaoInPart(glyph: {
     fontStyle?: string;
     isPrimary?: boolean;
     nativeInk?: number | null;
+    nativeYao?: {
+        contours: any[];
+        box: number[];
+    } | null;
 }): {
     part: any;
     source: any;

@@ -1,8 +1,9 @@
 // @ts-check
+import clipper from 'clipper-lib'
 import constants from './constants.json' with { type: 'json' }
 import decomposeCuts from './yao-decompose-cuts.json' with { type: 'json' }
 import hostsIndex from './yao-hosts.json' with { type: 'json' }
-import { ASCENT, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union } from './geometry.js'
+import { ASCENT, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union, wound } from './geometry.js'
 import { prepareWeight } from './mix-contours.js'
 import { tokens } from './tokens.js'
 import { arity, splitToneMarks } from './tree.js'
@@ -10,7 +11,8 @@ import { svgPart, yaoPart } from './u26201-part.js'
 import { resolveYaoForm, u26201Forms } from './yao-forms.js'
 import { yaoDecomposition, yaoOccurrences } from './yao-occurrences.js'
 
-/** @typedef {{ indices: number[], box: number[], score: number, rawScore: number }} YaoGroup */
+/** @typedef {{ yCut: number, stemX0: number, stemX1: number }} StemCut */
+/** @typedef {{ indices: number[], box: number[], score: number, rawScore: number, stemCut?: StemCut }} YaoGroup */
 /** @typedef {{ host: string, paths: number[][], edits: { index: number, path: number[], formId: string }[] }} CollapsedYaoHost */
 
 /** @type {Record<string, [string, string, number]>} */
@@ -179,19 +181,138 @@ function templates() {
   }
   return yaoTemplates
 }
-/** @param {any[]} contours @param {number[]} box */
-function scoreYao(contours, box) {
+/** @type {WeakMap<object, Uint8Array>} */
+const nativeYaoMasks = new WeakMap()
+/** @param {{ contours: any[], box: number[] } | null | undefined} nativeYao */
+function extraTemplatesFor(nativeYao) {
+  if (!nativeYao?.contours?.length || !nativeYao.box) return []
+  let mask = nativeYaoMasks.get(nativeYao)
+  if (!mask) {
+    mask = maskOfContours(nativeYao.contours, nativeYao.box)
+    nativeYaoMasks.set(nativeYao, mask)
+  }
+  return [mask]
+}
+/** @param {any[]} contours @param {number[]} box @param {Uint8Array[]} [extra] */
+function scoreYao(contours, box, extra = []) {
   const mask = maskOfContours(contours, box)
-  return Math.max(...templates().map(t => softScore(mask, t)))
+  let best = 0
+  for (const t of templates()) { const s = softScore(mask, t); if (s > best) best = s }
+  for (const t of extra) { const s = softScore(mask, t); if (s > best) best = s }
+  return best
+}
+
+/** Signed polygon area of a flat `[x0, y0, ...]` ring (positive = CCW in y-up coordinates).
+ * @param {number[]} flat */
+function signedArea(flat) {
+  let sum = 0
+  for (let i = 0; i < flat.length; i += 2) {
+    const j = (i + 2) % flat.length
+    sum += flat[i] * flat[j + 1] - flat[j] * flat[i + 1]
+  }
+  return sum / 2
+}
+
+/** Detect a fused `幺 + 丨` contour (such as Japanese/brush `糸` or `系` where `幺`'s lower bar
+ * merges into the vertical stem of `小`), returning the junction cut above the stem and the upper
+ * `幺` bounding box when the upper slice strongly matches `幺`.
+ * @param {any} contour @param {number[]} box @param {Uint8Array[]} extraTemplates @param {number} wholeScore
+ * @returns {{ box: number[], score: number, stemCut: StemCut } | null} */
+function detectStemCut(contour, box, extraTemplates, wholeScore) {
+  const [x0, y0, x1, y1] = box
+  const w = x1 - x0, h = y1 - y0
+  if (w < 130 || h < 220) return null
+  const H = 64
+  const m = fill(rings([contour], [contour.light], 4), H, box)
+  /** @type {{ span: number, minX: number, maxX: number }[]} */
+  const spans = Array.from({ length: H })
+  for (let r = 0; r < H; r++) {
+    let minX = H, maxX = -1
+    for (let x = 0; x < H; x++) if (m[r * H + x]) { if (x < minX) minX = x; if (x > maxX) maxX = x }
+    spans[r] = maxX >= 0
+      ? { span: (maxX - minX + 1) / H, minX: minX / H, maxX: (maxX + 1) / H }
+      : { span: 0, minX: 1, maxX: 0 }
+  }
+  let stemRows = 0, cutR = -1
+  for (let r = H - 2; r >= Math.floor(H * 0.40); r--) {
+    const s = spans[r]
+    const inBottomHook = r > H * 0.82
+    if (s.span > 0 && s.span < 0.36 && s.minX > 0.14 && s.maxX < 0.86) {
+      stemRows++
+    } else if (stemRows >= 6 && s.span >= 0.45) {
+      cutR = r + 1
+      break
+    } else if (!inBottomHook && s.span >= 0.45) {
+      break
+    }
+  }
+  if (cutR < 0) return null
+  const yCut = y1 - (cutR / H) * h
+  const stemFrac = (yCut - y0) / h
+  if (stemFrac < 0.18 || stemFrac > 0.54) return null
+  const upperBox = [x0, yCut, x1, y1]
+  const upperH = y1 - yCut
+  if (upperH < 120 || w / upperH < 0.24 || w / upperH > 2.4) return null
+  const upperScore = scoreYao([contour], upperBox, extraTemplates)
+  if (upperScore < 0.54 || upperScore <= wholeScore + 0.06) return null
+  // Measure the clean vertical stem's horizontal bounds just below the junction.
+  let sx0 = 1, sx1 = 0
+  const sampleEnd = Math.min(Math.floor(H * 0.82), cutR + 14)
+  for (let r = Math.min(H - 2, cutR + 2); r <= sampleEnd; r++) {
+    const s = spans[r]
+    if (s.span > 0 && s.span < 0.36) {
+      if (s.minX < sx0) sx0 = s.minX
+      if (s.maxX > sx1) sx1 = s.maxX
+    }
+  }
+  if (sx0 >= sx1) { sx0 = 0.38; sx1 = 0.62 }
+  return {
+    box: upperBox,
+    score: upperScore,
+    stemCut: { yCut, stemX0: x0 + sx0 * w, stemX1: x0 + sx1 * w },
+  }
 }
 
 /** Detect up to `expectedCount` 幺 contour groups in `part` (handles both stroke-separated and merged fonts).
  * @param {{ contours: any[], box: number[] }} part @param {number} expectedCount
+ * @param {{ nativeYao?: { contours: any[], box: number[] } | null, sites?: { center: [number, number], hasBelow: boolean }[] }} [opts]
  * @returns {YaoGroup[]} */
-export function findYaoGroups(part, expectedCount) {
+export function findYaoGroups(part, expectedCount, opts = {}) {
+  const extraTemplates = extraTemplatesFor(opts.nativeYao)
+  const sites = opts.sites ?? []
   const boxes = part.contours.map(c => pointsBox(c.light))
+  const cRings = part.contours.map(c => rings([c], [c.light], 4))
+  // Identify inner counter/hole contours (odd polygon-nesting depth with opposite winding to their
+  // immediate enclosing contour) so holes inside 口/白/日 are never mistaken for 幺, while keeping
+  // islands inside enclosures like 囗 (even depth) and parts inside concave bays (辶/匚) eligible.
+  const pointInRing = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number[]} */ flat) => {
+    let inside = false
+    for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
+      const xi = flat[i], yi = flat[i + 1], xj = flat[j], yj = flat[j + 1]
+      if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside
+    }
+    return inside
+  }
+  const areas = cRings.map(r => (r[0] ? signedArea(r[0]) : 0))
+  const holeParent = boxes.map((b, i) => {
+    const ring = cRings[i]?.[0]
+    if (!ring || ring.length < 6 || !areas[i]) return -1
+    const px = ring[0], py = ring[1], ai = Math.abs(areas[i])
+    let depth = 0, parent = -1, parentAbs = Infinity
+    for (let p = 0; p < boxes.length; p++) {
+      if (p === i || Math.abs(areas[p]) <= ai) continue
+      const bp = boxes[p]
+      if (b[0] < bp[0] || b[2] > bp[2] || b[1] < bp[1] || b[3] > bp[3]) continue
+      const pr = cRings[p]?.[0]
+      if (!pr || pr.length < 6 || !pointInRing(px, py, pr)) continue
+      depth++
+      if (Math.abs(areas[p]) < parentAbs) { parentAbs = Math.abs(areas[p]); parent = p }
+    }
+    return depth % 2 === 1 && parent >= 0 && areas[parent] * areas[i] < 0 ? parent : -1
+  })
+  const isHole = holeParent.map(p => p >= 0)
   const M = 96
-  const cMasks = part.contours.map(c => fill(rings([c], [c.light], 4), M, part.box))
+  const cMasks = cRings.map(r => fill(r, M, part.box))
   /** @param {number} i @param {number} j */
   const touches = (i, j) => {
     const a = boxes[i], b = boxes[j]
@@ -222,7 +343,7 @@ export function findYaoGroups(part, expectedCount) {
       const curBox = union([...set].map(i => boxes[i]))
       const cw = boxWidth(curBox), ch = boxHeight(curBox)
       for (let k = 0; k < boxes.length; k++) {
-        if (set.has(k)) continue
+        if (set.has(k) || isHole[k]) continue
         const bk = boxes[k]
         let hits = false
         for (const u of set) if (touches(u, k)) { hits = true; break }
@@ -232,12 +353,22 @@ export function findYaoGroups(part, expectedCount) {
         if (boxWidth(bk) > cw * 1.05 && boxHeight(bk) < ch * 0.35) continue
         const nextBox = union([curBox, bk])
         if (boxWidth(nextBox) > cw * 1.55 || boxHeight(nextBox) > ch * 1.15) continue
-        const before = scoreYao([...set].map(i => part.contours[i]), curBox)
-        const after = scoreYao([...set, k].map(i => part.contours[i]), nextBox)
+        const before = scoreYao([...set].map(i => part.contours[i]), curBox, extraTemplates)
+        const after = scoreYao([...set, k].map(i => part.contours[i]), nextBox, extraTemplates)
         if (after >= before - 0.10 && after >= 0.54) { set.add(k); changed = true }
       }
     }
     return [...set].sort((a, b) => a - b)
+  }
+
+  const fw = boxWidth(part.box) || 1, fh = boxHeight(part.box) || 1
+  /** When expected site geometry is known, keep candidates that match at least one expected site.
+   * @param {number[]} box @param {boolean} isStemCut */
+  const fitsAnySite = (box, isStemCut) => {
+    if (!sites.length) return true
+    const ax = ((box[0] + box[2]) / 2 - part.box[0]) / fw
+    const ay = ((box[1] + box[3]) / 2 - part.box[1]) / fh
+    return sites.some(s => (!isStemCut || s.hasBelow) && Math.hypot(ax - s.center[0], ay - s.center[1]) <= 0.45)
   }
 
   /** @type {YaoGroup[]} */
@@ -245,7 +376,10 @@ export function findYaoGroups(part, expectedCount) {
   const seen = new Set()
   /** @param {number[]} idxs @param {boolean} [doAbsorb] */
   const consider = (idxs, doAbsorb = true) => {
-    const finalIdxs = doAbsorb ? absorbTouching(idxs) : [...new Set(idxs)].sort((a, b) => a - b)
+    const base = doAbsorb ? absorbTouching(idxs) : [...new Set(idxs)]
+    const withHoles = new Set(base.filter(k => !isHole[k]))
+    for (let k = 0; k < boxes.length; k++) if (isHole[k] && withHoles.has(holeParent[k])) withHoles.add(k)
+    const finalIdxs = [...withHoles].sort((a, b) => a - b)
     if (!finalIdxs.length || finalIdxs.length > 6) return
     const key = finalIdxs.join(',')
     if (seen.has(key)) return
@@ -259,7 +393,7 @@ export function findYaoGroups(part, expectedCount) {
     let orphaned = 0
     const set = new Set(finalIdxs)
     for (let k = 0; k < boxes.length; k++) {
-      if (set.has(k)) continue
+      if (set.has(k) || isHole[k]) continue
       const bk = boxes[k]
       if (bk[0] >= box[0] - w * 0.2 && bk[2] <= box[2] + w * 0.2 &&
           bk[1] >= box[1] - Math.max(h * 0.14, 30) && bk[3] <= box[3] + Math.max(h * 0.10, 25) &&
@@ -267,17 +401,33 @@ export function findYaoGroups(part, expectedCount) {
         for (const u of set) if (touches(u, k)) { orphaned++; break }
       }
     }
-    const rawScore = scoreYao(finalIdxs.map(i => part.contours[i]), box)
+    const rawScore = scoreYao(finalIdxs.map(i => part.contours[i]), box, extraTemplates)
     const score = rawScore - orphaned * 0.06 + (finalIdxs.length === 5 ? 0.02 : 0)
-    if (rawScore >= 0.54) candidates.push({ indices: finalIdxs, box, score, rawScore })
+    if (rawScore >= 0.54 && fitsAnySite(box, false)) {
+      candidates.push({ indices: finalIdxs, box, score, rawScore })
+    }
   }
 
-  for (let i = 0; i < boxes.length; i++) consider([i], false)
+  const allowStemCut = !sites.length || sites.some(s => s.hasBelow)
   for (let i = 0; i < boxes.length; i++) {
+    if (isHole[i]) continue
+    consider([i], false)
+    if (allowStemCut) {
+      const wholeScore = scoreYao([part.contours[i]], boxes[i], extraTemplates)
+      const cut = detectStemCut(part.contours[i], boxes[i], extraTemplates, wholeScore)
+      if (cut && fitsAnySite(cut.box, true)) {
+        const idxs = [i]
+        for (let k = 0; k < boxes.length; k++) if (isHole[k] && holeParent[k] === i) idxs.push(k)
+        candidates.push({ indices: idxs.sort((a, b) => a - b), box: cut.box, score: cut.score, rawScore: cut.score, stemCut: cut.stemCut })
+      }
+    }
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    if (isHole[i]) continue
     const bi = boxes[i]
     if (boxWidth(bi) < 55) continue
     for (let j = 0; j < boxes.length; j++) {
-      if (i === j) continue
+      if (i === j || isHole[j]) continue
       const bj = boxes[j]
       if (bj[3] <= bi[3] + 25 || hasBarrierBetween(bi, bj)) continue
       const estW = Math.max(bi[2], bj[2]) - Math.min(bi[0], bj[0])
@@ -298,12 +448,12 @@ export function findYaoGroups(part, expectedCount) {
       if (inside.length < 2 || inside.length > 8) continue
       consider(inside, true)
       let cur = inside.slice()
-      let curScore = scoreYao(cur.map(k => part.contours[k]), union(cur.map(k => boxes[k])))
+      let curScore = scoreYao(cur.map(k => part.contours[k]), union(cur.map(k => boxes[k])), extraTemplates)
       while (cur.length > 4) {
         let bestDrop = -1, bestDropScore = curScore
         for (let m = 0; m < cur.length; m++) {
           const next = cur.filter((_, k) => k !== m)
-          const ns = scoreYao(next.map(k => part.contours[k]), union(next.map(k => boxes[k])))
+          const ns = scoreYao(next.map(k => part.contours[k]), union(next.map(k => boxes[k])), extraTemplates)
           if (ns > bestDropScore + 0.015) { bestDropScore = ns; bestDrop = m }
         }
         if (bestDrop < 0) break
@@ -344,38 +494,40 @@ function childRegion(op, index, [x0, y0, x1, y1]) {
   return [x0, y0, x1, y1]
 }
 
-/** Expected normalized [cx, cy] (0..1, y up) and whether another component sits below each 幺 site.
- * @param {string} host @returns {{ center: [number, number], hasBelow: boolean }[]} */
+/** Expected normalized [cx, cy] (0..1, y up) and whether other components sit above/below each 幺 site.
+ * @param {string} host @returns {{ center: [number, number], hasBelow: boolean, hasAbove: boolean }[]} */
 function expectedSites(host) {
-  /** @type {{ center: [number, number], hasBelow: boolean }[]} */
+  /** @type {{ center: [number, number], hasBelow: boolean, hasAbove: boolean }[]} */
   const sites = []
-  /** @param {string} text @param {number[]} region @param {boolean} hasBelow */
-  function walk(text, region, hasBelow) {
+  /** @param {string} text @param {number[]} region @param {boolean} hasBelow @param {boolean} hasAbove */
+  function walk(text, region, hasBelow, hasAbove) {
     const list = tokens(text)
     let at = 0
-    /** @param {number[]} box @param {boolean} below */
-    function read(box, below) {
+    /** @param {number[]} box @param {boolean} below @param {boolean} above */
+    function read(box, below, above) {
       if (at >= list.length) return
       const tok = list[at++]
       const count = arity(tok.text)
       if (count > 0) {
         for (let i = 0; i < count; i++) {
           const childBelow = below || ((tok.text === '⿱' && i === 0) || (tok.text === '⿳' && i < 2))
-          read(childRegion(tok.text, i, box), childBelow)
+          const childAbove = above || ((tok.text === '⿱' && i === 1) || (tok.text === '⿳' && i > 0) ||
+            ((tok.text === '⿵' || tok.text === '⿸' || tok.text === '⿹' || tok.text === '⿴') && i === 1))
+          read(childRegion(tok.text, i, box), childBelow, childAbove)
         }
         return
       }
       const { rest } = splitToneMarks(tok.text)
       if (rest === '幺' || resolveYaoForm(rest)) {
-        sites.push({ center: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], hasBelow: below })
+        sites.push({ center: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], hasBelow: below, hasAbove: above })
         return
       }
       const sub = yaoDecomposition(rest)
-      if (sub) walk(sub.ids, box, below)
+      if (sub) walk(sub.ids, box, below, above)
     }
-    read(region, hasBelow)
+    read(region, hasBelow, hasAbove)
   }
-  walk(host, [0, 0, 1, 1], false)
+  walk(host, [0, 0, 1, 1], false, false)
   return sites
 }
 
@@ -498,27 +650,37 @@ const detectedCache = new WeakMap()
 
 /** Cached site-aligned 幺 groups for `glyph`: prefers `han-decompose`'s verified contour cuts on
  * primary Source Han Serif glyphs, falling back to geometric detection on uncatalogued hosts or
- * other faces (rejecting fused glyphs that swallow a lower stacked sibling).
+ * other faces (supporting both separate 幺 contours and stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host @param {number} siteCount
- * @param {string} [fontStyle] @param {boolean} [isPrimary]
+ * @param {string} [fontStyle] @param {boolean} [isPrimary] @param {{ contours: any[], box: number[] } | null} [nativeYao]
  * @returns {YaoGroup[] | null} */
-export function alignedYaoGroups(glyph, host, siteCount, fontStyle = 'serif', isPrimary = true) {
+export function alignedYaoGroups(glyph, host, siteCount, fontStyle = 'serif', isPrimary = true, nativeYao = null) {
   let byHost = detectedCache.get(glyph)
   if (!byHost) { byHost = new Map(); detectedCache.set(glyph, byHost) }
-  const cacheKey = `${host}:${siteCount}:${fontStyle}:${isPrimary ? 1 : 0}`
+  const cacheKey = `${host}:${siteCount}:${fontStyle}:${isPrimary ? 1 : 0}:${nativeYao ? 1 : 0}`
   if (byHost.has(cacheKey)) return byHost.get(cacheKey) ?? null
   const verified = decomposedYaoGroups(glyph, host, siteCount, fontStyle, isPrimary)
   if (verified) { byHost.set(cacheKey, verified); return verified }
-  const found = findYaoGroups(glyph, siteCount)
+  const meta = expectedSites(host)
+  const found = findYaoGroups(glyph, siteCount, { nativeYao, sites: meta.length === siteCount ? meta : [] })
   let result = found.length === siteCount ? alignGroupsToSites(host, found, glyph.box) : null
   if (result) {
-    const meta = expectedSites(host)
     if (meta.length === result.length) {
       const boxes = glyph.contours.map(c => pointsBox(c.light))
+      const fw = boxWidth(glyph.box) || 1, fh = boxHeight(glyph.box) || 1
       const valid = result.every((group, idx) => {
-        if (!meta[idx].hasBelow) return true
-        const cut = new Set(group.indices)
         const [gx0, gy0, gx1, gy1] = group.box
+        const ax = ((gx0 + gx1) / 2 - glyph.box[0]) / fw
+        const ay = ((gy0 + gy1) / 2 - glyph.box[1]) / fh
+        const [ex, ey] = meta[idx].center
+        if (Math.hypot(ax - ex, ay - ey) > 0.45) return false
+        const cut = new Set(group.indices)
+        if (meta[idx].hasAbove) {
+          const upperLimit = gy1 - (gy1 - gy0) * 0.20
+          if (!boxes.some((b, k) => !cut.has(k) && b[2] > gx0 && b[0] < gx1 && b[3] > upperLimit)) return false
+        }
+        if (!meta[idx].hasBelow) return !group.stemCut
+        if (group.stemCut) return true
         const limit = gy0 + (gy1 - gy0) * 0.20
         return boxes.some((b, k) => !cut.has(k) && b[2] > gx0 && b[0] < gx1 && b[1] < limit)
       })
@@ -683,17 +845,107 @@ function returningContoursFromNative(cls) {
   return [bar.c, dot.c, midDiag.c, topDiag.c, newShortDot, cap]
 }
 
+const CLIP_SCALE = 64
+/** Intersect `contours` against one or more rectangular clip boxes (in font coordinates), returning
+ * polygonal contours matching the original winding sign. An optional `keepOuter(box)` predicate
+ * filters each clipped outer polygon (and its holes) by bounding box.
+ * @param {any[]} contours @param {number[][]} clipRects @param {((box: number[]) => boolean) | null} [keepOuter] */
+function clipContoursToRects(contours, clipRects, keepOuter = null) {
+  const subj = []
+  let origSign = 0
+  for (const c of contours) {
+    for (const flat of rings([c], [c.light], 8)) {
+      if (flat.length < 6) continue
+      const area = signedArea(flat)
+      if (!origSign && area) origSign = Math.sign(area)
+      const pts = []
+      for (let i = 0; i < flat.length; i += 2) pts.push({ X: Math.round(flat[i] * CLIP_SCALE), Y: Math.round(flat[i + 1] * CLIP_SCALE) })
+      subj.push(pts)
+    }
+  }
+  if (!subj.length) return []
+  const clip = clipRects.map(([rx0, ry0, rx1, ry1]) => [
+    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
+    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
+    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
+    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
+  ])
+  const engine = new clipper.Clipper()
+  engine.AddPaths(subj, clipper.PolyType.ptSubject, true)
+  engine.AddPaths(clip, clipper.PolyType.ptClip, true)
+  const tree = new clipper.PolyTree()
+  engine.Execute(clipper.ClipType.ctIntersection, tree, clipper.PolyFillType.pftNonZero, clipper.PolyFillType.pftNonZero)
+  const out = []
+  const toContour = (/** @type {{ X: number, Y: number }[]} */ path, /** @type {number} */ wantSign) => {
+    if (path.length < 3) return null
+    /** @type {number[]} */
+    const flat = []
+    for (const pt of path) flat.push(pt.X / CLIP_SCALE, pt.Y / CLIP_SCALE)
+    if (Math.abs(signedArea(flat)) < 2) return null
+    if (wantSign && Math.sign(signedArea(flat)) !== wantSign) {
+      for (let a = 0, b = flat.length - 2; a < b; a += 2, b -= 2) {
+        const tx = flat[a], ty = flat[a + 1]
+        flat[a] = flat[b]; flat[a + 1] = flat[b + 1]
+        flat[b] = tx; flat[b + 1] = ty
+      }
+    }
+    const ops = [['M', 1, false]]
+    for (let i = 2; i < flat.length; i += 2) ops.push(['L', 1, false])
+    return { ops, light: flat, heavy: flat }
+  }
+  for (const poly of clipper.JS.PolyTreeToExPolygons(tree)) {
+    const outer = toContour(poly.outer, origSign || 1)
+    if (!outer) continue
+    if (keepOuter && !keepOuter(pointsBox(outer.light))) continue
+    out.push(outer)
+    for (const hole of poly.holes) {
+      const h = toContour(hole, -(origSign || 1))
+      if (h) out.push(h)
+    }
+  }
+  return out
+}
+
+/** Find the vertical join height inside `targetBox` where the replacement 幺's lowest stroke
+ * crosses the kept vertical stem column `[stemCut.stemX0, stemCut.stemX1]`.
+ * @param {{ contours: any[], box: number[] }} rep @param {number[]} targetBox @param {StemCut} stemCut */
+function stemJoinY(rep, targetBox, stemCut) {
+  const [rx0, ry0, rx1, ry1] = rep.box
+  const [tx0, ty0, tx1, ty1] = targetBox
+  const sx = (tx1 - tx0) / Math.max(1, rx1 - rx0)
+  const sy = (ty1 - ty0) / Math.max(1, ry1 - ry0)
+  const lowLimit = ty0 + (ty1 - ty0) * 0.45
+  let minY = Infinity, maxY = -Infinity, sumY = 0, count = 0
+  for (const c of rep.contours) {
+    for (const flat of rings([c], [c.light], 6)) {
+      for (let i = 0; i < flat.length; i += 2) {
+        const x = tx0 + (flat[i] - rx0) * sx
+        const y = ty0 + (flat[i + 1] - ry0) * sy
+        if (x >= stemCut.stemX0 - 15 && x <= stemCut.stemX1 + 15 && y <= lowLimit) {
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+          sumY += y
+          count++
+        }
+      }
+    }
+  }
+  const mid = count ? (minY + sumY / count) / 2 : stemCut.yCut + 30
+  return Math.max(stemCut.yCut + 15, Math.min(stemCut.yCut + 85, mid))
+}
+
 /** Replace only the edited 幺 occurrence(s) inside `glyph`, keeping every other stroke and layout
  * proportion native to `host`. On 5-contour native detached 幺 glyphs (Noto Serif CJK JP), keeps
  * native strokes untouched for `detached` and edits only the upper turn for `folded`/`returning`;
- * falls back to weight-matched whole-幺 replacement on merged/other glyphs.
+ * falls back to weight-matched whole-幺 replacement on merged/other glyphs (preserving the lower
+ * vertical stem intact on stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
  * @param {number[][]} paths @param {{ index: number, path: number[], formId: string }[]} edits
  * @param {number[]} region @param {boolean} atRoot
- * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null }} [opts] */
+ * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null, nativeYao?: { contours: any[], box: number[] } | null }} [opts] */
 export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts = {}) {
-  const { fontStyle = 'serif', isPrimary = true, nativeInk = null } = opts
-  const groups = alignedYaoGroups(glyph, host, paths.length, fontStyle, isPrimary)
+  const { fontStyle = 'serif', isPrimary = true, nativeInk = null, nativeYao = null } = opts
+  const groups = alignedYaoGroups(glyph, host, paths.length, fontStyle, isPrimary, nativeYao)
   if (!groups) return null
   const cut = new Set()
   /** @type {any[]} */
@@ -703,7 +955,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
   for (const edit of edits) {
     const group = groups[edit.index]
     if (!group) return null
-    const native5 = classifyDetachedYao5(glyph, group.indices, group.box)
+    const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
     if (native5) {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
@@ -728,12 +980,36 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
   }
   const pieces = []
   const kept = [...keep, ...nativeAdditions]
-  if (kept.length) pieces.push(placed(derived(glyph, kept, glyph.box), glyph.box, glyph.box, partInk(glyph), `glyph ${host}`))
   for (const { group, formId } of wholeSwaps) {
-    const orig = makePart(group.indices.map(i => glyph.contours[i]))
-    const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
-    pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
+    const srcContours = group.indices.map(i => glyph.contours[i])
+    let orig
+    if (group.stemCut) {
+      const origBox = union(srcContours.map(c => pointsBox(c.light)))
+      const upperContours = clipContoursToRects(srcContours, [[origBox[0] - 20, group.stemCut.yCut, origBox[2] + 20, origBox[3] + 20]])
+      orig = upperContours.length ? makePart(upperContours) : makePart(srcContours)
+      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
+      const joinY = stemJoinY(rep, group.box, group.stemCut)
+      const stemCut = group.stemCut
+      const stemContours = clipContoursToRects(srcContours, [
+        [origBox[0] - 20, origBox[1] - 20, origBox[2] + 20, stemCut.yCut - 4],
+        [stemCut.stemX0 - 6, stemCut.yCut - 30, stemCut.stemX1 + 6, joinY],
+      ], polyBox =>
+        polyBox[0] <= stemCut.stemX1 + 12 &&
+        polyBox[2] >= stemCut.stemX0 - 12 &&
+        polyBox[1] <= origBox[1] + (stemCut.yCut - origBox[1]) * 0.45
+      )
+      kept.push(...stemContours)
+      pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
+    } else {
+      orig = makePart(srcContours)
+      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
+      pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
+    }
   }
+  // Normalize outer winding via `wound` so kept host/stem contours always share `WINDING` with `rep`
+  // and overlapping stem-to-幺 junctions stay solidly filled under SVG nonzero fill-rule.
+  const baseGlyph = /** @type {any} */ (glyph).reverse ? glyph : wound(glyph)
+  if (kept.length) pieces.unshift(placed(derived(baseGlyph, kept, glyph.box), glyph.box, glyph.box, partInk(glyph), `glyph ${host}`))
   const merged = svgPart(svgPath(pieces))
   return [{ ...placed(merged, glyph.box, target, partInk(merged), `${host} · 幺`), fixed: true }]
 }
