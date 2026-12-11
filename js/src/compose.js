@@ -8306,8 +8306,14 @@ export class Composer {
     const curve = (density, axis) => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * density / 1000
     const density = group.reduce((s, p) => { const [sx, sy] = scaleOf(p); return s + (p.inkLength ?? p.part.inkLength ?? partInk(p.part)) * (sx + sy) / 2 }, 0)
     const ratio = [0, 1].map(axis => stem[axis][1] / stem[axis][0] - 1)
+    const SEAL_STEM = 29.3
+    const SEAL_RATIO = 48.82 / 29.3 - 1
+    const SEAL_TARGET = 40
+    const isSealPart = p => /[\u{3D000}-\u{3FC3F}]|&SEAL-[A-Za-z0-9_-]+;/u.test(p.origin ?? p.part?.char ?? '')
     // The stroke widths the whole drawing is brought to, which a placeholder's outline follows.
-    this.stroke = [curve(density, 0), curve(density, 1)]
+    this.stroke = group.some(isSealPart) && group.every(p => p.empty !== undefined || isSealPart(p))
+      ? [SEAL_TARGET, SEAL_TARGET]
+      : [curve(density, 0), curve(density, 1)]
     // The powers of a part's scale its stroke width follows in the font's own characters.
     const powers = C.PART_STEMS
     // Per axis, each weighted part with the stroke width it is drawn at before weighting and how
@@ -8316,6 +8322,25 @@ export class Composer {
     for (const p of group) {
       if (p.empty !== undefined || p.fixed) continue
       const weight = [], target = p.target.slice(), scale = scaleOf(p)
+      if (isSealPart(p)) {
+        const baked = p.part.contours[0]?.scaled ?? [1, 1]
+        for (const axis of [0, 1]) {
+          const box = p.balanceBox ?? p.source
+          const extent = box[axis + 2] - box[axis]
+          if (extent <= 2 * SEAL_STEM) {
+            const middle = (target[axis] + target[axis + 2]) / 2
+            target[axis] = middle - SEAL_TARGET / 2
+            target[axis + 2] = middle + SEAL_TARGET / 2
+            weight.push(0)
+            continue
+          }
+          const raw = (SEAL_TARGET / (Math.max(scale[axis] * baked[axis], 0.1) * SEAL_STEM) - 1) / SEAL_RATIO
+          weight.push(Math.min(p.weightLimit?.[axis] ?? 1.8, Math.max(-0.75, raw)))
+        }
+        p.target = target
+        p.weight = weight
+        continue
+      }
       const first = p.part.contours[0], baked = first?.scaled ?? [1, 1]
       // A static face's own outline is grown by one amount whatever the stroke, so its weight is
       // counted against its glyph's stem. A fallback's is grown in proportion to its stem.
