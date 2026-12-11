@@ -385,14 +385,6 @@ TEMPLATE_ON = 0.6
 COVERING = frozenset("⿴⿵⿶⿷")
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
-#: Top-only cover radicals that have no upper-left L-frame form: written with ⿸, they stack as ⿱.
-_UPPER_LEFT_COVER_OUTERS = frozenset({
-    "髟", "⾽", "耂", "⺹", "宀", "⼧", "冖", "⼍", "穴", "⽳",
-    "雨", "⾬", "⻗", "癶", "⽨", "艹", "⺾", "⺿", "⻀", "卝",
-    "艹", "艹", "艹\ufe00", "艹\ufe01",
-    "艹\U000e0100", "艹\U000e0101", "艹\U000e0102", "艹\U000e0103", "艹\U000e0104", "艹\U000e0105",
-    "𥫗", "⺮", "爫", "⺤", "⺥", "罒", "⺲", "龸", "覀", "⻃", "襾", "⾑",
-})
 
 
 @cache
@@ -3344,7 +3336,7 @@ class Composer:
         return replace(best, layout=layout), same
 
     def _requested_enclosure(self, node: Node) -> Node:
-        """Literal insertion conventions and top-only cover radicals written with ⿸."""
+        """Literal insertion conventions and ⿸耂 -> ⿱耂 equivalence."""
         if isinstance(node, tuple) and len(node) == 3 and not getattr(node, "note", None):
             op, outer, inner = node
             if op == "⿹" and key(outer) in ("須", "⿰彡頁"):
@@ -3355,7 +3347,7 @@ class Composer:
                 return ("⿱", "宀", ("⿰", "爿", inner))
             if op == "⿸" and key(outer) in ("朕", "⿰月关"):
                 return ("⿰", "月", ("⿱", "关", inner))
-            if op == "⿸" and isinstance(outer, str) and outer in _UPPER_LEFT_COVER_OUTERS:
+            if op == "⿸" and isinstance(outer, str) and outer in ("耂", "⺹"):
                 return ("⿱", outer, inner)
         return node
 

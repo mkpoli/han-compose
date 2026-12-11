@@ -214,11 +214,6 @@ const FILLED_TOP_FRAMES = new Map([
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
 const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
-// Top-only cover radicals that have no upper-left L-frame form: written with ⿸ (e.g. ⿸髟龰,
-// ⿸耂子, ⿸雨木), they stack over the inner part as ⿱ instead of squeezing it beside the bare glyph.
-const UPPER_LEFT_COVER_OUTERS = new Set([
-  '髟', '耂', '宀', '冖', '穴', '雨', '癶', '艹', '⺿', '⻀', '𥫗', '爫', '罒', '龸', '覀', '襾',
-])
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
@@ -5188,7 +5183,9 @@ export class Composer {
     if (op === '⿸' && (outer === '攸' || keyOf(outer) === '⿲亻丨攵')) return { tree: ['⿲', '亻', '丨', ['⿱', '攵', inner]], innerIndex: 3 }
     if (op === '⿸' && (outer === '𪧇' || keyOf(outer) === '⿱宀爿')) return { tree: ['⿱', '宀', ['⿰', '爿', inner]], innerIndex: 2 }
     if (op === '⿸' && (outer === '朕' || keyOf(outer) === '⿰月关')) return { tree: ['⿰', '月', ['⿱', '关', inner]], innerIndex: 2 }
-    if (op === '⿸' && typeof outer === 'string' && UPPER_LEFT_COVER_OUTERS.has(partKey(outer))) {
+    // CHISE writes 耂 (and its CJK Radical Supplement ⺹) with ⿸ (e.g. 老 = ⿸耂匕, 者 = ⿱⿸耂丶日),
+    // which is structurally identical to a vertical stack ⿱耂X.
+    if (op === '⿸' && typeof outer === 'string' && partKey(outer) === '耂') {
       return { tree: ['⿱', outer, inner], innerIndex: 1 }
     }
     return null
