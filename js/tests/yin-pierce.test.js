@@ -114,3 +114,26 @@ it('falls back to default stem share when 乚 is excluded from glyph lookup', as
   expect(yinBox[0]).toBeGreaterThan(kouBox[0] + kouBox[2] * 0.25)
   expect(yinBox[0]).toBeLessThan(kouBox[0] + kouBox[2] / 2)
 })
+
+for (const seq of ['⿷⿹⿻乚口口昌', '⿷⿹⿻口乚口昌']) {
+  it(`lays out 黽-frame ${seq} with top 口, bisecting 乚, lower-left, and lower-right in compose and sketch`, async () => {
+    const src = source()
+    const cold = await sketch(src, seq)
+    const { parts } = await compose(src, seq, { separate: true })
+    expect(parts).toHaveLength(4)
+    const yinIdx = seq[3] === '乚' ? 0 : 1
+    const yinBox = parts[yinIdx].box
+    const kouBox = parts[1 - yinIdx].box
+    const leftBox = parts[2].box
+    const rightBox = parts[3].box
+    // 口 sits at the top above both lower-left and lower-right operands (y-down SVG).
+    expect(kouBox[1] + kouBox[3]).toBeLessThan(leftBox[1])
+    expect(kouBox[1] + kouBox[3]).toBeLessThan(rightBox[1])
+    // Lower-left sits to the left of 乚's stem; lower-right sits to the right and above 乚's bottom hook.
+    expect(leftBox[0] + leftBox[2]).toBeLessThan(rightBox[0])
+    expect(rightBox[1] + rightBox[3]).toBeLessThan(yinBox[1] + yinBox[3])
+    const warm = await sketch(src, seq)
+    expect(warm).toEqual(cold)
+    expect(warm).toHaveLength(4)
+  })
+}

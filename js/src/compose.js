@@ -2597,6 +2597,11 @@ export class Composer {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
       }
+      const min = this.minFrameBoxes(node, region)
+      if (min) {
+        min.forEach(([child, box]) => walk(child, box, false))
+        return
+      }
       if (kids.length === 2 && this.hosted && this.layout && this.hasHosts(op, kids) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
         let boxes = this.predict(op, kids.map(kid => this.normalizeRepeatedGrids(this.normalizeRequestedEnclosures(kid))))
         if (!atRoot) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
@@ -3996,6 +4001,8 @@ export class Composer {
     if (op === VARIANT) return this.node(children[0], region, atRoot)
     if (op === SUBTRACT) return this.subtracted(node, region, atRoot)
     if (!(op in this.AXIS) && !(op in this.ENCLOSE) && op !== '⿻') throw new LookupError(`${op} is not laid out.`)
+    const min = this.minFrame(node, region)
+    if (min) return min
     if (op === '⿻') return this.overlay(children, region)
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -7305,6 +7312,41 @@ export class Composer {
     const boxes = this.yinPierceBoxes(children, region)
     if (!boxes) return null
     return children.flatMap((child, j) => this.node(child, boxes[j]))
+  }
+
+  /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
+   *  口 sits at the top, 乚 bisects 口 from its top bar down to the bottom hook, <left> fills the
+   *  lower-left quadrant, and <right> fills the lower-right opening inside 乚's hook. */
+  minFrameBoxes(node, region) {
+    if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿷') return null
+    const [, wrap, right] = node
+    if (!Array.isArray(wrap) || wrap.length !== 3 || wrap[0] !== '⿹') return null
+    const [, core, left] = wrap
+    if (!Array.isArray(core) || core.length !== 3 || core[0] !== '⿻') return null
+    const yinIdx = core[1] === '乚' && core[2] === '口' ? 0 : core[1] === '口' && core[2] === '乚' ? 1 : -1
+    if (yinIdx < 0) return null
+    const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
+    const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
+    const kouNorm = [0.06, 0.62, 0.86, 0.96]
+    const cx = (kouNorm[0] + kouNorm[2]) / 2
+    const yinLeft = Math.max(0.28, Math.min(0.46, (cx - stem) / (1 - stem)))
+    const yinNorm = [yinLeft, 0.00, 1.00, 0.96]
+    const leftNorm = [0.04, 0.04, cx - 0.08, 0.58]
+    const rightNorm = [cx + 0.08, 0.22, 0.90, 0.58]
+    const toBox = norm => mapped(norm, [0, 0, 1, 1], region)
+    return [
+      [core[1], toBox(yinIdx === 0 ? yinNorm : kouNorm)],
+      [core[2], toBox(yinIdx === 0 ? kouNorm : yinNorm)],
+      [left, toBox(leftNorm)],
+      [right, toBox(rightNorm)],
+    ]
+  }
+
+  /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
+  minFrame(node, region) {
+    const entries = this.minFrameBoxes(node, region)
+    if (!entries) return null
+    return entries.flatMap(([child, box]) => this.node(child, box))
   }
 
   /** Operands drawn across each other (⿻): whole from a character that draws them so
