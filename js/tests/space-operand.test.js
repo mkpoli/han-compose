@@ -105,5 +105,9 @@ describe('space operands (U+0020 and U+3000)', () => {
     const subtracted = await compose(source(), '㇯〇 ', { separate: true })
     expect(subtracted.d.length).toBeGreaterThan(20)
     expect(subtracted.cut).toBe('')
+
+    const underKrmCover = await compose(source(), '⿱⿱⺊冖 ', { separate: true })
+    expect(underKrmCover.d).not.toContain('NaN')
+    expect(underKrmCover.d).not.toContain('Infinity')
   })
 })

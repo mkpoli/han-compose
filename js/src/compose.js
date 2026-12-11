@@ -7536,7 +7536,9 @@ export class Composer {
     if (this?.partial) return
     if (op === '⿱' && Array.isArray(children[0]) && keyOf(children[0]) === '⿱⺊冖' && groups[0].length === 2 && KRM_TOP[this.fontStyle]) {
       const { bar, height } = KRM_TOP[this.fontStyle]
-      const ink = inkBounds(groups[0]), lower = inkBounds(groups[1]), whole = ink[3] - lower[1]
+      const ink = inkBounds(groups[0]), lower = inkBounds(groups[1])
+      if (!ink.every(Number.isFinite) || !lower.every(Number.isFinite) || ink[3] <= ink[1] || lower[3] <= lower[1]) return
+      const whole = ink[3] - lower[1]
       if (height) {
         const bottom = ink[3] - height * whole
         const lengthen = y => ink[3] + (y - ink[3]) * (ink[3] - bottom) / (ink[3] - ink[1])
