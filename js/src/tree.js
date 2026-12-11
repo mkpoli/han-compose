@@ -182,12 +182,17 @@ export const isNode = part => part !== null && typeof part === 'object'
 /** Whether `node` is an empty slot, `⬚` or numbered (`⬚0`). @param {unknown} node */
 export const isEmpty = node => node === null || typeof node === 'string' && node[0] === EMPTY
 
-/** Whether `char` may stand as a component: a graphic character (or one at a bundled allocation the
- *  engine draws: Small Seal, the New Korean letters, Shuishu) that is no operator and no slot.
+/** Whether `char` is a blank space operand: ASCII space (`U+0020`) or ideographic space (`U+3000`).
+ *  @param {string | undefined | null} char */
+export const isSpace = char => char === ' ' || char === '\u3000'
+
+/** Whether `char` may stand as a component: a graphic character, a blank space (`U+0020`/`U+3000`),
+ *  or one at a bundled allocation the engine draws (Small Seal, the New Korean letters, Shuishu)
+ *  that is no operator and no slot.
  *  @param {string | undefined | null} char */
 export function isComponent(char) {
   const first = char && String.fromCodePoint(/** @type {number} */ (char.codePointAt(0)))
-  return Boolean(first && (inRanges(GRAPHIC_RANGES, first) || /^[\u{3D000}-\u{3FC3F}]$/u.test(first) || NEW_KOREAN.test(first) || SHUISHU.test(first))
+  return Boolean(first && (inRanges(GRAPHIC_RANGES, first) || isSpace(first) || /^[\u{3D000}-\u{3FC3F}]$/u.test(first) || NEW_KOREAN.test(first) || SHUISHU.test(first))
     && !OPERATORS.has(first) && !EMPTY_MARKS.includes(first))
 }
 
@@ -298,6 +303,7 @@ function readDescription(sequence, customs) {
     const n = arity(char)
     if (!n) {
       if (EMPTY_MARKS.includes(char)) return null
+      if (isSpace(char)) return char
       // An Emoji sequence may hold zero-width joiners; other invisible characters are not components.
       if (!emoji && /[\p{Cc}\p{Cf}\p{Z}]/u.test(char)) throw new SyntaxError(`${JSON.stringify(char)} is not a component.`)
       if (!isComponent(char)) throw new SyntaxError(`${JSON.stringify(char)} is not a component.`)
@@ -364,6 +370,7 @@ function endOf(chars, at, customs) {
     const emoji = EMOJI_START.test(char) ? emojiPrefix(chars.slice(at).join('')) : ''
     if (emoji) return toneMarksAt(chars, at + [...emoji].length)
     if (!isComponent(char) && !EMPTY_MARKS.includes(char)) return -1
+    if (isSpace(char)) return at + 1
     const cluster = hangulClusterAt(chars, at)
     if (cluster) return toneMarksAt(chars, cluster.end)
     // A slot takes no tone: a mark after it is the next operand, as it parses.
