@@ -43,6 +43,9 @@ it('composes any Unicode 18.0 Small Seal character via Sealie Unicode fallback s
   expect(onlyBundled(fuSeq, false, true)).toBe(true)
   const fuDrawn = await compose(sourceFor(fuSeq, { bundled: true }), fuSeq)
   expect(fuDrawn.d.length).toBeGreaterThan(100)
+  expect(fuDrawn.stroke).toEqual([40, 40])
+  const topBar = fuDrawn.parts?.find(p => p.origin === 'glyph \u{3D000}')
+  expect(Math.round(topBar?.box[3] ?? 0)).toBe(40)
 })
 
 it('composes Sealie reviewed positional Small Seal templates (&SEAL-...;) alongside Unicode Seal glyphs', async () => {
