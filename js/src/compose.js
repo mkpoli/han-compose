@@ -1115,6 +1115,8 @@ export const designedSources = (tree, style = 'sans') => {
       const bend = siBendDonor(style)
       if (bend) out.add(bend)
     }
+    if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
+    if (node === '𫜹') out.add('彐')
     const key = keyOf(node)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -1242,7 +1244,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -1697,6 +1699,21 @@ export class Composer {
     if (!record) {
       const cut = this.footless(ch)
       if (cut) return cut
+      if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
+        const yin = this.glyph('印')
+        if (yin && yin.contours.length >= 2) {
+          const midX = (yin.box[0] + yin.box[2]) / 2
+          const left = yin.contours
+            .map((c, i) => [i, pointsBox(c.light)])
+            .filter(([, b]) => (b[0] + b[2]) / 2 < midX)
+            .map(([i]) => i)
+          if (left.length > 0 && left.length < yin.contours.length) return cutContours(yin, left)
+        }
+      }
+      if (ch === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐')) {
+        const fallback = this.drawnGlyph('彐', contain)
+        if (fallback) return fallback
+      }
       const donor = strokeDonor(ch, this.fontStyle)
       if (!donor || this.excluded(ch) || this.excluded(donor)) return null
       return nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key))
@@ -1773,6 +1790,13 @@ export class Composer {
     }
     const key = this.renderKey(node), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
+    if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
+      const cut = this.drawnGlyph(key)
+      if (cut) return partInk(cut)
+    }
+    if (key === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐') && !seen.has('彐')) {
+      return this.ink('彐', new Set([...seen, key]))
+    }
     if (r?.s && !seen.has(key)) {
       try { return this.ink(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable: as unknown */ }
     }
