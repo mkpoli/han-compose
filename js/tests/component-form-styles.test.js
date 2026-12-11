@@ -419,3 +419,59 @@ it('fits the saved outward 倘 IDS to the Zhuque whole glyph in composed layout'
   const result = await compose(src, ids, { fontStyle: 'fangsong' })
   expect(result.origins).toEqual(['Zhuque Fangsong: ' + ids])
 })
+
+it('draws 卝 in compounds from the ⻀ component form across all six faces while preserving the written token', async () => {
+  const guan = character('卝', [[100, 620, 480, 800], [520, 620, 900, 800]])
+  const chen = character('辰', [[100, 0, 900, 520]])
+  const input = { ...files, ...shards('g', Object.entries({ ...records, 卝: guan, 辰: chen })) }
+  const source = () => createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  const faces = [
+    ['sans', 'Noto Sans CJK: ⻀'],
+    ['serif', 'Noto Serif CJK: ⻀'],
+    ['fangsong', 'Zhuque Fangsong: ⻀'],
+    ['pen-writing', 'Kureedo: ⻀'],
+    ['regular', 'TW-Kai: ⻀'],
+    ['woodblock', 'Nôm Na Tống: ⻀'],
+  ]
+  for (const [fontStyle, expectedOrigin] of faces) {
+    const drawn = await compose(source(), '⿱卝辰', { fontStyle })
+    expect(drawn.parts.some(part => part.origin === expectedOrigin)).toBe(true)
+    const standalone = await compose(source(), '卝', { fontStyle })
+    expect(standalone.parts.every(part => part.origin === 'glyph 卝')).toBe(true)
+    const composer = new Composer({ manifest: { constants, spelled: [] }, layout: null,
+      rec: () => null, hosts: () => [], places: () => [] }, { fontStyle })
+    const cells = composer.cellLayout(['⿰', '卝', '卝'])
+    expect(cells.map(cell => cell.leaf)).toEqual([0, 1])
+    expect(onlyBundled('⿱卝⺿', false, false, fontStyle)).toBe(true)
+  }
+  const parser = new Composer({ manifest: { constants, spelled: [] }, layout: null,
+    rec: () => null, hosts: () => [], places: () => [] })
+  expect(parser.parse('⿰女⿱卝辰')).toEqual(['⿰', '女', ['⿱', '卝', '辰']])
+})
+
+it('rejects 1-contour wrong-variant cuts for 卝 and shares host alternatives for radical duplicates', () => {
+  const oneContour = { h: '𬵴', p: [['MLLL', [0, 0, 10, 0, 10, 10, 0, 10]]], b: [0, 0, 10, 10] }
+  const twoContours = { h: '茍', p: [['MLLL', [0, 0, 4, 0, 4, 10, 0, 10]], ['MLLL', [6, 0, 10, 0, 10, 10, 6, 10]]], b: [0, 0, 10, 10] }
+  const composer = new Composer({
+    manifest: { constants, spelled: [] },
+    layout: null,
+    rec: () => null,
+    hosts: ch => ch === '卝' ? [oneContour, twoContours] : [],
+    places: () => [],
+  })
+  expect(composer.hostsOf('卝', 'T').map(h => h.h)).toEqual(['茍'])
+  expect(composer.alternatives('⺅', 'L')).toContain('亻')
+  expect(composer.alternatives('⺉', 'R')).toContain('刂')
+  expect(composer.alternatives('⺡', 'L')).toContain('氵')
+  expect(composer.alternatives('⺩', 'L')).toContain('王')
+  expect(composer.alternatives('⻐', 'L')).toContain('钅')
+  expect(composer.alternatives('⻏', 'R')).toContain('阝')
+  expect(composer.alternatives('⻖', 'L')).toContain('阝')
+  expect(composer.alternatives('⻝', 'L')).toContain('飠')
+  expect(composer.alternatives('辶', 'L')).toContain('辶')
+  expect(composer.alternatives('⼈', 'L')).toContain('人')
+  expect(composer.alternatives('⽊', 'L')).toContain('木')
+  expect(composer.alternatives('㇖', 'T')).toContain('乛')
+  // Horizontal top eye ⺫ stays distinct from vertical 目
+  expect(composer.alternatives('⺫', 'T')).not.toContain('目')
+})

@@ -145,9 +145,10 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
       if (!signal?.aborted) onSketch?.(shown)
     }
     // The drawing itself: from the export, or from the bundled outlines where there is no export.
+    const carSlots = fontStyle === 'regular' ? prepared.emoji.filter(item => /^🚗\uFE0F?$/u.test(item.text)).map(item => item.slot) : []
     /** @type {Promise<import('./client.js').Answer>} */
-    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, preferExport, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
-      : drawnBundled(prepared.sequence, { separate, fontStyle, preferExport, loaders }, heard)
+    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, preferExport, carSlots, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
+      : drawnBundled(prepared.sequence, { separate, fontStyle, preferExport, loaders, carSlots }, heard)
     // The drawing in progress, ended when its signal aborts; the drawer answers it as cancelled.
     /** @type {import('./client.js').Answer} */
     const answer = await new Promise(settle => {
@@ -178,16 +179,19 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
 /**
  * A sequence drawn from the bundled outlines alone, in the page, answered as a drawer answers.
  * @param {string} sequence
- * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', preferExport?: boolean, loaders?: Record<string, string> }} options
+ * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', preferExport?: boolean, loaders?: Record<string, string>, carSlots?: number[] }} options
  * @param {(leaves: SketchLeaf[]) => void} heard
  * @returns {Promise<import('./client.js').Answer>}
  */
-async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false }, heard) {
+async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false, carSlots = [] }, heard) {
   try {
     const source = sourceFor(sequence, { bundled: true, separate, fontStyle, loaders, remote: preferExport })
-    const leaves = await sketch(source, sequence, { fontStyle })
-    heard(leaves)
-    return { status: 'composed', drawn: await compose(source, sequence, { separate, fontStyle }), sketch: leaves }
+    const pre = await sketch(source, sequence, { fontStyle, carSlots })
+    heard(pre)
+    const drawn = await compose(source, sequence, { separate, fontStyle, carSlots })
+    const leaves = await sketch(source, sequence, { fontStyle, carSlots })
+    if (JSON.stringify(leaves) !== JSON.stringify(pre)) heard(leaves)
+    return { status: 'composed', drawn, sketch: leaves }
   } catch (error) {
     return { status: 'failed', error: String(/** @type {Error} */ (error)?.message ?? error) }
   }
@@ -213,6 +217,7 @@ export const dataUrls = {
   'sources/shuishu/outlines.json.gz': dataUrl('sources/shuishu/outlines.json.gz'),
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
   'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),
+  'sources/woodblock-katakana/outlines.json.gz': dataUrl('sources/woodblock-katakana/outlines.json.gz'),
   'sources/palette/outlines.json.gz': dataUrl('sources/palette/outlines.json.gz'),
   'numbered-sans-outlines.json.gz': dataUrl('numbered-sans-outlines.json.gz'),
   'numbered-five-context.json': dataUrl('numbered-five-context.json'),
