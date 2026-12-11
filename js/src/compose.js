@@ -3102,6 +3102,7 @@ export class Composer {
       fangsong: [[0.08, 0.04], [0.08, 0.04], [0.20, 0.14], [0.06, 0.02], [0.06, 0.04]],
       regular: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [0.04, 0.04]],
       'pen-writing': [[0.06, 0.04], [0.08, 0.04], [0.18, 0.12], [0.06, 0.02], [0.06, 0.04]],
+      woodblock: [[0.04, 0.02], [0.06, 0.04], [0.14, 0.10], [0.04, 0.02], [0.04, 0.04]],
     }
     const embolden = emboldenByStyle[this.fontStyle] ?? emboldenByStyle.sans
     let frame = region
@@ -3120,6 +3121,7 @@ export class Composer {
       '2358cd0b8c52ed7888571b2c1315d403eff930b87cf1b5f2d42d869dae9feeb8': [1, 2],
       'bc317e2201e8d626176aba3c8b77de02ef59953140fbb5dc7b94e14259b3abe3': [0, 1],
       'a479e240d126b198575775b2de25a9b3c24294b808ceaf24244df4aa31052d5f': [0, 3],
+      '8a3c1a0d3b305cd884824d06fd812f9564fd0b809b9241eb03f0dfc491222e70': [0, 2],
     }
     const taperedAuspice = glyph => {
       const record = this.glyphRecord?.('祥')
