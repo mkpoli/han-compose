@@ -33,7 +33,8 @@ from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "sources" / "small-seal" / "templates.json.gz"
-STROKE_RADIUS = 15.0 / 1024.0 * 1000.0  # 14.6484375 (exact Sealie 1.4.0 Regular half-width)
+STROKE_RADIUS = 15.0 / 1024.0 * 1000.0  # 14.6484375 (exact Sealie 1.4.0 wght=400 half-width)
+HEAVY_DELTA = (25.0 - 15.0) / 1024.0 * 1000.0  # +9.765625 (exact Sealie 1.4.0 wght=700 - wght=400)
 
 
 def sha256_file(path: Path) -> str:
@@ -79,8 +80,34 @@ def ring_to_contour(coords: list[tuple[float, float]], eps: float) -> list[str] 
     if len(simplified) < 3:
         return None
     ops = "M" + "L" * (len(simplified) - 1)
-    flat = [round(v * 4) for p in simplified for v in p]
-    return [ops, packed(flat), packed([0] * len(flat))]
+    n = len(simplified)
+    # Outward unit normal at each vertex (CCW exterior & CW hole both have outward normal (dy, -dx)/len).
+    deltas: list[int] = []
+    l_flat: list[int] = []
+    for i in range(n):
+        px, py = simplified[(i - 1) % n]
+        cx, cy = simplified[i]
+        nx, ny = simplified[(i + 1) % n]
+        dx1, dy1 = cx - px, cy - py
+        l1 = math.hypot(dx1, dy1) or 1.0
+        n1x, n1y = dy1 / l1, -dx1 / l1
+        dx2, dy2 = nx - cx, ny - cy
+        l2 = math.hypot(dx2, dy2) or 1.0
+        n2x, n2y = dy2 / l2, -dx2 / l2
+        mx, my = n1x + n2x, n1y + n2y
+        ml = math.hypot(mx, my)
+        if ml > 1e-6:
+            mx /= ml
+            my /= ml
+            cos_half = max(0.5, mx * n1x + my * n1y)
+            scale = HEAVY_DELTA / cos_half
+        else:
+            mx, my, scale = n1x, n1y, HEAVY_DELTA
+        lx, ly = round(cx * 4), round(cy * 4)
+        hx, hy = round((cx + mx * scale) * 4), round((cy + my * scale) * 4)
+        l_flat.extend((lx, ly))
+        deltas.extend((hx - lx, hy - ly))
+    return [ops, packed(l_flat), packed(deltas)]
 
 
 def geom_to_contours(geom: Polygon | MultiPolygon, eps: float) -> tuple[list[list[str]], float]:
@@ -179,7 +206,7 @@ def main() -> None:
         records[key] = {
             "k": key,
             "G": {
-                "v": 0,
+                "v": 1,
                 "b": [round(minx, 4), round(miny, 4), round(maxx, 4), round(maxy, 4)],
                 "p": contours,
             },
