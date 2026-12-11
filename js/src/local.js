@@ -1,6 +1,6 @@
 // @ts-check
 import { resolveYaoForm } from './yao-forms.js'
-import { isNode, parseDescription as parse, splitDescription, tonesOf, withoutMarks, writeDescription as write } from './tree.js'
+import { isNode, isSpace, parseDescription as parse, splitDescription, tonesOf, withoutMarks, writeDescription as write } from './tree.js'
 import { isComponentForm, isAtomicForm, isGroupedForm, isNumberedReference } from './component-forms.js'
 import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
@@ -46,7 +46,7 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     }
     filled = true
     const written = /** @type {string} */ (bare)
-    return (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
+    return isSpace(written) || (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }
   return local(tree) && filled
 }

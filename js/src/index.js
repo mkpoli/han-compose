@@ -26,7 +26,7 @@ export { isPua, isPuaCodePoint, puaCodePoint, puaFrame, formatPuaNotice } from '
 export { drawingSvg, EMOJI_CUT_MATRIX, emojiTransform } from './drawing-svg.js'
 export { groupParts } from './group-parts.js'
 export { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
-export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isComponent, isLetter, isMark, isMarks } from './tree.js'
+export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isSpace, isComponent, isLetter, isMark, isMarks } from './tree.js'
 export { pyramidSequence, pyramidCount } from './pyramid-sequence.js'
 export { emojiPrefix, emojiSlots } from './emoji.js'
 export { tokens } from './tokens.js'
@@ -217,6 +217,7 @@ export const dataUrls = {
   'sources/shuishu/outlines.json.gz': dataUrl('sources/shuishu/outlines.json.gz'),
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
   'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),
+  'sources/woodblock-katakana/outlines.json.gz': dataUrl('sources/woodblock-katakana/outlines.json.gz'),
   'sources/palette/outlines.json.gz': dataUrl('sources/palette/outlines.json.gz'),
   'numbered-sans-outlines.json.gz': dataUrl('numbered-sans-outlines.json.gz'),
   'numbered-five-context.json': dataUrl('numbered-five-context.json'),

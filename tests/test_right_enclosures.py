@@ -77,3 +77,31 @@ def test_right_enclosure_cut_identifies_the_inner_shape(op):
     frame, inside = C.enclosures(C.Part(outer.contours + [inner]), op)[0]
     assert inside.contours == [inner]
     assert set(map(id, frame.contours)) == set(map(id, outer.contours))
+
+
+def test_lower_right_prefers_upper_left_opening_over_larger_under_bar_pocket():
+    # A 弋/戈-like frame: horizontal crossbar at y=55..65 and a right stem reaching y=0..100
+    # with a small bottom hook. The pocket below the crossbar is larger than the opening above it,
+    # but ⿽ opens on T and L so the enclosed operand must stay above the crossbar.
+    frame = [
+        rectangle(0, 55, 100, 65),    # horizontal crossbar
+        rectangle(55, 0, 65, 100),    # right stem
+        rectangle(55, 0, 95, 12),     # bottom-right foot
+    ]
+    outer = C.Part(frame)
+    inner = C.Part([rectangle(0, 0, 40, 40)])
+    font = SimpleNamespace(glyph={"A": outer, "B": inner}.get, has=lambda ch: ch in "AB",
+                           own=lambda ch: ch in "AB", stem=((4, 8), (4, 8)))
+    c = C.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    c._faces[None] = ((0, 0, 100, 100), set())
+
+    result = c.compose("⿽AB")
+    room = c._room("⿽", result[:1], c.face)
+    assert room is not None
+    assert room[1] >= 60, f"expected upper-left room above crossbar, got {room}"
+    assert room[2] <= 60, f"expected upper-left room left of stem, got {room}"
+    assert result[1].target[1] >= 60, f"expected inner above crossbar, got {result[1].target}"
+    assert result[1].target[2] <= 60, f"expected inner left of stem, got {result[1].target}"
+    assert C._collision(result[:1], result[1:], c.face) == 0

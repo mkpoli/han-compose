@@ -3838,11 +3838,12 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
-        found = self._template(op, children, region, absolute=at_root)
+        found = None if self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
         host, same = found
         groups: list[list[Placed]] = []
+        inner_room: Box | None = None
         for i, (child, piece) in enumerate(zip(children, host.pieces)):
             if host.layout:
                 box = mapped(host.layout[i], (0, 0, 1, 1), (0.0, ASCENT - EM, EM, ASCENT) if at_root else region)
@@ -3851,6 +3852,7 @@ class Composer:
             if op in ENCLOSE and i == 1 and not same[0]:
                 # The teacher's room was left by another enclosing part: the room is found in this one.
                 box = self._room(op, groups[0], region) or box
+                inner_room = box
             if same[i]:
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
@@ -3887,7 +3889,10 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         elif not same[0]:
-            _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
+            if op == "⿽" and inner_room is not None:
+                _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
+            else:
+                _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
@@ -3953,7 +3958,13 @@ class Composer:
         """The boxes the learned layout gives a node's two operands (`_learned`), carried into
         `region` when nested; None when one has no extent."""
         tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
-        boxes = self.layout.predict(self, op, keys, tested)
+        predict_keys = [
+            "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
+                     and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
+                     and self._lower_right_frame("⿽", k[1], self.face) is not None) else k
+            for k in keys
+        ]
+        boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
@@ -4688,7 +4699,7 @@ class Composer:
             step[:, :-1] |= grown[:, 1:]
             grown = step
         free = ~grown
-        best, heights = None, np.zeros(size, int)
+        best_open, best, heights = None, None, np.zeros(size, int)
         for row in range(size):
             heights = np.where(free[row], heights + 1, 0)
             stack: list[int] = []
@@ -4703,9 +4714,18 @@ class Composer:
                     r0, r1, c0, c1 = row - height + 1, row + 1, left, col
                     # Each closed side must have ink between the room and the region's edge.
                     sides = {"L": ink[r0:r1, :c0], "R": ink[r0:r1, c1:], "T": ink[:r0, c0:c1], "B": ink[r1:, c0:c1]}
-                    if all(sides[side].any() for side in ENCLOSE[op]) and (best is None or height * width > best[0]):
-                        best = (height * width, r0, r1, c0, c1)
+                    if all(sides[side].any() for side in ENCLOSE[op]):
+                        area = height * width
+                        if best is None or area > best[0]:
+                            best = (area, r0, r1, c0, c1)
+                        # A lower-right enclosure (⿽) opens above and to the left: prefer a room
+                        # whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
+                        if (op == "⿽" and not sides["T"].any() and not sides["L"].any()
+                                and (best_open is None or area > best_open[0])):
+                            best_open = (area, r0, r1, c0, c1)
                 stack.append(col)
+        if best_open is not None:
+            best = best_open
         if best is None:
             return None
         _, r0, r1, c0, c1 = best
@@ -4808,6 +4828,25 @@ class Composer:
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
         return group
 
+    def _lower_right_frame(self, op: str, outer: Node, region: Box) -> list[Placed] | None:
+        """Designed lowered-crossbar, right-shifted ⿽ outer frame for 弋 and 戈, cut from 𢦏."""
+        if op != "⿽" or not isinstance(outer, str) or outer not in ("弋", "戈"):
+            return None
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        indices_by_style = {
+            "sans": {"弋": (0, 1, 2), "戈": (0, 1, 2, 5)},
+            "serif": {"弋": (0, 2, 3), "戈": (0, 2, 3, 4)},
+        }
+        indices = indices_by_style.get(style, {}).get(outer)
+        if not indices or "𢦏" in self.exclude or outer in self.exclude:
+            return None
+        donor = self.font.glyph("𢦏")
+        if donor is None or len(donor.contours) != 6:
+            return None
+        part = Part([donor.contours[i] for i in indices])
+        target = mapped(part.box, donor.box, region)
+        return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
+
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
@@ -4815,14 +4854,65 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
-            outer = self._node(children[0], region)
+            if op == "⿽":
+                outer_tree = children[0]
+                if isinstance(outer_tree, str) and (seq := self.sequences.get(outer_tree)):
+                    try:
+                        outer_tree = parse(seq)
+                    except ValueError:
+                        outer_tree = children[0]
+                if (isinstance(outer_tree, tuple) and len(outer_tree) == 3 and outer_tree[0] == "⿹"
+                        and outer_tree[1] in ("戈", "弋")
+                        and self._lower_right_frame("⿽", outer_tree[1], region) is not None):
+                    return self._node(("⿹", ("⿽", outer_tree[1], children[1]), outer_tree[2]), region)
+            designed = self._lower_right_frame(op, children[0], region)
+            if designed is not None and children[0] == "弋" and children[1] == "十" and "十" not in self.exclude:
+                style = getattr(getattr(self.font, "style", None), "name", None)
+                ten_idx = {"sans": (3, 4), "serif": (1, 5)}.get(style)
+                donor = self.font.glyph("𢦏")
+                if ten_idx and donor is not None and len(donor.contours) == 6:
+                    ten = Part([donor.contours[i] for i in ten_idx])
+                    ten_target = mapped(ten.box, donor.box, region)
+                    return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
+            outer = designed or self._node(children[0], region)
             room = self._room(op, outer, region)
+            fit_bounds = room
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
                 w, h = region[2] - region[0], region[3] - region[1]
                 room = (region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h)
-            inner = self._node(children[1], room)
-            _fit_inside(outer, inner, region, self.font.stem[0][0])
+                fit_bounds = room
+            elif designed is not None:
+                rw, rh = region[2] - region[0], region[3] - region[1]
+                # Measure the crossbar's highest ink within room's x-span so sloped serif bars keep even clearance.
+                bar_top = region[1]
+                for part in outer:
+                    for pts in part.contours():
+                        xs, ys = pts[:, 0], pts[:, 1]
+                        if xs.max() - xs.min() > 0.65 * rw:
+                            in_x = xs <= room[2]
+                            if in_x.any():
+                                bar_top = max(bar_top, float(ys[in_x].max()))
+                floor_y = max(room[1], bar_top + 0.06 * rh)
+                top_y = room[3] - 0.03 * rh
+                if children[1] == "二":
+                    # Keep 二's internal bar gap equal to its gap above the crossbar, matching native 𧑰/貳.
+                    floor_y = max(floor_y, bar_top + 0.08 * rh)
+                    top_y = min(top_y, floor_y + 0.185 * rh)
+                room = (room[0] + 0.03 * rw, floor_y, room[2] - 0.015 * rw, top_y)
+                # Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
+                fit_bounds = (room[0] - 0.02 * rw, floor_y - 0.02 * rh, room[2] + 0.02 * rw, top_y + 0.02 * rh)
+            host = self._host("⿱", 0, children[1], [children[0]], room) if designed is not None else None
+            if host is not None:
+                drawn, k = host
+                source = drawn.pieces[k]
+                inner = [Placed(source, source.box, fitted(source.box, room), native=self.ink(drawn.char), origin=f"host {drawn.char}")]
+            else:
+                inner = self._node(children[1], room)
+            if op == "⿽":
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
+            else:
+                _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
         if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
@@ -5080,7 +5170,8 @@ def _visible_inside(group: list[Placed], region: Box, size: int = 256) -> bool:
 
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
-                room: Box | None = None, anchor: tuple[float, float] | None = None) -> bool:
+                room: Box | None = None, anchor: tuple[float, float] | None = None,
+                bounds: Box | None = None) -> bool:
     """The enclosed parts moved and scaled, together and in proportion, to the largest size at which
     their ink fits the enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, at the
     place nearest where they stand. Their own outline is fitted, not their box, so a part may tuck
@@ -5129,6 +5220,15 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
         kernel = np.fft.rfft2(mask[::-1, ::-1].astype(float), s=(2 * size, 2 * size))
         overlap = np.fft.irfft2(blocked * kernel, s=(2 * size, 2 * size))[mh - 1:size, mw - 1:size]
         free = overlap < 0.5
+        if bounds is not None:
+            rr_all, cc_all = np.indices(free.shape)
+            in_bounds = (
+                (region[0] + cc_all * w >= bounds[0])
+                & (region[0] + (cc_all + mw) * w <= bounds[2])
+                & (region[3] - (rr_all + mh) * h >= bounds[1])
+                & (region[3] - rr_all * h <= bounds[3])
+            )
+            free = free & in_bounds
         if not free.any():
             continue
         # The free top-left corners nearest the preferred centre, in grid coordinates.
