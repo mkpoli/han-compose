@@ -128,4 +128,28 @@ describe('nativeShapes fallback cut completeness', () => {
     const ranked = composer.ranked('⿱', 1, '宜', ['便'], [50, -60, 950, 400], true)
     expect(ranked.map(([, chosen]) => chosen.record.h)).toEqual(['萓'])
   })
+
+  it('rejects an isolated truncated native cut missing the top stroke of 乎 (雽) in favor of intact cuts', () => {
+    const huFull = [
+      [100, 720, 880, 840], // top 丿
+      [200, 440, 300, 580], // left dot
+      [680, 440, 780, 580], // right dot
+      [60, 300, 940, 380], // crossbar
+      [460, 20, 540, 620], // vertical hook
+    ]
+    const huNoTopPie = huFull.slice(1)
+    const records = {
+      '乎': { G: rectGlyph(huFull, 1), o: huFull.length, ink: 4000 },
+      '好': { G: rectGlyph([[100, 100, 900, 800]], 1), o: 1, ink: 4000 },
+      '雽': { G: rectGlyph(huNoTopPie, 1), o: huNoTopPie.length, ink: 3200 },
+      '𥬏': { G: rectGlyph(huFull, 0), o: huFull.length, ink: 4000 },
+    }
+    const hostsB = [
+      { h: '雽', op: '⿱', r: 0, k: huNoTopPie.map((_, i) => i), b: records['雽'].G.b, v: 1, j: 1, d: 0, wh: 1, si: 4000, ok: ['雨'] },
+      { h: '𥬏', op: '⿱', r: 1, k: huFull.map((_, i) => i), b: records['𥬏'].G.b, v: 0, j: 0, d: 0, wh: 1, si: 4000, ok: ['𥫗'] },
+    ]
+    const composer = new Composer(makeStore(records, { '乎:B': hostsB }), { fontStyle: 'sans' })
+    const ranked = composer.ranked('⿱', 1, '乎', ['好'], [50, -60, 950, 400], true)
+    expect(ranked.map(([, chosen]) => chosen.record.h)).toEqual(['𥬏'])
+  })
 })

@@ -612,3 +612,50 @@ def test_native_shapes_rejects_truncated_fallback_but_keeps_merged_intact(monkey
     monkeypatch.setattr(compose, "_square", lambda part, size: part)
     monkeypatch.setattr(compose, "_extra_bar", lambda *args: False)
     assert [host.char for _, host, _ in c._native_shapes(rows)] == ["merged", "native"]
+
+
+def test_native_shapes_rejects_isolated_truncated_native_cut(monkeypatch):
+    # Modeled on 雽 (⿱雨乎): a truncated native cut missing the top stroke of 乎 (4 vs 5 contours)
+    # with no agreeing native peer is rejected so intact fallback cuts are not overridden.
+    full = np.zeros((64, 64), dtype=bool)
+    full[2:12, 6:58] = True    # top 丿
+    full[24:36, 14:20] = True  # left dot
+    full[24:36, 44:50] = True  # right dot
+    full[40:46, 4:60] = True   # crossbar
+    full[12:60, 29:35] = True  # vertical hook
+
+    # Truncated native cut: top 丿 removed, remaining strokes stretched vertically
+    truncated = np.zeros((64, 64), dtype=bool)
+    truncated[4:22, 14:20] = True
+    truncated[4:22, 44:50] = True
+    truncated[26:34, 4:60] = True
+    truncated[4:60, 29:35] = True
+
+    def make_piece(n_contours, mask):
+        contours = [SimpleNamespace(measured=False) for _ in range(n_contours)]
+        return SimpleNamespace(contours=contours, mask=mask)
+
+    ref_piece = make_piece(5, full)
+    bad_native = make_piece(4, truncated)
+    good_fallback = make_piece(3, full)
+
+    font = SimpleNamespace(
+        own=lambda ch: ch in ("乎", "雽", "peer_trunc"),
+        glyph=lambda ch: ref_piece if ch == "乎" else None,
+    )
+    c = compose.Composer(font, {}, weighted=True)
+    monkeypatch.setattr(compose, "_square", lambda part, size=32: part.mask)
+    monkeypatch.setattr(compose, "_extra_bar", lambda *args: False)
+
+    rows = [
+        ((0,), SimpleNamespace(char="雽", pieces=[bad_native]), 0),
+        ((1,), SimpleNamespace(char="𥬏", pieces=[good_fallback]), 0),
+    ]
+    assert [host.char for _, host, _ in c._native_shapes(rows, "乎", "B")] == ["𥬏"]
+
+    # If a second native peer agrees with the variant shape, both native peers are kept.
+    rows_with_peer = [
+        ((0,), SimpleNamespace(char="雽", pieces=[bad_native]), 0),
+        ((1,), SimpleNamespace(char="peer_trunc", pieces=[make_piece(4, truncated)]), 0),
+    ]
+    assert [host.char for _, host, _ in c._native_shapes(rows_with_peer, "乎", "B")] == ["雽", "peer_trunc"]
