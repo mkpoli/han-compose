@@ -46,6 +46,15 @@ const specimens = {
       [['心', [352, 151, 928, 263]]],
     ],
   },
+  // 園
+  '⿴囗⿱エン': {
+    styles: ['regular'],
+    cells: [
+      [['囗', [0, -120, 1000, 880]]],
+      [['エ', [200, 425, 800, 695]]],
+      [['ン', [210, 65, 790, 365]]],
+    ],
+  },
   // JYN00001 (與 variant: 與/与 upper hook ⿺㇉一 enclosing lower-left 卄)
   '⿹⿺㇉一卄': {
     styles: ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'],
