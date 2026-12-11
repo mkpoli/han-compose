@@ -5667,8 +5667,7 @@ export class Composer {
       }
       const candRows = []
       for (const p of extraPlaces) {
-        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS)) {
-          if (underHalberd(p, h)) continue
+        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1 && !underHalberd(p, h)).slice(0, C.KIN_HOSTS)) {
           candRows.push([h, true])
         }
       }
