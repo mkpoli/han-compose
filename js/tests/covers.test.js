@@ -125,6 +125,22 @@ describe('a cover', () => {
     expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * (924 - 76), 1)
   })
 
+  it('never narrows a wide counter of a hollow box head as the bar', () => {
+    const c = lonely()
+    const cover = [at(part(contour(100, 500, 900, 700)), [100, 500, 900, 700])]
+    const outer = contour(50, 400, 950, 480), counter = contour(100, 410, 900, 470), body = contour(50, 0, 950, 300)
+    const lower = [at(part(outer, counter, body), [50, 0, 950, 480])]
+    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    const span = ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    }
+    const [o, n] = lower[0].part.contours.map(span)
+    expect(n[0]).toBeGreaterThan(o[0])
+    expect(n[1]).toBeLessThan(o[1])
+    expect((n[1] - n[0]) / (o[1] - o[0])).toBeCloseTo(800 / 900, 3)
+  })
+
   it('measures a head by its own width, and never widens it', () => {
     const drawn = (x0, x1) => {
       const c = lonely()

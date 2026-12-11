@@ -8128,15 +8128,16 @@ export class Composer {
       if (width <= 0 || height <= 0) continue
       for (const p of lower) {
         const boxes = drawnContours(p).map(pointsBox)
+        const within = (a, b) => a[0] > b[0] && a[1] > b[1] && a[2] < b[2] && a[3] < b[3]
+        const flat = boxes.map(([x0, y0, x1, y1]) => x1 - x0 >= 0.5 * width && y1 - y0 <= 0.2 * width && y1 >= lowerBox[3] - 0.3 * height)
+        // A flat contour with another inside it is the frame of a squashed box head (罒 over 維
+        // in 羅): neither it nor its counters make a bar, and narrowing one alone parts them.
+        const frames = boxes.filter((box, i) => flat[i] && boxes.some((o, j) => j !== i && within(o, box)))
         let best = null
-        boxes.forEach(([x0, y0, x1, y1], index) => {
-          const w = x1 - x0, h = y1 - y0
-          if (w < 0.5 * width || h > 0.2 * width || y1 < lowerBox[3] - 0.3 * height) return
-          // A contour enclosing another contour (e.g. a hollow box head like 罒, 口, 日 with
-          // counters) is a frame, not a single horizontal bar: narrowing it alone leaves its
-          // counters outside it.
-          if (boxes.some((o, j) => j !== index && o[0] > x0 && o[1] > y0 && o[2] < x1 && o[3] < y1)) return
-          if (!best || w > best.w) best = { w, index, centre: (x0 + x1) / 2 }
+        boxes.forEach((box, index) => {
+          if (!flat[index] || frames.some(frame => frame === box || within(box, frame))) return
+          const w = box[2] - box[0]
+          if (!best || w > best.w) best = { w, index, centre: (box[0] + box[2]) / 2 }
         })
         if (!best) continue
         const coverWidth = coverBox[2] - coverBox[0], want = COVER_BAR * coverWidth

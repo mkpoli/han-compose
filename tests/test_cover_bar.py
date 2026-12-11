@@ -85,3 +85,15 @@ def test_hollow_box_contour_with_counters_is_not_narrowed_as_bar():
     drawn_outer = lower.contours()[0]
     assert drawn_outer[:, 0].min() == 107
     assert drawn_outer[:, 0].max() == 895
+
+
+def test_a_wide_counter_of_a_hollow_box_is_not_narrowed_either():
+    cover = placed(box(100, 500, 900, 700))
+    outer, counter, body = box(50, 400, 950, 480), box(100, 410, 900, 470), box(50, 0, 950, 300)
+    lower = placed(outer, counter, body)
+
+    C._fit_under_cover("⿱", ["雨", "羅"], [[cover], [lower]])
+
+    drawn_outer, drawn_counter, _ = lower.contours()
+    assert (drawn_outer[:, 0].min(), drawn_outer[:, 0].max()) == (50, 950)
+    assert (drawn_counter[:, 0].min(), drawn_counter[:, 0].max()) == (100, 900)

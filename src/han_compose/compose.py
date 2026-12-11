@@ -5056,14 +5056,21 @@ def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) 
             continue
         for placed in lower:
             drawn = [(*points.min(axis=0), *points.max(axis=0)) for points in placed.contours()]
+            def within(a, b):
+                return a[0] > b[0] and a[1] > b[1] and a[2] < b[2] and a[3] < b[3]
+
+            flat = [x1 - x0 >= 0.5 * width and y1 - y0 <= 0.2 * width and y1 >= lower_box[3] - 0.12 * height
+                    for x0, y0, x1, y1 in drawn]
+            # A flat contour with another inside it is the frame of a squashed box head (罒 over 維
+            # in 羅): neither it nor its counters make a bar, and narrowing one alone parts them.
+            frames = [box for i, box in enumerate(drawn)
+                      if flat[i] and any(j != i and within(o, box) for j, o in enumerate(drawn))]
             best = None
-            for index, (contour, (x0, y0, x1, y1)) in enumerate(zip(placed.part.contours, drawn)):
-                w, h = x1 - x0, y1 - y0
-                if w < 0.5 * width or h > 0.2 * width or y1 < lower_box[3] - 0.12 * height:
+            for index, (contour, box) in enumerate(zip(placed.part.contours, drawn)):
+                if not flat[index] or any(frame is box or within(box, frame) for frame in frames):
                     continue
-                if any(j != index and ox0 > x0 and oy0 > y0 and ox1 < x1 and oy1 < y1
-                       for j, (ox0, oy0, ox1, oy1) in enumerate(drawn)):
-                    continue
+                x0, _, x1, _ = box
+                w = x1 - x0
                 if best is None or w > best[0]:
                     best = (w, contour, x0, x1, (x0 + x1) / 2)
             if best is None:
