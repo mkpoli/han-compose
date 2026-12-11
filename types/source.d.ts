@@ -8,6 +8,7 @@ export declare function traitsOf(sequence: any): {
     shuishu: boolean;
     jurchen: boolean;
     regularLatin: boolean;
+    woodblockKatakana: boolean;
     palette: boolean;
     custom: boolean;
     entity: boolean;

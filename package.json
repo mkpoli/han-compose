@@ -114,6 +114,10 @@
       "types": "./types/regular-latin.d.ts",
       "default": "./src/regular-latin.js"
     },
+    "./woodblock-katakana": {
+      "types": "./types/woodblock-katakana.d.ts",
+      "default": "./src/woodblock-katakana.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
@@ -264,5 +268,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "f77872ed505456b5f09f9e3748cc6a694936933e"
+  "gitHead": "515bd4ba52ac8fc8b338dd232a757d9b466326d2"
 }
