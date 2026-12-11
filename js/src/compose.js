@@ -32,6 +32,7 @@ import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
+import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -4011,7 +4012,11 @@ export class Composer {
     if (!(op in this.AXIS) && !(op in this.ENCLOSE) && op !== '⿻') throw new LookupError(`${op} is not laid out.`)
     const min = this.minFrame(node, region)
     if (min) return min
-    if (op === '⿻') return this.overlay(children, region)
+    if (op === '⿻') return this.overlay(children, region, node.note)
+    if (op in this.ENCLOSE && node.note) {
+      const indexed = indexedEnclose(this, op, children, node.note, region)
+      if (indexed) return indexed
+    }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
@@ -7419,10 +7424,15 @@ export class Composer {
 
   /** Operands drawn across each other (⿻): whole from a character that draws them so
    *  (`overlayGroup`), else where characters overlaying like operands put them. */
-  overlay(children, region) {
+  overlay(children, region, note = '') {
+    if (note) {
+      const parameterized = parameterizedOverlay(this, children, note, region)
+      if (parameterized) return parameterized
+    }
+    const nonTrivialNote = Boolean(note) && !isTrivialOverlayModifier(parseOverlayModifier(note))
     const corners = this.earthCorners(children, region)
     if (corners) return corners
-    const whole = this.overlayGroup(children, region)
+    const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
     const pierced = this.yinPierce(children, region)
     if (pierced) return pierced
