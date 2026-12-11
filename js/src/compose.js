@@ -5183,6 +5183,11 @@ export class Composer {
     if (op === '⿸' && (outer === '攸' || keyOf(outer) === '⿲亻丨攵')) return { tree: ['⿲', '亻', '丨', ['⿱', '攵', inner]], innerIndex: 3 }
     if (op === '⿸' && (outer === '𪧇' || keyOf(outer) === '⿱宀爿')) return { tree: ['⿱', '宀', ['⿰', '爿', inner]], innerIndex: 2 }
     if (op === '⿸' && (outer === '朕' || keyOf(outer) === '⿰月关')) return { tree: ['⿰', '月', ['⿱', '关', inner]], innerIndex: 2 }
+    // CHISE (𩯢 = ⿱⿸髟犬首), zi.tools (𩬬/𩯫/𫙀/𬴬) and MOE variants (TVAR-C16926_001 ⿸髟兆)
+    // write ⿸髟X for ⿰镸⿱彡X, placing 镸 full-height on the left and X below 彡 on the right.
+    if (op === '⿸' && ((typeof outer === 'string' && partKey(outer) === '髟') || keyOf(outer) === '⿰镸彡')) {
+      return { tree: ['⿰', '镸', ['⿱', '彡', inner]], innerIndex: 2 }
+    }
     return null
   }
 
