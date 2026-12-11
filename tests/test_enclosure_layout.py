@@ -510,7 +510,13 @@ def test_requested_enclosure_normalization_keeps_nested_slots_and_unrelated_layo
 
 def test_upper_left_cover_radicals_normalize_to_vertical_stacks():
     c = compose.Composer(None, {})
-    for cover in ("髟", "⾽", "耂", "宀", "冖", "穴", "雨", "癶", "艹", "𥫗", "⺮", "爫", "罒", "龸", "覀", "襾"):
+    for cover in (
+        "髟", "⾽", "耂", "⺹", "宀", "⼧", "冖", "⼍", "穴", "⽳",
+        "雨", "⾬", "⻗", "癶", "⽨", "艹", "⺾", "⺿", "⻀", "卝",
+        "艹", "艹", "艹\ufe00", "艹\ufe01", "艹\U000e0100", "艹\U000e0101",
+        "艹\U000e0102", "艹\U000e0103", "艹\U000e0104", "艹\U000e0105",
+        "𥫗", "⺮", "爫", "⺤", "⺥", "罒", "⺲", "龸", "覀", "⻃", "襾", "⾑",
+    ):
         assert compose.key(c._normalize_requested_enclosures(compose.parse(f"⿸{cover}龰"))) == f"⿱{cover}龰"
     assert compose.key(c._normalize_requested_enclosures(compose.parse("⿰口⿸髟兆"))) == "⿰口⿱髟兆"
     assert compose.key(c._normalize_requested_enclosures(compose.parse("⿸髟⬚"))) == "⿱髟⬚"

@@ -386,9 +386,13 @@ COVERING = frozenset("⿴⿵⿶⿷")
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 #: Top-only cover radicals that have no upper-left L-frame form: written with ⿸, they stack as ⿱.
-_UPPER_LEFT_COVER_OUTERS = frozenset(
-    "髟⾽耂⺹宀⼧冖⼍穴⽳雨⾬⻗癶⽨艹⺾⺿⻀𥫗⺮爫⺤⺥罒⺲龸覀⻃襾"
-)
+_UPPER_LEFT_COVER_OUTERS = frozenset({
+    "髟", "⾽", "耂", "⺹", "宀", "⼧", "冖", "⼍", "穴", "⽳",
+    "雨", "⾬", "⻗", "癶", "⽨", "艹", "⺾", "⺿", "⻀", "卝",
+    "艹", "艹", "艹\ufe00", "艹\ufe01",
+    "艹\U000e0100", "艹\U000e0101", "艹\U000e0102", "艹\U000e0103", "艹\U000e0104", "艹\U000e0105",
+    "𥫗", "⺮", "爫", "⺤", "⺥", "罒", "⺲", "龸", "覀", "⻃", "襾", "⾑",
+})
 
 
 @cache

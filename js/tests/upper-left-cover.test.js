@@ -6,7 +6,7 @@ import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
 import { files, shards } from './fixtures/small-export.js'
 
-const CHARS = '髟⾽耂⺹宀冖穴雨⻗癶艹⺿⻀𥫗⺮爫罒龸覀襾龰兆充木子日口厂广尸戶戸户疒虍辰麻鹿虎'
+const CHARS = '髟⾽耂⺹宀⼧冖⼍穴⽳雨⾬⻗癶⽨艹⺾⺿⻀卝艹艹𥫗⺮爫⺤⺥罒⺲龸覀⻃襾⾑龰兆充木子日口厂广尸戶戸户疒虍辰麻鹿虎'
 
 const fixture = (records = []) => {
   const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
@@ -25,7 +25,13 @@ const inkOnly = drawing => ({ ...drawing, parts: drawing.parts.map(({ leaf: _lea
 describe('upper-left cover radicals (⿸ -> ⿱)', () => {
   it('rewrites top-only cover radicals under ⿸ to ⿱ across compose, sketch, slots, and nesting', async () => {
     const source = fixture()
-    for (const cover of ['髟', '⾽', '耂', '⺹', '宀', '冖', '穴', '雨', '⻗', '癶', '艹', '⺿', '⻀', '𥫗', '⺮', '爫', '罒', '龸', '覀', '襾']) {
+    for (const cover of [
+      '髟', '⾽', '耂', '⺹', '宀', '⼧', '冖', '⼍', '穴', '⽳',
+      '雨', '⾬', '⻗', '癶', '⽨', '艹', '⺾', '⺿', '⻀', '卝',
+      '艹', '艹', '艹\uFE00', '艹\uFE01', '艹\u{E0100}', '艹\u{E0101}',
+      '艹\u{E0102}', '艹\u{E0103}', '艹\u{E0104}', '艹\u{E0105}',
+      '𥫗', '⺮', '爫', '⺤', '⺥', '罒', '⺲', '龸', '覀', '⻃', '襾', '⾑',
+    ]) {
       for (const inner of ['龰', '⬚', '⿰口木']) {
         const alias = `⿸${cover}${inner}`, explicit = `⿱${cover}${inner}`
         for (const separate of [false, true]) {
