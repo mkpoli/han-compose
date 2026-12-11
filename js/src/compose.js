@@ -370,16 +370,21 @@ const CLOSED_SPAN = 0.6
 const MIDDLE_BAND = 0.4
 /** Middle operands drawn as a closed box: they need height to keep their counter open. */
 const ENCLOSED_MIDDLE = new Set(['口', '日', '田', '目', '罒', '回', '囗', '曰'])
-/** Single strokes outside the CJK Strokes block, and the empty slot: none is a body for 乚 to
- *  pierce in a ⿻ overlay. */
+/** Single strokes outside the CJK Strokes block: none is a body for 乚 to pierce in a ⿻ overlay. */
 const YIN_PIERCE_SKIP = new Set([
-  '丶', '丿', '丨', '亅', '乚', '乙', '𠃊', '𠄌', '𠃋', '𠃌', '𠃍', '𠃑', '𠄎', '乀', '乁', '乛', '𡿨', '⺃', '⬚',
+  '丶', '丿', '丨', '亅', '乚', '乙', '𠃊', '𠄌', '𠃋', '𠃌', '𠃍', '𠃑', '𠄎', '乀', '乁', '乛', '𡿨', '⺃',
 ])
-/** Whether `ch` is a body 乚 can pierce: any component other than a single stroke. */
+/** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
+ *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
 const yinPierceLeaf = ch => {
+  if (ch === '㇐') return true
   const code = ch.codePointAt(0) ?? 0
-  return !YIN_PIERCE_SKIP.has(ch) && !(code >= 0x31C0 && code <= 0x31EF)
+  return ch[0] !== EMPTY && !YIN_PIERCE_SKIP.has(ch) && !(code >= 0x31C0 && code <= 0x31EF)
 }
+/** Whether `node` holds 乚 or, with `body`, a leaf 乚 can pierce. */
+const yinPierceHolds = (node, body) => typeof node === 'string'
+  ? (body ? yinPierceLeaf(node) : node === '乚')
+  : Array.isArray(node) && node.slice(1).some(kid => yinPierceHolds(kid, body))
 /** Enclosure operators whose frame outer 乚 pierces down the vertical centerline. */
 const YIN_PIERCE_ENCLOSURES = new Set(['⿴', '⿵', '⿶'])
 /** The most of a three-band stack's height a single component over a cover takes: a hollow roof
@@ -2597,7 +2602,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && this.yinPierceBoxes(kids, region)
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && this.yinPierceBoxes(kids, region)
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -7355,10 +7360,9 @@ export class Composer {
     if (typeof body === 'string') return yinPierceLeaf(body)
     if (!Array.isArray(body) || body.length < 3) return false
     const [op, ...kids] = body
-    if (op === '⿱' || op === '⿳') {
-      return kids.some(k => typeof k === 'string' ? yinPierceLeaf(k) : Array.isArray(k))
-    }
-    return YIN_PIERCE_ENCLOSURES.has(op) && (typeof kids[0] !== 'string' || yinPierceLeaf(kids[0]))
+    if (yinPierceHolds(body, false)) return false
+    if (op === '⿱' || op === '⿳') return kids.some(k => yinPierceHolds(k, true))
+    return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
@@ -7387,7 +7391,13 @@ export class Composer {
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
     if (!boxes) return null
-    return children.flatMap((child, j) => this.node(child, boxes[j]))
+    try {
+      return children.flatMap((child, j) => this.node(child, boxes[j]))
+    } catch (error) {
+      // An operand drawn only as a cut from an overlay teacher is left to the teachers.
+      if (error instanceof LookupError) return null
+      throw error
+    }
   }
 
   /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
@@ -7422,8 +7432,8 @@ export class Composer {
   minFrame(node, region) {
     const entries = this.minFrameBoxes(node, region)
     if (!entries) return null
-    return entries.flatMap(([child, box]) => {
-      if (child === '口' && !this.excluded('口')) {
+    return entries.flatMap(([child, box], i) => {
+      if (i < 2 && child === '口' && !this.excluded('口')) {
         const kouGlyph = this.drawnGlyph('口', true)
         // The walls keep their full-width scale so they match the stem of 乚 they flank.
         if (kouGlyph) return [{ ...placed(kouGlyph, kouGlyph.box, box, this.ink('口'), 'glyph 口'), stemStretched: true }]
@@ -7444,7 +7454,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = this.yinPierce(children, region)
+    const pierced = nonTrivialNote ? null : this.yinPierce(children, region)
     if (pierced) return pierced
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {

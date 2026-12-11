@@ -144,3 +144,21 @@ for (const seq of ['⿷⿹⿻乚口口昌', '⿷⿹⿻口乚口昌']) {
     expect(warm).toHaveLength(4)
   })
 }
+
+for (const seq of ['⿻乚⬚', '⿻乚⿱口乚', '⿻乚⿱丶⿰丶丶']) {
+  it(`does not pierce ${seq}`, async () => {
+    const src = source()
+    await sketch(src, '⿻乚口')
+    const composer = new Composer(src.store())
+    const tree = seq === '⿻乚⬚' ? '⬚0' : seq === '⿻乚⿱口乚' ? ['⿱', '口', '乚'] : ['⿱', '丶', ['⿰', '丶', '丶']]
+    expect(composer.isYinPierceBody(tree)).toBe(false)
+  })
+}
+
+it('crosses a level bar under either of its names', async () => {
+  const src = source()
+  await sketch(src, '⿻乚口')
+  const composer = new Composer(src.store())
+  expect(composer.isYinPierceBody('一')).toBe(true)
+  expect(composer.isYinPierceBody('㇐')).toBe(true)
+})
