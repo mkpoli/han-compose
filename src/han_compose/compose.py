@@ -4895,6 +4895,10 @@ class Composer:
                                 bar_top = max(bar_top, float(ys[in_x].max()))
                 floor_y = max(room[1], bar_top + 0.06 * rh)
                 top_y = room[3] - 0.03 * rh
+                if children[1] == "二":
+                    # Keep 二's internal bar gap equal to its gap above the crossbar, matching native 𧑰/貳.
+                    floor_y = max(floor_y, bar_top + 0.08 * rh)
+                    top_y = min(top_y, floor_y + 0.185 * rh)
                 room = (room[0] + 0.03 * rw, floor_y, room[2] - 0.015 * rw, top_y)
                 # Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
                 fit_bounds = (room[0] - 0.02 * rw, floor_y - 0.02 * rh, room[2] + 0.02 * rw, top_y + 0.02 * rh)

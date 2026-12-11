@@ -5855,8 +5855,13 @@ export class Composer {
             }
           }
         }
-        const floorY = Math.max(room[1], barTop + 0.06 * rh)
-        const topY = room[3] - 0.03 * rh
+        let floorY = Math.max(room[1], barTop + 0.06 * rh)
+        let topY = room[3] - 0.03 * rh
+        if (children[1] === '二') {
+          // Keep 二's internal bar gap equal to its gap above the crossbar, matching native 𧑰/貳.
+          floorY = Math.max(floorY, barTop + 0.08 * rh)
+          topY = Math.min(topY, floorY + 0.185 * rh)
+        }
         room = [room[0] + 0.03 * rw, floorY, room[2] - 0.015 * rw, topY]
         // Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
         fitBounds = [room[0] - 0.02 * rw, floorY - 0.02 * rh, room[2] + 0.02 * rw, topY + 0.02 * rh]
