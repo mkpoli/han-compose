@@ -71,3 +71,17 @@ def test_the_first_lower_bar_of_宇_is_narrowed():
     width = bar[:, 0].max() - bar[:, 0].min()
     assert round(width, 2) == round(0.72 * 762, 2)
     assert round((bar[:, 0].max() + bar[:, 0].min()) / 2, 2) == 461
+
+
+def test_hollow_box_contour_with_counters_is_not_narrowed_as_bar():
+    cover = placed(box(76, 500, 924, 807))
+    outer = box(107, 333, 895, 467)
+    counters = [box(179, 368, 342, 431), box(411, 368, 580, 431), box(649, 368, 820, 431)]
+    body = box(42, -79, 958, 320)
+    lower = placed(outer, *counters, body)
+
+    C._fit_under_cover("⿱", ["雨", "羅"], [[cover], [lower]])
+
+    drawn_outer = lower.contours()[0]
+    assert drawn_outer[:, 0].min() == 107
+    assert drawn_outer[:, 0].max() == 895

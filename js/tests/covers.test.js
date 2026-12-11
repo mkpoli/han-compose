@@ -98,6 +98,33 @@ describe('a cover', () => {
     expect(Math.max(...xs(drawnCounter)) - Math.min(...xs(drawnCounter))).toBeCloseTo(0.85 * 600, 3)
   })
 
+  it('never narrows a hollow box head contour alone as a horizontal bar', () => {
+    const c = lonely()
+    c.sequenceOf = ch => ch === '羅' ? '⿱罒維' : null
+    c.parse = text => text === '⿱罒維' ? ['⿱', '罒', '維'] : text
+    const cover = [at(part(contour(76, 500, 924, 807)), [76, 500, 924, 807])]
+    // Vertically compressed 罒 outer contour (h = 134 <= 0.2 * 916) enclosing 3 counters, above 維.
+    const outer = contour(107, 333, 895, 467)
+    const c0 = contour(179, 368, 342, 431)
+    const c1 = contour(411, 368, 580, 431)
+    const c2 = contour(649, 368, 820, 431)
+    const body = contour(42, -79, 958, 320)
+    const lower = [at(part(c2, c1, c0, outer, body), [42, -79, 958, 467])]
+    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    const boxes = lower[0].part.contours.map(ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    })
+    const [b2, b1, b0, bOuter] = boxes
+    // Every counter stays strictly inside the outer box of 罒.
+    for (const [cx0, cx1] of [b0, b1, b2]) {
+      expect(cx0).toBeGreaterThan(bOuter[0])
+      expect(cx1).toBeLessThan(bOuter[1])
+    }
+    // Outer box is narrowed once by BOX_HEAD (0.72 * coverWidth), not twice.
+    expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * (924 - 76), 1)
+  })
+
   it('measures a head by its own width, and never widens it', () => {
     const drawn = (x0, x1) => {
       const c = lonely()

@@ -5055,11 +5055,14 @@ def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) 
         if width <= 0 or height <= 0:
             continue
         for placed in lower:
+            drawn = [(*points.min(axis=0), *points.max(axis=0)) for points in placed.contours()]
             best = None
-            for contour, points in zip(placed.part.contours, placed.contours()):
-                x0, y0, x1, y1 = (*points.min(axis=0), *points.max(axis=0))
+            for index, (contour, (x0, y0, x1, y1)) in enumerate(zip(placed.part.contours, drawn)):
                 w, h = x1 - x0, y1 - y0
                 if w < 0.5 * width or h > 0.2 * width or y1 < lower_box[3] - 0.12 * height:
+                    continue
+                if any(j != index and ox0 > x0 and oy0 > y0 and ox1 < x1 and oy1 < y1
+                       for j, (ox0, oy0, ox1, oy1) in enumerate(drawn)):
                     continue
                 if best is None or w > best[0]:
                     best = (w, contour, x0, x1, (x0 + x1) / 2)

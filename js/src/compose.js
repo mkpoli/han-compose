@@ -8127,15 +8127,15 @@ export class Composer {
       const width = lowerBox[2] - lowerBox[0], height = lowerBox[3] - lowerBox[1]
       if (width <= 0 || height <= 0) continue
       for (const p of lower) {
+        const boxes = drawnContours(p).map(pointsBox)
         let best = null
-        drawnContours(p).forEach((pts, index) => {
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-          for (let k = 0; k < pts.length; k += 2) {
-            x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k])
-            y0 = Math.min(y0, pts[k + 1]); y1 = Math.max(y1, pts[k + 1])
-          }
+        boxes.forEach(([x0, y0, x1, y1], index) => {
           const w = x1 - x0, h = y1 - y0
           if (w < 0.5 * width || h > 0.2 * width || y1 < lowerBox[3] - 0.3 * height) return
+          // A contour enclosing another contour (e.g. a hollow box head like 罒, 口, 日 with
+          // counters) is a frame, not a single horizontal bar: narrowing it alone leaves its
+          // counters outside it.
+          if (boxes.some((o, j) => j !== index && o[0] > x0 && o[1] > y0 && o[2] < x1 && o[3] < y1)) return
           if (!best || w > best.w) best = { w, index, centre: (x0 + x1) / 2 }
         })
         if (!best) continue
