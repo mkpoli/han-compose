@@ -4,7 +4,7 @@
 // composer reads as it reads an encoded component's hosts. Loaded once a sequence names one.
 import { addCutForms, resetCutForms } from './component-forms.js'
 import constants from './constants.json' with { type: 'json' }
-import { customAt, isCustom, strokeChain } from './tree.js'
+import { customAt, emojiChain, isCustom, strokeChain } from './tree.js'
 import { pageLoader } from './unicode.js'
 import { resolveYaoForm } from './yao-forms.js'
 
@@ -16,7 +16,7 @@ export function hasCustomComponent(text) {
   const chars = [...text]
   for (let at = 0; at < chars.length; at++) {
     const found = customAt(chars, at)
-    if (found && found.kind !== 'numbered' && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !(found.kind === 'chain' && strokeChain(chars, at))) return true
+    if (found && found.kind !== 'numbered' && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !(found.kind === 'chain' && (strokeChain(chars, at) || emojiChain(chars, at)))) return true
   }
   return false
 }
@@ -82,12 +82,12 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
     },
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     load: names => fallback ? fallback.load(names) : Promise.resolve(),
-    filesOf: keys => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key))) : new Set(),
+    filesOf: (keys, exclude = []) => fallback ? fallback.filesOf(keys.filter(key => !hostKey(key)), exclude) : new Set(),
     store() {
       const remote = fallback?.store()
       return {
         manifest: source.manifest, layout: source.layout, missing: remote?.missing ?? new Set(),
-        rec: key => remote?.rec(key) ?? null,
+        rec: (key, needGlyph = true) => remote?.rec(key, needGlyph) ?? null,
         hosts: (key, place) => {
           const canonical = hostKey(key)
           if (!canonical) return remote?.hosts(key, place) ?? []

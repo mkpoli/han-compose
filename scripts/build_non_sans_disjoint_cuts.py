@@ -18,10 +18,12 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
 import json
 import math
 import re
+import struct
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -45,9 +47,11 @@ SANS_FONT = "NotoSansCJKjp-VF-2.004.ttf"
 # 埶 vs 𣏾, 弓+冫 vs 弓, or partial 厂 cut) compared to the Serif reference.
 SKIP_LIFTS: set[tuple[str, str]] = {
     ("sans", "&AJ1-21253;"),
+    ("sans", "&CDP-857C;"),
     ("sans", "&CDP-85E0;"),
     ("sans", "&CDP-8670;"),
     ("sans", "&CDP-88B8;"),
+    ("sans", "&CDP-8CD5;"),
     ("sans", "&MJ009496;"),
     ("sans", "&MJ014391;"),
     ("serif", "#(𠃍乀)"),
@@ -64,6 +68,7 @@ SKIP_LIFTS: set[tuple[str, str]] = {
     ("serif", "&CDP-867A;"),
     ("serif", "&CDP-88C0;"),
     ("serif", "&CDP-8DB6;"),
+    ("serif", "&GT-K02400;"),
     ("serif", "&MJ008880;"),
     ("serif", "&MJ008934;"),
     ("serif", "&MJ016747;"),
@@ -73,6 +78,14 @@ SKIP_LIFTS: set[tuple[str, str]] = {
     ("serif", "&U-i013+864E;"),
     ("serif", "&U-v001+9B32;"),
     ("serif", "&U-v003+5A41;"),
+    ("woodblock", "#(-丨㇅-丨𠃌)"),
+    ("woodblock", "&AJ1-03790;"),
+    ("woodblock", "&CDP-8D50;"),
+    ("woodblock", "&CDP-8DB4;"),
+    ("woodblock", "&CDP-8DD8;"),
+    ("woodblock", "&X-00043;"),
+    ("woodblock", "&X-00079;"),
+    ("regular", "&A-IWDSU+777F;"),
     ("regular", "&C1-5059;"),
     ("regular", "&C1-6B43;"),
     ("regular", "&CDP-8574;"),
@@ -81,16 +94,35 @@ SKIP_LIFTS: set[tuple[str, str]] = {
     ("regular", "&CDP-8841;"),
     ("regular", "&CDP-88B8;"),
     ("regular", "&CDP-88C0;"),
+    ("regular", "&CDP-88D7;"),
+    ("regular", "&CDP-88E1;"),
+    ("regular", "&CDP-8958;"),
+    ("regular", "&CDP-8961;"),
     ("regular", "&CDP-8A84;"),
+    ("regular", "&CDP-8AB9;"),
+    ("regular", "&CDP-8B7C;"),
+    ("regular", "&CDP-8BB8;"),
+    ("regular", "&CDP-8BBE;"),
+    ("regular", "&CDP-8BF8;"),
+    ("regular", "&CDP-8CA9;"),
     ("regular", "&CDP-8CC4;"),
+    ("regular", "&CDP-8D56;"),
     ("regular", "&GT-00154;"),
     ("regular", "&GT-K02241;"),
+    ("regular", "&U-000244EF;"),
     ("regular", "&U-i001+9B32;"),
     ("regular", "&U-i002+9B32;"),
     ("regular", "&U-v001+5C75;"),
     ("regular", "&U-v003+5A41;"),
+    ("regular", "&X-00043;"),
+    ("regular", "&X-00079;"),
     ("fangsong", "&CDP-8CDE;"),
+    ("pen-writing", "#(-丨㇅-丨𠃌)"),
+    ("pen-writing", "#(𠃍乀)"),
+    ("pen-writing", "&AJ1-04216;"),
     ("pen-writing", "&CDP-89F4;"),
+    ("pen-writing", "&X-00043;"),
+    ("pen-writing", "&X-00079;"),
 }
 FACE_STACKS: dict[str, list[tuple[str, str]]] = {
     "sans": [
@@ -121,6 +153,16 @@ FACE_STACKS: dict[str, list[tuple[str, str]]] = {
     ],
 }
 FACES: dict[str, tuple[str, str]] = {k: v[0] for k, v in FACE_STACKS.items() if k != "sans"}
+
+
+def _unpack_packed_p(packed: list[Any]) -> list[list[Any]]:
+    unpacked: list[list[Any]] = []
+    for entry in packed:
+        ops, light_b64 = entry[0], entry[1]
+        raw = base64.b64decode(light_b64)
+        coords = [v / 4.0 for v in struct.unpack(f"<{len(raw) // 2}h", raw)]
+        unpacked.append([ops, coords])
+    return [unpacked]
 
 
 def _g_to_svg_d(g: list[Any]) -> str:
@@ -298,9 +340,9 @@ def main() -> None:
     parser.add_argument("--preview", type=Path, default=None)
     parser.add_argument(
         "--source",
-        choices=("sans", "serif-only", "both"),
+        choices=("sans", "serif-only", "both", "alt-hosts"),
         default="sans",
-        help="Which reference forms to lift: sans (default), serif-only, or both.",
+        help="Which reference forms to lift: sans (default), serif-only, both, or alt-hosts.",
     )
     args = parser.parse_args()
 
@@ -446,6 +488,125 @@ def main() -> None:
                     added_samples.append((style, key, ch, _g_to_svg_d(entry["g"]), _g_to_svg_d([contours])))
             counts[style] = counts.get(style, 0) + added
             print(f"{ref_style} -> {style:12s}: +{added:3d} new cuts (total {len(target_map)})")
+
+    if args.source == "alt-hosts":
+        hosts_db = custom.get("hosts", {})
+        all_keys = sorted(set().union(*(custom["forms"][s].keys() for s in FACE_STACKS if s in custom["forms"])))
+        for style in FACE_STACKS:
+            stack = get_stack(style)
+            dy = 60.0 if style == "regular" else 0.0
+            target_map = custom.setdefault("forms", {}).setdefault(style, {})
+            added = 0
+            for key in all_keys:
+                if key in target_map or (style, key) in SKIP_LIFTS:
+                    continue
+                best: tuple[float, list[list[Any]], str, str, str] | None = None
+                seen_hosts: set[tuple[str, str]] = set()
+                for ref_style in ("sans", "serif"):
+                    by_place = hosts_db.get(ref_style, {}).get(key, {})
+                    if not by_place:
+                        continue
+                    ref_stack = get_stack(ref_style)
+                    for rows in by_place.values():
+                        for row in rows:
+                            ch = row.get("h", "")
+                            packed = (row.get("c") or {}).get("p")
+                            if len(ch) != 1 or not packed or (ref_style, ch) in seen_hosts:
+                                continue
+                            seen_hosts.add((ref_style, ch))
+                            hit = _find_in_stack(stack, ch)
+                            if not hit:
+                                continue
+                            face_name, gs, gname, scale = hit
+                            ref_g = _unpack_packed_p(packed)
+                            ref_d = _g_to_svg_d(ref_g)
+                            m_ref = _raster_mask(ref_d)
+                            if m_ref.sum() < 15:
+                                continue
+                            ref_hit = _find_in_stack(ref_stack, ch)
+                            raw_sb = _glyph_bbox(ref_hit[1], ref_hit[2]) if ref_hit else None
+                            sb = (
+                                (raw_sb[0] * ref_hit[3], raw_sb[1] * ref_hit[3], raw_sb[2] * ref_hit[3], raw_sb[3] * ref_hit[3])
+                                if ref_hit and raw_sb
+                                else None
+                            )
+                            cs = _split_contours(gs, gname)
+                            if len(cs) < 2:
+                                continue
+                            hb = _glyph_bbox(gs, gname)
+                            if not hb or (hb[2] - hb[0]) < 1 or (hb[3] - hb[1]) < 1:
+                                continue
+                            if sb and (sb[2] - sb[0]) > 1 and (sb[3] - sb[1]) > 1:
+                                sx = (sb[2] - sb[0]) / (hb[2] - hb[0])
+                                sy = (sb[3] - sb[1]) / (hb[3] - hb[1])
+                                tx = sb[0] - hb[0] * sx
+                                ty_svg = (880.0 - sb[1]) + hb[1] * sy
+                                align_mat = (sx, 0.0, 0.0, -sy, tx, ty_svg)
+                            else:
+                                align_mat = (scale, 0.0, 0.0, -scale, 0.0, 880.0 - dy)
+
+                            m_ref_dil = _dilate(m_ref, 3)
+                            c_boxes_a: list[tuple[float, float, float, float] | None] = []
+                            c_areas_a: list[float] = []
+                            c_masks_a: list[np.ndarray] = []
+                            for c in cs:
+                                bp = BoundsPen(None)
+                                ap = AreaPen(None)
+                                for op, cargs in c:
+                                    getattr(bp, op)(*cargs)
+                                    getattr(ap, op)(*cargs)
+                                c_boxes_a.append(bp.bounds)
+                                c_areas_a.append(float(ap.value))
+                                c_masks_a.append(_raster_mask(_ops_to_svg_d(c, align_mat)))
+
+                            def _inside_a(inner: tuple[float, float, float, float], outer: tuple[float, float, float, float]) -> bool:
+                                return inner[0] > outer[0] and inner[1] > outer[1] and inner[2] < outer[2] and inner[3] < outer[3]
+
+                            kept_idx_a: set[int] = set()
+                            for idx, mc in enumerate(c_masks_a):
+                                area = int(mc.sum())
+                                if area > 0 and (mc & m_ref_dil).sum() / area >= 0.80:
+                                    kept_idx_a.add(idx)
+                            for idx, cb in enumerate(c_boxes_a):
+                                if idx in kept_idx_a or cb is None:
+                                    continue
+                                mc = c_masks_a[idx]
+                                area = int(mc.sum())
+                                if area == 0:
+                                    continue
+                                if any(
+                                    c_boxes_a[k] is not None
+                                    and _inside_a(cb, c_boxes_a[k])
+                                    and c_areas_a[idx] * c_areas_a[k] < 0
+                                    and (mc & c_masks_a[k]).sum() / area >= 0.85
+                                    for k in list(kept_idx_a)
+                                ):
+                                    kept_idx_a.add(idx)
+                            kept_a = [cs[i] for i in sorted(kept_idx_a)]
+                            if not kept_a or len(kept_a) == len(cs):
+                                continue
+                            kept_svg = " ".join(_ops_to_svg_d(c, align_mat) for c in kept_a)
+                            m_cut = _raster_mask(kept_svg)
+                            m_cut_dil = _dilate(m_cut, 3)
+                            recall = float((m_ref & m_cut_dil).sum() / m_ref.sum())
+                            prec_all = float((m_cut & m_ref_dil).sum() / max(int(m_cut.sum()), 1))
+                            iou = float((m_cut & m_ref_dil).sum() / max(int((m_cut | m_ref).sum()), 1))
+                            if recall >= 0.80 and prec_all >= 0.88 and iou >= 0.58:
+                                contours = _contours_to_han_compose(kept_a, scale, dy)
+                                if contours and (best is None or iou > best[0]):
+                                    best = (iou, contours, ch, face_name, ref_d)
+                if best is not None:
+                    _, contours, ch, face_name, ref_d = best
+                    target_map[key] = {
+                        "g": [contours],
+                        "record": _record_for(contours),
+                        "from": ch,
+                        "face": face_name,
+                    }
+                    added += 1
+                    added_samples.append((style, key, ch, ref_d, _g_to_svg_d([contours])))
+            counts[style] = counts.get(style, 0) + added
+            print(f"alt-hosts -> {style:12s}: +{added:3d} new cuts (total {len(target_map)})")
 
     CUSTOM_OUT.write_bytes(
         gzip.compress(json.dumps(custom, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), mtime=0)
