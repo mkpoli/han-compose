@@ -115,6 +115,7 @@ function scanArchWall(maskA, size, row, midCol, dir, unitX) {
  * 2. `a`'s raster mask actually forms an open pocket flanked by ink legs on BOTH sides of `b`'s
  *    horizontal centre inside the overlap band (so non-arch stacks like 蜝 fall through to normal
  *    spacing).
+ * 3. The pocket is open downward at `b`'s horizontal centre, which a closed counter like 口 is not.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ facingY?: number, stem?: number, size?: number }} [options]
@@ -140,6 +141,13 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size 
 
   // Gate on b's actual ink inside the pocket, not empty space between box edges: a's flanking legs
   // must run beside rows where b actually has ink.
+  // A pocket opens downward: a closed counter such as 口 has a floor under the same column.
+  const floorRow = Math.max(0, Math.min(size - 1, Math.round((EM_BOX[3] - boxA[1]) / unitY)))
+  /** @param {number} row */
+  const hasFloorBelow = row => {
+    for (let rr = row + 1; rr <= floorRow; rr++) if (maskA[rr * size + midCol]) return true
+    return false
+  }
   let openPocketRows = 0
   const samples = 5
   const yLo = boxA[1] + 0.10 * interlock
@@ -148,6 +156,7 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size 
     const y = yLo + (yHi - yLo) * (s / (samples - 1))
     const r = Math.max(0, Math.min(size - 1, Math.round((EM_BOX[3] - y) / unitY)))
     if (maskA[r * size + midCol]) continue
+    if (hasFloorBelow(r)) continue
     const lw = scanArchWall(maskA, size, r, midCol, -1, unitX)
     const rw = scanArchWall(maskA, size, r, midCol, 1, unitX)
     if (!Number.isFinite(lw) || !Number.isFinite(rw) || rw - lw < 0.35 * widthB) continue

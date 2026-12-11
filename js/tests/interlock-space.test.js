@@ -185,6 +185,12 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     const emptyTopB = makePlaced([rectContour(250, 0, 750, 180)], [250, 0, 750, 340])
     expect(isInterlockedVerticalPair([topArch], [emptyTopB], { facingY: 20, stem: 80 })).toBe(false)
 
+    // A closed counter (口) has legs on both sides and a floor: no pocket opens downward.
+    const counter = makePlaced([roof, leftLeg, rightLeg, rectContour(100, 200, 900, 280)], [100, 200, 900, 840])
+    const inside = makePlaced([rectContour(300, 0, 700, 600)], [300, 0, 700, 600])
+    expect(isInterlockedVerticalPair([topArch], [inside], { facingY: 20, stem: 80 })).toBe(true)
+    expect(isInterlockedVerticalPair([counter], [inside], { facingY: 20, stem: 80 })).toBe(false)
+
     // One-sided left corner touch only ([195..720, 60..420] touches leftLeg [100..200], far from rightLeg [800..900]).
     const oneSided = makePlaced([
       rectContour(195, 380, 720, 420),
