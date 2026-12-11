@@ -14,6 +14,7 @@ import { hasNewKorean, newKoreanSource } from './new-korean.js'
 import { hasShuishu, shuishuSource } from './shuishu.js'
 import { hasJurchen, jurchenSource } from './jurchen.js'
 import { hasRegularLatin, regularLatinSource } from './regular-latin.js'
+import { hasWoodblockKatakana, woodblockKatakanaSource } from './woodblock-katakana.js'
 import { hasPaletteGlyph, paletteSource } from './palette.js'
 import { CUSTOM_FORMS, customFormsSource, hasCustomComponent } from './custom-forms.js'
 import { HOST_OUTLINES, hasEntity, hostSource } from './host.js'
@@ -62,6 +63,7 @@ export function traitsOf(sequence) {
     shuishu: hasShuishu(work),
     jurchen: hasJurchen(work),
     regularLatin: hasLatinLeaf(tree, work),
+    woodblockKatakana: hasWoodblockKatakana(work),
     palette: [...work].some(hasPaletteGlyph),
     custom: hasCustomComponent(work),
     entity: hasEntity(work),
@@ -71,7 +73,8 @@ export function traitsOf(sequence) {
 
 /** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] */
 export const traitKey = (traits, fontStyle) => Object.entries(traits)
-  .filter(([name]) => !fontStyle || fontStyle === 'regular' || name !== 'regularLatin')
+  .filter(([name]) => (!fontStyle || fontStyle === 'regular' || name !== 'regularLatin')
+    && (!fontStyle || fontStyle === 'woodblock' || name !== 'woodblockKatakana'))
   .map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
 
 /**
@@ -116,6 +119,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', separate = false
   if (traits.shuishu) source = overlay(shuishuSource, source, 'sources/shuishu/outlines.json.gz')
   if (traits.jurchen) source = overlay(jurchenSource, source, 'sources/jurchen/outlines.json.gz')
   if (fontStyle === 'regular' && traits.regularLatin) source = overlay(regularLatinSource, source, 'sources/regular-latin/outlines.json.gz')
+  if (fontStyle === 'woodblock' && traits.woodblockKatakana) source = overlay(woodblockKatakanaSource, source, 'sources/woodblock-katakana/outlines.json.gz')
   if (traits.palette) {
     // In Sans the palette reads a second file, the cuts of the numbered components. A host that
     // reads or lists it answers for it as for the first.
