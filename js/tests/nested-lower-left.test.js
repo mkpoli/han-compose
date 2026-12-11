@@ -171,6 +171,10 @@ describe('the enclosing form of 木', () => {
       const [wood, inside] = result.parts.map(part => part.box)
       expect(inside[0]).toBeGreaterThan(wood[0] + wood[2] / 3)
       expect(inside[1] + inside[3]).toBeLessThan(wood[1] + wood[3])
+      // The measured ink opening gives tall operands room up toward the top of 木 without overlap.
+      expect(inside[3]).toBeGreaterThan(wood[3] * 0.48)
+      const frameMask = pathMask(result.parts[0].d, 256)
+      expect(pathMask(result.parts[1].d, 256).some((ink, i) => ink && frameMask[i])).toBe(false)
       const empty = await compose(source(), '⿺木⬚', options)
       expect(empty.slots).toHaveLength(1)
     })

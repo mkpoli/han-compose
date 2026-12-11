@@ -1,7 +1,7 @@
 // The Worker draws every sequence of one export from one source of it: the export's manifest and
 // layout are read once, by a warming or by the first drawing, whatever the sequences that follow.
 import { expect, it } from 'bun:test'
-import { files } from './fixtures/small-export.js'
+import { constants, files, layout, ops, records, shards } from './fixtures/small-export.js'
 import { served } from './support.js'
 
 it('reads an export once for a warming and for sequences of different kinds', async () => {
@@ -48,6 +48,51 @@ it('mixes active exports in the worker and returns a sketch before the drawing',
     expect(neutral.parts.map(p => p.leaf)).toEqual([0,1])
     await send(1.35)
     expect(messages.at(-1).drawn.d).not.toBe(neutral.d)
+  } finally {
+    globalThis.self = previousSelf
+    globalThis.fetch = previousFetch
+  }
+})
+
+it('refreshes the sketch after composing so a cold worker matches a warm source', async () => {
+  const previousSelf = globalThis.self, previousFetch = globalThis.fetch
+  const messages = []
+  globalThis.self = { postMessage: message => messages.push(message) }
+  // Identity-copy weights on the two operands' usual boxes so loading a glyph record changes `predict()`.
+  const rows = ops.length + 2 * 81
+  const w = new Uint16Array(rows * 8)
+  for (let k = 0; k < 4; k++) {
+    w[(ops.length + k) * 8 + k] = 0x3c00 // 1.0 in IEEE float16
+    w[(ops.length + 81 + k) * 8 + 4 + k] = 0x3c00
+  }
+  const customLayout = {
+    ...layout,
+    defaults: { ...layout.defaults, L: [50, 50, 450, 850], R: [500, 50, 950, 850] },
+    seeds: [[{ shape: [rows, 8], data: Buffer.from(w.buffer).toString('base64') }, Buffer.alloc(32).toString('base64')]],
+  }
+  const customRecords = {
+    ...records,
+    木: { ...records.木, u: { L: [[50, 50, 260, 850], [0, 0, 0, 0], 10] } },
+    口: { ...records.口, u: { R: [[300, 50, 950, 850], [0, 0, 0, 0], 10] } },
+  }
+  const customFiles = {
+    'manifest.json': JSON.stringify({ format: 7, files: { layout: { path: 'layout.json' }, identity: { path: 'identity.json' } }, constants, spelled: [] }),
+    'layout.json': JSON.stringify(customLayout),
+    ...shards('g', Object.entries(customRecords)),
+  }
+  globalThis.fetch = served(customFiles, [])
+  try {
+    await import('../src/worker.js?post-compose-sketch')
+    const send = data => globalThis.self.onmessage({ data: { base: '/', fontStyle: 'sans', separate: true, ...data } })
+    await send({ id: 1, sequence: '⿰木口' })
+    const coldSketches = messages.filter(m => m.id === 1 && m.sketch).map(m => m.sketch)
+    expect(coldSketches.length).toBe(2)
+    expect(coldSketches[0][0].box[2]).toBeCloseTo(400, 1)
+    expect(coldSketches[1][0].box[2]).toBeCloseTo(210, 1)
+    await send({ id: 2, sequence: '⿰木口' })
+    const warmSketches = messages.filter(m => m.id === 2 && m.sketch).map(m => m.sketch)
+    expect(warmSketches.length).toBe(1)
+    expect(coldSketches.at(-1)).toEqual(warmSketches[0])
   } finally {
     globalThis.self = previousSelf
     globalThis.fetch = previousFetch

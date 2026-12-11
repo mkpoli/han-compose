@@ -186,9 +186,12 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
 async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false, carSlots = [] }, heard) {
   try {
     const source = sourceFor(sequence, { bundled: true, separate, fontStyle, loaders, remote: preferExport })
+    const pre = await sketch(source, sequence, { fontStyle, carSlots })
+    heard(pre)
+    const drawn = await compose(source, sequence, { separate, fontStyle, carSlots })
     const leaves = await sketch(source, sequence, { fontStyle, carSlots })
-    heard(leaves)
-    return { status: 'composed', drawn: await compose(source, sequence, { separate, fontStyle, carSlots }), sketch: leaves }
+    if (JSON.stringify(leaves) !== JSON.stringify(pre)) heard(leaves)
+    return { status: 'composed', drawn, sketch: leaves }
   } catch (error) {
     return { status: 'failed', error: String(/** @type {Error} */ (error)?.message ?? error) }
   }
