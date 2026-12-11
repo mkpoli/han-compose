@@ -897,8 +897,9 @@ export declare class Composer {
      *  (level strokes in a row, upright ones in a stack), each no thicker than `ACROSS_THICK` of its
      *  length. */
     strokesAlong(ch: any, axis: any): any;
-    /** A fallback cut missing structure or carrying a detached bar the native cuts lack is left out (`_native_shapes`). */
-    nativeShapes(ranked: any): any;
+    /** Truncated native cuts (missing strokes vs standalone without peer consensus) and fallback
+     *  cuts missing structure or carrying a detached bar the native cuts lack are left out (`_native_shapes`). */
+    nativeShapes(ranked: any, written?: null, place?: null): any;
     /** Encoded character whose learned layout profile and shape features match a designed operand. */
     shapeProxy(child: any): any;
     /** Bottom-up shape record `{ o, f }` for an unseen compound operand whose export record lacks `f`. */
