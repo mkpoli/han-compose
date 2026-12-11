@@ -1457,13 +1457,13 @@ export const COMPONENT_FIXES = {
     apply(parts, composer) {
       if (parts.length !== 3) return parts
       const [left, turned, shell] = parts
-      if (composer.fontStyle === 'fangsong' && turned.flips?.length) {
+      if (['fangsong', 'woodblock'].includes(composer.fontStyle) && turned.flips?.length) {
         // Keep the two tigers clear of each other and above 貝, centering the
         // flipped tiger’s pivot on its box so it stays aligned with the left one.
         const frame = union(parts.map(part => part.target))
         const leftBox = mapped([0, 0.515, 0.48, 1], [0, 0, 1, 1], frame)
         const rightBox = mapped([0.52, 0.515, 1, 1], [0, 0, 1, 1], frame)
-        const shellBox = mapped([0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
+        const shellBox = mapped(composer.fontStyle === 'woodblock' ? [0.06, 0, 0.94, 0.49] : [0.12, 0, 0.88, 0.495], [0, 0, 1, 1], frame)
         const pivot = [centreX(rightBox), centreY(rightBox)]
         const right = {
           ...turned,
@@ -1472,18 +1472,55 @@ export const COMPONENT_FIXES = {
         }
         return [{ ...left, target: leftBox }, right, { ...shell, target: shellBox }]
       }
-      if (composer.fontStyle !== 'pen-writing' || !['host 虤', 'learned 虤'].includes(left.origin) ||
-          turned.origin !== 'glyph 虎' || !turned.flips?.length) return parts
+      if (composer.fontStyle !== 'pen-writing' || !turned.flips?.length) return parts
+      const frame = union(parts.map(part => part.target))
+      const nested = Boolean(composer.face && (frame[2] - frame[0]) < 0.80 * (composer.face[2] - composer.face[0]))
+      const leftPad = nested ? 0.05 : 0.02
+      const leftBox = mapped([leftPad, 0.505, 0.49, 1], [0, 0, 1, 1], frame)
+      const rightBox = mapped([0.52, 0.505, 0.985, 1], [0, 0, 1, 1], frame)
+      const shellBox = mapped([leftPad + 0.05, 0, 0.93, 0.485], [0, 0, 1, 1], frame)
+      const pivot = [centreX(rightBox), centreY(rightBox)]
+      const hu = !composer.excluded?.('虎') ? composer.glyph?.('虎') : null
+      if (hu && turned.origin === 'glyph 虎' && ['glyph 虎', 'host 虤', 'learned 虤', 'host 䖘', 'learned 䖘'].includes(left.origin)) {
+        // Use clean native glyph 虎 for both tigers (standalone and nested) and scale
+        // growthDirection-guided emboldening so both tigers match 貝 and adjacent radicals.
+        const base = placed(hu, hu.box, leftBox, composer.ink('虎'), 'glyph 虎')
+        const dirT = growthDirection(base), dirS = growthDirection(shell)
+        const tEmb = nested ? 0.95 : 0.70
+        const tigerWeight = [dirT * tEmb, dirT * tEmb]
+        return [
+          { ...base, ...(left.leaf !== undefined ? { leaf: left.leaf } : {}), weight: tigerWeight, fixed: true },
+          { ...turned, part: base.part, source: base.source, native: base.native, origin: base.origin,
+            target: rightBox, flips: turned.flips.map(flip => ({ ...flip, about: pivot })),
+            weight: tigerWeight, fixed: true },
+          { ...shell, target: shellBox, weight: [dirS * 0.05, dirS * 0.05], fixed: true },
+        ]
+      }
+      if (left.origin === 'glyph 虎' && turned.origin === 'glyph 虎') {
+        const dirT = growthDirection(left), dirS = growthDirection(shell)
+        const tEmb = nested ? 0.95 : 0.70
+        const tigerWeight = [dirT * tEmb, dirT * tEmb]
+        return [
+          { ...left, target: leftBox, weight: tigerWeight, fixed: true },
+          { ...turned, target: rightBox, flips: turned.flips.map(flip => ({ ...flip, about: pivot })),
+            weight: tigerWeight, fixed: true },
+          { ...shell, target: shellBox, weight: [dirS * 0.05, dirS * 0.05], fixed: true },
+        ]
+      }
+      if (!['host 虤', 'learned 虤', 'learned 䖘', 'host 䖘'].includes(left.origin) || turned.origin !== 'glyph 虎') return parts
       // Both tigers occupy the same band. Rotate the same left-hand cut to preserve its stroke weight.
-      const tigers = [{ ...left }, { ...turned, part: left.part, source: left.source,
-        native: left.native, origin: left.origin, weight: left.weight }]
+      const tigers = [
+        { ...left, target: leftBox },
+        { ...turned, part: left.part, source: left.source, native: left.native, origin: left.origin,
+          weight: left.weight, target: rightBox, flips: turned.flips.map(flip => ({ ...flip, about: pivot })) },
+      ]
       if (!composer.partial && composer.staticFace) {
         // Match the two cuts at their existing weight before reducing the lower component.
         composer.staticBalance([...tigers, { ...shell }])
         for (const tiger of tigers) tiger.fixed = true
       }
-      // In Pen (WenKai), negative weight emboldens strokes to match the tigers above
-      // once 貝 is reduced into the lower band.
+      // In Pen (WenKai/Kureedo), negative weight emboldens inward-winding strokes to match
+      // the tigers above once 貝 is reduced into the lower band.
       return [...tigers, { ...shell,
         target: mapped([.06, 0, .94, .86], [0, 0, 1, 1], shell.target),
         weight: [-.30, -.30], fixed: true }]
