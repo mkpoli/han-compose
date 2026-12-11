@@ -88,7 +88,7 @@ import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain } from './stroke-chain.js'
-import { STROKE_CHAINS, customAt, splitToneMarks, toneMarksAt } from './tree.js'
+import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
 import { hexOf } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
@@ -408,6 +408,7 @@ export function parseTree(sequence, arity, render = false) {
     if (custom) { at = custom.end; return custom.text }
     const n = arity(ch)
     if (!n) {
+      if (isSpace(ch)) return ch
       // A run of conjoining jamo that forms one syllable is one component, as the editor reads it.
       const cluster = hangulClusterAt(chars, at - 1)
       if (cluster) { at = cluster.end; ch = cluster.text }
@@ -2143,7 +2144,7 @@ export class Composer {
         leaves++
         const { rest } = typeof node === 'string' ? splitToneMarks(node) : { rest: node }
         const mapped = partKey(rest)
-        if (!isEmpty(node) && !(mapped === '⺿' || mapped === '⻀' || mapped === '艹' && isComponentForm(mapped, this.fontStyle)) && !this.glyph(rest)) supported = false
+        if (!isEmpty(node) && !isSpace(node) && !(mapped === '⺿' || mapped === '⻀' || mapped === '艹' && isComponentForm(mapped, this.fontStyle)) && !this.glyph(rest)) supported = false
         return
       }
       const op = node[0]
@@ -2178,7 +2179,7 @@ export class Composer {
     const baseOf = node => typeof node === 'string' ? splitToneMarks(node).rest : node
     // Fit the ink, not the glyph's placement box: a designed glyph's strokes can reach past it,
     // and inside a cell that overflow runs into the next cell.
-    const hasEmpty = node => isEmpty(node) || (Array.isArray(node) && node.slice(1).some(hasEmpty))
+    const hasEmpty = node => isEmpty(node) || isSpace(node) || (Array.isArray(node) && node.slice(1).some(hasEmpty))
     const split = (kids, axis, box, equal, override = null, dense = false) => {
       // An axis takes its shares from the ink of its parts: a column of six dense parts needs more
       // width than one tall 身. A placeholder has no ink, so an axis holding one keeps leaf shares.
@@ -2235,6 +2236,12 @@ export class Composer {
       }
       if (isEmpty(node)) {
         const part = this.placeholder(node, inset(target(box)))
+        if (leafIndices) part.leaf = leaf++
+        out.push(part)
+        return
+      }
+      if (isSpace(node)) {
+        const part = this.spacePlaceholder(node, inset(target(box)))
         if (leafIndices) part.leaf = leaf++
         out.push(part)
         return
@@ -2619,6 +2626,11 @@ export class Composer {
   /** An unhandled PUA character's placeholder: no ink, in the box its node gives it. */
   puaPlaceholder(node, region) {
     return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, `pua ${node}`), pua: node, fixed: true }
+  }
+
+  /** A blank space operand: no ink, in the box its node gives it. */
+  spacePlaceholder(node, region) {
+    return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, 'space'), space: node, fixed: true }
   }
 
   /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
@@ -3087,7 +3099,7 @@ export class Composer {
       let bounds = null
       try {
         const baseline = ordinary.compose(key)
-        if (baseline.length && baseline.every(part => part.empty === undefined && part.pua === undefined && !part.cut)) {
+        if (baseline.length && baseline.every(part => part.empty === undefined && part.pua === undefined && part.space === undefined && !part.cut)) {
           const ink = union(groupRings(baseline, 32).map(pointsBox))
           if (ink.every(Number.isFinite) && ink[2] > ink[0] && ink[3] > ink[1]) bounds = ink
         }
@@ -3774,6 +3786,7 @@ export class Composer {
     const wood = this.woodFrame(node, region)
     if (wood) return [wood.frame, ...this.node(node[2], wood.room)]
     if (isEmpty(node)) return [this.placeholder(node, region)]
+    if (isSpace(node)) return [this.spacePlaceholder(node, region)]
     if (!atRoot && sideBySide && typeof node === 'string') {
       const designed = this.designedCut(node)
       if (designed) return [placed(designed.piece, designed.piece.box, fitted(designed.piece.box, region, this.C.STRETCH), this.ink(designed.record.h), `host ${designed.record.h}`)]
@@ -7789,7 +7802,9 @@ export class Composer {
     if (this?.partial) return
     if (op === '⿱' && Array.isArray(children[0]) && keyOf(children[0]) === '⿱⺊冖' && groups[0].length === 2 && KRM_TOP[this.fontStyle]) {
       const { bar, height } = KRM_TOP[this.fontStyle]
-      const ink = inkBounds(groups[0]), lower = inkBounds(groups[1]), whole = ink[3] - lower[1]
+      const ink = inkBounds(groups[0]), lower = inkBounds(groups[1])
+      if (!ink.every(Number.isFinite) || !lower.every(Number.isFinite) || ink[3] <= ink[1] || lower[3] <= lower[1]) return
+      const whole = ink[3] - lower[1]
       if (height) {
         const bottom = ink[3] - height * whole
         const lengthen = y => ink[3] + (y - ink[3]) * (ink[3] - bottom) / (ink[3] - ink[1])
