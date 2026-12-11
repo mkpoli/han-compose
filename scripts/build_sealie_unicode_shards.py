@@ -235,11 +235,17 @@ def main() -> None:
         shards.setdefault(shard, {})[chr(cp)] = rec
 
     total_bytes = 0
+    shard_meta: dict[str, dict[str, int | str]] = {}
     for shard, payload in sorted(shards.items()):
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         gz = gzip.compress(raw, mtime=0)
         (OUT / f"{shard}.json.gz").write_bytes(gz)
         total_bytes += len(gz)
+        shard_meta[shard] = {
+            "count": len(payload),
+            "bytes": len(gz),
+            "sha256": hashlib.sha256(gz).hexdigest(),
+        }
 
     cov_path = DATA / "unicode" / "coverage.json"
     cov = json.loads(cov_path.read_text(encoding="utf-8"))
@@ -251,10 +257,10 @@ def main() -> None:
 
     manifest_path = DATA / "unicode" / "outlines.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    for shard, payload in sorted(shards.items()):
-        manifest["shards"][shard] = len(payload)
+    for shard, info in sorted(shard_meta.items()):
+        manifest["shards"][shard] = info
     manifest["shards"] = dict(sorted(manifest["shards"].items()))
-    manifest["count"] = sum(manifest["shards"].values())
+    manifest["count"] = sum(info["count"] for info in manifest["shards"].values())
     manifest["sources"] = [s for s in manifest["sources"] if not s.get("file", "").startswith("Sealie")]
     manifest["sources"].append(
         {
