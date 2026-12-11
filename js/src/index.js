@@ -5,9 +5,8 @@ import { activeFaces } from './font-mix.js'
 export { FONT_STYLES, composeMixed } from './font-mix.js'
 import { APPROXIMATE, EMPTY } from './compose.js'
 import { createDrawer } from './client.js'
-import { emojiSlots } from './emoji.js'
+import { emojiSlots, withEmoji } from './emoji.js'
 import { sourceFor } from './source.js'
-import { groupParts } from './group-parts.js'
 import { onlyBundled } from './local.js'
 import { LIMITS, LookupError, PYRAMID_LAYERS, compose, createSource, fromUrl, size, sketch, svgBox, tooLarge } from './loader.js'
 import { parseTree } from './compose.js'
@@ -23,6 +22,7 @@ export { componentDrawing, componentParts } from './component-forms.js'
 export { documentSource, composeDocumentSource } from './document-source.js'
 export { documentView } from './document-view.js'
 export { placeholder, STROKE } from './slot-placeholder.js'
+export { isPua, isPuaCodePoint, puaCodePoint, puaFrame, formatPuaNotice } from './pua.js'
 export { drawingSvg, EMOJI_CUT_MATRIX, emojiTransform } from './drawing-svg.js'
 export { groupParts } from './group-parts.js'
 export { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
@@ -49,6 +49,7 @@ export { partScript } from './part-script.js'
  * @property {boolean} [cells] Whether the composition uses cell layout.
  * @property {string[]} [missing] Characters the drawing needed but the export could not draw.
  * @property {{ text: string, box: number[], leaf: number, part: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji] Each Emoji part, drawn as text in its box; `part` is its piece in `parts` when the parts could be told apart.
+ * @property {import('./pua.js').PuaItem[]} [pua] Unhandled Private Use Area items, drawn as labelled PUA frames in their layout boxes.
  */
 
 /**
@@ -112,41 +113,13 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
       if (oldest !== undefined) drawings.delete(oldest)
     }
   }
-  /**
-   * A drawing as the caller asked for it: its Emoji drawn back where the slots were, each a piece of
-   * its own so a view can select it, and the slots that remain the ones the caller wrote.
-   * @param {Drawing} drawn @param {import('./emoji.js').EmojiPart[]} emoji @param {SketchLeaf[] | null} sketch
-   */
-  function withEmoji(drawn, emoji, sketch) {
-    if (!emoji.length) return { drawn, sketch }
-    const slots = drawn.slots ?? []
-    const leaves = sketch?.map(leaf => emoji.some(item => item.leaf === leaf.index) ? { ...leaf, empty: false } : leaf) ?? null
-    /** Emoji are drawn as text in their slot's box. */
-    const items = emoji.flatMap(item => {
-      const slot = slots[item.slot]
-      if (!slot) return []
-      return [{ text: item.text, box: slot.box, leaf: item.leaf, part: -1, ...(item.flip ? { flip: item.flip } : {}),
-        ...(item.cut ? { cut: true } : item.restored ? { restored: true } : {}) }]
-    })
-    const pieces = drawn.parts ?? []
-    const oldLeaves = sketch?.map(leaf => ({ ...leaf, empty: emoji.some(item => item.leaf === leaf.index) || leaf.empty })) ?? null
-    const groups = pieces.length ? groupParts(pieces, oldLeaves ?? []) : null
-    if (!groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
-    /** @type {NonNullable<Drawing['parts']>} */
-    const parts = pieces.map(piece => ({ ...piece }))
-    for (const group of groups ?? []) for (const index of group.parts) parts[index] = { ...parts[index], leaf: group.index }
-    // An Emoji has a part even in a drawing with no other: a document reads its geometry from them.
-    for (const item of items) { item.part = parts.length; parts.push({ leaf: item.leaf, origin: 'emoji', box: item.box, d: '' }) }
-    return { drawn: { ...drawn, parts, emoji: items,
-      slots: slots.filter(slot => !emoji.some(item => item.slot === slot.index)).map((slot, index) => ({ ...slot, index })) }, sketch: leaves }
-  }
   /** @type {ReturnType<typeof composerPreview>} */
   const preview = async (sequence, options = {}) => {
     const { signal, onSketch, mix } = options
     // The loose marks travel with the sequence: the composer draws them, and the size check skips them.
     const text = sequence
     const prepared = emojiSlots(text)
-    if (tooLarge(parseLoose(splitDescription(text).base || text))) throw new TooLargeError(`${text} is larger than ${LIMITS.nodes} operators or ${LIMITS.depth} levels.`)
+    if (tooLarge(parseLoose(splitDescription(prepared.sequence).base || prepared.sequence))) throw new TooLargeError(`${text} is larger than ${LIMITS.nodes} operators or ${LIMITS.depth} levels.`)
     signal?.throwIfAborted()
     const faces = mix && activeFaces(mix).map(face => {
       const url = faceBases[face.style] ?? (face.style === fontStyle ? base : null)
@@ -172,9 +145,10 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
       if (!signal?.aborted) onSketch?.(shown)
     }
     // The drawing itself: from the export, or from the bundled outlines where there is no export.
+    const carSlots = fontStyle === 'regular' ? prepared.emoji.filter(item => /^🚗\uFE0F?$/u.test(item.text)).map(item => item.slot) : []
     /** @type {Promise<import('./client.js').Answer>} */
-    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, preferExport, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
-      : drawnBundled(prepared.sequence, { separate, fontStyle, preferExport, loaders }, heard)
+    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, preferExport, carSlots, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
+      : drawnBundled(prepared.sequence, { separate, fontStyle, preferExport, loaders, carSlots }, heard)
     // The drawing in progress, ended when its signal aborts; the drawer answers it as cancelled.
     /** @type {import('./client.js').Answer} */
     const answer = await new Promise(settle => {
@@ -205,16 +179,19 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
 /**
  * A sequence drawn from the bundled outlines alone, in the page, answered as a drawer answers.
  * @param {string} sequence
- * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', preferExport?: boolean, loaders?: Record<string, string> }} options
+ * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', preferExport?: boolean, loaders?: Record<string, string>, carSlots?: number[] }} options
  * @param {(leaves: SketchLeaf[]) => void} heard
  * @returns {Promise<import('./client.js').Answer>}
  */
-async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false }, heard) {
+async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false, carSlots = [] }, heard) {
   try {
     const source = sourceFor(sequence, { bundled: true, separate, fontStyle, loaders, remote: preferExport })
-    const leaves = await sketch(source, sequence, { fontStyle })
-    heard(leaves)
-    return { status: 'composed', drawn: await compose(source, sequence, { separate, fontStyle }), sketch: leaves }
+    const pre = await sketch(source, sequence, { fontStyle, carSlots })
+    heard(pre)
+    const drawn = await compose(source, sequence, { separate, fontStyle, carSlots })
+    const leaves = await sketch(source, sequence, { fontStyle, carSlots })
+    if (JSON.stringify(leaves) !== JSON.stringify(pre)) heard(leaves)
+    return { status: 'composed', drawn, sketch: leaves }
   } catch (error) {
     return { status: 'failed', error: String(/** @type {Error} */ (error)?.message ?? error) }
   }
@@ -239,10 +216,12 @@ export const dataUrls = {
   'sources/small-seal/outlines.json.gz': dataUrl('sources/small-seal/outlines.json.gz'),
   'sources/shuishu/outlines.json.gz': dataUrl('sources/shuishu/outlines.json.gz'),
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
+  'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),
   'sources/palette/outlines.json.gz': dataUrl('sources/palette/outlines.json.gz'),
   'numbered-sans-outlines.json.gz': dataUrl('numbered-sans-outlines.json.gz'),
   'numbered-five-context.json': dataUrl('numbered-five-context.json'),
   'custom-forms.json.gz': dataUrl('custom-forms.json.gz'),
+  'custom-components.json.gz': dataUrl('custom-components.json.gz'),
   // The shards the package ships, read from its own `data/`: a name it has no file for would be a
   // URL that answers nothing. `unicode.json` holds the ones `export-web` wrote.
   ...Object.fromEntries(unicodeShards.map(name => [name, dataUrl(name)])),

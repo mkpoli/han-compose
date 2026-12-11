@@ -21,6 +21,7 @@ const angleCuts = new Map([
   ['6395c859ef7228eca12bb693f54910d54db9109b009350cd77737161099c76ab', [0]],
   ['997c594d8172ffe7c1c8a05e48acf0f5e16575626d274198f6bbbac9545287a2', [1]],
   ['86c5c1cfd14b5f45f9b9d46471fa8cbb5691731831b38501e5af1b33c7ed3458', [0]],
+  ['f3f76c9f4e1f0f07e1367e0709631d90039dfdd1c357e13eef6aea739432d670', [0]],
 ])
 // Yi Bai lv0 writes ⿰#(丿𠄌)卩 for 卬; lv2 uses #(丿𠃊) in the same slot.
 // Both levels give ⿰亻卬 for 仰. These complete contexts share the native
@@ -49,6 +50,7 @@ const yangCuts = new Map([
   ['bdd15a4b889cd35c631f13cb17a7a5566af3634b2c3549696ebc3a5515dac23e', [[1], [0], [2]]],
   ['61a3be49b7c6bcf14572032b138e96433f4591ae80907984d0c30b93a1c76a23', [[0], [1], [2]]],
   ['005679922c8e23ee0d39bef4c48c303794895c46fd5cb23a0d89bcfe9e24e918', [[0], [1], [2]]],
+  ['31b7910de0bce5619a0e6a5cca307d81a45ce59072e1a91f7bd180384346ef37', [[0], [1], [2]]],
 ])
 
 /** @param {string} key */
@@ -99,6 +101,10 @@ const joined = new Map([
   ['fa6a177837fe28f3f4f1d02c2645c6e20b5e2544de9cf75b07ca93750f4890ee', [
     [[0, 19, 36], [0, 49, 73], [0, 0, 9]],
     [[1, 4, 6], [1, 0, 3], [3, 1, 6]],
+  ]],
+  ['60e95a7bb62a90a828ceb30e41c48c7836b5f8221f8b82d726d8ec8a72951415', [
+    [[3, 0, 10], [3, 14, 21], [3, 27, 43]],
+    [[1, 0, 1], [0, 0, 3], [1, 2, 3]],
   ]],
 ])
 

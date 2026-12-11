@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources, near, sweptPart } from '../src/compose.js'
-import { partOf, placed, pathRings, pointsBox } from '../src/geometry.js'
+import { derived, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { constants, files, layout, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004, SIL OFL 1.1. The enclosing 克 and its 口 counter come from 尅.
 import keDonor from './fixtures/sans-ke.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 克 contours [0, 1] from 尅, plus 兆.
+import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 尺 contours [0, 2] from 咫, plus 日.
+import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
+import woodblockMi from './fixtures/woodblock-mi.json' with { type: 'json' }
 // Noto Serif CJK JP 2.003, SIL OFL 1.1. The lower body of 百 supplies the seat.
 import baiDonor from './fixtures/serif-ke-bai.json' with { type: 'json' }
 // Noto Sans CJK JP and Zhuque Fangsong (SIL OFL 1.1).
@@ -18,6 +24,9 @@ import rulerFrames from './fixtures/ruler-frames.json' with { type: 'json' }
 import maoDonor from './fixtures/sans-fur-frame.json' with { type: 'json' }
 // 尪 from Noto Sans CJK JP, SIL OFL 1.1.
 import wangDonor from './fixtures/sans-limp-frame.json' with { type: 'json' }
+// 夌/圥/贊, 麵/處, 玉, 艹 across Noto Sans/Serif CJK JP, Nôm Na Tống, Zhuque Fangsong, Kureedo (SIL OFL 1.1),
+// and TW-Kai (CNS11643, Open Government Data License 1.0).
+import shrineDonors from './fixtures/shrine-jade-donors.json' with { type: 'json' }
 import parts from './fixtures/sans-lower-left.json' with { type: 'json' }
 
 // 几 and 力 as the Sans export draws them (Noto Sans CJK, SIL OFL 1.1); 口 is the small export's
@@ -162,6 +171,10 @@ describe('the enclosing form of 木', () => {
       const [wood, inside] = result.parts.map(part => part.box)
       expect(inside[0]).toBeGreaterThan(wood[0] + wood[2] / 3)
       expect(inside[1] + inside[3]).toBeLessThan(wood[1] + wood[3])
+      // The measured ink opening gives tall operands room up toward the top of 木 without overlap.
+      expect(inside[3]).toBeGreaterThan(wood[3] * 0.48)
+      const frameMask = pathMask(result.parts[0].d, 256)
+      expect(pathMask(result.parts[1].d, 256).some((ink, i) => ink && frameMask[i])).toBe(false)
       const empty = await compose(source(), '⿺木⬚', options)
       expect(empty.slots).toHaveLength(1)
     })
@@ -295,6 +308,50 @@ describe('米 and 走 lower-left frames', () => {
     }
   })
 
+  it('prefers native 走:⿺0 hosts over the designed 趄 cut and keeps borrowed host proportions in designed frames', async () => {
+    // When a native 走 ⿺0 host (超) is present, ⿺走充 uses it rather than forcing 趄 and
+    // preserves the learned inner box instead of crushing 充 via seatInDesignedFrame.
+    const chaoWalk = { ...frameDonors.walk, b: [34, -81, 966, 840] }
+    const narrowChong = { ...records.木, G: { ...records.木.G, b: [340, -80, 970, 840] } }
+    const baseSrc = source({
+      ...extra,
+      超: { G: chaoWalk, ink: 5000 },
+      統: narrowChong,
+      充: { ...records.木, G: { ...records.木.G, b: [40, -80, 960, 840] } },
+    })
+    await compose(baseSrc, '⿺走充')
+    const store = baseSrc.store()
+    const walkHost = { h: '超', op: '⿺', r: 1, k: [4, 5, 6, 7, 8, 9, 10], b: chaoWalk.b, v: 1, j: 0, d: 0, wh: 1, si: 3000, ok: ['召'] }
+    const chongHost = { h: '統', op: '⿰', r: 1, k: [0], b: [340, -80, 970, 840], v: 1, j: 0, d: 0, wh: 1, si: 2500, ok: ['糸'] }
+    const withWalkHosts = {
+      ...store,
+      hosts: (key, place) => {
+        if (key === '走' && place === '⿺0') return [walkHost]
+        if (key === '充' && place === 'R') return [chongHost]
+        return store.hosts(key, place)
+      },
+      places: key => key === '走' ? ['⿺0'] : key === '充' ? ['R'] : store.places(key),
+    }
+    const withNativeWalk = new Composer(withWalkHosts).compose('⿺走充')
+    expect(withNativeWalk[0].origin).toBe('learned 超')
+    const innerH = withNativeWalk[1].target[3] - withNativeWalk[1].target[1]
+    const outerH = withNativeWalk[0].target[3] - withNativeWalk[0].target[1]
+    expect(innerH).toBeGreaterThan(outerH * 0.65)
+
+    // Even when falling back to designed 趄 (no 走:⿺0 hosts), a borrowed narrow inner host
+    // keeps its tall proportions inside the opening instead of using square standalone 充 + 1.15 cap.
+    const withoutWalkHosts = {
+      ...store,
+      hosts: (key, place) => (key === '充' && place === 'R') ? [chongHost] : store.hosts(key, place),
+      places: key => key === '充' ? ['R'] : store.places(key),
+    }
+    const fallbackParts = new Composer(withoutWalkHosts).compose('⿺走充')
+    expect(fallbackParts[0].origin).toBe('learned 趄')
+    const fbInnerH = fallbackParts[1].target[3] - fallbackParts[1].target[1]
+    const fbInnerW = fallbackParts[1].target[2] - fallbackParts[1].target[0]
+    expect(fbInnerH / fbInnerW).toBeGreaterThan(1.25)
+  })
+
   it('draws the Fangsong net from the four contours above 正 in 罡', async () => {
     const src = source({ 米: { G: frameDonors.brushRice, ink: 5000 }, 罡: { G: frameDonors.brushNet, ink: 5000 } })
     for (const layout of ['composed', 'cells']) {
@@ -414,6 +471,77 @@ it('keeps 𡯙 as a whole and uses the 尪 enclosure when its operands are separ
   expect(excluded.parts.some(p => p.origin === 'host 尪')).toBe(false)
 })
 
+/** @param {{d: string}[]} parts @param {string} label */
+function expectSeparateInk(parts, label) {
+  const masks = parts.map(part => pathMask(part.d, 512))
+  for (const [i, mask] of masks.entries()) {
+    for (const other of masks.slice(i + 1)) expect(mask.some((ink, j) => ink && other[j]), label).toBe(false)
+  }
+}
+
+it('assembles the Misato shrine character from standard 艹, 夌/圥/贊 土儿 top, and enclosing 夂 donors across all six faces', async () => {
+  const sequence = '⿱艹⿺夌玉'
+  for (const [fontStyle, faceDonors] of Object.entries(shrineDonors)) {
+    const topHost = fontStyle === 'fangsong' ? '贊' : fontStyle === 'woodblock' ? '圥' : '夌'
+    const footHost = fontStyle === 'fangsong' || fontStyle === 'woodblock' ? '處' : '麵'
+    const expectedCap = fontStyle === 'regular' ? 'TW-Kai: 艹' : 'glyph 艹'
+    const expectedBody = `enclosing 夌 from ${topHost}+${footHost}`
+    const baseDonors = topHost === '夌' ? faceDonors : { ...faceDonors, 夌: records.木 }
+    const src = source(baseDonors)
+    for (const layout of ['composed', 'cells']) {
+      const { parts } = await compose(src, sequence, { layout, separate: true, fontStyle })
+      expect(parts.map(p => p.origin), `${fontStyle}/${layout}`).toEqual([expectedCap, expectedBody, 'glyph 玉'])
+      if (layout === 'cells') expect(parts.map(p => p.leaf), `${fontStyle}/cells leaves`).toEqual([0, 1, 2])
+      const [, body, jade] = parts
+      expect(jade.box[2], `${fontStyle}/${layout}`).toBeGreaterThan(body.box[2] * 0.40)
+      expect(right(jade), `${fontStyle}/${layout}`).toBeLessThanOrEqual(right(body))
+      expectSeparateInk(parts, `${fontStyle} ${sequence}/${layout}`)
+    }
+    const composer = new Composer(src.store(), { fontStyle, separate: true })
+    const rawParts = composer.compose(sequence)
+    expect(Boolean(rawParts[2].fixed), `${fontStyle} jade fixed`).toBe(fontStyle !== 'sans' && fontStyle !== 'serif')
+    const topCount = fontStyle === 'sans' || fontStyle === 'serif' ? 5 : 1
+    const rawBody = rawParts[1]
+    const bodyContours = rawBody.part.contours
+    const footContours = bodyContours.slice(topCount)
+    if (fontStyle === 'woodblock' || fontStyle === 'fangsong') {
+      // A continuous silhouette and its counter. A separate tail cut reintroduces a seam.
+      expect(footContours, fontStyle).toHaveLength(2)
+    }
+    const tiers = [bodyContours.slice(0, topCount), footContours].map(contours => ({
+      d: svgPath([{ ...rawBody, part: derived(rawBody.part, contours) }]),
+    }))
+    expectSeparateInk(tiers, `${fontStyle} top-foot internal overlap`)
+    for (const [nestedSeq, sliceStart] of /** @type {const} */ ([[`⿰口${sequence}`, 1], [`⿱${sequence}口`, 0]])) {
+      for (const layout of ['composed', 'cells']) {
+        const nested = await compose(src, nestedSeq, { layout, separate: true, fontStyle })
+        const shrineParts = nested.parts.slice(sliceStart, sliceStart + 3)
+        expect(shrineParts.map(p => p.origin), `${fontStyle} ${nestedSeq}/${layout}`).toEqual([expectedCap, expectedBody, 'glyph 玉'])
+        expectSeparateInk(shrineParts, `${fontStyle} ${nestedSeq}/${layout}`)
+        if (layout === 'cells') expect(shrineParts.map(p => p.leaf)).toEqual([sliceStart, sliceStart + 1, sliceStart + 2])
+        if (sliceStart === 1) {
+          expect(Math.min(...shrineParts.map(p => p.box[0])), `${fontStyle} ${nestedSeq}/${layout}`).toBeGreaterThan(nested.parts[0].box[0])
+        } else {
+          expect(Math.max(...shrineParts.map(p => p.box[1] + p.box[3])), `${fontStyle} ${nestedSeq}/${layout}`).toBeLessThan(nested.parts[3].box[1] + nested.parts[3].box[3])
+        }
+      }
+    }
+    for (const excluded of new Set([topHost, footHost, '艹', '夌', '玉'])) {
+      const fallback = await compose(src, sequence, { exclude: [excluded], fontStyle })
+      expect(fallback.origins, `${fontStyle} exclude ${excluded}`).not.toContain(expectedBody)
+    }
+    const foreignJade = { ...faceDonors.玉, G: { ...faceDonors.玉.G, f: 1 } }
+    const foreignRes = await compose(source({ ...baseDonors, 玉: foreignJade }), sequence, { fontStyle })
+    expect(foreignRes.origins, `${fontStyle} foreign jade`).not.toContain(expectedBody)
+    for (const host of [topHost, footHost]) {
+      const donor = faceDonors[host]
+      const alteredDonor = { ...donor, G: { ...donor.G, p: [...donor.G.p, donor.G.p[0]] } }
+      const altered = await compose(source({ ...baseDonors, [host]: alteredDonor }), sequence, { fontStyle })
+      expect(altered.origins, `${fontStyle} altered ${host}`).not.toContain(expectedBody)
+    }
+  }
+})
+
 it('gives both tiers of the source 393 metric unit their full height above 克', async () => {
   const src = source({ 克: records.木, 兡: { G: baiDonor, ink: 5000 }, 从: records.口, 韭: records.木 })
   for (const layout of ['composed', 'cells']) {
@@ -458,5 +586,47 @@ describe('a turned stroke swept round another part', () => {
   })
   it('leaves a head already left of the edge', () => {
     expect(sweptPart(whole, 950, constants)).toBeNull()
+  })
+})
+
+describe('Woodblock metric-gram ⿺克 enclosure', () => {
+  it('cuts the native 尅 frame [0, 1] and seats 兆 inside metricKeSeats without sweeping 克', async () => {
+    const from = source(woodblockKe)
+    const normal = await compose(from, '⿺克兆', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺克兆', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['learned 尅', 'glyph 兆'])
+    const [frame, inner] = separate.parts
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.45)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.85)
+  })
+})
+
+describe('Woodblock ⿺尺 enclosure', () => {
+  it('cuts the native 咫 frame [0, 2] and seats 日 cleanly above the sweep', async () => {
+    const from = source(woodblockChi)
+    const normal = await compose(from, '⿺尺日', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺尺日', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['host 咫', 'glyph 日'])
+    const [frame, inner] = separate.parts
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.4)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.85)
+  })
+})
+
+describe('Woodblock ⿺米 enclosure', () => {
+  it('assembles 米 from Woodblock 丷 strokes and enclosing 木, seating 罒 above the sweep', async () => {
+    const from = source(woodblockMi)
+    const normal = await compose(from, '⿺米罒', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺米罒', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['host 米', 'glyph 罒'])
+    const [frame, inner] = separate.parts
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.35)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
   })
 })
