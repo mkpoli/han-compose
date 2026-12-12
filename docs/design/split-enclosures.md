@@ -48,6 +48,20 @@ below 一 and between 彳 and 攵. This is a manually specified composition
 convention; the exact host has no occurrences in the IDS table. Other
 operators and similar hosts do not use this rule.
 
+## Enclosures round a two-part character
+
+An enclosure round a character that no character in the IDS table is written round uses the character's own two parts. `X` stands between them, or beside the part on the open side.
+
+| Input | Outer | Rendering layout | Example |
+| --- | --- | --- | --- |
+| ⿴ | ⿰AB | ⿲AXB | `⿴排字` as `⿲扌字非` |
+| ⿴ | ⿱AB | ⿳AXB | `⿴墨魚` as `⿳黒魚土` |
+| ⿸ | ⿱AB | ⿱A⿰BX | `⿸早一` as `⿱日⿰十一` |
+| ⿹ | ⿰AB | ⿰⿱AXB | `⿹好人` as `⿰⿱女人子` |
+| ⿷ | ⿸AB | ⿸A⿱XB | `⿷厘苗` as `⿸厂⿱苗里` |
+
+These layouts are rendering conventions; the examples are constructed and name no encoded character. A character that others are written round keeps the room those characters give it, and a character with a single stroke among its two parts (勹 as `⿰㇒𠃌`, 厂 as `⿱一丿`) stays whole as a frame. The Python composer also draws `⿺` round a character whose right part is itself written round on the lower left (礼 as `⿰礻乚`) as `⿰A⿺BX`.
+
 ## Sources
 
 - BabelStone IDS, Andrew West (魏安), <https://www.babelstone.co.uk/CJK/IDS.TXT>, File Date 2025-06-27 (public domain): the records for the components and examples above. Regional labels describe the source forms; X labels alternative analyses.
