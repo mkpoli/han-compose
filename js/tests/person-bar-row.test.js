@@ -48,6 +48,12 @@ describe('⿲亻丨X keeps 攸 left side from one host (#675)', () => {
       expect(c.personBarRow(node, FRAME)).toBeNull()
   })
 
+  it('pairs bars with their 亻 before ranking, so a shortlist of other columns cannot drop the host', () => {
+    const c = composer()
+    c.ranked = () => Array.from({ length: 16 }, (_, i) => [0, { record: entry(String.fromCodePoint(0x5ddd + i), [450, 0, 550, 1000]) }])
+    expect(c.personBarRow(['⿲', '亻', '丨', '久'], FRAME).slice(0, 2).map(part => part.origin)).toEqual(['host 倏', 'host 倏'])
+  })
+
   it('without the host’s right column, X starts just past the bar', () => {
     const c = composer()
     const saved = hosts['⿱攵犬R']

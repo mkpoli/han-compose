@@ -5419,12 +5419,17 @@ export class Composer {
     if (this.forced('亻') || this.forced('丨')) return null
     const people = this.hostsOf('亻', this.slot(op, 0)), right = this.slot(op, 2)
     const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
+    const partner = bar => people.find(entry => entry.h === bar.h && entry.op === op && same(entry.fr, bar.fr) && entry.b && this.cutOf(entry))
+    // Only bars whose host also holds a cut 亻 qualify; they are paired before ranking, whose
+    // shortlist would otherwise drop them behind middle columns of other rows (川, 州 …).
+    const pairs = this.hostsOf('丨', this.slot(op, 1)).filter(bar => !this.excluded(bar.h) && bar.op === op && bar.b && bar.fr
+      && bar.fr[2] > bar.fr[0] && bar.fr[3] > bar.fr[1] && this.cutOf(bar) && partner(bar))
+    if (!pairs.length) return null
     const box = mapped([0.42, 0, 0.58, 1], [0, 0, 1, 1], region)
-    for (const [, chosen] of this.ranked(op, 1, '丨', [children[0], children[2]], box)) {
-      const bar = chosen.record, frame = bar.fr
-      if (bar.op !== op || !bar.b || !frame || frame[2] <= frame[0] || frame[3] <= frame[1] || !this.cutOf(bar)) continue
-      const person = people.find(entry => entry.h === bar.h && entry.op === op && same(entry.fr, frame) && entry.b && this.cutOf(entry))
-      if (!person) continue
+    const order = new Map(this.ranked(op, 1, '丨', [children[0], children[2]], box).map(([, chosen], i) => [chosen.record, i]))
+    pairs.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
+    for (const bar of pairs) {
+      const frame = bar.fr, person = partner(bar)
       const written = this.identity(bar.h)?.s
       let tree = null
       try { tree = written ? this.parse(written) : null } catch { tree = null }
