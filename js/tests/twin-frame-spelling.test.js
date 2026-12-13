@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
-import { spellingTwin } from '../src/normalization.js'
+import { spellingTwins } from '../src/normalization.js'
 import { files, shards } from './fixtures/small-export.js'
 
 const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
@@ -27,11 +27,13 @@ const fixture = () => {
 }
 
 describe('⿸鹿 and ⿱鹿 spellings', () => {
-  it('pairs only a 鹿 frame written with ⿸ or ⿱', () => {
-    expect(spellingTwin('⿸鹿米')).toBe('⿱鹿米')
-    expect(spellingTwin('⿱鹿米')).toBe('⿸鹿米')
-    expect(spellingTwin('⿸鹿⿱火日')).toBe('⿱鹿⿱火日')
-    for (const key of ['鹿', '⿰鹿米', '⿸广米', '⿱艹⿸鹿米', '⿸麻米', '⿰扌⿸鹿米']) expect(spellingTwin(key)).toBeNull()
+  it('respells each 鹿 frame written with ⿸ or ⿱, at any depth', () => {
+    expect(spellingTwins('⿸鹿米')).toEqual(['⿱鹿米'])
+    expect(spellingTwins('⿱鹿米')).toEqual(['⿸鹿米'])
+    expect(spellingTwins('⿰扌⿸鹿米')).toEqual(['⿰扌⿱鹿米'])
+    expect(spellingTwins('⿸疒⿸鹿足')).toEqual(['⿸疒⿱鹿足'])
+    expect(spellingTwins('⿰⿸鹿米⿱鹿金').sort()).toEqual(['⿰⿱鹿米⿱鹿金', '⿰⿸鹿米⿸鹿金', '⿰⿱鹿米⿸鹿金'].sort())
+    for (const key of ['鹿', '⿰鹿米', '⿸广米', '⿸麻米', '⿲⿸鹿一⿸鹿二⿸鹿三⿸鹿四']) expect(spellingTwins(key)).toEqual([])
   })
 
   it('contracts either spelling at both levels to the native glyph', async () => {
@@ -44,7 +46,8 @@ describe('⿸鹿 and ⿱鹿 spellings', () => {
     ]) {
       const drawing = await compose(source, text)
       expect(drawing.origins).toEqual([`glyph ${native}`])
-      expect(drawing.path).toBe((await compose(source, native)).path)
+      expect(drawing.d).toBeTruthy()
+      expect(drawing.d).toBe((await compose(source, native)).d)
     }
   })
 
@@ -60,14 +63,14 @@ describe('⿸鹿 and ⿱鹿 spellings', () => {
   })
 
   const sansDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7/sans-6290a89')
-  it.if(fs.existsSync(sansDir))('draws the regional spellings of 攗, 蘪 and 鏖 natively from a local export', async () => {
+  it.if(fs.existsSync(sansDir))('draws the regional spellings of 攗, 蘪, 鏖, 臕 and 𤼗 natively from a local export', async () => {
     const source = createSource(async name => {
       const file = path.join(sansDir, name)
       if (!fs.existsSync(file)) return null
       const buf = fs.readFileSync(file)
       return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
     })
-    for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿱鹿金', '鏖']]) {
+    for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿱鹿金', '鏖'], ['⿰月⿸鹿灬', '臕'], ['⿸疒⿱鹿足', '𤼗']]) {
       expect((await compose(source, text, { fontStyle: 'sans' })).origins).toEqual([`glyph ${native}`])
     }
   })

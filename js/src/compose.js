@@ -98,7 +98,7 @@ import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
 import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
-import { createRenderNormalizer, spellingTwin } from './normalization.js'
+import { createRenderNormalizer, spellingTwins } from './normalization.js'
 
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
@@ -1520,10 +1520,12 @@ export class Composer {
     const found = this.lookupIdentity(key)
     if (found?.e !== undefined) return found
     // An export keeps one sequence per character, so a regional spelling of the same structure
-    // (麋 as ⿸鹿米 beside the export's ⿱鹿米) takes the character its twin describes.
-    const twin = spellingTwin(key)
-    const described = twin === null ? undefined : this.lookupIdentity(twin)?.e
-    return typeof described === 'string' ? { ...found, e: described } : found
+    // (麋 as ⿸鹿米 beside the export's ⿱鹿米, 臕 as ⿰月⿸鹿灬) takes the character a twin describes.
+    for (const twin of spellingTwins(key)) {
+      const described = this.lookupIdentity(twin)?.e
+      if (typeof described === 'string') return { ...found, e: described }
+    }
+    return found
   }
   /** @param {string} key */
   lookupIdentity(key) {

@@ -5,12 +5,13 @@ from types import SimpleNamespace
 from han_compose import compose
 
 
-def test_a_deer_frame_pairs_its_enclosure_and_stack_spellings() -> None:
-    assert compose.spelling_twin("⿸鹿米") == "⿱鹿米"
-    assert compose.spelling_twin("⿱鹿米") == "⿸鹿米"
-    assert compose.spelling_twin("⿸鹿⿱火日") == "⿱鹿⿱火日"
-    for sequence in ("鹿", "⿰鹿米", "⿸广米", "⿸麻米", "⿱艹⿸鹿米", "⿰扌⿸鹿米"):
-        assert compose.spelling_twin(sequence) is None
+def test_a_deer_frame_is_respelled_at_any_depth() -> None:
+    assert compose.spelling_twins("⿸鹿米") == ["⿱鹿米"]
+    assert compose.spelling_twins("⿱鹿米") == ["⿸鹿米"]
+    assert compose.spelling_twins("⿰月⿸鹿灬") == ["⿰月⿱鹿灬"]
+    assert sorted(compose.spelling_twins("⿰⿸鹿米⿱鹿金")) == sorted(["⿰⿱鹿米⿱鹿金", "⿰⿸鹿米⿸鹿金", "⿰⿱鹿米⿸鹿金"])
+    for sequence in ("鹿", "⿰鹿米", "⿸广米", "⿸麻米", "⿲⿸鹿一⿸鹿二⿸鹿三⿸鹿四"):
+        assert compose.spelling_twins(sequence) == []
 
 
 def test_each_sequence_names_its_character_under_either_spelling() -> None:
@@ -28,5 +29,10 @@ def test_each_sequence_names_its_character_under_either_spelling() -> None:
     # A character's own sequence wins over another's twin.
     assert found["⿸鹿几"] == "麂"
     assert found["⿱鹿几"] == "X"
-    # Characters the font lacks name nothing, under either spelling.
+    # Characters the font lacks name nothing, under either spelling, and keep their own spelling.
     assert "⿱艹麋" not in found
+    stand_in.font = SimpleNamespace(has=(drawn - {"X"}).__contains__)
+    assert "⿱鹿几" not in compose.Composer.by_sequence.func(stand_in)
+    # A nested frame takes its twin too.
+    stand_in.sequences["臕"], stand_in.font = "⿰月⿱鹿灬", SimpleNamespace(has=(drawn | {"臕"}).__contains__)
+    assert compose.Composer.by_sequence.func(stand_in)["⿰月⿸鹿灬"] == "臕"
