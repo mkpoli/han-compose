@@ -1,5 +1,6 @@
 // @ts-check
 import { mapped } from './geometry.js'
+import { isTrivialOverlayModifier, parseOverlayModifier } from './parameterized.js'
 
 // Brush-face operand bounds, in a 1000-unit em with an 880-unit ascent.
 // 亽 has a short, centered dot below its open roof (TW-Kai U+4EBD).
@@ -232,7 +233,10 @@ const layouts = {
 
 /** @param {any} node @param {string} style */
 export function referenceLayout(node, style) {
-  if (!layouts[style] || !Array.isArray(node) || ('note' in node && node.note) || !node.every(child => typeof child === 'string')) return null
+  if (!layouts[style] || !Array.isArray(node) || !node.every(child => typeof child === 'string')) return null
+  // ⿻[:] and ⿻[x] are the plain overlay; any other modifier asks for its own placement.
+  const note = 'note' in node ? String(node.note ?? '') : ''
+  if (note && !(node[0] === '⿻' && isTrivialOverlayModifier(parseOverlayModifier(note)))) return null
   return layouts[style][node.join('')] ?? null
 }
 

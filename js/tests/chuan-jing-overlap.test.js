@@ -39,3 +39,13 @@ describe('⿻川井 interleaves 川 with 井 in every face', () => {
     })
   }
 })
+
+describe('⿻川井 with an overlay modifier', () => {
+  const noted = note => Object.assign(['⿻', '川', '井'], { note })
+  it('keeps the layout for the plain-overlay modifiers [:] and [x]', () => {
+    for (const note of [':', 'x']) expect(referenceLayout(noted(note), 'sans')).toBe(referenceLayout(['⿻', '川', '井'], 'sans'))
+  })
+  it('leaves other modifiers to the parameterized overlay', () => {
+    for (const note of ['xx,xx', '0:1']) expect(referenceLayout(noted(note), 'sans')).toBeNull()
+  })
+})
