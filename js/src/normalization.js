@@ -18,6 +18,18 @@
 
 const DEFAULTS = Object.freeze({ records: 256, nodes: 256, depth: 32, work: 4096 })
 
+/** Frames that sources write both as an enclosure and as a stack over the same part: 麋 is ⿸鹿米
+ *  in G, H, T and P sources and ⿱鹿米 in J and K sources. */
+const TWIN_FRAMES = Object.freeze(['鹿'])
+
+/** The other spelling of a key whose outermost node is a twin frame over one part (⿸鹿米 and
+ *  ⿱鹿米), or null. @param {string} key @returns {string | null} */
+export function spellingTwin(key) {
+  const [op, frame] = key
+  if ((op !== '⿸' && op !== '⿱') || !TWIN_FRAMES.includes(frame) || key.length < 3) return null
+  return `${op === '⿸' ? '⿱' : '⿸'}${key.slice(1)}`
+}
+
 /** Copy an operator and its metadata, replacing only its operands. Never write to a source array.
  * @param {RenderArray} node @param {RenderNode[]} children @returns {RenderArray} */
 function withChildren(node, children) {

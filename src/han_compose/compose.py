@@ -655,6 +655,19 @@ def is_mark(char: str) -> bool:
     return char not in TONES and any(first <= point <= last for first, last in _mark_ranges())
 
 
+#: Frames that sources write both as an enclosure and as a stack over the same part: 麋 is ⿸鹿米 in
+#: G, H, T and P sources and ⿱鹿米 in J and K sources.
+TWIN_FRAMES = frozenset("鹿")
+
+
+def spelling_twin(sequence: str) -> str | None:
+    """The other spelling of a sequence whose outermost node is a twin frame over one part (⿸鹿米
+    and ⿱鹿米), or None."""
+    if len(sequence) < 3 or sequence[0] not in ("⿸", "⿱") or sequence[1] not in TWIN_FRAMES:
+        return None
+    return ("⿱" if sequence[0] == "⿸" else "⿸") + sequence[1:]
+
+
 def described(sequence: str) -> tuple[Node, str]:
     """A sequence's tree (`parse`) and the loose marks written after it: `⿰木口́` as ⿰木口 and ́.
     A mark where an operand is due is that operand (⿰木́)."""
@@ -2052,8 +2065,14 @@ class Composer:
 
     @cached_property
     def by_sequence(self) -> dict[str, str]:
-        """The drawn character each sequence describes."""
-        return {seq: char for char, seq in self.sequences.items() if self.font.has(char)}
+        """The drawn character each sequence describes, and each sequence's regional twin
+        (`spelling_twin`) where no character has the twin as its own sequence."""
+        found = {seq: char for char, seq in self.sequences.items() if self.font.has(char)}
+        for seq, char in list(found.items()):
+            twin = spelling_twin(seq)
+            if twin is not None:
+                found.setdefault(twin, char)
+        return found
 
     @cached_property
     def twins(self) -> dict[str, frozenset[str]]:
