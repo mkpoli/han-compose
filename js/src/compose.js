@@ -19,6 +19,7 @@ import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
+import { riverWellParts } from './river-well.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
 import { isQiFamily, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
@@ -7430,6 +7431,8 @@ export class Composer {
       if (parameterized) return parameterized
     }
     const nonTrivialNote = Boolean(note) && !isTrivialOverlayModifier(parseOverlayModifier(note))
+    const interleaved = nonTrivialNote ? null : riverWellParts(this, children, region)
+    if (interleaved) return interleaved
     const corners = this.earthCorners(children, region)
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)

@@ -3,6 +3,7 @@ import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
+import { pathRings, pointsBox } from '../src/geometry.js'
 import { files, shards } from './fixtures/small-export.js'
 
 const fixture = (missing = '') => {
@@ -87,5 +88,29 @@ it('keeps explicit nested forms editable', async () => {
     const drawing = await compose(source, sequence, { separate: true })
     expect(drawing.parts.length).toBeGreaterThan(2)
     expect(groupParts(drawing.parts, await sketch(source, sequence))).not.toBeNull()
+  }
+})
+
+// Six native font records from examples/font-mixer/exports.json; licences in docs/licensing.md.
+import riverWell from './fixtures/river-well.json' with { type: 'json' }
+
+it('interleaves 川井 at the root and inside another composition, retaining two editable operands', async () => {
+  for (const [fontStyle, records] of Object.entries(riverWell)) {
+    const input = { ...files, ...shards('g', Object.entries(records)) }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    for (const text of ['⿻川井', '⿱口⿻川井']) {
+      for (const separate of [false, true]) {
+        const drawing = await compose(source, text, { fontStyle, separate })
+        const [river, well] = drawing.parts.slice(-2).map(p => pathRings(p.d, 32))
+        const posts = [river[0], well[0], river[1], well[1], river[2]].map(pointsBox)
+        for (let i = 1; i < posts.length; i++) expect(posts[i][0]).toBeGreaterThan(posts[i - 1][2])
+        expect(drawing.parts.slice(-2).map(p => p.origin)).toEqual(['川 interleaved', '井 interleaved'])
+        if (separate) expect(groupParts(drawing.parts, await sketch(source, text, { fontStyle }))).not.toBeNull()
+      }
+    }
+    const modified = await compose(source, '⿻[1:]川井', { fontStyle, separate: true })
+    expect(modified.origins).not.toContain('川 interleaved')
+    const excluded = await compose(source, '⿻川井', { fontStyle, exclude: ['⿻川井'] })
+    expect(excluded.origins).not.toContain('川 interleaved')
   }
 })
