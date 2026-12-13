@@ -3965,6 +3965,10 @@ export class Composer {
     if (found) return [found]
     const stacked = this.pyramidWithBase(node)
     if (stacked) return this.baseParts(stacked, region)
+    // Before a run of the row is regrouped: ⿰亻丨 is a body in some exports, which would split 亻 and
+    // 丨 from different hosts again.
+    const personBar = this.personBarRow(node, region)
+    if (personBar) return personBar
     const written = this.respelled(node)
     // Once nothing draws this node whole, a run of it the export designs as one body is regrouped.
     // A rewrite stands as it is: an enclosure written as a stack (㗊 as ⿳吅X吅) holds its operand
@@ -5402,6 +5406,41 @@ export class Composer {
   keepsRowLayout(op, node) {
     if (this.rowHoldsEnclosure(node)) return true
     return this.AXIS[op] === 0 && Array.isArray(node) && node[0] in this.ENCLOSE
+  }
+
+  /** ⿲亻丨X, the row `⿸攸X` opens into: 亻 and its short 丨 are cut together from one character
+   *  that writes them so (攸, 修, 條, 倏 …) and keep that character's spacing; X takes the room the
+   *  host's own right column fills. Cut one by one, 丨 came from any middle column and was stretched
+   *  to the full height and width of its cell. Null without such a host. */
+  personBarRow(node, region) {
+    if (!Array.isArray(node)) return null
+    const op = node[0], children = node.slice(1)
+    if (node.note || op !== '⿲' || children.length !== 3 || children[0] !== '亻' || children[1] !== '丨' || !this.hosted || this.partial) return null
+    if (this.forced('亻') || this.forced('丨')) return null
+    const people = this.hostsOf('亻', this.slot(op, 0)), right = this.slot(op, 2)
+    const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
+    const box = mapped([0.42, 0, 0.58, 1], [0, 0, 1, 1], region)
+    for (const [, chosen] of this.ranked(op, 1, '丨', [children[0], children[2]], box)) {
+      const bar = chosen.record, frame = bar.fr
+      if (bar.op !== op || !bar.b || !frame || frame[2] <= frame[0] || frame[3] <= frame[1] || !this.cutOf(bar)) continue
+      const person = people.find(entry => entry.h === bar.h && entry.op === op && same(entry.fr, frame) && entry.b && this.cutOf(entry))
+      if (!person) continue
+      const written = this.identity(bar.h)?.s
+      let tree = null
+      try { tree = written ? this.parse(written) : null } catch { tree = null }
+      const third = Array.isArray(tree) && tree[0] === op && tree.length === 4 ? tree[3] : null
+      const column = third === null ? null : this.hostsOf(keyOf(third), right).find(entry => entry.h === bar.h && entry.op === op && same(entry.fr, frame) && entry.b)
+      const left = Math.max(person.b[2], bar.b[2])
+      const room = column ? [Math.max(column.b[0], left), frame[1], frame[2], frame[3]]
+        : [left + 0.04 * (frame[2] - frame[0]), frame[1], frame[2], frame[3]]
+      if (room[2] <= room[0]) continue
+      const parts = [person, bar].map((entry, i) => {
+        const piece = this.pieceFor(children[i], this.pieceOf(entry))
+        return placed(piece, piece.box, mapped(piece.box, frame, region), this.ink(entry.h), `host ${entry.h}`)
+      })
+      return [...parts, ...this.node(children[2], mapped(room, frame, region))]
+    }
+    return null
   }
 
   /** A row writing an enclosing description laid out where a donor drew the same row: the donor's
