@@ -2605,6 +2605,11 @@ export class Composer {
         min.forEach(([child, box]) => walk(child, box, false))
         return
       }
+      const renGun = this.renGunBoxes(node, region)
+      if (renGun) {
+        kids.forEach((kid, i) => walk(kid, renGun.boxes[i], false))
+        return
+      }
       if (kids.length === 2 && this.hosted && this.layout && this.hasHosts(op, kids) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
         let boxes = this.predict(op, kids.map(kid => this.normalizeRepeatedGrids(this.normalizeRequestedEnclosures(kid))))
         if (!atRoot) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
@@ -3974,6 +3979,8 @@ export class Composer {
     // is drawn as that character is.
     if (!this.separate && !hasRepetition && keyOf(node) !== key && !this.spelled.has(keyOf(node)) && this.bySequence(keyOf(this.joined(node))))
       return this.drawNode(node, region, atRoot, sideBySide, regroup)
+    const renGun = this.renGunTriple(node, region)
+    if (renGun) return renGun
     const op = node[0], children = node.slice(1)
     if (regroup && this.hosted && !this.separate && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
@@ -7420,6 +7427,108 @@ export class Composer {
     const entries = this.minFrameBoxes(node, region)
     if (!entries) return null
     return entries.flatMap(([child, box]) => this.node(child, box))
+  }
+
+  /** Shared host carrying both 亻 (L) and a short vertically-inset 丨 (C) in a ⿲亻丨X character
+   *  (攸, 修, 倏, 條, 絛, 脩, …), chosen to match the right operand's ink density. */
+  renGunHost(right) {
+    if (!this.hosted || ownFormsOnly(this.fontStyle) || this.excluded('亻') || this.excluded('丨')) return null
+    const leftHosts = this.hostsOf('亻', 'L')
+    const midHosts = this.hostsOf('丨', 'C')
+    if (!leftHosts.length || !midHosts.length) return null
+    const leftByHost = new Map()
+    for (const r of leftHosts) {
+      if (r.op === '⿲' && !r.d && !this.excluded(r.h) && r.fr && !leftByHost.has(r.h)) leftByHost.set(r.h, r)
+    }
+    const want = Math.max(this.ink(right), 1)
+    let best = null
+    for (const r1 of midHosts) {
+      if (r1.op !== '⿲' || r1.d || this.excluded(r1.h) || !r1.fr) continue
+      const r0 = leftByHost.get(r1.h)
+      if (!r0) continue
+      const cut0 = this.cutOf(r0), cut1 = this.cutOf(r1)
+      if (!cut0 || !cut1) continue
+      const fr = r1.fr, fw = fr[2] - fr[0], fh = fr[3] - fr[1]
+      if (!(fw > 0 && fh > 0)) continue
+      const b0 = cut0.box, b1 = cut1.box
+      const bw1 = b1[2] - b1[0], bh1 = b1[3] - b1[1]
+      // Keep only genuine short inset vertical 丨 cuts beside 亻 (cf. 攸, 修, 倏, 條).
+      if (!(bw1 > 0 && bw1 <= 0.16 * fw && bh1 >= 0.35 * fh && bh1 <= 0.85 * fh)) continue
+      if (b0[2] > fr[0] + 0.45 * fw || b1[2] > fr[0] + 0.48 * fw) continue
+      const score = Math.abs(Math.log(Math.max(r1.si || want, 1) / want))
+      if (!best || score < best.score) best = { r0, r1, cut0, cut1, fr, score }
+    }
+    return best
+  }
+
+  /** Layout boxes for ⿲亻丨X: 亻 on the left, a short vertically-inset 丨 tucked beside 亻's stem
+   *  (as in 攸, 修, 條, 倏), and X filling the remaining right ~56–60% of `region`. */
+  renGunBoxes(node, region) {
+    if (!Array.isArray(node) || node.length !== 4 || node[0] !== '⿲' || node[1] !== '亻' || node[2] !== '丨' || node.note) return null
+    const right = node[3]
+    const w = region[2] - region[0]
+    const gap = 0.035 * w
+    const host = this.renGunHost(right)
+    if (host) {
+      const renBox = mapped(host.cut0.box, host.fr, region)
+      const gunBox = mapped(host.cut1.box, host.fr, region)
+      const rightX0 = Math.min(gunBox[2] + gap, region[0] + 0.50 * w)
+      const rightBox = [rightX0, region[1], region[2], region[3]]
+      return { host, boxes: [renBox, gunBox, rightBox] }
+    }
+    const toBox = norm => mapped(norm, [0, 0, 1, 1], region)
+    return {
+      host: null,
+      boxes: [
+        toBox([0.00, 0.00, 0.30, 1.00]),
+        toBox([0.30, 0.16, 0.38, 0.84]),
+        toBox([0.42, 0.00, 1.00, 1.00]),
+      ],
+    }
+  }
+
+  /** Draws ⿲亻丨X using a shared 攸/修-family host for 亻 and short inset 丨 so 丨 is never
+   *  stretched into a full-height pillar and X keeps its right-side proportion. */
+  renGunTriple(node, region) {
+    const layout = this.renGunBoxes(node, region)
+    if (!layout) return null
+    const C = this.C, children = node.slice(1), right = children[2]
+    const { host, boxes: [renBox, gunBox, rightBox] } = layout
+    let renGroup, gunGroup
+    if (host) {
+      const renSource = this.pieceFor('亻', this.pieceOf(host.r0))
+      const gunSource = this.pieceFor('丨', this.pieceOf(host.r1))
+      renGroup = [placed(renSource, renSource.box, renBox, this.ink(host.r0.h), `host ${host.r0.h}`)]
+      gunGroup = [placed(gunSource, gunSource.box, gunBox, this.ink(host.r1.h), `host ${host.r1.h}`)]
+    } else {
+      renGroup = this.row('亻', renBox, false, true, false)
+      gunGroup = this.row('丨', gunBox, false, true, false)
+    }
+    let rightGroup
+    const declared = typeof right === 'string' ? this.declaredParts(right, rightBox) : null
+    if (declared) {
+      rightGroup = declared
+    } else {
+      const part = this.host('⿲', 2, right, ['亻', '丨'], rightBox)
+      if (part) {
+        const source = this.pieceFor(right, part.piece)
+        rightGroup = [placed(source, source.box, fitted(source.box, rightBox, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`)]
+      } else {
+        rightGroup = this.row(right, rightBox, false, true, this.beside.has(children))
+      }
+    }
+    const groups = [renGroup, gunGroup, rightGroup]
+    // Preserve exact native layout when all three operands come from the character itself (e.g. 攸 with separate: true).
+    const sameHost = groups.every(g => g.length === 1 && g[0].origin.startsWith('host ') && g[0].origin === groups[0][0].origin)
+      ? groups[0][0].origin.slice(5) : null
+    if (sameHost && this.bySequence(keyOf(node)) === sameHost) {
+      const sources = groups.map(g => g[0].source), frame = union(sources)
+      const distinct = new Set(sources.map(b => b.join(','))).size === sources.length
+      if (distinct && frame[2] > frame[0] && frame[3] > frame[1]) {
+        for (const [part] of groups) part.target = mapped(part.source, frame, region)
+      }
+    }
+    return this.flatten(groups)
   }
 
   /** Operands drawn across each other (⿻): whole from a character that draws them so
