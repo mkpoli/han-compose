@@ -23,6 +23,18 @@ const RI = [
   [160, 40, 230, 760], [770, 40, 840, 760],
   [160, 690, 840, 760], [160, 365, 840, 435], [160, 40, 840, 110],
 ]
+// 申: box in [260..720] + central vertical stem protruding above (to 860) and below (to 0).
+const SHEN = [
+  [160, 260, 230, 720], [770, 260, 840, 720],
+  [160, 650, 840, 720], [160, 455, 840, 525], [160, 260, 840, 330],
+  [465, 0, 535, 860],
+]
+// 由: box in [40..540] + central vertical stem protruding above (to 840).
+const YOU = [
+  [160, 40, 230, 540], [770, 40, 840, 540],
+  [160, 470, 840, 540], [160, 255, 840, 325], [160, 40, 840, 110],
+  [465, 40, 535, 840],
+]
 // ⺵: top bar + four vertical legs creating 3 open-bottom bays.
 const THREE_BAYS = [
   [80, 720, 920, 800],
@@ -41,6 +53,8 @@ function makeSource() {
       ['一', character('一', YI)],
       ['〢', character('〢', CHUAN2)],
       ['日', character('日', RI)],
+      ['申', character('申', SHEN)],
+      ['由', character('由', YOU)],
       ['⺵', character('⺵', THREE_BAYS)],
       ['丶', character('丶', DIAN)],
     ]),
@@ -178,6 +192,47 @@ describe('parameterized overlay composition', () => {
     const pYue = pair(yue)
     expect(yTop(pYue.stem)).toBeGreaterThan(centerY(pYue.box) - 40)
     expect(yBottom(pYue.stem)).toBeGreaterThan(yBottom(pYue.box) + 50)
+  })
+
+  it('places 二 on the lower protruding stem of 申 in ⿻[:-1]申二 and upper stem of 由 in ⿻[1:]由二', async () => {
+    const source = makeSource()
+    const shenEr = await compose(source, '⿻[:-1]申二')
+    const shen = shenEr.parts.find(p => p.origin === 'glyph 申').box
+    const shenBars = shenEr.parts.filter(p => p.origin === 'glyph 二').map(p => p.box).sort((a, b) => yTop(a) - yTop(b))
+    expect(shenBars.length).toBe(2)
+    // Both bars of 二 sit in the lower stem zone below 申's box (roughly bottom 30% of 申).
+    const shenBoxBottom = yTop(shen) + shen[3] * (1 - 260 / 860)
+    expect(yTop(shenBars[0])).toBeGreaterThan(shenBoxBottom)
+    expect(yTop(shenBars[1])).toBeGreaterThan(yBottom(shenBars[0]))
+    // 申's bottom stem stops at 二's bottom bar, and 二 keeps its full horizontal width.
+    expect(Math.abs(yBottom(shen) - centerY(shenBars[1]))).toBeLessThan(20)
+    expect(shenBars[1][2]).toBeGreaterThan(700)
+    expect(shen[2]).toBeGreaterThan(shenBars[1][2] * 0.72)
+
+    const youEr = await compose(source, '⿻[1:]由二')
+    const you = youEr.parts.find(p => p.origin === 'glyph 由').box
+    const youBars = youEr.parts.filter(p => p.origin === 'glyph 二').map(p => p.box).sort((a, b) => yTop(a) - yTop(b))
+    expect(youBars.length).toBe(2)
+    // Both bars of 二 sit in the upper stem zone above 由's box (roughly top 37% of 由).
+    const youBoxTop = yTop(you) + you[3] * (300 / 800)
+    expect(yBottom(youBars[1])).toBeLessThan(youBoxTop)
+    expect(Math.abs(yTop(you) - centerY(youBars[0]))).toBeLessThan(20)
+    expect(youBars[1][2]).toBeGreaterThan(700)
+
+    // Single-bar B (一) also attaches to the protruding stem rather than cutting through the box.
+    const shenYi = await compose(source, '⿻[:-1]申一')
+    const shen1 = shenYi.parts.find(p => p.origin === 'glyph 申').box
+    const yiBot = shenYi.parts.find(p => p.origin === 'glyph 一').box
+    const shen1BoxBottom = yTop(shen1) + shen1[3] * (1 - 260 / 860)
+    expect(yTop(yiBot)).toBeGreaterThan(shen1BoxBottom)
+    expect(Math.abs(yBottom(shen1) - centerY(yiBot))).toBeLessThan(20)
+
+    const youYi = await compose(source, '⿻[1:]由一')
+    const you1 = youYi.parts.find(p => p.origin === 'glyph 由').box
+    const yiTop = youYi.parts.find(p => p.origin === 'glyph 一').box
+    const you1BoxTop = yTop(you1) + you1[3] * (300 / 800)
+    expect(yBottom(yiTop)).toBeLessThan(you1BoxTop)
+    expect(Math.abs(yTop(you1) - centerY(yiTop))).toBeLessThan(20)
   })
 
   it('trims per-column stems and per-row bars in ⿻[,._]〢二', async () => {

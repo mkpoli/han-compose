@@ -132,9 +132,10 @@ function rasterInfo(parts, box, size) {
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no horizontal bars qualify.
  * @returns {Band[]}
  */
-export function findHorizontals(parts, box, size = 64) {
+export function findHorizontals(parts, box, size = 64, fallback = true) {
   const info = rasterInfo(parts, box, size)
   if (!info) return []
   const { mask, rMin, rMax, cMin, cMax } = info
@@ -171,6 +172,7 @@ export function findHorizontals(parts, box, size = 64) {
     }
   }
   if (!bands.length) {
+    if (!fallback) return []
     bands.push({ r0: rMin, r1: rMax, c0: cMin, c1: cMax })
   }
   return bands.map(b => {
@@ -187,9 +189,10 @@ export function findHorizontals(parts, box, size = 64) {
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no vertical stems qualify.
  * @returns {Band[]}
  */
-export function findVerticals(parts, box, size = 64) {
+export function findVerticals(parts, box, size = 64, fallback = true) {
   const info = rasterInfo(parts, box, size)
   if (!info) return []
   const { mask, rMin, rMax, cMin, cMax } = info
@@ -225,6 +228,7 @@ export function findVerticals(parts, box, size = 64) {
     }
   }
   if (!bands.length) {
+    if (!fallback) return []
     bands.push({ c0: cMin, c1: cMax, r0: rMin, r1: rMax })
   }
   return bands.map(b => {
@@ -335,6 +339,7 @@ function remapPartsY(parts, fromSpan, toSpan) {
  */
 function layoutSliceOverlay(composer, children, spec, region) {
   const rH = region[3] - region[1]
+  if (rH <= 0) return null
   const natB = naturalBox(composer, children[1], region)
   const probeB = composer.node(children[1], natB)
   const probeBoxB = groupBox(probeB, natB)
@@ -344,23 +349,102 @@ function layoutSliceOverlay(composer, children, spec, region) {
   const { start, end } = normalizeSlice(spec, probeH.length)
   const topProtrude = start === 0
   const botProtrude = end === probeH.length
-  const padTop = topProtrude ? rH * 0.17 : 0
-  const padBot = botProtrude ? rH * 0.17 : 0
 
-  // Keep B's natural horizontal width inside region, and reserve vertical room for A's protrusion.
-  const bTarget = [
-    natB[0],
-    Math.max(region[1] + padBot, natB[1] + (botProtrude ? Math.max(0, padBot - (natB[1] - region[1])) : 0)),
-    natB[2],
-    Math.min(region[3] - padTop, natB[3] - (topProtrude ? Math.max(0, padTop - (region[3] - natB[3])) : 0)),
-  ]
-  if (bTarget[3] - bTarget[1] < rH * 0.25) {
-    bTarget[1] = region[1] + padBot
-    bTarget[3] = region[3] - padTop
+  // When B is a pure horizontal bar stack (no vertical stems, e.g. 一/二/三) and A has a horizontal
+  // body with a protruding stem on the non-protruding side (e.g. 申/甲/中 in ⿻[:-1]申二, or 由 in
+  // ⿻[1:]由二), place B on A's protruding stem instead of across A's body.
+  const natA = naturalBox(composer, children[0], region)
+  const probeBV = findVerticals(probeB, probeBoxB, 64, false)
+  const bBoxW = probeBoxB[2] - probeBoxB[0], bBoxH = probeBoxB[3] - probeBoxB[1]
+  const hasVerticalStem = probeBV.some(b => (b.x1 - b.x0) < bBoxW * 0.6 || bBoxH > bBoxW * 1.2)
+  let stemZoneMode = null
+  let bTarget
+  if (!hasVerticalStem && topProtrude !== botProtrude) {
+    const probeA = composer.node(children[0], natA)
+    const probeBoxA = groupBox(probeA, natA)
+    const probeAH = findHorizontals(probeA, probeBoxA, 64, false)
+    const aInkH = probeBoxA[3] - probeBoxA[1]
+    if (probeAH.length && aInkH > 1) {
+      const m = probeH.length
+      const frac = m === 1 ? 0.45 : Math.min(0.82, m / (m + 0.8))
+      if (topProtrude) {
+        const botStemFrac = (probeAH[probeAH.length - 1].y0 - probeBoxA[1]) / aInkH
+        if (botStemFrac >= 0.12) {
+          stemZoneMode = 'bottom'
+          const bH = m === 1
+            ? Math.min(probeBoxB[3] - probeBoxB[1], botStemFrac * rH * 0.5)
+            : botStemFrac * rH * frac
+          bTarget = [natB[0], region[1], natB[2], region[1] + Math.max(bH, rH * 0.08)]
+        }
+      } else {
+        const topStemFrac = (probeBoxA[3] - probeAH[0].y1) / aInkH
+        if (topStemFrac >= 0.12) {
+          stemZoneMode = 'top'
+          const bH = m === 1
+            ? Math.min(probeBoxB[3] - probeBoxB[1], topStemFrac * rH * 0.5)
+            : topStemFrac * rH * frac
+          bTarget = [natB[0], region[3] - Math.max(bH, rH * 0.08), natB[2], region[3]]
+        }
+      }
+    }
   }
 
-  const partsB = composer.node(children[1], bTarget)
-  const boxB = groupBox(partsB, bTarget)
+  if (!bTarget) {
+    const padTop = topProtrude ? rH * 0.17 : 0
+    const padBot = botProtrude ? rH * 0.17 : 0
+
+    // Keep B's natural horizontal width inside region, and reserve vertical room for A's protrusion.
+    bTarget = [
+      natB[0],
+      Math.max(region[1] + padBot, natB[1] + (botProtrude ? Math.max(0, padBot - (natB[1] - region[1])) : 0)),
+      natB[2],
+      Math.min(region[3] - padTop, natB[3] - (topProtrude ? Math.max(0, padTop - (region[3] - natB[3])) : 0)),
+    ]
+    if (bTarget[3] - bTarget[1] < rH * 0.25) {
+      bTarget[1] = region[1] + padBot
+      bTarget[3] = region[3] - padTop
+    }
+  }
+
+  let partsB = composer.node(children[1], bTarget)
+  let boxB = groupBox(partsB, bTarget)
+  if (stemZoneMode) {
+    const m = probeH.length
+    const bands = partsB.length === 1 ? splitPartBands(partsB[0], 'y', m) : null
+    if (bands) {
+      const base = partsB[0]
+      const bSpanH = bTarget[3] - bTarget[1]
+      const faceH = (composer.face?.[3] ?? EM_BOX[3]) - (composer.face?.[1] ?? EM_BOX[1])
+      const scaleRef = rH / Math.max(faceH, 1)
+      const maxBarH = m === 1 ? bSpanH : bSpanH / (m * 1.45)
+      partsB = bands.map((band, i) => {
+        const sub = derived(base.part, band.contours)
+        const xMapped = mapped(sub.box, base.source, [natB[0], bTarget[1], natB[2], bTarget[3]])
+        const natBarH = sub.box[3] - sub.box[1]
+        const barH = Math.min(Math.max(natBarH * scaleRef, 1e-6), maxBarH)
+        let y0, y1
+        if (m === 1) {
+          y0 = stemZoneMode === 'bottom' ? bTarget[1] : bTarget[3] - barH
+          y1 = y0 + barH
+        } else {
+          // Distribute bar centers evenly from top of bTarget (i=0) to bottom of bTarget (i=m-1).
+          const t = i / (m - 1)
+          const cy = (bTarget[3] - barH / 2) * (1 - t) + (bTarget[1] + barH / 2) * t
+          y0 = cy - barH / 2
+          y1 = cy + barH / 2
+        }
+        /** @type {any} */
+        const out = placed(sub, sub.box, [xMapped[0], y0, xMapped[2], y1], base.native, base.origin, base.weight)
+        if (base.flips) out.flips = base.flips
+        out.fixed = true
+        return out
+      })
+      boxB = groupBox(partsB, bTarget)
+    } else if ((boxB[2] - boxB[0]) < (natB[2] - natB[0]) * 0.95) {
+      partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [natB[0], natB[2]])
+      boxB = groupBox(partsB, bTarget)
+    }
+  }
   const H = findHorizontals(partsB, boxB)
   if (!H.length) return null
 
@@ -370,12 +454,19 @@ function layoutSliceOverlay(composer, children, spec, region) {
   if (aY1 <= aY0 + 1) return null
 
   // Center A horizontally on B, keeping A's natural width (clamped inside B when A is wider).
-  const natA = naturalBox(composer, children[0], region)
   const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
   const aNatW = natA[2] - natA[0]
-  const aW = aNatW > bW * 0.72 ? bW * 0.64 : aNatW
+  const aW = stemZoneMode
+    ? (aNatW > bW * 0.85 ? bW * 0.80 : aNatW)
+    : (aNatW > bW * 0.72 ? bW * 0.64 : aNatW)
   const aTarget = [bCx - aW / 2, aY0, bCx + aW / 2, aY1]
-  const partsA = composer.node(children[0], aTarget)
+  let partsA = composer.node(children[0], aTarget)
+  if (stemZoneMode) {
+    const boxA = groupBox(partsA, aTarget)
+    if (boxA[1] > aY0 + 1 || boxA[3] < aY1 - 1) {
+      partsA = remapPartsY(partsA, [boxA[1], boxA[3]], [aY0, aY1])
+    }
+  }
 
   for (const p of partsA) p.fixed = true
   for (const p of partsB) p.fixed = true
