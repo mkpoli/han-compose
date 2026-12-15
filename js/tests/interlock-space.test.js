@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { isInterlockedVerticalPair, resolveInterlockCollision } from '../src/interlock-space.js'
-import { placed } from '../src/geometry.js'
+import { EM_BOX, fill, groupRings, placed } from '../src/geometry.js'
 
 function rectContour(x0, y0, x1, y1) {
   const light = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])
@@ -202,6 +202,53 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     // A one-sided touch narrows to 0.95 and lowers by 20 units at most.
     expect((oneSided.target[2] - oneSided.target[0]) / origW).toBeGreaterThanOrEqual(0.949)
     expect(oneSided.target[3]).toBeGreaterThanOrEqual(420 - 20.5)
+  })
+
+  test.each([
+    ['left', 195, 720],
+    ['right', 280, 805],
+  ])('narrows a %s-side collision toward the uncrowded edge without moving that edge', (side, x0, x1) => {
+    const top = makePlaced([
+      rectContour(100, 680, 900, 760),
+      rectContour(100, 200, 200, 760),
+      rectContour(800, 200, 900, 760),
+    ], [100, 200, 900, 760])
+    const bar = rectContour(x0, 380, x1, 420)
+    const lower = makePlaced([
+      bar,
+      rectContour(x0, 60, x0 + 40, 420),
+      rectContour(x1 - 40, 60, x1, 420),
+    ], [x0, 60, x1, 420])
+    const topTarget = top.target.slice()
+
+    expect(resolveInterlockCollision([top], [lower], { stem: 60 })).toBe(true)
+    expect(top.target).toEqual(topTarget)
+    expect(lower.target[side === 'left' ? 2 : 0]).toBe(side === 'left' ? x1 : x0)
+    expect(lower.target[2] - lower.target[0]).toBeCloseTo((x1 - x0) * 0.95, 5)
+    expect(lower.target[1]).toBe(60)
+    expect(lower.target[3]).toBe(420)
+    expect(lower.part.contours[0]).toBe(bar)
+    const upperMask = fill(groupRings([top]), 512, EM_BOX)
+    const lowerMask = fill(groupRings([lower]), 512, EM_BOX)
+    expect(lowerMask.some((ink, i) => ink && upperMask[i])).toBe(false)
+  })
+
+  test('keeps narrowing centered when a one-sided collision cannot be cleared within the bounds', () => {
+    const top = makePlaced([
+      rectContour(100, 680, 900, 760),
+      rectContour(100, 200, 200, 760),
+      rectContour(800, 200, 900, 760),
+    ], [100, 200, 900, 760])
+    const lower = makePlaced([
+      rectContour(160, 380, 700, 420),
+      rectContour(160, 60, 200, 420),
+      rectContour(660, 60, 700, 420),
+    ], [160, 60, 700, 420])
+
+    expect(resolveInterlockCollision([top], [lower], { stem: 60 })).toBe(true)
+    expect((lower.target[0] + lower.target[2]) / 2).toBe(430)
+    expect(lower.target[2] - lower.target[0]).toBeGreaterThanOrEqual(540 * 0.95)
+    expect(lower.target[3]).toBeGreaterThanOrEqual(400)
   })
 
   test('caps whole-component narrowing at 0.90 when both arch legs squeeze a full-width frame', () => {

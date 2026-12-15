@@ -488,8 +488,9 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
  * 1. If `b` has a T/丁-style topmost horizontal bar (separate or welded) or slanted top stroke
  *    flanked by `a`'s arch legs, clamp the protruding non-corner side(s) to fit the arch opening.
  * 2. If 2D ink still welds or encroaches inside dilated clearance (`radius = 1` cell ≈ 8 units),
- *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90` around `b`'s own
- *    horizontal centre) to `b`, with tighter bounds when only one side touches.
+ *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90`) to `b`, with tighter
+ *    bounds when only one side touches. One-sided narrowing holds the uncrowded edge fixed if
+ *    this clears the contact; unresolved contacts and two-sided squeezes keep `b` centred.
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
@@ -519,6 +520,8 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const maxSide = Math.max(base.left, base.right)
   const minSide = Math.min(base.left, base.right)
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
+  // A single crowded edge can retract without pulling the clear edge away from its learned position.
+  let anchorX = twoSidedSqueeze ? bCx : base.left > base.right ? boxB[2] : boxB[0]
   const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
@@ -529,31 +532,40 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [
-        bCx + (x0 - bCx) * sx,
+        anchorX + (x0 - anchorX) * sx,
         bY0 + (y0 - bY0) * sy,
-        bCx + (x1 - bCx) * sx,
+        anchorX + (x1 - anchorX) * sx,
         bY0 + (y1 - bY0) * sy,
       ]
     }
   }
 
   const baseScore = 3 * base.raw + base.clear
-  let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
+  const search = () => {
+    let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
 
-  for (const sx of scales) {
-    for (const dy of shifts) {
-      if (sx === 1.0 && dy === 0) continue
-      if (sx < 1.0 && dy < -45) continue
-      applyCandidate(sx, dy)
-      const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
-      const score = 3 * ov.raw + ov.clear
-      const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-      const cost = Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
-      const better = (clears && !best.clears)
-        || (clears && best.clears && cost < best.cost)
-        || (!clears && !best.clears && score < best.score - 0.005)
-      if (better) best = { sx, dy, score, cost, clears }
+    for (const sx of scales) {
+      for (const dy of shifts) {
+        if (sx === 1.0 && dy === 0) continue
+        if (sx < 1.0 && dy < -45) continue
+        applyCandidate(sx, dy)
+        const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
+        const score = 3 * ov.raw + ov.clear
+        const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
+        const cost = Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
+        const better = (clears && !best.clears)
+          || (clears && best.clears && cost < best.cost)
+          || (!clears && !best.clears && score < best.score - 0.005)
+        if (better) best = { sx, dy, score, cost, clears }
+      }
     }
+    return best
+  }
+  let best = search()
+  // Keep the learned centre when moving it cannot produce a clearing placement within the limits.
+  if (!twoSidedSqueeze && !best.clears) {
+    anchorX = bCx
+    best = search()
   }
 
   if (best.clears || best.score < baseScore - 0.005) {
