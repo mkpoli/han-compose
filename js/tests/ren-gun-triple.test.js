@@ -1,8 +1,9 @@
 import { expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
-function makeFixture({ withHost = true } = {}) {
+function makeFixture({ withHost = true, foreignFirst = false } = {}) {
   const ren = character('亻', [
     [160, 420, 320, 840],
     [180, 0, 260, 560],
@@ -47,10 +48,12 @@ function makeFixture({ withHost = true } = {}) {
   const hostShards = withHost
     ? shards('p', [
         ['L\t亻', [
+          ...(foreignFirst ? [{ h: '仮', v: 0, d: 0, op: '⿲', ok: ['丨', '木'], c: { k: [0], b: [40, 0, 320, 840] }, fr, si: 3000 }] : []),
           { h: '修', d: 0, op: '⿲', ok: ['丨', '㣊'], c: { k: [0], b: [40, 0, 320, 840] }, fr, r: 0, si: 13000 },
           { h: '攸', d: 0, op: '⿲', ok: ['丨', '攵'], c: { k: [0], b: [40, 0, 340, 840] }, fr, r: 0, si: 9500 },
         ]],
         ['C\t丨', [
+          ...(foreignFirst ? [{ h: '仮', v: 0, d: 0, op: '⿲', ok: ['亻', '木'], c: { k: [1], b: [300, 120, 380, 700] }, fr, si: 3000 }] : []),
           { h: '修', d: 0, op: '⿲', ok: ['亻', '㣊'], c: { k: [1], b: [300, 120, 380, 700] }, fr, r: 0, si: 13000 },
           { h: '攸', d: 0, op: '⿲', ok: ['亻', '攵'], c: { k: [1], b: [320, 130, 405, 700] }, fr, r: 0, si: 9500 },
         ]],
@@ -62,7 +65,7 @@ function makeFixture({ withHost = true } = {}) {
 
   const data = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 亻: ren, 丨: gun, 木: mu, 日: ri, 旧: jiu, 攵: pu, 心: xin, 修: xiu, 攸: you })),
+    ...shards('g', Object.entries({ ...records, 亻: ren, 丨: gun, 木: mu, 日: ri, 旧: jiu, 攵: pu, 心: xin, 修: xiu, 攸: you, ...(foreignFirst ? { 仮: { ...xiu, s: '⿲亻丨木' } } : {}) })),
     ...hostShards,
   }
   return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
@@ -138,4 +141,76 @@ it('preserves native 攸 layout for ⿲亻丨攵 with separate: true', async () 
   expect(parts).toHaveLength(3)
   expect(parts.every(p => p.origin === 'host 攸')).toBe(true)
   expect(parts[1].box[3]).toBeLessThan(parts[0].box[3] * 0.78)
+})
+
+it('uses the native right cut in cold and warm sketches', async () => {
+  const src = makeFixture()
+  const cold = await sketch(src, '⿲亻丨攵')
+  const drawn = await compose(src, '⿲亻丨攵', { separate: true })
+  const warm = await sketch(src, '⿲亻丨攵')
+  expect(cold).toEqual(warm)
+  for (let i = 0; i < 4; i++) expect(warm[2].box[i]).toBeCloseTo(drawn.parts[2].box[i], 4)
+})
+
+it('keeps compact right operands compact in both separation modes', async () => {
+  for (const separate of [false, true]) {
+    const { parts } = await compose(makeFixture(), '⿲亻丨口', { separate })
+    expect(parts).toHaveLength(3)
+    expect(parts[2].box[3]).toBeLessThan(parts[0].box[3] * 0.95)
+    expect(parts[1].box[3]).toBeLessThan(parts[0].box[3] * 0.78)
+  }
+})
+
+it('honors excluded donors and preserves placeholder leaves', async () => {
+  for (const right of ['木', '⬚', ' ']) {
+    const { parts } = await compose(makeFixture(), `⿲亻丨${right}`, { separate: true, exclude: ['攸', '修'] })
+    expect(parts).toHaveLength(right === '⬚' ? 2 : 3)
+    expect(parts.some(p => p.origin === 'host 攸' || p.origin === 'host 修')).toBe(false)
+    expect(parts.every(p => p.box.every(Number.isFinite))).toBe(true)
+  }
+})
+
+for (const fontStyle of ['serif', 'sans', 'fangsong', 'kaisho', 'woodblock']) {
+  it(`uses shared native cuts in ${fontStyle} in both separation modes`, async () => {
+    for (const separate of [false, true]) {
+      for (const sequence of ['⿲亻丨木', '⿲亻丨日', '⿲亻丨心', '⿲亻丨⿰木木', '⿲亻丨⿱攵木']) {
+        const { parts } = await compose(makeFixture(), sequence, { fontStyle, separate })
+        expect(parts[0].origin).toBe(parts[1].origin)
+        expect(parts[0].origin.startsWith('host ')).toBe(true)
+        expect(parts[1].box[3]).toBeLessThan(parts[0].box[3] * 0.85)
+        expect(parts.every(p => p.box.every(Number.isFinite))).toBe(true)
+      }
+    }
+  })
+}
+
+it('keeps respelled and explicit right stacks equivalent', async () => {
+  for (const separate of [false, true]) {
+    const src = makeFixture()
+    const explicit = await compose(src, '⿲亻丨⿱攵心', { separate })
+    const respelled = await compose(src, '⿸攸心', { separate })
+    expect(respelled.d).toBe(explicit.d)
+  }
+  const src = makeFixture()
+  const cold = await sketch(src, '⿸攸心')
+  await compose(src, '⿸攸心', { separate: true })
+  expect(await sketch(src, '⿸攸心')).toEqual(cold)
+  expect(cold).toHaveLength(2)
+})
+
+
+it('leaves small-seal layout to its own forms', async () => {
+  const src = makeFixture()
+  await src.ready()
+  const composer = new Composer(src.store(), { fontStyle: 'small-seal' })
+  expect(composer.renGunBoxes(['⿲', '亻', '丨', '木'], [0, 0, 1000, 1000])).toBeNull()
+})
+
+
+it('prefers native shared cuts over an exact foreign-font donor', async () => {
+  const src = makeFixture({ foreignFirst: true })
+  const { parts } = await compose(src, '⿲亻丨木', { separate: true })
+  expect(parts[0].origin).not.toBe('host 仮')
+  expect(parts[1].origin).not.toBe('host 仮')
+  expect(parts[0].origin).toBe(parts[1].origin)
 })
