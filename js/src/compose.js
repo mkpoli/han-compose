@@ -7921,27 +7921,27 @@ export class Composer {
     // Skip single-contour flat bars or dots (一, 丶, 丨, as in ⿱耂一 or CHISE ⿱⿸耂丶日) so
     // they are never blown up into slabs or diagonals.
     if (bot.length === 1 && bot[0].part.contours.length === 1 && (botH < 0.22 * H || botW < 0.22 * W)) return
-    const tightC = { ...this.C, ROOM_MARGIN: 0.25 }
+    const tightC = { ...this.C, ROOM_MARGIN: 0.08 }
     // Same-donor native host pairs (e.g. Sans/Serif learned 孝+孝, 者+者) already carry native
     // proportions; only ensure they clear 耂's diagonal tightly without shifting or shrinking them.
     if (top.length === 1 && bot.length === 1 && top[0].origin === bot[0].origin && top[0].origin?.startsWith('learned ')) {
-      if (this.collide(top, bot, whole, 64) > 0) {
-        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 64, room: [whole[0] + 0.08 * W, whole[1], whole[2], botInk[3]], bounds: whole })
+      if (this.collide(top, bot, whole, 128) > 0) {
+        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [whole[0] + 0.08 * W, whole[1], whole[2], botInk[3]], bounds: whole })
       }
       return
     }
     // Dense or multi-part lower operands (龜, ⿰口木, ⿱日一) claim most of the cell height: leave
     // their vertical allocation intact and only clear ink collisions if any occur.
     if (botH > 0.62 * H || (botH > 0.56 * H && (bot.length > 1 || bot[0].part.contours.length >= 6))) {
-      if (this.collide(top, bot, whole, 64) > 0) {
-        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 64, room: [whole[0], whole[1], whole[2], botInk[3]], bounds: whole })
+      if (this.collide(top, bot, whole, 128) > 0) {
+        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [whole[0], whole[1], whole[2], botInk[3]], bounds: whole })
       }
       return
     }
-    // Restore 耂's sweeping diagonal proportion (~68% of cell height, full top width) matching
-    // native 孝/者/老/考 so faces without T host cuts do not flatten its 丿.
+    // Restore 耂's sweeping diagonal proportion (~71% of cell height, full top width) matching
+    // native 孝/者/老/考 (67–77% H) so faces without T host cuts do not flatten its 丿.
     const topW = topInk[2] - topInk[0], topH = topInk[3] - topInk[1]
-    const wantTopH = Math.max(topH, 0.68 * H)
+    const wantTopH = Math.max(topH, 0.71 * H)
     const wantTopW = Math.max(topW, 0.94 * W)
     if (wantTopH > topH + 1 || wantTopW > topW + 1) {
       const cx = (whole[0] + whole[2]) / 2
@@ -7954,22 +7954,29 @@ export class Composer {
       for (const p of top) p.target = targetFor(p, mapped(drawnBox(p), topInk, to))
       topInk = inkBounds(top)
     }
-    // Tuck the lower component up under 耂's 土 crossbar (matching native 孝/者/老/考 overlap)
-    // near cell center + 5%, then clear 耂's diagonal 丿 tightly so the inner stays full-sized.
-    const th = topInk[3] - topInk[1]
+    // Find the underside of 耂's horizontal 土 crossbar on the right of its diagonal 丿 directly
+    // from 耂's rasterized ink, then tuck the lower part cleanly underneath it at full size.
+    const grid = 64, topMask = fill(groupRings(top), grid, whole)
+    const sampleCols = [Math.round(grid * 0.68), Math.round(grid * 0.74), Math.round(grid * 0.80)]
+    let barRow = -1
+    for (let r = grid - 1; r >= 0; r--) {
+      if (sampleCols.some(col => topMask[r * grid + col])) { barRow = r; break }
+    }
+    // `fill` has row 0 at whole[3] (top) and row grid-1 at whole[1] (bottom).
+    const barBottom = barRow >= 0 ? whole[3] - ((barRow + 1) / grid) * H : topInk[1] + 0.44 * (topInk[3] - topInk[1])
     const bayLeft = whole[0] + 0.08 * W
     const bayRight = whole[2]
     const bayW = bayRight - bayLeft
-    const bayTop = Math.min(botInk[1] + botH * 1.28, Math.max(botInk[3], Math.min(whole[1] + 0.56 * H, topInk[1] + 0.42 * th)))
+    const bayTop = Math.min(botInk[1] + botH * 1.38, Math.max(botInk[3], Math.min(whole[1] + 0.60 * H, barBottom - 0.03 * H)))
     const useW = Math.min(botW, bayW)
-    const cxTarget = (whole[0] + whole[2]) / 2 + 0.04 * W
+    const cxTarget = (whole[0] + whole[2]) / 2 + 0.03 * W
     const x0 = Math.max(bayLeft, Math.min(bayRight - useW, cxTarget - useW / 2))
     const toBot = [x0, botInk[1], x0 + useW, bayTop]
     if (toBot[2] > toBot[0] && toBot[3] > toBot[1]) {
       for (const p of bot) p.target = targetFor(p, mapped(drawnBox(p), botInk, toBot))
     }
-    if (this.collide(top, bot, whole, 64) > 0) {
-      this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 64, room: [bayLeft, whole[1], bayRight, bayTop], bounds: whole })
+    if (this.collide(top, bot, whole, 128) > 0) {
+      this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [bayLeft, whole[1], bayRight, bayTop], bounds: whole })
     }
   }
 
