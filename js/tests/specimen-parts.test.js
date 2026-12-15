@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import { componentDrawing, componentParts } from '../src/component-forms.js'
+import { compose, createSource, sketch } from '../src/loader.js'
+import { pathMask } from '../src/geometry.js'
+import { character, files, shards } from './fixtures/small-export.js'
+// Native 与 outlines from Nôm Na Tống 5.20, Zhuque FangSong 0.212, and CNS11643 TW-Kai.
+import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
 import { designedSources } from '../src/compose.js'
 import { containsSpecimen, specimenFor } from '../src/specimen-parts.js'
 
@@ -42,3 +47,21 @@ describe('specimen-parts and JYN00003 Woodblock layouts across all six faces', (
     }
   })
 })
+
+for (const [fontStyle, frame] of Object.entries(jyuFrames)) {
+  it(`separates all three JYN00001 leaves in ${fontStyle}`, async () => {
+    const sequence = '⿹⿺㇉一卄'
+    const grass = character('卄', [[140, 350, 860, 410], [250, 220, 300, 600], [630, 180, 680, 610]])
+    const records = { ...files, ...shards('g', [['与', { G: frame }], ['艹', grass], ['卄', grass]]) }
+    const source = createSource(async name => records[name] ? new Blob([records[name]]).arrayBuffer() : null)
+    const leaves = await sketch(source, sequence, { fontStyle })
+    const whole = await compose(source, sequence, { fontStyle })
+    const separate = await compose(source, sequence, { fontStyle, separate: true })
+    expect(leaves.map(leaf => leaf.index)).toEqual([0, 1, 2])
+    expect(separate.origins.slice(0, 2)).toEqual(['㇉ from 与', '一 from 与'])
+    expect(separate.parts).toHaveLength(3)
+    expect(leaves.map(leaf => leaf.box).slice(0, 2)).toEqual(separate.parts.slice(0, 2).map(part => part.box))
+    expect(whole.origins[0]).toBe('⿺㇉一 from 与')
+    expect(pathMask(separate.d, 512)).toEqual(pathMask(whole.d, 512))
+  })
+}

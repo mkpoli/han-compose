@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { growthDirection } from './component-fixes.js'
+import { reconnectStroke } from './stroke-donors.js'
 import { hexOf } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed } from './geometry.js'
 
@@ -80,16 +81,19 @@ const JYU_HOOK_SPECS = {
   },
   woodblock: {
     hookContours: [1],
+    barRun: [13, 19], digest: '28ad88532f3bac330ce3249812b452419e2457d35d779558d2f7efa81a620453',
     yuBox: [225, -105, 920, 840],
     grass: '艹', grassBox: [55, 58, 625, 345], grassWeight: [0, 0], stemScale: 0.68,
   },
   fangsong: {
     hookContours: [0],
+    barRun: [26, 40], digest: '744ea0a7796ce1add9046276d953cfe72835200b2da7d9c846859c07ea6e8e46',
     yuBox: [235, -95, 915, 830],
     grass: '艹', grassBox: [50, 62, 625, 342], grassWeight: [0.32, 0.32], stemScale: 0.64,
   },
   regular: {
     hookContours: [0],
+    barRun: [0, 20], digest: 'dc05b7eba318daaab7c971d082dc9d758d41becb3370da30cc54624f5690f44c',
     yuBox: [245, -75, 910, 815],
     grass: '卄', grassBox: [55, 52, 635, 346], grassWeight: [0.24, 0.24], stemScale: 0.44,
   },
@@ -159,9 +163,21 @@ function jyuHookParts(composer, region) {
   const frameContours = [...spec.hookContours, ...(spec.barContours ?? [])].map(i => yu.contours[i])
   const framePart = derived(yu, frameContours)
   const frameTarget = toRegion(spec.yuBox)
+  let hook, bar
   if (spec.barContours) {
-    const hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
-    const bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
+    hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
+    bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
+  } else if (composer.separate && spec.barRun) {
+    const [index] = spec.hookContours
+    const record = composer.glyphRecord('与')
+    if (!record?.p?.[index] || hexOf(JSON.stringify(record.p[index])) !== spec.digest) return null
+    const [start, end] = spec.barRun
+    // The upper 一 joins the upright at both ends of this contour run. Keep the
+    // original closing edge when the rest of the hook crosses the start point.
+    bar = derived(yu, [reconnectStroke(yu.contours, [[index, start, end]])])
+    hook = derived(yu, [reconnectStroke(yu.contours, [[index, end, Infinity], [index, 0, start]])])
+  }
+  if (bar) {
     return [
       { ...placed(hook, hook.box, mapped(hook.box, framePart.box, frameTarget), partInk(hook), '㇉ from 与', [0, 0]), fixed: true },
       { ...placed(bar, bar.box, mapped(bar.box, framePart.box, frameTarget), partInk(bar), '一 from 与', [0, 0]), fixed: true },
