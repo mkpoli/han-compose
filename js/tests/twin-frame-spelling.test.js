@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
 import { spellingTwins } from '../src/normalization.js'
 import { files, shards } from './fixtures/small-export.js'
@@ -73,21 +74,49 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     expect(separated.origins).not.toContain('glyph 攗')
   })
 
-  const sansDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7/sans-6290a89')
-  it.if(fs.existsSync(sansDir))('draws the regional spellings of 麋, 攗, 蘪 and 臕 natively while keeping ⿱鹿金 distinct from 鏖', async () => {
-    const source = createSource(async name => {
-      const file = path.join(sansDir, name)
-      if (!fs.existsSync(file)) return null
-      const buf = fs.readFileSync(file)
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
-    })
-    for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿰月⿸鹿灬', '臕']]) {
-      expect((await compose(source, text, { fontStyle: 'sans' })).origins).toEqual([`glyph ${native}`])
-    }
-    const enclosed = await compose(source, '⿸鹿金', { fontStyle: 'sans' })
-    const stacked = await compose(source, '⿱鹿金', { fontStyle: 'sans' })
-    expect(enclosed.origins).toEqual(['glyph 鏖'])
-    expect(stacked.origins).not.toEqual(['glyph 鏖'])
-    expect(stacked.d).not.toBe(enclosed.d)
+  const exportSource = dir => createSource(async name => {
+    const file = path.join(dir, name)
+    if (!fs.existsSync(file)) return null
+    const buf = fs.readFileSync(file)
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   })
+
+  for (const [fontStyle, folder] of [['sans', 'sans-6290a89'], ['serif', 'serif-6290a89']]) {
+    const dir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7', folder)
+    it.if(fs.existsSync(dir))(`draws ${fontStyle} twin spellings natively and keeps ⿱鹿金 clear and distinct from 鏖`, async () => {
+      const source = exportSource(dir)
+      for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿰月⿸鹿灬', '臕']]) {
+        expect((await compose(source, text, { fontStyle })).origins).toEqual([`glyph ${native}`])
+      }
+      const enclosed = await compose(source, '⿸鹿金', { fontStyle })
+      const stacked = await compose(source, '⿱鹿金', { fontStyle })
+      expect(enclosed.origins).toEqual(['glyph 鏖'])
+      expect(stacked.origins).not.toEqual(['glyph 鏖'])
+      expect(stacked.d).not.toBe(enclosed.d)
+      const composer = new Composer(source.store(), { fontStyle })
+      const parts = composer.compose('⿱鹿金')
+      expect(parts.length).toBe(2)
+      expect(parts[0].origin).toBe('learned 麤')
+      expect(parts[0].target[1]).toBeGreaterThan(parts[1].target[3])
+      expect(composer.collide([parts[0]], [parts[1]], composer.face, 256)).toBe(0)
+      const fallback = await compose(source, '⿱鹿金', { fontStyle, exclude: ['麤'] })
+      expect(fallback.origins[0]).not.toBe('learned 麤')
+      const fallbackComp = new Composer(source.store(), { fontStyle, exclude: ['麤'] })
+      const fallbackParts = fallbackComp.compose('⿱鹿金')
+      expect(fallbackParts[0].target[1]).toBeGreaterThan(fallbackParts[1].target[3])
+      expect(fallbackComp.collide([fallbackParts[0]], [fallbackParts[1]], fallbackComp.face, 256)).toBe(0)
+      if (fontStyle === 'serif') {
+        await compose(source, '⿱艹⿱一𧘇', { fontStyle })
+        const nested = new Composer(source.store(), { fontStyle }).compose('⿱艹⿱一𧘇')
+        expect(nested.length).toBe(3)
+        expect(nested[2].target[3]).toBeGreaterThan(nested[1].target[1])
+      }
+      if (fontStyle === 'sans') {
+        await compose(source, '⿳土口𧘇', { fontStyle, separate: true })
+        const yuan = new Composer(source.store(), { fontStyle, separate: true }).compose('⿳土口𧘇')
+        expect(yuan.length).toBe(3)
+        expect(yuan[2].target[3]).toBeGreaterThan(yuan[1].target[1])
+      }
+    })
+  }
 })

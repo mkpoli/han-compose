@@ -8310,8 +8310,10 @@ export class Composer {
     // reaches the 一's band but leaves a seam under the bar, which the 衣's own overlap closes.
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
-    const meet = aboveBottom - below[0].gap * scaleOf(below[0])[1] * share
-    if (meet <= box[3]) return true
+    const meet = aboveBottom + reach
+    // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
+    // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
+    if (meet - box[3] <= CLOSED_SHARE * reach) return false
     const to = [box[0], box[1], box[2], meet]
     if (stretchOf(box, to) > this.C.STRETCH) return false
     for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
