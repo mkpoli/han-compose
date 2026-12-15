@@ -98,7 +98,7 @@ import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
 import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
-import { createRenderNormalizer } from './normalization.js'
+import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
@@ -1548,6 +1548,24 @@ export class Composer {
     if (key === BOAT_VERTICAL_KEY && needsBoatVertical(this, key)) return null
     const form = this.formRecord(key)
     if (form) return form
+    const found = this.lookupIdentity(key)
+    if (found?.e !== undefined) {
+      if (isStackedDeerSpelling(key, found.e)) {
+        const { e: _dropped, ...rest } = found
+        return Object.keys(rest).length ? rest : null
+      }
+      return found
+    }
+    // An export keeps one sequence per character; where J/K spells an enclosing ⿸鹿 character as
+    // stacked ⿱鹿 (麋 as ⿱鹿米, 臕 as ⿰月⿱鹿灬), re-key it to its enclosing ⿸鹿 spelling.
+    for (const twin of spellingTwins(key)) {
+      const described = this.lookupIdentity(twin)?.e
+      if (typeof described === 'string' && ENCLOSED_DEER.has(described)) return { ...found, e: described }
+    }
+    return found
+  }
+  /** @param {string} key */
+  lookupIdentity(key) {
     const known = this.data.identity?.(key)
     return known === undefined ? this.data.rec(key, false) : known
   }
@@ -2759,6 +2777,30 @@ export class Composer {
     // TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use REGULAR_MEN (闸) instead.
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
+    }
+    // Older or mixed exports can hold host lists keyed by a J/K stacked-deer sequence
+    // (e.g. R\t⿱鹿米 → 攗, 𢥐) whose cuts are enclosing ⿸鹿 glyphs. Check both the key and
+    // its enclosing ⿸鹿 twin so rebuilt exports (without the obsolete stacked e entry) filter too.
+    if (written.includes('⿱鹿')) {
+      const target = this.lookupIdentity(written)?.e ?? this.lookupIdentity(written.replaceAll('⿱鹿', '⿸鹿'))?.e
+      if (target && ENCLOSED_DEER.has(target)) return []
+    }
+    // ENCLOSED_DEER characters draw enclosing ⿸鹿 frames even when older exports index their
+    // parts under T (鹿) and B (米, 几, …). Exclude them from stacked T/B host lists so stacked
+    // compositions like ⿱鹿金 and ⿱鹿米 use genuine stacked cuts (麤, 麓, 粟, …).
+    if (place === 'T' || place === 'B') {
+      list = list.filter(h => !ENCLOSED_DEER.has(h.h))
+    }
+    // Regional fonts such as TW-Kai draw enclosing 鹿 frames even when indexed under T,
+    // so their cut overlaps the lower slot by ~38–48% of its height. Reject enclosing-depth 鹿 T
+    // cuts so stacked ⿱鹿… falls back to a compact stacked cut instead of crushing 鹿's body.
+    if (written === '鹿' && place === 'T') {
+      list = list.filter(h => {
+        const cut = this.cutOf(h)
+        if (!cut || typeof h.g !== 'number') return true
+        const cutH = cut.box[3] - cut.box[1]
+        return !(cutH > 0 && h.g < -0.3 * cutH)
+      })
     }
     // Variant witness guard: reject host cuts whose contour count cannot match a split/inward part
     // (e.g. a 1-contour connected 艹 cut from 𬵴 or 𦆇 indexed under 卝).
@@ -8514,8 +8556,10 @@ export class Composer {
     // reaches the 一's band but leaves a seam under the bar, which the 衣's own overlap closes.
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
-    const meet = aboveBottom - below[0].gap * scaleOf(below[0])[1] * share
-    if (meet <= box[3]) return true
+    const meet = aboveBottom + reach
+    // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
+    // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
+    if (meet - box[3] <= CLOSED_SHARE * reach) return false
     const to = [box[0], box[1], box[2], meet]
     if (stretchOf(box, to) > this.C.STRETCH) return false
     for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))

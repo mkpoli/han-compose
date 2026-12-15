@@ -155,6 +155,8 @@ export declare class Composer {
      *  describes (`e`). A store with an identity table answers from it; without one, and for a
      *  component form, the key's record does. */
     identity: (key: any) => any;
+    /** @param {string} key */
+    lookupIdentity(key: string): any;
     /** The learned layout. A store reads it when a node first asks, so a lone character is drawn without it. */
     get layout(): any;
     excluded: (ch: any) => boolean;

@@ -40,6 +40,17 @@ export type RenderPlan = {
      */
     capped: boolean;
 };
+/** Characters drawn with an enclosing ⿸鹿 frame across faces whose J/K sequence in han-ids.tsv
+ *  spells the frame stacked as ⿱鹿 (leaving truly stacked 麤 = ⿱鹿𱋁 untouched). */
+export declare const ENCLOSED_DEER: Readonly<Set<string>>;
+/** Whether `key` is a J/K stacked-deer (⿱鹿) spelling of an enclosing deer character.
+ *  @param {string} key @param {string} char @returns {boolean} */
+export declare function isStackedDeerSpelling(key: string, char: string): boolean;
+/** Stacked (⿱) spellings corresponding to enclosure (⿸) twin frames at any depth in a key
+ *  (⿸鹿米 → ⿱鹿米, ⿰月⿸鹿灬 → ⿰月⿱鹿灬); empty when the key has none or too many.
+ *  Stacked frames (⿱鹿金) are never rewritten to ⿸, keeping them distinct from enclosed glyphs.
+ *  @param {string} key @returns {string[]} */
+export declare function spellingTwins(key: string): string[];
 /**
  * Build a synchronous normalizer over one composer's export records. Positive records are shared
  * across calls; nulls are cached only within a call because their shards may still be loading.
