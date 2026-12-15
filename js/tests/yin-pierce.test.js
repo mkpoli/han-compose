@@ -30,14 +30,36 @@ const source = () => {
     [140, 560, 860, 630],
     [100, 180, 900, 250],
   ])
+  // 才 with its stem right of the middle of its bar; 北 as two stems with a bar outside each.
+  const cai = character('才', [
+    [100, 560, 900, 630],
+    [560, 0, 640, 840],
+  ])
+  const bei = character('北', [
+    [300, 0, 380, 840],
+    [560, 0, 640, 840],
+    [100, 400, 300, 470],
+    [640, 600, 900, 670],
+  ])
+  const yi = character('一', [[100, 380, 900, 460]])
+  // 𰀋 holds ⿻一乚 around its contents, 乚 drawn the full width to carry them.
+  const host = character('𰀋', [
+    [60, 500, 300, 570],
+    [120, 0, 200, 840],
+    [120, 0, 940, 80],
+    [860, 0, 940, 220],
+    [420, 200, 480, 760],
+    [600, 200, 660, 760],
+  ])
   const data = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er })),
+    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er, 才: cai, 北: bei, 一: yi, 𰀋: host })),
     // Include 中 as a real ⿻口丨 host so overlayTeachers(['口', '乚']) finds it,
     // verifying ⿻口乚 is not hijacked into 中's narrow 丨 slot.
     ...shards('p', [
       ['⿻0\t口', [{ h: '中', d: 0, op: '⿻', ok: ['丨'], c: { k: [0], b: [100, 180, 900, 660] }, fr: [100, 0, 900, 840], r: 0 }]],
       ['⿻1\t丨', [{ h: '中', d: 0, op: '⿻', ok: ['口'], c: { k: [1], b: [460, 0, 540, 840] }, fr: [100, 0, 900, 840], r: 0 }]],
+      ['⿺0\t⿻一乚', [{ h: '𰀋', d: 0, op: '⿺', ok: ['⿰川丨'], c: { k: [0, 1, 2, 3], b: [60, 0, 940, 840] }, fr: [60, 0, 940, 840], r: 0, v: 1 }]],
     ]),
   }
   return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
@@ -96,9 +118,34 @@ for (const seq of ['⿻乚昌', '⿻乚⿱口口', '⿻二乚', '⿻木乚']) {
     const bodyMidX = (bodyLeft + bodyRight) / 2
     expect(yinBox[0]).toBeGreaterThan(bodyLeft + (bodyRight - bodyLeft) * 0.25)
     expect(yinBox[0]).toBeLessThan(bodyMidX)
-    expect(yinBox[0] + yinBox[2]).toBeGreaterThan(bodyRight)
+    // Bars run the full width, out to the hook of 乚; any other body stops short of it.
+    if (seq === '⿻二乚') expect(yinBox[0] + yinBox[2]).toBeGreaterThanOrEqual(bodyRight)
+    else expect(yinBox[0] + yinBox[2]).toBeGreaterThan(bodyRight)
   })
 }
+
+// The stem of the fixture 乚 is centred 40 of 680 units into its box.
+const stemOf = box => box[0] + box[2] * 40 / 680
+
+it('runs 乚 along the own stem of its body in ⿻才乚', async () => {
+  const { parts } = await compose(source(), '⿻才乚', { separate: true })
+  const [body, yin] = parts.map(p => p.box)
+  expect(Math.abs(stemOf(yin) - (body[0] + body[2] * 500 / 800))).toBeLessThan(8)
+})
+
+it('runs 乚 through the gap between the stems of its body in ⿻乚北', async () => {
+  const { parts } = await compose(source(), '⿻乚北', { separate: true })
+  const [yin, body] = parts.map(p => p.box)
+  expect(Math.abs(stemOf(yin) - (body[0] + body[2] * 370 / 800))).toBeLessThan(8)
+})
+
+it('draws ⿻一乚 from its own operands where a host holds it around other parts', async () => {
+  const { parts } = await compose(source(), '⿻一乚', { separate: true })
+  expect(parts.map(p => p.origin)).toEqual(['glyph 一', 'glyph 乚'])
+  const [bar, yin] = parts.map(p => p.box)
+  expect(bar[0]).toBeLessThan(yin[0])
+  expect(bar[0] + bar[2]).toBeGreaterThan(yin[0] + yin[2] * 0.8)
+})
 
 for (const body of [['⿰', '丶', '丶'], ['⿱', '丶', '丶']]) {
   const seq = `⿻乚${body[0]}${body[1]}${body[2]}`

@@ -7276,9 +7276,12 @@ export class Composer {
     let best = null
     const isLeaf = typeof node === 'string'
     const need = this.outlines(node), stroked = this.stroked(node)
+    // 乚 cut from around a host's contents is drawn to hold them, too wide to pierce its body.
+    const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierceBoxes(node.slice(1), region)
     for (const name of names) {
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
+        if (pierced && place.endsWith('0') && place[0] in this.ENCLOSE) continue
         for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
           if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
@@ -7637,27 +7640,116 @@ export class Composer {
     if (this.overlayTeachers(children).some(t => t.written[0] === keys[0] && t.written[1] === keys[1])) return null
     const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
     const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
+    const bars = body === '一' || body === '㇐' || body === '二' || body === '三'
     const bodyNorm = body === '口' ? [0.03, 0.26, 0.88, 0.78]
-      : (body === '一' || body === '二' || body === '三') ? [0.03, 0.28, 0.88, 0.78]
+      : bars ? [0.00, 0.28, 1.00, 0.78]
       : [0.02, 0.22, 0.88, 0.82]
-    const cx = (bodyNorm[0] + bodyNorm[2]) / 2
+    // Bars run the full width and 乚 crosses them left of the middle, as in 七 and 毛.
+    const cx = bars ? 0.42 : (bodyNorm[0] + bodyNorm[2]) / 2
     const yinLeft = Math.max(0.28, Math.min(0.48, (cx - stem) / (1 - stem)))
     const yinNorm = [yinLeft, 0.00, 1.00, 1.00]
     const norms = yinIdx === 0 ? [yinNorm, bodyNorm] : [bodyNorm, yinNorm]
     return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
   }
 
+  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+   *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+  inkColumns(parts, span, size = 96) {
+    const grid = new Uint8Array(size * size)
+    const [gx0, gy0, gx1, gy1] = span
+    if (!(gx1 > gx0 && gy1 > gy0)) return null
+    for (const p of parts) {
+      if (!p.part?.contours?.length || p.flips?.length) continue
+      const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+      if (!(sx1 > sx0 && sy1 > sy0)) continue
+      const mask = fill(rings(p.part.contours, p.part.contours.map(c => c.light), 8), size, p.source)
+      for (let row = 0; row < size; row++) {
+        const y = ty1 - (row + 0.5) / size * (ty1 - ty0)
+        const gr = Math.floor((gy1 - y) / (gy1 - gy0) * size)
+        if (gr < 0 || gr >= size) continue
+        for (let col = 0; col < size; col++) {
+          if (!mask[row * size + col]) continue
+          const x = tx0 + (col + 0.5) / size * (tx1 - tx0)
+          const gc0 = Math.floor((x - (tx1 - tx0) / (2 * size) - gx0) / (gx1 - gx0) * size)
+          const gc1 = Math.floor((x + (tx1 - tx0) / (2 * size) - gx0) / (gx1 - gx0) * size)
+          for (let gc = Math.max(0, gc0); gc <= Math.min(size - 1, gc1); gc++) grid[gr * size + gc] = 1
+        }
+      }
+    }
+    let top = size, bottom = -1
+    const counts = Array.from({ length: size }, () => 0)
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        if (!grid[row * size + col]) continue
+        counts[col]++
+        if (row < top) top = row
+        if (row > bottom) bottom = row
+      }
+    }
+    if (bottom < top) return null
+    return counts.map(n => n / (bottom - top + 1))
+  }
+
+  /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
+   *  between two stems (北, 日), whichever lies nearest the middle of its ink.
+   *  @param {any[]} parts @param {number[]} span @returns {number | null} */
+  yinAxis(parts, span) {
+    const columns = this.inkColumns(parts, span)
+    if (!columns) return null
+    const size = columns.length
+    let lo = 0, hi = size - 1
+    while (lo < size && !columns[lo]) lo++
+    while (hi >= 0 && !columns[hi]) hi--
+    if (hi <= lo) return null
+    const stems = []
+    for (let col = lo; col <= hi; col++) {
+      if (columns[col] < 0.6) continue
+      let end = col
+      while (end < hi && columns[end + 1] >= 0.6) end++
+      stems.push([col, end + 1])
+      col = end
+    }
+    const middle = (lo + hi + 1) / 2
+    const lines = stems.map(([a, b]) => (a + b) / 2)
+    for (let i = 1; i < stems.length; i++) lines.push((stems[i - 1][1] + stems[i][0]) / 2)
+    // Level bars alone (二) give no line to follow.
+    if (!lines.length) return null
+    let best = lines.reduce((a, b) => Math.abs(a - middle) <= Math.abs(b - middle) ? a : b)
+    if (Math.abs(best - middle) > 0.2 * (hi + 1 - lo)) best = middle
+    return span[0] + best / size * (span[2] - span[0])
+  }
+
   /** 乚 piercing vertically through the center of a body. */
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
     if (!boxes) return null
+    let drawn
     try {
-      return children.flatMap((child, j) => this.node(child, boxes[j]))
+      drawn = children.map((child, j) => this.node(child, boxes[j]))
     } catch (error) {
       // An operand drawn only as a cut from an overlay teacher is left to the teachers.
       if (error instanceof LookupError) return null
       throw error
     }
+    const yinIdx = children[0] === '乚' ? 0 : 1
+    const yin = drawn[yinIdx], body = drawn[1 - yinIdx]
+    const axis = this.yinAxis(body, region)
+    const hook = yin.length === 1 && !yin[0].flips?.length ? yin[0] : null
+    if (axis !== null && hook) {
+      const [x0, y0, x1, y1] = hook.target, width = region[2] - region[0]
+      const share = this.yinStemShare({ ...hook.part, box: hook.source })
+      // 乚 keeps its right edge and takes its stem to the line, between half and three quarters
+      // of the width; the body moves to meet it over what is left.
+      const left = Math.max(x1 - 0.75 * width, Math.min(x1 - 0.5 * width, (axis - share * x1) / (1 - share)))
+      hook.target = [left, y0, x1, y1]
+      const rest = left + share * (x1 - left) - axis
+      if (Math.abs(rest) > 1e-6) {
+        const box = union(body.map(p => p.target))
+        const moved = Math.max(region[0] - box[0], Math.min(region[2] - box[2], rest))
+        for (const p of body) p.target = [p.target[0] + moved, p.target[1], p.target[2] + moved, p.target[3]]
+      }
+    }
+    return drawn.flat()
   }
 
   /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
