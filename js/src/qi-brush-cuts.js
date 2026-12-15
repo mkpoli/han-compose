@@ -5,6 +5,9 @@ import { derived, segments } from './geometry.js'
 // one contour. Each pair names the endpoints of an arc between brush joins.
 const fangQi = '55a5d33fbfbf1429221130ec6ad65b5b234fac564199a1e09777970805092f77'
 
+// In Nom Na Tong's 器 the falling strokes meet the two lower mouths.
+const woodblockQi = 'b35d870bb51cfe61b87861c8c2d993c8839ba1ba2f73e6ba94446e1e3fbc2863'
+
 function cutArcs(contour, arcs) {
   function trace(points) {
     const source = segments(contour.ops, points)
@@ -22,6 +25,17 @@ function cutArcs(contour, arcs) {
 }
 
 export function brushQiRows(glyph, digest) {
+  if (digest === woodblockQi) {
+    const [leftHole, rightHole, upperLeftHole, upperRightHole, joined, upperLeft, dot, upperRight] = glyph.contours
+    const lowerLeft = cutArcs(joined, [[32, 44]])
+    const lowerRight = cutArcs(joined, [[51, 58], [0, 3]])
+    return {
+      upper: derived(glyph, [upperLeft, upperLeftHole, upperRight, upperRightHole]),
+      body: derived(glyph, [cutArcs(joined, [[3, 32], [44, 51]])]),
+      lower: derived(glyph, [lowerLeft, leftHole, lowerRight, rightHole]),
+      dot: derived(glyph, [dot]),
+    }
+  }
   if (digest !== fangQi) return null
   const [joined, lowerLeftHole, lowerRightHole, upperLeftHole, dot, upperRight, upperRightHole] = glyph.contours
   const upperLeft = cutArcs(joined, [[0, 29], [132, 133]])
