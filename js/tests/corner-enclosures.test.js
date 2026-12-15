@@ -117,3 +117,58 @@ test('both spellings cross the automatic cell threshold together', async () => {
   expect(b.cells).toBe(true)
   expect(b.d).toBe(a.d)
 })
+
+const hooked = '⿸⿺㇇王乚'
+const reversed = '⿺⿸㇇乚王'
+for (const layout of ['composed', 'cells']) {
+  test(`㇇ meets 乚 to the left of the upper operand in ${layout} (#685)`, async () => {
+    const src = source(), opts = { layout, separate: true }
+    for (const sequence of [hooked, reversed, '⿸⿺㇇⿱口口乚']) {
+      const { parts } = await compose(src, sequence, opts)
+      const [head, ...inside] = parts
+      const foot = sequence === reversed ? inside.shift() : inside.pop()
+      expect(inside).toHaveLength(sequence.includes('口') ? 2 : 1)
+      expect(parts.map((p, i) => p.leaf ?? i)).toEqual(parts.map((_, i) => i))
+      const a = pathMask(head.d, 384), b = pathMask(foot.d, 384)
+      expect(a.some((v, i) => v && b[i])).toBe(true)
+      for (const body of inside) {
+        expect(body.box[0]).toBeGreaterThan(right(head.box))
+        expect(bottom(body.box)).toBeLessThan(bottom(foot.box))
+        disjoint([body, head])
+        disjoint([body, foot])
+      }
+    }
+  })
+
+  test(`joining ㇇ and 乚 preserves the visible extent of each spelling in ${layout}`, async () => {
+    const src = source()
+    for (const sequence of [hooked, reversed]) {
+      const { d } = await compose(src, sequence, { layout })
+      const ordinary = new Composer(src.store(), { disableRules: ['hooked-stroke-frame'] })
+      const parts = layout === 'cells' ? ordinary.cellLayout(ordinary.parse(sequence)) : ordinary.compose(sequence)
+      const before = pointsBox(pathRings(svgPath(parts), 32).flat())
+      pointsBox(pathRings(d, 32).flat()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
+    }
+  })
+}
+
+test('the upper-right slot of ㇇ and 乚 is available before loading the body', async () => {
+  const src = source()
+  const cold = await sketch(src, hooked)
+  const { slots } = await compose(src, '⿸⿺㇇⬚乚')
+  expect(slots.map(s => s.index)).toEqual([0])
+  expect(slots[0].box[0]).toBeGreaterThan(right(cold[0].box))
+  expect(right(cold[0].box)).toBeLessThan(cold[1].box[0])
+  await compose(src, hooked)
+  expect(await sketch(src, hooked)).toEqual(cold)
+  expect((await sketch(src, reversed)).map(leaf => leaf.box)).toEqual([cold[0].box, cold[2].box, cold[1].box])
+})
+
+test('the stroke joint requires the pair with 乚 in the lower slot', async () => {
+  const src = source()
+  await compose(src, hooked)
+  const c = new Composer(src.store())
+  for (const seq of ['⿸⿺㇇王口', '⿸⿺㇇乚王', '⿺㇇王', '⿹㇇王']) {
+    expect(c.sharedRooms(c.parse(seq), c.face)?.frame.sharedFrame).not.toBe('hooked-stroke-frame')
+  }
+})

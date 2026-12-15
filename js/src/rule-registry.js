@@ -41,6 +41,14 @@ export const RULES = Object.freeze([
     description: 'Fit successive corner operands into separate openings of one glyph.',
   },
   {
+    id: 'hooked-stroke-frame',
+    category: 'seating',
+    ops: ['⿸', '⿺'],
+    witnesses: ['⿸⿺㇇王乚', '⿺⿸㇇乚王'],
+    retirable: true,
+    description: 'Join ㇇ and 乚 around the upper-right operand of consecutive left corners.',
+  },
+  {
     id: 'multiple-openings',
     category: 'seating',
     ops: ['⿴', '⿵', '⿶', '⿷', '⿼', '⿸', '⿹', '⿺', '⿽'],
