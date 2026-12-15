@@ -7277,7 +7277,8 @@ export class Composer {
     const isLeaf = typeof node === 'string'
     const need = this.outlines(node), stroked = this.stroked(node)
     // 乚 cut from around a host's contents is drawn to hold them, too wide to pierce its body.
-    const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierceBoxes(node.slice(1), region)
+    // Only where both operands can be drawn apart; otherwise the host is all there is.
+    const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierce(node.slice(1), region)
     for (const name of names) {
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
@@ -7659,7 +7660,7 @@ export class Composer {
     const [gx0, gy0, gx1, gy1] = span
     if (!(gx1 > gx0 && gy1 > gy0)) return null
     for (const p of parts) {
-      if (!p.part?.contours?.length || p.flips?.length) continue
+      if (!p.part?.contours?.length) continue
       const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
       if (!(sx1 > sx0 && sy1 > sy0)) continue
       const mask = fill(rings(p.part.contours, p.part.contours.map(c => c.light), 8), size, p.source)
@@ -7687,13 +7688,17 @@ export class Composer {
       }
     }
     if (bottom < top) return null
-    return counts.map(n => n / (bottom - top + 1))
+    // A bar alone is as tall as its ink; measured against its width as well, it is no stem.
+    const wide = counts.filter(n => n).length
+    return counts.map(n => n / Math.max(bottom - top + 1, wide / 2))
   }
 
   /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
    *  between two stems (北, 日), whichever lies nearest the middle of its ink.
    *  @param {any[]} parts @param {number[]} span @returns {number | null} */
   yinAxis(parts, span) {
+    // A mirrored part is not where its target says.
+    if (parts.some(p => p.flips?.length)) return null
     const columns = this.inkColumns(parts, span)
     if (!columns) return null
     const size = columns.length
@@ -7733,10 +7738,11 @@ export class Composer {
     }
     const yinIdx = children[0] === '乚' ? 0 : 1
     const yin = drawn[yinIdx], body = drawn[1 - yinIdx]
-    const axis = this.yinAxis(body, region)
+    // What a subtraction leaves is not read off its parts.
+    const axis = children.some(subtracts) ? null : this.yinAxis(body, region)
     const hook = yin.length === 1 && !yin[0].flips?.length ? yin[0] : null
     if (axis !== null && hook) {
-      const [x0, y0, x1, y1] = hook.target, width = region[2] - region[0]
+      const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
       const share = this.yinStemShare({ ...hook.part, box: hook.source })
       // 乚 keeps its right edge and takes its stem to the line, between half and three quarters
       // of the width; the body moves to meet it over what is left.

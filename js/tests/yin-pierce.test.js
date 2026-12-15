@@ -53,7 +53,7 @@ const source = () => {
   ])
   const data = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er, 才: cai, 北: bei, 一: yi, 𰀋: host })),
+    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er, 才: cai, 北: bei, 一: yi, 𰀋: host, '⿻一乚': { ink: 4000, nl: 4, o: 4, P: ['⿺0'] } })),
     // Include 中 as a real ⿻口丨 host so overlayTeachers(['口', '乚']) finds it,
     // verifying ⿻口乚 is not hijacked into 中's narrow 丨 slot.
     ...shards('p', [
@@ -140,8 +140,9 @@ it('runs 乚 through the gap between the stems of its body in ⿻乚北', async 
 })
 
 it('draws ⿻一乚 from its own operands where a host holds it around other parts', async () => {
+  const drawn = await compose(source(), '⿻一乚')
+  expect(drawn.origins).toEqual(['glyph 一', 'glyph 乚'])
   const { parts } = await compose(source(), '⿻一乚', { separate: true })
-  expect(parts.map(p => p.origin)).toEqual(['glyph 一', 'glyph 乚'])
   const [bar, yin] = parts.map(p => p.box)
   expect(bar[0]).toBeLessThan(yin[0])
   expect(bar[0] + bar[2]).toBeGreaterThan(yin[0] + yin[2] * 0.8)
