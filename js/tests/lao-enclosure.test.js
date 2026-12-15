@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
+import { fill, groupRings, pointsBox, union } from '../src/geometry.js'
 import { files, shards } from './fixtures/small-export.js'
 
 const CHARS = '耂⺹子日匕丂毛口木厂广尸戶戸户疒虍辰麻鹿虎雨宀髟'
@@ -97,7 +98,7 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
       for (const separate of [false, true]) {
         const a = await compose(src, alias, { fontStyle: 'sans', separate })
         const b = await compose(src, explicit, { fontStyle: 'sans', separate })
-        expect(a.path).toBe(b.path)
+        expect(a.d).toBe(b.d)
         expect(a.origins).toEqual(b.origins)
       }
       const leaves = await sketch(src, alias, { fontStyle: 'sans' })
@@ -109,6 +110,76 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
     expect(c.collide(parts.slice(0, 1), parts.slice(1), c.face, 256)).toBe(0)
   })
 
+  const localFaces = [
+    ['sans', sansDir], ['serif', path.join(exportsDir, 'serif-6290a89')],
+    ['woodblock', path.join(exportsDir, 'woodblock-7719093')], ['fangsong', fangsongDir],
+    ['pen-writing', path.join(exportsDir, 'kaisho-b53713c')],
+    ['regular', process.env.COMPOSER_REGULAR_EXPORT ?? path.join(exportsDir, 'regular')],
+  ]
+  const localSource = dir => createSource(async name => {
+    const file = path.join(dir, name)
+    if (!fs.existsSync(file)) return null
+    const buf = fs.readFileSync(file)
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+  })
+  for (const [fontStyle, dir] of localFaces) {
+    it.if(fs.existsSync(dir))(`preserves native ink, contacts and two editable leaves in ${fontStyle}`, async () => {
+      const src = localSource(dir)
+      for (const [lower, native] of [['子', '孝'], ['日', '者'], ['匕', '老'], ['丂', '考']]) {
+        const sequence = `⿸耂${lower}`
+        await compose(src, native, { fontStyle })
+        const drawing = await compose(src, sequence, { fontStyle, separate: true })
+        const c = new Composer(src.store(), { fontStyle, separate: true })
+        const parts = c.compose(sequence)
+        const original = new Composer(src.store(), { fontStyle }).compose(native)
+        const mask = group => fill(groupRings(group), 256, [-100, -200, 1100, 1000])
+        expect(parts).toHaveLength(2)
+        expect(mask(parts)).toEqual(mask(original))
+        const ink = group => union(groupRings(group).map(pointsBox))
+        ink(parts).forEach((edge, i) => expect(edge).toBeCloseTo(ink(original)[i], 6))
+        const leaves = await sketch(src, sequence, { fontStyle })
+        expect(groupParts(drawing.parts, leaves)).toHaveLength(2)
+        expect(c.laoDonor(native)).not.toBeNull()
+        for (const excluded of [native, '耂']) {
+          expect(new Composer(src.store(), { fontStyle, exclude: [excluded] }).laoDonor(native)).toBeNull()
+        }
+        const excluded = await compose(src, sequence, { fontStyle, separate: true, exclude: [native] })
+        expect(excluded.origins).not.toContain(`host ${native}`)
+        const store = src.store(), rec = store.rec
+        const changed = { ...store, rec: key => {
+          const record = rec(key)
+          return key === native ? { ...record, G: { ...record.G, p: [] } } : record
+        } }
+        expect(new Composer(changed, { fontStyle }).laoDonor(native)).toBeNull()
+      }
+    }, 30000)
+
+    it.if(fs.existsSync(dir))(`seats novel lower parts without collisions and preserves nested ownership in ${fontStyle}`, async () => {
+      const src = localSource(dir)
+      for (const lower of ['木', '口', '心']) {
+        const sequence = `⿸耂${lower}`
+        await compose(src, sequence, { fontStyle, separate: true })
+        const c = new Composer(src.store(), { fontStyle, separate: true }), parts = c.compose(sequence)
+        expect(c.collide(parts.slice(0, 1), parts.slice(1), c.face, 256)).toBe(0)
+        if (lower === '木') for (const op of ['⿾', '⿿']) {
+          await compose(src, op + sequence, { fontStyle, separate: true })
+          const transformed = new Composer(src.store(), { fontStyle, separate: true }).compose(op + sequence)
+          const about = [(c.face[0] + c.face[2]) / 2, (c.face[1] + c.face[3]) / 2]
+          const expected = parts.map(p => ({ ...p, flips: [{ x: true, y: op === '⿿', about }] }))
+          const mask = group => fill(groupRings(group), 256, [-100, -200, 1100, 1000])
+          expect(mask(transformed)).toEqual(mask(expected))
+          expect(c.collide(transformed.slice(0, 1), transformed.slice(1), c.face, 256)).toBe(0)
+        }
+      }
+      for (const sequence of ['⿰口⿸耂木', '⿱艹⿱耂木', '⿱耂⿰口木', '⿱耂⿱日一', '⿱⿸耂丶日']) {
+        const drawing = await compose(src, sequence, { fontStyle, separate: true })
+        const leaves = await sketch(src, sequence, { fontStyle })
+        expect(groupParts(drawing.parts, leaves)).toHaveLength(leaves.length)
+        expect(drawing.d).not.toMatch(/NaN|Infinity/)
+      }
+    }, 30000)
+  }
+
   it.if(fs.existsSync(fangsongDir))('cuts native Fangsong 耂 from 考 and honours donor exclusion', async () => {
     const src = createSource(async name => {
       const p = path.join(fangsongDir, name)
@@ -117,7 +188,7 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
       return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
     })
     const drawn = await compose(src, '⿸耂木', { fontStyle: 'fangsong' })
-    expect(drawn.origins[0]).toBe('glyph 耂')
+    expect(drawn.origins[0]).toBe('host 考')
     expect(drawn.origins).not.toContain('glyph 土')
     const excluded = await compose(src, '⿸耂木', { fontStyle: 'fangsong', exclude: ['考'] })
     expect(excluded.origins).toContain('glyph 土')

@@ -1299,6 +1299,47 @@ const GAO_MOUTH_CUTS = {
   }],
 }
 
+// Native 耂-family partitions, guarded by the exact donor outline. Each side owns its
+// contours, including opposite seam edges where the native strokes touch.
+const LAO_CUTS = {
+  regular: {
+    孝: { hash: 'f91e1490dff4a33ecf29210efd8d6b357d4781c15a1151167a7fa8ef27818816', upper: [[[0, 154, 195], [0, 0, 67]]], lower: [[[0, 67, 154]]] },
+    者: { hash: '596c6c11b442d99287bcb0271271c1d98f8b45cefdc3d471884efeee9cb37434', upper: [[[0, 0, 115]]], lower: [[[0, 115, 152], [0, 0, 0]], 1, 2] },
+    老: { hash: '10c29d5e6192fa5166f2a228ce2071e8302bd0c88854169314a7fb210487aa86', upper: [[[0, 134, 164], [0, 0, 81]]], lower: [[[0, 81, 134]]] },
+    考: { hash: '38a8559e41903731adbbe42a66ee10a405f9312fbe441b1f05dbe6fccf34e013', upper: [[[0, 165, 198], [0, 0, 85]]], lower: [[[0, 85, 165]]] },
+  },
+  sans: {
+    孝: { hash: 'd9c7bc3f83873faf2682f3477ca2d12059eda234faea35644822d707316ab87c', upper: [0, 3, 4, 5], lower: [1, 2, 6, 7] },
+    者: { hash: 'e735d8c416d947ebe873f00a8277d10b34600cb12322ae8fa5ceb2ee6fd4ea8b', upper: [0, 1, 4, 5], lower: [2, 3, 6] },
+    老: { hash: '7054b71bedcf3333882ecef5eba1ab90eae92105964dbbd89c6321416bdffd16', upper: [0, 1, 2, 4], lower: [3, 5] },
+    考: { hash: 'a552faab877e2cc30176a7fd3076dc17c2d2f371cae955feadf3aed5aeb75d71', upper: [0, 1, 2, 4], lower: [3, 5, 6, 7] },
+  },
+  serif: {
+    孝: { hash: 'c187b318c203eb885cf300249d072921d00c4b4b7f01a94cb795a4dffe9a6109', upper: [0, 1, 2, 3], lower: [4, 5, 6, 7] },
+    者: { hash: '6a650b3e683808987df01187501beff154022546fdb76863f14c4da2b7838451', upper: [0, 1, 2, 3], lower: [4, 5, 6, 7] },
+    老: { hash: '4c99f95ba36638b2ed7a7b5525ae402641784c11afe979a699ff79aacd42f3f5', upper: [0, 1, 2, 5], lower: [3, 4] },
+    考: { hash: '2053e9dab44920bfd85a73bbac40dbefb9d976906d1d271ff214a8c7654f13f1', upper: [0, 1, 2, 4], lower: [3, 5, 6, 7] },
+  },
+  woodblock: {
+    孝: { hash: 'cdc5c51a2b480c24914eed55d78603ca0e81d1cd2a85145f683f15d9a648b664', upper: [[[1, 12, 46]], 0], lower: [[[1, 46, 64], [1, 0, 12]]] },
+    者: { hash: '634c7b165c5f754a2cd3e636a9b4f6624926bd85a90d6697ccc8d836d1d2a8d8', upper: [[[0, 4, 37]], 3], lower: [[[0, 37, 43], [0, 0, 4]], 1, 2] },
+    老: { hash: '7511ad8ccb74dc8df20d643b7845e4cfa8bdcc45dfa3b5de4cac1ba6d7cde93a', upper: [[[1, 22, 58]], 0], lower: [[[1, 58, 62], [1, 0, 22]]] },
+    考: { hash: 'ff370a8f788a478f6bae0f4a2cdbc6a3f1184126b119666c5a78feaea5ed919d', upper: [[[1, 8, 38]], 0], lower: [[[1, 38, 49], [1, 0, 8]]] },
+  },
+  fangsong: {
+    孝: { hash: '018ad4a5c28653b964a71269bdd1c4ad0f04280b4ff85d6efc8ce17c90282285', upper: [[[0, 12, 15], [0, 23, 79], [1, 7, 9]], 2], lower: [[[0, 79, 114], [0, 0, 12], [1, 9, 10], [1, 0, 7], [0, 15, 23]]] },
+    者: { hash: '9a86779f14e57d4f5cb791490459750f11a7cfa626035c297bff3026bc3f32f1', upper: [[[0, 11, 78]]], lower: [[[0, 78, 93], [0, 0, 11]], 1] },
+    老: { hash: '14ba6052f4edeca51d049078b4e310755796c6f6ef562f82e49cace0720ca5e2', upper: [[[0, 5, 79]]], lower: [[[0, 79, 118], [0, 0, 5]]] },
+    考: { hash: '14a0bc2065bbc211eef7ea69cb0099962c72356fb6b9583f6595c8a2e6176829', upper: [[[0, 23, 88]]], lower: [[[0, 88, 122], [0, 0, 23]]] },
+  },
+  'pen-writing': {
+    孝: { hash: 'b8ad7aaf6139870f8244a4951e8965b012488dec8773891324fad69a851723dc', upper: [[[0, 13, 62]]], lower: [[[0, 62, 89], [0, 0, 13]]] },
+    者: { hash: 'b972b5646d2c3a5e5871a40985d26c8093a638db307db2fa2c2df57cfb4ee727', upper: [[[0, 8, 59]]], lower: [[[0, 59, 66], [0, 0, 8]], 1, 2] },
+    老: { hash: '1138c6144f5eb8b7854bed1c529c2f0a5e6d42f5422aa5563edbe73da4819ef7', upper: [[[0, 16, 71]]], lower: [[[0, 71, 77], [0, 0, 16]]] },
+    考: { hash: '402a5872e5c36983928259acb4ba05c6a7b9c61d5fa8bba8b9f614391d05057f', upper: [[[0, 18, 74]]], lower: [[[0, 74, 81], [0, 0, 18]]] },
+  },
+}
+
 export class Composer {
   /**
    * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
@@ -1675,11 +1716,39 @@ export class Composer {
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
   fangsongLao(ch) {
     if (this.fontStyle !== 'fangsong' || partKey(ch) !== '耂' || this.excluded(ch) || this.excluded('考')) return null
-    const kao = this.glyphRecord('考')
-    if (kao?.v !== 1) return null
-    const part = partOf(kao)
-    if (part.contours[0]?.ops.length !== 123) return null
-    return makePart([contourSections(part.contours, [0, 23, 88])])
+    return this.laoDonor('考')?.upper ?? null
+  }
+
+  /** Both editable components of a native 耂 compound, with its joined strokes partitioned. */
+  laoDonor(char) {
+    if (this.excluded(char) || this.excluded('耂')) return null
+    const plan = LAO_CUTS[this.fontStyle]?.[char]
+    if (!plan) return null
+    const record = this.glyphRecord(char)
+    if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== plan.hash) return null
+    const glyph = partOf(record)
+    const piece = sections => derived(glyph, sections.map(section => typeof section === 'number'
+      ? glyph.contours[section] : contourSections(glyph.contours, ...section)))
+    return { glyph, upper: piece(plan.upper), lower: piece(plan.lower), char }
+  }
+
+  /** Preserve native contacts and proportions when both written leaves belong to one donor. */
+  laoComposition(op, children, region) {
+    if (op !== '⿱' || children.length !== 2 || typeof children[0] !== 'string' || partKey(children[0]) !== '耂'
+      || this.excluded(children[0]) || this.forced(children[0])) return null
+    const lower = children[1]
+    const char = typeof lower === 'string' ? ({ 子: '孝', 日: '者', 匕: '老', 丂: '考' })[lower] : null
+    // Read the generic cover before layout's partial pass; the loader follows this dependency.
+    const donor = this.laoDonor(char ?? '考')
+    if (!char || !donor || this.excluded(lower) || this.forced(lower)) return null
+    const native = this.place(donor.glyph, region, this.ink(char), `host ${char}`)
+    if (!this.partial && this.weighted) this.balance([native])
+    else if (!this.partial && this.staticFace) this.staticBalance([native])
+    return this.flatten([donor.upper, donor.lower].map(piece => [{
+      ...placed(piece, piece.box, mapped(piece.box, native.source, native.target), native.native, native.origin, native.weight),
+      hostPlacement: { source: native.source, target: native.target },
+      fixed: true,
+    }]))
   }
   /** An ideograph of `FOOTLESS` cut from the face's own character, or null where the face draws
    *  the ideograph itself, lacks the character, or the character's foot cannot be found. */
@@ -4058,6 +4127,8 @@ export class Composer {
       for (const part of inner) part.fixed = true
       return [...hooked.parts, ...inner]
     }
+    const lao = this.laoComposition(op, children, region)
+    if (lao) return lao
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
@@ -7908,9 +7979,8 @@ export class Composer {
     for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
   }
 
-  /** A bar directly under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's width,
-   *  centred on it; bars lower in the part and non-cover stacks are left alone. */
-  fitUnderLao(groups) {
+  /** Seat an unfamiliar lower component in the diagonal bay of the face's native 耂. */
+  fitUnderLao(groups, lower, cover) {
     const top = groups[0], bot = groups[1]
     let topInk = inkBounds(top)
     const botInk = inkBounds(bot)
@@ -7938,11 +8008,23 @@ export class Composer {
       }
       return
     }
-    // Restore 耂's sweeping diagonal proportion (~71% of cell height, full top width) matching
-    // native 孝/者/老/考 (67–77% H) so faces without T host cuts do not flatten its 丿.
+    // The native cover carries its bar heights, diagonal angle and stroke weight together.
+    // Stretching a standalone radical to a nominal height changes all three independently.
+    // Keep the existing allocation for isolated strokes, dense glyphs and compound operands.
+    const load = typeof lower === 'string' ? this.ink(lower) / this.ink('耂') : 0
+    const donor = load > 0.4 && load <= 2 && !this.excluded(cover) && !this.forced(cover) ? this.laoDonor('考') : null
+    if (donor && top.length === 1) {
+      let cover = donor.upper
+      // The joined Pen-writing 考 has a small cap of 丂 above the diagonal. The native
+      // partition retains that contact; a cover over another component omits the cap.
+      if (this.fontStyle === 'pen-writing') cover = derived(donor.glyph, [contourSections(donor.glyph.contours, [0, 18, 65], [0, 69, 74])])
+      const target = mapped(cover.box, donor.glyph.box, whole)
+      Object.assign(top[0], placed(cover, cover.box, target, this.ink('考'), 'host 考'), { fixed: true })
+      topInk = inkBounds(top)
+    }
     const topW = topInk[2] - topInk[0], topH = topInk[3] - topInk[1]
-    const wantTopH = Math.max(topH, 0.71 * H)
-    const wantTopW = Math.max(topW, 0.94 * W)
+    const wantTopH = donor ? topH : Math.max(topH, 0.71 * H)
+    const wantTopW = donor ? topW : Math.max(topW, 0.94 * W)
     if (wantTopH > topH + 1 || wantTopW > topW + 1) {
       const cx = (whole[0] + whole[2]) / 2
       const to = [
@@ -7969,7 +8051,8 @@ export class Composer {
     const bayW = bayRight - bayLeft
     const bayTop = Math.min(botInk[1] + botH * 1.38, Math.max(botInk[3], Math.min(whole[1] + 0.60 * H, barBottom - 0.03 * H)))
     const useW = Math.min(botW, bayW)
-    const cxTarget = (whole[0] + whole[2]) / 2 + 0.03 * W
+    const seat = donor && mapped(donor.lower.box, donor.glyph.box, whole)
+    const cxTarget = seat ? (seat[0] + seat[2]) / 2 : (whole[0] + whole[2]) / 2 + 0.03 * W
     const x0 = Math.max(bayLeft, Math.min(bayRight - useW, cxTarget - useW / 2))
     const toBot = [x0, botInk[1], x0 + useW, bayTop]
     if (toBot[2] > toBot[0] && toBot[3] > toBot[1]) {
@@ -7977,6 +8060,22 @@ export class Composer {
     }
     if (this.collide(top, bot, whole, 128) > 0) {
       this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [bayLeft, whole[1], bayRight, bayTop], bounds: whole })
+    }
+    if (donor) top[0].finishOutline = () => {
+      // Weighting the lower strokes can close a subpixel gap. Measure the final ink in its
+      // current (possibly nested) cell; matched native contacts never enter this fitter.
+      // Fit shared mirrors and turns in their original coordinates, as settleSweeps does.
+      const flips = JSON.stringify(top[0].flips ?? [])
+      if ([...top, ...bot].some(p => JSON.stringify(p.flips ?? []) !== flips)) return {}
+      const plain = group => group.map(p => ({ ...p, flips: undefined }))
+      const outer = plain(top), inner = plain(bot)
+      const frame = union([inkBounds(outer), inkBounds(inner)]), inside = inkBounds(inner)
+      if (this.collide(outer, inner, frame, 256) > 0 || this.collide(outer, inner, this.face, 256) > 0) {
+        this.fit(outer, inner, frame, this.stem0[0][0], tightC, { size: 256,
+          room: [inside[0], inside[1], frame[2], inside[3]], bounds: frame })
+        inner.forEach((p, i) => { bot[i].target = p.target })
+      }
+      return {}
     }
   }
 
@@ -8001,7 +8100,7 @@ export class Composer {
       return
     }
     if (op === '⿱' && typeof children[0] === 'string' && partKey(children[0]) === '耂' && groups[0]?.length && groups[1]?.length) {
-      this.fitUnderLao(groups)
+      this.fitUnderLao(groups, children[1], children[0])
       return
     }
     if (op === '⿱' && (children[0] === '&X-00004;' || children[0] === '{4}') && groups[0]?.length && groups[1]?.length) {
