@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
+import { drawnContours, partInk, partOf, pointsBox, union } from '../src/geometry.js'
+import faces from './fixtures/fu-variant.json'
 import { character, constants } from './fixtures/small-export.js'
 
 const SELECTOR = '\u{E0101}'
@@ -43,31 +45,81 @@ test('a sequence whose base has no record is drawn from its own outline', () => 
   expect(orphan.compose('⿰木禺' + SELECTOR).map(part => part.origin)).toContain('glyph 禺' + SELECTOR)
 })
 
-test('負 + U+E0101 keeps its native IVS glyph when present, and composes from ⿱刀貝 when absent', () => {
-  const blade = character('刀', [[200, 500, 800, 580], [450, 100, 530, 580]])
-  const shell = character('貝', [[200, 100, 800, 750], [200, 0, 350, 100], [650, 0, 800, 100]])
-  const fu = character('負', [[200, 600, 800, 820], [200, 100, 800, 550]])
-  const fuVs18 = character('負', [[150, 600, 850, 820], [200, 100, 800, 550], [450, 600, 530, 820]])
-  const baseStore = extra => ({
-    manifest: { constants, spelled: [] },
-    layout: null,
-    rec: key => ({ 刀: blade, 貝: shell, 負: fu, 賏: { s: '⿰貝貝' }, ...extra })[key] ?? null,
+const variant = '負' + SELECTOR
+const stack = '⿱' + variant + '⿰貝貝'
+const shell = character('貝', [[200, 100, 800, 750], [200, 0, 350, 100], [650, 0, 800, 100]])
+const fu = { ...character('負', [[200, 600, 800, 820], [200, 100, 800, 550]]), s: '⿱⺈貝', f: [1, 2] }
+const fuStore = extra => {
+  const entries = { 負: fu, 貝: shell, 賏: { s: '⿰貝貝' }, ...extra }
+  return {
+    manifest: { constants, spelled: [] }, layout: null,
+    rec: key => entries[key] ?? null,
     identity: key => key === '⿰貝貝' ? { e: '賏' } : key === '賏' ? { s: '⿰貝貝' } : null,
-    hosts: () => [],
-    places: () => [],
+    hosts: () => [], places: () => [],
+  }
+}
+
+test('a native 負󠄁 takes precedence over the cut, including in a separated drawing', () => {
+  const native = character('負', [[150, 600, 850, 820], [200, 100, 800, 550], [450, 600, 530, 820]])
+  for (const fontStyle of ['sans', 'serif']) {
+    for (const separate of [false, true]) {
+      const draw = new Composer(fuStore({ [variant]: native }), { fontStyle, separate })
+      expect(draw.glyphRecord(variant)).toBe(native.G)
+      expect(draw.compose(stack).map(p => p.origin)).toEqual(['glyph ' + variant, 'glyph 貝', 'glyph 貝'])
+      expect([...draw.missingGlyphs]).toEqual([])
+    }
+  }
+})
+
+// Native 負 and 召 from Zhuque, TW-Kai, Woodblock and Kureedo Full.
+// No standalone 刀 is supplied here, so a change to either cut cannot go unnoticed.
+for (const [fontStyle, face] of Object.entries(faces)) {
+  test(`${fontStyle} places the complete 負󠄁 with the proportions of 負`, () => {
+    const store = fuStore({
+      負: { ...fu, G: face.負, ink: partInk(partOf(face.負)) },
+      召: { G: face.召 },
+    })
+    for (const separate of [false, true]) {
+      const draw = new Composer(store, { fontStyle, separate })
+      const record = draw.rec(variant)
+      expect(record.s).toBeUndefined()
+      expect(record.f).toEqual(fu.f)
+      const solo = draw.compose(variant)
+      const joined = draw.compose(stack)
+      expect(solo.map(p => p.origin)).toEqual(['glyph ' + variant])
+      expect(joined.map(p => p.origin)).toEqual(['glyph ' + variant, 'glyph 貝', 'glyph 貝'])
+      expect([...draw.missingGlyphs]).toEqual([])
+
+      // The body and feet retain their native coordinates. Both placements
+      // must keep the head shorter and narrower than the whole 貝.
+      const glyph = partOf(record.G)
+      expect(glyph.box).toEqual(face.負.b)
+      const ink = union(glyph.contours.map(c => pointsBox(c.light)))
+      ink.forEach((v, i) => expect(Math.abs(v - face.負.b[i])).toBeLessThan(0.25))
+      const lower = partOf(face.負).contours.filter(c => pointsBox(c.light)[3] < 540)
+      expect(glyph.contours.slice(1, -1)).toEqual(lower)
+      for (const top of [solo[0], joined[0]]) {
+        const boxes = drawnContours(top).map(pointsBox)
+        const [x0, y0, x1, y1] = union(boxes.slice(0, -1))
+        const [left, bottom, right, ceiling] = boxes.at(-1)
+        const width = (right - left) / (x1 - x0)
+        const height = (ceiling - bottom) / (ceiling - y0)
+        expect(width).toBeGreaterThan(0.8)
+        expect(width).toBeLessThan(1)
+        expect(height).toBeGreaterThan(0.28)
+        expect(height).toBeLessThan(0.45)
+        expect(bottom).toBeLessThan(y1)
+      }
+    }
   })
+}
 
-  // Export with native 負󠄁 keeps its own IVS glyph even when squeezed in the top slot.
-  const native = new Composer(baseStore({ ['負' + SELECTOR]: fuVs18 }), { fontStyle: 'sans' })
-  expect(native.compose('⿱負' + SELECTOR + '⿰貝貝').map(p => p.origin)).toEqual(['glyph 負' + SELECTOR, 'glyph 貝', 'glyph 貝'])
-  expect([...native.missingGlyphs]).toEqual([])
-
-  // Export lacking 負󠄁 and 賏 composes ⿱刀貝 and ⿰貝貝 natively without flagging either as missing.
-  const brush = new Composer(baseStore({}), { fontStyle: 'fangsong' })
-  expect(brush.compose('⿱負' + SELECTOR + '⿰貝貝').map(p => p.origin)).toEqual(['glyph 刀', 'glyph 貝', 'glyph 貝', 'glyph 貝'])
-  expect([...brush.missingGlyphs]).toEqual([])
-
-  // Writing the missing encoded character 賏 directly still reports it in missingGlyphs.
-  brush.compose('賏')
-  expect([...brush.missingGlyphs]).toEqual(['賏'])
+test('unknown outlines fit 刀 and 貝 as one glyph and only explicit 賏 counts as missing', () => {
+  const blade = character('刀', [[200, 500, 800, 580], [450, 100, 530, 580]])
+  const draw = new Composer(fuStore({ 刀: blade }), { fontStyle: 'fangsong' })
+  expect(draw.compose(stack).map(p => p.origin)).toEqual(['glyph ' + variant, 'glyph 貝', 'glyph 貝'])
+  expect(draw.glyph(variant).box).toEqual(fu.G.b)
+  expect([...draw.missingGlyphs]).toEqual([])
+  draw.compose('賏')
+  expect([...draw.missingGlyphs]).toEqual(['賏'])
 })
