@@ -664,7 +664,7 @@ export declare class Composer {
         native: any;
         origin: any;
     }[] | null;
-    /** The six vessel variants share the native drawing inside each ordinary stack’s ink bounds. */
+    /** Use the native vessel or its lower rows inside the ordinary stack’s ink bounds. */
     qiParts(node: any, region: any): {
         part: any;
         source: any;
