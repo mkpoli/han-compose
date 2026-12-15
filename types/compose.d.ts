@@ -801,7 +801,7 @@ export declare class Composer {
         box: number[];
     })[] | null;
     yanEnclosure(children: any, region: any): any[] | null;
-    leafOwners(tree: any): {
+    leafOwners(tree: any, cells?: boolean): {
         owners: any;
         split: boolean;
     } | null;
@@ -957,7 +957,7 @@ export declare class Composer {
      *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
     topFrameInner(op: any, children: any, outer: any, region: any): any;
     /** Rearrange the interior without changing the established visible size at the same em. */
-    preserveTopFrameInk(tree: any, parts: any): void;
+    preserveEnclosureInk(tree: any, rendered: any, parts: any): void;
     /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
      *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
      *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
@@ -1155,6 +1155,24 @@ export declare class Composer {
     get partial(): boolean;
     fit(outer: any, inner: any, region: any, stem: any, C: any, options: any): boolean;
     collide(outer: any, inner: any, region: any, size: any): number;
+    youOverlay(node: any): (string | string[])[] | null;
+    /** Measure every opening against the bare frame before drawing any contents.
+     * Otherwise the counter of a placed 口 can become the next operand's room. */
+    cornerRooms(node: any, region: any): {
+        base: any;
+        frame: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        };
+        slots: {
+            op: any;
+            child: any;
+        }[];
+    } | null;
     /** A cross or T keeps its full glyph while the operand fits proportionally in its open quadrant.
      * Enclosure teachers and swept feet describe frames; two crossing bars use their actual opening.
      */
@@ -1163,7 +1181,7 @@ export declare class Composer {
      *  `ROOM_MARGIN` stroke widths clear of its ink (`_room`). On an open side the box stops at the
      *  part's own ink, so an enclosed part sits between the arms (凵, 門) rather than over their tips. */
     room(op: any, outer: any, region: any, size?: number): any[] | null;
-    roomFromInk(op: any, outer: any, region: any, size?: number): any[] | null;
+    roomFromInk(op: any, outer: any, region: any, size?: number, corner?: null): any[] | null;
     /** `room` opened out over the sides `op` closes, where it is short of `FIT_FLOOR` of the region: a
      *  part centred in the room alone would sit away from a short arm. */
     held(room: any, op: any, region: any, size?: number): any[];
