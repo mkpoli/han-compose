@@ -163,3 +163,23 @@ it('uses each lower row’s stack bounds and respects excluded donors', async ()
   }
   expect((await compose(src, '⿱太𫩏', { exclude: ['丨'] })).origins).not.toContain('𫩏 in 器')
 })
+
+it('uses the matching Kureedo 器 when the Pen export omits both vessels', async () => {
+  const pen = hash => source([], { ...assets, 'manifest.json': JSON.stringify({
+    ...JSON.parse(files['manifest.json']), composer: { font_sha256: { 'KureedoFull-Regular.ttf': hash } },
+  }) })
+  const src = pen('737f04de3b2b222664b5386628b0a15b009c7dd69086a1050dac0e507117c5d6')
+  const options = { fontStyle: 'pen-writing' }, ids = '⿳吅太𫩏'
+  const full = await compose(src, ids, options)
+  expect(full.origins).toEqual(['吅 in 器', '太 in 器', '𫩏 in 器'])
+  expect(full.parts.map(p => pathRings(p.d).length)).toEqual([4, 2, 3])
+  expect((await sketch(src, ids, options)).map(p => p.box)).toEqual(full.parts.map(p => p.box))
+  for (const lower of ['吅', '𫩏']) for (const middle of ['大', '犬', '太']) {
+    const stack = await compose(src, '⿱' + middle + lower, options)
+    expect(stack.parts.map(p => pathRings(p.d).length)).toEqual([middle === '大' ? 1 : 2, lower === '吅' ? 4 : 3])
+    expect((await compose(src, '⿵' + middle + lower, options)).d).toBe(stack.d)
+  }
+  const excluded = await compose(src, ids, { ...options, exclude: ['器'] })
+  expect(excluded.d).not.toBe(full.d)
+  expect((await compose(pen('other'), ids, options)).d).toBe(excluded.d)
+})
