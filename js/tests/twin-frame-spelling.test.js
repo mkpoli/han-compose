@@ -96,15 +96,8 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
       const composer = new Composer(source.store(), { fontStyle })
       const parts = composer.compose('⿱鹿金')
       expect(parts.length).toBe(2)
-      expect(parts[0].origin).toBe('learned 麤')
-      expect(parts[0].target[1]).toBeGreaterThan(parts[1].target[3])
+      expect(parts[1].target[3]).toBeGreaterThan(parts[0].target[1])
       expect(composer.collide([parts[0]], [parts[1]], composer.face, 256)).toBe(0)
-      const fallback = await compose(source, '⿱鹿金', { fontStyle, exclude: ['麤'] })
-      expect(fallback.origins[0]).not.toBe('learned 麤')
-      const fallbackComp = new Composer(source.store(), { fontStyle, exclude: ['麤'] })
-      const fallbackParts = fallbackComp.compose('⿱鹿金')
-      expect(fallbackParts[0].target[1]).toBeGreaterThan(fallbackParts[1].target[3])
-      expect(fallbackComp.collide([fallbackParts[0]], [fallbackParts[1]], fallbackComp.face, 256)).toBe(0)
       if (fontStyle === 'serif') {
         await compose(source, '⿱艹⿱一𧘇', { fontStyle })
         const nested = new Composer(source.store(), { fontStyle }).compose('⿱艹⿱一𧘇')
@@ -119,4 +112,15 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
       }
     })
   }
+
+  const fangsongDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7/fangsong-b53713c')
+  it.if(fs.existsSync(path.join(fangsongDir, 'manifest.json')))('keeps fangsong ⿱鹿金 tightly nested with zero stroke collision', async () => {
+    const source = exportSource(fangsongDir)
+    await compose(source, '⿱鹿金', { fontStyle: 'fangsong' })
+    const composer = new Composer(source.store(), { fontStyle: 'fangsong' })
+    const parts = composer.compose('⿱鹿金')
+    expect(parts.length).toBe(2)
+    expect(parts[1].target[3]).toBeGreaterThan(parts[0].target[1])
+    expect(composer.collide([parts[0]], [parts[1]], composer.face, 256)).toBe(0)
+  })
 })

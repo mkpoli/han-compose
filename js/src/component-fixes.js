@@ -2595,32 +2595,6 @@ export const COMPONENT_FIXES = {
       return [outer, { ...inner, target }]
     },
   },
-  // In Sans and Serif, learned layout picks an enclosing-height 鹿 host (麑, long left 丿 tail)
-  // that takes ~56–60% of the em and crushes 金 underneath it. Use the compact stacked 鹿 from 麤
-  // when available and give both operands a balanced vertical split with clear separation.
-  '⿱鹿金': {
-    glyphs: {},
-    matches: composer => composer.fontStyle === 'sans' || composer.fontStyle === 'serif',
-    apply(parts, composer) {
-      if (parts.length !== 2) return parts
-      const [lu, jin] = parts
-      if (lu.fixed || jin.fixed) return parts
-      const y0 = jin.target[1], y1 = lu.target[3], h = y1 - y0
-      if (!(h > 0)) return parts
-      const topTarget = [lu.target[0], y0 + 0.505 * h, lu.target[2], y1]
-      const botTarget = [jin.target[0], y0, jin.target[2], y0 + 0.48 * h]
-      let top = { ...lu, target: topTarget }
-      if (!composer.excluded?.('麤')) {
-        const host = composer.hostsOf('鹿', 'T').find(entry => entry.h === '麤')
-        const raw = host && composer.pieceOf(host)
-        if (raw?.contours?.length) {
-          const source = composer.pieceFor('鹿', raw)
-          top = { ...lu, ...placed(source, source.box, topTarget, composer.ink('麤'), 'learned 麤') }
-        }
-      }
-      return [top, { ...jin, target: botTarget }]
-    },
-  },
   // The three columns of ⿲木十木 share by ink, leaving the middle 十 a sliver. The middle takes
   // 90% of the gap the two 木 leave, centered; a designer's row of three gives it that room.
   '⿲木十木': {
