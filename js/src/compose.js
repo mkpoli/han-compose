@@ -2722,6 +2722,11 @@ export class Composer {
         min.forEach(([child, box]) => walk(child, box, false))
         return
       }
+      const renGun = this.renGunBoxes(node, region)
+      if (renGun) {
+        kids.forEach((kid, i) => walk(kid, renGun.boxes[i], false))
+        return
+      }
       if (kids.length === 2 && this.hosted && this.layout && this.hasHosts(op, kids) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
         let boxes = this.predict(op, kids.map(kid => this.normalizeRepeatedGrids(this.normalizeRequestedEnclosures(kid))))
         if (!atRoot) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
@@ -4103,6 +4108,8 @@ export class Composer {
       const fitted = this.counterInFrame(node, region, !atRoot)
       if (fitted) return fitted
     }
+    const renGun = this.renGunTriple(this.respelled(node), region)
+    if (renGun) return renGun
     const coverHead = Array.isArray(node) && typeof node[1] === 'string' && this.isCover(node[1])
     const found = this.separate || hasRepetition || isRepeatedRow(node) || this.spelled.has(keyOf(node)) || coverHead || this.forced(node) ? null : this.instance(node, region)
     if (found) return [found]
@@ -7667,6 +7674,132 @@ export class Composer {
     const entries = this.minFrameBoxes(node, region)
     if (!entries) return null
     return entries.flatMap(([child, box]) => this.node(child, box))
+  }
+
+  /** Shared host carrying both 亻 (L) and a short vertically-inset 丨 (C) in a ⿲亻丨X character
+   *  (攸, 修, 倏, 條, 絛, 脩, …), chosen to match the right operand's ink density. */
+  renGunHost(right) {
+    if (!this.hosted || this.fontStyle === 'small-seal' || this.excluded('亻') || this.excluded('丨')) return null
+    const leftHosts = this.hostsOf('亻', 'L')
+    const midHosts = this.hostsOf('丨', 'C')
+    if (!leftHosts.length || !midHosts.length) return null
+    const leftByHost = new Map()
+    for (const r of leftHosts) {
+      if (r.op === '⿲' && !r.d && !this.excluded(r.h) && r.fr) {
+        const key = `${r.h}:${r.v}`
+        if (!leftByHost.has(key)) leftByHost.set(key, r)
+      }
+    }
+    const want = Math.max(this.ink(right), 1)
+    let best = null
+    for (const r1 of midHosts) {
+      if (r1.op !== '⿲' || r1.d || this.excluded(r1.h) || !r1.fr) continue
+      const r0 = leftByHost.get(`${r1.h}:${r1.v}`)
+      if (!r0 || r0.v !== r1.v || r0.fr.some((edge, i) => edge !== r1.fr[i])) continue
+      const cut0 = this.cutOf(r0), cut1 = this.cutOf(r1)
+      if (!cut0 || !cut1) continue
+      const fr = r1.fr, fw = fr[2] - fr[0], fh = fr[3] - fr[1]
+      if (!(fw > 0 && fh > 0)) continue
+      const b0 = cut0.box, b1 = cut1.box
+      const bw1 = b1[2] - b1[0], bh1 = b1[3] - b1[1]
+      // Keep only genuine short inset vertical 丨 cuts beside 亻 (cf. 攸, 修, 倏, 條).
+      if (!(bw1 > 0 && bw1 <= 0.16 * fw && bh1 >= 0.35 * fh && bh1 <= 0.85 * fh)) continue
+      if (b0[2] > fr[0] + 0.45 * fw || b1[2] > fr[0] + 0.48 * fw) continue
+      const exact = r1.ok?.[0] === '亻' && r1.ok?.[1] === keyOf(right) || this.bySequence(`⿲亻丨${keyOf(right)}`) === r1.h
+      const native = r1.v !== 0
+      const score = Math.abs(Math.log(Math.max(r1.si || want, 1) / want))
+      if (!best || native > best.native || native === best.native && (exact > best.exact || exact === best.exact && score < best.score))
+        best = { r0, r1, cut0, cut1, fr, native, exact, score }
+    }
+    return best
+  }
+
+  /** Layout boxes for ⿲亻丨X: 亻 on the left, a short vertically-inset 丨 tucked beside 亻's stem
+   *  (as in 攸, 修, 條, 倏), and X fitted into the remaining right side of `region`. */
+  renGunBoxes(node, region) {
+    if (!Array.isArray(node) || node.length !== 4 || node[0] !== '⿲' || node[1] !== '亻' || node[2] !== '丨' || node.note || this.fontStyle === 'small-seal') return null
+    const right = node[3]
+    const w = region[2] - region[0]
+    const gap = 0.035 * w
+    const host = this.renGunHost(right)
+    if (host) {
+      const renBox = mapped(host.cut0.box, host.fr, region)
+      const gunBox = mapped(host.cut1.box, host.fr, region)
+      const rightX0 = Math.min(gunBox[2] + gap, region[0] + 0.50 * w)
+      let rightBox = [rightX0, region[1], region[2], region[3]]
+      // Resolve the native third cut here so sketch and drawing share its placement.
+      const native = (host.r1.ok?.[1] === keyOf(right) || this.bySequence(keyOf(node)) === host.r0.h) && !this.forced(right) && !this.excluded(keyOf(right))
+        ? this.hostsOf(keyOf(right), 'R').find(r => r.h === host.r0.h && r.v === host.r0.v && r.op === '⿲' && !r.d) : null
+      if (native) {
+        const cut = this.cutOf(native)
+        if (cut) return { host, native, boxes: [renBox, gunBox, mapped(cut.box, host.fr, region)] }
+      }
+      rightBox = this.renGunRightBox(right, rightBox)
+      return { host, boxes: [renBox, gunBox, rightBox] }
+    }
+    const toBox = norm => mapped(norm, [0, 0, 1, 1], region)
+    return {
+      host: null,
+      boxes: [
+        toBox([0.00, 0.00, 0.30, 1.00]),
+        toBox([0.30, 0.16, 0.38, 0.84]),
+        this.renGunRightBox(right, toBox([0.42, 0.00, 1.00, 1.00])),
+      ],
+    }
+  }
+
+  /** A mouth keeps its counter proportions; other glyphs allow the usual component stretch. */
+  renGunRightBox(right, box) {
+    const glyph = typeof right === 'string' && !this.excluded(right) ? this.glyph(right) : null
+    return glyph ? fitted(glyph.box, box, right === '口' ? 1 : this.C.STRETCH) : box
+  }
+
+  /** Draws ⿲亻丨X using a shared 攸/修-family host for 亻 and short inset 丨 so 丨 is never
+   *  stretched into a full-height pillar and X keeps its right-side proportion. */
+  renGunTriple(node, region) {
+    const layout = this.renGunBoxes(node, region)
+    if (!layout) return null
+    const children = node.slice(1), right = children[2]
+    const { host, native, boxes: [renBox, gunBox, rightBox] } = layout
+    let renGroup, gunGroup
+    if (host) {
+      const renSource = this.pieceFor('亻', this.pieceOf(host.r0))
+      const gunSource = this.pieceFor('丨', this.pieceOf(host.r1))
+      renGroup = [placed(renSource, renSource.box, renBox, this.ink(host.r0.h), `host ${host.r0.h}`)]
+      gunGroup = [placed(gunSource, gunSource.box, gunBox, this.ink(host.r1.h), `host ${host.r1.h}`)]
+    } else {
+      renGroup = this.row('亻', renBox, false, true, false)
+      gunGroup = this.row('丨', gunBox, false, true, false)
+    }
+    let rightGroup
+    const declared = typeof right === 'string' ? this.declaredParts(right, rightBox) : null
+    if (native && !(this.separate && Array.isArray(right))) {
+      const source = this.pieceFor(right, this.pieceOf(native))
+      rightGroup = [placed(source, source.box, rightBox, this.ink(native.h), `host ${native.h}`)]
+    } else if (declared) {
+      rightGroup = declared
+    } else {
+      // A whole mouth supplies the aspect used above; a narrow donor would squeeze it again.
+      const part = right === '口' && this.glyph(right) && !this.excluded(right) ? null
+        : this.host('⿲', 2, right, ['亻', '丨'], rightBox)
+      if (part) {
+        const source = this.pieceFor(right, part.piece)
+        rightGroup = [placed(source, source.box, fitted(source.box, rightBox, this.C.STRETCH), this.ink(part.record.h), `host ${part.record.h}`)]
+      } else {
+        rightGroup = this.row(right, rightBox, false, true, this.beside.has(children))
+      }
+    }
+    const groups = [renGroup, gunGroup, rightGroup]
+    // Treat the paired cuts as parts of one donor when weighting a narrow stroke.
+    // Otherwise balance() treats 丨 as an isolated stem and changes its width.
+    if (host) for (const part of [...renGroup, ...gunGroup]) part.balanceBox = host.fr
+    // Only the seam against X needs clearance; the shared donor owns the 亻/丨 gap.
+    if (!native) {
+      const columns = [[...renGroup, ...gunGroup], rightGroup]
+      this.space(0, columns)
+      if (!this.partial && columnClearance[this.fontStyle]) this.columns.push(columns)
+    }
+    return this.flatten(groups)
   }
 
   /** Operands drawn across each other (⿻): whole from a character that draws them so
