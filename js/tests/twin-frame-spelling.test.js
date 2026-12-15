@@ -74,6 +74,55 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     expect(separated.origins).not.toContain('glyph 攗')
   })
 
+  it('rejects enclosing-depth 鹿 T cuts so stacked ⿱鹿… falls back to compact stacked cuts', async () => {
+    const contour = (x0, y0, x1, y1) => ['MLLL', int16([x0, y0, x1, y0, x1, y1, x0, y1].map(v => v * 4)), int16(Array(8).fill(0))]
+    const multiGlyph = (ch, boxes) => [ch, {
+      k: ch,
+      G: { v: 1, b: [Math.min(...boxes.map(x => x[0])), Math.min(...boxes.map(x => x[1])), Math.max(...boxes.map(x => x[2])), Math.max(...boxes.map(x => x[3]))], p: boxes.map(b => contour(...b)) },
+      ink: 4000, nl: boxes.length, o: boxes.length,
+    }]
+    const hostCut = (h, b, g) => ({ h, b, g, v: 1, j: 1, p: [contour(b[0], b[3] - 80, b[2], b[3]), contour(b[0], b[1], b[0] + 80, b[3]), contour(b[0] + 140, b[1] + 120, b[2] - 40, b[3] - 160)] })
+    const makeSource = tHosts => {
+      const manifest = JSON.parse(files['manifest.json'])
+      manifest.files.hosts = { places: ['T\t鹿', 'B\t鹿', 'B\t金'] }
+      const extra = {
+        'manifest.json': JSON.stringify(manifest),
+        ...shards('g', [
+          multiGlyph('鹿', [[100, 700, 900, 780], [100, 0, 180, 780], [260, 200, 860, 620]]),
+          multiGlyph('金', [[120, 0, 880, 80], [460, 0, 540, 760], [160, 420, 840, 780]]),
+          ...['麌', '麕', '麑', '麓', '䥢'].map(glyph),
+        ]),
+        ...shards('p', [
+          ['T\t鹿', tHosts],
+          ['B\t鹿', [hostCut('麓', [80, -67, 925, 514], -83)]],
+          ['B\t金', [hostCut('䥢', [131, -44, 895, 358], -51)]],
+        ]),
+      }
+      return createSource(async name => {
+        const body = extra[name] ?? files[name]
+        return body === undefined ? null : new Uint8Array(Buffer.from(body)).buffer
+      })
+    }
+    const mixed = makeSource([
+      hostCut('麌', [97, -56, 880, 830], -429),
+      hostCut('麕', [116, 55, 888, 835], -295),
+      hostCut('麑', [33, 288, 945, 841], -49),
+    ])
+    await compose(mixed, '⿱鹿金', { fontStyle: 'regular' })
+    const mixedComposer = new Composer(mixed.store(), { fontStyle: 'regular' })
+    expect(mixedComposer.hostsOf('鹿', 'T').map(h => h.h)).toEqual(['麑'])
+
+    const enclosingOnly = makeSource([
+      hostCut('麌', [97, -56, 880, 830], -429),
+      hostCut('麕', [116, 55, 888, 835], -295),
+    ])
+    const drawn = await compose(enclosingOnly, '⿱鹿金', { fontStyle: 'regular' })
+    const regularComposer = new Composer(enclosingOnly.store(), { fontStyle: 'regular' })
+    expect(regularComposer.hostsOf('鹿', 'T')).toEqual([])
+    expect(drawn.origins[0]).toMatch(/麓/)
+    expect(drawn.origins[0]).not.toMatch(/[麌麕]/)
+  })
+
   const exportSource = dir => createSource(async name => {
     const file = path.join(dir, name)
     if (!fs.existsSync(file)) return null

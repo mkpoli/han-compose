@@ -2711,6 +2711,17 @@ export class Composer {
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
     }
+    // Regional fonts such as TW-Kai draw 麌 and 麕 as enclosing ⿸ frames even when indexed under T,
+    // so their cut overlaps the lower slot by ~38–48% of its height. Reject enclosing-depth 鹿 T
+    // cuts so stacked ⿱鹿… falls back to a compact stacked cut instead of crushing 鹿's body.
+    if (written === '鹿' && place === 'T') {
+      list = list.filter(h => {
+        const cut = this.cutOf(h)
+        if (!cut || typeof h.g !== 'number') return true
+        const cutH = cut.box[3] - cut.box[1]
+        return !(cutH > 0 && h.g < -0.3 * cutH)
+      })
+    }
     // Variant witness guard: reject host cuts whose contour count cannot match a split/inward part
     // (e.g. a 1-contour connected 艹 cut from 𬵴 or 𦆇 indexed under 卝).
     const minContours = MIN_VARIANT_CONTOURS.get(written)
