@@ -130,7 +130,12 @@ for (const layout of ['composed', 'cells']) {
       expect(inside).toHaveLength(sequence.includes('口') ? 2 : 1)
       expect(parts.map((p, i) => p.leaf ?? i)).toEqual(parts.map((_, i) => i))
       const a = pathMask(head.d, 384), b = pathMask(foot.d, 384)
-      expect(a.some((v, i) => v && b[i])).toBe(true)
+      // Only the cap touches the falling stroke. The two legs diverge below it.
+      const joint = a.findIndex((v, i) => v && b[i])
+      expect(joint).toBeGreaterThanOrEqual(0)
+      const end = a.findLastIndex((v, i) => v && b[i])
+      const rows = Math.floor(end / 384) - Math.floor(joint / 384)
+      expect(rows).toBeLessThan(0.16 * foot.box[3] * 384 / 1000)
       for (const body of inside) {
         expect(body.box[0]).toBeGreaterThan(right(head.box))
         expect(bottom(body.box)).toBeLessThan(bottom(foot.box))

@@ -560,14 +560,46 @@ function hookedCorner(run) {
     && run.slots.find(s => s.op === '⿸' && s.child === '乚')
 }
 
-// Horizontal center of a stroke where the two outlines meet, relative to its ink box.
-function strokeCenter(part, box, depth) {
-  const size = 96
+// The top bar would grow too heavy if stretched as much as the falling stroke.
+// Compress its band and distribute the extra height over the diagonal.
+function cornerHead(head, fangsong) {
+  const [left, bottom, right, top] = tightBox(head)
+  const height = top - bottom
+  const band = fangsong ? 0.35 : 0.22
+  const compression = fangsong ? 0.43 : 0.24
+  const bend = points => {
+    const out = points.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const depth = (top - points[i + 1]) / height
+      out[i + 1] += height * compression * Math.min(depth, band * (1 - depth) / (1 - band))
+      // The short stroke cut from 今 needs a longer sweep away from the upright.
+      if (fangsong) {
+        const fall = Math.max(0, (depth - 0.30) / 0.70)
+        out[i] -= (right - left) * 0.54 * fall ** 1.5
+        out[i + 1] += height * 0.20 * Math.max(0, depth - 0.85)
+      }
+    }
+    return out
+  }
+  return derived(head, head.contours.map(c => ({ ...c, light: bend(c.light), heavy: bend(c.heavy) })))
+}
+
+// Horizontal edges of a stroke at a given depth, as shares of its ink box.
+function strokeProfile(part, box) {
+  const size = 128
   const ink = fill(rings(part.contours, part.contours.map(c => c.light), 12), size, box)
-  const start = Math.floor(depth * size) * size
-  const row = ink.subarray(start, start + size)
-  if (!row.includes(1)) return null
-  return (row.indexOf(1) + row.lastIndexOf(1) + 1) / (2 * size)
+  const edges = depth => {
+    const start = Math.floor(depth * size) * size
+    const row = ink.subarray(start, start + size)
+    const left = row.indexOf(1)
+    return left < 0 ? null : [left / size, (row.lastIndexOf(1) + 1) / size]
+  }
+  // The upright is on the left. Only the far end of the foot turns up.
+  const tipHeight = () => {
+    const tip = ink.findIndex((v, i) => v && i % size >= size * 0.75)
+    return tip < 0 ? 0 : 1 - Math.floor(tip / size) / size
+  }
+  return { edges, tipHeight }
 }
 
 // Prefer openings in the same row (⿵, ⿶) or column (⿷, ⿼ and
@@ -8132,30 +8164,35 @@ export class Composer {
    *  The two strokes remain separate leaves. Proportions follow the reference in #685. */
   hookedStrokeFrame(run, region, foot) {
     if (this.excluded(foot.child) || this.forced(foot.child)) return null
-    let head = this.drawnGlyph(run.base)
-    const hook = this.drawnGlyph(foot.child)
-    if (!head || !hook) return null
-    // Fangsong cuts ㇇ from 今. Open its short, nearly upright tail to clear the stem.
+    const glyph = this.drawnGlyph(run.base)
+    let hook = this.drawnGlyph(foot.child)
+    if (!glyph || !hook) return null
+    const head = cornerHead(glyph, this.fontStyle === 'fangsong')
     if (this.fontStyle === 'fangsong') {
-      const [l, b, r, t] = tightBox(head)
-      const open = points => points.map((v, i) => i % 2 ? v :
-        v - (r - l) * Math.max(0, (t - points[i + 1]) / (t - b) - 0.38))
-      head = derived(head, head.contours.map(c => ({ ...c, light: open(c.light), heavy: open(c.heavy) })))
+      // Widen the floor of the narrow 乚 without doubling its stem weight.
+      const [x0, , x1] = tightBox(hook)
+      const taper = points => points.map((v, i) => i % 2 ? v : v - 0.46 * Math.min(v - x0, (x1 - v) * 0.65))
+      hook = derived(hook, hook.contours.map(c => ({ ...c, light: taper(c.light), heavy: taper(c.heavy) })))
     }
     const headBox = tightBox(head), hookBox = tightBox(hook)
-    // Sample a little below the top of 乚 so its cap overlaps the diagonal.
-    const headWidth = 0.37, headHeight = 0.91, hookHeight = 0.68, depth = 0.06
-    const x = strokeCenter(head, headBox, (1 - hookHeight * (1 - depth)) / headHeight)
-    const stem = strokeCenter(hook, hookBox, depth)
-    if (x === null || stem === null || stem >= headWidth * x) return null
-    const left = (headWidth * x - stem) / (1 - stem)
+    const headWidth = 0.37, headHeight = 0.91, hookHeight = 0.64, depth = 0.10
+    // The outlines separate a tenth of the way down 乚. Align their facing edges
+    // there and keep the brush cap inside the outer edge of the falling stroke.
+    const { edges } = strokeProfile(head, headBox)
+    const footProfile = strokeProfile(hook, hookBox)
+    const cap = edges((1 - hookHeight) / headHeight)
+    const slope = edges((1 - hookHeight * (1 - depth)) / headHeight)
+    const stem = footProfile.edges(depth)
+    if (!cap || !slope || !stem || stem[0] >= headWidth * slope[1]) return null
+    const left = Math.max(headWidth * cap[0], (headWidth * slope[1] - stem[0]) / (1 - stem[0]))
     const seat = box => mapped(box, [0, 0, 1, 1], region)
     const frame = placed(head, headBox, seat([0, 1 - headHeight, headWidth, 1]), this.ink(run.base), `glyph ${run.base}`)
     frame.sharedFrame = 'hooked-stroke-frame'
     foot.room = seat([left, 0, 1, hookHeight])
     foot.part = placed(hook, hookBox, foot.room, this.ink(foot.child), `glyph ${foot.child}`)
     frame.fixed = foot.part.fixed = true
-    run.slots.find(s => s.op === '⿺').room = seat([0.44, 0.28, 0.93, 0.98])
+    const floor = Math.max(0.20, hookHeight * footProfile.tipHeight() + 0.04)
+    run.slots.find(s => s.op === '⿺').room = seat([0.425, floor, 0.94, 0.975])
     return { ...run, frame }
   }
 
