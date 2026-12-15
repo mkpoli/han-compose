@@ -110,7 +110,7 @@ describe('a cover', () => {
     const c2 = contour(649, 368, 820, 431)
     const body = contour(42, -79, 958, 320)
     const lower = [at(part(c2, c1, c0, outer, body), [42, -79, 958, 467])]
-    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    c.fitUnderCover('⿱', ['冖', '羅'], [cover, lower])
     const boxes = lower[0].part.contours.map(ct => {
       const xs = ct.light.filter((_, i) => i % 2 === 0)
       return [Math.min(...xs), Math.max(...xs)]
@@ -123,6 +123,33 @@ describe('a cover', () => {
     }
     // Outer box is narrowed once by BOX_HEAD (0.72 * coverWidth), not twice.
     expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * (924 - 76), 1)
+  })
+
+  it('leaves a box-headed lower part full width under 雨 and derived 雨 covers', () => {
+    for (const top of ['雨', 'X']) {
+      const c = lonely()
+      c.sequenceOf = ch => ch === 'X' ? '⿱木雨' : ch === '羅' ? '⿱罒維' : null
+      c.parse = text => text === '⿱木雨' ? ['⿱', '木', '雨'] : text === '⿱罒維' ? ['⿱', '罒', '維'] : text
+      const cover = [at(part(contour(76, 500, 924, 807)), [76, 500, 924, 807])]
+      const outer = contour(107, 333, 895, 467)
+      const c0 = contour(179, 368, 342, 431)
+      const c1 = contour(411, 368, 580, 431)
+      const c2 = contour(649, 368, 820, 431)
+      const body = contour(42, -79, 958, 320)
+      const lower = [at(part(c2, c1, c0, outer, body), [42, -79, 958, 467])]
+      c.fitUnderCover('⿱', [top, '羅'], [cover, lower])
+      const boxes = lower[0].part.contours.map(ct => {
+        const xs = ct.light.filter((_, i) => i % 2 === 0)
+        return [Math.min(...xs), Math.max(...xs)]
+      })
+      const [b2, b1, b0, bOuter, bBody] = boxes
+      for (const [cx0, cx1] of [b0, b1, b2]) {
+        expect(cx0).toBeGreaterThan(bOuter[0])
+        expect(cx1).toBeLessThan(bOuter[1])
+      }
+      expect(bOuter[1] - bOuter[0]).toBeCloseTo(895 - 107, 1)
+      expect(bBody[1] - bBody[0]).toBeCloseTo(958 - 42, 1)
+    }
   })
 
   it('never narrows a wide counter of a hollow box head as the bar', () => {

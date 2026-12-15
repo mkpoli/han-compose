@@ -8476,23 +8476,28 @@ export class Composer {
     return groups.flat()
   }
 
-  /** Whether a component is 冖-shaped: a root, or a sequence ending in one. */
-  isCover(ch, seen = new Set()) {
-    if (typeof ch !== 'string') return false
-    if (COVER_ROOTS.has(ch)) return true
+  /** The cover root a component ends in (one of `COVER_ROOTS`), or `null` if it is not a cover. */
+  coverRoot(ch, seen = new Set()) {
+    if (typeof ch !== 'string') return null
+    if (COVER_ROOTS.has(ch)) return ch
     if (this.coverCache.has(ch)) return this.coverCache.get(ch)
-    if (seen.has(ch)) return false
+    if (seen.has(ch)) return null
     seen.add(ch)
-    let out = false
+    let out = null
     const sequence = this.sequenceOf(ch)
     if (sequence) {
       try {
         const tree = this.parse(sequence)
-        if (Array.isArray(tree) && tree[0] === '⿱' && typeof tree[2] === 'string') out = this.isCover(tree[2], seen)
+        if (Array.isArray(tree) && tree[0] === '⿱' && typeof tree[2] === 'string') out = this.coverRoot(tree[2], seen)
       } catch { /* unreadable: not a cover */ }
     }
     this.coverCache.set(ch, out)
     return out
+  }
+
+  /** Whether a component is 冖-shaped: a root, or a sequence ending in one. */
+  isCover(ch, seen = new Set()) {
+    return this.coverRoot(ch, seen) !== null
   }
 
   /** A roof below a stacked part (冖, 雨) sits on it: the roof's bar is its upper edge, and the part
@@ -8667,7 +8672,10 @@ export class Composer {
         for (const p of lower) p.target = [p.target[0], p.target[1] + shift, p.target[2], p.target[3] + shift]
       }
     }
-    if (op === '⿱' && groups.length >= 2 && typeof children[0] === 'string' && cover(children[0])) {
+    // 雨 is a filled rectangular crown rather than an open canopy: native glyphs with 雨 over a
+    // box-headed lower part (霬, 𩄇, 𮦭) keep the lower part at full width.
+    const isRainCover = ch => ch === '雨' || this?.coverRoot?.(ch) === '雨'
+    if (op === '⿱' && groups.length >= 2 && typeof children[0] === 'string' && !isRainCover(children[0]) && cover(children[0])) {
       let topBox = null
       try {
         // The lower part written out, or named by a character whose sequence reads the same.
