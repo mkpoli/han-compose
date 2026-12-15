@@ -121,5 +121,13 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
     expect(drawn.origins).not.toContain('glyph 土')
     const excluded = await compose(src, '⿸耂木', { fontStyle: 'fangsong', exclude: ['考'] })
     expect(excluded.origins).toContain('glyph 土')
+    // Single-stroke lower parts (一, 丶 in CHISE ⿱⿸耂丶日) and dense lower parts (龜) keep natural height.
+    await compose(src, '⿱耂一', { fontStyle: 'fangsong' })
+    await compose(src, '⿱耂龜', { fontStyle: 'fangsong' })
+    const c = new Composer(src.store(), { fontStyle: 'fangsong' })
+    const bar = c.compose('⿱耂一').at(-1).target
+    expect(bar[3] - bar[1]).toBeLessThan(200)
+    const turtle = c.compose('⿱耂龜').at(-1).target
+    expect(turtle[3] - turtle[1]).toBeGreaterThan(480)
   })
 })

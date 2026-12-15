@@ -7917,6 +7917,19 @@ export class Composer {
     const whole = union([topInk, botInk])
     const W = whole[2] - whole[0], H = whole[3] - whole[1]
     if (!whole.every(Number.isFinite) || W <= 0 || H <= 0) return
+    const botW = botInk[2] - botInk[0], botH = botInk[3] - botInk[1]
+    // Skip single-contour flat bars or dots (一, 丶, 丨, as in ⿱耂一 or CHISE ⿱⿸耂丶日) so
+    // they are never blown up into slabs or diagonals.
+    if (bot.length === 1 && bot[0].part.contours.length === 1 && (botH < 0.22 * H || botW < 0.22 * W)) return
+    // Dense or tall lower parts (龜, ⿰口木, ⿱日一) already claim most of the cell height: leave
+    // their vertical allocation intact and only clear ink collisions if any occur.
+    if (botH > 0.56 * H) {
+      if (this.collide(top, bot, whole, 64) > 0) {
+        this.fit(top, bot, whole, this.stem0[0][0], this.C, { size: 64, room: [whole[0], whole[1], whole[2], botInk[3]], bounds: whole })
+      }
+      this.sweeps.push([top, bot])
+      return
+    }
     // Restore 耂's sweeping diagonal proportion (~65% of cell height, full top width) so faces
     // without T host cuts (Woodblock, Fangsong, Pen-writing, Regular) do not flatten its 丿.
     const topW = topInk[2] - topInk[0], topH = topInk[3] - topInk[1]
@@ -7934,13 +7947,12 @@ export class Composer {
       topInk = inkBounds(top)
     }
     // Seat the lower component in the diagonal lower-right bay under 耂's crossbar and right of 丿,
-    // preserving narrow components' widths while clearing 耂's 2D ink without collisions.
+    // capping vertical lift so moderate components tuck in without over-stretching or colliding.
     const th = topInk[3] - topInk[1]
     const bayLeft = whole[0] + 0.14 * W
     const bayRight = whole[2] - 0.01 * W
     const bayW = bayRight - bayLeft
-    const bayTop = Math.min(whole[1] + 0.54 * H, Math.max(botInk[3], topInk[1] + 0.34 * th))
-    const botW = botInk[2] - botInk[0]
+    const bayTop = Math.min(botInk[1] + botH * 1.15, Math.max(botInk[3], Math.min(whole[1] + 0.54 * H, topInk[1] + 0.34 * th)))
     const useW = Math.min(botW, bayW)
     const cxBay = bayLeft + bayW * 0.52
     const x0 = Math.max(bayLeft, Math.min(bayRight - useW, cxBay - useW / 2))
