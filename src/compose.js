@@ -32,7 +32,7 @@ import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
-import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
+import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -538,18 +538,56 @@ const lacks = node => node === null || (Array.isArray(node) && (node[0] === SUBT
 const takenIndex = node => !node.note ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
 /** `[SUBTRACT, from, part]` taking the part at `index`. @param {any} from @param {any} part @param {number} index */
 const subtraction = (from, part, index) => Object.assign([SUBTRACT, from, part], index ? { note: String(index) } : {})
-// Each corner operator describes a room in the same frame. Read from
-// the frame outwards to retain the written order of the operands.
+// Walk the left branch from the frame outwards, preserving operand order.
 const corners = new Set(['⿸', '⿹', '⿺', '⿽'])
-function cornerRun(node) {
-  if (!Array.isArray(node) || !corners.has(node[0]) || !Array.isArray(node[1])) return null
+const enclosures = new Set([...corners, '⿴', '⿵', '⿶', '⿷', '⿼'])
+function enclosureRun(node) {
+  if (!Array.isArray(node) || !enclosures.has(node[0]) || !Array.isArray(node[1])) return null
   const slots = []
   while (Array.isArray(node)) {
-    if (node.note || !corners.has(node[0]) || slots.some(slot => slot.op === node[0])) return null
-    slots.unshift({ op: node[0], child: node[2] })
+    if (!enclosures.has(node[0])) return null
+    const index = parseEnclosureIndex(node.note)
+    if (node.note && (index === null || corners.has(node[0]))) return null
+    slots.push({ op: node[0], child: node[2], index })
     node = node[1]
   }
-  return isChain(node) || isEmpty(node) ? null : { base: node, slots }
+  return isChain(node) || isEmpty(node) ? null : { base: node, slots: slots.reverse() }
+}
+
+// Prefer openings in the same row (⿵, ⿶) or column (⿷, ⿼ and
+// repeated corners). A short stroke can leave a stray gap at its tip.
+function inferredOpenings(op, rooms, frame, count) {
+  if (op === '⿴') return rooms
+  if (corners.has(op)) {
+    const east = op === '⿸' || op === '⿺'
+    const north = op === '⿺' || op === '⿽'
+    rooms = rooms.filter(b => (b[0] + b[2] > frame[0] + frame[2]) === east
+      && (count > 1 || (b[1] + b[3] > frame[1] + frame[3]) === north))
+  }
+  if (count > 1 && rooms.length > count) {
+    const axis = op === '⿵' || op === '⿶' ? 1 : 0
+    for (const b of rooms) {
+      const mid = (b[axis] + b[axis + 2]) / 2
+      const aligned = rooms.filter(r => r[axis] <= mid && mid <= r[axis + 2])
+      if (aligned.length >= count) return aligned
+    }
+  }
+  return rooms
+}
+
+// Reserve numbered openings first, then seat the most constrained operands.
+function assignOpenings(slots, openings) {
+  const taken = []
+  const available = room => !taken.some(b => room[0] < b[2] && room[2] > b[0] && room[1] < b[3] && room[3] > b[1])
+  const priority = slot => slot.index !== null ? -1 : openings.get(slot.op).length
+  for (const slot of slots.toSorted((a, b) => priority(a) - priority(b))) {
+    const rooms = openings.get(slot.op)
+    const room = slot.index === null ? rooms.find(available) : rooms[slot.index]
+    if (!room || !available(room)) return false
+    taken.push(room)
+    slot.room = room
+  }
+  return true
 }
 
 const isYouOverlay = node => Array.isArray(node) && !node.note && node[0] === '⿻' && node[1] === '尤' &&
@@ -1230,7 +1268,7 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('棘')
       out.add('企')
     }
-    const run = cornerRun(node)
+    const run = enclosureRun(node)
     if (run) out.add(run.base)
     if (isYouOverlay(node)) { out.add('尤'); out.add('口') }
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
@@ -2380,7 +2418,7 @@ export class Composer {
         return
       }
       const cell = target(box)
-      const run = this.cornerRooms(node, cell)
+      const run = this.sharedRooms(node, cell)
       if (run) {
         emitCell(run.frame, run.base)
         for (const { child, room: [x0, y0, x1, y1] } of run.slots) {
@@ -2659,7 +2697,7 @@ export class Composer {
         }
       }
       const overlay = this.youOverlay(node)
-      const run = this.cornerRooms(overlay ?? node, region)
+      const run = this.sharedRooms(overlay ?? node, region)
       if (run) {
         walk(run.base, run.frame.target, false)
         if (overlay && node[2] === '吅') walk('吅', union(run.slots.map(slot => slot.room)), false)
@@ -4077,6 +4115,17 @@ export class Composer {
     if (found) return [found]
     const stacked = this.pyramidWithBase(node)
     if (stacked) return this.baseParts(stacked, region)
+    // A shared frame must be measured before a nested ⿵ is rewritten
+    // as a stack in a single opening.
+    const run = this.sharedRooms(node, region)
+    if (run) {
+      const inside = run.slots.flatMap(({ child, room }) => {
+        const parts = this.node(child, room)
+        if (!parts.some(p => p.empty !== undefined || p.cut)) this.sweeps.push([[run.frame], parts])
+        return parts
+      })
+      return [run.frame, ...inside]
+    }
     // Before a run of the row is regrouped: ⿰亻丨 is a body in some exports, which would split 亻 and
     // 丨 from different hosts again.
     const personBar = this.personBarRow(node, region)
@@ -4128,15 +4177,6 @@ export class Composer {
     if (!(op in this.AXIS) && !(op in this.ENCLOSE) && op !== '⿻') throw new LookupError(`${op} is not laid out.`)
     const min = this.minFrame(node, region)
     if (min) return min
-    const run = this.cornerRooms(node, region)
-    if (run) {
-      const inside = run.slots.flatMap(({ child, room }) => {
-        const parts = this.node(child, room)
-        if (!parts.some(p => p.empty !== undefined || p.cut)) this.sweeps.push([[run.frame], parts])
-        return parts
-      })
-      return [run.frame, ...inside]
-    }
     if (op === '⿻') return this.overlay(children, region, node.note)
     if (op in this.ENCLOSE && node.note) {
       const indexed = indexedEnclose(this, op, children, node.note, region)
@@ -6683,21 +6723,23 @@ export class Composer {
     if (this.partial || !Array.isArray(tree)) return
     const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
-    const corners = parts.some(p => p.cornerFrame)
-    if ((!top && !corners) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
+    if ((!top && !parts.some(p => p.sharedFrame)) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
+    const shared = new Set(parts.map(p => p.sharedFrame).filter(Boolean))
     const disableRules = [...(this.disabledRules ?? [])]
     if (top) disableRules.push('top-enclosure-layout')
-    if (corners) disableRules.push('corner-enclosures')
+    disableRules.push(...shared)
     const ordinary = new Composer(this.data, {
       face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars,
       disableRules,
     })
     let baseline
-    try { baseline = ordinary.compose(keyOf(corners ? rendered : tree)) } catch (error) {
+    try { baseline = ordinary.compose(keyOf(shared.size ? rendered : tree)) } catch (error) {
       if (!(error instanceof LookupError)) throw error
       return
     }
-    const before = inkBounds(baseline), after = inkBounds(parts)
+    // Curved brush strokes can stop short of their control points.
+    const extent = group => shared.has('multiple-openings') ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
+    const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
     for (const part of parts) {
       part.target = mapped(part.target, after, before)
@@ -8051,24 +8093,35 @@ export class Composer {
 
   /** Measure every opening against the bare frame before drawing any contents.
    * Otherwise the counter of a placed 口 can become the next operand's room. */
-  cornerRooms(node, region) {
-    const run = cornerRun(node)
-    if (!run || !this.ruleOn('corner-enclosures') || this.excluded(run.base) || this.forced(run.base)) return null
+  sharedRooms(node, region) {
+    const run = enclosureRun(node)
+    if (!run || this.excluded(run.base) || this.forced(run.base)) return null
     const { base, slots } = run
+    const ops = new Set(slots.map(slot => slot.op))
+    const distinctCorners = ops.size === slots.length && slots.every(slot => corners.has(slot.op))
+    const rule = distinctCorners ? 'corner-enclosures' : 'multiple-openings'
+    if (!this.ruleOn(rule)) return null
     const glyph = this.drawnGlyph(base)
     if (!glyph) return null
     const frame = this.place(glyph, region, this.ink(base), `glyph ${base}`)
-    const rooms = []
-    for (const slot of slots) {
-      const sides = this.ENCLOSE[slot.op]
-      // Opposite corners can share a vertical band (尤). Two openings
-      // in a column or row must be on the requested side of the bar.
-      const adjacent = slots.some(other => other !== slot && [...sides].some(side => this.ENCLOSE[other.op].includes(side)))
-      const room = this.roomFromInk(slot.op, [frame], frame.target, 80, adjacent ? 'quadrant' : 'side')
-      if (!room || rooms.some(b => room[0] < b[2] && room[2] > b[0] && room[1] < b[3] && room[3] > b[1])) return null
-      rooms.push(room)
-      slot.room = shrunk(room, this.C.OPENING_SHARE)
+    const openings = new Map()
+    for (const op of ops) {
+      if (distinctCorners) {
+        // Opposite corners can share a vertical band (尤).
+        const sides = this.ENCLOSE[op]
+        const adjacent = slots.some(other => other.op !== op && [...sides].some(side => this.ENCLOSE[other.op].includes(side)))
+        const room = this.roomFromInk(op, [frame], frame.target, 80, adjacent ? 'quadrant' : 'side')
+        if (!room) return null
+        openings.set(op, [room])
+      } else {
+        const group = slots.filter(slot => slot.op === op)
+        const numbered = group.some(slot => slot.index !== null)
+        const rooms = indexedEnclosureRooms(this, op, [frame], frame.target, numbered ? 48 : 80, !numbered)
+        openings.set(op, numbered ? rooms : inferredOpenings(op, rooms, frame.target, group.length))
+      }
     }
+    if (!assignOpenings(slots, openings)) return null
+    for (const slot of slots) slot.room = shrunk(slot.room, this.C.OPENING_SHARE)
     // Level repeated operands where their openings have a common band.
     if (slots.length === 2 && slots[0].child === slots[1].child) {
       const [a, b] = slots.map(slot => slot.room)
@@ -8078,7 +8131,7 @@ export class Composer {
         a[3] = b[3] = high
       }
     }
-    frame.cornerFrame = true
+    frame.sharedFrame = rule
     return { base, frame, slots }
   }
 
@@ -8229,7 +8282,7 @@ export class Composer {
       if (!above.length || !below.length) continue
       // The upright of a shared frame can reach into the row above after
       // weighting. Keep the style's minimum gap at the nearest stroke.
-      if (below.some(p => p.cornerFrame)) {
+      if (below.some(p => p.sharedFrame)) {
         const gap = facing(above, below, 1)
         const least = Math.max(this.facingLeast(1), C.ROOM_MARGIN * this.stem0[1][0]) * this.carried
         if (gap && gap.min < least) apart(above, below, 1, least - gap.min, C.SQUEEZE)

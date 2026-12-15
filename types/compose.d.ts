@@ -1228,7 +1228,7 @@ export declare class Composer {
     youOverlay(node: any): (string | string[])[] | null;
     /** Measure every opening against the bare frame before drawing any contents.
      * Otherwise the counter of a placed 口 can become the next operand's room. */
-    cornerRooms(node: any, region: any): {
+    sharedRooms(node: any, region: any): {
         base: any;
         frame: {
             part: any;
@@ -1241,6 +1241,7 @@ export declare class Composer {
         slots: {
             op: any;
             child: any;
+            index: number | null;
         }[];
     } | null;
     /** A cross or T keeps its full glyph while the operand fits proportionally in its open quadrant.

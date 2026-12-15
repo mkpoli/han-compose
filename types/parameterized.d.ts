@@ -72,9 +72,10 @@ export declare function parameterizedOverlay(composer: any, children: any[], not
  * @param {any[]} outer
  * @param {number[]} region
  * @param {number} [size]
+ * @param {boolean} [infer] Require walls across the center of an unnumbered opening.
  * @returns {number[][]}
  */
-export declare function indexedEnclosureRooms(composer: any, op: string, outer: any[], region: number[], size?: number): number[][];
+export declare function indexedEnclosureRooms(composer: any, op: string, outer: any[], region: number[], size?: number, infer?: boolean): number[][];
 /**
  * Parameterized indexed enclosure entry point for `⿴[k]`, `⿵[k]`, `⿶[k]`, `⿷[k]`, `⿼[k]`.
  * Returns placed parts, or `null` to fall back to standard enclosure layout.
