@@ -7096,9 +7096,11 @@ export class Composer {
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
-      // the width of the cell it belongs in).
+      // the width of the cell it belongs in). A single stroke is its own proportions: a dot drawn to
+      // the height of its column is a slash (丶 beside 讠).
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      if (part) groups.push([{ ...placed(source, source.box, fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
+      const stretch = isStroke(child) ? 1 : Math.max(C.STRETCH, C.CELL_STRETCH)
+      if (part) groups.push([{ ...placed(source, source.box, fitted(source.box, target, stretch), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
       else {
         const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
         if (top) this.closeShortStack(stack, box)
