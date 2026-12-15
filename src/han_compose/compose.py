@@ -655,6 +655,40 @@ def is_mark(char: str) -> bool:
     return char not in TONES and any(first <= point <= last for first, last in _mark_ranges())
 
 
+#: Frames whose J/K stacked sequence (⿱鹿X) is re-keyed to the G/H/T/P enclosure spelling
+#: (⿸鹿X) for physically enclosing deer characters (`ENCLOSED_DEER`), leaving stacked spellings
+#: like `⿱鹿米` and `⿱鹿金` distinct from enclosed 麋 and 鏖.
+TWIN_FRAMES = frozenset("鹿")
+#: Characters drawn with an enclosing ⿸鹿 frame across faces whose J/K sequence in han-ids.tsv
+#: spells the frame stacked as ⿱鹿 (leaving truly stacked 麤 = ⿱鹿𱋁 untouched).
+ENCLOSED_DEER = frozenset("臕麂麅麋麌麑麕麝麞𪊽𬸽")
+
+
+def _drawn_sequence(char: str, seq: str) -> str:
+    """Return the enclosing `⿸鹿` sequence for an `ENCLOSED_DEER` character whose J/K sequence
+    spells the frame stacked as `⿱鹿`, so host indexing matches the drawn geometry."""
+    return seq.replace("⿱鹿", "⿸鹿") if char in ENCLOSED_DEER and "⿱鹿" in seq else seq
+#: At most this many twin frames in one sequence are respelled, which bounds the twins to 2^n - 1.
+MAX_TWIN_FRAMES = 3
+
+
+def spelling_twins(sequence: str) -> list[str]:
+    """The enclosure (⿸) spellings for a stacked (⿱) twin frame at any depth (⿱鹿米 as ⿸鹿米,
+    ⿰月⿱鹿灬 as ⿰月⿸鹿灬); empty when it has none or too many. Enclosure frames (⿸鹿金) are
+    not rewritten to ⿱ so stacked sequences remain distinct from enclosed characters."""
+    at = [i for i in range(len(sequence) - 1) if sequence[i] == "⿱" and sequence[i + 1] in TWIN_FRAMES]
+    if not at or len(at) > MAX_TWIN_FRAMES:
+        return []
+    out = []
+    for mask in range(1, 1 << len(at)):
+        chars = list(sequence)
+        for bit, i in enumerate(at):
+            if mask & (1 << bit):
+                chars[i] = "⿸"
+        out.append("".join(chars))
+    return out
+
+
 def described(sequence: str) -> tuple[Node, str]:
     """A sequence's tree (`parse`) and the loose marks written after it: `⿰木口́` as ⿰木口 and ́.
     A mark where an operand is due is that operand (⿰木́)."""
@@ -676,6 +710,16 @@ def operator(node: tuple) -> str:
 def key(node: Node) -> str:
     """A node written out again as a sequence."""
     return node if isinstance(node, str) else operator(node) + "".join(key(n) for n in node[1:])
+
+
+def under_halberd(place: str, tree: Node, path: tuple[int, ...]) -> bool:
+    """Whether a host holds its part at `place` inside one of `HALBERD_ENCLOSURES`; `path` leads
+    from the host's `tree` to the node the part is an operand of."""
+    if place != "⿹1":
+        return False
+    for step in path:
+        tree = tree[1 + step]
+    return not isinstance(tree, str) and key(tree[1]) in HALBERD_ENCLOSURES
 
 
 #: A sequence's source regions: (GJ), (G[B]) or (UTC2003).
@@ -1500,6 +1544,9 @@ FOREIGN_COST = 0.5
 UNJAPANESE_COST = 0.5
 #: Places whose parts take positional forms, so an instance there does not stand for the part elsewhere.
 SIDED_PLACES = frozenset({"L", "T"})
+#: Frames round the upper right whose sweep runs down past the part they hold, so that part's last
+#: horizontal stroke rises as it does on the left (工 in 式, ⿱口䒑 in 鐡): a positional form.
+HALBERD_ENCLOSURES = frozenset({"戈", "弋", "𢦏", "𢦒", "戉", "戊", "戌", "戋", "㦮", "㦰", "或"})
 #: Places round another part whose parts take a combining form unlike the one they stand alone in:
 #: round the lower left a sweep runs out under the other part (走 under 召 in 超, 瓦 under 十 in 瓧).
 #: Above or round the upper left the form is kept (厂 in 原, 疒 in 病).
@@ -1906,13 +1953,13 @@ class Hosts(Mapping):
         if written not in self._written:
             sequences = self.composer.sequences
             # An operand's key is the stretch of the sequence it was read from.
-            named = [char for char in self._candidates(written) if written in sequences[char]]
+            named = [char for char in self._candidates(written) if written in _drawn_sequence(char, sequences[char])]
             if not self._afford(len(named)):
                 return None
             wanted, found = _parsed(written), {}
             for char in named if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(sequences[char])
+                    tree = _parsed(_drawn_sequence(char, sequences[char]))
                     if tree is not None:
                         _held(char, tree, tree, (), wanted, written, {}, found)
             self._written[written] = found
@@ -1937,7 +1984,7 @@ class Hosts(Mapping):
             wanted, found = _parsed(written), {}
             for char in sorted(reach, key=order.__getitem__) if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(composer.sequences[char])
+                    tree = _parsed(_drawn_sequence(char, composer.sequences[char]))
                     if tree is not None:
                         names: dict = {}
                         expanded = composer._expanded(tree, char, names, EXPAND_DEPTH)
@@ -1996,12 +2043,12 @@ class Hosts(Mapping):
         """The drawn characters with a node of `op`, each with its tree and the path to the node."""
         if self._whole is None and op not in self._nodes:
             sequences = self.composer.sequences
-            named = [char for char, sequence in sequences.items() if op in sequence]
+            named = [char for char, sequence in sequences.items() if op in _drawn_sequence(char, sequence)]
             if self._afford(len(named)):
                 found: list = []
                 for char in named:
                     if self.drawn(char):
-                        tree = _parsed(sequences[char])
+                        tree = _parsed(_drawn_sequence(char, sequences[char]))
                         if tree is not None:
                             _laid_out(char, tree, tree, (), op, found)
                 self._nodes[op] = found
@@ -2061,8 +2108,25 @@ class Composer:
 
     @cached_property
     def by_sequence(self) -> dict[str, str]:
-        """The drawn character each sequence describes."""
-        return {seq: char for char, seq in self.sequences.items() if self.font.has(char)}
+        """The drawn character each sequence describes. Characters in `ENCLOSED_DEER` whose J/K
+        sequence spells an enclosing ⿸鹿 frame as stacked ⿱鹿 are re-keyed to their enclosure
+        twins (`spelling_twins`) where no character, drawn or not, owns that twin, leaving stacked
+        queries like `⿱鹿米` and `⿱鹿金` free to compose stacked."""
+        found: dict[str, str] = {}
+        rekeyed: list[tuple[str, str]] = []
+        owned = set(self.sequences.values())
+        for char, seq in self.sequences.items():
+            if not self.font.has(char):
+                continue
+            if char in ENCLOSED_DEER and "⿱鹿" in seq:
+                rekeyed.append((seq, char))
+            else:
+                found[seq] = char
+        for seq, char in rekeyed:
+            for twin in spelling_twins(seq):
+                if twin not in owned:
+                    found.setdefault(twin, char)
+        return found
 
     @cached_property
     def twins(self) -> dict[str, frozenset[str]]:
@@ -2133,7 +2197,7 @@ class Composer:
         for char, seq in self.sequences.items():
             if drawn(char):
                 try:
-                    trees[char] = parse(seq)
+                    trees[char] = parse(_drawn_sequence(char, seq))
                 except ValueError:
                     continue
                 walk(char, trees[char], trees[char], (), {}, hosts, templates)
@@ -2170,7 +2234,7 @@ class Composer:
         single-body character and for one with no sequence to read."""
         if component in self.atomic or component not in self.sequences:
             return None
-        own = _parsed(self.sequences[component])
+        own = _parsed(_drawn_sequence(component, self.sequences[component]))
         return own if isinstance(own, tuple) and (own[0] in AXIS or own[0] in ENCLOSE) else None
 
     @cached_property
@@ -2536,7 +2600,7 @@ class Composer:
         out: dict[str, list[tuple[str, Node]]] = {}
         for char, seq in self.sequences.items():
             try:
-                tree = parse(seq)
+                tree = parse(_drawn_sequence(char, seq))
             except ValueError:
                 continue
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str):
@@ -3160,7 +3224,7 @@ class Composer:
             cand_rows = []
             for p in extra_places:
                 cand_rows += [(entry, True) for entry in hosts.get((p, written), [])
-                              if self.font.own(entry[0])][:KIN_HOSTS]
+                              if self.font.own(entry[0]) and not under_halberd(p, entry[1], entry[2])][:KIN_HOSTS]
             found_all = weighed(cand_rows, facing=True, empty_slot=True)
             if found_all:
                 kept = finalize(found_all, written)
@@ -4630,6 +4694,8 @@ class Composer:
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
                 if char in self.exclude:
                     continue
+                if under_halberd(place, tree, path):
+                    continue
                 if is_leaf and not self.font.own(char):
                     continue
                 host = self._host_node(char, tree, path)
@@ -4689,6 +4755,8 @@ class Composer:
                     continue
                 for host_char, tree_, path, i in hosts[(place, written)][:INSTANCE_HOSTS]:
                     if host_char in self.exclude:
+                        continue
+                    if under_halberd(place, tree_, path):
                         continue
                     host = self._host_node(host_char, tree_, path)
                     if host is None:
@@ -5092,12 +5160,22 @@ def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) 
         if width <= 0 or height <= 0:
             continue
         for placed in lower:
+            drawn = [(*points.min(axis=0), *points.max(axis=0)) for points in placed.contours()]
+            def within(a, b):
+                return a[0] > b[0] and a[1] > b[1] and a[2] < b[2] and a[3] < b[3]
+
+            flat = [x1 - x0 >= 0.5 * width and y1 - y0 <= 0.2 * width and y1 >= lower_box[3] - 0.12 * height
+                    for x0, y0, x1, y1 in drawn]
+            # A flat contour with another inside it is the frame of a squashed box head (罒 over 維
+            # in 羅): neither it nor its counters make a bar, and narrowing one alone parts them.
+            frames = [box for i, box in enumerate(drawn)
+                      if flat[i] and any(j != i and within(o, box) for j, o in enumerate(drawn))]
             best = None
-            for contour, points in zip(placed.part.contours, placed.contours()):
-                x0, y0, x1, y1 = (*points.min(axis=0), *points.max(axis=0))
-                w, h = x1 - x0, y1 - y0
-                if w < 0.5 * width or h > 0.2 * width or y1 < lower_box[3] - 0.12 * height:
+            for index, (contour, box) in enumerate(zip(placed.part.contours, drawn)):
+                if not flat[index] or any(frame is box or within(box, frame) for frame in frames):
                     continue
+                x0, _, x1, _ = box
+                w = x1 - x0
                 if best is None or w > best[0]:
                     best = (w, contour, x0, x1, (x0 + x1) / 2)
             if best is None:
