@@ -409,8 +409,9 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
  * @param {number[]} region
  */
 function layoutSliceOverlay(composer, children, spec, region) {
-  const rH = region[3] - region[1]
-  if (rH <= 0) return null
+  const rW = region[2] - region[0], rH = region[3] - region[1]
+  if (rW <= 0 || rH <= 0) return null
+  const faceW = (composer.face?.[2] ?? EM_BOX[2]) - (composer.face?.[0] ?? EM_BOX[0])
   const natB = naturalBox(composer, children[1], region)
   const probeB = composer.node(children[1], natB)
   const probeBoxB = groupBox(probeB, natB)
@@ -432,6 +433,11 @@ function layoutSliceOverlay(composer, children, spec, region) {
   let stemZoneMode = null
   let stemFromFrac = 0
   let stemToFrac = 0
+  // Inside a nested slot (such as ⿳ inside 𡉃), fill the slot's full width instead of
+  // double-applying EM_BOX sidebearings from natB.
+  const nestedSlot = rW < faceW * 0.75
+  const stemBX0 = nestedSlot ? region[0] : natB[0]
+  const stemBX1 = nestedSlot ? region[2] : natB[2]
   let bTarget
   if (!hasVerticalStem && topProtrude !== botProtrude) {
     const probeA = composer.node(children[0], natA)
@@ -452,8 +458,8 @@ function layoutSliceOverlay(composer, children, spec, region) {
           ? Math.min(probeBoxB[3] - probeBoxB[1], stemToFrac * rH * 0.5)
           : stemToFrac * rH * frac
         bTarget = side === 'bottom'
-          ? [natB[0], region[1], natB[2], region[1] + Math.max(bH, rH * 0.08)]
-          : [natB[0], region[3] - Math.max(bH, rH * 0.08), natB[2], region[3]]
+          ? [stemBX0, region[1], stemBX1, region[1] + Math.max(bH, rH * 0.08)]
+          : [stemBX0, region[3] - Math.max(bH, rH * 0.08), stemBX1, region[3]]
       }
     }
   }
@@ -478,8 +484,8 @@ function layoutSliceOverlay(composer, children, spec, region) {
   let partsB = composer.node(children[1], bTarget)
   let boxB = groupBox(partsB, bTarget)
   if (stemZoneMode) {
-    if ((boxB[2] - boxB[0]) < (natB[2] - natB[0]) * 0.95) {
-      partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [natB[0], natB[2]])
+    if ((boxB[2] - boxB[0]) < (stemBX1 - stemBX0) * 0.95) {
+      partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [stemBX0, stemBX1])
       boxB = groupBox(partsB, bTarget)
     }
   }
@@ -495,7 +501,7 @@ function layoutSliceOverlay(composer, children, spec, region) {
   const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
   const aNatW = natA[2] - natA[0]
   const aW = stemZoneMode
-    ? (aNatW > bW * 0.85 ? bW * 0.80 : aNatW)
+    ? (nestedSlot ? bW * 0.84 : (aNatW > bW * 0.85 ? bW * 0.80 : aNatW))
     : (aNatW > bW * 0.72 ? bW * 0.64 : aNatW)
   const aTarget = [bCx - aW / 2, aY0, bCx + aW / 2, aY1]
   let partsA = composer.node(children[0], aTarget)
@@ -506,6 +512,12 @@ function layoutSliceOverlay(composer, children, spec, region) {
     }
     if (partsA.length === 1 && stemToFrac > stemFromFrac + 0.02) {
       partsA = [warpStemZone(partsA[0], stemZoneMode, stemFromFrac, stemToFrac)]
+    }
+    // On high-contrast serif faces, cap vertical weight extrapolation on squashed horizontal bars
+    // and horizontal weight on narrow 3-stem boxed bodies so strokes stay matched to surrounding parts.
+    if (composer.fontStyle === 'serif') {
+      for (const p of partsB) p.weightLimit = [1, 0.55]
+      if (nestedSlot) for (const p of partsA) p.weightLimit = [0.55, 0.8]
     }
   }
 
