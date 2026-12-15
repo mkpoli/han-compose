@@ -15,15 +15,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [356, 130, 418, 690] },
-            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [647, 130, 709, 690] },
-            { char: '二', digest: 'fcb16c46552ceac706d73842a2a4ccd5827f9629867c3037f73d94b86e322059', indices: [1], box: [50, 225, 955, 314] },
-            { char: '一', digest: 'e50f46a8e4ae85a8f7214ffe86bb7160ce8d81bd0927d179ffcfa9f5802da639', indices: [0], box: [80, 505, 930, 604] },
+            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [312, 105, 377, 695] },
+            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [607, 105, 672, 695] },
+            { char: '二', digest: 'fcb16c46552ceac706d73842a2a4ccd5827f9629867c3037f73d94b86e322059', indices: [1], box: [0, 220, 1000, 315] },
+            { char: '一', digest: 'e50f46a8e4ae85a8f7214ffe86bb7160ce8d81bd0927d179ffcfa9f5802da639', indices: [0], box: [35, 495, 965, 601] },
           ],
-          box: [50, 130, 955, 690],
+          box: [0, 105, 1000, 695],
         },
       },
-      cells: [['川', [45, -85, 855, 810]], ['井', [50, -75, 950, 790]]],
+      cells: [['川', [0, -120, 823, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿳宀𭕄木': {
       encoded: '𫳍',
@@ -49,15 +49,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [348, 155, 442, 665] },
-            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [623, 155, 717, 665] },
-            { char: '二', digest: '45a8920580ecfc9d8c637cb2ec7559779ac7285bed3dcf5d9d2c77982d8930e4', indices: [0], box: [55, 225, 950, 355] },
-            { char: '一', digest: '53b0fde706bdd9f687bcd1cf4947368686f859856b31e2d32d3c3d3c23369ae4', indices: [0], box: [90, 460, 920, 590] },
+            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [272, 115, 414, 685] },
+            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [554, 115, 696, 685] },
+            { char: '二', digest: '45a8920580ecfc9d8c637cb2ec7559779ac7285bed3dcf5d9d2c77982d8930e4', indices: [0], box: [0, 195, 1000, 327] },
+            { char: '一', digest: '53b0fde706bdd9f687bcd1cf4947368686f859856b31e2d32d3c3d3c23369ae4', indices: [0], box: [35, 465, 965, 601] },
           ],
-          box: [55, 155, 950, 665],
+          box: [0, 115, 1000, 685],
         },
       },
-      cells: [['川', [50, -85, 880, 810]], ['井', [50, -75, 950, 790]]],
+      cells: [['川', [0, -120, 851, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿳宀𭕄木': {
       encoded: '𫳍',
@@ -86,15 +86,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [318, 110, 418, 695] },
-            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [617, 110, 717, 695] },
-            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [2], box: [45, 255, 955, 347] },
-            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [3], box: [75, 520, 925, 611] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [302, 105, 404, 695] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [620, 105, 722, 695] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [2], box: [0, 240, 1000, 340] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [3], box: [35, 520, 965, 618] },
           ],
-          box: [45, 110, 955, 695],
+          box: [0, 105, 1000, 695],
         },
       },
-      cells: [['川', [55, -85, 885, 810]], ['井', [75, -75, 925, 790]]],
+      cells: [['川', [0, -120, 889, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿰设正': { encoded: '', cells: [['设', [5, -102, 523, 868], [0.65, -0.05]], ['正', [553, -72, 989, 831], [0.81, 0]]] },
     '⿱亠公': { encoded: '', cells: [['亠', [46.6, 604.6, 943.3, 884.0]], ['公', [6.9, -125.6, 997.1, 555.0]]] },
@@ -119,15 +119,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [346, 110, 434, 695] },
-            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [635, 110, 723, 695] },
-            { char: '二', digest: 'c75301c0b77c17e2008ea27962f08bef6c0534acf345775a07a9e4c57c35b2ee', indices: [0], box: [45, 250, 955, 338] },
-            { char: '一', digest: '75bc33c64c05afd192f3f09bf07a8c66266fc9d8c0ce64f9eb29c7c00d5d199f', indices: [0], box: [75, 520, 925, 607] },
+            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [325, 105, 414, 695] },
+            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [615, 105, 704, 695] },
+            { char: '二', digest: 'c75301c0b77c17e2008ea27962f08bef6c0534acf345775a07a9e4c57c35b2ee', indices: [0], box: [0, 240, 1000, 328] },
+            { char: '一', digest: '75bc33c64c05afd192f3f09bf07a8c66266fc9d8c0ce64f9eb29c7c00d5d199f', indices: [0], box: [35, 520, 965, 607] },
           ],
-          box: [45, 110, 955, 695],
+          box: [0, 105, 1000, 695],
         },
       },
-      cells: [['川', [40, -85, 875, 810]], ['井', [88, -75, 912, 790]]],
+      cells: [['川', [0, -120, 847, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿱由攵': {
       encoded: '',
@@ -158,15 +158,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [326, 110, 404, 695] },
-            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [633, 110, 711, 695] },
-            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [2], box: [55, 240, 945, 316] },
-            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [3], box: [80, 535, 920, 610] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [292, 110, 369, 700] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [622, 110, 699, 700] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [2], box: [0, 230, 1000, 311] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [3], box: [35, 515, 965, 596] },
           ],
-          box: [55, 110, 945, 695],
+          box: [0, 110, 1000, 700],
         },
       },
-      cells: [['川', [60, -85, 865, 810]], ['井', [122, -75, 878, 790]]],
+      cells: [['川', [0, -120, 870, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿰设正': { encoded: '', cells: [['设', [9, -87, 518, 856], [0.71, -0.09]], ['正', [551, -68, 984, 816], [0.88, -0.12]]] },
     '⿸厂九': { encoded: '', cells: [['厂', [5, -105, 955, 845]], ['九', [268, -105, 978, 660], [0.30, 0.24]]] },
@@ -182,15 +182,15 @@ const layouts = {
       donors: {
         井: {
           parts: [
-            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [360, 105, 470, 690] },
-            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [627, 105, 737, 690] },
-            { char: '二', digest: '77fb8d3b62d09a70be7ee57c48e75f430351e2747985c9f9f5475adc11e9d4b3', indices: [0], box: [50, 220, 950, 330] },
-            { char: '一', digest: 'fd758feb7055a5bd8c8ff3a068c16e099fc23012b156b3c6004c45355f387531', indices: [0], box: [80, 495, 925, 615] },
+            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [307, 105, 415, 695] },
+            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [564, 105, 672, 695] },
+            { char: '二', digest: '77fb8d3b62d09a70be7ee57c48e75f430351e2747985c9f9f5475adc11e9d4b3', indices: [0], box: [0, 215, 1000, 319] },
+            { char: '一', digest: 'fd758feb7055a5bd8c8ff3a068c16e099fc23012b156b3c6004c45355f387531', indices: [0], box: [35, 495, 965, 609] },
           ],
-          box: [50, 105, 950, 690],
+          box: [0, 105, 1000, 695],
         },
       },
-      cells: [['川', [35, -85, 875, 810]], ['井', [50, -75, 950, 790]]],
+      cells: [['川', [0, -120, 812, 880]], ['井', [0, -120, 1000, 880]]],
     },
     '⿲水水水': {
       encoded: '㴇',
