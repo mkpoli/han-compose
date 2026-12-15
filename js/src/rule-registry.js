@@ -33,6 +33,14 @@ export const RULE_CATEGORIES = Object.freeze([
  */
 export const RULES = Object.freeze([
   {
+    id: 'corner-enclosures',
+    category: 'seating',
+    ops: ['⿸', '⿹', '⿺', '⿽', '⿻'],
+    witnesses: ['⿱吅⿹⿺尤口口', '⿱吅⿻尤吅', '⿸⿺十口日', '⿹⿸牛口口'],
+    retirable: true,
+    description: 'Fit successive corner operands into separate openings of one glyph.',
+  },
+  {
     id: 'top-enclosure-layout',
     category: 'layout',
     ops: ['⿵'],
