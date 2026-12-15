@@ -42,3 +42,32 @@ test('a sequence whose base has no record is drawn from its own outline', () => 
     rec: key => key === '禺' ? null : records[key] ?? null, hosts: () => [], places: () => [] })
   expect(orphan.compose('⿰木禺' + SELECTOR).map(part => part.origin)).toContain('glyph 禺' + SELECTOR)
 })
+
+test('負 + U+E0101 keeps its native IVS glyph when present, and composes from ⿱刀貝 when absent', () => {
+  const blade = character('刀', [[200, 500, 800, 580], [450, 100, 530, 580]])
+  const shell = character('貝', [[200, 100, 800, 750], [200, 0, 350, 100], [650, 0, 800, 100]])
+  const fu = character('負', [[200, 600, 800, 820], [200, 100, 800, 550]])
+  const fuVs18 = character('負', [[150, 600, 850, 820], [200, 100, 800, 550], [450, 600, 530, 820]])
+  const baseStore = extra => ({
+    manifest: { constants, spelled: [] },
+    layout: null,
+    rec: key => ({ 刀: blade, 貝: shell, 負: fu, 賏: { s: '⿰貝貝' }, ...extra })[key] ?? null,
+    identity: key => key === '⿰貝貝' ? { e: '賏' } : key === '賏' ? { s: '⿰貝貝' } : null,
+    hosts: () => [],
+    places: () => [],
+  })
+
+  // Export with native 負󠄁 keeps its own IVS glyph even when squeezed in the top slot.
+  const native = new Composer(baseStore({ ['負' + SELECTOR]: fuVs18 }), { fontStyle: 'sans' })
+  expect(native.compose('⿱負' + SELECTOR + '⿰貝貝').map(p => p.origin)).toEqual(['glyph 負' + SELECTOR, 'glyph 貝', 'glyph 貝'])
+  expect([...native.missingGlyphs]).toEqual([])
+
+  // Export lacking 負󠄁 and 賏 composes ⿱刀貝 and ⿰貝貝 natively without flagging either as missing.
+  const brush = new Composer(baseStore({}), { fontStyle: 'fangsong' })
+  expect(brush.compose('⿱負' + SELECTOR + '⿰貝貝').map(p => p.origin)).toEqual(['glyph 刀', 'glyph 貝', 'glyph 貝', 'glyph 貝'])
+  expect([...brush.missingGlyphs]).toEqual([])
+
+  // Writing the missing encoded character 賏 directly still reports it in missingGlyphs.
+  brush.compose('賏')
+  expect([...brush.missingGlyphs]).toEqual(['賏'])
+})
