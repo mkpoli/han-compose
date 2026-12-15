@@ -17,8 +17,8 @@ const OPERATORS = new Map([
 /** A slot still to fill (U+2B1A DOTTED SQUARE), and ＋ as older drafts and links write it. */
 export const EMPTY = '⬚'
 export const EMPTY_MARKS = [EMPTY, '＋']
-/** The operators that take a zi.tools modifier after them: an overlay's matrix, an enclosure's index. */
-const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
+/** The operators that take a zi.tools modifier after them: multi-operand layout, enclosure, overlay, and subtraction operators. */
+const MODIFIABLE = new Set(['⿰', '⿱', '⿲', '⿳', '⿴', '⿵', '⿶', '⿷', '⿸', '⿹', '⿺', '⿻', '⿼', '⿽', '㇯'])
 /** Whether an operator takes a modifier written after it. @param {string} op */
 export const takesModifier = op => MODIFIABLE.has(op)
 const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u

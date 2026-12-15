@@ -505,8 +505,8 @@ def full_form(text: str) -> str | None:
     return chr(int(found[1], 16)) if found else None
 
 
-#: The operators zi.tools writes a modifier after: an overlay's matrix, an enclosure's index (`⿻[1:]丨日`).
-MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
+#: The operators zi.tools writes a modifier after: multi-operand layout, enclosure, overlay, and subtraction operators (`⿻[1:]丨日`, `⿰[:-1]丿飞`).
+MODIFIABLE = frozenset("⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
 #: The longest modifier read, in characters between its brackets.
 MODIFIER_LONGEST = 64
