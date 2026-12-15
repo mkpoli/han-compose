@@ -233,6 +233,9 @@ export function rings(contours, points, steps = 6) {
   return out
 }
 
+let fillDelta = new Int32Array(0)
+let fillActive = new Uint8Array(0)
+
 /**
  * A size × size mask of `box` (y up), row 0 at the top, filled by the nonzero rule at pixel centres
  * (`compose.fill`): a Uint8Array of 0 and 1.
@@ -240,44 +243,52 @@ export function rings(contours, points, steps = 6) {
 export function fill(polys, size, box) {
   const [x0, y0, x1, y1] = box
   const mask = new Uint8Array(size * size)
-  if (!polys.length) return mask
+  if (!polys.length || !(size > 0)) return mask
   const dx = (x1 - x0) / size, dy = (y1 - y0) / size
-  const delta = new Int32Array(size + 1)
-  // Per row, the edges crossing its centre line: each adds its direction to the winding right of it.
-  const edges = []
+  if (!(dx > 0 && dy > 0)) return mask
+  const stride = size + 1
+  if (fillDelta.length < size * stride) fillDelta = new Int32Array(size * stride)
+  if (fillActive.length < size) fillActive = new Uint8Array(size)
+  // Per edge, visit only the scanline centres it crosses; each adds its direction to the winding right of it.
   for (const ring of polys) {
     const n = ring.length / 2
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n
       const ax = ring[2 * i], ay = ring[2 * i + 1], bx = ring[2 * j], by = ring[2 * j + 1]
       if (ay === by) continue
-      edges.push(ax, ay, bx, by)
+      const up = ay < by
+      const ymin = up ? ay : by, ymax = up ? by : ay
+      const r0 = Math.max(0, Math.floor((y1 - ymax) / dy - 0.5))
+      const r1 = Math.min(size - 1, Math.ceil((y1 - ymin) / dy - 0.5))
+      if (r0 > r1) continue
+      const dir = up ? 1 : -1
+      for (let row = r0; row <= r1; row++) {
+        const y = y1 - (row + 0.5) * dy
+        if (up ? !(ay <= y && by > y) : !(ay > y && by <= y)) continue
+        const x = ax + (y - ay) * (bx - ax) / (by - ay)
+        // The pixel centres at or left of x: the first one right of it starts the run.
+        let k = Math.floor((x - x0) / dx - 0.5) + 1
+        if (k < 0) k = 0
+        if (k > size) k = size
+        // Centres exactly on x count as left of it.
+        while (k < size && x0 + (k + 0.5) * dx <= x) k++
+        while (k > 0 && x0 + (k - 0.5) * dx > x) k--
+        fillDelta[row * stride + k] += dir
+        fillActive[row] = 1
+      }
     }
   }
   for (let row = 0; row < size; row++) {
-    const y = y1 - (row + 0.5) * dy
-    delta.fill(0)
-    let any = false
-    for (let e = 0; e < edges.length; e += 4) {
-      const ay = edges[e + 1], by = edges[e + 3]
-      const up = ay <= y && by > y, down = ay > y && by <= y
-      if (!up && !down) continue
-      const ax = edges[e], bx = edges[e + 2]
-      const x = ax + (y - ay) * (bx - ax) / (by - ay)
-      // The pixel centres at or left of x: the first one right of it starts the run.
-      let k = Math.floor((x - x0) / dx - 0.5) + 1
-      if (k < 0) k = 0
-      if (k > size) k = size
-      // Centres exactly on x count as left of it.
-      while (k < size && x0 + (k + 0.5) * dx <= x) k++
-      while (k > 0 && x0 + (k - 0.5) * dx > x) k--
-      delta[k] += up ? 1 : -1
-      any = true
-    }
-    if (!any) continue
+    if (!fillActive[row]) continue
+    fillActive[row] = 0
     let w = 0
-    const base = row * size
-    for (let c = 0; c < size; c++) { w += delta[c]; if (w !== 0) mask[base + c] = 1 }
+    const dbase = row * stride, mbase = row * size
+    for (let c = 0; c < size; c++) {
+      w += fillDelta[dbase + c]
+      fillDelta[dbase + c] = 0
+      if (w !== 0) mask[mbase + c] = 1
+    }
+    fillDelta[dbase + size] = 0
   }
   return mask
 }

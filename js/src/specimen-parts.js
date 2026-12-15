@@ -1,5 +1,8 @@
 // @ts-nocheck
-import { derived, joinedDrawing, mapped, partInk, placed } from './geometry.js'
+import { growthDirection } from './component-fixes.js'
+import { reconnectStroke } from './stroke-donors.js'
+import { hexOf } from './sha256.js'
+import { derived, partOf, joinedDrawing, mapped, partInk, placed } from './geometry.js'
 
 // Five fits inside the hook. Its usable counter differs across the five outlines.
 const guqinFiveBoxes = {
@@ -13,7 +16,7 @@ const guqinFiveBoxes = {
 function guqinCells(style) {
   // The Pen export's second master has lighter strokes.
   const direction = style === 'pen-writing' ? -1 : 1
-  const leaf = (ch, box, amount) => [[ch, box, [direction * amount, direction * amount]]]
+  const leaf = (ch, box, amount) => [[ch, box, null, [direction * amount, direction * amount]]]
   return [
     leaf('大', [105, 434, 485, 808], 0.12),
     leaf('七', [524, 656, 855, 840], 0.5),
@@ -30,17 +33,50 @@ const specimens = {
     styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
     cells: guqinCells,
   },
+  // 壥
+  '⿰土㕓': {
+    styles: ['fangsong'],
+    cells: [
+      [['土', [0, 40, 329, 828], { host: '地', fallbackBox: [0, 40, 302, 828], digest: '6fd8d0c376ff12525c4fd7e26fd930c043f303b424f62fb2d1159ca0cc4933ae', indices: [1] }]],
+      [['厂', [230, -120, 998, 880], { host: '厘', digest: '6118bc69b8bee48fd4afb61eec210a8803d92b95e3095678abb5c50e4ae2f707', indices: [0] }], ['墨', [439, -106, 1000, 690]]],
+    ],
+  },
   // 𤬑
   '⿱㼌瓜': {
-    styles: ['fangsong', 'pen-writing'],
+    styles: ['fangsong'],
     cells: [
-      [['瓜', [46, 401, 472, 829]], ['瓜', [520, 401, 946, 829]]],
-      [['瓜', [118, -72, 889, 361]]],
+      [['瓜', [35, 395, 485, 845], null, [0.55, 0.35]], ['瓜', [515, 395, 965, 845], null, [0.55, 0.35]]],
+      [['瓜', [105, -90, 895, 375], null, [0.15, 0.40]]],
+    ],
+  },
+  // 𱁬
+  '⿱䨺龘': {
+    styles: ['serif', 'sans', 'fangsong', 'regular', 'pen-writing'],
+    cells: [
+      [['雲', [321, 557, 679, 844]], ['雲', [47, 342, 445, 559]], ['雲', [559, 342, 955, 559]]],
+      [['龍', [330, 117, 677, 324]], ['龍', [53, -93, 476, 120]], ['龍', [528, -93, 953, 120]]],
+    ],
+  },
+  // 𰻞
+  '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心': {
+    styles: ['fangsong', 'regular', 'pen-writing'],
+    cells: [
+      [['辶', [38, -68, 964, 724]]],
+      [['穴', [345, 663, 931, 833]]],
+      [['月', [325, 292, 439, 644]]],
+      [['幺', [453, 492, 571, 655]]],
+      [['長', [452, 273, 575, 481]]],
+      [['言', [567, 490, 694, 708]]],
+      [['馬', [576, 277, 702, 486]]],
+      [['幺', [711, 492, 827, 656]]],
+      [['長', [709, 273, 826, 481]]],
+      [['刂', [840, 273, 928, 646]]],
+      [['心', [352, 151, 928, 263]]],
     ],
   },
   // JYN00001 (與 variant: 與/与 upper hook ⿺㇉一 enclosing lower-left 卄)
   '⿹⿺㇉一卄': {
-    styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
+    styles: ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'],
     cells: [
       [['与', [250, -80, 920, 820]], ['㇉', [310, -75, 920, 800]]],
       [['一', [405, 595, 795, 690]]],
@@ -71,13 +107,21 @@ const JYU_HOOK_SPECS = {
     yuBox: [220, -80, 920, 835],
     grass: '艹', grassBox: [50, 48, 635, 344], grassWeight: [0.28, 0.24], stemScale: 0.78,
   },
+  woodblock: {
+    hookContours: [1],
+    barRun: [13, 19], digest: '28ad88532f3bac330ce3249812b452419e2457d35d779558d2f7efa81a620453',
+    yuBox: [225, -105, 920, 840],
+    grass: '艹', grassBox: [55, 58, 625, 345], grassWeight: [0, 0], stemScale: 0.68,
+  },
   fangsong: {
     hookContours: [0],
+    barRun: [26, 40], digest: '744ea0a7796ce1add9046276d953cfe72835200b2da7d9c846859c07ea6e8e46',
     yuBox: [235, -95, 915, 830],
     grass: '艹', grassBox: [50, 62, 625, 342], grassWeight: [0.32, 0.32], stemScale: 0.64,
   },
   regular: {
     hookContours: [0],
+    barRun: [0, 20], digest: 'dc05b7eba318daaab7c971d082dc9d758d41becb3370da30cc54624f5690f44c',
     yuBox: [245, -75, 910, 815],
     grass: '卄', grassBox: [55, 52, 635, 346], grassWeight: [0.24, 0.24], stemScale: 0.44,
   },
@@ -147,9 +191,21 @@ function jyuHookParts(composer, region) {
   const frameContours = [...spec.hookContours, ...(spec.barContours ?? [])].map(i => yu.contours[i])
   const framePart = derived(yu, frameContours)
   const frameTarget = toRegion(spec.yuBox)
+  let hook, bar
   if (spec.barContours) {
-    const hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
-    const bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
+    hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
+    bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
+  } else if (composer.separate && spec.barRun) {
+    const [index] = spec.hookContours
+    const record = composer.glyphRecord('与')
+    if (!record?.p?.[index] || hexOf(JSON.stringify(record.p[index])) !== spec.digest) return null
+    const [start, end] = spec.barRun
+    // The upper 一 joins the upright at both ends of this contour run. Keep the
+    // original closing edge when the rest of the hook crosses the start point.
+    bar = derived(yu, [reconnectStroke(yu.contours, [[index, start, end]])])
+    hook = derived(yu, [reconnectStroke(yu.contours, [[index, end, Infinity], [index, 0, start]])])
+  }
+  if (bar) {
     return [
       { ...placed(hook, hook.box, mapped(hook.box, framePart.box, frameTarget), partInk(hook), '㇉ from 与', [0, 0]), fixed: true },
       { ...placed(bar, bar.box, mapped(bar.box, framePart.box, frameTarget), partInk(bar), '一 from 与', [0, 0]), fixed: true },
@@ -162,23 +218,134 @@ function jyuHookParts(composer, region) {
   ]
 }
 
+const BIANG_IDS = '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心'
+
+// Full-em face-space cells and growth-direction-aware stroke weights for brush faces that lack
+// a native 𰻞 glyph (Zhuque FangSong and TW-Kai, plus fallback when Pen's 𰻞 is excluded).
+const BIANG_BRUSH_SPECS = {
+  fangsong: {
+    cells: [
+      ['辶', [26, -80, 974, 745]],
+      ['穴', [318, 668, 960, 855]],
+      ['月', [314, 244, 434, 650]],
+      ['幺', [444, 464, 570, 658]],
+      ['長', [442, 232, 572, 454]],
+      ['言', [576, 464, 706, 708]],
+      ['馬', [580, 234, 710, 456]],
+      ['幺', [720, 464, 842, 658]],
+      ['長', [718, 232, 844, 454]],
+      ['刂', [854, 230, 956, 652]],
+      ['心', [334, 96, 952, 218]],
+    ],
+    weights: [
+      [-0.22, -0.22],
+      [0.45, 1.10],
+      [1.30, 0.55],
+      [1.25, 1.00],
+      [1.25, 0.95],
+      [1.30, 0.95],
+      [1.25, 0.95],
+      [1.25, 1.00],
+      [1.25, 0.95],
+      [1.20, 0.50],
+      [0.55, 1.15],
+    ],
+  },
+  regular: {
+    cells: [
+      ['辶', [32, -78, 968, 755]],
+      ['穴', [286, 666, 958, 855]],
+      ['月', [268, 246, 398, 650]],
+      ['幺', [410, 466, 544, 658]],
+      ['長', [408, 236, 546, 456]],
+      ['言', [550, 466, 690, 708]],
+      ['馬', [554, 238, 694, 458]],
+      ['幺', [706, 466, 836, 658]],
+      ['長', [704, 236, 838, 456]],
+      ['刂', [848, 234, 956, 652]],
+      ['心', [320, 114, 952, 226]],
+    ],
+    weights: [
+      [-0.22, -0.22],
+      [0.50, 1.15],
+      [1.35, 0.65],
+      [1.25, 1.00],
+      [1.25, 1.00],
+      [1.30, 1.00],
+      [1.25, 1.00],
+      [1.25, 1.00],
+      [1.25, 1.00],
+      [1.30, 0.55],
+      [0.60, 1.20],
+    ],
+  },
+}
+
+function biangBrushParts(composer, region) {
+  const spec = BIANG_BRUSH_SPECS[composer.fontStyle] ?? BIANG_BRUSH_SPECS.regular
+  const face = composer.face
+  let frame = region
+  if (face) {
+    const fw = face[2] - face[0], fh = face[3] - face[1]
+    const rw = region[2] - region[0], rh = region[3] - region[1]
+    const leftInset = region[0] > face[0] + 0.02 * fw ? 0.05 * rw : 0
+    const topInset = region[3] < face[3] - 0.02 * fh ? 0.04 * rh : 0
+    if (leftInset || topInset) frame = [region[0] + leftInset, region[1], region[2], region[3] - topInset]
+  }
+  const parts = []
+  for (let i = 0; i < spec.cells.length; i++) {
+    const [ch, box] = spec.cells[i]
+    if (composer.excluded(ch)) return null
+    const glyph = composer.glyph(ch)
+    if (!glyph) return null
+    const base = placed(glyph, glyph.box, mapped(box, composer.C.face, frame), partInk(glyph), `glyph ${ch}`)
+    const dir = growthDirection(base)
+    const [wx, wy] = spec.weights[i]
+    parts.push({ ...base, weight: [dir * wx, dir * wy], fixed: true })
+  }
+  return parts
+}
+
 export function specimenParts(composer, node, region, keyOf) {
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null
   for (const ch of node.flat(Infinity)) if (composer.excluded(ch)) return null
+  if (keyOf(node) === BIANG_IDS) {
+    if (composer.fontStyle === 'pen-writing' && !composer.excluded('𰻞')) {
+      // Eleven disjoint sets cover all 31 contours of the font's own 𰻞, including the counters.
+      const native = composer.glyphRecord('𰻞')
+      if (native && hexOf(JSON.stringify(native.p)) === 'd574e810412ab42e1b8ae1a37c1bce453ae36d79adf7f71bc8d84579324480d7') {
+        const glyph = partOf(native)
+        const cuts = [[28, 30], [27, 29], [24, 25, 26], [16], [18], [3, 4, 5, 6, 7, 15],
+          [2, 8, 9, 10, 11, 12, 13, 14], [17], [0], [1, 23], [19, 20, 21, 22]]
+        return cuts.map(indices => {
+          const cut = derived(glyph, indices.map(i => glyph.contours[i]))
+          return { ...placed(cut, cut.box, mapped(cut.box, composer.C.face, region),
+            partInk(cut), 'host 𰻞'), fixed: true }
+        })
+      }
+    }
+    return biangBrushParts(composer, region)
+  }
   if (keyOf(node) === '⿹⿺㇉一卄') return jyuHookParts(composer, region)
   const out = []
   for (const cell of cells) {
     const pieces = []
-    for (const [ch, box, strokeWeight] of cell) {
+    for (const [ch, box, donor, cellWeight] of cell) {
       if (composer.excluded(ch)) return null
-      const glyph = composer.glyph(ch)
+      const record = donor && !composer.excluded(donor.host) ? composer.glyphRecord(donor.host) : null
+      const useCut = record?.v === 1 && hexOf(JSON.stringify(record.p)) === donor.digest
+      const parent = useCut ? partOf(record) : null
+      const glyph = parent ? derived(parent, donor.indices.map(i => parent.contours[i])) : composer.glyph(ch)
       if (!glyph) return null
-      const weight = ch === '瓜' && composer.fontStyle === 'pen-writing' && cell.length === 1 ? [0.54, 0] : [0, 0]
-      pieces.push({ ...placed(glyph, glyph.box, mapped(box, [0, -120, 1000, 880], region),
-        partInk(glyph), `glyph ${ch}`, strokeWeight ?? weight), fixed: true })
+      const weight = cellWeight ?? [0, 0]
+      pieces.push({ ...placed(glyph, glyph.box, mapped(parent ? box : donor?.fallbackBox ?? box, [0, -120, 1000, 880], region),
+        partInk(glyph), parent ? `${ch} from ${donor.host}` : `glyph ${ch}`, weight), fixed: true })
     }
-    out.push(pieces.length === 1 ? pieces[0] : joinedDrawing(pieces, `components ${cell.map(([ch]) => ch).join('')}`))
+    const origin = cell.some(([, , donor]) => donor)
+      ? pieces.map(p => p.origin).join(' + ')
+      : `components ${cell.map(([ch]) => ch).join('')}`
+    out.push(pieces.length === 1 ? pieces[0] : joinedDrawing(pieces, origin))
   }
   return out
 }

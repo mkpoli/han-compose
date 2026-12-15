@@ -18,6 +18,7 @@ const faces = {
   fangsong: { digest: '0f6f9c63573331e58d3124b368a3b94772141fe7853d06665bc1b405cc7dd640', join: [359, 606], lift: { range: [0, 17], bottom: 305, top: 457, offset: [12, 132] } },
   regular: { digest: '65b4573a35ba92e969c9e471006c17459cda60330ce79765247303477950fa32', join: [268, 603] },
   'pen-writing': { digest: '5db681e1608e0cc088afaf27cac62f5e1bc6e3e2bea0b8242c33ec92b4a29a66', join: [313, 638], lift: { range: [4, 18], bottom: 320, top: 578, offset: [10, 41] } },
+  woodblock: { digest: '22917a218ee7c5afb8963b9805c9103041cf37382c0df5f5c7be7d287e6fa576', join: [285, 819] },
 }
 
 /** @param {string} chain @param {string} style */

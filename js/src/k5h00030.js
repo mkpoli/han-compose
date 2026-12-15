@@ -19,7 +19,7 @@ const faces = /** @type {Record<string, Record<string, [string, number[]]>>} */ 
 // submitted form it starts at that junction. For a fused outline the two
 // segment indices mark where the projecting terminal leaves and rejoins it.
 /** @type {Record<string, [number, number]>} */
-const joinedBar = { regular: [65, 82], fangsong: [8, 15], 'pen-writing': [35, 49] }
+const joinedBar = { regular: [65, 82], fangsong: [8, 15], 'pen-writing': [35, 49], woodblock: [44, 50] }
 
 /** @param {any} whole @param {number[]} indices @param {string} style */
 function middleContours(whole, indices, style) {
@@ -94,6 +94,18 @@ const partitions = {
       [[[0, 35, 42], [0, 51, 21], [0, 30, 31], [2, 2, 3], [1, 2, 1], [2, 0, 1]]],
       [[[1, 1, 2], [2, 3, 0]], [[0, 31, 35], [2, 1, 2]]],
       [[[0, 21, 30]]], [3, 4, 5, 6],
+    ],
+  },
+  woodblock: {
+    middle: [
+      [[[0, 27, 33], [0, 37, 56], [0, 0, 11]]],
+      [[[0, 33, 37]], [[0, 11, 27], [0, 56, 0]]],
+    ],
+    bird: [
+      [[[0, 15, 20]]],
+      [[[0, 20, 4], [0, 8, 9], [1, 2, 3], [2, 3, 2], [1, 0, 1], [0, 10, 15]]],
+      [[[2, 2, 3], [1, 3, 0]], [[1, 1, 2], [0, 9, 10]]],
+      [[[0, 4, 8]]], [3, 4, 5, 6],
     ],
   },
 }

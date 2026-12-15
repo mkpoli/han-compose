@@ -27,6 +27,11 @@ const cuts = {
     contour: 1, runs: [[1, 0, 55], [1, 62, 76]], inside: [.360, .271, .987, 1],
     inner: '廸', digest: 'ef14dfc19db2f5da28a37af260d11ed1a975a5253f58219b5f8878c0523cd00e', body: [0, 2, 3, 4, 5],
   },
+  woodblock: {
+    yan: 'bd00affd72e8482d82b1f0a5466c29d34c0b39ff86cdb0a6e71c480088e212ad',
+    contour: 0, runs: [[0, 0, 44]], inside: [.40, .24, .987, 1],
+    inner: '廸', digest: '41a1f59f8002358c99665a31e5af44b2b66e5b2df70886d9d8c48eb657c60fd9', body: [0, 1, 2, 3, 5],
+  },
 }
 const unit = [0, 0, 1, 1]
 const frame = [0, 0, 1, .958]

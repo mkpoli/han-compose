@@ -44,6 +44,23 @@ describe('the hosts an instance weighs', () => {
   it('takes a host of other parts while redrawing', () => {
     expect(composer([host('丘')], ['丙']).instance(node, region).origin).toBe('instance 丘')
   })
+  it('skips halberd-enclosed ⿹1 hosts (like 鐡 = ⿰釒⿹𢦏⿱口䒑) whose bottom stroke rises', () => {
+    const c = composer([])
+    const halberdHost = { ...host('鐡', ['𢦏']), op: '⿹' }
+    const wrapHost = { ...host('句', ['勹']), op: '⿹' }
+    c.data = {
+      places: name => name === '⿱口䒑' ? ['⿹1'] : [],
+      hosts: () => [halberdHost],
+      manifest: {},
+    }
+    expect(c.instance(['⿱', '口', '䒑'], region)).toBeNull()
+    c.data = {
+      places: name => name === '⿱口䒑' ? ['⿹1'] : [],
+      hosts: () => [halberdHost, wrapHost],
+      manifest: {},
+    }
+    expect(c.instance(['⿱', '口', '䒑'], region).origin).toBe('instance 句')
+  })
 })
 
 describe('a piece kept from its host', () => {

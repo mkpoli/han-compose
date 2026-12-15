@@ -47,19 +47,19 @@ export function plainVariantSource({ fallback, style }) {
     ready: () => fallback.ready(),
     modelFiles: (/** @type {any} */ options) => fallback.modelFiles(options),
     load: (/** @type {string[]} */ names) => fallback.load(names),
-    filesOf: (/** @type {string[]} */ keys) => fallback.filesOf([...keys, ...keys.map(plain).filter(base => base !== null)]),
+    filesOf: (/** @type {string[]} */ keys, /** @type {string[]} */ exclude = []) => fallback.filesOf([...keys, ...keys.map(plain).filter(base => base !== null)], exclude),
     store() {
       const remote = fallback.store()
-      /** @param {string} key */
-      const keyOf = key => {
+      /** @param {string} key @param {boolean} [needGlyph] */
+      const keyOf = (key, needGlyph = true) => {
         const base = plain(key)
-        return base !== null && remote.rec(key) == null ? base : key
+        return base !== null && remote.rec(key, needGlyph) == null ? base : key
       }
       return {
         manifest: remote.manifest, missing: remote.missing,
         get layout() { return remote.layout },
-        identity: (/** @type {string} */ key) => remote.identity?.(keyOf(key)),
-        rec: (/** @type {string} */ key) => remote.rec(keyOf(key)),
+        identity: (/** @type {string} */ key) => remote.identity?.(keyOf(key, false)),
+        rec: (/** @type {string} */ key, /** @type {boolean} */ needGlyph = true) => remote.rec(keyOf(key, needGlyph), needGlyph),
         hosts: (/** @type {string} */ key, /** @type {any} */ place) => remote.hosts(keyOf(key), place),
         places: (/** @type {string} */ key) => remote.places(keyOf(key)),
         kin: () => remote.kin?.() ?? null,

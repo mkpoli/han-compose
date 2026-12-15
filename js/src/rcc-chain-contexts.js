@@ -15,7 +15,7 @@ const completeHorse = '⿹⿷#(-一丨b𠃌)𰀁灬'
 // R+06F3 describes its exterior as ㇯虍七. The native upper and side
 // strokes of 虍 surround the Korean syllable in the photographed character.
 // https://rare.glyphatlas.org/en/entry/1779#sighting-1857
-/** @type {Map<string, {digest: string, head: (number | Run)[], cliff: (number | Run)[], removed: number[]}>} */
+/** @type {Map<string, {digest: string, head: (number | Run)[], cliff: (number | Run)[], removed: (number | Run)[]}>} */
 const tigerCuts = new Map([
   ['sans', { digest: 'b384e70877dd6886c56d027c80ad717ad1b27bd7c3708b2c32b94aed1d2d4cd4',
     head: [0, 2], cliff: [1, 5, 6], removed: [3, 4] }],
@@ -27,6 +27,8 @@ const tigerCuts = new Map([
     head: [[0, 13, 36]], cliff: [[0, 36, 13]], removed: [1] }],
   ['pen-writing', { digest: 'f838989212785c13290143cd877ea982a63feb9360ffc031a5cfa7a4d70f3492',
     head: [[0, 15, 34]], cliff: [[0, 34, 15]], removed: [1] }],
+  ['woodblock', { digest: '7458905d35e6bb637f71596a52e7f4e66b416aa510d4ef0c860cbbb053884113',
+    head: [[0, 17, 28]], cliff: [[0, 28, 41], [0, 77, 17]], removed: [[0, 41, 77]] }],
 ])
 
 // R+07B4 gives ⿱㇯馬灬乙. The cut keeps the exterior and 𰀁 of 馬,
@@ -50,6 +52,9 @@ const horseCuts = new Map([
   }],
   ['regular', {
     inner: [[0, 0, 29], [1, 0, 6], [2, 0, 4], [3, 0, 5]], removed: [4, 5, 6, 7],
+  }],
+  ['woodblock', {
+    inner: [[7, 3, 14], [2, 1, 2], [1, 0, 1], [0, 0, 1]], removed: [3, 4, 5, 6],
   }],
 ])
 
@@ -114,7 +119,7 @@ export function rccChainDonors(key, style) {
   switch (design.get(key)) {
   case water: return ['氵', '亠', '凵', '汴']
   case speech: return ['讠', '亅', '一', '丶', '犬', '讨', '狀', ...(style === 'fangsong' ? ['小'] : [])]
-  case tiger: return style === 'fangsong' ? ['虍', '凵', '丄'] : ['虍', 'ㄴ', 'ㅗ']
+  case tiger: return style === 'fangsong' || style === 'woodblock' ? ['虍', '凵', '丄'] : ['虍', 'ㄴ', 'ㅗ']
   case horse: return key === completeHorse ? ['馬'] : ['馬', '乙']
   default: return []
   }
@@ -238,7 +243,7 @@ export function rccChainContextParts(composer, key, region) {
   /** The document renderer scopes ㇯ to its two operands. Restore the removed
    * strokes to the left operand and give the right operand the matching shapes.
    * Their cancellation is already reflected in the visible cut-host outlines.
-   * @param {any[]} kept @param {any} glyph @param {number[]} removed @param {number[]} frame
+   * @param {any[]} kept @param {any} glyph @param {(number | Run)[]} removed @param {number[]} frame
    * @param {number[]} target @param {string} char @param {string} subtract */
   const subtraction = (kept, glyph, removed, frame, target, char, subtract) => {
     const take = piece(glyph, removed), box = mapped(take.box, frame, target)
@@ -287,7 +292,7 @@ export function rccChainContextParts(composer, key, region) {
     if (!cut) return null
     const glyph = native(composer, '虍', cut.digest)
     if (!glyph) return null
-    const fang = composer.fontStyle === 'fangsong'
+    const fang = composer.fontStyle === 'fangsong' || composer.fontStyle === 'woodblock'
     const consonant = fang ? composer.chainStroke('𠃊') : native(composer, 'ㄴ')
     const vowel = native(composer, fang ? '丄' : 'ㅗ')
     if (!consonant || !vowel) return null

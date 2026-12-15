@@ -5,7 +5,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from '../src/stroke-dono
 // Zhuque FangSong 0.212 (SIL OFL 1.1), pinned donor outlines used by the FangSong export.
 import glyphs from './fixtures/fangsong-stroke-donor.json' with { type: 'json' }
 
-const styles = ['sans', 'serif', 'regular', 'fangsong', 'pen-writing']
+const styles = ['sans', 'serif', 'regular', 'fangsong', 'pen-writing', 'woodblock']
 
 it('cuts the four arcs from each primary face’s ideographic zero', () => {
   for (const style of styles) {
@@ -45,6 +45,9 @@ it('labels a reconstruction and leaves it unavailable when its constituent is ex
   expect(result.strokeSource).toBe('reconstructed ㇘ from ㇄')
   expect(result.box).toEqual(donor.box)
   expect(reconstructStroke('㇘', 'fangsong', () => null)).toBeNull()
+  expect(reconstructStroke('㇘', 'woodblock', glyphOf).strokeSource).toBe('reconstructed ㇘ from ㇄')
+  expect(reconstructStroke('㇘', 'woodblock', () => null)).toBeNull()
+  expect(reconstructStroke('㇢', 'woodblock', glyphOf)).toBeNull()
   expect(reconstructStroke('㇘', 'sans', glyphOf)).toBeNull()
 })
 

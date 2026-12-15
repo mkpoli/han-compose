@@ -17,6 +17,7 @@ GLYPHS = {
     "fangsong": "△？",
     "regular": "𠒎𡷊⻌〤〥〧△？",
     "pen-writing": "凫卍凸裊鳬〤〥〧△？",
+    "woodblock": "凫⻎⻌〤〥〧？凸裊鳬",
 }
 
 

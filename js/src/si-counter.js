@@ -9,6 +9,7 @@ const crossbars = {
   serif: [325, 440, 52],
   fangsong: [368, 449, 32],
   'pen-writing': [360, 441, 29],
+  woodblock: [440, 505, 35],
 }
 
 // Stretch only the horizontals between the upright and the right shoulder.
@@ -20,6 +21,7 @@ const shoulders = {
   regular: [390, 253, 486, 133],
   fangsong: [369, 275, 630, 19],
   'pen-writing': [360, 281, 685, 41],
+  woodblock: [440, 202, 652, 20],
 }
 
 /** Adjust the native host before replacing its lower bend. Implied control

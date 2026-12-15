@@ -17,7 +17,7 @@ it('sketches both Serif kana enclosure operands correctly on first use', async (
 
 it('loads native brush operands for a nested kana enclosure', () => {
   const tree = ['⿰', '木', ['⿶', 'む', '子']]
-  for (const style of ['fangsong', 'regular', 'pen-writing']) {
+  for (const style of ['fangsong', 'regular', 'pen-writing', 'woodblock']) {
     expect(designedSources(tree, style)).toEqual(['む', '子'])
   }
   expect(designedSources(tree, 'sans')).toEqual([])

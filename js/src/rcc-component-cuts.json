@@ -4,14 +4,16 @@
     "serif": ["ac91915800fddb614bcb447c218d806a359563a5aacdfc1bfeae6d1bae85c3be", [0, 1, 2, 3]],
     "regular": ["ead3c6106cd468150863a34200c4b91b124d9867c60823f7a23439619bf340f5", [0, 1]],
     "fangsong": ["987a31d0a702a5c39d9f7b1399db6b3f899944c89095f5d10d57a7db7f71244e", [0, 2]],
-    "pen-writing": ["e85d16d12ab4363a57081b12a8bb2afa729a90bb9776f0fdbdf6513aa4d640b3", [0, 2]]
+    "pen-writing": ["e85d16d12ab4363a57081b12a8bb2afa729a90bb9776f0fdbdf6513aa4d640b3", [0, 2]],
+    "woodblock": ["c3cf964b5d656cbf39e640ced8345e40efe34968df03def2ebdc623e114ce257", [1, 2]]
   },
   "讨": {
     "sans": ["619ab914e80c41b48d2b2bbdbac143735c81a49c4c3314862aece4d3aa125585", [3, 4, 5, 6]],
     "serif": ["33662e23138b17d3f3527f34e293925eb3b13023ac7d96fdf5e44b8c5da4a84a", [0, 1, 2, 3, 4]],
     "regular": ["125b1609a19774d3d107b3a139da9acc3263f49536c1b6a7f1fb97c9419c2aa2", [2, 3]],
     "fangsong": ["268220b394ce0272d8d42976068453df2e9c967edbf4680c5418d1ff7bf72862", [1, 3]],
-    "pen-writing": ["78018270758fe8c4c4b3669243e842324a4f1be1b2119c6e2bb5eb9fb3396f4d", [1, 3]]
+    "pen-writing": ["78018270758fe8c4c4b3669243e842324a4f1be1b2119c6e2bb5eb9fb3396f4d", [1, 3]],
+    "woodblock": ["60cf6aca82adadc38660b4dc278a73e489923e15da415682052bfea902b0da6b", [0, 3]]
   },
   "汴": {
     "sans": ["11eb0bf60cb544ba6196cf642f24c3b261d786667a2918ddd2ddccbfad87e01c", [0, 1, 2]],

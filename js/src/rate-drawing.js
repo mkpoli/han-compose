@@ -4,8 +4,10 @@ import serif from '../data/rate-forms/serif.json' with { type: 'json' }
 import regular from '../data/rate-forms/regular.json' with { type: 'json' }
 import pen from '../data/rate-forms/pen-writing.json' with { type: 'json' }
 import fangsong from '../data/rate-forms/fangsong.json' with { type: 'json' }
+import woodblock from '../data/rate-forms/woodblock.json' with { type: 'json' }
 import slots from './rate-yao-slots.json' with { type: 'json' }
 import design from './yao-serif.json' with { type: 'json' }
+import penDesign from './yao-pen.json' with { type: 'json' }
 import { prepareWeight } from './mix-contours.js'
 import { svgPart } from './u26201-part.js'
 import { rateRenderChoice } from './rate-forms.js'
@@ -13,7 +15,7 @@ import { ASCENT, commands, fill, makePart, mapped, partInk, pathRings, placed, p
 import constants from './constants.json' with { type: 'json' }
 
 /** @type {Record<string,{contours:string[][],forms:Record<string,number[][]>}>} */
-const faces = {sans, serif, regular, 'pen-writing':pen, fangsong}
+const faces = {sans, serif, regular, 'pen-writing':pen, fangsong, woodblock}
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const cache = new Map()
 
@@ -23,30 +25,35 @@ function density(rings) {
   return mask.reduce((sum, value) => sum + value, 0) / mask.length
 }
 
-/** Start with the contextual drawing from the right of 𦈁, then match the
- * proportion of ink in the receiving center. Fit it to its original slot below.
- * @type {ReturnType<typeof prepareWeight>|undefined} */
-let weightReturning
-/** @param {ReturnType<typeof makePart>} target */
-function matchedReturning(target) {
-  if (!weightReturning) {
-    const rings = pathRings(design.forms.returning.right, 12).map(flat => {
+/** Start with the face's returning 幺 outline (Kureedo pen-kai for pen-writing,
+ * the contextual 𦈁 drawing for the other faces), then match the proportion of
+ * ink in the receiving center. Fit it to its original slot below.
+ * @type {Map<string, ReturnType<typeof prepareWeight>>} */
+const weightReturning = new Map()
+/** @param {ReturnType<typeof makePart>} target @param {string} style */
+function matchedReturning(target, style) {
+  const key = style === 'pen-writing' ? 'pen-writing' : 'default'
+  let weight = weightReturning.get(key)
+  if (!weight) {
+    const source = key === 'pen-writing' ? penDesign.forms.returning.standalone : design.forms.returning.right
+    const rings = pathRings(source, 12).map(flat => {
       const points = []
       for (let i = 0; i < flat.length; i += 2) points.push([flat[i], flat[i+1]])
       // prepareWeight measures inward normals on counterclockwise outer rings.
       return [...points, points[0]]
     })
-    weightReturning = prepareWeight(rings)
+    weight = prepareWeight(rings)
+    weightReturning.set(key, weight)
   }
   const targetInk = density(pathRings(svgPath([placed(target, target.box, target.box, 0, '')])))
   let low = 0.4, high = 1.9
-  const grows = density(weightReturning(high).map(r => r.flat())) > density(weightReturning(low).map(r => r.flat()))
-  let rings = weightReturning(1)
+  const grows = density(weight(high).map(r => r.flat())) > density(weight(low).map(r => r.flat()))
+  let rings = weight(1)
   for (let i = 0; i < 8; i++) {
-    const weight = (low + high) / 2
-    rings = weightReturning(weight)
-    if ((density(rings.map(r => r.flat())) < targetInk) === grows) low = weight
-    else high = weight
+    const mid = (low + high) / 2
+    rings = weight(mid)
+    if ((density(rings.map(r => r.flat())) < targetInk) === grows) low = mid
+    else high = mid
   }
   const d = rings.map(r => r.slice(0,-1).map(([x,y],i) =>
     (i ? 'L' : 'M') + x.toFixed(2) + ' ' + (ASCENT-y).toFixed(2)).join('') + 'Z').join('')
@@ -74,7 +81,7 @@ export function ratePart(text, style) {
     if (returning) {
       const surround = wound(makePart([...contours.slice(0, first), ...contours.slice(end)]))
       const originalCenter = makePart(contours.slice(first, end))
-      const center = matchedReturning(originalCenter)
+      const center = matchedReturning(originalCenter, style)
       part = svgPart(svgPath([
         placed(surround, surround.box, surround.box, partInk(surround), host),
         placed(center, center.box, originalCenter.box, partInk(center), '幺'),

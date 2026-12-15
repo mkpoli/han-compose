@@ -189,3 +189,31 @@ def test_a_clean_stretch_between_two_outlines_is_found_whatever_the_rounding_of_
     first.kindred = second.kindred = True
     found = [identities(parts) for _, _, parts in compose._linear_partitions(compose.Part([first, second]), 0, 2)]
     assert found == [identities([compose.Part([first]), compose.Part([second])])]
+
+
+def test_linear_prefers_total_likeness_over_minimax_stroke_stealing(monkeypatch):
+    # Modeled on 雽 (⿱雨乎): stealing the lower operand's top bar raises the upper operand's
+    # likeness slightly (0.54 -> 0.61) while collapsing the lower operand's (0.85 -> 0.57).
+    # Maximizing total likeness (with crossing penalty) keeps the clean partition.
+    top_bar = rectangle(0, 80, 100, 90)
+    stolen_bar = rectangle(0, 45, 100, 55)
+    bottom_body = rectangle(0, 0, 100, 40)
+    whole = compose.Part([top_bar, stolen_bar, bottom_body])
+    ref_top = compose.Part([top_bar])
+    ref_bot = compose.Part([stolen_bar, bottom_body])
+    c = composer({"A": ref_top, "B": ref_bot})
+
+    scores = {
+        (id(ref_top), (id(top_bar),)): 0.54,
+        (id(ref_bot), (id(stolen_bar), id(bottom_body))): 0.85,
+        (id(ref_top), (id(top_bar), id(stolen_bar))): 0.61,
+        (id(ref_bot), (id(bottom_body),)): 0.57,
+    }
+    monkeypatch.setattr(
+        c,
+        "_shape_likeness",
+        lambda part, ref: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
+    )
+    pieces = c._linear(whole, ("⿱", "A", "B"))
+    assert pieces is not None
+    assert identities(pieces) == identities([compose.Part([top_bar]), compose.Part([stolen_bar, bottom_body])])

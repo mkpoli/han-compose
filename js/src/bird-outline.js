@@ -1,7 +1,7 @@
 // @ts-nocheck
 import cuts from './bird-outline-cuts.json' with { type: 'json' }
 import { derived, fitted, mapped, partInk, partOf, placed, pointsBox, union } from './geometry.js'
-import { splitBirdCrest } from './bird-crest.js'
+import { splitBirdCrest, splitContourAt } from './bird-crest.js'
 import { hexOf } from './sha256.js'
 
 const frame = '#(-𠃌㇉)'
@@ -48,6 +48,7 @@ export function birdOutlineParts(composer, key, region) {
   const order = groups.get(key)
   const pick = indices => indices.map(i => glyph.contours[i])
   const pieces = { left: pick(spec.left), frame: pick(spec.frame), eye: pick([spec.eye]) }
+  if (spec.leftCut && pieces.left.length === 1) pieces.left = [splitContourAt(pieces.left[0], spec.leftCut)[1]]
   if (spec.crest === null) {
     const split = splitBirdCrest(pieces.frame[0], composer.fontStyle, char)
     if (!split) return null
