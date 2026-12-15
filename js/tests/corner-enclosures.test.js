@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { EM, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { files, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004 (SIL OFL 1.1), Sans export 6290a89809fd.
 import corners from './fixtures/sans-corner-frames.json' with { type: 'json' }
+// Zhuque Fangsong 0.212, TrionesType (SIL OFL 1.1), export b53713c2da0e.
+// The Fangsong ㇇ comes from the contours of 今.
+import fangsong from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
 
-function source() {
-  const data = { ...files, ...shards('g', Object.entries({ ...records, ...corners })) }
+function source(glyphs = corners) {
+  const data = { ...files, ...shards('g', Object.entries({ ...records, ...glyphs })) }
   return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
 }
 
@@ -120,22 +123,24 @@ test('both spellings cross the automatic cell threshold together', async () => {
 
 const hooked = '⿸⿺㇇王乚'
 const reversed = '⿺⿸㇇乚王'
-for (const layout of ['composed', 'cells']) {
-  test(`㇇ meets 乚 to the left of the upper operand in ${layout} (#685)`, async () => {
-    const src = source(), opts = { layout, separate: true }
+for (const [fontStyle, glyphs] of Object.entries({ sans: corners, fangsong })) for (const layout of ['composed', 'cells']) {
+  test(`㇇ meets 乚 to the left of the upper operand in ${fontStyle} ${layout} (#685)`, async () => {
+    const src = source(glyphs), opts = { fontStyle, layout, separate: true }
     for (const sequence of [hooked, reversed, '⿸⿺㇇⿱口口乚']) {
       const { parts } = await compose(src, sequence, opts)
       const [head, ...inside] = parts
       const foot = sequence === reversed ? inside.shift() : inside.pop()
       expect(inside).toHaveLength(sequence.includes('口') ? 2 : 1)
       expect(parts.map((p, i) => p.leaf ?? i)).toEqual(parts.map((_, i) => i))
-      const a = pathMask(head.d, 384), b = pathMask(foot.d, 384)
+      const size = 384
+      const a = pathMask(head.d, size), b = pathMask(foot.d, size)
       // Only the cap touches the falling stroke. The two legs diverge below it.
       const joint = a.findIndex((v, i) => v && b[i])
       expect(joint).toBeGreaterThanOrEqual(0)
       const end = a.findLastIndex((v, i) => v && b[i])
-      const rows = Math.floor(end / 384) - Math.floor(joint / 384)
-      expect(rows).toBeLessThan(0.16 * foot.box[3] * 384 / 1000)
+      const depth = index => ((Math.floor(index / size) + 0.5) * EM / size - foot.box[1]) / foot.box[3]
+      expect(depth(joint)).toBeLessThan(0.05)
+      expect(depth(end)).toBeLessThan(0.16)
       for (const body of inside) {
         expect(body.box[0]).toBeGreaterThan(right(head.box))
         expect(bottom(body.box)).toBeLessThan(bottom(foot.box))
@@ -145,11 +150,11 @@ for (const layout of ['composed', 'cells']) {
     }
   })
 
-  test(`joining ㇇ and 乚 preserves the visible extent of each spelling in ${layout}`, async () => {
-    const src = source()
+  test(`joining ㇇ and 乚 preserves the visible extent of each spelling in ${fontStyle} ${layout}`, async () => {
+    const src = source(glyphs)
     for (const sequence of [hooked, reversed]) {
-      const { d } = await compose(src, sequence, { layout })
-      const ordinary = new Composer(src.store(), { disableRules: ['hooked-stroke-frame'] })
+      const { d } = await compose(src, sequence, { fontStyle, layout })
+      const ordinary = new Composer(src.store(), { fontStyle, disableRules: ['hooked-stroke-frame'] })
       const parts = layout === 'cells' ? ordinary.cellLayout(ordinary.parse(sequence)) : ordinary.compose(sequence)
       const before = pointsBox(pathRings(svgPath(parts), 32).flat())
       pointsBox(pathRings(d, 32).flat()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
