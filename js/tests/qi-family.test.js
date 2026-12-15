@@ -151,3 +151,15 @@ it('separates the Woodblock falling strokes from both mouths at their joins', as
   expect(dot[3]).toBeLessThan((body[1] + body[3]) / 2)
   expect(dot[1]).toBeGreaterThan(ink(variant.parts[2].d)[3])
 })
+
+it('uses each lower row’s stack bounds and respects excluded donors', async () => {
+  const src = source([], withDottedVessel)
+  const divided = await compose(src, '⿱大𫩏', { exclude: ['丨'] })
+  expect(ink((await compose(src, '⿵太𫩏')).d)).toEqual(ink(divided.d))
+  for (const exclude of [['犬', '吅'], ['大']]) {
+    const stack = await compose(src, '⿱太𫩏', { exclude })
+    expect(stack.origins).toEqual(['太 in 器', '𫩏 in 器'])
+    expect((await compose(src, '⿵太𫩏', { exclude })).d).toEqual(stack.d)
+  }
+  expect((await compose(src, '⿱太𫩏', { exclude: ['丨'] })).origins).not.toContain('𫩏 in 器')
+})

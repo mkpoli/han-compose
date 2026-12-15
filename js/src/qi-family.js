@@ -26,7 +26,8 @@ export function qiOperands(node) {
 export function qiFamilyDonors(node) {
   const operands = qiOperands(node)
   if (!operands) return []
-  return [qiReference, '器', '器', '吅', '犬', ...(operands.includes('𫩏') ? ['丨'] : []), ...(operands.includes('𡗜') ? ['半'] : [])]
+  return [qiReference, '器', '器', '吅', '犬', ...(operands.length === 2 ? ['大'] : []),
+    ...(operands.includes('𫩏') ? ['丨'] : []), ...(operands.includes('𡗜') ? ['半'] : [])]
 }
 
 const inkRings = part => rings(part.contours, part.contours.map(c => c.light), 16)
@@ -192,7 +193,8 @@ function centre({ body, dot, lower, dog }, ch, composer, native, full) {
 export function qiFamilyParts(composer, operands, region, measure) {
   const middle = operands.at(-2), bottom = operands.at(-1)
   const native = nativeTemplate(composer)
-  const reference = native ? null : measure(qiReference)
+  const measureReference = () => composer.excluded('吅') || composer.excluded('犬') ? null : measure(qiReference)
+  const reference = native ? null : measureReference()
   const template = native ?? composedTemplate(reference, middle)
   if (!template) return null
   const post = operands.includes('𫩏') && !composer.excluded('丨') && composer.glyph('丨')
@@ -204,8 +206,9 @@ export function qiFamilyParts(composer, operands, region, measure) {
   const boxes = rows.map(bounds), extent = union(boxes)
   // Give both two-row spellings the same footprint. A complete vessel keeps
   // the ink bounds of its flat stack, falling back to the reference for 𡗜.
-  const stack = full ? '⿳' + operands.join('') : '⿱大吅'
-  const original = measure(stack) ?? reference ?? measure(qiReference)
+  const original = full
+    ? measure('⿳' + operands.join('')) ?? reference ?? measureReference()
+    : (middle === '大' || composer.excluded('大') ? null : measure('⿱大' + bottom)) ?? measure('⿱' + middle + bottom)
   if (!original) return null
   const originalInk = union(original.map(piece => bounds(freeze(piece))))
   const frame = mapped(originalInk, composer.face, region)

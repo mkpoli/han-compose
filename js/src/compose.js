@@ -3904,8 +3904,7 @@ export class Composer {
   qiParts(node, region) {
     if (this.readingQiReference) return null
     const operands = qiOperands(node)
-    if (!operands || operands.some(ch => this.excluded(ch)) ||
-        this.excluded('吅') || this.excluded('犬')) return null
+    if (!operands || operands.some(ch => this.excluded(ch))) return null
     // Measuring the ordinary stack has its own balance, joints and stroke state.
     const ordinary = new Composer(this.data, { fontStyle: this.fontStyle, exclude: this.exclude, face: this.face, keepBars: this.keepBars })
     ordinary.readingQiReference = true
@@ -6014,8 +6013,7 @@ export class Composer {
     if (!Array.isArray(child)) return null
     if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
     const vessel = qiOperands(child)
-    if (vessel?.length === 3 && !this.excluded('器') && !this.excluded('吅') && !this.excluded('犬') &&
-        !vessel.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '器' : null
+    if (vessel?.length === 3 && !this.excluded('器') && !vessel.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '器' : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
