@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'bun:test'
+import { compose, createSource } from '../src/loader.js'
+import {
+  isTrivialOverlayModifier,
+  parseEnclosureIndex,
+  parseOverlayModifier,
+} from '../src/parameterized.js'
+import { character, files, shards } from './fixtures/small-export.js'
+
+// Synthetic geometric glyphs in font coordinates (y up, EM_BOX = [0, -120, 1000, 880]):
+// 冂: left vertical [120, 0, 190, 800], right vertical [810, 0, 880, 800], top bar [120, 730, 880, 800].
+const JIONG = [[120, 0, 190, 800], [810, 0, 880, 800], [120, 730, 880, 800]]
+// 二: top bar [180, 560, 820, 630], bottom bar [80, 120, 920, 190].
+const ER = [[180, 560, 820, 630], [80, 120, 920, 190]]
+// 丨: vertical stem [465, 0, 535, 800].
+const SHU = [[465, 0, 535, 800]]
+// 一: horizontal bar [100, 365, 900, 435].
+const YI = [[100, 365, 900, 435]]
+// 〢: two vertical stems.
+const CHUAN2 = [[260, 0, 330, 800], [670, 0, 740, 800]]
+// 日: two verticals + three horizontals (top, middle, bottom).
+const RI = [
+  [160, 40, 230, 760], [770, 40, 840, 760],
+  [160, 690, 840, 760], [160, 365, 840, 435], [160, 40, 840, 110],
+]
+// ⺵: top bar + four vertical legs creating 3 open-bottom bays.
+const THREE_BAYS = [
+  [80, 720, 920, 800],
+  [80, 40, 150, 800], [340, 40, 410, 800], [590, 40, 660, 800], [850, 40, 920, 800],
+]
+// 丶: small dot.
+const DIAN = [[440, 340, 560, 460]]
+
+function makeSource() {
+  const input = {
+    ...files,
+    ...shards('g', [
+      ['冂', character('冂', JIONG)],
+      ['二', character('二', ER)],
+      ['丨', character('丨', SHU)],
+      ['一', character('一', YI)],
+      ['〢', character('〢', CHUAN2)],
+      ['日', character('日', RI)],
+      ['⺵', character('⺵', THREE_BAYS)],
+      ['丶', character('丶', DIAN)],
+    ]),
+  }
+  return createSource(async name => input[name] === undefined ? null : Uint8Array.from(Buffer.from(input[name])).buffer)
+}
+
+/** SVG box [x, y, width, height] (y down) helpers. */
+const xLeft = b => b[0]
+const xRight = b => b[0] + b[2]
+const yTop = b => b[1]
+const yBottom = b => b[1] + b[3]
+const centerX = b => b[0] + b[2] / 2
+const centerY = b => b[1] + b[3] / 2
+
+describe('parameterized modifier parsing', () => {
+  it('parses slice, matrix, reverse-matrix, and enclosure index modifiers', () => {
+    expect(parseOverlayModifier('1:')).toEqual({ front: { kind: 'slice', start: 1, end: null }, back: null })
+    expect(parseOverlayModifier(':-1')).toEqual({ front: { kind: 'slice', start: null, end: -1 }, back: null })
+    expect(parseOverlayModifier('1:-1')).toEqual({ front: { kind: 'slice', start: 1, end: -1 }, back: null })
+    expect(parseOverlayModifier('x_,x_')).toEqual({ front: { kind: 'matrix', rows: ['x_', 'x_'] }, back: null })
+    expect(parseOverlayModifier('1:|b')).toEqual({
+      front: { kind: 'slice', start: 1, end: null },
+      back: { kind: 'matrix', rows: ['b'] },
+    })
+    expect(parseOverlayModifier('bad!')).toBeNull()
+    expect(parseOverlayModifier('1|2|3')).toBeNull()
+
+    expect(isTrivialOverlayModifier(parseOverlayModifier(':'))).toBe(true)
+    expect(isTrivialOverlayModifier(parseOverlayModifier('x'))).toBe(true)
+    expect(isTrivialOverlayModifier(parseOverlayModifier('xx,xx'))).toBe(false)
+    expect(isTrivialOverlayModifier(parseOverlayModifier('x_,x_'))).toBe(false)
+
+    expect(parseEnclosureIndex('0')).toBe(0)
+    expect(parseEnclosureIndex('2')).toBe(2)
+    expect(parseEnclosureIndex('1:')).toBeNull()
+    expect(parseEnclosureIndex('-1')).toBeNull()
+  })
+})
+
+describe('parameterized overlay composition', () => {
+  it('positions ⿻[x_,x_]冂二, ⿻[_x,_x]冂二, ⿻[__,__]冂二, and ⿻[xx,xx]冂二 distinctly', async () => {
+    const source = makeSource()
+    const leftCross = await compose(source, '⿻[x_,x_]冂二')
+    const rightCross = await compose(source, '⿻[_x,_x]冂二')
+    const inside = await compose(source, '⿻[__,__]冂二')
+    const bothCross = await compose(source, '⿻[xx,xx]冂二')
+
+    const split = drawn => {
+      const frame = drawn.parts.find(p => p.origin === 'glyph 冂')
+      const bars = drawn.parts.filter(p => p.origin === 'glyph 二')
+      expect(frame).toBeDefined()
+      expect(bars.length).toBe(2)
+      return { frame: frame.box, bars: bars.map(p => p.box) }
+    }
+
+    // ⿻[x_,x_]冂二: both bars protrude past 冂's left edge and stop before 冂's right edge.
+    const lc = split(leftCross)
+    for (const bar of lc.bars) {
+      expect(xLeft(bar)).toBeLessThan(xLeft(lc.frame) - 20)
+      expect(xRight(bar)).toBeLessThan(xRight(lc.frame) + 10)
+      expect(xRight(bar)).toBeGreaterThan(centerX(lc.frame))
+    }
+
+    // ⿻[_x,_x]冂二: both bars start inside 冂's left stem and protrude past 冂's right edge.
+    const rc = split(rightCross)
+    for (const bar of rc.bars) {
+      expect(xLeft(bar)).toBeGreaterThan(xLeft(rc.frame) - 10)
+      expect(xLeft(bar)).toBeLessThan(centerX(rc.frame))
+      expect(xRight(bar)).toBeGreaterThan(xRight(rc.frame) + 20)
+    }
+
+    // ⿻[__,__]冂二: both bars stay inside 冂's horizontal span.
+    const ins = split(inside)
+    for (const bar of ins.bars) {
+      expect(xLeft(bar)).toBeGreaterThan(xLeft(ins.frame) - 5)
+      expect(xRight(bar)).toBeLessThan(xRight(ins.frame) + 5)
+    }
+
+    // ⿻[xx,xx]冂二: both bars protrude past both sides of 冂.
+    const bc = split(bothCross)
+    for (const bar of bc.bars) {
+      expect(xLeft(bar)).toBeLessThan(xLeft(bc.frame) - 20)
+      expect(xRight(bar)).toBeGreaterThan(xRight(bc.frame) + 20)
+    }
+  })
+
+  it('positions ⿻[l]丨一 and ⿻[r]丨一 on opposite sides of 丨', async () => {
+    const source = makeSource()
+    const left = await compose(source, '⿻[l]丨一')
+    const right = await compose(source, '⿻[r]丨一')
+    const lStem = left.parts.find(p => p.origin === 'glyph 丨').box
+    const lBar = left.parts.find(p => p.origin === 'glyph 一').box
+    const rStem = right.parts.find(p => p.origin === 'glyph 丨').box
+    const rBar = right.parts.find(p => p.origin === 'glyph 一').box
+
+    expect(centerX(lBar)).toBeLessThan(centerX(lStem))
+    expect(centerX(rBar)).toBeGreaterThan(centerX(rStem))
+  })
+
+  it('distinguishes ⿻[1:]丨日 (甲), ⿻[:-1]丨日 (由), ⿻[1:-1]丨日 (田), ⿻[:-2]丨日 (甴), ⿻[2:]丨日 (曱)', async () => {
+    const source = makeSource()
+    const jia = await compose(source, '⿻[1:]丨日')
+    const you = await compose(source, '⿻[:-1]丨日')
+    const tian = await compose(source, '⿻[1:-1]丨日')
+    const zha = await compose(source, '⿻[:-2]丨日')
+    const yue = await compose(source, '⿻[2:]丨日')
+
+    const pair = drawn => ({
+      stem: drawn.parts.find(p => p.origin === 'glyph 丨').box,
+      box: drawn.parts.find(p => p.origin === 'glyph 日').box,
+    })
+
+    // 甲 [1:]: stem starts at top bar of 日, protrudes below bottom bar of 日.
+    const pJia = pair(jia)
+    expect(yTop(pJia.stem)).toBeGreaterThanOrEqual(yTop(pJia.box) - 5)
+    expect(yBottom(pJia.stem)).toBeGreaterThan(yBottom(pJia.box) + 50)
+
+    // 由 [:-1]: stem protrudes above top bar of 日, stops at bottom bar of 日.
+    const pYou = pair(you)
+    expect(yTop(pYou.stem)).toBeLessThan(yTop(pYou.box) - 50)
+    expect(yBottom(pYou.stem)).toBeLessThanOrEqual(yBottom(pYou.box) + 5)
+
+    // 田 [1:-1]: stem stays between top and bottom bars of 日.
+    const pTian = pair(tian)
+    expect(yTop(pTian.stem)).toBeGreaterThanOrEqual(yTop(pTian.box) - 5)
+    expect(yBottom(pTian.stem)).toBeLessThanOrEqual(yBottom(pTian.box) + 5)
+
+    // 甴 [:-2]: stem protrudes above 日 and stops near the middle bar (above 由's bottom).
+    const pZha = pair(zha)
+    expect(yTop(pZha.stem)).toBeLessThan(yTop(pZha.box) - 50)
+    expect(yBottom(pZha.stem)).toBeLessThan(centerY(pZha.box) + 40)
+
+    // 曱 [2:]: stem starts near the middle bar and protrudes below 日.
+    const pYue = pair(yue)
+    expect(yTop(pYue.stem)).toBeGreaterThan(centerY(pYue.box) - 40)
+    expect(yBottom(pYue.stem)).toBeGreaterThan(yBottom(pYue.box) + 50)
+  })
+
+  it('trims per-column stems and per-row bars in ⿻[,._]〢二', async () => {
+    const source = makeSource()
+    const drawn = await compose(source, '⿻[,._]〢二')
+    const stems = drawn.parts.filter(p => p.origin === 'glyph 〢').map(p => p.box).sort((a, b) => xLeft(a) - xLeft(b))
+    const bars = drawn.parts.filter(p => p.origin === 'glyph 二').map(p => p.box).sort((a, b) => yTop(a) - yTop(b))
+    expect(stems.length).toBe(2)
+    expect(bars.length).toBe(2)
+    // Left vertical stops at bottom bar; right vertical continues below it.
+    expect(yBottom(stems[0])).toBeLessThan(yBottom(stems[1]) - 40)
+    // Top bar protrudes past right stem; bottom bar stops at right stem.
+    expect(xRight(bars[0])).toBeGreaterThan(xRight(bars[1]) + 40)
+  })
+})
+
+describe('parameterized indexed enclosures', () => {
+  it('places ⿴[0]日丶 in the upper cavity and ⿴[1]日丶 in the lower cavity', async () => {
+    const source = makeSource()
+    const top = await compose(source, '⿴[0]日丶')
+    const bot = await compose(source, '⿴[1]日丶')
+    const topDot = top.parts.find(p => p.origin === 'glyph 丶').box
+    const botDot = bot.parts.find(p => p.origin === 'glyph 丶').box
+    expect(centerY(topDot)).toBeLessThan(centerY(botDot) - 150)
+  })
+
+  it('places ⿵[0]⺵丶, ⿵[1]⺵丶, and ⿵[2]⺵丶 in left, middle, and right bays', async () => {
+    const source = makeSource()
+    const d0 = await compose(source, '⿵[0]⺵丶')
+    const d1 = await compose(source, '⿵[1]⺵丶')
+    const d2 = await compose(source, '⿵[2]⺵丶')
+    const x0 = centerX(d0.parts.find(p => p.origin === 'glyph 丶').box)
+    const x1 = centerX(d1.parts.find(p => p.origin === 'glyph 丶').box)
+    const x2 = centerX(d2.parts.find(p => p.origin === 'glyph 丶').box)
+    expect(x0).toBeLessThan(x1 - 100)
+    expect(x1).toBeLessThan(x2 - 100)
+  })
+})

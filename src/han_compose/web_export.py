@@ -54,6 +54,7 @@ import numpy as np
 
 from . import compose as C
 from . import compose_layout as L
+from .variant_witness import cut_completeness_ok, variant_witness_ok
 from . import kanjivg_cuts as K
 
 #: The export's own format; a change to any file's shape makes a new one. 4 is the style-aware
@@ -373,6 +374,48 @@ def _sibling_ink(composer: C.Composer, entry: tuple) -> float:
     return sum(composer.ink(n) for k, n in enumerate(here[1:]) if k != i)
 
 
+PEER_MASK_ATTEMPT_LIMIT = 3 * C.TYPICAL_HOSTS
+
+
+def _native_peer_masks_64(composer: C.Composer, place: str, operand: str, exclude_char: str) -> list:
+    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`,
+    cached per `(place, operand)` on `composer` and bounded in host attempts."""
+    cache = getattr(composer, "_export_peer_masks_64", None)
+    if cache is None:
+        cache = {}
+        try:
+            composer._export_peer_masks_64 = cache
+        except AttributeError:
+            cache = None
+    bucket_key = (place, operand)
+    if cache is not None and bucket_key in cache:
+        return [m for ch, m in cache[bucket_key] if ch != exclude_char]
+
+    index, _ = composer._index
+    entries = index.get(bucket_key, [])
+    collected: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    attempts = 0
+    for ch, tree, path, idx in entries:
+        if ch in seen or not composer.font.own(ch):
+            continue
+        if attempts >= PEER_MASK_ATTEMPT_LIMIT:
+            break
+        attempts += 1
+        found = composer._host_node(ch, tree, path, strict=True)
+        if found is None:
+            continue
+        m = C._square(found.pieces[idx], 64)
+        if m.any():
+            seen.add(ch)
+            collected.append((ch, m))
+            if len(collected) >= C.TYPICAL_HOSTS + 1:
+                break
+    if cache is not None:
+        cache[bucket_key] = collected
+    return [m for ch, m in collected if ch != exclude_char]
+
+
 def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict | None:
     """An entry's cut: None when `_host_node` does not cut it cleanly; else the piece as the indices
     `k` of the host glyph's contours it keeps (its outlines `p` instead, should a piece hold a
@@ -381,7 +424,28 @@ def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict 
     if host is None:
         return None
     char, tree, path, i = entry
+    here = _here(tree, path)
+    operand = here[1 + i]
     piece = host.pieces[i]
+    if isinstance(operand, str) and not variant_witness_ok(
+        piece, operand, lambda ch: composer.font.glyph(ch), C._square
+    ):
+        return None
+    if isinstance(operand, str) and len(operand) == 1 and composer.font.own(operand):
+        place = C.slot(here[0], i)
+        if not cut_completeness_ok(
+            piece,
+            operand,
+            place,
+            lambda ch: composer.font.glyph(ch),
+            lambda p: C._square(p, 64),
+            C._grown_mask,
+            lambda: _native_peer_masks_64(composer, place, operand, char),
+            missing_limit=C.TYPICAL_GLYPH,
+            skip_places=C.COMBINING_PLACES | C.ENCLOSING_PLACES,
+            overlay=C.OVERLAY,
+        ):
+            return None
     at = {id(c): k for k, c in enumerate(composer.font.glyph(char).contours)}
     out = {"b": _r(piece.box), "fr": _r(host.frame), "wh": int(host.whole), "g": round(float(host.gap), 2)}
     indices = [at.get(id(c)) for c in piece.contours]
@@ -439,6 +503,8 @@ def _clear_host_caches(composer: C.Composer) -> None:
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_own_counts"):
         getattr(composer, name).clear()
+    if hasattr(composer, "_export_peer_masks_64"):
+        composer._export_peer_masks_64.clear()
     composer.__dict__.pop("_plain", None)
     gc.collect()
 
@@ -1179,11 +1245,13 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         _replace(out / WORK / KIN, _dump(kin_table(composer, kin_lower(composer, lambda place, operand: (place, operand) in lists), log)))
 
     # Records: every operand the index holds, every character a sequence describes, every
-    # positional form, the parity drawings' leaves, every sequence the font draws, every variation
-    # sequence the main font draws with a glyph of its own (`variants`), every operand of
-    # the layout table, every operand with a host list, every letter the fonts draw (`letters`), and
-    # every letter the main font maps (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
-    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values())
+    # character with a known IDS sequence (so styles without fallback fonts can still compose
+    # unmapped characters like 実 or 𤍾 from their parts), every positional form, the parity
+    # drawings' leaves, every sequence the font draws, every variation sequence the main font
+    # draws with a glyph of its own (`variants`), every operand of the layout table, every operand
+    # with a host list, every letter the fonts draw (`letters`), every letter the main font maps
+    # (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
+    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.sequences)
              | letters(composer.font) | own_letters(composer.font) | fallback_cjk(composer.font))
     chars |= variants(composer.font)
     chars |= {form for forms in composer.forms.values() for form, _ in forms}
@@ -1618,21 +1686,28 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last character listed with it; `e` holds only what differs from that, a
-    sequence's own character or null for none."""
+    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
+    none."""
     characters = sorted(sequences)
-    implied = {sequences[character]: character for character in characters}
+    undrawn = [c for c in characters if sequences[c] not in described]
+    undrawn_set = set(undrawn)
+    implied = {sequences[character]: character for character in characters if character not in undrawn_set}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
                if implied.get(sequence) != described.get(sequence)}
-    return {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
-            "plain": "\n".join(sorted(plain))}
+    out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
+           "plain": "\n".join(sorted(plain))}
+    if undrawn:
+        out["undrawn"] = "\n".join(undrawn)
+    return out
 
 
 def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]]:
     """`identity` read back: (sequences, described, plain)."""
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
-    described = {sequence: character for character, sequence in sequences.items()}
+    undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
+    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)

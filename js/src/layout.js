@@ -41,9 +41,11 @@ export function readLayout(json) {
 
 const gelu = v => 0.5 * v * (1 + Math.tanh(0.7978845608028654 * (v + 0.044715 * v ** 3)))
 
-/** Both operands' boxes for the features `x`, in font units. */
-export function forward(layout, x) {
+/** Both operands' boxes for the features `x`, in font units, plus RMS seed disagreement (`spread`). */
+export function forwardWithSpread(layout, x) {
   const sum = new Float64Array(8)
+  const sumSq = new Float64Array(8)
+  const n = layout.seeds.length
   for (const layers of layout.seeds) {
     let h = Float32Array.from(x)
     layers.forEach(({ w, b }, k) => {
@@ -58,10 +60,24 @@ export function forward(layout, x) {
       if (k + 1 < layers.length) for (let j = 0; j < out.length; j++) out[j] = gelu(out[j])
       h = out
     })
-    for (let j = 0; j < 8; j++) sum[j] += h[j]
+    for (let j = 0; j < 8; j++) {
+      const val = h[j] * 1000
+      sum[j] += val
+      sumSq[j] += val * val
+    }
   }
-  const p = Array.from(sum, v => v / layout.seeds.length * 1000)
-  return [p.slice(0, 4), p.slice(4, 8)]
+  const p = Array.from(sum, v => v / n)
+  let varSum = 0
+  if (n > 1) {
+    for (let j = 0; j < 8; j++) varSum += Math.max(0, sumSq[j] / n - p[j] * p[j])
+  }
+  const spread = Math.sqrt(varSum / 8)
+  return { boxes: [p.slice(0, 4), p.slice(4, 8)], spread }
+}
+
+/** Both operands' boxes for the features `x`, in font units. */
+export function forward(layout, x) {
+  return forwardWithSpread(layout, x).boxes
 }
 
 /** The features of two operands under `op` (`compose_layout.features`): `records` are their bucket

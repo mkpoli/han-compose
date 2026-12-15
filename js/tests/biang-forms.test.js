@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { componentParts, isGroupedForm } from '../src/component-forms.js'
-import { makePart } from '../src/geometry.js'
+import { makePart, mapped } from '../src/geometry.js'
 import { specimenParts } from '../src/specimen-parts.js'
 import { files } from './fixtures/small-export.js'
 
@@ -61,15 +61,19 @@ it('emboldens interior FangSong and Regular biang components and thins 辶 with 
   }], [0, 0, 1000, 1000])
 
   for (const fontStyle of ['fangsong', 'regular']) {
-    const draw = inward => specimenParts({
+    const draw = (inward, activeFace = face, region = activeFace) => specimenParts({
       fontStyle,
       C: { face },
+      face: activeFace,
       excluded: () => false,
       glyph: () => samplePart(inward),
       glyphRecord: () => null,
-    }, tree, face, keyOf)
+    }, tree, region, keyOf)
     const outward = draw(false)
     const inward = draw(true)
+    const customFace = [100, -120, 900, 800]
+    const custom = draw(false, customFace)
+    outward.forEach((part, i) => expect(custom[i].target).toEqual(mapped(part.target, face, customFace)))
     expect(outward).toHaveLength(11)
     expect(outward.every(p => p.fixed === true)).toBe(true)
     // 辶 is thinned relative to the interior; all ten interior parts are emboldened.

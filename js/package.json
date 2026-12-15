@@ -110,6 +110,14 @@
       "types": "./types/bundled.d.ts",
       "default": "./src/bundled.js"
     },
+    "./regular-latin": {
+      "types": "./types/regular-latin.d.ts",
+      "default": "./src/regular-latin.js"
+    },
+    "./woodblock-katakana": {
+      "types": "./types/woodblock-katakana.d.ts",
+      "default": "./src/woodblock-katakana.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
@@ -241,7 +249,11 @@
     "./variation-product": {
       "types": "./types/variation-product.d.ts",
       "default": "./src/variation-product.js"
-    }
+    },
+    "./data/custom-components.json.gz": "./data/custom-components.json.gz",
+    "./data/custom-forms.json": "./data/custom-forms.json",
+    "./data/custom-forms.tsv": "./data/custom-forms.tsv",
+    "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
   "files": [
     "src",
@@ -256,6 +268,7 @@
     "test": "bun test tests",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
+    "bench:ablation": "bun scripts/bench-ablation.js",
     "check": "tsrs -p tsconfig.json --noEmit",
     "lint": "oxlint src scripts tests examples",
     "types": "tsrs -p tsconfig.json",

@@ -76,6 +76,7 @@ const folds = {
   regular: [.064, .81, .614, .90, .53, .692],
   fangsong: [.055, .817, .623, .918, .52, .704],
   'pen-writing': [.024, .627, .451, .941, .32, .02],
+  woodblock: [.153, .796, .363, .791, .383, .009],
 }
 
 /** @param {any} glyph @param {(x: number, y: number) => number[]} transform */

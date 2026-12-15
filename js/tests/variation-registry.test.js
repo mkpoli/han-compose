@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { createVariationRegistry, ivdCollections, ivdFamilies, ucvFamilies } from '../src/variation-registry.js'
+import { createVariationRegistry, ivdCollections, ivdFamilies, partFamilies, ucvFamilies } from '../src/variation-registry.js'
 import { exactRateForm, rateRegistry, rateVariationFamilies } from '../src/rate-forms.js'
 
 const registrations = `# IVD 2026-08-03
@@ -106,4 +106,28 @@ test('an operand cannot absorb a selected mark from its neighbour', () => {
 test('a collection can reuse an identifier on another base but cannot assign it twice on one base', () => {
   expect(() => ivdFamilies(registrations + '7387 E0110; Adobe-Japan1; CID+3952', '2026-08-03')).toThrow('Repeated IVD')
   expect(ivdFamilies(registrations + '8279 E0100; Adobe-Japan1; CID+3952', '2026-08-03')).toHaveLength(2)
+})
+
+test('partFamilies imports Han Part Index entries with exact and near spelling tiers', () => {
+  const families = partFamilies({
+    parts: [
+      {
+        id: 'P-00009',
+        head: '⻀',
+        kind: 'encoded',
+        family: 'grass',
+        spellings: [
+          { text: '⻀', tier: 'exact' },
+          { text: '艹\u{E0101}', tier: 'exact' },
+          { text: '卝', tier: 'near' },
+        ],
+      },
+      { id: 'P-00001', head: '一', kind: 'encoded', spellings: [{ text: '一', tier: 'exact' }] },
+    ],
+  })
+  expect(families).toHaveLength(1)
+  const reg = createVariationRegistry(families)
+  expect(reg.at('⿰女⿱卝辰', [1, 0])[0].family.id).toBe('part/P-00009')
+  expect(reg.match('part/P-00009', { tier: 'near' }).map(f => f.text)).toEqual(['卝'])
+  expect(reg.select('⿰女⿱卝辰', [1, 0], 'part/P-00009', 'P-00009-2')).toBe('⿰女⿱艹\u{E0101}辰')
 })

@@ -113,17 +113,18 @@ const baiHooks = new Map([
   ['fangsong', ['c838b0fe144da47c0842495746e9bd37c93911df1586a6a792ef825ce73e04ac', [0]]],
   ['regular', ['ad669b23065a2cba3e91abe492bb953772eddefe45d14ef4ef2cceda26c80a51', [4]]],
   ['pen-writing', ['3c59efb4ca6cb568b309a43c1ebb67567617b68db01363333583e8fdaa4ad998', [0]]],
+  ['woodblock', ['0ccb8c40e93ed2978c5f775fed1907055f1b7718ec980ba2aabe343f81de8121', [5]]],
 ])
 
 function baiReference(composer, outer, frame) {
-  const fang = composer.fontStyle === 'fangsong', host = fang ? '訇' : '匍'
+  const fang = composer.fontStyle === 'fangsong', unlabelled = fang || composer.fontStyle === 'woodblock', host = fang ? '訇' : '匍'
   const verified = baiHooks.get(composer.fontStyle)
   if (!verified || [host, fang ? '言' : '甫'].some(ch => composer.excluded(ch) || composer.forced(ch))) return null
   const [digest, indices] = verified, record = composer.glyphRecord(host)
   if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== digest) return null
-  // Fangsong leaves 訇 unlabelled. The other exports also label 勹 and 甫.
+  // Fangsong and Woodblock leave the donor unlabelled. The other exports also label 勹 and 甫.
   const held = record.p.map((_, i) => i).filter(i => !indices.includes(i))
-  if (!fang && ![[indices, record.ls?.勹], [held, record.ls?.甫]]
+  if (!unlabelled && ![[indices, record.ls?.勹], [held, record.ls?.甫]]
     .every(([expected, actual]) => actual?.length === expected.length && expected.every(i => actual.includes(i)))) return null
   const glyph = partOf(record), cut = cutContours(glyph, indices), content = cutContours(glyph, held)
   const native = placed(cut, cut.box, cut.box, outer.native, `host ${host}`, outer.weight)

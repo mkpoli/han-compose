@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { fill, pathRings } from '../src/geometry.js'
 import { files, records, shards } from './fixtures/small-export.js'
-// Noto Sans CJK, Noto Serif CJK, Zhuque FangSong, and Kureedo (SIL OFL), TW-Kai (CNS11643, OGDL 1.0).
+// Noto Sans CJK, Noto Serif CJK, Zhuque FangSong, and Kureedo (SIL OFL), TW-Kai (CNS11643, OGDL 1.0), Nôm Na Tống (MIT).
 import donors from './fixtures/ghost-outlines.json' with { type: 'json' }
 
 const id = '⿷⿱田儿厶'
@@ -28,7 +28,7 @@ for (const [fontStyle, donor] of Object.entries(donors)) {
 }
 
 
-for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
   it(`renders both R+07C5 groupings alike in ${fontStyle}`, async () => {
     const input = { ...files, ...shards('g', Object.entries({
       ...(donors[fontStyle] ? { 鬼: donors[fontStyle] } : {}),
