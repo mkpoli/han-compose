@@ -1086,6 +1086,74 @@ export declare class Composer {
     minFrameBoxes(node: any, region: any): any[][] | null;
     /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
     minFrame(node: any, region: any): any[] | null;
+    /** Shared host carrying both 亻 (L) and a short vertically-inset 丨 (C) in a ⿲亻丨X character
+     *  (攸, 修, 倏, 條, 絛, 脩, …), chosen to match the right operand's ink density. */
+    renGunHost(right: any): {
+        r0: any;
+        r1: any;
+        cut0: {
+            box: any;
+            count: any;
+        };
+        cut1: {
+            box: any;
+            count: any;
+        };
+        fr: any;
+        native: boolean;
+        exact: boolean;
+        score: number;
+    } | null;
+    /** Layout boxes for ⿲亻丨X: 亻 on the left, a short vertically-inset 丨 tucked beside 亻's stem
+     *  (as in 攸, 修, 條, 倏), and X fitted into the remaining right side of `region`. */
+    renGunBoxes(node: any, region: any): {
+        host: {
+            r0: any;
+            r1: any;
+            cut0: {
+                box: any;
+                count: any;
+            };
+            cut1: {
+                box: any;
+                count: any;
+            };
+            fr: any;
+            native: boolean;
+            exact: boolean;
+            score: number;
+        };
+        native: any;
+        boxes: any[][];
+    } | {
+        native?: undefined;
+        host: {
+            r0: any;
+            r1: any;
+            cut0: {
+                box: any;
+                count: any;
+            };
+            cut1: {
+                box: any;
+                count: any;
+            };
+            fr: any;
+            native: boolean;
+            exact: boolean;
+            score: number;
+        };
+        boxes: any[][];
+    } | {
+        native?: undefined;
+        host: null;
+        boxes: any[];
+    } | null;
+    /** A mouth keeps its counter proportions; other glyphs allow the usual component stretch. */
+    renGunRightBox(right: any, box: any): any;
+    /** Draws ⿲亻丨X using a shared 攸/修-family host for 亻 and short inset 丨 so 丨 is never
+     *  stretched into a full-height pillar and X keeps its right-side proportion. */
+    renGunTriple(node: any, region: any): any;
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
     overlay(children: any, region: any, note?: string): any;
