@@ -26,29 +26,40 @@ const fixture = () => {
   })
 }
 
-describe('⿸鹿 and ⿱鹿 spellings', () => {
-  it('respells each 鹿 frame written with ⿸ or ⿱, at any depth', () => {
+describe('⿸鹿 → ⿱鹿 twin spellings', () => {
+  it('respells each ⿸鹿 frame to ⿱鹿 at any depth, without rewriting ⿱鹿 to ⿸鹿', () => {
     expect(spellingTwins('⿸鹿米')).toEqual(['⿱鹿米'])
-    expect(spellingTwins('⿱鹿米')).toEqual(['⿸鹿米'])
     expect(spellingTwins('⿰扌⿸鹿米')).toEqual(['⿰扌⿱鹿米'])
-    expect(spellingTwins('⿸疒⿸鹿足')).toEqual(['⿸疒⿱鹿足'])
-    expect(spellingTwins('⿰⿸鹿米⿱鹿金').sort()).toEqual(['⿰⿱鹿米⿱鹿金', '⿰⿸鹿米⿸鹿金', '⿰⿱鹿米⿸鹿金'].sort())
-    for (const key of ['鹿', '⿰鹿米', '⿸广米', '⿸麻米', '⿲⿸鹿一⿸鹿二⿸鹿三⿸鹿四']) expect(spellingTwins(key)).toEqual([])
+    expect(spellingTwins('⿰月⿸鹿灬')).toEqual(['⿰月⿱鹿灬'])
+    expect(spellingTwins('⿰⿸鹿米⿸鹿几').sort()).toEqual(['⿰⿱鹿米⿸鹿几', '⿰⿸鹿米⿱鹿几', '⿰⿱鹿米⿱鹿几'].sort())
+    expect(spellingTwins('⿰⿸鹿米⿱鹿金')).toEqual(['⿰⿱鹿米⿱鹿金'])
+    for (const key of ['鹿', '⿱鹿米', '⿱鹿金', '⿰鹿米', '⿸广米', '⿸麻米', '⿲⿸鹿一⿸鹿二⿸鹿三⿸鹿四']) {
+      expect(spellingTwins(key)).toEqual([])
+    }
   })
 
-  it('contracts either spelling at both levels to the native glyph', async () => {
+  it('contracts ⿸鹿 spellings at both levels to the native glyph', async () => {
     const source = fixture()
     for (const [text, native] of [
       ['⿸鹿米', '麋'], ['⿱鹿米', '麋'],
       ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿰扌麋', '攗'],
       ['⿱艹⿸鹿米', '蘪'], ['⿱艹⿱鹿米', '蘪'],
-      ['⿸鹿金', '鏖'], ['⿱鹿金', '鏖'],
+      ['⿸鹿金', '鏖'],
     ]) {
       const drawing = await compose(source, text)
       expect(drawing.origins).toEqual([`glyph ${native}`])
       expect(drawing.d).toBeTruthy()
       expect(drawing.d).toBe((await compose(source, native)).d)
     }
+  })
+
+  it('keeps ⿱鹿金 distinct from ⿸鹿金 (鏖)', async () => {
+    const source = fixture()
+    const enclosed = await compose(source, '⿸鹿金')
+    const stacked = await compose(source, '⿱鹿金')
+    expect(enclosed.origins).toEqual(['glyph 鏖'])
+    expect(stacked.origins).not.toEqual(['glyph 鏖'])
+    expect(stacked.d).not.toBe(enclosed.d)
   })
 
   it('keeps exclusion and separate drawing from taking the twin glyph', async () => {
@@ -63,15 +74,20 @@ describe('⿸鹿 and ⿱鹿 spellings', () => {
   })
 
   const sansDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7/sans-6290a89')
-  it.if(fs.existsSync(sansDir))('draws the regional spellings of 攗, 蘪, 鏖, 臕 and 𤼗 natively from a local export', async () => {
+  it.if(fs.existsSync(sansDir))('draws the regional spellings of 麋, 攗, 蘪 and 臕 natively while keeping ⿱鹿金 distinct from 鏖', async () => {
     const source = createSource(async name => {
       const file = path.join(sansDir, name)
       if (!fs.existsSync(file)) return null
       const buf = fs.readFileSync(file)
       return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
     })
-    for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿱鹿金', '鏖'], ['⿰月⿸鹿灬', '臕'], ['⿸疒⿱鹿足', '𤼗']]) {
+    for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿰月⿸鹿灬', '臕']]) {
       expect((await compose(source, text, { fontStyle: 'sans' })).origins).toEqual([`glyph ${native}`])
     }
+    const enclosed = await compose(source, '⿸鹿金', { fontStyle: 'sans' })
+    const stacked = await compose(source, '⿱鹿金', { fontStyle: 'sans' })
+    expect(enclosed.origins).toEqual(['glyph 鏖'])
+    expect(stacked.origins).not.toEqual(['glyph 鏖'])
+    expect(stacked.d).not.toBe(enclosed.d)
   })
 })

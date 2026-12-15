@@ -655,17 +655,19 @@ def is_mark(char: str) -> bool:
     return char not in TONES and any(first <= point <= last for first, last in _mark_ranges())
 
 
-#: Frames that sources write both as an enclosure and as a stack over the same part: 麋 is ⿸鹿米 in
-#: G, H, T and P sources and ⿱鹿米 in J and K sources.
+#: Frames whose J/K stacked sequence (⿱鹿X) also accepts the G/H/T/P enclosure spelling (⿸鹿X):
+#: 麋 is ⿸鹿米 in G, H, T and P sources and ⿱鹿米 in J and K sources. Enclosure sequences (⿸鹿金
+#: for 鏖) do not claim the stacked spelling (⿱鹿金), which stays structurally distinct.
 TWIN_FRAMES = frozenset("鹿")
 #: At most this many twin frames in one sequence are respelled, which bounds the twins to 2^n - 1.
 MAX_TWIN_FRAMES = 3
 
 
 def spelling_twins(sequence: str) -> list[str]:
-    """The other spellings of a sequence, with each twin frame at any depth written as ⿸ or ⿱
-    (⿰月⿸鹿灬 as ⿰月⿱鹿灬); empty when it has none or too many."""
-    at = [i for i in range(len(sequence) - 1) if sequence[i] in ("⿸", "⿱") and sequence[i + 1] in TWIN_FRAMES]
+    """The enclosure (⿸) spellings for a stacked (⿱) twin frame at any depth (⿱鹿米 as ⿸鹿米,
+    ⿰月⿱鹿灬 as ⿰月⿸鹿灬); empty when it has none or too many. Enclosure frames (⿸鹿金) are
+    not rewritten to ⿱ so stacked sequences remain distinct from enclosed characters."""
+    at = [i for i in range(len(sequence) - 1) if sequence[i] == "⿱" and sequence[i + 1] in TWIN_FRAMES]
     if not at or len(at) > MAX_TWIN_FRAMES:
         return []
     out = []
@@ -673,7 +675,7 @@ def spelling_twins(sequence: str) -> list[str]:
         chars = list(sequence)
         for bit, i in enumerate(at):
             if mask & (1 << bit):
-                chars[i] = "⿱" if chars[i] == "⿸" else "⿸"
+                chars[i] = "⿸"
         out.append("".join(chars))
     return out
 

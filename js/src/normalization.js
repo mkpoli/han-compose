@@ -18,25 +18,28 @@
 
 const DEFAULTS = Object.freeze({ records: 256, nodes: 256, depth: 32, work: 4096 })
 
-/** Frames that sources write both as an enclosure and as a stack over the same part: 麋 is ⿸鹿米
- *  in G, H, T and P sources and ⿱鹿米 in J and K sources. */
+/** Frames whose G/H/T/P enclosure spelling (⿸鹿X) corresponds to a J/K stacked export sequence
+ *  (⿱鹿X): 麋 is ⿸鹿米 in G/H/T/P sources and ⿱鹿米 in J/K sources. The reverse (⿱鹿X → ⿸鹿X)
+ *  is intentionally not rewritten so stacked sequences like ⿱鹿金 stay distinct from enclosed 鏖
+ *  (⿸鹿金). */
 const TWIN_FRAMES = Object.freeze(['鹿'])
 /** At most this many twin frames in one key are respelled, which bounds the lookups to 2^n - 1. */
 const MAX_TWIN_FRAMES = 3
 
-/** The other spellings of a key, with each twin frame at any depth written as ⿸ or ⿱
- *  (⿰月⿸鹿灬 as ⿰月⿱鹿灬); empty when the key has none or too many.
+/** Stacked (⿱) spellings corresponding to enclosure (⿸) twin frames at any depth in a key
+ *  (⿸鹿米 → ⿱鹿米, ⿰月⿸鹿灬 → ⿰月⿱鹿灬); empty when the key has none or too many.
+ *  Stacked frames (⿱鹿金) are never rewritten to ⿸, keeping them distinct from enclosed glyphs.
  *  @param {string} key @returns {string[]} */
 export function spellingTwins(key) {
   const chars = [...key], at = []
   for (let i = 0; i + 1 < chars.length; i++) {
-    if ((chars[i] === '⿸' || chars[i] === '⿱') && TWIN_FRAMES.includes(chars[i + 1])) at.push(i)
+    if (chars[i] === '⿸' && TWIN_FRAMES.includes(chars[i + 1])) at.push(i)
   }
   if (!at.length || at.length > MAX_TWIN_FRAMES) return []
   const out = []
   for (let mask = 1; mask < 1 << at.length; mask++) {
     const copy = chars.slice()
-    at.forEach((i, bit) => { if (mask & (1 << bit)) copy[i] = copy[i] === '⿸' ? '⿱' : '⿸' })
+    at.forEach((i, bit) => { if (mask & (1 << bit)) copy[i] = '⿱' })
     out.push(copy.join(''))
   }
   return out
