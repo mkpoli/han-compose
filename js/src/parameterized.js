@@ -330,6 +330,77 @@ function remapPartsY(parts, fromSpan, toSpan) {
 }
 
 /**
+ * Measure the clear protruding stem fraction at the `'bottom'` or `'top'` of `parts` inside `box`:
+ * the contiguous run of rows at that end where horizontal ink span stays narrow (`<= 0.38` of ink width),
+ * stopping before any wide body or hanging side-vertical feet.
+ * @param {any[]} parts
+ * @param {number[]} box
+ * @param {'bottom' | 'top'} side
+ * @param {number} [size]
+ * @returns {number}
+ */
+function clearStemFrac(parts, box, side, size = 64) {
+  const info = rasterInfo(parts, box, size)
+  if (!info) return 0
+  const { mask, rMin, rMax, cMin, cMax } = info
+  const inkW = cMax - cMin + 1
+  const inkH = rMax - rMin + 1
+  if (inkW <= 0 || inkH <= 0) return 0
+  let stemRows = 0
+  const start = side === 'bottom' ? rMax : rMin
+  const step = side === 'bottom' ? -1 : 1
+  for (let r = start; r >= rMin && r <= rMax; r += step) {
+    const off = r * size
+    let lo = size, hi = -1
+    for (let c = cMin; c <= cMax; c++) {
+      if (!mask[off + c]) continue
+      if (c < lo) lo = c
+      if (c > hi) hi = c
+    }
+    if (hi < lo) continue
+    if ((hi - lo + 1) / inkW > 0.38) break
+    stemRows++
+  }
+  return stemRows / inkH
+}
+
+/**
+ * Piecewise-linear vertical warp of a placed part's contours (`light` and `heavy`) that expands
+ * its clear protruding stem from `fromFrac` to `toFrac` while compressing its body cleanly.
+ * Clones `part` and its contours so cached glyphs are never mutated.
+ * @param {any} placedPart
+ * @param {'bottom' | 'top'} side
+ * @param {number} fromFrac
+ * @param {number} toFrac
+ */
+function warpStemZone(placedPart, side, fromFrac, toFrac) {
+  const part = placedPart?.part
+  if (!part?.contours?.length || toFrac <= fromFrac + 0.02 || toFrac >= 0.7 || fromFrac <= 0.02) return placedPart
+  const [, sy0, , sy1] = placedPart.source
+  const sh = sy1 - sy0
+  if (sh <= 0) return placedPart
+  const sSplit = side === 'bottom' ? sy0 + fromFrac * sh : sy1 - fromFrac * sh
+  const tSplit = side === 'bottom' ? sy0 + toFrac * sh : sy1 - toFrac * sh
+  /** @param {number} y */
+  const mapY = y => {
+    if (y <= sSplit) return sy0 + ((y - sy0) / Math.max(sSplit - sy0, 1e-6)) * (tSplit - sy0)
+    return tSplit + ((y - sSplit) / Math.max(sy1 - sSplit, 1e-6)) * (sy1 - tSplit)
+  }
+  /** @param {number[]} pts */
+  const remapPts = pts => {
+    const out = pts.slice()
+    for (let i = 1; i < out.length; i += 2) out[i] = mapY(out[i])
+    return out
+  }
+  const contours = part.contours.map((/** @type {any} */ c) => ({
+    ...c,
+    light: remapPts(c.light),
+    heavy: remapPts(c.heavy),
+  }))
+  return { ...placedPart, part: { ...part, contours } }
+}
+
+/**
  * Layout a slice-modified overlay `⿻[start:end] A B`.
  * `A` is the vertical component; `B` is the horizontal component.
  * @param {any} composer
@@ -357,7 +428,10 @@ function layoutSliceOverlay(composer, children, spec, region) {
   const probeBV = findVerticals(probeB, probeBoxB, 64, false)
   const bBoxW = probeBoxB[2] - probeBoxB[0], bBoxH = probeBoxB[3] - probeBoxB[1]
   const hasVerticalStem = probeBV.some(b => (b.x1 - b.x0) < bBoxW * 0.6 || bBoxH > bBoxW * 1.2)
+  /** @type {'bottom' | 'top' | null} */
   let stemZoneMode = null
+  let stemFromFrac = 0
+  let stemToFrac = 0
   let bTarget
   if (!hasVerticalStem && topProtrude !== botProtrude) {
     const probeA = composer.node(children[0], natA)
@@ -366,25 +440,20 @@ function layoutSliceOverlay(composer, children, spec, region) {
     const aInkH = probeBoxA[3] - probeBoxA[1]
     if (probeAH.length && aInkH > 1) {
       const m = probeH.length
-      const frac = m === 1 ? 0.45 : Math.min(0.82, m / (m + 0.8))
-      if (topProtrude) {
-        const botStemFrac = (probeAH[probeAH.length - 1].y0 - probeBoxA[1]) / aInkH
-        if (botStemFrac >= 0.12) {
-          stemZoneMode = 'bottom'
-          const bH = m === 1
-            ? Math.min(probeBoxB[3] - probeBoxB[1], botStemFrac * rH * 0.5)
-            : botStemFrac * rH * frac
-          bTarget = [natB[0], region[1], natB[2], region[1] + Math.max(bH, rH * 0.08)]
-        }
-      } else {
-        const topStemFrac = (probeBoxA[3] - probeAH[0].y1) / aInkH
-        if (topStemFrac >= 0.12) {
-          stemZoneMode = 'top'
-          const bH = m === 1
-            ? Math.min(probeBoxB[3] - probeBoxB[1], topStemFrac * rH * 0.5)
-            : topStemFrac * rH * frac
-          bTarget = [natB[0], region[3] - Math.max(bH, rH * 0.08), natB[2], region[3]]
-        }
+      const side = topProtrude ? 'bottom' : 'top'
+      const clearFrac = clearStemFrac(probeA, probeBoxA, side)
+      if (clearFrac >= 0.08) {
+        stemZoneMode = side
+        stemFromFrac = clearFrac
+        const minStem = m === 1 ? 0.22 : (m === 2 ? 0.38 : Math.min(0.48, 0.22 + 0.08 * m))
+        stemToFrac = Math.max(clearFrac, minStem)
+        const frac = m === 1 ? 0.50 : Math.min(0.76, m / (m + 0.9))
+        const bH = m === 1
+          ? Math.min(probeBoxB[3] - probeBoxB[1], stemToFrac * rH * 0.5)
+          : stemToFrac * rH * frac
+        bTarget = side === 'bottom'
+          ? [natB[0], region[1], natB[2], region[1] + Math.max(bH, rH * 0.08)]
+          : [natB[0], region[3] - Math.max(bH, rH * 0.08), natB[2], region[3]]
       }
     }
   }
@@ -434,6 +503,9 @@ function layoutSliceOverlay(composer, children, spec, region) {
     const boxA = groupBox(partsA, aTarget)
     if (boxA[1] > aY0 + 1 || boxA[3] < aY1 - 1) {
       partsA = remapPartsY(partsA, [boxA[1], boxA[3]], [aY0, aY1])
+    }
+    if (partsA.length === 1 && stemToFrac > stemFromFrac + 0.02) {
+      partsA = [warpStemZone(partsA[0], stemZoneMode, stemFromFrac, stemToFrac)]
     }
   }
 
