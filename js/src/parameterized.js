@@ -308,7 +308,7 @@ function remapPartsX(parts, fromSpan, toSpan) {
     const [x0, y0, x1, y1] = p.target
     const nx0 = tx0 + ((x0 - fx0) / fw) * (tx1 - tx0)
     const nx1 = tx0 + ((x1 - fx0) / fw) * (tx1 - tx0)
-    return { ...p, target: [nx0, y0, nx1, y1], fixed: true }
+    return { ...p, target: [nx0, y0, nx1, y1] }
   })
 }
 
@@ -325,7 +325,7 @@ function remapPartsY(parts, fromSpan, toSpan) {
     const [x0, y0, x1, y1] = p.target
     const ny0 = ty0 + ((y0 - fy0) / fh) * (ty1 - ty0)
     const ny1 = ty0 + ((y1 - fy0) / fh) * (ty1 - ty0)
-    return { ...p, target: [x0, ny0, x1, ny1], fixed: true }
+    return { ...p, target: [x0, ny0, x1, ny1] }
   })
 }
 
@@ -409,38 +409,7 @@ function layoutSliceOverlay(composer, children, spec, region) {
   let partsB = composer.node(children[1], bTarget)
   let boxB = groupBox(partsB, bTarget)
   if (stemZoneMode) {
-    const m = probeH.length
-    const bands = partsB.length === 1 ? splitPartBands(partsB[0], 'y', m) : null
-    if (bands) {
-      const base = partsB[0]
-      const bSpanH = bTarget[3] - bTarget[1]
-      const faceH = (composer.face?.[3] ?? EM_BOX[3]) - (composer.face?.[1] ?? EM_BOX[1])
-      const scaleRef = rH / Math.max(faceH, 1)
-      const maxBarH = m === 1 ? bSpanH : bSpanH / (m * 1.45)
-      partsB = bands.map((band, i) => {
-        const sub = derived(base.part, band.contours)
-        const xMapped = mapped(sub.box, base.source, [natB[0], bTarget[1], natB[2], bTarget[3]])
-        const natBarH = sub.box[3] - sub.box[1]
-        const barH = Math.min(Math.max(natBarH * scaleRef, 1e-6), maxBarH)
-        let y0, y1
-        if (m === 1) {
-          y0 = stemZoneMode === 'bottom' ? bTarget[1] : bTarget[3] - barH
-          y1 = y0 + barH
-        } else {
-          // Distribute bar centers evenly from top of bTarget (i=0) to bottom of bTarget (i=m-1).
-          const t = i / (m - 1)
-          const cy = (bTarget[3] - barH / 2) * (1 - t) + (bTarget[1] + barH / 2) * t
-          y0 = cy - barH / 2
-          y1 = cy + barH / 2
-        }
-        /** @type {any} */
-        const out = placed(sub, sub.box, [xMapped[0], y0, xMapped[2], y1], base.native, base.origin, base.weight)
-        if (base.flips) out.flips = base.flips
-        out.fixed = true
-        return out
-      })
-      boxB = groupBox(partsB, bTarget)
-    } else if ((boxB[2] - boxB[0]) < (natB[2] - natB[0]) * 0.95) {
+    if ((boxB[2] - boxB[0]) < (natB[2] - natB[0]) * 0.95) {
       partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [natB[0], natB[2]])
       boxB = groupBox(partsB, bTarget)
     }
@@ -468,8 +437,6 @@ function layoutSliceOverlay(composer, children, spec, region) {
     }
   }
 
-  for (const p of partsA) p.fixed = true
-  for (const p of partsB) p.fixed = true
   return [...partsA, ...partsB]
 }
 
@@ -687,7 +654,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
           /** @type {any} */
           const out = placed(sub, sub.box, [lx, cur[1], rx, cur[3]], base.native, base.origin, base.weight)
           if (base.flips) out.flips = base.flips
-          out.fixed = true
           return out
         })
       }
@@ -730,7 +696,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
             /** @type {any} */
             const out = placed(sub, sub.box, [cur[0], Math.min(ny0, ny1 - 1), cur[2], Math.max(ny1, ny0 + 1)], base.native, base.origin, base.weight)
             if (base.flips) out.flips = base.flips
-            out.fixed = true
             return out
           })
         }
@@ -760,8 +725,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
     }
   }
 
-  for (const p of partsA) p.fixed = true
-  for (const p of partsB) p.fixed = true
   return [...partsA, ...partsB]
 }
 
@@ -954,7 +917,5 @@ export function indexedEnclose(composer, op, children, note, region) {
   if (index === 0 && rooms.length === 1) return null
   if (index >= rooms.length) return null
   const inner = composer.node(children[1], rooms[index])
-  for (const p of outer) p.fixed = true
-  for (const p of inner) p.fixed = true
   return [...outer, ...inner]
 }

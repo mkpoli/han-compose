@@ -198,26 +198,25 @@ describe('parameterized overlay composition', () => {
     const source = makeSource()
     const shenEr = await compose(source, '⿻[:-1]申二')
     const shen = shenEr.parts.find(p => p.origin === 'glyph 申').box
-    const shenBars = shenEr.parts.filter(p => p.origin === 'glyph 二').map(p => p.box).sort((a, b) => yTop(a) - yTop(b))
-    expect(shenBars.length).toBe(2)
-    // Both bars of 二 sit in the lower stem zone below 申's box (roughly bottom 30% of 申).
+    const er = shenEr.parts.find(p => p.origin === 'glyph 二').box
+    // 二 sits in the lower stem zone below 申's box (roughly bottom 30% of 申).
     const shenBoxBottom = yTop(shen) + shen[3] * (1 - 260 / 860)
-    expect(yTop(shenBars[0])).toBeGreaterThan(shenBoxBottom)
-    expect(yTop(shenBars[1])).toBeGreaterThan(yBottom(shenBars[0]))
-    // 申's bottom stem stops at 二's bottom bar, and 二 keeps its full horizontal width.
-    expect(Math.abs(yBottom(shen) - centerY(shenBars[1]))).toBeLessThan(20)
-    expect(shenBars[1][2]).toBeGreaterThan(700)
-    expect(shen[2]).toBeGreaterThan(shenBars[1][2] * 0.72)
+    expect(yTop(er)).toBeGreaterThan(shenBoxBottom)
+    // 申's bottom stem reaches into 二's lower bar, and 二 keeps its full horizontal width.
+    expect(yBottom(shen)).toBeGreaterThan(centerY(er))
+    expect(yBottom(shen)).toBeLessThanOrEqual(yBottom(er) + 5)
+    expect(er[2]).toBeGreaterThan(700)
+    expect(shen[2]).toBeGreaterThan(er[2] * 0.72)
 
     const youEr = await compose(source, '⿻[1:]由二')
     const you = youEr.parts.find(p => p.origin === 'glyph 由').box
-    const youBars = youEr.parts.filter(p => p.origin === 'glyph 二').map(p => p.box).sort((a, b) => yTop(a) - yTop(b))
-    expect(youBars.length).toBe(2)
-    // Both bars of 二 sit in the upper stem zone above 由's box (roughly top 37% of 由).
+    const erTop = youEr.parts.find(p => p.origin === 'glyph 二').box
+    // 二 sits in the upper stem zone above 由's box (roughly top 37% of 由).
     const youBoxTop = yTop(you) + you[3] * (300 / 800)
-    expect(yBottom(youBars[1])).toBeLessThan(youBoxTop)
-    expect(Math.abs(yTop(you) - centerY(youBars[0]))).toBeLessThan(20)
-    expect(youBars[1][2]).toBeGreaterThan(700)
+    expect(yBottom(erTop)).toBeLessThan(youBoxTop)
+    expect(yTop(you)).toBeLessThan(centerY(erTop))
+    expect(yTop(you)).toBeGreaterThanOrEqual(yTop(erTop) - 5)
+    expect(erTop[2]).toBeGreaterThan(700)
 
     // Single-bar B (一) also attaches to the protruding stem rather than cutting through the box.
     const shenYi = await compose(source, '⿻[:-1]申一')
