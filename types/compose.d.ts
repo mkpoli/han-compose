@@ -1311,8 +1311,10 @@ export declare class Composer {
      *  `branch`: the index within this node first, then the indices of the nodes below it. A caller
      *  that needs a node's own operands reads `branch[0]` before this runs on the node above. */
     flatten(groups: any): any;
+    /** The cover root a component ends in (one of `COVER_ROOTS`), or `null` if it is not a cover. */
+    coverRoot(ch: any, seen?: Set<any>): any;
     /** Whether a component is 冖-shaped: a root, or a sequence ending in one. */
-    isCover(ch: any, seen?: Set<any>): any;
+    isCover(ch: any, seen?: Set<any>): boolean;
     /** A roof below a stacked part (冖, 雨) sits on it: the roof's bar is its upper edge, and the part
      *  above rests on the bar, as 學 and 覺 set the 冖 on the 𦥑. Raise the roof where the layout left
      *  a seam narrower than `FACING`; a wider gap is the layout's own. */
