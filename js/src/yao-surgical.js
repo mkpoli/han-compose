@@ -10,19 +10,31 @@ import { arity, splitToneMarks } from './tree.js'
 import { svgPart, yaoPart } from './u26201-part.js'
 import { resolveYaoForm, u26201Forms } from './yao-forms.js'
 import { yaoDecomposition, yaoOccurrences } from './yao-occurrences.js'
+import { resolveSilkBottomForm, silkBottomForms } from './silk-forms.js'
+import { silkBottomPart } from './silk-part.js'
+import { silkOccurrences } from './silk-occurrences.js'
 
 /** @typedef {{ yCut: number, stemX0: number, stemX1: number }} StemCut */
 /** @typedef {{ indices: number[], box: number[], score: number, rawScore: number, stemCut?: StemCut }} YaoGroup */
-/** @typedef {{ host: string, paths: number[][], edits: { index: number, path: number[], formId: string }[] }} CollapsedYaoHost */
+/** @typedef {{ index: number, path: number[], formId: string }} SiteEdit */
+/** @typedef {{ host: string, paths: number[][], edits: SiteEdit[], bottomEdits: SiteEdit[] }} CollapsedYaoHost */
 
 /** @type {Record<string, [string, string, number]>} */
 const hostDescriptions = /** @type {any} */ (hostsIndex.descriptions)
 const variantTokens = u26201Forms.flatMap(form => [form.text, ...form.aliases])
+const silkBottomTokens = silkBottomForms.map(form => form.text)
 
 /** Fast check before parsing whether a sequence contains any explicit 幺 variant token.
  * @param {string} text */
 export function containsYaoVariant(text) {
   for (const token of variantTokens) if (text.includes(token)) return true
+  return false
+}
+
+/** Fast check before parsing whether a sequence contains any explicit 糹/糸 lower-part variant token.
+ * @param {string} text */
+export function containsSilkBottomVariant(text) {
+  for (const token of silkBottomTokens) if (text.includes(token)) return true
   return false
 }
 
@@ -45,10 +57,13 @@ function hostByExpansion() {
 }
 
 const NUMBERED_ALIAS = /^&X-0*([0-9]{1,4});$/
-/** Normalize a single token back to plain 幺 / {n} for reverse host lookup.
+const SILK_BOT = '\uE000'
+const SILK_NODE = '\uE001'
+/** Normalize a single token back to plain 幺 / {n} / SILK_BOT for reverse host lookup.
  * @param {string} token */
 function normalizeLeaf(token) {
   if (resolveYaoForm(token)) return '幺'
+  if (resolveSilkBottomForm(token)) return SILK_BOT
   const numbered = NUMBERED_ALIAS.exec(token)
   return numbered ? `{${numbered[1]}}` : token
 }
@@ -62,59 +77,101 @@ function collapseTree(text, lookupEncoded = null) {
   const byIds = hostByExpansion()
   const hosts = new Set()
   let at = 0
-  /** @returns {string | null} */
+  /** Expand each child's candidate set (at most 2 per SILK_NODE) into matched host candidates.
+   * Plain 糹 (not edited by VR/7CF9) is never substituted, keeping VR/5E7A collapsing exact.
+   * @param {string} op @param {string[][]} childOptions @returns {string[]} */
+  const lookupSeq = (op, childOptions) => {
+    /** @type {string[]} */
+    const out = []
+    const seen = new Set()
+    const add = (/** @type {string} */ k) => { if (!seen.has(k)) { seen.add(k); out.push(k) } }
+    /** @type {string[]} */
+    const picked = []
+    /** @param {number} idx */
+    const walk = idx => {
+      if (idx === childOptions.length) {
+        const seq = op + picked.join('')
+        const found = byIds.get(seq) ?? lookupEncoded?.(seq) ?? null
+        if (found) {
+          if ([...found].length === 1) hosts.add(found)
+          add(found)
+        }
+        return
+      }
+      for (const opt of childOptions[idx]) {
+        if (opt === SILK_NODE) {
+          picked.push('糹')
+          walk(idx + 1)
+          picked.pop()
+          picked.push('糸')
+          walk(idx + 1)
+          picked.pop()
+        } else {
+          picked.push(opt)
+          walk(idx + 1)
+          picked.pop()
+        }
+      }
+    }
+    walk(0)
+    if (out.length) return out
+    return [op + childOptions.map(opts => (opts[0] === SILK_NODE ? '糹' : opts[0])).join('')]
+  }
+  /** @returns {string[] | null} */
   function read() {
     if (at >= list.length) return null
     const tok = list[at++]
     const count = arity(tok.text)
     if (count > 0) {
+      /** @type {string[][]} */
       const children = []
       for (let i = 0; i < count; i++) {
         const child = read()
         if (child === null) return null
         children.push(child)
       }
-      const seq = tok.text + children.join('')
-      const matched = byIds.get(seq) ?? lookupEncoded?.(seq) ?? null
-      if (matched) {
-        if ([...matched].length === 1) hosts.add(matched)
-        return matched
+      if (tok.text === '⿱' && children.length === 2 && children[0].includes('幺') && children[1].includes(SILK_BOT)) {
+        hosts.add('糹')
+        hosts.add('糸')
+        return [SILK_NODE]
       }
-      return seq
+      return lookupSeq(tok.text, children)
     }
     const { rest, tones } = splitToneMarks(tok.text)
     if (tones) return null
     const norm = normalizeLeaf(rest)
     if (norm === '幺') hosts.add('幺')
-    return norm
+    return [norm]
   }
-  const key = read()
-  if (key === null || at !== list.length) return null
-  return { key, hosts }
+  const keys = read()
+  if (keys === null || at !== list.length) return null
+  const resolved = keys.map(k => (k === SILK_NODE ? '糹' : k))
+  const single = resolved.find(k => [...k].length === 1) ?? resolved[0]
+  return { key: single, hosts }
 }
 
 /** Collect every documented host character (including `幺`) that any subtree of `text` collapses to,
  * so the loader can prefetch their native glyph shards in the initial pass.
  * @param {string} text @returns {string[]} */
 export function collectYaoHosts(text) {
-  if (!containsYaoVariant(text)) return []
+  if (!containsYaoVariant(text) && !containsSilkBottomVariant(text)) return []
   const collapsed = collapseTree(text)
   return collapsed ? [...collapsed.hosts] : ['幺']
 }
 
 /** If `text` is an edited spelling of an encoded host character `H`, recover `H` and each edited 幺
- * site's occurrence index, path, and canonical form ID.
+ * and/or 糹/糸 lower-part site's occurrence index, path, and canonical form ID.
  * @param {string} text @param {((seq: string) => string | null) | null} [lookupEncoded]
  * @returns {CollapsedYaoHost | null} */
 export function collapseYaoHost(text, lookupEncoded = null) {
-  if (!containsYaoVariant(text)) return null
+  if (!containsYaoVariant(text) && !containsSilkBottomVariant(text)) return null
   const collapsed = collapseTree(text, lookupEncoded)
   if (!collapsed || [...collapsed.key].length !== 1) return null
   const host = collapsed.key
   const hostSites = yaoOccurrences(host)
   const textSites = yaoOccurrences(text)
   if (!hostSites.length || hostSites.length !== textSites.length) return null
-  /** @type {{ index: number, path: number[], formId: string }[]} */
+  /** @type {SiteEdit[]} */
   const edits = []
   for (let i = 0; i < hostSites.length; i++) {
     const a = hostSites[i].path, b = textSites[i].path
@@ -122,8 +179,20 @@ export function collapseYaoHost(text, lookupEncoded = null) {
     const formId = textSites[i].form
     if (formId) edits.push({ index: i, path: a, formId })
   }
-  if (!edits.length) return null
-  return { host, paths: hostSites.map(s => s.path), edits }
+  /** @type {SiteEdit[]} */
+  const bottomEdits = []
+  if (containsSilkBottomVariant(text)) {
+    const silkSites = silkOccurrences(text)
+    for (const site of silkSites) {
+      if (!site.form || !site.path.length) continue
+      const yaoPath = [...site.path.slice(0, -1), 0]
+      const idx = hostSites.findIndex(s => s.path.length === yaoPath.length && s.path.every((v, k) => v === yaoPath[k]))
+      if (idx < 0) return null
+      bottomEdits.push({ index: idx, path: site.path, formId: site.form })
+    }
+  }
+  if (!edits.length && !bottomEdits.length) return null
+  return { host, paths: hostSites.map(s => s.path), edits, bottomEdits }
 }
 
 const GRID = 16
@@ -934,42 +1003,165 @@ function stemJoinY(rep, targetBox, stemCut) {
   return Math.max(stemCut.yCut + 15, Math.min(stemCut.yCut + 85, mid))
 }
 
-/** Replace only the edited 幺 occurrence(s) inside `glyph`, keeping every other stroke and layout
- * proportion native to `host`. On 5-contour native detached 幺 glyphs (Noto Serif CJK JP), keeps
- * native strokes untouched for `detached` and edits only the upper turn for `folded`/`returning`;
- * falls back to weight-matched whole-幺 replacement on merged/other glyphs (preserving the lower
- * vertical stem intact on stem-fused 糸/系 contours).
+/** Weight-match a face-native 糹/糸 lower-part (`small`, `straight`, or `dots`) into `targetBox`
+ * using the host's native `refPart` stroke density so the swapped bottom matches surrounding strokes.
+ * @param {string} formId @param {{ contours: any[], box: number[] }} refPart
+ * @param {number[]} targetBox @param {string} [fontStyle] */
+function matchedSilkBottom(formId, refPart, targetBox, fontStyle = 'serif') {
+  const refBox = refPart.box
+  const targetInk = inkDensity(rings(refPart.contours, refPart.contours.map(c => c.light), 6), refBox)
+  const base = silkBottomPart(formId, fontStyle)
+  const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
+  const ringPts = pathRings(fittedSvg, 8).map(flat => {
+    const pts = []
+    for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
+    return [...pts, pts[0]]
+  })
+  if (!ringPts.length || !targetInk) return base
+  // Slightly scale target ink for 3-dot vs stemmed forms so dots stay crisp and stems stay balanced.
+  const goalInk = formId === 'dots' ? targetInk * 0.72 : targetInk * 0.88
+  const wfn = prepareWeight(ringPts)
+  let lo = 0.72, hi = 1.45
+  const grows = inkDensity(wfn(hi).map(r => r.flat()), targetBox) > inkDensity(wfn(lo).map(r => r.flat()), targetBox)
+  let bestRings = wfn(1)
+  for (let i = 0; i < 6; i++) {
+    const mid = (lo + hi) / 2
+    bestRings = wfn(mid)
+    if ((inkDensity(bestRings.map(r => r.flat()), targetBox) < goalInk) === grows) lo = mid
+    else hi = mid
+  }
+  const d = bestRings.map(r => r.slice(0, -1).map(([x, y], i) =>
+    (i ? 'L' : 'M') + x.toFixed(2) + ' ' + (ASCENT - y).toFixed(2)).join('') + 'Z').join('')
+  return svgPart(d)
+}
+
+/** Find the vertical join height inside `upperBox` where `upperContours`'s lowest stroke crosses
+ * the center column `[cx - halfW, cx + halfW]`.
+ * @param {any[]} upperContours @param {number[]} upperBox @param {number} cx @param {number} halfW */
+function upperBarJoinY(upperContours, upperBox, cx, halfW) {
+  const [, ty0, , ty1] = upperBox
+  const lowLimit = ty0 + (ty1 - ty0) * 0.45
+  let minY = Infinity, sumY = 0, count = 0
+  for (const c of upperContours) {
+    for (const flat of rings([c], [c.light], 6)) {
+      for (let i = 0; i < flat.length; i += 2) {
+        const x = flat[i], y = flat[i + 1]
+        if (x >= cx - halfW && x <= cx + halfW && y <= lowLimit) {
+          if (y < minY) minY = y
+          sumY += y
+          count++
+        }
+      }
+    }
+  }
+  const mid = count ? (minY + sumY / count) / 2 : ty0 + 32
+  return Math.max(ty0 + 18, Math.min(ty0 + 80, mid))
+}
+
+/** Replace only the edited 幺 and/or 糹/糸 lower-part occurrence(s) inside `glyph`, keeping every
+ * other stroke and layout proportion native to `host`.
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
- * @param {number[][]} paths @param {{ index: number, path: number[], formId: string }[]} edits
+ * @param {number[][]} paths @param {SiteEdit[]} edits
  * @param {number[]} region @param {boolean} atRoot
- * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null, nativeYao?: { contours: any[], box: number[] } | null }} [opts] */
+ * @param {{ fontStyle?: string, isPrimary?: boolean, nativeInk?: number | null, nativeYao?: { contours: any[], box: number[] } | null, bottomEdits?: SiteEdit[] }} [opts] */
 export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts = {}) {
-  const { fontStyle = 'serif', isPrimary = true, nativeInk = null, nativeYao = null } = opts
+  const { fontStyle = 'serif', isPrimary = true, nativeInk = null, nativeYao = null, bottomEdits = [] } = opts
   const groups = alignedYaoGroups(glyph, host, paths.length, fontStyle, isPrimary, nativeYao)
   if (!groups) return null
   const cut = new Set()
   /** @type {any[]} */
   const nativeAdditions = []
-  /** @type {{ group: YaoGroup, formId: string }[]} */
+  /** @type {{ group: YaoGroup, formId: string, skipStem?: boolean }[]} */
   const wholeSwaps = []
+  /** @type {Map<number, any[]>} */
+  const upperContoursBySite = new Map()
+  const botByIdx = new Map(bottomEdits.map(e => [e.index, e]))
+
   for (const edit of edits) {
     const group = groups[edit.index]
     if (!group) return null
+    const hasBottomEdit = botByIdx.has(edit.index)
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
     if (native5) {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
-      if (edit.formId === 'folded') nativeAdditions.push(...foldedContoursFromNative(native5))
-      else if (edit.formId === 'returning') nativeAdditions.push(...returningContoursFromNative(native5))
-      else wholeSwaps.push({ group, formId: edit.formId })
+      if (edit.formId === 'folded') {
+        const added = foldedContoursFromNative(native5)
+        nativeAdditions.push(...added)
+        upperContoursBySite.set(edit.index, added)
+      } else if (edit.formId === 'returning') {
+        const added = returningContoursFromNative(native5)
+        nativeAdditions.push(...added)
+        upperContoursBySite.set(edit.index, added)
+      } else {
+        wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+      }
     } else {
       group.indices.forEach(i => cut.add(i))
-      wholeSwaps.push({ group, formId: edit.formId })
+      wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
     }
   }
+
+  // Locate and replace lower silk contours (`小` / `𡭔` / `{86}`) for each bottom-edited site.
+  const allBoxes = glyph.contours.map(c => pointsBox(c.light))
+  /** @type {{ index: number, group: YaoGroup, formId: string, bottomBox: number[], refPart: { contours: any[], box: number[] } }[]} */
+  const bottomSwaps = []
+  for (const botEdit of bottomEdits) {
+    const group = groups[botEdit.index]
+    if (!group) return null
+    const [gx0, gy0, gx1, gy1] = group.box
+    const gw = gx1 - gx0, gh = gy1 - gy0
+    const yaoIdxSet = new Set(group.indices)
+    const srcContours = group.indices.map(i => glyph.contours[i])
+    const origSrcBox = union(srcContours.map(c => pointsBox(c.light)))
+    const maxGapBelow = Math.max(95, gh * 0.45)
+    const minBotY = group.stemCut
+      ? Math.min(origSrcBox[1] - 35, gy0 - Math.max(240, gh * 1.15))
+      : gy0 - Math.max(240, gh * 1.15)
+    /** @type {number[]} */
+    const lowerIdxs = []
+    for (let k = 0; k < allBoxes.length; k++) {
+      if (yaoIdxSet.has(k) || cut.has(k)) continue
+      const b = allBoxes[k]
+      if (b[1] < gy0 + gh * 0.25 && b[3] < gy0 + gh * 0.48 &&
+          b[3] >= gy0 - maxGapBelow && b[1] >= minBotY &&
+          b[0] >= gx0 - gw * 0.35 && b[2] <= gx1 + gw * 0.35 &&
+          (b[2] - b[0]) <= gw * 1.15) {
+        lowerIdxs.push(k)
+      }
+    }
+    lowerIdxs.forEach(k => cut.add(k))
+
+    let refUpperPart
+    if (group.stemCut) {
+      const stemCut = group.stemCut
+      const upperClipped = clipContoursToRects(srcContours, [
+        [origSrcBox[0] - 20, stemCut.yCut, origSrcBox[2] + 20, origSrcBox[3] + 20],
+      ], polyBox => polyBox[3] > stemCut.yCut + 40)
+      refUpperPart = upperClipped.length ? makePart(upperClipped) : makePart(srcContours)
+      // If 幺 itself was NOT edited, keep the native upper 幺 verbatim while discarding the fused stem!
+      if (!edits.some(e => e.index === botEdit.index)) {
+        group.indices.forEach(i => cut.add(i))
+        nativeAdditions.push(...upperClipped)
+        upperContoursBySite.set(botEdit.index, upperClipped)
+      }
+    } else {
+      refUpperPart = makePart(srcContours)
+      if (!upperContoursBySite.has(botEdit.index)) upperContoursBySite.set(botEdit.index, srcContours)
+    }
+
+    const lowerBoxes = lowerIdxs.map(k => allBoxes[k])
+    if (group.stemCut) lowerBoxes.push([group.stemCut.stemX0, origSrcBox[1], group.stemCut.stemX1, group.stemCut.yCut])
+    const rawBot = lowerBoxes.length ? union(lowerBoxes) : [gx0, glyph.box[1], gx1, gy0]
+    const bx0 = Math.min(rawBot[0], gx0 + gw * 0.04)
+    const bx1 = Math.max(rawBot[2], gx1 - gw * 0.04)
+    const by0 = rawBot[1]
+    bottomSwaps.push({ index: botEdit.index, group, formId: botEdit.formId, bottomBox: [bx0, by0, bx1, gy0], refPart: refUpperPart })
+  }
+
   const keep = glyph.contours.filter((_, i) => !cut.has(i))
   const target = atRoot ? fitted(glyph.box, region, constants.STRETCH) : region
-  if (!wholeSwaps.length) {
+  if (!wholeSwaps.length && !bottomSwaps.length) {
     if (!cut.size) {
       // Every edited site is already native detached: place identically to the unedited host glyph.
       const fit = fitted(glyph.box, region, constants.STRETCH)
@@ -978,9 +1170,10 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     const outPart = derived(glyph, [...keep, ...nativeAdditions], glyph.box)
     return [{ ...placed(outPart, glyph.box, target, partInk(outPart), `${host} · 幺`), fixed: true }]
   }
+
   const pieces = []
   const kept = [...keep, ...nativeAdditions]
-  for (const { group, formId } of wholeSwaps) {
+  for (const { group, formId, skipStem } of wholeSwaps) {
     const srcContours = group.indices.map(i => glyph.contours[i])
     let orig
     if (group.stemCut) {
@@ -988,24 +1181,52 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
       const upperContours = clipContoursToRects(srcContours, [[origBox[0] - 20, group.stemCut.yCut, origBox[2] + 20, origBox[3] + 20]])
       orig = upperContours.length ? makePart(upperContours) : makePart(srcContours)
       const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
-      const joinY = stemJoinY(rep, group.box, group.stemCut)
-      const stemCut = group.stemCut
-      const stemContours = clipContoursToRects(srcContours, [
-        [origBox[0] - 20, origBox[1] - 20, origBox[2] + 20, stemCut.yCut - 4],
-        [stemCut.stemX0 - 6, stemCut.yCut - 30, stemCut.stemX1 + 6, joinY],
-      ], polyBox =>
-        polyBox[0] <= stemCut.stemX1 + 12 &&
-        polyBox[2] >= stemCut.stemX0 - 12 &&
-        polyBox[1] <= origBox[1] + (stemCut.yCut - origBox[1]) * 0.45
-      )
-      kept.push(...stemContours)
+      if (!skipStem) {
+        const joinY = stemJoinY(rep, group.box, group.stemCut)
+        const stemCut = group.stemCut
+        const stemContours = clipContoursToRects(srcContours, [
+          [origBox[0] - 20, origBox[1] - 20, origBox[2] + 20, stemCut.yCut - 4],
+          [stemCut.stemX0 - 6, stemCut.yCut - 30, stemCut.stemX1 + 6, joinY],
+        ], polyBox =>
+          polyBox[0] <= stemCut.stemX1 + 12 &&
+          polyBox[2] >= stemCut.stemX0 - 12 &&
+          polyBox[1] <= origBox[1] + (stemCut.yCut - origBox[1]) * 0.45
+        )
+        kept.push(...stemContours)
+      }
+      const idx = groups.indexOf(group)
+      if (idx >= 0) upperContoursBySite.set(idx, rep.contours)
       pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
     } else {
       orig = makePart(srcContours)
       const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
+      const idx = groups.indexOf(group)
+      if (idx >= 0) upperContoursBySite.set(idx, rep.contours)
       pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
     }
   }
+
+  for (const { index, group, formId, bottomBox, refPart } of bottomSwaps) {
+    const [bx0, by0, bx1] = bottomBox
+    const [, gy0, , gy1] = group.box
+    const bw = bx1 - bx0, gh = gy1 - gy0
+    let targetBotBox
+    if (formId === 'dots') {
+      const gap = Math.max(18, gh * 0.05)
+      const by1 = gy0 - gap
+      const maxH = Math.max(210, bw * 0.62)
+      const adjY0 = by1 - by0 > maxH ? by1 - maxH : by0
+      targetBotBox = [bx0, adjY0, bx1, by1]
+    } else {
+      const upperContours = upperContoursBySite.get(index) ?? refPart.contours
+      const cx = (bx0 + bx1) / 2
+      const joinY = upperBarJoinY(upperContours, group.box, cx, bw * 0.18)
+      targetBotBox = [bx0, by0, bx1, joinY]
+    }
+    const botPart = matchedSilkBottom(formId, refPart, targetBotBox, fontStyle)
+    pieces.push(placed(botPart, botPart.box, targetBotBox, partInk(botPart), `糹 · ${formId}`))
+  }
+
   // Normalize outer winding via `wound` so kept host/stem contours always share `WINDING` with `rep`
   // and overlapping stem-to-幺 junctions stay solidly filled under SVG nonzero fill-rule.
   const baseGlyph = /** @type {any} */ (glyph).reverse ? glyph : wound(glyph)
