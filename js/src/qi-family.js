@@ -4,12 +4,30 @@ import { brushQiRows } from './qi-brush-cuts.js'
 import { backwards, segments, windingOf, derived, drawnContours, makePart, mapped, partInk, placed, pointsBox, rings, union } from './geometry.js'
 
 export const qiReference = '⿳吅犬吅'
-const sequences = new Set(['⿳吅犬𫩏', '⿳吅太吅', '⿳吅𡗜吅', '⿳吅大𫩏', '⿳𫩏犬吅', '⿳𫩏大吅'])
-export const isQiFamily = node => Array.isArray(node) && !node.note && node.length === 4 && sequences.has(node.join(''))
+const isMouth = ch => ch === '吅' || ch === '𫩏'
+const isBody = ch => ch === '大' || ch === '犬' || ch === '太'
+const isPair = node => Array.isArray(node) && !node.note && node.length === 3
+const isLowerPair = node => isPair(node) && (node[0] === '⿱' || node[0] === '⿵') && isBody(node[1]) && isMouth(node[2])
+
+// The two lower rows stand alone or form the bottom of a four-mouth stack.
+// Keep their written leaf order for the editor, regardless of grouping.
+export function qiOperands(node) {
+  if (!Array.isArray(node) || node.note) return null
+  const [op, a, b, c] = node
+  if (op === '⿳' && node.length === 4 && isMouth(a) && isMouth(c) &&
+      (isBody(b) || (b === '𡗜' && a === '吅' && c === '吅'))) return [a, b, c]
+  if (isLowerPair(node)) return [a, b]
+  if (op !== '⿱' || node.length !== 3) return null
+  if (isMouth(a) && isLowerPair(b)) return [a, b[1], b[2]]
+  if (isPair(a) && a[0] === '⿱' && isMouth(a[1]) && isBody(a[2]) && isMouth(b)) return [a[1], a[2], b]
+  return null
+}
 
 export function qiFamilyDonors(node) {
-  if (!isQiFamily(node)) return []
-  return [qiReference, '器', '器', '吅', '犬', ...(node.includes('𫩏') ? ['丨'] : []), ...(node[2] === '𡗜' ? ['半'] : [])]
+  const operands = qiOperands(node)
+  if (!operands) return []
+  return [qiReference, '器', '器', '吅', '犬', ...(operands.length === 2 ? ['大'] : []),
+    ...(operands.includes('𫩏') ? ['丨'] : []), ...(operands.includes('𡗜') ? ['半'] : [])]
 }
 
 const inkRings = part => rings(part.contours, part.contours.map(c => c.light), 16)
@@ -107,12 +125,11 @@ function composedTemplate(reference, middle) {
   if (reference?.length !== 3 || reference.some(p => p.cut || p.flips)) return null
   const [upper, dog, lower] = reference.map(freeze)
   const [x0, y0, x1, y1] = bounds(dog)
-  if (middle === '犬') return { upper, lower, dog }
   const dots = dog.contours.filter(c => {
     const b = pointsBox(c.light)
     return b[0] > (x0 + x1) / 2 && b[1] > (y0 + y1) / 2
   })
-  if (dots.length !== 1) return null
+  if (dots.length !== 1) return middle === '犬' ? { upper, lower, dog } : null
   return { upper, lower, body: derived(dog, dog.contours.filter(c => c !== dots[0])), dot: derived(dog, dots) }
 }
 
@@ -128,11 +145,19 @@ function lowerDotBox(body, dotBox, lower, box) {
   return [x - w * scale / 2, y - h * scale / 2, x + w * scale / 2, y + h * scale / 2]
 }
 
-function centre({ body, dot, lower, dog }, ch, composer, native) {
+function centre({ body, dot, lower, dog }, ch, composer, native, full) {
   if (dog) return dog
   if (ch === '大') return body
-  if (ch === '犬') return derived(body, [...body.contours, ...dot.contours])
-  const dotBox = bounds(dot), box = union([bounds(body), dotBox])
+  const dotBox = bounds(dot), bodyBox = bounds(body)
+  if (ch === '犬') {
+    // The Regular dot overhangs the right edge. FangSong's rises above 大.
+    // Move just the dot inside the undotted rows so the mouths stay put.
+    const right = Math.max(bodyBox[2], bounds(lower)[2])
+    const dx = Math.min(0, right - dotBox[2]), dy = full ? 0 : Math.min(0, bodyBox[3] - dotBox[3])
+    const mark = dx || dy ? fit(dot, dotBox.map((v, i) => v + (i % 2 ? dy : dx))) : dot.contours
+    return derived(body, [...body.contours, ...mark])
+  }
+  const box = union([bodyBox, dotBox])
   if (ch === '太') {
     const target = native ? lowerDotBox(body, dotBox, lower, box) : mapped([.435, .015, .62, .24], unit, box)
     return target && derived(body, [...body.contours, ...fit(dot, target, body)])
@@ -165,24 +190,30 @@ function centre({ body, dot, lower, dog }, ch, composer, native) {
   return derived(body, contours)
 }
 
-export function qiFamilyParts(composer, node, region, measure) {
+export function qiFamilyParts(composer, operands, region, measure) {
+  const middle = operands.at(-2), bottom = operands.at(-1)
   const native = nativeTemplate(composer)
-  const reference = native ? null : measure(qiReference)
-  const template = native ?? composedTemplate(reference, node[2])
+  const measureReference = () => composer.excluded('吅') || composer.excluded('犬') ? null : measure(qiReference)
+  const reference = native ? null : measureReference()
+  const template = native ?? composedTemplate(reference, middle)
   if (!template) return null
-  const { upper, lower } = template
-  const post = node.includes('𫩏') && !composer.excluded('丨') && composer.glyph('丨')
-  const rows = [node[1] === '吅' ? upper : dividedMouth(upper, post), centre(template, node[2], composer, Boolean(native)),
-    node[3] === '吅' ? lower : dividedMouth(lower, post)]
+  const post = operands.includes('𫩏') && !composer.excluded('丨') && composer.glyph('丨')
+  const mouths = (ch, row) => ch === '吅' ? row : dividedMouth(row, post)
+  const full = operands.length === 3
+  const rows = [centre(template, middle, composer, Boolean(native), full), mouths(bottom, template.lower)]
+  if (full) rows.unshift(mouths(operands[0], template.upper))
   if (rows.some(row => !row)) return null
   const boxes = rows.map(bounds), extent = union(boxes)
-  // A stack missing 𡗜 has no previous ink. Use the reference layout for its frame.
-  const original = measure(node.join('')) ?? reference ?? measure(qiReference)
+  // Give both two-row spellings the same footprint. A complete vessel keeps
+  // the ink bounds of its flat stack, falling back to the reference for 𡗜.
+  const original = full
+    ? measure('⿳' + operands.join('')) ?? reference ?? measureReference()
+    : (middle === '大' || composer.excluded('大') ? null : measure('⿱大' + bottom)) ?? measure('⿱' + middle + bottom)
   if (!original) return null
   const originalInk = union(original.map(piece => bounds(freeze(piece))))
   const frame = mapped(originalInk, composer.face, region)
   return rows.map((row, i) => ({
-    ...placed(row, boxes[i], mapped(boxes[i], extent, frame), partInk(row), node[i + 1] + ' in 器'),
+    ...placed(row, boxes[i], mapped(boxes[i], extent, frame), partInk(row), operands[i] + ' in 器'),
     fixed: true,
   }))
 }

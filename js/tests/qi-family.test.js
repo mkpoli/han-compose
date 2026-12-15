@@ -6,12 +6,19 @@ import { character, files, shardOf, shards } from './fixtures/small-export.js'
 // https://ids-input-composer.mkpoli.workers.dev/0bd3ee83a5e2-sans-compose-layout-v4-f7+kin/g/7a/7a62.json
 import dottedVessel from './fixtures/sans-dotted-vessel.json' with { type: 'json' }
 
+// 器 from TW-Kai 11510.1, Ministry of Digital Affairs, 2026 (Open Government Data License 1.0).
+// https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/g/65/6599.json
+import regularVessel from './fixtures/regular-vessel.json' with { type: 'json' }
+// 器 from Nôm Na Tống 5.20, Vietnamese Nôm Preservation Foundation, 2011–2026 (data/licences/MIT-NomNaTong.txt).
+// https://ids-input-composer.mkpoli.workers.dev/771909314e60-woodblock-compose-layout-v4-woodblock-f7/g/65/6599.json
+import woodblockVessel from './fixtures/woodblock-vessel.json' with { type: 'json' }
+
 const mouth = x => [[x, 100, x + 360, 160], [x, 640, x + 360, 700],
   [x, 160, x + 60, 640], [x + 300, 160, x + 360, 640]]
 const body = [[90, 440, 910, 510], [440, 110, 500, 700]]
 const records = {
   吅: character('吅', [...mouth(60), ...mouth(580)]),
-  犬: character('犬', [...body, [620, 590, 750, 665]]),
+  犬: character('犬', [...body, [900, 710, 1000, 780]]),
   太: character('太', [...body, [560, 130, 700, 210]]),
   大: character('大', body),
   半: character('半', [[240, 570, 360, 720], [650, 570, 780, 720], [450, 50, 520, 800]]),
@@ -19,7 +26,8 @@ const records = {
   '𫩏': character('𫩏', [...mouth(180), [345, 160, 400, 640]]),
 }
 const assets = { ...files, ...shards('g', Object.entries(records)) }
-const withDottedVessel = { ...assets, ...shards('g', Object.entries({ ...records, 器: { G: dottedVessel } })) }
+const withVessel = (G, ch = '器') => ({ ...assets, ...shards('g', Object.entries({ ...records, [ch]: { G } })) })
+const withDottedVessel = withVessel(dottedVessel, '器')
 const source = (reads = [], input = assets) => createSource(async name => {
   reads.push(name)
   return input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer
@@ -97,4 +105,61 @@ it('keeps the Sans vessel’s mouth counters, walls and crossbar at the native r
     }
     expect((await compose(src, ids, { exclude: ['器'] })).d).toBe(previous.d)
   }
+})
+
+it('uses the same lower rows of 器 for stacks and enclosures, changing only the dot', async () => {
+  for (const input of [assets, withDottedVessel, withVessel(regularVessel), withVessel(woodblockVessel)]) {
+    const src = source([], input)
+    for (const bottom of ['吅', '𫩏']) {
+      const plain = await compose(src, '⿱大' + bottom)
+      for (const middle of ['大', '犬', '太']) {
+        const stack = await compose(src, '⿱' + middle + bottom)
+        expect(stack.origins).toEqual([middle + ' in 器', bottom + ' in 器'])
+        expect(stack.parts[1].d).toEqual(plain.parts[1].d)
+        const body = pathRings(plain.parts[0].d), strokes = pathRings(stack.parts[0].d)
+        expect(strokes.slice(0, body.length)).toEqual(body)
+        expect(strokes).toHaveLength(body.length + Number(middle !== '大'))
+        const enclosure = '⿵' + middle + bottom
+        expect((await compose(src, enclosure)).d).toEqual(stack.d)
+        expect((await compose(src, enclosure, { separate: true, layout: 'cells' })).d).toEqual(stack.d)
+        expect((await sketch(src, enclosure)).map(p => p.box)).toEqual(stack.parts.map(p => p.box))
+      }
+    }
+  }
+})
+
+it('reads paired mouths and divided mouths in flat and nested 器 spellings', async () => {
+  const src = source([], withDottedVessel)
+  for (const upper of ['吅', '𫩏']) for (const middle of ['太', '犬', '大']) for (const lower of ['𫩏', '吅']) {
+    const ids = '⿳' + upper + middle + lower
+    const whole = await compose(src, ids)
+    expect(whole.origins).toEqual([upper, middle, lower].map(ch => ch + ' in 器'))
+    for (const nested of ['⿱' + upper + '⿱' + middle + lower, '⿱' + upper + '⿵' + middle + lower, '⿱⿱' + upper + middle + lower]) {
+      expect((await compose(src, nested, { separate: true })).d).toEqual(whole.d)
+      expect((await sketch(src, nested)).map(p => p.box)).toEqual(whole.parts.map(p => p.box))
+    }
+  }
+})
+
+it('separates the Woodblock falling strokes from both mouths at their joins', async () => {
+  const src = source([], withVessel(woodblockVessel))
+  const full = await compose(src, '⿳吅犬吅')
+  expect(full.parts.map(p => pathRings(p.d).length)).toEqual([4, 2, 4])
+  const variant = await compose(src, '⿳吅太𫩏')
+  expect(variant.parts.map(p => pathRings(p.d).length)).toEqual([4, 2, 3])
+  const [body, dot] = pathRings(variant.parts[1].d).map(pointsBox)
+  expect(dot[3]).toBeLessThan((body[1] + body[3]) / 2)
+  expect(dot[1]).toBeGreaterThan(ink(variant.parts[2].d)[3])
+})
+
+it('uses each lower row’s stack bounds and respects excluded donors', async () => {
+  const src = source([], withDottedVessel)
+  const divided = await compose(src, '⿱大𫩏', { exclude: ['丨'] })
+  expect(ink((await compose(src, '⿵太𫩏')).d)).toEqual(ink(divided.d))
+  for (const exclude of [['犬', '吅'], ['大']]) {
+    const stack = await compose(src, '⿱太𫩏', { exclude })
+    expect(stack.origins).toEqual(['太 in 器', '𫩏 in 器'])
+    expect((await compose(src, '⿵太𫩏', { exclude })).d).toEqual(stack.d)
+  }
+  expect((await compose(src, '⿱太𫩏', { exclude: ['丨'] })).origins).not.toContain('𫩏 in 器')
 })
