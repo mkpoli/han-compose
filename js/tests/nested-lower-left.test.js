@@ -11,6 +11,8 @@ import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
 import woodblockMi from './fixtures/woodblock-mi.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 爪 contour [2] from 爬, plus 口 and 日.
+import woodblockClaw from './fixtures/woodblock-claw.json' with { type: 'json' }
 // Noto Serif CJK, SIL OFL 1.1. Enclosing 米 from native 米 [0, 1, 2, 4, 5] + unscaled 咫 [4] sweep, plus 罒.
 import serifMiZhi from './fixtures/serif-mi-zhi.json' with { type: 'json' }
 // Noto Serif CJK JP 2.003, SIL OFL 1.1. The lower body of 百 supplies the seat.
@@ -672,5 +674,22 @@ describe('Serif ⿺米 enclosure', () => {
     await compose(from, '⿺米罒', { fontStyle: 'serif' })
     const composer = new Composer(from.store(), { fontStyle: 'serif', exclude: ['咫'] })
     expect(composer.enclosureForm('⿺', '米')).toBeNull()
+  })
+})
+
+describe('Woodblock ⿺爪 enclosure', () => {
+  it('cuts the native 爬 frame [2] and seats 口 and 日 cleanly above the sweep', async () => {
+    const from = source(woodblockClaw)
+    for (const innerChar of ['口', '日']) {
+      const seq = `⿺爪${innerChar}`
+      const normal = await compose(from, seq, { fontStyle: 'woodblock', layout: 'composed' })
+      const separate = await compose(from, seq, { fontStyle: 'woodblock', layout: 'composed', separate: true })
+      expect(separate.d).toBe(normal.d)
+      expect(separate.parts).toHaveLength(2)
+      expect(separate.parts.map(p => p.origin)).toEqual(['host 爬', `glyph ${innerChar}`])
+      const [frame, inner] = separate.parts
+      expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.4)
+      expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.85)
+    }
   })
 })
