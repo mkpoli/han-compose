@@ -239,7 +239,7 @@ const BIANG_BRUSH_SPECS = {
 
 function biangBrushParts(composer, region) {
   const spec = BIANG_BRUSH_SPECS[composer.fontStyle] ?? BIANG_BRUSH_SPECS.regular
-  const face = composer.C.face
+  const face = composer.face
   let frame = region
   if (face) {
     const fw = face[2] - face[0], fh = face[3] - face[1]
@@ -254,7 +254,7 @@ function biangBrushParts(composer, region) {
     if (composer.excluded(ch)) return null
     const glyph = composer.glyph(ch)
     if (!glyph) return null
-    const base = placed(glyph, glyph.box, mapped(box, face, frame), partInk(glyph), `glyph ${ch}`)
+    const base = placed(glyph, glyph.box, mapped(box, composer.C.face, frame), partInk(glyph), `glyph ${ch}`)
     const dir = growthDirection(base)
     const [wx, wy] = spec.weights[i]
     parts.push({ ...base, weight: [dir * wx, dir * wy], fixed: true })
