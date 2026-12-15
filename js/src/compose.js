@@ -1670,7 +1670,16 @@ export class Composer {
       if (part) return part
     }
     const g = this.glyphRecord(ch)
-    return g ? partOf(g) : this.footless(ch)
+    return g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch)
+  }
+  /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
+  fangsongLao(ch) {
+    if (this.fontStyle !== 'fangsong' || partKey(ch) !== '耂' || this.excluded(ch) || this.excluded('考')) return null
+    const kao = this.glyphRecord('考')
+    if (kao?.v !== 1) return null
+    const part = partOf(kao)
+    if (part.contours[0]?.ops.length !== 123) return null
+    return makePart([contourSections(part.contours, [0, 23, 88])])
   }
   /** An ideograph of `FOOTLESS` cut from the face's own character, or null where the face draws
    *  the ideograph itself, lacks the character, or the character's foot cannot be found. */
@@ -1695,7 +1704,7 @@ export class Composer {
     }
     const record = this.glyphRecord(ch)
     if (!record) {
-      const cut = this.footless(ch)
+      const cut = this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       const donor = strokeDonor(ch, this.fontStyle)
       if (!donor || this.excluded(ch) || this.excluded(donor)) return null
@@ -7901,6 +7910,50 @@ export class Composer {
 
   /** A bar directly under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's width,
    *  centred on it; bars lower in the part and non-cover stacks are left alone. */
+  fitUnderLao(groups) {
+    const top = groups[0], bot = groups[1]
+    let topInk = inkBounds(top)
+    const botInk = inkBounds(bot)
+    const whole = union([topInk, botInk])
+    const W = whole[2] - whole[0], H = whole[3] - whole[1]
+    if (!whole.every(Number.isFinite) || W <= 0 || H <= 0) return
+    // Restore 耂's sweeping diagonal proportion (~65% of cell height, full top width) so faces
+    // without T host cuts (Woodblock, Fangsong, Pen-writing, Regular) do not flatten its 丿.
+    const topW = topInk[2] - topInk[0], topH = topInk[3] - topInk[1]
+    const wantTopH = Math.max(topH, 0.65 * H)
+    const wantTopW = Math.max(topW, 0.94 * W)
+    if (wantTopH > topH + 1 || wantTopW > topW + 1) {
+      const cx = (whole[0] + whole[2]) / 2
+      const to = [
+        Math.max(whole[0], cx - wantTopW / 2),
+        Math.max(whole[1], topInk[3] - wantTopH),
+        Math.min(whole[2], cx + wantTopW / 2),
+        topInk[3],
+      ]
+      for (const p of top) p.target = targetFor(p, mapped(drawnBox(p), topInk, to))
+      topInk = inkBounds(top)
+    }
+    // Seat the lower component in the diagonal lower-right bay under 耂's crossbar and right of 丿,
+    // preserving narrow components' widths while clearing 耂's 2D ink without collisions.
+    const th = topInk[3] - topInk[1]
+    const bayLeft = whole[0] + 0.14 * W
+    const bayRight = whole[2] - 0.01 * W
+    const bayW = bayRight - bayLeft
+    const bayTop = Math.min(whole[1] + 0.54 * H, Math.max(botInk[3], topInk[1] + 0.34 * th))
+    const botW = botInk[2] - botInk[0]
+    const useW = Math.min(botW, bayW)
+    const cxBay = bayLeft + bayW * 0.52
+    const x0 = Math.max(bayLeft, Math.min(bayRight - useW, cxBay - useW / 2))
+    const toBot = [x0, botInk[1], x0 + useW, bayTop]
+    if (toBot[2] > toBot[0] && toBot[3] > toBot[1]) {
+      for (const p of bot) p.target = targetFor(p, mapped(drawnBox(p), botInk, toBot))
+    }
+    if (this.collide(top, bot, whole, 64) > 0) {
+      this.fit(top, bot, whole, this.stem0[0][0], this.C, { size: 64, room: [bayLeft, whole[1], bayRight, bayTop], bounds: whole })
+    }
+    this.sweeps.push([top, bot])
+  }
+
   fitUnderCover(op, children, groups) {
     if (this?.partial) return
     if (op === '⿱' && Array.isArray(children[0]) && keyOf(children[0]) === '⿱⺊冖' && groups[0].length === 2 && KRM_TOP[this.fontStyle]) {
@@ -7919,6 +7972,10 @@ export class Composer {
         const raise = y => lower[1] + (y - lower[1]) * (top - lower[1]) / (lower[3] - lower[1])
         for (const p of groups[1]) p.target = [p.target[0], raise(p.target[1]), p.target[2], raise(p.target[3])]
       }
+      return
+    }
+    if (op === '⿱' && typeof children[0] === 'string' && partKey(children[0]) === '耂' && groups[0]?.length && groups[1]?.length) {
+      this.fitUnderLao(groups)
       return
     }
     if (op === '⿱' && (children[0] === '&X-00004;' || children[0] === '{4}') && groups[0]?.length && groups[1]?.length) {

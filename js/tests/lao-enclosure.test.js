@@ -85,7 +85,8 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
 
   const exportsDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7')
   const sansDir = path.join(exportsDir, 'sans-6290a89')
-  it.if(fs.existsSync(sansDir))('matches ⿱耂X in local export for native and separated drawings', async () => {
+  const fangsongDir = path.join(exportsDir, 'fangsong-b53713c')
+  it.if(fs.existsSync(sansDir))('matches ⿱耂X and seats ⿸耂木 collision-free in local sans export', async () => {
     const src = createSource(async name => {
       const p = path.join(sansDir, name)
       if (!fs.existsSync(p)) return null
@@ -102,5 +103,23 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
       const leaves = await sketch(src, alias, { fontStyle: 'sans' })
       expect(leaves).toEqual(await sketch(src, explicit, { fontStyle: 'sans' }))
     }
+    await src.ready()
+    const c = new Composer(src.store(), { fontStyle: 'sans' })
+    const parts = c.compose('⿸耂木')
+    expect(c.collide(parts.slice(0, 1), parts.slice(1), c.face, 256)).toBe(0)
+  })
+
+  it.if(fs.existsSync(fangsongDir))('cuts native Fangsong 耂 from 考 and honours donor exclusion', async () => {
+    const src = createSource(async name => {
+      const p = path.join(fangsongDir, name)
+      if (!fs.existsSync(p)) return null
+      const buf = fs.readFileSync(p)
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+    })
+    const drawn = await compose(src, '⿸耂木', { fontStyle: 'fangsong' })
+    expect(drawn.origins[0]).toBe('glyph 耂')
+    expect(drawn.origins).not.toContain('glyph 土')
+    const excluded = await compose(src, '⿸耂木', { fontStyle: 'fangsong', exclude: ['考'] })
+    expect(excluded.origins).toContain('glyph 土')
   })
 })
