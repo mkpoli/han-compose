@@ -91,12 +91,12 @@ test('empty slots keep their indices across corners', async () => {
   expect(right(slots[1].box)).toBeLessThan(slots[0].box[0])
 })
 
-test('a repeated corner, a modifier or a single cavity keeps ordinary enclosure handling', async () => {
+test('a modifier or a single cavity keeps ordinary enclosure handling', async () => {
   const src = source()
   await compose(src, nested)
   const c = new Composer(src.store())
   for (const seq of ['⿸⿸十口口', '⿹⿸口口口'])
-    expect(c.cornerRooms(c.parse(seq), c.face)).toBeNull()
+    expect(c.sharedRooms(c.parse(seq), c.face)).toBeNull()
   expect(c.youOverlay(c.parse('⿻[1]尤吅'))).toBeNull()
 })
 

@@ -41,6 +41,14 @@ export const RULES = Object.freeze([
     description: 'Fit successive corner operands into separate openings of one glyph.',
   },
   {
+    id: 'multiple-openings',
+    category: 'seating',
+    ops: ['⿴', '⿵', '⿶', '⿷', '⿼', '⿸', '⿹', '⿺', '⿽'],
+    witnesses: ['⿴⿴日口口', '⿶⿶山口口', '⿷⿼井口口', '⿸⿸丰口口'],
+    retirable: true,
+    description: 'Assign successive operands to distinct openings of the original frame.',
+  },
+  {
     id: 'top-enclosure-layout',
     category: 'layout',
     ops: ['⿵'],
