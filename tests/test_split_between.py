@@ -56,3 +56,10 @@ def test_a_character_written_round_others_keeps_its_room():
         tree = compose.parse(text)
         assert c._respelled(tree) == tree
     assert c._respelled(compose.parse("⿴排口")) == compose.parse("⿲扌口非")
+
+
+def test_a_numbered_pocket_and_an_undrawable_part_keep_the_character_whole():
+    c = fixture({**SEQUENCES, "\uE002": "⿰木\uE003"})
+    for text in ("⿴[1]排木", "⿴\uE002口"):
+        tree = compose.parse(text)
+        assert c._respelled(tree) == tree

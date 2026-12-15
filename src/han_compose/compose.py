@@ -3518,9 +3518,12 @@ class Composer:
         between its two parts or beside the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as
         ⿱日⿰十一). A character ending in a part that characters are written round on the lower
         left holds the enclosed part there, whatever is written round the whole (⿺礼X as
-        ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole."""
+        ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole, as does a
+        character with a part the font cannot draw, and one whose pocket the sequence numbers."""
         op, inner = node[0], node[2]
         head, first, second = outer
+        if isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
+            return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
         if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
@@ -3536,6 +3539,12 @@ class Composer:
         if (op, head) == ("⿷", "⿸"):
             return ("⿸", first, ("⿱", inner, second))
         return node
+
+    def _draws(self, node: Node) -> bool:
+        """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
+        if isinstance(node, tuple):
+            return all(self._draws(child) for child in node[1:])
+        return self.font.glyph(node) is not None or node in self.sequences
 
     def _normalize_repeated_grids(self, node: Node) -> Node:
         """Use one grid spelling for glyph/host lookup without changing the source IDS."""

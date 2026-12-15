@@ -4,9 +4,9 @@ import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
 import { files, shards } from './fixtures/small-export.js'
 
-const SEQUENCES = { 排: '⿰扌非', 早: '⿱日十', 好: '⿰女子', 墨: '⿱黒土', 厘: '⿸厂里', 礼: '⿰礻乚', 勹: '⿰㇒𠃌', 厂: '⿱一丿' }
+const SEQUENCES = { 林: '⿰木𬺰', 排: '⿰扌非', 早: '⿱日十', 好: '⿰女子', 墨: '⿱黒土', 厘: '⿸厂里', 礼: '⿰礻乚', 勹: '⿰㇒𠃌', 厂: '⿱一丿' }
 const PLACES = { 礼: ['⿺0'] }
-const CHARS = '木口日十女子土黒厂里礻乚丿一㇒𠃌排扌非早好墨厘礼勹'
+const CHARS = '木口日十女子土黒厂里礻乚丿一㇒𠃌排扌非早好墨厘礼勹林'
 
 const fixture = (places = PLACES) => {
   const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
@@ -51,6 +51,12 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   // Strokes spell a frame; 礼 is written round other characters; 木 has no sequence.
   for (const text of ['⿹勹木', '⿸厂木', '⿵排木', '⿸排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
     expect(c.splitEnclosure(c.parse(text))).toBeNull()
+  // A numbered pocket is placed by its number, and 𬺰 has neither glyph nor sequence here.
+  expect(c.splitBetween(c.parse('⿴[1]排木'))).toBeNull()
+  await compose(source, '⿴好木')
+  const undrawable = new Composer(source.store())
+  expect(undrawable.splitBetween(undrawable.parse('⿹好木'))).not.toBeNull()
+  expect(undrawable.splitBetween(undrawable.parse('⿴林木'))).toBeNull()
   expect(c.splitEnclosure(c.parse('⿴排木'))).toEqual({ tree: ['⿲', '扌', '木', '非'], innerIndex: 1 })
 
   const written = fixture({ ...PLACES, 好: ['⿹0'], 早: ['⿸0'] })
