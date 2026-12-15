@@ -86,7 +86,12 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
     const [stem, enclosure, baseline, middleBar, hook] = parts
     expect(enclosure.source[2] - stem.source[0]).toBeGreaterThan(440)
     if (fontStyle === 'pen-writing') expect(components(raster([stem, hook], 512), 512)).toBe(1) // foot joins the hook
-    expect(stem.source[2] - stem.source[0]).toBeLessThan(55)
+    // Measure the upright halfway down its shaft, clear of its brush cap and fold.
+    const stemMask = raster([stem], 1000)
+    const middleRow = Math.floor(880 - (stem.source[1] + stem.source[3]) / 2)
+    const strokeWidth = stemMask.slice(middleRow * 1000, (middleRow + 1) * 1000).reduce((sum, ink) => sum + ink, 0)
+    expect(strokeWidth).toBeGreaterThan(0)
+    expect(strokeWidth).toBeLessThan(55)
     expect(baseline.source[3]).toBeLessThan(middleBar.source[1])
     expect(baseline.source[0]).toBeGreaterThan(stem.source[2]) // no bar across the left gap
     const lowerHookX = hook.part.contours.flatMap(contour => {
@@ -109,6 +114,27 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
     }
   })
 }
+
+it('seats both TW-Kai 日 feet within the rising 鳥 crossbar', () => {
+  const [upright, frame, , , hook] = componentParts(body, undefined, 'regular')
+  expect(components(raster([upright, hook], 512), 512)).toBe(1)
+  const feet = raster([frame], 1000), bar = raster([hook], 1000)
+  // At each rail, the bottom of 日 must fall inside the ink of the crossbar.
+  let feetAcrossBar = 0, inFoot = false
+  for (let x = Math.ceil(frame.source[0]); x <= Math.floor(frame.source[2]); x++) {
+    let footBottom = -1, barTop = -1
+    for (let row = 880 - 320; row <= 880 - 150; row++) {
+      const i = row * 1000 + x
+      if (feet[i]) footBottom = row
+      if (bar[i] && barTop < 0) barTop = row
+    }
+    const reachesBar = barTop >= 0 && footBottom >= barTop
+    if (reachesBar) expect(bar[footBottom * 1000 + x]).toBe(1)
+    if (reachesBar && !inFoot) feetAcrossBar++
+    inFoot = reachesBar
+  }
+  expect(feetAcrossBar).toBe(2)
+})
 
 it('fits the Woodblock export at the visible dimensions of the main specimens', async () => {
   const face = [49, -120, 948, 878.5] // Nôm Na Tống 5.20 export face
