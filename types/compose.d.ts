@@ -866,6 +866,11 @@ export declare class Composer {
     /** Whether a host cut would replace a row that writes an enclosing description, or the enclosing
      *  description written in that row. */
     keepsRowLayout(op: any, node: any): boolean;
+    /** ⿲亻丨X, the row `⿸攸X` opens into: 亻 and its short 丨 are cut together from one character
+     *  that writes them so (攸, 修, 條, 倏 …) and keep that character's spacing; X takes the room the
+     *  host's own right column fills. Cut one by one, 丨 came from any middle column and was stretched
+     *  to the full height and width of its cell. Null without such a host. */
+    personBarRow(node: any, region: any): any;
     /** A row writing an enclosing description laid out where a donor drew the same row: the donor's
      *  row frame gives the row's width, its cuts give each operand's share, and each operand is drawn
      *  from its own description. The rows the learned boxes would draw for such a description are the
