@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { hexOf } from './sha256.js'
+import penVessel from './pen-vessel.json' with { type: 'json' }
 import { brushQiRows } from './qi-brush-cuts.js'
-import { backwards, segments, windingOf, derived, drawnContours, makePart, mapped, partInk, placed, pointsBox, rings, union } from './geometry.js'
+import { backwards, segments, windingOf, derived, drawnContours, makePart, mapped, partInk, partOf, placed, pointsBox, rings, union } from './geometry.js'
 
 export const qiReference = '⿳吅犬吅'
 const isMouth = ch => ch === '吅' || ch === '𫩏'
@@ -55,10 +56,15 @@ const nativeRows = new WeakMap()
 function nativeTemplate(composer) {
   for (const ch of ['器', '器']) {
     if (composer.excluded(ch)) continue
-    const record = composer.glyphRecord(ch)
-    if (!record || record.v !== 1) continue
+    let record = composer.glyphRecord(ch)
+    // The sparse Pen export omits both vessels. Use 器 from the same Kureedo
+    // Full 0.5.0 build (SIL OFL 1.1, docs/licensing.md) only for this layout.
+    if (record?.v !== 1 && ch === '器' && composer.fontStyle === 'pen-writing' &&
+        composer.data.manifest?.composer?.font_sha256?.['KureedoFull-Regular.ttf'] ===
+          '737f04de3b2b222664b5386628b0a15b009c7dd69086a1050dac0e507117c5d6') record = penVessel
+    if (record?.v !== 1) continue
     if (!nativeRows.has(record)) {
-      const digest = hexOf(JSON.stringify(record.p)), glyph = composer.glyph(ch)
+      const digest = hexOf(JSON.stringify(record.p)), glyph = partOf(record)
       const cut = cuts[digest]
       const group = indices => derived(glyph, indices.map(i => glyph.contours[i]))
       nativeRows.set(record, cut ? { upper: group(cut[0]), body: group(cut[1]), lower: group(cut[2]), dot: group([cut[3]]) }
