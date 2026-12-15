@@ -700,22 +700,17 @@ export declare class Composer {
         };
         piece: any;
     } | null;
-    /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
-     *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
-    enclosureForm(op: any, node: any, counterEntry?: null): {
+    /** Noto Serif CJK 𮇇 has a narrow, chopped right foot. Build the enclosing 米
+     * from native 米 (dropping its short right diagonal) and 咫's unscaled sweeping foot. */
+    serifRiceFrame(rice: any, indices: any): {
         record: {
             h: string;
         };
         piece: any;
-    } | {
-        record: {
-            h: any;
-        };
-        piece: {
-            contours: any[];
-            box: number[];
-        };
     } | null;
+    /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
+     *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
+    enclosureForm(op: any, node: any, counterEntry?: null): any;
     /** Add one (戋) or two (㦮) horizontal bars to 戴/戒's 戈 frame, matching bar weight and angle. */
     addHalberdBars(glyph: any, basePiece: any, contours: any, extra: any): {
         contours: any[];
