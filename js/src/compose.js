@@ -1100,6 +1100,11 @@ const counterFrames = {
 }
 const lowerLeftFrames = new Set(['克', '米', '走', '尺'])
 const rightTopFrames = new Set(['戈', '戋', '㦮', '弋'])
+// Frames round the upper right whose sweep runs down past the part they hold, so that part's last
+// horizontal stroke rises as it does on the left (工 in 式, ⿱口䒑 in 鐡): a positional form.
+const HALBERD_ENCLOSURES = new Set(['戈', '弋', '𢦏', '𢦒', '戉', '戊', '戌', '戋', '㦮', '㦰', '或'])
+/** Whether host `h` holds its part at `place` inside one of `HALBERD_ENCLOSURES`. */
+const underHalberd = (place, h) => place === '⿹1' && !!h.ok?.some(other => HALBERD_ENCLOSURES.has(other))
 const brushClaw = (outer, style) => outer === '爪' && brushFace(style)
 /** Rectangular counters in the openings of 𮇇 and 趄, in frame-relative
  * coordinates. The brush 米 has a higher diagonal foot than the Noto cut. */
@@ -5932,7 +5937,7 @@ export class Composer {
       }
       const candRows = []
       for (const p of extraPlaces) {
-        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1).slice(0, C.KIN_HOSTS)) {
+        for (const h of this.hostsOf(written, p, true).filter(h => h.v === 1 && !underHalberd(p, h)).slice(0, C.KIN_HOSTS)) {
           candRows.push([h, true])
         }
       }
@@ -7299,6 +7304,7 @@ export class Composer {
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
         for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
+          if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
           if (isLeaf && h.v !== 1) continue
@@ -8638,16 +8644,17 @@ export class Composer {
       const width = lowerBox[2] - lowerBox[0], height = lowerBox[3] - lowerBox[1]
       if (width <= 0 || height <= 0) continue
       for (const p of lower) {
+        const boxes = drawnContours(p).map(pointsBox)
+        const within = (a, b) => a[0] > b[0] && a[1] > b[1] && a[2] < b[2] && a[3] < b[3]
+        const flat = boxes.map(([x0, y0, x1, y1]) => x1 - x0 >= 0.5 * width && y1 - y0 <= 0.2 * width && y1 >= lowerBox[3] - 0.3 * height)
+        // A flat contour with another inside it is the frame of a squashed box head (罒 over 維
+        // in 羅): neither it nor its counters make a bar, and narrowing one alone parts them.
+        const frames = boxes.filter((box, i) => flat[i] && boxes.some((o, j) => j !== i && within(o, box)))
         let best = null
-        drawnContours(p).forEach((pts, index) => {
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-          for (let k = 0; k < pts.length; k += 2) {
-            x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k])
-            y0 = Math.min(y0, pts[k + 1]); y1 = Math.max(y1, pts[k + 1])
-          }
-          const w = x1 - x0, h = y1 - y0
-          if (w < 0.5 * width || h > 0.2 * width || y1 < lowerBox[3] - 0.3 * height) return
-          if (!best || w > best.w) best = { w, index, centre: (x0 + x1) / 2 }
+        boxes.forEach((box, index) => {
+          if (!flat[index] || frames.some(frame => frame === box || within(box, frame))) return
+          const w = box[2] - box[0]
+          if (!best || w > best.w) best = { w, index, centre: (box[0] + box[2]) / 2 }
         })
         if (!best) continue
         const coverWidth = coverBox[2] - coverBox[0], want = COVER_BAR * coverWidth
