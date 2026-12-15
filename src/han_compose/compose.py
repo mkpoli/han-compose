@@ -655,10 +655,19 @@ def is_mark(char: str) -> bool:
     return char not in TONES and any(first <= point <= last for first, last in _mark_ranges())
 
 
-#: Frames whose J/K stacked sequence (⿱鹿X) also accepts the G/H/T/P enclosure spelling (⿸鹿X):
-#: 麋 is ⿸鹿米 in G, H, T and P sources and ⿱鹿米 in J and K sources. Enclosure sequences (⿸鹿金
-#: for 鏖) do not claim the stacked spelling (⿱鹿金), which stays structurally distinct.
+#: Frames whose J/K stacked sequence (⿱鹿X) is re-keyed to the G/H/T/P enclosure spelling
+#: (⿸鹿X) for physically enclosing deer characters (`ENCLOSED_DEER`), leaving stacked spellings
+#: like `⿱鹿米` and `⿱鹿金` distinct from enclosed 麋 and 鏖.
 TWIN_FRAMES = frozenset("鹿")
+#: Characters drawn with an enclosing ⿸鹿 frame across faces whose J/K sequence in han-ids.tsv
+#: spells the frame stacked as ⿱鹿 (leaving truly stacked 麤 = ⿱鹿𱋁 untouched).
+ENCLOSED_DEER = frozenset("臕麂麅麋麌麑麕麝麞𪊽𬸽")
+
+
+def _drawn_sequence(char: str, seq: str) -> str:
+    """Return the enclosing `⿸鹿` sequence for an `ENCLOSED_DEER` character whose J/K sequence
+    spells the frame stacked as `⿱鹿`, so host indexing matches the drawn geometry."""
+    return seq.replace("⿱鹿", "⿸鹿") if char in ENCLOSED_DEER and "⿱鹿" in seq else seq
 #: At most this many twin frames in one sequence are respelled, which bounds the twins to 2^n - 1.
 MAX_TWIN_FRAMES = 3
 
@@ -1922,13 +1931,13 @@ class Hosts(Mapping):
         if written not in self._written:
             sequences = self.composer.sequences
             # An operand's key is the stretch of the sequence it was read from.
-            named = [char for char in self._candidates(written) if written in sequences[char]]
+            named = [char for char in self._candidates(written) if written in _drawn_sequence(char, sequences[char])]
             if not self._afford(len(named)):
                 return None
             wanted, found = _parsed(written), {}
             for char in named if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(sequences[char])
+                    tree = _parsed(_drawn_sequence(char, sequences[char]))
                     if tree is not None:
                         _held(char, tree, tree, (), wanted, written, {}, found)
             self._written[written] = found
@@ -1953,7 +1962,7 @@ class Hosts(Mapping):
             wanted, found = _parsed(written), {}
             for char in sorted(reach, key=order.__getitem__) if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(composer.sequences[char])
+                    tree = _parsed(_drawn_sequence(char, composer.sequences[char]))
                     if tree is not None:
                         names: dict = {}
                         expanded = composer._expanded(tree, char, names, EXPAND_DEPTH)
@@ -2012,12 +2021,12 @@ class Hosts(Mapping):
         """The drawn characters with a node of `op`, each with its tree and the path to the node."""
         if self._whole is None and op not in self._nodes:
             sequences = self.composer.sequences
-            named = [char for char, sequence in sequences.items() if op in sequence]
+            named = [char for char, sequence in sequences.items() if op in _drawn_sequence(char, sequence)]
             if self._afford(len(named)):
                 found: list = []
                 for char in named:
                     if self.drawn(char):
-                        tree = _parsed(sequences[char])
+                        tree = _parsed(_drawn_sequence(char, sequences[char]))
                         if tree is not None:
                             _laid_out(char, tree, tree, (), op, found)
                 self._nodes[op] = found
@@ -2077,11 +2086,21 @@ class Composer:
 
     @cached_property
     def by_sequence(self) -> dict[str, str]:
-        """The drawn character each sequence describes, and each sequence's regional twins
-        (`spelling_twins`) where no character, drawn or not, has a twin as its own sequence."""
-        found = {seq: char for char, seq in self.sequences.items() if self.font.has(char)}
+        """The drawn character each sequence describes. Characters in `ENCLOSED_DEER` whose J/K
+        sequence spells an enclosing ⿸鹿 frame as stacked ⿱鹿 are re-keyed to their enclosure
+        twins (`spelling_twins`) where no character, drawn or not, owns that twin, leaving stacked
+        queries like `⿱鹿米` and `⿱鹿金` free to compose stacked."""
+        found: dict[str, str] = {}
+        rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
-        for seq, char in list(found.items()):
+        for char, seq in self.sequences.items():
+            if not self.font.has(char):
+                continue
+            if char in ENCLOSED_DEER and "⿱鹿" in seq:
+                rekeyed.append((seq, char))
+            else:
+                found[seq] = char
+        for seq, char in rekeyed:
             for twin in spelling_twins(seq):
                 if twin not in owned:
                     found.setdefault(twin, char)
@@ -2156,7 +2175,7 @@ class Composer:
         for char, seq in self.sequences.items():
             if drawn(char):
                 try:
-                    trees[char] = parse(seq)
+                    trees[char] = parse(_drawn_sequence(char, seq))
                 except ValueError:
                     continue
                 walk(char, trees[char], trees[char], (), {}, hosts, templates)
@@ -2193,7 +2212,7 @@ class Composer:
         single-body character and for one with no sequence to read."""
         if component in self.atomic or component not in self.sequences:
             return None
-        own = _parsed(self.sequences[component])
+        own = _parsed(_drawn_sequence(component, self.sequences[component]))
         return own if isinstance(own, tuple) and (own[0] in AXIS or own[0] in ENCLOSE) else None
 
     @cached_property
@@ -2559,7 +2578,7 @@ class Composer:
         out: dict[str, list[tuple[str, Node]]] = {}
         for char, seq in self.sequences.items():
             try:
-                tree = parse(seq)
+                tree = parse(_drawn_sequence(char, seq))
             except ValueError:
                 continue
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str):

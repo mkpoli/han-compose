@@ -13,13 +13,14 @@ const glyph = (ch, i) => [ch, {
 }]
 
 // One sequence per character, as an export keeps them: 麋 under its J/K spelling ⿱鹿米, 攗 and 蘪
-// over 麋, and 鏖 under its G/J/K/P spelling ⿸鹿金.
+// over 麋, 鏖 under its G/J/K/P spelling ⿸鹿金, and truly stacked 麤 under ⿱鹿𱋁.
 const fixture = () => {
-  const extra = shards('g', [...'鹿米扌艹金麋攗蘪鏖'].map(glyph).concat([
+  const extra = shards('g', [...'鹿米扌艹金𱋁麋攗蘪鏖麤'].map(glyph).concat([
     ['⿱鹿米', { k: '⿱鹿米', e: '麋' }],
     ['⿰扌麋', { k: '⿰扌麋', e: '攗' }],
     ['⿱艹麋', { k: '⿱艹麋', e: '蘪' }],
     ['⿸鹿金', { k: '⿸鹿金', e: '鏖' }],
+    ['⿱鹿𱋁', { k: '⿱鹿𱋁', e: '麤' }],
   ]))
   return createSource(async name => {
     const body = extra[name] ?? files[name]
@@ -39,13 +40,14 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     }
   })
 
-  it('contracts ⿸鹿 spellings at both levels to the native glyph', async () => {
+  it('contracts enclosing ⿸鹿 spellings to the native glyph and preserves truly stacked 麤', async () => {
     const source = fixture()
     for (const [text, native] of [
-      ['⿸鹿米', '麋'], ['⿱鹿米', '麋'],
-      ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿰扌麋', '攗'],
-      ['⿱艹⿸鹿米', '蘪'], ['⿱艹⿱鹿米', '蘪'],
+      ['⿸鹿米', '麋'],
+      ['⿰扌⿸鹿米', '攗'], ['⿰扌麋', '攗'],
+      ['⿱艹⿸鹿米', '蘪'],
       ['⿸鹿金', '鏖'],
+      ['⿱鹿𱋁', '麤'],
     ]) {
       const drawing = await compose(source, text)
       expect(drawing.origins).toEqual([`glyph ${native}`])
@@ -54,13 +56,21 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     }
   })
 
-  it('keeps ⿱鹿金 distinct from ⿸鹿金 (鏖)', async () => {
+  it('keeps stacked ⿱鹿米, ⿰扌⿱鹿米, and ⿱鹿金 distinct from enclosed 麋, 攗, and 鏖', async () => {
     const source = fixture()
-    const enclosed = await compose(source, '⿸鹿金')
-    const stacked = await compose(source, '⿱鹿金')
-    expect(enclosed.origins).toEqual(['glyph 鏖'])
-    expect(stacked.origins).not.toEqual(['glyph 鏖'])
-    expect(stacked.d).not.toBe(enclosed.d)
+    for (const [stackedText, enclosedText, native] of [
+      ['⿱鹿米', '⿸鹿米', '麋'],
+      ['⿰扌⿱鹿米', '⿰扌⿸鹿米', '攗'],
+      ['⿱鹿金', '⿸鹿金', '鏖'],
+    ]) {
+      const enclosed = await compose(source, enclosedText)
+      const stacked = await compose(source, stackedText)
+      expect(enclosed.origins).toEqual([`glyph ${native}`])
+      expect(stacked.origins).not.toEqual([`glyph ${native}`])
+      expect(stacked.d).not.toBe(enclosed.d)
+    }
+    const enclosedCu = await compose(source, '⿸鹿𱋁')
+    expect(enclosedCu.origins).not.toEqual(['glyph 麤'])
   })
 
   it('keeps exclusion and separate drawing from taking the twin glyph', async () => {
@@ -74,7 +84,7 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     expect(separated.origins).not.toContain('glyph 攗')
   })
 
-  it('rejects enclosing-depth 鹿 T cuts so stacked ⿱鹿… falls back to compact stacked cuts', async () => {
+  it('rejects enclosing-deer and enclosing-depth 鹿 T cuts so stacked ⿱鹿… falls back to compact stacked cuts', async () => {
     const contour = (x0, y0, x1, y1) => ['MLLL', int16([x0, y0, x1, y0, x1, y1, x0, y1].map(v => v * 4)), int16(Array(8).fill(0))]
     const multiGlyph = (ch, boxes) => [ch, {
       k: ch,
@@ -90,7 +100,7 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
         ...shards('g', [
           multiGlyph('鹿', [[100, 700, 900, 780], [100, 0, 180, 780], [260, 200, 860, 620]]),
           multiGlyph('金', [[120, 0, 880, 80], [460, 0, 540, 760], [160, 420, 840, 780]]),
-          ...['麌', '麕', '麑', '麓', '䥢'].map(glyph),
+          ...['麌', '麕', '麑', '麤', '麓', '䥢'].map(glyph),
         ]),
         ...shards('p', [
           ['T\t鹿', tHosts],
@@ -107,10 +117,11 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
       hostCut('麌', [97, -56, 880, 830], -429),
       hostCut('麕', [116, 55, 888, 835], -295),
       hostCut('麑', [33, 288, 945, 841], -49),
+      hostCut('麤', [33, 288, 945, 841], -49),
     ])
     await compose(mixed, '⿱鹿金', { fontStyle: 'regular' })
     const mixedComposer = new Composer(mixed.store(), { fontStyle: 'regular' })
-    expect(mixedComposer.hostsOf('鹿', 'T').map(h => h.h)).toEqual(['麑'])
+    expect(mixedComposer.hostsOf('鹿', 'T').map(h => h.h)).toEqual(['麤'])
 
     const enclosingOnly = makeSource([
       hostCut('麌', [97, -56, 880, 830], -429),
@@ -123,6 +134,30 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
     expect(drawn.origins[0]).not.toMatch(/[麌麕]/)
   })
 
+  it('filters R\\t⿱鹿米 enclosing cuts even on rebuilt exports without a stacked e entry', async () => {
+    const contour = (x0, y0, x1, y1) => ['MLLL', int16([x0, y0, x1, y0, x1, y1, x0, y1].map(v => v * 4)), int16(Array(8).fill(0))]
+    const hostCut = (h, b, g) => ({ h, b, g, v: 1, j: 1, p: [contour(...b)] })
+    const manifest = JSON.parse(files['manifest.json'])
+    manifest.files.hosts = { places: ['R\t⿱鹿米'] }
+    const extra = {
+      'manifest.json': JSON.stringify(manifest),
+      ...shards('g', [
+        ...[...'鹿米扌麋攗𢥐'].map(glyph),
+        // Rebuilt export shape: ⿸鹿米 → 麋, no e entry on ⿱鹿米.
+        ['⿸鹿米', { k: '⿸鹿米', e: '麋' }],
+        ['⿰扌麋', { k: '⿰扌麋', e: '攗' }],
+      ]),
+      ...shards('p', [['R\t⿱鹿米', [hostCut('𢥐', [320, -60, 960, 840], 20)]]]),
+    }
+    const source = createSource(async name => {
+      const body = extra[name] ?? files[name]
+      return body === undefined ? null : new Uint8Array(Buffer.from(body)).buffer
+    })
+    await compose(source, '⿰扌⿱鹿米')
+    const composer = new Composer(source.store())
+    expect(composer.hostsOf('⿱鹿米', 'R')).toEqual([])
+  })
+
   const exportSource = dir => createSource(async name => {
     const file = path.join(dir, name)
     if (!fs.existsSync(file)) return null
@@ -132,21 +167,29 @@ describe('⿸鹿 → ⿱鹿 twin spellings', () => {
 
   for (const [fontStyle, folder] of [['sans', 'sans-6290a89'], ['serif', 'serif-6290a89']]) {
     const dir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7', folder)
-    it.if(fs.existsSync(dir))(`draws ${fontStyle} twin spellings natively and keeps ⿱鹿金 clear and distinct from 鏖`, async () => {
+    it.if(fs.existsSync(dir))(`draws ${fontStyle} enclosing ⿸鹿 natively and keeps stacked ⿱鹿米/⿰扌⿱鹿米/⿱鹿金 clear and distinct`, async () => {
       const source = exportSource(dir)
-      for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿰扌⿱鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿰月⿸鹿灬', '臕']]) {
+      for (const [text, native] of [['⿸鹿米', '麋'], ['⿰扌⿸鹿米', '攗'], ['⿱艹⿸鹿米', '蘪'], ['⿰月⿸鹿灬', '臕'], ['⿱鹿𱋁', '麤']]) {
         expect((await compose(source, text, { fontStyle })).origins).toEqual([`glyph ${native}`])
       }
-      const enclosed = await compose(source, '⿸鹿金', { fontStyle })
-      const stacked = await compose(source, '⿱鹿金', { fontStyle })
-      expect(enclosed.origins).toEqual(['glyph 鏖'])
-      expect(stacked.origins).not.toEqual(['glyph 鏖'])
-      expect(stacked.d).not.toBe(enclosed.d)
+      for (const [stackedText, enclosedText, native] of [
+        ['⿱鹿金', '⿸鹿金', '鏖'],
+        ['⿱鹿米', '⿸鹿米', '麋'],
+        ['⿰扌⿱鹿米', '⿰扌⿸鹿米', '攗'],
+      ]) {
+        const enclosed = await compose(source, enclosedText, { fontStyle })
+        const stacked = await compose(source, stackedText, { fontStyle })
+        expect(enclosed.origins).toEqual([`glyph ${native}`])
+        expect(stacked.origins).not.toEqual([`glyph ${native}`])
+        expect(stacked.d).not.toBe(enclosed.d)
+      }
       const composer = new Composer(source.store(), { fontStyle })
-      const parts = composer.compose('⿱鹿金')
-      expect(parts.length).toBe(2)
-      expect(parts[1].target[3]).toBeGreaterThan(parts[0].target[1])
-      expect(composer.collide([parts[0]], [parts[1]], composer.face, 256)).toBe(0)
+      for (const stackedText of ['⿱鹿金', '⿱鹿米']) {
+        const parts = composer.compose(stackedText)
+        expect(parts.length).toBe(2)
+        expect(parts[1].target[3]).toBeGreaterThan(parts[0].target[1])
+        expect(composer.collide([parts[0]], [parts[1]], composer.face, 256)).toBe(0)
+      }
       if (fontStyle === 'serif') {
         await compose(source, '⿱艹⿱一𧘇', { fontStyle })
         const nested = new Composer(source.store(), { fontStyle }).compose('⿱艹⿱一𧘇')

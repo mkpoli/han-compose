@@ -20,11 +20,20 @@ const DEFAULTS = Object.freeze({ records: 256, nodes: 256, depth: 32, work: 4096
 
 /** Frames whose G/H/T/P enclosure spelling (⿸鹿X) corresponds to a J/K stacked export sequence
  *  (⿱鹿X): 麋 is ⿸鹿米 in G/H/T/P sources and ⿱鹿米 in J/K sources. The reverse (⿱鹿X → ⿸鹿X)
- *  is intentionally not rewritten so stacked sequences like ⿱鹿金 stay distinct from enclosed 鏖
- *  (⿸鹿金). */
+ *  is intentionally not rewritten so stacked sequences like ⿱鹿金 and ⿱鹿米 stay distinct from
+ *  enclosed 鏖 (⿸鹿金) and 麋 (⿸鹿米). */
 const TWIN_FRAMES = Object.freeze(['鹿'])
+/** Characters drawn with an enclosing ⿸鹿 frame across faces whose J/K sequence in han-ids.tsv
+ *  spells the frame stacked as ⿱鹿 (leaving truly stacked 麤 = ⿱鹿𱋁 untouched). */
+export const ENCLOSED_DEER = Object.freeze(new Set('臕麂麅麋麌麑麕麝麞𪊽𬸽'))
 /** At most this many twin frames in one key are respelled, which bounds the lookups to 2^n - 1. */
 const MAX_TWIN_FRAMES = 3
+
+/** Whether `key` is a J/K stacked-deer (⿱鹿) spelling of an enclosing deer character.
+ *  @param {string} key @param {string} char @returns {boolean} */
+export function isStackedDeerSpelling(key, char) {
+  return ENCLOSED_DEER.has(char) && key.includes('⿱鹿')
+}
 
 /** Stacked (⿱) spellings corresponding to enclosure (⿸) twin frames at any depth in a key
  *  (⿸鹿米 → ⿱鹿米, ⿰月⿸鹿灬 → ⿰月⿱鹿灬); empty when the key has none or too many.

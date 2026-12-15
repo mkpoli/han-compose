@@ -98,7 +98,7 @@ import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
 import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
-import { createRenderNormalizer, spellingTwins } from './normalization.js'
+import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
@@ -1518,12 +1518,18 @@ export class Composer {
     const form = this.formRecord(key)
     if (form) return form
     const found = this.lookupIdentity(key)
-    if (found?.e !== undefined) return found
-    // An export keeps one sequence per character, so a regional spelling of the same structure
-    // (麋 as ⿸鹿米 beside the export's ⿱鹿米, 臕 as ⿰月⿸鹿灬) takes the character a twin describes.
+    if (found?.e !== undefined) {
+      if (isStackedDeerSpelling(key, found.e)) {
+        const { e: _dropped, ...rest } = found
+        return Object.keys(rest).length ? rest : null
+      }
+      return found
+    }
+    // An export keeps one sequence per character; where J/K spells an enclosing ⿸鹿 character as
+    // stacked ⿱鹿 (麋 as ⿱鹿米, 臕 as ⿰月⿱鹿灬), re-key it to its enclosing ⿸鹿 spelling.
     for (const twin of spellingTwins(key)) {
       const described = this.lookupIdentity(twin)?.e
-      if (typeof described === 'string') return { ...found, e: described }
+      if (typeof described === 'string' && ENCLOSED_DEER.has(described)) return { ...found, e: described }
     }
     return found
   }
@@ -2711,7 +2717,20 @@ export class Composer {
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
     }
-    // Regional fonts such as TW-Kai draw 麌 and 麕 as enclosing ⿸ frames even when indexed under T,
+    // Older or mixed exports can hold host lists keyed by a J/K stacked-deer sequence
+    // (e.g. R\t⿱鹿米 → 攗, 𢥐) whose cuts are enclosing ⿸鹿 glyphs. Check both the key and
+    // its enclosing ⿸鹿 twin so rebuilt exports (without the obsolete stacked e entry) filter too.
+    if (written.includes('⿱鹿')) {
+      const target = this.lookupIdentity(written)?.e ?? this.lookupIdentity(written.replaceAll('⿱鹿', '⿸鹿'))?.e
+      if (target && ENCLOSED_DEER.has(target)) return []
+    }
+    // ENCLOSED_DEER characters draw enclosing ⿸鹿 frames even when older exports index their
+    // parts under T (鹿) and B (米, 几, …). Exclude them from stacked T/B host lists so stacked
+    // compositions like ⿱鹿金 and ⿱鹿米 use genuine stacked cuts (麤, 麓, 粟, …).
+    if (place === 'T' || place === 'B') {
+      list = list.filter(h => !ENCLOSED_DEER.has(h.h))
+    }
+    // Regional fonts such as TW-Kai draw enclosing 鹿 frames even when indexed under T,
     // so their cut overlaps the lower slot by ~38–48% of its height. Reject enclosing-depth 鹿 T
     // cuts so stacked ⿱鹿… falls back to a compact stacked cut instead of crushing 鹿's body.
     if (written === '鹿' && place === 'T') {
