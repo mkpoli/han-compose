@@ -35,6 +35,15 @@ The two identifiers in each of the first two rows name the same Adobe glyph. A s
 
 The grass radical catalogue retains the encoded radical forms, two compatibility ideographs, two standardized variants and six IVSes as distinct spellings. For example, `艹︀` and `艹` share the same contextual drawing, and reopening either one recovers the original text. Plain `艹` leaves the drawing unspecified. [Unicode, StandardizedVariants.txt, 16.0](https://www.unicode.org/Public/16.0.0/ucd/StandardizedVariants.txt)
 
+## First horizontal of 天
+
+Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. Plain 天 keeps the face’s usual drawing. The six faces use their [own outlines](../../scripts/build_tian_forms.py), with editorial adjustments to the ends of the first stroke for the alternate length.
+
+| Choice | Spelling | Witness |
+| --- | --- | --- |
+| `longer` | 天󠄀 (U+5929 U+E0100, VS17) | [Unicode Consortium, IVD 2026-08-03](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt), Adobe-Japan1 CID+3121 · [GlyphWiki contributors, IVS alias](https://glyphwiki.org/api/glyph?name=u5929-ue0100@7) and [u5929-j, revision 2](https://glyphwiki.org/api/glyph?name=u5929-j@2) |
+| `shorter` | `&GW-u5929-g;` | [GlyphWiki contributors, u5929-g, revision 4](https://glyphwiki.org/api/glyph?name=u5929-g@4) · No separate IVS in that edition |
+
 ## A component in full
 
 A radical takes a positional form in one place: 金 on the left is drawn as 釒, 竹 on top as 𥫗. `fullFormFamilies` (`han-compose/full-forms`) has one family for each such component and place, `full/L/金` for 金 on the left, built from the 32 positional rows of `data/vocab/han-component-forms.tsv`. Its forms are the positional forms, each written as its own character, and the component in full, written as the entity `&HC-u91d1-full;` (the code point in lowercase hexadecimal).

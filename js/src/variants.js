@@ -117,3 +117,22 @@ export const grassFamily = {
     'https://www.unicode.org/Public/16.0.0/ucd/StandardizedVariants.txt',
   ],
 }
+
+/** Compare the horizontal span of stroke 1 with stroke 2. Only the longer
+ * form has a registered IVS in the 2026-08-03 IVD. */
+export const tianFamily = {
+  id: 'VR/5929', subjects: ['天'], reference: '天',
+  axes: [{ id: 'firstHorizontal', property: 'relativeLength', locus: [{ path: [], strokes: [1, 2] }],
+    values: ['longer', 'shorter'] }],
+  forms: [
+    { id: 'longer', text: '天\u{E0100}', kind: 'ivs', traits: { firstHorizontal: 'longer' },
+      sources: [
+        { author: 'Unicode Consortium', edition: '2026-08-03', collection: 'Adobe-Japan1', identifier: 'CID+3121',
+          url: 'https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt' },
+        { author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-ue0100@7' },
+        { author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-j@2' },
+      ] },
+    { id: 'shorter', text: '&GW-u5929-g;', kind: 'entity', traits: { firstHorizontal: 'shorter' },
+      sources: [{ author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-g@4' }] },
+  ],
+}
