@@ -1,0 +1,11 @@
+export declare const containsSpecimen: (key: any, style: any) => boolean;
+export declare function specimenFor(node: any, style: any, keyOf: any): any;
+export declare function specimenParts(composer: any, node: any, region: any, keyOf: any): {
+    part: any;
+    source: any;
+    target: any;
+    weight: number[];
+    native: any;
+    origin: any;
+    fixed: boolean;
+}[] | null;
