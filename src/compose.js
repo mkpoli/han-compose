@@ -797,12 +797,13 @@ const ENCLOSURE_FORMS = {
       '26a8dba8b102e3c211aafb6a6f20104e2029f1effd7d1be7931ee26070bb7bbe': [0, 2],
       'a6d934cbc0a666ee1013d730e8f066142522a82ad658eedd48e46ebdbd22c395': [0, 2],
     }],
-    // The enclosing strokes of 爬, separate from 巴 in both Noto faces, Fangsong and Kureedo.
+    // The enclosing strokes of 爬, separate from 巴 in Noto, Fangsong, Kureedo, and Woodblock.
     爪: ['爬', {
       '62ea1c7cd18e715ba4735256be0aa9976af23b6b55e3a199d7599a3c9bb41c45': [0, 1],
       '2ca01891409144b604d72e766169bbe62662498cfaf2d8b36074e9bc21f58cc6': [0, 2],
       '631556d7281ca84d39388d047c9dfbada101ae2cda66713c29263f7b9d9b5df6': [0, 1, 2, 3],
       '009071aeb3455d8806aca0e9a6152e47751512ff5ace34d924e91d6bcee89c6e': [0, 1, 7, 8],
+      '3d285d0e12aa880f533dea5f8dd91db185a75a29bea083b02b68033aa0b81cd7': [2],
     }],
   },
   // Enclosing forms cut from canonical ⿵ hosts so their internal strokes leave a wide lower opening.
@@ -1108,9 +1109,9 @@ function fitClawInterior(parts, tree, style, cells = false) {
     const inner = parts[2], [l, b, r, t] = inner.target
     const height = t - b
     if (!noto) {
-      if (!brushFace(style) || !parts[1].part.held) return
+      if (!(brushFace(style) || style === 'woodblock') || !parts[1].part.held) return
       const fraction = style === 'regular' ? (cells ? 0.014 : 0.047)
-        : style === 'fangsong' ? 0.048 : 0.095
+        : (style === 'fangsong' || style === 'woodblock') ? 0.048 : 0.095
       inner.target = [l, b - height * fraction, r, t - height * fraction]
       return
     }
