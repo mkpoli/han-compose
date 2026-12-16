@@ -2,16 +2,19 @@ import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { EM, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { files, records, shards } from './fixtures/small-export.js'
+import { files, records, shardOf, shards } from './fixtures/small-export.js'
 // Outlines from Noto Sans and Serif CJK, Zhuque FangSong and Kureedo Full (SIL OFL),
 // CNS11643 TW-Kai (OGDL 1.0) and Nôm Na Tống (MIT). See data/licences.
 import donors from './fixtures/rou-overlay.json' with { type: 'json' }
 
 const sequence = '⿻口禸'
-function source(glyphs) {
+function source(glyphs, fail = () => false) {
   const entries = { ...records, 日: records.口, ...glyphs }
   const data = { ...files, ...shards('g', Object.entries(entries)) }
-  return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
+  return createSource(async name => {
+    if (fail(name)) throw new Error('unavailable ' + name)
+    return data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer
+  })
 }
 
 const extent = d => pointsBox(pathRings(d, 32).flat())
@@ -70,4 +73,21 @@ test('a missing, excluded or different 禺 leaves the generic overlay intact', a
   for (const text of ['⿻[xx,xx]口禸', '⿻口木', '⿻日禸']) {
     expect((await compose(src, text)).d).toBe((await compose(source({ 口, 禸 }), text)).d)
   }
+})
+
+test('an unavailable 禺 shard falls back for this drawing and retries on the next', async () => {
+  let offline = true
+  const src = source(donors.sans, name => offline && name === shardOf('g', '禺'))
+  const { 口, 禸 } = donors.sans
+  const plain = source({ 口, 禸 })
+  expect(await sketch(src, sequence)).toEqual(await sketch(plain, sequence))
+  expect((await compose(src, sequence)).d).toBe((await compose(plain, sequence)).d)
+  await expect(compose(src, '⿰禺⿻口禸')).rejects.toThrow('unavailable')
+  offline = false
+  expect((await compose(src, sequence)).origins).toEqual(['口 from 禺', '禸 from 禺'])
+})
+
+test('a failed operand read still rejects the overlay', async () => {
+  const src = source(donors.sans, name => name === shardOf('g', '口'))
+  await expect(compose(src, sequence)).rejects.toThrow('unavailable')
 })

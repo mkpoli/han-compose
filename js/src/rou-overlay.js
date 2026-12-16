@@ -62,6 +62,7 @@ export function isRouOverlay(node) {
 export function rouOverlayParts(composer, node, region) {
   if (!isRouOverlay(node) || ['禺', '禸', '口'].some(ch => composer.excluded(ch))) return null
   const form = forms[composer.fontStyle]
+  if (composer.disabledRules?.has('rou-overlay')) return null
   const record = composer.glyphRecord('禺')
   if (!form || !record || hexOf(JSON.stringify(record.p)) !== form.digest || !composer.ruleOn('rou-overlay')) return null
   const donor = partOf(record)
