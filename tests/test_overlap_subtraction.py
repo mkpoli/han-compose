@@ -445,3 +445,25 @@ def test_char_record_exports_lo_and_omits_when_overlap_unavailable(monkeypatch):
     monkeypatch.setattr(overlap_subtract, "available", lambda: False)
     rec_off = W.char_record(c, "日", [], {}, {})
     assert "lo" not in rec_off["G"]
+
+
+def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():
+    # A closed 口 frame plus a standalone lower-right stroke whose KanjiVG guide sits slightly
+    # high and clips the lower-right corner of 口: the unclaimed contour should reclaim it.
+    outer = _rect_contour(200, 300, 800, 580)
+    counter = _rect_contour(280, 370, 720, 510)
+    counter.light = counter.light[::-1]
+    counter.heavy = counter.heavy[::-1]
+    tick = _rect_contour(620, 120, 900, 260)
+    paths = [
+        "M24 5L24 55",
+        "M26 5L76 5L76 55",
+        "M26 55L76 55",
+        "M68 45L85 75",
+    ]
+    c = _composer("哀", [counter, outer, tick], paths, ["㇑", "㇕b", "㇐b", "㇒"])
+    owners = c.kvg.owners("哀")
+    assert owners is not None
+    assert owners[0] == {0, 1, 2}
+    assert owners[1] == {0, 1, 2}
+    assert owners[2] == {3}
