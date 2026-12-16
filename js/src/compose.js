@@ -1090,7 +1090,7 @@ const rightTopFrames = new Set(['戈', '戋', '㦮', '弋'])
 const HALBERD_ENCLOSURES = new Set(['戈', '弋', '𢦏', '𢦒', '戉', '戊', '戌', '戋', '㦮', '㦰', '或'])
 /** Whether host `h` holds its part at `place` inside one of `HALBERD_ENCLOSURES`. */
 const underHalberd = (place, h) => place === '⿹1' && !!h.ok?.some(other => HALBERD_ENCLOSURES.has(other))
-const brushClaw = (outer, style) => outer === '爪' && (brushFace(style) || style === 'woodblock')
+const brushClaw = (outer, style) => outer === '爪' && brushFace(style)
 /** Rectangular counters in the openings of 𮇇 and 趄, in frame-relative
  * coordinates. The brush 米 has a higher diagonal foot than the Noto cut. */
 function counterBox(outer, inner, nested, style) {

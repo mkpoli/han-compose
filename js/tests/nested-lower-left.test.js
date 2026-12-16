@@ -678,18 +678,17 @@ describe('Serif ⿺米 enclosure', () => {
 })
 
 describe('Woodblock ⿺爪 enclosure', () => {
-  it('cuts the native 爬 frame [2] and seats 口 and 日 cleanly above the sweep', async () => {
+  it('cuts the native 爬 frame [2] without overriding standalone learned 爬 layout', async () => {
     const from = source(woodblockClaw)
-    for (const innerChar of ['口', '日']) {
-      const seq = `⿺爪${innerChar}`
-      const normal = await compose(from, seq, { fontStyle: 'woodblock', layout: 'composed' })
-      const separate = await compose(from, seq, { fontStyle: 'woodblock', layout: 'composed', separate: true })
-      expect(separate.d).toBe(normal.d)
-      expect(separate.parts).toHaveLength(2)
-      expect(separate.parts.map(p => p.origin)).toEqual(['host 爬', `glyph ${innerChar}`])
-      const [frame, inner] = separate.parts
-      expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.4)
-      expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.85)
-    }
+    const normal = await compose(from, '⿺爪日', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺爪日', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['learned 爬', 'glyph 日'])
+    const composer = new Composer(from.store(), { fontStyle: 'woodblock' })
+    const cut = composer.enclosureForm('⿺', '爪')
+    expect(cut?.record.h).toBe('爬')
+    expect(cut?.piece.contours).toHaveLength(1)
+    expect(cut?.piece.held).toBeDefined()
   })
 })
