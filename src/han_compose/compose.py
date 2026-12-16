@@ -514,8 +514,8 @@ MODIFIER_LONGEST = 64
 
 class Noted(tuple):
     """A node whose operator carries a zi.tools modifier, `note`. The modifier says how the operands
-    lie on each other, which the composer does not read: the operator is laid out as it is without
-    one, and the node, written with its modifier, is no character's sequence."""
+    lie on each other or which occurrence ㇯ removes. Only subtraction reads a numeric index.
+    The node, written with its modifier, is no character's sequence."""
 
     note: str
 
@@ -3993,10 +3993,15 @@ class Composer:
             first = children[0]
             name = first if isinstance(first, str) else None if key(first) in self.spelled else self.by_sequence.get(key(first))
             # A sketch is a character's own glyphs squeezed into place: only a hosted drawing cuts.
-            kept = self._without(name, children[1]) if name is not None and self.hosted else None
+            index = int(node.note) if isinstance(node, Noted) and node.note.isdecimal() else None
+            kept = self._without(name, children[1], index) if name is not None and self.hosted else None
             if kept is not None:
-                # What is left fills the region as a whole glyph would, its strokes as dense as the glyph drew them.
-                return [self._place(kept, region, self.ink(name), f"glyph {name}")]
+                # Preserve the host glyph's own box as the source frame so surviving strokes stay at
+                # their original positions inside the character (e.g. ㇯土丨 keeps 土's bar positions
+                # instead of stretching vertically into a full-height 二).
+                glyph = self.font.glyph(name)
+                source = glyph.box if glyph is not None else kept.box
+                return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
             out = self._node(children[0], region, at_root)
             taken = self._node(children[1], region)
             for item in taken:
@@ -4958,7 +4963,7 @@ class Composer:
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
 
-    def _without(self, char: str, taken: Node) -> Part | None:
+    def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as
         written or with its compound components written out, the glyph is cut level by level down
         to it and its outlines are left out (明 less 月); of several the sequence names, the piece
@@ -4968,8 +4973,19 @@ class Composer:
         glyph = self.font.glyph(char)
         if glyph is None or char in self.exclude or self.wrong_cut(char):
             return None
+        # A sequence can name only one of several typed strokes (日 is ⿴囗一).
+        # Resolve explicit stroke indices against the complete writing order.
+        if index is not None and index < 1:
+            return None
+        if (index is not None and self.kvg is not None and isinstance(taken, str)
+                and self.kvg.occurrences(char, taken, indexed=True)):
+            named = []
+        else:
+            named = self._named(char, key(taken))
+            if index is not None:
+                named = named[index - 1:index]
         best = None
-        for tree, path in self._named(char, key(taken)):
+        for tree, path in named:
             host = self._host_node(char, tree, path[:-1]) or self._host_node(char, tree, path[:-1], strict=False)
             if host is None:
                 continue
@@ -4982,9 +4998,15 @@ class Composer:
                 best = (like, Part(rest))
         if best is not None:
             return best[1]
-        if self.kvg is None or not isinstance(taken, str) or not self.font.own(char):
+        if self.kvg is None or not isinstance(taken, str):
             return None
-        return self.kvg.less(char, taken)
+        if index is None and taken in ("丨", "㇑"):
+            index = self.kvg.inner_vertical_index(char)
+        if self.font.own(char):
+            clean = self.kvg.less(char, taken, index)
+            if clean is not None:
+                return clean
+        return self.kvg.less_overlap(char, taken, index)
 
     def _named(self, char: str, wanted: str) -> list[tuple[tuple, tuple[int, ...]]]:
         """`char`'s sequence with the path to each node of it written as `wanted`: as the sequence

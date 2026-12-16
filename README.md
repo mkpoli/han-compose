@@ -27,11 +27,14 @@ so the image is shared under CC BY-SA 3.0.
 han-compose lays out ⿰ ⿱ ⿲ ⿳, the enclosures ⿴ to ⿺ and ⿼ ⿽, the overlay ⿻, the reflection ⿾
 and the half-turn ⿿. The right-hand enclosures ⿼ and ⿽ use the enclosing outline's opening or a
 default box when no opening is found; their placement is approximate and can differ substantially
-from a designed glyph. 〾 draws its operand as it is. ㇯ leaves its second operand out of the
-first: the first's glyph is cut along its sequence, or along KanjiVG's component groups, and the
-outlines of that component are dropped (㇯鹿比); a lone stroke is the one stroke KanjiVG types so,
-where the character has just one (㇯兵丶). Where none of these names it, the second operand is
-drawn where it lies in the first and masked out of it. Marks written after a sequence are drawn
+from a designed glyph. 〾 draws its operand as it is.
+
+㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
+Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
+the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
+to masking the second operand.
+
+Marks written after a sequence are drawn
 with it: a combining mark over or under the drawing (⿰木口́), a spacing accent, a kana voicing
 mark or a superscript at its upper right (⿰木口¹). A Hangul syllable written as conjoining jamo
 is one component: the syllable itself where a code point spells it, else its letters set as a

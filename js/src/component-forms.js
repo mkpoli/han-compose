@@ -5,6 +5,8 @@ import generated from './component-forms.json' with { type: 'json' }
 import overrides from './component-forms-overrides.json' with { type: 'json' }
 import inwardGrass from './inward-grass-forms.json' with { type: 'json' }
 import splitGrass from './split-grass-forms.json' with { type: 'json' }
+import { tianFamily } from './variants.js'
+import tianForms from './tian-forms.json' with { type: 'json' }
 import dotForms from './ucv-dot-forms.json' with { type: 'json' }
 import feiForms from './fei-forms.json' with { type: 'json' }
 import muNet from './mu-net-forms.json' with { type: 'json' }
@@ -53,6 +55,14 @@ const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]
   }))]))
 for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
+// Each 天 is a single operand, including when the two lengths occur side by side.
+for (const [style, lengths] of Object.entries(tianForms)) {
+  for (const { id, text, aliases = [] } of tianFamily.forms) {
+    const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
+    const form = { ...formOf([lengths[id]]), atomic: true, donors }
+    for (const key of [text, ...aliases]) styles[style].set(key, form)
+  }
+}
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
