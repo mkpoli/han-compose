@@ -1366,7 +1366,7 @@ export const designedSources = (tree, style = 'sans') => {
       if (yiHost === '戴') out.add('𢦏')
     }
     if (usesGhostForm(node, style)) out.add('鬼')
-    for (const ch of qiFamilyDonors(node)) out.add(ch)
+    for (const ch of qiFamilyDonors(node, keyOf)) out.add(ch)
     if (key === '⿵𦉪丅' || key === '⿵𦉪十') {
       if (style === 'regular') out.add('裔')
     }
@@ -4021,7 +4021,7 @@ export class Composer {
   /** Use the native vessel or its lower rows inside the ordinary stack’s ink bounds. */
   qiParts(node, region) {
     if (this.readingQiReference) return null
-    const operands = qiOperands(node)
+    const operands = qiOperands(node, keyOf)
     if (!operands || operands.leaves.some(ch => this.excluded(ch))) return null
     // Measuring the ordinary stack has its own balance, joints and stroke state.
     const ordinary = new Composer(this.data, { fontStyle: this.fontStyle, exclude: this.exclude, face: this.face, keepBars: this.keepBars })
@@ -6168,7 +6168,7 @@ export class Composer {
     if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
     if (!Array.isArray(child)) return null
     if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
-    const vessel = qiOperands(qiStack(child))
+    const vessel = qiOperands(qiStack(child), keyOf)
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
@@ -6899,6 +6899,8 @@ export class Composer {
       face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars,
       disableRules,
     })
+    // The baseline of a nested enclosure is still part of the same measurement.
+    ordinary.readingQiReference = this.readingQiReference
     let baseline
     try {
       baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion) : ordinary.compose(keyOf(shared.size ? rendered : tree))
