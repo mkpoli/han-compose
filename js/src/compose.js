@@ -206,7 +206,7 @@ const variantBase = key => {
 }
 
 const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u
-const MODIFIABLE = new Set(['⿰', '⿱', '⿲', '⿳', '⿴', '⿵', '⿶', '⿷', '⿸', '⿹', '⿺', '⿻', '⿼', '⿽', '㇯'])
+const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 // Rendering decompositions: 内's overlaid 人 and 戌's bar become the upper inner band.
 const FILLED_TOP_FRAMES = new Map([
   ['戌', ['戊', '一']], ['内', ['冂', '人']], ['冈', ['冂', '㐅']],
@@ -4020,11 +4020,7 @@ export class Composer {
     }
     const allowBundled = (!nativeSource || !this.excluded(nativeSource)) && (!this.separate || isGroupedForm(key, this.fontStyle) || isAtomicForm(key, this.fontStyle)) && !ivdRecord
     const repeated = this.declaredParts(key, region, atRoot, allowBundled)
-    if (repeated) {
-      // A grouped form realizes the modifiers inside this exact subtree.
-      if (key.includes('[')) this.nativeEnclosures.add(key)
-      return repeated
-    }
+    if (repeated) return repeated
     const hasRepetition = containsComponentForm(key, this.fontStyle)
     const C = this.C
     let encoded = typeof node === 'string' ? node : hasRepetition ? null : this.spelled.has(key) ? null : this.bySequence(key)

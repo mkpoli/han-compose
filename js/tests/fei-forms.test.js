@@ -3,13 +3,12 @@ import { componentParts } from '../src/component-forms.js'
 import { fill, groupRings } from '../src/geometry.js'
 import { groupParts } from '../src/group-parts.js'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { character, files, shards } from './fixtures/small-export.js'
+import { files } from './fixtures/small-export.js'
 
 const styles = ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']
 const plain = '⿰丿飞'
-const sliced = '⿰[:-1]丿飞'
-const spellings = [['⿻于' + plain, 3], ['⿻于' + sliced, 3], ['⿻丁⿻丆飞', 3], ['⿻于⿷九⿱丿丶', 4]]
-const cases = [[plain, 2], [sliced, 2], ...spellings, ...spellings.map(([ids, count]) => ['⿰番' + ids, count + 1])]
+const spellings = [['⿻于' + plain, 3], ['⿻丁⿻丆飞', 3], ['⿻于⿷九⿱丿丶', 4]]
+const cases = [[plain, 2], ...spellings, ...spellings.map(([ids, count]) => ['⿰番' + ids, count + 1])]
 
 it('keeps each reading of the printed 飛 and 飜 editable in leaf order', async () => {
   const source = createSource(async name => files[name] ? new Uint8Array(Buffer.from(files[name])).buffer : null)
@@ -38,28 +37,26 @@ function protrudes(left, right) {
   return false
 }
 
-it('joins 飞 to the right of 丿 and extends its bar across 丿 only for [:-1]', () => {
+it('joins 飞 to the right of 丿 without a gap or a crossing', () => {
   for (const style of styles) {
     for (const prefix of ['', '⿻于', '⿰番⿻于']) {
-      for (const ids of [plain, sliced]) {
-        const parts = componentParts(prefix + ids, undefined, style)
-        const [sweep, wing] = parts.slice(-2)
-        const left = mask(sweep)
-        const right = mask(wing)
-        expect(overlaps(left, right)).toBe(true)
-        expect(protrudes(left, right)).toBe(ids === sliced)
-        // The joint must stay filled even in fonts with reversed winding.
-        expect(mask(sweep, wing).every((v, i) => v === (left[i] || right[i]))).toBe(true)
-        if (!prefix) continue
-        const yu = parts.at(-3)
-        const body = mask(yu)
-        expect(overlaps(body, left)).toBe(false)
-        expect(overlaps(body, right)).toBe(true)
-        if (prefix.includes('番')) expect(parts[0].target[2]).toBeLessThan(sweep.target[0])
-        expect(wing.target[1]).toBeLessThan(yu.target[1])
-        expect(wing.target[3]).toBeLessThan(sweep.target[3])
-        expect(mask(yu, sweep, wing).every((v, i) => v === (body[i] || left[i] || right[i]))).toBe(true)
-      }
+      const parts = componentParts(prefix + plain, undefined, style)
+      const [sweep, wing] = parts.slice(-2)
+      const left = mask(sweep)
+      const right = mask(wing)
+      expect(overlaps(left, right)).toBe(true)
+      expect(protrudes(left, right)).toBe(false)
+      // The joint must stay filled even in fonts with reversed winding.
+      expect(mask(sweep, wing).every((v, i) => v === (left[i] || right[i]))).toBe(true)
+      if (!prefix) continue
+      const yu = parts.at(-3)
+      const body = mask(yu)
+      expect(overlaps(body, left)).toBe(false)
+      expect(overlaps(body, right)).toBe(true)
+      if (prefix.includes('番')) expect(parts[0].target[2]).toBeLessThan(sweep.target[0])
+      expect(wing.target[1]).toBeLessThan(yu.target[1])
+      expect(wing.target[3]).toBeLessThan(sweep.target[3])
+      expect(mask(yu, sweep, wing).every((v, i) => v === (body[i] || left[i] || right[i]))).toBe(true)
     }
   }
 })
@@ -79,15 +76,6 @@ it('joins 丿 to both lower bars in the two readings of 飛', () => {
       expect(mask(...ding)).toEqual(mask(...jiu))
     }
   }
-})
-
-it('only consumes modifiers on fitted rows', async () => {
-  const data = { ...files, ...shards('g', ['丿', '飞'].map(c => [c, character(c, [[200, 0, 700, 800]])])) }
-  const source = createSource(async name => data[name] ? new Uint8Array(Buffer.from(data[name])).buffer : null)
-  const fitted = await compose(source, '⿱⿻于' + sliced + sliced)
-  expect(fitted.approximate).not.toContain('⿰')
-  const drawing = await compose(source, '⿱⿻于' + sliced + '⿰[:-1]飞丿')
-  expect(drawing.approximate).toContain('⿰')
 })
 
 it('honours excluded outline donors and leaves ordinary 飛 and 飜 alone', () => {

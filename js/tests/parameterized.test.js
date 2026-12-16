@@ -215,10 +215,4 @@ describe('parameterized indexed enclosures', () => {
     expect(x0).toBeLessThan(x1 - 100)
     expect(x1).toBeLessThan(x2 - 100)
   })
-
-  it('composes binary layout operators carrying a zi.tools modifier (⿻于⿰[:-1]丿飞)', async () => {
-    const source = makeSource()
-    const drawn = await compose(source, '⿻一⿰[:-1]丨二')
-    expect(drawn.parts.length).toBeGreaterThanOrEqual(3)
-  })
 })

@@ -70,8 +70,7 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
     styles[style].set(sequence, formOf([contours]))
   }
 }
-// The bar of 飞 meets the flank of 丿. The [:-1] row extends that bar
-// through the sweep. Keep the bend, the two marks and the sweep in place.
+// Move the start of the bar to the right edge of 丿, preserving the bend and marks.
 function flightRow(wing, join) {
   const [start, , end] = union(wing.map(([, points]) => pointsBox(points)))
   const middle = (start + end) / 2
@@ -80,14 +79,9 @@ function flightRow(wing, join) {
 }
 for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
   const map = styles[style] ??= new Map()
-  const registerRow = (prefix, left, { lower, join }, wing, rootBox, donors) => {
-    const add = (op, right) => map.set(prefix + op + '丿飞', {
-      ...formOf([...left, lower, right]), rootBox, donors,
-    })
-    add('⿰', flightRow(wing, join))
-    add('⿰[:-1]', wing)
-  }
-  registerRow('', [], bare, bare.wing, bare.box, ['九', '飞'])
+  map.set('⿰丿飞', {
+    ...formOf([bare.lower, flightRow(bare.wing, bare.join)]), rootBox: bare.box, donors: ['九', '飞'],
+  })
   for (const [prefix, form] of [['', single], ['⿰番', row]]) {
     const { strokes, boxes } = form
     const left = prefix ? [strokes[0]] : []
@@ -97,7 +91,10 @@ for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
     const donors = ['丁', '二', '飞']
     if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
     const sweepFromFan = prefix && (style === 'sans' || style === 'serif')
-    registerRow(prefix + '⿻于', [...left, yu], form, wing, boxes[0], sweepFromFan ? donors : [...donors, '九'])
+    map.set(prefix + '⿻于⿰丿飞', {
+      ...formOf([...left, yu, form.lower, flightRow(wing, form.join)]),
+      rootBox: boxes[0], donors: sweepFromFan ? donors : [...donors, '九'],
+    })
     // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
     const add = (ids, groups, rootBox) => map.set(prefix + ids, {
       ...formOf([...left, ...groups]), donors: [...donors, '丿'], rootBox,

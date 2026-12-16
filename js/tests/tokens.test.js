@@ -36,9 +36,6 @@ describe('the tokens of a field', () => {
     const spans = tokens('⿴[1]囗水')
     expect(spans.map(t => t.text)).toEqual(['⿴[1]', '囗', '水'])
     expect(spans[0]).toMatchObject({ path: [], start: 0, noteStart: 1, noteEnd: 4, tokenEnd: 4 })
-    const lr = tokens('⿻于⿰[:-1]丿飞')
-    expect(lr.map(t => t.text)).toEqual(['⿻', '于', '⿰[:-1]', '丿', '飞'])
-    expect(lr[2]).toMatchObject({ path: [1], start: 2, noteStart: 3, noteEnd: 8, tokenEnd: 8 })
   })
   it('keeps a stroke chain whole, with its selector', () => {
     expect(tokens('⿰#(H)木').map(t => t.text)).toEqual(['⿰', '#(H)', '木'])
