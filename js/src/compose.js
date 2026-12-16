@@ -1254,7 +1254,7 @@ export const designedSources = (tree, style = 'sans') => {
   const visit = node => {
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
-      if (node === '負\u{E0102}') for (const ch of '負召勹貝') out.add(ch)
+      if (node === '負\u{E0102}') for (const ch of '負勹貝') out.add(ch)
     }
     if (node === SI_CHAIN) {
       out.add('巳')

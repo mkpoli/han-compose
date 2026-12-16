@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
-import { drawnContours, fill, partInk, partOf, pointsBox, rings, union } from '../src/geometry.js'
+import { drawnContours, fill, mapped, partInk, partOf, pointsBox, rings, union } from '../src/geometry.js'
 import faces from './fixtures/fu-variant.json'
 import { character, constants } from './fixtures/small-export.js'
 
@@ -79,7 +79,7 @@ test('native 負󠄁 and 負󠄂 take precedence over cuts, including in a separ
 })
 
 // Native 負 and 召 from Zhuque, TW-Kai, Woodblock and Kureedo Full.
-// Neither standalone 刀 nor 勹 is supplied, so both variants require the cuts.
+// Only VS18 needs 召. Neither standalone 刀 nor 勹 is supplied.
 for (const [fontStyle, face] of Object.entries(faces)) {
   const store = fuStore({
     負: { ...fu, G: face.負, ink: partInk(partOf(face.負)) },
@@ -121,16 +121,19 @@ for (const [fontStyle, face] of Object.entries(faces)) {
   })
 
   test(`${fontStyle} keeps the 丿 and 貝 of 負 with a free hook in 負󠄂`, () => {
-    expect(designedSources(hooked, fontStyle)).toEqual(expect.arrayContaining(['負', '召']))
+    expect(designedSources(hooked, fontStyle)).toEqual(['負', '勹', '貝'])
     const base = partOf(face.負)
+    const blade = new Composer(store, { fontStyle }).glyph(variant)
+    const brush = { ...store, manifest: { ...store.manifest, weighted: false } }
     for (const separate of [false, true]) {
-      const draw = new Composer(store, { fontStyle, separate })
-      const blade = draw.glyph(variant)
+      const draw = new Composer(brush, { fontStyle, separate, exclude: ['召'] })
       const record = draw.rec(hooked)
       expect(record.s).toBeUndefined()
       expect(record.f).toEqual(fu.f)
-      expect(draw.compose(hooked).map(p => p.origin)).toEqual(['glyph ' + hooked])
-      expect(draw.compose(hookedStack).map(p => p.origin)).toEqual(['glyph ' + hooked, 'glyph 貝', 'glyph 貝'])
+      const solo = draw.compose(hooked)
+      const joined = draw.compose(hookedStack)
+      expect(solo.map(p => p.origin)).toEqual(['glyph ' + hooked])
+      expect(joined.map(p => p.origin)).toEqual(['glyph ' + hooked, 'glyph 貝', 'glyph 貝'])
       expect([...draw.missingGlyphs]).toEqual([])
 
       const glyph = partOf(record.G)
@@ -141,11 +144,17 @@ for (const [fontStyle, face] of Object.entries(faces)) {
       const leftStroke = [280, 745, 620, 880]
       expect(fill(ink, 128, leftStroke)).toEqual(fill(original, 128, leftStroke))
 
-      // A vertical slice through the hook crosses the horizontal, its
-      // returning tip and the rim of 貝, with white space between them.
-      const slice = fill(ink, 128, [610, 440, 630, 760])
-      const column = slice.filter((_, i) => i % 128 === 64)
-      expect(column.join('').match(/1+/g)).toHaveLength(3)
+      // The shoulder stays inside the rim. At both weights the bar, the
+      // returning hook and the rim leave three distinct bands of ink.
+      for (const top of [solo[0], joined[0]]) {
+        const drawn = drawnContours(top)
+        expect(pointsBox(drawn.at(-1))[2]).toBeLessThan(pointsBox(drawn[0])[2])
+        const x = fontStyle === 'fangsong' ? 620 : 570
+        const box = mapped([x - 1, 470, x + 1, 720], top.source, top.target)
+        const slice = fill(rings(top.part.contours, drawn), 128, box)
+        const column = slice.filter((_, i) => i % 128 === 64)
+        expect(column.join('').match(/1+/g)).toHaveLength(3)
+      }
     }
   })
 }
