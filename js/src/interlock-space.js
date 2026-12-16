@@ -397,7 +397,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
 
       let newX0 = best.x0 + shrinkL
       let newX1 = best.x1 - shrinkR
-      const minW = 0.58 * best.w
+      const minW = 0.50 * best.w
       if (newX1 - newX0 < minW) {
         const deficit = minW - (newX1 - newX0)
         const total = shrinkL + shrinkR
@@ -502,7 +502,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     let newX0 = barX0 + shrinkL
     let newX1 = barX1 - shrinkR
 
-    const minW = 0.58 * barW
+    const minW = 0.50 * barW
     if (newX1 - newX0 < minW) {
       const deficit = minW - (newX1 - newX0)
       const total = shrinkL + shrinkR
