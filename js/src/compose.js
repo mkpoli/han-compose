@@ -7927,17 +7927,22 @@ export class Composer {
     if (axis !== null && hook) {
       const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
       const share = this.yinStemShare({ ...hook.part, box: hook.source })
+      // The stem stands at its upright size from the left edge where `widenFoot` takes the rest of
+      // the width into the foot, and at a share of the width where 乚 is narrowed whole.
+      const natural = (hook.source[2] - hook.source[0]) * scaleOf(hook)[1]
+      const widened = axis - share * natural
       // 乚 keeps its right edge and takes its stem to the line, between half and three quarters
       // of the width; the body moves to meet it over what is left.
-      const left = Math.max(x1 - 0.75 * width, Math.min(x1 - 0.5 * width, (axis - share * x1) / (1 - share)))
+      const left = Math.max(x1 - 0.75 * width, Math.min(x1 - 0.5 * width, x1 - widened > natural ? widened : (axis - share * x1) / (1 - share)))
       hook.target = [left, y0, x1, y1]
-      const rest = left + share * (x1 - left) - axis
+      const rest = left + share * Math.min(x1 - left, natural) - axis
       if (Math.abs(rest) > 1e-6) {
         const box = union(body.map(p => p.target))
         const moved = Math.max(region[0] - box[0], Math.min(region[2] - box[2], rest))
         for (const p of body) p.target = [p.target[0] + moved, p.target[1], p.target[2] + moved, p.target[3]]
       }
     }
+    if (hook) drawn[yinIdx] = [widenFoot(hook)]
     return drawn.flat()
   }
 
@@ -7979,7 +7984,8 @@ export class Composer {
         // The walls keep their full-width scale so they match the stem of 乚 they flank.
         if (kouGlyph) return [{ ...placed(kouGlyph, kouGlyph.box, box, this.ink('口'), 'glyph 口'), stemStretched: true }]
       }
-      return this.node(child, box)
+      const drawn = this.node(child, box)
+      return child === '乚' && drawn.length === 1 && !drawn[0].flips?.length ? [widenFoot(drawn[0])] : drawn
     })
   }
 
@@ -9383,6 +9389,19 @@ export function stackBands(region) {
     mouth: [middle - 0.15 * width, y0 + 0.47 * height, middle + 0.15 * width, y0 + 0.62 * height],
     foot: [middle - 0.32 * width, y0, middle + 0.32 * width, y0 + 0.43 * height],
   }
+}
+
+/** 乚 placed wider than it is tall for its design, with the added width all in its level foot, so its
+ *  stem and hook keep the thickness they have at its height. @param {any} placedHook */
+function widenFoot(placedHook) {
+  const [sx, sy] = scaleOf(placedHook), [x0, y0, x1, y1] = placedHook.source
+  if (!(sx > sy && sy > 0)) return placedHook
+  const width = x1 - x0, extra = width * (sx / sy - 1)
+  const from = x0 + 0.4 * width, to = x0 + 0.7 * width
+  const warp = points => points.map((x, i) => i % 2 ? x : x + extra * Math.max(0, Math.min(1, (x - from) / (to - from))))
+  const box = [x0, y0, x1 + extra, y1]
+  const part = derived(placedHook.part, placedHook.part.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), box)
+  return { ...placedHook, part, source: box }
 }
 
 /** Fit the joined 裔 frame with a mirrored Möbius map. Both walls and the centre
