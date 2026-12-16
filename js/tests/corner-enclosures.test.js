@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { EM, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { EM, EM_BOX, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { files, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004 (SIL OFL 1.1), Sans export 6290a89809fd.
@@ -181,4 +181,72 @@ test('the stroke joint requires the pair with 乚 in the lower slot', async () =
   for (const seq of ['⿸⿺㇇王口', '⿸⿺㇇乚王', '⿺㇇王', '⿹㇇王']) {
     expect(c.sharedRooms(c.parse(seq), c.face)?.frame.sharedFrame).not.toBe('hooked-stroke-frame')
   }
+})
+
+const yayu = '⿱吅⿹⿷尤口口'
+const dotless = '⿱吅⿹⿷尢口口'
+
+test('雅余 puts the right mouth in the hook and the left mouth below the short sweep', async () => {
+  const src = source()
+  const ordinary = await compose(src, overlay)
+  for (const ids of [yayu, dotless]) {
+    const result = await compose(src, ids)
+    expect(result.d).not.toBe(ordinary.d)
+    const [, frame, east, west] = result.parts
+    const [bar, sweep, hook, dot] = pathRings(frame.d).map(ring => {
+      const [x0, y0, x1, y1] = pointsBox(ring)
+      return [x0, EM_BOX[3] - y1, x1, EM_BOX[3] - y0]
+    })
+    expect(right(west.box)).toBeLessThan(hook[0])
+    expect(east.box[0]).toBeGreaterThan(hook[0])
+    expect(right(east.box)).toBeLessThan(hook[2])
+    expect(east.box[1]).toBeGreaterThan(bar[3])
+    expect(bottom(east.box)).toBeLessThan(bottom(west.box))
+    expect(sweep[3]).toBeGreaterThan(west.box[1])
+    expect(sweep[3]).toBeLessThan(west.box[1] + .2 * west.box[3])
+    if (ids === yayu) {
+      expect(dot[0]).toBeGreaterThan(bar[2])
+      expect(dot[3]).toBeLessThan(east.box[1])
+    } else expect(dot).toBeUndefined()
+    disjoint([frame, east])
+    disjoint([result.parts[0], east, west])
+    const baseline = new Composer(src.store(), { disableRules: ['multiple-openings'] })
+    baseline.readingQiReference = true
+    const before = pointsBox(pathRings(svgPath(baseline.compose(ids))).flat())
+    pointsBox(pathRings(result.d).flat()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
+  }
+})
+
+test('雅余 keeps written leaf order across editor layouts and cold sketches', async () => {
+  for (const [ids, leaves] of [
+    [yayu, '吅尤口口'], [dotless, '吅尢口口'],
+    ['⿱吅⿸⿺𠂇丶⿺𠮜口', '吅𠂇丶𠮜口'], ['⿱吅⿸𠂇⿺𠮜口', '吅𠂇𠮜口'],
+    ['⿱吅⿸⿺古丶⿺乚口', '吅古丶乚口'], ['⿱吅⿺⿸古⿺乚口丶', '吅古乚口丶'],
+  ]) {
+    const src = source()
+    const boxes = await sketch(src, ids)
+    const whole = await compose(src, ids)
+    expect(boxes.map(p => p.box)).toEqual(whole.parts.map(p => p.box))
+    for (const layout of ['composed', 'cells']) {
+      const edited = await compose(src, ids, { separate: true, layout })
+      expect(edited.parts.map(p => p.origin)).toEqual([...leaves].map(ch => ch + ' in 器'))
+      expect(edited.parts.map((p, i) => p.leaf ?? i)).toEqual([...leaves].map((_, i) => i))
+      expect(edited.d).toBe(whole.d)
+    }
+  }
+})
+
+test('雅余 leaves neighboring mouths and incomplete enclosures alone', async () => {
+  const src = source()
+  const drawing = await compose(src, '⿰' + yayu + '口', { layout: 'cells', separate: true })
+  expect(drawing.parts.map(p => p.leaf)).toEqual([0, 1, 2, 3, 4])
+  expect(drawing.parts[1].origin).toBe('尤 in 器')
+  expect((await compose(src, '⿹⿷尤口口')).origins).not.toContain('尤 in 器')
+  await expect(compose(src, '⿱吅⿹⿷尢口')).rejects.toThrow()
+})
+
+test('雅余 preserves both mouths when 吅 is available only as a decomposition', async () => {
+  const src = source({ ...corners, 吅: { s: '⿰口口' } })
+  const result = await compose(src, yayu)
+  expect(pathRings(result.parts[0].d)).toHaveLength(4)
 })

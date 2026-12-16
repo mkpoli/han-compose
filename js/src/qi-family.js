@@ -50,18 +50,36 @@ function readMiddle(node, pieces) {
   return true
 }
 
+// 雅余, 滋蘭館本, 國立公文書館（内閣文庫）, viewed 2026-12-16.
+// https://glyphatlas.org/en/crop/7kc0007g and https://glyphatlas.org/en/crop/7keg004p
+// Editorial spellings from the supplied IDS discussion, 2026-12-16.
+// Each group is one editable leaf. In ⿹⿷ the mouth inside the hook
+// comes first. The second mouth sits under the short sweep.
+const yayu = new Map([
+  ['⿹⿷尤口口', [['尤', 'head', 'hook', 'dot'], ['口', 'east'], ['口', 'west']]],
+  ['⿹⿷尢口口', [['尢', 'head', 'hook'], ['口', 'east'], ['口', 'west']]],
+  ['⿸⿺𠂇丶⿺𠮜口', [['𠂇', 'head'], ['丶', 'dot'], ['𠮜', 'west', 'hook'], ['口', 'east']]],
+  ['⿸𠂇⿺𠮜口', [['𠂇', 'head'], ['𠮜', 'west', 'hook'], ['口', 'east']]],
+  ['⿸⿺古丶⿺乚口', [['古', 'head', 'west'], ['丶', 'dot'], ['乚', 'hook'], ['口', 'east']]],
+  ['⿺⿸古⿺乚口丶', [['古', 'head', 'west'], ['乚', 'hook'], ['口', 'east'], ['丶', 'dot']]],
+])
+
 // Open only vertical groups. In ⿵大丶 the dot belongs to 大, whereas
 // ⿵大吅 spells the same two lower rows as ⿱大吅.
-export function qiOperands(node) {
+export function qiOperands(node, keyOf) {
   if (!Array.isArray(node) || node.note) return null
   const [op, first, second] = node
+  if (op === '⿱' && first === '吅' && Array.isArray(second)) {
+    const lower = keyOf(second), groups = yayu.get(lower)
+    if (groups) return { top: first, host: '器', lower, groups, leaves: [first, ...groups.map(([ch]) => ch)] }
+  }
   // Expand compact spellings for placement, then restore the original
   // two editable leaves after fitting the rows.
   if (op === '⿱' && first === '哭' && isMouth(second))
-    return { ...qiOperands(['⿳', '吅', '犬', second]), compact: first }
+    return { ...qiOperands(['⿳', '吅', '犬', second], keyOf), compact: first }
   if (node.length === 3 && isDot(second) && ((op === '⿻' && first === '噐') || (op === '⿴' && first === '器'))) {
     const inner = first === '噐' ? ['⿻', '工', second] : ['⿱', '犬', second]
-    return { ...qiOperands(['⿳', '吅', inner, '吅']), compact: first }
+    return { ...qiOperands(['⿳', '吅', inner, '吅'], keyOf), compact: first }
   }
   if (!['⿱', '⿳', '⿵'].includes(op)) return null
   const rows = []
@@ -89,9 +107,10 @@ export function qiStack(node) {
   return node[0] === '⿴' && node[1] === '㗊' && !node.note ? ['⿳', '吅', node[2], '吅'] : node
 }
 
-export function qiFamilyDonors(node) {
-  const form = qiOperands(qiStack(node))
+export function qiFamilyDonors(node, keyOf) {
+  const form = qiOperands(qiStack(node), keyOf)
   if (!form) return []
+  if (form.groups) return [qiReference, '器', '器', '尤', '尢', '乚', '𠂇', '口', '吅']
   const { top, body, host, leaves } = form
   const donors = host === '噐' ? [gongReference, '噐', '工'] : [qiReference, '犬']
   if (host === '器' || leaves.some(isDot)) donors.push('器', '器')
@@ -505,8 +524,94 @@ function markedRows(composer, form, template, native, upper, lower, measure) {
   return rows
 }
 
+// The bar crosses the short sweep near the top of 𠂇. Keep the bar's
+// weight while lifting the end of the sweep onto the left mouth.
+function yayuHead(head) {
+  const [x0, y0, x1, y1] = bounds(head)
+  const edges = crossings(inkRings(head), 0, x0 + .24 * (x1 - x0))
+  if (edges.length < 2) return null
+  const [lo, hi] = edges.slice(-2)
+  if (!(y0 < lo && lo < hi && hi < y1)) return null
+  const weight = Math.min(75, (hi - lo) / (x1 - x0) * 760)
+  const floor = 650 - weight / 2, roof = 650 + weight / 2
+  return derived(head, head.contours.map(c => {
+    const light = c.light.map((v, i) => {
+      if (i % 2 === 0) return 760 * (v - x0) / (x1 - x0) + 184 * Math.max(0, (lo - c.light[i + 1]) / (lo - y0)) ** 4
+      if (v < lo) return floor - (floor - 394) * (lo - v) / (lo - y0)
+      if (v > hi) return roof + (760 - roof) * (v - hi) / (y1 - hi)
+      return floor + weight * (v - lo) / (hi - lo)
+    })
+    return { ...c, light, heavy: light }
+  }))
+}
+
+function yayuParts(composer, { lower, groups }, region, measure) {
+  const dotted = groups.some(group => group.includes('dot'))
+  const read = ch => !composer.excluded(ch) && composer.glyph(ch)
+  const glyph = read('尤') || (!dotted && read('尢')), mouth = read('口')
+  if (!glyph || !mouth) return null
+  const [l, b, r, t] = bounds(glyph)
+  const centre = l + .44 * (r - l), mid = (b + t) / 2
+  const dot = glyph.contours.find(c => {
+    const [x, y] = pointsBox(c.light)
+    return x > centre && y > mid
+  })
+  const foot = glyph.contours.find(c => {
+    const [x, y] = pointsBox(c.light)
+    return x > centre && y < mid
+  })
+  // Woodblock joins the hook and sweep in one contour.
+  const head = foot ? derived(glyph, glyph.contours.filter(c => c !== dot && c !== foot)) : read('𠂇')
+  const hook = foot ? derived(glyph, [foot]) : read('乚')
+  if (!head || !head.contours.length || !hook || (dotted && !dot)) return null
+  const sweep = yayuHead(head)
+  if (!sweep) return null
+
+  // Some exports omit 𠮜. Use the nested spelling for its missing extent.
+  const original = measure('⿱吅' + lower) ?? measure(dotted ? '⿱吅⿹⿷尤口口' : '⿱吅⿹⿷尢口口')
+  if (!original?.length) return null
+  const frame = mapped(union(original.map(p => bounds(freeze(p)))), composer.face, region)
+  const place = (part, box, name) => {
+    const source = bounds(part)
+    return { ...placed(part, source, mapped(box, [0, 0, 1, 1], frame), partInk(part), name), fixed: true }
+  }
+  const vessel = nativeTemplate(composer)
+  const half = right => {
+    if (!vessel) return mouth
+    const row = vessel.lower, [x0, , x1] = bounds(row)
+    const contours = row.contours.filter(c => {
+      const [left, , rightEdge] = pointsBox(c.light)
+      return (left + rightEdge > x0 + x1) === right
+    })
+    return contours.length ? derived(row, contours) : mouth
+  }
+  // Thin the long stem and floor of 乚 as its opening grows.
+  const [x0, y0, x1, y1] = bounds(hook)
+  const slim = derived(hook, hook.contours.map(c => {
+    const light = c.light.map((v, i) => {
+      const lo = i % 2 ? y0 : x0, hi = i % 2 ? y1 : x1
+      return v - .29 * Math.min(v - lo, (hi - v) * .5)
+    })
+    return { ...c, light, heavy: light }
+  }))
+  const pieces = {
+    head: place(sweep, [0, .394, .76, .76], '𠂇'),
+    hook: place(slim, [.434, 0, 1, .627], '乚'),
+    west: place(half(false), [.076, .061, .37, .47], '口'),
+    east: place(half(true), [.56, .193, .835, .517], '口'),
+    dot: dotted && place(derived(glyph, [dot]), [.816, .59, .94, .735], '丶'),
+  }
+  // 吅 can itself be a decomposition with two independently drawn mouths.
+  const pair = !vessel && measure('吅')
+  const upper = vessel?.upper ?? (pair?.length && joinedDrawing(pair, '吅').part)
+  if (!upper) return null
+  const top = place(upper, [.102, .75, .794, 1], '吅 in 器')
+  return [top, ...groups.map(([ch, ...names]) => joinedDrawing(names.map(name => pieces[name]), ch + ' in 器'))]
+}
+
 export function qiFamilyParts(composer, form, region, measure) {
   const { top, bottom, body, leaves, host } = form
+  if (form.groups) return yayuParts(composer, form, region, measure)
   if (form.compact && composer.excluded(form.compact)) return null
   const gong = host === '噐'
   const native = !gong && nativeTemplate(composer)
