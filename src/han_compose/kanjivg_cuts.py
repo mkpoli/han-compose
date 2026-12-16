@@ -334,6 +334,84 @@ class Cutter:
             return C.Part(kept) if kept else None
         return None
 
+    def _strokes_em(self, entry: Entry, box: C.Box) -> list[np.ndarray]:
+        """Map KanjiVG stroke centrelines (109-box, y down) into the glyph's 1000-unit em."""
+        pts = np.vstack(entry.paths)
+        kx0, ky0 = pts.min(axis=0)
+        kx1, ky1 = pts.max(axis=0)
+        x0, y0, x1, y1 = box
+        half = self.c.font.stem[0][0] / 2
+        cx0, cy0, cx1, cy1 = x0 + half, y0 + half, x1 - half, y1 - half
+        return [
+            np.column_stack([
+                cx0 + (p[:, 0] - kx0) / max(kx1 - kx0, 1e-6) * (cx1 - cx0),
+                cy1 - (p[:, 1] - ky0) / max(ky1 - ky0, 1e-6) * (cy1 - cy0),
+            ])
+            for p in entry.paths
+        ]
+
+    def less_overlap(self, char: str, taken: str) -> C.Part | None:
+        """Overlapping-stroke fallback for `less`: when a KanjiVG component or lone stroke shares
+        a fused contour with surviving strokes (common in static fonts and Noto Sans corners),
+        reconstruct overlapping per-stroke polygons on the shared contour(s) and return the union
+        of surviving strokes together with any untouched contours."""
+        from . import overlap_subtract
+
+        if not overlap_subtract.available():
+            return None
+        entry, owners = self.entries.get(char), self.owners(char)
+        if entry is None or owners is None:
+            return None
+        if not entry.paths or not all(len(p) >= 2 for p in entry.paths):
+            return None
+        glyph, want = self.c.font.glyph(char), self.names(taken)
+        if glyph is None:
+            return None
+
+        named = [g for g in entry.root.walk() if g is not entry.root and g.element in want]
+        pieces = {s for g in named if g.part for s in g.all_strokes()}
+        found = [set(g.all_strokes()) for g in named if not g.part] + ([pieces] if pieces else [])
+        found = [strokes for strokes in found if not any(strokes < other for other in found)]
+        every = set(entry.root.all_strokes())
+
+        candidates: list[set[int]] = [
+            gone for gone in sorted(found, key=max, reverse=True) if gone and gone != every
+        ]
+        if not candidates and not found:
+            stroke = STROKES.get(taken, taken)
+            typed = [k for k, kind in enumerate(entry.types) if stroke in _stroke_types(kind)]
+            if len(typed) == 1:
+                candidates.append({typed[0]})
+
+        if not candidates:
+            return None
+
+        strokes_em = self._strokes_em(entry, glyph.box)
+        for gone in candidates:
+            # Partition contours into untouched, purely-dropped, and shared.
+            untouched: list[C.Contour] = []
+            shared: list[C.Contour] = []
+            shared_strokes: set[int] = set()
+            for ct, own in zip(glyph.contours, owners):
+                if not (own & gone):
+                    untouched.append(ct)
+                elif own <= gone:
+                    continue
+                else:
+                    shared.append(ct)
+                    shared_strokes |= own
+            if not shared:
+                if untouched:
+                    return C.Part(untouched)
+                continue
+            ordered = sorted(shared_strokes)
+            guides = [strokes_em[s] for s in ordered]
+            drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
+            cut = overlap_subtract.subtract_strokes(shared, guides, drop_local, self.c.font)
+            if cut:
+                return C.Part(untouched + cut)
+        return None
+
     def taken(self, char: str) -> dict[str, list[int]]:
         """Every component and stroke `less` takes out of `char`, by the name ㇯ writes it with, and
         the glyph's outlines (their indices) that go with it: what a port reads in place of KanjiVG.

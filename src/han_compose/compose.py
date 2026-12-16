@@ -4982,9 +4982,13 @@ class Composer:
                 best = (like, Part(rest))
         if best is not None:
             return best[1]
-        if self.kvg is None or not isinstance(taken, str) or not self.font.own(char):
+        if self.kvg is None or not isinstance(taken, str):
             return None
-        return self.kvg.less(char, taken)
+        if self.font.own(char):
+            clean = self.kvg.less(char, taken)
+            if clean is not None:
+                return clean
+        return self.kvg.less_overlap(char, taken)
 
     def _named(self, char: str, wanted: str) -> list[tuple[tuple, tuple[int, ...]]]:
         """`char`'s sequence with the path to each node of it written as `wanted`: as the sequence
