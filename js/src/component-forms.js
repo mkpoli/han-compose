@@ -6,6 +6,7 @@ import overrides from './component-forms-overrides.json' with { type: 'json' }
 import inwardGrass from './inward-grass-forms.json' with { type: 'json' }
 import splitGrass from './split-grass-forms.json' with { type: 'json' }
 import dotForms from './ucv-dot-forms.json' with { type: 'json' }
+import feiForms from './fei-forms.json' with { type: 'json' }
 import muNet from './mu-net-forms.json' with { type: 'json' }
 import yaoNumbered from './yao-numbered.json' with { type: 'json' }
 import waterStrokeRow from './water-stroke-row.json' with { type: 'json' }
@@ -68,6 +69,28 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
   for (const [sequence, contours] of Object.entries(sequences)) {
     styles[style].set(sequence, formOf([contours]))
   }
+}
+// In the printed 飜 the sweep begins just above the lowest bar. Each spelling
+// groups the same strokes by leaf and retains its own standalone ink box.
+for (const [style, { single, row }] of Object.entries(feiForms.forms)) {
+  const map = styles[style] ??= new Map()
+  const register = (prefix, { strokes, boxes }) => {
+    const left = prefix ? [strokes[0]] : []
+    const [ding, bar, sweep, bend, slash, dot] = strokes.slice(left.length)
+    const wing = [...bend, ...slash, ...dot]
+    const yu = [...ding, ...bar]
+    const donors = ['丁', '二', '丿', '飞']
+    if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
+    const add = (ids, groups, rootBox) => map.set(prefix + ids, {
+      ...formOf([...left, ...groups]), donors, rootBox,
+    })
+    add('⿻于⿰丿飞', [yu, sweep, wing], boxes[0])
+    map.set(prefix + '⿻于⿰[:-1]丿飞', map.get(prefix + '⿻于⿰丿飞'))
+    add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
+    add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
+  }
+  register('', single)
+  register('⿰番', row)
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
@@ -179,7 +202,7 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   // stays floating in that character space;
   // complete native glyphs retain their designed proportions and side bearings.
   // Nested forms use the description's contextual row/column allocation.
-  const target = atRoot ? mapped(frame, constants.face, region) : region
+  const target = atRoot ? mapped(form.rootBox ?? frame, constants.face, region) : region
   const font = style === 'regular' ? 'TW-Kai' : style === 'pen-writing' ? 'Kureedo' : style === 'fangsong' ? 'Zhuque Fangsong' : style === 'woodblock' ? 'Nôm Na Tống' : `Noto ${style === 'serif' ? 'Serif' : 'Sans'} CJK`
   const editorial = editorialForms.get(text)
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
