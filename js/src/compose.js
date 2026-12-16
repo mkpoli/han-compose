@@ -566,6 +566,54 @@ function enclosureRun(node) {
   return isChain(node) || isEmpty(node) ? null : { base: node, slots: slots.reverse() }
 }
 
+// In either nesting order, ⿸ supplies the foot and ⿺ supplies the body above it.
+function hookedCorner(run) {
+  return run.base === '㇇' && run.slots.length === 2 && run.slots.some(s => s.op === '⿺')
+    && run.slots.find(s => s.op === '⿸' && s.child === '乚')
+}
+
+// The top bar would grow too heavy if stretched as much as the falling stroke.
+// Compress its band and distribute the extra height over the diagonal.
+function cornerHead(head, fangsong) {
+  const [left, bottom, right, top] = tightBox(head)
+  const height = top - bottom
+  const band = fangsong ? 0.35 : 0.22
+  const compression = fangsong ? 0.43 : 0.24
+  const bend = points => {
+    const out = points.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const depth = (top - points[i + 1]) / height
+      out[i + 1] += height * compression * Math.min(depth, band * (1 - depth) / (1 - band))
+      // The short stroke cut from 今 needs a longer sweep away from the upright.
+      if (fangsong) {
+        const fall = Math.max(0, (depth - 0.30) / 0.70)
+        out[i] -= (right - left) * 0.54 * fall ** 1.5
+        out[i + 1] += height * 0.20 * Math.max(0, depth - 0.85)
+      }
+    }
+    return out
+  }
+  return derived(head, head.contours.map(c => ({ ...c, light: bend(c.light), heavy: bend(c.heavy) })))
+}
+
+// Horizontal edges of a stroke at a given depth, as shares of its ink box.
+function strokeProfile(part, box) {
+  const size = 128
+  const ink = fill(rings(part.contours, part.contours.map(c => c.light), 12), size, box)
+  const edges = depth => {
+    const start = Math.floor(depth * size) * size
+    const row = ink.subarray(start, start + size)
+    const left = row.indexOf(1)
+    return left < 0 ? null : [left / size, (row.lastIndexOf(1) + 1) / size]
+  }
+  // The upright is on the left. Only the far end of the foot turns up.
+  const tipHeight = () => {
+    const tip = ink.findIndex((v, i) => v && i % size >= size * 0.75)
+    return tip < 0 ? 0 : 1 - Math.floor(tip / size) / size
+  }
+  return { edges, tipHeight }
+}
+
 // Prefer openings in the same row (⿵, ⿶) or column (⿷, ⿼ and
 // repeated corners). A short stroke can leave a stray gap at its tip.
 function inferredOpenings(op, rooms, frame, count) {
@@ -1295,7 +1343,10 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('企')
     }
     const run = enclosureRun(node)
-    if (run) out.add(run.base)
+    if (run) {
+      out.add(run.base)
+      if (hookedCorner(run)) out.add('乚')
+    }
     if (isYouOverlay(node)) { out.add('尤'); out.add('口') }
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
       out.add(children[1])
@@ -2452,7 +2503,8 @@ export class Composer {
       const run = this.sharedRooms(node, cell)
       if (run) {
         emitCell(run.frame, run.base)
-        for (const { child, room: [x0, y0, x1, y1] } of run.slots) {
+        for (const { child, part, room: [x0, y0, x1, y1] } of run.slots) {
+          if (part) { emitCell(part, child); continue }
           walk(child, [(x0 - f[0]) / width, 1 - (y1 - f[1]) / height,
             (x1 - f[0]) / width, 1 - (y0 - f[1]) / height], depth + 1)
         }
@@ -2583,6 +2635,8 @@ export class Composer {
     clearHookContacts(this, out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
+    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame'))
+      this.preserveEnclosureInk(tree, tree, out, region)
     return out
   }
 
@@ -4153,7 +4207,8 @@ export class Composer {
     // as a stack in a single opening.
     const run = this.sharedRooms(node, region)
     if (run) {
-      const inside = run.slots.flatMap(({ child, room }) => {
+      const inside = run.slots.flatMap(({ child, part, room }) => {
+        if (part) return [part]
         const parts = this.node(child, room)
         if (!parts.some(p => p.empty !== undefined || p.cut)) this.sweeps.push([[run.frame], parts])
         return parts
@@ -6783,26 +6838,34 @@ export class Composer {
   }
 
   /** Rearrange the interior without changing the established visible size at the same em. */
-  preserveEnclosureInk(tree, rendered, parts) {
+  preserveEnclosureInk(tree, rendered, parts, cellRegion = null) {
     if (this.partial || !Array.isArray(tree)) return
     const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
     if ((!top && !parts.some(p => p.sharedFrame)) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
     const shared = new Set(parts.map(p => p.sharedFrame).filter(Boolean))
     const disableRules = [...(this.disabledRules ?? [])]
-    if (top) disableRules.push('top-enclosure-layout')
-    disableRules.push(...shared)
+    // The unjoined layout can itself use the ordinary corner rules.
+    const hooked = shared.has('hooked-stroke-frame')
+    if (hooked) disableRules.push('hooked-stroke-frame')
+    else {
+      if (top) disableRules.push('top-enclosure-layout')
+      disableRules.push(...shared)
+    }
     const ordinary = new Composer(this.data, {
       face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars,
       disableRules,
     })
     let baseline
-    try { baseline = ordinary.compose(keyOf(shared.size ? rendered : tree)) } catch (error) {
+    try {
+      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion) : ordinary.compose(keyOf(shared.size ? rendered : tree))
+    } catch (error) {
       if (!(error instanceof LookupError)) throw error
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => shared.has('multiple-openings') ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
+    const extent = group => hooked || shared.has('multiple-openings')
+      ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
     for (const part of parts) {
@@ -8267,11 +8330,52 @@ export class Composer {
       this.glyph('口') && this.glyph('尤') ? youCorners() : null
   }
 
+  /** Join 乚 to the falling stroke of ㇇ before seating the upper-right operand.
+   *  The two strokes remain separate leaves. Proportions follow the reference in #685. */
+  hookedStrokeFrame(run, region, foot) {
+    if (this.excluded(foot.child) || this.forced(foot.child)) return null
+    const glyph = this.drawnGlyph(run.base)
+    let hook = this.drawnGlyph(foot.child)
+    if (!glyph || !hook) return null
+    const head = cornerHead(glyph, this.fontStyle === 'fangsong')
+    if (this.fontStyle === 'fangsong') {
+      // Widen the floor of the narrow 乚 without doubling its stem weight.
+      const [x0, , x1] = tightBox(hook)
+      const taper = points => points.map((v, i) => i % 2 ? v : v - 0.46 * Math.min(v - x0, (x1 - v) * 0.65))
+      hook = derived(hook, hook.contours.map(c => ({ ...c, light: taper(c.light), heavy: taper(c.heavy) })))
+    }
+    const headBox = tightBox(head), hookBox = tightBox(hook)
+    const headWidth = 0.37, headHeight = 0.91, hookHeight = 0.64, depth = 0.10
+    // The outlines separate a tenth of the way down 乚. Align their facing edges
+    // there and keep the brush cap inside the outer edge of the falling stroke.
+    const { edges } = strokeProfile(head, headBox)
+    const footProfile = strokeProfile(hook, hookBox)
+    const cap = edges((1 - hookHeight) / headHeight)
+    const slope = edges((1 - hookHeight * (1 - depth)) / headHeight)
+    const stem = footProfile.edges(depth)
+    if (!cap || !slope || !stem || stem[0] >= headWidth * slope[1]) return null
+    const left = Math.max(headWidth * cap[0], (headWidth * slope[1] - stem[0]) / (1 - stem[0]))
+    const seat = box => mapped(box, [0, 0, 1, 1], region)
+    const frame = placed(head, headBox, seat([0, 1 - headHeight, headWidth, 1]), this.ink(run.base), `glyph ${run.base}`)
+    frame.sharedFrame = 'hooked-stroke-frame'
+    foot.room = seat([left, 0, 1, hookHeight])
+    foot.part = placed(hook, hookBox, foot.room, this.ink(foot.child), `glyph ${foot.child}`)
+    frame.fixed = foot.part.fixed = true
+    const floor = Math.max(0.20, hookHeight * footProfile.tipHeight() + 0.04)
+    run.slots.find(s => s.op === '⿺').room = seat([0.425, floor, 0.94, 0.975])
+    return { ...run, frame }
+  }
+
   /** Measure every opening against the bare frame before drawing any contents.
    * Otherwise the counter of a placed 口 can become the next operand's room. */
   sharedRooms(node, region) {
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
+    const foot = hookedCorner(run)
+    if (foot && this.ruleOn('hooked-stroke-frame')) {
+      const joined = this.hookedStrokeFrame(run, region, foot)
+      if (joined) return joined
+    }
     const { base, slots } = run
     const ops = new Set(slots.map(slot => slot.op))
     const distinctCorners = ops.size === slots.length && slots.every(slot => corners.has(slot.op))

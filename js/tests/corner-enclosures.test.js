@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { EM, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { files, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004 (SIL OFL 1.1), Sans export 6290a89809fd.
 import corners from './fixtures/sans-corner-frames.json' with { type: 'json' }
+// Zhuque Fangsong 0.212, TrionesType (SIL OFL 1.1), export b53713c2da0e.
+// The Fangsong ㇇ comes from the contours of 今.
+import fangsong from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
 
-function source() {
-  const data = { ...files, ...shards('g', Object.entries({ ...records, ...corners })) }
+function source(glyphs = corners) {
+  const data = { ...files, ...shards('g', Object.entries({ ...records, ...glyphs })) }
   return createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
 }
 
@@ -116,4 +119,66 @@ test('both spellings cross the automatic cell threshold together', async () => {
   expect(a.cells).toBe(true)
   expect(b.cells).toBe(true)
   expect(b.d).toBe(a.d)
+})
+
+const hooked = '⿸⿺㇇王乚'
+const reversed = '⿺⿸㇇乚王'
+for (const [fontStyle, glyphs] of Object.entries({ sans: corners, fangsong })) for (const layout of ['composed', 'cells']) {
+  test(`㇇ meets 乚 to the left of the upper operand in ${fontStyle} ${layout} (#685)`, async () => {
+    const src = source(glyphs), opts = { fontStyle, layout, separate: true }
+    for (const sequence of [hooked, reversed, '⿸⿺㇇⿱口口乚']) {
+      const { parts } = await compose(src, sequence, opts)
+      const [head, ...inside] = parts
+      const foot = sequence === reversed ? inside.shift() : inside.pop()
+      expect(inside).toHaveLength(sequence.includes('口') ? 2 : 1)
+      expect(parts.map((p, i) => p.leaf ?? i)).toEqual(parts.map((_, i) => i))
+      const size = 384
+      const a = pathMask(head.d, size), b = pathMask(foot.d, size)
+      // Only the cap touches the falling stroke. The two legs diverge below it.
+      const joint = a.findIndex((v, i) => v && b[i])
+      expect(joint).toBeGreaterThanOrEqual(0)
+      const end = a.findLastIndex((v, i) => v && b[i])
+      const depth = index => ((Math.floor(index / size) + 0.5) * EM / size - foot.box[1]) / foot.box[3]
+      expect(depth(joint)).toBeLessThan(0.05)
+      expect(depth(end)).toBeLessThan(0.16)
+      for (const body of inside) {
+        expect(body.box[0]).toBeGreaterThan(right(head.box))
+        expect(bottom(body.box)).toBeLessThan(bottom(foot.box))
+        disjoint([body, head])
+        disjoint([body, foot])
+      }
+    }
+  })
+
+  test(`joining ㇇ and 乚 preserves the visible extent of each spelling in ${fontStyle} ${layout}`, async () => {
+    const src = source(glyphs)
+    for (const sequence of [hooked, reversed]) {
+      const { d } = await compose(src, sequence, { fontStyle, layout })
+      const ordinary = new Composer(src.store(), { fontStyle, disableRules: ['hooked-stroke-frame'] })
+      const parts = layout === 'cells' ? ordinary.cellLayout(ordinary.parse(sequence)) : ordinary.compose(sequence)
+      const before = pointsBox(pathRings(svgPath(parts), 32).flat())
+      pointsBox(pathRings(d, 32).flat()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
+    }
+  })
+}
+
+test('the upper-right slot of ㇇ and 乚 is available before loading the body', async () => {
+  const src = source()
+  const cold = await sketch(src, hooked)
+  const { slots } = await compose(src, '⿸⿺㇇⬚乚')
+  expect(slots.map(s => s.index)).toEqual([0])
+  expect(slots[0].box[0]).toBeGreaterThan(right(cold[0].box))
+  expect(right(cold[0].box)).toBeLessThan(cold[1].box[0])
+  await compose(src, hooked)
+  expect(await sketch(src, hooked)).toEqual(cold)
+  expect((await sketch(src, reversed)).map(leaf => leaf.box)).toEqual([cold[0].box, cold[2].box, cold[1].box])
+})
+
+test('the stroke joint requires the pair with 乚 in the lower slot', async () => {
+  const src = source()
+  await compose(src, hooked)
+  const c = new Composer(src.store())
+  for (const seq of ['⿸⿺㇇王口', '⿸⿺㇇乚王', '⿺㇇王', '⿹㇇王']) {
+    expect(c.sharedRooms(c.parse(seq), c.face)?.frame.sharedFrame).not.toBe('hooked-stroke-frame')
+  }
 })
