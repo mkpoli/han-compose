@@ -1,7 +1,10 @@
 import { expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
 import { fill, partOf, rings, union } from '../src/geometry.js'
+import { createSource } from '../src/loader.js'
 import { chainForm } from '../src/stroke-chain.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from '../src/stroke-donors.js'
+import { character, files, records, shards } from './fixtures/small-export.js'
 // Zhuque FangSong 0.212 (SIL OFL 1.1), pinned donor outlines used by the FangSong export.
 import glyphs from './fixtures/fangsong-stroke-donor.json' with { type: 'json' }
 
@@ -65,4 +68,16 @@ it('uses the attested first bend of FangSong 巛 for 𡿨', () => {
   const glyph = nativeStroke('𡿨', 'fangsong', char => glyphs[char])
   expect(strokeDonor('𡿨', 'fangsong')).toBe('巛')
   expect(glyph.contours).toEqual([partOf(glyphs.巛).contours[1]])
+})
+
+it('draws a CJK stroke with the glyph a brush face has for its unified ideograph', async () => {
+  const sans = character('㇐', [[100, 300, 900, 700]])
+  const entries = { ...records, 一: character('一', [[100, 380, 900, 460]]), '㇐': { ...sans, G: { ...sans.G, v: 0 } } }
+  const data = { ...files, ...shards('g', Object.entries(entries)) }
+  const source = createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(['㇐', '一']))
+  const box = fontStyle => new Composer(source.store(), { fontStyle }).glyph('㇐').box
+  expect(box('regular')).toEqual([100, 380, 900, 460])
+  expect(box('sans')).toEqual([100, 300, 900, 700])
 })

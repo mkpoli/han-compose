@@ -156,7 +156,6 @@ const reconstructions = {
   fangsong: {
     乁: '#(一乀)',
     𠃋: '#(丿一)',
-    𠄎: '#(一㇉)',
   },
   regular: {
     𠄎: '#(一㇉)',
