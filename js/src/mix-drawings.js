@@ -571,10 +571,10 @@ function groupedDrawing(drawing, leaves) {
  * @param {(HeavyRenderer | undefined)[]} [heavy]
  * @returns {Drawing} */
 export function mixDrawings(drawings, shares, weight, sketches = [], heavy = []) {
-  // Below regular there is no lighter master; extrapolating tears tapered tips.
-  // Above regular, render every face that carries a heavy master directly and
-  // divide out their combined share before applying generic growth to the rest.
-  if (weight > 1 && heavy.some(Boolean)) {
+  // Render every face that carries a weight master directly for both bold (> 1)
+  // and light (< 1) weights, dividing out their combined share before applying
+  // generic growth to any remaining faces without a master.
+  if (weight !== 1 && heavy.some(Boolean)) {
     drawings = drawings.slice()
     let covered = 0
     for (let i = 0; i < drawings.length; i++) {
