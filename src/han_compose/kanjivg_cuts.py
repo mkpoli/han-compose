@@ -230,6 +230,9 @@ class Cutter:
                 d = np.sqrt(((points[:, None, :] - ink[None, :, :]) ** 2).sum(-1))
                 return float(d.min(axis=1).mean())
             far = 0.0
+            limit = 1.5 * self.c.font.stem[0][0] * 1.5
+            unmatched: list[int] = []
+            stroke_shares: list[list[float]] = []
             for s, em in enumerate(strokes_em):
                 cols = np.clip(((em[:, 0] - x0) / w).astype(int), 0, SIZE - 1)
                 rows = np.clip(((y1 - em[:, 1]) / h).astype(int), 0, SIZE - 1)
@@ -244,6 +247,7 @@ class Cutter:
                 total_w = float(weights.sum())
                 threshold = INSIDE * total_w
                 shares = [float(m[rows, cols] @ weights) / max(total_w, 1e-9) for m in masks]
+                stroke_shares.append(shares)
                 held = [k for k, sh in enumerate(shares) if sh * total_w >= threshold]
                 if not held:
                     # A bent stroke drawn across two contours (e.g. Noto Serif 口's ㇕b split
@@ -252,23 +256,68 @@ class Cutter:
                     split_held = [k for k, sh in enumerate(shares) if sh >= 0.25]
                     if split_held and sum(shares[k] for k in split_held) >= INSIDE:
                         held = split_held
-                    else:
-                        # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
-                        dists = [gap(em[::2], ink[::3]) for ink in inks]
-                        best = int(np.argmin(dists))
-                        held = [best]
-                        far = max(far, dists[best])
-                for k in held:
+                if held:
+                    for k in held:
+                        owners[k].add(s)
+                else:
+                    unmatched.append(s)
+            # Pair strokes whose KanjiVG guide sits slightly off-register with unclaimed contours
+            # before falling back to already-claimed neighbours.
+            unclaimed = {k for k, own in enumerate(owners) if not own}
+            still_unmatched: list[int] = []
+            if unmatched and unclaimed:
+                pairs: list[tuple[float, float, int, int]] = []
+                for s in unmatched:
+                    em = strokes_em[s]
+                    for k in unclaimed:
+                        d_s = gap(em[::2], inks[k][::3])
+                        if d_s <= limit:
+                            d_i = gap(inks[k][::3], em[::2])
+                            pairs.append((0.5 * (d_s + d_i), d_s, s, k))
+                pairs.sort()
+                used_s: set[int] = set()
+                for _, d_s, s, k in pairs:
+                    if s in used_s or k not in unclaimed:
+                        continue
                     owners[k].add(s)
+                    used_s.add(s)
+                    unclaimed.remove(k)
+                    far = max(far, d_s)
+                still_unmatched = [s for s in unmatched if s not in used_s]
+            else:
+                still_unmatched = unmatched
+            for s in still_unmatched:
+                # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
+                em = strokes_em[s]
+                dists = [gap(em[::2], ink[::3]) for ink in inks]
+                best = int(np.argmin(dists))
+                owners[best].add(s)
+                far = max(far, dists[best])
             for k, own in enumerate(owners):
                 if not own:
-                    # An outline no centreline runs inside: the stroke nearest to it.
-                    dists = [gap(inks[k][::3], em[::2]) for em in strokes_em]
-                    best = int(np.argmin(dists))
+                    # An outline no centreline runs inside: prefer the stroke with the lowest
+                    # symmetric Chamfer distance, and reclaim it from a multi-stroke neighbour if
+                    # that neighbour only overlapped it marginally (e.g. Noto Sans 哀's ㇒ vs 口).
+                    ink = inks[k][::3]
+                    cands = []
+                    for s, em in enumerate(strokes_em):
+                        d_i = gap(ink, em[::2])
+                        d_s = gap(em[::2], ink)
+                        cands.append((0.5 * (d_i + d_s), d_i, s))
+                    sym_k, d_i, best = min(cands)
                     own.add(best)
-                    far = max(far, dists[best])
+                    far = max(far, d_i)
+                    em = strokes_em[best]
+                    for other, other_own in enumerate(owners):
+                        if other == k or best not in other_own or len(other_own) <= 1:
+                            continue
+                        if stroke_shares[best][other] >= 0.85:
+                            continue
+                        sym_other = 0.5 * (gap(inks[other][::3], em[::2]) + gap(em[::2], inks[other][::3]))
+                        if sym_k < sym_other:
+                            other_own.remove(best)
             # A centreline further than a stroke and a half from any outline: the drawings disagree.
-            if far <= 1.5 * self.c.font.stem[0][0] * 1.5:
+            if far <= limit:
                 by_id = {id(c): own for unit, own in zip(units, owners) for c in unit}
                 result = [by_id[id(c)].copy() for c in glyph.contours]
         self._owners[char] = result
