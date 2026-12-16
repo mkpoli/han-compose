@@ -346,6 +346,10 @@ INSIDE = {"⿴": (0.2, 0.15, 0.8, 0.8), "⿵": (0.2, 0.0, 0.8, 0.8), "⿶": (0.2
           "⿺": (0.3, 0.25, 1.0, 1.0), "⿼": (0.0, 0.15, 0.8, 0.85), "⿽": (0.0, 0.25, 0.7, 1.0)}
 #: Least likeness of a cut piece to its operand's own glyph.
 LIKENESS = 0.45
+#: How far a piece's proportions may be from its operand's glyph's, as the log of the ratio of their
+#: aspects; and how far when the piece is squashed along the axis its node stacks on.
+ASPECT = 1.2
+ASPECT_STACKED = 1.7
 #: The share of its opening an enclosed part drawn there takes: designers leave it room (the inner
 #: 口 of 回 spans 57% of its opening, the 玉 of 国 75%).
 OPENING_SHARE = 0.85
@@ -1437,6 +1441,35 @@ def enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
     return cuts
 
 
+def side_enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
+    """More ways to cut `part` under an `op` closed on two or three sides: its outlines ranked by
+    how far they lie from one closed side alone. A part held from several sides may lie far from
+    one and near another: 甲 hangs under 猒 in 厴 (⿸厭甲) with its 冂 nearer the left edge than ⺝
+    is to the top, so depth from the nearest side (`enclosures`) never takes 甲 whole. ⿺ has its
+    own further cuts there."""
+    sides = ENCLOSE[op]
+    if op == "⿺" or not 1 < len(sides) < 4:
+        return []
+    units = _units(part.contours)
+    X0, Y0, X1, Y1 = part.box
+
+    def far(unit: list[Contour], side: str) -> float:
+        (x0, x1), (y0, y1) = _span(unit, 0), _span(unit, 1)
+        return {"L": x0 - X0, "R": X1 - x1, "B": y0 - Y0, "T": Y1 - y1}[side]
+
+    seen = {frozenset(id(c) for c in inner.contours) for _, inner in enclosures(part, op)}
+    cuts = []
+    for side in sides:
+        ranked = sorted(units, key=lambda u: far(u, side), reverse=True)
+        for k in range(1, len(ranked)):
+            inner = [c for u in ranked[:k] for c in u]
+            held = frozenset(id(c) for c in inner)
+            if held not in seen:
+                seen.add(held)
+                cuts.append((Part([c for u in ranked[k:] for c in u]), Part(inner)))
+    return cuts
+
+
 # The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
 STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛")
 
@@ -2437,10 +2470,14 @@ class Composer:
             return self._sketch(node)
         return None if encoded in self.exclude else self.font.glyph(encoded)
 
-    def _shape_likeness(self, part: Part, own: Part) -> float:
-        """Overlap with a reference, guarded by aspect and outline-density differences."""
+    def _shape_likeness(self, part: Part, own: Part, axis: int | None = None) -> float:
+        """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
+        along `axis` may be squashed along it further than its operand's glyph (`ASPECT_STACKED`):
+        the 山 of 嵩 is 4.8 times as flat as 山."""
         aspect = lambda box: max(box[2] - box[0], 1) / max(box[3] - box[1], 1)
-        if abs(math.log(aspect(part.box) / aspect(own.box))) > 1.2:
+        flatter = math.log(aspect(part.box) / aspect(own.box))
+        squashed = flatter if axis == 1 else -flatter if axis == 0 else 0.0
+        if abs(flatter) > (ASPECT_STACKED if squashed > 0 else ASPECT):
             return 0.0
         # As much outline for its size as the operand's: one dot of 馬 is not 馬.
         density = lambda p: self.ink("", p) / max(p.box[2] - p.box[0] + p.box[3] - p.box[1], 1)
@@ -2467,7 +2504,7 @@ class Composer:
                     continue
                 group = (i, tuple(id(c) for c in piece.contours))
                 if group not in scores:
-                    scores[group] = self._shape_likeness(piece, reference)
+                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]])
                 score = scores[group]
                 if score < least[i]:
                     break
@@ -2494,7 +2531,13 @@ class Composer:
         if node[0] in ENCLOSE:
             best = None
             guided = self._guided(part, node)
-            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]):
+            # A cut by one closed side alone is taken only where the enclosed piece has its operand's
+            # own strokes: without that, an enclosing part short of a stroke in this glyph (尸, 門)
+            # would take the nearest stroke of what it holds.
+            own = self._own_outlines(node[2]) if not part.contours[0].measured else None
+            by_side = [(outer, inner) for outer, inner in (side_enclosures(part, node[0]) if own else [])
+                       if len(inner.contours) == own]
+            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
                 if strict and not (self._counted(outer, node[0], 0, node[1]) and self._counted(inner, node[0], 1, node[2])):
                     continue
                 # A piece with under half its operand's own strokes is a stroke or two of something

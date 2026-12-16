@@ -64,7 +64,7 @@ def test_linear_group_scores_are_memoised_per_call(monkeypatch):
     c = composer(references)
     calls = []
 
-    def likeness(part, reference):
+    def likeness(part, reference, axis=None):
         calls.append((id(reference), tuple(map(id, part.contours))))
         return 1.0
 
@@ -212,8 +212,23 @@ def test_linear_prefers_total_likeness_over_minimax_stroke_stealing(monkeypatch)
     monkeypatch.setattr(
         c,
         "_shape_likeness",
-        lambda part, ref: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
+        lambda part, ref, axis=None: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
     )
     pieces = c._linear(whole, ("⿱", "A", "B"))
     assert pieces is not None
     assert identities(pieces) == identities([compose.Part([top_bar]), compose.Part([stolen_bar, bottom_body])])
+
+
+def test_a_stacked_piece_may_be_squashed_along_its_axis_further_than_across_it():
+    # Modeled on 嵩 (⿱山高): its 山 is 4.8 times as flat as 山 drawn alone.
+    c = composer({})
+    own = compose.Part([rectangle(0, 0, 100, 100)])
+    flat = compose.Part([rectangle(0, 0, 100, 21)])
+    thin = compose.Part([rectangle(0, 0, 21, 100)])
+    assert c._shape_likeness(flat, own) == 0.0
+    assert c._shape_likeness(flat, own, 0) == 0.0
+    assert c._shape_likeness(flat, own, 1) > 0.9
+    assert c._shape_likeness(thin, own, 0) > 0.9
+    assert c._shape_likeness(thin, own, 1) == 0.0
+    # Past `ASPECT_STACKED` no axis makes a sliver its operand.
+    assert c._shape_likeness(compose.Part([rectangle(0, 0, 100, 15)]), own, 1) == 0.0
