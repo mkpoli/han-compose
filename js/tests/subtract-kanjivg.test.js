@@ -56,4 +56,42 @@ describe('a subtraction KanjiVG names', () => {
     const drawn = await compose(sourceOver({ 丶: [0, 1, 2] }), '㇯兵丶')
     expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
   })
+
+  it('reads precomputed overlapping cuts from G.lo with untouched indices, aliases and 1-based indices', async () => {
+    const cutGlyph = character('切', [[100, 400, 900, 460]])
+    const lo = {
+      '㇔': { u: [1], b: cutGlyph.G.b, p: cutGlyph.G.p },
+      '丶': '㇔',
+      '㇐@1': { u: [1, 2] },
+      '一@1': '㇐@1',
+    }
+    const record = { ...soldier, G: { ...soldier.G, lo } }
+    const input = {
+      ...files,
+      ...shards('g', Object.entries({
+        ...records,
+        兵: record,
+        丶: character('丶', [[450, 350, 550, 450]]),
+        一: character('一', [[100, 400, 900, 460]]),
+      })),
+    }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+
+    // Unindexed lookup via alias (`丶` -> `㇔`) combines untouched contour 1 with cut contour `p`,
+    // preserving the host glyph's frame.
+    const cut = await compose(source, '㇯兵丶')
+    expect(cut.origins).toEqual(['glyph 兵'])
+    expect(cut.approximate ?? []).not.toContain('㇯')
+    expect(cut.d).toBeTruthy()
+
+    // 1-based indexed lookup via alias (`一@1` -> `㇐@1`) uses contour-only `u: [1, 2]`.
+    const indexed = await compose(source, '㇯[1]兵一')
+    expect(indexed.origins).toEqual(['glyph 兵'])
+    expect(indexed.approximate ?? []).not.toContain('㇯')
+    expect(indexed.d).toBeTruthy()
+
+    // Missing index falls back to mask subtraction.
+    const missing = await compose(source, '㇯[2]兵一')
+    expect(missing.approximate).toContain('㇯')
+  })
 })
