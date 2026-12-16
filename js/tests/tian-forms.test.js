@@ -8,10 +8,8 @@ import { createVariationRegistry } from '../src/variation-registry.js'
 import { tianFamily } from '../src/variants.js'
 
 const longer = '天\u{E0100}', shorter = '天'
-const pairs = [
-  ['⿰', longer, shorter], ['⿰', shorter, longer],
-  ['⿱', longer, shorter], ['⿱', shorter, longer],
-]
+const lengths = [shorter, longer]
+const pairs = ['⿰', '⿱'].flatMap(op => lengths.flatMap(a => lengths.map(b => [op, a, b])))
 
 test('selects each 天 independently and reopens its exact spelling', () => {
   const registry = createVariationRegistry([tianFamily])

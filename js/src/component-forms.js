@@ -86,8 +86,9 @@ function pairedTian(part, left, longer) {
         points[i] += shifts[y > top ? 0 : 1] * Math.max(0, Math.min(1, reach / 0.13)) * w
       } else if (left && x > 0.465) {
         // Lift the inner foot and straighten the curve into a short diagonal.
-        points[i] += ((join - y) * (1 - x) * 0.88 - (x - 0.5) * 0.18) * w
-        points[i + 1] += (join - y) * 0.25 * h
+        const blend = Math.min(1, (x - 0.465) / 0.06)
+        points[i] += blend * ((join - y) * (1 - x) * 0.88 - (x - 0.5) * 0.18) * w
+        points[i + 1] += blend * (join - y) * 0.25 * h
       }
     }
     return { ...contour, light: points, heavy: points }
