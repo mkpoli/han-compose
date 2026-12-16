@@ -33,9 +33,11 @@ test('only the longer TW-Kai form borrows its first stroke from 不', () => {
 })
 
 test('only a horizontal pair borrows the short stroke of 規', () => {
-  const withoutGui = op => tianPair(op, [shorter, longer], [0, -120, 1000, 880], 'serif', new Set(['規']))
-  expect(withoutGui('⿰')).toBeNull()
-  expect(withoutGui('⿱')).toHaveLength(2)
+  const without = (op, pair, donor) => tianPair(op, pair, [0, -120, 1000, 880], 'regular', new Set([donor]))
+  for (const [op, a, b] of pairs) {
+    expect(without(op, [a, b], '規') === null).toBe(op === '⿰')
+    expect(without(op, [a, b], '不') === null).toBe(a === longer || b === longer)
+  }
 })
 
 // In all six faces the first stroke ends above row 180 and the second below it.

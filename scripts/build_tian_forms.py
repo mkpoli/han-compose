@@ -73,9 +73,8 @@ def dot(contour, frame, slant):
     return dot
 
 
-def yielding_left(face, style):
+def yielding_left(face, style, tian):
     """Use the shortened right stroke of 夫 in 規, in the coordinate space of 天."""
-    tian = face.contours("天", lang="")
     gui = face.contours("規", lang="")
     # Noto exports the stroke as a separate contour in both glyphs.
     if style == "sans":
@@ -109,7 +108,6 @@ def yielding_left(face, style):
                 *branch(gui[0], 42, 46, (271, 235), (471, 266), 2.35, 1.24),
                 ("lineTo", ((502, 385),)),
             ]
-    return tian
 
 
 def branch(contour, start, stop, source, target, sx, sy):
@@ -121,9 +119,23 @@ def branch(contour, start, stop, source, target, sx, sy):
 
 
 def forms(face, style, *, paired=False):
-    contours = yielding_left(face, style) if paired else face.contours("天", lang="")
+    contours = face.contours("天", lang="")
     frame = bounds(contours)
-    original = encode(composer(contours, face, style))
+    if paired:
+        yielding_left(face, style, contours)
+
+    def checked():
+        # The shortened form may lose ink at the right and bottom. Both lengths
+        # must still fit the original placement and keep the left edge and crown.
+        x, y, right, top = bounds(contours)
+        if paired:
+            if x != frame[0] or y < frame[1] or right > frame[2] or top != frame[3]:
+                raise ValueError(f"Invalid left 天 bounds for {style}")
+        elif (x, y, right, top) != frame:
+            raise ValueError(f"Changed ink bounds for {style}")
+        return encode(composer(contours, face, style))
+
+    original = checked()
     if style in {"sans", "serif"}:
         native = "longer"
         noto_top(face, contours)
@@ -133,10 +145,8 @@ def forms(face, style, *, paired=False):
     else:
         native, *adjustment = STROKES[style]
         move_terminals(contours, *adjustment)
-    if not paired and bounds(contours) != frame:
-        raise ValueError(f"Changed ink bounds for {style}")
     other = "shorter" if native == "longer" else "longer"
-    return {native: original, other: encode(composer(contours, face, style))}
+    return {native: original, other: checked()}
 
 
 def main():
