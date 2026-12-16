@@ -34,33 +34,38 @@ def _dedup_vertices(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool, i
     return vertices, index_map, closing, len(body)
 
 
-def _raycast_edges(
-    origins: np.ndarray,
-    normals: np.ndarray,
+def _raycast_segments(
     seg_a: np.ndarray,
     seg_b: np.ndarray,
     seg_n: np.ndarray,
-    eps: float = 2.0,
+    ring_ids: np.ndarray,
+    ring_pos: np.ndarray,
+    ring_lens: np.ndarray,
+    eps: float = 1e-3,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Cast bidirectional rays `origin + t * normal` against all glyph segments.
+    """Cast bidirectional rays from every flattened segment midpoint against all other segments.
+
+    Self-intersections are excluded by segment identity (same ring and cyclically adjacent)
+    rather than a large distance threshold, so narrow 1-unit gaps and thin stems are resolved.
 
     Returns:
       - `t_out`: nearest positive distance (> eps) into white space (`inf` if none).
       - `t_in`: nearest inward distance (-t > eps) into ink (`inf` if none).
       - `cos_in`: `dot(normal, seg_n)` at the nearest inward hit (`0.0` if none).
     """
-    m = len(origins)
-    if m == 0 or len(seg_a) == 0:
-        inf = np.full(m, np.inf)
-        return inf, inf.copy(), np.zeros(m)
+    s = len(seg_a)
+    if s == 0:
+        empty = np.zeros(0, dtype=float)
+        return empty, empty.copy(), empty.copy()
 
+    origins = 0.5 * (seg_a + seg_b)
     r = seg_b - seg_a  # (S, 2)
     rx = r[None, :, 0]
     ry = r[None, :, 1]
-    dx = normals[:, None, 0]
-    dy = normals[:, None, 1]
+    dx = seg_n[:, None, 0]
+    dy = seg_n[:, None, 1]
 
-    denom = dx * ry - dy * rx  # (M, S)
+    denom = dx * ry - dy * rx  # (S, S)
     valid_d = np.abs(denom) > 1e-6
 
     qx = seg_a[None, :, 0] - origins[:, None, 0]
@@ -70,7 +75,13 @@ def _raycast_edges(
     t = (qx * ry - qy * rx) / safe_d
     u = (qx * dy - qy * dx) / safe_d
 
-    on_seg = valid_d & (u >= -1e-4) & (u <= 1.0 + 1e-4)
+    # Exclude self and immediately adjacent segments on the same ring.
+    same_ring = ring_ids[:, None] == ring_ids[None, :]
+    diff = np.abs(ring_pos[:, None] - ring_pos[None, :])
+    cyclic_diff = np.minimum(diff, ring_lens[:, None] - diff)
+    not_self = ~(same_ring & (cyclic_diff <= 1))
+
+    on_seg = not_self & valid_d & (u >= -1e-4) & (u <= 1.0 + 1e-4)
 
     # Outward clearance: nearest t > eps
     out_t = np.where(on_seg & (t > eps), t, np.inf)
@@ -79,10 +90,10 @@ def _raycast_edges(
     # Inward thickness: nearest (-t) > eps
     in_t = np.where(on_seg & (t < -eps), -t, np.inf)
     in_idx = in_t.argmin(axis=1)
-    t_in = in_t[np.arange(m), in_idx]
+    t_in = in_t[np.arange(s), in_idx]
 
     hit_n = seg_n[in_idx]
-    cos_in = np.where(np.isfinite(t_in), np.einsum("ij,ij->i", normals, hit_n), 0.0)
+    cos_in = np.where(np.isfinite(t_in), np.einsum("ij,ij->i", seg_n, hit_n), 0.0)
     return t_out, t_in, cos_in
 
 
@@ -96,7 +107,6 @@ def _smooth_alpha(alpha: np.ndarray, normals: np.ndarray, lengths: np.ndarray, p
     # Only blend across neighbors that turn gently (< ~40 deg).
     w_prev = np.clip((np.einsum("ij,ij->i", normals, prev_n) - 0.75) / 0.25, 0.0, 1.0)
     w_next = np.clip((np.einsum("ij,ij->i", normals, next_n) - 0.75) / 0.25, 0.0, 1.0)
-    # Weight slightly by neighbor length so tiny curve handles inherit their stem's weight.
     l_prev = np.roll(lengths, 1)
     l_next = np.roll(lengths, -1)
     l_self = np.maximum(lengths, 1.0)
@@ -152,18 +162,38 @@ def _signed_area(pts: np.ndarray) -> float:
     return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
 
 
+def _match_edges_to_ring(
+    midpoints: np.ndarray,
+    normals: np.ndarray,
+    ring_mids: np.ndarray,
+    ring_n: np.ndarray,
+) -> np.ndarray:
+    """Map each control-polygon edge to its nearest orientation-consistent flattened ring segment."""
+    dx = midpoints[:, None, 0] - ring_mids[None, :, 0]
+    dy = midpoints[:, None, 1] - ring_mids[None, :, 1]
+    dist2 = dx * dx + dy * dy
+    dot = normals @ ring_n.T
+    # Prefer segments on the same side of the contour (dot > 0.2); fall back to pure nearest if needed.
+    cost = np.where(dot > 0.2, dist2, dist2 + 1e12)
+    return cost.argmin(axis=1)
+
+
 def grow_spine_aware(
     contours: list,
     rings: list[np.ndarray],
     by: tuple[float, float],
     stem: tuple[float, float],
     *,
-    clearance_cap: float = 0.25,
+    clearance_cap: float = 0.16,
+    thin_stem_cap: float = 0.45,
 ) -> list[np.ndarray]:
     """Grow static-font contours outward along paired stem walls, attenuating terminals and protecting counters.
 
     `by` carries the outward winding sign (negative when ink lies to the left of contour direction,
     positive when ink lies to the right), matching `_grown`.
+    `clearance_cap` defaults to `0.16` so even at `WEIGHT_GROWTH = 3.0`, two opposing walls move
+    at most `2 * 3.0 * 0.16 = 0.96` of their gap and never invert a counter.
+    `thin_stem_cap` defaults to `0.45` so even at negative weight `-0.6`, thin stems never invert.
     """
     if not contours:
         return []
@@ -176,33 +206,57 @@ def grow_spine_aware(
     stem_y = max(float(stem[1]), 12.0)
     stem_max = max(stem_x, stem_y)
 
-    # Assemble all flattened glyph segments for exact raycasting.
-    seg_starts, seg_ends = [], []
-    for ring in rings:
-        if len(ring) < 3:
-            continue
-        a = ring
-        b = np.roll(ring, -1, axis=0)
-        keep = np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]) > 1e-6
-        if np.any(keep):
-            seg_starts.append(a[keep])
-            seg_ends.append(b[keep])
-    if not seg_starts:
+    # Assemble all flattened glyph segments with per-contour spans for exact on-curve raycasting.
+    seg_starts, seg_ends, r_ids, r_pos, r_lens = [], [], [], [], []
+    contour_slices: list[tuple[int, int]] = []
+    cursor = 0
+    for r_idx, ring in enumerate(rings):
+        start = cursor
+        if len(ring) >= 3:
+            a = ring
+            b = np.roll(ring, -1, axis=0)
+            keep = np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]) > 1e-6
+            n_keep = int(keep.sum())
+            if n_keep >= 3:
+                seg_starts.append(a[keep])
+                seg_ends.append(b[keep])
+                r_ids.append(np.full(n_keep, r_idx, dtype=np.int32))
+                r_pos.append(np.arange(n_keep, dtype=np.int32))
+                r_lens.append(np.full(n_keep, n_keep, dtype=np.int32))
+                cursor += n_keep
+        contour_slices.append((start, cursor))
+
+    if cursor == 0:
         return [c.light.copy() for c in contours]
 
     seg_a = np.vstack(seg_starts)
     seg_b = np.vstack(seg_ends)
     seg_n, _ = _segment_normals(seg_a, seg_b, sign)
+    seg_mids = 0.5 * (seg_a + seg_b)
+
+    all_t_out, all_t_in, all_cos_in = _raycast_segments(
+        seg_a,
+        seg_b,
+        seg_n,
+        np.concatenate(r_ids),
+        np.concatenate(r_pos),
+        np.concatenate(r_lens),
+    )
 
     # Outer contour winding sign: positive area when ink_on_left (sign == -1), negative when sign == +1.
     outer_area_sign = -sign
 
     out: list[np.ndarray] = []
-    for c in contours:
+    for c_idx, c in enumerate(contours):
         points = c.light
-        if len(points) < 3:
+        if len(points) < 3 or c_idx >= len(contour_slices):
             out.append(points.copy())
             continue
+        s0, s1 = contour_slices[c_idx]
+        if s1 - s0 < 3:
+            out.append(points.copy())
+            continue
+
         vertices, index_map, closing, body_len = _dedup_vertices(points)
         if len(vertices) < 3:
             out.append(points.copy())
@@ -212,14 +266,18 @@ def grow_spine_aware(
         normals, lengths = _segment_normals(vertices, next_v, sign)
         midpoints = 0.5 * (vertices + next_v)
 
-        t_out, t_in, cos_in = _raycast_edges(midpoints, normals, seg_a, seg_b, seg_n)
+        # Sample exact on-curve raycast metrics from this contour's own flattened segments.
+        # This prevents off-curve Bézier control polygons from hitting their own curve.
+        local_idx = _match_edges_to_ring(midpoints, normals, seg_mids[s0:s1], seg_n[s0:s1])
+        t_out = all_t_out[s0:s1][local_idx]
+        t_in = all_t_in[s0:s1][local_idx]
+        cos_in = all_cos_in[s0:s1][local_idx]
 
         # Expected local stem thickness along this edge's normal direction.
         stem_n = np.hypot(normals[:, 0] * stem_x, normals[:, 1] * stem_y)
         stem_n = np.maximum(stem_n, 10.0)
 
         # 1. Parallel-wall score: true stem walls face an antiparallel opposite wall.
-        #    cos_in <= -0.55 -> 1.0; cos_in >= -0.15 -> 0.15.
         w_opp = np.clip((-cos_in - 0.15) / 0.40, 0.0, 1.0)
 
         # 2. Local thickness band:
@@ -243,11 +301,11 @@ def grow_spine_aware(
         # 4. Smooth attenuation along smooth chains so Bézier curves never kink.
         alpha = _smooth_alpha(alpha, normals, lengths, passes=2)
 
-        # 5. Directional target growth magnitude and hard counter/gap clearance cap.
+        # 5. Directional target growth magnitude, counter/gap clearance cap, and thin-stem cap.
         target_d = np.hypot(normals[:, 0] * mag_x, normals[:, 1] * mag_y) * alpha
         max_clear = np.where(np.isfinite(t_out), clearance_cap * t_out, np.inf)
-        edge_d = np.minimum(target_d, max_clear)
-        # Zero-length degenerate edges do not push vertices.
+        max_thin = np.where(np.isfinite(t_in), thin_stem_cap * t_in, np.inf)
+        edge_d = np.minimum(np.minimum(target_d, max_clear), max_thin)
         edge_d = np.where(lengths > 1e-6, edge_d, 0.0)
 
         delta = _vertex_offsets_from_edges(normals, edge_d, miter_limit=1.42)
