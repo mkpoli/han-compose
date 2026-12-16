@@ -94,3 +94,17 @@ it('prefers a face’s own stroke to a fallback outline of the unified ideograph
   // Kai has no whole ㇡ to cut, and its 𠄎 serves better than 一 joined to ㇉.
   for (const part of [composer.drawnGlyph('㇡'), composer.glyph('㇡')]) expect(part.box).toEqual([100, 300, 900, 700])
 })
+
+it('lays a stroke out as its unified ideograph until the layout knows the stroke itself', () => {
+  const proxy = (learned, excluded = []) => Composer.prototype.strokeProxy.call(
+    { rec: key => learned.includes(key) ? { u: { T: {} } } : {}, excluded: key => excluded.includes(key) }, '㇐', 'T')
+  expect(proxy(['一'])).toBe('一')
+  expect(proxy(['一', '㇐'])).toBeNull()
+  expect(proxy(['一'], ['一'])).toBeNull()
+})
+
+it('cuts a part from the font’s glyph where the host is drawn as a component form', () => {
+  const { G } = character('天', [[0, 700, 900, 780], [0, 0, 900, 500]])
+  const piece = Composer.prototype.pieceOf.call({ glyph: () => null, data: { rec: () => ({ G }) } }, { h: '天', k: [0], b: [0, 700, 900, 780] })
+  expect(piece.contours).toHaveLength(1)
+})

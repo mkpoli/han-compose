@@ -3059,7 +3059,13 @@ export class Composer {
   pieceOf(h) {
     let piece = h.p ? partOf(h) : h._piece
     if (!piece) {
-      const glyph = this.glyph(h.h)
+      // A character drawn as a component form (天 in Sans) has no glyph in its own record, and the
+      // cut names contours of the font's.
+      let glyph = this.glyph(h.h)
+      if (!glyph) {
+        const own = this.data.rec(h.h)?.G
+        if (own) glyph = partOf(own)
+      }
       if (!glyph) return makePart([], h.b.slice())
       piece = cutContours(glyph, h.k, h.b.slice())
       // Kureedo's fourth 魚 dot touches 辶 in 鰱, so its whole-contour fish cut loses the dot.
@@ -6291,13 +6297,21 @@ export class Composer {
     ]
   }
 
+  /** The unified ideograph a CJK stroke is laid out as in `place` where the layout has no usual box
+   *  for the stroke itself (㇐ as 一), or null. */
+  strokeProxy(child, place) {
+    if (typeof child !== 'string' || !Object.hasOwn(STROKE_ALIASES, child) || this.rec(child, false)?.u?.[place]) return null
+    const ideograph = STROKE_ALIASES[child]
+    return this.excluded(ideograph) ? null : ideograph
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
     const places = [this.slot(op, 0), this.slot(op, 1)]
     const keys = children.map((child, i) => {
       const place = places[i], raw = keyOf(child)
-      const like = this.shapeProxy(child)
+      const like = this.shapeProxy(child) || this.strokeProxy(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
@@ -6576,7 +6590,7 @@ export class Composer {
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
       // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
       if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
-        && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(keyOf(child))?.u?.[this.slot(op, 0)]) {
+        && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
           const low = box[3] - natural
@@ -6630,15 +6644,15 @@ export class Composer {
           box = [0, 1, 2, 3].map(k => k % 2 === across ? source.box[k] : box[k])
         }
       }
-      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
-      // Never thicken a single horizontal bar (一) vertically past its donor stroke height in a stack.
-      if (this.AXIS[op] === 1 && child === '一') {
+      // Never thicken a single horizontal bar (一, ㇐) vertically past its donor stroke height in a stack.
+      if (this.AXIS[op] === 1 && (child === '一' || child === '㇐')) {
         const srcH = source.box[3] - source.box[1], boxH = box[3] - box[1]
         if (srcH > 0 && boxH > srcH) {
           const cy = (box[1] + box[3]) / 2
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
+      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
         const hostGlyph = this.glyph(drawn.h)
