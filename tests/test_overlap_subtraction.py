@@ -106,6 +106,65 @@ def test_subtraction_preserves_host_glyph_frame_position():
     assert out_ys.max() < 520.0
 
 
+def test_split_bent_stroke_contour_keeps_top_bar_when_removing_left_vertical():
+    """When a bent stroke (㇕b, top + right) is split across a fused ┏ contour and a separate
+    right vertical (as in Noto Serif 口), `owners` must credit ┏ with both strokes so `㇯口丨`
+    removes only the left vertical and preserves the top horizontal."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    from han_compose import kanjivg_cuts as K
+
+    def poly_to_ct(poly):
+        pts = np.asarray(poly.exterior.coords[:-1], dtype=float)
+        if np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]) > 0:
+            pts = pts[::-1]
+        ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
+        return C.Contour(ops=ops, light=pts, heavy=C._grown(pts, (20.0, 20.0)), width=(60.0, 60.0))
+
+    # Fused ┏ contour (left vertical + top horizontal), separate right vertical, separate bottom horizontal.
+    top_left = poly_to_ct(unary_union([box(160, 0, 230, 720), box(160, 660, 820, 720)]))
+    right_v = poly_to_ct(box(760, 0, 840, 720))
+    bot_h = poly_to_ct(box(180, 60, 820, 120))
+    glyph = C.Part([bot_h, right_v, top_left])
+
+    c = C.Composer(
+        SimpleNamespace(
+            glyph=lambda ch: glyph if ch == "口" else None,
+            own=lambda ch: ch == "口",
+            has=lambda ch: ch == "口",
+            face=(0.0, 0.0, 1000.0, 800.0),
+            stem=((60.0, 100.0), (60.0, 100.0)),
+            static=False,
+            grow_y=0.0,
+        ),
+        {},
+        weighted=False,
+    )
+    cutter = object.__new__(K.Cutter)
+    cutter.c = c
+    cutter._owners = {}
+    cutter._bases_of = {}
+    root = K.Group("口", None, [0, 1, 2])
+    cutter.entries = {
+        "口": K.Entry(
+            root,
+            ["M20 15 L20 90", "M20 15 L85 15 L85 90", "M20 85 L85 85"],
+            ["㇑", "㇕b", "㇐b"],
+        )
+    }
+    c.kvg = cutter
+
+    owners = cutter.owners("口")
+    assert owners is not None and owners[2] == {0, 1}
+    placed = c.compose("㇯口丨")
+    assert len(placed) == 1 and not placed[0].cut
+    # Surviving contours must include the top horizontal near y=690 (not dropped with left 丨!).
+    assert any(ct.box[3] > 650.0 and (ct.box[2] - ct.box[0]) > 400.0 for ct in placed[0].part.contours)
+
+
 @requires_overlap
 def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     """Subtracting the vertical stem from a fused 'T' (丁) leaves the top bar unbroken."""

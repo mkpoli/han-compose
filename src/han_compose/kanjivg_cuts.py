@@ -241,14 +241,23 @@ class Cutter:
                 weights[1:] += lengths
                 if not weights.any():
                     weights.fill(1)
-                threshold = INSIDE * weights.sum()
-                held = [k for k, m in enumerate(masks) if m[rows, cols] @ weights >= threshold]
+                total_w = float(weights.sum())
+                threshold = INSIDE * total_w
+                shares = [float(m[rows, cols] @ weights) / max(total_w, 1e-9) for m in masks]
+                held = [k for k, sh in enumerate(shares) if sh * total_w >= threshold]
                 if not held:
-                    # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
-                    dists = [gap(em[::2], ink[::3]) for ink in inks]
-                    best = int(np.argmin(dists))
-                    held = [best]
-                    far = max(far, dists[best])
+                    # A bent stroke drawn across two contours (e.g. Noto Serif 口's ㇕b split
+                    # between a fused ┏ contour and the right vertical) belongs to every contour
+                    # that carries a substantial segment of it.
+                    split_held = [k for k, sh in enumerate(shares) if sh >= 0.25]
+                    if split_held and sum(shares[k] for k in split_held) >= INSIDE:
+                        held = split_held
+                    else:
+                        # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
+                        dists = [gap(em[::2], ink[::3]) for ink in inks]
+                        best = int(np.argmin(dists))
+                        held = [best]
+                        far = max(far, dists[best])
                 for k in held:
                     owners[k].add(s)
             for k, own in enumerate(owners):
