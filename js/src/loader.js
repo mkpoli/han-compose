@@ -408,7 +408,8 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * `cells: true` and its parts' `origin` reads `cells <char>`.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {}) {
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {},
+  captureSerif = /** @type {((render: import('./mix-drawings.js').SerifRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
@@ -448,6 +449,15 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     if (store.missing.size) { await source.load(store.missing); continue }
     if (failure) throw failure
     const ink = drawn.filter(p => p.empty === undefined)
+    // Keep placed masters local to the mixer. The public drawing and worker messages
+    // contain only the rendered paths, never the font records.
+    if (captureSerif && fontStyle === 'serif' && composer.weighted && !prepared.emoji.length) {
+      const [regular, heavy] = composer.stem0[0]
+      const changesX = c => c.light.some((v, i) => i % 2 === 0 && v !== c.heavy[i])
+      if (heavy > regular && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))) {
+        captureSerif(serifRenderer(ink, regular / (heavy - regular)))
+      }
+    }
     const visible = ink.filter(p => !p.operandOnly)
     const pua = ink.flatMap((p, part) => p.pua === undefined ? [] : [{
       text: p.pua,
@@ -473,4 +483,20 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     return withEmoji(result, prepared.emoji, leaves).drawn
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
+}
+
+// Noto Serif has native heavy x coordinates. Its y deltas are synthetic layout
+// compensation (GROW_Y), so retain the balanced y and scale the already balanced
+// stem: regular + x * (heavy - regular). Never mutate cached placements.
+function serifRenderer(ink, base) {
+  return (drawing, factor) => {
+    const parts = ink.map((p, i) => {
+      const [x, y] = p.weight
+      const weight = [x + (factor - 1) * (base + x), y]
+      return { ...drawing.parts[i], d: svgPath([{ ...p, weight }]) }
+    })
+    const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
+    const stroke = drawing.stroke && [drawing.stroke[0] * factor, drawing.stroke[1]]
+    return { ...drawing, parts, d: path(false), cut: path(true), stroke }
+  }
 }
