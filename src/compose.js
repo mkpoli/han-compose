@@ -3502,7 +3502,7 @@ export class Composer {
       }
       if (this.excluded(source)) return null
       const cut = useCuts ? cuts[i] : null
-      if (!cut && containsForcedForm(source, this.fontStyle)) {
+      if (!cut && (isAtomicForm(source, this.fontStyle) || containsForcedForm(source, this.fontStyle))) {
         const forced = componentParts(source, boxes[i], this.fontStyle, false, this.exclude)
         if (forced) { parts.push(...forced); continue }
       }
@@ -5401,6 +5401,8 @@ export class Composer {
   /** Whole-character lookup for attested expanded pyramid-glyphs; nested editing keeps its leaves. */
   standalonePyramid(node) {
     const char = pyramidGlyphs.get(keyOf(node))
+    // A whole glyph can draw a different first stroke than the specified component.
+    if (char && isAtomicForm(node[1], this.fontStyle)) return null
     return char && !this.excluded(char) && this.glyph(char) ? char : null
   }
 

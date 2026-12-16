@@ -45,3 +45,56 @@ export declare const grassFamily: {
     }[];
     sources: string[];
 };
+/** Compare the horizontal span of stroke 1 with stroke 2. Only the longer
+ * form has a registered IVS in the 2026-08-03 IVD. */
+export declare const tianFamily: {
+    id: string;
+    subjects: string[];
+    reference: string;
+    axes: {
+        id: string;
+        property: string;
+        locus: {
+            path: never[];
+            strokes: number[];
+        }[];
+        values: string[];
+    }[];
+    forms: ({
+        id: string;
+        text: string;
+        kind: string;
+        traits: {
+            firstHorizontal: string;
+        };
+        sources: ({
+            author: string;
+            edition: string;
+            collection: string;
+            identifier: string;
+            url: string;
+            retrieved?: undefined;
+        } | {
+            edition?: undefined;
+            collection?: undefined;
+            identifier?: undefined;
+            author: string;
+            retrieved: string;
+            url: string;
+        })[];
+        aliases?: undefined;
+    } | {
+        id: string;
+        text: string;
+        kind: string;
+        aliases: string[];
+        traits: {
+            firstHorizontal: string;
+        };
+        sources: {
+            author: string;
+            retrieved: string;
+            url: string;
+        }[];
+    })[];
+};
