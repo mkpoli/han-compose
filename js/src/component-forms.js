@@ -58,8 +58,8 @@ for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= ne
 // placement includes that overhang, so the editor can select the entire sweep.
 const tianOverhang = 0.14
 
-function pairedTian(part, left, longer) {
-  const [x0, y0, x1, y1] = part.box
+function pairedTian(part, frame, left, longer) {
+  const [x0, y0, x1, y1] = frame
   const w = x1 - x0, h = y1 - y0
   // Across the six faces the two inner horizontal ends lie above these guides.
   // Measure each terminal before extending the bar, keeping its serif intact.
@@ -84,16 +84,11 @@ function pairedTian(part, left, longer) {
       if (y >= join) {
         const reach = left ? x - 0.55 : 0.34 - x
         points[i] += shifts[y > top ? 0 : 1] * Math.max(0, Math.min(1, reach / 0.13)) * w
-      } else if (left && x > 0.465) {
-        // Lift the inner foot and straighten the curve into a short diagonal.
-        const blend = Math.min(1, (x - 0.465) / 0.06)
-        points[i] += blend * ((join - y) * (1 - x) * 0.88 - (x - 0.5) * 0.18) * w
-        points[i + 1] += blend * (join - y) * 0.25 * h
       }
     }
     return { ...contour, light: points, heavy: points }
   })
-  return derived(part, contours, part.box)
+  return derived(part, contours, frame)
 }
 
 // Each 天 is a single operand, including when the two lengths occur side by side.
@@ -101,8 +96,9 @@ for (const [style, lengths] of Object.entries(tianForms)) {
   for (const { id, text, aliases = [] } of tianFamily.forms) {
     const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
     const form = { ...formOf([lengths[id]]), atomic: true, donors }
-    form.beforeTian = pairedTian(form.parts[0], true, id === 'longer')
-    form.afterTian = pairedTian(form.parts[0], false, id === 'longer')
+    const left = formOf([lengths.beforeTian[id]]).parts[0]
+    form.beforeTian = pairedTian(left, form.frame, true, id === 'longer')
+    form.afterTian = pairedTian(form.parts[0], form.frame, false, id === 'longer')
     for (const key of [text, ...aliases]) styles[style].set(key, form)
   }
 }
@@ -250,6 +246,7 @@ export function tianPair(op, children, region, style, exclude) {
   if (!left || !right || exclude?.has(a) || exclude?.has(b)) return null
   const first = region.slice(), second = region.slice()
   if (op === '⿰') {
+    if (exclude?.has('規')) return null
     const half = (region[2] - region[0]) / 2
     first[2] = region[0] + half
     second[0] = first[2] - half * tianOverhang

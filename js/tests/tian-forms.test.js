@@ -32,6 +32,12 @@ test('only the longer TW-Kai form borrows its first stroke from 不', () => {
   expect(withoutBu(shorter)).toHaveLength(1)
 })
 
+test('only a horizontal pair borrows the short stroke of 規', () => {
+  const withoutGui = op => tianPair(op, [shorter, longer], [0, -120, 1000, 880], 'serif', new Set(['規']))
+  expect(withoutGui('⿰')).toBeNull()
+  expect(withoutGui('⿱')).toHaveLength(2)
+})
+
 // In all six faces the first stroke ends above row 180 and the second below it.
 function edges(mask, start, end) {
   let left = 500, right = 0
@@ -78,6 +84,14 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
       expect(gap(0, 105)).toBeLessThan(42)
       expect(gap(150, 255)).toBeGreaterThan(8)
       expect(gap(150, 255)).toBeLessThan(22)
+      // 𭑈 shares a stem below the second bar before it forks. The short
+      // stroke bows out as it descends, unlike a compressed full-length 捺.
+      const row = y => left.subarray(500 * y, 500 * (y + 1))
+      const runs = y => row(y).filter((ink, x, pixels) => ink && !pixels[x - 1]).length
+      expect(runs(275)).toBe(1)
+      expect(runs(320)).toBe(2)
+      const outside = y => row(y).findLastIndex(Boolean)
+      expect(outside(360) - outside(310)).toBeGreaterThan(outside(410) - outside(360))
       expect(gap(280, 500)).toBeLessThan(0)
       expect(edges(left, 450, 500).right).toBeLessThan(130)
       expect(edges(right, 450, 500).left).toBeLessThan(225)
