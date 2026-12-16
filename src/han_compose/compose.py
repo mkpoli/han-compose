@@ -387,14 +387,8 @@ COVERING = frozenset("⿴⿵⿶⿷")
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 
 
-@cache
-def covers() -> frozenset[str]:
-    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
-    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
-    follows, so the table is derived from the sequence rather than listing each rare component.
-    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
-    is its last character, with a variation selector its last two."""
-    out = set(COVER_ROOTS)
+def _derived_covers(roots: frozenset[str]) -> frozenset[str]:
+    out = set(roots)
     seqs = japanese_sequences()
     for _ in range(3):
         for char, sequence in seqs.items():
@@ -407,6 +401,23 @@ def covers() -> frozenset[str]:
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str) and tree[2] in out:
                 out.add(char)
     return frozenset(out)
+
+
+@cache
+def covers() -> frozenset[str]:
+    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
+    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
+    follows, so the table is derived from the sequence rather than listing each rare component.
+    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
+    is its last character, with a variation selector its last two."""
+    return _derived_covers(COVER_ROOTS)
+
+
+@cache
+def canopy_covers() -> frozenset[str]:
+    """Covers with an open canopy beneath their bar (宀, 冖, 穴 and sequences ending in one).
+    Excludes 雨, which is a filled rectangular crown whose lower parts keep full bar width."""
+    return _derived_covers(COVER_ROOTS - {"雨"})
 
 
 #: Width of the bar under a cover, as a share of the cover's width (0.70 in 定, 0.72 in 甍).
@@ -5135,14 +5146,16 @@ class Composer:
 
 
 def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) -> None:
-    """A horizontal bar just under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's
-    width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the cover in the
-    font, where a full-width donor cut overshoots both sides."""
+    """A horizontal bar just under an open canopy cover (宀, 冖, 穴) is drawn at `COVER_BAR` of
+    the cover's width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the
+    cover in the font, where a full-width donor cut overshoots both sides. 雨 is excluded because
+    it is a filled crown whose lower parts (雫, 雼, 需) keep their natural bar width."""
+    canopy = canopy_covers()
     if op == "⿱":
-        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in covers() else []
+        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in canopy else []
     elif op == "⿳":
         pairs = [(i, i + 1) for i in (0, 1) if i + 1 < len(children)
-                 and isinstance(children[i], str) and children[i] in covers()]
+                 and isinstance(children[i], str) and children[i] in canopy]
     else:
         pairs = []
     if op == "⿳" and len(groups) >= 3 and isinstance(children[0], str) and children[1] == "冖":

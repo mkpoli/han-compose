@@ -152,12 +152,38 @@ describe('a cover', () => {
     }
   })
 
+  it('leaves a top horizontal bar full width under 雨 and derived 雨 covers', () => {
+    for (const top of ['雨', 'X']) {
+      const c = lonely()
+      c.sequenceOf = ch => ch === 'X' ? '⿱木雨' : null
+      c.parse = text => text === '⿱木雨' ? ['⿱', '木', '雨'] : text
+      const cover = [at(part(contour(76, 500, 924, 807)), [76, 500, 924, 807])]
+      const bar = contour(50, 400, 950, 460)
+      const body = contour(50, 0, 950, 380)
+      const lower = [at(part(bar, body), [50, 0, 950, 460])]
+      c.fitUnderCover('⿱', [top, '亞'], [cover, lower])
+      const xs = lower[0].part.contours[0].light.filter((_, i) => i % 2 === 0)
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(900, 1)
+    }
+  })
+
+  it('leaves a three-band stack under 雨 unoverlapped and full width', () => {
+    const c = lonely()
+    c.face = [0, -100, 1000, 900]
+    const cover = [at(part(contour(76, 600, 924, 880)), [76, 600, 924, 880])]
+    const middle = [at(part(contour(60, 280, 940, 560)), [60, 280, 940, 560])]
+    const bottom = [at(part(contour(50, -80, 950, 240)), [50, -80, 950, 240])]
+    c.fitUnderCover('⿳', ['雨', '木', '木'], [cover, middle, bottom])
+    expect(middle[0].target[3]).toBe(560)
+    expect(bottom[0].target[2] - bottom[0].target[0]).toBe(900)
+  })
+
   it('never narrows a wide counter of a hollow box head as the bar', () => {
     const c = lonely()
     const cover = [at(part(contour(100, 500, 900, 700)), [100, 500, 900, 700])]
     const outer = contour(50, 400, 950, 480), counter = contour(100, 410, 900, 470), body = contour(50, 0, 950, 300)
     const lower = [at(part(outer, counter, body), [50, 0, 950, 480])]
-    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    c.fitUnderCover('⿱', ['冖', '羅'], [cover, lower])
     const span = ct => {
       const xs = ct.light.filter((_, i) => i % 2 === 0)
       return [Math.min(...xs), Math.max(...xs)]
