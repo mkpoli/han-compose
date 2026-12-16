@@ -78,7 +78,7 @@ export function qiOperands(node) {
   const pieces = []
   if (!readMiddle(rows.length === 1 ? rows[0] : ['⿱', ...rows], pieces)) return null
   const body = pieces.find(p => !p.position).ch
-  if (bottom === '口' && body !== '大') return null
+  if (bottom === '口' && !['大', '太', '犬'].includes(body)) return null
   const host = body === '工' || body === '𫝀' || isHouTop(body) ? '噐' : '器'
   const leaves = [...(top ? [top] : []), ...pieces.map(p => p.ch), bottom]
   return { top, bottom, body, host, pieces, leaves }

@@ -397,6 +397,10 @@ it('centres the single lower mouth of ⿳𫩏大口 without reinterpreting ⿱�
     expect((await compose(src, ids, { separate: true })).d).toEqual(full.d)
     expect((await sketch(source([], withDottedVessel), ids)).map(p => p.box)).toEqual(full.parts.map(p => p.box))
   }
+  for (const [named, written] of [['太', '⿱大丶'], ['犬', '⿺大丶']]) {
+    const compact = await compose(src, '⿳𫩏' + named + '口')
+    expect((await compose(src, '⿳𫩏' + written + '口')).d).toBe(compact.d)
+  }
   expect((await compose(src, '⿱大口')).origins).not.toContain('口 in 器')
 })
 
