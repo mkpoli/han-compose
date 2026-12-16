@@ -73,15 +73,26 @@ it('joins 丿 to both lower bars in the two readings of 飛', () => {
         mask({ ...combined, part: { ...combined.part, contours: [c] } }))
       expect(overlaps(bar, sweep)).toBe(true)
       expect(mask(combined).every((v, i) => v === (bar[i] || sweep[i]))).toBe(true)
-      if (prefix) {
-        // The two sweeps beside 番 share the curve below the lowest bar.
-        const lower = mask(draw('⿻于' + plain).at(-2))
-        const tail = Math.floor(lower.length * 0.6)
-        expect(sweep.subarray(tail)).toEqual(lower.subarray(tail))
-      }
       expect(overlaps(sweep, mask(wing))).toBe(true)
       expect(mask(...ding)).toEqual(mask(...jiu))
     }
+  }
+})
+
+it('balances 番 with the connected form and centres the hook between the two legs', () => {
+  const region = [0, -120, 1000, 880]
+  // Read across the stems below the last horizontal, above the curved feet.
+  const scan = part => mask(part).subarray(300 * 500, 301 * 500)
+  for (const style of styles) {
+    const [fan, hook, sweep, wing] = componentParts('⿰番⿻丁⿻丆飞', region, style, false)
+    expect(overlaps(mask(fan), mask(hook, sweep, wing))).toBe(false)
+    expect(Math.abs(fan.target[1] - sweep.target[1])).toBeLessThan(30)
+    expect(Math.abs(fan.target[1] - wing.target[1])).toBeLessThan(60)
+    const [left, centre, right] = [sweep, hook, wing].map(scan)
+    const before = centre.indexOf(1) - left.lastIndexOf(1)
+    const after = right.indexOf(1) - centre.lastIndexOf(1)
+    expect(Math.min(before, after)).toBeGreaterThan(0)
+    expect(Math.abs(before - after)).toBeLessThan(10)
   }
 })
 
