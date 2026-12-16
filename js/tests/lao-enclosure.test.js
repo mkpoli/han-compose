@@ -210,6 +210,9 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
           expect((b[3] - b[1]) / H).toBeGreaterThan(0.78 * seatRatio)
           expect((b[2] - b[0]) / (frame[2] - frame[0])).toBeLessThan(Math.max(0.50, 1.12 * (seat[2] - seat[0]) / (native[2] - native[0])))
         }
+        if (lower === '甘' || lower === '石') {
+          expect((b[2] - b[0]) / (frame[2] - frame[0])).toBeGreaterThan(0.62)
+        }
       }
       const tree = await draw('⿸耂木'), treeBox = ink(tree)
       const leadingAxis = parts => {

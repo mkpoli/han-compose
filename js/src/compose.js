@@ -8004,9 +8004,10 @@ export class Composer {
     const flat = single && aspect > 3
     const upright = single && botW < 0.22 * W
     const load = this.ink(lower) / Math.max(this.ink('耂'), 1)
-    const counterHeight = bot.length === 1 && load <= 2 ? inkCounterHeight(bot, botInk) : null
-    const closed = counterHeight !== null
-    const shoulders = closed ? Math.max(0, Math.min(1, (0.3 - counterHeight) / 0.18)) : 0
+    const counter = bot.length === 1 && load <= 2 ? inkCounterSpan(bot, botInk) : null
+    // Only box-dominant forms (口, 白, 目, 田) use the narrow 者 seat; forms with wide
+    // shoulders or top bars above a subordinate counter (甘, 石, 言) need full-width seating.
+    const closed = counter !== null && counter.w >= 0.58 && counter.h >= 0.44
     const dense = load > 2
     const compound = bot.length > 1
     const dot = single && !flat && !upright && load < 0.4
@@ -8043,11 +8044,10 @@ export class Composer {
     let width, height, cx, floor = frame[1]
     if (closed) {
       // Allocate from the native seat, even when the selected donor is a shallow mouth.
-      // Extra strokes above a short counter need more breadth than a plain box.
       height = seatH * Math.max(0.92, Math.min(1.12, Math.sqrt(load)))
-      width = Math.max(seatW, 0.46 * W) * (1 + 0.16 * shoulders)
+      width = Math.max(seatW, 0.46 * W)
       if (load < 1) height = Math.min(height, 0.92 * width)
-      cx = (seat[0] + seat[2]) / 2 + 0.025 * W * shoulders
+      cx = (seat[0] + seat[2]) / 2
     } else if (upright) {
       height = seatH * 0.94; width = Math.min(botW, 0.18 * height)
       cx = (seat[0] + seat[2]) / 2
@@ -8070,9 +8070,9 @@ export class Composer {
       p.target = targetFor(p, mapped(drawnBox(p), botInk, to))
       if (flat) p.fixed = true
     }
-    // A small amount of headroom can relieve a dense counter without flattening the sweep.
-    if (closed && this.collide(top, bot, frame, 256)) {
-      const box = inkBounds(top), t = top[0].target, scale = 0.94 - 0.025 * shoulders
+    // A small amount of headroom can relieve a broad or tall lower body without flattening the sweep.
+    if (!upright && !flat && !dot && this.collide(top, bot, frame, 256)) {
+      const box = inkBounds(top), t = top[0].target, scale = closed ? 0.94 : 0.92
       top[0].target = [t[0], box[3] + scale * (t[1] - box[3]), t[2], box[3] + scale * (t[3] - box[3])]
     }
     this.clearLaoSeat(top, bot, frame, upright || flat)
@@ -8716,8 +8716,8 @@ function laoStemAxis(group, box) {
   return box[0] + (count ? sum / count / size : 0.5) * (box[2] - box[0])
 }
 
-/** The vertical share occupied by closed counters, independent of contour partition. */
-function inkCounterHeight(group, box) {
+/** The width and height share occupied by closed counters, independent of contour partition. */
+function inkCounterSpan(group, box) {
   const size = 48, mask = fill(groupRings(group), size, box), seen = new Uint8Array(mask.length), queue = []
   const visit = i => { if (!mask[i] && !seen[i]) { seen[i] = 1; queue.push(i) } }
   for (let i = 0; i < size; i++) {
@@ -8730,12 +8730,13 @@ function inkCounterHeight(group, box) {
     if (i >= size) visit(i - size)
     if (i < size * (size - 1)) visit(i + size)
   }
-  let counter = 0, first = size, last = -1
+  let counter = 0, x0 = size, x1 = -1, y0 = size, y1 = -1
   for (let i = 0; i < mask.length; i++) if (!mask[i] && !seen[i]) {
     counter++
-    first = Math.min(first, Math.floor(i / size)); last = Math.max(last, Math.floor(i / size))
+    const x = i % size, y = Math.floor(i / size)
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
   }
-  return counter > size * size * 0.015 ? (last - first + 1) / size : null
+  return counter > size * size * 0.015 ? { w: (x1 - x0 + 1) / size, h: (y1 - y0 + 1) / size } : null
 }
 
 /** The box of a group's ink, from the contours as drawn. */
