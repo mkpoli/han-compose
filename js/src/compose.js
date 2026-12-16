@@ -33,6 +33,7 @@ import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
+import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -6641,6 +6642,9 @@ export class Composer {
       }
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
         op === '⿽' ? { room, bounds: fitBounds } : undefined)
+      if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
+        relaxEnclosureProtrusion(this, op, outer, inner, region)
+      }
       if ((op === '⿵' || lowerLeftFrames.has(children[0]) || rightTopFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]

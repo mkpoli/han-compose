@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
+import { measureEdgeProtrusion, protrusionClearanceGain } from '../src/enclosure-protrusion.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
+import { makePart, placed } from '../src/geometry.js'
 import { character, files, shards } from './fixtures/small-export.js'
 
 const cliff = [[340, 730, 940, 800], [340, 0, 410, 800]]
@@ -67,5 +69,23 @@ describe('cliff frames with a left neighbour', () => {
       expect(drawing.origins).toContain('glyph 𡉃')
       expect(drawing.origins).toContain('glyph 木')
     }
+  })
+
+  it('measures narrow top protrusions and computes monotonic optical clearance gain', () => {
+    const rectPart = boxes => makePart(boxes.map(([x0, y0, x1, y1]) => ({
+      ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+      light: [x0, y0, x1, y0, x1, y1, x0, y1],
+      heavy: [x0, y0, x1, y0, x1, y1, x0, y1],
+    })))
+    const flat = rectPart([[160, 40, 840, 760]])
+    const protruded = rectPart([[160, 40, 840, 620], [465, 620, 535, 860]])
+    const flatM = measureEdgeProtrusion([placed(flat, flat.box, flat.box, 0, 'flat')], flat.box, 'T')
+    const protM = measureEdgeProtrusion([placed(protruded, protruded.box, protruded.box, 0, 'prot')], protruded.box, 'T')
+    expect(flatM.depth).toBe(0)
+    expect(protrusionClearanceGain(flatM.depth, flatM.spanFrac, 70)).toBe(0)
+    expect(protM.depth).toBeGreaterThan(200)
+    expect(protM.spanFrac).toBeLessThan(0.2)
+    expect(protrusionClearanceGain(protM.depth, protM.spanFrac, 70)).toBeGreaterThan(10)
+    expect(protrusionClearanceGain(protM.depth, protM.spanFrac, 70)).toBeLessThanOrEqual(0.26 * 70 + 1e-6)
   })
 })
