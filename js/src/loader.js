@@ -15,7 +15,7 @@ import { hangulOfIds } from './hangul-ids.js'
 import { composeJamo } from './hangul.js'
 import { withoutMarks } from './tree.js'
 import { ASCENT } from './geometry.js'
-import { drawnBox, svgPath } from './geometry.js'
+import { drawnBox, raster, svgPath } from './geometry.js'
 import { readLayout } from './layout.js'
 import { isComponentForm, isAtomicForm, isGroupedForm } from './component-forms.js'
 import { hasAlphabeticBlock } from './alphabetic-row.js'
@@ -409,7 +409,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
 export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {},
-  captureSerif = /** @type {((render: import('./mix-drawings.js').SerifRenderer) => void) | undefined} */ (undefined)) {
+  captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
@@ -451,11 +451,15 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const ink = drawn.filter(p => p.empty === undefined)
     // Keep placed masters local to the mixer. The public drawing and worker messages
     // contain only the rendered paths, never the font records.
-    if (captureSerif && fontStyle === 'serif' && composer.weighted && !prepared.emoji.length) {
-      const [regular, heavy] = composer.stem0[0]
+    if (captureHeavy && composer.weighted && !prepared.emoji.length) {
+      const [regX, heavyX] = composer.stem0[0]
+      const [regY, heavyY] = composer.stem0[1]
       const changesX = c => c.light.some((v, i) => i % 2 === 0 && v !== c.heavy[i])
-      if (heavy > regular && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))) {
-        captureSerif(serifRenderer(ink, regular / (heavy - regular)))
+      const changesY = c => c.light.some((v, i) => i % 2 === 1 && v !== c.heavy[i])
+      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))
+      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && p.part.contours.some(changesY))
+      if (hasX || hasY) {
+        captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY))
       }
     }
     const visible = ink.filter(p => !p.operandOnly)
@@ -485,18 +489,38 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
 }
 
-// Noto Serif has native heavy x coordinates. Its y deltas are synthetic layout
-// compensation (GROW_Y), so retain the balanced y and scale the already balanced
-// stem: regular + x * (heavy - regular). Never mutate cached placements.
-function serifRenderer(ink, base) {
+// Scale placed masters along their heavy deltas for weight > 1 without mutating
+// cached placements. Noto Serif scales only native heavy x (retaining balanced y);
+// Sans and static styles scale both axes proportionally to their measured/stem widths.
+function heavyRenderer(ink, stem0, isStatic, hasX, hasY) {
+  const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
+  const dx = heavyX - regX, dy = heavyY - regY
+  // Static exports wound the opposite way grow inward at w=+1; detect direction once.
+  const dirs = isStatic
+    ? ink.map(p => {
+        if (p.operandOnly || p.fixed) return 1
+        const area = w => {
+          const mask = raster([{ ...p, weight: [w, w] }], 32)
+          let total = 0
+          for (let i = 0; i < mask.length; i++) total += mask[i]
+          return total
+        }
+        return area(1) >= area(0) ? 1 : -1
+      })
+    : null
   return (drawing, factor) => {
     const parts = ink.map((p, i) => {
-      const [x, y] = p.weight
-      const weight = [x + (factor - 1) * (base + x), y]
-      return { ...drawing.parts[i], d: svgPath([{ ...p, weight }]) }
+      const [wx, wy] = p.weight
+      const measured = isStatic ? p.part.contours[0]?.width : null
+      const baseX = (measured ? measured[0] : regX) / dx
+      const baseY = (measured ? measured[1] : regY) / dy
+      const dir = dirs ? dirs[i] : 1
+      const nextX = hasX ? wx + dir * (factor - 1) * (baseX + dir * wx) : wx
+      const nextY = hasY ? wy + dir * (factor - 1) * (baseY + dir * wy) : wy
+      return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
     })
     const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
-    const stroke = drawing.stroke && [drawing.stroke[0] * factor, drawing.stroke[1]]
+    const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], hasY ? drawing.stroke[1] * factor : drawing.stroke[1]]
     return { ...drawing, parts, d: path(false), cut: path(true), stroke }
   }
 }
