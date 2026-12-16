@@ -567,8 +567,11 @@ function yayuParts(composer, { lower, groups }, region, measure) {
   const sweep = yayuHead(head)
   if (!sweep) return null
 
-  // Some exports omit 𠮜. Use the nested spelling for its missing extent.
-  const original = measure('⿱吅' + lower) ?? measure(dotted ? '⿱吅⿹⿷尤口口' : '⿱吅⿹⿷尢口口')
+  // Sparse exports may lack 𠮜 or 尢. Borrow just the bounds from the
+  // nested spelling, measuring the dotted frame last if necessary.
+  let original = measure('⿱吅' + lower)
+  if (!original && !dotted && lower !== '⿹⿷尢口口') original = measure('⿱吅⿹⿷尢口口')
+  if (!original && lower !== '⿹⿷尤口口') original = measure('⿱吅⿹⿷尤口口')
   if (!original?.length) return null
   const frame = mapped(union(original.map(p => bounds(freeze(p)))), composer.face, region)
   const place = (part, box, name) => {

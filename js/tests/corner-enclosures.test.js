@@ -250,3 +250,14 @@ test('雅余 preserves both mouths when 吅 is available only as a decomposition
   const result = await compose(src, yayu)
   expect(pathRings(result.parts[0].d)).toHaveLength(4)
 })
+
+test('雅余 can draw the dotless frame from 尤 alone', async () => {
+  const sparse = { ...corners }
+  delete sparse.尢
+  const src = source(sparse)
+  for (const ids of [dotless, '⿱吅⿸𠂇⿺𠮜口']) {
+    const result = await compose(src, ids)
+    expect(result.parts[0].origin).toBe('吅 in 器')
+    expect(pathRings(result.d)).toHaveLength(11)
+  }
+})
