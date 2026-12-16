@@ -158,12 +158,14 @@ for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
       ...formOf([...fan, yu, form.lower, flightRow(wing, form.join)]),
       rootBox: boxes[0], donors: lowerDonors,
     })
-    // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
-    const add = (ids, groups, rootBox) => map.set(prefix + ids, {
+    // In the connected spellings of 飛 the longer sweep reaches the middle bar.
+    const connected = (groups, rootBox) => ({
       ...formOf([...fan, ...groups]), donors: prefix ? lowerDonors : [...donors, '丿'], rootBox,
     })
-    add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
-    add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
+    map.set(prefix + '⿻丁⿻丆飞', connected([ding, [...bar, ...sweep], wing], boxes[1]))
+    const jiu = connected([yu, [...sweep, ...bend], slash, dot], boxes[2])
+    map.set(prefix + '⿻于⿷九⿱丿丶', jiu)
+    map.set(prefix + '⿻于⿺九⿱丿丶', jiu)
   }
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.

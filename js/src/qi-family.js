@@ -524,9 +524,32 @@ function markedRows(composer, form, template, native, upper, lower, measure) {
   return rows
 }
 
+// Change the span between two strokes while keeping their outer edges
+// anchored. Only the opening takes up the extra space.
+function openSpan(part, axis, start, end, scale) {
+  const box = bounds(part), low = box[axis], high = box[axis + 2]
+  if (scale >= 1 || !(low < start && start < end && end < high)) return part
+  const extra = (high - low) * (1 - scale)
+  return derived(part, part.contours.map(c => {
+    const light = c.light.map((v, i) => {
+      if (i % 2 !== axis) return v
+      const progress = Math.max(0, Math.min(1, (v - start) / (end - start)))
+      return low + (v - low) * scale + extra * progress
+    })
+    return { ...c, light, heavy: light }
+  }))
+}
+
+function tallMouth(mouth, box) {
+  const height = box[3] - box[1]
+  const [left, , right] = bounds(mouth)
+  const bars = crossings(inkRings(mouth), 0, (left + right) / 2)
+  return bars.length >= 4 ? openSpan(mouth, 1, bars[1], bars.at(-2), .27 / height) : mouth
+}
+
 // The bar crosses the short sweep near the top of 𠂇. Keep the bar's
 // weight while lifting the end of the sweep onto the left mouth.
-function yayuHead(head) {
+function yayuHead(head, landing) {
   const [x0, y0, x1, y1] = bounds(head)
   const edges = crossings(inkRings(head), 0, x0 + .24 * (x1 - x0))
   if (edges.length < 2) return null
@@ -536,8 +559,8 @@ function yayuHead(head) {
   const floor = 650 - weight / 2, roof = 650 + weight / 2
   return derived(head, head.contours.map(c => {
     const light = c.light.map((v, i) => {
-      if (i % 2 === 0) return 760 * (v - x0) / (x1 - x0) + 184 * Math.max(0, (lo - c.light[i + 1]) / (lo - y0)) ** 4
-      if (v < lo) return floor - (floor - 394) * (lo - v) / (lo - y0)
+      if (i % 2 === 0) return 760 * (v - x0) / (x1 - x0) + 167 * Math.max(0, (lo - c.light[i + 1]) / (lo - y0)) ** 4
+      if (v < lo) return floor - (floor - landing * 1000) * (lo - v) / (lo - y0)
       if (v > hi) return roof + (760 - roof) * (v - hi) / (y1 - hi)
       return floor + weight * (v - lo) / (hi - lo)
     })
@@ -564,8 +587,6 @@ function yayuParts(composer, { lower, groups }, region, measure) {
   const head = foot ? derived(glyph, glyph.contours.filter(c => c !== dot && c !== foot)) : read('𠂇')
   const hook = foot ? derived(glyph, [foot]) : read('乚')
   if (!head || !head.contours.length || !hook || (dotted && !dot)) return null
-  const sweep = yayuHead(head)
-  if (!sweep) return null
 
   // Sparse exports may lack 𠮜 or 尢. Borrow just the bounds from the
   // nested spelling, measuring the dotted frame last if necessary.
@@ -588,27 +609,32 @@ function yayuParts(composer, { lower, groups }, region, measure) {
     })
     return contours.length ? derived(row, contours) : mouth
   }
-  // Thin the long stem and floor of 乚 as its opening grows.
+  const westBox = [.076, .09, .37, .45], eastBox = [.56, .202, .835, .512]
+  const west = vessel ? tallMouth(half(false), westBox) : mouth
+  const bars = crossings(inkRings(inBox(west, westBox)), 0, .2)
+  const landing = bars.length >= 4 ? (bars.at(-1) + bars.at(-2)) / 2 : .426
+  const sweep = yayuHead(head, landing)
+  if (!sweep) return null
+
+  // Extend the horizontal run of the hook between the stem and the
+  // upturned tip. Scale both ends alike, preserving the corner curves.
   const [x0, y0, x1, y1] = bounds(hook)
-  const slim = derived(hook, hook.contours.map(c => {
-    const light = c.light.map((v, i) => {
-      const lo = i % 2 ? y0 : x0, hi = i % 2 ? y1 : x1
-      return v - .29 * Math.min(v - lo, (hi - v) * .5)
-    })
-    return { ...c, light, heavy: light }
-  }))
+  const width = x1 - x0, height = y1 - y0
+  const hookBox = [.434, 0, 1, .627]
+  const stem = openSpan(hook, 0, x0 + .28 * width, x1 - .28 * width, .82 * width / (1000 * (hookBox[2] - hookBox[0])))
+  const slim = openSpan(stem, 1, y0 + .5 * height, y1 - .25 * height, .82 * height / (1000 * hookBox[3]))
   const pieces = {
-    head: place(sweep, [0, .394, .76, .76], '𠂇'),
-    hook: place(slim, [.434, 0, 1, .627], '乚'),
-    west: place(half(false), [.076, .061, .37, .47], '口'),
-    east: place(half(true), [.56, .193, .835, .517], '口'),
-    dot: dotted && place(derived(glyph, [dot]), [.816, .59, .94, .735], '丶'),
+    head: place(sweep, [0, landing, .76, .76], '𠂇'),
+    hook: place(slim, hookBox, '乚'),
+    west: place(west, westBox, '口'),
+    east: place(vessel ? tallMouth(half(true), eastBox) : mouth, eastBox, '口'),
+    dot: dotted && place(derived(glyph, [dot]), [.807, .578, .959, .743], '丶'),
   }
   // 吅 can itself be a decomposition with two independently drawn mouths.
   const pair = !vessel && measure('吅')
   const upper = vessel?.upper ?? (pair?.length && joinedDrawing(pair, '吅').part)
   if (!upper) return null
-  const top = place(upper, [.102, .75, .794, 1], '吅 in 器')
+  const top = place(upper, [.128, .75, .82, 1], '吅 in 器')
   return [top, ...groups.map(([ch, ...names]) => joinedDrawing(names.map(name => pieces[name]), ch + ' in 器'))]
 }
 

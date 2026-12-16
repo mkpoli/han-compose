@@ -9023,10 +9023,24 @@ export class Composer {
         const centre = (coverBox[0] + coverBox[2]) / 2
         // One map for the whole head: a box may be several contours (its counters, or a brush face's
         // separate strokes), and each must keep its place in it.
-        // A counter inside a contour below stays with that contour.
+        // When the head is a closed hollow frame at the top (罒 in 羅/罷/置, 日 in 晨, 目 in 見/貝),
+        // take the frame and its counters directly so upper strokes of the body below (e.g. 糹/隹 in
+        // 羅) are never pulled into the head by the 45% height split.
+        const boxes = groups[1].flatMap(p => drawnContours(p).map(pointsBox))
+        const strictlyInside = (a, b) => a[0] > b[0] && a[1] > b[1] && a[2] < b[2] && a[3] < b[3]
+        const insideOrSame = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
+        const topFrames = boxes.filter((b, i) =>
+          b[3] >= lowerInk[3] - 0.1 * height && b[1] >= lowerInk[1] + 0.15 * height
+          && boxes.some((o, j) => j !== i && strictlyInside(o, b))
+          && !boxes.some((o, j) => j !== i && !insideOrSame(o, b) && (o[1] + o[3]) / 2 >= b[1]))
+        const headFrame = topFrames.length
+          ? topFrames.reduce((a, b) => ((b[2] - b[0]) * (b[3] - b[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? b : a))
+          : null
         const above = b => (b[1] + b[3]) / 2 >= split
-        const boxes = groups[1].flatMap(p => drawnContours(p).map(pointsBox)), below = boxes.filter(b => !above(b))
-        const inHead = b => above(b) && !below.some(o => o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3])
+        const below = boxes.filter(b => !above(b))
+        const inHead = headFrame
+          ? b => insideOrSame(b, headFrame)
+          : b => above(b) && !below.some(o => o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3])
         // A lower part written out names its head: the first operand's part, whatever its height.
         const named = Array.isArray(children[1]) && groups[1].length > 1 ? groups[1][0] : null
         const headBoxes = named ? drawnContours(named).map(pointsBox) : boxes.filter(inHead)

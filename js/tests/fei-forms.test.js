@@ -7,7 +7,7 @@ import { files } from './fixtures/small-export.js'
 
 const styles = ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']
 const plain = '⿰丿飞'
-const spellings = [['⿻于' + plain, 3], ['⿻丁⿻丆飞', 3], ['⿻于⿷九⿱丿丶', 4]]
+const spellings = [['⿻于' + plain, 3], ['⿻丁⿻丆飞', 3], ['⿻于⿷九⿱丿丶', 4], ['⿻于⿺九⿱丿丶', 4]]
 const cases = [[plain, 2], ...spellings, ...spellings.map(([ids, count]) => ['⿰番' + ids, count + 1])]
 
 it('keeps each reading of the printed 飛 and 飜 editable in leaf order', async () => {
@@ -62,13 +62,14 @@ it('joins 飞 to the right of 丿 without a gap or a crossing', () => {
   }
 })
 
-it('joins 丿 to both lower bars in the two readings of 飛', () => {
+it('joins 丿 to both lower bars in the connected readings of 飛', () => {
   const region = [0, -120, 1000, 880]
   for (const style of styles) {
     for (const prefix of ['', '⿰番']) {
       const draw = ids => componentParts(prefix + ids, region, style, false)
       const ding = draw('⿻丁⿻丆飞')
       const jiu = draw('⿻于⿷九⿱丿丶')
+      expect(mask(...draw('⿻于⿺九⿱丿丶'))).toEqual(mask(...jiu))
       const [, combined, wing] = ding.slice(-3)
       const [bar, sweep] = combined.part.contours.map(c =>
         mask({ ...combined, part: { ...combined.part, contours: [c] } }))
@@ -105,7 +106,7 @@ it('aligns all readings beside 番 and centres the hook between the two legs', (
 
 it('honours excluded outline donors and leaves ordinary 飛 and 飜 alone', () => {
   for (const style of styles) {
-    for (const char of ['飛', '飜', '⿰番飛', '⿻于⿰丿九']) expect(componentParts(char, undefined, style)).toBeNull()
+    for (const char of ['飛', '飜', '⿰番飛', '⿻于⿰丿九', '⿺九⿱丿丶']) expect(componentParts(char, undefined, style)).toBeNull()
     for (const char of ['九', '飞']) {
       expect(componentParts(plain, undefined, style, true, new Set([char]))).toBeNull()
     }

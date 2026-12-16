@@ -56,6 +56,7 @@ from .rate_forms import contains_rate_form, rate_part
 
 from ._raster import fill
 from ._raster import ring as _ring
+from .spine_weight import grow_spine_aware
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
@@ -1192,10 +1193,12 @@ class Font:
         font is static."""
         width = None
         if self.static:
-            # `_grown` moves a point to its contour's left, outward where ink lies to the right. A
-            # face wound the other way (Nôm Na Tống, Kureedo) grows by the same amount to the right.
+            # Spine-aware growth moves paired stem walls outward while attenuating end caps,
+            # serifs (ウロコ), tapered tips, and dots, and capping by local counter clearance.
             by = -STATIC_GROW if _ink_on_left(contours) else STATIC_GROW
-            heavy, width = [_grown(c.light, (by, by)) for c in contours], self._measured(contours)
+            width = self._measured(contours)
+            rings = _rings(contours, [c.light for c in contours], steps=4)
+            heavy = grow_spine_aware(contours, rings, (by, by), width)
         else:
             pen = DecomposingRecordingPen(self.heavy)
             self.heavy[name].draw(pen)
