@@ -91,7 +91,7 @@ import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
-import { chainForm, chainRoom, isChain, parseChain } from './stroke-chain.js'
+import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
 import { hexOf } from './sha256.js'
@@ -1279,6 +1279,14 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
+      const own = STROKE_ALIASES[node]
+      if (own) out.add(own)
+      for (const stroke of own === '𠄎' ? [node, own, '一', '㇉'] : [node, own]) {
+        const host = stroke && strokeDonor(stroke, style)
+        if (host) out.add(host)
+      }
+    }
     const key = keyOf(node)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -1790,7 +1798,32 @@ export class Composer {
     return this.node(base, region)
   }
 
+  /** The character whose glyph draws `ch` in this face. Only the Sans and Serif fonts cover the CJK
+   *  Strokes block; the other faces draw a stroke with their own glyph of its unified ideograph
+   *  (㇐ with 一), where the bundled outline would be a Sans one. */
+  faceStroke(ch) {
+    if (this.fontStyle === 'sans' || typeof ch !== 'string' || !Object.hasOwn(STROKE_ALIASES, ch)) return ch
+    const own = STROKE_ALIASES[ch]
+    return this.rec(ch)?.G?.v !== 1 && !this.excluded(ch) && !this.excluded(own) && this.drawnGlyph(own) ? own : ch
+  }
+
+  /** A stroke of the CJK Strokes block that a face without its glyph draws from a character that
+   *  holds it (㇉ from 马), or null where the unified ideograph's own outline serves. Strokes joined
+   *  end to end stand in only where the face has neither. */
+  joinedStroke(ch, record) {
+    if (record?.v === 1 || this.fontStyle === 'sans' || typeof ch !== 'string' || !/^[\u31C0-\u31EF]$/.test(ch) || this.excluded(ch)) return null
+    const own = STROKE_ALIASES[ch] ?? ch
+    if (this.excluded(own)) return null
+    return this.cutStroke(own) ?? (this.faceStroke(ch) === ch ? this.chainStroke(own) : null)
+  }
+  /** A stroke the face's own data or one of its characters supplies whole. */
+  cutStroke(ch) {
+    const host = strokeDonor(ch, this.fontStyle)
+    return !host || !this.excluded(host) ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
+  }
+
   glyphRecord(ch) {
+    ch = this.faceStroke(ch)
     const record = this.rec(ch), glyph = record?.G
     if ((ch === '𦚏' || ch === '𳑳') && glyph?.v !== 1 && !this.excluded(ch)) {
       const cut = this.dragonCuts()?.[ch]
@@ -1872,7 +1905,7 @@ export class Composer {
       if (part) return part
     }
     const g = this.glyphRecord(ch)
-    return g ? partOf(g) : this.footless(ch)
+    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch))
   }
   /** An ideograph of `FOOTLESS` cut from the face's own character, or null where the face draws
    *  the ideograph itself, lacks the character, or the character's foot cannot be found. */
@@ -1895,7 +1928,11 @@ export class Composer {
       const glyph = this.formRecord(ch)?.part
       if (glyph) return glyph
     }
+    const stroke = ch
+    ch = this.faceStroke(stroke)
     const record = this.glyphRecord(ch)
+    const joined = this.joinedStroke(stroke, record)
+    if (joined) return joined
     if (!record) {
       const cut = this.footless(ch)
       if (cut) return cut
@@ -1988,7 +2025,7 @@ export class Composer {
       if (!this.excluded(key) && record?.G) return record.ink
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
-    const key = this.renderKey(node), r = this.rec(key)
+    const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
     if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
       const cut = this.drawnGlyph(key)
@@ -2105,10 +2142,7 @@ export class Composer {
     if (this.excluded(ch)) return null
     const record = this.glyphRecord(ch)
     if (record?.v === 1) return partOf(record)
-    const host = strokeDonor(ch, this.fontStyle)
-    const native = !host || !this.excluded(host)
-      ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
-    return native ?? reconstructStroke(ch, this.fontStyle, key => this.chainStroke(key)) ?? (record ? partOf(record) : null)
+    return this.cutStroke(ch) ?? reconstructStroke(ch, this.fontStyle, key => this.chainStroke(key)) ?? (record ? partOf(record) : null)
   }
 
   recordedParts(node, region, key, atRoot) {
