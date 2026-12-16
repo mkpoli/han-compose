@@ -1098,6 +1098,12 @@ export declare class Composer {
      *  between two stems (北, 日), whichever lies nearest the middle of its ink.
      *  @param {any[]} parts @param {number[]} span @returns {number | null} */
     yinAxis(parts: any[], span: number[]): number | null;
+    /** Where the foot of 乚 runs level between its stem and its hook, as shares of its width.
+     *  @param {any} hook @returns {number[] | null} */
+    levelFoot(hook: any): number[] | null;
+    /** 乚 placed wider than it is tall for its design, with the added width all in its level foot, so
+     *  its stem and hook keep the thickness they have at its height. @param {any} hook */
+    widenFoot(hook: any): any;
     /** 乚 piercing vertically through the center of a body. */
     yinPierce(children: any, region: any): any;
     /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
