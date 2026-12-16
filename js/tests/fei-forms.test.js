@@ -53,7 +53,8 @@ it('joins 飞 to the right of 丿 without a gap or a crossing', () => {
       const body = mask(yu)
       expect(overlaps(body, left)).toBe(false)
       expect(overlaps(body, right)).toBe(true)
-      if (prefix.includes('番')) expect(parts[0].target[2]).toBeLessThan(sweep.target[0])
+      // The tip can tuck under 番 without touching its ink.
+      if (prefix.includes('番')) expect(overlaps(mask(parts[0]), left)).toBe(false)
       expect(wing.target[1]).toBeLessThan(yu.target[1])
       expect(wing.target[3]).toBeLessThan(sweep.target[3])
       expect(mask(yu, sweep, wing).every((v, i) => v === (body[i] || left[i] || right[i]))).toBe(true)
@@ -79,20 +80,26 @@ it('joins 丿 to both lower bars in the two readings of 飛', () => {
   }
 })
 
-it('balances 番 with the connected form and centres the hook between the two legs', () => {
+it('aligns all readings beside 番 and centres the hook between the two legs', () => {
   const region = [0, -120, 1000, 880]
   // Read across the stems below the last horizontal, above the curved feet.
   const scan = part => mask(part).subarray(300 * 500, 301 * 500)
   for (const style of styles) {
-    const [fan, hook, sweep, wing] = componentParts('⿰番⿻丁⿻丆飞', region, style, false)
-    expect(overlaps(mask(fan), mask(hook, sweep, wing))).toBe(false)
-    expect(Math.abs(fan.target[1] - sweep.target[1])).toBeLessThan(30)
-    expect(Math.abs(fan.target[1] - wing.target[1])).toBeLessThan(60)
-    const [left, centre, right] = [sweep, hook, wing].map(scan)
-    const before = centre.indexOf(1) - left.lastIndexOf(1)
-    const after = right.indexOf(1) - centre.lastIndexOf(1)
-    expect(Math.min(before, after)).toBeGreaterThan(0)
-    expect(Math.abs(before - after)).toBeLessThan(10)
+    const draw = ids => componentParts('⿰番' + ids, region, style, false)
+    const connected = draw('⿻丁⿻丆飞')
+    const printed = draw('⿻于' + plain)
+    expect(mask(printed[0])).toEqual(mask(connected[0]))
+    expect(printed[2].target[1]).toBeCloseTo(connected[2].target[1], 2)
+    for (const [fan, hook, sweep, wing] of [printed, connected]) {
+      expect(overlaps(mask(fan), mask(hook, sweep, wing))).toBe(false)
+      expect(Math.abs(fan.target[1] - sweep.target[1])).toBeLessThan(30)
+      expect(Math.abs(fan.target[1] - wing.target[1])).toBeLessThan(60)
+      const [left, centre, right] = [sweep, hook, wing].map(scan)
+      const before = centre.indexOf(1) - left.lastIndexOf(1)
+      const after = right.indexOf(1) - centre.lastIndexOf(1)
+      expect(Math.min(before, after)).toBeGreaterThan(0)
+      expect(Math.abs(before - after)).toBeLessThan(10)
+    }
   }
 })
 

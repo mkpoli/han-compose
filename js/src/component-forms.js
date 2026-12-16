@@ -127,8 +127,8 @@ function flightRow(wing, join) {
   return wing.map(([ops, points]) => [ops, points.map((v, i) =>
     i % 2 || v >= middle ? v : v + (join - start) * (middle - v) / (middle - start))])
 }
-// Fit the shared outlines before grouping them by IDS leaf. Both connected
-// readings beside 番 use the same stroke positions, including the two marks.
+// Fit the shared outlines before grouping them by IDS leaf. All three
+// readings beside 番 share the same positions for 番, 于 and the wing.
 function fitFlightStroke(contours, [l, b, r, t]) {
   const [x0, y0, x1, y1] = union(contours.map(([, points]) => pointsBox(points)))
   const sx = (r - l) / (x1 - x0)
@@ -142,28 +142,28 @@ for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
     ...formOf([bare.lower, flightRow(bare.wing, bare.join)]), rootBox: bare.box, donors: ['九', '飞'],
   })
   for (const [prefix, form] of [['', single], ['⿰番', row]]) {
-    const { strokes, boxes } = form
-    const left = prefix ? [strokes[0]] : []
-    const [head, middle, , ...flight] = strokes.slice(left.length)
+    const { boxes, strokeBoxes } = form
+    const strokes = strokeBoxes
+      ? form.strokes.map((group, i) => fitFlightStroke(group, strokeBoxes[i]))
+      : form.strokes
+    const fan = prefix ? [strokes[0]] : []
+    const [ding, bar, sweep, bend, slash, dot] = strokes.slice(fan.length)
+    const yu = [...ding, ...bar]
+    const wing = [...bend, ...slash, ...dot]
     const donors = ['丁', style === 'regular' ? '于' : '二', '飞']
     if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
     // Beside 番 both sweeps follow the same lower curve, cut from 飜 or 九.
     const lowerDonors = prefix && (style === 'sans' || style === 'serif') ? donors : [...donors, '九']
     map.set(prefix + '⿻于⿰丿飞', {
-      ...formOf([...left, [...head, ...middle], form.lower, flightRow(flight.flat(), form.join)]),
+      ...formOf([...fan, yu, form.lower, flightRow(wing, form.join)]),
       rootBox: boxes[0], donors: lowerDonors,
     })
     // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
-    const connected = form.connectedBoxes
-      ? strokes.map((group, i) => fitFlightStroke(group, form.connectedBoxes[i]))
-      : strokes
-    const fan = connected.slice(0, left.length)
-    const [ding, bar, sweep, bend, slash, dot] = connected.slice(left.length)
     const add = (ids, groups, rootBox) => map.set(prefix + ids, {
       ...formOf([...fan, ...groups]), donors: prefix ? lowerDonors : [...donors, '丿'], rootBox,
     })
-    add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], [...bend, ...slash, ...dot]], boxes[1])
-    add('⿻于⿷九⿱丿丶', [[...ding, ...bar], [...sweep, ...bend], slash, dot], boxes[2])
+    add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
+    add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
   }
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
