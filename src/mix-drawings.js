@@ -16,7 +16,7 @@ import { ASCENT, fill, pathRings, pointsBox, union } from './geometry.js'
 import { groupParts } from './group-parts.js'
 
 /** @typedef {import('./index.js').Drawing} Drawing */
-/** @typedef {(drawing: Drawing, factor: number) => Drawing} SerifRenderer */
+/** @typedef {(drawing: Drawing, factor: number) => Drawing} HeavyRenderer */
 
 /** Two chamfer passes measure the distance to the nearest pixel of the other colour.
  * @param {Uint8Array} mask @param {number} side */
@@ -568,19 +568,24 @@ function groupedDrawing(drawing, leaves) {
 /** Mix the composer's y-down outlines before the preview restores any text emoji.
  * @param {Drawing[]} drawings @param {number[]} shares @param {number} weight
  * @param {(import('./index.js').SketchLeaf[] | null)[]} [sketches]
- * @param {(SerifRenderer | undefined)[]} [serif]
+ * @param {(HeavyRenderer | undefined)[]} [heavy]
  * @returns {Drawing} */
-export function mixDrawings(drawings, shares, weight, sketches = [], serif = []) {
+export function mixDrawings(drawings, shares, weight, sketches = [], heavy = []) {
   // Below regular there is no lighter master; extrapolating tears tapered tips.
-  // The blend already includes the serif share of the requested increase.
-  // Divide it out before generic growth so the pure serif pole keeps its Béziers.
-  if (weight > 1) {
-    const i = serif.findIndex(Boolean)
-    const render = serif[i]
-    if (render) {
-      drawings = drawings.slice()
+  // Above regular, render every face that carries a heavy master directly and
+  // divide out their combined share before applying generic growth to the rest.
+  if (weight > 1 && heavy.some(Boolean)) {
+    drawings = drawings.slice()
+    let covered = 0
+    for (let i = 0; i < drawings.length; i++) {
+      const render = heavy[i]
+      if (!render) continue
       drawings[i] = render(drawings[i], weight)
-      weight /= 1 + shares[i] * (weight - 1)
+      covered += shares[i]
+    }
+    if (covered > 0) {
+      weight /= 1 + covered * (weight - 1)
+      if (Math.abs(weight - 1) < 1e-9) weight = 1
     }
   }
   if (drawings.length === 1 && weight === 1) return drawings[0]

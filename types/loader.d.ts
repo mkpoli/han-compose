@@ -105,7 +105,7 @@ export declare function compose(source: any, sequence: any, { exclude, face, sep
     keepBars?: boolean | undefined;
     layout?: string | undefined;
     separate?: boolean | undefined;
-}, captureSerif?: ((render: import('./mix-drawings.js').SerifRenderer) => void) | undefined): Promise<{
+}, captureHeavy?: ((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined): Promise<{
     d: string;
     cut: string;
     slots: any;
