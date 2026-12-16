@@ -4,6 +4,7 @@ import { EM, EM_BOX, pathMask, pathRings, pointsBox, svgPath } from '../src/geom
 import { compose, createSource, sketch } from '../src/loader.js'
 import { files, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004 (SIL OFL 1.1), Sans export 6290a89809fd.
+import dottedVessel from './fixtures/sans-dotted-vessel.json' with { type: 'json' }
 import corners from './fixtures/sans-corner-frames.json' with { type: 'json' }
 // Zhuque Fangsong 0.212, TrionesType (SIL OFL 1.1), export b53713c2da0e.
 // The Fangsong ㇇ comes from the contours of 今.
@@ -214,6 +215,31 @@ test('雅余 puts the right mouth in the hook and the left mouth below the short
     baseline.readingQiReference = true
     const before = pointsBox(pathRings(svgPath(baseline.compose(ids))).flat())
     pointsBox(pathRings(result.d).flat()).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
+  }
+})
+
+test('雅余 extends the openings without stretching the Sans bars or hook tip', async () => {
+  const src = source({ ...corners, 器: { G: dottedVessel } })
+  for (const ids of [yayu, dotless]) {
+    const [, frame, east, west] = (await compose(src, ids)).parts
+    const [bar, , hook] = pathRings(frame.d)
+    const [, low, , high] = pointsBox(bar)
+    for (const mouth of [west, east]) {
+      const mask = pathMask(mouth.d, EM)
+      const x = Math.floor(mouth.box[0] + mouth.box[2] / 2)
+      let ink = 0
+      for (let i = x; i < mask.length; i += EM) if (mask[i]) ink++
+      expect(Math.abs(ink / 2 - (high - low))).toBeLessThan(5)
+    }
+    // Take a horizontal slice through the stem and the upturned end.
+    const [left, base, right, top] = pointsBox(hook)
+    const row = Math.floor(EM_BOX[3] - base - .23 * (top - base))
+    const mid = Math.floor((left + right) / 2)
+    const pixels = pathMask(frame.d, EM).subarray(row * EM, (row + 1) * EM)
+    const stem = pixels.slice(0, mid).filter(Boolean).length
+    const tip = pixels.slice(mid).filter(Boolean).length
+    expect(stem).toBeGreaterThan(0)
+    expect(Math.abs(tip / stem - 1)).toBeLessThan(.17)
   }
 })
 
