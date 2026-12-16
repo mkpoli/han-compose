@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
+import { Composer } from '../src/compose.js'
+import { drawnContours } from '../src/geometry.js'
 import {
   isTrivialOverlayModifier,
   parseEnclosureIndex,
@@ -43,7 +45,7 @@ const THREE_BAYS = [
 // 丶: small dot.
 const DIAN = [[440, 340, 560, 460]]
 
-function makeSource() {
+function makeSource(weighted = false) {
   const input = {
     ...files,
     ...shards('g', [
@@ -57,7 +59,22 @@ function makeSource() {
       ['由', character('由', YOU)],
       ['⺵', character('⺵', THREE_BAYS)],
       ['丶', character('丶', DIAN)],
-    ]),
+    ].map(([key, record]) => {
+      if (!weighted) return [key, record]
+      // Paired masters grow each 70-unit stem to 110 units without moving its centre.
+      record.G.w = [70, 70]
+      record.G.p = record.G.p.map(([ops, light]) => [ops, light,
+        Buffer.from(Int16Array.from([-80, -80, 80, -80, 80, 80, -80, 80]).buffer).toString('base64')])
+      return [key, record]
+    })),
+  }
+  if (weighted) {
+    const manifest = JSON.parse(files['manifest.json'])
+    manifest.weighted = true
+    Object.assign(manifest.constants, { stem: [[70, 110], [70, 110]],
+      STEM_CURVE: [[70, 0], [70, 0]], PART_STEMS: [0.3, 0.3],
+      PART_SPREAD: [1.2, 1.2], PART_SCALE_LEAST: 0.2, WEIGHT_GROWTH: 3, STATIC: true })
+    input['manifest.json'] = JSON.stringify(manifest)
   }
   return createSource(async name => input[name] === undefined ? null : Uint8Array.from(Buffer.from(input[name])).buffer)
 }
@@ -96,6 +113,33 @@ describe('parameterized modifier parsing', () => {
 })
 
 describe('parameterized overlay composition', () => {
+  it('preserves stroke weight while moving bar gaps into a protruding stem', async () => {
+    const source = makeSource(true)
+    for (const seq of ['⿻[:-1]申二', '⿻[1:]由二', '⿱⿻[:-1]申二口']) {
+      await compose(source, seq)
+      const composer = new Composer(source.store())
+      const parts = composer.compose(seq)
+      const body = parts.find(p => /glyph [申由]/u.test(p.origin))
+      const bars = parts.find(p => p.origin === 'glyph 二')
+      const heights = p => drawnContours(p).map(points => {
+        const ys = Array.from(points).filter((_, i) => i % 2)
+        return Math.max(...ys) - Math.min(...ys)
+      })
+      const bodyStrokes = heights(body).slice(2, 5)
+      const barStrokes = heights(bars)
+      const strokes = [...bodyStrokes, ...barStrokes]
+      expect(Math.max(...strokes) / Math.min(...strokes)).toBeLessThan(1.25)
+      expect(Math.min(...strokes)).toBeGreaterThan(35)
+      for (const p of [body, bars]) for (const w of p.weight) {
+        expect(Number.isFinite(w)).toBe(true)
+        expect(w).toBeLessThanOrEqual(1)
+      }
+      // Warps must not mutate the source shared with native and subsequent compositions.
+      const first = composer.compose(seq)
+      expect(first.map(p => drawnContours(p))).toEqual(parts.map(p => drawnContours(p)))
+    }
+  })
+
   it('positions ⿻[x_,x_]冂二, ⿻[_x,_x]冂二, ⿻[__,__]冂二, and ⿻[xx,xx]冂二 distinctly', async () => {
     const source = makeSource()
     const leftCross = await compose(source, '⿻[x_,x_]冂二')

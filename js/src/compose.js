@@ -8446,8 +8446,12 @@ export class Composer {
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
         if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+        const contour = p.part.contours[0]
+        const grownBy = contour?.width && !contour.kindred && !contour.foreign
+          ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
+          : ratio[axis]
         const limit = directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / ratio[axis])
+        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy)
         return directions[i] * lift
       })
     }

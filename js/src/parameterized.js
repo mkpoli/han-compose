@@ -13,6 +13,7 @@ import {
   placed,
   pointsBox,
   pyRound,
+  scaleOf,
   union,
 } from './geometry.js'
 
@@ -381,8 +382,35 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
   if (sh <= 0) return placedPart
   const sSplit = side === 'bottom' ? sy0 + fromFrac * sh : sy1 - fromFrac * sh
   const tSplit = side === 'bottom' ? sy0 + toFrac * sh : sy1 - toFrac * sh
+  const bodyFrom = side === 'bottom' ? [sSplit, sy1] : [sy0, sSplit]
+  const bodyTo = side === 'bottom' ? [tSplit, sy1] : [sy0, tSplit]
+  const probe = { ...placedPart, target: placedPart.source, weight: [0, 0] }
+  const bands = findHorizontals([probe], placedPart.source, 256, false)
+    .filter(b => b.y0 >= bodyFrom[0] && b.y1 <= bodyFrom[1])
+    .sort((a, b) => a.y0 - b.y0)
+  const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
+  const [sx, sy] = scaleOf(placedPart)
+  const bodyHeight = bodyTo[1] - bodyTo[0]
+  // Preserve horizontal strokes while the body yields its clear space to the extended stem.
+  const bodyScale = bands.length > 1
+    ? Math.min(Math.max(1, sx / sy), bodyHeight / (2 * ink))
+    : (1 - toFrac) / (1 - fromFrac)
+  const gapScale = (bodyHeight - ink * bodyScale) / (bodyFrom[1] - bodyFrom[0] - ink)
+  /** @param {number} y */
+  const mapBody = y => {
+    let source = bodyFrom[0], target = bodyTo[0]
+    for (const b of bands) {
+      if (y < b.y0) return target + (y - source) * gapScale
+      target += (b.y0 - source) * gapScale
+      if (y <= b.y1) return target + (y - b.y0) * bodyScale
+      target += (b.y1 - b.y0) * bodyScale
+      source = b.y1
+    }
+    return target + (y - source) * gapScale
+  }
   /** @param {number} y */
   const mapY = y => {
+    if (bands.length > 1 && y >= bodyFrom[0] && y <= bodyFrom[1]) return mapBody(y)
     if (y <= sSplit) return sy0 + ((y - sy0) / Math.max(sSplit - sy0, 1e-6)) * (tSplit - sy0)
     return tSplit + ((y - sSplit) / Math.max(sy1 - sSplit, 1e-6)) * (sy1 - tSplit)
   }
@@ -395,9 +423,52 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
   const contours = part.contours.map((/** @type {any} */ c) => ({
     ...c,
     light: remapPts(c.light),
-    heavy: remapPts(c.heavy),
+    // Keep growth local to each stroke; a heavy point can cross a compressed gap boundary.
+    heavy: c.heavy.map((/** @type {number} */ value, /** @type {number} */ i) =>
+      i % 2 ? mapY(c.light[i]) + (value - c.light[i]) * bodyScale : value),
+    scaled: [c.scaled?.[0] ?? 1, (c.scaled?.[1] ?? 1) * bodyScale],
+    ...(c.width ? { width: [c.width[0], c.width[1] * bodyScale] } : {}),
   }))
   return { ...placedPart, part: { ...part, contours } }
+}
+
+/** Compress the gaps of a disconnected bar stack before compressing its strokes.
+ * The same affine map within each band preserves the master's growth response;
+ * `scaled` and `width` carry that map into both weight balancers.
+ * @param {any} base @param {number} count
+ */
+function fitBarStack(base, count) {
+  const bands = splitPartBands(base, 'y', count)
+  if (!bands || count < 2) return base
+  const [sx, sy] = scaleOf(base)
+  const bottom = bands[bands.length - 1].lo, top = bands[0].hi
+  const ink = bands.reduce((sum, band) => sum + band.hi - band.lo, 0)
+  const height = top - bottom
+  // Sloped bars and serifs have taller contour boxes than their measured stem.
+  const gap = Math.min(ink / count, base.part.contours[0].width?.[1] ?? ink / count)
+  const factor = Math.min(sx / sy, height / (ink + gap))
+  if (!(factor > 1) || !(height > ink)) return base
+  const gapScale = (height - ink * factor) / (height - ink)
+  let edge = bottom, previous = bottom
+  const contours = []
+  for (const band of [...bands].reverse()) {
+    edge += (band.lo - previous) * gapScale
+    const start = edge
+    for (const c of band.contours) {
+      const map = (/** @type {number[]} */ points) => {
+        const out = points.slice()
+        for (let i = 1; i < out.length; i += 2) out[i] = start + (out[i] - band.lo) * factor
+        return out
+      }
+      contours.push({ ...c, light: map(c.light), heavy: map(c.heavy),
+        scaled: [c.scaled?.[0] ?? 1, (c.scaled?.[1] ?? 1) * factor],
+        ...(c.width ? { width: [c.width[0], c.width[1] * factor] } : {}),
+      })
+    }
+    edge += (band.hi - band.lo) * factor
+    previous = band.hi
+  }
+  return { ...base, part: { ...base.part, contours } }
 }
 
 /**
@@ -488,6 +559,7 @@ function layoutSliceOverlay(composer, children, spec, region) {
       partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [stemBX0, stemBX1])
       boxB = groupBox(partsB, bTarget)
     }
+    if (partsB.length === 1) partsB = [fitBarStack(partsB[0], probeH.length)]
   }
   const H = findHorizontals(partsB, boxB)
   if (!H.length) return null
@@ -512,12 +584,6 @@ function layoutSliceOverlay(composer, children, spec, region) {
     }
     if (partsA.length === 1 && stemToFrac > stemFromFrac + 0.02) {
       partsA = [warpStemZone(partsA[0], stemZoneMode, stemFromFrac, stemToFrac)]
-    }
-    // On high-contrast serif faces, cap vertical weight extrapolation on squashed horizontal bars
-    // and horizontal weight on narrow 3-stem boxed bodies so strokes stay matched to surrounding parts.
-    if (composer.fontStyle === 'serif') {
-      for (const p of partsB) p.weightLimit = [1, 0.55]
-      if (nestedSlot) for (const p of partsA) p.weightLimit = [0.55, 0.8]
     }
   }
 
