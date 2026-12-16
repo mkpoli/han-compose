@@ -7950,7 +7950,8 @@ export class Composer {
     if (!glyph || !gone) return null
     const kept = glyph.contours.filter((_, k) => !gone.includes(k))
     if (!kept.length) return null
-    return [this.place(derived(glyph, kept, union(kept.map(contour => pointsBox(contour.light)))), region, this.ink(base), `glyph ${base}`)]
+    const target = fitted(glyph.box, region, this.C.STRETCH)
+    return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
   }
 
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
