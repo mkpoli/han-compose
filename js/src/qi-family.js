@@ -1,15 +1,16 @@
 // @ts-nocheck
 import { hexOf } from './sha256.js'
 import penVessel from './pen-vessel.json' with { type: 'json' }
-import { brushQiRows } from './qi-brush-cuts.js'
-import { backwards, segments, windingOf, derived, drawnContours, makePart, mapped, partInk, partOf, placed, pointsBox, rings, union } from './geometry.js'
+import { brushQiRows, houTop } from './qi-brush-cuts.js'
+import { backwards, segments, windingOf, derived, drawnContours, joinedDrawing, makePart, mapped, partInk, partOf, placed, pointsBox, rings, union } from './geometry.js'
 
 export const qiReference = '⿳吅犬吅'
 export const gongReference = '⿳吅工吅'
 const isMouth = ch => ch === '吅' || ch === '𫩏'
+const isHouTop = ch => ['ユ', '&X-00014;', '&CDP-8BC8;', '{14}', '\u{F000E}'].includes(ch)
 const isDot = ch => ch === '丶' || ch === '㇔'
 const dotPositions = {
-  '⿵': 'below', '⿶': 'above', '⿷': 'right', '⿼': 'left',
+  '⿵': 'below', '⿶': 'above', '⿷': 'insideRight', '⿼': 'insideLeft',
   '⿺': 'upperRight', '⿽': 'upperLeft', '⿸': 'lowerRight', '⿹': 'lowerLeft',
   '⿻': 'inside', '⿴': 'inside',
 }
@@ -18,7 +19,7 @@ const dotPositions = {
 // even when the two strokes together have the same drawing as 犬 or 太.
 function readMiddle(node, pieces) {
   if (!Array.isArray(node)) {
-    if (!['大', '犬', '太', '𡗜', '工', 'ユ'].includes(node)) return false
+    if (!['大', '犬', '太', '𡗜', '工'].includes(node) && !isHouTop(node)) return false
     pieces.push({ ch: node })
     return true
   }
@@ -51,7 +52,17 @@ function readMiddle(node, pieces) {
 // Open only vertical groups. In ⿵大丶 the dot belongs to 大, whereas
 // ⿵大吅 spells the same two lower rows as ⿱大吅.
 export function qiOperands(node) {
-  if (!Array.isArray(node) || node.note || !['⿱', '⿳', '⿵'].includes(node[0])) return null
+  if (!Array.isArray(node) || node.note) return null
+  const [op, first, second] = node
+  // Expand compact spellings for placement, then restore the original
+  // two editable leaves after fitting the rows.
+  if (op === '⿱' && first === '哭' && isMouth(second))
+    return { ...qiOperands(['⿳', '吅', '犬', second]), compact: first }
+  if (node.length === 3 && isDot(second) && ((op === '⿻' && first === '噐') || (op === '⿴' && first === '器'))) {
+    const inner = first === '噐' ? ['⿻', '工', second] : ['⿱', '犬', second]
+    return { ...qiOperands(['⿳', '吅', inner, '吅']), compact: first }
+  }
+  if (!['⿱', '⿳', '⿵'].includes(op)) return null
   const rows = []
   function unpack(group) {
     if (Array.isArray(group) && !group.note && (group[0] === '⿱' || group[0] === '⿳' ||
@@ -66,7 +77,7 @@ export function qiOperands(node) {
   const pieces = []
   if (!readMiddle(rows.length === 1 ? rows[0] : ['⿱', ...rows], pieces)) return null
   const body = pieces.find(p => !p.position).ch
-  const host = body === '工' || body === 'ユ' ? '噐' : '器'
+  const host = body === '工' || isHouTop(body) ? '噐' : '器'
   const leaves = [...(top ? [top] : []), ...pieces.map(p => p.ch), bottom]
   return { top, bottom, body, host, pieces, leaves }
 }
@@ -85,6 +96,7 @@ export function qiFamilyDonors(node) {
   if (leaves.some(isDot)) donors.push('丶')
   if (!top && host === '器') donors.push('大')
   if (leaves.includes('𫩏')) donors.push('丨')
+  if (isHouTop(body)) donors.push('侯')
   if (body === '𡗜') donors.push('半')
   return [...donors, '吅', ...leaves]
 }
@@ -285,11 +297,12 @@ function inBox(part, box) {
 // Canonicalize the measurement too. A dot written separately in 犬 or 太
 // keeps its own editor handle without changing the footprint.
 function spelling({ body, pieces }) {
-  let ids = body
+  let ids = isHouTop(body) ? '工' : body
   for (const { position } of pieces) {
     if (!position) continue
     if (ids === '大' && position === 'below') ids = '太'
     else if (ids === '大' && position === 'upperRight') ids = '犬'
+    else if (body === '大' && (position === 'inside' || position === 'insideRight')) ids = '⿷' + ids + '丶'
     else if (position === 'below') ids = '⿱' + ids + '丶'
     else if (position === 'above') ids = '⿱丶' + ids
     else if (position === 'left') ids = '⿰丶' + ids
@@ -299,37 +312,72 @@ function spelling({ body, pieces }) {
   return ids
 }
 
-// Compress the long return stroke of ユ more than the bars at its ends.
-function katakanaYu(yu, target) {
-  if (!yu) return null
-  const [, bottom, , top] = target, source = bounds(yu)
-  const height = top - bottom
-  const scale = Math.min(1.85, (source[3] - source[1]) / height)
-  return derived(yu, fit(yu, target).map(c => {
+const houTops = new WeakMap()
+function hanCentre(composer, frame) {
+  const record = !composer.excluded('侯') && composer.glyphRecord('侯')
+  if (record?.v !== 1) return null
+  if (!houTops.has(record)) houTops.set(record, houTop(partOf(record), hexOf(JSON.stringify(record.p))))
+  const top = houTops.get(record)
+  if (!top) return null
+  const box = bounds(frame)
+  const result = inBox(top, box)
+  // A full-width bar stretches the short return of 侯. Match its thickness
+  // to the upright in the face's 工 while retaining the bend and terminals.
+  const middle = (box[1] + box[3]) / 2
+  const stem = crossings(inkRings(result), 1, middle)
+  const upright = crossings(inkRings(frame), 1, middle)
+  if (stem.length !== 2 || upright.length !== 2) return result
+  const excess = stem[1] - stem[0] - (upright[1] - upright[0])
+  if (excess <= 0) return result
+  return derived(result, result.contours.map(c => {
     const points = c.light.map((v, i) => {
-      if (!(i % 2)) return v
-      const t = (v - bottom) / height
-      const end = Math.min(t, 1 - t)
-      return v + height * (scale - 1) * Math.min(end, (.5 - end) * .5) * Math.sign(.5 - t)
+      if (i % 2 || v <= stem[0] || v >= box[2]) return v
+      return v - excess * Math.min((v - stem[0]) / (stem[1] - stem[0]), (box[2] - v) / (box[2] - stem[1]))
     })
     return { ...c, light: points, heavy: points }
   }))
 }
 
-// Sample the opening between the two bars of 工 or ユ, or between the
-// crossbar and a falling stroke of 大. The narrowest section sets the size.
-function insideDot(main, host, body, n, w, h) {
-  const [left, , right] = bounds(main), outline = inkRings(main)
-  const first = host === '器' ? .14 : body === 'ユ' ? .38 : .28
-  const x = left + (right - left) * (n ? 1 - first : first)
-  const sections = [-.5, 0, .5].map(dx => crossings(outline, 0, x + dx * w))
-  if (sections.some(edges => edges.length < 4)) return null
-  const bottom = Math.max(...sections.map(edges => edges[1]))
-  const top = Math.min(...sections.map(edges => edges.at(-2)))
-  if (top <= bottom) return null
-  const y = (bottom + top) / 2, height = Math.min(h, .76 * (top - bottom))
-  const width = Math.min(w, 1.5 * height)
-  return [x - width / 2, y - height / 2, x + width / 2, y + height / 2]
+// In 器󠄉 and 器󠄊 the dot sits under the right arm of 大. Look for an
+// opening across the whole width of the mark, including the brush tips.
+// GlyphWiki u5668-ue0109 and u5668-ue010a, consulted 2026-12-16.
+function insideDot(main, host, body, right, w, h) {
+  const [left, , end] = bounds(main), outline = inkRings(main)
+  const offsets = host === '器' ? [.12, .15, .18, .21, .24, .27] : body === '工' ? [.28] : [.4, .46, .52]
+  let best
+  for (const fraction of offsets) {
+    const x = left + (end - left) * (right ? 1 - fraction : fraction)
+    const sections = [-.5, 0, .5].map(dx => crossings(outline, 0, x + dx * w))
+    if (sections.some(edges => edges.length < 4)) continue
+    const bottom = Math.max(...sections.map(edges => edges[1]))
+    const top = Math.min(...sections.map(edges => edges.at(-2)))
+    const height = Math.min(h, .8 * (top - bottom))
+    if (height <= 0 || (best && height <= best[3] - best[1])) continue
+    const y = (bottom + top) / 2, width = Math.min(w, 1.55 * height)
+    best = [x - width / 2, y - height / 2, x + width / 2, y + height / 2]
+  }
+  return best
+}
+
+// Nest a lower mark between two separate mouths. Rescale each side
+// horizontally only when the native gap is too narrow for its tip.
+function mouthGap(lower, room) {
+  const [l, , r] = bounds(lower), middle = (l + r) / 2
+  const halves = [[], []]
+  for (const contour of lower.contours) {
+    const box = pointsBox(contour.light)
+    if (box[0] < middle && box[2] > middle) return null
+    halves[box[2] <= middle ? 0 : 1].push(contour)
+  }
+  if (halves.some(side => !side.length)) return null
+  const [left, right] = halves.map(side => derived(lower, side))
+  const a = bounds(left), b = bounds(right)
+  const x = (a[2] + b[0]) / 2
+  if (b[0] - a[2] >= room) return { lower, x }
+  a[2] = x - room / 2
+  b[0] = x + room / 2
+  if (a[0] >= a[2] || b[0] >= b[2]) return null
+  return { lower: derived(lower, [...fit(left, a), ...fit(right, b)]), x }
 }
 
 function moved(row, dy) {
@@ -339,9 +387,9 @@ function moved(row, dy) {
 function markedRows(composer, form, template, native, upper, lower) {
   const { body, host, pieces, top } = form
   const main = host === '器' ? centre(template, body, composer, native, !!top)
-    : body === '工' ? template.body : katakanaYu(composer.glyph('ユ'), bounds(template.body))
+    : body === '工' ? template.body : hanCentre(composer, template.body)
   if (!main) return null
-  const rows = [], slots = new Map()
+  const rows = [], slots = new Map(), occupied = new Set()
   // A run before the base is read from the outside in.
   for (const { position } of pieces) {
     if (position === 'above' || position === 'left') slots.set(position, (slots.get(position) ?? 0) + 1)
@@ -373,14 +421,29 @@ function markedRows(composer, form, template, native, upper, lower) {
     if (position.endsWith('Right')) x += .26 * width
     if (position === 'left') x = x0 - gap - w / 2 - n * (w + gap)
     if (position === 'right') x = x1 + gap + w / 2 + n * (w + gap)
-    if (position === 'inside') {
-      const target = n < 2 && insideDot(main, host, body, n, w, h)
-      if (target) { rows.push(inBox(dot, target)); continue }
+    if (position.startsWith('inside')) {
+      const preferred = position === 'insideRight' || (position === 'inside' && host === '器')
+      const right = occupied.has(preferred) ? !preferred : preferred
+      const target = !occupied.has(right) && insideDot(main, host, body, right, w, h)
+      if (target) {
+        occupied.add(right)
+        rows.push(inBox(dot, target))
+        continue
+      }
       x = x0 - gap - w / 2 - outside++ * (w + gap)
     }
     const offset = gap + h / 2 + (namedSlot ? n - 1 : n) * (gap + h)
     if (position === 'above' || position.startsWith('upper')) y = y1 + offset
     if (position === 'below' || position.startsWith('lower')) y = y0 - offset
+    if (isHouTop(body) && position === 'below' && !n && form.bottom === '吅') {
+      const opening = mouthGap(lower, w + 1.6 * gap)
+      if (opening) {
+        lower = opening.lower
+        const centre = opening.x
+        rows.push(inBox(dot, [centre - w / 2, y - h / 2, centre + w / 2, y + h / 2]))
+        continue
+      }
+    }
     rows.push(inBox(dot, [x - w / 2, y - h / 2, x + w / 2, y + h / 2]))
     ceiling = Math.max(ceiling, y + h / 2)
     floor = Math.min(floor, y - h / 2)
@@ -393,6 +456,7 @@ function markedRows(composer, form, template, native, upper, lower) {
 
 export function qiFamilyParts(composer, form, region, measure) {
   const { top, bottom, body, leaves, host } = form
+  if (form.compact && composer.excluded(form.compact)) return null
   const gong = host === '噐'
   const native = !gong && nativeTemplate(composer)
   const measureReference = () => {
@@ -411,14 +475,21 @@ export function qiFamilyParts(composer, form, region, measure) {
   if (!rows) return null
   const boxes = rows.map(bounds), extent = union(boxes)
   const middle = spelling(form)
+  // The right dot is inside 大. Reuse its paired-mouth width so a divided
+  // frame cannot squeeze the clearance under the crossbar.
+  const stack = middle === '⿷大丶' ? '⿳吅⿷大丶吅' : '⿳' + top + middle + bottom
   const original = top
-    ? measure('⿳' + top + middle + bottom) ?? reference ?? measureReference()
+    ? measure(stack) ?? reference ?? measureReference()
     : (gong || composer.excluded('大') ? null : measure('⿱大' + bottom)) ?? measure('⿱' + middle + bottom)
   if (!original) return null
   const originalInk = union(original.map(piece => bounds(freeze(piece))))
   const frame = mapped(originalInk, composer.face, region)
-  return rows.map((row, i) => ({
+  const parts = rows.map((row, i) => ({
     ...placed(row, boxes[i], mapped(boxes[i], extent, frame), partInk(row), leaves[i] + ' in ' + host),
     fixed: true,
   }))
+  if (!form.compact) return parts
+  const index = form.compact === '哭' ? 2 : parts.length - 2
+  const [inner] = parts.splice(index, 1)
+  return [joinedDrawing(parts, form.compact + ' in ' + host), inner]
 }

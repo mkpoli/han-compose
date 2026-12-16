@@ -8,6 +8,9 @@ import dottedVessel from './fixtures/sans-dotted-vessel.json' with { type: 'json
 // 噐 from Noto Sans CJK JP 2.004 (Adobe and Google, SIL OFL 1.1).
 // https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/g/52/5290.json
 import gongVessel from './fixtures/sans-gong-vessel.json' with { type: 'json' }
+// 侯 from the same Noto Sans CJK JP export.
+// https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/g/86/8638.json
+import hou from './fixtures/sans-hou.json' with { type: 'json' }
 
 // 器 from TW-Kai 11510.1, Ministry of Digital Affairs, 2026 (Open Government Data License 1.0).
 // https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/g/65/6599.json
@@ -25,7 +28,7 @@ const records = {
   太: character('太', [...body, [560, 130, 700, 210]]),
   大: character('大', body),
   工: character('工', [[60, 90, 940, 150], [160, 670, 840, 730], [470, 135, 530, 710]]),
-  ユ: character('ユ', [[60, 90, 940, 150], [160, 670, 840, 730], [780, 135, 840, 710]]),
+  侯: { G: hou },
   丶: character('丶', [[320, 260, 630, 510]]),
   半: character('半', [[240, 570, 360, 720], [650, 570, 780, 720], [450, 50, 520, 800]]),
   丨: character('丨', [[480, 0, 535, 780]]),
@@ -205,7 +208,13 @@ it('fits ユ to the native 工 band and keeps its lower dot clear of both frames
       const dotted = await compose(src, stack('⿱' + middle + '丶'))
       const [, bar, dot, lower] = dotted.parts.map(p => ink(p.d))
       expect(dot[3]).toBeLessThan(bar[1])
-      expect(dot[1]).toBeGreaterThan(lower[3])
+      if (middle === 'ユ' && bottom === '吅') {
+        expect(dot[1]).toBeLessThan(lower[3])
+        for (const ring of pathRings(dotted.parts[3].d)) {
+          const b = pointsBox(ring)
+          expect(b[2] < dot[0] || b[0] > dot[2]).toBe(true)
+        }
+      } else expect(dot[1]).toBeGreaterThan(lower[3])
       expect(dot[2] - dot[0]).toBeLessThan((bar[2] - bar[0]) / 5)
       for (const centre of [middle, '⿱' + middle + '丶']) {
         const flat = await compose(src, stack(centre))
@@ -293,9 +302,63 @@ it('places an overlaid dot between the two bars and avoids unrelated stacks', as
     const bars = pathRings(result.parts[1].d).map(pointsBox).sort((a, b) => a[1] - b[1])
     const dot = ink(result.parts[2].d)
     expect(dot[1]).toBeGreaterThan(bars[0][3])
-    expect(dot[3]).toBeLessThan(bars.at(-1)[1])
+    // In 侯 the short upright and top bar share a contour.
+    const top = bars.at(-1)
+    const upperEdge = base === '工' ? top[1] : top[3] - (bars[0][3] - bars[0][1])
+    expect(dot[3]).toBeLessThan(upperEdge)
   }
-  for (const ids of ['⿳吅⿰工大吅', '⿳吅丶吅', '⿱吅犬', '⿳吅ユ犬']) {
+  for (const ids of ['⿳吅⿰工大吅', '⿳吅丶吅', '⿱吅犬', '⿳吅工犬']) {
     expect((await compose(src, ids)).origins.some(o => o.endsWith(' in 噐'))).toBe(false)
   }
+})
+
+it('uses the same Han strokes for every X-00014 spelling without a kana glyph', async () => {
+  const src = source([], gongAssets)
+  for (const dot of [false, true]) {
+    const stack = body => '⿳吅' + (dot ? '⿱' + body + '丶' : body) + '吅'
+    const reference = await compose(src, stack('ユ'))
+    expect(pathRings(reference.parts[1].d)).toHaveLength(2)
+    for (const alias of ['&X-00014;', '&CDP-8BC8;', '{14}', '\u{F000E}']) {
+      const ids = stack(alias)
+      const result = await compose(src, ids, { separate: true, layout: 'cells' })
+      expect(result.d).toEqual(reference.d)
+      expect(result.origins[1]).toBe(alias + ' in 噐')
+      expect((await sketch(source([], gongAssets), ids)).map(p => p.box)).toEqual(result.parts.map(p => p.box))
+    }
+  }
+})
+
+it('places the enclosed dot under the right arm of 大 in paired and divided frames', async () => {
+  const src = source([], withDottedVessel)
+  for (const top of ['吅', '𫩏']) for (const bottom of ['吅', '𫩏']) {
+    const one = await compose(src, '⿳' + top + '⿷大丶' + bottom)
+    const [, body, dot] = one.parts.map(p => ink(p.d))
+    const bar = pathRings(one.parts[1].d).map(pointsBox).sort((a, b) => (b[2] - b[0]) - (a[2] - a[0]))[0]
+    expect(dot[0]).toBeGreaterThan((body[0] + body[2]) / 2)
+    expect(dot[2]).toBeLessThan(bar[2])
+    expect(dot[3]).toBeLessThan(bar[1])
+    const overlay = await compose(src, '⿳' + top + '⿻大丶' + bottom, { separate: true })
+    expect(overlay.d).toBe(one.d)
+  }
+})
+
+it('retains a single selectable base for compact written vessels', async () => {
+  for (const [ids, flat, input] of [
+    ['⿻噐丶', '⿳吅⿻工丶吅', gongAssets], ['⿴器丶', '⿳吅⿱犬丶吅', withDottedVessel], ['⿱哭𫩏', '⿳吅犬𫩏', withDottedVessel],
+  ]) {
+    const src = source([], input), full = await compose(src, flat)
+    for (const layout of ['composed', 'cells']) {
+      const result = await compose(src, ids, { separate: true, layout })
+      expect(result.parts).toHaveLength(2)
+      expect(result.parts[1].d).toBe(full.parts[2].d)
+      expect((await sketch(source([], input), ids)).map(p => p.box)).toEqual(result.parts.map(p => p.box))
+    }
+  }
+})
+
+it('shares the two openings across mixed overlay and enclosure spellings', async () => {
+  const src = source([], withDottedVessel)
+  const result = await compose(src, '⿳吅⿻⿷大丶丶吅')
+  const [, , right, left] = result.parts.map(p => ink(p.d))
+  expect(left[2]).toBeLessThan(right[0])
 })
