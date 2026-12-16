@@ -19,6 +19,7 @@ import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
+import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
 import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
@@ -1373,6 +1374,7 @@ export const designedSources = (tree, style = 'sans') => {
       out.add(run.base)
       if (hookedCorner(run)) out.add('乚')
     }
+    if (isRouOverlay(node)) { out.add('禺'); out.add('禸') }
     if (isYouOverlay(node)) { out.add('尤'); out.add('口') }
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
       out.add(children[1])
@@ -2601,7 +2603,7 @@ export class Composer {
           return
         }
       }
-      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
+      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? rouOverlayParts(this, node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
       if (parts) {
         for (const part of parts) {
           if (leafIndices) part.leaf = leaf++
@@ -2739,13 +2741,13 @@ export class Composer {
     const frame = this.face.slice(), face = this.faceBeside(marks)
     const leaves = this.sketched(sequence)
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
-    if (/⿹勹[白百首]/u.test(sequence)) {
+    if (/⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
       const editable = Object.create(this)
       editable.separate = true
       try {
         const drawn = editable.compose(sequence, marks).filter(p => !p.origin?.startsWith('mark '))
         if (drawn.length === leaves.length && drawn.every((p, i) => !p.cut && (p.leaf === undefined || p.leaf === i))) {
-          for (const [i, p] of drawn.entries()) if (p.clearedHook) leaves[i].box = drawnBox(p)
+          for (const [i, p] of drawn.entries()) if (p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
         }
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -2808,7 +2810,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         if (boxes) {
@@ -4120,6 +4122,8 @@ export class Composer {
     if (turns) return turns
     const thorns = this.thornRowParts(node, region)
     if (thorns) return thorns
+    const rou = rouOverlayParts(this, node, region)
+    if (rou) return rou
     const yi = yiCrossParts(this, node, region)
     if (yi) return yi
     const qi = this.qiParts(qiStack(node), region)
@@ -6958,7 +6962,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked || shared.has('multiple-openings')
+    const extent = group => hooked || shared.has('multiple-openings') || shared.has('rou-overlay')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -9053,10 +9057,24 @@ export class Composer {
         const centre = (coverBox[0] + coverBox[2]) / 2
         // One map for the whole head: a box may be several contours (its counters, or a brush face's
         // separate strokes), and each must keep its place in it.
-        // A counter inside a contour below stays with that contour.
+        // When the head is a closed hollow frame at the top (罒 in 羅/罷/置, 日 in 晨, 目 in 見/貝),
+        // take the frame and its counters directly so upper strokes of the body below (e.g. 糹/隹 in
+        // 羅) are never pulled into the head by the 45% height split.
+        const boxes = groups[1].flatMap(p => drawnContours(p).map(pointsBox))
+        const strictlyInside = (a, b) => a[0] > b[0] && a[1] > b[1] && a[2] < b[2] && a[3] < b[3]
+        const insideOrSame = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
+        const topFrames = boxes.filter((b, i) =>
+          b[3] >= lowerInk[3] - 0.1 * height && b[1] >= lowerInk[1] + 0.15 * height
+          && boxes.some((o, j) => j !== i && strictlyInside(o, b))
+          && !boxes.some((o, j) => j !== i && !insideOrSame(o, b) && (o[1] + o[3]) / 2 >= b[1]))
+        const headFrame = topFrames.length
+          ? topFrames.reduce((a, b) => ((b[2] - b[0]) * (b[3] - b[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? b : a))
+          : null
         const above = b => (b[1] + b[3]) / 2 >= split
-        const boxes = groups[1].flatMap(p => drawnContours(p).map(pointsBox)), below = boxes.filter(b => !above(b))
-        const inHead = b => above(b) && !below.some(o => o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3])
+        const below = boxes.filter(b => !above(b))
+        const inHead = headFrame
+          ? b => insideOrSame(b, headFrame)
+          : b => above(b) && !below.some(o => o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3])
         // A lower part written out names its head: the first operand's part, whatever its height.
         const named = Array.isArray(children[1]) && groups[1].length > 1 ? groups[1][0] : null
         const headBoxes = named ? drawnContours(named).map(pointsBox) : boxes.filter(inHead)
