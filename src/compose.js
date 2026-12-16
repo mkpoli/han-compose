@@ -8175,19 +8175,39 @@ export class Composer {
 
   /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
-   *  `kanjivg_cuts.Cutter.taken`), fitted to the region. Null where the export lists none, and
-   *  where the drawing is asked for part by part.
-   *  @param {(string | any[])[]} children @param {number[]} region */
-  less(children, region) {
+   *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
+   *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
+   *  region inside the host glyph's box. Null where the export lists none, and where the drawing
+   *  is asked for part by part.
+   *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
+  less(children, region, index = 0) {
     const [first, taken] = children
-    if (!this.hosted || this.separate || typeof taken !== 'string') return null
+    if (!this.hosted || this.separate || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
     const base = typeof first === 'string' ? first : this.spelled.has(keyOf(first)) ? null : this.bySequence(keyOf(first))
     if (!base || this.excluded(base)) return null
-    const glyph = this.glyph(base), gone = this.glyphRecord(base)?.ls?.[taken]
-    if (!glyph || !gone) return null
-    const kept = glyph.contours.filter((_, k) => !gone.includes(k))
-    if (!kept.length) return null
+    const glyph = this.glyph(base), record = this.glyphRecord(base)
+    if (!glyph || !record) return null
     const target = fitted(glyph.box, region, this.C.STRETCH)
+    if (index === 0) {
+      const gone = record.ls?.[taken]
+      if (gone) {
+        const kept = glyph.contours.filter((_, k) => !gone.includes(k))
+        if (!kept.length) return null
+        return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
+      }
+    }
+    const lo = record.lo
+    if (!lo) return null
+    const key = index > 0 ? `${taken}@${index}` : taken
+    let cut = lo[key]
+    if (typeof cut === 'string') cut = lo[cut]
+    if (!cut || typeof cut !== 'object') return null
+    const kept = []
+    if (Array.isArray(cut.u)) {
+      for (const k of cut.u) if (glyph.contours[k]) kept.push(glyph.contours[k])
+    }
+    if (Array.isArray(cut.p)) kept.push(...partOf(cut).contours)
+    if (!kept.length) return null
     return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
   }
 
@@ -8220,15 +8240,17 @@ export class Composer {
   }
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
-   *  glyph without what KanjiVG names so (`less`, which knows no index), else what is left of its
-   *  description, else the second operand cut out of it. */
+   *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
+   *  and 1-based indexed occurrences), else what is left of its description, else the second
+   *  operand cut out of it. */
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
-    if (children[0] === '豕' && children[1] === '㇒' && takenIndex(node) === 0) {
+    const index = takenIndex(node)
+    if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
       const native = this.pigStroke(region)
       if (native) return native
     }
-    const left = this.remainder(node, region, atRoot) ?? (takenIndex(node) === 0 ? this.less(children, region) : null)
+    const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
     if (left) return left
     // A character with no description the part can be found in: the part is laid over it and cut out.
     this.approximate.add(SUBTRACT)
@@ -8298,7 +8320,7 @@ export class Composer {
     if (tree.slice(1).every((child, i) => draw(child, tree[0], i, `${i}`))) return out
     // The character's own glyph without what KanjiVG names so comes before a drawing of what is
     // left of its description, as `Composer._without` has it.
-    const named = taken.length === 1 && taken[0][1] === 0 ? this.less([base, taken[0][0]], region ?? this.face) : null
+    const named = taken.length === 1 ? this.less([base, taken[0][0]], region ?? this.face, taken[0][1]) : null
     if (named) return named
     /** @param {any} at @returns {any} */
     const open = at => at === null ? GONE : Array.isArray(at) ? mapOperands(at, open) : at

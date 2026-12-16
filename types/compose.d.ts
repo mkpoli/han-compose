@@ -1181,10 +1181,12 @@ export declare class Composer {
     flipped(op: any, child: any, region: any, atRoot: any): any;
     /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
      *  own glyph without the outlines the export lists for that name (`G.ls`, written by
-     *  `kanjivg_cuts.Cutter.taken`), fitted to the region. Null where the export lists none, and
-     *  where the drawing is asked for part by part.
-     *  @param {(string | any[])[]} children @param {number[]} region */
-    less(children: (string | any[])[], region: number[]): {
+     *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
+     *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
+     *  region inside the host glyph's box. Null where the export lists none, and where the drawing
+     *  is asked for part by part.
+     *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
+    less(children: (string | any[])[], region: number[], index?: number): {
         part: any;
         source: any;
         target: any;
@@ -1211,8 +1213,9 @@ export declare class Composer {
         cut: boolean;
     })[] | null;
     /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
-     *  glyph without what KanjiVG names so (`less`, which knows no index), else what is left of its
-     *  description, else the second operand cut out of it. */
+     *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
+     *  and 1-based indexed occurrences), else what is left of its description, else the second
+     *  operand cut out of it. */
     subtracted(node: any, region: any, atRoot: any): any[];
     /**
      * What is left of a character when parts are taken out of it (㇯馬灬, ㇯㇯卿𠂎卩, ㇯[1]王一), drawn from the
