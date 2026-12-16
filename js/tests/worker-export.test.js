@@ -1,7 +1,7 @@
 // The Worker draws every sequence of one export from one source of it: the export's manifest and
 // layout are read once, by a warming or by the first drawing, whatever the sequences that follow.
 import { expect, it } from 'bun:test'
-import { constants, files, layout, ops, records, shards } from './fixtures/small-export.js'
+import { constants, files, layout, ops, records, serifFiles, shards } from './fixtures/small-export.js'
 import { served } from './support.js'
 
 it('reads an export once for a warming and for sequences of different kinds', async () => {
@@ -48,6 +48,30 @@ it('mixes active exports in the worker and returns a sketch before the drawing',
     expect(neutral.parts.map(p => p.leaf)).toEqual([0,1])
     await send(1.35)
     expect(messages.at(-1).drawn.d).not.toBe(neutral.d)
+  } finally {
+    globalThis.self = previousSelf
+    globalThis.fetch = previousFetch
+  }
+})
+
+it('reuses the neutral serif placement across heavy slider changes', async () => {
+  const previousSelf = globalThis.self, previousFetch = globalThis.fetch
+  const messages = []
+  globalThis.self = { postMessage: message => messages.push(structuredClone(message)) }
+  globalThis.fetch = served(serifFiles(), [])
+  try {
+    await import('../src/worker.js?serif-weight')
+    const faces = [{ style: 'serif', base: '/', share: 1 }]
+    const draw = async weight => {
+      await globalThis.self.onmessage({ data: { id: 1, sequence: '木', faces, weight } })
+      return messages.at(-1).drawn.d
+    }
+    const neutral = await draw(1)
+    const bold = await draw(1.5)
+    expect(bold).not.toBe(neutral)
+    expect(bold.split('Z')[0]).toBe(neutral.split('Z')[0])
+    expect(await draw(1)).toBe(neutral)
+    expect(await draw(1.5)).toBe(bold)
   } finally {
     globalThis.self = previousSelf
     globalThis.fetch = previousFetch
