@@ -493,6 +493,112 @@ class Cutter:
                 out[name] = [k for k, contour in enumerate(glyph.contours) if id(contour) not in stays]
         return out
 
+    def taken_overlap(self, char: str, already: set[str] | None = None) -> dict[str, tuple[list[int], list[C.Contour]] | str]:
+        """Precomputed overlapping-stroke `㇯` cuts for `char` that contour-grain `taken` cannot
+        express (shared contours in static fonts and fused corners, plus 1-based indexed cuts
+        ``name@k`` for repeated strokes/components).
+
+        Each value is either ``(untouched_contour_indices, cut_contours)`` or a string alias
+        naming another key in the returned dict that resolves to the same stroke set.
+        """
+        from . import overlap_subtract
+
+        if not overlap_subtract.available():
+            return {}
+        entry, owners = self.entries.get(char), self.owners(char)
+        glyph = self.c.font.glyph(char)
+        if entry is None or owners is None or glyph is None:
+            return {}
+        if not entry.paths or not all(len(p) >= 2 for p in entry.paths):
+            return {}
+
+        if not hasattr(self, "_named_by"):
+            named: dict[str, set[str]] = {}
+            for table in (self.c.bases, self._bases_of):
+                for operand, components in table.items():
+                    for component in components:
+                        named.setdefault(component, set()).add(operand)
+            self._named_by = named
+
+        skip = already or set()
+        names: set[str] = set()
+        for g in entry.root.walk():
+            if g is not entry.root and g.element:
+                names |= {g.element} | self._named_by.get(g.element, set())
+        for kind in entry.types:
+            for stroke in _stroke_types(kind):
+                names |= {stroke} | {name for name, typed in STROKES.items() if typed == stroke}
+
+        # Cache (untouched_indices, cut_contours) by frozenset(gone) and track first key per set
+        # so synonyms (e.g. `一` / `㇐`) emit a string alias instead of duplicating geometry.
+        cache: dict[frozenset[int], tuple[list[int], list[C.Contour]] | None] = {}
+        canonical: dict[frozenset[int], str] = {}
+        strokes_em = self._strokes_em(entry, glyph.box)
+        every = set(entry.root.all_strokes())
+
+        def cut_for(gone: set[int]) -> tuple[list[int], list[C.Contour]] | None:
+            key = frozenset(gone)
+            if key in cache:
+                return cache[key]
+            untouched_idx: list[int] = []
+            shared: list[C.Contour] = []
+            shared_strokes: set[int] = set()
+            had_pure_drop = False
+            for idx, (ct, own) in enumerate(zip(glyph.contours, owners)):
+                if not (own & gone):
+                    untouched_idx.append(idx)
+                elif own <= gone:
+                    had_pure_drop = True
+                    continue
+                else:
+                    shared.append(ct)
+                    shared_strokes |= own
+            if not shared:
+                result = (untouched_idx, []) if untouched_idx else None
+            else:
+                ordered = sorted(shared_strokes)
+                guides = [strokes_em[s] for s in ordered]
+                drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
+                cut = overlap_subtract.subtract_strokes(
+                    shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop
+                )
+                result = (untouched_idx, cut) if cut else None
+            cache[key] = result
+            return result
+
+        out: dict[str, tuple[list[int], list[C.Contour]] | str] = {}
+
+        def record_key(label: str, gone: set[int]) -> bool:
+            res = cut_for(gone)
+            if res is None:
+                return False
+            key = frozenset(gone)
+            if key in canonical:
+                out[label] = canonical[key]
+            else:
+                canonical[key] = label
+                out[label] = res
+            return True
+
+        for name in sorted(names - {""}):
+            # 1. Unindexed cut (only when not already handled by contour-grain `taken`).
+            if name not in skip:
+                index = self.inner_vertical_index(char) if STROKES.get(name, name) == "㇑" else None
+                cands = self._candidates(char, name, index)
+                for gone in cands:
+                    if gone == every:
+                        continue
+                    if record_key(name, gone):
+                        break
+            # 2. Indexed cuts (`name@1`, `name@2`, ...) when a stroke or component occurs >= 2 times.
+            occ = self.occurrences(char, name, indexed=True)
+            if len(occ) >= 2:
+                for k, gone in enumerate(occ, start=1):
+                    if not gone or gone == every:
+                        continue
+                    record_key(f"{name}@{k}", gone)
+        return out
+
     def host_node(self, char: str, tree: tuple, path: tuple) -> C.Host | None:
         entry, owners = self.entries.get(char), self.owners(char)
         if entry is None or owners is None:
