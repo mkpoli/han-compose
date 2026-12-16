@@ -3,36 +3,113 @@ import { hexOf } from './sha256.js'
 
 /** @typedef {import('./stroke-donors.js').OutlinePart} Part */
 
-// 負󠄁 (Adobe-Japan1 CID+14005). Match both 負 and 召 before cutting their
-// contours. The rim of 目 shares an outline with ⺈, and in some faces the
-// open space between them forms a counter that goes away with ⺈.
+// The head of 負 shares a contour with the rim of 貝. Match the outline
+// before separating them. CID+14005 also needs the matching blade of 召.
+// For CID+14006, follow 負 around 丿 and finish its bar with a short turn.
+// Each pair gives the same line or quadratic in the light and bold outlines.
 const kureedo = {
   rim: [[0, 0, 7], [1, 3, 4], [0, 21, 29]], counter: 1,
   blade: 0, box: [134, 517, 764, 819],
+  left: [[0, 13, 21], [1, 4, 5]],
+  // Kureedo Full's round corner and fine, upturned pen lift as in 勹.
+  turn: [
+    [[660, 682], [636, 665]],
+    [[650, 640, 639, 628], [631, 646, 623, 640]],
+    [[633, 621, 622, 621], [619, 637, 610, 637]],
+    [[602, 621, 550, 634], [586, 638, 545, 650]],
+    [[536, 638, 536, 628], [520, 656, 520, 630]],
+    [[536, 619, 568, 601], [520, 615, 559, 604]],
+    [[607, 578, 627, 578], [604, 596, 627, 596]],
+    [[648, 578, 661, 596], [654, 596, 671, 609]],
+    [[680, 622, 697, 677], [694, 625, 716, 672]],
+    [[701, 690, 705, 695], [720, 681, 724, 686]],
+    [[707, 698, 707, 701], [727, 692, 727, 701]],
+    [[707, 712, 681, 726, 668, 726], [727, 724, 689, 746, 668, 746]],
+  ],
+}
+// The earlier Kaisho export has different closing deltas. VS18 uses standalone 刀 there.
+const earlyKaisho = '9246827bb2836809fe5972971d689215e341a2585cb44da2fcda4768d6bff353'
+const kaisho = {
+  ...kureedo, weight: [-0.08, -0.45],
+  host: 'f0120352ba3fe6892def2af305610eaa3cba611b28325b10a9ad5e227530370a',
 }
 const cuts = new Map([
-  // Zhuque Fangsong
-  ['e3c5132efa53e43b13db0e1b60fc4d793bfd23c3a8352be159089cb2a3ffe778', {
+  // Zhuque FangSong. Keep the rising bar and turn at a pointed shoulder as in 包.
+  ['cd9e2971c9a77f7b43db6e94bacc8a193fb85fd8ecc4c92a22865250fd084965', {
     rim: [[0, 0, 6], [0, 40, 59]], counter: -1,
+    host: '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
     blade: 0, box: [100, 441, 815, 820], weight: [0.10, 0.32],
+    left: [[0, 10, 27]],
+    turn: [
+      [[707, 684], [705, 704]],
+      [[734, 688, 752, 708], [727, 707, 752, 734]],
+      [[813, 658], [833, 656]],
+      [[796, 648, 791, 632], [812, 637, 806, 621]],
+      [[772, 572, 739, 543], [788, 578, 753, 563]],
+      [[714, 521, 682, 521], [724, 543, 678, 543]],
+      [[672, 521, 666, 531], [660, 543, 652, 550]],
+      [[656, 548, 592, 567], [638, 561, 569, 564]],
+      [[596, 587], [581, 602]],
+      [[650, 578, 673, 578], [644, 593, 667, 593]],
+      [[688, 578, 697, 587], [676, 593, 683, 600]],
+      [[716, 606, 730, 649], [693, 610, 705, 630]],
+    ],
   }],
-  // Kureedo Full's kaisho and pen-writing exports have opposite weight deltas.
-  ['4c4a7b19ef2320f5b21f90f51c804e544cd9e6141650e88eb62b87e1587e760f', { ...kureedo, weight: [-0.08, -0.45] }],
-  ['2d30064a5cd4cec539c99811a2dcfc751eafb103bb280ac4f6a65b94f27cb7ca', { ...kureedo, weight: [0.08, 0.45] }],
-  // TW-Kai
-  ['d9923d3e196f39051543d4ebe60069ab27926fdd0651a6fb420cb94a7a81ad62', {
+  // Kaisho and Pen-writing use opposite weight deltas.
+  ['db040f43832fff42da6738c38273ab26f2f89b3f4c54320983d08bd0811534ea', kaisho],
+  ['262dc45ca7a387b466ea5e153991c0eca64fef5e1641f66b53fd7fb08fa19ca9', {
+    ...kureedo, weight: [0.08, 0.45],
+    host: '3e0c203eb38ea78710560ffd3cd7b0b9f1bf6e40a71f63d31c9901826dcf9ec3',
+  }],
+  // TW-Kai. Extend the rising bar of 負 into a rounded shoulder and lift as in 召.
+  ['e5c5832f199bc81ec4cdf0382673e2c51a23ae67674fa4e6805514d6f3d8e848', {
     rim: [[0, 56, 128]], counter: -1,
+    host: '2cda67c756ec5a7ef5aae6fcafcac702d7b662f2655f5b4ee5e8fbedd8c7b6d3',
     blade: 0, box: [244, 483, 736, 793], weight: [0.12, 0.38],
+    left: [[0, 6, 41]],
+    turn: [
+      [[629, 702, 658, 718], [625, 723, 652, 737]],
+      [[665, 722, 672, 722], [662, 742, 674, 742]],
+      [[684, 722, 711, 707], [691, 742, 723, 723]],
+      [[731, 695, 731, 683], [751, 705, 751, 683]],
+      [[731, 677, 723, 669], [751, 670, 738, 657]],
+      [[714, 660, 710, 642], [732, 650, 728, 639]],
+      [[697, 585, 676, 567], [714, 597, 683, 582]],
+      [[659, 552, 639, 552], [661, 571, 631, 571]],
+      [[630, 552, 624, 563], [617, 571, 609, 577]],
+      [[615, 579, 577, 592], [596, 586, 565, 586]],
+      [[567, 596, 567, 602], [552, 587, 552, 602]],
+      [[567, 610, 578, 608], [552, 621, 572, 619]],
+      [[604, 603, 618, 603], [597, 616, 612, 616]],
+      [[632, 603, 641, 615], [620, 616, 626, 623]],
+      [[653, 631, 657, 659], [632, 630, 636, 647]],
+      [[659, 675, 643, 672], [637, 654, 623, 652]],
+    ],
   }],
-  // Nôm Na Tống
-  ['0181cacf9bc3b1966e9ace6ce2d256c74de83b5d6ea2457509535828c361fd9b', {
+  // Nôm Na Tống. Level bar, knife-cut corner and a flared terminal as in 召.
+  ['56789e292d037fc18496cf85f9097f8cf62e29603c74e803e6cf9cc555e93327', {
     rim: [[0, 0, 8], [5, 4, 4], [0, 22, 26]], counter: 5,
+    host: 'b976d9fcb084a1a2439f58b0e9e86f7d15071ace5354bd7144524ce67a9da2bb',
     blade: 2, box: [122, 528, 852, 876], weight: [0.08, 0.18],
+    left: [[0, 16, 22], [5, 0, 1]],
+    turn: [
+      [[707, 711], [681, 691]],
+      [[697, 662, 679, 645], [673, 668, 661, 659]],
+      [[665, 632, 637, 632], [649, 650, 625, 650]],
+      [[612, 632, 559, 639], [592, 650, 546, 658]],
+      [[557, 619], [538, 614]],
+      [[625, 609, 625, 583], [600, 612, 600, 598]],
+      [[682, 583, 713, 609], [672, 598, 717, 614]],
+      [[742, 633, 762, 694], [751, 626, 778, 681]],
+      [[795, 723], [818, 723]],
+      [[728, 780], [725, 808]],
+      [[688, 736], [679, 756]],
+    ],
   }],
 ])
 
-/** @param {import('./compose.js').Composer} composer */
-export function fuVariant(composer) {
+/** @param {import('./compose.js').Composer} composer @param {boolean} hooked */
+export function fuVariant(composer, hooked = false) {
   const native = (/** @type {string} */ ch) => {
     const record = !composer.excluded(ch) && composer.glyphRecord(ch)
     return record?.v === 1 ? record : null
@@ -41,24 +118,37 @@ export function fuVariant(composer) {
   if (!base) return null
   /** @type {Part} */
   const glyph = partOf(base)
-  const host = native('召')
-  const cut = host ? cuts.get(hexOf(JSON.stringify([base.p, host.p]))) : null
+  const hash = hexOf(JSON.stringify(base.p))
+  const cut = hooked && hash === earlyKaisho ? kaisho : cuts.get(hash)
+  const host = !hooked && native('召')
   let contours
-  if (cut) {
+  if (cut && (hooked || (host && hexOf(JSON.stringify(host.p)) === cut.host))) {
     const body = glyph.contours.filter((_, i) => i !== cut.counter)
     body[0] = contourSections(glyph.contours, ...cut.rim)
-    const cap = partOf(host)
-    const blade = derived(cap, [cap.contours[cut.blade]])
-    contours = [...body, ...fit(blade, cut.box, cut.weight)]
+    if (hooked) {
+      const head = contourSections(glyph.contours, ...cut.left)
+      const sign = cut === kaisho ? -1 : 1
+      const light = [...head.light], heavy = [...head.heavy]
+      for (const [points, bold] of cut.turn) {
+        head.ops.push([points.length === 2 ? 'L' : 'Q', points.length / 2, false])
+        light.push(...points)
+        heavy.push(...points.map((v, i) => v + sign * (bold[i] - v)))
+      }
+      contours = [...body, { ...head, light: Float64Array.from(light), heavy: Float64Array.from(heavy) }]
+    } else {
+      const cap = partOf(host)
+      const blade = derived(cap, [cap.contours[cut.blade]])
+      contours = [...body, ...fit(blade, cut.box, cut.weight)]
+    }
   } else {
     // For other fonts fit both complete glyphs within 負 before laying it out.
-    const knife = native('刀'), shell = native('貝')
-    if (!knife || !shell) return null
+    const cap = native(hooked ? '勹' : '刀'), shell = native('貝')
+    if (!cap || !shell) return null
     const [left, bottom, right, ceiling] = glyph.box
     const height = ceiling - bottom
     contours = [
       ...fit(partOf(shell), [left, bottom, right, ceiling - height * 0.32]),
-      ...fit(partOf(knife), [left, ceiling - height * 0.31, right - (right - left) * 0.1, ceiling]),
+      ...fit(partOf(cap), [left, ceiling - height * (hooked ? 0.29 : 0.31), right - (right - left) * 0.1, ceiling]),
     ]
   }
   const part = derived(glyph, contours, glyph.box)

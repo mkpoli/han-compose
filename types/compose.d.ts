@@ -144,7 +144,7 @@ export declare class Composer {
     /**
      * The record of a character under a variation selector: its own outline, laid out as its base is.
      * The export records a variation sequence's outline alone, so what the layout reads of it (its
-     * features, its usual boxes, its places) is the base's. An absent 負󠄁 takes a single outline
+     * features, its usual boxes, its places) is the base's. An absent 負󠄁 or 負󠄂 takes a single outline
      * cut from this face before the layout sees it.
      */
     variantRecord(key: any, needGlyph?: boolean): any;
