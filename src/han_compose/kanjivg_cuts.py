@@ -230,6 +230,9 @@ class Cutter:
                 d = np.sqrt(((points[:, None, :] - ink[None, :, :]) ** 2).sum(-1))
                 return float(d.min(axis=1).mean())
             far = 0.0
+            limit = 1.5 * self.c.font.stem[0][0] * 1.5
+            unmatched: list[int] = []
+            stroke_shares: list[list[float]] = []
             for s, em in enumerate(strokes_em):
                 cols = np.clip(((em[:, 0] - x0) / w).astype(int), 0, SIZE - 1)
                 rows = np.clip(((y1 - em[:, 1]) / h).astype(int), 0, SIZE - 1)
@@ -244,6 +247,7 @@ class Cutter:
                 total_w = float(weights.sum())
                 threshold = INSIDE * total_w
                 shares = [float(m[rows, cols] @ weights) / max(total_w, 1e-9) for m in masks]
+                stroke_shares.append(shares)
                 held = [k for k, sh in enumerate(shares) if sh * total_w >= threshold]
                 if not held:
                     # A bent stroke drawn across two contours (e.g. Noto Serif 口's ㇕b split
@@ -252,23 +256,68 @@ class Cutter:
                     split_held = [k for k, sh in enumerate(shares) if sh >= 0.25]
                     if split_held and sum(shares[k] for k in split_held) >= INSIDE:
                         held = split_held
-                    else:
-                        # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
-                        dists = [gap(em[::2], ink[::3]) for ink in inks]
-                        best = int(np.argmin(dists))
-                        held = [best]
-                        far = max(far, dists[best])
-                for k in held:
+                if held:
+                    for k in held:
+                        owners[k].add(s)
+                else:
+                    unmatched.append(s)
+            # Pair strokes whose KanjiVG guide sits slightly off-register with unclaimed contours
+            # before falling back to already-claimed neighbours.
+            unclaimed = {k for k, own in enumerate(owners) if not own}
+            still_unmatched: list[int] = []
+            if unmatched and unclaimed:
+                pairs: list[tuple[float, float, int, int]] = []
+                for s in unmatched:
+                    em = strokes_em[s]
+                    for k in unclaimed:
+                        d_s = gap(em[::2], inks[k][::3])
+                        if d_s <= limit:
+                            d_i = gap(inks[k][::3], em[::2])
+                            pairs.append((0.5 * (d_s + d_i), d_s, s, k))
+                pairs.sort()
+                used_s: set[int] = set()
+                for _, d_s, s, k in pairs:
+                    if s in used_s or k not in unclaimed:
+                        continue
                     owners[k].add(s)
+                    used_s.add(s)
+                    unclaimed.remove(k)
+                    far = max(far, d_s)
+                still_unmatched = [s for s in unmatched if s not in used_s]
+            else:
+                still_unmatched = unmatched
+            for s in still_unmatched:
+                # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
+                em = strokes_em[s]
+                dists = [gap(em[::2], ink[::3]) for ink in inks]
+                best = int(np.argmin(dists))
+                owners[best].add(s)
+                far = max(far, dists[best])
             for k, own in enumerate(owners):
                 if not own:
-                    # An outline no centreline runs inside: the stroke nearest to it.
-                    dists = [gap(inks[k][::3], em[::2]) for em in strokes_em]
-                    best = int(np.argmin(dists))
+                    # An outline no centreline runs inside: prefer the stroke with the lowest
+                    # symmetric Chamfer distance, and reclaim it from a multi-stroke neighbour if
+                    # that neighbour only overlapped it marginally (e.g. Noto Sans 哀's ㇒ vs 口).
+                    ink = inks[k][::3]
+                    cands = []
+                    for s, em in enumerate(strokes_em):
+                        d_i = gap(ink, em[::2])
+                        d_s = gap(em[::2], ink)
+                        cands.append((0.5 * (d_i + d_s), d_i, s))
+                    sym_k, d_i, best = min(cands)
                     own.add(best)
-                    far = max(far, dists[best])
+                    far = max(far, d_i)
+                    em = strokes_em[best]
+                    for other, other_own in enumerate(owners):
+                        if other == k or best not in other_own or len(other_own) <= 1:
+                            continue
+                        if stroke_shares[best][other] >= 0.85:
+                            continue
+                        sym_other = 0.5 * (gap(inks[other][::3], em[::2]) + gap(em[::2], inks[other][::3]))
+                        if sym_k < sym_other:
+                            other_own.remove(best)
             # A centreline further than a stroke and a half from any outline: the drawings disagree.
-            if far <= 1.5 * self.c.font.stem[0][0] * 1.5:
+            if far <= limit:
                 by_id = {id(c): own for unit, own in zip(units, owners) for c in unit}
                 result = [by_id[id(c)].copy() for c in glyph.contours]
         self._owners[char] = result
@@ -491,6 +540,112 @@ class Cutter:
             if kept is not None:
                 stays = {id(contour) for contour in kept.contours}
                 out[name] = [k for k, contour in enumerate(glyph.contours) if id(contour) not in stays]
+        return out
+
+    def taken_overlap(self, char: str, already: set[str] | None = None) -> dict[str, tuple[list[int], list[C.Contour]] | str]:
+        """Precomputed overlapping-stroke `㇯` cuts for `char` that contour-grain `taken` cannot
+        express (shared contours in static fonts and fused corners, plus 1-based indexed cuts
+        ``name@k`` for repeated strokes/components).
+
+        Each value is either ``(untouched_contour_indices, cut_contours)`` or a string alias
+        naming another key in the returned dict that resolves to the same stroke set.
+        """
+        from . import overlap_subtract
+
+        if not overlap_subtract.available():
+            return {}
+        entry, owners = self.entries.get(char), self.owners(char)
+        glyph = self.c.font.glyph(char)
+        if entry is None or owners is None or glyph is None:
+            return {}
+        if not entry.paths or not all(len(p) >= 2 for p in entry.paths):
+            return {}
+
+        if not hasattr(self, "_named_by"):
+            named: dict[str, set[str]] = {}
+            for table in (self.c.bases, self._bases_of):
+                for operand, components in table.items():
+                    for component in components:
+                        named.setdefault(component, set()).add(operand)
+            self._named_by = named
+
+        skip = already or set()
+        names: set[str] = set()
+        for g in entry.root.walk():
+            if g is not entry.root and g.element:
+                names |= {g.element} | self._named_by.get(g.element, set())
+        for kind in entry.types:
+            for stroke in _stroke_types(kind):
+                names |= {stroke} | {name for name, typed in STROKES.items() if typed == stroke}
+
+        # Cache (untouched_indices, cut_contours) by frozenset(gone) and track first key per set
+        # so synonyms (e.g. `一` / `㇐`) emit a string alias instead of duplicating geometry.
+        cache: dict[frozenset[int], tuple[list[int], list[C.Contour]] | None] = {}
+        canonical: dict[frozenset[int], str] = {}
+        strokes_em = self._strokes_em(entry, glyph.box)
+        every = set(entry.root.all_strokes())
+
+        def cut_for(gone: set[int]) -> tuple[list[int], list[C.Contour]] | None:
+            key = frozenset(gone)
+            if key in cache:
+                return cache[key]
+            untouched_idx: list[int] = []
+            shared: list[C.Contour] = []
+            shared_strokes: set[int] = set()
+            had_pure_drop = False
+            for idx, (ct, own) in enumerate(zip(glyph.contours, owners)):
+                if not (own & gone):
+                    untouched_idx.append(idx)
+                elif own <= gone:
+                    had_pure_drop = True
+                    continue
+                else:
+                    shared.append(ct)
+                    shared_strokes |= own
+            if not shared:
+                result = (untouched_idx, []) if untouched_idx else None
+            else:
+                ordered = sorted(shared_strokes)
+                guides = [strokes_em[s] for s in ordered]
+                drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
+                cut = overlap_subtract.subtract_strokes(
+                    shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop
+                )
+                result = (untouched_idx, cut) if cut else None
+            cache[key] = result
+            return result
+
+        out: dict[str, tuple[list[int], list[C.Contour]] | str] = {}
+
+        def record_key(label: str, gone: set[int]) -> bool:
+            res = cut_for(gone)
+            if res is None:
+                return False
+            key = frozenset(gone)
+            if key in canonical:
+                out[label] = canonical[key]
+            else:
+                canonical[key] = label
+                out[label] = res
+            return True
+
+        for name in sorted(names - {""}):
+            # 1. Unindexed cut (only when not already handled by contour-grain `taken`).
+            if name not in skip:
+                index = self.inner_vertical_index(char) if STROKES.get(name, name) == "㇑" else None
+                cands = self._candidates(char, name, index)
+                for gone in cands:
+                    if gone == every:
+                        continue
+                    if record_key(name, gone):
+                        break
+            # 2. Indexed cuts (`name@1`, `name@2`, ...) when a stroke or component occurs >= 2 times.
+            occ = self.occurrences(char, name, indexed=True)
+            if len(occ) >= 2:
+                for k, gone in enumerate(occ, start=1):
+                    if not gone or gone == every:
+                        continue
+                    record_key(f"{name}@{k}", gone)
         return out
 
     def host_node(self, char: str, tree: tuple, path: tuple) -> C.Host | None:

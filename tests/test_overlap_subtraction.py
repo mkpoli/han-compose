@@ -400,3 +400,70 @@ def test_reversed_static_winding_grows_ink_and_shrinks_the_counter_when_balanced
     assert placed.weight[0] > 0
     edge, counter = placed.contours()
     assert Polygon(edge, [counter]).is_valid
+
+
+@requires_overlap
+def test_taken_overlap_emits_compact_cuts_aliases_and_indexed_keys():
+    c = _frame("日")
+    ov = c.kvg.taken_overlap("日")
+    assert "㇐@1" in ov and "㇐@2" in ov
+    assert ov["一@1"] == "㇐@1" and ov["一@2"] == "㇐@2"
+    assert ov["丨"] == "㇑"
+    untouched, cut = ov["㇐@1"]
+    assert untouched == [] and len(cut) >= 1
+
+
+@requires_overlap
+def test_taken_overlap_preserves_untouched_indices_for_fused_variable_corner():
+    pts = np.array([[0, 0], [0, 800], [800, 800], [800, 0], [720, 0], [720, 720], [80, 720], [80, 0]], float)
+    corner = C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 7, pts, C._grown(pts, (14, 9)))
+    bottom = _rect_contour(40, 0, 760, 80)
+    entry = _frame().kvg.entries["口"]
+    c = _composer("口", [corner, bottom], entry.d, entry.types)
+    c.font.static = False
+    gone = c.kvg.taken("口")
+    assert "一" in gone and "丨" not in gone
+    ov = c.kvg.taken_overlap("口", already=set(gone))
+    assert "一" not in ov and "㇐" not in ov
+    assert "㇑" in ov and ov["丨"] == "㇑"
+    untouched, cut = ov["㇑"]
+    assert untouched == [1] and len(cut) >= 1
+
+
+@requires_overlap
+def test_char_record_exports_lo_and_omits_when_overlap_unavailable(monkeypatch):
+    from han_compose import web_export as W
+
+    c = _frame("日")
+    rec = W.char_record(c, "日", [], {}, {})
+    lo = rec["G"].get("lo")
+    assert lo is not None
+    assert "㇐@1" in lo and "㇐@2" in lo
+    assert lo["一@1"] == "㇐@1"
+    assert "p" in lo["㇐@1"] and "b" in lo["㇐@1"]
+
+    monkeypatch.setattr(overlap_subtract, "available", lambda: False)
+    rec_off = W.char_record(c, "日", [], {}, {})
+    assert "lo" not in rec_off["G"]
+
+
+def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():
+    # A closed 口 frame plus a standalone lower-right stroke whose KanjiVG guide sits slightly
+    # high and clips the lower-right corner of 口: the unclaimed contour should reclaim it.
+    outer = _rect_contour(200, 300, 800, 580)
+    counter = _rect_contour(280, 370, 720, 510)
+    counter.light = counter.light[::-1]
+    counter.heavy = counter.heavy[::-1]
+    tick = _rect_contour(620, 120, 900, 260)
+    paths = [
+        "M24 5L24 55",
+        "M26 5L76 5L76 55",
+        "M26 55L76 55",
+        "M68 45L85 75",
+    ]
+    c = _composer("哀", [counter, outer, tick], paths, ["㇑", "㇕b", "㇐b", "㇒"])
+    owners = c.kvg.owners("哀")
+    assert owners is not None
+    assert owners[0] == {0, 1, 2}
+    assert owners[1] == {0, 1, 2}
+    assert owners[2] == {3}

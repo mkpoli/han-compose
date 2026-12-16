@@ -346,6 +346,10 @@ INSIDE = {"⿴": (0.2, 0.15, 0.8, 0.8), "⿵": (0.2, 0.0, 0.8, 0.8), "⿶": (0.2
           "⿺": (0.3, 0.25, 1.0, 1.0), "⿼": (0.0, 0.15, 0.8, 0.85), "⿽": (0.0, 0.25, 0.7, 1.0)}
 #: Least likeness of a cut piece to its operand's own glyph.
 LIKENESS = 0.45
+#: How far a piece's proportions may be from its operand's glyph's, as the log of the ratio of their
+#: aspects; and how far when the piece is squashed along the axis its node stacks on.
+ASPECT = 1.2
+ASPECT_STACKED = 1.7
 #: The share of its opening an enclosed part drawn there takes: designers leave it room (the inner
 #: 口 of 回 spans 57% of its opening, the 玉 of 国 75%).
 OPENING_SHARE = 0.85
@@ -387,14 +391,8 @@ COVERING = frozenset("⿴⿵⿶⿷")
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 
 
-@cache
-def covers() -> frozenset[str]:
-    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
-    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
-    follows, so the table is derived from the sequence rather than listing each rare component.
-    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
-    is its last character, with a variation selector its last two."""
-    out = set(COVER_ROOTS)
+def _derived_covers(roots: frozenset[str]) -> frozenset[str]:
+    out = set(roots)
     seqs = japanese_sequences()
     for _ in range(3):
         for char, sequence in seqs.items():
@@ -407,6 +405,23 @@ def covers() -> frozenset[str]:
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str) and tree[2] in out:
                 out.add(char)
     return frozenset(out)
+
+
+@cache
+def covers() -> frozenset[str]:
+    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
+    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
+    follows, so the table is derived from the sequence rather than listing each rare component.
+    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
+    is its last character, with a variation selector its last two."""
+    return _derived_covers(COVER_ROOTS)
+
+
+@cache
+def canopy_covers() -> frozenset[str]:
+    """Covers with an open canopy beneath their bar (宀, 冖, 穴 and sequences ending in one).
+    Excludes 雨, which is a filled rectangular crown whose lower parts keep full bar width."""
+    return _derived_covers(COVER_ROOTS - {"雨"})
 
 
 #: Width of the bar under a cover, as a share of the cover's width (0.70 in 定, 0.72 in 甍).
@@ -1437,6 +1452,35 @@ def enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
     return cuts
 
 
+def side_enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
+    """More ways to cut `part` under an `op` closed on two or three sides: its outlines ranked by
+    how far they lie from one closed side alone. A part held from several sides may lie far from
+    one and near another: 甲 hangs under 猒 in 厴 (⿸厭甲) with its 冂 nearer the left edge than ⺝
+    is to the top, so depth from the nearest side (`enclosures`) never takes 甲 whole. ⿺ has its
+    own further cuts there."""
+    sides = ENCLOSE[op]
+    if op == "⿺" or not 1 < len(sides) < 4:
+        return []
+    units = _units(part.contours)
+    X0, Y0, X1, Y1 = part.box
+
+    def far(unit: list[Contour], side: str) -> float:
+        (x0, x1), (y0, y1) = _span(unit, 0), _span(unit, 1)
+        return {"L": x0 - X0, "R": X1 - x1, "B": y0 - Y0, "T": Y1 - y1}[side]
+
+    seen = {frozenset(id(c) for c in inner.contours) for _, inner in enclosures(part, op)}
+    cuts = []
+    for side in sides:
+        ranked = sorted(units, key=lambda u: far(u, side), reverse=True)
+        for k in range(1, len(ranked)):
+            inner = [c for u in ranked[:k] for c in u]
+            held = frozenset(id(c) for c in inner)
+            if held not in seen:
+                seen.add(held)
+                cuts.append((Part([c for u in ranked[k:] for c in u]), Part(inner)))
+    return cuts
+
+
 # The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
 STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛")
 
@@ -2437,10 +2481,14 @@ class Composer:
             return self._sketch(node)
         return None if encoded in self.exclude else self.font.glyph(encoded)
 
-    def _shape_likeness(self, part: Part, own: Part) -> float:
-        """Overlap with a reference, guarded by aspect and outline-density differences."""
+    def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
+        """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
+        along `axis` may be squashed along it as far as `squashed_to`, further than its proportions
+        may differ otherwise: the 山 of 嵩 is 4.8 times as flat as 山."""
         aspect = lambda box: max(box[2] - box[0], 1) / max(box[3] - box[1], 1)
-        if abs(math.log(aspect(part.box) / aspect(own.box))) > 1.2:
+        flatter = math.log(aspect(part.box) / aspect(own.box))
+        squashed = flatter if axis == 1 else -flatter if axis == 0 else 0.0
+        if abs(flatter) > (squashed_to if squashed > 0 else ASPECT):
             return 0.0
         # As much outline for its size as the operand's: one dot of 馬 is not 馬.
         density = lambda p: self.ink("", p) / max(p.box[2] - p.box[0] + p.box[3] - p.box[1], 1)
@@ -2450,7 +2498,7 @@ class Composer:
         a, b = _shape(part), _shape(own)
         return float((a & b).sum()) / max(float((a | b).sum()), 1.0)
 
-    def _linear(self, part: Part, node: tuple) -> list[Part] | None:
+    def _linear(self, part: Part, node: tuple, squashed_to: float = ASPECT_STACKED) -> list[Part] | None:
         """Choose boundaries by the operands' geometry, with crossing cost breaking ties."""
         references = [self._operand_shape(n) for n in node[1:]]
         if any(reference is None and isinstance(n, tuple)
@@ -2467,7 +2515,7 @@ class Composer:
                     continue
                 group = (i, tuple(id(c) for c in piece.contours))
                 if group not in scores:
-                    scores[group] = self._shape_likeness(piece, reference)
+                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]], squashed_to)
                 score = scores[group]
                 if score < least[i]:
                     break
@@ -2494,7 +2542,10 @@ class Composer:
         if node[0] in ENCLOSE:
             best = None
             guided = self._guided(part, node)
-            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]):
+            by_side = [(outer, inner) for outer, inner in side_enclosures(part, node[0])
+                       if self._drawn_whole(inner, node[2])
+                       and (isinstance(node[2], str) or self._drawn_whole(outer, node[1]))]
+            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
                 if strict and not (self._counted(outer, node[0], 0, node[1]) and self._counted(inner, node[0], 1, node[2])):
                     continue
                 # A piece with under half its operand's own strokes is a stroke or two of something
@@ -2527,10 +2578,28 @@ class Composer:
             pieces = self._matched(part, node) if len(node) == 3 and OVERLAY in key(node) else None
             if pieces is None:
                 return None
-        if strict and not all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(pieces, node[1:]))):
-            return None
+        if strict:
+            def counted(cut: list[Part]) -> bool:
+                return all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(cut, node[1:])))
+
+            if not counted(pieces):
+                # A squashed piece may look like its operand with a stroke missing (口 without its
+                # last one in Noto Serif's 𠵯): the cut without such a piece stands then.
+                pieces = self._linear(part, node, ASPECT)
+                if pieces is None or not counted(pieces):
+                    return None
         spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
         return pieces, float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
+
+    def _drawn_whole(self, piece: Part, node: Node) -> bool:
+        """Whether a piece has as many outlines as the character it stands for has alone. A cut by
+        one closed side (`side_enclosures`) is taken only with its enclosed piece whole: an enclosing
+        part short of a stroke in this glyph (尸, 門) would take the nearest stroke of what it holds.
+        An enclosed part written as a sequence needs its enclosing part whole too, since a font often
+        joins its strokes in another way there (要 has 10 outlines alone and 12 in Noto Serif's 闄)."""
+        held = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
+        return (held is not None and bool(piece.contours) and not piece.contours[0].measured
+                and len(piece.contours) == self._own_outlines(held))
 
     def _reference_context(self) -> None:
         """Keep reference masks and the cuts derived from them in the current exclusion context: an
@@ -5157,14 +5226,16 @@ class Composer:
 
 
 def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) -> None:
-    """A horizontal bar just under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's
-    width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the cover in the
-    font, where a full-width donor cut overshoots both sides."""
+    """A horizontal bar just under an open canopy cover (宀, 冖, 穴) is drawn at `COVER_BAR` of
+    the cover's width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the
+    cover in the font, where a full-width donor cut overshoots both sides. 雨 is excluded because
+    it is a filled crown whose lower parts (雫, 雼, 需) keep their natural bar width."""
+    canopy = canopy_covers()
     if op == "⿱":
-        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in covers() else []
+        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in canopy else []
     elif op == "⿳":
         pairs = [(i, i + 1) for i in (0, 1) if i + 1 < len(children)
-                 and isinstance(children[i], str) and children[i] in covers()]
+                 and isinstance(children[i], str) and children[i] in canopy]
     else:
         pairs = []
     if op == "⿳" and len(groups) >= 3 and isinstance(children[0], str) and children[1] == "冖":
