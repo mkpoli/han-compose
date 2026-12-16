@@ -54,7 +54,7 @@ import numpy as np
 
 from . import compose as C
 from . import compose_layout as L
-from .variant_witness import variant_witness_ok
+from .variant_witness import cut_completeness_ok, variant_witness_ok
 from . import kanjivg_cuts as K
 
 #: The export's own format; a change to any file's shape makes a new one. 4 is the style-aware
@@ -374,6 +374,48 @@ def _sibling_ink(composer: C.Composer, entry: tuple) -> float:
     return sum(composer.ink(n) for k, n in enumerate(here[1:]) if k != i)
 
 
+PEER_MASK_ATTEMPT_LIMIT = 3 * C.TYPICAL_HOSTS
+
+
+def _native_peer_masks_64(composer: C.Composer, place: str, operand: str, exclude_char: str) -> list:
+    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`,
+    cached per `(place, operand)` on `composer` and bounded in host attempts."""
+    cache = getattr(composer, "_export_peer_masks_64", None)
+    if cache is None:
+        cache = {}
+        try:
+            composer._export_peer_masks_64 = cache
+        except AttributeError:
+            cache = None
+    bucket_key = (place, operand)
+    if cache is not None and bucket_key in cache:
+        return [m for ch, m in cache[bucket_key] if ch != exclude_char]
+
+    index, _ = composer._index
+    entries = index.get(bucket_key, [])
+    collected: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    attempts = 0
+    for ch, tree, path, idx in entries:
+        if ch in seen or not composer.font.own(ch):
+            continue
+        if attempts >= PEER_MASK_ATTEMPT_LIMIT:
+            break
+        attempts += 1
+        found = composer._host_node(ch, tree, path, strict=True)
+        if found is None:
+            continue
+        m = C._square(found.pieces[idx], 64)
+        if m.any():
+            seen.add(ch)
+            collected.append((ch, m))
+            if len(collected) >= C.TYPICAL_HOSTS + 1:
+                break
+    if cache is not None:
+        cache[bucket_key] = collected
+    return [m for ch, m in collected if ch != exclude_char]
+
+
 def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict | None:
     """An entry's cut: None when `_host_node` does not cut it cleanly; else the piece as the indices
     `k` of the host glyph's contours it keeps (its outlines `p` instead, should a piece hold a
@@ -389,6 +431,21 @@ def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict 
         piece, operand, lambda ch: composer.font.glyph(ch), C._square
     ):
         return None
+    if isinstance(operand, str) and len(operand) == 1 and composer.font.own(operand):
+        place = C.slot(here[0], i)
+        if not cut_completeness_ok(
+            piece,
+            operand,
+            place,
+            lambda ch: composer.font.glyph(ch),
+            lambda p: C._square(p, 64),
+            C._grown_mask,
+            lambda: _native_peer_masks_64(composer, place, operand, char),
+            missing_limit=C.TYPICAL_GLYPH,
+            skip_places=C.COMBINING_PLACES | C.ENCLOSING_PLACES,
+            overlay=C.OVERLAY,
+        ):
+            return None
     at = {id(c): k for k, c in enumerate(composer.font.glyph(char).contours)}
     out = {"b": _r(piece.box), "fr": _r(host.frame), "wh": int(host.whole), "g": round(float(host.gap), 2)}
     indices = [at.get(id(c)) for c in piece.contours]
@@ -446,6 +503,8 @@ def _clear_host_caches(composer: C.Composer) -> None:
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_own_counts"):
         getattr(composer, name).clear()
+    if hasattr(composer, "_export_peer_masks_64"):
+        composer._export_peer_masks_64.clear()
     composer.__dict__.pop("_plain", None)
     gc.collect()
 
@@ -596,11 +655,28 @@ def char_record(composer: C.Composer, char: str, places: list[str], table: L.Tab
         groups = composer.kvg.groups(char) if composer.kvg is not None else None
         if groups:
             out["G"]["sg"] = groups
-        # ㇯ takes KanjiVG's word only for a glyph of the variable font (`Composer._without`).
+        # ㇯ takes KanjiVG's word for contour-grain cuts on the style's own font, and precomputed
+        # overlapping-stroke cuts (`lo`) where contours are shared or an occurrence index is given.
         gone = (composer.kvg.taken(char) if composer.kvg is not None and composer.font.own(char)
                 and not composer.wrong_cut(char) else None)
         if gone:
             out["G"]["ls"] = gone
+        if composer.kvg is not None and not composer.wrong_cut(char):
+            overlap = composer.kvg.taken_overlap(char, already=set(gone) if gone else None)
+            if overlap:
+                encoded: dict[str, dict | str] = {}
+                for name, value in overlap.items():
+                    if isinstance(value, str):
+                        encoded[name] = value
+                    else:
+                        untouched, cut = value
+                        entry: dict = {}
+                        if untouched:
+                            entry["u"] = untouched
+                        if cut:
+                            entry.update(part_record(C.Part(cut)))
+                        encoded[name] = entry
+                out["G"]["lo"] = encoded
     if char in composer.sequences:
         out["s"] = composer.sequences[char]
     if char in composer.atomic:
@@ -1034,6 +1110,7 @@ RECORD = {
     "G": "the key's own glyph: v 1 when the variable font draws it (its strokes can be weighted), else a fallback's, with w its measured stroke widths; every character a sequence describes has one",
     "b": "box (x0, y0, x1, y1), font units, y up",
     "ls": "in G: what ㇯ takes out of the character by KanjiVG (kanjivg_cuts.Cutter.taken): {name: the indices of the contours that go}, a name being a component KanjiVG groups in it (or a form or base of that component) or a stroke it has just one of, by its type or the character written for it. A port draws ㇯ of the character and that name as the glyph without those contours, fitted to the region",
+    "lo": "in G: precomputed overlapping-stroke ㇯ cuts (kanjivg_cuts.Cutter.taken_overlap) for shared contours and 1-based indexed occurrences (`name@k`): {key: {u?: untouched glyph contour indices, b?, p?, w?: part_record of cut contours} | alias_key}, drawn inside the host glyph's own box",
     "p": "contours: [commands, light points, move to constants.HEAVY], points int16 little-endian base64, x y interleaved, in 1/quant units",
     "commands": "M one point, L one point, Q<n> n points of a TrueType quadratic run (implied on-curve points between off-curve ones), Q<n>* when the contour closes on an implied point: it starts midway between the last and first",
     "s": "the character's sequence", "e": "the character a sequence describes (its own record holds G, a, s)", "at": "atomic: drawn whole",
@@ -1292,7 +1369,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                 {"fields": ["at"], "name": "hfhchan/ids v1.0.2 (ids-20240112.txt)", "attribution": "Copyright (c) 2021 Henry Chan, hfhchan/ids",
                  "url": "https://github.com/hfhchan/ids", "licence": "MIT", "text": "MIT-hfhchan-ids.txt",
                  "note": "only the list of characters it leaves undecomposed"},
-                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
+                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd", "G.ls", "G.lo"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
             ],
         },
     }

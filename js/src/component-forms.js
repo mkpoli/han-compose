@@ -5,7 +5,10 @@ import generated from './component-forms.json' with { type: 'json' }
 import overrides from './component-forms-overrides.json' with { type: 'json' }
 import inwardGrass from './inward-grass-forms.json' with { type: 'json' }
 import splitGrass from './split-grass-forms.json' with { type: 'json' }
+import { tianFamily } from './variants.js'
+import tianForms from './tian-forms.json' with { type: 'json' }
 import dotForms from './ucv-dot-forms.json' with { type: 'json' }
+import feiForms from './fei-forms.json' with { type: 'json' }
 import muNet from './mu-net-forms.json' with { type: 'json' }
 import yaoNumbered from './yao-numbered.json' with { type: 'json' }
 import waterStrokeRow from './water-stroke-row.json' with { type: 'json' }
@@ -14,7 +17,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
-import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
+import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
@@ -52,6 +55,54 @@ const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]
   }))]))
 for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
+// In 𭑈 the second 天 reaches under the first by 14% of a half-cell. Its
+// placement includes that overhang, so the editor can select the entire sweep.
+const tianOverhang = 0.14
+
+function pairedTian(part, frame, left, longer) {
+  const [x0, y0, x1, y1] = frame
+  const w = x1 - x0, h = y1 - y0
+  // Across the six faces the two inner horizontal ends lie above these guides.
+  // Measure each terminal before extending the bar, keeping its serif intact.
+  const join = 0.49, top = 0.78
+  const inset = [1, 1]
+  for (const { light } of part.contours) {
+    for (let i = 0; i < light.length; i += 2) {
+      const y = (light[i + 1] - y0) / h
+      if (y < join) continue
+      const bar = y > top ? 0 : 1
+      const distance = left ? x1 - light[i] : light[i] - x0
+      inset[bar] = Math.min(inset[bar], distance / w)
+    }
+  }
+  // Clearances from the centre line in half-cell units, top then middle.
+  const shifts = [longer ? 0.022 : 0.07, 0.032].map((gap, bar) =>
+    left ? inset[bar] - gap : (gap + tianOverhang) / (1 + tianOverhang) - inset[bar])
+  const contours = part.contours.map(contour => {
+    const points = contour.light.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const x = (points[i] - x0) / w, y = (points[i + 1] - y0) / h
+      if (y >= join) {
+        const reach = left ? x - 0.55 : 0.34 - x
+        points[i] += shifts[y > top ? 0 : 1] * Math.max(0, Math.min(1, reach / 0.13)) * w
+      }
+    }
+    return { ...contour, light: points, heavy: points }
+  })
+  return derived(part, contours, frame)
+}
+
+// Each 天 is a single operand, including when the two lengths occur side by side.
+for (const [style, lengths] of Object.entries(tianForms)) {
+  for (const { id, text, aliases = [] } of tianFamily.forms) {
+    const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
+    const form = { ...formOf([lengths[id]]), atomic: true, donors }
+    const left = formOf([lengths.beforeTian[id]]).parts[0]
+    form.beforeTian = pairedTian(left, form.frame, true, id === 'longer')
+    form.afterTian = pairedTian(form.parts[0], form.frame, false, id === 'longer')
+    for (const key of [text, ...aliases]) styles[style].set(key, form)
+  }
+}
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
@@ -67,6 +118,54 @@ for (const [style, characters] of Object.entries(dotForms.dots)) {
 for (const [style, sequences] of Object.entries(dotForms.ids)) {
   for (const [sequence, contours] of Object.entries(sequences)) {
     styles[style].set(sequence, formOf([contours]))
+  }
+}
+// Move the start of the bar to the right edge of 丿, preserving the bend and marks.
+function flightRow(wing, join) {
+  const [start, , end] = union(wing.map(([, points]) => pointsBox(points)))
+  const middle = (start + end) / 2
+  return wing.map(([ops, points]) => [ops, points.map((v, i) =>
+    i % 2 || v >= middle ? v : v + (join - start) * (middle - v) / (middle - start))])
+}
+// Fit the shared outlines before grouping them by IDS leaf. All three
+// readings beside 番 share the same positions for 番, 于 and the wing.
+function fitFlightStroke(contours, [l, b, r, t]) {
+  const [x0, y0, x1, y1] = union(contours.map(([, points]) => pointsBox(points)))
+  const sx = (r - l) / (x1 - x0)
+  const sy = (t - b) / (y1 - y0)
+  return contours.map(([ops, points]) => [ops, points.map((v, i) =>
+    i % 2 ? b + (v - y0) * sy : l + (v - x0) * sx)])
+}
+for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
+  const map = styles[style] ??= new Map()
+  map.set('⿰丿飞', {
+    ...formOf([bare.lower, flightRow(bare.wing, bare.join)]), rootBox: bare.box, donors: ['九', '飞'],
+  })
+  for (const [prefix, form] of [['', single], ['⿰番', row]]) {
+    const { boxes, strokeBoxes } = form
+    const strokes = strokeBoxes
+      ? form.strokes.map((group, i) => fitFlightStroke(group, strokeBoxes[i]))
+      : form.strokes
+    const fan = prefix ? [strokes[0]] : []
+    const [ding, bar, sweep, bend, slash, dot] = strokes.slice(fan.length)
+    const yu = [...ding, ...bar]
+    const wing = [...bend, ...slash, ...dot]
+    const donors = ['丁', style === 'regular' ? '于' : '二', '飞']
+    if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
+    // Beside 番 both sweeps follow the same lower curve, cut from 飜 or 九.
+    const lowerDonors = prefix && (style === 'sans' || style === 'serif') ? donors : [...donors, '九']
+    map.set(prefix + '⿻于⿰丿飞', {
+      ...formOf([...fan, yu, form.lower, flightRow(wing, form.join)]),
+      rootBox: boxes[0], donors: lowerDonors,
+    })
+    // In the connected spellings of 飛 the longer sweep reaches the middle bar.
+    const connected = (groups, rootBox) => ({
+      ...formOf([...fan, ...groups]), donors: prefix ? lowerDonors : [...donors, '丿'], rootBox,
+    })
+    map.set(prefix + '⿻丁⿻丆飞', connected([ding, [...bar, ...sweep], wing], boxes[1]))
+    const jiu = connected([yu, [...sweep, ...bend], slash, dot], boxes[2])
+    map.set(prefix + '⿻于⿷九⿱丿丶', jiu)
+    map.set(prefix + '⿻于⿺九⿱丿丶', jiu)
   }
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
@@ -179,13 +278,42 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   // stays floating in that character space;
   // complete native glyphs retain their designed proportions and side bearings.
   // Nested forms use the description's contextual row/column allocation.
-  const target = atRoot ? mapped(frame, constants.face, region) : region
+  const target = atRoot ? mapped(form.rootBox ?? frame, constants.face, region) : region
   const font = style === 'regular' ? 'TW-Kai' : style === 'pen-writing' ? 'Kureedo' : style === 'fangsong' ? 'Zhuque Fangsong' : style === 'woodblock' ? 'Nôm Na Tống' : `Noto ${style === 'serif' ? 'Serif' : 'Sans'} CJK`
   const editorial = editorialForms.get(text)
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
 }
+// Placement is independent of the two first-stroke lengths.
+export function tianPair(op, children, region, style, exclude) {
+  if ((op !== '⿰' && op !== '⿱') || children.length !== 2) return null
+  const [a, b] = children
+  const catalogue = forms(style)
+  const left = catalogue?.get(a)?.beforeTian
+  const right = catalogue?.get(b)?.afterTian
+  if (!left || !right || exclude?.has(a) || exclude?.has(b)) return null
+  const first = region.slice(), second = region.slice()
+  if (op === '⿰') {
+    if (exclude?.has('規')) return null
+    const half = (region[2] - region[0]) / 2
+    first[2] = region[0] + half
+    second[0] = first[2] - half * tianOverhang
+  } else {
+    const cell = (region[3] - region[1]) * 0.485
+    first[1] = region[3] - cell
+    second[3] = region[1] + cell
+  }
+  const one = componentParts(a, first, style, false, exclude)
+  const two = componentParts(b, second, style, false, exclude)
+  if (!one || !two) return null
+  if (op === '⿰') {
+    one[0].part = left
+    two[0].part = right
+  }
+  return [one, two]
+}
+
 export function componentDrawing(text, style = 'sans') {
   const form = numberedDrawing(text, style)
   if (form) {

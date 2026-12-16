@@ -344,6 +344,24 @@
         "contours": [
           1
         ]
+      },
+      "𠄎": {
+        "host": "乃",
+        "digest": "f79bf3666d0d94e4c0d1556e42dca2b4e559e367e9b267087d58b43d7d5aa96a",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              38,
+              73
+            ],
+            [
+              0,
+              21
+            ]
+          ]
+        }
       }
     },
     "regular": {
