@@ -5,6 +5,8 @@ import generated from './component-forms.json' with { type: 'json' }
 import overrides from './component-forms-overrides.json' with { type: 'json' }
 import inwardGrass from './inward-grass-forms.json' with { type: 'json' }
 import splitGrass from './split-grass-forms.json' with { type: 'json' }
+import { tianFamily } from './variants.js'
+import tianForms from './tian-forms.json' with { type: 'json' }
 import dotForms from './ucv-dot-forms.json' with { type: 'json' }
 import muNet from './mu-net-forms.json' with { type: 'json' }
 import yaoNumbered from './yao-numbered.json' with { type: 'json' }
@@ -52,6 +54,54 @@ const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]
   }))]))
 for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
+// In 𭑈 the second 天 reaches under the first by 14% of a half-cell. Its
+// placement includes that overhang, so the editor can select the entire sweep.
+const tianOverhang = 0.14
+
+function pairedTian(part, frame, left, longer) {
+  const [x0, y0, x1, y1] = frame
+  const w = x1 - x0, h = y1 - y0
+  // Across the six faces the two inner horizontal ends lie above these guides.
+  // Measure each terminal before extending the bar, keeping its serif intact.
+  const join = 0.49, top = 0.78
+  const inset = [1, 1]
+  for (const { light } of part.contours) {
+    for (let i = 0; i < light.length; i += 2) {
+      const y = (light[i + 1] - y0) / h
+      if (y < join) continue
+      const bar = y > top ? 0 : 1
+      const distance = left ? x1 - light[i] : light[i] - x0
+      inset[bar] = Math.min(inset[bar], distance / w)
+    }
+  }
+  // Clearances from the centre line in half-cell units, top then middle.
+  const shifts = [longer ? 0.022 : 0.07, 0.032].map((gap, bar) =>
+    left ? inset[bar] - gap : (gap + tianOverhang) / (1 + tianOverhang) - inset[bar])
+  const contours = part.contours.map(contour => {
+    const points = contour.light.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const x = (points[i] - x0) / w, y = (points[i + 1] - y0) / h
+      if (y >= join) {
+        const reach = left ? x - 0.55 : 0.34 - x
+        points[i] += shifts[y > top ? 0 : 1] * Math.max(0, Math.min(1, reach / 0.13)) * w
+      }
+    }
+    return { ...contour, light: points, heavy: points }
+  })
+  return derived(part, contours, frame)
+}
+
+// Each 天 is a single operand, including when the two lengths occur side by side.
+for (const [style, lengths] of Object.entries(tianForms)) {
+  for (const { id, text, aliases = [] } of tianFamily.forms) {
+    const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
+    const form = { ...formOf([lengths[id]]), atomic: true, donors }
+    const left = formOf([lengths.beforeTian[id]]).parts[0]
+    form.beforeTian = pairedTian(left, form.frame, true, id === 'longer')
+    form.afterTian = pairedTian(form.parts[0], form.frame, false, id === 'longer')
+    for (const key of [text, ...aliases]) styles[style].set(key, form)
+  }
+}
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
@@ -186,6 +236,35 @@ export function componentParts(text, region = constants.face, style = 'sans', at
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
 }
+// Placement is independent of the two first-stroke lengths.
+export function tianPair(op, children, region, style, exclude) {
+  if ((op !== '⿰' && op !== '⿱') || children.length !== 2) return null
+  const [a, b] = children
+  const catalogue = forms(style)
+  const left = catalogue?.get(a)?.beforeTian
+  const right = catalogue?.get(b)?.afterTian
+  if (!left || !right || exclude?.has(a) || exclude?.has(b)) return null
+  const first = region.slice(), second = region.slice()
+  if (op === '⿰') {
+    if (exclude?.has('規')) return null
+    const half = (region[2] - region[0]) / 2
+    first[2] = region[0] + half
+    second[0] = first[2] - half * tianOverhang
+  } else {
+    const cell = (region[3] - region[1]) * 0.485
+    first[1] = region[3] - cell
+    second[3] = region[1] + cell
+  }
+  const one = componentParts(a, first, style, false, exclude)
+  const two = componentParts(b, second, style, false, exclude)
+  if (!one || !two) return null
+  if (op === '⿰') {
+    one[0].part = left
+    two[0].part = right
+  }
+  return [one, two]
+}
+
 export function componentDrawing(text, style = 'sans') {
   const form = numberedDrawing(text, style)
   if (form) {
