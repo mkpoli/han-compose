@@ -375,15 +375,22 @@ const CLOSED_SPAN = 0.6
 const MIDDLE_BAND = 0.4
 /** Middle operands drawn as a closed box: they need height to keep their counter open. */
 const ENCLOSED_MIDDLE = new Set(['口', '日', '田', '目', '罒', '回', '囗', '曰'])
-/** Box, frame, and stacked-box bodies pierced down the vertical center by 乚 in ⿻ overlays
- *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.). */
-const YIN_PIERCE_BODIES = new Set([
-  '口', '日', '曰', '田', '目', '白', '自', '四', '囗', '臼',
-  '吕', '呂', '昌', '品', '凵', '冂', '冃', '冊', '曲', '由', '甲', '申', '凸', '凹', 'コ',
+/** Single strokes outside the CJK Strokes block: none is a body for 乚 to pierce in a ⿻ overlay. */
+const YIN_PIERCE_SKIP = new Set([
+  '丶', '丿', '丨', '亅', '乚', '乙', '𠃊', '𠄌', '𠃋', '𠃌', '𠃍', '𠃑', '𠄎', '乀', '乁', '乛', '𡿨', '⺃',
 ])
-/** Cover or bar parts that may accompany a box body in a 乚-pierced vertical stack (e.g. ⿻乚⿱冖冂). */
-const YIN_PIERCE_STACK_EXTRAS = new Set(['冖', '一'])
-/** Enclosure operators whose frame outer (in YIN_PIERCE_BODIES) 乚 pierces down the vertical centerline. */
+/** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
+ *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
+const yinPierceLeaf = ch => {
+  if (ch === '㇐') return true
+  const code = ch.codePointAt(0) ?? 0
+  return ch[0] !== EMPTY && !YIN_PIERCE_SKIP.has(ch) && !(code >= 0x31C0 && code <= 0x31EF)
+}
+/** Whether `node` holds 乚 or, with `body`, a leaf 乚 can pierce. */
+const yinPierceHolds = (node, body) => typeof node === 'string'
+  ? (body ? yinPierceLeaf(node) : node === '乚')
+  : Array.isArray(node) && node.slice(1).some(kid => yinPierceHolds(kid, body))
+/** Enclosure operators whose frame outer 乚 pierces down the vertical centerline. */
 const YIN_PIERCE_ENCLOSURES = new Set(['⿴', '⿵', '⿶'])
 /** The most of a three-band stack's height a single component over a cover takes: a hollow roof
  *  (𰀉 over 冖, the top of 橐) otherwise reads as one band too many, with the bottom squeezed. */
@@ -557,6 +564,54 @@ function enclosureRun(node) {
     node = node[1]
   }
   return isChain(node) || isEmpty(node) ? null : { base: node, slots: slots.reverse() }
+}
+
+// In either nesting order, ⿸ supplies the foot and ⿺ supplies the body above it.
+function hookedCorner(run) {
+  return run.base === '㇇' && run.slots.length === 2 && run.slots.some(s => s.op === '⿺')
+    && run.slots.find(s => s.op === '⿸' && s.child === '乚')
+}
+
+// The top bar would grow too heavy if stretched as much as the falling stroke.
+// Compress its band and distribute the extra height over the diagonal.
+function cornerHead(head, fangsong) {
+  const [left, bottom, right, top] = tightBox(head)
+  const height = top - bottom
+  const band = fangsong ? 0.35 : 0.22
+  const compression = fangsong ? 0.43 : 0.24
+  const bend = points => {
+    const out = points.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const depth = (top - points[i + 1]) / height
+      out[i + 1] += height * compression * Math.min(depth, band * (1 - depth) / (1 - band))
+      // The short stroke cut from 今 needs a longer sweep away from the upright.
+      if (fangsong) {
+        const fall = Math.max(0, (depth - 0.30) / 0.70)
+        out[i] -= (right - left) * 0.54 * fall ** 1.5
+        out[i + 1] += height * 0.20 * Math.max(0, depth - 0.85)
+      }
+    }
+    return out
+  }
+  return derived(head, head.contours.map(c => ({ ...c, light: bend(c.light), heavy: bend(c.heavy) })))
+}
+
+// Horizontal edges of a stroke at a given depth, as shares of its ink box.
+function strokeProfile(part, box) {
+  const size = 128
+  const ink = fill(rings(part.contours, part.contours.map(c => c.light), 12), size, box)
+  const edges = depth => {
+    const start = Math.floor(depth * size) * size
+    const row = ink.subarray(start, start + size)
+    const left = row.indexOf(1)
+    return left < 0 ? null : [left / size, (row.lastIndexOf(1) + 1) / size]
+  }
+  // The upright is on the left. Only the far end of the foot turns up.
+  const tipHeight = () => {
+    const tip = ink.findIndex((v, i) => v && i % size >= size * 0.75)
+    return tip < 0 ? 0 : 1 - Math.floor(tip / size) / size
+  }
+  return { edges, tipHeight }
 }
 
 // Prefer openings in the same row (⿵, ⿶) or column (⿷, ⿼ and
@@ -1288,7 +1343,10 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('企')
     }
     const run = enclosureRun(node)
-    if (run) out.add(run.base)
+    if (run) {
+      out.add(run.base)
+      if (hookedCorner(run)) out.add('乚')
+    }
     if (isYouOverlay(node)) { out.add('尤'); out.add('口') }
     if (op === '⿻' && (children[1] === '土' || children[1] === '士')) {
       out.add(children[1])
@@ -2445,7 +2503,8 @@ export class Composer {
       const run = this.sharedRooms(node, cell)
       if (run) {
         emitCell(run.frame, run.base)
-        for (const { child, room: [x0, y0, x1, y1] } of run.slots) {
+        for (const { child, part, room: [x0, y0, x1, y1] } of run.slots) {
+          if (part) { emitCell(part, child); continue }
           walk(child, [(x0 - f[0]) / width, 1 - (y1 - f[1]) / height,
             (x1 - f[0]) / width, 1 - (y0 - f[1]) / height], depth + 1)
         }
@@ -2576,6 +2635,8 @@ export class Composer {
     clearHookContacts(this, out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
+    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame'))
+      this.preserveEnclosureInk(tree, tree, out, region)
     return out
   }
 
@@ -2736,7 +2797,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && this.yinPierceBoxes(kids, region)
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && this.yinPierceBoxes(kids, region)
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -4146,7 +4207,8 @@ export class Composer {
     // as a stack in a single opening.
     const run = this.sharedRooms(node, region)
     if (run) {
-      const inside = run.slots.flatMap(({ child, room }) => {
+      const inside = run.slots.flatMap(({ child, part, room }) => {
+        if (part) return [part]
         const parts = this.node(child, room)
         if (!parts.some(p => p.empty !== undefined || p.cut)) this.sweeps.push([[run.frame], parts])
         return parts
@@ -6776,26 +6838,34 @@ export class Composer {
   }
 
   /** Rearrange the interior without changing the established visible size at the same em. */
-  preserveEnclosureInk(tree, rendered, parts) {
+  preserveEnclosureInk(tree, rendered, parts, cellRegion = null) {
     if (this.partial || !Array.isArray(tree)) return
     const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
     if ((!top && !parts.some(p => p.sharedFrame)) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
     const shared = new Set(parts.map(p => p.sharedFrame).filter(Boolean))
     const disableRules = [...(this.disabledRules ?? [])]
-    if (top) disableRules.push('top-enclosure-layout')
-    disableRules.push(...shared)
+    // The unjoined layout can itself use the ordinary corner rules.
+    const hooked = shared.has('hooked-stroke-frame')
+    if (hooked) disableRules.push('hooked-stroke-frame')
+    else {
+      if (top) disableRules.push('top-enclosure-layout')
+      disableRules.push(...shared)
+    }
     const ordinary = new Composer(this.data, {
       face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars,
       disableRules,
     })
     let baseline
-    try { baseline = ordinary.compose(keyOf(shared.size ? rendered : tree)) } catch (error) {
+    try {
+      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion) : ordinary.compose(keyOf(shared.size ? rendered : tree))
+    } catch (error) {
       if (!(error instanceof LookupError)) throw error
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => shared.has('multiple-openings') ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
+    const extent = group => hooked || shared.has('multiple-openings')
+      ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
     for (const part of parts) {
@@ -7321,9 +7391,13 @@ export class Composer {
     let best = null
     const isLeaf = typeof node === 'string'
     const need = this.outlines(node), stroked = this.stroked(node)
+    // 乚 cut from around a host's contents is drawn to hold them, too wide to pierce its body.
+    // Only where both operands can be drawn apart; otherwise the host is all there is.
+    const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierce(node.slice(1), region)
     for (const name of names) {
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
+        if (pierced && place.endsWith('0') && place[0] in this.ENCLOSE) continue
         for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
           if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
@@ -7660,20 +7734,18 @@ export class Composer {
     return Math.max(0.04, Math.min(0.30, mid))
   }
 
-  /** Whether `body` is a box, frame, or stacked-box structure pierced vertically by 乚. */
+  /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
   isYinPierceBody(body) {
-    if (typeof body === 'string') return YIN_PIERCE_BODIES.has(body)
+    if (typeof body === 'string') return yinPierceLeaf(body)
     if (!Array.isArray(body) || body.length < 3) return false
     const [op, ...kids] = body
-    if (op === '⿱' || op === '⿳') {
-      return kids.some(k => typeof k === 'string' && YIN_PIERCE_BODIES.has(k))
-        && kids.every(k => typeof k === 'string' && (YIN_PIERCE_BODIES.has(k) || YIN_PIERCE_STACK_EXTRAS.has(k)))
-    }
-    return YIN_PIERCE_ENCLOSURES.has(op) && typeof kids[0] === 'string' && YIN_PIERCE_BODIES.has(kids[0])
+    if (yinPierceHolds(body, false)) return false
+    if (op === '⿱' || op === '⿳') return kids.some(k => yinPierceHolds(k, true))
+    return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /** Target boxes for 乚 piercing vertically through the center of a box, frame, or stacked body
-   *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.), shared by `overlay` and `sketch`. */
+  /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
+   *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
     if (children.length !== 2) return null
     const yinIdx = children[0] === '乚' ? 0 : children[1] === '乚' ? 1 : -1
@@ -7684,24 +7756,126 @@ export class Composer {
     if (this.overlayTeachers(children).some(t => t.written[0] === keys[0] && t.written[1] === keys[1])) return null
     const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
     const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
-    const bodyNorm = body === '口' ? [0.00, 0.24, 0.86, 0.78] : [0.00, 0.22, 0.86, 0.83]
-    const cx = (bodyNorm[0] + bodyNorm[2]) / 2
-    const yinLeft = Math.max(0.25, Math.min(0.45, (cx - stem) / (1 - stem)))
+    const bars = body === '一' || body === '㇐' || body === '二' || body === '三'
+    const bodyNorm = body === '口' ? [0.03, 0.26, 0.88, 0.78]
+      : bars ? [0.00, 0.28, 1.00, 0.78]
+      : [0.02, 0.22, 0.88, 0.82]
+    // Bars run the full width and 乚 crosses them left of the middle, as in 七 and 毛.
+    const cx = bars ? 0.42 : (bodyNorm[0] + bodyNorm[2]) / 2
+    const yinLeft = Math.max(0.28, Math.min(0.48, (cx - stem) / (1 - stem)))
     const yinNorm = [yinLeft, 0.00, 1.00, 1.00]
     const norms = yinIdx === 0 ? [yinNorm, bodyNorm] : [bodyNorm, yinNorm]
     return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
   }
 
-  /** 乚 piercing vertically through the center of a box, frame, or stacked body. */
+  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+   *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+  inkColumns(parts, span, size = 96) {
+    const grid = new Uint8Array(size * size)
+    const [gx0, gy0, gx1, gy1] = span
+    if (!(gx1 > gx0 && gy1 > gy0)) return null
+    for (const p of parts) {
+      if (!p.part?.contours?.length) continue
+      const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+      if (!(sx1 > sx0 && sy1 > sy0)) continue
+      const mask = fill(rings(p.part.contours, p.part.contours.map(c => c.light), 8), size, p.source)
+      for (let row = 0; row < size; row++) {
+        const y = ty1 - (row + 0.5) / size * (ty1 - ty0)
+        const gr = Math.floor((gy1 - y) / (gy1 - gy0) * size)
+        if (gr < 0 || gr >= size) continue
+        for (let col = 0; col < size; col++) {
+          if (!mask[row * size + col]) continue
+          const x = tx0 + (col + 0.5) / size * (tx1 - tx0)
+          const gc0 = Math.floor((x - (tx1 - tx0) / (2 * size) - gx0) / (gx1 - gx0) * size)
+          const gc1 = Math.floor((x + (tx1 - tx0) / (2 * size) - gx0) / (gx1 - gx0) * size)
+          for (let gc = Math.max(0, gc0); gc <= Math.min(size - 1, gc1); gc++) grid[gr * size + gc] = 1
+        }
+      }
+    }
+    let top = size, bottom = -1
+    const counts = Array.from({ length: size }, () => 0)
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        if (!grid[row * size + col]) continue
+        counts[col]++
+        if (row < top) top = row
+        if (row > bottom) bottom = row
+      }
+    }
+    if (bottom < top) return null
+    // A bar alone is as tall as its ink; measured against its width as well, it is no stem.
+    const wide = counts.filter(n => n).length
+    return counts.map(n => n / Math.max(bottom - top + 1, wide / 2))
+  }
+
+  /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
+   *  between two stems (北, 日), whichever lies nearest the middle of its ink.
+   *  @param {any[]} parts @param {number[]} span @returns {number | null} */
+  yinAxis(parts, span) {
+    // A mirrored part is not where its target says.
+    if (parts.some(p => p.flips?.length)) return null
+    const columns = this.inkColumns(parts, span)
+    if (!columns) return null
+    const size = columns.length
+    let lo = 0, hi = size - 1
+    while (lo < size && !columns[lo]) lo++
+    while (hi >= 0 && !columns[hi]) hi--
+    if (hi <= lo) return null
+    const stems = []
+    for (let col = lo; col <= hi; col++) {
+      if (columns[col] < 0.6) continue
+      let end = col
+      while (end < hi && columns[end + 1] >= 0.6) end++
+      stems.push([col, end + 1])
+      col = end
+    }
+    const middle = (lo + hi + 1) / 2
+    const lines = stems.map(([a, b]) => (a + b) / 2)
+    for (let i = 1; i < stems.length; i++) lines.push((stems[i - 1][1] + stems[i][0]) / 2)
+    // Level bars alone (二) give no line to follow.
+    if (!lines.length) return null
+    let best = lines.reduce((a, b) => Math.abs(a - middle) <= Math.abs(b - middle) ? a : b)
+    if (Math.abs(best - middle) > 0.2 * (hi + 1 - lo)) best = middle
+    return span[0] + best / size * (span[2] - span[0])
+  }
+
+  /** 乚 piercing vertically through the center of a body. */
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
     if (!boxes) return null
-    return children.flatMap((child, j) => this.node(child, boxes[j]))
+    let drawn
+    try {
+      drawn = children.map((child, j) => this.node(child, boxes[j]))
+    } catch (error) {
+      // An operand drawn only as a cut from an overlay teacher is left to the teachers.
+      if (error instanceof LookupError) return null
+      throw error
+    }
+    const yinIdx = children[0] === '乚' ? 0 : 1
+    const yin = drawn[yinIdx], body = drawn[1 - yinIdx]
+    // What a subtraction leaves is not read off its parts.
+    const axis = children.some(subtracts) ? null : this.yinAxis(body, region)
+    const hook = yin.length === 1 && !yin[0].flips?.length ? yin[0] : null
+    if (axis !== null && hook) {
+      const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
+      const share = this.yinStemShare({ ...hook.part, box: hook.source })
+      // 乚 keeps its right edge and takes its stem to the line, between half and three quarters
+      // of the width; the body moves to meet it over what is left.
+      const left = Math.max(x1 - 0.75 * width, Math.min(x1 - 0.5 * width, (axis - share * x1) / (1 - share)))
+      hook.target = [left, y0, x1, y1]
+      const rest = left + share * (x1 - left) - axis
+      if (Math.abs(rest) > 1e-6) {
+        const box = union(body.map(p => p.target))
+        const moved = Math.max(region[0] - box[0], Math.min(region[2] - box[2], rest))
+        for (const p of body) p.target = [p.target[0] + moved, p.target[1], p.target[2] + moved, p.target[3]]
+      }
+    }
+    return drawn.flat()
   }
 
   /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
-   *  口 sits at the top, 乚 bisects 口 from its top bar down to the bottom hook, <left> fills the
-   *  lower-left quadrant, and <right> fills the lower-right opening inside 乚's hook. */
+   *  口 spans the top, 乚 bisects it from its top bar down to the bottom hook, and <left> and
+   *  <right> meet the stem from either side below, in the proportions of the faces' own 黽. */
   minFrameBoxes(node, region) {
     if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿷') return null
     const [, wrap, right] = node
@@ -7712,12 +7886,12 @@ export class Composer {
     if (yinIdx < 0) return null
     const yinGlyph = !this.excluded('乚') ? this.glyph('乚') : null
     const stem = yinGlyph ? this.yinStemShare(yinGlyph) : 0.10
-    const kouNorm = [0.06, 0.62, 0.86, 0.96]
+    const kouNorm = [0.06, 0.70, 0.87, 0.97]
     const cx = (kouNorm[0] + kouNorm[2]) / 2
-    const yinLeft = Math.max(0.28, Math.min(0.46, (cx - stem) / (1 - stem)))
-    const yinNorm = [yinLeft, 0.00, 1.00, 0.96]
-    const leftNorm = [0.04, 0.04, cx - 0.08, 0.58]
-    const rightNorm = [cx + 0.08, 0.22, 0.90, 0.58]
+    const yinLeft = Math.max(0.28, Math.min(0.48, (cx - stem) / (1 - stem)))
+    const yinNorm = [yinLeft, 0.00, 1.00, 0.97]
+    const leftNorm = [0.04, 0.08, cx - 0.05, 0.64]
+    const rightNorm = [cx + 0.05, 0.18, 0.89, 0.64]
     const toBox = norm => mapped(norm, [0, 0, 1, 1], region)
     return [
       [core[1], toBox(yinIdx === 0 ? yinNorm : kouNorm)],
@@ -7727,11 +7901,18 @@ export class Composer {
     ]
   }
 
-  /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
+  /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> as four operands under a full-width top 口. */
   minFrame(node, region) {
     const entries = this.minFrameBoxes(node, region)
     if (!entries) return null
-    return entries.flatMap(([child, box]) => this.node(child, box))
+    return entries.flatMap(([child, box], i) => {
+      if (i < 2 && child === '口' && !this.excluded('口')) {
+        const kouGlyph = this.drawnGlyph('口', true)
+        // The walls keep their full-width scale so they match the stem of 乚 they flank.
+        if (kouGlyph) return [{ ...placed(kouGlyph, kouGlyph.box, box, this.ink('口'), 'glyph 口'), stemStretched: true }]
+      }
+      return this.node(child, box)
+    })
   }
 
   /** Shared host carrying both 亻 (L) and a short vertically-inset 丨 (C) in a ⿲亻丨X character
@@ -7872,7 +8053,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = this.yinPierce(children, region)
+    const pierced = nonTrivialNote ? null : this.yinPierce(children, region)
     if (pierced) return pierced
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
@@ -8149,11 +8330,52 @@ export class Composer {
       this.glyph('口') && this.glyph('尤') ? youCorners() : null
   }
 
+  /** Join 乚 to the falling stroke of ㇇ before seating the upper-right operand.
+   *  The two strokes remain separate leaves. Proportions follow the reference in #685. */
+  hookedStrokeFrame(run, region, foot) {
+    if (this.excluded(foot.child) || this.forced(foot.child)) return null
+    const glyph = this.drawnGlyph(run.base)
+    let hook = this.drawnGlyph(foot.child)
+    if (!glyph || !hook) return null
+    const head = cornerHead(glyph, this.fontStyle === 'fangsong')
+    if (this.fontStyle === 'fangsong') {
+      // Widen the floor of the narrow 乚 without doubling its stem weight.
+      const [x0, , x1] = tightBox(hook)
+      const taper = points => points.map((v, i) => i % 2 ? v : v - 0.46 * Math.min(v - x0, (x1 - v) * 0.65))
+      hook = derived(hook, hook.contours.map(c => ({ ...c, light: taper(c.light), heavy: taper(c.heavy) })))
+    }
+    const headBox = tightBox(head), hookBox = tightBox(hook)
+    const headWidth = 0.37, headHeight = 0.91, hookHeight = 0.64, depth = 0.10
+    // The outlines separate a tenth of the way down 乚. Align their facing edges
+    // there and keep the brush cap inside the outer edge of the falling stroke.
+    const { edges } = strokeProfile(head, headBox)
+    const footProfile = strokeProfile(hook, hookBox)
+    const cap = edges((1 - hookHeight) / headHeight)
+    const slope = edges((1 - hookHeight * (1 - depth)) / headHeight)
+    const stem = footProfile.edges(depth)
+    if (!cap || !slope || !stem || stem[0] >= headWidth * slope[1]) return null
+    const left = Math.max(headWidth * cap[0], (headWidth * slope[1] - stem[0]) / (1 - stem[0]))
+    const seat = box => mapped(box, [0, 0, 1, 1], region)
+    const frame = placed(head, headBox, seat([0, 1 - headHeight, headWidth, 1]), this.ink(run.base), `glyph ${run.base}`)
+    frame.sharedFrame = 'hooked-stroke-frame'
+    foot.room = seat([left, 0, 1, hookHeight])
+    foot.part = placed(hook, hookBox, foot.room, this.ink(foot.child), `glyph ${foot.child}`)
+    frame.fixed = foot.part.fixed = true
+    const floor = Math.max(0.20, hookHeight * footProfile.tipHeight() + 0.04)
+    run.slots.find(s => s.op === '⿺').room = seat([0.425, floor, 0.94, 0.975])
+    return { ...run, frame }
+  }
+
   /** Measure every opening against the bare frame before drawing any contents.
    * Otherwise the counter of a placed 口 can become the next operand's room. */
   sharedRooms(node, region) {
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
+    const foot = hookedCorner(run)
+    if (foot && this.ruleOn('hooked-stroke-frame')) {
+      const joined = this.hookedStrokeFrame(run, region, foot)
+      if (joined) return joined
+    }
     const { base, slots } = run
     const ops = new Set(slots.map(slot => slot.op))
     const distinctCorners = ops.size === slots.length && slots.every(slot => corners.has(slot.op))

@@ -970,7 +970,7 @@ export declare class Composer {
      *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
     topFrameInner(op: any, children: any, outer: any, region: any): any;
     /** Rearrange the interior without changing the established visible size at the same em. */
-    preserveEnclosureInk(tree: any, rendered: any, parts: any): void;
+    preserveEnclosureInk(tree: any, rendered: any, parts: any, cellRegion?: null): void;
     /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
      *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
      *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
@@ -1084,18 +1084,25 @@ export declare class Composer {
     doubleTurnParts(node: any, region: any): any;
     /** Normalized horizontal center of 乚's vertical stem inside its own bounding box. */
     yinStemShare(part: any, size?: number): number;
-    /** Whether `body` is a box, frame, or stacked-box structure pierced vertically by 乚. */
-    isYinPierceBody(body: any): boolean;
-    /** Target boxes for 乚 piercing vertically through the center of a box, frame, or stacked body
-     *  (⿻乚口, ⿻口乚, ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, etc.), shared by `overlay` and `sketch`. */
+    /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
+    isYinPierceBody(body: any): any;
+    /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
+     *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
     yinPierceBoxes(children: any, region: any): any[][] | null;
-    /** 乚 piercing vertically through the center of a box, frame, or stacked body. */
+    /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+     *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+    inkColumns(parts: any[], span: number[], size?: number): number[] | null;
+    /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
+     *  between two stems (北, 日), whichever lies nearest the middle of its ink.
+     *  @param {any[]} parts @param {number[]} span @returns {number | null} */
+    yinAxis(parts: any[], span: number[]): number | null;
+    /** 乚 piercing vertically through the center of a body. */
     yinPierce(children: any, region: any): any;
     /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
-     *  口 sits at the top, 乚 bisects 口 from its top bar down to the bottom hook, <left> fills the
-     *  lower-left quadrant, and <right> fills the lower-right opening inside 乚's hook. */
+     *  口 spans the top, 乚 bisects it from its top bar down to the bottom hook, and <left> and
+     *  <right> meet the stem from either side below, in the proportions of the faces' own 黽. */
     minFrameBoxes(node: any, region: any): any[][] | null;
-    /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> in reading order. */
+    /** Draws a 黽-frame ⿷⿹(⿻乚口 / ⿻口乚)<left><right> as four operands under a full-width top 口. */
     minFrame(node: any, region: any): any[] | null;
     /** Shared host carrying both 亻 (L) and a short vertically-inset 丨 (C) in a ⿲亻丨X character
      *  (攸, 修, 倏, 條, 絛, 脩, …), chosen to match the right operand's ink density. */
@@ -1237,24 +1244,12 @@ export declare class Composer {
     fit(outer: any, inner: any, region: any, stem: any, C: any, options: any): boolean;
     collide(outer: any, inner: any, region: any, size: any): number;
     youOverlay(node: any): (string | string[])[] | null;
+    /** Join 乚 to the falling stroke of ㇇ before seating the upper-right operand.
+     *  The two strokes remain separate leaves. Proportions follow the reference in #685. */
+    hookedStrokeFrame(run: any, region: any, foot: any): any;
     /** Measure every opening against the bare frame before drawing any contents.
      * Otherwise the counter of a placed 口 can become the next operand's room. */
-    sharedRooms(node: any, region: any): {
-        base: any;
-        frame: {
-            part: any;
-            source: any;
-            target: any;
-            weight: number[];
-            native: any;
-            origin: any;
-        };
-        slots: {
-            op: any;
-            child: any;
-            index: number | null;
-        }[];
-    } | null;
+    sharedRooms(node: any, region: any): any;
     /** A cross or T keeps its full glyph while the operand fits proportionally in its open quadrant.
      * Enclosure teachers and swept feet describe frames; two crossing bars use their actual opening.
      */
