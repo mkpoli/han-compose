@@ -207,6 +207,39 @@ export declare class Composer {
      *  and the form placed where they were. The rest of the glyph keeps its own design and weight. */
     replaceGlyph(native: any, char: any, tree?: null): any[];
     glyph(ch: any): any;
+    /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
+    fangsongLao(ch: any): {
+        contours: any[];
+        box: number[];
+    } | null;
+    /** Both editable components of a native 耂 compound, with its joined strokes partitioned. */
+    laoDonor(char: any): {
+        glyph: any;
+        upper: {
+            contours: any[];
+            box: number[];
+        };
+        lower: {
+            contours: any[];
+            box: number[];
+        };
+        char: any;
+    } | null;
+    /** The reusable cover, without the small joined lower-stroke cap in Pen-writing 考. */
+    laoCover(): {
+        glyph: any;
+        upper: {
+            contours: any[];
+            box: number[];
+        };
+        lower: {
+            contours: any[];
+            box: number[];
+        };
+        char: any;
+    } | null;
+    /** Preserve native contacts and proportions when both written leaves belong to one donor. */
+    laoComposition(op: any, children: any, region: any): any;
     /** An ideograph of `FOOTLESS` cut from the face's own character, or null where the face draws
      *  the ideograph itself, lacks the character, or the character's foot cannot be found. */
     footless(ch: any): any;
@@ -822,7 +855,7 @@ export declare class Composer {
     } | null;
     /** These host aliases use their expanded form for glyph lookup and parent layout features. */
     requestedEnclosure(node: any): {
-        tree: (string | any[])[];
+        tree: any[];
         innerIndex: number;
     } | null;
     /** A flat stack or row holding a pair the faces draw as one prepared form takes that pair as one
@@ -1325,9 +1358,11 @@ export declare class Composer {
      *  above rests on the bar, as 學 and 覺 set the 冖 on the 𦥑. Raise the roof where the layout left
      *  a seam narrower than `FACING`; a wider gap is the layout's own. */
     closeUnderCover(op: any, children: any, groups: any): void;
-    /** A bar directly under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's width,
-     *  centred on it; bars lower in the part and non-cover stacks are left alone. */
-    fitUnderCover(op: any, children: any, groups: any): void;
+    /** Seat unfamiliar operands against the native diagonal, using 者's lower ink as a ruler. */
+    fitUnderLao(groups: any, lower: any, cover: any, region: any): void;
+    /** Clear the diagonal by yielding height, retaining the lower form's width and baseline. */
+    clearLaoSeat(top: any, bot: any, frame: any, narrow: any): void;
+    fitUnderCover(op: any, children: any, groups: any, region: any): void;
     /** The parts of the child's topmost operand, when the child is a vertical stack drawn as more
      *  than one operand. A child drawn as one piece has no operand to read, and a row (⿰, ⿲) has no
      *  single top. */
