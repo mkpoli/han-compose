@@ -3542,7 +3542,7 @@ class Composer:
         return replace(best, layout=layout), same
 
     def _requested_enclosure(self, node: Node) -> Node:
-        """Literal insertion conventions and ⿸耂 -> ⿱耂 equivalence."""
+        """Literal insertion conventions (須, 攸, 𪧇, 朕, 髟) and ⿸耂 -> ⿱耂 equivalence."""
         if isinstance(node, tuple) and len(node) == 3 and not getattr(node, "note", None):
             op, outer, inner = node
             if op == "⿹" and key(outer) in ("須", "⿰彡頁"):
@@ -3553,6 +3553,8 @@ class Composer:
                 return ("⿱", "宀", ("⿰", "爿", inner))
             if op == "⿸" and key(outer) in ("朕", "⿰月关"):
                 return ("⿰", "月", ("⿱", "关", inner))
+            if op == "⿸" and key(outer) in ("髟", "⾽", "⿰镸彡"):
+                return ("⿰", "镸", ("⿱", "彡", inner))
             if op == "⿸" and isinstance(outer, str) and outer in ("耂", "⺹"):
                 return ("⿱", outer, inner)
         return node
