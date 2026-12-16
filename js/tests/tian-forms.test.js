@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { componentParts } from '../src/component-forms.js'
+import { componentParts, tianPair } from '../src/component-forms.js'
 import { raster } from '../src/geometry.js'
 import { compose, sketch } from '../src/loader.js'
 import { onlyBundled } from '../src/local.js'
@@ -56,6 +56,28 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
     expect(a.subarray(180 * 500)).toEqual(b.subarray(180 * 500))
     expect(componentParts('&GW-u5929-g;', undefined, fontStyle)[0].part).toBe(short[0].part)
     expect(componentParts('天\u{E0101}', undefined, fontStyle)).toBeNull()
+  })
+
+  test(`the inner sweep yields independently of stroke length in ${fontStyle}`, async () => {
+    const opts = { fontStyle, separate: true }
+    const draw = text => compose(sourceFor(text, opts), text, opts)
+    const [left, right] = tianPair('⿰', ['天', '天'], [0, -120, 1000, 880], fontStyle)
+    const mask = raster([...left, ...right], 500)
+    const ink = (lo, hi) => mask.some((pixel, i) => pixel && i >= 450 * 500 && i % 500 >= lo && i % 500 < hi)
+    expect(ink(0, 120)).toBe(true)
+    expect(ink(130, 240)).toBe(false)
+    expect(ink(390, 500)).toBe(true)
+    const base = await draw('⿰天天')
+    const stacked = await draw('⿱天天')
+    for (const a of [shorter, longer, '&GW-u5929-g;']) {
+      for (const b of [shorter, longer]) {
+        const side = await draw('⿰' + a + b)
+        const vertical = await draw('⿱' + a + b)
+        expect(side.parts.map(p => p.box)).toEqual(base.parts.map(p => p.box))
+        expect(vertical.parts.map(p => p.box)).toEqual(stacked.parts.map(p => p.box))
+        if (a === '&GW-u5929-g;') expect(side.d).toBe((await draw('⿰天' + b)).d)
+      }
+    }
   })
 
   test(`both 天 spellings draw as single leaves offline in ${fontStyle}`, async () => {

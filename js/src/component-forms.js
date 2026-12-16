@@ -54,11 +54,29 @@ const styles = Object.fromEntries(Object.entries(data.forms).map(([style, forms]
   }))]))
 for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new Map()).set('⺿', formOf(groups))
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
+// The left 天 in Plangothic and Jigmo 𭑈 ends its right sweep above the baseline.
+// Keep the join, upper strokes and original coordinate frame for either length.
+function yieldingTian(part) {
+  const [x0, y0, x1, y1] = part.box
+  const cx = (x0 + x1) / 2, join = y0 + (y1 - y0) * 0.51
+  return derived(part, part.contours.map(contour => {
+    const points = contour.light.slice()
+    for (let i = 0; i < points.length; i += 2) {
+      const x = points[i], y = points[i + 1]
+      if (x <= cx || y >= join) continue
+      points[i] -= (x - cx) * 0.27
+      points[i + 1] += (join - y) * 0.29
+    }
+    return { ...contour, light: points, heavy: points }
+  }), part.box)
+}
+
 // Each 天 is a single operand, including when the two lengths occur side by side.
 for (const [style, lengths] of Object.entries(tianForms)) {
   for (const { id, text, aliases = [] } of tianFamily.forms) {
     const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
     const form = { ...formOf([lengths[id]]), atomic: true, donors }
+    form.beforeTian = yieldingTian(form.parts[0])
     for (const key of [text, ...aliases]) styles[style].set(key, form)
   }
 }
@@ -196,6 +214,27 @@ export function componentParts(text, region = constants.face, style = 'sans', at
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
 }
+// Equal cells keep the stems aligned when only a selector or source alias changes.
+export function tianPair(op, children, region, style, exclude) {
+  if ((op !== '⿰' && op !== '⿱') || children.length !== 2) return null
+  const [a, b] = children
+  const catalogue = forms(style)
+  const left = catalogue?.get(a)?.beforeTian
+  if (!left || !catalogue?.get(b)?.beforeTian || exclude?.has(a) || exclude?.has(b)) return null
+  const first = region.slice(), second = region.slice()
+  const axis = op === '⿰' ? 0 : 1
+  const span = region[axis + 2] - region[axis]
+  // Leave 4% between the two columns and 6% below the upper pair of feet.
+  const cell = span * (axis === 0 ? 0.48 : 0.47)
+  if (axis === 0) { first[2] = first[0] + cell; second[0] = second[2] - cell }
+  else { first[1] = first[3] - cell; second[3] = second[1] + cell }
+  const one = componentParts(a, first, style, false, exclude)
+  const two = componentParts(b, second, style, false, exclude)
+  if (!one || !two) return null
+  if (axis === 0) one[0].part = left
+  return [one, two]
+}
+
 export function componentDrawing(text, style = 'sans') {
   const form = numberedDrawing(text, style)
   if (form) {

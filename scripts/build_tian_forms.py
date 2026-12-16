@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from build_grass_comparison import Face, bounds
+from build_grass_comparison import Face, bounds, fit
 from build_ucv_dot_forms import composer, encode
 from fontTools.ttLib import TTFont
 
@@ -15,12 +15,24 @@ from han_compose.compose import STYLES
 # displacement to zero at the central join on faces with a continuous contour.
 # (native form, bottom of first stroke, left terminal, right terminal, outward shift)
 STROKES = {
-    "sans": ("longer", 680, 100, 900, -75),
-    "serif": ("longer", 700, 100, 800, -85),
     "pen-writing": ("longer", 630, 230, 720, -70),
     "woodblock": ("shorter", 750, 200, 750, 75),
     "fangsong": ("shorter", 615, 275, 710, 95),
 }
+
+
+def noto_top(face, contours):
+    """Use the hani/ZHS localized horizontal, preserving the terminal shapes and crown."""
+    def top(cs):
+        return max(cs, key=lambda c: bounds([c])[1])
+
+    old = top(contours)
+    new = top(face.contours("天", lang="ZHS "))
+    left, bottom, right, crown = bounds([new])
+    dy = bounds([old])[3] - crown
+    if right - left >= bounds([old])[2] - bounds([old])[0]:
+        raise ValueError("Missing short Chinese horizontal")
+    contours[contours.index(old)], = fit([new], (left, bottom + dy, right, crown + dy))
 
 
 def regular_top(face, contours):
@@ -54,7 +66,10 @@ def forms(face, style):
     contours = face.contours("天", lang="")
     frame = bounds(contours)
     original = encode(composer(contours, face, style))
-    if style == "regular":
+    if style in {"sans", "serif"}:
+        native = "longer"
+        noto_top(face, contours)
+    elif style == "regular":
         native = "shorter"
         regular_top(face, contours)
     else:
@@ -72,7 +87,7 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     result = {}
-    for style in (*STROKES, "regular"):
+    for style in ("sans", "serif", *STROKES, "regular"):
         source = STYLES[style].font
         path = args.font_dir / source.file
         if hashlib.sha256(path.read_bytes()).hexdigest() != source.sha256:
