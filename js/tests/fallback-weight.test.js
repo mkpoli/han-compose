@@ -23,8 +23,8 @@ it('lowers the weight of a fallback glyph until its counters stay open', () => {
   expect(dense.weight[1]).toBeCloseTo(dense.weight[0] / 2, 6)
 })
 
-it('keeps the weight of a fallback glyph with room, and of a glyph the face draws', () => {
-  for (const part of [uprights(200, true), uprights(80, false)]) {
+it('keeps the weight of a fallback glyph with room, of a fixed one, and of a glyph the face draws', () => {
+  for (const part of [uprights(200, true), { ...uprights(80, true), fixed: true }, uprights(80, false)]) {
     keepOpen(part)
     expect(part.weight).toEqual([1, 0.5])
   }

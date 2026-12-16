@@ -9866,7 +9866,7 @@ const OPEN_RUNS = 0.9
  *  shuts the counters of a dense character squeezed into a narrow column (𮍄 in ⿰臟𮍄). Its weight is
  *  lowered until the white runs between its strokes stay open, across and down. */
 export function keepOpen(part) {
-  if (!part.part?.contours?.[0]?.foreign || !part.weight?.some(w => w > 0)) return
+  if (part.fixed || !part.part?.contours?.[0]?.foreign || !part.weight?.some(w => w > 0)) return
   const full = part.weight, size = 250
   const runs = (/** @type {number} */ share) => {
     part.weight = full.map(w => w > 0 ? w * share : w)
