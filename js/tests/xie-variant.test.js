@@ -115,8 +115,8 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
   })
 }
 
-it('seats both TW-Kai 日 feet within the rising 鳥 crossbar', () => {
-  const [upright, frame, , , hook] = componentParts(body, undefined, 'regular')
+it.each(['regular', 'fangsong'])('seats both 日 feet within the rising 鳥 crossbar in %s', fontStyle => {
+  const [upright, frame, , , hook] = componentParts(body, undefined, fontStyle)
   expect(components(raster([upright, hook], 512), 512)).toBe(1)
   const feet = raster([frame], 1000), bar = raster([hook], 1000)
   // At each rail, the bottom of 日 must fall inside the ink of the crossbar.
@@ -134,6 +134,18 @@ it('seats both TW-Kai 日 feet within the rising 鳥 crossbar', () => {
     inFoot = reachesBar
   }
   expect(feetAcrossBar).toBe(2)
+})
+
+it('keeps both FangSong crossbars inside the outer edges of 日', () => {
+  const [, frame, lower, upper] = componentParts(body, undefined, 'fangsong')
+  const rails = raster([frame], 1000), bars = raster([lower, upper], 1000)
+  for (let y = Math.floor(lower.source[1]); y <= Math.ceil(upper.source[3]); y++) {
+    const row = (880 - y) * 1000
+    const barInk = bars.subarray(row, row + 1000), railInk = rails.subarray(row, row + 1000)
+    if (!barInk.includes(1)) continue
+    expect(barInk.indexOf(1)).toBeGreaterThanOrEqual(railInk.indexOf(1))
+    expect(barInk.lastIndexOf(1)).toBeLessThanOrEqual(railInk.lastIndexOf(1))
+  }
 })
 
 it('fits the Woodblock export at the visible dimensions of the main specimens', async () => {

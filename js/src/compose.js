@@ -797,12 +797,13 @@ const ENCLOSURE_FORMS = {
       '26a8dba8b102e3c211aafb6a6f20104e2029f1effd7d1be7931ee26070bb7bbe': [0, 2],
       'a6d934cbc0a666ee1013d730e8f066142522a82ad658eedd48e46ebdbd22c395': [0, 2],
     }],
-    // The enclosing strokes of 爬, separate from 巴 in both Noto faces, Fangsong and Kureedo.
+    // The enclosing strokes of 爬, separate from 巴 in Noto, Fangsong, Kureedo, and Woodblock.
     爪: ['爬', {
       '62ea1c7cd18e715ba4735256be0aa9976af23b6b55e3a199d7599a3c9bb41c45': [0, 1],
       '2ca01891409144b604d72e766169bbe62662498cfaf2d8b36074e9bc21f58cc6': [0, 2],
       '631556d7281ca84d39388d047c9dfbada101ae2cda66713c29263f7b9d9b5df6': [0, 1, 2, 3],
       '009071aeb3455d8806aca0e9a6152e47751512ff5ace34d924e91d6bcee89c6e': [0, 1, 7, 8],
+      '3d285d0e12aa880f533dea5f8dd91db185a75a29bea083b02b68033aa0b81cd7': [2],
     }],
   },
   // Enclosing forms cut from canonical ⿵ hosts so their internal strokes leave a wide lower opening.
@@ -1108,9 +1109,9 @@ function fitClawInterior(parts, tree, style, cells = false) {
     const inner = parts[2], [l, b, r, t] = inner.target
     const height = t - b
     if (!noto) {
-      if (!brushFace(style) || !parts[1].part.held) return
+      if (!(brushFace(style) || style === 'woodblock') || !parts[1].part.held) return
       const fraction = style === 'regular' ? (cells ? 0.014 : 0.047)
-        : style === 'fangsong' ? 0.048 : 0.095
+        : (style === 'fangsong' || style === 'woodblock') ? 0.048 : 0.095
       inner.target = [l, b - height * fraction, r, t - height * fraction]
       return
     }
@@ -1260,6 +1261,8 @@ export const designedSources = (tree, style = 'sans') => {
       const bend = siBendDonor(style)
       if (bend) out.add(bend)
     }
+    if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
+    if (node === '𫜹') out.add('彐')
     const key = keyOf(node)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -1402,7 +1405,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -1879,6 +1882,21 @@ export class Composer {
     if (!record) {
       const cut = this.footless(ch)
       if (cut) return cut
+      if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
+        const yin = this.glyph('印')
+        if (yin && yin.contours.length >= 2) {
+          const midX = (yin.box[0] + yin.box[2]) / 2
+          const left = yin.contours
+            .map((c, i) => [i, pointsBox(c.light)])
+            .filter(([, b]) => (b[0] + b[2]) / 2 < midX)
+            .map(([i]) => i)
+          if (left.length > 0 && left.length < yin.contours.length) return cutContours(yin, left)
+        }
+      }
+      if (ch === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐')) {
+        const fallback = this.drawnGlyph('彐', contain)
+        if (fallback) return fallback
+      }
       const donor = strokeDonor(ch, this.fontStyle)
       if (!donor || this.excluded(ch) || this.excluded(donor)) return null
       return nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key))
@@ -1955,6 +1973,13 @@ export class Composer {
     }
     const key = this.renderKey(node), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
+    if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
+      const cut = this.drawnGlyph(key)
+      if (cut) return partInk(cut)
+    }
+    if (key === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐') && !seen.has('彐')) {
+      return this.ink('彐', new Set([...seen, key]))
+    }
     if (r?.s && !seen.has(key)) {
       try { return this.ink(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable: as unknown */ }
     }
@@ -4190,7 +4215,10 @@ export class Composer {
         if (isPua(node)) return [this.puaPlaceholder(node, region)]
         throw new LookupError(`No glyph or sequence draws ${node}.`)
       }
-      return [this.place(glyph, region, this.ink(node), `glyph ${node}`)]
+      const standaloneCut = atRoot && (node === '&X-00070;' || node === '&CDP-8CAC;')
+      const target = standaloneCut ? mapped(glyph.box, this.C.face, region) : region
+      const part = this.place(glyph, target, this.ink(node), `glyph ${node}`)
+      return [standaloneCut ? { ...part, fixed: true } : part]
     }
     if (deferredCounter) {
       const fitted = this.counterInFrame(node, region, !atRoot)
@@ -8142,7 +8170,8 @@ export class Composer {
     if (!glyph || !gone) return null
     const kept = glyph.contours.filter((_, k) => !gone.includes(k))
     if (!kept.length) return null
-    return [this.place(derived(glyph, kept, union(kept.map(contour => pointsBox(contour.light)))), region, this.ink(base), `glyph ${base}`)]
+    const target = fitted(glyph.box, region, this.C.STRETCH)
+    return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
   }
 
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
