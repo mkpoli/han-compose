@@ -98,16 +98,17 @@ for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
     const [ding, bar, sweep, bend, slash, dot] = strokes.slice(left.length)
     const yu = [...ding, ...bar]
     const wing = [...bend, ...slash, ...dot]
-    const donors = ['丁', '二', '飞']
+    const donors = ['丁', style === 'regular' ? '于' : '二', '飞']
     if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
-    const sweepFromFan = prefix && (style === 'sans' || style === 'serif')
+    // Beside 番 both sweeps follow the same lower curve, cut from 飜 or 九.
+    const lowerDonors = prefix && (style === 'sans' || style === 'serif') ? donors : [...donors, '九']
     map.set(prefix + '⿻于⿰丿飞', {
       ...formOf([...left, yu, form.lower, flightRow(wing, form.join)]),
-      rootBox: boxes[0], donors: sweepFromFan ? donors : [...donors, '九'],
+      rootBox: boxes[0], donors: lowerDonors,
     })
     // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
     const add = (ids, groups, rootBox) => map.set(prefix + ids, {
-      ...formOf([...left, ...groups]), donors: [...donors, '丿'], rootBox,
+      ...formOf([...left, ...groups]), donors: prefix ? lowerDonors : [...donors, '丿'], rootBox,
     })
     add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
     add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])

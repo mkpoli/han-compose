@@ -72,6 +72,13 @@ it('joins 丿 to both lower bars in the two readings of 飛', () => {
       const [bar, sweep] = combined.part.contours.map(c =>
         mask({ ...combined, part: { ...combined.part, contours: [c] } }))
       expect(overlaps(bar, sweep)).toBe(true)
+      expect(mask(combined).every((v, i) => v === (bar[i] || sweep[i]))).toBe(true)
+      if (prefix) {
+        // The two sweeps beside 番 share the curve below the lowest bar.
+        const lower = mask(draw('⿻于' + plain).at(-2))
+        const tail = Math.floor(lower.length * 0.6)
+        expect(sweep.subarray(tail)).toEqual(lower.subarray(tail))
+      }
       expect(overlaps(sweep, mask(wing))).toBe(true)
       expect(mask(...ding)).toEqual(mask(...jiu))
     }
@@ -84,10 +91,14 @@ it('honours excluded outline donors and leaves ordinary 飛 and 飜 alone', () =
     for (const char of ['九', '飞']) {
       expect(componentParts(plain, undefined, style, true, new Set([char]))).toBeNull()
     }
-    const donors = ['丁', '二', '飞', style === 'fangsong' ? '番' : '飜']
+    const bar = style === 'regular' ? '于' : '二'
+    const donors = ['丁', bar, '飞', style === 'fangsong' ? '番' : '飜']
     if (style !== 'sans' && style !== 'serif') donors.push('九')
-    for (const char of donors) {
-      expect(componentParts('⿰番⿻于' + plain, undefined, style, true, new Set([char]))).toBeNull()
+    for (const [ids] of spellings) {
+      for (const char of donors) {
+        expect(componentParts('⿰番' + ids, undefined, style, true, new Set([char]))).toBeNull()
+      }
+      expect(componentParts(ids, undefined, style, true, new Set([bar]))).toBeNull()
     }
   }
 })
