@@ -329,24 +329,27 @@ const setsParts = tree => Array.isArray(tree) && (tree.length > 2 || tree.slice(
  *  A character turned or mirrored whole (⿾正) is resolved through the table and laid out by none. */
 const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layout: setsParts(tree) }) : []
 
-// 禺 supplies an optional cut. Keep explicit operands in the required load,
-// even if one shares a shard with the donor. A failed cut can be retried
-// on the next drawing without caching an empty shard.
+// Keep explicit operands in the required load, even when they share a shard
+// with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
-  const optional = donors.includes('禺')
-  const required = optional ? donors.filter(ch => ch !== '禺') : donors
+  const cuts = []
+  if (donors.includes('禺')) cuts.push(['rou-overlay', ['禺']])
+  if (donors.includes('㇉') && (donors.includes('与') || donors.includes('艹')))
+    cuts.push(['yu-stroke-frame', ['与', '艹']])
+  const required = donors.filter(ch => !cuts.some(([, chars]) => chars.includes(ch)))
   const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
   const load = source.load([...modelOf(source, tree), ...records])
-  if (!optional || exclude.includes('禺')) {
-    await load
-    return null
-  }
-  const cut = source.load(source.filesOf(['禺'], exclude)).then(() => null, error => {
-    if (error?.name === 'AbortError') throw error
-    return ['rou-overlay']
+  const optional = cuts.map(async ([rule, chars]) => {
+    const wanted = chars.filter(ch => donors.includes(ch) && !exclude.includes(ch))
+    try {
+      if (wanted.length) await source.load(source.filesOf(wanted, exclude))
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error
+      return rule
+    }
   })
-  const [, disableRules] = await Promise.all([load, cut])
-  return disableRules
+  const [, ...disabled] = await Promise.all([load, ...optional])
+  return disabled.filter(Boolean)
 }
 
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */

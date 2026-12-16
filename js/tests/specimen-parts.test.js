@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { componentDrawing, componentParts } from '../src/component-forms.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { pathMask } from '../src/geometry.js'
-import { character, files, shards } from './fixtures/small-export.js'
+import { character, files, records, shardOf, shards } from './fixtures/small-export.js'
 // Native 与 outlines from Nôm Na Tống 5.20, Zhuque FangSong 0.212, and CNS11643 TW-Kai.
 import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
 import { designedSources } from '../src/compose.js'
@@ -51,9 +51,7 @@ describe('specimen-parts and JYN00003 Woodblock layouts across all six faces', (
 for (const [fontStyle, frame] of Object.entries(jyuFrames)) {
   it(`separates all three JYN00001 leaves in ${fontStyle}`, async () => {
     const sequence = '⿹⿺㇉一卄'
-    const grass = character('卄', [[140, 350, 860, 410], [250, 220, 300, 600], [630, 180, 680, 610]])
-    const records = { ...files, ...shards('g', [['与', { G: frame }], ['艹', grass], ['卄', grass]]) }
-    const source = createSource(async name => records[name] ? new Blob([records[name]]).arrayBuffer() : null)
+    const source = cornerSource(frame)
     const leaves = await sketch(source, sequence, { fontStyle })
     const whole = await compose(source, sequence, { fontStyle })
     const separate = await compose(source, sequence, { fontStyle, separate: true })
@@ -65,3 +63,71 @@ for (const [fontStyle, frame] of Object.entries(jyuFrames)) {
     expect(pathMask(separate.d, 512)).toEqual(pathMask(whole.d, 512))
   })
 }
+
+function cornerSource(frame, unavailable = () => false) {
+  const grass = character('卄', [[140, 350, 860, 410], [250, 220, 300, 600], [630, 180, 680, 610]])
+  const glyphs = {
+    ...records, 与: { G: frame }, 艹: grass, 卄: grass,
+    '㇉': character('㇉', [[200, 400, 250, 800], [200, 400, 820, 450], [770, 40, 820, 450]]),
+    一: character('一', [[120, 300, 900, 360]]),
+  }
+  const data = { ...files, ...shards('g', Object.entries(glyphs)) }
+  return createSource(async name => {
+    if (unavailable(name)) throw new Error('unavailable ' + name)
+    return data[name] ? new Blob([data[name]]).arrayBuffer() : null
+  })
+}
+
+for (const [fontStyle, frame] of Object.entries(jyuFrames)) {
+  for (const layout of ['composed', 'cells']) {
+    it(`joins the upper bar in either order in ${fontStyle} ${layout}`, async () => {
+      const src = cornerSource(frame)
+      for (const body of ['口', '卄']) for (const reverse of [false, true]) {
+        const seq = reverse ? '⿺⿹㇉' + body + '一' : '⿹⿺㇉一' + body
+        const cold = await sketch(src, seq, { fontStyle })
+        const drawing = await compose(src, seq, { fontStyle, layout, separate: true })
+        const whole = await compose(src, seq, { fontStyle, layout })
+        expect(pathMask(drawing.d, 384)).toEqual(pathMask(whole.d, 384))
+        const [hook, bar, lower] = [0, reverse ? 2 : 1, reverse ? 1 : 2].map(i => drawing.parts[i])
+        expect(hook.origin).toBe('㇉ from 与')
+        expect(bar.origin).toBe('一 from 与')
+        expect(bar.box[1] + bar.box[3]).toBeLessThan(lower.box[1])
+        const ink = pathMask(hook.d, 512)
+        expect(pathMask(lower.d, 512).some((v, i) => v && ink[i])).toBe(false)
+        if (layout === 'composed') expect(cold.map(p => p.box)).toEqual(drawing.parts.map(p => p.box))
+      }
+    })
+  }
+}
+
+it('preserves the lower subtree and the following leaf in a row', async () => {
+  const src = cornerSource(jyuFrames.regular)
+  const opts = { fontStyle: 'regular', layout: 'cells', separate: true }
+  const drawing = await compose(src, '⿰⿺⿹㇉⿰口口一木', opts)
+  expect(drawing.parts.map(p => p.leaf)).toEqual([0, 1, 2, 3, 4])
+  expect(drawing.origins[3]).toBe('一 from 与')
+  const empty = await compose(src, '⿺⿹㇉⬚一', opts)
+  expect(empty.slots.map(s => s.index)).toEqual([0])
+  expect(empty.slots[0].box[1]).toBeGreaterThan(empty.parts[1].box[1])
+})
+
+it('requires an upper 一 and a matching 与 outline', async () => {
+  const opts = { fontStyle: 'regular', separate: true }
+  const src = cornerSource(jyuFrames.regular)
+  for (const seq of ['⿺⿹㇉一口', '⿸⿺㇉一口', '⿹⿺㇉口口'])
+    expect((await compose(src, seq, opts)).origins).not.toContain('一 from 与')
+  const seq = '⿹⿺㇉一口'
+  expect((await compose(src, seq, { ...opts, exclude: ['与'] })).origins).not.toContain('一 from 与')
+  expect((await compose(cornerSource(jyuFrames.woodblock), seq, opts)).origins).not.toContain('一 from 与')
+})
+
+it('retries an unavailable 与 cut without hiding failures for a written 与', async () => {
+  let offline = true
+  const src = cornerSource(jyuFrames.regular, name => offline && name === shardOf('g', '与'))
+  const opts = { fontStyle: 'regular', separate: true }
+  const seq = '⿺⿹㇉口一'
+  expect((await compose(src, seq, opts)).origins).not.toContain('一 from 与')
+  await expect(compose(src, '⿰与' + seq, opts)).rejects.toThrow('unavailable')
+  offline = false
+  expect((await compose(src, seq, opts)).origins).toContain('一 from 与')
+})

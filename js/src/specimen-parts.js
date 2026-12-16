@@ -71,18 +71,20 @@ export function specimenFor(node, style, keyOf) {
 const JYU_HOOK_SPECS = {
   sans: {
     hookContours: [0, 3, 4], barContours: [1],
+    digest: '7d680f9a55b128c5968d110e68c85c42829569a7d7ec9bf0c72b1a40c781f5d2',
     yuBox: [220, -80, 910, 835],
     grass: '艹', grassBox: [55, 48, 625, 338], grassWeight: [0.22, -0.05], stemScale: 0.78,
   },
   serif: {
     hookContours: [0, 2, 4], barContours: [3],
+    digest: '22f4ce389c4889d0f9a812c8a21b03afa8e37d4a6117931f1067854bb5900711',
     yuBox: [220, -80, 920, 835],
     grass: '艹', grassBox: [50, 48, 635, 344], grassWeight: [0.28, 0.24], stemScale: 0.78,
   },
   woodblock: {
     hookContours: [1],
     barRun: [13, 19], digest: '28ad88532f3bac330ce3249812b452419e2457d35d779558d2f7efa81a620453',
-    yuBox: [225, -105, 920, 840],
+    yuBox: [225, -105, 920, 840], lowerBox: [55, 58, 625, 324],
     grass: '艹', grassBox: [55, 58, 625, 345], grassWeight: [0, 0], stemScale: 0.68,
   },
   fangsong: {
@@ -94,7 +96,8 @@ const JYU_HOOK_SPECS = {
   regular: {
     hookContours: [0],
     barRun: [0, 20], digest: 'dc05b7eba318daaab7c971d082dc9d758d41becb3370da30cc54624f5690f44c',
-    yuBox: [245, -75, 910, 815],
+    // A square operand reaches the rising tip that sits between the stems of 卄.
+    yuBox: [245, -75, 910, 815], lowerBox: [55, 82, 505, 338],
     grass: '卄', grassBox: [55, 52, 635, 346], grassWeight: [0.24, 0.24], stemScale: 0.44,
   },
   'pen-writing': {
@@ -136,25 +139,56 @@ function shortenGrassStems(part, scale) {
   return derived(part, part.contours.map(c => ({ ...c, light: squeeze(c.light), heavy: squeeze(c.heavy ?? c.light) })))
 }
 
-function jyuHookParts(composer, region) {
-  const spec = JYU_HOOK_SPECS[composer.fontStyle]
-  if (!spec) return null
-  const toRegion = box => mapped(box, [0, -120, 1000, 880], region)
+function jyuGrass(composer, spec, room) {
   const rawGrass = (!composer.excluded(spec.grass) && composer.glyph(spec.grass)) ||
     (!composer.excluded('卄') && composer.glyph('卄'))
   if (!rawGrass) return null
   const grass = shortenGrassStems(rawGrass, spec.stemScale)
-  const grassPart = {
-    ...placed(grass, grass.box, toRegion(spec.grassBox), partInk(grass), `glyph ${spec.grass}`, spec.grassWeight),
+  return {
+    ...placed(grass, grass.box, room, partInk(grass), `glyph ${spec.grass}`, spec.grassWeight),
     fixed: true,
   }
+}
+
+// The two corners can be written in either order. Only the shared frame
+// comes from 与. The lower-left operand still owns its entire subtree.
+export function jyuCorners(composer, run, region, lower) {
+  const spec = JYU_HOOK_SPECS[composer.fontStyle]
+  if (!spec || composer.excluded('一') || composer.forced('一')) return null
+  const parts = jyuFrame(composer, region, true)
+  if (parts?.length !== 2) return null
+  const [frame, bar] = parts
+  const grass = lower.child === '卄' && !composer.excluded('卄') && !composer.forced('卄')
+  lower.room = mapped(grass ? spec.grassBox : spec.lowerBox ?? spec.grassBox, [0, -120, 1000, 880], region)
+  if (grass) {
+    lower.part = jyuGrass(composer, spec, lower.room)
+  }
+  const upper = run.slots.find(s => s.op === '⿺')
+  upper.room = bar.target
+  upper.part = bar
+  frame.sharedFrame = bar.sharedFrame = 'yu-stroke-frame'
+  if (lower.part) lower.part.sharedFrame = frame.sharedFrame
+  return { ...run, frame }
+}
+
+function jyuHookParts(composer, region) {
+  const spec = JYU_HOOK_SPECS[composer.fontStyle]
+  if (!spec) return null
+  const grass = jyuGrass(composer, spec, mapped(spec.grassBox, [0, -120, 1000, 880], region))
+  const frame = jyuFrame(composer, region, composer.separate)
+  return grass && frame ? [...frame, grass] : null
+}
+
+function jyuFrame(composer, region, split) {
+  const spec = JYU_HOOK_SPECS[composer.fontStyle]
+  if (!spec) return null
+  const toRegion = box => mapped(box, [0, -120, 1000, 880], region)
   if (spec.useStrokes) {
     const hook = composer.glyph('㇉'), bar = composer.glyph('一')
     if (!hook || !bar) return null
     return [
       { ...placed(hook, hook.box, toRegion(spec.hookBox), partInk(hook), 'glyph ㇉', [0, 0]), fixed: true },
       { ...placed(bar, bar.box, toRegion(spec.barBox), partInk(bar), 'glyph 一', [0, 0]), fixed: true },
-      grassPart,
     ]
   }
   if (composer.excluded('与')) return null
@@ -165,9 +199,10 @@ function jyuHookParts(composer, region) {
   const frameTarget = toRegion(spec.yuBox)
   let hook, bar
   if (spec.barContours) {
+    if (hexOf(JSON.stringify(composer.glyphRecord('与').p)) !== spec.digest) return null
     hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
     bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
-  } else if (composer.separate && spec.barRun) {
+  } else if (split && spec.barRun) {
     const [index] = spec.hookContours
     const record = composer.glyphRecord('与')
     if (!record?.p?.[index] || hexOf(JSON.stringify(record.p[index])) !== spec.digest) return null
@@ -181,12 +216,10 @@ function jyuHookParts(composer, region) {
     return [
       { ...placed(hook, hook.box, mapped(hook.box, framePart.box, frameTarget), partInk(hook), '㇉ from 与', [0, 0]), fixed: true },
       { ...placed(bar, bar.box, mapped(bar.box, framePart.box, frameTarget), partInk(bar), '一 from 与', [0, 0]), fixed: true },
-      grassPart,
     ]
   }
   return [
     { ...placed(framePart, framePart.box, frameTarget, partInk(framePart), '⿺㇉一 from 与', [0, 0]), fixed: true },
-    grassPart,
   ]
 }
 
@@ -299,7 +332,7 @@ export function specimenParts(composer, node, region, keyOf) {
     }
     return biangBrushParts(composer, region)
   }
-  if (keyOf(node) === '⿹⿺㇉一卄') return jyuHookParts(composer, region)
+  if (keyOf(node) === '⿹⿺㇉一卄') return composer.disabledRules?.has('yu-stroke-frame') ? null : jyuHookParts(composer, region)
   const out = []
   for (const cell of cells) {
     const pieces = []
