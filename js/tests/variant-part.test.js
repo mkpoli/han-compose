@@ -144,16 +144,25 @@ for (const [fontStyle, face] of Object.entries(faces)) {
       const leftStroke = [280, 745, 620, 880]
       expect(fill(ink, 128, leftStroke)).toEqual(fill(original, 128, leftStroke))
 
-      // The shoulder stays inside the rim. At both weights the bar, the
-      // returning hook and the rim leave three distinct bands of ink.
+      // The shoulder reaches the outer sixth of the rim. Sample through
+      // the turn at one pixel per font unit, even in the compressed stack.
       for (const top of [solo[0], joined[0]]) {
         const drawn = drawnContours(top)
-        expect(pointsBox(drawn.at(-1))[2]).toBeLessThan(pointsBox(drawn[0])[2])
-        const x = fontStyle === 'fangsong' ? 620 : 570
-        const box = mapped([x - 1, 470, x + 1, 720], top.source, top.target)
-        const slice = fill(rings(top.part.contours, drawn), 128, box)
-        const column = slice.filter((_, i) => i % 128 === 64)
-        expect(column.join('').match(/1+/g)).toHaveLength(3)
+        const [left, , right] = pointsBox(drawn[0])
+        const shoulder = pointsBox(drawn.at(-1))[2]
+        expect(shoulder).toBeGreaterThan(right - (right - left) / 6)
+        expect(shoulder).toBeLessThan(right)
+
+        const x = fontStyle === 'fangsong' ? 685 : 632
+        const box = mapped([x - 1, 470, x + 1, 770], top.source, top.target)
+        const slice = fill(rings(top.part.contours, drawn), 300, box)
+        const column = slice.filter((_, i) => i % 300 === 150)
+        const gaps = column.join('').split(/1+/).slice(1, -1)
+        expect(gaps).toHaveLength(2)
+        const [counter, clearance] = gaps
+        expect(clearance.length).toBeGreaterThan(10)
+        expect(clearance.length).toBeLessThan(30)
+        expect(counter.length).toBeGreaterThan(clearance.length)
       }
     }
   })
