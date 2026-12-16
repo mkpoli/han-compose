@@ -329,6 +329,26 @@ const setsParts = tree => Array.isArray(tree) && (tree.length > 2 || tree.slice(
  *  A character turned or mirrored whole (⿾正) is resolved through the table and laid out by none. */
 const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layout: setsParts(tree) }) : []
 
+// 禺 supplies an optional cut. Keep explicit operands in the required load,
+// even if one shares a shard with the donor. A failed cut can be retried
+// on the next drawing without caching an empty shard.
+async function loadDrawing(source, tree, keys, donors, exclude = []) {
+  const optional = donors.includes('禺')
+  const required = optional ? donors.filter(ch => ch !== '禺') : donors
+  const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
+  const load = source.load([...modelOf(source, tree), ...records])
+  if (!optional || exclude.includes('禺')) {
+    await load
+    return null
+  }
+  const cut = source.load(source.filesOf(['禺'], exclude)).then(() => null, error => {
+    if (error?.name === 'AbortError') throw error
+    return ['rou-overlay']
+  })
+  const [, disableRules] = await Promise.all([load, cut])
+  return disableRules
+}
+
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */
 export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
 
@@ -370,14 +390,14 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const tree = parseTree(description, arity, true)
   const donors = [...wheatFaceHosts(description), ...designedSources(tree, fontStyle)]
   if (carSlots.length && sequence.includes('車')) donors.push('車')
-  await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
+  const disableRules = await loadDrawing(source, tree, [], donors)
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes('禺') || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
-    try { leaves = new Composer(store, { fontStyle, carSlots }).sketch(description, marks) }
+    try { leaves = new Composer(store, { fontStyle, carSlots, disableRules }).sketch(description, marks) }
     catch (error) {
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
@@ -428,12 +448,13 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   if (tooLarge(tree)) throw new LookupError(`${sequence} is larger than a preview draws.`)
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
-  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)], exclude), ...modelOf(source, tree)])
+  const keys = [...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description)]
+  const disableRules = await loadDrawing(source, tree, keys, [...designedSources(tree, fontStyle)], exclude)
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -441,7 +462,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing
