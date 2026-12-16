@@ -5250,6 +5250,19 @@ export class Composer {
     // Match explicit hosts without merging the original editable leaves.
     const requested = this.requestedEnclosure(node)
     if (requested) return requested
+    // A left neighbour of 厂 stays in its column while 厂 encloses the new body.
+    // The standalone compound (𡉃, 𬑹) reserves too much width for that neighbour.
+    if (op === '⿸' && !node.note) {
+      let row = outer
+      if (typeof row === 'string') {
+        try { row = this.parse(this.sequenceOf(row) ?? '') } catch { /* no recorded decomposition */ }
+      }
+      if (Array.isArray(row) && row[0] === '⿰' && row.length === 3 && !row.note && row[2] === '厂'
+        // A subset export can draw the compound without drawing its separate components.
+        && row.slice(1).every(part => this.outlines(part) > 0)) {
+        return { tree: ['⿰', row[1], ['⿸', '厂', inner]], innerIndex: leafTexts(row[1]).length + 1 }
+      }
+    }
     if (op === '⿵' && keyOf(outer) === '⿲彳⿱山一攵') return { tree: ['⿲', '彳', ['⿱', ['⿱', '山', '一'], inner], '攵'], innerIndex: 3 }
     if (op === '⿴' && keyOf(outer) === '⿰彳亍') return { tree: ['⿲', '彳', inner, '亍'], innerIndex: 1 }
     if (op === '⿴' && keyOf(outer) === '⿰弓弓') return { tree: ['⿲', '弓', inner, '弓'], innerIndex: 1 }
