@@ -56,9 +56,10 @@ for (const [style, groups] of Object.entries(splitGrass)) (styles[style] ??= new
 for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= new Map()).set('⻀', formOf(groups))
 // Each 天 is a single operand, including when the two lengths occur side by side.
 for (const [style, lengths] of Object.entries(tianForms)) {
-  for (const { id, text } of tianFamily.forms) {
+  for (const { id, text, aliases = [] } of tianFamily.forms) {
     const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
-    styles[style].set(text, { ...formOf([lengths[id]]), atomic: true, donors })
+    const form = { ...formOf([lengths[id]]), atomic: true, donors }
+    for (const key of [text, ...aliases]) styles[style].set(key, form)
   }
 }
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.

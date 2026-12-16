@@ -132,7 +132,7 @@ export const tianFamily = {
         { author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-ue0100@7' },
         { author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-j@2' },
       ] },
-    { id: 'shorter', text: '&GW-u5929-g;', kind: 'entity', traits: { firstHorizontal: 'shorter' },
+    { id: 'shorter', text: '天', kind: 'character', aliases: ['&GW-u5929-g;'], traits: { firstHorizontal: 'shorter' },
       sources: [{ author: 'GlyphWiki contributors', retrieved: '2026-12-16', url: 'https://glyphwiki.org/api/glyph?name=u5929-g@4' }] },
   ],
 }

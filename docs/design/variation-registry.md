@@ -37,12 +37,14 @@ The grass radical catalogue retains the encoded radical forms, two compatibility
 
 ## First horizontal of 天
 
-Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. Plain 天 keeps the face’s usual drawing. The [alternate outlines](../../scripts/build_tian_forms.py) use the first stroke of 不 for the longer form in [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) and adjust the ends of the original stroke in the other five faces.
+Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. All six faces use a shorter first stroke for plain 天 and a longer one for 天󠄀. The [Unicode IVD](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt) registers one sequence for 天. The short default is a project choice. [UTS #37, §2](https://www.unicode.org/reports/tr37/tr37-16.html#Description) leaves the appearance of the base character open.
 
 | Choice | Spelling | Witness |
 | --- | --- | --- |
 | `longer` | 天󠄀 (U+5929 U+E0100, VS17) | [Unicode Consortium, IVD 2026-08-03](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt), Adobe-Japan1 CID+3121 · [GlyphWiki contributors, IVS alias](https://glyphwiki.org/api/glyph?name=u5929-ue0100@7) and [u5929-j, revision 2](https://glyphwiki.org/api/glyph?name=u5929-j@2) |
-| `shorter` | `&GW-u5929-g;` | [GlyphWiki contributors, u5929-g, revision 4](https://glyphwiki.org/api/glyph?name=u5929-g@4) · No separate IVS in that edition |
+| `shorter` | 天 (U+5929) | [GlyphWiki contributors, u5929-g, revision 4](https://glyphwiki.org/api/glyph?name=u5929-g@4) · alias `&GW-u5929-g;` |
+
+The [alternate outlines](../../scripts/build_tian_forms.py) use the first stroke of 不 for the longer form in [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) and adjust the ends of the original stroke in the other five faces.
 
 ## A component in full
 

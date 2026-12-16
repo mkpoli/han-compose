@@ -7,7 +7,7 @@ import { sourceFor } from '../src/source.js'
 import { createVariationRegistry } from '../src/variation-registry.js'
 import { tianFamily } from '../src/variants.js'
 
-const longer = '天\u{E0100}', shorter = '&GW-u5929-g;'
+const longer = '天\u{E0100}', shorter = '天'
 const pairs = [
   ['⿰', longer, shorter], ['⿰', shorter, longer],
   ['⿱', longer, shorter], ['⿱', shorter, longer],
@@ -24,6 +24,7 @@ test('selects each 天 independently and reopens its exact spelling', () => {
     expect(registry.at(pair, [1])[0].forms[0].text).toBe(second)
     expect(registry.select(pair, [1], tianFamily.id, choose(first))).toBe(op + first + first)
   }
+  expect(registry.at('&GW-u5929-g;', [])[0].forms[0].id).toBe('shorter')
   expect(registry.familiesFor('天\u{E0101}')).toEqual([])
 })
 
@@ -53,7 +54,8 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
     expect(span(a, 0, 180)).toBeGreaterThan(second)
     expect(span(b, 0, 180)).toBeLessThan(second)
     expect(a.subarray(180 * 500)).toEqual(b.subarray(180 * 500))
-    expect(componentParts('天', undefined, fontStyle)).toBeNull()
+    expect(componentParts('&GW-u5929-g;', undefined, fontStyle)[0].part).toBe(short[0].part)
+    expect(componentParts('天\u{E0101}', undefined, fontStyle)).toBeNull()
   })
 
   test(`both 天 spellings draw as single leaves offline in ${fontStyle}`, async () => {
