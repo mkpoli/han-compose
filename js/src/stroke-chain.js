@@ -27,7 +27,7 @@ const SEGMENTS = {
  *  @type {Readonly<Record<string, string>>} */
 export const STROKE_ALIASES = {
   '㇆': '𠃌', '㇏': '乀', '㇐': '一', '㇑': '丨', '㇒': '丿', '㇓': '丿', '㇔': '丶',
-  '㇕': '𠃍', '㇖': '乛', '㇗': '𠃊', '㇙': '𠄌', '㇚': '亅', '㇜': '𠃋', '㇞': '𠃑',
+  '㇕': '𠃍', '㇖': '乛', '㇗': '𠃊', '㇙': '𠄌', '㇚': '亅', '㇛': '𡿨', '㇜': '𠃋', '㇞': '𠃑',
   '㇟': '乚', '㇠': '乙', '㇡': '𠄎',
 }
 /** A segment's direction, x then y, y up. @type {Record<string, [number, number]>} */

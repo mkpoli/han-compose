@@ -84,11 +84,13 @@ it('draws a CJK stroke with the glyph a brush face has for its unified ideograph
 
 it('prefers a face’s own stroke to a fallback outline of the unified ideograph', async () => {
   const fallback = key => { const entry = character(key, [[100, 300, 900, 700]]); return { ...entry, G: { ...entry.G, v: 0 } } }
-  const data = { ...files, ...shards('g', Object.entries({ ...records, '㇆': fallback('㇆'), 𠃌: fallback('𠃌') })) }
+  const data = { ...files, ...shards('g', Object.entries({ ...records, '㇆': fallback('㇆'), 𠃌: fallback('𠃌'), '㇡': fallback('㇡'), 𠄎: fallback('𠄎') })) }
   const source = createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
   await source.ready()
-  await source.load(source.filesOf(['㇆', '𠃌']))
+  await source.load(source.filesOf(['㇆', '𠃌', '㇡', '𠄎']))
   const composer = new Composer(source.store(), { fontStyle: 'regular' })
   expect(composer.drawnGlyph('㇆').strokeSource).toBeDefined()
   expect(composer.drawnGlyph('㇆').box).toEqual(composer.glyph('㇆').box)
+  // Kai has no whole ㇡ to cut, and its 𠄎 serves better than 一 joined to ㇉.
+  for (const part of [composer.drawnGlyph('㇡'), composer.glyph('㇡')]) expect(part.box).toEqual([100, 300, 900, 700])
 })

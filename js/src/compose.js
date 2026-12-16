@@ -1805,11 +1805,19 @@ export class Composer {
     return this.rec(ch)?.G?.v !== 1 && !this.excluded(ch) && !this.excluded(own) && this.drawnGlyph(own) ? own : ch
   }
 
-  /** A stroke of the CJK Strokes block that a face without its glyph draws from the characters that
-   *  hold it (㇉ from 马), or null. */
+  /** A stroke of the CJK Strokes block that a face without its glyph draws from a character that
+   *  holds it (㇉ from 马), or null where the unified ideograph's own outline serves. Strokes joined
+   *  end to end stand in only where the face has neither. */
   joinedStroke(ch, record) {
-    if (!record || record.v === 1 || this.fontStyle === 'sans' || typeof ch !== 'string' || !/^[\u31C0-\u31EF]$/.test(ch)) return null
-    return this.chainStroke(STROKE_ALIASES[ch] ?? ch)
+    if (record?.v === 1 || this.fontStyle === 'sans' || typeof ch !== 'string' || !/^[\u31C0-\u31EF]$/.test(ch) || this.excluded(ch)) return null
+    const own = STROKE_ALIASES[ch] ?? ch
+    if (this.excluded(own)) return null
+    return this.cutStroke(own) ?? (this.faceStroke(ch) === ch ? this.chainStroke(own) : null)
+  }
+  /** A stroke the face's own data or one of its characters supplies whole. */
+  cutStroke(ch) {
+    const host = strokeDonor(ch, this.fontStyle)
+    return !host || !this.excluded(host) ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
   }
 
   glyphRecord(ch) {
@@ -2132,10 +2140,7 @@ export class Composer {
     if (this.excluded(ch)) return null
     const record = this.glyphRecord(ch)
     if (record?.v === 1) return partOf(record)
-    const host = strokeDonor(ch, this.fontStyle)
-    const native = !host || !this.excluded(host)
-      ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
-    return native ?? reconstructStroke(ch, this.fontStyle, key => this.chainStroke(key)) ?? (record ? partOf(record) : null)
+    return this.cutStroke(ch) ?? reconstructStroke(ch, this.fontStyle, key => this.chainStroke(key)) ?? (record ? partOf(record) : null)
   }
 
   recordedParts(node, region, key, atRoot) {
