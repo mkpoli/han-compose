@@ -1,5 +1,6 @@
 // @ts-check
 import { mapped } from './geometry.js'
+import { isTrivialOverlayModifier, parseOverlayModifier } from './parameterized.js'
 
 // Brush-face operand bounds, in a 1000-unit em with an 880-unit ascent.
 // 亽 has a short, centered dot below its open roof (TW-Kai U+4EBD).
@@ -8,6 +9,22 @@ import { mapped } from './geometry.js'
 /** @type {Record<string, Record<string, { encoded: string, donors?: Record<string, DonorCut>, cells: [string, number[], [number, number]?, string?][] }>>} */
 const layouts = {
   "pen-writing": {
+    // ⿻川井 sets two shorter straight 丨 uprights between 川's three strokes, with two bars across all five.
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [312, 105, 377, 695] },
+            { char: '丨', digest: 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37', indices: [0], box: [607, 105, 672, 695] },
+            { char: '二', digest: 'fcb16c46552ceac706d73842a2a4ccd5827f9629867c3037f73d94b86e322059', indices: [1], box: [0, 220, 1000, 315] },
+            { char: '一', digest: 'e50f46a8e4ae85a8f7214ffe86bb7160ce8d81bd0927d179ffcfa9f5802da639', indices: [0], box: [35, 495, 965, 601] },
+          ],
+          box: [0, 105, 1000, 695],
+        },
+      },
+      cells: [['川', [0, -120, 823, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿳宀𭕄木': {
       encoded: '𫳍',
       donors: {
@@ -27,6 +44,21 @@ const layouts = {
     '⿱宀西': { encoded: '', cells: [['宀', [45, 465, 955, 845]], ['西', [160, -88, 840, 582]]] },
   },
   regular: {
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [272, 115, 414, 685] },
+            { char: '丨', digest: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632', indices: [0], box: [554, 115, 696, 685] },
+            { char: '二', digest: '45a8920580ecfc9d8c637cb2ec7559779ac7285bed3dcf5d9d2c77982d8930e4', indices: [0], box: [0, 195, 1000, 327] },
+            { char: '一', digest: '53b0fde706bdd9f687bcd1cf4947368686f859856b31e2d32d3c3d3c23369ae4', indices: [0], box: [35, 465, 965, 601] },
+          ],
+          box: [0, 115, 1000, 685],
+        },
+      },
+      cells: [['川', [0, -120, 851, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿳宀𭕄木': {
       encoded: '𫳍',
       donors: {
@@ -49,6 +81,21 @@ const layouts = {
     '⿱艹么': { encoded: '', cells: [['艹', [-10, 625, 1010, 955]], ['么', [55, -150, 935, 600], [0.24, 0.24]]] },
   },
   serif: {
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [302, 105, 404, 695] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [1], box: [620, 105, 722, 695] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [2], box: [0, 240, 1000, 340] },
+            { char: '井', digest: '13325e3867e1cb3a3c6af172fd8af2199242f9a889ce81804d001fc203e722f5', indices: [3], box: [35, 520, 965, 618] },
+          ],
+          box: [0, 105, 1000, 695],
+        },
+      },
+      cells: [['川', [0, -120, 889, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿰设正': { encoded: '', cells: [['设', [5, -102, 523, 868], [0.65, -0.05]], ['正', [553, -72, 989, 831], [0.81, 0]]] },
     '⿱亠公': { encoded: '', cells: [['亠', [46.6, 604.6, 943.3, 884.0]], ['公', [6.9, -125.6, 997.1, 555.0]]] },
     '⿸厂九': { encoded: '', cells: [['厂', [5, -105, 955, 850]], ['九', [265, -105, 978, 660], [0.35, 0.22]]] },
@@ -67,6 +114,21 @@ const layouts = {
     },
   },
   woodblock: {
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [325, 105, 414, 695] },
+            { char: '丨', digest: 'b0905b1fb4a11812e0f2a5f9ad55097b7ce41e3831d01c52ce606893bab3bdd0', indices: [0], box: [615, 105, 704, 695] },
+            { char: '二', digest: 'c75301c0b77c17e2008ea27962f08bef6c0534acf345775a07a9e4c57c35b2ee', indices: [0], box: [0, 240, 1000, 328] },
+            { char: '一', digest: '75bc33c64c05afd192f3f09bf07a8c66266fc9d8c0ce64f9eb29c7c00d5d199f', indices: [0], box: [35, 520, 965, 607] },
+          ],
+          box: [0, 105, 1000, 695],
+        },
+      },
+      cells: [['川', [0, -120, 847, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿱由攵': {
       encoded: '',
       donors: {
@@ -91,6 +153,21 @@ const layouts = {
     },
   },
   sans: {
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [292, 110, 369, 700] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [1], box: [622, 110, 699, 700] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [2], box: [0, 230, 1000, 311] },
+            { char: '井', digest: 'df88b8cac7c85059ee8a7a81c77e81010a91623b55adca910ab77a6de03088fd', indices: [3], box: [35, 515, 965, 596] },
+          ],
+          box: [0, 110, 1000, 700],
+        },
+      },
+      cells: [['川', [0, -120, 870, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿰设正': { encoded: '', cells: [['设', [9, -87, 518, 856], [0.71, -0.09]], ['正', [551, -68, 984, 816], [0.88, -0.12]]] },
     '⿸厂九': { encoded: '', cells: [['厂', [5, -105, 955, 845]], ['九', [268, -105, 978, 660], [0.30, 0.24]]] },
     '⿱大手': { encoded: '', cells: [['大', [0, 365, 1000, 880]], ['手', [80, -112, 920, 490]]] },
@@ -100,6 +177,21 @@ const layouts = {
     '⿸疒R': { encoded: '', cells: [['疒', [0, -120, 1000, 880]], ['R', [378, -110, 912, 515]]] },
   },
   fangsong: {
+    '⿻川井': {
+      encoded: '',
+      donors: {
+        井: {
+          parts: [
+            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [307, 105, 415, 695] },
+            { char: '丨', digest: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', indices: [0], box: [564, 105, 672, 695] },
+            { char: '二', digest: '77fb8d3b62d09a70be7ee57c48e75f430351e2747985c9f9f5475adc11e9d4b3', indices: [0], box: [0, 215, 1000, 319] },
+            { char: '一', digest: 'fd758feb7055a5bd8c8ff3a068c16e099fc23012b156b3c6004c45355f387531', indices: [0], box: [35, 495, 965, 609] },
+          ],
+          box: [0, 105, 1000, 695],
+        },
+      },
+      cells: [['川', [0, -120, 812, 880]], ['井', [0, -120, 1000, 880]]],
+    },
     '⿲水水水': {
       encoded: '㴇',
       donors: {
@@ -225,7 +317,10 @@ const layouts = {
 
 /** @param {any} node @param {string} style */
 export function referenceLayout(node, style) {
-  if (!layouts[style] || !Array.isArray(node) || ('note' in node && node.note) || !node.every(child => typeof child === 'string')) return null
+  if (!layouts[style] || !Array.isArray(node) || !node.every(child => typeof child === 'string')) return null
+  // ⿻[:] and ⿻[x] are the plain overlay; any other modifier asks for its own placement.
+  const note = 'note' in node ? String(node.note ?? '') : ''
+  if (note && !(node[0] === '⿻' && isTrivialOverlayModifier(parseOverlayModifier(note)))) return null
   return layouts[style][node.join('')] ?? null
 }
 

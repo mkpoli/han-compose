@@ -33,6 +33,38 @@ export const RULE_CATEGORIES = Object.freeze([
  */
 export const RULES = Object.freeze([
   {
+    id: 'corner-enclosures',
+    category: 'seating',
+    ops: ['⿸', '⿹', '⿺', '⿽', '⿻'],
+    witnesses: ['⿱吅⿹⿺尤口口', '⿱吅⿻尤吅', '⿸⿺十口日', '⿹⿸牛口口'],
+    retirable: true,
+    description: 'Fit successive corner operands into separate openings of one glyph.',
+  },
+  {
+    id: 'rou-overlay',
+    category: 'donor',
+    ops: ['⿻'],
+    witnesses: ['⿻口禸', '⿻禸口'],
+    retirable: true,
+    description: 'Join 口 to the central stroke of 禸 using the outline of 禺.',
+  },
+  {
+    id: 'hooked-stroke-frame',
+    category: 'seating',
+    ops: ['⿸', '⿺'],
+    witnesses: ['⿸⿺㇇王乚', '⿺⿸㇇乚王'],
+    retirable: true,
+    description: 'Join ㇇ and 乚 around the upper-right operand of consecutive left corners.',
+  },
+  {
+    id: 'multiple-openings',
+    category: 'seating',
+    ops: ['⿴', '⿵', '⿶', '⿷', '⿼', '⿸', '⿹', '⿺', '⿽'],
+    witnesses: ['⿴⿴日口口', '⿶⿶山口口', '⿷⿼井口口', '⿸⿸丰口口'],
+    retirable: true,
+    description: 'Assign successive operands to distinct openings of the original frame.',
+  },
+  {
     id: 'top-enclosure-layout',
     category: 'layout',
     ops: ['⿵'],

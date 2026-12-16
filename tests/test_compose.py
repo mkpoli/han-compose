@@ -106,6 +106,19 @@ def test_an_enclosed_operand_is_the_outline_deepest_inside_the_closed_sides() ->
     assert sorted(map(id, outer.contours)) == sorted(map(id, frame))
 
 
+def test_an_enclosed_operand_hanging_under_the_enclosing_one_is_offered_whole() -> None:
+    # Modeled on 厴 (⿸厭甲): 甲's frame reaches nearer the left edge than a stroke of 猒 lies from
+    # the top, so depth from the nearest closed side takes that stroke before the frame.
+    cliff = [square(0, 0, 60, 900), square(0, 840, 900, 900)]
+    above = square(400, 300, 520, 560)
+    frame, bar = square(250, 0, 880, 280), square(300, 100, 830, 150)
+    whole = Part([*cliff, above, frame, bar])
+    assert not any({id(c) for c in inner.contours} == {id(frame), id(bar)} for _, inner in compose.enclosures(whole, "⿸"))
+    ways = compose.side_enclosures(whole, "⿸")
+    assert any({id(c) for c in inner.contours} == {id(frame), id(bar)}
+               and {id(c) for c in outer.contours} == {id(c) for c in (*cliff, above)} for outer, inner in ways)
+
+
 def test_a_box_is_carried_into_a_region_in_proportion() -> None:
     assert compose.mapped((25, 25, 75, 50), (0, 0, 100, 100), (100, 100, 300, 500)) == (150, 200, 250, 300)
 
@@ -249,6 +262,21 @@ def test_an_enclosure_is_cut_from_a_character_drawing_its_inner_part_interlocked
     host = composer._host_node("図", tree, ())
     assert host is not None
     assert len(host.pieces[1].contours) == composer._outlines(tree[2])
+
+
+def test_a_part_drawn_flat_on_top_keeps_its_own_strokes(composer: compose.Composer) -> None:
+    # 嵩 draws 山 4.8 times as flat as 山 alone; 高's 亠 lies right under it and stays with 高.
+    host = composer._host_node("嵩", compose.parse("⿱山高"), ())
+    assert host is not None
+    assert [len(piece.contours) for piece in host.pieces] == [2, 8]
+
+
+def test_an_enclosed_part_under_the_enclosing_one_keeps_its_frame(composer: compose.Composer) -> None:
+    # 厴 hangs 甲 under 猒; its 冂 goes with it.
+    host = composer._host_node("厴", compose.parse("⿸厭甲"), ())
+    assert host is not None
+    assert len(host.pieces[1].contours) == 4
+    assert composer.likeness(host.pieces[1], "甲") > 0.7
 
 
 def test_a_character_written_differently_by_region_has_each_form_japans_first() -> None:
@@ -418,3 +446,16 @@ def test_the_export_lists_the_room_of_each_enclosing_part(composer: compose.Comp
     assert listed and all(len(key.split("\t")) == 2 and len(share) == 4 for key, share in listed.items())
     op, outer = next(iter(listed)).split("\t")
     assert listed[f"{op}\t{outer}"] == [round(v, 4) for v in composer._enclosed_share(op, outer)]
+
+
+def test_an_enclosed_sequence_is_cut_by_one_side_only_beside_a_whole_enclosing_part(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    c = compose.Composer(SimpleNamespace(glyph=lambda _: None), {})
+    c.__dict__["by_sequence"] = {"⿱覀女": "要", "⿵丨亅": "門"}
+    monkeypatch.setattr(c, "_own_outlines", {"要": 2, "門": 1, "甲": 2}.get)
+    one, two = Part([square(0, 0, 9, 9)]), Part([square(0, 0, 9, 9), square(0, 20, 9, 29)])
+    assert c._drawn_whole(two, ("⿱", "覀", "女")) and c._drawn_whole(two, "甲")
+    assert c._drawn_whole(one, ("⿵", "丨", "亅")) and not c._drawn_whole(two, ("⿵", "丨", "亅"))
+    # A sequence no character is described by has no count to go by.
+    assert not c._drawn_whole(one, ("⿰", "丨", "𫜹"))

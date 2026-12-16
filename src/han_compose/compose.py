@@ -56,6 +56,7 @@ from .rate_forms import contains_rate_form, rate_part
 
 from ._raster import fill
 from ._raster import ring as _ring
+from .spine_weight import grow_spine_aware
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
@@ -346,6 +347,10 @@ INSIDE = {"⿴": (0.2, 0.15, 0.8, 0.8), "⿵": (0.2, 0.0, 0.8, 0.8), "⿶": (0.2
           "⿺": (0.3, 0.25, 1.0, 1.0), "⿼": (0.0, 0.15, 0.8, 0.85), "⿽": (0.0, 0.25, 0.7, 1.0)}
 #: Least likeness of a cut piece to its operand's own glyph.
 LIKENESS = 0.45
+#: How far a piece's proportions may be from its operand's glyph's, as the log of the ratio of their
+#: aspects; and how far when the piece is squashed along the axis its node stacks on.
+ASPECT = 1.2
+ASPECT_STACKED = 1.7
 #: The share of its opening an enclosed part drawn there takes: designers leave it room (the inner
 #: 口 of 回 spans 57% of its opening, the 玉 of 国 75%).
 OPENING_SHARE = 0.85
@@ -387,14 +392,8 @@ COVERING = frozenset("⿴⿵⿶⿷")
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 
 
-@cache
-def covers() -> frozenset[str]:
-    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
-    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
-    follows, so the table is derived from the sequence rather than listing each rare component.
-    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
-    is its last character, with a variation selector its last two."""
-    out = set(COVER_ROOTS)
+def _derived_covers(roots: frozenset[str]) -> frozenset[str]:
+    out = set(roots)
     seqs = japanese_sequences()
     for _ in range(3):
         for char, sequence in seqs.items():
@@ -407,6 +406,23 @@ def covers() -> frozenset[str]:
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str) and tree[2] in out:
                 out.add(char)
     return frozenset(out)
+
+
+@cache
+def covers() -> frozenset[str]:
+    """Every component that is 冖-shaped: the roots, and a component whose sequence ends in one
+    (宀 is 丶 over 冖; 龸 is ⺌ over 冖; 𤇾, 𫇦, 𰃮 and 𦥯 likewise). The shape is what the layout
+    follows, so the table is derived from the sequence rather than listing each rare component.
+    Only a sequence that starts with ⿱ and ends in a cover found so far is parsed: its last operand
+    is its last character, with a variation selector its last two."""
+    return _derived_covers(COVER_ROOTS)
+
+
+@cache
+def canopy_covers() -> frozenset[str]:
+    """Covers with an open canopy beneath their bar (宀, 冖, 穴 and sequences ending in one).
+    Excludes 雨, which is a filled rectangular crown whose lower parts keep full bar width."""
+    return _derived_covers(COVER_ROOTS - {"雨"})
 
 
 #: Width of the bar under a cover, as a share of the cover's width (0.70 in 定, 0.72 in 甍).
@@ -514,8 +530,8 @@ MODIFIER_LONGEST = 64
 
 class Noted(tuple):
     """A node whose operator carries a zi.tools modifier, `note`. The modifier says how the operands
-    lie on each other, which the composer does not read: the operator is laid out as it is without
-    one, and the node, written with its modifier, is no character's sequence."""
+    lie on each other or which occurrence ㇯ removes. Only subtraction reads a numeric index.
+    The node, written with its modifier, is no character's sequence."""
 
     note: str
 
@@ -655,6 +671,40 @@ def is_mark(char: str) -> bool:
     return char not in TONES and any(first <= point <= last for first, last in _mark_ranges())
 
 
+#: Frames whose J/K stacked sequence (⿱鹿X) is re-keyed to the G/H/T/P enclosure spelling
+#: (⿸鹿X) for physically enclosing deer characters (`ENCLOSED_DEER`), leaving stacked spellings
+#: like `⿱鹿米` and `⿱鹿金` distinct from enclosed 麋 and 鏖.
+TWIN_FRAMES = frozenset("鹿")
+#: Characters drawn with an enclosing ⿸鹿 frame across faces whose J/K sequence in han-ids.tsv
+#: spells the frame stacked as ⿱鹿 (leaving truly stacked 麤 = ⿱鹿𱋁 untouched).
+ENCLOSED_DEER = frozenset("臕麂麅麋麌麑麕麝麞𪊽𬸽")
+
+
+def _drawn_sequence(char: str, seq: str) -> str:
+    """Return the enclosing `⿸鹿` sequence for an `ENCLOSED_DEER` character whose J/K sequence
+    spells the frame stacked as `⿱鹿`, so host indexing matches the drawn geometry."""
+    return seq.replace("⿱鹿", "⿸鹿") if char in ENCLOSED_DEER and "⿱鹿" in seq else seq
+#: At most this many twin frames in one sequence are respelled, which bounds the twins to 2^n - 1.
+MAX_TWIN_FRAMES = 3
+
+
+def spelling_twins(sequence: str) -> list[str]:
+    """The enclosure (⿸) spellings for a stacked (⿱) twin frame at any depth (⿱鹿米 as ⿸鹿米,
+    ⿰月⿱鹿灬 as ⿰月⿸鹿灬); empty when it has none or too many. Enclosure frames (⿸鹿金) are
+    not rewritten to ⿱ so stacked sequences remain distinct from enclosed characters."""
+    at = [i for i in range(len(sequence) - 1) if sequence[i] == "⿱" and sequence[i + 1] in TWIN_FRAMES]
+    if not at or len(at) > MAX_TWIN_FRAMES:
+        return []
+    out = []
+    for mask in range(1, 1 << len(at)):
+        chars = list(sequence)
+        for bit, i in enumerate(at):
+            if mask & (1 << bit):
+                chars[i] = "⿸"
+        out.append("".join(chars))
+    return out
+
+
 def described(sequence: str) -> tuple[Node, str]:
     """A sequence's tree (`parse`) and the loose marks written after it: `⿰木口́` as ⿰木口 and ́.
     A mark where an operand is due is that operand (⿰木́)."""
@@ -676,6 +726,16 @@ def operator(node: tuple) -> str:
 def key(node: Node) -> str:
     """A node written out again as a sequence."""
     return node if isinstance(node, str) else operator(node) + "".join(key(n) for n in node[1:])
+
+
+def under_halberd(place: str, tree: Node, path: tuple[int, ...]) -> bool:
+    """Whether a host holds its part at `place` inside one of `HALBERD_ENCLOSURES`; `path` leads
+    from the host's `tree` to the node the part is an operand of."""
+    if place != "⿹1":
+        return False
+    for step in path:
+        tree = tree[1 + step]
+    return not isinstance(tree, str) and key(tree[1]) in HALBERD_ENCLOSURES
 
 
 #: A sequence's source regions: (GJ), (G[B]) or (UTC2003).
@@ -915,6 +975,28 @@ class Part:
         return boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
 
 
+def _bottom_dots(part: Part) -> list[Box]:
+    """Bounds of small outer contours sitting in the bottom band of `part` (the dots of 魚, 糹, …)."""
+    if not part.contours:
+        return []
+    box = part.box
+    width, height = box[2] - box[0], box[3] - box[1]
+    if width <= 0 or height <= 0:
+        return []
+    boxes = [c.box for c in part.contours]
+    out: list[Box] = []
+    for i, b in enumerate(boxes):
+        if b[3] > box[1] + 0.35 * height or (b[2] - b[0]) >= 0.35 * width or (b[3] - b[1]) >= 0.35 * height:
+            continue
+        if any(
+            j != i and o[0] < b[0] and o[1] < b[1] and o[2] > b[2] and o[3] > b[3]
+            for j, o in enumerate(boxes)
+        ):
+            continue
+        out.append(b)
+    return out
+
+
 class Fallback:
     """A static font that draws what a style's main font lacks. Its glyphs are opened when one is
     first drawn: a drawing made of the main font's glyphs opens none."""
@@ -1133,10 +1215,12 @@ class Font:
         font is static."""
         width = None
         if self.static:
-            # `_grown` moves a point to its contour's left, outward where ink lies to the right. A
-            # face wound the other way (Nôm Na Tống, Kureedo) grows by the same amount to the right.
+            # Spine-aware growth moves paired stem walls outward while attenuating end caps,
+            # serifs (ウロコ), tapered tips, and dots, and capping by local counter clearance.
             by = -STATIC_GROW if _ink_on_left(contours) else STATIC_GROW
-            heavy, width = [_grown(c.light, (by, by)) for c in contours], self._measured(contours)
+            width = self._measured(contours)
+            rings = _rings(contours, [c.light for c in contours], steps=4)
+            heavy = grow_spine_aware(contours, rings, (by, by), width)
         else:
             pen = DecomposingRecordingPen(self.heavy)
             self.heavy[name].draw(pen)
@@ -1393,6 +1477,44 @@ def enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
     return cuts
 
 
+def side_enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
+    """More ways to cut `part` under an `op` closed on two or three sides: its outlines ranked by
+    how far they lie from one closed side alone. A part held from several sides may lie far from
+    one and near another: 甲 hangs under 猒 in 厴 (⿸厭甲) with its 冂 nearer the left edge than ⺝
+    is to the top, so depth from the nearest side (`enclosures`) never takes 甲 whole. ⿺ has its
+    own further cuts there."""
+    sides = ENCLOSE[op]
+    if op == "⿺" or not 1 < len(sides) < 4:
+        return []
+    units = _units(part.contours)
+    X0, Y0, X1, Y1 = part.box
+
+    def far(unit: list[Contour], side: str) -> float:
+        (x0, x1), (y0, y1) = _span(unit, 0), _span(unit, 1)
+        return {"L": x0 - X0, "R": X1 - x1, "B": y0 - Y0, "T": Y1 - y1}[side]
+
+    seen = {frozenset(id(c) for c in inner.contours) for _, inner in enclosures(part, op)}
+    cuts = []
+    for side in sides:
+        ranked = sorted(units, key=lambda u: far(u, side), reverse=True)
+        for k in range(1, len(ranked)):
+            inner = [c for u in ranked[:k] for c in u]
+            held = frozenset(id(c) for c in inner)
+            if held not in seen:
+                seen.add(held)
+                cuts.append((Part([c for u in ranked[k:] for c in u]), Part(inner)))
+    return cuts
+
+
+# The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
+STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛")
+
+
+def _is_stroke(node: Node) -> bool:
+    """Whether an operand is a single stroke."""
+    return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
+
+
 def _names_stroke(node: Node) -> bool:
     """Whether a sequence names a CJK Strokes character (㇇) among its operands."""
     if isinstance(node, str):
@@ -1491,6 +1613,9 @@ FOREIGN_COST = 0.5
 UNJAPANESE_COST = 0.5
 #: Places whose parts take positional forms, so an instance there does not stand for the part elsewhere.
 SIDED_PLACES = frozenset({"L", "T"})
+#: Frames round the upper right whose sweep runs down past the part they hold, so that part's last
+#: horizontal stroke rises as it does on the left (工 in 式, ⿱口䒑 in 鐡): a positional form.
+HALBERD_ENCLOSURES = frozenset({"戈", "弋", "𢦏", "𢦒", "戉", "戊", "戌", "戋", "㦮", "㦰", "或"})
 #: Places round another part whose parts take a combining form unlike the one they stand alone in:
 #: round the lower left a sweep runs out under the other part (走 under 召 in 超, 瓦 under 十 in 瓧).
 #: Above or round the upper left the form is kept (厂 in 原, 疒 in 病).
@@ -1897,13 +2022,13 @@ class Hosts(Mapping):
         if written not in self._written:
             sequences = self.composer.sequences
             # An operand's key is the stretch of the sequence it was read from.
-            named = [char for char in self._candidates(written) if written in sequences[char]]
+            named = [char for char in self._candidates(written) if written in _drawn_sequence(char, sequences[char])]
             if not self._afford(len(named)):
                 return None
             wanted, found = _parsed(written), {}
             for char in named if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(sequences[char])
+                    tree = _parsed(_drawn_sequence(char, sequences[char]))
                     if tree is not None:
                         _held(char, tree, tree, (), wanted, written, {}, found)
             self._written[written] = found
@@ -1928,7 +2053,7 @@ class Hosts(Mapping):
             wanted, found = _parsed(written), {}
             for char in sorted(reach, key=order.__getitem__) if wanted is not None else ():
                 if self.drawn(char):
-                    tree = _parsed(composer.sequences[char])
+                    tree = _parsed(_drawn_sequence(char, composer.sequences[char]))
                     if tree is not None:
                         names: dict = {}
                         expanded = composer._expanded(tree, char, names, EXPAND_DEPTH)
@@ -1987,12 +2112,12 @@ class Hosts(Mapping):
         """The drawn characters with a node of `op`, each with its tree and the path to the node."""
         if self._whole is None and op not in self._nodes:
             sequences = self.composer.sequences
-            named = [char for char, sequence in sequences.items() if op in sequence]
+            named = [char for char, sequence in sequences.items() if op in _drawn_sequence(char, sequence)]
             if self._afford(len(named)):
                 found: list = []
                 for char in named:
                     if self.drawn(char):
-                        tree = _parsed(sequences[char])
+                        tree = _parsed(_drawn_sequence(char, sequences[char]))
                         if tree is not None:
                             _laid_out(char, tree, tree, (), op, found)
                 self._nodes[op] = found
@@ -2052,8 +2177,25 @@ class Composer:
 
     @cached_property
     def by_sequence(self) -> dict[str, str]:
-        """The drawn character each sequence describes."""
-        return {seq: char for char, seq in self.sequences.items() if self.font.has(char)}
+        """The drawn character each sequence describes. Characters in `ENCLOSED_DEER` whose J/K
+        sequence spells an enclosing ⿸鹿 frame as stacked ⿱鹿 are re-keyed to their enclosure
+        twins (`spelling_twins`) where no character, drawn or not, owns that twin, leaving stacked
+        queries like `⿱鹿米` and `⿱鹿金` free to compose stacked."""
+        found: dict[str, str] = {}
+        rekeyed: list[tuple[str, str]] = []
+        owned = set(self.sequences.values())
+        for char, seq in self.sequences.items():
+            if not self.font.has(char):
+                continue
+            if char in ENCLOSED_DEER and "⿱鹿" in seq:
+                rekeyed.append((seq, char))
+            else:
+                found[seq] = char
+        for seq, char in rekeyed:
+            for twin in spelling_twins(seq):
+                if twin not in owned:
+                    found.setdefault(twin, char)
+        return found
 
     @cached_property
     def twins(self) -> dict[str, frozenset[str]]:
@@ -2124,7 +2266,7 @@ class Composer:
         for char, seq in self.sequences.items():
             if drawn(char):
                 try:
-                    trees[char] = parse(seq)
+                    trees[char] = parse(_drawn_sequence(char, seq))
                 except ValueError:
                     continue
                 walk(char, trees[char], trees[char], (), {}, hosts, templates)
@@ -2161,7 +2303,7 @@ class Composer:
         single-body character and for one with no sequence to read."""
         if component in self.atomic or component not in self.sequences:
             return None
-        own = _parsed(self.sequences[component])
+        own = _parsed(_drawn_sequence(component, self.sequences[component]))
         return own if isinstance(own, tuple) and (own[0] in AXIS or own[0] in ENCLOSE) else None
 
     @cached_property
@@ -2364,10 +2506,14 @@ class Composer:
             return self._sketch(node)
         return None if encoded in self.exclude else self.font.glyph(encoded)
 
-    def _shape_likeness(self, part: Part, own: Part) -> float:
-        """Overlap with a reference, guarded by aspect and outline-density differences."""
+    def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
+        """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
+        along `axis` may be squashed along it as far as `squashed_to`, further than its proportions
+        may differ otherwise: the 山 of 嵩 is 4.8 times as flat as 山."""
         aspect = lambda box: max(box[2] - box[0], 1) / max(box[3] - box[1], 1)
-        if abs(math.log(aspect(part.box) / aspect(own.box))) > 1.2:
+        flatter = math.log(aspect(part.box) / aspect(own.box))
+        squashed = flatter if axis == 1 else -flatter if axis == 0 else 0.0
+        if abs(flatter) > (squashed_to if squashed > 0 else ASPECT):
             return 0.0
         # As much outline for its size as the operand's: one dot of 馬 is not 馬.
         density = lambda p: self.ink("", p) / max(p.box[2] - p.box[0] + p.box[3] - p.box[1], 1)
@@ -2377,7 +2523,7 @@ class Composer:
         a, b = _shape(part), _shape(own)
         return float((a & b).sum()) / max(float((a | b).sum()), 1.0)
 
-    def _linear(self, part: Part, node: tuple) -> list[Part] | None:
+    def _linear(self, part: Part, node: tuple, squashed_to: float = ASPECT_STACKED) -> list[Part] | None:
         """Choose boundaries by the operands' geometry, with crossing cost breaking ties."""
         references = [self._operand_shape(n) for n in node[1:]]
         if any(reference is None and isinstance(n, tuple)
@@ -2394,7 +2540,7 @@ class Composer:
                     continue
                 group = (i, tuple(id(c) for c in piece.contours))
                 if group not in scores:
-                    scores[group] = self._shape_likeness(piece, reference)
+                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]], squashed_to)
                 score = scores[group]
                 if score < least[i]:
                     break
@@ -2421,7 +2567,10 @@ class Composer:
         if node[0] in ENCLOSE:
             best = None
             guided = self._guided(part, node)
-            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]):
+            by_side = [(outer, inner) for outer, inner in side_enclosures(part, node[0])
+                       if self._drawn_whole(inner, node[2])
+                       and (isinstance(node[2], str) or self._drawn_whole(outer, node[1]))]
+            for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
                 if strict and not (self._counted(outer, node[0], 0, node[1]) and self._counted(inner, node[0], 1, node[2])):
                     continue
                 # A piece with under half its operand's own strokes is a stroke or two of something
@@ -2454,10 +2603,67 @@ class Composer:
             pieces = self._matched(part, node) if len(node) == 3 and OVERLAY in key(node) else None
             if pieces is None:
                 return None
-        if strict and not all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(pieces, node[1:]))):
+        if strict:
+            def counted(cut: list[Part]) -> bool:
+                return all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(cut, node[1:])))
+
+            if not counted(pieces):
+                # A squashed piece may look like its operand with a stroke missing (口 without its
+                # last one in Noto Serif's 𠵯): the cut without such a piece stands then.
+                pieces = self._linear(part, node, ASPECT)
+                if pieces is None or not counted(pieces):
+                    return None
+        if node[0] in ("⿰", "⿲") and any(
+            self._fused_bottom_dot(pieces[i], node[1 + i], pieces[i + 1])
+            for i in range(len(pieces) - 1)
+        ):
             return None
         spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
         return pieces, float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
+
+    def _fused_bottom_dot(self, left_piece: Part, left_node: Node, right_piece: Part) -> bool:
+        """Whether a static-outline `left_piece` is missing a rightmost bottom dot that
+        `right_piece` carries inside the vacated bottom-right corner (as in Plangothic's 𬵞 ⿰魚𣶒,
+        where 魚's fourth 灬 dot is one outline with 𣶒)."""
+        if not isinstance(left_node, str) or left_node in self.exclude:
+            return False
+        if not (left_piece.contours and left_piece.contours[0].measured and right_piece.contours):
+            return False
+        glyph_fn = getattr(self.font, "glyph", None)
+        ref = glyph_fn(left_node) if glyph_fn is not None else None
+        if ref is None or len(ref.contours) < 4:
+            return False
+        ref_box = ref.box
+        ref_dots = _bottom_dots(ref)
+        if len(ref_dots) < 3 or max(d[2] for d in ref_dots) < ref_box[0] + 0.80 * (ref_box[2] - ref_box[0]):
+            return False
+        left_box = left_piece.box
+        left_dots = _bottom_dots(left_piece)
+        if not left_dots or len(left_dots) >= len(ref_dots):
+            return False
+        dots_right = max(d[2] for d in left_dots)
+        dots_top = max(d[3] for d in left_dots)
+        if dots_right > left_box[2] - 0.12 * (left_box[2] - left_box[0]):
+            return False
+        gap = (dots_right, left_box[1], left_box[2], dots_top)
+        if gap[2] <= gap[0] or gap[3] <= gap[1]:
+            return False
+        right_box = right_piece.box
+        if right_box[0] >= gap[2] or right_box[2] <= gap[0] or right_box[1] >= gap[3] or right_box[3] <= gap[1]:
+            return False
+        if float(fill(_rings(left_piece.contours, [c.light for c in left_piece.contours], steps=2), 8, gap).mean()) >= 0.05:
+            return False
+        return float(fill(_rings(right_piece.contours, [c.light for c in right_piece.contours], steps=2), 8, gap).mean()) > 0.03
+
+    def _drawn_whole(self, piece: Part, node: Node) -> bool:
+        """Whether a piece has as many outlines as the character it stands for has alone. A cut by
+        one closed side (`side_enclosures`) is taken only with its enclosed piece whole: an enclosing
+        part short of a stroke in this glyph (尸, 門) would take the nearest stroke of what it holds.
+        An enclosed part written as a sequence needs its enclosing part whole too, since a font often
+        joins its strokes in another way there (要 has 10 outlines alone and 12 in Noto Serif's 闄)."""
+        held = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
+        return (held is not None and bool(piece.contours) and not piece.contours[0].measured
+                and len(piece.contours) == self._own_outlines(held))
 
     def _reference_context(self) -> None:
         """Keep reference masks and the cuts derived from them in the current exclusion context: an
@@ -2527,7 +2733,7 @@ class Composer:
         out: dict[str, list[tuple[str, Node]]] = {}
         for char, seq in self.sequences.items():
             try:
-                tree = parse(seq)
+                tree = parse(_drawn_sequence(char, seq))
             except ValueError:
                 continue
             if isinstance(tree, tuple) and tree[0] == "⿱" and isinstance(tree[2], str):
@@ -3151,7 +3357,7 @@ class Composer:
             cand_rows = []
             for p in extra_places:
                 cand_rows += [(entry, True) for entry in hosts.get((p, written), [])
-                              if self.font.own(entry[0])][:KIN_HOSTS]
+                              if self.font.own(entry[0]) and not under_halberd(p, entry[1], entry[2])][:KIN_HOSTS]
             found_all = weighed(cand_rows, facing=True, empty_slot=True)
             if found_all:
                 kept = finalize(found_all, written)
@@ -3336,7 +3542,7 @@ class Composer:
         return replace(best, layout=layout), same
 
     def _requested_enclosure(self, node: Node) -> Node:
-        """Literal insertion conventions (須, 攸, 𪧇, 朕, 髟), without changing other enclosure policies."""
+        """Literal insertion conventions (須, 攸, 𪧇, 朕, 髟) and ⿸耂 -> ⿱耂 equivalence."""
         if isinstance(node, tuple) and len(node) == 3 and not getattr(node, "note", None):
             op, outer, inner = node
             if op == "⿹" and key(outer) in ("須", "⿰彡頁"):
@@ -3349,6 +3555,8 @@ class Composer:
                 return ("⿰", "月", ("⿱", "关", inner))
             if op == "⿸" and key(outer) in ("髟", "⾽", "⿰镸彡"):
                 return ("⿰", "镸", ("⿱", "彡", inner))
+            if op == "⿸" and isinstance(outer, str) and outer in ("耂", "⺹"):
+                return ("⿱", outer, inner)
         return node
 
     def _normalize_requested_enclosures(self, node: Node) -> Node:
@@ -3426,17 +3634,54 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
-        if not isinstance(node, tuple) or node[0] != "⿸" or len(node) != 3 or not isinstance(node[1], str):
+        if not isinstance(node, tuple) or len(node) != 3 or not isinstance(node[1], str):
             return node
         try:
             outer = parse(self.sequences.get(node[1], ""))
-        except ValueError:
+        except (ValueError, StopIteration):
+            return node
+        if not isinstance(outer, tuple) or len(outer) != 3:
             return node
         # One level only: a corner that is itself spelled as a corner (甲 ⿸乙口, 乙 ⿸甲木) is a cycle.
-        if isinstance(outer, tuple) and outer[0] == "⿸" and len(outer) == 3 and not (
-                isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸")):
+        if node[0] == "⿸" and outer[0] == "⿸":
+            if isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸"):
+                return node
             return ("⿸", outer[1], ("⿱", outer[2], node[2]))
+        return self._split_between(node, outer)
+
+    def _split_between(self, node: Node, outer: Node) -> Node:
+        """An enclosure round a character that two parts spell (`outer`) and no character is
+        written round: a whole character leaves no room inside it, so the enclosed part stands
+        between its two parts or beside the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as
+        ⿱日⿰十一). A character ending in a part that characters are written round on the lower
+        left holds the enclosed part there, whatever is written round the whole (⿺礼X as
+        ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole, as does a
+        character with a part the font cannot draw, and one whose pocket the sequence numbers."""
+        op, inner = node[0], node[2]
+        head, first, second = outer
+        if isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
+            return node
+        if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
+            return ("⿰", first, ("⿺", second, inner))
+        if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
+            return node
+        if (op, head) == ("⿴", "⿰"):
+            return ("⿲", first, inner, second)
+        if (op, head) == ("⿴", "⿱"):
+            return ("⿳", first, inner, second)
+        if (op, head) == ("⿸", "⿱"):
+            return ("⿱", first, ("⿰", second, inner))
+        if (op, head) == ("⿹", "⿰"):
+            return ("⿰", ("⿱", first, inner), second)
+        if (op, head) == ("⿷", "⿸"):
+            return ("⿸", first, ("⿱", inner, second))
         return node
+
+    def _draws(self, node: Node) -> bool:
+        """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
+        if isinstance(node, tuple):
+            return all(self._draws(child) for child in node[1:])
+        return self.font.glyph(node) is not None or node in self.sequences
 
     def _normalize_repeated_grids(self, node: Node) -> Node:
         """Use one grid spelling for glyph/host lookup without changing the source IDS."""
@@ -3885,10 +4130,15 @@ class Composer:
             first = children[0]
             name = first if isinstance(first, str) else None if key(first) in self.spelled else self.by_sequence.get(key(first))
             # A sketch is a character's own glyphs squeezed into place: only a hosted drawing cuts.
-            kept = self._without(name, children[1]) if name is not None and self.hosted else None
+            index = int(node.note) if isinstance(node, Noted) and node.note.isdecimal() else None
+            kept = self._without(name, children[1], index) if name is not None and self.hosted else None
             if kept is not None:
-                # What is left fills the region as a whole glyph would, its strokes as dense as the glyph drew them.
-                return [self._place(kept, region, self.ink(name), f"glyph {name}")]
+                # Preserve the host glyph's own box as the source frame so surviving strokes stay at
+                # their original positions inside the character (e.g. ㇯土丨 keeps 土's bar positions
+                # instead of stretching vertically into a full-height 二).
+                glyph = self.font.glyph(name)
+                source = glyph.box if glyph is not None else kept.box
+                return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
             out = self._node(children[0], region, at_root)
             taken = self._node(children[1], region)
             for item in taken:
@@ -4595,6 +4845,8 @@ class Composer:
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
                 if char in self.exclude:
                     continue
+                if under_halberd(place, tree, path):
+                    continue
                 if is_leaf and not self.font.own(char):
                     continue
                 host = self._host_node(char, tree, path)
@@ -4654,6 +4906,8 @@ class Composer:
                     continue
                 for host_char, tree_, path, i in hosts[(place, written)][:INSTANCE_HOSTS]:
                     if host_char in self.exclude:
+                        continue
+                    if under_halberd(place, tree_, path):
                         continue
                     host = self._host_node(host_char, tree_, path)
                     if host is None:
@@ -4846,7 +5100,7 @@ class Composer:
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
 
-    def _without(self, char: str, taken: Node) -> Part | None:
+    def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as
         written or with its compound components written out, the glyph is cut level by level down
         to it and its outlines are left out (明 less 月); of several the sequence names, the piece
@@ -4856,8 +5110,19 @@ class Composer:
         glyph = self.font.glyph(char)
         if glyph is None or char in self.exclude or self.wrong_cut(char):
             return None
+        # A sequence can name only one of several typed strokes (日 is ⿴囗一).
+        # Resolve explicit stroke indices against the complete writing order.
+        if index is not None and index < 1:
+            return None
+        if (index is not None and self.kvg is not None and isinstance(taken, str)
+                and self.kvg.occurrences(char, taken, indexed=True)):
+            named = []
+        else:
+            named = self._named(char, key(taken))
+            if index is not None:
+                named = named[index - 1:index]
         best = None
-        for tree, path in self._named(char, key(taken)):
+        for tree, path in named:
             host = self._host_node(char, tree, path[:-1]) or self._host_node(char, tree, path[:-1], strict=False)
             if host is None:
                 continue
@@ -4870,9 +5135,15 @@ class Composer:
                 best = (like, Part(rest))
         if best is not None:
             return best[1]
-        if self.kvg is None or not isinstance(taken, str) or not self.font.own(char):
+        if self.kvg is None or not isinstance(taken, str):
             return None
-        return self.kvg.less(char, taken)
+        if index is None and taken in ("丨", "㇑"):
+            index = self.kvg.inner_vertical_index(char)
+        if self.font.own(char):
+            clean = self.kvg.less(char, taken, index)
+            if clean is not None:
+                return clean
+        return self.kvg.less_overlap(char, taken, index)
 
     def _named(self, char: str, wanted: str) -> list[tuple[tuple, tuple[int, ...]]]:
         """`char`'s sequence with the path to each node of it written as `wanted`: as the sequence
@@ -5023,14 +5294,16 @@ class Composer:
 
 
 def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) -> None:
-    """A horizontal bar just under a cover (宀, 冖, 穴, 雨) is drawn at `COVER_BAR` of the cover's
-    width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the cover in the
-    font, where a full-width donor cut overshoots both sides."""
+    """A horizontal bar just under an open canopy cover (宀, 冖, 穴) is drawn at `COVER_BAR` of
+    the cover's width, centred on it: 定's 疋 bar and 甍's 瓦 bar are about 0.70 and 0.72 of the
+    cover in the font, where a full-width donor cut overshoots both sides. 雨 is excluded because
+    it is a filled crown whose lower parts (雫, 雼, 需) keep their natural bar width."""
+    canopy = canopy_covers()
     if op == "⿱":
-        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in covers() else []
+        pairs = [(0, 1)] if isinstance(children[0], str) and children[0] in canopy else []
     elif op == "⿳":
         pairs = [(i, i + 1) for i in (0, 1) if i + 1 < len(children)
-                 and isinstance(children[i], str) and children[i] in covers()]
+                 and isinstance(children[i], str) and children[i] in canopy]
     else:
         pairs = []
     if op == "⿳" and len(groups) >= 3 and isinstance(children[0], str) and children[1] == "冖":
@@ -5057,12 +5330,22 @@ def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) 
         if width <= 0 or height <= 0:
             continue
         for placed in lower:
+            drawn = [(*points.min(axis=0), *points.max(axis=0)) for points in placed.contours()]
+            def within(a, b):
+                return a[0] > b[0] and a[1] > b[1] and a[2] < b[2] and a[3] < b[3]
+
+            flat = [x1 - x0 >= 0.5 * width and y1 - y0 <= 0.2 * width and y1 >= lower_box[3] - 0.12 * height
+                    for x0, y0, x1, y1 in drawn]
+            # A flat contour with another inside it is the frame of a squashed box head (罒 over 維
+            # in 羅): neither it nor its counters make a bar, and narrowing one alone parts them.
+            frames = [box for i, box in enumerate(drawn)
+                      if flat[i] and any(j != i and within(o, box) for j, o in enumerate(drawn))]
             best = None
-            for contour, points in zip(placed.part.contours, placed.contours()):
-                x0, y0, x1, y1 = (*points.min(axis=0), *points.max(axis=0))
-                w, h = x1 - x0, y1 - y0
-                if w < 0.5 * width or h > 0.2 * width or y1 < lower_box[3] - 0.12 * height:
+            for index, (contour, box) in enumerate(zip(placed.part.contours, drawn)):
+                if not flat[index] or any(frame is box or within(box, frame) for frame in frames):
                     continue
+                x0, _, x1, _ = box
+                w = x1 - x0
                 if best is None or w > best[0]:
                     best = (w, contour, x0, x1, (x0 + x1) / 2)
             if best is None:
