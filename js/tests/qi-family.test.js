@@ -1,6 +1,6 @@
 import { expect, it } from 'bun:test'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { mapped, pathRings, pointsBox, union } from '../src/geometry.js'
+import { EM, mapped, pathMask, pathRings, pointsBox, union } from '../src/geometry.js'
 import { character, files, shardOf, shards } from './fixtures/small-export.js'
 // Dotted 器 from Noto Sans CJK JP 2.004 (Adobe and Google, SIL OFL 1.1).
 // https://ids-input-composer.mkpoli.workers.dev/0bd3ee83a5e2-sans-compose-layout-v4-f7+kin/g/7a/7a62.json
@@ -384,7 +384,7 @@ it('seats 𫝀 in the 工 band with two clear bars and its own upright', async (
   }
 })
 
-it('centres the single lower mouth of ⿳𫩏大口 without reinterpreting ⿱大口', async () => {
+it('widens the single lower mouth of ⿳𫩏大口 to the native wall weight', async () => {
   const src = source([], withDottedVessel)
   const full = await compose(src, '⿳𫩏大口')
   expect(full.origins).toEqual(['𫩏 in 器', '大 in 器', '口 in 器'])
@@ -393,8 +393,23 @@ it('centres the single lower mouth of ⿳𫩏大口 without reinterpreting ⿱�
   expect(lower[0]).toBeGreaterThan(top[0])
   expect(lower[2]).toBeLessThan(top[2])
   expect(Math.abs(lower[0] + lower[2] - top[0] - top[2])).toBeLessThan(2)
+  const [sweeps, mouth] = full.parts.slice(1).map(p => pathMask(p.d, EM))
+  expect(mouth.some((v, i) => v && sweeps[i])).toBe(false)
+  const ratio = (lower[2] - lower[0]) / (top[2] - top[0])
+  expect(ratio).toBeGreaterThan(.77)
+  expect(ratio).toBeLessThan(.81)
+  // Both frames share the same scale inside this spelling.
+  const wall = part => {
+    const row = Math.floor(part.box[1] + part.box[3] / 2)
+    const line = pathMask(part.d, EM).subarray(row * EM, (row + 1) * EM)
+    const left = line.findIndex(Boolean)
+    expect(left).toBeGreaterThan(0)
+    return line.indexOf(0, left) - left
+  }
+  expect(Math.abs(wall(full.parts[2]) - wall(full.parts[0]))).toBeLessThan(4)
   for (const ids of ['⿱𫩏⿱大口', '⿱𫩏⿵大口']) {
-    expect((await compose(src, ids, { separate: true })).d).toEqual(full.d)
+    const edited = await compose(src, ids, { separate: true })
+    expect(edited.d).toEqual(full.d)
     expect((await sketch(source([], withDottedVessel), ids)).map(p => p.box)).toEqual(full.parts.map(p => p.box))
   }
   for (const [named, written] of [['太', '⿱大丶'], ['犬', '⿺大丶']]) {
@@ -402,6 +417,46 @@ it('centres the single lower mouth of ⿳𫩏大口 without reinterpreting ⿱�
     expect((await compose(src, '⿳𫩏' + written + '口')).d).toBe(compact.d)
   }
   expect((await compose(src, '⿱大口')).origins).not.toContain('口 in 器')
+})
+
+it('keeps reduced and dotted lower mouths stable in editor and cold sketch', async () => {
+  const src = source([], withDottedVessel)
+  const cases = [
+    ['⿳𫩏大罒', ['⿱𫩏⿵大罒'], ['𫩏 in 器', '大 in 器', '罒 in 器']],
+    ['⿳吅大⿰⿰丶丶口', ['⿱吅⿵大⿰⿰丶丶口'], ['吅 in 器', '大 in 器', '丶 in 器', '丶 in 器', '口 in 器']],
+    ['⿱吅⿻犬吅', [], ['吅 in 器', '犬 in 器', '吅 in 器']],
+  ]
+  for (const [ids, equivalent, origins] of cases) {
+    const full = await compose(src, ids)
+    expect(full.origins).toEqual(origins)
+    expect((await sketch(source([], withDottedVessel), ids)).map(p => p.box)).toEqual(full.parts.map(p => p.box))
+    for (const layout of ['composed', 'cells']) {
+      const edited = await compose(src, ids, { separate: true, layout })
+      expect(edited.d).toBe(full.d)
+      expect(edited.origins).toEqual(origins)
+      expect(edited.parts.map(p => p.box)).toEqual(full.parts.map(p => p.box))
+    }
+    for (const spelling of equivalent) {
+      const alternate = await compose(src, spelling)
+      expect(alternate.d).toBe(full.d)
+      for (const layout of ['composed', 'cells']) {
+        const edited = await compose(src, spelling, { separate: true, layout })
+        expect(edited.d).toBe(full.d)
+        expect((await sketch(source([], withDottedVessel), spelling)).map(p => p.box)).toEqual(edited.parts.map(p => p.box))
+      }
+    }
+  }
+  const net = await compose(src, '⿳𫩏大罒')
+  expect(pathRings(net.parts[2].d, 16)).toHaveLength(4)
+  const dotted = await compose(src, '⿳吅大⿰⿰丶丶口')
+  expect(dotted.parts.map(p => pathRings(p.d, 16).length)).toEqual([4, 3, 1, 1, 2])
+  const overlay = await compose(src, '⿱吅⿻犬吅')
+  const [upper, dog, lower] = overlay.parts.map(p => ink(p.d))
+  expect(dog[3]).toBeLessThan(upper[1])
+  expect(dog[1]).toBeLessThan(lower[1])
+  const extra = await compose(src, '⿳吅⿸大丶⿰⿰丶丶口')
+  const [, , mark, , , east] = extra.parts.map(p => ink(p.d))
+  expect(mark[1]).toBeGreaterThan(east[3])
 })
 
 it('uses the complete 犬 bounds when positioning another upper dot', async () => {
