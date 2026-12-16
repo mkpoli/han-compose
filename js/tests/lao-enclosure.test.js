@@ -187,6 +187,78 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
       }
     }, 60000)
 
+    it.if(fs.existsSync(dir))(`retains native diagonal depth and fills the lower seat in ${fontStyle}`, async () => {
+      const src = localSource(dir), ink = group => union(groupRings(group).map(pointsBox))
+      const draw = async sequence => {
+        await compose(src, sequence, { fontStyle, separate: true })
+        return new Composer(src.store(), { fontStyle, separate: true }).compose(sequence)
+      }
+      const reference = await draw('⿸耂日'), native = ink(reference)
+      const seat = ink(reference.filter(p => p.branch[0] === 1))
+      const nativeH = native[3] - native[1], seatRatio = (seat[3] - seat[1]) / nativeH
+      const cover = await draw('⿸耂丂'), coverBox = ink(cover)
+      const nativeTop = ink(cover.filter(p => p.branch[0] === 0))
+      const coverRatio = (nativeTop[3] - nativeTop[1]) / (coverBox[3] - coverBox[1])
+      for (const lower of ['口', '白', '目', '田', '甘', '石', '言']) {
+        const parts = await draw(`⿸耂${lower}`), frame = ink(parts)
+        const a = ink(parts.filter(p => p.branch[0] === 0)), b = ink(parts.filter(p => p.branch[0] === 1))
+        const H = frame[3] - frame[1]
+        // Counter clearance must not flatten the native diagonal or strand a tiny box below it.
+        expect((a[3] - a[1]) / H).toBeGreaterThan(0.90 * coverRatio)
+        expect((b[3] - b[1]) / H).toBeGreaterThan(0.75 * seatRatio)
+        if (lower === '口') {
+          expect((b[3] - b[1]) / H).toBeGreaterThan(0.78 * seatRatio)
+          expect((b[2] - b[0]) / (frame[2] - frame[0])).toBeLessThan(Math.max(0.50, 1.12 * (seat[2] - seat[0]) / (native[2] - native[0])))
+        }
+      }
+      const tree = await draw('⿸耂木'), treeBox = ink(tree)
+      const leadingAxis = parts => {
+        const box = ink(parts), size = 128, mask = fill(groupRings(parts), size, box)
+        const columns = []
+        for (let x = 32; x < 88; x++) {
+          let occupied = 0
+          for (let y = 4; y < 16; y++) occupied += mask[y * size + x]
+          if (occupied >= 8) columns.push(x + 0.5)
+        }
+        expect(columns.length).toBeGreaterThan(0)
+        return box[0] + columns.reduce((sum, x) => sum + x, 0) / columns.length / size * (box[2] - box[0])
+      }
+      expect(Math.abs(leadingAxis(tree.filter(p => p.branch[0] === 0)) - leadingAxis(tree.filter(p => p.branch[0] === 1))))
+        .toBeLessThan(0.06 * (treeBox[2] - treeBox[0]))
+      const heart = await draw('⿸耂心'), frame = ink(heart), base = ink(heart.filter(p => p.branch[0] === 1))
+      expect((base[2] - base[0]) / (frame[2] - frame[0])).toBeGreaterThan(0.72)
+      expect((base[3] - base[1]) / (frame[3] - frame[1])).toBeGreaterThan(0.32)
+    }, 60000)
+
+    it.if(fs.existsSync(dir))(`balances sparse and dense stacks after final weighting in ${fontStyle}`, async () => {
+      const src = localSource(dir), ink = group => union(groupRings(group).map(pointsBox))
+      for (const sequence of ['⿱耂一', '⿱耂⿰口木', '⿱耂⿱日一', '⿱耂龜', '⿱⿸耂丶日']) {
+        await compose(src, sequence, { fontStyle, separate: true })
+        const c = new Composer(src.store(), { fontStyle, separate: true }), parts = c.compose(sequence)
+        const top = parts.filter(p => p.branch[0] === 0), bot = parts.filter(p => p.branch[0] === 1)
+        const frame = ink(parts), a = ink([parts[0]]), b = ink(bot)
+        const W = frame[2] - frame[0], H = frame[3] - frame[1]
+        expect(c.collide(top, bot, c.face, 256)).toBe(0)
+        expect((a[2] - a[0]) / W).toBeGreaterThan(0.88)
+        if (sequence === '⿱耂一') {
+          // The bar sits above the native baseline and has air below the descending tip.
+          await compose(src, '考', { fontStyle })
+          const original = ink(new Composer(src.store(), { fontStyle }).compose('考'))
+          expect((b[1] - original[1]) / (original[3] - original[1])).toBeGreaterThan(0.08)
+          const raised = bot.map(p => ({ ...p, target: p.target.map((edge, i) => edge + (i % 2 ? 0.01 * H : 0)) }))
+          expect(c.collide(top, raised, c.face, 256)).toBe(0)
+          expect((b[3] - b[1]) / H).toBeLessThan(0.16)
+        } else if (sequence === '⿱⿸耂丶日') {
+          const dot = ink([parts[1]])
+          expect((a[3] - a[1]) / H).toBeGreaterThan(0.44)
+          expect((dot[2] - dot[0]) / W).toBeLessThan(0.26)
+          expect(c.collide([parts[0]], [parts[1]], c.face, 256)).toBe(0)
+        } else {
+          expect((b[3] - b[1]) / H).toBeGreaterThan(0.43)
+        }
+      }
+    }, 60000)
+
     it.if(fs.existsSync(dir))(`seats novel lower parts without collisions and preserves nested ownership in ${fontStyle}`, async () => {
       const src = localSource(dir)
       for (const lower of ['木', '口', '心']) {

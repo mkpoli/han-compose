@@ -7987,178 +7987,141 @@ export class Composer {
     for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
   }
 
-  /** Seat an unfamiliar lower component in the diagonal bay of the face's native 耂. */
+  /** Seat unfamiliar operands against the native diagonal, using 者's lower ink as a ruler. */
   fitUnderLao(groups, lower, cover, region) {
-    const top = groups[0], bot = groups[1]
-    let topInk = inkBounds(top)
-    const botInk = inkBounds(bot)
-    const whole = union([topInk, botInk])
-    const W = whole[2] - whole[0], H = whole[3] - whole[1]
-    if (!whole.every(Number.isFinite) || W <= 0 || H <= 0) return
-    const botW = botInk[2] - botInk[0], botH = botInk[3] - botInk[1]
-    const singleStroke = bot.length === 1 && bot[0].part.contours.length === 1
-    // Flat bars and dots already have their own shallow allocation.
-    if (singleStroke && botH < 0.22 * H) return
-    const upright = singleStroke && botW < 0.22 * W
-    const load = typeof lower === 'string' ? this.ink(lower) / this.ink('耂') : 0
-    // Closed lower forms need a rectangular seat. Detect their counters from ink,
-    // including faces that draw a box as separate strokes instead of nested contours.
-    const closed = bot.length === 1 && load > 0.4 && load <= 2 && hasInkCounter(bot, botInk)
-    const seatDonor = (upright || closed) && !this.excluded(cover) && !this.forced(cover) ? this.laoDonor('者') : null
-    if (seatDonor && top.length === 1) {
-      const frame = whole.slice()
-      if (upright) {
-        // A narrow operand can collapse the raw share of the cover in both axes.
-        // Recover the cover's native aspect within this node's available width.
-        const glyph = seatDonor.glyph.box, cell = region ?? this.face
-        const width = Math.max(W, Math.min(cell[2] - cell[0], H * (glyph[2] - glyph[0]) / (glyph[3] - glyph[1])))
-        const cx = (whole[0] + whole[2]) / 2
-        frame[0] = cx - width / 2
-        frame[2] = cx + width / 2
-      }
-      const coverDonor = this.laoCover() ?? seatDonor
-      const upper = coverDonor.upper
-      const target = mapped(upper.box, coverDonor.glyph.box, frame)
-      Object.assign(top[0], placed(upper, upper.box, target, this.ink(coverDonor.char), `host ${coverDonor.char}`), { fixed: true })
-      const seat = mapped(seatDonor.lower.box, seatDonor.glyph.box, frame)
-      const cx = (seat[0] + seat[2]) / 2, floor = botInk[1]
-      const height = upright ? Math.max(1, seat[3] - floor - 0.025 * H) : Math.min(botH, 0.60 * H)
-      const widthLimit = Math.min(botW, 2 * Math.min(cx - frame[0], frame[2] - cx) - 0.04 * W)
-      const scale = Math.min(widthLimit / botW, height / botH)
-      const width = upright ? botW : botW * scale
-      const to = [cx - width / 2, floor, cx + width / 2, floor + (upright ? Math.min(botH, height) : botH * scale)]
-      for (const p of bot) p.target = targetFor(p, mapped(drawnBox(p), botInk, to))
-      // Open the bay vertically for a broad or tall lower form before reducing it.
-      // The cover keeps its top and width, with at least half the cell's height.
-      const coverBox = inkBounds(top), coverTarget = top[0].target.slice()
-      const minScale = Math.min(1, 0.48 * H / (coverBox[3] - coverBox[1]))
-      if (!upright) for (let scaleY = 1; scaleY >= minScale; scaleY -= 0.02) {
-        top[0].target = [coverTarget[0], coverBox[3] + (coverTarget[1] - coverBox[3]) * scaleY,
-          coverTarget[2], coverBox[3] + (coverTarget[3] - coverBox[3]) * scaleY]
-        if (!this.collide(top, bot, frame, 256)) break
-      }
-      // Keep the native horizontal centre and baseline. A corner near the diagonal
-      // yields proportionally instead of drifting to a remote free raster pocket.
-      this.clearLaoSeat(top, bot, frame, upright)
-      top[0].finishOutline = () => {
-        const flips = JSON.stringify(top[0].flips ?? [])
-        if ([...top, ...bot].some(p => JSON.stringify(p.flips ?? []) !== flips)) return {}
-        const plain = group => group.map(p => ({ ...p, flips: undefined }))
-        const outer = plain(top), inner = plain(bot)
-        this.clearLaoSeat(outer, inner, union([inkBounds(outer), inkBounds(inner)]), upright)
-        inner.forEach((p, i) => { bot[i].target = p.target })
-        return {}
-      }
-      return
+    const [top, bot] = groups
+    if (top.length !== 1 || this.excluded(cover) || this.forced(cover)) return
+    const seatDonor = this.laoDonor('者'), openDonor = this.laoCover()
+    if (!seatDonor || !openDonor) return
+    const topInk = inkBounds(top), botInk = inkBounds(bot)
+    const frame = union([topInk, botInk])
+    let W = frame[2] - frame[0]
+    const H = frame[3] - frame[1], botW = botInk[2] - botInk[0], botH = botInk[3] - botInk[1]
+    if (!frame.every(Number.isFinite) || Math.min(W, H, botW, botH) <= 0) return
+    const single = bot.length === 1 && bot[0].part.contours.length === 1
+    const sourceBox = bot.length === 1 ? bot[0].source : botInk
+    const aspect = (sourceBox[2] - sourceBox[0]) / Math.max(sourceBox[3] - sourceBox[1], 1)
+    const flat = single && aspect > 3
+    const upright = single && botW < 0.22 * W
+    const load = this.ink(lower) / Math.max(this.ink('耂'), 1)
+    const counterHeight = bot.length === 1 && load <= 2 ? inkCounterHeight(bot, botInk) : null
+    const closed = counterHeight !== null
+    const shoulders = closed ? Math.max(0, Math.min(1, (0.3 - counterHeight) / 0.18)) : 0
+    const dense = load > 2
+    const compound = bot.length > 1
+    const dot = single && !flat && !upright && load < 0.4
+    const donor = openDonor
+    // Thin strokes must not collapse the cover's horizontal allocation.
+    if (upright || flat) {
+      const glyph = donor.glyph.box, cell = region ?? this.face
+      const width = Math.max(W, Math.min(cell[2] - cell[0], H * (glyph[2] - glyph[0]) / (glyph[3] - glyph[1])))
+      const cx = (frame[0] + frame[2]) / 2
+      frame[0] = cx - width / 2; frame[2] = cx + width / 2
+      W = width
     }
-    if (upright) return
-    const tightC = { ...this.C, ROOM_MARGIN: 0.08 }
-    // Same-donor native host pairs (e.g. Sans/Serif learned 孝+孝, 者+者) already carry native
-    // proportions; only ensure they clear 耂's diagonal tightly without shifting or shrinking them.
-    if (top.length === 1 && bot.length === 1 && top[0].origin === bot[0].origin && top[0].origin?.startsWith('learned ')) {
-      if (this.collide(top, bot, whole, 128) > 0) {
-        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [whole[0] + 0.08 * W, whole[1], whole[2], botInk[3]], bounds: whole })
-      }
-      return
-    }
-    // Dense or multi-part lower operands (龜, ⿰口木, ⿱日一) claim most of the cell height: leave
-    // their vertical allocation intact and only clear ink collisions if any occur.
-    if (botH > 0.62 * H || (botH > 0.56 * H && (bot.length > 1 || bot[0].part.contours.length >= 6))) {
-      // A dense lower operand may squeeze a standalone cover horizontally too.
-      // Restore its span while keeping the lower operand's vertical allocation.
-      const donor = top.length === 1 && topInk[2] - topInk[0] < 0.85 * W
-        && !this.excluded(cover) && !this.forced(cover) ? this.laoCover() : null
-      if (donor) Object.assign(top[0], placed(donor.upper, donor.upper.box,
-        [whole[0], topInk[1], whole[2], topInk[3]], this.ink(donor.char), `host ${donor.char}`), { fixed: true })
-      if (this.collide(top, bot, whole, 128) > 0) {
-        this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [whole[0], whole[1], whole[2], botInk[3]], bounds: whole })
-      }
-      return
-    }
-    // The native cover carries its bar heights, diagonal angle and stroke weight together.
-    // Stretching a standalone radical to a nominal height changes all three independently.
-    // Keep the existing allocation for isolated strokes, dense glyphs and compound operands.
-    const donor = load > 0.4 && load <= 2 && !this.excluded(cover) && !this.forced(cover) ? this.laoCover() : null
-    if (donor && top.length === 1) {
-      const cover = donor.upper
-      const target = mapped(cover.box, donor.glyph.box, whole)
-      Object.assign(top[0], placed(cover, cover.box, target, this.ink('考'), 'host 考'), { fixed: true })
-      topInk = inkBounds(top)
-    }
-    const topW = topInk[2] - topInk[0], topH = topInk[3] - topInk[1]
-    const wantTopH = donor ? topH : Math.max(topH, 0.71 * H)
-    const wantTopW = donor ? topW : Math.max(topW, 0.94 * W)
-    if (wantTopH > topH + 1 || wantTopW > topW + 1) {
-      const cx = (whole[0] + whole[2]) / 2
-      const to = [
-        Math.max(whole[0], cx - wantTopW / 2),
-        Math.max(whole[1], topInk[3] - wantTopH),
-        Math.min(whole[2], cx + wantTopW / 2),
-        topInk[3],
-      ]
-      for (const p of top) p.target = targetFor(p, mapped(drawnBox(p), topInk, to))
-      topInk = inkBounds(top)
-    }
-    // Find the underside of 耂's horizontal 土 crossbar on the right of its diagonal 丿 directly
-    // from 耂's rasterized ink, then tuck the lower part cleanly underneath it at full size.
-    const grid = 64, topMask = fill(groupRings(top), grid, whole)
-    const sampleCols = [Math.round(grid * 0.68), Math.round(grid * 0.74), Math.round(grid * 0.80)]
-    let barRow = -1
-    for (let r = grid - 1; r >= 0; r--) {
-      if (sampleCols.some(col => topMask[r * grid + col])) { barRow = r; break }
-    }
-    // `fill` has row 0 at whole[3] (top) and row grid-1 at whole[1] (bottom).
-    const barBottom = barRow >= 0 ? whole[3] - ((barRow + 1) / grid) * H : topInk[1] + 0.44 * (topInk[3] - topInk[1])
-    const bayLeft = whole[0] + 0.08 * W
-    const bayRight = whole[2]
-    const bayW = bayRight - bayLeft
-    const bayTop = Math.min(botInk[1] + botH * 1.38, Math.max(botInk[3], Math.min(whole[1] + 0.60 * H, barBottom - 0.03 * H)))
-    const useW = Math.min(botW, bayW)
-    const seat = donor && mapped(donor.lower.box, donor.glyph.box, whole)
-    const cxTarget = seat ? (seat[0] + seat[2]) / 2 : (whole[0] + whole[2]) / 2 + 0.03 * W
-    const x0 = Math.max(bayLeft, Math.min(bayRight - useW, cxTarget - useW / 2))
-    const toBot = [x0, botInk[1], x0 + useW, bayTop]
-    if (toBot[2] > toBot[0] && toBot[3] > toBot[1]) {
-      for (const p of bot) p.target = targetFor(p, mapped(drawnBox(p), botInk, toBot))
-    }
-    if (this.collide(top, bot, whole, 128) > 0) {
-      this.fit(top, bot, whole, this.stem0[0][0], tightC, { size: 128, room: [bayLeft, whole[1], bayRight, bayTop], bounds: whole })
-    }
-    if (donor) top[0].finishOutline = () => {
-      // Weighting the lower strokes can close a subpixel gap. Measure the final ink in its
-      // current (possibly nested) cell; matched native contacts never enter this fitter.
-      // Fit shared mirrors and turns in their original coordinates, as settleSweeps does.
+    top[0].finishOutline = () => {
+      // Weighting and nesting can close a seam. Settle in the shared, unmirrored frame.
       const flips = JSON.stringify(top[0].flips ?? [])
       if ([...top, ...bot].some(p => JSON.stringify(p.flips ?? []) !== flips)) return {}
       const plain = group => group.map(p => ({ ...p, flips: undefined }))
       const outer = plain(top), inner = plain(bot)
-      const frame = union([inkBounds(outer), inkBounds(inner)]), inside = inkBounds(inner)
-      if (this.collide(outer, inner, frame, 256) > 0 || this.collide(outer, inner, this.face, 256) > 0) {
-        this.fit(outer, inner, frame, this.stem0[0][0], tightC, { size: 256,
-          room: [inside[0], inside[1], frame[2], inside[3]], bounds: frame })
-        inner.forEach((p, i) => { bot[i].target = p.target })
-      }
+      this.clearLaoSeat(outer, inner, union([inkBounds(outer), inkBounds(inner)]), upright || flat)
+      inner.forEach((p, i) => { bot[i].target = p.target })
       return {}
     }
+    if (dense || compound) {
+      // Dense bodies retain their allocated height. Give the cover the full cell span.
+      Object.assign(top[0], placed(donor.upper, donor.upper.box,
+        [frame[0], compound ? frame[3] - 0.54 * H : topInk[1], frame[2], topInk[3]], this.ink(donor.char), `host ${donor.char}`), { fixed: true })
+      this.clearLaoSeat(top, bot, frame, false)
+      return
+    }
+    const target = mapped(donor.upper.box, donor.glyph.box, frame)
+    Object.assign(top[0], placed(donor.upper, donor.upper.box, target, this.ink(donor.char), `host ${donor.char}`), { fixed: true })
+    const seat = mapped(seatDonor.lower.box, seatDonor.glyph.box, frame)
+    const seatW = seat[2] - seat[0], seatH = seat[3] - seat[1]
+    let width, height, cx, floor = frame[1]
+    if (closed) {
+      // Allocate from the native seat, even when the selected donor is a shallow mouth.
+      // Extra strokes above a short counter need more breadth than a plain box.
+      height = seatH * Math.max(0.92, Math.min(1.12, Math.sqrt(load)))
+      width = Math.max(seatW, 0.46 * W) * (1 + 0.16 * shoulders)
+      if (load < 1) height = Math.min(height, 0.92 * width)
+      cx = (seat[0] + seat[2]) / 2 + 0.025 * W * shoulders
+    } else if (upright) {
+      height = seatH * 0.94; width = Math.min(botW, 0.18 * height)
+      cx = (seat[0] + seat[2]) / 2
+    } else if (dot) {
+      height = Math.min(botH, 0.22 * H)
+      width = Math.min(botW, height * aspect)
+      cx = (seat[0] + seat[2]) / 2
+    } else if (flat) {
+      width = Math.min(botW, 0.83 * W); height = Math.min(botH, width / aspect, 0.12 * H)
+      cx = (frame[0] + frame[2]) / 2
+      floor += 0.14 * H
+    } else {
+      width = Math.min(0.88 * W, Math.max(botW, 0.76 * W))
+      height = Math.max(botH, Math.min(0.52 * H, seatH))
+      cx = laoStemAxis(top, inkBounds(top)) - (laoStemAxis(bot, botInk) - (botInk[0] + botInk[2]) / 2) * width / botW
+    }
+    width = Math.min(width, 2 * Math.min(cx - frame[0], frame[2] - cx))
+    const to = [cx - width / 2, floor, cx + width / 2, floor + height]
+    for (const p of bot) {
+      p.target = targetFor(p, mapped(drawnBox(p), botInk, to))
+      if (flat) p.fixed = true
+    }
+    // A small amount of headroom can relieve a dense counter without flattening the sweep.
+    if (closed && this.collide(top, bot, frame, 256)) {
+      const box = inkBounds(top), t = top[0].target, scale = 0.94 - 0.025 * shoulders
+      top[0].target = [t[0], box[3] + scale * (t[1] - box[3]), t[2], box[3] + scale * (t[3] - box[3])]
+    }
+    this.clearLaoSeat(top, bot, frame, upright || flat)
   }
 
-  /** Clear the diagonal without changing a lower form's centre, baseline or aspect. */
-  clearLaoSeat(top, bot, frame, upright) {
-    const box = inkBounds(bot), cx = (box[0] + box[2]) / 2
-    const original = bot.map(p => p.target.slice())
-    for (let step = 0; step <= 30; step++) {
-      const scale = 1 - step * 0.02
+  /** Clear the diagonal by yielding height, retaining the lower form's width and baseline. */
+  clearLaoSeat(top, bot, frame, narrow) {
+    const box = inkBounds(bot), original = bot.map(p => p.target.slice())
+    const masks = [frame, this.face].map(region => {
+      const mask = fill(groupRings(top), 256, region), padded = mask.slice()
+      for (let y = 1; y < 255; y++) for (let x = 1; x < 255; x++) if (mask[y * 256 + x]) {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) padded[(y + dy) * 256 + x + dx] = 1
+      }
+      return { region, mask: padded }
+    })
+    for (let step = 0; step <= 40; step++) {
+      const sy = 1 - step * 0.015
+      const sx = narrow ? 1 : Math.max(0.88, 1 - step * 0.005)
+      const cx = (box[0] + box[2]) / 2
       bot.forEach((p, i) => {
         const t = original[i]
-        p.target = [upright ? t[0] : cx + (t[0] - cx) * scale, box[1] + (t[1] - box[1]) * scale,
-          upright ? t[2] : cx + (t[2] - cx) * scale, box[1] + (t[3] - box[1]) * scale]
+        p.target = [cx + (t[0] - cx) * sx, box[1] + (t[1] - box[1]) * sy,
+          cx + (t[2] - cx) * sx, box[1] + (t[3] - box[1]) * sy]
       })
-      if (!this.collide(top, bot, frame, 256) && !this.collide(top, bot, this.face, 256)) break
+      const rings = groupRings(bot)
+      if (masks.every(({ region, mask }) => !fill(rings, 256, region).some((v, i) => v && mask[i]))) break
     }
   }
 
   fitUnderCover(op, children, groups, region) {
     if (this?.partial) return
+    // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
+    const head = children[0]
+    if (op === '⿱' && Array.isArray(head) && ['⿱', '⿸'].includes(head[0])
+      && typeof head[1] === 'string' && partKey(head[1]) === '耂' && groups[0]?.length === 2
+      && groups[1]?.length && this.ink(head[2]) < 0.4 * this.ink(head[1])
+      && groups[0][0].origin === 'host 考' && groups[0][1].part.contours.length === 1) {
+      const [roof, mark] = groups[0], base = inkBounds(groups[1])
+      const frame = union([inkBounds(groups[0]), base]), box = inkBounds([roof])
+      const W = frame[2] - frame[0], H = frame[3] - frame[1]
+      const aspect = (roof.source[3] - roof.source[1]) / (roof.source[2] - roof.source[0])
+      const height = Math.max(box[3] - box[1], Math.min(0.56 * H, 0.76 * aspect * (box[2] - box[0])))
+      roof.target = targetFor(roof, [box[0], box[3] - height, box[2], box[3]])
+      const dot = inkBounds([mark]), width = Math.min(dot[2] - dot[0], 0.20 * W)
+      const dotH = Math.min(dot[3] - dot[1], 0.14 * H), cx = frame[0] + 0.68 * W
+      mark.target = targetFor(mark, [cx - width / 2, base[3] + 0.025 * H, cx + width / 2, base[3] + 0.025 * H + dotH])
+      this.clearLaoSeat([roof], [mark], frame, true)
+      return
+    }
     if (op === '⿱' && Array.isArray(children[0]) && keyOf(children[0]) === '⿱⺊冖' && groups[0].length === 2 && KRM_TOP[this.fontStyle]) {
       const { bar, height } = KRM_TOP[this.fontStyle]
       const ink = inkBounds(groups[0]), lower = inkBounds(groups[1])
@@ -8743,8 +8706,18 @@ export function narrowMiddleBand(child, groups, region) {
   for (const part of group) part.target = targetFor(part, mapped(drawnBox(part), box, to))
 }
 
-/** A closed counter in the actual ink, independent of the face's contour partition. */
-function hasInkCounter(group, box) {
+/** The leading central stroke's axis, measured above the shoulders rather than by the ink box. */
+function laoStemAxis(group, box) {
+  const size = 64, mask = fill(groupRings(group), size, box)
+  let sum = 0, count = 0
+  for (let y = 1; y < 10; y++) for (let x = 16; x < 48; x++) if (mask[y * size + x]) {
+    sum += x + 0.5; count++
+  }
+  return box[0] + (count ? sum / count / size : 0.5) * (box[2] - box[0])
+}
+
+/** The vertical share occupied by closed counters, independent of contour partition. */
+function inkCounterHeight(group, box) {
   const size = 48, mask = fill(groupRings(group), size, box), seen = new Uint8Array(mask.length), queue = []
   const visit = i => { if (!mask[i] && !seen[i]) { seen[i] = 1; queue.push(i) } }
   for (let i = 0; i < size; i++) {
@@ -8757,9 +8730,12 @@ function hasInkCounter(group, box) {
     if (i >= size) visit(i - size)
     if (i < size * (size - 1)) visit(i + size)
   }
-  let counter = 0
-  for (let i = 0; i < mask.length; i++) if (!mask[i] && !seen[i]) counter++
-  return counter > size * size * 0.015
+  let counter = 0, first = size, last = -1
+  for (let i = 0; i < mask.length; i++) if (!mask[i] && !seen[i]) {
+    counter++
+    first = Math.min(first, Math.floor(i / size)); last = Math.max(last, Math.floor(i / size))
+  }
+  return counter > size * size * 0.015 ? (last - first + 1) / size : null
 }
 
 /** The box of a group's ink, from the contours as drawn. */
