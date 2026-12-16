@@ -64,7 +64,7 @@ def test_linear_group_scores_are_memoised_per_call(monkeypatch):
     c = composer(references)
     calls = []
 
-    def likeness(part, reference, axis=None):
+    def likeness(part, reference, *_):
         calls.append((id(reference), tuple(map(id, part.contours))))
         return 1.0
 
@@ -212,7 +212,7 @@ def test_linear_prefers_total_likeness_over_minimax_stroke_stealing(monkeypatch)
     monkeypatch.setattr(
         c,
         "_shape_likeness",
-        lambda part, ref, axis=None: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
+        lambda part, ref, *_: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
     )
     pieces = c._linear(whole, ("⿱", "A", "B"))
     assert pieces is not None
@@ -232,3 +232,18 @@ def test_a_stacked_piece_may_be_squashed_along_its_axis_further_than_across_it()
     assert c._shape_likeness(thin, own, 1) == 0.0
     # Past `ASPECT_STACKED` no axis makes a sliver its operand.
     assert c._shape_likeness(compose.Part([rectangle(0, 0, 100, 15)]), own, 1) == 0.0
+
+
+def test_a_rejected_cut_with_a_squashed_piece_leaves_the_cut_without_one(monkeypatch):
+    # Modeled on 𠵯 (⿰口刮) in Noto Serif: 口 short of a stroke is narrow enough to pass only as a
+    # squashed piece, and the stroke count then rejects it.
+    c = composer({})
+    squashed, upright = [compose.Part([rectangle(0, 0, 9, 9)])] * 2, [compose.Part([rectangle(0, 0, 20, 20)])] * 2
+    monkeypatch.setattr(c, "_linear", lambda part, node, squashed_to=compose.ASPECT_STACKED:
+                        squashed if squashed_to > compose.ASPECT else upright)
+    monkeypatch.setattr(c, "_counted", lambda piece, *_: piece is upright[0])
+    whole, node = compose.Part([rectangle(0, 0, 100, 100)]), ("⿰", "A", "B")
+    assert c._cut(whole, node, strict=True)[0] is upright
+    assert c._cut(whole, node, strict=False)[0] is squashed
+    monkeypatch.setattr(c, "_counted", lambda *_: False)
+    assert c._cut(whole, node, strict=True) is None

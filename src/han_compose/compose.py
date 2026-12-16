@@ -2470,14 +2470,14 @@ class Composer:
             return self._sketch(node)
         return None if encoded in self.exclude else self.font.glyph(encoded)
 
-    def _shape_likeness(self, part: Part, own: Part, axis: int | None = None) -> float:
+    def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
         """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
-        along `axis` may be squashed along it further than its operand's glyph (`ASPECT_STACKED`):
-        the 山 of 嵩 is 4.8 times as flat as 山."""
+        along `axis` may be squashed along it as far as `squashed_to`, further than its proportions
+        may differ otherwise: the 山 of 嵩 is 4.8 times as flat as 山."""
         aspect = lambda box: max(box[2] - box[0], 1) / max(box[3] - box[1], 1)
         flatter = math.log(aspect(part.box) / aspect(own.box))
         squashed = flatter if axis == 1 else -flatter if axis == 0 else 0.0
-        if abs(flatter) > (ASPECT_STACKED if squashed > 0 else ASPECT):
+        if abs(flatter) > (squashed_to if squashed > 0 else ASPECT):
             return 0.0
         # As much outline for its size as the operand's: one dot of 馬 is not 馬.
         density = lambda p: self.ink("", p) / max(p.box[2] - p.box[0] + p.box[3] - p.box[1], 1)
@@ -2487,7 +2487,7 @@ class Composer:
         a, b = _shape(part), _shape(own)
         return float((a & b).sum()) / max(float((a | b).sum()), 1.0)
 
-    def _linear(self, part: Part, node: tuple) -> list[Part] | None:
+    def _linear(self, part: Part, node: tuple, squashed_to: float = ASPECT_STACKED) -> list[Part] | None:
         """Choose boundaries by the operands' geometry, with crossing cost breaking ties."""
         references = [self._operand_shape(n) for n in node[1:]]
         if any(reference is None and isinstance(n, tuple)
@@ -2504,7 +2504,7 @@ class Composer:
                     continue
                 group = (i, tuple(id(c) for c in piece.contours))
                 if group not in scores:
-                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]])
+                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]], squashed_to)
                 score = scores[group]
                 if score < least[i]:
                     break
@@ -2534,7 +2534,9 @@ class Composer:
             # A cut by one closed side alone is taken only where the enclosed piece has its operand's
             # own strokes: without that, an enclosing part short of a stroke in this glyph (尸, 門)
             # would take the nearest stroke of what it holds.
-            own = self._own_outlines(node[2]) if not part.contours[0].measured else None
+            # The count is the drawn character's: 覀 and 女 drawn alone have fewer outlines than 要.
+            held = self.by_sequence.get(key(node[2])) if isinstance(node[2], tuple) else node[2]
+            own = self._own_outlines(held) if held is not None and not part.contours[0].measured else None
             by_side = [(outer, inner) for outer, inner in (side_enclosures(part, node[0]) if own else [])
                        if len(inner.contours) == own]
             for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
@@ -2570,8 +2572,16 @@ class Composer:
             pieces = self._matched(part, node) if len(node) == 3 and OVERLAY in key(node) else None
             if pieces is None:
                 return None
-        if strict and not all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(pieces, node[1:]))):
-            return None
+        if strict:
+            def counted(cut: list[Part]) -> bool:
+                return all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(cut, node[1:])))
+
+            if not counted(pieces):
+                # A squashed piece may look like its operand with a stroke missing (口 without its
+                # last one in Noto Serif's 𠵯): the cut without such a piece stands then.
+                pieces = self._linear(part, node, ASPECT)
+                if pieces is None or not counted(pieces):
+                    return None
         spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
         return pieces, float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
 
