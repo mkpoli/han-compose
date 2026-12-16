@@ -26,12 +26,16 @@ def test_a_modifier_after_an_operator_is_kept_on_its_node():
     assert compose.key(tree) == "⿻[1:]木口"
 
 
-@pytest.mark.parametrize("sequence", ["⿻[x_]木口", "⿴[0]口木", "⿵[1]口木", "⿶[-1]口木", "⿷[a,b]口木", "⿼[l|r]口木", "㇯[1]木一", "⿰木⿻[:-1]口一"])
+@pytest.mark.parametrize("sequence", [
+    "⿻[x_]木口", "⿴[0]口木", "⿵[1]口木", "⿶[-1]口木", "⿷[a,b]口木", "⿼[l|r]口木", "㇯[1]木一",
+    "⿰[:-1]丿飞", "⿻于⿰[:-1]丿飞", "⿰[1]木口", "⿱[1]木口", "⿲[1:]木口一", "⿳[1:]木口一",
+    "⿸[1]木口", "⿹[1]木口", "⿺[1]木口", "⿽[1]木口", "⿰木⿻[:-1]口一",
+])
 def test_every_operator_that_takes_a_modifier_reads_one_and_writes_it_back(sequence):
     assert compose.key(compose.parse(sequence)) == sequence
 
 
-@pytest.mark.parametrize("sequence", ["⿰[1]木口", "⿱[1]木口", "⿸[1]木口", "⿾[1]木", "⿻[zz]木口", "⿻[]木口", "⿻[1木口", "⿻[" + "1" * 65 + "]木口"])
+@pytest.mark.parametrize("sequence", ["⿾[1]木", "⿿[1]木", "⿻[zz]木口", "⿻[]木口", "⿻[1木口", "⿻[" + "1" * 65 + "]木口"])
 def test_brackets_that_are_no_modifier_are_components_and_do_not_fit(sequence):
     with pytest.raises(ValueError):
         compose.parse(sequence)
