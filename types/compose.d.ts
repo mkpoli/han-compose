@@ -665,15 +665,7 @@ export declare class Composer {
         origin: any;
     }[] | null;
     /** Use the native vessel or its lower rows inside the ordinary stack’s ink bounds. */
-    qiParts(node: any, region: any): {
-        part: any;
-        source: any;
-        target: any;
-        weight: number[];
-        native: any;
-        origin: any;
-        fixed: boolean;
-    }[] | null;
+    qiParts(node: any, region: any): any[] | null;
     drawNode(node: any, region: any, atRoot?: boolean, sideBySide?: boolean, regroup?: boolean): any;
     /** The letters of one Bopomofo syllable stacked in the block, centered and separated by a small
      *  gap. The letters come from the bundled Bopomofo outlines; without this a three-letter spelling
