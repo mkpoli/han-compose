@@ -208,6 +208,78 @@ function hasCornerStemBelow(maskP, size, xLo, xHi, barBottomY, heightB, unitX, u
 }
 
 /**
+ * The horizontal bar at the top of a raster whose strokes share one outline: its ink, its rows, the
+ * columns where the strokes below join it, and the `body` ink that stands on it above those columns. `null` without a run of `minRun` cells.
+ * @param {Uint8Array} mask
+ * @param {number} size
+ * @param {number} rTop
+ * @param {number} rLimit
+ * @param {number} minRun
+ * @returns {{ mask: Uint8Array, barRow: number, topRow: number, bottomRow: number, neck: [number, number], body: Uint8Array } | null}
+ */
+function weldedBar(mask, size, rTop, rLimit, minRun) {
+  /** @param {number} r @returns {[number, number]} */
+  const longestRun = r => {
+    let lo = 0, len = 0, start = -1
+    for (let c = 0; c <= size; c++) {
+      if (c < size && mask[r * size + c]) { if (start < 0) start = c; continue }
+      if (start >= 0 && c - start > len) { lo = start; len = c - start }
+      start = -1
+    }
+    return [lo, len]
+  }
+  let barRow = -1, lo = 0, len = 0
+  for (let r = rTop; r <= rLimit; r++) {
+    const run = longestRun(r)
+    if (run[1] > len) { barRow = r; lo = run[0]; len = run[1] }
+  }
+  if (barRow < 0 || len < minRun) return null
+  let bottomRow = barRow
+  while (bottomRow < size - 1 && longestRun(bottomRow + 1)[1] >= minRun) bottomRow++
+
+  let topRow = barRow
+  while (topRow > 0 && longestRun(topRow - 1)[1] >= minRun) topRow--
+
+  /**
+   * Ink in rows `[r0..r1]` connected to the cells of `stack`.
+   * @param {number[]} stack @param {number} r0 @param {number} r1
+   */
+  const connected = (stack, r0, r1) => {
+    const seen = new Uint8Array(mask.length)
+    for (const i of stack) seen[i] = 1
+    /** @param {number} i */
+    const visit = i => { if (mask[i] && !seen[i]) { seen[i] = 1; stack.push(i) } }
+    while (stack.length) {
+      const i = /** @type {number} */ (stack.pop())
+      const r = Math.floor(i / size), c = i % size
+      if (c > 0) visit(i - 1)
+      if (c < size - 1) visit(i + 1)
+      if (r > r0) visit(i - size)
+      if (r < r1) visit(i + size)
+    }
+    return seen
+  }
+  const out = connected([barRow * size + lo], rTop, bottomRow)
+
+  let n0 = -1, n1 = -1
+  for (let c = 0; c < size && bottomRow < size - 1; c++) {
+    if (!out[bottomRow * size + c] || !mask[(bottomRow + 1) * size + c]) continue
+    if (n0 < 0) n0 = c
+    n1 = c
+  }
+  if (n0 < 0) n0 = n1 = Math.round(lo + (len - 1) / 2)
+  // A stroke standing on the bar over the neck (the dot of 市) belongs to the body.
+  const standing = []
+  for (let c = n0; c <= n1 && topRow > rTop; c++) {
+    const i = (topRow - 1) * size + c
+    if (mask[i] && out[i + size]) standing.push(i)
+  }
+  const body = connected(standing, rTop, Math.max(rTop, topRow - 1))
+  for (let i = 0; i < body.length; i++) if (body[i]) out[i] = 0
+  return { mask: out, barRow, topRow, bottomRow, neck: [n0, n1], body }
+}
+
+/**
  * Shrink a T/丁-style topmost horizontal bar (or slanted top stroke like 禾 in 秦) on `b` when
  * `a`'s arch legs flank it and crowd or collide with its ends. Handles both separate top-bar
  * contours and welded single-contour glyphs (like serif 豕 in 豢) without mutating cached glyphs.
@@ -375,36 +447,24 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     if (p.part.contours.length > 2) continue
     const rTop = Math.max(0, Math.floor((EM_BOX[3] - ty1) / unitY))
     const rLimit = Math.min(size - 1, Math.ceil((EM_BOX[3] - (ty1 - 0.22 * (ty1 - ty0))) / unitY))
-    let barX0 = Infinity, barX1 = -Infinity, barRow = -1, maxContigRun = 0
+    const bar = weldedBar(maskP, size, rTop, rLimit, (0.45 * widthB) / unitX)
+    if (!bar) continue
+    const { barRow, mask: maskBar } = bar
+    let barX0 = Infinity, barX1 = -Infinity
     /** @type {Array<{ r: number, x0: number, x1: number }>} */
     const bandRows = []
-    for (let r = rTop; r <= rLimit; r++) {
+    for (let r = rTop; r <= bar.bottomRow; r++) {
       const base = r * size
-      let c0 = -1, c1 = -1, run = 0, bestRun = 0
-      for (let c = 0; c < size; c++) {
-        if (maskP[base + c]) {
-          if (c0 < 0) c0 = c
-          c1 = c
-          run++
-          if (run > bestRun) bestRun = run
-        } else {
-          run = 0
-        }
-      }
-      if (c0 >= 0) {
-        const rx0 = EM_BOX[0] + c0 * unitX
-        const rx1 = EM_BOX[0] + (c1 + 1) * unitX
-        bandRows.push({ r, x0: rx0, x1: rx1 })
-        if (rx0 < barX0) barX0 = rx0
-        if (rx1 > barX1) barX1 = rx1
-        if (bestRun * unitX > maxContigRun) {
-          maxContigRun = bestRun * unitX
-          barRow = r
-        }
-      }
+      let c0 = -1, c1 = -1
+      for (let c = 0; c < size; c++) if (maskBar[base + c]) { if (c0 < 0) c0 = c; c1 = c }
+      if (c0 < 0) continue
+      const rx0 = EM_BOX[0] + c0 * unitX
+      const rx1 = EM_BOX[0] + (c1 + 1) * unitX
+      bandRows.push({ r, x0: rx0, x1: rx1 })
+      barX0 = Math.min(barX0, rx0)
+      barX1 = Math.max(barX1, rx1)
     }
     const barW = barX1 - barX0
-    if (!bandRows.length || maxContigRun < 0.45 * widthB) continue
 
     const barY = EM_BOX[3] - (barRow + 0.5) * unitY
     const barBotY = barY - 0.5 * Math.max(stem, 40)
@@ -451,8 +511,16 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     }
     if (newX1 - newX0 >= barW - 4) continue
 
-    const bandLo = barY - Math.max(0.10 * heightB, 0.45 * Math.max(stem, 40))
-    const fadeH = Math.max(0.06 * heightB, 0.25 * Math.max(stem, 40))
+    // The two ends travel rigidly and the straight shaft between an end and the neck takes up the
+    // shortening, so a triangular serif keeps its shape. Outline points off the bar stay put: a
+    // neighbouring stroke's tip can reach almost as high as the bar (丿 of 豕).
+    const neckX0 = EM_BOX[0] + bar.neck[0] * unitX
+    const neckX1 = EM_BOX[0] + (bar.neck[1] + 1) * unitX
+    const moveL = newX0 - barX0
+    const moveR = barX1 - newX1
+    const nearBar = dilateMask(maskBar, size, 1)
+    const nearBody = dilateMask(bar.body, size, 1)
+    const barFloor = EM_BOX[3] - (bar.bottomRow + 1.5) * unitY
     const newContours = p.part.contours.map((/** @type {any} */ c) => {
       const srcL = c.light, srcH = c.heavy, sameHeavy = srcH === srcL
       /** @type {Float64Array | null} */ let outL = null
@@ -460,11 +528,13 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       for (let i = 0; i < srcL.length; i += 2) {
         const tx = tx0 + (srcL[i] - sx0) * sx
         const ty = ty0 + (srcL[i + 1] - sy0) * sy
-        if (ty < bandLo - fadeH) continue
-        const wy = ty >= bandLo ? 1 : (ty - (bandLo - fadeH)) / fadeH
-        const t = Math.max(0, Math.min(1, (tx - barX0) / Math.max(barX1 - barX0, 1)))
-        const targetTx = newX0 + t * (newX1 - newX0)
-        const deltaTx = (targetTx - tx) * wy
+        if (ty < barFloor) continue
+        const col = Math.max(0, Math.min(size - 1, Math.floor((tx - EM_BOX[0]) / unitX)))
+        const row = Math.max(0, Math.min(size - 1, Math.floor((EM_BOX[3] - ty) / unitY)))
+        if (!nearBar[row * size + col] || (row <= bar.topRow && nearBody[row * size + col])) continue
+        let deltaTx = 0
+        if (tx < neckX0 - unitX) deltaTx = Math.min(moveL, neckX0 - unitX - tx)
+        else if (tx > neckX1 + unitX) deltaTx = -Math.min(moveR, tx - neckX1 - unitX)
         if (Math.abs(deltaTx) < 0.5) continue
         const deltaSrc = deltaTx / sx
         if (!outL) {

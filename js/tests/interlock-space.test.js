@@ -112,6 +112,30 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(out[10]).toBeCloseTo(440, 5)
   })
 
+  test('keeps the serif, a neighbouring stroke tip and a standing dot rigid when a welded bar shortens', () => {
+    const topArch = makePlaced([
+      rectContour(120, 620, 880, 700), rectContour(120, 200, 220, 700), rectContour(780, 200, 880, 700),
+    ], [120, 200, 880, 700])
+    // Bar [150..850, 400..440] with a triangular serif, a dot over its neck, and a branch on the right
+    // whose tip ends 30 units under the bar.
+    const pts = Float64Array.from([
+      150, 440, 470, 440, 450, 500, 500, 510, 530, 440, 740, 440, 800, 490, 850, 440, 850, 400,
+      560, 400, 560, 250, 700, 370, 760, 350, 560, 180, 560, 60, 440, 60, 440, 400, 150, 400,
+    ])
+    const welded = { ops: Array.from({ length: 18 }, (_, i) => [i ? 'L' : 'M', 1]), light: pts, heavy: pts }
+    const lower = makePlaced([welded], [150, 60, 850, 510])
+
+    expect(resolveInterlockCollision([topArch], [lower], { stem: 80 })).toBe(true)
+    const out = lower.part.contours[0].light
+    const moved = Array.from(out, (v, i) => v - pts[i])
+    const dx = (/** @type {number} */ i) => moved[2 * i]
+    expect(dx(0)).toBeGreaterThan(50)
+    expect(dx(17)).toBeCloseTo(dx(0), 5)
+    expect(dx(6)).toBeLessThan(-50)
+    for (const i of [5, 7, 8]) expect(dx(i)).toBeCloseTo(dx(6), 5)
+    for (const i of [1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16]) expect(dx(i)).toBeCloseTo(0, 5)
+  })
+
   test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {
     const leftLeg = rectContour(120, 200, 220, 700)
     const rightLeg = rectContour(780, 200, 880, 700)
