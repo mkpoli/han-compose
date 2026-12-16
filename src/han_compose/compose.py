@@ -2531,14 +2531,9 @@ class Composer:
         if node[0] in ENCLOSE:
             best = None
             guided = self._guided(part, node)
-            # A cut by one closed side alone is taken only where the enclosed piece has its operand's
-            # own strokes: without that, an enclosing part short of a stroke in this glyph (尸, 門)
-            # would take the nearest stroke of what it holds.
-            # The count is the drawn character's: 覀 and 女 drawn alone have fewer outlines than 要.
-            held = self.by_sequence.get(key(node[2])) if isinstance(node[2], tuple) else node[2]
-            own = self._own_outlines(held) if held is not None and not part.contours[0].measured else None
-            by_side = [(outer, inner) for outer, inner in (side_enclosures(part, node[0]) if own else [])
-                       if len(inner.contours) == own]
+            by_side = [(outer, inner) for outer, inner in side_enclosures(part, node[0])
+                       if self._drawn_whole(inner, node[2])
+                       and (isinstance(node[2], str) or self._drawn_whole(outer, node[1]))]
             for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
                 if strict and not (self._counted(outer, node[0], 0, node[1]) and self._counted(inner, node[0], 1, node[2])):
                     continue
@@ -2584,6 +2579,16 @@ class Composer:
                     return None
         spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
         return pieces, float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
+
+    def _drawn_whole(self, piece: Part, node: Node) -> bool:
+        """Whether a piece has as many outlines as the character it stands for has alone. A cut by
+        one closed side (`side_enclosures`) is taken only with its enclosed piece whole: an enclosing
+        part short of a stroke in this glyph (尸, 門) would take the nearest stroke of what it holds.
+        An enclosed part written as a sequence needs its enclosing part whole too, since a font often
+        joins its strokes in another way there (要 has 10 outlines alone and 12 in Noto Serif's 闄)."""
+        held = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
+        return (held is not None and bool(piece.contours) and not piece.contours[0].measured
+                and len(piece.contours) == self._own_outlines(held))
 
     def _reference_context(self) -> None:
         """Keep reference masks and the cuts derived from them in the current exclusion context: an

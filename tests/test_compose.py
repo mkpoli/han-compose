@@ -446,3 +446,16 @@ def test_the_export_lists_the_room_of_each_enclosing_part(composer: compose.Comp
     assert listed and all(len(key.split("\t")) == 2 and len(share) == 4 for key, share in listed.items())
     op, outer = next(iter(listed)).split("\t")
     assert listed[f"{op}\t{outer}"] == [round(v, 4) for v in composer._enclosed_share(op, outer)]
+
+
+def test_an_enclosed_sequence_is_cut_by_one_side_only_beside_a_whole_enclosing_part(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    c = compose.Composer(SimpleNamespace(glyph=lambda _: None), {})
+    c.__dict__["by_sequence"] = {"⿱覀女": "要", "⿵丨亅": "門"}
+    monkeypatch.setattr(c, "_own_outlines", {"要": 2, "門": 1, "甲": 2}.get)
+    one, two = Part([square(0, 0, 9, 9)]), Part([square(0, 0, 9, 9), square(0, 20, 9, 29)])
+    assert c._drawn_whole(two, ("⿱", "覀", "女")) and c._drawn_whole(two, "甲")
+    assert c._drawn_whole(one, ("⿵", "丨", "亅")) and not c._drawn_whole(two, ("⿵", "丨", "亅"))
+    # A sequence no character is described by has no count to go by.
+    assert not c._drawn_whole(one, ("⿰", "丨", "𫜹"))
