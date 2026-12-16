@@ -44,7 +44,11 @@ Import `tianFamily` from `han-compose/variants` to choose the length of the firs
 | `longer` | 天󠄀 (U+5929 U+E0100, VS17) | [Unicode Consortium, IVD 2026-08-03](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt), Adobe-Japan1 CID+3121 · [GlyphWiki contributors, IVS alias](https://glyphwiki.org/api/glyph?name=u5929-ue0100@7) and [u5929-j, revision 2](https://glyphwiki.org/api/glyph?name=u5929-j@2) |
 | `shorter` | 天 (U+5929) | [GlyphWiki contributors, u5929-g, revision 4](https://glyphwiki.org/api/glyph?name=u5929-g@4) · alias `&GW-u5929-g;` |
 
-The [alternate outlines](../../scripts/build_tian_forms.py) use the first stroke of 不 for the longer form in [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) and adjust the ends of the original stroke in the other five faces.
+The [outline builder](../../scripts/build_tian_forms.py) takes the short top stroke from the Chinese `hani/ZHS` localized glyph in [Noto Sans CJK 2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans) and [Noto Serif CJK 2.003](https://github.com/notofonts/noto-cjk/tree/Serif2.003/Serif). It aligns the stroke’s crown with the Japanese original, preserving the other strokes and ink bounds. The longer [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) form uses the first stroke of 不. The three remaining faces adjust the ends of the original stroke.
+
+In ⿰天天, the left 天 borrows the short diagonal of 夫 in 規 from the same [pinned font](../../scripts/build_tian_forms.py). The stroke branches below the second horizontal, leaving room for the right 天 to sweep underneath. This editorial placement follows 𭑈 in [Plangothic P1 2.9.5795](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project/releases/tag/V2.9.5795) and [Jigmo 2025-09-12](https://kamichikoichi.github.io/jigmo/).
+
+The stems stay in place in both ⿰ and ⿱ when either first stroke changes length.
 
 ## A component in full
 

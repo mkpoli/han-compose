@@ -165,6 +165,48 @@ def test_split_bent_stroke_contour_keeps_top_bar_when_removing_left_vertical():
     assert any(ct.box[3] > 650.0 and (ct.box[2] - ct.box[0]) > 400.0 for ct in placed[0].part.contours)
 
 
+def test_frame_wall_vertical_distinguishes_central_spine_as_in_car():
+    """A character with two ㇑ strokes where one immediately precedes ㇕ (the left wall of an
+    inner frame, as in 車) selects the other standalone vertical spine for unindexed `㇯車丨`."""
+    from types import SimpleNamespace
+
+    from han_compose import kanjivg_cuts as K
+
+    cutter = object.__new__(K.Cutter)
+    cutter.c = SimpleNamespace(sequences={})
+    root = K.Group("車", None, list(range(7)))
+    cutter.entries = {
+        "車": K.Entry(
+            root,
+            ["M0 0 L10 0"] * 7,
+            ["㇐", "㇑", "㇕a", "㇐a", "㇐a", "㇐", "㇑"],
+        )
+    }
+    assert cutter.inner_vertical_index("車") == 2
+
+
+def test_allow_partial_drop_keeps_shared_contour_when_another_contour_dropped_the_stroke():
+    """When a dropped stroke's main ink already lived in a purely-dropped contour (e.g. fangsong
+    刃's 丶), `allow_partial_drop=True` allows the shared contour to survive even if the dropped
+    guide claims zero pixels inside it."""
+    from shapely.geometry import box
+
+    bar = box(200, 100, 300, 900)
+    pts = np.asarray(bar.exterior.coords[:-1], dtype=float)
+    if np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]) > 0:
+        pts = pts[::-1]
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
+    ct = C.Contour(ops=ops, light=pts, heavy=C._grown(pts, (20.0, 20.0)), width=(80.0, 80.0))
+
+    guides = [
+        np.array([[250.0, 900.0], [250.0, 100.0]]),  # 0: surviving bar
+        np.array([[700.0, 500.0], [760.0, 440.0]]),  # 1: dropped dot outside this contour
+    ]
+    assert overlap_subtract.subtract_strokes([ct], guides, {1}, _dummy_font(), allow_partial_drop=False) is None
+    kept = overlap_subtract.subtract_strokes([ct], guides, {1}, _dummy_font(), allow_partial_drop=True)
+    assert kept is not None and len(kept) == 1
+
+
 @requires_overlap
 def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     """Subtracting the vertical stem from a fused 'T' (丁) leaves the top bar unbroken."""
@@ -358,3 +400,48 @@ def test_reversed_static_winding_grows_ink_and_shrinks_the_counter_when_balanced
     assert placed.weight[0] > 0
     edge, counter = placed.contours()
     assert Polygon(edge, [counter]).is_valid
+
+
+@requires_overlap
+def test_taken_overlap_emits_compact_cuts_aliases_and_indexed_keys():
+    c = _frame("日")
+    ov = c.kvg.taken_overlap("日")
+    assert "㇐@1" in ov and "㇐@2" in ov
+    assert ov["一@1"] == "㇐@1" and ov["一@2"] == "㇐@2"
+    assert ov["丨"] == "㇑"
+    untouched, cut = ov["㇐@1"]
+    assert untouched == [] and len(cut) >= 1
+
+
+@requires_overlap
+def test_taken_overlap_preserves_untouched_indices_for_fused_variable_corner():
+    pts = np.array([[0, 0], [0, 800], [800, 800], [800, 0], [720, 0], [720, 720], [80, 720], [80, 0]], float)
+    corner = C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 7, pts, C._grown(pts, (14, 9)))
+    bottom = _rect_contour(40, 0, 760, 80)
+    entry = _frame().kvg.entries["口"]
+    c = _composer("口", [corner, bottom], entry.d, entry.types)
+    c.font.static = False
+    gone = c.kvg.taken("口")
+    assert "一" in gone and "丨" not in gone
+    ov = c.kvg.taken_overlap("口", already=set(gone))
+    assert "一" not in ov and "㇐" not in ov
+    assert "㇑" in ov and ov["丨"] == "㇑"
+    untouched, cut = ov["㇑"]
+    assert untouched == [1] and len(cut) >= 1
+
+
+@requires_overlap
+def test_char_record_exports_lo_and_omits_when_overlap_unavailable(monkeypatch):
+    from han_compose import web_export as W
+
+    c = _frame("日")
+    rec = W.char_record(c, "日", [], {}, {})
+    lo = rec["G"].get("lo")
+    assert lo is not None
+    assert "㇐@1" in lo and "㇐@2" in lo
+    assert lo["一@1"] == "㇐@1"
+    assert "p" in lo["㇐@1"] and "b" in lo["㇐@1"]
+
+    monkeypatch.setattr(overlap_subtract, "available", lambda: False)
+    rec_off = W.char_record(c, "日", [], {}, {})
+    assert "lo" not in rec_off["G"]
