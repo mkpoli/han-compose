@@ -1,3 +1,6 @@
+/** CJK Strokes block (U+31C0–U+31E5) aliases for the canonical Han strokes the exports carry.
+ *  @type {Readonly<Record<string, string>>} */
+export declare const STROKE_ALIASES: Readonly<Record<string, string>>;
 export type ChainStroke = {
     char: string;
     reversed: boolean;

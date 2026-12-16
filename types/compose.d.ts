@@ -192,6 +192,16 @@ export declare class Composer {
      * a cell allows, so a wide, short base row fills its width. Anything else is drawn as usual.
      * @param {any} base @param {number[]} region */
     basePart(base: any, region: number[]): any;
+    /** The character whose glyph draws `ch` in this face. Only the Sans and Serif fonts cover the CJK
+     *  Strokes block; the other faces draw a stroke with their own glyph of its unified ideograph
+     *  (㇐ with 一), where the bundled outline would be a Sans one. */
+    faceStroke(ch: any): any;
+    /** A stroke of the CJK Strokes block that a face without its glyph draws from a character that
+     *  holds it (㇉ from 马), or null where the unified ideograph's own outline serves. Strokes joined
+     *  end to end stand in only where the face has neither. */
+    joinedStroke(ch: any, record: any): any;
+    /** A stroke the face's own data or one of its characters supplies whole. */
+    cutStroke(ch: any): any;
     glyphRecord(ch: any): any;
     /** A forced component replaced in the native glyph: the glyph without the component's outlines,
      *  and the form placed where they were. The rest of the glyph keeps its own design and weight. */
