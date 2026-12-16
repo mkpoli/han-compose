@@ -212,12 +212,12 @@ it('crosses a level bar under either of its names', async () => {
 })
 
 it('widens a narrow 乚 along its foot and leaves its stem the width it has upright', async () => {
-  const yin = character('乚', [[180, 0, 260, 820], [180, 0, 480, 80], [400, 0, 480, 220]])
+  const yin = character('乚', [[180, 0, 260, 820], [180, 0, 360, 80], [280, 0, 360, 220]])
   const { parts } = await compose(source({ 乚: yin }), '⿻才乚', { separate: true })
   const drawn = parts[1]
   const xs = drawn.d.split('Z').filter(Boolean).map(d => [...d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => +m[1]))
   const [stem, foot] = xs.map(values => Math.max(...values) - Math.min(...values))
   const upright = drawn.box[3] / 820
-  expect(foot).toBeGreaterThan(300 * upright * 1.3)
+  expect(foot).toBeGreaterThan(180 * upright * 1.3)
   expect(Math.abs(stem - 80 * upright)).toBeLessThan(4)
 })

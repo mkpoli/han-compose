@@ -7907,6 +7907,40 @@ export class Composer {
     return span[0] + best / size * (span[2] - span[0])
   }
 
+  /** Where the foot of 乚 runs level between its stem and its hook, as shares of its width.
+   *  @param {any} hook @returns {number[] | null} */
+  levelFoot(hook) {
+    const columns = this.inkColumns([{ ...hook, target: hook.source }], hook.source)
+    if (!columns) return null
+    let foot = null
+    for (let col = 0; col < columns.length; col++) {
+      if (!(columns[col] > 0 && columns[col] < 0.35)) continue
+      let end = col
+      while (end < columns.length && columns[end] > 0 && columns[end] < 0.35) end++
+      if (!foot || end - col > foot[1] - foot[0]) foot = [col, end]
+      col = end
+    }
+    if (!foot || foot[1] - foot[0] < 3) return null
+    // The column beside each upright may hold its edge.
+    const [a, b] = [(foot[0] + 1) / columns.length, (foot[1] - 1) / columns.length]
+    const from = Math.max(a, 0.4), to = Math.min(b, 0.7)
+    return to - from > 0.1 ? [from, to] : [a, b]
+  }
+
+  /** 乚 placed wider than it is tall for its design, with the added width all in its level foot, so
+   *  its stem and hook keep the thickness they have at its height. @param {any} hook */
+  widenFoot(hook) {
+    const [sx, sy] = scaleOf(hook), [x0, y0, x1, y1] = hook.source
+    const foot = sx > sy && sy > 0 ? this.levelFoot(hook) : null
+    if (!foot) return hook
+    const width = x1 - x0, extra = width * (sx / sy - 1)
+    const from = x0 + foot[0] * width, to = x0 + foot[1] * width
+    const warp = points => points.map((x, i) => i % 2 ? x : x + extra * Math.max(0, Math.min(1, (x - from) / (to - from))))
+    const box = [x0, y0, x1 + extra, y1]
+    const part = derived(hook.part, hook.part.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), box)
+    return { ...hook, part, source: box }
+  }
+
   /** 乚 piercing vertically through the center of a body. */
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
@@ -7929,7 +7963,7 @@ export class Composer {
       const share = this.yinStemShare({ ...hook.part, box: hook.source })
       // The stem stands at its upright size from the left edge where `widenFoot` takes the rest of
       // the width into the foot, and at a share of the width where 乚 is narrowed whole.
-      const natural = (hook.source[2] - hook.source[0]) * scaleOf(hook)[1]
+      const natural = this.levelFoot(hook) ? (hook.source[2] - hook.source[0]) * scaleOf(hook)[1] : Infinity
       const widened = axis - share * natural
       // 乚 keeps its right edge and takes its stem to the line, between half and three quarters
       // of the width; the body moves to meet it over what is left.
@@ -7942,7 +7976,7 @@ export class Composer {
         for (const p of body) p.target = [p.target[0] + moved, p.target[1], p.target[2] + moved, p.target[3]]
       }
     }
-    if (hook) drawn[yinIdx] = [widenFoot(hook)]
+    if (hook) drawn[yinIdx] = [this.widenFoot(hook)]
     return drawn.flat()
   }
 
@@ -7985,7 +8019,7 @@ export class Composer {
         if (kouGlyph) return [{ ...placed(kouGlyph, kouGlyph.box, box, this.ink('口'), 'glyph 口'), stemStretched: true }]
       }
       const drawn = this.node(child, box)
-      return child === '乚' && drawn.length === 1 && !drawn[0].flips?.length ? [widenFoot(drawn[0])] : drawn
+      return child === '乚' && drawn.length === 1 && !drawn[0].flips?.length ? [this.widenFoot(drawn[0])] : drawn
     })
   }
 
@@ -9389,19 +9423,6 @@ export function stackBands(region) {
     mouth: [middle - 0.15 * width, y0 + 0.47 * height, middle + 0.15 * width, y0 + 0.62 * height],
     foot: [middle - 0.32 * width, y0, middle + 0.32 * width, y0 + 0.43 * height],
   }
-}
-
-/** 乚 placed wider than it is tall for its design, with the added width all in its level foot, so its
- *  stem and hook keep the thickness they have at its height. @param {any} placedHook */
-function widenFoot(placedHook) {
-  const [sx, sy] = scaleOf(placedHook), [x0, y0, x1, y1] = placedHook.source
-  if (!(sx > sy && sy > 0)) return placedHook
-  const width = x1 - x0, extra = width * (sx / sy - 1)
-  const from = x0 + 0.4 * width, to = x0 + 0.7 * width
-  const warp = points => points.map((x, i) => i % 2 ? x : x + extra * Math.max(0, Math.min(1, (x - from) / (to - from))))
-  const box = [x0, y0, x1 + extra, y1]
-  const part = derived(placedHook.part, placedHook.part.contours.map(c => ({ ...c, light: warp(c.light), heavy: warp(c.heavy) })), box)
-  return { ...placedHook, part, source: box }
 }
 
 /** Fit the joined 裔 frame with a mirrored Möbius map. Both walls and the centre
