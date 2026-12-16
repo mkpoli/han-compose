@@ -154,6 +154,39 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
       }
     }, 30000)
 
+    it.if(fs.existsSync(dir))(`keeps closed lower forms centred and narrow strokes under a full cover in ${fontStyle}`, async () => {
+      // Start cold: the generic fitter needs 者's seat before a native pair is requested.
+      const src = localSource(dir)
+      const cold = await compose(src, '⿸耂口', { fontStyle, separate: true })
+      await compose(src, '者', { fontStyle })
+      expect(await compose(src, '⿸耂口', { fontStyle, separate: true })).toEqual(cold)
+      const ink = group => union(groupRings(group).map(pointsBox))
+      for (const lower of ['口', '白', '目', '田', '甘', '石', '言', '丨']) {
+        const sequence = `⿸耂${lower}`
+        const drawing = await compose(src, sequence, { fontStyle, separate: true })
+        const c = new Composer(src.store(), { fontStyle, separate: true }), parts = c.compose(sequence)
+        const top = parts.filter(p => p.branch[0] === 0), bot = parts.filter(p => p.branch[0] === 1)
+        const a = ink(top), b = ink(bot), whole = union([a, b])
+        const W = whole[2] - whole[0], H = whole[3] - whole[1]
+        expect(c.collide(top, bot, c.face, 256)).toBe(0)
+        expect(groupParts(drawing.parts, await sketch(src, sequence, { fontStyle }))).toHaveLength(2)
+        if (lower === '口') {
+          expect((b[3] - b[1]) / (b[2] - b[0])).toBeGreaterThan(0.45)
+          expect((b[3] - b[1]) / (b[2] - b[0])).toBeLessThan(1)
+          expect((b[2] - b[0]) / W).toBeGreaterThan(0.43)
+          const native = new Composer(src.store(), { fontStyle, separate: true }).compose('⿸耂日')
+          const n = ink(native), seat = ink(native.filter(p => p.branch[0] === 1))
+          const centre = (box, frame) => ((box[0] + box[2]) / 2 - frame[0]) / (frame[2] - frame[0])
+          expect(Math.abs(centre(b, whole) - centre(seat, n))).toBeLessThan(0.06)
+        }
+        if (lower === '丨') {
+          expect((a[3] - a[1]) / H).toBeGreaterThan(0.5)
+          expect((a[2] - a[0]) / W).toBeGreaterThan(0.85)
+          expect((b[2] - b[0]) / (b[3] - b[1])).toBeLessThan(0.3)
+        }
+      }
+    }, 60000)
+
     it.if(fs.existsSync(dir))(`seats novel lower parts without collisions and preserves nested ownership in ${fontStyle}`, async () => {
       const src = localSource(dir)
       for (const lower of ['木', '口', '心']) {
@@ -161,7 +194,7 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
         await compose(src, sequence, { fontStyle, separate: true })
         const c = new Composer(src.store(), { fontStyle, separate: true }), parts = c.compose(sequence)
         expect(c.collide(parts.slice(0, 1), parts.slice(1), c.face, 256)).toBe(0)
-        if (lower === '木') for (const op of ['⿾', '⿿']) {
+        if (lower === '木' || lower === '口') for (const op of ['⿾', '⿿']) {
           await compose(src, op + sequence, { fontStyle, separate: true })
           const transformed = new Composer(src.store(), { fontStyle, separate: true }).compose(op + sequence)
           const about = [(c.face[0] + c.face[2]) / 2, (c.face[1] + c.face[3]) / 2]
