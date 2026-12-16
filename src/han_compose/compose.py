@@ -56,6 +56,7 @@ from .rate_forms import contains_rate_form, rate_part
 
 from ._raster import fill
 from ._raster import ring as _ring
+from .spine_weight import grow_spine_aware
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
@@ -974,6 +975,28 @@ class Part:
         return boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
 
 
+def _bottom_dots(part: Part) -> list[Box]:
+    """Bounds of small outer contours sitting in the bottom band of `part` (the dots of 魚, 糹, …)."""
+    if not part.contours:
+        return []
+    box = part.box
+    width, height = box[2] - box[0], box[3] - box[1]
+    if width <= 0 or height <= 0:
+        return []
+    boxes = [c.box for c in part.contours]
+    out: list[Box] = []
+    for i, b in enumerate(boxes):
+        if b[3] > box[1] + 0.35 * height or (b[2] - b[0]) >= 0.35 * width or (b[3] - b[1]) >= 0.35 * height:
+            continue
+        if any(
+            j != i and o[0] < b[0] and o[1] < b[1] and o[2] > b[2] and o[3] > b[3]
+            for j, o in enumerate(boxes)
+        ):
+            continue
+        out.append(b)
+    return out
+
+
 class Fallback:
     """A static font that draws what a style's main font lacks. Its glyphs are opened when one is
     first drawn: a drawing made of the main font's glyphs opens none."""
@@ -1192,10 +1215,12 @@ class Font:
         font is static."""
         width = None
         if self.static:
-            # `_grown` moves a point to its contour's left, outward where ink lies to the right. A
-            # face wound the other way (Nôm Na Tống, Kureedo) grows by the same amount to the right.
+            # Spine-aware growth moves paired stem walls outward while attenuating end caps,
+            # serifs (ウロコ), tapered tips, and dots, and capping by local counter clearance.
             by = -STATIC_GROW if _ink_on_left(contours) else STATIC_GROW
-            heavy, width = [_grown(c.light, (by, by)) for c in contours], self._measured(contours)
+            width = self._measured(contours)
+            rings = _rings(contours, [c.light for c in contours], steps=4)
+            heavy = grow_spine_aware(contours, rings, (by, by), width)
         else:
             pen = DecomposingRecordingPen(self.heavy)
             self.heavy[name].draw(pen)
@@ -2588,8 +2613,47 @@ class Composer:
                 pieces = self._linear(part, node, ASPECT)
                 if pieces is None or not counted(pieces):
                     return None
+        if node[0] in ("⿰", "⿲") and any(
+            self._fused_bottom_dot(pieces[i], node[1 + i], pieces[i + 1])
+            for i in range(len(pieces) - 1)
+        ):
+            return None
         spans = sorted((p.box[axis], p.box[axis + 2]) for p in pieces)
         return pieces, float(np.mean([spans[k + 1][0] - spans[k][1] for k in range(len(spans) - 1)]))
+
+    def _fused_bottom_dot(self, left_piece: Part, left_node: Node, right_piece: Part) -> bool:
+        """Whether a static-outline `left_piece` is missing a rightmost bottom dot that
+        `right_piece` carries inside the vacated bottom-right corner (as in Plangothic's 𬵞 ⿰魚𣶒,
+        where 魚's fourth 灬 dot is one outline with 𣶒)."""
+        if not isinstance(left_node, str) or left_node in self.exclude:
+            return False
+        if not (left_piece.contours and left_piece.contours[0].measured and right_piece.contours):
+            return False
+        glyph_fn = getattr(self.font, "glyph", None)
+        ref = glyph_fn(left_node) if glyph_fn is not None else None
+        if ref is None or len(ref.contours) < 4:
+            return False
+        ref_box = ref.box
+        ref_dots = _bottom_dots(ref)
+        if len(ref_dots) < 3 or max(d[2] for d in ref_dots) < ref_box[0] + 0.80 * (ref_box[2] - ref_box[0]):
+            return False
+        left_box = left_piece.box
+        left_dots = _bottom_dots(left_piece)
+        if not left_dots or len(left_dots) >= len(ref_dots):
+            return False
+        dots_right = max(d[2] for d in left_dots)
+        dots_top = max(d[3] for d in left_dots)
+        if dots_right > left_box[2] - 0.12 * (left_box[2] - left_box[0]):
+            return False
+        gap = (dots_right, left_box[1], left_box[2], dots_top)
+        if gap[2] <= gap[0] or gap[3] <= gap[1]:
+            return False
+        right_box = right_piece.box
+        if right_box[0] >= gap[2] or right_box[2] <= gap[0] or right_box[1] >= gap[3] or right_box[3] <= gap[1]:
+            return False
+        if float(fill(_rings(left_piece.contours, [c.light for c in left_piece.contours], steps=2), 8, gap).mean()) >= 0.05:
+            return False
+        return float(fill(_rings(right_piece.contours, [c.light for c in right_piece.contours], steps=2), 8, gap).mean()) > 0.03
 
     def _drawn_whole(self, piece: Part, node: Node) -> bool:
         """Whether a piece has as many outlines as the character it stands for has alone. A cut by
