@@ -510,9 +510,72 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
 }
 
-// Scale placed masters along their heavy deltas for weight > 1 without mutating
-// cached placements. Noto Serif scales only native heavy x (retaining balanced y);
-// Sans and static styles scale both axes proportionally to their measured/stem widths.
+// Prevent negative weight extrapolation from pinching or inverting thin tapered strokes
+// (such as Noto Serif's narrow 丿 tail): clamp each point's inward thinning when an
+// opposite-moving point at a similar coordinate would close the stroke below `minThick`.
+function safeThinContour(c, wx, wy, dir) {
+  const n = c.light.length >> 1
+  if (n < 3) return c
+  const light = c.light, heavy = c.heavy
+  const out = new Float64Array(light.length)
+  for (let i = 0; i < light.length; i++) out[i] = light[i]
+
+  for (let axis = 0; axis < 2; axis++) {
+    const w = axis === 0 ? wx : wy
+    const other = 1 - axis
+    const eff = dir * w
+    if (eff >= 0) {
+      for (let i = 0; i < n; i++) {
+        const k = i * 2 + axis
+        out[k] = light[k] + w * (heavy[k] - light[k])
+      }
+      continue
+    }
+    const neg = -eff
+    const cap = new Float64Array(n)
+    cap.fill(neg)
+    const band = 32
+    for (let i = 0; i < n; i++) {
+      const ki = i * 2 + axis, oi = i * 2 + other
+      const di = dir * (heavy[ki] - light[ki])
+      if (Math.abs(di) < 1e-6) continue
+      let allowed = neg
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue
+        if (Math.abs(light[j * 2 + other] - light[oi]) > band) continue
+        const kj = j * 2 + axis
+        const dj = dir * (heavy[kj] - light[kj])
+        // Only oppose pairs that expand apart at heavy and move toward each other when thinning.
+        if (di * dj >= 0) continue
+        const gap = light[kj] - light[ki]
+        const rate = dj - di
+        if (gap * rate <= 0) continue
+        const dist = Math.abs(gap), speed = Math.abs(rate)
+        if (dist > 140) continue
+        // Preserve thin tapered tips (>= 16 units or 60% of original width) while letting stems thin cleanly.
+        const keep = Math.min(dist, Math.max(dist * 0.6, 16))
+        const maxNeg = Math.max(0, (dist - keep) / speed)
+        if (maxNeg < allowed) allowed = maxNeg
+      }
+      cap[i] = allowed
+    }
+    // One neighbor-smoothing pass keeps Bézier handles continuous along tapered tips.
+    const smooth = new Float64Array(n)
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n, next = (i + 1) % n
+      smooth[i] = Math.min(cap[i], 0.25 * cap[prev] + 0.5 * cap[i] + 0.25 * cap[next])
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2 + axis
+      out[k] = light[k] - dir * smooth[i] * (heavy[k] - light[k])
+    }
+  }
+  return { ...c, light: out, heavy: out }
+}
+
+// Scale placed masters along their heavy deltas without mutating cached placements.
+// Noto Serif scales only native heavy x (retaining balanced y); Woodblock keeps its
+// thin horizontals intact when thinning below 1.
 function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
   const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
   const dx = heavyX - regX, dy = heavyY - regY
@@ -542,6 +605,10 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
       const clamp = w => dir > 0 ? Math.max(floor, w) : Math.min(-floor, w)
       const nextX = hasX ? clamp(wx + dir * (factor - 1) * (baseX + dir * wx)) : wx
       const nextY = scaleY ? clamp(wy + dir * (factor - 1) * (baseY + dir * wy)) : wy
+      if (factor < 1 && (dir * nextX < 0 || dir * nextY < 0)) {
+        const contours = p.part.contours.map(c => safeThinContour(c, nextX, nextY, dir))
+        return { ...drawing.parts[i], d: svgPath([{ ...p, part: { ...p.part, contours }, weight: [0, 0] }]) }
+      }
       return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
     })
     const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
