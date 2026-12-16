@@ -301,6 +301,21 @@ const FIT_FLOOR = 0.45
 const SETTLE_SIZE = 96
 /** The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇). */
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛')
+const DOTS = new Set('丶㇔')
+/** Where a dot cut from a host stands in its cell of a row or stack: as large in `region` as in its
+ *  host's face, shrunk only where the cell is narrower, and as high in a row (as far across in a
+ *  stack) as the host sets it. */
+const dotBox = (source, face, region, cell, axis) => {
+  const native = mapped(source, face, region), cross = 1 - axis
+  const size = [source[2] - source[0], source[3] - source[1]]
+  const scale = Math.min(...[0, 1].flatMap(k => [(region[k + 2] - region[k]) / (face[k + 2] - face[k]), (cell[k + 2] - cell[k]) / Math.max(size[k], 1)]))
+  const at = []
+  at[axis] = (cell[axis] + cell[axis + 2]) / 2
+  at[cross] = (native[cross] + native[cross + 2]) / 2
+  const half = size.map(side => side * scale / 2)
+  at[cross] = Math.max(cell[cross] + half[cross], Math.min(cell[cross + 2] - half[cross], at[cross]))
+  return [at[0] - half[0], at[1] - half[1], at[0] + half[0], at[1] + half[1]]
+}
 const isStroke = node => typeof node === 'string' && (/^[\u31C0-\u31EF]/.test(node) || STROKE_IDEOGRAPHS.has(node))
 /** The falling strokes, which at the upper left of ⿸ are the first stroke of 久 and 夂. */
 const FALLING_STROKES = new Set(['丿', '㇒', 'ノ'])
@@ -7222,17 +7237,23 @@ export class Composer {
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
-      // the width of the cell it belongs in). A single stroke is its own proportions: a dot drawn to
-      // the height of its column is a slash (丶 beside 讠).
+      // the width of the cell it belongs in). A dot keeps the size and place its host gives it.
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      const stretch = isStroke(child) ? 1 : Math.max(C.STRETCH, C.CELL_STRETCH)
-      if (part) groups.push([{ ...placed(source, source.box, fitted(source.box, target, stretch), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
+      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
       else {
         const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
         if (top) this.closeShortStack(stack, box)
         groups.push(stack)
       }
     })
+    // Two dots either side of a part are one dot drawn twice: cut from different hosts, the left one
+    // stands short and high and the right one long and low (丶 from 𭕄 and from 小 beside 讠).
+    if (axis === 0 && children.length === 3 && DOTS.has(children[0]) && children[2] === children[0]
+      && groups[0].length === 1 && groups[2].length === 1) {
+      const [left] = groups[0], [right] = groups[2]
+      const middle = (left.target[0] + left.target[2]) / 2, half = (right.target[2] - right.target[0]) / 2
+      groups[0] = [{ ...right, target: [middle - half, right.target[1], middle + half, right.target[3]] }]
+    }
     // When every operand of a linear node is cut from the character the node itself spells (雲 for
     // ⿱雨云, 龖 for ⿰龍龍), keep that character's own piece layout in `region` instead of raw ink shares.
     const sameHost = !compactYan && groups.length >= 2 && groups.every(g => g.length === 1 && g[0].origin.startsWith('host ') && g[0].origin === groups[0][0].origin)
