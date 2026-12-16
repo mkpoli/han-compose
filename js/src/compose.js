@@ -20,7 +20,7 @@ import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
-import { qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
+import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
@@ -2539,6 +2539,19 @@ export class Composer {
         (node[0] === '⿲' && node[1] === '㇇' && node[2] === '丨' && node[3] === '𰛅')) && !node.note
         ? componentParts(keyOf(node), cell, this.fontStyle, depth === 0, this.exclude) : null
       const recorded = keyOf(node) === booklet ? bookletParts(this, cell) : null
+      const stack = qiStack(node)
+      if (stack !== node) {
+        const vessel = this.qiParts(stack, cell)
+        if (vessel) {
+          // Both 吅 rows belong to the single written frame 㗊.
+          if (leafIndices) {
+            vessel[0].leaf = vessel.at(-1).leaf = leaf++
+            for (const part of vessel.slice(1, -1)) part.leaf = leaf++
+          }
+          out.push(...vessel)
+          return
+        }
+      }
       const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
       if (parts) {
         for (const part of parts) {
@@ -4009,7 +4022,7 @@ export class Composer {
   qiParts(node, region) {
     if (this.readingQiReference) return null
     const operands = qiOperands(node)
-    if (!operands || operands.some(ch => this.excluded(ch))) return null
+    if (!operands || operands.leaves.some(ch => this.excluded(ch))) return null
     // Measuring the ordinary stack has its own balance, joints and stroke state.
     const ordinary = new Composer(this.data, { fontStyle: this.fontStyle, exclude: this.exclude, face: this.face, keepBars: this.keepBars })
     ordinary.readingQiReference = true
@@ -4060,7 +4073,7 @@ export class Composer {
     if (thorns) return thorns
     const yi = yiCrossParts(this, node, region)
     if (yi) return yi
-    const qi = this.qiParts(node, region)
+    const qi = this.qiParts(qiStack(node), region)
     if (qi) return qi
     const ghost = ghostParts(this, node, region, atRoot)
     if (ghost) return ghost
@@ -6153,8 +6166,8 @@ export class Composer {
     if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
     if (!Array.isArray(child)) return null
     if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
-    const vessel = qiOperands(child)
-    if (vessel?.length === 3 && !this.excluded('器') && !vessel.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '器' : null
+    const vessel = qiOperands(qiStack(child))
+    if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
