@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 
 from han_compose import compose as C
+from han_compose import kanjivg_cuts as K
 from han_compose import overlap_subtract
 
-pytestmark = pytest.mark.skipif(
+requires_overlap = pytest.mark.skipif(
     not overlap_subtract.available(),
     reason="optional [overlap] dependencies not installed",
 )
@@ -31,6 +32,7 @@ def _dummy_font(static: bool = True):
     return DummyFont()
 
 
+@requires_overlap
 def test_subtract_strokes_on_fused_cross_keeps_unbroken_vertical():
     """Subtracting the horizontal bar from a fused '+' (十) leaves the vertical unbroken."""
     from shapely.geometry import box
@@ -60,6 +62,7 @@ def test_subtract_strokes_on_fused_cross_keeps_unbroken_vertical():
     assert kept[0].heavy.shape == kept[0].light.shape
 
 
+@requires_overlap
 def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     """Subtracting the vertical stem from a fused 'T' (丁) leaves the top bar unbroken."""
     from shapely.geometry import box
@@ -84,3 +87,171 @@ def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     inter = out_poly.intersection(top).area
     union = out_poly.area + top.area - inter
     assert inter / union > 0.96
+
+
+def _composer(char, contours, paths, types, sequence=None):
+    font = _dummy_font()
+    glyphs = {char: C.Part(contours), "一": C.Part([_rect_contour(0, 360, 800, 440)])}
+    font.glyph = glyphs.get
+    font.has = font.own = glyphs.__contains__
+    c = C.Composer(font, {char: sequence} if sequence else {}, weighted=False, reuse=False)
+    c.kvg = K.Cutter(c)
+    c.kvg.entries = {char: K.Entry(K.Group(char, None, list(range(len(paths)))), paths, types)}
+    return c
+
+
+def _frame(char="口"):
+    outer = _rect_contour(0, 0, 800, 800)
+    holes = [(80, 720)] if char == "口" else [(80, 360), (440, 720)]
+    contours = []
+    for low, high in holes:
+        counter = _rect_contour(80, low, 720, high)
+        counter.light = counter.light[::-1]
+        counter.heavy = counter.heavy[::-1]
+        contours.append(counter)
+    paths = ["M0 0L0 90", "M0 0L90 0L90 90", "M0 90L90 90"]
+    if char == "日":
+        paths.insert(2, "M0 45L90 45")
+    return _composer(char, [*contours, outer], paths, ["㇑", "㇕b"] + ["㇐a"] * len(holes))
+
+
+def test_counter_and_outer_have_the_same_owners_even_when_the_counter_comes_first():
+    k = _frame().kvg
+    assert k.owners("口") == [{0, 1, 2}, {0, 1, 2}]
+    assert k.less("口", "一") is None
+    assert k.taken("口") == {}
+
+
+def test_missing_geometry_keeps_the_mask(monkeypatch):
+    monkeypatch.setattr(overlap_subtract, "available", lambda: False)
+    assert any(item.cut for item in _frame().compose("㇯口一"))
+
+
+@requires_overlap
+def test_closed_frame_loses_only_the_bottom_and_keeps_both_sides():
+    from shapely.geometry import Point
+
+    placed = _frame().compose("㇯口一")
+    assert len(placed) == 1 and not placed[0].cut
+    ink = overlap_subtract._contours_to_polygon(placed[0].part.contours)
+    assert ink.geom_type == "Polygon" and not ink.interiors
+    assert not ink.contains(Point(400, 40))
+    for point in [(40, 200), (400, 760), (760, 200)]:
+        assert ink.contains(Point(point))
+
+
+@requires_overlap
+def test_fused_corner_loses_left_side_and_preserves_native_bottom_and_master():
+    from shapely.geometry import Point
+
+    pts = np.array([[0, 0], [0, 800], [800, 800], [800, 0], [720, 0], [720, 720], [80, 720], [80, 0]], float)
+    corner = C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 7, pts, C._grown(pts, (14, 9)))
+    bottom = _rect_contour(40, 0, 760, 80)
+    entry = _frame().kvg.entries["口"]
+    c = _composer("口", [corner, bottom], entry.d, entry.types)
+    c.font.static = False
+    assert c.kvg.owners("口") == [{0, 1}, {2}]
+    assert c.kvg.less("口", "丨") is None
+    kept = c._without("口", "丨").contours
+    assert kept[0] is bottom
+    ink = overlap_subtract._contours_to_polygon(kept)
+    assert not ink.contains(Point(40, 400))
+    assert all(ink.contains(Point(p)) for p in [(400, 760), (760, 400), (400, 40)])
+    rebuilt = kept[1]
+    assert C._signed_area(rebuilt.light) < 0
+    i, = np.flatnonzero((rebuilt.light == [800, 800]).all(axis=1))
+    np.testing.assert_allclose(rebuilt.heavy[i], corner.heavy[2])
+    for y in (720, 800):
+        edge = rebuilt.heavy[rebuilt.light[:, 1] == y, 1]
+        assert len(edge) == 2 and np.ptp(edge) == 0
+
+
+@pytest.mark.parametrize("index", [1, 2])
+@requires_overlap
+def test_indexed_fused_day_removes_the_requested_bar(index):
+    from shapely.geometry import Point, Polygon
+
+    placed = _frame("日").compose(f"㇯[{index}]日一")
+    assert len(placed) == 1 and not placed[0].cut
+    contours = placed[0].part.contours
+    ink = overlap_subtract._contours_to_polygon(contours)
+    assert ink.contains(Point(400, 760))
+    assert ink.contains(Point(400, 400)) == (index == 2)
+    assert ink.contains(Point(400, 40)) == (index == 1)
+    assert len(ink.interiors) == 1
+    assert sorted(np.sign(C._signed_area(t.light)) for t in contours) == [-1, 1]
+    for t in contours:
+        assert t.width == (80, 80) and t.light.shape == t.heavy.shape
+        assert Polygon(t.heavy).is_valid
+
+
+def test_index_precedes_sequence_matching_and_counts_matching_stroke_types_only():
+    bars = [_rect_contour(0, y, 800, y + 60) for y in (740, 370, 0)]
+    c = _composer("日", bars, ["M0 0"] * 4, ["㇑", "㇕a", "㇐a", "㇐b"], "⿴囗一")
+    c.kvg._owners["日"] = [{0, 1}, {2}, {3}]
+    assert c.kvg.less("日", "一") is None
+    assert c.compose("㇯[1]日一")[0].part.contours == [bars[0], bars[2]]
+    assert c.compose("㇯[2]日一")[0].part.contours == bars[:2]
+    for index in (0, 3):
+        assert any(item.cut for item in c.compose(f"㇯[{index}]日一"))
+
+
+def test_second_sweep_is_the_fourth_stroke_of_pig():
+    contours = [_rect_contour(x, 0, x + 50, 800) for x in range(0, 700, 100)]
+    c = _composer("豕", contours, ["M0 0"] * 7, list("㇐㇒㇁㇒㇒㇒㇏"))
+    c.kvg._owners["豕"] = [{i} for i in range(7)]
+    assert c.kvg.less("豕", "丿") is None
+    assert c.compose("㇯[2]豕丿")[0].part.contours == contours[:3] + contours[4:]
+
+
+def test_index_of_repeated_components_is_chosen_before_cleanliness():
+    left, right = _rect_contour(0, 0, 300, 800), _rect_contour(500, 0, 800, 800)
+    c = _composer("林", [left, right], ["M0 0"] * 4, [])
+    c.kvg.entries["林"].root = K.Group("林", None, groups=[
+        K.Group("木", "left", [0, 1]), K.Group("木", "right", [2, 3])
+    ])
+    c.kvg._owners["林"] = [{0, 1}, {2, 3}]
+    assert c.kvg.less("林", "木", 1).contours == [right]
+    assert c.kvg.less("林", "木", 2).contours == [left]
+    c.kvg._owners["林"] = [{0, 1, 4}, {2, 3}]
+    assert c.kvg.less("林", "木", 1) is None
+
+
+def test_vertical_requires_a_distinct_frame_side_without_an_index():
+    centre, frame, right = [_rect_contour(x, 0, x + 60, 800) for x in (370, 0, 740)]
+    c = _composer("山", [centre, frame, right], ["M0 0"] * 3, ["㇑a", "㇄a", "㇑"], "⿶凵丨")
+    c.kvg.entries["凵"] = K.Entry(K.Group("凵", None, [0, 1]), ["M0 0"] * 2, ["㇄a", "㇑"])
+    c.kvg.entries["丨"] = K.Entry(K.Group("丨", None, [0]), ["M0 0"], ["㇑"])
+    c.kvg._owners["山"] = [{0}, {1}, {2}]
+    assert c.kvg.less("山", "丨") is None
+    assert c.kvg.inner_vertical_index("山") == 1
+    c.kvg.entries["山"].types[0] = "㇑"
+    assert c.kvg.inner_vertical_index("山") is None
+
+
+def test_long_sweep_outweighs_the_short_bend_inside_a_neighbour():
+    left, right = _rect_contour(0, 0, 560, 800), _rect_contour(570, 0, 800, 800)
+    paths = ["M50 0L50 90", "M46 0L47 1L48 2L49 3L50 4L0 90"]
+    c = _composer("豕", [left, right], paths, ["㇑", "㇒"])
+    # The sweep spends most of its length on the left despite its many short initial segments.
+    assert c.kvg.owners("豕") == [{1}, {0}]
+
+
+@requires_overlap
+def test_reversed_static_winding_grows_ink_and_shrinks_the_counter_when_balanced():
+    from shapely.geometry import Polygon
+
+    c = _frame("日")
+    for contour in c.font.glyph("日").contours:
+        contour.light = contour.light[::-1]
+        contour.heavy = contour.heavy[::-1]
+    part = c._without("日", "一", 1)
+    outer, hole = part.contours
+    assert C._signed_area(outer.heavy) > C._signed_area(outer.light) > 0
+    assert C._signed_area(hole.light) < C._signed_area(hole.heavy) < 0
+    c.font.width = lambda density, axis: 65.0
+    placed = C.Placed(part, part.box, (0, 0, 400, 800), native=c.ink("日"))
+    c._balance([placed])
+    assert placed.weight[0] > 0
+    edge, counter = placed.contours()
+    assert Polygon(edge, [counter]).is_valid

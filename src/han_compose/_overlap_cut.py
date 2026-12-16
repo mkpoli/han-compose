@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Literal
 
 import numpy as np
@@ -364,6 +365,10 @@ class _Neck:
         if norm < 1e-8 or depth <= 0:
             return Polygon()
         direction /= norm
+        # A projection nearly parallel to the seam makes a whisker at
+        # the end of a taper (the lower right corner of Fangsong 日).
+        if abs((self.b - self.a) @ direction) > 0.99 * np.linalg.norm(self.b - self.a):
+            return Polygon()
         # At an acute junction the farther corner can already lie beyond
         # the nominal cap. Advance the cap so the sides never fold back.
         offset = (self.b - self.a) @ direction / 2
@@ -706,7 +711,19 @@ def _split_elbows(
         return [(int(present[0]) if len(present) else int(votes.argmax()), face)]
     best_gain = 0
     best = None
-    # Keep the cut that most increases correctly assigned pixel votes.
+
+    def consider(line, across):
+        nonlocal best, best_gain
+        pair = list(split(face, line).geoms)
+        if len(pair) != 2:
+            return
+        left = contains_xy(pair[0], *coords.T)
+        sub = np.bincount(owners[left], minlength=len(totals))
+        gain = sub.max() + (votes - sub).max() - votes.max()
+        if gain > best_gain:
+            best_gain = gain
+            best = pair, left, across
+
     for a, rays in _corners(face).items():
         for along, across in [rays, rays[::-1]]:
             ray = LineString([a, a - along * 3 * width])
@@ -716,15 +733,19 @@ def _split_elbows(
                     continue
                 # Extend slightly beyond the boundary so split nodes the outer edge.
                 line = LineString([a, a - along * (segment.length + width * 1e-5)])
-                pair = list(split(face, line).geoms)
-                if len(pair) != 2:
+                consider(line, across)
+    # A single ray from a counter to the exterior only opens the ring.
+    # Continue the counter edge through both sides to isolate a whole bar.
+    if best is None and face.interiors:
+        span = np.ptp(np.asarray(face.exterior.coords), axis=0).sum()
+        for hole in face.interiors:
+            pts = np.asarray(hole.coords)
+            for a, b in pairwise(pts):
+                length = np.linalg.norm(b - a)
+                if length < width:
                     continue
-                left = contains_xy(pair[0], *coords.T)
-                sub = np.bincount(owners[left], minlength=len(totals))
-                gain = sub.max() + (votes - sub).max() - votes.max()
-                if gain > best_gain:
-                    best_gain = gain
-                    best = pair, left, across
+                ray = (b - a) * (span / length)
+                consider(LineString([a - ray, b + ray]), None)
     if best is None:
         return [(int(votes.argmax()), face)]
     pair, left, across = best
@@ -734,7 +755,7 @@ def _split_elbows(
     pieces = []
     for region, mask in zip(pair, [left, ~left], strict=True):
         pieces.extend(_split_elbows(region, coords[mask], owners[mask], totals, width, depth))
-    if seam.geom_type != "LineString" or seam.is_empty or depth <= 0:
+    if across is None or seam.geom_type != "LineString" or seam.is_empty or depth <= 0:
         return pieces
     a, b = np.asarray(seam.coords)[[0, -1]]
     ext = Polygon([a, b, b - across * depth, a - across * depth]).intersection(face)

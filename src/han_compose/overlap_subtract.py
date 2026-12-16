@@ -31,71 +31,81 @@ def available() -> bool:
 
 
 def _contours_to_polygon(contours: list[C.Contour]):
-    """Convert a list of `compose.Contour` objects to a Shapely geometry (even-odd nesting)."""
+    """Subtract counters within each outline before joining overlapping strokes."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
 
-    rings = C._rings(contours, [c.light for c in contours])
-    polys: list[Polygon] = []
-    for ring in rings:
-        if len(ring) < 3:
+    ink = []
+    for unit in C._units(contours):
+        rings = C._rings(unit, [c.light for c in unit])
+        if not rings:
             continue
-        p = Polygon(ring).buffer(0)
-        if p.is_empty or p.area <= 1.0:
-            continue
-        if p.geom_type == "Polygon":
-            polys.append(p)
-        else:
-            for g in getattr(p, "geoms", []):
-                if g.geom_type == "Polygon" and g.area > 1.0:
-                    polys.append(g)
-    if not polys:
-        return Polygon()
-    polys.sort(key=lambda p: p.area, reverse=True)
-    outers: list[Polygon] = []
-    holes: list[Polygon] = []
-    for i, ring in enumerate(polys):
-        pt = ring.representative_point()
-        depth = sum(1 for j in range(i) if polys[j].contains(pt))
-        if depth % 2 == 0:
-            outers.append(ring)
-        else:
-            holes.append(ring)
-    if not outers:
-        return Polygon()
-    geom = unary_union(outers)
-    if holes:
-        geom = geom.difference(unary_union(holes))
-    return geom.buffer(0)
+        outer, *holes = sorted(rings, key=lambda r: abs(C._signed_area(r)), reverse=True)
+        ink.append(Polygon(outer, holes).buffer(0))
+    return unary_union(ink)
+
+
+def _grown_ring(pts: np.ndarray, grow: tuple[float, float]) -> np.ndarray:
+    """Grow a sampled outline without folding short edges back on themselves.
+
+    Flattening a curve puts several vertices around a tight turn. Limit the
+    change in their displacement to the length of the edge they share.
+    """
+    from shapely import STRtree, linestrings
+    from shapely.geometry import LinearRing
+
+    shift = C._grown(pts, grow) - pts
+    length = np.linalg.norm(np.roll(pts, -1, axis=0) - pts, axis=1)
+    for _ in range(16):
+        change = np.roll(shift, -1, axis=0) - shift
+        size = np.linalg.norm(change, axis=1)
+        if np.all(size <= length):
+            break
+        adjust = change * (0.5 * np.maximum(0, 1 - 0.9 * length / np.maximum(size, 1e-9)))[:, None]
+        shift += adjust - np.roll(adjust, 1, axis=0)
+    # At a narrow notch even non-adjacent edges can meet. Back off
+    # only the colliding vertices, leaving the stem widths elsewhere intact.
+    for _ in range(12):
+        heavy = pts + shift
+        if LinearRing(heavy).is_simple:
+            return heavy
+        edges = linestrings(np.stack([heavy, np.roll(heavy, -1, axis=0)], axis=1))
+        hits, _ = STRtree(edges).query(edges, predicate="crosses")
+        if not len(hits):
+            break
+        shift[np.union1d(hits, (hits + 1) % len(pts))] *= 0.5
+    return pts + shift
 
 
 def _polygon_to_contours(
     geom,
     font: C.Font,
-    template: C.Contour,
+    source: list[C.Contour],
 ) -> list[C.Contour]:
     """Convert a Shapely Polygon/MultiPolygon into native `compose.Contour`s.
 
-    Orients outer rings clockwise (ink on right, matching TrueType / `_grown`)
-    and counter holes anticlockwise, then synthesizes `heavy` points to match
-    the style's stem growth so downstream `_balance` works identically.
+    Match the source winding so retained and reconstructed ink add under
+    nonzero fill. Variable masters supply the original boundary points.
     """
     from shapely.geometry.polygon import orient
 
     if geom.is_empty or geom.area <= 1.0:
         return []
 
+    template = source[0]
+    sign = 1.0 if C._ink_on_left(source) else -1.0
     polys = [geom] if geom.geom_type == "Polygon" else list(getattr(geom, "geoms", []))
     raw_rings: list[np.ndarray] = []
     for poly in polys:
         if poly.geom_type != "Polygon" or poly.is_empty or poly.area <= 1.0:
             continue
-        # sign=-1.0 => exterior CW (ink on right), interiors CCW (holes).
-        oriented = orient(poly, sign=-1.0)
+        oriented = orient(poly.simplify(0.5), sign=sign)
         ext = np.asarray(oriented.exterior.coords[:-1], dtype=float)
         if len(ext) >= 3:
             raw_rings.append(ext)
         for hole in oriented.interiors:
+            if abs(C._signed_area(np.asarray(hole.coords))) <= 1.0:
+                continue
             pts = np.asarray(hole.coords[:-1], dtype=float)
             if len(pts) >= 3:
                 raw_rings.append(pts)
@@ -103,22 +113,34 @@ def _polygon_to_contours(
     if not raw_rings:
         return []
 
-    # Synthesize heavy points using the font's own stem growth.
-    if font.static:
+    src_width = template.width
+    master = {}
+    if font.static and not (template.foreign or template.kindred):
         grow = (C.STATIC_GROW, C.STATIC_GROW)
+    elif src_width is not None:
+        grow = tuple(w * (hi / lo - 1) / 2 for w, (lo, hi) in zip(src_width, font.stem))
     else:
-        grow = tuple(
-            max(0.0, (font.stem[axis][1] - font.stem[axis][0]) / 2.0)
-            for axis in (0, 1)
-        )
-        if font.grow_y:
-            grow = (grow[0], font.grow_y)
+        grow = tuple((hi - lo) / 2 for lo, hi in font.stem)
+        light = C._rings(source, [c.light for c in source])
+        heavy = C._rings(source, [c.heavy for c in source])
+        master = {tuple(p): q for p, q in zip(np.vstack(light), np.vstack(heavy), strict=True)}
 
-    src_width = template.width if template.measured else None
     out: list[C.Contour] = []
     for pts in raw_rings:
         ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
-        heavy = C._grown(pts, grow)
+        heavy = _grown_ring(pts, tuple(-sign * d for d in grow))
+        if master:
+            for i, point in enumerate(pts):
+                if tuple(point) in master:
+                    heavy[i] = master[tuple(point)]
+                    continue
+                # A fresh cap on a straight stem must stay flush with its
+                # surviving edges at every weight (the top of Sans 口).
+                for neighbour in (pts[i - 1], pts[(i + 1) % len(pts)]):
+                    original = master.get(tuple(neighbour))
+                    if original is not None:
+                        aligned = point == neighbour
+                        heavy[i, aligned] = original[aligned]
         ct = C.Contour(
             ops=ops,
             light=pts,
@@ -156,7 +178,7 @@ def subtract_strokes(
         return None
 
     res = oc.extract_strokes_guided(ink, stroke_guides, raster_size=raster_size)
-    if not res.strokes:
+    if any(i < 0 or i >= len(res.strokes) or res.strokes[i].polygon.is_empty for i in drop_indices):
         return None
 
     surviving = [
@@ -178,4 +200,4 @@ def subtract_strokes(
     if kept.is_empty or kept.area <= 1.0:
         return None
 
-    return _polygon_to_contours(kept, font, shared_contours[0])
+    return _polygon_to_contours(kept, font, shared_contours)
