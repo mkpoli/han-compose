@@ -32,12 +32,28 @@ const cases = [...new Map(catalog.entries.flatMap(({ char, part, sequence, pair 
 it('uses designed whole glyphs for attested expanded forms without changing their source', async () => {
   const source = fixture()
   for (const [text, char] of cases) {
+    if (char === '𡙎') continue // Its explicit 天 operands have a specified first stroke.
     for (const separate of [false, true])
       expect((await compose(source, text, { separate })).parts).toEqual((await compose(source, char, { separate })).parts)
     const c = new Composer(source.store())
     expect(c.parse(text)).not.toEqual(char)
   }
 })
+it('honours explicit 天 forms even if the export has a whole 𡙎 glyph', async () => {
+  const source = fixture()
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing']) {
+    for (const separate of [false, true]) {
+      for (const text of ['⿱天⿰天天', '⿱天𭑈']) {
+        const drawing = await compose(source, text, { fontStyle, separate })
+        expect(drawing.origins[0]).toEndWith(': 天')
+        if (text === '⿱天⿰天天') {
+          expect(drawing.origins).toEqual(Array(3).fill(drawing.origins[0]))
+        }
+      }
+    }
+  }
+})
+
 it('falls back to operands for unavailable or excluded whole glyphs', async () => {
   const available = fixture()
   for (const [text, char] of cases) {

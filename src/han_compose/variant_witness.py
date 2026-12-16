@@ -10,7 +10,7 @@ sibling is strictly closer or a split/inward variant collapses below its contour
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -120,3 +120,59 @@ def variant_witness_ok(
         if sib_score > wanted_score + SIBLING_MARGIN:
             return False
     return True
+
+
+def cut_completeness_ok(
+    piece: Part,
+    operand: str,
+    place: str,
+    reference_of: Callable[[str], Part | None],
+    square64_of: Callable[[Part], np.ndarray],
+    grow_of: Callable[[np.ndarray, int], np.ndarray],
+    peer_masks_of: Callable[[], Iterable[np.ndarray]] | None = None,
+    *,
+    missing_limit: float = 0.20,
+    extra_limit: float = 0.15,
+    interior_missing_limit: float = 0.25,
+    peer_missing_limit: float = 0.15,
+    skip_places: frozenset[str] = frozenset(),
+    overlay: str = "⿻",
+) -> bool:
+    """Return True when an unmerged cut keeps its operand's structure (or agrees with native peers).
+
+    Rejects isolated truncated cuts (fewer outlines than standalone `operand`, with 64x64 dilated
+    missing ink > `missing_limit` and extra ink > `extra_limit`, or severe interior-stroke loss
+    missing > `interior_missing_limit`) unless a native peer in the same `(place, operand)` agrees.
+    """
+    if len(operand) != 1 or place in skip_places or place.startswith(overlay):
+        return True
+    ref = reference_of(operand)
+    if ref is None or not ref.contours or getattr(ref.contours[0], "measured", False):
+        return True
+    if not piece.contours:
+        return False
+    if getattr(piece.contours[0], "measured", False) or len(piece.contours) >= len(ref.contours):
+        return True
+
+    ref_mask = square64_of(ref)
+    ref_total = int(ref_mask.sum())
+    if ref_total <= 0:
+        return True
+    mask = square64_of(piece)
+    total = int(mask.sum())
+    if total <= 0:
+        return False
+
+    grown = grow_of(mask, 2)
+    ref_exp = grow_of(ref_mask, 2)
+    missing_frac = float((ref_mask & ~grown).sum()) / ref_total
+    extra_frac = float((mask & ~ref_exp).sum()) / total
+    if not ((missing_frac > missing_limit and extra_frac > extra_limit) or missing_frac > interior_missing_limit):
+        return True
+
+    if peer_masks_of is not None:
+        for peer_mask in peer_masks_of():
+            peer_total = int(peer_mask.sum())
+            if peer_total > 0 and float((peer_mask & ~grown).sum()) / peer_total <= peer_missing_limit:
+                return True
+    return False

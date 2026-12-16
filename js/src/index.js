@@ -214,6 +214,7 @@ export const dataUrls = {
   'sources/bopomofo/outlines.json.gz': dataUrl('sources/bopomofo/outlines.json.gz'),
   'sources/new-korean/outlines.json.gz': dataUrl('sources/new-korean/outlines.json.gz'),
   'sources/small-seal/outlines.json.gz': dataUrl('sources/small-seal/outlines.json.gz'),
+  'sources/small-seal/templates.json.gz': dataUrl('sources/small-seal/templates.json.gz'),
   'sources/shuishu/outlines.json.gz': dataUrl('sources/shuishu/outlines.json.gz'),
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
   'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),

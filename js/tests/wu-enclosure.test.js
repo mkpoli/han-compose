@@ -356,4 +356,18 @@ describe('⿵ enclosing frames with narrow pockets', () => {
     expect(makeComposer(['戊']).respelled(['⿵', '戌', '女'])).toEqual(['⿵', '戌', '女'])
     expect(makeComposer(['一']).respelled(['⿵', '戌', '女'])).toEqual(['⿵', '戌', '女'])
   })
+
+  it('unwraps filled ⿵ characters via sequenceOf (e.g. ⿵咸心, ⿵威心) while keeping true ⿵ frames intact', () => {
+    const sequences = { 咸: '⿵戊𠮛', 威: '⿵戌女', 网: '⿵冂⿰㐅㐅' }
+    const composer = new Composer({
+      manifest: { constants, spelled: [] },
+      layout: null,
+      rec: key => (sequences[key] ? { s: sequences[key] } : null),
+      hosts: () => [],
+      places: () => [],
+    })
+    expect(composer.respelled(['⿵', '咸', '心'])).toEqual(['⿵', '戊', ['⿱', '𠮛', '心']])
+    expect(composer.respelled(['⿵', '威', '心'])).toEqual(['⿵', '戊', ['⿱', '一', ['⿱', '女', '心']]])
+    expect(composer.respelled(['⿵', '网', '亡'])).toEqual(['⿵', '网', '亡'])
+  })
 })
