@@ -20,16 +20,23 @@ STROKES = {
     "pen-writing": ("longer", 630, 230, 720, -70),
     "woodblock": ("shorter", 750, 200, 750, 75),
     "fangsong": ("shorter", 615, 275, 710, 95),
-    "regular": ("shorter", 520, 310, 600, 140),
 }
 
 
-def forms(face, style):
-    native, bottom, left, right, shift = STROKES[style]
-    contours = face.contours("天", lang="")
-    frame = bounds(contours)
-    original = encode(composer(contours, face, style))
+def regular_top(face, contours):
+    """Seat the long horizontal of TW-Kai 不 on the stem of 天 at its native weight."""
+    tian, = contours
+    bu, = face.contours("不", lang="")
+    # Both strokes share a contour with their stem. Keep the two joins of 天
+    # (407, 530) and (463, 538), centring the bar between the ends of stroke 2
+    # (147 and 788) and aligning its crown with the original top of 天.
+    tian.value[22:45] = [
+        (op, tuple((x - 72, y - 1) for x, y in points))
+        for op, points in bu.value[1:30]
+    ]
 
+
+def move_terminals(contours, bottom, left, right, shift):
     def move(x, y):
         if y < bottom:
             return x, y
@@ -41,6 +48,18 @@ def forms(face, style):
 
     for contour in contours:
         contour.value = [(op, tuple(move(x, y) for x, y in points)) for op, points in contour.value]
+
+
+def forms(face, style):
+    contours = face.contours("天", lang="")
+    frame = bounds(contours)
+    original = encode(composer(contours, face, style))
+    if style == "regular":
+        native = "shorter"
+        regular_top(face, contours)
+    else:
+        native, *adjustment = STROKES[style]
+        move_terminals(contours, *adjustment)
     if bounds(contours) != frame:
         raise ValueError(f"Changed ink bounds for {style}")
     other = "shorter" if native == "longer" else "longer"
@@ -53,7 +72,7 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     result = {}
-    for style in STROKES:
+    for style in (*STROKES, "regular"):
         source = STYLES[style].font
         path = args.font_dir / source.file
         if hashlib.sha256(path.read_bytes()).hexdigest() != source.sha256:

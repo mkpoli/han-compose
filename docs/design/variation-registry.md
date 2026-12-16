@@ -37,7 +37,7 @@ The grass radical catalogue retains the encoded radical forms, two compatibility
 
 ## First horizontal of 天
 
-Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. Plain 天 keeps the face’s usual drawing. The six faces use their [own outlines](../../scripts/build_tian_forms.py), with editorial adjustments to the ends of the first stroke for the alternate length.
+Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. Plain 天 keeps the face’s usual drawing. The [alternate outlines](../../scripts/build_tian_forms.py) use the first stroke of 不 for the longer form in [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) and adjust the ends of the original stroke in the other five faces.
 
 | Choice | Spelling | Witness |
 | --- | --- | --- |

@@ -8,16 +8,29 @@ import { createVariationRegistry } from '../src/variation-registry.js'
 import { tianFamily } from '../src/variants.js'
 
 const longer = '天\u{E0100}', shorter = '&GW-u5929-g;'
-const pair = '⿰' + longer + shorter
+const pairs = [
+  ['⿰', longer, shorter], ['⿰', shorter, longer],
+  ['⿱', longer, shorter], ['⿱', shorter, longer],
+]
 
 test('selects each 天 independently and reopens its exact spelling', () => {
   const registry = createVariationRegistry([tianFamily])
-  const left = registry.select('⿰天天', [0], tianFamily.id, 'longer')
-  expect(registry.select(left, [1], tianFamily.id, 'shorter')).toBe(pair)
-  expect(registry.at(pair, [0])[0].forms[0].text).toBe(longer)
-  expect(registry.at(pair, [1])[0].forms[0].text).toBe(shorter)
-  expect(registry.select(pair, [1], tianFamily.id, 'longer')).toBe('⿰' + longer + longer)
+  for (const [op, first, second] of pairs) {
+    const choose = text => text === longer ? 'longer' : 'shorter'
+    const start = registry.select(op + '天天', [0], tianFamily.id, choose(first))
+    const pair = registry.select(start, [1], tianFamily.id, choose(second))
+    expect(pair).toBe(op + first + second)
+    expect(registry.at(pair, [0])[0].forms[0].text).toBe(first)
+    expect(registry.at(pair, [1])[0].forms[0].text).toBe(second)
+    expect(registry.select(pair, [1], tianFamily.id, choose(first))).toBe(op + first + first)
+  }
   expect(registry.familiesFor('天\u{E0101}')).toEqual([])
+})
+
+test('only the longer TW-Kai form borrows its first stroke from 不', () => {
+  const withoutBu = text => componentParts(text, undefined, 'regular', true, new Set(['不']))
+  expect(withoutBu(longer)).toBeNull()
+  expect(withoutBu(shorter)).toHaveLength(1)
 })
 
 // In all six faces the first stroke ends above row 180 and the second below it.
@@ -44,14 +57,18 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
   })
 
   test(`both 天 spellings draw as single leaves offline in ${fontStyle}`, async () => {
-    for (const separate of [false, true]) {
+    for (const [op, first, second] of pairs) for (const separate of [false, true]) {
+      const pair = op + first + second
       const options = { fontStyle, separate }
       expect(onlyBundled(pair, separate, false, fontStyle)).toBe(true)
       const source = sourceFor(pair, options)
       const drawing = await compose(source, pair, options)
       expect(drawing.parts).toHaveLength(2)
-      expect(drawing.origins[0]).toEndWith(longer)
-      expect(drawing.origins[1]).toEndWith(shorter)
+      expect(drawing.origins[0]).toEndWith(first)
+      expect(drawing.origins[1]).toEndWith(second)
+      const axis = op === '⿰' ? 0 : 1
+      const [a, b] = drawing.parts.map(part => part.box)
+      expect(a[axis] + a[axis + 2]).toBeLessThanOrEqual(b[axis])
       expect(await sketch(source, pair, options)).toHaveLength(2)
     }
   })

@@ -57,7 +57,8 @@ for (const [style, groups] of Object.entries(inwardGrass)) (styles[style] ??= ne
 // Each 天 is a single operand, including when the two lengths occur side by side.
 for (const [style, lengths] of Object.entries(tianForms)) {
   for (const { id, text } of tianFamily.forms) {
-    styles[style].set(text, { ...formOf([lengths[id]]), atomic: true, donors: ['天'] })
+    const donors = style === 'regular' && id === 'longer' ? ['天', '不'] : ['天']
+    styles[style].set(text, { ...formOf([lengths[id]]), atomic: true, donors })
   }
 }
 // Adobe-Japan1 and Hanyo-Denshi register each of the two dot orientations.
