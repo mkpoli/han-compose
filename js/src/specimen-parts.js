@@ -102,6 +102,7 @@ const JYU_HOOK_SPECS = {
   },
   'pen-writing': {
     useStrokes: true,
+    lowerBox: [55, 90, 625, 342],
     hookBox: [275, -80, 915, 805],
     barBox: [358, 592, 785, 690],
     grass: '艹', grassBox: [55, 58, 625, 342], grassWeight: [-0.30, -0.32], stemScale: 0.70,
@@ -140,12 +141,12 @@ function shortenGrassStems(part, scale) {
 }
 
 function jyuGrass(composer, spec, room) {
-  const rawGrass = (!composer.excluded(spec.grass) && composer.glyph(spec.grass)) ||
-    (!composer.excluded('卄') && composer.glyph('卄'))
+  const preferred = !composer.disabledRules?.has('yu-specimen') && !composer.excluded(spec.grass) && composer.glyph(spec.grass)
+  const rawGrass = preferred || (!composer.excluded('卄') && composer.glyph('卄'))
   if (!rawGrass) return null
   const grass = shortenGrassStems(rawGrass, spec.stemScale)
   return {
-    ...placed(grass, grass.box, room, partInk(grass), `glyph ${spec.grass}`, spec.grassWeight),
+    ...placed(grass, grass.box, room, partInk(grass), `glyph ${preferred ? spec.grass : '卄'}`, spec.grassWeight),
     fixed: true,
   }
 }
@@ -199,7 +200,8 @@ function jyuFrame(composer, region, split) {
   const frameTarget = toRegion(spec.yuBox)
   let hook, bar
   if (spec.barContours) {
-    if (hexOf(JSON.stringify(composer.glyphRecord('与').p)) !== spec.digest) return null
+    const contours = composer.glyphRecord('与')?.p
+    if (!contours || hexOf(JSON.stringify(contours)) !== spec.digest) return null
     hook = derived(yu, spec.hookContours.map(i => yu.contours[i]))
     bar = derived(yu, spec.barContours.map(i => yu.contours[i]))
   } else if (split && spec.barRun) {

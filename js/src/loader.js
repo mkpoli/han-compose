@@ -332,17 +332,18 @@ const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layo
 // Keep explicit operands in the required load, even when they share a shard
 // with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
-  const cuts = []
-  if (donors.includes('禺')) cuts.push([['rou-overlay'], ['禺']])
-  if (donors.includes('㇉') && (donors.includes('与') || donors.includes('艹')))
-    cuts.push([['yu-stroke-frame', 'yu-specimen'], ['与', '艹']])
-  const required = donors.filter(ch => !cuts.some(([, chars]) => chars.includes(ch)))
+  const cuts = new Map()
+  if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
+  if (donors.includes('㇉')) {
+    if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
+    if (donors.includes('艹')) cuts.set('艹', ['yu-specimen'])
+  }
+  const required = donors.filter(ch => !cuts.has(ch))
   const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
   const load = source.load([...modelOf(source, tree), ...records])
-  const optional = cuts.map(async ([rules, chars]) => {
-    const wanted = chars.filter(ch => donors.includes(ch) && !exclude.includes(ch))
+  const optional = Array.from(cuts, async ([ch, rules]) => {
     try {
-      if (wanted.length) await source.load(source.filesOf(wanted, exclude))
+      if (!exclude.includes(ch)) await source.load(source.filesOf([ch], exclude))
     } catch (error) {
       if (error?.name === 'AbortError') throw error
       return rules

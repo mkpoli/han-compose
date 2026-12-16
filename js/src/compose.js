@@ -2754,17 +2754,17 @@ export class Composer {
   sketch(sequence, marks = '') {
     // As `compose` draws it: laid out in the whole face, then carried into what the marks leave.
     const frame = this.face.slice(), face = this.faceBeside(marks)
-    const leaves = this.sketched(sequence)
+    const yuLeaves = new Set()
+    const leaves = this.sketched(sequence, yuLeaves)
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
-    if (/⿹勹[白百首]|⿻(?:口禸|禸口)|⿹⿺㇉一|⿺⿹㇉/u.test(sequence)) {
+    if (yuLeaves.size || /⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
       const editable = Object.create(this)
       editable.separate = true
       try {
         const drawn = editable.compose(sequence, marks).filter(p => !p.origin?.startsWith('mark '))
         if (drawn.length === leaves.length && drawn.every((p, i) => !p.cut && (p.leaf === undefined || p.leaf === i))) {
           // Restoring the extent of a shared 与 moves its contents along with the frame.
-          const yu = drawn.some(p => p.sharedFrame === 'yu-stroke-frame')
-          for (const [i, p] of drawn.entries()) if (yu || p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
+          for (const [i, p] of drawn.entries()) if (yuLeaves.has(i) || p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
         }
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -2785,7 +2785,7 @@ export class Composer {
   }
 
   /** The leaves of `sequence` laid out in the current face. */
-  sketched(sequence) {
+  sketched(sequence, yuLeaves = null) {
     const editable = Object.create(this)
     editable.separate = true
     const partitioned = this.leafCutSketch(sequence)
@@ -2890,9 +2890,12 @@ export class Composer {
       const overlay = this.youOverlay(node)
       const run = this.sharedRooms(overlay ?? node, region)
       if (run) {
+        const start = out.length
         walk(run.base, run.frame.target, false)
         if (overlay && node[2] === '吅') walk('吅', union(run.slots.map(slot => slot.room)), false)
         else for (const { child, room } of overlay ? run.slots.reverse() : run.slots) walk(child, room, false)
+        if (yuLeaves && run.frame.sharedFrame === 'yu-stroke-frame')
+          for (let i = start; i < out.length; i++) yuLeaves.add(i)
         return
       }
       const earthPair = op === '⿻' && this.earthRow(...kids)
