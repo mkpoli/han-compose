@@ -41,6 +41,15 @@ export declare function componentParts(text: any, region?: number[], style?: str
     origin: any;
     fixed: boolean;
 }[] | null;
+export declare function tianPair(op: any, children: any, region: any, style: any, exclude: any): {
+    part: any;
+    source: any;
+    target: any;
+    weight: number[];
+    native: any;
+    origin: any;
+    fixed: boolean;
+}[][] | null;
 export declare function componentDrawing(text: any, style?: string): {
     d: string;
     approximate: never[];
