@@ -204,26 +204,21 @@ class Cutter:
         entry, glyph = self.entries.get(char), self.c.font.glyph(char)
         result = None
         if entry is not None and glyph is not None and entry.paths and all(len(p) for p in entry.paths):
-            pts = np.vstack(entry.paths)
-            kx0, ky0 = pts.min(axis=0)
-            kx1, ky1 = pts.max(axis=0)
             x0, y0, x1, y1 = glyph.box
-            half = self.c.font.stem[0][0] / 2
-            # Centrelines span the ink box less half a stroke on each side.
-            cx0, cy0, cx1, cy1 = x0 + half, y0 + half, x1 - half, y1 - half
-            to_em = lambda p: np.column_stack([cx0 + (p[:, 0] - kx0) / max(kx1 - kx0, 1e-6) * (cx1 - cx0),
-                                               cy1 - (p[:, 1] - ky0) / max(ky1 - ky0, 1e-6) * (cy1 - cy0)])
+            strokes_em = self._strokes_em(entry, glyph.box)
             w, h = (x1 - x0) / SIZE, (y1 - y0) / SIZE
             masks = []
-            for contour in glyph.contours:
-                m = C.fill(C._rings([contour], [contour.light]), SIZE, glyph.box)
+            # A counter bounds the same ink as its outer contour. Matching it
+            # separately would measure the distance to the empty centre of 口.
+            units = C._units(glyph.contours)
+            for unit in units:
+                m = C.fill(C._rings(unit, [c.light for c in unit]), SIZE, glyph.box)
                 for _ in range(GROW):
                     g = m.copy()
                     g[1:] |= m[:-1]; g[:-1] |= m[1:]; g[:, 1:] |= m[:, :-1]; g[:, :-1] |= m[:, 1:]
                     m = g
                 masks.append(m)
-            owners = [set() for _ in glyph.contours]
-            strokes_em = [to_em(path) for path in entry.paths]
+            owners = [set() for _ in units]
             # Each outline's ink as points, to measure how far a centreline runs from it.
             inks = []
             for m in masks:
@@ -238,13 +233,31 @@ class Cutter:
             for s, em in enumerate(strokes_em):
                 cols = np.clip(((em[:, 0] - x0) / w).astype(int), 0, SIZE - 1)
                 rows = np.clip(((y1 - em[:, 1]) / h).astype(int), 0, SIZE - 1)
-                held = [k for k, m in enumerate(masks) if m[rows, cols].mean() >= INSIDE]
+                # A short initial bend has as many samples as a long sweep
+                # (豕's second 丿). Count length inside each unit, not samples.
+                lengths = np.linalg.norm(np.diff(em, axis=0), axis=1)
+                weights = np.zeros(len(em))
+                weights[:-1] += lengths
+                weights[1:] += lengths
+                if not weights.any():
+                    weights.fill(1)
+                total_w = float(weights.sum())
+                threshold = INSIDE * total_w
+                shares = [float(m[rows, cols] @ weights) / max(total_w, 1e-9) for m in masks]
+                held = [k for k, sh in enumerate(shares) if sh * total_w >= threshold]
                 if not held:
-                    # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
-                    dists = [gap(em[::2], ink[::3]) for ink in inks]
-                    best = int(np.argmin(dists))
-                    held = [best]
-                    far = max(far, dists[best])
+                    # A bent stroke drawn across two contours (e.g. Noto Serif 口's ㇕b split
+                    # between a fused ┏ contour and the right vertical) belongs to every contour
+                    # that carries a substantial segment of it.
+                    split_held = [k for k, sh in enumerate(shares) if sh >= 0.25]
+                    if split_held and sum(shares[k] for k in split_held) >= INSIDE:
+                        held = split_held
+                    else:
+                        # Drawn a little elsewhere than KanjiVG puts it: the nearest outline.
+                        dists = [gap(em[::2], ink[::3]) for ink in inks]
+                        best = int(np.argmin(dists))
+                        held = [best]
+                        far = max(far, dists[best])
                 for k in held:
                     owners[k].add(s)
             for k, own in enumerate(owners):
@@ -256,7 +269,8 @@ class Cutter:
                     far = max(far, dists[best])
             # A centreline further than a stroke and a half from any outline: the drawings disagree.
             if far <= 1.5 * self.c.font.stem[0][0] * 1.5:
-                result = owners
+                by_id = {id(c): own for unit, own in zip(units, owners) for c in unit}
+                result = [by_id[id(c)].copy() for c in glyph.contours]
         self._owners[char] = result
         return result
 
@@ -304,34 +318,135 @@ class Cutter:
             found[missing[0]] = rest
         return found
 
-    def less(self, char: str, taken: str) -> C.Part | None:
-        """The glyph's outlines less those of the strokes KanjiVG groups as `taken` (鹿 less 比). A
-        component KanjiVG draws in pieces (`kvg:part`: 衣 round the 口 of 哀) is all of them; of
-        several whole ones, the last in stroke order whose outlines hold no other stroke. A stroke
-        no group names (兵 less 丶) is the one stroke KanjiVG types so, where the character has
-        just one and its outline holds no other. None when KanjiVG names no such group or stroke
-        in the character, the glyph and KanjiVG disagree, or what is named shares an outline with
-        the rest."""
-        entry, owners = self.entries.get(char), self.owners(char)
-        if entry is None or owners is None:
+    def inner_vertical_index(self, char: str) -> int | None:
+        """The one-based index of a vertical distinguished by an enclosure (⿶凵丨, ⿴囗十).
+
+        The frame must account for the other vertical by its exact KanjiVG
+        form, and the components must account for the whole stroke count.
+        """
+        tree = C._parsed(self.c.sequences.get(char, ""))
+        if not isinstance(tree, tuple) or tree[0] not in ("⿴", "⿵", "⿶"):
             return None
-        glyph, want = self.c.font.glyph(char), self.names(taken)
+        entry, frame, inner = (self.entries.get(ch) for ch in (char, *tree[1:]))
+        if not entry or not frame or not inner or len(frame.types) + len(inner.types) != len(entry.types):
+            return None
+
+        def verticals(part):
+            return [t for t in part.types if "㇑" in _stroke_types(t)]
+
+        whole, sides = verticals(entry), verticals(frame)
+        if len(whole) != 2 or len(sides) != 1 or len(verticals(inner)) != 1 or whole.count(sides[0]) != 1:
+            return None
+        return 2 if whole[0] == sides[0] else 1
+
+    def occurrences(self, char: str, taken: str, *, indexed: bool) -> list[set[int]]:
+        """Whole matches in writing order, before checking shared outlines.
+
+        An explicit stroke index counts every stroke of its type, including
+        those outside named groups. Without one, only a unique type suffices.
+        """
+        entry = self.entries.get(char)
+        if entry is None:
+            return []
+        stroke = STROKES.get(taken, taken)
+        typed = [{k} for k, kind in enumerate(entry.types) if stroke in _stroke_types(kind)]
+        if indexed and typed:
+            return typed
+        want = self.names(taken)
         named = [g for g in entry.root.walk() if g is not entry.root and g.element in want]
         pieces = {s for g in named if g.part for s in g.all_strokes()}
         found = [set(g.all_strokes()) for g in named if not g.part] + ([pieces] if pieces else [])
-        # A group inside another of the same name is that one's own part, not a component apart.
-        found = [strokes for strokes in found if not any(strokes < other for other in found)]
-        every = set(entry.root.all_strokes())
-        for gone in sorted(found, key=max, reverse=True):
-            if not gone or gone == every or any(own & gone and not own <= gone for own in owners):
+        # A group inside another of the same name is that one's own part.
+        found = [s for s in found if s and not any(s < other for other in found)]
+        if not found:
+            return typed if len(typed) == 1 else []
+        return sorted(found, key=min)
+
+    def _candidates(self, char: str, taken: str, index: int | None) -> list[set[int]]:
+        found = self.occurrences(char, taken, indexed=index is not None)
+        if not found:
+            return []
+        if index is not None:
+            if not 1 <= index <= len(found):
+                return []
+            found = [found[index - 1]]
+        every = set(self.entries[char].root.all_strokes())
+        return [s for s in sorted(found, key=max, reverse=True) if s != every]
+
+    def less(self, char: str, taken: str, index: int | None = None) -> C.Part | None:
+        """Drop whole outlines for a named component or unique stroke. Of repeated components,
+        take the last clean one unless a one-based occurrence was requested."""
+        owners = self.owners(char)
+        if owners is None:
+            return None
+        glyph = self.c.font.glyph(char)
+        for gone in self._candidates(char, taken, index):
+            if any(own & gone and not own <= gone for own in owners):
                 continue
-            return C.Part([ct for ct, own in zip(glyph.contours, owners) if not own & gone])
-        # A lone stroke no group names: the one stroke of its type, where the character has just one.
-        stroke = STROKES.get(taken, taken)
-        typed = [k for k, kind in enumerate(entry.types) if stroke in _stroke_types(kind)]
-        if len(typed) == 1 and not found and not any(typed[0] in own and len(own) > 1 for own in owners):
-            kept = [ct for ct, own in zip(glyph.contours, owners) if typed[0] not in own]
-            return C.Part(kept) if kept else None
+            kept = [ct for ct, own in zip(glyph.contours, owners) if not own & gone]
+            if kept:
+                return C.Part(kept)
+        return None
+
+    def _strokes_em(self, entry: Entry, box: C.Box) -> list[np.ndarray]:
+        """Map KanjiVG stroke centrelines (109-box, y down) into the glyph's 1000-unit em."""
+        pts = np.vstack(entry.paths)
+        kx0, ky0 = pts.min(axis=0)
+        kx1, ky1 = pts.max(axis=0)
+        x0, y0, x1, y1 = box
+        half = self.c.font.stem[0][0] / 2
+        cx0, cy0, cx1, cy1 = x0 + half, y0 + half, x1 - half, y1 - half
+        return [
+            np.column_stack([
+                cx0 + (p[:, 0] - kx0) / max(kx1 - kx0, 1e-6) * (cx1 - cx0),
+                cy1 - (p[:, 1] - ky0) / max(ky1 - ky0, 1e-6) * (cy1 - cy0),
+            ])
+            for p in entry.paths
+        ]
+
+    def less_overlap(self, char: str, taken: str, index: int | None = None) -> C.Part | None:
+        """Overlapping-stroke fallback for `less`: when a KanjiVG component or lone stroke shares
+        a fused contour with surviving strokes (common in static fonts and Noto Sans corners),
+        reconstruct overlapping per-stroke polygons on the shared contour(s) and return the union
+        of surviving strokes together with any untouched contours."""
+        from . import overlap_subtract
+
+        if not overlap_subtract.available():
+            return None
+        entry, owners = self.entries.get(char), self.owners(char)
+        if entry is None or owners is None:
+            return None
+        if not entry.paths or not all(len(p) >= 2 for p in entry.paths):
+            return None
+        glyph = self.c.font.glyph(char)
+        candidates = self._candidates(char, taken, index)
+        if not candidates:
+            return None
+
+        strokes_em = self._strokes_em(entry, glyph.box)
+        for gone in candidates:
+            # Partition contours into untouched, purely-dropped, and shared.
+            untouched: list[C.Contour] = []
+            shared: list[C.Contour] = []
+            shared_strokes: set[int] = set()
+            for ct, own in zip(glyph.contours, owners):
+                if not (own & gone):
+                    untouched.append(ct)
+                elif own <= gone:
+                    continue
+                else:
+                    shared.append(ct)
+                    shared_strokes |= own
+            if not shared:
+                if untouched:
+                    return C.Part(untouched)
+                continue
+            ordered = sorted(shared_strokes)
+            guides = [strokes_em[s] for s in ordered]
+            drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
+            cut = overlap_subtract.subtract_strokes(shared, guides, drop_local, self.c.font)
+            if cut:
+                return C.Part(untouched + cut)
         return None
 
     def taken(self, char: str) -> dict[str, list[int]]:
