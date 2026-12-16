@@ -8891,7 +8891,11 @@ export class Composer {
         }
       }
     }
-    const cover = ch => COVER_ROOTS.has(ch) || COVERS.has(ch) || Boolean(this?.isCover?.(ch))
+    // 雨 is a filled rectangular crown rather than an open canopy: native glyphs with 雨 over
+    // a bar (雫, 雼, 需), box head (霬, 𩄇, 𮦭), or three-band stack keep full width and clear
+    // separation beneath 雨.
+    const isRainCover = ch => ch === '雨' || this?.coverRoot?.(ch) === '雨'
+    const cover = ch => !isRainCover(ch) && (COVER_ROOTS.has(ch) || COVERS.has(ch) || Boolean(this?.isCover?.(ch)))
     const pairs = op === '⿱' ? (cover(children[0]) ? [[0, 1]] : [])
       : op === '⿳' ? [0, 1].filter(i => i + 1 < children.length && cover(children[i])).map(i => [i, i + 1]) : []
     // A cover on top of a three-band stack sets the bands: the roof, a taller middle that overlaps it
@@ -8975,10 +8979,7 @@ export class Composer {
         for (const p of lower) p.target = [p.target[0], p.target[1] + shift, p.target[2], p.target[3] + shift]
       }
     }
-    // 雨 is a filled rectangular crown rather than an open canopy: native glyphs with 雨 over a
-    // box-headed lower part (霬, 𩄇, 𮦭) keep the lower part at full width.
-    const isRainCover = ch => ch === '雨' || this?.coverRoot?.(ch) === '雨'
-    if (op === '⿱' && groups.length >= 2 && typeof children[0] === 'string' && !isRainCover(children[0]) && cover(children[0])) {
+    if (op === '⿱' && groups.length >= 2 && typeof children[0] === 'string' && cover(children[0])) {
       let topBox = null
       try {
         // The lower part written out, or named by a character whose sequence reads the same.
