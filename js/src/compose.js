@@ -857,9 +857,10 @@ const REGULAR_MEN = ['闸', {
 const FANGSONG_QI = ['齋', {
   'e7cac0a387d82d67961a13146a72b51fd5ae627a8510d3cd66f49d4a64e6c860': [0, 1, 5, 7, 8, 9],
 }]
-// FangSong 几 has narrow standalone legs; 风 provides a wide enclosing 几 frame.
+// FangSong and Woodblock 几/凡 have narrow openings; 风 provides a wide enclosing 几 frame.
 const FANGSONG_JI = ['风', {
   '4b316055b0a068ea25ff26141ecd44a8bfc275790b8fca4321b283d9988bae3e': [0],
+  'b1cb53ee6e13a96ba2c9eacc96d8b5b4b4db37e80b7b999a63706f04b0a9476b': [1],
 }]
 // FangSong, Regular, and Woodblock 网 have separate 乂 contours that compress cleanly into the upper half of 冂.
 const WANG_COMPRESSED = ['网', Object.fromEntries(Object.keys(COMPRESSED_WANG).map(h => [h, [0, 1, 2]]))]
@@ -1216,7 +1217,7 @@ function counterBox(outer, inner, nested, style) {
 
 const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'fangsong') return FANGSONG_QI
-  if (op === '⿵' && outer === '几' && style === 'fangsong') return FANGSONG_JI
+  if (op === '⿵' && outer === '几' && (style === 'fangsong' || style === 'woodblock')) return FANGSONG_JI
   if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
   if (op === '⿵' && outer === '网' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return WANG_COMPRESSED
   if (op === '⿺' && outer === '克' && (style === 'serif' || style === 'regular')) return KE_BAI
@@ -5881,7 +5882,8 @@ export class Composer {
     // and fall back to the designed 趄 cut only when no native ⿺ host is present.
     const walkOuter = op === '⿺' && index === 0 && node === '走'
     if ((op === '⿺' && index === 0 && (node === '爪' || (lowerLeftFrames.has(node) && !this.hasNativeLowerLeftHost(node))))
-      || (op === '⿹' && index === 0 && rightTopFrames.has(node))) {
+      || (op === '⿹' && index === 0 && rightTopFrames.has(node))
+      || (op === '⿵' && index === 0 && node === '几' && this.fontStyle === 'woodblock')) {
       const designed = this.enclosureForm(op, node)
       if (designed) return designed
     }
