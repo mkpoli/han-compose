@@ -71,6 +71,26 @@ it('uses native heavy x and y masters for non-serif weighted faces above regular
   expect(bold.stroke).toEqual([regular.stroke[0] * 1.5, regular.stroke[1] * 1.5])
 })
 
+it('uses master interpolation below regular weight (0.65) without hourglass distortion', async () => {
+  const sans = sourceOver(serifFiles(), [])
+  const regular = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1 })
+  const light = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 0.65 })
+  const [bar, stem] = regular.d.split('Z')
+  const [lightBar, lightStem] = light.d.split('Z')
+  const spanX = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const spanY = (path) => {
+    const ys = [...path.matchAll(/[ML]-?[\d.]+[, ](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(spanX(lightStem)).toBeLessThan(spanX(stem))
+  expect(spanY(lightBar)).toBeLessThan(spanY(bar))
+  expect(light.parts[0].d).toBe(light.d)
+  expect(light.stroke).toEqual([regular.stroke[0] * 0.65, regular.stroke[1] * 0.65])
+})
+
 it('approaches the native heavy serif pole continuously from a blend', async () => {
   const sources = { sans: sourceOver(files, []), serif: sourceOver(serifFiles(), []) }
   const draw = (sans) => composeMixed(sources, '木', { shares: { sans, serif: 1 - sans }, weight: 1.5 })

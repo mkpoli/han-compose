@@ -480,7 +480,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       const hasX = heavyX > regX && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))
       const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && p.part.contours.some(changesY))
       if (hasX || hasY) {
-        captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY))
+        captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY, fontStyle))
       }
     }
     const visible = ink.filter(p => !p.operandOnly)
@@ -513,7 +513,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
 // Scale placed masters along their heavy deltas for weight > 1 without mutating
 // cached placements. Noto Serif scales only native heavy x (retaining balanced y);
 // Sans and static styles scale both axes proportionally to their measured/stem widths.
-function heavyRenderer(ink, stem0, isStatic, hasX, hasY) {
+function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
   const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
   const dx = heavyX - regX, dy = heavyY - regY
   // Static exports wound the opposite way grow inward at w=+1; detect direction once.
@@ -530,18 +530,22 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY) {
       })
     : null
   return (drawing, factor) => {
+    // Woodblock Song has hairline horizontals like Mincho: keep y intact when thinning below 1.
+    const scaleY = hasY && !(factor < 1 && fontStyle === 'woodblock')
+    const floor = isStatic || fontStyle === 'serif' ? -0.45 : -0.6
     const parts = ink.map((p, i) => {
       const [wx, wy] = p.weight
       const measured = isStatic ? p.part.contours[0]?.width : null
       const baseX = (measured ? measured[0] : regX) / dx
       const baseY = (measured ? measured[1] : regY) / dy
       const dir = dirs ? dirs[i] : 1
-      const nextX = hasX ? wx + dir * (factor - 1) * (baseX + dir * wx) : wx
-      const nextY = hasY ? wy + dir * (factor - 1) * (baseY + dir * wy) : wy
+      const clamp = w => dir > 0 ? Math.max(floor, w) : Math.min(-floor, w)
+      const nextX = hasX ? clamp(wx + dir * (factor - 1) * (baseX + dir * wx)) : wx
+      const nextY = scaleY ? clamp(wy + dir * (factor - 1) * (baseY + dir * wy)) : wy
       return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
     })
     const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
-    const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], hasY ? drawing.stroke[1] * factor : drawing.stroke[1]]
+    const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], scaleY ? drawing.stroke[1] * factor : drawing.stroke[1]]
     return { ...drawing, parts, d: path(false), cut: path(true), stroke }
   }
 }
