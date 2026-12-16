@@ -134,3 +134,38 @@ def test_narrow_gap_and_thin_stem_never_invert() -> None:
     ht = _grow([thin], grow=20.0, stem=(60.0, 40.0))[0]
     thinned = thin.light - 0.6 * (ht - thin.light)
     assert thinned[2, 0] > thinned[1, 0]
+
+
+def test_t_junction_outer_wall_does_not_dent_and_concave_fillet_does_not_invert() -> None:
+    """A crossbar meeting a dense vertical wall must not dent the opposite smooth outer wall,
+    and a short concave fillet must not reverse direction at high anisotropic weight (1.8, 0)."""
+    # Right vertical stem (x=600..660, y=100..900) with a horizontal bar extending left at y=470..530,
+    # sampled densely along the right outer wall (like TW-Kai brush contours).
+    right_y = np.linspace(100.0, 900.0, 17)
+    right_wall = np.column_stack([np.full_like(right_y, 660.0), right_y])
+    # Counter-clockwise? Keep CW (ink on right): go up left side, across top, down right wall, across bottom.
+    pts = np.vstack(
+        [
+            [[600.0, 100.0], [600.0, 460.0], [588.0, 470.0], [200.0, 470.0], [200.0, 530.0], [588.0, 530.0], [600.0, 540.0], [600.0, 900.0]],
+            right_wall[::-1],
+            [[600.0, 100.0]],
+        ]
+    )
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
+    ct = C.Contour(ops=ops, light=pts, heavy=pts.copy())
+    heavy = _grow([ct], grow=20.0, stem=(60.0, 60.0))[0]
+
+    # Outer right wall (x==660) should stay uniformly grown without a dent opposite y=500.
+    outer_dx = heavy[pts[:, 0] == 660.0, 0] - 660.0
+    assert outer_dx.min() > 14.0
+    assert (outer_dx.max() - outer_dx.min()) < 3.0
+
+    # At anisotropic w=(1.8, 0), no edge should reverse direction.
+    w18 = pts + (heavy - pts) * np.array([1.8, 0.0])
+    v0 = np.diff(pts, axis=0)
+    v1 = np.diff(w18, axis=0)
+    l0 = np.hypot(v0[:, 0], v0[:, 1])
+    l1 = np.hypot(v1[:, 0], v1[:, 1])
+    ok = (l0 > 1.0) & (l1 > 1.0)
+    dots = (v0[ok, 0] * v1[ok, 0] + v0[ok, 1] * v1[ok, 1]) / (l0[ok] * l1[ok])
+    assert bool(np.all(dots > 0.0))

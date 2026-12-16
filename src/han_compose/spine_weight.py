@@ -97,52 +97,113 @@ def _raycast_segments(
     return t_out, t_in, cos_in
 
 
-def _smooth_alpha(alpha: np.ndarray, normals: np.ndarray, lengths: np.ndarray, passes: int = 2) -> np.ndarray:
-    """Smooth attenuation along smooth chains without bleeding across sharp corners."""
-    out = alpha.copy()
-    if len(out) < 3:
-        return out
-    prev_n = np.roll(normals, 1, axis=0)
+def _smooth_chains(
+    values: np.ndarray,
+    normals: np.ndarray,
+    lengths: np.ndarray,
+    sigma: float,
+    *,
+    bridge_mask: np.ndarray | None = None,
+    corner_cos: float = 0.78,
+) -> np.ndarray:
+    """Arc-length Gaussian smoothing along smooth contour chains without bleeding across corners.
+
+    When `bridge_mask` is supplied (True where an interior T-junction widens `t_in`), masked
+    segments inside a smooth chain are bridged from surrounding paired stem walls so straight
+    outer walls (like the outside of 日/田/木) never dent opposite a crossbar.
+    """
+    n = len(values)
+    if n < 3:
+        return values.copy()
+
+    # Smooth boundary between edge i and edge (i+1)%n when their normals turn less than ~38 deg.
     next_n = np.roll(normals, -1, axis=0)
-    # Only blend across neighbors that turn gently (< ~40 deg).
-    w_prev = np.clip((np.einsum("ij,ij->i", normals, prev_n) - 0.75) / 0.25, 0.0, 1.0)
-    w_next = np.clip((np.einsum("ij,ij->i", normals, next_n) - 0.75) / 0.25, 0.0, 1.0)
-    l_prev = np.roll(lengths, 1)
-    l_next = np.roll(lengths, -1)
-    l_self = np.maximum(lengths, 1.0)
-    for _ in range(passes):
-        a_prev = np.roll(out, 1)
-        a_next = np.roll(out, -1)
-        wp = 0.35 * w_prev * np.clip(l_prev / l_self, 0.25, 2.0)
-        wn = 0.35 * w_next * np.clip(l_next / l_self, 0.25, 2.0)
-        out = (out + wp * a_prev + wn * a_next) / (1.0 + wp + wn)
+    smooth_link = np.einsum("ij,ij->i", normals, next_n) >= corner_cos
+
+    # Split into contiguous smooth chains (respecting cyclic wrap).
+    breaks = np.flatnonzero(~smooth_link)
+    if len(breaks) == 0:
+        chains = [(np.arange(n, dtype=np.int32), True)]
+    else:
+        chains = []
+        for k in range(len(breaks)):
+            start = (breaks[k] + 1) % n
+            end = breaks[(k + 1) % len(breaks)]
+            if start <= end:
+                idx = np.arange(start, end + 1, dtype=np.int32)
+            else:
+                idx = np.concatenate([np.arange(start, n, dtype=np.int32), np.arange(0, end + 1, dtype=np.int32)])
+            chains.append((idx, False))
+
+    out = values.copy()
+    inv_2s2 = 1.0 / max(2.0 * sigma * sigma, 1.0)
+    for idx, cyclic in chains:
+        m = len(idx)
+        if m < 2:
+            continue
+        vals = values[idx].copy()
+        lens = np.maximum(lengths[idx], 1.0)
+        # Cumulative arc-length midpoints along the chain.
+        cum = np.cumsum(lens)
+        pos = cum - 0.5 * lens
+        total_len = float(cum[-1])
+
+        # Bridge T-junction dips inside a smooth wall using linear interpolation from non-dipped neighbors.
+        if bridge_mask is not None and m >= 3:
+            dipped = bridge_mask[idx]
+            good = ~dipped
+            if np.any(dipped) and np.any(good):
+                if cyclic:
+                    # Wrap endpoints for cyclic interpolation.
+                    gp = np.concatenate([pos[good] - total_len, pos[good], pos[good] + total_len])
+                    gv = np.concatenate([vals[good], vals[good], vals[good]])
+                    bridged = np.interp(pos, gp, gv)
+                else:
+                    bridged = np.interp(pos, pos[good], vals[good])
+                # Only bridge dips that sit between good walls (never boost an end cap).
+                vals = np.where(dipped, np.maximum(vals, bridged), vals)
+
+        dist = np.abs(pos[:, None] - pos[None, :])
+        if cyclic:
+            dist = np.minimum(dist, total_len - dist)
+        weights = np.exp(-dist * dist * inv_2s2) * lens[None, :]
+        denom = weights.sum(axis=1)
+        out[idx] = np.divide(weights @ vals, denom, out=vals, where=denom > 1e-9)
     return out
 
 
 def _vertex_offsets_from_edges(
     normals: np.ndarray,
+    lengths: np.ndarray,
     edge_d: np.ndarray,
     miter_limit: float = 1.42,
 ) -> np.ndarray:
-    """Intersect adjacent offset edges to obtain per-vertex displacements without miter spikes."""
+    """Compute per-vertex displacements from edge offsets without miter spikes or curve kinks.
+
+    Only genuine sharp corners (`|det| > 0.70`, turn > ~44 deg) use 2x2 offset-line intersection;
+    smooth brush curves move along the averaged bisector so variable offsets never shoot
+    tangentially and reverse short Bézier segments.
+    """
     n_a = np.roll(normals, 1, axis=0)
     n_b = normals
+    len_a = np.roll(lengths, 1)
+    len_b = lengths
     d_a = np.roll(edge_d, 1)
     d_b = edge_d
 
     det = n_a[:, 0] * n_b[:, 1] - n_a[:, 1] * n_b[:, 0]
     dot = np.einsum("ij,ij->i", n_a, n_b)
 
-    # Smooth bisector fallback when edges are nearly collinear.
+    # Smooth bisector displacement for curved chains and near-collinear edges.
     bisector = n_a + n_b
     b_len = np.hypot(bisector[:, 0], bisector[:, 1])
     b_unit = np.divide(bisector, b_len[:, None], out=np.zeros_like(bisector), where=b_len[:, None] > 1e-9)
     avg_d = 0.5 * (d_a + d_b)
-    # Hairpin fold-back (dot < -0.5) stays put.
-    fallback = np.where((dot >= -0.5)[:, None], b_unit * avg_d[:, None], 0.0)
+    # True 180-deg hairpin fold-backs (dot < -0.95) stay put; acute tips move gently along bisector.
+    smooth = np.where((dot >= -0.95)[:, None], b_unit * avg_d[:, None], 0.0)
 
-    # Exact 2x2 intersection when edges meet at an angle.
-    use_exact = np.abs(det) > 0.22
+    # Exact 2x2 intersection only at genuine sharp corners (e.g. 90-deg bar/box corners).
+    use_exact = np.abs(det) > 0.70
     safe_det = np.where(use_exact, det, 1.0)
     ex_x = (d_a * n_b[:, 1] - d_b * n_a[:, 1]) / safe_det
     ex_y = (n_a[:, 0] * d_b - n_b[:, 0] * d_a) / safe_det
@@ -154,7 +215,41 @@ def _vertex_offsets_from_edges(
     scale = np.divide(cap, ex_len, out=np.ones_like(ex_len), where=ex_len > cap)
     exact = exact * scale[:, None]
 
-    return np.where(use_exact[:, None], exact, fallback)
+    # Also prevent a corner's tangential shift from reversing a very short adjacent segment.
+    t_vec = np.column_stack([-b_unit[:, 1], b_unit[:, 0]])
+    tang = np.einsum("ij,ij->i", exact, t_vec)
+    norm_c = np.einsum("ij,ij->i", exact, b_unit)
+    max_tang = 0.35 * np.minimum(len_a, len_b)
+    tang_clamped = np.clip(tang, -max_tang, max_tang)
+    exact_safe = b_unit * norm_c[:, None] + t_vec * tang_clamped[:, None]
+
+    return np.where(use_exact[:, None], exact_safe, smooth)
+
+
+def _clamp_edge_reversals(
+    vertices: np.ndarray,
+    delta: np.ndarray,
+    max_shrink: float = 0.45,
+    passes: int = 4,
+) -> np.ndarray:
+    """Relax converging displacements on short concave fillets so edges never invert at high weight."""
+    n = len(vertices)
+    if n < 3:
+        return delta
+    e = np.roll(vertices, -1, axis=0) - vertices
+    lens = np.hypot(e[:, 0], e[:, 1])
+    valid = lens > 1e-3
+    u = np.divide(e, lens[:, None], out=np.zeros_like(e), where=valid[:, None])
+    out = delta.copy()
+    for _ in range(passes):
+        d_next = np.roll(out, -1, axis=0)
+        close = np.einsum("ij,ij->i", out - d_next, u)
+        excess = np.where(valid, np.maximum(close - max_shrink * lens, 0.0), 0.0)
+        if float(excess.max()) <= 1e-6:
+            break
+        corr = (0.5 * excess)[:, None] * u
+        out = out - corr + np.roll(corr, 1, axis=0)
+    return out
 
 
 def _signed_area(pts: np.ndarray) -> float:
@@ -298,17 +393,23 @@ def grow_spine_aware(
             dot_scale = float(np.clip(span / (3.2 * stem_max), 0.30, 1.0))
             alpha = alpha * dot_scale
 
-        # 4. Smooth attenuation along smooth chains so Bézier curves never kink.
-        alpha = _smooth_alpha(alpha, normals, lengths, passes=2)
+        # 4. Bridge T-junction dips and Gaussian-smooth attenuation along smooth chains.
+        t_junction_dip = ratio > 1.7
+        alpha = _smooth_chains(alpha, normals, lengths, sigma=0.75 * stem_max, bridge_mask=t_junction_dip)
 
         # 5. Directional target growth magnitude, counter/gap clearance cap, and thin-stem cap.
         target_d = np.hypot(normals[:, 0] * mag_x, normals[:, 1] * mag_y) * alpha
         max_clear = np.where(np.isfinite(t_out), clearance_cap * t_out, np.inf)
         max_thin = np.where(np.isfinite(t_in), thin_stem_cap * t_in, np.inf)
-        edge_d = np.minimum(np.minimum(target_d, max_clear), max_thin)
+        hard_cap = np.minimum(max_clear, max_thin)
+        edge_d = np.minimum(target_d, hard_cap)
+        # Smooth edge_d along smooth chains so clearance transitions never kink dense brush curves,
+        # then re-apply the hard safety cap so counters and thin stems can never invert.
+        edge_d = np.minimum(_smooth_chains(edge_d, normals, lengths, sigma=0.5 * stem_max), hard_cap)
         edge_d = np.where(lengths > 1e-6, edge_d, 0.0)
 
-        delta = _vertex_offsets_from_edges(normals, edge_d, miter_limit=1.42)
+        delta = _vertex_offsets_from_edges(normals, lengths, edge_d, miter_limit=1.42)
+        delta = _clamp_edge_reversals(vertices, delta)
         grown = vertices + delta
 
         res = np.empty_like(points)
