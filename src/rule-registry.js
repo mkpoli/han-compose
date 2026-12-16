@@ -41,6 +41,14 @@ export const RULES = Object.freeze([
     description: 'Fit successive corner operands into separate openings of one glyph.',
   },
   {
+    id: 'rou-overlay',
+    category: 'donor',
+    ops: ['⿻'],
+    witnesses: ['⿻口禸', '⿻禸口'],
+    retirable: true,
+    description: 'Join 口 to the central stroke of 禸 using the outline of 禺.',
+  },
+  {
     id: 'hooked-stroke-frame',
     category: 'seating',
     ops: ['⿸', '⿺'],
