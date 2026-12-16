@@ -165,6 +165,48 @@ def test_split_bent_stroke_contour_keeps_top_bar_when_removing_left_vertical():
     assert any(ct.box[3] > 650.0 and (ct.box[2] - ct.box[0]) > 400.0 for ct in placed[0].part.contours)
 
 
+def test_frame_wall_vertical_distinguishes_central_spine_as_in_car():
+    """A character with two ㇑ strokes where one immediately precedes ㇕ (the left wall of an
+    inner frame, as in 車) selects the other standalone vertical spine for unindexed `㇯車丨`."""
+    from types import SimpleNamespace
+
+    from han_compose import kanjivg_cuts as K
+
+    cutter = object.__new__(K.Cutter)
+    cutter.c = SimpleNamespace(sequences={})
+    root = K.Group("車", None, list(range(7)))
+    cutter.entries = {
+        "車": K.Entry(
+            root,
+            ["M0 0 L10 0"] * 7,
+            ["㇐", "㇑", "㇕a", "㇐a", "㇐a", "㇐", "㇑"],
+        )
+    }
+    assert cutter.inner_vertical_index("車") == 2
+
+
+def test_allow_partial_drop_keeps_shared_contour_when_another_contour_dropped_the_stroke():
+    """When a dropped stroke's main ink already lived in a purely-dropped contour (e.g. fangsong
+    刃's 丶), `allow_partial_drop=True` allows the shared contour to survive even if the dropped
+    guide claims zero pixels inside it."""
+    from shapely.geometry import box
+
+    bar = box(200, 100, 300, 900)
+    pts = np.asarray(bar.exterior.coords[:-1], dtype=float)
+    if np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]) > 0:
+        pts = pts[::-1]
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
+    ct = C.Contour(ops=ops, light=pts, heavy=C._grown(pts, (20.0, 20.0)), width=(80.0, 80.0))
+
+    guides = [
+        np.array([[250.0, 900.0], [250.0, 100.0]]),  # 0: surviving bar
+        np.array([[700.0, 500.0], [760.0, 440.0]]),  # 1: dropped dot outside this contour
+    ]
+    assert overlap_subtract.subtract_strokes([ct], guides, {1}, _dummy_font(), allow_partial_drop=False) is None
+    kept = overlap_subtract.subtract_strokes([ct], guides, {1}, _dummy_font(), allow_partial_drop=True)
+    assert kept is not None and len(kept) == 1
+
+
 @requires_overlap
 def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     """Subtracting the vertical stem from a fused 'T' (丁) leaves the top bar unbroken."""

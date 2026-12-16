@@ -154,12 +154,111 @@ def _polygon_to_contours(
     return out
 
 
+def _heal_crossing_gaps(kept, dropped, ink, dropped_guides: list[np.ndarray]):
+    """Bridge surviving stroke arms split by a wider crossing dropped stroke.
+
+    Only bridges pairs of facing cut-seams whose connecting vector runs roughly
+    perpendicular to the dropped stroke's local tangent (``|cos| < 0.55``). That
+    heals a split crossing bar (e.g. Fangsong 車's slanted horizontals across 丨)
+    while never re-creating the dropped stroke between two separate parallel bars.
+    """
+    from scipy.spatial import cKDTree
+    from shapely.geometry import LineString
+    from shapely.ops import linemerge, unary_union
+
+    from . import _overlap_cut as oc
+
+    if kept.is_empty or dropped.is_empty or not dropped_guides:
+        return kept
+
+    # Build a lookup from position to the dropped stroke's unit tangent.
+    g_pts: list[np.ndarray] = []
+    g_tangs: list[np.ndarray] = []
+    for g in dropped_guides:
+        rs = oc._resample_polyline(g, step=4.0)
+        if len(rs) >= 2:
+            ok = ~np.isnan(rs[:, 0])
+            t = oc._polyline_tangents(rs)[ok]
+            p = rs[ok]
+            if len(p):
+                g_pts.append(p)
+                g_tangs.append(t)
+    if not g_pts:
+        return kept
+    d_tree = cKDTree(np.vstack(g_pts))
+    d_tangs = np.vstack(g_tangs)
+
+    seam_geom = kept.boundary.intersection(dropped.buffer(3.0))
+    if seam_geom.is_empty:
+        return kept
+
+    raw_lines: list[LineString] = []
+    merged = linemerge(seam_geom) if seam_geom.geom_type == "MultiLineString" else seam_geom
+    for geom in getattr(merged, "geoms", [merged]):
+        if geom.geom_type == "LineString" and geom.length >= 6.0:
+            if geom.intersection(ink.boundary).length > 0.5 * geom.length:
+                continue
+            raw_lines.append(geom)
+
+    if len(raw_lines) < 2:
+        return kept
+
+    bridges = []
+    for i in range(len(raw_lines)):
+        la = raw_lines[i]
+        pa0, pa1 = np.asarray(la.coords[0]), np.asarray(la.coords[-1])
+        va = pa1 - pa0
+        na = float(np.hypot(va[0], va[1]))
+        if na < 1e-6:
+            continue
+        ua = va / na
+        ca = 0.5 * (pa0 + pa1)
+        for j in range(i + 1, len(raw_lines)):
+            lb = raw_lines[j]
+            dist = la.distance(lb)
+            max_span = max(3.5 * max(la.length, lb.length), 90.0)
+            if dist <= 1e-3 or dist > max_span:
+                continue
+            pb0, pb1 = np.asarray(lb.coords[0]), np.asarray(lb.coords[-1])
+            vb = pb1 - pb0
+            nb = float(np.hypot(vb[0], vb[1]))
+            if nb < 1e-6:
+                continue
+            ub = vb / nb
+            if abs(float(np.dot(ua, ub))) < 0.75:
+                continue
+            cb = 0.5 * (pb0 + pb1)
+            link = cb - ca
+            l_norm = float(np.hypot(link[0], link[1]))
+            if l_norm < 1e-6:
+                continue
+            l_unit = link / l_norm
+            if abs(float(np.dot(l_unit, ua))) > 0.65:
+                continue
+            # Reject bridges running along the dropped stroke (which would re-create it).
+            mid = 0.5 * (ca + cb)
+            _, idx = d_tree.query(mid)
+            if abs(float(np.dot(l_unit, d_tangs[idx]))) > 0.55:
+                continue
+            hull = unary_union([la, lb]).convex_hull
+            if hull.is_empty or hull.area <= 1.0:
+                continue
+            inside = hull.intersection(ink)
+            if inside.area >= 0.92 * hull.area:
+                bridges.append(inside)
+
+    if not bridges:
+        return kept
+    return unary_union([kept, *bridges]).buffer(0)
+
+
 def subtract_strokes(
     shared_contours: list[C.Contour],
     stroke_guides: list[np.ndarray],
     drop_indices: set[int],
     font: C.Font,
     raster_size: int = 384,
+    allow_partial_drop: bool = False,
 ) -> list[C.Contour] | None:
     """Subtract `drop_indices` from `shared_contours` using overlapping stroke reconstruction.
 
@@ -178,7 +277,9 @@ def subtract_strokes(
         return None
 
     res = oc.extract_strokes_guided(ink, stroke_guides, raster_size=raster_size)
-    if any(i < 0 or i >= len(res.strokes) or res.strokes[i].polygon.is_empty for i in drop_indices):
+    if any(i < 0 or i >= len(res.strokes) for i in drop_indices):
+        return None
+    if not allow_partial_drop and any(res.strokes[i].polygon.is_empty for i in drop_indices):
         return None
 
     surviving = [
@@ -190,6 +291,14 @@ def subtract_strokes(
         return None
 
     kept = unary_union(surviving).buffer(0)
+    dropped_polys = [
+        s.polygon
+        for idx, s in enumerate(res.strokes)
+        if idx in drop_indices and not s.polygon.is_empty and s.polygon.area > 0.0
+    ]
+    if dropped_polys:
+        dropped_guides = [stroke_guides[idx] for idx in sorted(drop_indices) if idx < len(stroke_guides)]
+        kept = _heal_crossing_gaps(kept, unary_union(dropped_polys).buffer(0), ink, dropped_guides)
     # Drop tiny disconnected slivers (< 0.8% of ink area) left by seam intersections.
     if kept.geom_type == "MultiPolygon":
         min_sliver = 0.008 * ink.area

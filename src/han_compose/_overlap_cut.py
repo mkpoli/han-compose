@@ -794,7 +794,12 @@ def _vector_parts(
                 sides[k].append(max(pieces, key=lambda item: item[1].intersection(line).length))
 
     # Only the ending stroke receives the part of its cap inside the other face.
-    for adj, ext in zip(sides, extensions, strict=True):
+    # Also track when a single stroke `i` enters and exits the same foreign face
+    # `f` (e.g. a thin slanted Fangsong horizontal crossing a thick vertical
+    # spine that was not severed into a 4-cut interior core): bridge the two
+    # facing seams straight across `f` so the stroke never breaks in two.
+    through_face: dict[tuple[int, int], tuple[BaseGeometry, list[int]]] = {}
+    for k, (adj, ext) in enumerate(zip(sides, extensions, strict=True)):
         if len(adj) == 2:
             (i, f), (j, g) = adj
             if i == j:
@@ -802,8 +807,25 @@ def _vector_parts(
             ef, eg = ext.intersection(f), ext.intersection(g)
             if ef.area > eg.area:
                 parts[j].append(ef)
+                key = (j, id(f))
+                through_face.setdefault(key, (f, []))[1].append(k)
             else:
                 parts[i].append(eg)
+                key = (i, id(g))
+                through_face.setdefault(key, (g, []))[1].append(k)
+    for (idx, _), (host_face, seam_ids) in through_face.items():
+        if len(seam_ids) < 2:
+            continue
+        # Pair facing seams of the same stroke across the host face (within 3 * width)
+        # so two separate bars of the same stroke (e.g. an outer ring) are not bridged
+        # across an unrelated long stem.
+        for a_pos in range(len(seam_ids)):
+            for b_pos in range(a_pos + 1, len(seam_ids)):
+                la, lb = lines[seam_ids[a_pos]], lines[seam_ids[b_pos]]
+                if la.distance(lb) <= max(3.0 * width, 2.5 * max(la.length, lb.length)):
+                    bridge = unary_union([la, lb]).convex_hull.intersection(host_face)
+                    if not bridge.is_empty and bridge.area > 0:
+                        parts[idx].append(bridge)
 
     # A crossing has an interior face bounded entirely by cuts. Connect
     # through strokes between their two sections, preserving the full crossing
