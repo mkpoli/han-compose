@@ -305,8 +305,8 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
 // its own approximation when the composer cannot apply its contour index.
 /** @param {any} tree @param {Set<string>} [realized] @returns {string[]} */
 function modifiedOperators(tree, realized) {
-  if (!Array.isArray(tree)) return []
-  const current = tree.note && tree[0] !== '㇯' && !realized?.has(keyOf(tree)) ? [tree[0]] : []
+  if (!Array.isArray(tree) || realized?.has(keyOf(tree))) return []
+  const current = tree.note && tree[0] !== '㇯' ? [tree[0]] : []
   return current.concat(...tree.slice(1).map(child => modifiedOperators(child, realized)))
 }
 

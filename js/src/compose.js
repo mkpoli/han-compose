@@ -4020,7 +4020,11 @@ export class Composer {
     }
     const allowBundled = (!nativeSource || !this.excluded(nativeSource)) && (!this.separate || isGroupedForm(key, this.fontStyle) || isAtomicForm(key, this.fontStyle)) && !ivdRecord
     const repeated = this.declaredParts(key, region, atRoot, allowBundled)
-    if (repeated) return repeated
+    if (repeated) {
+      // A grouped form realizes the modifiers inside this exact subtree.
+      if (key.includes('[')) this.nativeEnclosures.add(key)
+      return repeated
+    }
     const hasRepetition = containsComponentForm(key, this.fontStyle)
     const C = this.C
     let encoded = typeof node === 'string' ? node : hasRepetition ? null : this.spelled.has(key) ? null : this.bySequence(key)

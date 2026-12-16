@@ -15,7 +15,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
-import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
+import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
@@ -70,22 +70,32 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
     styles[style].set(sequence, formOf([contours]))
   }
 }
-// In the printed 飜 the sweep begins just above the lowest bar. Each spelling
-// groups the same strokes by leaf and retains its own standalone ink box.
+// The sweep of 丆 meets the middle bar in the printed 飛. In the 于 overlay,
+// 丿 starts lower. The row slice [:-1] extends the bar of 飞 across 丿.
+// Move only the start of the bar, preserving the weight and turn of the bend.
 for (const [style, { single, row }] of Object.entries(feiForms.forms)) {
   const map = styles[style] ??= new Map()
   const register = (prefix, { strokes, boxes }) => {
     const left = prefix ? [strokes[0]] : []
     const [ding, bar, sweep, bend, slash, dot] = strokes.slice(left.length)
-    const wing = [...bend, ...slash, ...dot]
     const yu = [...ding, ...bar]
     const donors = ['丁', '二', '丿', '飞']
     if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
     const add = (ids, groups, rootBox) => map.set(prefix + ids, {
       ...formOf([...left, ...groups]), donors, rootBox,
     })
-    add('⿻于⿰丿飞', [yu, sweep, wing], boxes[0])
-    map.set(prefix + '⿻于⿰[:-1]丿飞', map.get(prefix + '⿻于⿰丿飞'))
+    const [, foot, sweepRight] = pointsBox(sweep[0][1])
+    const [start, , end] = union(bend.map(([, points]) => pointsBox(points)))
+    const lower = sweep.map(([ops, points]) => [ops, points.map((v, i) =>
+      i % 2 ? foot + (v - foot) * 0.855 : v)])
+    const middle = (start + end) / 2
+    const gap = (end - start) * 0.052
+    const shift = sweepRight + gap - start
+    const inset = bend.map(([ops, points]) => [ops, points.map((v, i) =>
+      i % 2 || v >= middle ? v : v + shift * (middle - v) / (middle - start))])
+    const wing = [...bend, ...slash, ...dot]
+    add('⿻于⿰丿飞', [yu, lower, [...inset, ...slash, ...dot]], boxes[0])
+    add('⿻于⿰[:-1]丿飞', [yu, lower, wing], boxes[0])
     add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
     add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
   }
