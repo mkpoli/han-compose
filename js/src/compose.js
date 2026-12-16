@@ -6953,8 +6953,11 @@ export class Composer {
     if (this.partial || !Array.isArray(tree)) return
     const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
-    if ((!top && !parts.some(p => p.sharedFrame)) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
+    if (!top && !parts.some(p => p.sharedFrame)) return
+    if (parts.some(p => p.cut || p.pua)) return
     const shared = new Set(parts.map(p => p.sharedFrame).filter(Boolean))
+    // Slots have no contours, but their editable boxes follow the same transform.
+    if (!shared.has('yu-stroke-frame') && parts.some(p => p.empty !== undefined)) return
     const disableRules = [...(this.disabledRules ?? [])]
     // The unjoined layout can itself use the ordinary corner rules.
     const hooked = ['hooked-stroke-frame', 'yu-stroke-frame'].filter(id => shared.has(id))
@@ -6971,7 +6974,9 @@ export class Composer {
     ordinary.readingQiReference = this.readingQiReference
     let baseline
     try {
-      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion) : ordinary.compose(keyOf(shared.size ? rendered : tree))
+      // compose() numbers placeholders again when parsing the reference.
+      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion)
+        : ordinary.compose(keyOf(shared.size ? rendered : tree).replace(/⬚\d+/gu, EMPTY))
     } catch (error) {
       if (!(error instanceof LookupError)) throw error
       return
@@ -8562,7 +8567,11 @@ export class Composer {
     const lower = yuLowerCorner(run)
     if (lower && this.ruleOn('yu-stroke-frame')) {
       const joined = jyuCorners(this, run, region, lower)
-      if (joined) return joined
+      if (joined) {
+        // A vacant slot contributes no left edge to the visible bounds.
+        if (isEmpty(lower.child)) lower.room[0] = joined.frame.target[0]
+        return joined
+      }
     }
     const foot = hookedCorner(run)
     if (foot && this.ruleOn('hooked-stroke-frame')) {

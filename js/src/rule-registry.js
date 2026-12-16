@@ -57,6 +57,14 @@ export const RULES = Object.freeze([
     description: 'Join ㇇ and 乚 around the upper-right operand of consecutive left corners.',
   },
   {
+    id: 'yu-specimen',
+    category: 'donor',
+    ops: ['⿺', '⿹'],
+    witnesses: ['⿹⿺㇉一卄'],
+    retirable: true,
+    description: 'Use the designed JYN00001 form of ㇉, 一 and 卄.',
+  },
+  {
     id: 'yu-stroke-frame',
     category: 'donor',
     ops: ['⿺', '⿹'],

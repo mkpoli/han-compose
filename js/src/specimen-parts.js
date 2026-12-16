@@ -332,7 +332,7 @@ export function specimenParts(composer, node, region, keyOf) {
     }
     return biangBrushParts(composer, region)
   }
-  if (keyOf(node) === '⿹⿺㇉一卄') return composer.disabledRules?.has('yu-stroke-frame') ? null : jyuHookParts(composer, region)
+  if (keyOf(node) === '⿹⿺㇉一卄') return composer.ruleOn('yu-specimen') ? jyuHookParts(composer, region) : null
   const out = []
   for (const cell of cells) {
     const pieces = []

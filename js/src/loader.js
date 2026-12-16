@@ -333,23 +333,24 @@ const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layo
 // with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
   const cuts = []
-  if (donors.includes('禺')) cuts.push(['rou-overlay', ['禺']])
+  if (donors.includes('禺')) cuts.push([['rou-overlay'], ['禺']])
   if (donors.includes('㇉') && (donors.includes('与') || donors.includes('艹')))
-    cuts.push(['yu-stroke-frame', ['与', '艹']])
+    cuts.push([['yu-stroke-frame', 'yu-specimen'], ['与', '艹']])
   const required = donors.filter(ch => !cuts.some(([, chars]) => chars.includes(ch)))
   const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
   const load = source.load([...modelOf(source, tree), ...records])
-  const optional = cuts.map(async ([rule, chars]) => {
+  const optional = cuts.map(async ([rules, chars]) => {
     const wanted = chars.filter(ch => donors.includes(ch) && !exclude.includes(ch))
     try {
       if (wanted.length) await source.load(source.filesOf(wanted, exclude))
     } catch (error) {
       if (error?.name === 'AbortError') throw error
-      return rule
+      return rules
     }
+    return []
   })
   const [, ...disabled] = await Promise.all([load, ...optional])
-  return disabled.filter(Boolean)
+  return disabled.flat()
 }
 
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */

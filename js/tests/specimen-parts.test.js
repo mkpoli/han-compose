@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import { componentDrawing, componentParts } from '../src/component-forms.js'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { pathMask } from '../src/geometry.js'
+import { pathMask, pointsBox, pathRings, svgPath } from '../src/geometry.js'
 import { character, files, records, shardOf, shards } from './fixtures/small-export.js'
 // Native 与 outlines from Nôm Na Tống 5.20, Zhuque FangSong 0.212, and CNS11643 TW-Kai.
 import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
-import { designedSources } from '../src/compose.js'
+import { Composer, designedSources } from '../src/compose.js'
 import { containsSpecimen, specimenFor } from '../src/specimen-parts.js'
 
 const keyOf = node => Array.isArray(node) ? node.map(keyOf).join('') : node
@@ -131,3 +131,24 @@ it('retries an unavailable 与 cut without hiding failures for a written 与', a
   offline = false
   expect((await compose(src, seq, opts)).origins).toContain('一 from 与')
 })
+
+for (const layout of ['composed', 'cells']) {
+  it(`preserves visible bounds beside a specimen or an empty slot in ${layout}`, async () => {
+    const src = cornerSource(jyuFrames.fangsong)
+    const opts = { fontStyle: 'fangsong', layout, separate: true }
+    const bounds = d => pointsBox(pathRings(d, 32).flat())
+    for (const seq of ['⿰⿹⿺㇉一口⿹⿺㇉一卄', '⿺⿹㇉⬚一', '⿹⿺㇉一⬚']) {
+      const result = await compose(src, seq, opts)
+      const ordinary = new Composer(src.store(), { ...opts, disableRules: ['yu-stroke-frame'] })
+      const previous = layout === 'cells' ? ordinary.cellLayout(ordinary.parse(seq)) : ordinary.compose(seq)
+      if (layout === 'composed' && seq.includes('卄')) expect(previous.filter(p => p.origin === '一 from 与')).toHaveLength(1)
+      const before = bounds(svgPath(previous.filter(p => p.empty === undefined)))
+      bounds(result.d).forEach((v, i) => expect(Math.abs(v - before[i])).toBeLessThan(1))
+      for (const { box } of result.slots) {
+        expect(box[0]).toBeGreaterThanOrEqual(0)
+        expect(box[2]).toBeGreaterThan(0)
+        expect(box[0] + box[2]).toBeLessThan(1000)
+      }
+    }
+  })
+}
