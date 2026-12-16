@@ -91,7 +91,7 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
     const middleRow = Math.floor(880 - (stem.source[1] + stem.source[3]) / 2)
     const strokeWidth = stemMask.slice(middleRow * 1000, (middleRow + 1) * 1000).reduce((sum, ink) => sum + ink, 0)
     expect(strokeWidth).toBeGreaterThan(0)
-    expect(strokeWidth).toBeLessThan(55)
+    expect(strokeWidth).toBeLessThan(fontStyle === 'sans' ? 75 : 55)
     expect(baseline.source[3]).toBeLessThan(middleBar.source[1])
     expect(baseline.source[0]).toBeGreaterThan(stem.source[2]) // no bar across the left gap
     const lowerHookX = hook.part.contours.flatMap(contour => {
@@ -145,6 +145,32 @@ it('keeps both FangSong crossbars inside the outer edges of 日', () => {
     if (!barInk.includes(1)) continue
     expect(barInk.indexOf(1)).toBeGreaterThanOrEqual(railInk.indexOf(1))
     expect(barInk.lastIndexOf(1)).toBeLessThanOrEqual(railInk.lastIndexOf(1))
+  }
+})
+
+it('fits the Sans upright and 日 rails to the native fold', () => {
+  const [stem, frame, , , hook] = componentParts(body, undefined, 'sans')
+  const size = 1000, row = (880 - 510) * size
+  const shaft = raster([stem], size).subarray(row, row + size)
+  const rails = raster([frame], size).subarray(row, row + size)
+  const slit = rails.indexOf(1) - shaft.lastIndexOf(1) - 1
+  // Noto Sans CJK JP 寫's 68–70 unit stems provide the contextual weight.
+  const leftRail = rails.indexOf(0, rails.indexOf(1)) - rails.indexOf(1)
+  const rightRail = rails.lastIndexOf(1) - rails.lastIndexOf(0, rails.lastIndexOf(1))
+  for (const width of [shaft.lastIndexOf(1) - shaft.indexOf(1) + 1, leftRail, rightRail]) {
+    expect(width).toBeGreaterThanOrEqual(65)
+    expect(width).toBeLessThanOrEqual(74)
+  }
+  expect(Math.abs(slit - leftRail)).toBeLessThanOrEqual(5)
+  // Separately painted leaves need positive overlap to avoid a hairline seam.
+  const bottom = raster([hook], size), middle = raster([stem, frame], size)
+  for (const x of [shaft.indexOf(1) + 15, rails.indexOf(1) + 15, rails.lastIndexOf(1) - 15]) {
+    let overlap = 0
+    for (let y = 180; y < 260; y++) {
+      const i = (880 - y) * size + x
+      if (bottom[i] && middle[i]) overlap++
+    }
+    expect(overlap).toBeGreaterThanOrEqual(15)
   }
 })
 
