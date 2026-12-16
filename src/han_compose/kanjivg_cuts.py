@@ -324,20 +324,29 @@ class Cutter:
         The frame must account for the other vertical by its exact KanjiVG
         form, and the components must account for the whole stroke count.
         """
-        tree = C._parsed(self.c.sequences.get(char, ""))
-        if not isinstance(tree, tuple) or tree[0] not in ("⿴", "⿵", "⿶"):
-            return None
-        entry, frame, inner = (self.entries.get(ch) for ch in (char, *tree[1:]))
-        if not entry or not frame or not inner or len(frame.types) + len(inner.types) != len(entry.types):
-            return None
-
         def verticals(part):
             return [t for t in part.types if "㇑" in _stroke_types(t)]
 
-        whole, sides = verticals(entry), verticals(frame)
-        if len(whole) != 2 or len(sides) != 1 or len(verticals(inner)) != 1 or whole.count(sides[0]) != 1:
-            return None
-        return 2 if whole[0] == sides[0] else 1
+        tree = C._parsed(self.c.sequences.get(char, ""))
+        if isinstance(tree, tuple) and tree[0] in ("⿴", "⿵", "⿶"):
+            entry, frame, inner = (self.entries.get(ch) for ch in (char, *tree[1:]))
+            if entry and frame and inner and len(frame.types) + len(inner.types) == len(entry.types):
+                whole, sides = verticals(entry), verticals(frame)
+                if len(whole) == 2 and len(sides) == 1 and len(verticals(inner)) == 1 and whole.count(sides[0]) == 1:
+                    return 2 if whole[0] == sides[0] else 1
+        # A character with two ㇑ strokes where one is the left wall of an inner frame (immediately
+        # followed by ㇕, as in 車) and the other is the standalone central vertical spine.
+        entry = self.entries.get(char)
+        if entry is not None:
+            v_idx = [k for k, kind in enumerate(entry.types) if "㇑" in _stroke_types(kind)]
+            if len(v_idx) == 2:
+                frame_side = [
+                    k + 1 < len(entry.types) and "㇕" in _stroke_types(entry.types[k + 1])
+                    for k in v_idx
+                ]
+                if frame_side.count(True) == 1:
+                    return 2 if frame_side[0] else 1
+        return None
 
     def occurrences(self, char: str, taken: str, *, indexed: bool) -> list[set[int]]:
         """Whole matches in writing order, before checking shared outlines.
@@ -429,10 +438,12 @@ class Cutter:
             untouched: list[C.Contour] = []
             shared: list[C.Contour] = []
             shared_strokes: set[int] = set()
+            had_pure_drop = False
             for ct, own in zip(glyph.contours, owners):
                 if not (own & gone):
                     untouched.append(ct)
                 elif own <= gone:
+                    had_pure_drop = True
                     continue
                 else:
                     shared.append(ct)
@@ -444,7 +455,9 @@ class Cutter:
             ordered = sorted(shared_strokes)
             guides = [strokes_em[s] for s in ordered]
             drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
-            cut = overlap_subtract.subtract_strokes(shared, guides, drop_local, self.c.font)
+            cut = overlap_subtract.subtract_strokes(
+                shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop
+            )
             if cut:
                 return C.Part(untouched + cut)
         return None

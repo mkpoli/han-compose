@@ -160,6 +160,7 @@ def subtract_strokes(
     drop_indices: set[int],
     font: C.Font,
     raster_size: int = 384,
+    allow_partial_drop: bool = False,
 ) -> list[C.Contour] | None:
     """Subtract `drop_indices` from `shared_contours` using overlapping stroke reconstruction.
 
@@ -178,7 +179,9 @@ def subtract_strokes(
         return None
 
     res = oc.extract_strokes_guided(ink, stroke_guides, raster_size=raster_size)
-    if any(i < 0 or i >= len(res.strokes) or res.strokes[i].polygon.is_empty for i in drop_indices):
+    if any(i < 0 or i >= len(res.strokes) for i in drop_indices):
+        return None
+    if not allow_partial_drop and any(res.strokes[i].polygon.is_empty for i in drop_indices):
         return None
 
     surviving = [
