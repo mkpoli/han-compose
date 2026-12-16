@@ -35,13 +35,18 @@ test('only the longer TW-Kai form borrows its first stroke from 不', () => {
 })
 
 // In all six faces the first stroke ends above row 180 and the second below it.
-function span(mask, start, end) {
+function edges(mask, start, end) {
   let left = 500, right = 0
   for (let i = start * 500; i < end * 500; i++) {
     if (!mask[i]) continue
     left = Math.min(left, i % 500)
     right = Math.max(right, i % 500)
   }
+  return { left, right }
+}
+
+function span(mask, start, end) {
+  const { left, right } = edges(mask, start, end)
   return right - left
 }
 
@@ -61,21 +66,38 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
   test(`the inner sweep yields independently of stroke length in ${fontStyle}`, async () => {
     const opts = { fontStyle, separate: true }
     const draw = text => compose(sourceFor(text, opts), text, opts)
-    const [left, right] = tianPair('⿰', ['天', '天'], [0, -120, 1000, 880], fontStyle)
-    const mask = raster([...left, ...right], 500)
-    const ink = (lo, hi) => mask.some((pixel, i) => pixel && i >= 450 * 500 && i % 500 >= lo && i % 500 < hi)
-    expect(ink(0, 120)).toBe(true)
-    expect(ink(130, 240)).toBe(false)
-    expect(ink(390, 500)).toBe(true)
+    const region = [0, -120, 1000, 880]
+    for (const first of [shorter, longer]) for (const second of [shorter, longer]) {
+      const pair = tianPair('⿰', [first, second], region, fontStyle)
+      const [left, right] = pair.map(group => raster(group, 500))
+      const gap = (start, end) => edges(right, start, end).left - edges(left, start, end).right - 1
+      for (const [mask, form] of [[left, first], [right, second]]) {
+        expect(span(mask, 0, 105) < span(mask, 146, 253)).toBe(form === shorter)
+      }
+      // Measure the ink. The two feet share horizontal space at different heights.
+      expect(left.some((ink, i) => ink && right[i])).toBe(false)
+      expect(gap(0, 105)).toBeGreaterThan(5)
+      expect(gap(0, 105)).toBeLessThan(42)
+      expect(gap(150, 255)).toBeGreaterThan(8)
+      expect(gap(150, 255)).toBeLessThan(22)
+      expect(gap(280, 500)).toBeLessThan(0)
+      expect(edges(left, 450, 500).right).toBeLessThan(130)
+      expect(edges(right, 450, 500).left).toBeLessThan(225)
+    }
     const base = await draw('⿰天天')
     const stacked = await draw('⿱天天')
-    for (const a of [shorter, longer, '&GW-u5929-g;']) {
-      for (const b of [shorter, longer]) {
+    const alias = '&GW-u5929-g;'
+    for (const a of [shorter, longer, alias]) {
+      for (const b of [shorter, longer, alias]) {
         const side = await draw('⿰' + a + b)
         const vertical = await draw('⿱' + a + b)
         expect(side.parts.map(p => p.box)).toEqual(base.parts.map(p => p.box))
         expect(vertical.parts.map(p => p.box)).toEqual(stacked.parts.map(p => p.box))
-        if (a === '&GW-u5929-g;') expect(side.d).toBe((await draw('⿰天' + b)).d)
+        if (a === alias || b === alias) {
+          const plain = (a + b).replaceAll(alias, shorter)
+          expect(side.d).toBe((await draw('⿰' + plain)).d)
+          expect(vertical.d).toBe((await draw('⿱' + plain)).d)
+        }
       }
     }
   })
@@ -90,9 +112,15 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
       expect(drawing.parts).toHaveLength(2)
       expect(drawing.origins[0]).toEndWith(first)
       expect(drawing.origins[1]).toEndWith(second)
-      const axis = op === '⿰' ? 0 : 1
       const [a, b] = drawing.parts.map(part => part.box)
-      expect(a[axis] + a[axis + 2]).toBeLessThanOrEqual(b[axis])
+      if (op === '⿰') {
+        expect(a[0]).toBeLessThan(b[0])
+        expect(a[0] + a[2]).toBeGreaterThan(b[0])
+      } else {
+        const gap = b[1] - (a[1] + a[3])
+        expect(gap).toBeGreaterThan(0)
+        expect(gap).toBeLessThan(40)
+      }
       expect(await sketch(source, pair, options)).toHaveLength(2)
     }
   })

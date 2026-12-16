@@ -46,7 +46,7 @@ Import `tianFamily` from `han-compose/variants` to choose the length of the firs
 
 The [outline builder](../../scripts/build_tian_forms.py) takes the short top stroke from the Chinese `hani/ZHS` localized glyph in [Noto Sans CJK 2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans) and [Noto Serif CJK 2.003](https://github.com/notofonts/noto-cjk/tree/Serif2.003/Serif). It aligns the stroke’s crown with the Japanese original, preserving the other strokes and ink bounds. The longer [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) form uses the first stroke of 不. The three remaining faces adjust the ends of the original stroke.
 
-The rightward stroke of the left 天 in ⿰天天 finishes higher and closer to the stem. This editorial placement follows 𭑈 in [Plangothic P1 2.9.5795](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project/releases/tag/V2.9.5795) and [Jigmo 2025-09-12](https://kamichikoichi.github.io/jigmo/). Both orders of ⿰ and ⿱ keep equal cells when a selector changes.
+In ⿰天天, the right 天 sweeps left under the raised inner stroke of the left 天. This editorial placement follows 𭑈 in [Plangothic P1 2.9.5795](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project/releases/tag/V2.9.5795) and [Jigmo 2025-09-12](https://kamichikoichi.github.io/jigmo/). The stems stay in place in both ⿰ and ⿱ when either first stroke changes length.
 
 ## A component in full
 
