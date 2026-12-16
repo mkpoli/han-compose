@@ -858,9 +858,10 @@ const FANGSONG_QI = ['齋', {
   'e7cac0a387d82d67961a13146a72b51fd5ae627a8510d3cd66f49d4a64e6c860': [0, 1, 5, 7, 8, 9],
 }]
 // FangSong and Woodblock 几/凡 have narrow openings; 风 provides a wide enclosing 几 frame.
+const WOODBLOCK_JI_HASH = 'b1cb53ee6e13a96ba2c9eacc96d8b5b4b4db37e80b7b999a63706f04b0a9476b'
 const FANGSONG_JI = ['风', {
   '4b316055b0a068ea25ff26141ecd44a8bfc275790b8fca4321b283d9988bae3e': [0],
-  'b1cb53ee6e13a96ba2c9eacc96d8b5b4b4db37e80b7b999a63706f04b0a9476b': [1],
+  [WOODBLOCK_JI_HASH]: [1],
 }]
 // FangSong, Regular, and Woodblock 网 have separate 乂 contours that compress cleanly into the upper half of 冂.
 const WANG_COMPRESSED = ['网', Object.fromEntries(Object.keys(COMPRESSED_WANG).map(h => [h, [0, 1, 2]]))]
@@ -4688,6 +4689,7 @@ export class Composer {
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
+    if (digest === WOODBLOCK_JI_HASH) piece.held = [274, 47, 646, 681]
     if (wangSpec) piece.held = wangSpec.held
     if (char === '罔' && piece.held) {
       // Keep the enclosed component clear below 罔's middle horizontal bar so top dots do not fuse into it.
