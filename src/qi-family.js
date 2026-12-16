@@ -8,6 +8,7 @@ export const qiReference = '⿳吅犬吅'
 export const gongReference = '⿳吅工吅'
 const isMouth = ch => ch === '吅' || ch === '𫩏'
 const isHouTop = ch => ['ユ', '&X-00014;', '&CDP-8BC8;', '{14}', '\u{F000E}'].includes(ch)
+const dottedMouth = '⿰⿰丶丶口'
 const isDot = ch => ch === '丶' || ch === '㇔'
 const dotPositions = {
   '⿵': 'below', '⿶': 'above', '⿷': 'insideRight', '⿼': 'insideLeft',
@@ -64,11 +65,28 @@ const yayu = new Map([
   ['⿺⿸古⿺乚口丶', [['古', 'head', 'west'], ['乚', 'hook'], ['口', 'east'], ['丶', 'dot']]],
 ])
 
+// In these spellings a stroke spans more than one row. Each leaf still
+// owns a single drawing in the order of the original operands.
+const overlays = new Map([
+  ['⿱吅⿻犬吅', ['吅', '犬', '吅']],
+  ['⿱吅⿻尢吅', ['吅', '尢', '吅']],
+  ['⿱吅⿷尢厶', ['吅', '尢', '厶']],
+  ['⿱吅⿷尤口', ['吅', '尤', '口']],
+  ['⿻十㗊', ['十', '㗊']],
+  ['⿻㗊⿻丨七', ['㗊', '丨', '七']],
+  ['⿱⿻丄吅吅', ['丄', '吅', '吅']],
+])
+
 // Open only vertical groups. In ⿵大丶 the dot belongs to 大, whereas
 // ⿵大吅 spells the same two lower rows as ⿱大吅.
 export function qiOperands(node, keyOf) {
   if (!Array.isArray(node) || node.note) return null
   const [op, first, second] = node
+  if ((op === '⿻' && (first === '十' || first === '㗊')) ||
+      (op === '⿱' && (first === '吅' || second === '吅'))) {
+    const overlay = keyOf(node), leaves = overlays.get(overlay)
+    if (leaves) return { overlay, leaves, host: '器' }
+  }
   if (op === '⿱' && first === '吅' && Array.isArray(second)) {
     const lower = keyOf(second), groups = yayu.get(lower)
     if (groups) return { top: first, host: '器', lower, groups, leaves: [first, ...groups.map(([ch]) => ch)] }
@@ -83,22 +101,27 @@ export function qiOperands(node, keyOf) {
   }
   if (!['⿱', '⿳', '⿵'].includes(op)) return null
   const rows = []
+  const isDottedMouth = group => Array.isArray(group) && group[0] === '⿰' && keyOf(group) === dottedMouth
+  const isFoot = group => isMouth(group) || group === '口' || group === '罒' || isDottedMouth(group)
   function unpack(group) {
     if (Array.isArray(group) && !group.note && (group[0] === '⿱' || group[0] === '⿳' ||
-        (group[0] === '⿵' && (isMouth(group[2]) || group[2] === '口')))) {
+        (group[0] === '⿵' && isFoot(group[2])))) {
       for (const child of group.slice(1)) unpack(child)
     } else rows.push(group)
   }
   unpack(node)
-  const bottom = rows.pop()
+  const last = rows.pop()
+  const bottom = isDottedMouth(last) ? dottedMouth : last
   const top = isMouth(rows[0]) ? rows.shift() : null
-  if (!isMouth(bottom) && !(bottom === '口' && top === '𫩏')) return null
+  const reduced = (bottom === '口' || bottom === '罒') && top === '𫩏'
+  if (!isMouth(bottom) && !reduced && !(bottom === dottedMouth && top === '吅')) return null
   const pieces = []
   if (!readMiddle(rows.length === 1 ? rows[0] : ['⿱', ...rows], pieces)) return null
   const body = pieces.find(p => !p.position).ch
-  if (bottom === '口' && !['大', '太', '犬'].includes(body)) return null
+  if (!isMouth(bottom) && !['大', '太', '犬'].includes(body)) return null
   const host = body === '工' || body === '𫝀' || isHouTop(body) ? '噐' : '器'
-  const leaves = [...(top ? [top] : []), ...pieces.map(p => p.ch), bottom]
+  const foot = bottom === dottedMouth ? ['丶', '丶', '口'] : [bottom]
+  const leaves = [...(top ? [top] : []), ...pieces.map(p => p.ch), ...foot]
   return { top, bottom, body, host, pieces, leaves }
 }
 
@@ -110,6 +133,7 @@ export function qiStack(node) {
 export function qiFamilyDonors(node, keyOf) {
   const form = qiOperands(qiStack(node), keyOf)
   if (!form) return []
+  if (form.overlay) return [qiReference, '器', '器', ...form.leaves]
   if (form.groups) return [qiReference, '器', '器', '尤', '尢', '乚', '𠂇', '口', '吅']
   const { top, body, host, leaves } = form
   const donors = host === '噐' ? [gongReference, '噐', '工'] : [qiReference, '犬']
@@ -198,34 +222,37 @@ function crossings(polygons, axis, value) {
   return values.sort((a, b) => a - b)
 }
 
-// Centre one of the original lower mouths beneath the crossing of 大.
-function singleMouth(pair) {
-  const [l, b, r, t] = bounds(pair), x = (l + r) / 2
-  const left = pair.contours.filter(c => pointsBox(c.light)[2] < x)
-  if (!left.length) return null
-  const half = (r - l) * .27
-  return inBox(derived(pair, left), [x - half, b, x + half, t])
-}
-
-function dividedMouth(pair, post) {
+// Keep the two side walls at their native weight. A single lower 口
+// or 罒 fits between the sweeps of 大, narrower than the whole pair.
+// 万宝料理秘密箱 (1795) and 椿説弓張月, CODH, viewed 2026-12-17.
+// https://glyphatlas.org/en/crop/45500010 and https://glyphatlas.org/en/crop/32dg000j
+function mouthRow(ch, pair, post) {
+  if (ch === '吅' || ch === dottedMouth) return pair
   const row = bounds(pair), cx = (row[0] + row[2]) / 2
   const contours = pair.contours.filter(c => pointsBox(c.light)[2] < cx)
-  if (!contours.length || !post) return null
+  if (!contours.length || (ch !== '口' && !post)) return null
   const left = derived(pair, contours), polygons = inkRings(left)
   const [x0, y0, x1, y1] = bounds(left), mid = (x0 + x1) / 2
   const vertical = crossings(polygons, 0, mid), horizontal = crossings(polygons, 1, (y0 + y1) / 2)
   if (vertical.length < 4 || horizontal.length < 4) return null
   const innerLeft = horizontal[1], innerRight = horizontal.at(-2)
   if (innerRight <= innerLeft) return null
-  const extra = row[2] - row[0] - (x1 - x0)
+  const margin = (row[2] - row[0]) * (ch === '口' ? .105 : ch === '罒' ? .07 : 0)
+  const width = row[2] - row[0] - 2 * margin
+  const extra = width - (x1 - x0)
   // Extend the two bars between the walls. Preserve the widths of both uprights.
   const frame = contours.map(c => {
-    const points = c.light.map((v, i) => i % 2 ? v : v + extra * Math.max(0, Math.min(1, (v - innerLeft) / (innerRight - innerLeft))))
+    const points = c.light.map((v, i) => i % 2 ? v : v + margin + extra * Math.max(0, Math.min(1, (v - innerLeft) / (innerRight - innerLeft))))
     return { ...c, light: points, heavy: points }
   })
   const stem = horizontal.at(-1) - innerRight
   const bottom = (vertical[0] + vertical[1]) / 2, top = (vertical.at(-2) + vertical.at(-1)) / 2
-  return makePart([...frame, ...fit(post, [cx - stem / 2, bottom, cx + stem / 2, top], left)], null, pair.reverse)
+  const count = ch === '口' ? 0 : ch === '罒' ? 2 : 1
+  for (let i = 1; i <= count; i++) {
+    const x = cx + width * (i / (count + 1) - .5)
+    frame.push(...fit(post, [x - stem / 2, bottom, x + stem / 2, top], left))
+  }
+  return makePart(frame, null, pair.reverse)
 }
 
 function composedTemplate(reference, middle) {
@@ -444,6 +471,20 @@ function fiveBase(measure, frame, upper) {
   }))
 }
 
+// Wider lower frames can run into the ends of the two sweeps. Measure
+// the clearance at the actual outlines, including sloping brush terminals.
+function clearSweeps(body, foot, gap) {
+  const strokes = inkRings(body), frame = inkRings(foot)
+  const [l, , r] = bounds(foot)
+  let dy = 0
+  for (let i = 0; i < 64; i++) {
+    const x = l + (r - l) * (i + .5) / 64
+    const roof = crossings(strokes, 0, x)[0], top = crossings(frame, 0, x).at(-1)
+    if (roof != null && top != null) dy = Math.min(dy, roof - gap - top)
+  }
+  return dy < 0 ? moved(foot, dy) : foot
+}
+
 function markedRows(composer, form, template, native, upper, lower, measure) {
   const { body, host, pieces, top } = form
   let main
@@ -520,7 +561,20 @@ function markedRows(composer, form, template, native, upper, lower, measure) {
   }
   // Move each frame only as far as the outermost extra mark requires.
   if (top) rows.unshift(ceiling > y1 ? moved(upper, Math.max(0, ceiling + gap - bounds(upper)[1])) : upper)
-  rows.push(floor < y0 ? moved(lower, Math.min(0, floor - gap - bounds(lower)[3])) : lower)
+  if (floor < y0) lower = moved(lower, Math.min(0, floor - gap - bounds(lower)[3]))
+  if (form.bottom === dottedMouth) {
+    // 金剛大教王経巻二, HNG, https://glyphatlas.org/en/crop/5nx00063
+    const east = mouthHalf(lower, true)
+    const mark = template.dot ?? composer.glyph('丶')
+    if (!east || !mark) return null
+    const right = clearSweeps(main, east, gap)
+    const box = bounds(lower), height = box[3] - box[1]
+    box[1] = bounds(right)[1]
+    box[3] = box[1] + height
+    for (const start of [.052, .294])
+      rows.push(inBox(mark, mapped([start, .13, start + .167, .70], unit, box)))
+    rows.push(right)
+  } else rows.push(isMouth(form.bottom) ? lower : clearSweeps(main, lower, gap))
   return rows
 }
 
@@ -528,7 +582,10 @@ function markedRows(composer, form, template, native, upper, lower, measure) {
 // anchored. Only the opening takes up the extra space.
 function openSpan(part, axis, start, end, scale) {
   const box = bounds(part), low = box[axis], high = box[axis + 2]
-  if (scale >= 1 || !(low < start && start < end && end < high)) return part
+  if (!(low < start && start < end && end < high)) return part
+  // The two walls grow by (scale - 1) times their combined width.
+  // Limit that growth to half the original opening.
+  scale = Math.min(scale, 1 + .5 * (end - start) / (high - end + start - low))
   const extra = (high - low) * (1 - scale)
   return derived(part, part.contours.map(c => {
     const light = c.light.map((v, i) => {
@@ -540,26 +597,48 @@ function openSpan(part, axis, start, end, scale) {
   }))
 }
 
-function tallMouth(mouth, box) {
-  const height = box[3] - box[1]
-  const [left, , right] = bounds(mouth)
-  const bars = crossings(inkRings(mouth), 0, (left + right) / 2)
-  return bars.length >= 4 ? openSpan(mouth, 1, bars[1], bars.at(-2), .27 / height) : mouth
+// Fit the counter first. The native row in 器 sets the wall and bar
+// weights, even when the two lower mouths differ in height.
+function fitMouth(mouth, target) {
+  const box = bounds(mouth), outline = inkRings(mouth)
+  for (const axis of [0, 1]) {
+    const edges = crossings(outline, 1 - axis, (box[1 - axis] + box[3 - axis]) / 2)
+    if (edges.length !== 4) continue
+    const scale = (box[axis + 2] - box[axis]) / (target[axis + 2] - target[axis])
+    mouth = openSpan(mouth, axis, edges[1], edges[2], scale)
+  }
+  return inBox(mouth, target)
+}
+
+function mouthHalf(row, right) {
+  const [x0, , x1] = bounds(row)
+  const contours = row.contours.filter(c => {
+    const [left, , end] = pointsBox(c.light)
+    return (left + end > x0 + x1) === right
+  })
+  return contours.length ? derived(row, contours) : null
 }
 
 // The bar crosses the short sweep near the top of 𠂇. Keep the bar's
 // weight while lifting the end of the sweep onto the left mouth.
-function yayuHead(head, landing) {
+function yayuHead(head, landing, barWeight) {
   const [x0, y0, x1, y1] = bounds(head)
   const edges = crossings(inkRings(head), 0, x0 + .24 * (x1 - x0))
   if (edges.length < 2) return null
   const [lo, hi] = edges.slice(-2)
   if (!(y0 < lo && lo < hi && hi < y1)) return null
-  const weight = Math.min(75, (hi - lo) / (x1 - x0) * 760)
-  const floor = 650 - weight / 2, roof = 650 + weight / 2
+  const weight = Math.min(82, barWeight || hi - lo)
+  const floor = 644 - weight / 2, roof = 644 + weight / 2
   return derived(head, head.contours.map(c => {
     const light = c.light.map((v, i) => {
-      if (i % 2 === 0) return 760 * (v - x0) / (x1 - x0) + 167 * Math.max(0, (lo - c.light[i + 1]) / (lo - y0)) ** 4
+      if (i % 2 === 0) {
+        const x = (v - x0) / (x1 - x0)
+        // Keep the sweep's native width at the crossing. Taper the
+        // correction to zero at the two ends of the bar.
+        const stem = (x - .44) * (x1 - x0 - 760) * Math.min(x / .3, 1, (1 - x) / .42)
+        return 760 * x + stem +
+          167 * Math.max(0, (lo - c.light[i + 1]) / (lo - y0)) ** 4
+      }
       if (v < lo) return floor - (floor - landing * 1000) * (lo - v) / (lo - y0)
       if (v > hi) return roof + (760 - roof) * (v - hi) / (y1 - hi)
       return floor + weight * (v - lo) / (hi - lo)
@@ -600,20 +679,18 @@ function yayuParts(composer, { lower, groups }, region, measure) {
     return { ...placed(part, source, mapped(box, [0, 0, 1, 1], frame), partInk(part), name), fixed: true }
   }
   const vessel = nativeTemplate(composer)
-  const half = right => {
-    if (!vessel) return mouth
-    const row = vessel.lower, [x0, , x1] = bounds(row)
-    const contours = row.contours.filter(c => {
-      const [left, , rightEdge] = pointsBox(c.light)
-      return (left + rightEdge > x0 + x1) === right
-    })
-    return contours.length ? derived(row, contours) : mouth
+  const extent = vessel && union([vessel.upper, vessel.body, vessel.lower].map(bounds))
+  const fitLower = (right, box) => {
+    const half = vessel && mouthHalf(vessel.lower, right)
+    return half ? fitMouth(half, mapped(box, unit, extent)) : mouth
   }
-  const westBox = [.076, .09, .37, .45], eastBox = [.56, .202, .835, .512]
-  const west = vessel ? tallMouth(half(false), westBox) : mouth
+  const westBox = [.064, .074, .367, .448], eastBox = [.555, .187, .857, .515]
+  const west = fitLower(false, westBox)
   const bars = crossings(inkRings(inBox(west, westBox)), 0, .2)
   const landing = bars.length >= 4 ? (bars.at(-1) + bars.at(-2)) / 2 : .426
-  const sweep = yayuHead(head, landing)
+  const crossbar = vessel && crossings(inkRings(vessel.body), 0, extent[0] + .2 * (extent[2] - extent[0]))
+  const weight = crossbar?.length >= 2 && 1000 * (crossbar.at(-1) - crossbar.at(-2)) / (extent[3] - extent[1])
+  const sweep = yayuHead(head, landing, weight)
   if (!sweep) return null
 
   // Extend the horizontal run of the hook between the stem and the
@@ -621,26 +698,83 @@ function yayuParts(composer, { lower, groups }, region, measure) {
   const [x0, y0, x1, y1] = bounds(hook)
   const width = x1 - x0, height = y1 - y0
   const hookBox = [.434, 0, 1, .627]
-  const stem = openSpan(hook, 0, x0 + .28 * width, x1 - .28 * width, .82 * width / (1000 * (hookBox[2] - hookBox[0])))
-  const slim = openSpan(stem, 1, y0 + .5 * height, y1 - .25 * height, .82 * height / (1000 * hookBox[3]))
+  const stem = openSpan(hook, 0, x0 + .28 * width, x1 - .28 * width, Math.min(1, width / (1000 * (hookBox[2] - hookBox[0]))))
+  const footShape = openSpan(stem, 1, y0 + .5 * height, y1 - .25 * height, Math.min(1, height / (1000 * hookBox[3])))
   const pieces = {
     head: place(sweep, [0, landing, .76, .76], '𠂇'),
-    hook: place(slim, hookBox, '乚'),
+    hook: place(footShape, hookBox, '乚'),
     west: place(west, westBox, '口'),
-    east: place(vessel ? tallMouth(half(true), eastBox) : mouth, eastBox, '口'),
-    dot: dotted && place(derived(glyph, [dot]), [.807, .578, .959, .743], '丶'),
+    east: place(fitLower(true, eastBox), eastBox, '口'),
+    dot: dotted && place(derived(glyph, [dot]), [.81, .56, .986, .709], '丶'),
   }
   // 吅 can itself be a decomposition with two independently drawn mouths.
   const pair = !vessel && measure('吅')
   const upper = vessel?.upper ?? (pair?.length && joinedDrawing(pair, '吅').part)
   if (!upper) return null
-  const top = place(upper, [.128, .75, .82, 1], '吅 in 器')
+  const top = place(upper, [.079, .72, .854, 1], '吅 in 器')
   return [top, ...groups.map(([ch, ...names]) => joinedDrawing(names.map(name => pieces[name]), ch + ' in 器'))]
+}
+
+function overlayRows(composer, { overlay, leaves }, template) {
+  if (!template) return null
+  const { upper, lower } = template
+  const extent = union([bounds(upper), bounds(lower), bounds(template.body)])
+  const box = rect => mapped(rect, unit, extent)
+  const draw = (part, rect) => inBox(part, box(rect))
+  const mouth = (pair, right, rect) => {
+    const half = mouthHalf(pair, right)
+    return half && fitMouth(half, box(rect))
+  }
+  const join = (a, b) => a && b && derived(a, [...a.contours, ...b.contours])
+  if (overlay === '⿱吅⿻犬吅') {
+    // 親鸞自筆教行信証巻四, HNG, https://glyphatlas.org/en/crop/5p70000h
+    // The diagonals pass through 吅 while the horizontal clears both mouths.
+    const dog = composer.glyph('犬')
+    return dog && [draw(upper, [.1, .745, .9, 1]), draw(dog, [0, 0, 1, .705]), draw(lower, [.09, .06, .91, .34])]
+  }
+  if (leaves[0] === '吅') {
+    const frame = composer.glyph(leaves[1])
+    if (!frame) return null
+    let inside
+    if (leaves[2] === '厶') {
+      const fill = composer.glyph('厶')
+      if (!fill) return null
+      inside = draw(fill, [.643, .158, .893, .417])
+    } else {
+      inside = mouth(lower, true, [.645, .148, .906, .411])
+      if (leaves[2] === '吅') inside = join(mouth(lower, false, [.008, .183, .249, .417]), inside)
+    }
+    return [draw(upper, [.09, .74, .91, 1]), draw(frame, [0, 0, 1, .71]), inside]
+  }
+  // The vertical in 十 or 丄 passes between the upper mouths. 七
+  // needs a second channel and room below the lower right mouth.
+  const double = leaves[0] === '㗊'
+  const cross = composer.glyph(double ? '七' : leaves[0])
+  if (!cross) return null
+  const top = join(
+    mouth(upper, false, double ? [.025, .64, .29, .985] : [.025, .672, .398, .985]),
+    mouth(upper, true, double ? [.627, .76, .975, .985] : [.602, .69, .975, .985]),
+  )
+  if (leaves[0] === '丄') return [draw(cross, [0, .46, 1, 1]), top, draw(lower, [.075, 0, .925, .35])]
+  const bottom = join(
+    mouth(lower, false, [.025, .035, double ? .29 : .398, .356]),
+    mouth(lower, true, double ? [.627, .175, .85, .43] : [.602, .035, .975, .37]),
+  )
+  const mouths = join(top, bottom)
+  if (!double) return [draw(cross, unit), mouths]
+  const post = composer.glyph('丨')
+  return post && [mouths, draw(post, [.51, .15, .575, 1]), draw(cross, [0, .01, 1, .97])]
 }
 
 export function qiFamilyParts(composer, form, region, measure) {
   const { top, bottom, body, leaves, host } = form
   if (form.groups) return yayuParts(composer, form, region, measure)
+  if (form.overlay) {
+    const rows = overlayRows(composer, form, nativeTemplate(composer))
+    if (!rows || rows.some(row => !row)) return null
+    const original = measure(form.overlay) ?? measure(qiReference)
+    return placeRows(composer, form, region, rows, original)
+  }
   if (form.compact && composer.excluded(form.compact)) return null
   const gong = host === '噐'
   const native = !gong && nativeTemplate(composer)
@@ -653,12 +787,10 @@ export function qiFamilyParts(composer, form, region, measure) {
   const template = native || (gong ? gongTemplate(reference) : composedTemplate(reference, body))
   if (!template) return null
   const post = leaves.includes('𫩏') && !composer.excluded('丨') && composer.glyph('丨')
-  const mouths = (ch, row) => ch === '吅' ? row : ch === '口' ? singleMouth(row) : dividedMouth(row, post)
-  const upper = top && mouths(top, template.upper), lower = mouths(bottom, template.lower)
+  const upper = top && mouthRow(top, template.upper, post), lower = mouthRow(bottom, template.lower, post)
   if (!lower || (top && !upper)) return null
   const rows = markedRows(composer, form, template, !!native, upper, lower, measure)
   if (!rows) return null
-  const boxes = rows.map(bounds), extent = union(boxes)
   const middle = spelling(form)
   // The right dot is inside 大. Reuse its paired-mouth width so a divided
   // frame cannot squeeze the clearance under the crossbar.
@@ -666,7 +798,13 @@ export function qiFamilyParts(composer, form, region, measure) {
   const original = top
     ? measure(stack) ?? reference ?? measureReference()
     : (gong || composer.excluded('大') ? null : measure('⿱大' + bottom)) ?? measure('⿱' + middle + bottom)
-  if (!original) return null
+  return placeRows(composer, form, region, rows, original)
+}
+
+function placeRows(composer, form, region, rows, original) {
+  if (!original?.length) return null
+  const { leaves, host } = form
+  const boxes = rows.map(bounds), extent = union(boxes)
   const originalInk = union(original.map(piece => bounds(freeze(piece))))
   const frame = mapped(originalInk, composer.face, region)
   const parts = rows.map((row, i) => ({
