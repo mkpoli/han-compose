@@ -1,0 +1,94 @@
+"""Unit tests for spine-aware static weight growth (`han_compose.spine_weight`)."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from han_compose import compose as C
+from han_compose.spine_weight import grow_spine_aware
+
+
+def _rect(x0: float, y0: float, x1: float, y1: float, cw: bool = True) -> C.Contour:
+    """Closed rectangle contour; clockwise (TrueType, ink on right) by default."""
+    pts = np.array(
+        [[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]
+        if cw
+        else [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]],
+        dtype=float,
+    )
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 4
+    return C.Contour(ops=ops, light=pts, heavy=pts.copy())
+
+
+def _grow(contours: list[C.Contour], grow: float = 20.0, stem: tuple[float, float] = (60.0, 40.0)) -> list[np.ndarray]:
+    by = -grow if C._ink_on_left(contours) else grow
+    rings = C._rings(contours, [c.light for c in contours], steps=2)
+    return grow_spine_aware(contours, rings, (by, by), stem)
+
+
+def test_horizontal_bar_thickens_vertically_without_elongating() -> None:
+    bar = _rect(100, 480, 900, 520, cw=True)
+    heavy = _grow([bar], grow=20.0, stem=(60.0, 40.0))[0]
+    # Vertical thickness increases by ~20 per side (40 -> ~80).
+    assert (heavy[:, 1].max() - heavy[:, 1].min()) > 76.0
+    # Horizontal length does not balloon by 40 units like uniform `_grown`.
+    assert (heavy[:, 0].max() - heavy[:, 0].min()) < 810.0
+
+
+def test_vertical_bar_thickens_horizontally_without_elongating() -> None:
+    bar = _rect(470, 100, 530, 900, cw=False)  # PostScript CCW winding (ink on left)
+    heavy = _grow([bar], grow=20.0, stem=(60.0, 40.0))[0]
+    assert (heavy[:, 0].max() - heavy[:, 0].min()) > 96.0
+    assert (heavy[:, 1].max() - heavy[:, 1].min()) < 810.0
+
+
+def test_acute_serif_wedge_has_no_miter_spike() -> None:
+    """A sharp 20-degree serif triangle must not shoot out 2.86x like uniform `_grown`."""
+    pts = np.array([[100.0, 500.0], [500.0, 520.0], [900.0, 500.0], [500.0, 480.0], [100.0, 500.0]])
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 4
+    wedge = C.Contour(ops=ops, light=pts, heavy=pts.copy())
+    uniform = C._grown(pts, (20.0, 20.0))
+    spine = _grow([wedge], grow=20.0, stem=(60.0, 40.0))[0]
+
+    uniform_tip = np.linalg.norm(uniform[2] - pts[2])
+    spine_tip = np.linalg.norm(spine[2] - pts[2])
+    assert uniform_tip > 50.0  # uniform miter spikes out ~57 units
+    assert spine_tip < 25.0  # spine-aware stays bounded
+
+
+def test_tight_counter_stays_open_even_at_high_weight() -> None:
+    """A narrow counter (gap = 36 units) must not invert/collapse at weight 1.8."""
+    outer = _rect(200, 200, 400, 800, cw=True)
+    # Inner hole winds opposite (CCW) with narrow 36-unit horizontal opening.
+    hole = _rect(282, 300, 318, 700, cw=False)
+    heavy_outer, heavy_hole = _grow([outer, hole], grow=20.0, stem=(60.0, 40.0))
+
+    # At weight = 1.8, left wall of hole must still stay strictly left of right wall.
+    w = 1.8
+    hole_w = hole.light + (heavy_hole - hole.light) * w
+    left_x = hole_w[hole.light[:, 0] < 300, 0].max()
+    right_x = hole_w[hole.light[:, 0] > 300, 0].min()
+    assert left_x < right_x - 2.0
+    assert heavy_outer.shape == outer.light.shape
+
+
+def test_small_dot_grows_less_than_full_stem() -> None:
+    dot = _rect(480, 480, 530, 530, cw=True)
+    stem = _rect(100, 100, 160, 800, cw=True)
+    heavy_dot, heavy_stem = _grow([dot, stem], grow=20.0, stem=(60.0, 60.0))
+
+    dot_gain = (heavy_dot[:, 0].max() - heavy_dot[:, 0].min()) - 50.0
+    stem_gain = (heavy_stem[:, 0].max() - heavy_stem[:, 0].min()) - 60.0
+    assert stem_gain > 36.0
+    assert dot_gain < 0.65 * stem_gain
+
+
+def test_duplicated_corners_and_closing_point_stay_fused() -> None:
+    pts = np.array(
+        [[100.0, 480.0], [100.0, 520.0], [100.0, 520.0], [900.0, 520.0], [900.0, 480.0], [100.0, 480.0]]
+    )
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 5
+    bar = C.Contour(ops=ops, light=pts, heavy=pts.copy())
+    heavy = _grow([bar], grow=20.0, stem=(60.0, 40.0))[0]
+    assert np.array_equal(heavy[0], heavy[-1])
+    assert np.array_equal(heavy[1], heavy[2])
