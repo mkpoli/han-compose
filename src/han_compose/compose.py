@@ -3996,8 +3996,12 @@ class Composer:
             index = int(node.note) if isinstance(node, Noted) and node.note.isdecimal() else None
             kept = self._without(name, children[1], index) if name is not None and self.hosted else None
             if kept is not None:
-                # What is left fills the region as a whole glyph would, its strokes as dense as the glyph drew them.
-                return [self._place(kept, region, self.ink(name), f"glyph {name}")]
+                # Preserve the host glyph's own box as the source frame so surviving strokes stay at
+                # their original positions inside the character (e.g. ㇯土丨 keeps 土's bar positions
+                # instead of stretching vertically into a full-height 二).
+                glyph = self.font.glyph(name)
+                source = glyph.box if glyph is not None else kept.box
+                return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
             out = self._node(children[0], region, at_root)
             taken = self._node(children[1], region)
             for item in taken:

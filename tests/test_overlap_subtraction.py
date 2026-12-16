@@ -62,6 +62,50 @@ def test_subtract_strokes_on_fused_cross_keeps_unbroken_vertical():
     assert kept[0].heavy.shape == kept[0].light.shape
 
 
+def test_subtraction_preserves_host_glyph_frame_position():
+    """㇯土丨 must keep 土's two bars at their original lower-middle y positions instead of
+    stretching them vertically to fill the full em box like a standalone 二."""
+    from types import SimpleNamespace
+
+    from han_compose import kanjivg_cuts as K
+
+    # 土: vertical 丨 spans y=[0, 800], middle 一 at y=[420, 480], bottom 一 at y=[0, 60].
+    vert = _rect_contour(460, 0, 540, 800)
+    mid = _rect_contour(200, 420, 800, 480)
+    bot = _rect_contour(100, 0, 900, 60)
+    glyph = C.Part([mid, vert, bot])
+
+    c = C.Composer(
+        SimpleNamespace(
+            glyph=lambda ch: glyph if ch == "土" else None,
+            own=lambda ch: ch == "土",
+            has=lambda ch: ch == "土",
+            face=(0.0, 0.0, 1000.0, 800.0),
+            stem=((60.0, 100.0), (60.0, 100.0)),
+            static=False,
+            grow_y=0.0,
+        ),
+        {},
+        weighted=False,
+    )
+    cutter = object.__new__(K.Cutter)
+    cutter.c = c
+    cutter._bases_of = {}
+    root = K.Group("土", None, [0, 1, 2])
+    cutter.entries = {"土": K.Entry(root, ["M200 450 L800 450", "M500 0 L500 800", "M100 30 L900 30"], ["㇐", "㇑", "㇐"])}
+    cutter._owners = {"土": [{0}, {1}, {2}]}
+    c.kvg = cutter
+
+    placed = c.compose("㇯土丨")
+    assert len(placed) == 1
+    assert not placed[0].cut
+    # The source frame must be 土's full box (y_max=800), not the surviving bars' box (y_max=480).
+    assert placed[0].source == glyph.box
+    out_ys = np.concatenate([pts[:, 1] for pts in placed[0].contours()])
+    # Surviving middle bar stays near y=480 (well below y=800), NOT stretched up to 800!
+    assert out_ys.max() < 520.0
+
+
 @requires_overlap
 def test_subtract_strokes_on_fused_t_keeps_unbroken_host_bar():
     """Subtracting the vertical stem from a fused 'T' (丁) leaves the top bar unbroken."""
