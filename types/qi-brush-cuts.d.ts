@@ -16,3 +16,7 @@ export declare function brushQiRows(glyph: any, digest: any): {
         box: number[];
     };
 } | null;
+export declare function houTop(glyph: any, digest: any): {
+    contours: any[];
+    box: number[];
+} | null;

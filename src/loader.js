@@ -9,7 +9,7 @@ import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { yuanReference } from './yuan-pyramid.js'
-import { qiReference } from './qi-family.js'
+import { gongReference, qiReference } from './qi-family.js'
 import { splitDescription } from './tree.js'
 import { hangulOfIds } from './hangul-ids.js'
 import { composeJamo } from './hangul.js'
@@ -373,7 +373,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
