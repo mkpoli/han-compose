@@ -125,6 +125,31 @@ describe('a cover', () => {
     expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * (924 - 76), 1)
   })
 
+  it('keeps upper body strokes below a hollow box head with the body, not the head', () => {
+    const c = lonely()
+    c.sequenceOf = ch => ch === '羅' ? '⿱罒維' : null
+    c.parse = text => text === '⿱罒維' ? ['⿱', '罒', '維'] : text
+    const cover = [at(part(contour(100, 820, 900, 960)), [100, 820, 900, 960])]
+    // 罒 frame (y = 585..800) with a counter, plus upper 糹 stroke (y = 409..592, cy = 500.5 > 45% split 404)
+    // and lower 維 body (y = -81..451). Upper 糹 must share the body map (0.85), not the head map (0.72).
+    const outer = contour(107, 585, 895, 800)
+    const counter = contour(179, 642, 342, 743)
+    const upperSilk = contour(125, 409, 291, 592)
+    const lowerBody = contour(40, -81, 960, 451)
+    const lower = [at(part(outer, counter, upperSilk, lowerBody), [40, -81, 960, 800])]
+    c.fitUnderCover('⿱', ['宀', '羅'], [cover, lower])
+    const span = ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    }
+    const [bOuter, , bSilk, bBody] = lower[0].part.contours.map(span)
+    expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * 800, 1)
+    expect(bBody[1] - bBody[0]).toBeCloseTo(0.85 * 800, 1)
+    // Upper 糹 scales by the exact same bodyFactor (0.85 * 800 / 920) as lowerBody.
+    const bodyFactor = (0.85 * 800) / (960 - 40)
+    expect(bSilk[1] - bSilk[0]).toBeCloseTo((291 - 125) * bodyFactor, 1)
+  })
+
   it('leaves a box-headed lower part full width under 雨 and derived 雨 covers', () => {
     for (const top of ['雨', 'X']) {
       const c = lonely()
