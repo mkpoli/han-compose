@@ -8,6 +8,7 @@ import splitGrass from './split-grass-forms.json' with { type: 'json' }
 import { tianFamily } from './variants.js'
 import tianForms from './tian-forms.json' with { type: 'json' }
 import dotForms from './ucv-dot-forms.json' with { type: 'json' }
+import feiForms from './fei-forms.json' with { type: 'json' }
 import muNet from './mu-net-forms.json' with { type: 'json' }
 import yaoNumbered from './yao-numbered.json' with { type: 'json' }
 import waterStrokeRow from './water-stroke-row.json' with { type: 'json' }
@@ -16,7 +17,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
-import { WINDING, commands, derived, makePart, mapped, partInk, placed, svgPath, union, windingOf, wound } from './geometry.js'
+import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
@@ -117,6 +118,52 @@ for (const [style, characters] of Object.entries(dotForms.dots)) {
 for (const [style, sequences] of Object.entries(dotForms.ids)) {
   for (const [sequence, contours] of Object.entries(sequences)) {
     styles[style].set(sequence, formOf([contours]))
+  }
+}
+// Move the start of the bar to the right edge of 丿, preserving the bend and marks.
+function flightRow(wing, join) {
+  const [start, , end] = union(wing.map(([, points]) => pointsBox(points)))
+  const middle = (start + end) / 2
+  return wing.map(([ops, points]) => [ops, points.map((v, i) =>
+    i % 2 || v >= middle ? v : v + (join - start) * (middle - v) / (middle - start))])
+}
+// Fit the shared outlines before grouping them by IDS leaf. All three
+// readings beside 番 share the same positions for 番, 于 and the wing.
+function fitFlightStroke(contours, [l, b, r, t]) {
+  const [x0, y0, x1, y1] = union(contours.map(([, points]) => pointsBox(points)))
+  const sx = (r - l) / (x1 - x0)
+  const sy = (t - b) / (y1 - y0)
+  return contours.map(([ops, points]) => [ops, points.map((v, i) =>
+    i % 2 ? b + (v - y0) * sy : l + (v - x0) * sx)])
+}
+for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
+  const map = styles[style] ??= new Map()
+  map.set('⿰丿飞', {
+    ...formOf([bare.lower, flightRow(bare.wing, bare.join)]), rootBox: bare.box, donors: ['九', '飞'],
+  })
+  for (const [prefix, form] of [['', single], ['⿰番', row]]) {
+    const { boxes, strokeBoxes } = form
+    const strokes = strokeBoxes
+      ? form.strokes.map((group, i) => fitFlightStroke(group, strokeBoxes[i]))
+      : form.strokes
+    const fan = prefix ? [strokes[0]] : []
+    const [ding, bar, sweep, bend, slash, dot] = strokes.slice(fan.length)
+    const yu = [...ding, ...bar]
+    const wing = [...bend, ...slash, ...dot]
+    const donors = ['丁', style === 'regular' ? '于' : '二', '飞']
+    if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
+    // Beside 番 both sweeps follow the same lower curve, cut from 飜 or 九.
+    const lowerDonors = prefix && (style === 'sans' || style === 'serif') ? donors : [...donors, '九']
+    map.set(prefix + '⿻于⿰丿飞', {
+      ...formOf([...fan, yu, form.lower, flightRow(wing, form.join)]),
+      rootBox: boxes[0], donors: lowerDonors,
+    })
+    // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
+    const add = (ids, groups, rootBox) => map.set(prefix + ids, {
+      ...formOf([...fan, ...groups]), donors: prefix ? lowerDonors : [...donors, '丿'], rootBox,
+    })
+    add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
+    add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
   }
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
@@ -229,7 +276,7 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   // stays floating in that character space;
   // complete native glyphs retain their designed proportions and side bearings.
   // Nested forms use the description's contextual row/column allocation.
-  const target = atRoot ? mapped(frame, constants.face, region) : region
+  const target = atRoot ? mapped(form.rootBox ?? frame, constants.face, region) : region
   const font = style === 'regular' ? 'TW-Kai' : style === 'pen-writing' ? 'Kureedo' : style === 'fangsong' ? 'Zhuque Fangsong' : style === 'woodblock' ? 'Nôm Na Tống' : `Noto ${style === 'serif' ? 'Serif' : 'Sans'} CJK`
   const editorial = editorialForms.get(text)
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
