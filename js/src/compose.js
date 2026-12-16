@@ -1918,9 +1918,10 @@ export class Composer {
       const glyph = this.formRecord(ch)?.part
       if (glyph) return glyph
     }
-    ch = this.faceStroke(ch)
+    const stroke = ch
+    ch = this.faceStroke(stroke)
     const record = this.glyphRecord(ch)
-    const joined = this.joinedStroke(ch, record)
+    const joined = this.joinedStroke(stroke, record)
     if (joined) return joined
     if (!record) {
       const cut = this.footless(ch)

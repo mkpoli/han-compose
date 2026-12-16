@@ -81,3 +81,14 @@ it('draws a CJK stroke with the glyph a brush face has for its unified ideograph
   expect(box('regular')).toEqual([100, 380, 900, 460])
   expect(box('sans')).toEqual([100, 300, 900, 700])
 })
+
+it('prefers a face’s own stroke to a fallback outline of the unified ideograph', async () => {
+  const fallback = key => { const entry = character(key, [[100, 300, 900, 700]]); return { ...entry, G: { ...entry.G, v: 0 } } }
+  const data = { ...files, ...shards('g', Object.entries({ ...records, '㇆': fallback('㇆'), 𠃌: fallback('𠃌') })) }
+  const source = createSource(async name => data[name] === undefined ? null : new Uint8Array(Buffer.from(data[name])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(['㇆', '𠃌']))
+  const composer = new Composer(source.store(), { fontStyle: 'regular' })
+  expect(composer.drawnGlyph('㇆').strokeSource).toBeDefined()
+  expect(composer.drawnGlyph('㇆').box).toEqual(composer.glyph('㇆').box)
+})
