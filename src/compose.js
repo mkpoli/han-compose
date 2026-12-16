@@ -72,6 +72,7 @@ import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
 import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
+import { fuVariant } from './fu-variant.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
 import { chainHost, hostChainParts, standaloneHostParts, fitNestedHostChains } from './host-chain.js'
@@ -1195,6 +1196,10 @@ function recordedDonor(key) {
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
+    if (node === '負\u{E0101}' && style !== 'sans' && style !== 'serif') {
+      out.add('負')
+      out.add('召')
+    }
     if (node === SI_CHAIN) {
       out.add('巳')
       const bend = siBendDonor(style)
@@ -1366,7 +1371,7 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 /** The sequences of the CJK Extension J ideographs whose parts a face can cut from its own
  *  characters (`scripts/build_extension_j_ids.py`). */
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
-/** Fallback decompositions for rare Ext-B components absent from brush exports whose parts are native. */
+/** Fallback decompositions for rare Ext-B components absent from brush exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
 const DESIGNED_CUTS = {
   氵: ['𭰲', {
@@ -1572,13 +1577,17 @@ export class Composer {
   /**
    * The record of a character under a variation selector: its own outline, laid out as its base is.
    * The export records a variation sequence's outline alone, so what the layout reads of it (its
-   * features, its usual boxes, its places) is the base's. Null where the font draws no such sequence
-   * or the export records a layout of its own for it.
+   * features, its usual boxes, its places) is the base's. An absent 負󠄁 takes a single outline
+   * cut from this face before the layout sees it.
    */
   variantRecord(key, needGlyph = true) {
     const base = variantBase(key)
     if (!base || !needGlyph) return null
-    const own = this.data.rec(key, true)
+    let own = this.data.rec(key, true)
+    if (key === '負\u{E0101}' && !own?.G) {
+      const G = this.fuGlyph ??= fuVariant(this)
+      if (G) own = { G }
+    }
     if (!own?.G || own.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
@@ -4088,7 +4097,7 @@ export class Composer {
         if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
-      if (!glyph) this.missingGlyphs.add(encoded)
+      if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       this.expanding.add(encoded)
       try {
         const parts = this.node(tree, region, atRoot)

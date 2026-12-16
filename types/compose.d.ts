@@ -144,8 +144,8 @@ export declare class Composer {
     /**
      * The record of a character under a variation selector: its own outline, laid out as its base is.
      * The export records a variation sequence's outline alone, so what the layout reads of it (its
-     * features, its usual boxes, its places) is the base's. Null where the font draws no such sequence
-     * or the export records a layout of its own for it.
+     * features, its usual boxes, its places) is the base's. An absent 負󠄁 takes a single outline
+     * cut from this face before the layout sees it.
      */
     variantRecord(key: any, needGlyph?: boolean): any;
     /** A component form's record, which stands in for the export's; a native form's does only where
