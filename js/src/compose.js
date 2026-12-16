@@ -1252,9 +1252,9 @@ function recordedDonor(key) {
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
-    if (node === '負\u{E0101}' && style !== 'sans' && style !== 'serif') {
-      out.add('負')
-      out.add('召')
+    if (style !== 'sans' && style !== 'serif') {
+      if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
+      if (node === '負\u{E0102}') for (const ch of '負召勹貝') out.add(ch)
     }
     if (node === SI_CHAIN) {
       out.add('巳')
@@ -1638,15 +1638,17 @@ export class Composer {
   /**
    * The record of a character under a variation selector: its own outline, laid out as its base is.
    * The export records a variation sequence's outline alone, so what the layout reads of it (its
-   * features, its usual boxes, its places) is the base's. An absent 負󠄁 takes a single outline
+   * features, its usual boxes, its places) is the base's. An absent 負󠄁 or 負󠄂 takes a single outline
    * cut from this face before the layout sees it.
    */
   variantRecord(key, needGlyph = true) {
     const base = variantBase(key)
     if (!base || !needGlyph) return null
     let own = this.data.rec(key, true)
-    if (key === '負\u{E0101}' && !own?.G) {
-      const G = this.fuGlyph ??= fuVariant(this)
+    const hooked = key === '負\u{E0102}'
+    if (!own?.G && (hooked || key === '負\u{E0101}')) {
+      this.fuGlyphs ??= {}
+      const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
       if (G) own = { G }
     }
     if (!own?.G || own.f) return null
