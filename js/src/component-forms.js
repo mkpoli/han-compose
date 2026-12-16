@@ -70,37 +70,41 @@ for (const [style, sequences] of Object.entries(dotForms.ids)) {
     styles[style].set(sequence, formOf([contours]))
   }
 }
-// The sweep of 丆 meets the middle bar in the printed 飛. In the 于 overlay,
-// 丿 starts lower. The row slice [:-1] extends the bar of 飞 across 丿.
-// Move only the start of the bar, preserving the weight and turn of the bend.
-for (const [style, { single, row }] of Object.entries(feiForms.forms)) {
+// The bar of 飞 meets the flank of 丿. The [:-1] row extends that bar
+// through the sweep. Keep the bend, the two marks and the sweep in place.
+function flightRow(wing, join) {
+  const [start, , end] = union(wing.map(([, points]) => pointsBox(points)))
+  const middle = (start + end) / 2
+  return wing.map(([ops, points]) => [ops, points.map((v, i) =>
+    i % 2 || v >= middle ? v : v + (join - start) * (middle - v) / (middle - start))])
+}
+for (const [style, { single, row, bare }] of Object.entries(feiForms.forms)) {
   const map = styles[style] ??= new Map()
-  const register = (prefix, { strokes, boxes }) => {
+  const registerRow = (prefix, left, { lower, join }, wing, rootBox, donors) => {
+    const add = (op, right) => map.set(prefix + op + '丿飞', {
+      ...formOf([...left, lower, right]), rootBox, donors,
+    })
+    add('⿰', flightRow(wing, join))
+    add('⿰[:-1]', wing)
+  }
+  registerRow('', [], bare, bare.wing, bare.box, ['九', '飞'])
+  for (const [prefix, form] of [['', single], ['⿰番', row]]) {
+    const { strokes, boxes } = form
     const left = prefix ? [strokes[0]] : []
     const [ding, bar, sweep, bend, slash, dot] = strokes.slice(left.length)
     const yu = [...ding, ...bar]
-    const donors = ['丁', '二', '丿', '飞']
-    if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
-    const add = (ids, groups, rootBox) => map.set(prefix + ids, {
-      ...formOf([...left, ...groups]), donors, rootBox,
-    })
-    const [, foot, sweepRight] = pointsBox(sweep[0][1])
-    const [start, , end] = union(bend.map(([, points]) => pointsBox(points)))
-    const lower = sweep.map(([ops, points]) => [ops, points.map((v, i) =>
-      i % 2 ? foot + (v - foot) * 0.855 : v)])
-    const middle = (start + end) / 2
-    const gap = (end - start) * 0.052
-    const shift = sweepRight + gap - start
-    const inset = bend.map(([ops, points]) => [ops, points.map((v, i) =>
-      i % 2 || v >= middle ? v : v + shift * (middle - v) / (middle - start))])
     const wing = [...bend, ...slash, ...dot]
-    add('⿻于⿰丿飞', [yu, lower, [...inset, ...slash, ...dot]], boxes[0])
-    add('⿻于⿰[:-1]丿飞', [yu, lower, wing], boxes[0])
+    const donors = ['丁', '二', '飞']
+    if (prefix) donors.push(style === 'fangsong' ? '番' : '飜')
+    const sweepFromFan = prefix && (style === 'sans' || style === 'serif')
+    registerRow(prefix + '⿻于', [...left, yu], form, wing, boxes[0], sweepFromFan ? donors : [...donors, '九'])
+    // In the two connected spellings of 飛 the longer sweep reaches the middle bar.
+    const add = (ids, groups, rootBox) => map.set(prefix + ids, {
+      ...formOf([...left, ...groups]), donors: [...donors, '丿'], rootBox,
+    })
     add('⿻丁⿻丆飞', [ding, [...bar, ...sweep], wing], boxes[1])
     add('⿻于⿷九⿱丿丶', [yu, [...sweep, ...bend], slash, dot], boxes[2])
   }
-  register('', single)
-  register('⿰番', row)
 }
 // The manuscript's water, enclosing 木 and net. Both descriptions share the same outlines.
 for (const [style, groups] of Object.entries(muNet)) {
