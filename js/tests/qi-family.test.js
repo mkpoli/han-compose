@@ -27,6 +27,8 @@ const records = {
   犬: character('犬', [...body, [900, 710, 1000, 780]]),
   太: character('太', [...body, [560, 130, 700, 210]]),
   大: character('大', body),
+  '𫝀': character('𫝀', [[70, 80, 930, 135], [150, 465, 780, 520], [320, 105, 385, 740], [720, 120, 780, 500]]),
+  口: character('口', mouth(180)),
   工: character('工', [[60, 90, 940, 150], [160, 670, 840, 730], [470, 135, 530, 710]]),
   侯: { G: hou },
   丶: character('丶', [[320, 260, 630, 510]]),
@@ -361,4 +363,49 @@ it('shares the two openings across mixed overlay and enclosure spellings', async
   const result = await compose(src, '⿳吅⿻⿷大丶丶吅')
   const [, , right, left] = result.parts.map(p => ink(p.d))
   expect(left[2]).toBeLessThan(right[0])
+})
+
+it('seats 𫝀 in the 工 band with two clear bars and its own upright', async () => {
+  const src = source([], gongAssets)
+  const result = await compose(src, '⿳吅𫝀吅')
+  expect(result.origins).toEqual(['吅 in 噐', '𫝀 in 噐', '吅 in 噐'])
+  const [upper, middle, lower] = result.parts.map(p => ink(p.d))
+  expect(middle[0]).toBeLessThan(upper[0])
+  expect(middle[1]).toBeGreaterThan(lower[3])
+  expect(middle[3]).toBeLessThan(upper[1])
+  const [bottom, bar, stem] = pathRings(result.parts[1].d).map(pointsBox)
+  expect(stem[3]).toBeGreaterThan(bar[3])
+  expect(bar[1]).toBeGreaterThan(bottom[3])
+  expect(bar[3] - bar[1]).toBeGreaterThan((middle[3] - middle[1]) * .15)
+  for (const ids of ['⿳吅㇯五一吅', '⿱吅⿵𫝀吅', '⿱⿱吅𫝀吅']) {
+    expect((await compose(src, ids)).d).toBe(result.d)
+    expect((await compose(src, ids, { separate: true, layout: 'cells' })).d).toBe(result.d)
+    expect((await sketch(source([], gongAssets), ids)).map(p => p.box)).toEqual(result.parts.map(p => p.box))
+  }
+})
+
+it('centres the single lower mouth of ⿳𫩏大口 without reinterpreting ⿱大口', async () => {
+  const src = source([], withDottedVessel)
+  const full = await compose(src, '⿳𫩏大口')
+  expect(full.origins).toEqual(['𫩏 in 器', '大 in 器', '口 in 器'])
+  const [top, , lower] = full.parts.map(p => ink(p.d))
+  expect(pathRings(full.parts[2].d)).toHaveLength(2)
+  expect(lower[0]).toBeGreaterThan(top[0])
+  expect(lower[2]).toBeLessThan(top[2])
+  expect(Math.abs(lower[0] + lower[2] - top[0] - top[2])).toBeLessThan(2)
+  for (const ids of ['⿱𫩏⿱大口', '⿱𫩏⿵大口']) {
+    expect((await compose(src, ids, { separate: true })).d).toEqual(full.d)
+    expect((await sketch(source([], withDottedVessel), ids)).map(p => p.box)).toEqual(full.parts.map(p => p.box))
+  }
+  expect((await compose(src, '⿱大口')).origins).not.toContain('口 in 器')
+})
+
+it('uses the complete 犬 bounds when positioning another upper dot', async () => {
+  for (const assets of [withVessel(regularVessel), withDottedVessel]) {
+    const src = source([], assets)
+    const named = await compose(src, '⿳吅⿺犬丶吅')
+    const split = await compose(src, '⿳吅⿺⿺大丶丶吅', { separate: true })
+    expect(split.parts).toHaveLength(5)
+    expect(split.d).toBe(named.d)
+  }
 })

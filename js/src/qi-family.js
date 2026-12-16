@@ -19,12 +19,13 @@ const dotPositions = {
 // even when the two strokes together have the same drawing as 犬 or 太.
 function readMiddle(node, pieces) {
   if (!Array.isArray(node)) {
-    if (!['大', '犬', '太', '𡗜', '工'].includes(node) && !isHouTop(node)) return false
+    if (!['大', '犬', '太', '𡗜', '工', '𫝀'].includes(node) && !isHouTop(node)) return false
     pieces.push({ ch: node })
     return true
   }
   if (node.note) return false
   const [op, a, b, c] = node
+  if (op === '㇯' && a === '五' && b === '一') return readMiddle('𫝀', pieces)
   if (op === '⿰' || op === '⿱' || op === '⿲' || op === '⿳') {
     const vertical = op === '⿱' || op === '⿳'
     let found = false
@@ -66,18 +67,19 @@ export function qiOperands(node) {
   const rows = []
   function unpack(group) {
     if (Array.isArray(group) && !group.note && (group[0] === '⿱' || group[0] === '⿳' ||
-        (group[0] === '⿵' && isMouth(group[2])))) {
+        (group[0] === '⿵' && (isMouth(group[2]) || group[2] === '口')))) {
       for (const child of group.slice(1)) unpack(child)
     } else rows.push(group)
   }
   unpack(node)
   const bottom = rows.pop()
-  if (!isMouth(bottom)) return null
   const top = isMouth(rows[0]) ? rows.shift() : null
+  if (!isMouth(bottom) && !(bottom === '口' && top === '𫩏')) return null
   const pieces = []
   if (!readMiddle(rows.length === 1 ? rows[0] : ['⿱', ...rows], pieces)) return null
   const body = pieces.find(p => !p.position).ch
-  const host = body === '工' || isHouTop(body) ? '噐' : '器'
+  if (bottom === '口' && body !== '大') return null
+  const host = body === '工' || body === '𫝀' || isHouTop(body) ? '噐' : '器'
   const leaves = [...(top ? [top] : []), ...pieces.map(p => p.ch), bottom]
   return { top, bottom, body, host, pieces, leaves }
 }
@@ -97,6 +99,7 @@ export function qiFamilyDonors(node) {
   if (!top && host === '器') donors.push('大')
   if (leaves.includes('𫩏')) donors.push('丨')
   if (isHouTop(body)) donors.push('侯')
+  if (body === '𫝀') donors.push('五')
   if (body === '𡗜') donors.push('半')
   return [...donors, '吅', ...leaves]
 }
@@ -174,6 +177,15 @@ function crossings(polygons, axis, value) {
     }
   }
   return values.sort((a, b) => a - b)
+}
+
+// Centre one of the original lower mouths beneath the crossing of 大.
+function singleMouth(pair) {
+  const [l, b, r, t] = bounds(pair), x = (l + r) / 2
+  const left = pair.contours.filter(c => pointsBox(c.light)[2] < x)
+  if (!left.length) return null
+  const half = (r - l) * .27
+  return inBox(derived(pair, left), [x - half, b, x + half, t])
 }
 
 function dividedMouth(pair, post) {
@@ -384,10 +396,42 @@ function moved(row, dy) {
   return dy ? inBox(row, bounds(row).map((v, i) => i % 2 ? v + dy : v)) : row
 }
 
-function markedRows(composer, form, template, native, upper, lower) {
+// 𫝀 is taller than its band in 噐. Compress the gaps between its bars
+// more than the ink, using the face's 工 to gauge the two stroke weights.
+function fiveBase(measure, frame, upper) {
+  // Pen supplies the component through a cut of 舝.
+  const source = measure('𫝀')
+  if (source?.length !== 1 || source[0].cut) return null
+  const box = bounds(frame), width = box[2] - box[0]
+  if (upper) box[3] = Math.min(box[3], bounds(upper)[1] - .017 * width)
+  const part = inBox(freeze(source[0]), box)
+  const bars = crossings(inkRings(part), 0, box[0] + width * .54)
+  const model = crossings(inkRings(frame), 0, box[0] + width * .32)
+  if (bars.length < 4 || model.length !== 4) return part
+  const height = box[3] - box[1]
+  const weight = Math.min(.23 * height, .4 * (model[1] - model[0] + model[3] - model[2]))
+  const bottom = Math.max(bars[1], bars[0] + weight)
+  const middle = Math.min(bars[2], bars[3] - weight)
+  if (middle <= bottom || bars[3] >= box[3]) return part
+  const from = [bars[0], bars[1], bars[2], bars[3]]
+  const to = [bars[0], bottom, middle, bars[3]]
+  return derived(part, part.contours.map(c => {
+    const points = c.light.map((v, i) => {
+      if (i % 2 === 0 || v <= from[0] || v >= from[3]) return v
+      const j = v < from[1] ? 0 : v < from[2] ? 1 : 2
+      return to[j] + (v - from[j]) * (to[j + 1] - to[j]) / (from[j + 1] - from[j])
+    })
+    return { ...c, light: points, heavy: points }
+  }))
+}
+
+function markedRows(composer, form, template, native, upper, lower, measure) {
   const { body, host, pieces, top } = form
-  const main = host === '器' ? centre(template, body, composer, native, !!top)
-    : body === '工' ? template.body : hanCentre(composer, template.body)
+  let main
+  if (host === '器') main = centre(template, body, composer, native, !!top)
+  else if (body === '工') main = template.body
+  else if (body === '𫝀') main = fiveBase(measure, template.body, upper)
+  else main = hanCentre(composer, template.body)
   if (!main) return null
   const rows = [], slots = new Map(), occupied = new Set()
   // A run before the base is read from the outside in.
@@ -396,7 +440,13 @@ function markedRows(composer, form, template, native, upper, lower) {
   }
   if (body === '犬') slots.set('upperRight', 1)
   if (body === '太') slots.set('below', 1)
-  const [x0, y0, x1, y1] = bounds(main), width = x1 - x0
+  // Size extra marks from the complete 犬 or 太 even when its first dot
+  // remains a separate editor leaf.
+  const first = body === '大' && pieces.find(p => p.position)
+  const named = first && (first.position === 'upperRight' ? '犬' : first.position === 'below' ? '太' : null)
+  const base = named ? centre(template, named, composer, native, !!top) : main
+  if (!base) return null
+  const [x0, y0, x1, y1] = bounds(base), width = x1 - x0
   const gap = .025 * width, w = .13 * width, h = .105 * width
   let ceiling = y1, floor = y0
   let outside = slots.get('left') ?? 0
@@ -408,9 +458,10 @@ function markedRows(composer, form, template, native, upper, lower) {
     const namedSlot = host === '器' && (position === 'below' || position === 'upperRight')
     if (namedSlot && !n) {
       if (!template.body) return null
-      const named = centre(template, position === 'below' ? '太' : '犬', composer, native, !!top)
-      if (!named) return null
-      rows.push(derived(named, named.contours.slice(template.body.contours.length)))
+      const marked = named && position === first.position ? base
+        : centre(template, position === 'below' ? '太' : '犬', composer, native, !!top)
+      if (!marked) return null
+      rows.push(derived(marked, marked.contours.slice(template.body.contours.length)))
       continue
     }
     const dot = template.dot ?? nativeTemplate(composer)?.dot ??
@@ -468,10 +519,10 @@ export function qiFamilyParts(composer, form, region, measure) {
   const template = native || (gong ? gongTemplate(reference) : composedTemplate(reference, body))
   if (!template) return null
   const post = leaves.includes('𫩏') && !composer.excluded('丨') && composer.glyph('丨')
-  const mouths = (ch, row) => ch === '吅' ? row : dividedMouth(row, post)
+  const mouths = (ch, row) => ch === '吅' ? row : ch === '口' ? singleMouth(row) : dividedMouth(row, post)
   const upper = top && mouths(top, template.upper), lower = mouths(bottom, template.lower)
   if (!lower || (top && !upper)) return null
-  const rows = markedRows(composer, form, template, !!native, upper, lower)
+  const rows = markedRows(composer, form, template, !!native, upper, lower, measure)
   if (!rows) return null
   const boxes = rows.map(bounds), extent = union(boxes)
   const middle = spelling(form)
