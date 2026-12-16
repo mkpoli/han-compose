@@ -199,6 +199,7 @@ it('matches native Kaisho upright weight and a restrained frame slant', () => {
 
 it('leaves room between the Kaisho roof and the tallest stroke below it', () => {
   const [roof, upright, frame] = componentParts(full, undefined, 'pen-writing')
+  expect(roof.source[3]).toBe(816) // crown height in the original Pen face
   const roofInk = raster([roof], 1000), bodyInk = raster([upright, frame], 1000)
   let narrowest = Infinity
   for (let x = 0; x < 1000; x++) {
