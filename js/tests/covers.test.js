@@ -150,6 +150,27 @@ describe('a cover', () => {
     expect(bSilk[1] - bSilk[0]).toBeCloseTo((291 - 125) * bodyFactor, 1)
   })
 
+  it('falls back to the height split when an open brush bracket has a sibling stroke beside it', () => {
+    const c = lonely()
+    c.sequenceOf = ch => ch === '昗' ? '⿱日六' : null
+    c.parse = text => text === '⿱日六' ? ['⿱', '日', '六'] : text
+    const cover = [at(part(contour(100, 600, 900, 800)), [100, 600, 900, 800])]
+    // Open brush 日: separate left vertical beside a 𠃍 bracket whose bbox encloses the inner bar.
+    const left = contour(100, 320, 150, 580)
+    const bracket = contour(160, 320, 900, 580)
+    const inner = contour(220, 430, 840, 470)
+    const legs = contour(100, 0, 900, 200)
+    const lower = [at(part(left, bracket, inner, legs), [100, 0, 900, 580])]
+    c.fitUnderCover('⿱', ['冖', '昗'], [cover, lower])
+    const span = ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    }
+    const [bLeft, bBracket] = lower[0].part.contours.map(span)
+    // Both left stroke and bracket stay together on the head map (total width 0.72 * 800).
+    expect(bBracket[1] - bLeft[0]).toBeCloseTo(0.72 * 800, 1)
+  })
+
   it('leaves a box-headed lower part full width under 雨 and derived 雨 covers', () => {
     for (const top of ['雨', 'X']) {
       const c = lonely()

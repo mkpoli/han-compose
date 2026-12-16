@@ -9004,7 +9004,8 @@ export class Composer {
         const insideOrSame = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
         const topFrames = boxes.filter((b, i) =>
           b[3] >= lowerInk[3] - 0.1 * height && b[1] >= lowerInk[1] + 0.15 * height
-          && boxes.some((o, j) => j !== i && strictlyInside(o, b)))
+          && boxes.some((o, j) => j !== i && strictlyInside(o, b))
+          && !boxes.some((o, j) => j !== i && !insideOrSame(o, b) && (o[1] + o[3]) / 2 >= b[1]))
         const headFrame = topFrames.length
           ? topFrames.reduce((a, b) => ((b[2] - b[0]) * (b[3] - b[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? b : a))
           : null
