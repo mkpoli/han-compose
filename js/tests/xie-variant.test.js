@@ -197,6 +197,23 @@ it('matches native Kaisho upright weight and a restrained frame slant', () => {
   }
 })
 
+it('leaves room between the Kaisho roof and the tallest stroke below it', () => {
+  const [roof, upright, frame] = componentParts(full, undefined, 'pen-writing')
+  const roofInk = raster([roof], 1000), bodyInk = raster([upright, frame], 1000)
+  let narrowest = Infinity
+  for (let x = 0; x < 1000; x++) {
+    let roofBottom = -1, bodyTop = 1000
+    for (let y = 0; y < 1000; y++) {
+      const pixel = y * 1000 + x
+      if (roofInk[pixel]) roofBottom = y
+      if (bodyInk[pixel] && y < bodyTop) bodyTop = y
+    }
+    if (roofBottom >= 0 && bodyTop < 1000) narrowest = Math.min(narrowest, bodyTop - roofBottom - 1)
+  }
+  expect(Number.isFinite(narrowest)).toBe(true)
+  expect(narrowest).toBeGreaterThanOrEqual(70)
+})
+
 it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () => {
   const [stem, frame, , , hook, dots] = componentParts(body, undefined, 'pen-writing')
   const runsAt = (part, x) => {
@@ -214,9 +231,6 @@ it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () =>
     expect(foot[1]).toBeGreaterThanOrEqual(bar[1] - 2)
     expect(foot[1]).toBeLessThanOrEqual(bar[0] + 2)
   }
-  const roof = componentParts(full, undefined, 'pen-writing')[0]
-  const roofBottom = runsAt(roof, 290)[0][1]
-  expect(runsAt(stem, 290)[0][0]).toBeLessThanOrEqual(roofBottom - 10)
   expect(hook.source[1]).toBeLessThan(-60) // native 寫 depth, not the high cut
   const boxes = dots.part.contours.map(contour => {
     const xs = [], ys = []
