@@ -1124,6 +1124,11 @@ export declare class Composer {
     yinStemShare(part: any, size?: number): number;
     /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
     isYinPierceBody(body: any): any;
+    /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
+     *  pierced by 丄's full-height vertical stem and wider bottom bar, as in zi.tools ⿱艹⿻丄𬺣). */
+    shangPierceBoxes(children: any, region: any): any[][] | null;
+    /** Draws ⿻丄𬺣 (and symmetric ⿻𬺣丄 / ⿻丄⿱口一) with 丄 piercing from top to bottom to form 土. */
+    shangPierce(children: any, region: any): any;
     /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
      *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
     yinPierceBoxes(children: any, region: any): any[][] | null;
