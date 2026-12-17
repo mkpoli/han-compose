@@ -7634,9 +7634,9 @@ export class Composer {
       && Array.isArray(children[1]) && (children[1][0] === '⿱' || children[1][0] === '⿳')
       && !this.shortStackBox(children[1], huiMidProbe)
     if (compactHui) {
-      weights[0] = 0.25
-      weights[1] = 0.37
-      weights[2] = 0.38
+      weights[0] = 0.26
+      weights[1] = 0.35
+      weights[2] = 0.39
     }
     // A three-band stack is a vertical chain: each band is drawn on to the one below it (丅 on 口 on
     // 丄). A pair keeps a row's gap unless the learned boxes above place it.
@@ -7721,7 +7721,7 @@ export class Composer {
       // then re-fit the trio horizontally into region so outer bearings stay intact.
       const size = 256
       const midInk = groups[1].filter(part => !part.cut)
-      const mask = grown(fill(groupRings(midInk), size, region), size, 2)
+      const mask = grown(fill(groupRings(midInk), size, region), size, 1)
       const shiftGroup = (group, dx) => group.map(part => {
         const [x0, y0, x1, y1] = part.target
         return { ...part, target: [x0 + dx, y0, x1 + dx, y1] }
@@ -7729,8 +7729,8 @@ export class Composer {
       const tuck = (idx, dir, maxFrac) => {
         const orig = groups[idx].map(part => part.target.slice())
         let best = 0
-        for (let step = 1; step <= 18; step++) {
-          const dx = dir * span * (maxFrac * step / 18)
+        for (let step = 1; step <= 24; step++) {
+          const dx = dir * span * (maxFrac * step / 24)
           const cand = shiftGroup(groups[idx].map((p, k) => ({ ...p, target: orig[k] })), dx)
           const hit = fill(groupRings(cand.filter(part => !part.cut)), size, region)
           if (hit.some((v, k) => v && mask[k])) break
@@ -7740,8 +7740,8 @@ export class Composer {
           part.target = [orig[k][0] + best, orig[k][1], orig[k][2] + best, orig[k][3]]
         })
       }
-      tuck(0, 1, 0.06)
-      tuck(2, -1, 0.12)
+      tuck(0, 1, 0.09)
+      tuck(2, -1, 0.18)
       const allParts = groups.flat().filter(part => !part.cut)
       const curBox = union(allParts.map(part => part.target))
       if (curBox[2] > curBox[0]) {
