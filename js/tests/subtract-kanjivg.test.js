@@ -155,6 +155,16 @@ describe('a subtraction KanjiVG names', () => {
       expect(parts.cut ?? '').toBe('')
     }
   })
+  it('numbers the parts beside what is left by the leaves they draw', async () => {
+    const leaves = async sequence => (await compose(sourceOver(), sequence, { separate: true })).parts.map(part => part.leaf)
+    expect(await leaves('㇯兵丶')).toEqual([0])
+    expect(await leaves('⿰㇯兵丶兵')).toEqual([0, 2])
+    expect(await leaves('⿰兵㇯兵丶')).toEqual([0, 1])
+  })
+  it('lays an emoji over what is left', async () => {
+    const drawn = await compose(sourceOver(), '⿻㇯兵丶👩🏽‍💻', { separate: true })
+    expect(drawn.parts.map(part => [part.origin, part.leaf])).toEqual([['glyph 兵', 0], ['emoji', 2]])
+  })
 
   it('takes nothing where every outline would go', async () => {
     const drawn = await compose(sourceOver({ 丶: [0, 1, 2] }, joined), '㇯兵丶')
