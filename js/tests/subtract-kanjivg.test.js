@@ -49,6 +49,10 @@ describe('a subtraction KanjiVG names', () => {
     }
   })
 
+  it('keeps the mask where the named outlines are all of the glyph, though a piece stands free', async () => {
+    expect((await compose(sourceOver({ 丶: [0, 1, 2] }), '㇯兵丶')).approximate).toContain('㇯')
+  })
+
   it('takes out the one free piece shaped as the operand where the export lists no name', async () => {
     const drawn = await compose(sourceOver(), '㇯兵丶')
     expect(drawn.origins).toEqual(['glyph 兵'])
@@ -108,8 +112,12 @@ describe('a subtraction KanjiVG names', () => {
       const drawn = await compose(over(traced([[470, 0, 530, 450]], fused, cross(516, 957, 636, 590))), '㇯兵艹')
       expect(drawn.origins).toEqual(['glyph 兵'])
       expect(drawn.approximate ?? []).not.toContain('㇯')
-      // What is left is the stem and the bar the foot ran into.
+      // What is left is the stem and the bar the foot ran into, as they are drawn alone.
       expect(drawn.d.match(/M/g)).toHaveLength(2)
+      const rest = [[300, 560], [100, 560], [100, 500], [900, 500], [900, 560], [364, 560]]
+      const { d } = await compose(over(traced([[470, 0, 530, 450]], rest)), '兵')
+      const box = path => { const n = path.match(/-?[\d.]+/g).map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2); return [Math.min(...xs), Math.max(...xs), Math.max(...ys) - Math.min(...ys)] }
+      expect(box(drawn.d)[2] / (box(drawn.d)[1] - box(drawn.d)[0])).toBeCloseTo(box(d)[2] / (box(d)[1] - box(d)[0]), 2)
     })
 
     it('stays where there are two of it', async () => {

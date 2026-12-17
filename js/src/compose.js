@@ -8698,6 +8698,8 @@ export class Composer {
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
     if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    // Outlines named for the part that `less` would not take out are not looked for again.
+    if (this.glyphRecord(base)?.ls?.[taken]) return null
     const sequence = this.sequenceOf(base)
     if (sequence && !sequence.startsWith(SUBTRACT)) return null
     const glyph = this.glyph(base), part = this.glyph(taken)
@@ -10540,6 +10542,15 @@ function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
   return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
 }
 
+/** Whether the first point of one ring lies within another. */
+function inside([x, y], ring) {
+  let within = false
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    if (ring[i + 1] > y !== ring[j + 1] > y && x < ring[i] + (y - ring[i + 1]) / (ring[j + 1] - ring[i + 1]) * (ring[j] - ring[i])) within = !within
+  }
+  return within
+}
+
 /** A glyph's contours in groups whose ink touches, each a list of contour indices, by glyph. */
 const FREE_PIECES = new WeakMap()
 function freePieces(glyph) {
@@ -10552,6 +10563,7 @@ function freePieces(glyph) {
   const areas = glyph.contours.map(contourArea), largest = areas.reduce((best, v) => Math.abs(v) > Math.abs(best) ? v : best, 0)
   const group = parts.map(({ box: b }, k) => areas[k] * largest >= 0 ? k : parts.reduce((best, { box: o }, i) =>
     areas[i] * largest > 0 && o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3] &&
+    inside(glyph.contours[k].light, glyph.contours[i].light) &&
     (best === k || Math.abs(areas[i]) < Math.abs(areas[best])) ? i : best, k))
   const around = group.slice(), outline = k => around[k] === k
   const mask = k => masks[k] ??= fill(groupRings([placed(derived(glyph, glyph.contours.filter((_, i) => around[i] === k)), parts[k].box, parts[k].box, 0, '')]), size, EM_BOX)
@@ -10561,7 +10573,8 @@ function freePieces(glyph) {
     if (group[a] === group[b] || p[0] > q[2] + pixel || q[0] > p[2] + pixel || p[1] > q[3] + pixel || q[1] > p[3] + pixel) continue
     const one = mask(a), other = mask(b)
     let meet = false
-    // Ink in one pixel, or in two beside each other, is ink that touches.
+    // Ink in one pixel, or in two beside each other, is ink that touches. A graze the pixels
+    // miss does no harm: the contour it is on is taken out whole, and its neighbour stays as it is.
     for (let i = 0; i < one.length && !meet; i++) {
       meet = Boolean(one[i] && (other[i] || other[i - 1] || other[i + 1] || other[i - size] || other[i + size]))
     }
