@@ -10166,22 +10166,22 @@ function peakOf(group) {
   return x
 }
 
-/** The foot and head of a flat bar's ink at `x`, or null where the group is no flat bar or does not
- *  reach over `x`. Read from the ink, since a serif or a slant makes the box taller than the bar. */
+/** The foot and head of a flat bar's ink at `x`, the lowest where several lie there, or null where
+ *  the group is not flat or does not reach over `x`. Read from the ink, since a serif or a slant
+ *  makes the box taller than the bar. */
 function barOver(group, x) {
-  const box = inkBounds(group)
+  const box = bounds(group)
   if (box[3] - box[1] > BAR_FLAT * (box[2] - box[0])) return null
-  let low = Infinity, high = -Infinity
+  const edges = []
   for (const part of group) for (const points of drawnContours(part)) {
     const n = points.length
     for (let k = 0; k < n; k += 2) {
       const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-      if (x0 === x1 || (x0 - x) * (x1 - x) > 0) continue
-      const y = y0 + (x - x0) / (x1 - x0) * (y1 - y0)
-      low = Math.min(low, y); high = Math.max(high, y)
+      if ((x0 <= x) !== (x1 <= x)) edges.push(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
     }
   }
-  return high > low ? [low, high] : null
+  edges.sort((a, b) => a - b)
+  return edges.length > 1 ? [edges[0], edges[1]] : null
 }
 
 /** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
