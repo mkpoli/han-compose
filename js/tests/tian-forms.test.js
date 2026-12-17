@@ -279,8 +279,26 @@ test('only 天 in 門, 门 or 鬥 has a seat', () => {
     expect(seat('sans', '⿵', ['門', text])).toEqual(seats.sans.門)
     expect(seat('sans', '⿵', ['鬥', text])).toEqual(seats.sans.門)
     expect(seat('regular', '⿵', ['门', text])).toEqual(seats.fangsong.门)
+    expect(seat('pen-writing', '⿵', ['門', text])).toEqual(seats.regular.門)
+    expect(seat('pen-writing', '⿵', ['门', text])).toBeNull()
   }
   for (const [op, children] of [['⿵', ['門', '夫']], ['⿵', ['冂', '天']], ['⿴', ['囗', '天']], ['⿵', ['門', ['⿱', '天', '口']]]]) {
     expect(seat('sans', op, children)).toBeNull()
   }
+})
+
+test('天 that its weight has grown onto 門 is cleared again', () => {
+  const composer = new Composer(store(), { fontStyle: 'sans' })
+  const part = (rects, rest) => {
+    const cut = cutOf(rects)
+    return { part: cut, source: cut.box, target: cut.box.slice(), weight: [0, 0], native: 0, origin: 'frame', ...rest }
+  }
+  const gate = {}, frame = part([[0, -100, 60, 900], [700, -100, 940, -50], [100, 430, 400, 600]], { gate })
+  const tian = part(bars(120, 880), { gate, gated: true }), other = part([[0, 0, 1000, 800]])
+  const region = [0, -100, 1000, 900]
+  expect(composer.collide([frame], [tian], region, 512)).toBeGreaterThan(0)
+  composer.clearGate([other, frame, tian])
+  expect(composer.collide([frame], [tian], region, 512)).toBe(0)
+  expect([tian.target[0], tian.target[2]]).toEqual([60, 940])
+  expect(frame.target).toEqual(frame.source)
 })

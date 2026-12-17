@@ -2499,6 +2499,7 @@ export class Composer {
       this.preserveEnclosureInk(tree, rendered, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
+      if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       return this.separate ? editableRccParts(out) : out
@@ -2844,6 +2845,7 @@ export class Composer {
     this.fitMetricKeInterior(out, tree)
     fitClawInterior(out, tree, this.fontStyle, true)
     clearHookContacts(this, out)
+    if (!this.partial) this.clearGate(out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
     if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame' || p.sharedFrame === 'yu-stroke-frame'))
@@ -6186,12 +6188,14 @@ export class Composer {
   }
 
   /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
-   *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face. */
+   *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face.
+   *  Pen writing takes TW-Kai's seat in 門 and 鬥. */
   gateSeat(op, [frame, inner]) {
     if (op !== '⿵' || !tianLength(inner)) return null
-    const seats = enclosureSeats[this.fontStyle]
+    const seats = enclosureSeats[this.fontStyle === 'pen-writing' ? 'regular' : this.fontStyle]
     if (!seats) return null
-    return seats[frame] ?? (frame === '门' ? enclosureSeats.fangsong.门 : frame === '鬥' ? seats.門 : null)
+    if (frame === '门' && !seats.门) return this.fontStyle === 'regular' ? enclosureSeats.fangsong.门 : null
+    return seats[frame] ?? (frame === '鬥' ? seats.門 : null)
   }
   /** 天 inside 門, 门 or 鬥, seated as the face seats its own flat-topped parts there. The face's cut with a
    *  short last stroke goes in where it has one; a top that meets the frame's bars is
@@ -6215,7 +6219,29 @@ export class Composer {
     for (let n = 0; n < 5 && meets(0, clear / 2); n++) part.target = part.target.with(3, part.target[3] - step)
     // The drawn-out weight of a brush face folds the ends of strokes pressed this flat.
     if (brushFace(this.fontStyle)) part.weightLimit = [0.7, 0.7]
+    const gate = {}
+    for (const p of outer) p.gate = gate
+    part.gate = gate
+    part.gated = true
     return [part]
+  }
+  /** Weights are settled after the seats: 天 that has grown onto its 門 gives up height, then weight. */
+  clearGate(parts) {
+    for (const part of parts) {
+      if (!part.gated) continue
+      const outer = parts.filter(p => p.gate === part.gate && !p.gated)
+      if (!outer.length) continue
+      const region = union([...outer, part].map(drawnBox)), step = (part.target[3] - part.target[1]) * 0.02
+      const touch = target => this.collide(outer, [{ ...part, target }], region, 512)
+      for (let n = 0; n < 12; n++) {
+        const now = touch(part.target)
+        if (now === 0) break
+        const raised = part.target.with(1, part.target[1] + step), lowered = part.target.with(3, part.target[3] - step)
+        const [up, down] = [touch(raised), touch(lowered)]
+        if (Math.min(up, down) < now) part.target = up <= down ? raised : lowered
+        else part.weight = part.weight.map(w => w > 0 ? w * 0.8 : w)
+      }
+    }
   }
 
   /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
@@ -6778,7 +6804,7 @@ export class Composer {
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
-            && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > C.COLLIDE) {
+            && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
               const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
               this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
