@@ -285,7 +285,7 @@ const tianRatios = new Map()
 export function tianCut(piece, text, style) {
   const length = tianLength(text), bars = tianBars(piece)
   if (!bars) return null
-  const { first, second, stem, below, upper } = bars
+  const { first, second, stem } = bars
   const id = `${style} ${length}`
   if (!tianRatios.has(id)) {
     const own = tianBars(forms(style).get(text).parts[0])
@@ -293,14 +293,38 @@ export function tianCut(piece, text, style) {
   }
   const ratio = tianRatios.get(id), drawn = (first[1] - first[0]) / (second[1] - second[0])
   if (!ratio) return null
-  if (length === 'longer' ? drawn >= ratio : drawn <= ratio) return piece
-  const middle = (second[0] + second[1]) / 2, slack = (piece.box[2] - piece.box[0]) / 50
+  if (length === 'longer' ? drawn >= ratio : drawn <= ratio) return tian(piece)
+  const middle = (second[0] + second[1]) / 2
   const shift = first.map((x, i) => middle + (second[i] - middle) * ratio - x)
-  // A longer stroke is drawn out evenly between its two ends, so its edges stay straight: the upper one
-  // from end to end, the lower one from each end to the stem.
   const reach = [stem[0] - first[0], first[1] - stem[1]]
+  if (shift[0] < 0 && shift[1] > 0 && reach.every(x => x > 0 && Number.isFinite(x))) return tian(drawnOut(piece, bars, reach, shift))
+  return tian(withFirst(piece, bars, (x, side) => Math.abs(x - middle) > Math.abs(first[side] - middle) * 0.3 ? shift[side] : 0))
+}
+/** The pieces known to draw 天, which a bar count alone cannot tell from 豕. */
+const tianPieces = new WeakSet()
+const tian = piece => (tianPieces.add(piece), piece)
+/** How far the shoulder of the stem may stand out from the stem and still stay with it. */
+const shoulder = piece => (piece.box[2] - piece.box[0]) / 50
+/** `piece` with the points of its first stroke moved across by what `by(contour)` gives for (x, y, index).
+ *  A point moves alike in both masters, so the weight between them stays as drawn. */
+function acrossFirst(piece, { below }, by) {
+  return derived(piece, piece.contours.map(contour => {
+    const { light } = contour, offset = by(contour)
+    const moved = points => points.map((v, i) => i % 2 || light[i + 1] < below ? v : v + offset(light[i], light[i + 1], i / 2))
+    return { ...contour, light: moved(light), heavy: moved(contour.heavy) }
+  }), piece.box)
+}
+/** `piece` with the points of its first stroke moved across by `by(x, side)`, side 0 left of the stem. The
+ *  shoulder of the stem stays on the stem, however far a short first stroke lets it reach. */
+function withFirst(piece, bars, by) {
+  const { second, stem } = bars, middle = (second[0] + second[1]) / 2, slack = shoulder(piece)
+  return acrossFirst(piece, bars, () => x => x > stem[0] - slack && x < stem[1] + slack ? 0 : by(x, x < middle ? 0 : 1))
+}
+/** `piece` with its first stroke drawn out evenly between its two ends, which move by `shift`, so its edges
+ *  stay straight: the upper one from end to end, the lower one from each end to the stem. */
+function drawnOut(piece, bars, reach, shift) {
+  const { stem, below, upper } = bars, slack = shoulder(piece)
   const ends = [stem[0] - reach[0] * 0.35, stem[1] + reach[1] * 0.35]
-  const drawnOut = shift[0] < 0 && shift[1] > 0 && reach.every(x => x > 0 && Number.isFinite(x))
   // The points of an outline on the stroke's upper edge, which runs on from one side of the stem to the
   // other. The head of a stem drawn up into the stroke breaks off at the stem, and stays.
   const edgeOf = ({ light }) => {
@@ -316,27 +340,30 @@ export function tianCut(piece, text, style) {
     }
     return edge
   }
-  const along = (x, y, onEdge) => {
-    if (x <= ends[0]) return shift[0]
-    if (x >= ends[1]) return shift[1]
-    if (onEdge) return shift[0] + (shift[1] - shift[0]) * (x - ends[0]) / (ends[1] - ends[0])
-    // The shoulder of the stem stays on the stem, however far a short first stroke lets it reach.
-    if (x > stem[0] - slack && x < stem[1] + slack || upper(x, y)) return 0
-    return x < stem[0] ? shift[0] * (stem[0] - x) / (stem[0] - ends[0]) : shift[1] * (x - stem[1]) / (ends[1] - stem[1])
-  }
-  // A point moves alike in both masters, so the weight between them stays as drawn.
-  const moved = (points, { light }, edge) => points.map((v, i) => {
-    if (i % 2 || light[i + 1] < below) return v
-    if (drawnOut) return v + along(light[i], light[i + 1], edge.has(i / 2))
-    // The shoulder of the stem stays on the stem, however far a short first stroke lets it reach.
-    if (light[i] > stem[0] - slack && light[i] < stem[1] + slack) return v
-    const side = light[i] < middle ? 0 : 1
-    return Math.abs(light[i] - middle) > Math.abs(first[side] - middle) * 0.3 ? v + shift[side] : v
+  return acrossFirst(piece, bars, contour => {
+    const edge = edgeOf(contour)
+    return (x, y, i) => {
+      if (x <= ends[0]) return shift[0]
+      if (x >= ends[1]) return shift[1]
+      if (edge.has(i)) return shift[0] + (shift[1] - shift[0]) * (x - ends[0]) / (ends[1] - ends[0])
+      if (x > stem[0] - slack && x < stem[1] + slack || upper(x, y)) return 0
+      return x < stem[0] ? shift[0] * (stem[0] - x) / (stem[0] - ends[0]) : shift[1] * (x - stem[1]) / (ends[1] - stem[1])
+    }
   })
-  return derived(piece, piece.contours.map(contour => {
-    const edge = drawnOut ? edgeOf(contour) : null
-    return { ...contour, light: moved(contour.light, contour, edge), heavy: moved(contour.heavy, contour, edge) }
-  }), piece.box)
+}
+/** The share of its reach from the stem that an end of the first stroke keeps whole when trimmed. */
+const TRIM_END = 0.35
+/** The trims of the first stroke of a piece drawing 天: called with the share of its reach from the stem
+ *  each end gives up. The ends move whole and the stroke between closes up. Null for any other piece. */
+export function firstStrokeTrims(piece) {
+  const bars = tianPieces.has(piece) ? tianBars(piece) : null
+  if (!bars) return null
+  const { first, stem } = bars, reach = [stem[0] - first[0], first[1] - stem[1]]
+  if (!reach.every(x => x > 0 && Number.isFinite(x))) return null
+  return shares => withFirst(piece, bars, (x, side) => {
+    const out = side ? x - stem[1] : stem[0] - x, inner = reach[side] * (1 - TRIM_END)
+    return (side ? -1 : 1) * shares[side] * reach[side] * Math.min(1, Math.max(0, out / inner))
+  })
 }
 export const isAtomicForm = (text, style) => forms(style)?.get(text)?.atomic === true
 export const isGroupedForm = (text, style = 'sans') => (forms(style)?.get(text)?.parts.length ?? 0) > 1
@@ -405,6 +432,7 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   const editorial = editorialForms.get(text)
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
+  if (tianLength(text) && parts.length === 1) tian(parts[0])
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
 }
 // Placement is independent of the two first-stroke lengths.

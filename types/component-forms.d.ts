@@ -12,6 +12,12 @@ export declare function onlyTianForms(text: any, style?: string): boolean;
 /** A neighbour's cut of 天 with its first stroke the length `text` asks for. The ends of the stroke move
  *  whole, keeping their serifs, to the share of the second stroke the face's own form has. */
 export declare function tianCut(piece: any, text: any, style: any): any;
+/** The trims of the first stroke of a piece drawing 天: called with the share of its reach from the stem
+ *  each end gives up. The ends move whole and the stroke between closes up. Null for any other piece. */
+export declare function firstStrokeTrims(piece: any): ((shares: any) => {
+    contours: any[];
+    box: number[];
+}) | null;
 export declare const isAtomicForm: (text: any, style: any) => boolean;
 export declare const isGroupedForm: (text: any, style?: string) => boolean;
 export declare const isComponentForm: (text: any, style?: string) => boolean;

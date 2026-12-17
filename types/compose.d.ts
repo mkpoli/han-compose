@@ -88,6 +88,7 @@ export declare class Composer {
     chains: Map<any, any>;
     columns: any[];
     spaced: any[];
+    interlocked: any[];
     joints: any[];
     sweeps: any[];
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
@@ -1420,10 +1421,13 @@ export declare class Composer {
     /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
      *  resolved per axis when an export omits or partially specifies `FACING_LEAST`. */
     facingLeast(axis: any): any;
-    space(axis: any, groups: any, nested?: boolean): void;
+    space(axis: any, groups: any, nested?: boolean, yieldEnabled?: boolean): void;
     /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
      *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
     clear(out: any): void;
+    /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
+     *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+    clearInterlocks(out: any): void;
     /** The shallow 𦉪十 under 羔口. In the single-outline faces the frame's two legs
      *  share the lintel and the 十 occupies the full opening below. */
     gaoMouthFoot(box: any, style: any): any;
