@@ -4386,10 +4386,6 @@ export class Composer {
           const w = (x1 - x0) * scale, h = (y1 - y0) * scale
           return [{ ...placed(context, context.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], numberedFiveContext.ink, `glyph ${encoded}`), fixed: true, nativeAspect: true }]
         }
-        if (!atRoot && encoded === '个') {
-          const narrow = this.narrowGe(glyph, region)
-          if (narrow) return narrow
-        }
         return [this.place(glyph, region, this.ink(encoded), `glyph ${encoded}`)]
       }
       if (!tree) {
@@ -4465,6 +4461,8 @@ export class Composer {
     // 丨 from different hosts again.
     const personBar = this.personBarRow(node, region)
     if (personBar) return personBar
+    const xingGe = this.xingGe(node, region)
+    if (xingGe) return xingGe
     const written = this.respelled(node)
     // Once nothing draws this node whole, a run of it the export designs as one body is regrouped.
     // A rewrite stands as it is: an enclosure written as a stack (㗊 as ⿳吅X吅) holds its operand
@@ -6841,7 +6839,7 @@ export class Composer {
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
-          const group = (child === '个' && this.narrowGe(own, box)) || [this.place(own, box, this.ink(child), `glyph ${child}`)]
+          const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
           // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
@@ -8197,57 +8195,83 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /** Build a native narrow-column 个 by pairing 領's narrow left-column 𠆢 roof (designed with a
-   *  shortened right stroke and full stroke weight) with 个's own 丨 vertical stem (e.g. ⿴行个). */
-  narrowGe(glyph, region) {
-    if (!glyph || glyph.contours.length !== 2) return null
-    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
-    if (!(w > 0 && h > 0) || w / h >= 0.52) return null
-    const ling = this.drawnGlyph('領', true)
-    if (!ling) return null
-    const [gx0, gy0, gx1, gy1] = ling.box, gw = gx1 - gx0, gh = gy1 - gy0
-    const roofContours = ling.contours.filter(c => {
-      const b = pointsBox(c.light)
-      return b[2] < gx0 + 0.56 * gw && b[3] > gy1 - 0.12 * gh
-    })
-    if (!roofContours.length) return null
-    const boxes = glyph.contours.map(c => pointsBox(c.light))
-    const stemIdx = (boxes[0][2] - boxes[0][0]) < (boxes[1][2] - boxes[1][0]) ? 0 : 1
-    const bStem = boxes[stemIdx], stemW = bStem[2] - bStem[0]
-    const roofPart = derived(ling, roofContours)
-    const stemPart = derived(glyph, [glyph.contours[stemIdx]])
-    const [rx0, ry0, rx1, ry1] = roofPart.box
-    const roofW = rx1 - rx0, roofH = ry1 - ry0
-    if (!(roofW > 0 && roofH > 0)) return null
-    // Preserve 領's narrow 𠆢 natural aspect ratio (capped to 32-48% of column height).
-    const wantRoofH = Math.min(0.48 * h, Math.max(0.32 * h, (roofH / roofW) * w))
-    const roofTarget = [x0, y1 - wantRoofH, x1, y1]
-    const roofPlaced = this.place(roofPart, roofTarget, this.ink('領'), 'host 領')
-    // Find the roof's visual apex X so 丨 aligns directly underneath it, and keep a clean gap
-    // below the roof's underside across the stem's horizontal span.
-    let apexX = (x0 + x1) / 2, bestY = -Infinity
-    const roofRings = groupRings([roofPlaced])
-    for (const ring of roofRings) {
+  /** Draw ⿴行个 and ⿲彳个亍 using 銜's native 彳/亍 frame and wide roof span (~45% width),
+   *  tucking 个's roof legs into the open space beside 彳 and 亍 as fonts do in 銜 (#616). */
+  xingGe(node, region) {
+    if (!Array.isArray(node) || node.note || this.separate || this.partial) return null
+    const op = node[0], children = node.slice(1)
+    const isEnclose = op === '⿴' && children.length === 2 && children[0] === '行' && children[1] === '个'
+    const isRow = op === '⿲' && children.length === 3 && children[0] === '彳' && children[1] === '个' && children[2] === '亍'
+    if (!isEnclose && !isRow) return null
+    if (this.excluded('銜') || this.forced('行') || this.forced('彳') || this.forced('亍') || this.forced('个')) return null
+    const xian = this.drawnGlyph('銜', true)
+    const ge = this.drawnGlyph('个', true)
+    if (!xian || !ge || ge.contours.length !== 2) return null
+    const [gx0, gy0, gx1, gy1] = xian.box, gw = gx1 - gx0, gh = gy1 - gy0
+    if (!(gw > 0 && gh > 0)) return null
+    const leftC = [], rightC = [], midTopC = []
+    for (const c of xian.contours) {
+      const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
+      if (cx < gx0 + 0.30 * gw) leftC.push(c)
+      else if (cx > gx0 + 0.72 * gw) rightC.push(c)
+      else if (b[3] > gy1 - 0.15 * gh && b[1] > gy0 + 0.45 * gh) midTopC.push(c)
+    }
+    if (!leftC.length || !rightC.length) return null
+    const leftPart = derived(xian, leftC), rightPart = derived(xian, rightC)
+    const xianInk = this.ink('銜'), geInk = this.ink('个')
+    const leftPlaced = { ...placed(leftPart, leftPart.box, mapped(leftPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rightPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const outerParts = [leftPlaced, rightPlaced]
+
+    const geBoxes = ge.contours.map(c => pointsBox(c.light))
+    const roofIdx = (geBoxes[0][2] - geBoxes[0][0]) > (geBoxes[1][2] - geBoxes[1][0]) ? 0 : 1
+    const stemIdx = 1 - roofIdx
+    const geRoofPart = derived(ge, [ge.contours[roofIdx]])
+    const geStemPart = derived(ge, [ge.contours[stemIdx]])
+    const stemW = geBoxes[stemIdx][2] - geBoxes[stemIdx][0]
+
+    let roofPlaced
+    if (midTopC.length) {
+      // Sans and Serif keep 銜's 𠆢 as separate contours: reuse them in their native position.
+      const roofPart = derived(xian, midTopC)
+      roofPlaced = { ...placed(roofPart, roofPart.box, mapped(roofPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    } else {
+      // Faces where 銜's 金 is one merged contour: open 个's own 人 roof across 銜's wide span
+      // (~45% width), narrowing slightly if needed to clear 彳 and 亍 cleanly.
+      const centerX = gx0 + 0.485 * gw, rh = 0.35 * gh
+      for (const frac of [0.45, 0.43, 0.41, 0.39, 0.37, 0.35]) {
+        const rw = frac * gw
+        const box = mapped([centerX - rw / 2, gy1 - rh, centerX + rw / 2, gy1], xian.box, region)
+        const cand = { ...this.place(geRoofPart, box, geInk, 'glyph 个'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
+    }
+
+    const rRings = groupRings([roofPlaced])
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    let apexX = rx0 + 0.485 * rw, bestY = -Infinity
+    for (const ring of rRings) {
       for (let i = 0; i < ring.length; i += 2) {
         if (ring[i + 1] > bestY) { bestY = ring[i + 1]; apexX = ring[i] }
       }
     }
-    const cx = Math.min(x0 + 0.62 * w, Math.max(x0 + 0.38 * w, apexX))
-    const wantStemW = Math.min(0.34 * w, stemW * 0.92)
-    const bandL = cx - wantStemW * 0.55, bandR = cx + wantStemW * 0.55
-    let roofUnderY = y1 - wantRoofH * 0.55
-    for (const ring of roofRings) {
+    const wantStemW = stemW * (rw / gw) * 0.96
+    const bandL = apexX - wantStemW * 0.58, bandR = apexX + wantStemW * 0.58
+    let underY = ry1 - 0.25 * rh
+    for (const ring of rRings) {
       for (let i = 0; i < ring.length; i += 2) {
-        const px = ring[i], py = ring[i + 1]
-        if (px >= bandL && px <= bandR && py < roofUnderY) roofUnderY = py
+        if (ring[i] >= bandL && ring[i] <= bandR && ring[i + 1] < underY) underY = ring[i + 1]
       }
     }
-    const stemTop = Math.max(y0 + 0.48 * h, Math.min(y1 - wantRoofH * 0.58, roofUnderY - 0.032 * h))
-    const stemTarget = [cx - wantStemW / 2, y0, cx + wantStemW / 2, stemTop]
-    return [
-      { ...roofPlaced, fixed: true },
-      { ...this.place(stemPart, stemTarget, this.ink('个'), 'glyph 个'), fixed: true },
-    ]
+    const stemTop = Math.min(ry1 - 0.33 * rh, underY - 0.035 * rh)
+    const stemTarget = [apexX - wantStemW / 2, ry0, apexX + wantStemW / 2, stemTop]
+    const stemPlaced = { ...this.place(geStemPart, stemTarget, geInk, 'glyph 个'), fixed: true }
+
+    const groups = isEnclose
+      ? [[leftPlaced, rightPlaced], [roofPlaced, stemPlaced]]
+      : [[leftPlaced], [roofPlaced, stemPlaced], [rightPlaced]]
+    return this.flatten(groups)
   }
 
   /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣

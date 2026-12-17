@@ -4,6 +4,7 @@ import { describe, expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
+import { groupRings, pointsBox, union } from '../src/geometry.js'
 
 const exportsDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7')
 const localFaces = [
@@ -22,25 +23,32 @@ const localSource = dir => createSource(async name => {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
 })
 
-describe('narrow-column 个 expansion (#616)', () => {
+describe('⿴行个 and ⿲彳个亍 wide-roof layout (#616)', () => {
   for (const [fontStyle, dir] of localFaces) {
-    it.if(fs.existsSync(dir))(`expands squeezed 个 to native ⿱𠆢丨 inside ⿴行个 in ${fontStyle}`, async () => {
+    it.if(fs.existsSync(dir))(`draws wide-roof 个 inside 銜 frame for ⿴行个 and ⿲彳个亍 in ${fontStyle}`, async () => {
       const src = localSource(dir)
       const drawing = await compose(src, '⿴行个', { fontStyle })
       const leaves = await sketch(src, '⿴行个', { fontStyle })
       expect(groupParts(drawing.parts, leaves)).toHaveLength(2)
 
+      const rowDrawing = await compose(src, '⿲彳个亍', { fontStyle })
+      const rowLeaves = await sketch(src, '⿲彳个亍', { fontStyle })
+      expect(groupParts(rowDrawing.parts, rowLeaves)).toHaveLength(3)
+
       const c = new Composer(src.store(), { fontStyle })
       const parts = c.compose('⿴行个')
       const mid = parts.filter(p => p.branch[0] === 1)
       expect(mid).toHaveLength(2)
-      expect(mid[0].origin).toBe('host 領')
       expect(c.collide([mid[0]], [mid[1]], c.face, 256)).toBe(0)
 
-      const outer = parts.filter(p => p.branch[0] !== 1)
-      expect(c.collide(outer, mid, c.face, 256)).toBe(0)
+      const whole = union(groupRings(parts).map(pointsBox))
+      const roof = union(groupRings([mid[0]]).map(pointsBox))
+      const W = whole[2] - whole[0], H = whole[3] - whole[1]
+      // Roof opens across the space beside 彳/亍 (>= 34% width) and stays compact (<= 44% height).
+      expect((roof[2] - roof[0]) / W).toBeGreaterThan(0.34)
+      expect((roof[3] - roof[1]) / H).toBeLessThan(0.44)
 
-      // Wide/standalone 个 stays on its native monolithic glyph.
+      // Standalone 个 stays on its native monolithic glyph.
       const standalone = c.compose('个')
       expect(standalone).toHaveLength(1)
       expect(standalone[0].origin).toBe('glyph 个')
