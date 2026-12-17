@@ -1283,12 +1283,51 @@ const wheatHosts = [...new Set(Object.values(wheatFaceCuts).flat().map(cut => cu
 /** Donor records needed by both the drawing and its leaf boxes, including a nested enclosure. */
 export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatHosts : []
 
-// Native 徽 omits the horizontal bar 一 between 山 and 糸 in pen-writing and woodblock,
-// while sans, serif, fangsong, and regular draw 徽 with 一 (⿲彳⿳山一糸攵).
-const HUI_NO_BAR_STYLES = new Set(['pen-writing', 'woodblock'])
+// Native 徽 carries the horizontal bar 一 between 山 and 糸 (⿲彳⿳山一糸攵) across all six faces.
 const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
 const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
-const huiNativeKey = (key, style) => (HUI_NO_BAR_STYLES.has(style) ? HUI_NO_BAR_KEYS : HUI_BAR_KEYS).has(key)
+const huiNativeKey = key => HUI_BAR_KEYS.has(key)
+
+// Faces whose 徽 fuses 一 with its neighbours, by outline digest: the contour sections of
+// 彳, 山, 糸 and 攵. A bare number is a whole contour; a list of sections closes into one.
+const HUI_CUTS = {
+  // fangsong
+  '35f16b4fe1dbf022c4e8c432516b88806b089bde3d5709ee154554b2f25403dd': [
+    [1, [[4, 0, 28], [4, 93, 95]]], [2], [0, [[4, 37, 91]], [[3, 4, 14]]], [[[3, 14, 74], [3, 0, 4]]],
+  ],
+  // regular
+  'ea913a11ceb73fa6438c8d2500d4ba32a5c4a073fd1a4de2de34432a09302c65': [
+    [5, 6], [4], [1, 3, [[2, 33, 127], [2, 0, 14]]], [0],
+  ],
+  // pen-writing
+  'a5511f12865cf8f88834756b7b35a2afd6b65dfd709994c4590cb274259b1c67': [
+    [1, 3], [2], [6, 7, [[5, 37, 51], [5, 0, 24]]], [0, 4],
+  ],
+  // woodblock
+  '1c42a74d886a09cd0573095f1222be0d4b0b31804688f131788e4f85ca3c84f8': [
+    [1, 4], [[[2, 20, 41]]], [5, [[2, 45, 64], [2, 0, 18]]], [0, 3],
+  ],
+}
+
+/** The contours of 彳, 山, 糸 and 攵 in a drawn 徽, or null where its 一 cannot be told from them. */
+const huiParts = (hui, record) => {
+  const cuts = record && HUI_CUTS[outlineDigest(record.p)]
+  if (cuts) return cuts.map(part => part.map(c => Array.isArray(c) ? contourSections(hui.contours, ...c) : hui.contours[c]))
+  const [x0, y0, x1, y1] = hui.box, w = x1 - x0, h = y1 - y0
+  if (!(w > 0 && h > 0)) return null
+  const chi = [], shan = [], bar = [], si = [], pu = []
+  for (const c of hui.contours) {
+    const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
+    if (cx < x0 + 0.25 * w && b[2] < x0 + 0.42 * w) chi.push(c)
+    else if (cx > x0 + 0.68 * w && b[0] > x0 + 0.48 * w) pu.push(c)
+    else if (b[0] < x0 + 0.15 * w) return null
+    else if (b[1] > y0 + 0.64 * h && b[3] > y0 + 0.76 * h) shan.push(c)
+    else if (b[2] - b[0] > 0.30 * w && b[3] - b[1] < 0.12 * h && b[1] > y0 + 0.50 * h && b[3] < y0 + 0.76 * h) bar.push(c)
+    else if (b[3] < y0 + 0.70 * h) si.push(c)
+    else return null
+  }
+  return [chi, shan, bar, si, pu].every(part => part.length) ? [chi, shan, si, pu] : null
+}
 
 // Use only exact attested spellings for whole-character references. User-written
 // operators and variant annotations remain part of the key.
@@ -1323,8 +1362,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
-    if (huiNativeKey(key, style) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
-    if (HUI_NO_BAR_KEYS.has(key) && style === 'fangsong') { out.add('微'); out.add('敵') }
+    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -1800,7 +1838,7 @@ export class Composer {
   identity = key => {
     if (key.includes(EMPTY)) return null
     if (key === BOAT_VERTICAL_KEY && needsBoatVertical(this, key)) return null
-    if (!this.excluded('徽') && huiNativeKey(key, this.fontStyle) && this.lookupIdentity('徽')) return { e: '徽' }
+    if (!this.excluded('徽') && huiNativeKey(key) && this.lookupIdentity('徽')) return { e: '徽' }
     const form = this.formRecord(key)
     if (form) return form
     const found = this.lookupIdentity(key)
@@ -8366,148 +8404,32 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
-   *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
-   *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
   /**
-   * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) using native 徽's exact 彳 and 攵 outer frame so both
-   * side columns overlap native 徽 directly, omitting the middle 一 bar where native 徽 carries one.
+   * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
+   * Both side columns stay exactly where 徽 has them; 山 and 糸 take up most of the bar's room.
    */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
     if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null
-    if (this.excluded('徽') || this.excluded('彳') || this.excluded('攵') || this.excluded('山') || this.excluded('糸')) return null
-    if (this.forced('彳') || this.forced('攵') || this.forced('山') || this.forced('糸')) return null
+    if (['徽', '彳', '山', '糸', '攵'].some(ch => this.excluded(ch))) return null
+    if (['彳', '山', '糸', '攵'].some(ch => this.forced(ch))) return null
     const hui = this.drawnGlyph('徽', true)
     if (!hui) return null
-    const [gx0, gy0, gx1, gy1] = hui.box, gw = gx1 - gx0, gh = gy1 - gy0
-    if (!(gw > 0 && gh > 0)) return null
-    const leftC = [], rightC = [], midC = []
-    for (const c of hui.contours) {
-      const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
-      if (cx < gx0 + 0.25 * gw && b[2] < gx0 + 0.42 * gw) leftC.push(c)
-      else if (cx > gx0 + 0.68 * gw && b[0] > gx0 + 0.48 * gw) rightC.push(c)
-      else midC.push(c)
-    }
-    if (!rightC.length) return null
-    const huiInk = this.ink('徽')
-    const rightPart = derived(hui, rightC)
-    const rightTarget = mapped(rightPart.box, hui.box, region)
-    let rightPlaced = null
-    if (this.fontStyle === 'fangsong') {
-      // FangSong unions 糸's lower-right dot onto 徽's 攵 contour; use clean 敵 攵 in 徽's exact 攵 box.
-      const di = !this.excluded('敵') ? this.drawnGlyph('敵', true) : null
-      if (di) {
-        const [dx0, dy0, dx1, dy1] = di.box, dw = dx1 - dx0, dh = dy1 - dy0
-        const dRight = dw > 0 && dh > 0 ? di.contours.filter(c => {
-          const b = pointsBox(c.light)
-          return (b[0] + b[2]) / 2 > dx0 + 0.55 * dw && b[0] > dx0 + 0.45 * dw
-        }) : []
-        if (dRight.length) {
-          const piece = derived(di, dRight)
-          rightPlaced = { ...placed(piece, piece.box, rightTarget, this.ink('敵'), 'host 敵'), fixed: true }
-        }
-      }
-    }
-    if (!rightPlaced) rightPlaced = { ...placed(rightPart, rightPart.box, rightTarget, huiInk, 'host 徽'), fixed: true }
-
-    let leftPlaced = null
-    if (leftC.length) {
-      const leftPart = derived(hui, leftC)
-      if (leftPart.box[3] - leftPart.box[1] > 0.65 * gh) {
-        leftPlaced = { ...placed(leftPart, leftPart.box, mapped(leftPart.box, hui.box, region), huiInk, 'host 徽'), fixed: true }
-      }
-    }
-    if (!leftPlaced) {
-      // FangSong unions lower 彳 with 糸 inside 徽; take 彳 from 微 (else a 3-column host)
-      // in 徽's exact left-column slot.
-      const leftSlot = mapped([gx0, gy0, gx0 + 0.305 * gw, gy1], hui.box, region)
-      const wei = !this.excluded('微') ? this.drawnGlyph('微', true) : null
-      if (wei) {
-        const [wx0, wy0, wx1, wy1] = wei.box, ww = wx1 - wx0, wh = wy1 - wy0
-        const wLeft = ww > 0 && wh > 0 ? wei.contours.filter(c => {
-          const b = pointsBox(c.light)
-          return (b[0] + b[2]) / 2 < wx0 + 0.28 * ww && b[2] < wx0 + 0.44 * ww
-        }) : []
-        if (wLeft.length) {
-          const piece = derived(wei, wLeft)
-          if (piece.box[3] - piece.box[1] > 0.65 * wh) {
-            leftPlaced = { ...placed(piece, piece.box, leftSlot, this.ink('微'), 'host 微'), fixed: true }
-          }
-        }
-      }
-      if (!leftPlaced) {
-        const cut = this.host('⿲', 0, '彳', [['⿱', '山', '糸'], '攵'], leftSlot)
-        if (!cut) return null
-        leftPlaced = { ...placed(cut.piece, cut.piece.box, leftSlot, this.ink(cut.record.h), `host ${cut.record.h}`), fixed: true }
-      }
-    }
-
-    // Where 徽 separates 山 (all faces except woodblock), optional 一, and 糸 (sans, serif,
-    // pen-writing), extract 山 (and 糸 when clean) directly from 徽 without the 一 bar.
-    const shanC = [], barC = [], siC = []
-    let cleanMid = midC.length > 0
-    for (const c of midC) {
-      const b = pointsBox(c.light)
-      const cw = b[2] - b[0], ch = b[3] - b[1]
-      if (b[0] < gx0 + 0.15 * gw) { cleanMid = false; continue }
-      if (b[1] > gy0 + 0.64 * gh && b[3] > gy0 + 0.76 * gh) shanC.push(c)
-      else if (cw > 0.30 * gw && ch < 0.12 * gh && b[1] > gy0 + 0.50 * gh && b[3] < gy0 + 0.76 * gh) barC.push(c)
-      else if (b[3] < gy0 + 0.70 * gh) siC.push(c)
-      else cleanMid = false
-    }
-    if (cleanMid && shanC.length && siC.length && (HUI_NO_BAR_STYLES.has(this.fontStyle) || barC.length > 0)) {
-      const shanPart = derived(hui, shanC)
-      const siPart = derived(hui, siC)
-      let shanBox = shanPart.box.slice(), siBox = siPart.box.slice()
-      if (barC.length) {
-        const gap = shanBox[1] - siBox[3]
-        if (gap > 0) {
-          const close = gap * 0.72
-          shanBox[1] -= close * 0.38
-          siBox[3] += close * 0.62
-        }
-      }
-      const shanPlaced = { ...placed(shanPart, shanPart.box, mapped(shanBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
-      const siPlaced = { ...placed(siPart, siPart.box, mapped(siBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
-      return [leftPlaced, shanPlaced, siPlaced, rightPlaced]
-    }
-    if (shanC.length) {
-      // FangSong and Regular have a clean native 山 contour inside 徽 while 糸 unions with 一/彳;
-      // keep 徽's native 山 (nudged clear of 敵's 攵 on fangsong) and seat 糸 directly below it.
-      const shanPart = derived(hui, shanC)
-      const shanShift = this.fontStyle === 'fangsong' ? -0.025 * gw : 0
-      const shanBox = [shanPart.box[0] + shanShift, shanPart.box[1], shanPart.box[2] + shanShift, shanPart.box[3]]
-      const shanPlaced = { ...placed(shanPart, shanPart.box, mapped(shanBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
-      const siRoom = mapped([gx0 + 0.295 * gw, gy0 + 0.015 * gh, gx0 + 0.615 * gw, shanBox[1] + 0.015 * gh], hui.box, region)
-      const siParts = this.node('糸', siRoom)
-      const least = Math.max(16, Math.round((region[2] - region[0]) * 0.018))
-      yieldFacingProtrusions([leftPlaced], siParts, { least, stem: this.stem0[0][0] })
-      yieldFacingProtrusions(siParts, [rightPlaced], { least, stem: this.stem0[0][0] })
-      return [leftPlaced, shanPlaced, ...siParts, rightPlaced]
-    }
-
-    // Otherwise (fangsong, regular, woodblock), compose 山 over 糸 inside 徽's native middle span
-    // between the fixed native 彳 and 攵 frame, keeping clear of both side columns.
-    const midRoom = mapped([gx0 + 0.295 * gw, gy0 + 0.015 * gh, gx0 + 0.615 * gw, gy1], hui.box, region)
-    const midParts = this.node(['⿱', '山', '糸'], midRoom)
-    if (midParts.length === 2) {
-      const [topPart, botPart] = midParts
-      const [tx0, ty0, tx1, ty1] = topPart.target
-      const [bx0, , bx1] = botPart.target
-      const tw = tx1 - tx0, bw = bx1 - bx0
-      if (tw > 0 && bw > 0 && tw < bw * 0.85) {
-        const want = Math.min(bw * 0.90, tw * 1.18)
-        const cx = (tx0 + tx1) / 2
-        topPart.target = [cx - want / 2, ty0, cx + want / 2, ty1]
-      }
-    }
-    const least = Math.max(16, Math.round((region[2] - region[0]) * 0.018))
-    yieldFacingProtrusions([leftPlaced], midParts, { least, stem: this.stem0[0][0] })
-    yieldFacingProtrusions(midParts, [rightPlaced], { least, stem: this.stem0[0][0] })
-    return [leftPlaced, ...midParts, rightPlaced]
+    const groups = huiParts(hui, this.rec('徽')?.G)
+    if (!groups) return null
+    const [chi, shan, si, pu] = groups.map(contours => derived(hui, contours))
+    const ink = this.ink('徽')
+    const place = (part, box = part.box) => ({ ...placed(part, part.box, mapped(box, hui.box, region), ink, 'host 徽'), fixed: true })
+    const shanBox = shan.box.slice(), siBox = si.box.slice()
+    const close = Math.max(0, shanBox[1] - siBox[3]) * 0.72
+    shanBox[1] -= close * 0.38
+    siBox[3] += close * 0.62
+    return [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
   }
 
+  /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
+   *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
+   *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
   xingGe(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
     const op = node[0], children = node.slice(1)
