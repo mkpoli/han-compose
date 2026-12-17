@@ -31,6 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -388,6 +389,8 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
+/** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
+const INTERLOCK_WELD = 0.007
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
@@ -1640,6 +1643,7 @@ export class Composer {
     // Stacked operand pairs, settled against their ink once the drawing is weighted.
     this.columns = []
     this.spaced = []
+    this.interlocked = []
     this.joints = []
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
@@ -2419,6 +2423,7 @@ export class Composer {
     this.nativeEnclosures.clear()
     this.columns.length = 0
     this.spaced.length = 0
+    this.interlocked.length = 0
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
@@ -2506,6 +2511,7 @@ export class Composer {
         this.settleSweeps()
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
       // The bundled body is Noto's: a face with its own forms keeps the drawing it made. A nested
@@ -6591,7 +6597,7 @@ export class Composer {
     }
     if (this._probingSubtrees.has(raw)) return baseRec
     this._probingSubtrees.add(raw)
-    const cols = this.columns.length, sp = this.spaced.length, jts = this.joints.length, sw = this.sweeps.length
+    const cols = this.columns.length, sp = this.spaced.length, il = this.interlocked.length, jts = this.joints.length, sw = this.sweeps.length
     const prevTrace = this.ruleTrace
     this.ruleTrace = null
     let measured = null
@@ -6604,6 +6610,7 @@ export class Composer {
       this._probingSubtrees.delete(raw)
       this.columns.length = cols
       this.spaced.length = sp
+      this.interlocked.length = il
       this.joints.length = jts
       this.sweeps.length = sw
       this.ruleTrace = prevTrace
@@ -7037,7 +7044,7 @@ export class Composer {
     if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups, region)
@@ -7688,7 +7695,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups, region)
@@ -9504,13 +9511,30 @@ export class Composer {
     return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
-  space(axis, groups, nested = false) {
+  space(axis, groups, nested = false, yieldEnabled = true) {
     if (this.partial) return
     const C = this.C
     const least = this.facingLeast(axis)
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
-      if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
+      const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
+      if (axis === 1 && yieldEnabled
+          && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
+        const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
+        resolveInterlockCollision(a, b, { stem })
+        let overlap = inkOverlap(a, b)
+        if (overlap > INTERLOCK_WELD) {
+          const fitted = b.map(p => [p.part, p.target])
+          b.forEach((p, i) => { [p.part, p.target] = laid[i] })
+          if (trimFirstStroke(a, b)) resolveInterlockCollision(a, b, { stem })
+          const trimmed = inkOverlap(a, b)
+          if (trimmed < overlap) overlap = trimmed
+          else b.forEach((p, i) => { [p.part, p.target] = fitted[i] })
+        }
+        this.interlocked.push([a, b, overlap])
+        continue
+      }
+      if (closed) continue
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
@@ -9535,6 +9559,19 @@ export class Composer {
       const gaps = facing(a, b, axis)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
+    }
+  }
+
+  /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
+   *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+  clearInterlocks(out) {
+    const drawn = new Set(out), slack = this.staticFace ? 0.0005 : 0.005
+    for (const [a, b, overlap] of this.interlocked) {
+      const parts = [...a, ...b]
+      if (parts.every(p => drawn.has(p)) && parts.some(p => !p.fixed && p.weight?.some(Boolean))
+          && inkOverlap(a, b) > overlap + slack) {
+        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+      }
     }
   }
 
