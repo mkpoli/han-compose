@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { composerPreview } from '../src/index.js'
 import { sourceFor, styleRenditions, traitKey, traitsOf } from '../src/source.js'
 
 test('styleRenditions reports matched/native only when the face has an overlay for the sequence', () => {
@@ -34,4 +35,30 @@ test('sourceFor skips paired style overlay when rendition is native', async () =
   const nativeSrc = sourceFor('⿵門T', { fontStyle: 'regular', rendition: 'native', exported: fallback, read })
   await nativeSrc.ready()
   expect(seen.some(p => p.includes('regular-latin'))).toBe(false)
+})
+
+test('composerPreview forwards rendition to the worker and caches matched and native separately', async () => {
+  const posted = []
+  const preview = composerPreview({
+    base: 'https://example.com/export/',
+    fontStyle: 'regular',
+    worker: () => {
+      const fake = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => {},
+        postMessage(msg) {
+          posted.push(msg)
+          queueMicrotask(() => fake.onmessage?.({ data: { id: msg.id, drawn: { d: `M0 0 ${msg.rendition}`, slots: [] } } }))
+        },
+      }
+      return fake
+    },
+  })
+
+  const a = await preview('⿵門T')
+  const b = await preview('⿵門T', { rendition: 'native' })
+  expect(a.d).toBe('M0 0 matched')
+  expect(b.d).toBe('M0 0 native')
+  expect(posted.map(m => m.rendition)).toEqual(['matched', 'native'])
 })
