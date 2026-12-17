@@ -17,7 +17,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
-import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
+import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
@@ -243,21 +243,21 @@ function runNearest(row, at) {
  *  that height; null where they are joined to other ink and cannot be told apart, or where the stem
  *  stands above the first. */
 function tianBars(piece) {
-  const size = 400, mask = raster([placed(piece, piece.box, constants.face, 1, '')], size)
+  const size = 400, mask = raster([placed(piece, piece.box, EM_BOX, 1, '')], size)
   const [x0, , x1, y1] = piece.box, w = x1 - x0, h = y1 - piece.box[1]
   const bars = []
   let bar = null, below = 0, above = 0
   for (let y = 0; y < size && bars.length < 2; y++) {
     const row = mask.subarray(y * size, (y + 1) * size), left = row.indexOf(1), right = row.lastIndexOf(1) + 1
-    if (left >= 0 && right - left > size * 0.3) {
+    if (left >= 0 && right - left > size * 0.323) {
       // The serif of a brushed stroke hangs a little below its bar.
-      if (!bar && bars.length) below -= (below - (y1 - y / size * h)) / 3
+      if (!bar && bars.length) below -= (below - (y1 - y / size * h)) / 2
       bar = bar ? [Math.min(bar[0], left), Math.max(bar[1], right)] : [left, right]
     } else if (bar) {
       if (!bars.length) below = y1 - y / size * h
       bars.push(bar.map(x => x0 + x / size * w))
       bar = null
-    } else if (left >= 0 && !bars.length && left > size * 0.35 && right < size * 0.65 && ++above > size * 0.04) return null
+    } else if (left >= 0 && !bars.length && left > size * 0.336 && right < size * 0.659 && ++above > size * 0.043) return null
   }
   if (bars.length < 2) return null
   const middle = ((bars[1][0] + bars[1][1]) / 2 - x0) / w * size
@@ -265,7 +265,19 @@ function tianBars(piece) {
   // Ink that spans most of the first stroke is no stem; nothing is then held back as one.
   const narrow = run && (run[1] - run[0]) / size * w < (bars[0][1] - bars[0][0]) / 2
   const stem = narrow ? [run[0], run[1]].map(x => x0 + x / size * w) : [Infinity, -Infinity]
-  return { first: bars[0], second: bars[1], stem, below }
+  // The top of the ink standing at `x`, and how deep it runs.
+  const depth = x => {
+    const column = Math.max(0, Math.min(size - 1, Math.floor((x - x0) / w * size)))
+    let top = 0
+    while (top < size && !mask[top * size + column]) top++
+    let foot = top
+    while (foot < size && mask[foot * size + column]) foot++
+    return [y1 - top / size * h, (foot - top) / size * h]
+  }
+  const beside = narrow ? [stem[0] - w / 40, stem[1] + w / 40].map(x => depth(x)[1]) : [0, 0]
+  // Whether a point lies on the upper edge of the first stroke, nearer its top than its underside.
+  const upper = (x, y) => y > depth(x)[0] - Math.min(...beside) / 2
+  return { first: bars[0], second: bars[1], stem, below, upper }
 }
 const tianRatios = new Map()
 /** A neighbour's cut of 天 with its first stroke the length `text` asks for. The ends of the stroke move
@@ -273,7 +285,7 @@ const tianRatios = new Map()
 export function tianCut(piece, text, style) {
   const length = tianLength(text), bars = tianBars(piece)
   if (!bars) return null
-  const { first, second } = bars
+  const { first, second, stem } = bars
   const id = `${style} ${length}`
   if (!tianRatios.has(id)) {
     const own = tianBars(forms(style).get(text).parts[0])
@@ -284,22 +296,60 @@ export function tianCut(piece, text, style) {
   if (length === 'longer' ? drawn >= ratio : drawn <= ratio) return tian(piece)
   const middle = (second[0] + second[1]) / 2
   const shift = first.map((x, i) => middle + (second[i] - middle) * ratio - x)
+  const reach = [stem[0] - first[0], first[1] - stem[1]]
+  if (shift[0] < 0 && shift[1] > 0 && reach.every(x => x > 0 && Number.isFinite(x))) return tian(drawnOut(piece, bars, reach, shift))
   return tian(withFirst(piece, bars, (x, side) => Math.abs(x - middle) > Math.abs(first[side] - middle) * 0.3 ? shift[side] : 0))
 }
 /** The pieces known to draw 天, which a bar count alone cannot tell from 豕. */
 const tianPieces = new WeakSet()
 const tian = piece => (tianPieces.add(piece), piece)
-/** `piece` with the points of its first stroke moved across by `by(x, side)`, side 0 left of the stem. */
-function withFirst(piece, { second, stem, below }, by) {
-  const middle = (second[0] + second[1]) / 2, slack = (piece.box[2] - piece.box[0]) / 50
-  // A point moves alike in both masters, so the weight between them stays as drawn.
-  const moved = (points, { light }) => points.map((v, i) => {
-    if (i % 2 || light[i + 1] < below) return v
-    // The shoulder of the stem stays on the stem, however far a short first stroke lets it reach.
-    if (light[i] > stem[0] - slack && light[i] < stem[1] + slack) return v
-    return v + by(light[i], light[i] < middle ? 0 : 1)
+/** How far the shoulder of the stem may stand out from the stem and still stay with it. */
+const shoulder = piece => (piece.box[2] - piece.box[0]) / 50
+/** `piece` with the points of its first stroke moved across by what `by(contour)` gives for (x, y, index).
+ *  A point moves alike in both masters, so the weight between them stays as drawn. */
+function acrossFirst(piece, { below }, by) {
+  return derived(piece, piece.contours.map(contour => {
+    const { light } = contour, offset = by(contour)
+    const moved = points => points.map((v, i) => i % 2 || light[i + 1] < below ? v : v + offset(light[i], light[i + 1], i / 2))
+    return { ...contour, light: moved(light), heavy: moved(contour.heavy) }
+  }), piece.box)
+}
+/** `piece` with the points of its first stroke moved across by `by(x, side)`, side 0 left of the stem. The
+ *  shoulder of the stem stays on the stem, however far a short first stroke lets it reach. */
+function withFirst(piece, bars, by) {
+  const { second, stem } = bars, middle = (second[0] + second[1]) / 2, slack = shoulder(piece)
+  return acrossFirst(piece, bars, () => x => x > stem[0] - slack && x < stem[1] + slack ? 0 : by(x, x < middle ? 0 : 1))
+}
+/** `piece` with its first stroke drawn out evenly between its two ends, which move by `shift`, so its edges
+ *  stay straight: the upper one from end to end, the lower one from each end to the stem. */
+function drawnOut(piece, bars, reach, shift) {
+  const { stem, below, upper } = bars, slack = shoulder(piece)
+  const ends = [stem[0] - reach[0] * 0.35, stem[1] + reach[1] * 0.35]
+  // The points of an outline on the stroke's upper edge, which runs on from one side of the stem to the
+  // other. The head of a stem drawn up into the stroke breaks off at the stem, and stays.
+  const edgeOf = ({ light }) => {
+    const n = light.length / 2, on = Array.from({ length: n }, (_, i) => light[2 * i + 1] >= below && upper(light[2 * i], light[2 * i + 1]))
+    const from = on.indexOf(false), edge = new Set()
+    if (from < 0) return edge
+    for (let i = 1, run = []; i <= n; i++) {
+      const at = (from + i) % n
+      if (on[at]) { run.push(at); continue }
+      const across = run.map(k => light[2 * k])
+      if (Math.min(...across) < stem[0] - slack && Math.max(...across) > stem[1] + slack) for (const k of run) edge.add(k)
+      run = []
+    }
+    return edge
+  }
+  return acrossFirst(piece, bars, contour => {
+    const edge = edgeOf(contour)
+    return (x, y, i) => {
+      if (x <= ends[0]) return shift[0]
+      if (x >= ends[1]) return shift[1]
+      if (edge.has(i)) return shift[0] + (shift[1] - shift[0]) * (x - ends[0]) / (ends[1] - ends[0])
+      if (x > stem[0] - slack && x < stem[1] + slack || upper(x, y)) return 0
+      return x < stem[0] ? shift[0] * (stem[0] - x) / (stem[0] - ends[0]) : shift[1] * (x - stem[1]) / (ends[1] - stem[1])
+    }
   })
-  return derived(piece, piece.contours.map(contour => ({ ...contour, light: moved(contour.light, contour), heavy: moved(contour.heavy, contour) })), piece.box)
 }
 /** The share of its reach from the stem that an end of the first stroke keeps whole when trimmed. */
 const TRIM_END = 0.35

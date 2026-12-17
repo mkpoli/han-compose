@@ -21,6 +21,7 @@ const ENTRIES = [
       { text: 'T', script: 'latin', tier: 'editorial' },
       { text: '丅', script: 'han', tier: 'editorial' },
       { text: '丁', script: 'han', tier: 'editorial' },
+      { text: 'ㄒ', script: 'bopomofo', tier: 'attested' },
     ],
     sources: [ISSUE_2576],
   },
@@ -118,6 +119,85 @@ const ENTRIES = [
     ],
     sources: [ISSUE_2616],
   })),
+  // Clean 1-to-1 Bopomofo ↔ Han historical source / kStrange component pairs (#zh, 2026-12-17).
+  ...[
+    ['丂', 'ㄎ'],
+    ['丩', 'ㄐ'],
+    ['乀', 'ㄟ'],
+    ['巜', 'ㄍ'],
+    ['帀', 'ㄭ'],
+    ['㞢', 'ㄓ'],
+    ['𠀀', 'ㄛ'],
+    ['𠃊', 'ㆹ'],
+    ['𠀅', 'ㄞ'],
+    ['𠃋', 'ㄥ'],
+    ['𠄎', 'ㄋ'],
+    ['𠚣', 'ㄉ'],
+    ['𠫓', 'ㄊ'],
+    ['𠮚', 'ㄖ'],
+    ['𡰣', 'ㄕ'],
+    ['𰆊', 'ㄗ'],
+    ['𲏆', 'ㄌ'],
+  ].map(([han, bopomofo]) => ({
+    id: han,
+    reference: han,
+    forms: [
+      { text: han, script: 'han', tier: /** @type {EvidenceTier} */ ('attested') },
+      { text: bopomofo, script: 'bopomofo', tier: /** @type {EvidenceTier} */ ('attested') },
+    ],
+    sources: [ISSUE_2576],
+  })),
+  // Multi-script Bopomofo ↔ Han ↔ Latin/Kana component families (#zh, 2026-12-17).
+  {
+    id: '丫',
+    reference: '丫',
+    forms: [
+      { text: '丫', script: 'han', tier: 'attested' },
+      { text: 'ㄚ', script: 'bopomofo', tier: 'attested' },
+      { text: 'Y', script: 'latin', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '㐅',
+    reference: '㐅',
+    forms: [
+      { text: '㐅', script: 'han', tier: 'attested' },
+      { text: 'ㄨ', script: 'bopomofo', tier: 'attested' },
+      { text: 'X', script: 'latin', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '乜',
+    reference: '乜',
+    forms: [
+      { text: '乜', script: 'han', tier: 'attested' },
+      { text: 'ㆤ', script: 'bopomofo', tier: 'attested' },
+      { text: 'セ', script: 'kana', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '𠃒',
+    reference: '𠃒',
+    forms: [
+      { text: '𠃒', script: 'han', tier: 'attested' },
+      { text: 'ㄝ', script: 'bopomofo', tier: 'attested' },
+      { text: 'せ', script: 'kana', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '𡿨',
+    reference: '𡿨',
+    forms: [
+      { text: '𡿨', script: 'han', tier: 'attested' },
+      { text: 'ㄑ', script: 'bopomofo', tier: 'attested' },
+      { text: 'く', script: 'kana', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
 ]
 
 /** @type {readonly AssimilationFamily[]} */
