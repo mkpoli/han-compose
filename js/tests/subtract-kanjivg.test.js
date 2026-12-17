@@ -120,6 +120,57 @@ describe('a subtraction KanjiVG names', () => {
       expect(box(drawn.d)[2] / (box(drawn.d)[1] - box(drawn.d)[0])).toBeCloseTo(box(d)[2] / (box(d)[1] - box(d)[0]), 2)
     })
 
+    describe('whose feet run into other strokes', () => {
+      const shape = d => {
+        const n = d.match(/-?[\d.]+/g).map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2)
+        return [d.match(/M/g).length, ((Math.max(...ys) - Math.min(...ys)) / (Math.max(...xs) - Math.min(...xs))).toFixed(2)]
+      }
+      const leaves = async (grown, rest) => {
+        const drawn = await compose(over(traced([], ...grown)), '㇯兵艹')
+        expect(drawn.approximate ?? []).not.toContain('㇯')
+        expect(shape(drawn.d)).toEqual(shape((await compose(over(traced([], ...rest)), '兵')).d))
+      }
+      it('parts both crosses of one outline', () => leaves(
+        [[[100, 500], [900, 500], [900, 560], [700, 560], [700, 712], [957, 712], [957, 737], [700, 737], [700, 836], [636, 836], [636, 737],
+          [516, 737], [516, 712], [636, 712], [636, 560], [364, 560], [364, 712], [484, 712], [484, 737], [364, 737], [364, 836], [300, 836],
+          [300, 737], [43, 737], [43, 712], [300, 712], [300, 560], [100, 560]]],
+        [[[100, 560], [100, 500], [900, 500], [900, 560]]]))
+      it('opens the counter between the feet', () => leaves(
+        [[[100, 100], [900, 100], [900, 600], [705, 600], [705, 700], [940, 700], [940, 760], [705, 760], [705, 836], [632, 836], [632, 760],
+          [366, 760], [366, 836], [293, 836], [293, 760], [60, 760], [60, 700], [293, 700], [293, 600], [100, 600]],
+        [[366, 600], [366, 700], [632, 700], [632, 600]], [[150, 150], [150, 550], [850, 550], [850, 150]]],
+        [[[100, 100], [900, 100], [900, 600], [100, 600]], [[150, 150], [150, 550], [850, 550], [850, 150]]]))
+      it('finds corners at the implied points of a curve', async () => {
+        const host = traced([], [[100, 100], [900, 100], [900, 600], [705, 600], [705, 700], [940, 700], [940, 760], [705, 760], [705, 836], [632, 836], [632, 760],
+          [366, 760], [366, 836], [293, 836], [293, 760], [60, 760], [60, 700], [293, 700], [293, 600], [100, 600]])
+        // The counter as control points alone, two at each corner.
+        const [, light, delta] = outline([[366, 600], [366, 700], [632, 700], [632, 600]].flatMap(p => [p, p]))
+        host.G.p.push(['Q8*', light, delta])
+        expect((await compose(over(host), '㇯兵艹')).approximate ?? []).not.toContain('㇯')
+      })
+      it('parts a cross larger than what it stands on', () => leaves(
+        [[...cross(43, 484, 300, 560).slice(1), [300, 560], [100, 560], [100, 540], [900, 540], [900, 560]], cross(516, 957, 636, 590)],
+        [[[100, 560], [100, 540], [900, 540], [900, 560]]]))
+      it('parts feet whose necks share a corner, whichever way the outline runs', async () => {
+        const left = [[300, 100], [364, 100], [364, 540], [900, 540], [900, 600], [364, 600], [364, 712], [484, 712], [484, 737], [364, 737], [364, 836],
+          [300, 836], [300, 737], [43, 737], [43, 712], [300, 712], [300, 600]]
+        const right = cross(516, 957, 636, 610)
+        for (const way of [points => points, points => points.toReversed()]) {
+          expect((await compose(over(traced([], way(left), way(right))), '㇯兵艹')).approximate ?? []).not.toContain('㇯')
+        }
+      })
+      it('gives up soon on an outline of many corners', async () => {
+        const star = Array.from({ length: 80 }, (_, i) => [0, 1].map(k => Math.round(500 + (i % 2 ? 25 : 40) * (k ? Math.sin(i * Math.PI / 40) : Math.cos(i * Math.PI / 40)))))
+        const began = performance.now()
+        expect((await compose(over(traced([], star)), '㇯兵艹')).approximate).toContain('㇯')
+        expect(performance.now() - began).toBeLessThan(4000)
+      })
+      it('cuts level across a foot that runs on down one side', () => leaves(
+        [[[300, 100], [364, 100], [364, 540], [900, 540], [900, 600], [364, 600], [364, 712], [484, 712], [484, 737], [364, 737], [364, 836],
+          [300, 836], [300, 737], [43, 737], [43, 712], [300, 712]], cross(516, 957, 636, 610)],
+        [[[300, 100], [364, 100], [364, 540], [900, 540], [900, 600], [300, 600]]]))
+    })
+
     it('stays where there are two of it', async () => {
       const joined = [[60, 690, 940, 757], [293, 605, 366, 836], [632, 605, 705, 836]]
       const split = [[43, 182, 484, 207], [300, 110, 364, 306], [516, 182, 957, 207], [636, 110, 700, 306]]
