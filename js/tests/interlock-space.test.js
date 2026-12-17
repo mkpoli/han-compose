@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { tianCut } from '../src/component-forms.js'
 import { Composer } from '../src/compose.js'
-import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision } from '../src/interlock-space.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from '../src/interlock-space.js'
 import { EM_BOX, fill, groupRings, placed } from '../src/geometry.js'
 
 function rectContour(x0, y0, x1, y1) {
@@ -388,6 +389,19 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect((lower.target[0] + lower.target[2]) / 2).toBe(430)
     expect(lower.target[2] - lower.target[0]).toBeGreaterThanOrEqual(540 * 0.95)
     expect(lower.target[3]).toBeGreaterThanOrEqual(400)
+  })
+
+  test('trims the slanted first stroke of 天 to the arch and leaves any other part alone', () => {
+    const outline = points => ({ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: Float64Array.from(points), heavy: Float64Array.from(points) })
+    const contours = [outline([160, 330, 160, 290, 840, 360, 840, 400]), rectContour(130, 180, 870, 220), rectContour(470, 200, 530, 340), rectContour(150, 0, 850, 50), rectContour(470, 40, 530, 190)]
+    const arch = makePlaced([rectContour(100, 680, 900, 760), rectContour(100, 250, 220, 760), rectContour(780, 250, 900, 760)], [100, 250, 900, 760])
+    const other = makePlaced(contours, [130, 0, 870, 400])
+    expect(trimFirstStroke([arch], [other])).toBe(false)
+    const piece = tianCut(other.part, '天', 'sans'), tian = { ...other, part: piece }
+    expect(inkOverlap([arch], [tian])).toBeGreaterThan(0.01)
+    expect(trimFirstStroke([arch], [tian])).toBe(true)
+    expect(inkOverlap([arch], [tian])).toBe(0)
+    expect(tian.part.contours.slice(1).map(c => Array.from(c.light))).toEqual(piece.contours.slice(1).map(c => Array.from(c.light)))
   })
 
   test('caps whole-component narrowing at 0.90 when both arch legs squeeze a full-width frame', () => {

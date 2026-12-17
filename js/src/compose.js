@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision } from './interlock-space.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -389,6 +389,8 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
+/** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
+const INTERLOCK_WELD = 0.007
 /** The tallest a part may be, as a share of its width, to count as a flat bar for `closed`. */
 const BAR_FLAT = 0.25
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
@@ -9251,8 +9253,18 @@ export class Composer {
       const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
-        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
-        this.interlocked.push([a, b, inkOverlap(a, b)])
+        const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
+        resolveInterlockCollision(a, b, { stem })
+        let overlap = inkOverlap(a, b)
+        if (overlap > INTERLOCK_WELD) {
+          const fitted = b.map(p => [p.part, p.target])
+          b.forEach((p, i) => { [p.part, p.target] = laid[i] })
+          if (trimFirstStroke(a, b)) resolveInterlockCollision(a, b, { stem })
+          const trimmed = inkOverlap(a, b)
+          if (trimmed < overlap) overlap = trimmed
+          else b.forEach((p, i) => { [p.part, p.target] = fitted[i] })
+        }
+        this.interlocked.push([a, b, overlap])
         continue
       }
       if (closed) continue

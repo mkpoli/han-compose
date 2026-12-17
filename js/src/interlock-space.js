@@ -7,6 +7,7 @@
 // (whether a separate contour or welded into a single outline like serif 豕 in 豢), clamp the
 // protruding side(s) to fit the arch opening, then resolve any remaining 2D ink weld rigidly.
 import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
+import { firstStrokeTrims } from './component-forms.js'
 
 const GRID_SIZE = 128
 const RAW_OVERLAP_TOL = 0.0005
@@ -630,6 +631,43 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
   }
 
   return changed
+}
+
+const TRIM_STEP = 0.05
+const TRIM_MOST = 0.5
+
+/**
+ * Shorten the slanted stroke `b` leads with (天 under 𡗗 in the brush faces) until each end stands
+ * clear of `a`'s leg. No raster row holds the whole of such a stroke, so its ends are moved as
+ * strokes. An end gives up at most half its reach from the stem, and only where that helps.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ size?: number }} [options]
+ * @returns {boolean} Whether the stroke was shortened.
+ */
+export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
+  if (b.length !== 1 || !isMovablePart(b[0])) return false
+  const [part] = b, drawn = part.part, trims = firstStrokeTrims(drawn)
+  if (!trims) return false
+  const maskA = fill(groupRings(a), size, EM_BOX), clearMaskA = dilateMask(maskA, size, 1)
+  const middle = (part.target[0] + part.target[2]) / 2
+  const shares = [0, 0]
+  const crowding = () => {
+    part.part = shares.some(Boolean) ? trims(shares) : drawn
+    const { left, right } = overlapMetrics(maskA, clearMaskA, b, middle, size)
+    return [left, right]
+  }
+  for (const side of [0, 1]) {
+    let best = crowding()[side], kept = 0
+    for (let share = TRIM_STEP; best > 0 && share <= TRIM_MOST + 1e-9; share += TRIM_STEP) {
+      shares[side] = share
+      const now = crowding()[side]
+      if (now < best) { best = now; kept = share }
+    }
+    shares[side] = kept
+  }
+  crowding()
+  return shares.some(Boolean)
 }
 
 /**
