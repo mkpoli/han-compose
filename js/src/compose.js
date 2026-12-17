@@ -31,6 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -388,12 +389,17 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
+/** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
+const INTERLOCK_WELD = 0.007
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
 /** The steepest such a bar runs: the brush faces slant theirs. A straight last stroke steeper than
  *  that, up to `SLANT_SLOPE`, is a slanted one, as 彡 ends. */
 const BAR_SLOPE = 0.12, SLANT_SLOPE = 0.6
+/** A last bar shorter than the strokes above it: the steps its foot is followed in across the group,
+ *  the jump in height that ends it, and the least share of the group's width it spans. */
+const SHORT_BAR_STEPS = 40, SHORT_BAR_JUMP = 0.05, SHORT_BAR_SPAN = 0.4
 /** How many places across a part its lowest ink is read at. */
 const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
@@ -1687,6 +1693,7 @@ export class Composer {
     // Stacked operand pairs, settled against their ink once the drawing is weighted.
     this.columns = []
     this.spaced = []
+    this.interlocked = []
     this.joints = []
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
@@ -2467,6 +2474,7 @@ export class Composer {
     this.nativeEnclosures.clear()
     this.columns.length = 0
     this.spaced.length = 0
+    this.interlocked.length = 0
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
@@ -2554,6 +2562,7 @@ export class Composer {
         this.settleSweeps()
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
       // The bundled body is Noto's: a face with its own forms keeps the drawing it made. A nested
@@ -6641,7 +6650,7 @@ export class Composer {
     }
     if (this._probingSubtrees.has(raw)) return baseRec
     this._probingSubtrees.add(raw)
-    const cols = this.columns.length, sp = this.spaced.length, jts = this.joints.length, sw = this.sweeps.length
+    const cols = this.columns.length, sp = this.spaced.length, il = this.interlocked.length, jts = this.joints.length, sw = this.sweeps.length
     const prevTrace = this.ruleTrace
     this.ruleTrace = null
     let measured = null
@@ -6654,6 +6663,7 @@ export class Composer {
       this._probingSubtrees.delete(raw)
       this.columns.length = cols
       this.spaced.length = sp
+      this.interlocked.length = il
       this.joints.length = jts
       this.sweeps.length = sw
       this.ruleTrace = prevTrace
@@ -7101,7 +7111,7 @@ export class Composer {
     if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups, region)
@@ -7858,7 +7868,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups, region)
@@ -9697,13 +9707,30 @@ export class Composer {
     return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
-  space(axis, groups, nested = false) {
+  space(axis, groups, nested = false, yieldEnabled = true) {
     if (this.partial) return
     const C = this.C
     const least = this.facingLeast(axis)
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
-      if (axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)) continue
+      const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
+      if (axis === 1 && yieldEnabled
+          && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
+        const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
+        resolveInterlockCollision(a, b, { stem })
+        let overlap = inkOverlap(a, b)
+        if (overlap > INTERLOCK_WELD) {
+          const fitted = b.map(p => [p.part, p.target])
+          b.forEach((p, i) => { [p.part, p.target] = laid[i] })
+          if (trimFirstStroke(a, b)) resolveInterlockCollision(a, b, { stem })
+          const trimmed = inkOverlap(a, b)
+          if (trimmed < overlap) overlap = trimmed
+          else b.forEach((p, i) => { [p.part, p.target] = fitted[i] })
+        }
+        this.interlocked.push([a, b, overlap])
+        continue
+      }
+      if (closed) continue
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
@@ -9728,6 +9755,19 @@ export class Composer {
       const gaps = facing(a, b, axis)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
+    }
+  }
+
+  /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
+   *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+  clearInterlocks(out) {
+    const drawn = new Set(out), slack = this.staticFace ? 0.0005 : 0.005
+    for (const [a, b, overlap] of this.interlocked) {
+      const parts = [...a, ...b]
+      if (parts.every(p => drawn.has(p)) && parts.some(p => !p.fixed && p.weight?.some(Boolean))
+          && inkOverlap(a, b) > overlap + slack) {
+        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+      }
     }
   }
 
@@ -10670,28 +10710,82 @@ function peakOf(group) {
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
  *  does not reach over `x`. Read from the ink at places across the group and set on one line through
  *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness.
+ *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read,
+ *  and where the last one curves, the stroke itself at `x`.
  *  `slanted` marks a stroke too steep for a bar.
  *  @returns {([number, number] & { slanted?: boolean }) | null} */
 function barOver(group, x) {
-  const contours = group.flatMap(drawnContours)
+  const drawn = group.map(drawnContours)
   let left = Infinity, right = -Infinity
-  for (const points of contours) for (let k = 0; k < points.length; k += 2) {
+  for (const points of drawn.flat()) for (let k = 0; k < points.length; k += 2) {
     left = Math.min(left, points[k]); right = Math.max(right, points[k])
   }
   const width = right - left
   if (!(width > 0) || x < left || x > right) return null
-  const edgesAt = at => {
-    const edges = []
+  const edgesAt = at => inkEdges(drawn, at)
+  return barAcross(edgesAt, left, right, x) ?? shortBar(edgesAt, left, right, x) ?? strokeOver(edgesAt, width, x)
+}
+
+/** The lowest stroke passing over `x` where the group ends in no straight one: the curved foot of a
+ *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. */
+function strokeOver(edgesAt, width, x) {
+  const [foot, head] = edgesAt(x)
+  return head - foot <= BAR_THICK * width ? [foot, head] : null
+}
+
+/** The heights where ink starts and ends at `at`, lowest first. Strokes drawn as outlines of their own
+ *  overlap, as a stem and the bar it crosses do, and count as one run of ink. Each part is wound by
+ *  itself, since a mirrored one runs the other way. */
+function inkEdges(drawn, at) {
+  const runs = []
+  for (const contours of drawn) {
+    const crossings = []
     for (const points of contours) {
       const n = points.length
       for (let k = 0; k < n; k += 2) {
         const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-        if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
+        if ((x0 <= at) !== (x1 <= at)) crossings.push([y0 + (at - x0) / (x1 - x0) * (y1 - y0), x1 > x0 ? 1 : -1])
       }
     }
-    return edges.sort((a, b) => a - b)
+    crossings.sort((a, b) => a[0] - b[0])
+    let winding = 0, foot = 0
+    for (const [y, turn] of crossings) {
+      if (winding === 0) foot = y
+      winding += turn
+      if (winding === 0) runs.push([foot, y])
+    }
   }
-  const reads = []
+  runs.sort((a, b) => a[0] - b[0])
+  const edges = []
+  for (const [foot, head] of runs) {
+    if (edges.length && foot <= edges[edges.length - 1]) edges[edges.length - 1] = Math.max(edges[edges.length - 1], head)
+    else edges.push(foot, head)
+  }
+  return edges
+}
+
+/** The bar over `x` where it is narrower than the ink from `left` to `right`: the lowest ink is
+ *  followed out from `x` to where it jumps, and read between the two jumps. */
+function shortBar(edgesAt, left, right, x) {
+  const width = right - left, step = width / SHORT_BAR_STEPS
+  const end = side => {
+    let at = x, foot = edgesAt(x)[0]
+    while (foot !== undefined && at + side * step > left && at + side * step < right) {
+      const next = edgesAt(at + side * step)[0]
+      if (next === undefined || Math.abs(next - foot) > SHORT_BAR_JUMP * width) break
+      at += side * step; foot = next
+    }
+    return at
+  }
+  const from = end(-1), to = end(1)
+  if (to - from < SHORT_BAR_SPAN * width || to - from > width - 3 * step) return null
+  const bar = barAcross(edgesAt, from, to, x)
+  return bar?.slanted ? null : bar
+}
+
+/** The foot and head at `x` of the one straight stroke that is the lowest ink from `left` to `right`. */
+function barAcross(edgesAt, left, right, x) {
+  const width = right - left, reads = []
   for (let i = 1; i <= BAR_READS; i++) {
     const at = left + width * (i / (BAR_READS + 1)), edges = edgesAt(at)
     if (edges.length < 2) return null
