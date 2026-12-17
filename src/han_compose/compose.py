@@ -3659,7 +3659,7 @@ class Composer:
         character with a part the font cannot draw, and one whose pocket the sequence numbers."""
         op, inner = node[0], node[2]
         head, first, second = outer
-        if isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
+        if op not in ENCLOSE or isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
