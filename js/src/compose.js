@@ -388,6 +388,11 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
+/** The tallest a part may be, as a share of its width, to count as a flat bar for `closed`. */
+const BAR_FLAT = 0.25
+/** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
+ *  (工 and 王 in the slanted faces, 米) that must stay clear of a bar above it. */
+const BAR_LED_HEAD = 0.2, BAR_LED_SPAN = 0.5
 /** The least share of a three-band stack's height an enclosed middle band takes: a 口 or 日
  *  compressed to a sliver reads as a gap between two bars. */
 const MIDDLE_BAND = 0.4
@@ -9776,7 +9781,16 @@ export class Composer {
     // reaches the 一's band but leaves a seam under the bar, which the 衣's own overlap closes.
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
-    const meet = aboveBottom + reach
+    let meet = aboveBottom + reach
+    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A flat
+    // bar has no such hollow: the same overlap runs a peak out through it (⿱一大 read as 夫) and lays
+    // a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
+    const bar = barOver(above, peakOf(below))
+    if (bar && meet > bar[1]) {
+      if (topSpan(below, box, BAR_LED_HEAD) >= BAR_LED_SPAN) return false
+      meet = (bar[0] + bar[1]) / 2
+      if (meet <= box[3]) return false
+    }
     // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
     // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
     if (meet - box[3] <= CLOSED_SHARE * reach) return false
@@ -10179,12 +10193,38 @@ function inkBounds(group) {
   return [x0, y0, x1, y1]
 }
 
-/** How much of its own width a group's ink spans within the top `COVER_HEAD` of its height: 1 for a
+/** Where a group's highest point stands across its width. */
+function peakOf(group) {
+  let x = 0, top = -Infinity
+  for (const part of group) for (const points of drawnContours(part))
+    for (let k = 0; k < points.length; k += 2) if (points[k + 1] > top) { top = points[k + 1]; x = points[k] }
+  return x
+}
+
+/** The foot and head of a flat bar's ink at `x`, the lowest where several lie there, or null where
+ *  the group is not flat or does not reach over `x`. Read from the ink, since a serif or a slant
+ *  makes the box taller than the bar. */
+function barOver(group, x) {
+  const box = bounds(group)
+  if (box[3] - box[1] > BAR_FLAT * (box[2] - box[0])) return null
+  const edges = []
+  for (const part of group) for (const points of drawnContours(part)) {
+    const n = points.length
+    for (let k = 0; k < n; k += 2) {
+      const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
+      if ((x0 <= x) !== (x1 <= x)) edges.push(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
+    }
+  }
+  edges.sort((a, b) => a - b)
+  return edges.length > 1 ? [edges[0], edges[1]] : null
+}
+
+/** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
  *  component led by a bar the full width of itself, near 0 for one tapering to a point. */
-function topSpan(group, box) {
+function topSpan(group, box, head = COVER_HEAD) {
   const height = box[3] - box[1], width = box[2] - box[0]
   if (height <= 0 || width <= 0) return 0
-  const band = box[3] - COVER_HEAD * height
+  const band = box[3] - head * height
   let x0 = Infinity, x1 = -Infinity
   for (const part of group) for (const points of drawnContours(part))
     for (let k = 0; k < points.length; k += 2) {
