@@ -325,6 +325,22 @@ test('the shoulder of the stem stays put when a short first stroke is lengthened
   expect(points[12] - points[0]).toBeGreaterThan(800)
 })
 
+test('a lengthened first stroke is drawn out along its whole upper edge', () => {
+  const first = [340, 380, 660, 400, 660, 460, 540, 452, 460, 447, 340, 440]
+  const rest = [[100, 240, 900, 300], [60, -60, 940, 0], [470, -10, 530, 390]]
+  const piece = makePart([{ ops: commands('M' + 'L'.repeat(first.length / 2 - 1)), light: first, heavy: first },
+    ...rest.map(r => ({ ops: commands('MLLL'), light: rect(r), heavy: rect(r) }))])
+  const points = tianCut(piece, longer, 'sans').contours[0].light
+  expect(points[6] - points[8]).toBeGreaterThan(2 * (first[6] - first[8]))
+  expect(points.filter((_, i) => i % 2)).toEqual(first.filter((_, i) => i % 2))
+})
+
+test('a stem drawn up into the first stroke keeps its width when the stroke is lengthened', () => {
+  const stem = [470, -10, 530, 440]
+  const piece = cutOf([[340, 380, 660, 440], [100, 240, 900, 300], [60, -60, 940, 0], stem])
+  expect(tianCut(piece, longer, 'sans').contours[3].light).toEqual(rect(stem))
+})
+
 test('a short first stroke over ink as wide as itself is still lengthened', () => {
   const piece = cutOf([[355, 380, 645, 440], [100, 240, 900, 300], [360, 290, 640, 390], [60, -60, 940, 0], [470, -10, 530, 250]])
   const [left, right] = firstOf(tianCut(piece, longer, 'sans'))
