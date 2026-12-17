@@ -7,8 +7,8 @@ import { compose, createSource } from '../src/loader.js'
 
 const exportsDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7')
 const localFaces = [
-  ['sans', path.join(exportsDir, 'sans-6290a89'), true],
-  ['serif', path.join(exportsDir, 'serif-6290a89'), true],
+  ['sans', path.join(exportsDir, 'sans-6290a89'), false],
+  ['serif', path.join(exportsDir, 'serif-6290a89'), false],
   ['woodblock', path.join(exportsDir, 'woodblock-7719093'), true],
   ['pen-writing', path.join(exportsDir, 'kaisho-b53713c'), true],
   ['fangsong', path.join(exportsDir, 'fangsong-b53713c'), false],
@@ -32,9 +32,9 @@ const mockStore = () => ({
   places: () => [],
 })
 
-describe('native 徽 identity across JP and CN faces', () => {
-  it('maps ⿲彳⿱山糸攵 and ⿰彳⿰⿱山糸攵 to 徽 on no-bar faces only', () => {
-    for (const fontStyle of ['sans', 'serif', 'pen-writing', 'woodblock']) {
+describe('native 徽 identity and frame extraction across all faces', () => {
+  it('maps ⿲彳⿱山糸攵 and ⿰彳⿰⿱山糸攵 to native 徽 on barless faces only', () => {
+    for (const fontStyle of ['pen-writing', 'woodblock']) {
       const composer = new Composer(mockStore(), { fontStyle })
       expect(composer.bySequence('⿲彳⿱山糸攵')).toBe('徽')
       expect(composer.bySequence('⿰彳⿰⿱山糸攵')).toBe('徽')
@@ -45,25 +45,25 @@ describe('native 徽 identity across JP and CN faces', () => {
     }
   })
 
-  it('maps ⿲彳⿳山一糸攵 and ⿰彳⿰⿳山一糸攵 to 徽 on barred faces only', () => {
-    for (const fontStyle of ['fangsong', 'regular']) {
+  it('maps ⿲彳⿳山一糸攵 and ⿰彳⿰⿳山一糸攵 to native 徽 on barred faces while preloading 徽 for ⿲彳⿱山糸攵', () => {
+    for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular']) {
       const composer = new Composer(mockStore(), { fontStyle })
       expect(composer.bySequence('⿲彳⿳山一糸攵')).toBe('徽')
       expect(composer.bySequence('⿰彳⿰⿳山一糸攵')).toBe('徽')
       expect(composer.bySequence('⿲彳⿱山糸攵')).toBeNull()
       expect(composer.bySequence('⿰彳⿰⿱山糸攵')).toBeNull()
       expect(designedSources(['⿲', '彳', ['⿳', '山', '一', '糸'], '攵'], fontStyle).includes('徽')).toBe(true)
-      expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], fontStyle).includes('徽')).toBe(false)
+      expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], fontStyle).includes('徽')).toBe(true)
     }
   })
 
   it('respects exclude for 徽', () => {
-    const composer = new Composer(mockStore(), { fontStyle: 'sans', exclude: ['徽'] })
+    const composer = new Composer(mockStore(), { fontStyle: 'pen-writing', exclude: ['徽'] })
     expect(composer.bySequence('⿲彳⿱山糸攵')).toBeNull()
   })
 
   for (const [fontStyle, dir, noBar] of localFaces) {
-    it.if(fs.existsSync(dir))(`draws native 徽 for its matching spelling in ${fontStyle}`, async () => {
+    it.if(fs.existsSync(dir))(`draws native 徽 or native-frame ⿲彳⿱山糸攵 in ${fontStyle}`, async () => {
       const src = localSource(dir)
       const noBarDrawing = await compose(src, '⿲彳⿱山糸攵', { fontStyle })
       const nestedNoBar = await compose(src, '⿰彳⿰⿱山糸攵', { fontStyle })
@@ -72,19 +72,27 @@ describe('native 徽 identity across JP and CN faces', () => {
         expect(noBarDrawing.origins).toEqual(['glyph 徽'])
         expect(nestedNoBar.origins).toEqual(['glyph 徽'])
       } else {
-        expect(noBarDrawing.origins).not.toEqual(['glyph 徽'])
+        expect(noBarDrawing.parts).toHaveLength(4)
+        expect(noBarDrawing.parts[3].origin).toBe('host 徽')
         expect(barredDrawing.origins).toEqual(['glyph 徽'])
       }
-      // Composed ⿲彳⿱山糸攵 (separate mode, and default on barred faces) keeps 山 compact
-      // and gives 攵 a full right-column share interlocked with the middle stack.
+      // Separate mode extracts native 彳/攵 from 徽 (with 微 fallback for fangsong 彳)
+      // and keeps 山 compact above 糸.
       const composed = await compose(src, '⿲彳⿱山糸攵', { fontStyle, separate: true })
       expect(composed.parts).toHaveLength(4)
       const [chi, shan, si, pu] = composed.parts
+      expect(pu.origin).toBe('host 徽')
+      if (fontStyle !== 'fangsong') expect(chi.origin).toBe('host 徽')
       const totalW = pu.box[0] + pu.box[2] - chi.box[0]
       const totalH = Math.max(chi.box[3], pu.box[3])
       expect(shan.box[3] / totalH).toBeLessThan(0.36)
       expect(pu.box[2] / totalW).toBeGreaterThan(0.35)
       expect(si.box[1]).toBeGreaterThan(shan.box[1])
+
+      // Excluding 徽 falls back to compactHui without crashing.
+      const excluded = await compose(src, '⿲彳⿱山糸攵', { fontStyle, exclude: ['徽'] })
+      expect(excluded.parts).toHaveLength(4)
+      expect(excluded.origins.every(o => o !== 'host 徽' && o !== 'glyph 徽')).toBe(true)
     })
   }
 })
