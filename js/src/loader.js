@@ -329,24 +329,29 @@ const setsParts = tree => Array.isArray(tree) && (tree.length > 2 || tree.slice(
  *  A character turned or mirrored whole (⿾正) is resolved through the table and laid out by none. */
 const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layout: setsParts(tree) }) : []
 
-// 禺 supplies an optional cut. Keep explicit operands in the required load,
-// even if one shares a shard with the donor. A failed cut can be retried
-// on the next drawing without caching an empty shard.
+// Keep explicit operands in the required load, even when they share a shard
+// with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
-  const optional = donors.includes('禺')
-  const required = optional ? donors.filter(ch => ch !== '禺') : donors
+  const cuts = new Map()
+  if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
+  if (donors.includes('㇉')) {
+    if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
+    if (donors.includes('艹')) cuts.set('艹', ['yu-specimen'])
+  }
+  const required = donors.filter(ch => !cuts.has(ch))
   const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
   const load = source.load([...modelOf(source, tree), ...records])
-  if (!optional || exclude.includes('禺')) {
-    await load
-    return null
-  }
-  const cut = source.load(source.filesOf(['禺'], exclude)).then(() => null, error => {
-    if (error?.name === 'AbortError') throw error
-    return ['rou-overlay']
+  const optional = Array.from(cuts, async ([ch, rules]) => {
+    try {
+      if (!exclude.includes(ch)) await source.load(source.filesOf([ch], exclude))
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error
+      return rules
+    }
+    return []
   })
-  const [, disableRules] = await Promise.all([load, cut])
-  return disableRules
+  const [, ...disabled] = await Promise.all([load, ...optional])
+  return disabled.flat()
 }
 
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */
