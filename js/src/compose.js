@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { isInterlockedVerticalPair, resolveInterlockCollision } from './interlock-space.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
@@ -1604,6 +1604,7 @@ export class Composer {
     // Stacked operand pairs, settled against their ink once the drawing is weighted.
     this.columns = []
     this.spaced = []
+    this.interlocked = []
     this.joints = []
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
@@ -2366,6 +2367,7 @@ export class Composer {
     this.nativeEnclosures.clear()
     this.columns.length = 0
     this.spaced.length = 0
+    this.interlocked.length = 0
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
@@ -6371,7 +6373,7 @@ export class Composer {
     }
     if (this._probingSubtrees.has(raw)) return baseRec
     this._probingSubtrees.add(raw)
-    const cols = this.columns.length, sp = this.spaced.length, jts = this.joints.length, sw = this.sweeps.length
+    const cols = this.columns.length, sp = this.spaced.length, il = this.interlocked.length, jts = this.joints.length, sw = this.sweeps.length
     const prevTrace = this.ruleTrace
     this.ruleTrace = null
     let measured = null
@@ -6384,6 +6386,7 @@ export class Composer {
       this._probingSubtrees.delete(raw)
       this.columns.length = cols
       this.spaced.length = sp
+      this.interlocked.length = il
       this.joints.length = jts
       this.sweeps.length = sw
       this.ruleTrace = prevTrace
@@ -8954,6 +8957,7 @@ export class Composer {
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+        this.interlocked.push([a, b, inkOverlap(a, b)])
         continue
       }
       if (closed) continue
@@ -8981,6 +8985,14 @@ export class Composer {
       const gaps = facing(a, b, axis)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
+    }
+    // An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
+    for (const [a, b, overlap] of this.interlocked) {
+      const parts = [...a, ...b]
+      if (parts.every(p => drawn.has(p)) && parts.some(p => !p.fixed && p.weight?.some(Boolean))
+          && inkOverlap(a, b) > overlap + 0.005) {
+        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+      }
     }
   }
 

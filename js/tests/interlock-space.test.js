@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { isInterlockedVerticalPair, resolveInterlockCollision } from '../src/interlock-space.js'
+import { Composer } from '../src/compose.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision } from '../src/interlock-space.js'
 import { EM_BOX, fill, groupRings, placed } from '../src/geometry.js'
 
 function rectContour(x0, y0, x1, y1) {
@@ -183,6 +184,71 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(resolveInterlockCollision([topArch], [settled], { stem: 80 })).toBe(true)
     expect(settled.part.contours[0].light[0]).toBeGreaterThan(220)
     expect(isInterlockedVerticalPair([topArch], [{ ...lower(), flips: ['x'] }])).toBe(false)
+  })
+
+  describe('joints and weights of a shortened bar', () => {
+    const arch = () => [makePlaced([
+      rectContour(120, 620, 880, 700), rectContour(120, 200, 220, 700), rectContour(780, 200, 880, 700),
+    ], [120, 200, 880, 700])]
+    const outline = (/** @type {number[]} */ light, heavy = light) => ({
+      ops: Array.from({ length: light.length / 2 }, (_, i) => [i ? 'L' : 'M', 1]),
+      light: Float64Array.from(light), heavy: Float64Array.from(heavy),
+    })
+
+    test('keeps the floor of a frame on its uprights', () => {
+      const bars = [rectContour(160, 380, 840, 440), rectContour(160, 220, 840, 260),
+        rectContour(160, 220, 220, 440), rectContour(780, 220, 840, 440)]
+      const frame = makePlaced(bars, [160, 220, 840, 440])
+      resolveInterlockCollision(arch(), [frame], { stem: 80 })
+      frame.part.contours.forEach((/** @type {any} */ c, /** @type {number} */ i) => expect(Array.from(c.light)).toEqual(Array.from(bars[i].light)))
+    })
+
+    test('keeps a lintel on uprights that are separate parts', () => {
+      const boxes = [[160, 380, 840, 440], [160, 60, 220, 440], [780, 60, 840, 440]]
+      const parts = boxes.map(b => ({ ...makePlaced([rectContour(...b)], b), fixed: true }))
+      resolveInterlockCollision(arch(), parts, { stem: 80 })
+      expect(Array.from(parts[0].part.contours[0].light)).toEqual(Array.from(rectContour(160, 380, 840, 440).light))
+      expect(parts[0].target[0]).toBeCloseTo(parts[1].target[0], 5)
+      expect(parts[0].target[2]).toBeCloseTo(parts[2].target[2], 5)
+    })
+
+    test('keeps the ends of a weighted welded bar upright', () => {
+      const light = [150, 440, 850, 440, 850, 380, 560, 380, 560, 60, 440, 60, 440, 380, 150, 380]
+      const heavy = light.map((v, i) => (i % 2 && v > 60 ? v + 30 : v))
+      const p = { ...makePlaced([outline(light, heavy)], [150, 60, 850, 440]), weight: [1, 1], fixed: true }
+      resolveInterlockCollision(arch(), [p], { stem: 80 })
+      const out = p.part.contours[0].light
+      expect(out[0]).toBeGreaterThan(200)
+      expect(out[14]).toBeCloseTo(out[0], 5)
+      expect(out[4]).toBeCloseTo(out[2], 5)
+    })
+
+    test('refits a pair only when its final weight brings the strokes together', () => {
+      const light = [150, 400, 850, 400, 850, 440, 150, 440], heavy = [90, 380, 910, 380, 910, 460, 90, 460]
+      const top = arch(), lower = makePlaced([outline(light, heavy), rectContour(480, 60, 520, 400)], [150, 60, 850, 440])
+      resolveInterlockCollision(top, [lower], { stem: 80 })
+      const overlap = inkOverlap(top, [lower])
+      const clear = () => Composer.prototype.clear.call(
+        /** @type {any} */ ({ spaced: [], interlocked: [[top, [lower], overlap]], stem0: [[80]] }), [...top, lower])
+      lower.weight = [0.05, 0.05]
+      const before = lower.target.slice(), points = Array.from(lower.part.contours[0].light)
+      clear()
+      expect(lower.target).toEqual(before)
+      expect(Array.from(lower.part.contours[0].light)).toEqual(points)
+      lower.weight = [1, 1]
+      const welded = inkOverlap(top, [lower])
+      expect(welded).toBeGreaterThan(overlap + 0.005)
+      clear()
+      expect(inkOverlap(top, [lower])).toBeLessThan(welded)
+    })
+
+    test('leaves a wide body under a welded bar at its width', () => {
+      const p = makePlaced([outline([150, 440, 850, 440, 850, 380, 700, 380, 700, 60, 300, 60, 300, 380, 150, 380])], [150, 60, 850, 440])
+      resolveInterlockCollision(arch(), [p], { stem: 80 })
+      const out = p.part.contours[0].light
+      expect(out[0]).toBeGreaterThan(200)
+      for (const [i, x] of [[3, 700], [4, 700], [5, 300], [6, 300]]) expect(out[2 * i]).toBeCloseTo(x, 5)
+    })
   })
 
   test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {

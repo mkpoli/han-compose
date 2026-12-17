@@ -91,6 +91,18 @@ function overlapMetrics(maskA, clearMaskA, b, bCx, size) {
 }
 
 /**
+ * The share of `b`'s ink that lies on `a`'s, as both are drawn with their present weights.
+ * @param {any[]} a
+ * @param {any[]} b
+ */
+export function inkOverlap(a, b) {
+  const maskA = fill(groupRings(a), GRID_SIZE, EM_BOX), maskB = fill(groupRings(b), GRID_SIZE, EM_BOX)
+  let both = 0, total = 0
+  for (let i = 0; i < maskB.length; i++) if (maskB[i]) { total++; both += maskA[i] }
+  return both / Math.max(total, 1)
+}
+
+/**
  * Scan `maskA` outward from `(midCol, row)` to find the nearest left or right arch wall x-coord.
  * @param {Uint8Array} maskA
  * @param {number} size
@@ -209,6 +221,26 @@ function hasCornerStemBelow(maskP, size, xLo, xHi, barBottomY, heightB, unitX, u
 }
 
 /**
+ * Whether other ink of the operand meets a bar within `span` of either end, as the uprights of a
+ * frame meet its floor.
+ * @param {Uint8Array} others the operand's raster without the bar
+ * @param {number} size
+ * @param {{ x0: number, y0: number, x1: number, y1: number }} bar
+ * @param {number} span
+ */
+function hasJointAtEnds(others, size, bar, span) {
+  const unitX = (EM_BOX[2] - EM_BOX[0]) / size, unitY = (EM_BOX[3] - EM_BOX[1]) / size
+  const r0 = Math.max(0, Math.floor((EM_BOX[3] - bar.y1) / unitY) - 1)
+  const r1 = Math.min(size - 1, Math.ceil((EM_BOX[3] - bar.y0) / unitY))
+  for (const [lo, hi] of [[bar.x0, bar.x0 + span], [bar.x1 - span, bar.x1]]) {
+    const c0 = Math.max(0, Math.floor((lo - EM_BOX[0]) / unitX))
+    const c1 = Math.min(size - 1, Math.ceil((hi - EM_BOX[0]) / unitX) - 1)
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (others[r * size + c]) return true
+  }
+  return false
+}
+
+/**
  * The horizontal bar at the top of a raster whose strokes share one outline: its ink, its rows, the
  * columns where the strokes below join it, and the `body` ink that stands on it above those columns. `null` without a run of `minRun` cells.
  * @param {Uint8Array} mask
@@ -235,11 +267,13 @@ function weldedBar(mask, size, rTop, rLimit, minRun) {
     if (run[1] > len) { barRow = r; lo = run[0]; len = run[1] }
   }
   if (barRow < 0 || len < minRun) return null
+  // A wide body under the bar is narrower than the bar itself.
+  const barRun = Math.max(minRun, 0.8 * len)
   let bottomRow = barRow
-  while (bottomRow < size - 1 && longestRun(bottomRow + 1)[1] >= minRun) bottomRow++
+  while (bottomRow < size - 1 && longestRun(bottomRow + 1)[1] >= barRun) bottomRow++
 
   let topRow = barRow
-  while (topRow > 0 && longestRun(topRow - 1)[1] >= minRun) topRow--
+  while (topRow > 0 && longestRun(topRow - 1)[1] >= barRun) topRow--
 
   /**
    * Ink in rows `[r0..r1]` connected to the cells of `stack`.
@@ -330,6 +364,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
   const unitX = (EM_BOX[2] - EM_BOX[0]) / size
   const unitY = (EM_BOX[3] - EM_BOX[1]) / size
   const margin = Math.max(14, 0.18 * Math.max(stem, 40))
+  // A bar's upright can be a separate part of the same operand.
+  const maskB = fill(groupRings(b), size, EM_BOX)
   let changed = false
 
   for (const p of b) {
@@ -378,7 +414,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const r1 = Math.min(size - 1, Math.ceil((EM_BOX[3] - (barBottomY - 0.35 * heightB)) / unitY))
       for (let r = r0; r <= r1; r++) {
         const base = r * size
-        for (let c = c0; c <= c1; c++) if (maskP[base + c]) return true
+        for (let c = c0; c <= c1; c++) if (maskB[base + c]) return true
       }
       return false
     }
@@ -389,8 +425,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const lower = top ? bars.filter(c => c !== top && c.y1 < top.y0) : []
     for (const best of top ? [top, ...lower] : []) {
       const cornerSpan = Math.max(0.16 * best.w, 0.9 * Math.max(stem, 40))
-      const leftCorner = hasCornerStemBelow(maskP, size, best.x0, best.x0 + cornerSpan, best.y0, heightB, unitX, unitY)
-      const rightCorner = hasCornerStemBelow(maskP, size, best.x1 - cornerSpan, best.x1, best.y0, heightB, unitX, unitY)
+      const leftCorner = hasCornerStemBelow(maskB, size, best.x0, best.x0 + cornerSpan, best.y0, heightB, unitX, unitY)
+      const rightCorner = hasCornerStemBelow(maskB, size, best.x1 - cornerSpan, best.x1, best.y0, heightB, unitX, unitY)
       if (leftCorner && rightCorner) continue
       // When one end forms a right-angle corner (e.g. 弓 vs 刀), only allow retracting the opposite
       // end if it is a true cantilever overhanging empty space (like 刀), not aligned over another
@@ -436,6 +472,10 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       if (!sawLeftWall && !sawRightWall) continue
       if (best !== top) {
         if (leftCorner || rightCorner) continue
+        const others = b.map(q => (q === p
+          ? { ...p, part: { ...p.part, contours: p.part.contours.filter((/** @type {any} */ _, /** @type {number} */ i) => i !== best.index) } }
+          : q))
+        if (hasJointAtEnds(fill(groupRings(others), size, EM_BOX), size, best, cornerSpan)) continue
         shrinkL = shrinkR = Math.max(shrinkL, shrinkR)
       }
       if (shrinkL + shrinkR < 8) continue
@@ -503,8 +543,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const barY = EM_BOX[3] - (barRow + 0.5) * unitY
     const barBotY = barY - 0.5 * Math.max(stem, 40)
     const cornerSpan = Math.max(0.16 * barW, 0.9 * Math.max(stem, 40))
-    const leftCorner = hasCornerStemBelow(maskP, size, barX0, barX0 + cornerSpan, barBotY, heightB, unitX, unitY)
-    const rightCorner = hasCornerStemBelow(maskP, size, barX1 - cornerSpan, barX1, barBotY, heightB, unitX, unitY)
+    const leftCorner = hasCornerStemBelow(maskB, size, barX0, barX0 + cornerSpan, barBotY, heightB, unitX, unitY)
+    const rightCorner = hasCornerStemBelow(maskB, size, barX1 - cornerSpan, barX1, barBotY, heightB, unitX, unitY)
     if (leftCorner && rightCorner) continue
     if (rightCorner && hasSupportBelow(barX0, barX0 + cornerSpan, barBotY)) continue
     if (leftCorner && hasSupportBelow(barX1 - cornerSpan, barX1, barBotY)) continue
@@ -548,13 +588,18 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     // The two ends travel rigidly and the straight shaft between an end and the neck takes up the
     // shortening, so a triangular serif keeps its shape. Outline points off the bar stay put: a
     // neighbouring stroke's tip can reach almost as high as the bar (丿 of 豕).
-    const neckX0 = EM_BOX[0] + bar.neck[0] * unitX
-    const neckX1 = EM_BOX[0] + (bar.neck[1] + 1) * unitX
+    // The outline is read in its light coordinates, so the bar is found in the light drawing too.
+    const light = p.weight?.some(Boolean)
+      ? weldedBar(fill(groupRings([{ ...p, weight: [0, 0] }]), size, EM_BOX), size, rTop, rLimit, (0.45 * widthB) / unitX)
+      : bar
+    if (!light) continue
+    const neckX0 = EM_BOX[0] + light.neck[0] * unitX
+    const neckX1 = EM_BOX[0] + (light.neck[1] + 1) * unitX
     const moveL = newX0 - barX0
     const moveR = barX1 - newX1
-    const nearBar = dilateMask(maskBar, size, 1)
-    const nearBody = dilateMask(bar.body, size, 1)
-    const barFloor = EM_BOX[3] - (bar.bottomRow + 1.5) * unitY
+    const nearBar = dilateMask(light.mask, size, 1)
+    const nearBody = dilateMask(light.body, size, 1)
+    const barFloor = EM_BOX[3] - (light.bottomRow + 1.5) * unitY
     const newContours = p.part.contours.map((/** @type {any} */ c) => {
       const srcL = c.light, srcH = c.heavy, sameHeavy = srcH === srcL
       /** @type {Float64Array | null} */ let outL = null
@@ -565,7 +610,7 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
         if (ty < barFloor) continue
         const col = Math.max(0, Math.min(size - 1, Math.floor((tx - EM_BOX[0]) / unitX)))
         const row = Math.max(0, Math.min(size - 1, Math.floor((EM_BOX[3] - ty) / unitY)))
-        if (!nearBar[row * size + col] || (row <= bar.topRow && nearBody[row * size + col])) continue
+        if (!nearBar[row * size + col] || (row <= light.topRow && nearBody[row * size + col])) continue
         let deltaTx = 0
         if (tx < neckX0 - unitX) deltaTx = Math.min(moveL, neckX0 - unitX - tx)
         else if (tx > neckX1 + unitX) deltaTx = -Math.min(moveR, tx - neckX1 - unitX)
