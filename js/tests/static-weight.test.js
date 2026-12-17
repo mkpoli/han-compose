@@ -51,6 +51,21 @@ it('takes an inset heavy master the other way, as Kureedo\'s contours need', asy
   expect(thin.weight[0]).toBeGreaterThanOrEqual(-0.375)
 })
 
+it('balances synthetic growth against the measured stem and its baked scale', async () => {
+  const loaded = source()
+  await loaded.ready()
+  const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+  const anchor = part([0, 0, 1000, 1000], [0, 0, 1000, 1000], [40, 40])
+  const thin = part([0, 0, 1000, 1000], [0, 0, 500, 500], [60, 60])
+  composer.staticBalance([anchor, thin])
+  expect(thin.weight[0]).toBeCloseTo(0.5, 5)
+  expect(thin.weight[1]).toBeCloseTo(0.5, 5)
+  const baked = part([0, 0, 1000, 1000], [0, 0, 250, 250], [120, 120])
+  baked.part.contours[0].scaled = [2, 2]
+  composer.staticBalance([anchor, baked])
+  expect(baked.weight).toEqual(thin.weight)
+})
+
 const lawFiles = stems => ({
   ...files,
   'manifest.json': JSON.stringify({
