@@ -1324,7 +1324,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const key = keyOf(node)
     if (huiNativeKey(key, style) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
-    if (HUI_NO_BAR_KEYS.has(key) && style === 'fangsong') out.add('微')
+    if (HUI_NO_BAR_KEYS.has(key) && style === 'fangsong') { out.add('微'); out.add('敵') }
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -8386,7 +8386,24 @@ export class Composer {
     if (!rightC.length) return null
     const huiInk = this.ink('徽')
     const rightPart = derived(hui, rightC)
-    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rightPart.box, hui.box, region), huiInk, 'host 徽'), fixed: true }
+    const rightTarget = mapped(rightPart.box, hui.box, region)
+    let rightPlaced = null
+    if (this.fontStyle === 'fangsong') {
+      // FangSong unions 糸's lower-right dot onto 徽's 攵 contour; use clean 敵 攵 in 徽's exact 攵 box.
+      const di = !this.excluded('敵') ? this.drawnGlyph('敵', true) : null
+      if (di) {
+        const [dx0, dy0, dx1, dy1] = di.box, dw = dx1 - dx0, dh = dy1 - dy0
+        const dRight = dw > 0 && dh > 0 ? di.contours.filter(c => {
+          const b = pointsBox(c.light)
+          return (b[0] + b[2]) / 2 > dx0 + 0.55 * dw && b[0] > dx0 + 0.45 * dw
+        }) : []
+        if (dRight.length) {
+          const piece = derived(di, dRight)
+          rightPlaced = { ...placed(piece, piece.box, rightTarget, this.ink('敵'), 'host 敵'), fixed: true }
+        }
+      }
+    }
+    if (!rightPlaced) rightPlaced = { ...placed(rightPart, rightPart.box, rightTarget, huiInk, 'host 徽'), fixed: true }
 
     let leftPlaced = null
     if (leftC.length) {
@@ -8398,7 +8415,7 @@ export class Composer {
     if (!leftPlaced) {
       // FangSong unions lower 彳 with 糸 inside 徽; take 彳 from 微 (else a 3-column host)
       // in 徽's exact left-column slot.
-      const leftSlot = mapped([gx0, gy0, gx0 + 0.315 * gw, gy1], hui.box, region)
+      const leftSlot = mapped([gx0, gy0, gx0 + 0.305 * gw, gy1], hui.box, region)
       const wei = !this.excluded('微') ? this.drawnGlyph('微', true) : null
       if (wei) {
         const [wx0, wy0, wx1, wy1] = wei.box, ww = wx1 - wx0, wh = wy1 - wy0
@@ -8451,8 +8468,8 @@ export class Composer {
     }
 
     // Otherwise (fangsong, regular, woodblock), compose 山 over 糸 inside 徽's native middle span
-    // between the fixed native 彳 and 攵 frame.
-    const midRoom = mapped([gx0 + 0.285 * gw, gy0, gx0 + 0.655 * gw, gy1], hui.box, region)
+    // between the fixed native 彳 and 攵 frame, keeping clear of both side columns.
+    const midRoom = mapped([gx0 + 0.295 * gw, gy0 + 0.015 * gh, gx0 + 0.615 * gw, gy1], hui.box, region)
     const midParts = this.node(['⿱', '山', '糸'], midRoom)
     if (midParts.length === 2) {
       const [topPart, botPart] = midParts
@@ -8465,7 +8482,7 @@ export class Composer {
         topPart.target = [cx - want / 2, ty0, cx + want / 2, ty1]
       }
     }
-    const least = Math.max(12, Math.round((region[2] - region[0]) * 0.014))
+    const least = Math.max(16, Math.round((region[2] - region[0]) * 0.018))
     yieldFacingProtrusions([leftPlaced], midParts, { least, stem: this.stem0[0][0] })
     yieldFacingProtrusions(midParts, [rightPlaced], { least, stem: this.stem0[0][0] })
     return [leftPlaced, ...midParts, rightPlaced]

@@ -73,15 +73,15 @@ describe('native 徽 identity and frame extraction across all faces', () => {
         expect(nestedNoBar.origins).toEqual(['glyph 徽'])
       } else {
         expect(noBarDrawing.parts).toHaveLength(4)
-        expect(noBarDrawing.parts[3].origin).toBe('host 徽')
+        expect(noBarDrawing.parts[3].origin).toBe(fontStyle === 'fangsong' ? 'host 敵' : 'host 徽')
         expect(barredDrawing.origins).toEqual(['glyph 徽'])
       }
-      // Separate mode extracts native 彳/攵 from 徽 (with 微 fallback for fangsong 彳)
-      // and keeps 山 compact above 糸.
+      // Separate mode extracts native 彳/攵 from 徽 (with 微 彳 and 敵 攵 on fangsong where 徽
+      // unions lower 彳 and 糸's dot) and keeps 山 compact above 糸.
       const composed = await compose(src, '⿲彳⿱山糸攵', { fontStyle, separate: true })
       expect(composed.parts).toHaveLength(4)
       const [chi, shan, si, pu] = composed.parts
-      expect(pu.origin).toBe('host 徽')
+      expect(pu.origin).toBe(fontStyle === 'fangsong' ? 'host 敵' : 'host 徽')
       if (fontStyle !== 'fangsong') expect(chi.origin).toBe('host 徽')
       const totalW = pu.box[0] + pu.box[2] - chi.box[0]
       const totalH = Math.max(chi.box[3], pu.box[3])
