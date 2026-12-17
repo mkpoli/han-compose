@@ -8451,7 +8451,7 @@ export class Composer {
       const b = pointsBox(c.light)
       const cw = b[2] - b[0], ch = b[3] - b[1]
       if (b[0] < gx0 + 0.15 * gw) { cleanMid = false; continue }
-      if (b[1] > gy0 + 0.64 * gh && b[3] > gy0 + 0.85 * gh) shanC.push(c)
+      if (b[1] > gy0 + 0.64 * gh && b[3] > gy0 + 0.76 * gh) shanC.push(c)
       else if (cw > 0.30 * gw && ch < 0.12 * gh && b[1] > gy0 + 0.50 * gh && b[3] < gy0 + 0.76 * gh) barC.push(c)
       else if (b[3] < gy0 + 0.70 * gh) siC.push(c)
       else cleanMid = false
