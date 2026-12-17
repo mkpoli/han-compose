@@ -243,6 +243,42 @@ export function findVerticals(parts, box, size = 64, fallback = true) {
 }
 
 /**
+ * Measure the actual ink vertical span `[y0, y1]` of `parts` inside `band` at horizontal coordinate `cx`
+ * (ignoring tall serifs or left/right stroke slant away from `cx`).
+ * Falls back to `[band.y0, band.y1]` when no ink is found in the center slice.
+ * @param {any[]} parts
+ * @param {number[]} box
+ * @param {Band} band
+ * @param {number} cx
+ * @param {number} [size]
+ * @returns {[number, number]}
+ */
+function barSpanAtX(parts, box, band, cx, size = 128) {
+  const info = rasterInfo(parts, box, size)
+  if (!info) return [band.y0, band.y1]
+  const { mask } = info
+  const w = box[2] - box[0], h = box[3] - box[1]
+  if (w <= 0 || h <= 0) return [band.y0, band.y1]
+  const cMid = Math.round(((cx - box[0]) / w) * (size - 1))
+  const cPad = Math.max(1, Math.round(size * 0.04))
+  const c0 = Math.max(0, cMid - cPad), c1 = Math.min(size - 1, cMid + cPad)
+  const r0 = Math.max(0, Math.floor(((box[3] - band.y1) / h) * size) - 1)
+  const r1 = Math.min(size - 1, Math.ceil(((box[3] - band.y0) / h) * size) + 1)
+  let topR = size, botR = -1
+  for (let r = r0; r <= r1; r++) {
+    const off = r * size
+    for (let c = c0; c <= c1; c++) {
+      if (!mask[off + c]) continue
+      if (r < topR) topR = r
+      if (r > botR) botR = r
+      break
+    }
+  }
+  if (botR < topR) return [band.y0, band.y1]
+  return [box[3] - ((botR + 1) / size) * h, box[3] - (topR / size) * h]
+}
+
+/**
  * Normalize a Python-style slice `[start:end]` against length `m`.
  * @param {SliceSpec} spec
  * @param {number} m
@@ -566,12 +602,34 @@ function layoutSliceOverlay(composer, children, spec, region) {
   if (!H.length) return null
 
   const norm = normalizeSlice(spec, H.length)
-  const aY1 = norm.start === 0 ? region[3] : H[Math.min(norm.start - 1, H.length - 1)].cy
-  const aY0 = norm.end === H.length ? region[1] : H[Math.min(norm.end, H.length - 1)].cy
+  const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
+  let aY1
+  if (norm.start === 0) {
+    aY1 = region[3]
+  } else {
+    const band = H[Math.min(norm.start - 1, H.length - 1)]
+    if (stemZoneMode) {
+      const [by0, by1] = barSpanAtX(partsB, boxB, band, bCx)
+      aY1 = by1 - 0.15 * (by1 - by0)
+    } else {
+      aY1 = band.cy
+    }
+  }
+  let aY0
+  if (norm.end === H.length) {
+    aY0 = region[1]
+  } else {
+    const band = H[Math.min(norm.end, H.length - 1)]
+    if (stemZoneMode) {
+      const [by0, by1] = barSpanAtX(partsB, boxB, band, bCx)
+      aY0 = by0 + 0.15 * (by1 - by0)
+    } else {
+      aY0 = band.cy
+    }
+  }
   if (aY1 <= aY0 + 1) return null
 
   // Center A horizontally on B, keeping A's natural width (clamped inside B when A is wider).
-  const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
   const aNatW = natA[2] - natA[0]
   const aW = stemZoneMode
     ? (nestedSlot ? bW * 0.84 : (aNatW > bW * 0.85 ? bW * 0.80 : aNatW))

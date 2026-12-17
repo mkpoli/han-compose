@@ -340,14 +340,16 @@ describe('parameterized overlay composition', () => {
     const yiBot = shenYi.parts.find(p => p.origin === 'glyph 一').box
     const shen1BoxBottom = yTop(shen1) + shen1[3] * (1 - 260 / 860)
     expect(yTop(yiBot)).toBeGreaterThan(shen1BoxBottom)
-    expect(Math.abs(yBottom(shen1) - centerY(yiBot))).toBeLessThan(20)
+    expect(yBottom(shen1)).toBeGreaterThan(centerY(yiBot))
+    expect(yBottom(shen1)).toBeLessThanOrEqual(yBottom(yiBot) + 2)
 
     const youYi = await compose(source, '⿻[1:]由一')
     const you1 = youYi.parts.find(p => p.origin === 'glyph 由').box
     const yiTop = youYi.parts.find(p => p.origin === 'glyph 一').box
     const you1BoxTop = yTop(you1) + you1[3] * (300 / 800)
     expect(yBottom(yiTop)).toBeLessThan(you1BoxTop)
-    expect(Math.abs(yTop(you1) - centerY(yiTop))).toBeLessThan(20)
+    expect(yTop(you1)).toBeLessThan(centerY(yiTop))
+    expect(yTop(you1)).toBeGreaterThanOrEqual(yTop(yiTop) - 2)
   })
 
   it('trims per-column stems and per-row bars in ⿻[,._]〢二', async () => {
