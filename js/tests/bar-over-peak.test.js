@@ -41,6 +41,24 @@ describe('a part raised to a flat bar above it', () => {
       expect(below.top).toBeGreaterThan(bar.foot)
     })
 
+  // The bar above is the last stroke of a taller part, so the two are told apart by the foot of it.
+  for (const [style, sequence] of [
+    ['fangsong', '⿱亠木'],
+    ['fangsong', '⿱亠水'],
+    ['sans', '⿱二木'],
+    ['regular', '⿱工木'],
+    ['pen-writing', '⿱亠王']
+  ])
+    it(`reaches no further than the bar a taller part ends in: ${sequence} in ${style}`, async () => {
+      const [above, below] = await bands(style, sequence)
+      expect(below.top).toBeGreaterThan(above.foot - (above.foot - above.top) / 4)
+    })
+
+  it('leaves the join under a last stroke that slants, as 彡 ends', async () => {
+    const [above, below] = await bands('sans', '⿱彡金')
+    expect(below.top).toBeLessThan(above.foot)
+  })
+
   it('stops at the lower of two thin strokes', () => {
     const cut = (box, points, gap) => ({
       origin: 'learned 大',

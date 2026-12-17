@@ -391,8 +391,13 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
-/** The tallest a part may be, as a share of its width, to count as a flat bar for `closed`. */
-const BAR_FLAT = 0.25
+/** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
+ *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
+const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
+/** The steepest such a bar runs: the brush faces slant theirs, and the last stroke of 彡 is no bar. */
+const BAR_SLOPE = 0.12
+/** How many places across a part its lowest ink is read at. */
+const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
  *  (工 and 王 in the slanted faces, 米) that must stay clear of a bar above it. */
 const BAR_LED_HEAD = 0.2, BAR_LED_SPAN = 0.5
@@ -3660,8 +3665,8 @@ export class Composer {
     return { frame, room: opening ?? mapped(fallback, bounds, region) }
   }
 
-  /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
-   *  榛 the narrow 𡗗. The sweep is 处’s in Zhuque and 麵’s in TW-Kai. */
+  /** Digest-pinned donor cuts for the wheat enclosure in Zhuque, TW-Kai and Nôm Na Tống.
+   *  The cut catalogue carries each face's placement, decomposed stroke bodies and explicit weights. */
   wheatFaceParts(node, region) {
     if (node[0] !== '⿺' || keyOf(node) !== WHEAT_FACE || this.excluded('麺')) return null
     const frame = this.glyphRecord('麺')
@@ -4474,6 +4479,8 @@ export class Composer {
     // 丨 from different hosts again.
     const personBar = this.personBarRow(node, region)
     if (personBar) return personBar
+    const xingGe = this.xingGe(node, region)
+    if (xingGe) return xingGe
     const written = this.respelled(node)
     // Once nothing draws this node whole, a run of it the export designs as one body is regrouped.
     // A rewrite stands as it is: an enclosure written as a stack (㗊 as ⿳吅X吅) holds its operand
@@ -8207,6 +8214,143 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
+  /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
+   *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
+   *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
+  xingGe(node, region) {
+    if (!Array.isArray(node) || node.note || this.partial) return null
+    const op = node[0], children = node.slice(1)
+    const isEnclose = op === '⿴' && children.length === 2 && children[0] === '行' && children[1] === '个'
+    const isRow = op === '⿲' && children.length === 3 && children[0] === '彳' && children[1] === '个' && children[2] === '亍'
+    if (!isEnclose && !isRow) return null
+    if (this.excluded('銜') || this.forced('行') || this.forced('彳') || this.forced('亍') || this.forced('个')) return null
+    const xian = this.drawnGlyph('銜', true)
+    const xianRec = this.rec('銜')
+    const ge = this.drawnGlyph('个', true)
+    if (!xian || !ge || ge.contours.length !== 2) return null
+    const [gx0, gy0, gx1, gy1] = xian.box, gw = gx1 - gx0, gh = gy1 - gy0
+    if (!(gw > 0 && gh > 0)) return null
+    const leftC = [], rightC = [], midTopC = []
+    for (const c of xian.contours) {
+      const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
+      if (cx < gx0 + 0.30 * gw) leftC.push(c)
+      else if (cx > gx0 + 0.72 * gw) rightC.push(c)
+      else if (b[3] > gy1 - 0.15 * gh && b[1] > gy0 + 0.45 * gh) midTopC.push(c)
+    }
+    // Faces where 銜's 金 is one merged contour: slice its native 𠆢 roof by digest-pinned section.
+    if (!midTopC.length && xianRec?.G?.p) {
+      const xianSections = {
+        // woodblock
+        '04e96f87adb33ca9272c1450182414f8f381b4cb5afeaae1a28eae4c9247bca7': [3, 14, 24],
+        // fangsong
+        '664813ebe3534372213659cbf5555fe724415a1ca4aa87b964e8cc05a9aecd23': [0, 16, 39],
+        // pen-writing
+        '35012536b51b0ac2e38ae8e11fecdad1616ede4a8705849ed54f843dca769660': [1, 26, 39],
+        // regular
+        '8fd21fd081d695dd66290f506b3851fd298f64d153e8c8d4e5c9eaac7f5faba4': [0, 79, 122],
+      }
+      const sec = xianSections[outlineDigest(xianRec.G.p)]
+      if (sec) midTopC.push(contourSections(xian.contours, sec))
+    }
+    if (!leftC.length || !rightC.length) return null
+    const leftPart = derived(xian, leftC), rightPart = derived(xian, rightC)
+    const xianInk = this.ink('銜'), geInk = this.ink('个')
+    // Gently tighten 銜's wide outer frame (built for bulky 金) by ~2.5% per side so sparse 个
+    // sits in balanced white channels rather than a hollow cavity.
+    const pull = 0.025 * gw
+    const lBox = [leftPart.box[0] + pull, leftPart.box[1], leftPart.box[2] + pull, leftPart.box[3]]
+    const rBox = [rightPart.box[0] - pull, rightPart.box[1], rightPart.box[2] - pull, rightPart.box[3]]
+    const leftPlaced = { ...placed(leftPart, leftPart.box, mapped(lBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const outerParts = [leftPlaced, rightPlaced]
+
+    // Measure the true visual midpoint between 彳's lower upright and 亍's lower upright so the
+    // left and right lower white channels are equal across every face.
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    const bandLo = ry0 + 0.18 * rh, bandHi = ry0 + 0.48 * rh
+    let leftUprightR = -Infinity, rightUprightL = Infinity
+    for (const ring of groupRings([leftPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] > leftUprightR) leftUprightR = ring[i]
+      }
+    }
+    for (const ring of groupRings([rightPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] < rightUprightL) rightUprightL = ring[i]
+      }
+    }
+    const midX = Number.isFinite(leftUprightR) && Number.isFinite(rightUprightL) && rightUprightL > leftUprightR
+      ? (leftUprightR + rightUprightL) / 2
+      : rx0 + 0.50 * rw
+
+    const geBoxes = ge.contours.map(c => pointsBox(c.light))
+    const roofIdx = (geBoxes[0][2] - geBoxes[0][0]) > (geBoxes[1][2] - geBoxes[1][0]) ? 0 : 1
+    const stemIdx = 1 - roofIdx
+    const geRoofPart = derived(ge, [ge.contours[roofIdx]])
+    const geStemPart = derived(ge, [ge.contours[stemIdx]])
+    const stemW = geBoxes[stemIdx][2] - geBoxes[stemIdx][0]
+    const wantStemW = stemW * (rw / gw) * 0.96
+
+    let roofPlaced
+    if (midTopC.length) {
+      // Sans and Serif: reuse 銜's native 𠆢 contours, centered on midX and shifted slightly if
+      // needed to keep clean contour clearance from 彳 and 亍.
+      const roofPart = derived(xian, midTopC)
+      const natBox = mapped(roofPart.box, xian.box, region)
+      const natW = natBox[2] - natBox[0], natH = natBox[3] - natBox[1]
+      const topY = natBox[3] - 0.12 * natH
+      let topMinX = Infinity, topMaxX = -Infinity
+      for (const ring of groupRings([placed(roofPart, roofPart.box, natBox, xianInk, 'host 銜')])) {
+        for (let i = 0; i < ring.length; i += 2) {
+          if (ring[i + 1] >= topY) {
+            if (ring[i] < topMinX) topMinX = ring[i]
+            if (ring[i] > topMaxX) topMaxX = ring[i]
+          }
+        }
+      }
+      const natApexX = Number.isFinite(topMinX) ? (topMinX + topMaxX) / 2 : (natBox[0] + natBox[2]) / 2
+      const baseShift = midX - natApexX
+      for (const scale of [1.0, 0.96, 0.92, 0.88]) {
+        const w = natW * scale
+        const x0 = natBox[0] + baseShift + (natW - w) / 2
+        const cand = { ...placed(roofPart, roofPart.box, [x0, natBox[1], x0 + w, natBox[3]], xianInk, 'host 銜'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
+    } else {
+      // Woodblock, Fangsong, Pen-writing, Regular: open 个's own 人 roof across ~42% width
+      // centered on midX, narrowing slightly if needed for clean contour clearance.
+      const roofH = 0.34 * rh
+      for (const frac of [0.43, 0.41, 0.39, 0.37, 0.35]) {
+        const w = frac * rw
+        const box = [midX - w / 2, ry1 - roofH, midX + w / 2, ry1]
+        const cand = { ...this.place(geRoofPart, box, geInk, 'glyph 个'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
+    }
+
+    // Tuck the 丨 stem up into the roof interior with a tight ~0.65-stem-width clearance below
+    // the local roof underside, and end its foot slightly above 彳/亍 (~96% down).
+    const rRings = groupRings([roofPlaced])
+    const bandL = midX - wantStemW * 0.55, bandR = midX + wantStemW * 0.55
+    let underY = ry1 - 0.16 * rh
+    for (const ring of rRings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i] >= bandL && ring[i] <= bandR && ring[i + 1] < underY) underY = ring[i + 1]
+      }
+    }
+    const stemTop = underY - 0.65 * wantStemW
+    const stemBottom = ry0 + 0.04 * rh
+    const stemTarget = [midX - wantStemW / 2, stemBottom, midX + wantStemW / 2, stemTop]
+    const stemPlaced = { ...this.place(geStemPart, stemTarget, geInk, 'glyph 个'), fixed: true }
+
+    const groups = isEnclose
+      ? [[leftPlaced, rightPlaced], [roofPlaced, stemPlaced]]
+      : [[leftPlaced], [roofPlaced, stemPlaced], [rightPlaced]]
+    return this.flatten(groups)
+  }
+
   /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
    *  pierced by 丄's full-height vertical stem and wider bottom bar, as in zi.tools ⿱艹⿻丄𬺣). */
   shangPierceBoxes(children, region) {
@@ -9816,9 +9960,9 @@ export class Composer {
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
     let meet = aboveBottom + reach
-    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A flat
-    // bar has no such hollow: the same overlap runs a peak out through it (⿱一大 read as 夫) and lays
-    // a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
+    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A part
+    // that ends in a bar has no such hollow: the same overlap runs a peak out through the bar (⿱一大
+    // read as 夫) and lays a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
     const bar = barOver(above, peakOf(below))
     if (bar && meet > bar[1]) {
       if (topSpan(below, box, BAR_LED_HEAD) >= BAR_LED_SPAN) return false
@@ -10235,22 +10379,39 @@ function peakOf(group) {
   return x
 }
 
-/** The foot and head of a flat bar's ink at `x`, the lowest where several lie there, or null where
- *  the group is not flat or does not reach over `x`. Read from the ink, since a serif or a slant
- *  makes the box taller than the bar. */
+/** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
+ *  does not reach over `x`. Read from the ink at places across the group and set on one line through
+ *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness. */
 function barOver(group, x) {
-  const box = bounds(group)
-  if (box[3] - box[1] > BAR_FLAT * (box[2] - box[0])) return null
-  const edges = []
-  for (const part of group) for (const points of drawnContours(part)) {
-    const n = points.length
-    for (let k = 0; k < n; k += 2) {
-      const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-      if ((x0 <= x) !== (x1 <= x)) edges.push(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
-    }
+  const contours = group.flatMap(drawnContours)
+  let left = Infinity, right = -Infinity
+  for (const points of contours) for (let k = 0; k < points.length; k += 2) {
+    left = Math.min(left, points[k]); right = Math.max(right, points[k])
   }
-  edges.sort((a, b) => a - b)
-  return edges.length > 1 ? [edges[0], edges[1]] : null
+  const width = right - left
+  if (!(width > 0) || x < left || x > right) return null
+  const reads = []
+  for (let i = 1; i <= BAR_READS; i++) {
+    const at = left + width * (i / (BAR_READS + 1)), edges = []
+    for (const points of contours) {
+      const n = points.length
+      for (let k = 0; k < n; k += 2) {
+        const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
+        if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
+      }
+    }
+    if (edges.length < 2) return null
+    edges.sort((a, b) => a - b)
+    reads.push([at, edges[0], edges[1] - edges[0]])
+  }
+  const mean = i => reads.reduce((sum, read) => sum + read[i], 0) / reads.length
+  const mx = mean(0), my = mean(1)
+  const slope = reads.reduce((sum, [at, y]) => sum + (at - mx) * (y - my), 0) / reads.reduce((sum, [at]) => sum + (at - mx) ** 2, 0)
+  if (Math.abs(slope) > BAR_SLOPE) return null
+  const foot = at => my + slope * (at - mx)
+  if (reads.some(([at, y]) => Math.abs(y - foot(at)) > BAR_STRAIGHT * width)) return null
+  const thick = reads.map(read => read[2]).sort((a, b) => a - b)[reads.length >> 1]
+  return thick <= BAR_THICK * width ? [foot(x), foot(x) + thick] : null
 }
 
 /** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
