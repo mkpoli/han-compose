@@ -213,6 +213,10 @@
       "types": "./types/full-forms.d.ts",
       "default": "./src/full-forms.js"
     },
+    "./assimilation-forms": {
+      "types": "./types/assimilation-forms.d.ts",
+      "default": "./src/assimilation-forms.js"
+    },
     "./constants.json": "./src/constants.json",
     "./variation-syntax": {
       "types": "./types/variation-syntax.d.ts",
@@ -268,5 +272,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "69c78ad1521a31afa675dead1891a92bede36870"
+  "gitHead": "14707bd0ab135e1ce84b737df5c4492fbf309e36"
 }
