@@ -10522,24 +10522,14 @@ function peakOf(group) {
  *  `slanted` marks a stroke too steep for a bar.
  *  @returns {([number, number] & { slanted?: boolean }) | null} */
 function barOver(group, x) {
-  const contours = group.flatMap(drawnContours)
+  const drawn = group.map(drawnContours)
   let left = Infinity, right = -Infinity
-  for (const points of contours) for (let k = 0; k < points.length; k += 2) {
+  for (const points of drawn.flat()) for (let k = 0; k < points.length; k += 2) {
     left = Math.min(left, points[k]); right = Math.max(right, points[k])
   }
   const width = right - left
   if (!(width > 0) || x < left || x > right) return null
-  const edgesAt = at => {
-    const edges = []
-    for (const points of contours) {
-      const n = points.length
-      for (let k = 0; k < n; k += 2) {
-        const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-        if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
-      }
-    }
-    return edges.sort((a, b) => a - b)
-  }
+  const edgesAt = at => inkEdges(drawn, at)
   return barAcross(edgesAt, left, right, x) ?? shortBar(edgesAt, left, right, x) ?? strokeOver(edgesAt, width, x)
 }
 
@@ -10548,6 +10538,37 @@ function barOver(group, x) {
 function strokeOver(edgesAt, width, x) {
   const [foot, head] = edgesAt(x)
   return head - foot <= BAR_THICK * width ? [foot, head] : null
+}
+
+/** The heights where ink starts and ends at `at`, lowest first. Strokes drawn as outlines of their own
+ *  overlap, as a stem and the bar it crosses do, and count as one run of ink. Each part is wound by
+ *  itself, since a mirrored one runs the other way. */
+function inkEdges(drawn, at) {
+  const runs = []
+  for (const contours of drawn) {
+    const crossings = []
+    for (const points of contours) {
+      const n = points.length
+      for (let k = 0; k < n; k += 2) {
+        const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
+        if ((x0 <= at) !== (x1 <= at)) crossings.push([y0 + (at - x0) / (x1 - x0) * (y1 - y0), x1 > x0 ? 1 : -1])
+      }
+    }
+    crossings.sort((a, b) => a[0] - b[0])
+    let winding = 0, foot = 0
+    for (const [y, turn] of crossings) {
+      if (winding === 0) foot = y
+      winding += turn
+      if (winding === 0) runs.push([foot, y])
+    }
+  }
+  runs.sort((a, b) => a[0] - b[0])
+  const edges = []
+  for (const [foot, head] of runs) {
+    if (edges.length && foot <= edges[edges.length - 1]) edges[edges.length - 1] = Math.max(edges[edges.length - 1], head)
+    else edges.push(foot, head)
+  }
+  return edges
 }
 
 /** The bar over `x` where it is narrower than the ink from `left` to `right`: the lowest ink is
