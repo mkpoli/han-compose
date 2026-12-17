@@ -212,6 +212,15 @@ describe('a subtraction KanjiVG names', () => {
     expect(await leaves('⿰㇯兵丶兵')).toEqual([0, 2])
     expect(await leaves('⿰兵㇯兵丶')).toEqual([0, 1])
   })
+  it('numbers nothing where several parts are left beside one', async () => {
+    const mark = character('丶', [[450, 350, 550, 450]]), part = name => character(name, [[100, 100, 900, 800]])
+    const forest = { ...soldier, G: { ...soldier.G, ls: { 丶: [2] } } }
+    const input = { ...files, ...shards('g', Object.entries({ ...records, 丶: mark, 木: part('木'), 口: part('口'), 兵: forest, 永: { ...character('永', [[100, 100, 900, 800]]), s: '⿳木口丶' } })) }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const drawn = await compose(source, '⿰㇯永丶㇯兵丶', { separate: true })
+    expect(drawn.parts).toHaveLength(3)
+    expect(drawn.parts.every(part => part.leaf === undefined)).toBe(true)
+  })
   it('lays an emoji over what is left', async () => {
     const drawn = await compose(sourceOver(), '⿻㇯兵丶👩🏽‍💻', { separate: true })
     expect(drawn.parts.map(part => [part.origin, part.leaf])).toEqual([['glyph 兵', 0], ['emoji', 2]])
