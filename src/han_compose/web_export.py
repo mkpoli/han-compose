@@ -655,11 +655,28 @@ def char_record(composer: C.Composer, char: str, places: list[str], table: L.Tab
         groups = composer.kvg.groups(char) if composer.kvg is not None else None
         if groups:
             out["G"]["sg"] = groups
-        # ㇯ takes KanjiVG's word only for a glyph of the variable font (`Composer._without`).
+        # ㇯ takes KanjiVG's word for contour-grain cuts on the style's own font, and precomputed
+        # overlapping-stroke cuts (`lo`) where contours are shared or an occurrence index is given.
         gone = (composer.kvg.taken(char) if composer.kvg is not None and composer.font.own(char)
                 and not composer.wrong_cut(char) else None)
         if gone:
             out["G"]["ls"] = gone
+        if composer.kvg is not None and not composer.wrong_cut(char):
+            overlap = composer.kvg.taken_overlap(char, already=set(gone) if gone else None)
+            if overlap:
+                encoded: dict[str, dict | str] = {}
+                for name, value in overlap.items():
+                    if isinstance(value, str):
+                        encoded[name] = value
+                    else:
+                        untouched, cut = value
+                        entry: dict = {}
+                        if untouched:
+                            entry["u"] = untouched
+                        if cut:
+                            entry.update(part_record(C.Part(cut)))
+                        encoded[name] = entry
+                out["G"]["lo"] = encoded
     if char in composer.sequences:
         out["s"] = composer.sequences[char]
     if char in composer.atomic:
@@ -1093,6 +1110,7 @@ RECORD = {
     "G": "the key's own glyph: v 1 when the variable font draws it (its strokes can be weighted), else a fallback's, with w its measured stroke widths; every character a sequence describes has one",
     "b": "box (x0, y0, x1, y1), font units, y up",
     "ls": "in G: what ㇯ takes out of the character by KanjiVG (kanjivg_cuts.Cutter.taken): {name: the indices of the contours that go}, a name being a component KanjiVG groups in it (or a form or base of that component) or a stroke it has just one of, by its type or the character written for it. A port draws ㇯ of the character and that name as the glyph without those contours, fitted to the region",
+    "lo": "in G: precomputed overlapping-stroke ㇯ cuts (kanjivg_cuts.Cutter.taken_overlap) for shared contours and 1-based indexed occurrences (`name@k`): {key: {u?: untouched glyph contour indices, b?, p?, w?: part_record of cut contours} | alias_key}, drawn inside the host glyph's own box",
     "p": "contours: [commands, light points, move to constants.HEAVY], points int16 little-endian base64, x y interleaved, in 1/quant units",
     "commands": "M one point, L one point, Q<n> n points of a TrueType quadratic run (implied on-curve points between off-curve ones), Q<n>* when the contour closes on an implied point: it starts midway between the last and first",
     "s": "the character's sequence", "e": "the character a sequence describes (its own record holds G, a, s)", "at": "atomic: drawn whole",
@@ -1351,7 +1369,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                 {"fields": ["at"], "name": "hfhchan/ids v1.0.2 (ids-20240112.txt)", "attribution": "Copyright (c) 2021 Henry Chan, hfhchan/ids",
                  "url": "https://github.com/hfhchan/ids", "licence": "MIT", "text": "MIT-hfhchan-ids.txt",
                  "note": "only the list of characters it leaves undecomposed"},
-                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
+                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd", "G.ls", "G.lo"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
             ],
         },
     }

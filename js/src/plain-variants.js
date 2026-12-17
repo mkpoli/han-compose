@@ -2,32 +2,41 @@
 // Variation sequences a face's font registers with its base character's own glyph. Noto CJK JP
 // draws 丑 U+E0100 as 丑 itself, and an export records only the sequences a font draws with a glyph
 // of their own, so the export holds no record for it. `plain-variants.json` lists them per face,
-// selector by selector (`scripts/build_plain_variants.py`).
+// selector by selector (`scripts/build_plain_variants.py`). Brush faces whose fonts carry no UVS
+// cmap share Serif's default-UVS table so plain IVD selectors (such as 負 U+E0100 or 丑 U+E0100)
+// draw from their base character rather than failing and falling back to Sans.
 import registered from './plain-variants.json' with { type: 'json' }
+
+const BRUSH_STYLES = new Set(['fangsong', 'regular', 'woodblock', 'pen-writing', 'kaisho'])
 
 /** @type {Map<string, Set<string>>} */
 const faces = new Map()
 
+/** Which registered table `style` reads from, or null for unsupported styles. @param {string} style */
+const plainStyle = style => Object.hasOwn(registered, style) ? style : BRUSH_STYLES.has(style) ? 'serif' : null
+
 /** The plain sequences of a face, built on first use. @param {string} style */
 function plainIn(style) {
-  let set = faces.get(style)
+  const key = plainStyle(style)
+  if (!key) return null
+  let set = faces.get(key)
   if (!set) {
-    const bySelector = /** @type {Record<string, Record<string, string>>} */ (registered)[style] ?? {}
+    const bySelector = /** @type {Record<string, Record<string, string>>} */ (registered)[key] ?? {}
     set = new Set(Object.entries(bySelector).flatMap(([selector, bases]) =>
       [...bases].map(base => base + String.fromCodePoint(parseInt(selector, 16)))))
-    faces.set(style, set)
+    faces.set(key, set)
   }
   return set
 }
 
 /** Whether a face lists any plain sequences. @param {string} style */
-export const hasPlainVariants = style => Object.hasOwn(registered, style)
+export const hasPlainVariants = style => plainStyle(style) !== null
 
 /** The base character `key` draws as in `style`, or null where the face registers no plain glyph
  *  for it. @param {string} key @param {string} style */
 export function plainBase(key, style) {
   const points = [...key]
-  return points.length === 2 && plainIn(style).has(key) ? points[0] : null
+  return points.length === 2 && plainIn(style)?.has(key) ? points[0] : null
 }
 
 /** Whether a sequence holds a variation selector. @param {string} sequence */

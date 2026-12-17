@@ -11,6 +11,12 @@ import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
 import woodblockMi from './fixtures/woodblock-mi.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 爪 contour [2] from 爬, plus 口 and 日.
+import woodblockClaw from './fixtures/woodblock-claw.json' with { type: 'json' }
+// Nôm Na Tống (Woodblock), SIL OFL 1.1. Wide enclosing 几 contour [1] from 风, plus 口 and 日.
+import woodblockJi from './fixtures/woodblock-ji.json' with { type: 'json' }
+// Noto Serif CJK, SIL OFL 1.1. Enclosing 米 from native 米 [0, 1, 2, 4, 5] + unscaled 咫 [4] sweep, plus 罒.
+import serifMiZhi from './fixtures/serif-mi-zhi.json' with { type: 'json' }
 // Noto Serif CJK JP 2.003, SIL OFL 1.1. The lower body of 百 supplies the seat.
 import baiDonor from './fixtures/serif-ke-bai.json' with { type: 'json' }
 // Noto Sans CJK JP and Zhuque Fangsong (SIL OFL 1.1).
@@ -644,5 +650,63 @@ describe('Woodblock ⿺米 enclosure', () => {
     const [frame, inner] = separate.parts
     expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.35)
     expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
+  })
+})
+
+describe('Serif ⿺米 enclosure', () => {
+  it('assembles 米 from native 米 and unscaled 咫 sweep, seating 罒 cleanly above the sweep', async () => {
+    const from = source(serifMiZhi)
+    const normal = await compose(from, '⿺米罒', { fontStyle: 'serif', layout: 'composed' })
+    const separate = await compose(from, '⿺米罒', { fontStyle: 'serif', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['host 米', 'glyph 罒'])
+    const [frame, inner] = separate.parts
+    expect(frame.d.match(/M/g).length).toBe(6)
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.42)
+    expect(inner.box[1] + inner.box[3]).toBeLessThan(frame.box[1] + frame.box[3] * 0.75)
+  })
+
+  it('preloads 咫 and 𮇇 for Serif ⿺米 and falls back when 咫 is excluded', async () => {
+    const preloaded = designedSources(['⿺', '米', '罒'], 'serif')
+    expect(preloaded).toContain('米')
+    expect(preloaded).toContain('咫')
+    expect(preloaded).toContain('𮇇')
+    const from = source(serifMiZhi)
+    await compose(from, '⿺米罒', { fontStyle: 'serif' })
+    const composer = new Composer(from.store(), { fontStyle: 'serif', exclude: ['咫'] })
+    expect(composer.enclosureForm('⿺', '米')).toBeNull()
+  })
+})
+
+describe('Woodblock ⿺爪 enclosure', () => {
+  it('cuts the native 爬 frame [2] without overriding standalone learned 爬 layout', async () => {
+    const from = source(woodblockClaw)
+    const normal = await compose(from, '⿺爪日', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿺爪日', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['learned 爬', 'glyph 日'])
+    const composer = new Composer(from.store(), { fontStyle: 'woodblock' })
+    const cut = composer.enclosureForm('⿺', '爪')
+    expect(cut?.record.h).toBe('爬')
+    expect(cut?.piece.contours).toHaveLength(1)
+    expect(cut?.piece.held).toBeDefined()
+  })
+})
+
+describe('Woodblock ⿵几 enclosure', () => {
+  it('cuts the wide 风 [1] frame for ⿵几 and seats 日 cleanly inside without colliding', async () => {
+    const preloaded = designedSources(['⿵', '几', '日'], 'woodblock')
+    expect(preloaded).toContain('风')
+    const from = source(woodblockJi)
+    const normal = await compose(from, '⿵几日', { fontStyle: 'woodblock', layout: 'composed' })
+    const separate = await compose(from, '⿵几日', { fontStyle: 'woodblock', layout: 'composed', separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.parts).toHaveLength(2)
+    expect(separate.parts.map(p => p.origin)).toEqual(['learned 风', 'glyph 日'])
+    const [frame, inner] = separate.parts
+    expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.15)
+    expect(inner.box[0] + inner.box[2]).toBeLessThan(frame.box[0] + frame.box[2] * 0.78)
   })
 })
