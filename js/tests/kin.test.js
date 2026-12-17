@@ -200,8 +200,9 @@ describe('the wheat enclosure in Zhuque Fangsong and TW-Kai', () => {
     it(`falls back when a ${style} donor is excluded or its outline changes`, () => {
       const node = ['⿺', ['⿱', '𡗗', '夂'], '面']
       const data = { ...store(), rec: key => donors[key] ?? records[key] ?? null }
-      const changed = { ...data, rec: key => key === '榛' ? records.面 : data.rec(key) }
-      expect(new Composer(data, { exclude: ['榛'] }).wheatFaceParts(node, constants.face)).toBeNull()
+      const topHost = style === 'woodblock' ? '秦' : '榛'
+      const changed = { ...data, rec: key => key === topHost ? records.面 : data.rec(key) }
+      expect(new Composer(data, { exclude: [topHost] }).wheatFaceParts(node, constants.face)).toBeNull()
       expect(new Composer(changed).wheatFaceParts(node, constants.face)).toBeNull()
     })
     it(`draws and sketches the same three leaves from a cold ${style} export`, async () => {
@@ -216,8 +217,9 @@ describe('the wheat enclosure in Zhuque Fangsong and TW-Kai', () => {
       const warm = source()
       const drawing = await compose(warm, ids, { ...options, separate: true })
       expect(await sketch(warm, ids, options)).toEqual(boxes)
+      const topLabel = style === 'woodblock' ? 'construct 秦 𡗗' : 'construct 榛 𡗗'
       const sweepLabel = style === 'regular' ? 'construct 麵 夂' : style === 'woodblock' ? 'construct 處 夂' : 'construct 处 夂'
-      expect(drawing.origins).toEqual(['construct 榛 𡗗', sweepLabel, 'construct 麺 面'])
+      expect(drawing.origins).toEqual([topLabel, sweepLabel, 'construct 麺 面'])
       expect((await compose(source(), ids, options)).d).toBe(drawing.d)
       const [upper, sweep, inner] = boxes.map(leaf => leaf.box)
       expect(upper[0] + upper[2]).toBeLessThanOrEqual(inner[0] + 1)
