@@ -1475,9 +1475,10 @@ const DESIGNED_CUTS = {
   氵: ['𭰲', {
     '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': [0, 1, 2],
   }],
-  // Zhuque Fangsong draws no 䒑; 前 holds the face's own, its bar and two dots as contour 0 and 3.
+  // Zhuque Fangsong draws no 䒑 and Regular's standalone 䒑 rises like a 提; 前 holds each face's own flat-bar 䒑.
   䒑: ['前', {
     '56b0a45b06ac33ea462799b1ba3cc806f464d5a09236012da3ed1616e523aef2': [0, 3],
+    'db7ab09e5169c977b93420fcfc8b360fccd4dc2ef8c93baf6da1964f76cf601b': [0, 4, 5],
   }],
   // Zhuque draws 鬲's lower frame as one outline; its own 𦉪 is not in the face.
   𦉪: ['鬲', {
