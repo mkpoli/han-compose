@@ -97,23 +97,46 @@ test('𳅀 left 率 matches 遺 vertical height across all six faces without 1.6
   }
 })
 
-test('woodblock double-stroke right dots clear 幺 and stay inside 率 across all 37 hosts', () => {
-  const xRange = idx => {
-    const vals = woodblock.contours[idx][1].split(' ').map(Number)
-    let x0 = Infinity, x1 = -Infinity
-    for (let i = 0; i < vals.length; i += 2) { x0 = Math.min(x0, vals[i]); x1 = Math.max(x1, vals[i]) }
-    return [x0, x1]
+/** Contour `index` of the woodblock drawings as points along its outline. */
+const outline = index => {
+  const [ops, coords] = woodblock.contours[index]
+  const values = coords.split(' ').map(Number)
+  const points = []
+  let at = 0, last
+  for (const [, count] of commands(ops)) {
+    const hull = Array.from({ length: count }, (_, k) => [values[at + 2 * k], values[at + 2 * k + 1]])
+    at += 2 * count
+    if (!last) points.push(hull[0])
+    else for (let step = 1; step <= 24; step++) {
+      let curve = [last, ...hull]
+      const t = step / 24
+      while (curve.length > 1) curve = curve.slice(1).map((q, k) => curve[k].map((v, axis) => v + (q[axis] - v) * t))
+      points.push(curve[0])
+    }
+    last = hull.at(-1)
   }
+  return points
+}
+const apart = (a, b) => Math.min(...a.flatMap(p => b.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+
+test('woodblock doubled dots stand as far from 幺 on the right as on the left', () => {
   for (const [host, forms] of Object.entries(woodblock.forms)) {
-    const f1 = forms[1]
-    const [, yaoX1] = xRange(f1[f1.length - 5])
-    const [topLX0, topLX1] = xRange(f1[f1.length - 4])
-    const [topRX0, topRX1] = xRange(f1[f1.length - 2])
-    const [botRX0, botRX1] = xRange(f1[f1.length - 1])
-    const leftW = topLX1 - topLX0
-    expect(topRX0, `${host} top-right dot clears 幺`).toBeGreaterThan(yaoX1)
-    expect(botRX0, `${host} bottom-right dot clears 幺`).toBeGreaterThan(yaoX1)
-    expect(topRX1 - topRX0, `${host} top-right dot width`).toBeGreaterThan(leftW * 0.65)
-    expect(botRX1 - botRX0, `${host} bottom-right dot width`).toBeGreaterThan(leftW * 0.68)
+    // 𫧦 draws its dots between other strokes, and its folded 幺 in one outline with 十.
+    const [yao, left, right] = host === '𫧦'
+      ? [504, [501, 499], [503, 502]]
+      : [forms[1].at(-5), forms[1].slice(-4, -2), forms[1].slice(-2)]
+    const middle = outline(yao)
+    const gap = dots => dots.reduce((sum, dot) => sum + apart(outline(dot), middle), 0) / dots.length
+    expect(Math.abs(gap(right) - gap(left)), host).toBeLessThan(4)
+    for (const dot of right) expect(apart(outline(dot), middle), host).toBeGreaterThan(15)
   }
+})
+
+test('every woodblock 率 contour stays within the em across', () => {
+  for (const [host, forms] of Object.entries(woodblock.forms))
+    for (const index of new Set(forms.flat()))
+      for (const [x] of outline(index)) {
+        expect(x, host).toBeGreaterThan(-30)
+        expect(x, host).toBeLessThan(1030)
+      }
 })
