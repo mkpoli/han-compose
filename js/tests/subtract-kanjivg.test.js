@@ -73,6 +73,72 @@ describe('a subtraction KanjiVG names', () => {
     expect(drawn.approximate).toContain('㇯')
   })
 
+  describe('of a 艹 the export does not name', () => {
+    // 兵 as a bar and a stem standing below whatever 艹 it is given.
+    const body = [[100, 300, 900, 360], [470, 0, 530, 500]]
+    const over = host => {
+      const input = { ...files, ...shards('g', Object.entries({ ...records, 兵: host, 艹: character('艹', [[100, 400, 900, 460], [300, 250, 360, 650], [640, 250, 700, 650]]) })) }
+      return createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    }
+    const outline = points => ['M' + 'L'.repeat(points.length - 1),
+      Buffer.from(Int16Array.from(points.flat().map(v => v * 4)).buffer).toString('base64'),
+      Buffer.from(new Int16Array(points.length * 2).buffer).toString('base64')]
+    const traced = (boxes, ...outlines) => {
+      const host = character('兵', [...boxes, [40, 636, 960, 836]])
+      return { ...host, G: { ...host.G, p: [...host.G.p.slice(0, -1), ...outlines.map(outline)] } }
+    }
+    // A cross of one contour, its foot at `foot`.
+    const cross = (left, right, stem, foot) => [[stem, foot], [stem + 64, foot], [stem + 64, 712], [right, 712], [right, 737],
+      [stem + 64, 737], [stem + 64, 836], [stem, 836], [stem, 737], [left, 737], [left, 712], [stem, 712]]
+
+    it('takes out a bar and two uprights, and two crosses', async () => {
+      const joined = [[60, 690, 940, 757], [293, 605, 366, 836], [632, 605, 705, 836]]
+      const split = [[43, 712, 484, 737], [300, 640, 364, 836], [516, 712, 957, 737], [636, 640, 700, 836]]
+      for (const taken of ['艹', '⺿']) for (const grass of [joined, split]) {
+        const drawn = await compose(over(character('兵', [...body, ...grass])), `㇯兵${taken}`)
+        expect(drawn.origins).toEqual(['glyph 兵'])
+        expect(drawn.approximate ?? []).not.toContain('㇯')
+        expect(drawn.d.match(/M/g)).toHaveLength((await compose(over(character('兵', body)), '兵')).d.match(/M/g).length)
+      }
+    })
+
+    it('parts a cross from the stroke its foot runs into', async () => {
+      // The left cross and the bar below it are one contour.
+      const fused = [...cross(43, 484, 300, 560).slice(1), [300, 560], [100, 560], [100, 500], [900, 500], [900, 560]]
+      const drawn = await compose(over(traced([[470, 0, 530, 450]], fused, cross(516, 957, 636, 590))), '㇯兵艹')
+      expect(drawn.origins).toEqual(['glyph 兵'])
+      expect(drawn.approximate ?? []).not.toContain('㇯')
+      // What is left is the stem and the bar the foot ran into.
+      expect(drawn.d.match(/M/g)).toHaveLength(2)
+    })
+
+    it('stays where there are two of it', async () => {
+      const joined = [[60, 690, 940, 757], [293, 605, 366, 836], [632, 605, 705, 836]]
+      const split = [[43, 182, 484, 207], [300, 110, 364, 306], [516, 182, 957, 207], [636, 110, 700, 306]]
+      const drawn = await compose(over(character('兵', [...joined, [100, 400, 900, 460], ...split])), '㇯兵艹')
+      expect(drawn.approximate).toContain('㇯')
+    })
+
+    it('is not read into a lone cross or legs below a bar', async () => {
+      const lone = [[43, 712, 484, 737], [300, 640, 364, 836]]
+      const legs = [[60, 780, 940, 810], [293, 560, 366, 836], [632, 560, 705, 836]]
+      for (const other of [lone, legs]) {
+        const drawn = await compose(over(character('兵', [...body, ...other])), '㇯兵艹')
+        expect(drawn.approximate).toContain('㇯')
+      }
+    })
+  })
+
+  it('takes a free piece out of a counter, which is white', async () => {
+    const box = ([l, b, r, t], back) => back ? [[l, b], [l, t], [r, t], [r, b]] : [[l, b], [r, b], [r, t], [l, t]]
+    const host = character('兵', [[100, 100, 900, 800], [160, 160, 840, 740], [450, 400, 550, 500]])
+    const coded = [box([100, 100, 900, 800]), box([160, 160, 840, 740], true), box([450, 400, 550, 500])]
+      .map(points => ['MLLL', Buffer.from(Int16Array.from(points.flat().map(v => v * 4)).buffer).toString('base64'), Buffer.from(new Int16Array(8).buffer).toString('base64')])
+    const drawn = await compose(sourceOver(null, { ...host, G: { ...host.G, p: coded } }), '㇯兵丶')
+    expect(drawn.origins).toEqual(['glyph 兵'])
+    expect(drawn.d.match(/M/g)).toHaveLength(2)
+  })
+
   it('keeps a part for each operand where the parts are asked for', async () => {
     const drawn = await compose(sourceOver({ 丶: [2] }), '㇯兵丶', { separate: true })
     expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])

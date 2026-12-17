@@ -8480,7 +8480,7 @@ export class Composer {
 
   /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
    *  the character's glyph without the one piece of it that touches no other and is shaped as the
-   *  second operand's glyph is (the 一 of 乌). Null where no piece is, or more than one, and where
+   *  second operand's glyph is (the 一 of 乌), or without its one 艹 (`withoutGrass`). Null where no piece is, or more than one, and where
    *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
@@ -8488,10 +8488,22 @@ export class Composer {
     const sequence = this.sequenceOf(base)
     if (sequence && !sequence.startsWith(SUBTRACT)) return null
     const glyph = this.glyph(base), part = this.glyph(taken)
-    if (!glyph || !part || glyph.contours.length < 2) return null
-    const alike = freePieces(glyph).filter(piece => resembles(derived(glyph, piece.map(k => glyph.contours[k])), part))
-    if (alike.length !== 1 || alike[0].length === glyph.contours.length) return null
-    const kept = glyph.contours.filter((_, k) => !alike[0].includes(k))
+    if (!glyph || glyph.contours.length < 2) return null
+    let kept = null
+    // ⺿ is the 艹 of four strokes; the base holds one or the other, whichever its font draws.
+    if (taken === '艹' || taken === '⺿') {
+      const grass = withoutGrass(glyph)
+      if (grass?.length === 0) return null
+      kept = grass
+    }
+    if (!kept && part) {
+      const pieces = freePieces(glyph).map(piece => ({ piece, drawn: derived(glyph, piece.map(k => glyph.contours[k])) }))
+      const like = test => pieces.filter(({ drawn }) => test(drawn)).map(({ piece }) => piece)
+      let alike = like(drawn => resembles(drawn, part))
+      if (!alike.length) alike = like(drawn => isBar(drawn) && isBar(part) && resembles(drawn, part, ALIKE_BARS))
+      if (alike.length === 1) kept = glyph.contours.filter((_, k) => !alike[0].includes(k))
+    }
+    if (!kept?.length) return null
     return [placed(derived(glyph, kept, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(base), `glyph ${base}`)]
   }
 
@@ -10322,9 +10334,16 @@ function freePieces(glyph) {
   if (known) return known
   const size = 250, pixel = (EM_BOX[2] - EM_BOX[0]) / size, masks = []
   const parts = glyph.contours.map(contour => derived(glyph, [contour]))
-  const mask = k => masks[k] ??= fill(groupRings([placed(parts[k], parts[k].box, parts[k].box, 0, '')]), size, EM_BOX)
-  const group = parts.map((_, k) => k)
+  // A counter runs against the outlines, the largest contour being one of them: it is white, and
+  // goes with the smallest outline around it.
+  const areas = glyph.contours.map(contourArea), largest = areas.reduce((best, v) => Math.abs(v) > Math.abs(best) ? v : best, 0)
+  const group = parts.map(({ box: b }, k) => areas[k] * largest >= 0 ? k : parts.reduce((best, { box: o }, i) =>
+    areas[i] * largest > 0 && o[0] <= b[0] && o[1] <= b[1] && o[2] >= b[2] && o[3] >= b[3] &&
+    (best === k || Math.abs(areas[i]) < Math.abs(areas[best])) ? i : best, k))
+  const around = group.slice(), outline = k => around[k] === k
+  const mask = k => masks[k] ??= fill(groupRings([placed(derived(glyph, glyph.contours.filter((_, i) => around[i] === k)), parts[k].box, parts[k].box, 0, '')]), size, EM_BOX)
   for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
+    if (!outline(a) || !outline(b)) continue
     const [p, q] = [parts[a].box, parts[b].box]
     if (group[a] === group[b] || p[0] > q[2] + pixel || q[0] > p[2] + pixel || p[1] > q[3] + pixel || q[1] > p[3] + pixel) continue
     const one = mask(a), other = mask(b)
@@ -10342,18 +10361,159 @@ function freePieces(glyph) {
   return pieces
 }
 
+/** The widest neck, in units, a cross of a 艹 is parted from the strokes below it at: a little over
+ *  the width of an upright, whose foot may stand in them. */
+const NECK = 80
+
+/** The part of a closed contour from one of its corners on to another, closed by a straight line.
+ *  `corners` are its `[op, end]` with `end` the index past the corner's point. */
+function sectionOf(contour, corners, from, to) {
+  const n = corners.length, ops = [['M', 1]], at = corners[from][1]
+  const light = [contour.light[at - 2], contour.light[at - 1]], heavy = [contour.heavy[at - 2], contour.heavy[at - 1]]
+  for (let i = (from + 1) % n; ; i = (i + 1) % n) {
+    const [op, end] = corners[i]
+    // The line that closes the contour is drawn as one where the section runs over it.
+    const drawn = op[0] === 'M' ? ['L', 1] : op
+    ops.push(drawn)
+    for (let k = end - 2 * drawn[1]; k < end; k++) { light.push(contour.light[k]); heavy.push(contour.heavy[k]) }
+    if (i === to) break
+  }
+  return { ...contour, ops, light: Float64Array.from(light), heavy: Float64Array.from(heavy) }
+}
+
+/** The signed area of a contour's points. */
+function contourArea({ light }) {
+  let sum = 0
+  for (let i = 0, j = light.length - 2; i < light.length; j = i, i += 2) sum += light[j] * light[i + 1] - light[i] * light[j + 1]
+  return sum / 2
+}
+
+/** The single crosses a contour holds that a neck parts from the rest of it: for each the cross, the
+ *  rest and the width of the neck. */
+function neckedCrosses(glyph, contour) {
+  let end = 0
+  const corners = contour.ops.map(op => [op, end += 2 * op[1]])
+  const n = corners.length, total = contourArea(contour), found = []
+  if (n < 12) return found
+  const point = i => [contour.light[corners[i][1] - 2], contour.light[corners[i][1] - 1]]
+  for (let from = 0; from < n; from++) for (let to = 0; to < n; to++) {
+    const steps = (to - from + n) % n
+    // A cross has twelve corners, the two at the neck among them.
+    if (steps < 9 || steps > n - 3) continue
+    const [p, q] = [point(from), point(to)], neck = Math.hypot(p[0] - q[0], p[1] - q[1])
+    if (neck > NECK) continue
+    const cross = sectionOf(contour, corners, from, to)
+    const share = contourArea(cross) / total
+    // Across white, the section would run the other way round.
+    if (!(share > 0 && share < 1) || !isGrass(derived(glyph, [cross]), 1)) continue
+    found.push({ cross, rest: sectionOf(contour, corners, to, from), neck })
+  }
+  return found
+}
+
+/** Whether a part is a 艹 as a font draws it: one bar, or two end to end, across the whole width,
+ *  and two narrow uprights that run straight on above and below it, with nothing else. 竹 and 八
+ *  have no such bar, 土土 has a second one, the legs of 分 slant, and 廾 stands mostly below its bar.
+ *  With `uprights` 1, whether it is one cross of such a pair. @param {any} part */
+function isGrass(part, uprights = 2) {
+  const size = 96, box = tightBox(part), wide = box[2] - box[0], tall = box[3] - box[1]
+  if (!(wide >= 0.8 * uprights * tall && wide <= 4.5 * uprights * tall)) return false
+  const mask = fill(groupRings([placed(part, box, box, 0, '')]), size, box)
+  const rows = Array.from({ length: size }, (_, y) => {
+    const runs = []
+    for (let x = 0; x < size; x++) {
+      if (!mask[y * size + x]) continue
+      const last = runs.at(-1)
+      if (last?.[1] === x) last[1]++
+      else runs.push([x, x + 1])
+    }
+    return runs
+  })
+  const bars = rows.flatMap((runs, y) => runs.length <= uprights && runs.reduce((sum, [from, to]) => sum + to - from, 0) >= 0.75 * size ? [y] : [])
+  if (!bars.length) return false
+  const first = bars[0], last = bars.at(-1), below = size - 1 - last
+  if (last - first + 1 !== bars.length || last - first > 0.45 * size || below < 0.1 * size || first < Math.max(0.1 * size, 0.55 * below)) return false
+  // Above the bar only near the tops: the end of a Mincho bar rises in a triangle two thirds as high.
+  const seen = [...[0.12, 0.25].map(t => rows[Math.round(t * first)]), ...[0.25, 0.5, 0.75].map(t => rows[Math.round(last + t * below)])]
+  if (seen.some(runs => runs.length !== uprights || runs.some(([from, to]) => to - from > 0.3 * size))) return false
+  const middles = seen.map(runs => runs.map(([from, to]) => (from + to) / 2 / size))
+  const room = uprights === 2 ? [[0.1, 0.48], [0.52, 0.9]] : [[0.15, 0.85]]
+  return middles.every(row => row.every((x, i) => x > room[i][0] && x < room[i][1] && Math.abs(x - middles.at(-1)[i]) < 0.06))
+}
+
+/** A glyph's contours without its one 艹: null where it has none, and none where it has several. A 艹 that only
+ *  touches the strokes below comes away whole; a cross of one whose foot runs into them is parted
+ *  from them at its neck (`neckedCrosses`), the narrowest there is. */
+function withoutGrass(glyph) {
+  const boxes = glyph.contours.map(c => tightBox({ contours: [c] }))
+  const atoms = new Map()
+  const add = indices => {
+    const taken = indices.slice().sort((a, b) => a - b)
+    atoms.set(taken.join(), { taken, shape: taken.map(k => glyph.contours[k]), neck: 0, cut: [] })
+  }
+  freePieces(glyph).forEach(add)
+  boxes.forEach((bar, k) => {
+    add([k])
+    // A bar and the uprights that cross it, each a contour of its own.
+    if (bar[2] - bar[0] < 2 * (bar[3] - bar[1])) return
+    const across = boxes.flatMap((b, i) => i !== k && b[1] < bar[1] && b[3] > bar[3] && b[0] >= bar[0] && b[2] <= bar[2] ? [i] : [])
+    if (across.length && across.length <= 2) add([k, ...across])
+  })
+  const search = parts => {
+    const areas = parts.map(({ shape }) => tightBox({ contours: shape })), found = []
+    const test = (...chosen) => {
+      const shape = chosen.flatMap(part => part.shape)
+      if (isGrass(derived(glyph, shape))) found.push({ chosen, box: tightBox({ contours: shape }), neck: chosen.reduce((sum, part) => sum + part.neck, 0) })
+    }
+    parts.forEach((part, a) => {
+      test(part)
+      // Two crosses side by side, level and of a size.
+      const p = areas[a], tall = p[3] - p[1], wide = p[2] - p[0]
+      parts.forEach((other, b) => {
+        const q = areas[b]
+        if (a === b || q[0] < p[2] - 0.1 * wide || q[0] > p[2] + 0.5 * wide || Math.abs(p[3] - q[3]) > 0.2 * tall ||
+            Math.abs(p[1] - q[1]) > 0.25 * tall || Math.abs(q[2] - q[0] - wide) > 0.3 * wide ||
+            part.taken.some(k => other.taken.includes(k))) return
+        test(part, other)
+      })
+    })
+    return found.sort((a, b) => a.neck - b.neck)
+  }
+  let found = search([...atoms.values()])
+  if (!found.length) {
+    const necked = glyph.contours.flatMap((contour, k) => neckedCrosses(glyph, contour)
+      .map(({ cross, rest, neck }) => ({ taken: [k], shape: [cross], neck, cut: [rest] })))
+    if (necked.length) found = search([...atoms.values(), ...necked])
+  }
+  if (!found.length) return null
+  const [best] = found
+  // Another 艹 elsewhere in the character leaves it open which is meant.
+  if (found.some(({ box }) => box[0] > best.box[2] || box[2] < best.box[0] || box[1] > best.box[3] || box[3] < best.box[1])) return []
+  const gone = best.chosen.flatMap(part => part.taken)
+  return [...glyph.contours.filter((_, k) => !gone.includes(k)), ...best.chosen.flatMap(part => part.cut)]
+}
+
 /** The least share of ink two shapes have in common, each stretched to one square, and the most
  *  their proportions differ by, for one to be read as the other. */
 const ALIKE_INK = 0.8, ALIKE_ASPECT = 1.6
+/** The same for two long bars, whose brush-drawn ends and slant differ from one character to the
+ *  next, and how many times its height a bar is wide. */
+const ALIKE_BARS = 0.6, LONG_BAR = 4
+/** @param {any} part */
+function isBar(part) {
+  const box = tightBox(part)
+  return box[2] - box[0] >= LONG_BAR * (box[3] - box[1])
+}
+
 /** Whether two parts are drawn alike, whatever size each stands at. */
-function resembles(a, b) {
+function resembles(a, b, ink = ALIKE_INK) {
   const size = 64, boxes = [a, b].map(part => bounds([placed(part, part.box, part.box, 0, '')]))
   const [first, second] = boxes.map(box => (box[2] - box[0]) / Math.max(box[3] - box[1], 1))
   if (Math.max(first / second, second / first) > ALIKE_ASPECT) return false
   const [one, other] = [a, b].map((part, i) => fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, boxes[i]))
   let both = 0, either = 0
   one.forEach((v, i) => { if (v && other[i]) both++; if (v || other[i]) either++ })
-  return both >= ALIKE_INK * either
+  return both >= ink * either
 }
 
 /** The share of a fallback glyph's white runs its weighting must leave open. */
