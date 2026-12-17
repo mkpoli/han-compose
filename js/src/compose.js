@@ -7785,15 +7785,28 @@ export class Composer {
       const curBox = union(allParts.map(part => part.target))
       const curW = curBox[2] - curBox[0]
       if (curW > 0) {
-        // Keep the tucked spacing tight while preserving healthy overall character width.
-        const scale = curW > span ? span / curW : Math.min(1.08, span / curW)
-        const outW = curW * scale
-        const startX = region[0] + (span - outW) / 2
+        // Center the tucked trio, then extend only the outer edges of 彳 (to region[0])
+        // and 攵 (to region[2]) so outer bearings match native 徽 without reopening inner seams.
+        const shift = region[0] + (span - curW) / 2 - curBox[0]
         for (const part of groups.flat()) {
           const [x0, y0, x1, y1] = part.target
-          const nx0 = startX + (x0 - curBox[0]) * scale
-          const nx1 = startX + (x1 - curBox[0]) * scale
-          part.target = [nx0, y0, nx1, y1]
+          part.target = [x0 + shift, y0, x1 + shift, y1]
+        }
+        const leftBox = union(groups[0].map(p => p.target))
+        if (leftBox[2] > leftBox[0] && leftBox[0] > region[0]) {
+          const sL = Math.min(1.4, (leftBox[2] - region[0]) / (leftBox[2] - leftBox[0]))
+          for (const part of groups[0]) {
+            const [x0, y0, x1, y1] = part.target
+            part.target = [leftBox[2] - (leftBox[2] - x0) * sL, y0, leftBox[2] - (leftBox[2] - x1) * sL, y1]
+          }
+        }
+        const rightBox = union(groups[2].map(p => p.target))
+        if (rightBox[2] > rightBox[0] && rightBox[2] < region[2]) {
+          const sR = Math.min(1.4, (region[2] - rightBox[0]) / (rightBox[2] - rightBox[0]))
+          for (const part of groups[2]) {
+            const [x0, y0, x1, y1] = part.target
+            part.target = [rightBox[0] + (x0 - rightBox[0]) * sR, y0, rightBox[0] + (x1 - rightBox[0]) * sR, y1]
+          }
         }
       }
     } else if (!compactYan) {
