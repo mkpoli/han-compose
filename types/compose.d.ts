@@ -958,6 +958,9 @@ export declare class Composer {
     subtreeRecord(child: any, baseRec: any): any;
     /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
     inkShareBoxes(axis: any, children: any): any[][];
+    /** The unified ideograph a CJK stroke is laid out as in `place` where the layout has no usual box
+     *  for the stroke itself (㇐ as 一), or null. */
+    strokeProxy(child: any, place: any): string | null;
     /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
      *  no character of its own, and is read as the character it is a shape of (`like`). */
     predict(op: any, children: any): number[][];
