@@ -6,6 +6,7 @@ import {
   EM_BOX,
   derived,
   drawnBox,
+  drawnContours,
   fill,
   groupRings,
   grown,
@@ -585,9 +586,124 @@ function layoutSliceOverlay(composer, children, spec, region) {
     if (partsA.length === 1 && stemToFrac > stemFromFrac + 0.02) {
       partsA = [warpStemZone(partsA[0], stemZoneMode, stemFromFrac, stemToFrac)]
     }
+    if (partsA.length === 1 && partsB.length === 1 && probeH.length > 1) {
+      const overlay = {}
+      partsA[0].stemOverlay = { overlay, body: true }
+      partsB[0].stemOverlay = { overlay, body: false }
+    }
   }
 
   return [...partsA, ...partsB]
+}
+
+/** Settle a stem overlay's white space after the enclosing layout and weight passes.
+ * All horizontal bands share one gap budget; translating a band preserves its stroke weight.
+ * @param {any[]} parts
+ */
+export function settleStemOverlays(parts) {
+  const groups = new Map()
+  for (const p of parts) {
+    if (!p.stemOverlay) continue
+    const key = p.stemOverlay.overlay
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  for (const group of groups.values()) {
+    if (group.length !== 2) continue
+    const body = group.find((/** @type {any} */ p) => p.stemOverlay.body)
+    const bars = group.find((/** @type {any} */ p) => !p.stemOverlay.body)
+    if (!body || !bars || group.some((/** @type {any} */ p) => p.hostPlacement)) continue
+    const inkBox = (/** @type {any} */ p) => union(drawnContours(p).map(pointsBox))
+    const bodyBox = inkBox(body), barsBox = inkBox(bars)
+    const frameKey = bars.stemOverlay.overlay.frame
+    const frame = frameKey ? parts.filter(p => p.stemOverlayFrame === frameKey) : []
+    const bodyBands = findHorizontals([body], bodyBox, 512, false)
+    const barBands = findHorizontals([bars], barsBox, 512, false)
+    if (bodyBands.length < 2 || barBands.length < 2) continue
+    const bands = [...bodyBands, ...barBands].sort((a, b) => a.y0 - b.y0)
+    if (bands.some((b, i) => i > 0 && b.y0 <= bands[i - 1].y1)) continue
+    const lo = bands[0].y0, hi = bands[bands.length - 1].y1
+    const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
+    // Half the free end's protrusion joins the gap budget. The tip and the opposite
+    // terminal bar stay anchored, so the overlay keeps its allocated ink extent.
+    const bottom = bodyBands[0].cy > barBands[0].cy
+    const reach = bottom ? bodyBox[3] - hi : lo - bodyBox[1]
+    const give = Math.max(0, reach) * 0.5
+    const start = lo - (bottom ? 0 : give)
+    const gap = (hi - lo + give - ink) / (bands.length - 1)
+    if (!(gap > 0)) continue
+    const knots = [[Math.min(bodyBox[1], barsBox[1]), Math.min(bodyBox[1], barsBox[1])]]
+    let edge = start
+    for (const band of bands) {
+      knots.push([band.y0, edge], [band.y1, edge + band.y1 - band.y0])
+      edge += band.y1 - band.y0 + gap
+    }
+    const top = Math.max(bodyBox[3], barsBox[3])
+    knots.push([top, top])
+    const mapY = (/** @type {number} */ y) => {
+      for (let i = 1; i < knots.length; i++) {
+        const [a, b] = knots[i - 1], [c, d] = knots[i]
+        if (y <= c && c > a) return b + (y - a) * (d - b) / (c - a)
+      }
+      return y
+    }
+    for (const p of group) {
+      const sy = scaleOf(p)[1] * (p.flips ?? []).reduce((/** @type {number} */ s, /** @type {any} */ f) => f.y ? -s : s, 1)
+      if (!sy) continue
+      const drawn = drawnContours(p)
+      p.part = { ...p.part, contours: p.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => {
+        const light = c.light.slice(), heavy = c.heavy.slice()
+        for (let i = 1; i < light.length; i += 2) {
+          const shift = (mapY(drawn[k][i]) - drawn[k][i]) / sy
+          light[i] += shift
+          heavy[i] += shift
+        }
+        return { ...c, light, heavy }
+      }) }
+      delete p.stemOverlay
+    }
+    if (frame.length) {
+      // Weighted serif tips may reach the enclosure spine after the layout's clearance
+      // check. Recede only the end facing the spine; the free edge and stroke heights stay put.
+      const box = inkBox(bars), region = union([...frame.map(inkBox), box]), size = 512
+      const outer = fill(groupRings(frame, 24), size, region)
+      const inner = fill(groupRings([bars], 24), size, region)
+      const unit = (region[2] - region[0]) / size
+      const left = (frame[0].flips ?? []).filter((/** @type {any} */ f) => f.x).length % 2 === 0
+      const column = (/** @type {number} */ x) => left ? x : size - 1 - x
+      const middle = column(Math.floor(((box[0] + box[2]) / 2 - region[0]) / unit))
+      const clearance = Math.min(12, barBands.reduce((s, b) => s + b.y1 - b.y0, 0) / barBands.length / 4)
+      let inset = 0
+      for (let y = 0; y < size; y++) {
+        const row = y * size
+        let first = 0
+        while (first < size && !inner[row + column(first)]) first++
+        if (first === size) continue
+        let last = Math.min(size - 1, middle)
+        while (last >= 0 && !outer[row + column(last)]) last--
+        if (last >= 0) {
+          const x = left ? region[0] + first * unit : region[2] - first * unit
+          const movement = (left ? box[2] - x : x - box[0]) / (box[2] - box[0])
+          if (movement > 0) inset = Math.max(inset, (clearance - (first - last - 1) * unit) / movement)
+        }
+      }
+      if (inset > 0 && inset < (box[2] - box[0]) * 0.08) {
+        const sx = scaleOf(bars)[0] * (bars.flips ?? []).reduce((/** @type {number} */ s, /** @type {any} */ f) => f.x ? -s : s, 1)
+        const drawn = drawnContours(bars)
+        bars.part = { ...bars.part, contours: bars.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => {
+          const light = c.light.slice(), heavy = c.heavy.slice()
+          for (let i = 0; i < light.length; i += 2) {
+            const reach = left ? box[2] - drawn[k][i] : box[0] - drawn[k][i]
+            const shift = inset * reach / (box[2] - box[0]) / sx
+            light[i] += shift
+            heavy[i] += shift
+          }
+          return { ...c, light, heavy }
+        }) }
+      }
+    }
+  }
+  for (const p of parts) delete p.stemOverlayFrame
 }
 
 /**

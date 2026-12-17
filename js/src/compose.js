@@ -32,7 +32,7 @@ import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
 import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
 import { isPua } from './pua.js'
-import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
+import { indexedEnclose, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
@@ -2136,6 +2136,7 @@ export class Composer {
       clearHookContacts(this, out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
+      if (!this.partial) settleStemOverlays(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
   }
@@ -6644,6 +6645,12 @@ export class Composer {
         op === '⿽' ? { room, bounds: fitBounds } : undefined)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
+        const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
+        if (unframed.length) {
+          const frame = {}
+          for (const p of outer) p.stemOverlayFrame = frame
+          for (const p of unframed) p.stemOverlay.overlay.frame = frame
+        }
       }
       if ((op === '⿵' || lowerLeftFrames.has(children[0]) || rightTopFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])

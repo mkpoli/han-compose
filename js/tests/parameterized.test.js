@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { Composer } from '../src/compose.js'
-import { drawnContours } from '../src/geometry.js'
+import { drawnContours, makePart, placed, pointsBox, union } from '../src/geometry.js'
 import {
   isTrivialOverlayModifier,
   parseEnclosureIndex,
   parseOverlayModifier,
+  findHorizontals,
+  settleStemOverlays,
 } from '../src/parameterized.js'
 import { character, files, shards } from './fixtures/small-export.js'
 
@@ -138,6 +140,76 @@ describe('parameterized overlay composition', () => {
       const first = composer.compose(seq)
       expect(first.map(p => drawnContours(p))).toEqual(parts.map(p => drawnContours(p)))
     }
+  })
+
+  it('shares the final white space across weighted body counters and attached bars', async () => {
+    const source = makeSource(true)
+    for (const seq of ['⿻[:-1]申二', '⿻[1:]由二', '⿱⿻[:-1]申二口', '⿿⿻[:-1]申二']) {
+      await compose(source, seq)
+      const composer = new Composer(source.store())
+      const parts = composer.compose(seq)
+      const overlay = parts.filter(p => /glyph [申由二]/u.test(p.origin))
+      const bands = overlay.flatMap(p => findHorizontals([p], union(drawnContours(p).map(pointsBox)), 512, false))
+        .sort((a, b) => a.y0 - b.y0)
+      expect(bands).toHaveLength(5)
+      const gaps = bands.slice(1).map((b, i) => b.y0 - bands[i].y1)
+      expect(Math.min(...gaps)).toBeGreaterThan(20)
+      expect(Math.max(...gaps) / Math.min(...gaps)).toBeLessThan(1.12)
+      expect(composer.compose(seq).map(drawnContours)).toEqual(parts.map(drawnContours))
+    }
+  })
+
+  it('clears a weighted bar tip from its enclosure without moving the terminal edge', async () => {
+    const source = makeSource(true)
+    await compose(source, '⿻[:-1]申二')
+    for (const mirrored of [false, true]) {
+      const parts = new Composer(source.store()).compose('⿻[:-1]申二')
+      const body = parts.find(p => p.origin === 'glyph 申')
+      const bars = parts.find(p => p.origin === 'glyph 二')
+      const inkBox = p => union(drawnContours(p).map(pointsBox))
+      const before = inkBox(bars), edge = before[0] + 5
+      const points = [edge - 40, before[1], edge, before[1], edge, before[3], edge - 40, before[3]]
+      const piece = makePart([{ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: points, heavy: points }])
+      const frame = placed(piece, piece.box, piece.box, 0, 'frame')
+      if (mirrored) for (const p of [frame, ...parts]) p.flips = [{ x: true, y: false, about: [500, 400] }]
+      const key = {}, overlay = { frame: key }
+      frame.stemOverlayFrame = key
+      body.stemOverlay = { overlay, body: true }
+      bars.stemOverlay = { overlay, body: false }
+      const frameBefore = drawnContours(frame)
+      settleStemOverlays([frame, ...parts])
+      const after = inkBox(bars)
+      expect(before[0]).toBeLessThan(edge)
+      if (mirrored) {
+        expect(after[2]).toBeLessThan(1000 - edge - 8)
+        expect(after[0]).toBeCloseTo(1000 - before[2], 5)
+      } else {
+        expect(after[0]).toBeGreaterThan(edge + 8)
+        expect(after[2]).toBeCloseTo(before[2], 5)
+      }
+      expect(after[1]).toBeCloseTo(before[1], 5)
+      expect(drawnContours(frame)).toEqual(frameBefore)
+    }
+  })
+
+  it('allows for the smaller movement of a shorter bar beside the spine', () => {
+    const rects = boxes => {
+      const piece = makePart(boxes.map(([x0, y0, x1, y1]) => {
+        const points = [x0, y0, x1, y0, x1, y1, x0, y1]
+        return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: points, heavy: points }
+      }))
+      return placed(piece, piece.box, piece.box, 0, 'test')
+    }
+    const body = rects([[200, 500, 800, 540], [200, 620, 800, 660], [200, 760, 800, 800], [480, 100, 520, 860]])
+    const bars = rects([[100, 100, 900, 140], [400, 300, 850, 340]])
+    const frame = rects([[380, 250, 415, 450]])
+    const key = {}, overlay = { frame: key }
+    frame.stemOverlayFrame = key
+    body.stemOverlay = { overlay, body: true }
+    bars.stemOverlay = { overlay, body: false }
+    settleStemOverlays([frame, body, bars])
+    expect(pointsBox(drawnContours(bars)[1])[0]).toBeGreaterThan(425)
+    expect(pointsBox(drawnContours(bars)[0])[2]).toBe(900)
   })
 
   it('positions ⿻[x_,x_]冂二, ⿻[_x,_x]冂二, ⿻[__,__]冂二, and ⿻[xx,xx]冂二 distinctly', async () => {

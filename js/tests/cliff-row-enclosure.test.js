@@ -23,6 +23,18 @@ function sourceOf(missing = '') {
 }
 
 describe('cliff frames with a left neighbour', () => {
+  it('checks a nested stem overlay against its nearest enclosure', async () => {
+    const source = sourceOf(), sequence = '⿸厂⿸厂⿻[:-1]申二'
+    await compose(source, sequence)
+    const composer = new Composer(source.store())
+    const parts = composer.node(composer.parse(sequence), composer.face)
+    const frames = parts.filter(p => p.origin === 'glyph 厂')
+    const body = parts.find(p => p.origin === 'glyph 申')
+    expect(frames).toHaveLength(2)
+    expect(body.stemOverlay.overlay.frame).toBe(frames[1].stemOverlayFrame)
+    expect(body.stemOverlay.overlay.frame).not.toBe(frames[0].stemOverlayFrame)
+  })
+
   for (const fontStyle of ['sans', 'serif', 'fangsong']) {
     it(`gives named and explicit frames the row's opening in ${fontStyle}`, async () => {
       const source = sourceOf(), inner = '⿳⿻[:-1]申二灬土'
