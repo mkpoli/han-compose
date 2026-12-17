@@ -17,22 +17,28 @@ const holding = keys => ({
 })
 
 describe('sequences a face draws with its plain glyph', () => {
-  it('are the ones Noto registers that way, in Sans and Serif alone', () => {
-    expect(plainBase(PLAIN, 'sans')).toBe('丑')
-    expect(plainBase(PLAIN, 'serif')).toBe('丑')
-    expect(plainBase(OWN, 'sans')).toBeNull()
-    for (const style of ['fangsong', 'regular', 'pen-writing']) expect(plainBase(PLAIN, style)).toBeNull()
+  it('resolve default-UVS sequences in Noto and brush faces, while leaving non-plain IVS and unknown styles alone', () => {
+    for (const style of ['sans', 'serif', 'fangsong', 'regular', 'woodblock', 'pen-writing', 'kaisho']) {
+      expect(plainBase(PLAIN, style)).toBe('丑')
+      expect(plainBase('負\u{E0100}', style)).toBe('負')
+      expect(plainBase(OWN, style)).toBeNull()
+      expect(plainBase('負\u{E0101}', style)).toBeNull()
+      expect(plainBase('負\u{E0102}', style)).toBeNull()
+    }
+    expect(plainBase(PLAIN, 'unknown')).toBeNull()
     expect(hasVariationSelector(`⿰${PLAIN}口`)).toBe(true)
     expect(hasVariationSelector('⿰丑口')).toBe(false)
   })
 
   it('draw from the base record where the export has none of their own', async () => {
-    const source = plainVariantSource({ fallback: holding(['丑', OWN, '者']), style: 'sans' })
-    await source.ready()
-    const store = source.store()
-    expect(store.rec(PLAIN)).toEqual({ k: '丑' })
-    expect(store.rec(OWN)).toEqual({ k: OWN })
-    expect([...source.filesOf([PLAIN, '口'])]).toEqual([PLAIN, '口', '丑'])
+    for (const style of ['sans', 'fangsong', 'regular', 'woodblock', 'pen-writing']) {
+      const source = plainVariantSource({ fallback: holding(['丑', OWN, '者']), style })
+      await source.ready()
+      const store = source.store()
+      expect(store.rec(PLAIN)).toEqual({ k: '丑' })
+      expect(store.rec(OWN)).toEqual({ k: OWN })
+      expect([...source.filesOf([PLAIN, '口'])]).toEqual([PLAIN, '口', '丑'])
+    }
   })
 
   it('keep a record of their own when the export holds one', () => {
@@ -40,8 +46,8 @@ describe('sequences a face draws with its plain glyph', () => {
     expect(store.rec(PLAIN)).toEqual({ k: PLAIN })
   })
 
-  it('stay missing in a face that registers none', () => {
-    const store = plainVariantSource({ fallback: holding(['丑']), style: 'fangsong' }).store()
+  it('stay missing in an unknown face style', () => {
+    const store = plainVariantSource({ fallback: holding(['丑']), style: 'unknown' }).store()
     expect(store.rec(PLAIN)).toBeNull()
   })
 
