@@ -5,7 +5,7 @@ import { dataUrls } from '../src/index.js'
 import { hasRegularKatakana, regularKatakanaSource } from '../src/regular-katakana.js'
 import { sourceFor, traitKey, traitsOf } from '../src/source.js'
 
-describe('Regular Kai paired brush Katakana (Yuji Syuku)', () => {
+describe('Regular Kai paired Japanese Kyokasho Katakana (Klee One SemiBold)', () => {
   it('matches Katakana, Katakana Phonetic Extensions, and Halfwidth Katakana only', () => {
     expect(hasRegularKatakana('ア')).toBe(true)
     expect(hasRegularKatakana('ヱ')).toBe(true)
@@ -25,10 +25,10 @@ describe('Regular Kai paired brush Katakana (Yuji Syuku)', () => {
     expect(traitKey(traitsOf('⿰木ト'), 'regular')).not.toBe(traitKey(traitsOf('⿰木口'), 'regular'))
   })
 
-  it('registers its bundled archive in dataUrls and ships 153 Yuji Syuku outlines', () => {
+  it('registers its bundled archive in dataUrls and ships 153 Klee One SemiBold outlines', () => {
     expect(dataUrls['sources/regular-katakana/outlines.json.gz']).toContain('sources/regular-katakana/outlines.json.gz')
     const bundle = JSON.parse(gunzipSync(readFileSync(new URL('../data/sources/regular-katakana/outlines.json.gz', import.meta.url))))
-    expect(bundle.sources[0].font).toBe('YujiSyuku-Regular.ttf')
+    expect(bundle.sources[0].font).toBe('KleeOne-SemiBold.ttf')
     expect(bundle.sources[0].license).toBe('SIL OFL 1.1')
     expect(bundle.sources[0].face).toBe('regular')
     for (const ch of ['ア', 'イ', 'カ', 'ソ', 'ト', 'ヱ', 'ン', 'ヶ', 'ー', 'ｦ', 'ｱ']) {

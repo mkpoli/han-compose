@@ -1,8 +1,8 @@
 """Build Regular Kai's paired brush Katakana outlines (`data/sources/regular-katakana/outlines.json.gz`).
 
-Yuji Syuku (The Yuji Project Authors, SIL OFL 1.1) supplies upright Japanese brush-calligraphic
-Katakana matching Regular Kai's paired Latin (`regular-latin`) while keeping TW-Kai's native
-Katakana available via `rendition: 'native'`.
+Klee One SemiBold (Fontworks Inc., SIL OFL 1.1) supplies clean, smooth Japanese Kyokasho /
+Kai-style Katakana without dry-brush edge noise, while keeping TW-Kai's native Katakana available
+via `rendition: 'native'`.
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from han_compose import compose as C
 from han_compose import web_export as W
 
-FONT_NAME = "YujiSyuku-Regular.ttf"
-FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/yujisyuku/YujiSyuku-Regular.ttf"
-FONT_SHA256 = "82728ebafc8c97391e2dab633414a806f344b8e4e2227d307179f07b548fca61"
+FONT_NAME = "KleeOne-SemiBold.ttf"
+FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/kleeone/KleeOne-SemiBold.ttf"
+FONT_SHA256 = "b031ec426c23ca1143ef1f7d58bee7a79efe119ed654152f121c922202b303fd"
 LICENCE = "SIL OFL 1.1"
 RANGES = ((0x30A0, 0x30FF), (0x31F0, 0x31FF), (0xFF65, 0xFF9F))
 OUT = ROOT / "data" / "sources" / "regular-katakana" / "outlines.json.gz"

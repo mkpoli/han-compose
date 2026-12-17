@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Paired brush Katakana outlines (Yuji Syuku) for Regular Kai (TW-Kai).
+// Paired Japanese Kyokasho Katakana outlines (Klee One SemiBold) for Regular Kai (TW-Kai).
 import { bundledSource } from './bundled.js'
 import { pageLoader } from './unicode.js'
 
