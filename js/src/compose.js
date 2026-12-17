@@ -8443,20 +8443,20 @@ export class Composer {
       }
     }
 
-    // Where 徽 separates 山, optional 一, and 糸 cleanly (sans, serif, pen-writing), extract 山 and 糸
-    // directly from 徽 without the 一 bar and close any removed bar gap.
+    // Where 徽 separates 山 (all faces except woodblock), optional 一, and 糸 (sans, serif,
+    // pen-writing), extract 山 (and 糸 when clean) directly from 徽 without the 一 bar.
     const shanC = [], barC = [], siC = []
     let cleanMid = midC.length > 0
     for (const c of midC) {
       const b = pointsBox(c.light)
       const cw = b[2] - b[0], ch = b[3] - b[1]
-      if (b[0] < gx0 + 0.15 * gw) { cleanMid = false; break }
-      if (b[1] > gy0 + 0.68 * gh) shanC.push(c)
+      if (b[0] < gx0 + 0.15 * gw) { cleanMid = false; continue }
+      if (b[1] > gy0 + 0.64 * gh && b[3] > gy0 + 0.85 * gh) shanC.push(c)
       else if (cw > 0.30 * gw && ch < 0.12 * gh && b[1] > gy0 + 0.50 * gh && b[3] < gy0 + 0.76 * gh) barC.push(c)
       else if (b[3] < gy0 + 0.70 * gh) siC.push(c)
-      else { cleanMid = false; break }
+      else cleanMid = false
     }
-    if (cleanMid && shanC.length && siC.length) {
+    if (cleanMid && shanC.length && siC.length && (HUI_NO_BAR_STYLES.has(this.fontStyle) || barC.length > 0)) {
       const shanPart = derived(hui, shanC)
       const siPart = derived(hui, siC)
       let shanBox = shanPart.box.slice(), siBox = siPart.box.slice()
@@ -8471,6 +8471,20 @@ export class Composer {
       const shanPlaced = { ...placed(shanPart, shanPart.box, mapped(shanBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
       const siPlaced = { ...placed(siPart, siPart.box, mapped(siBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
       return [leftPlaced, shanPlaced, siPlaced, rightPlaced]
+    }
+    if (shanC.length) {
+      // FangSong and Regular have a clean native 山 contour inside 徽 while 糸 unions with 一/彳;
+      // keep 徽's native 山 (nudged clear of 敵's 攵 on fangsong) and seat 糸 directly below it.
+      const shanPart = derived(hui, shanC)
+      const shanShift = this.fontStyle === 'fangsong' ? -0.025 * gw : 0
+      const shanBox = [shanPart.box[0] + shanShift, shanPart.box[1], shanPart.box[2] + shanShift, shanPart.box[3]]
+      const shanPlaced = { ...placed(shanPart, shanPart.box, mapped(shanBox, hui.box, region), huiInk, 'host 徽'), fixed: true }
+      const siRoom = mapped([gx0 + 0.295 * gw, gy0 + 0.015 * gh, gx0 + 0.615 * gw, shanBox[1] + 0.015 * gh], hui.box, region)
+      const siParts = this.node('糸', siRoom)
+      const least = Math.max(16, Math.round((region[2] - region[0]) * 0.018))
+      yieldFacingProtrusions([leftPlaced], siParts, { least, stem: this.stem0[0][0] })
+      yieldFacingProtrusions(siParts, [rightPlaced], { least, stem: this.stem0[0][0] })
+      return [leftPlaced, shanPlaced, ...siParts, rightPlaced]
     }
 
     // Otherwise (fangsong, regular, woodblock), compose 山 over 糸 inside 徽's native middle span
