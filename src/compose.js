@@ -9035,9 +9035,9 @@ export class Composer {
     const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
       ?? (index === 0 ? this.lessFree(children, region) : null)
     if (left) {
-      // One part stands for every leaf of the subtraction; of several, none is known to.
-      for (const p of left) delete p.leafSpan
-      if (left.length === 1) left[0].leafSpan = leafTexts(node).length
+      // One part stands for every leaf of the subtraction. Of several, which leaf each draws is not
+      // known, and a span of none keeps them from being counted as a leaf apiece.
+      for (const p of left) p.leafSpan = left.length === 1 ? leafTexts(node).length : 0
       return left
     }
     // A character with no description the part can be found in: the part is laid over it and cut out.
