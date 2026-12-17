@@ -78,4 +78,12 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       expect(excluded.origins.every(o => o !== 'host 徽' && o !== 'glyph 徽')).toBe(true)
     })
   }
+
+  for (const [fontStyle, dir] of localFaces) {
+    it.if(fs.existsSync(dir))(`keeps a mirrored 糸 centred under 山 in ${fontStyle}`, async () => {
+      const { parts } = await compose(localSource(dir), '⿲彳⿱山⿾糸攵', { fontStyle, separate: true })
+      const [shan, si] = [parts[1].box, parts[2].box].map(([x, , w]) => x + w / 2)
+      expect(Math.abs(shan - si)).toBeLessThan(12)
+    })
+  }
 })

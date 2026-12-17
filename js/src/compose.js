@@ -7829,15 +7829,15 @@ export class Composer {
       tuck(0, 1, 0.10)
       tuck(2, -1, 0.20)
       const allParts = groups.flat().filter(part => !part.cut)
-      const curBox = union(allParts.map(part => part.target))
+      const curBox = union(allParts.map(drawnBox))
       const curW = curBox[2] - curBox[0]
       if (curW > 0) {
         // Center the tucked trio, then extend only the outer edges of 彳 (to region[0])
         // and 攵 (to region[2]) so outer bearings match native 徽 without reopening inner seams.
         const shift = region[0] + (span - curW) / 2 - curBox[0]
         for (const part of groups.flat()) {
-          const [x0, y0, x1, y1] = part.target
-          part.target = [x0 + shift, y0, x1 + shift, y1]
+          const [x0, y0, x1, y1] = drawnBox(part)
+          part.target = targetFor(part, [x0 + shift, y0, x1 + shift, y1])
         }
         const leftBox = union(groups[0].map(p => p.target))
         if (leftBox[2] > leftBox[0] && leftBox[0] > region[0]) {
