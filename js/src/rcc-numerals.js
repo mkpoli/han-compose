@@ -47,7 +47,7 @@ function place(part, region, box, origin, rccLeaf) {
 const shi = {
   sans: ['945edc688fab8204fe2da77ede671eb516ced5176022f2a75658df611e24c840', [0, 1, 2, 3, 5, 6, 13, 14]],
   serif: ['60829527d8b1a41b5196629a45c5df05e1f5a12e2882aa1d7af1ae0e30b112f5', [0, 1, 2, 3, 4, 5, 6, 7, 17]],
-  regular: ['062b5b14afea66854b96fc3f08ca91298a838a751a98925501fddcd169f54eed', [0, 5, 6, 7]],
+  regular: ['c0360a1fc08da5b249c6bd47fea8f4edcb01c020939b36f578cfb1e8515f68d5', [0, 5, 6, 7]],
   fangsong: ['dcd38a714e695081d5ac3d27af88e188760b30c689801248d5e13d08baf5b2af', [1, 3]],
   'pen-writing': ['050981d0e80c3207b84e7157cc955f6bcd3cf974a20bcb69957f16772d90864e', [1, 2, 3, 6]],
   woodblock: ['d6c6b00768216a06d84892d04e50f41eb628ac0604884e4e0704ae0bbe68774c', [2, 3, 5, 8]],
