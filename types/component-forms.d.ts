@@ -4,6 +4,14 @@ export declare const brushFace: (style: string) => style is "fangsong" | "pen-wr
 /** Faces whose bundled forms come only from their own font: Noto's must not stand in for them. @param {string} style */
 export declare const ownFormsOnly: (style: string) => style is "fangsong" | "pen-writing" | "regular" | "woodblock";
 export declare const containsComponentForm: (text: any, style?: string) => boolean;
+/** The first stroke a spelling of 天 asks for, `longer` or `shorter`; undefined for anything else. */
+export declare const tianLength: (text: any) => string | undefined;
+/** Whether 天 is the only component form in `text`, with no two of them set as a pair. Its layout and
+ *  the cuts of its neighbours are then the ones the face gives 天. */
+export declare function onlyTianForms(text: any, style?: string): boolean;
+/** A neighbour's cut of 天 with its first stroke the length `text` asks for. The ends of the stroke move
+ *  whole, keeping their serifs, to the share of the second stroke the face's own form has. */
+export declare function tianCut(piece: any, text: any, style: any): any;
 export declare const isAtomicForm: (text: any, style: any) => boolean;
 export declare const isGroupedForm: (text: any, style?: string) => boolean;
 export declare const isComponentForm: (text: any, style?: string) => boolean;

@@ -58,7 +58,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
   placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -97,6 +97,7 @@ import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from '.
 import { fullFormOf } from './full-forms.js'
 import { hexOf } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
+import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
@@ -1486,6 +1487,17 @@ const DESIGNED_CUTS = {
   }],
 }
 
+// 天 whose last stroke yields to a frame as a dot (避讓), in the faces that draw no 迗: Woodblock's own
+// 𨳨, and the 癸 of Zhuque Fangsong.
+const YIELDING_TIAN = [
+  ['𨳨', {
+    '4d57f4cb103bdaf12051fb6a51c3d3bae0cd7b58100ebb7665362f13b1566c0c': [5],
+  }],
+  ['癸', {
+    '90c352f835b9b047bd9ba6003c0291f39883faf8a374dda00566e1f6765cca62': [0, 1],
+  }],
+]
+
 // Cuts used in 羔口's middle and lower bands, indexed against each donor's outlines.
 const GAO_MOUTH_CUTS = {
   𦉪: ['裔', {
@@ -1558,6 +1570,8 @@ export class Composer {
     this.ruleTrace = traceRules ? new Set() : null
     this.footlessCuts = new Map()
     this.footlessPieces = new WeakMap()
+    this.tianCuts = new WeakMap()
+    this.ownTian = new Map()
     this._forced = new Map()
     this.spelled = new Set(m.spelled)
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
@@ -1742,7 +1756,12 @@ export class Composer {
       this.siForm ??= siChainForm(this) ?? false
       if (this.siForm) return this.siForm
     }
-    return isNativeForm(key, this.fontStyle) ? null : componentRecord(key, this.fontStyle)
+    if (isNativeForm(key, this.fontStyle)) return null
+    const form = componentRecord(key, this.fontStyle)
+    if (!form || !tianLength(key)) return form
+    // Either 天 is laid out as the face lays out its own; the outline and the description stay the form's.
+    const { G: _glyph, P: _places, s: _sequence, e: _described, ...layout } = this.data.rec('天', false) ?? {}
+    return { ...form, ...layout }
   }
   /** What a description's identity is found by: a key's sequence (`s`) and the character it
    *  describes (`e`). A store with an identity table answers from it; without one, and for a
@@ -2286,7 +2305,19 @@ export class Composer {
       const own = hostChainParts(this, canonical, region, atRoot, formKey)
       if (own) return own
     }
+    const weighted = !atRoot && allowBundled ? this.weightedTian(formKey, region) : null
+    if (weighted) return weighted
     return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
+  }
+  /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
+   *  two masters let the strokes keep their weight when the region is small. */
+  weightedTian(key, region) {
+    if (!tianLength(key) || this.excluded(key) || this.excluded('天')) return null
+    const glyph = this.data.rec('天')?.G
+    if (!glyph) return null
+    if (!this.ownTian.has(key)) this.ownTian.set(key, tianCut(partOf(glyph), key, this.fontStyle))
+    const piece = this.ownTian.get(key)
+    return piece && [placed(piece, piece.box, region, this.ink('天'), `glyph ${key}`)]
   }
   chainParts(node, region, atRoot = false) {
     if (!isChain(node) || this.excluded(node)) return null
@@ -2480,6 +2511,7 @@ export class Composer {
       this.preserveEnclosureInk(tree, rendered, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
+      if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
@@ -2826,6 +2858,7 @@ export class Composer {
     this.fitMetricKeInterior(out, tree)
     fitClawInterior(out, tree, this.fontStyle, true)
     clearHookContacts(this, out)
+    if (!this.partial) this.clearGate(out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
     if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame' || p.sharedFrame === 'yu-stroke-frame'))
@@ -3147,7 +3180,7 @@ export class Composer {
     if (!this.hosted) return false
     const places = this.data.manifest.files?.hosts?.places
     if (!places) return true
-    return children.some((child, i) => places.includes(`${this.slot(op, i)}\t${this.renderKey(child)}`))
+    return children.some((child, i) => places.includes(`${this.slot(op, i)}\t${tianLength(child) ? '天' : this.renderKey(child)}`))
   }
 
   /** What a host entry's cut is known by before its outlines are read: its box and its contour
@@ -4549,7 +4582,17 @@ export class Composer {
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
-    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
+    const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
+    if (ownTian) return ownTian
+    // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
+    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
+      const gate = this.learned(op, children, null, true)?.flat()
+      if (gate) {
+        const whole = union(gate.map(p => p.target))
+        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
+      }
+    }
+    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
       const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)))
@@ -5226,6 +5269,7 @@ export class Composer {
    *  爬, so the inner part keeps clear of the sweep. */
   seatInDesignedFrame(op, children, groups) {
     if (!enclosureEntry(op, children[0], this.fontStyle)) return
+    if (this.gateSeat(op, children)) return
     const frame = groups[0]?.find(p => p.part?.held)
     if (!frame || !groups[1]?.length) return
     let room = mapped(frame.part.held, frame.source, frame.target)
@@ -6080,6 +6124,18 @@ export class Composer {
       const designed = this.enclosureForm(op, node)
       if (designed) return designed
     }
+    // 天 takes the closest cut, its first stroke set to the length the spelling asks for.
+    if (typeof node === 'string' && tianLength(node)) {
+      if (this.excluded(node) || this.excluded('天')) return null
+      for (const [, { record, piece: source }] of this.ranked(op, index, '天', siblings, box, isPlaced)) {
+        let cuts = this.tianCuts.get(source)
+        if (!cuts) this.tianCuts.set(source, cuts = new Map())
+        if (!cuts.has(node)) cuts.set(node, tianCut(source, node, this.fontStyle))
+        const piece = cuts.get(node)
+        if (piece) return { record, piece }
+      }
+      return null
+    }
     // A component form draws from its own outlines; a cut form with a library of host cuts (`P`, its
     // places) draws, like an encoded part, from the cut closest to its place.
     const library = typeof node === 'string' && this.formRecord(node)?.P?.length
@@ -6107,6 +6163,122 @@ export class Composer {
       return best
     }
     return this.designedCut(node)
+  }
+
+  /** A described character that holds 天, drawn from its own two parts where it has them, with the first
+   *  stroke of 天 the length its spelling asks for. */
+  tianCharacter(op, children, region, atRoot) {
+    if (!this.hosted || children.length !== 2 || !children.some(child => tianLength(child))) return null
+    if (this.separate && children.some(Array.isArray) || children.some(child => this.excluded(keyOf(child)))) return null
+    const spelled = children.map(child => tianLength(child) ? '天' : child)
+    const char = this.excluded('天') ? null : this.bySequence(keyOf([op, ...spelled]))
+    const glyph = char && !this.excluded(char) ? this.glyph(char) : null
+    if (!glyph || !atRoot && stretchOf(glyph.box, region) > this.C.STRETCH) return null
+    let cuts = spelled.map((child, i) => {
+      const place = this.slot(op, i)
+      const entry = this.alternatives(child, place).flatMap(written => this.hostsOf(written, place))
+        .find(h => h.h === char && this.cutOf(h))
+      return entry ? this.pieceOf(entry) : null
+    })
+    // A glyph borrowed from another font has that font's placement and weight.
+    if (cuts.includes(null)) cuts = this.glyphRecord(char)?.v === 1 ? this.tianApart(glyph, op, spelled) : null
+    if (!cuts) return null
+    const parts = []
+    for (const [i, child] of children.entries()) {
+      const cut = cuts[i]
+      const piece = tianLength(child) ? tianCut(cut, child, this.fontStyle) : this.pieceFor(child, cut)
+      if (!piece) return null
+      parts.push(placed(piece, piece.box, mapped(piece.box, atRoot ? this.C.face : glyph.box, region ?? this.face), this.ink(char), `host ${char}`))
+    }
+    // A first stroke drawn out past its own length can reach the other part: the pair is spaced anew.
+    if (this.collide([parts[0]], [parts[1]], region ?? this.face, 256) > this.C.COLLIDE
+      && children.some(child => tianLength(child) === 'longer')) return null
+    return parts
+  }
+
+  /** The two parts of one of the face's own glyphs the export records no cuts of, where 天 is one contour
+   *  standing about where the layout puts it. */
+  tianApart(glyph, op, children) {
+    const at = children.indexOf('天')
+    if (at !== children.lastIndexOf('天') || !this.layout?.ops.includes(op)) return null
+    const box = this.learnedBoxes(op, children, null)?.[at]
+    if (!box) return null
+    const found = glyph.contours.flatMap((contour, k) => {
+      const own = pointsBox(contour.light), shared = Math.min(within(own, box), within(box, own))
+      return shared > 0.6 && tianCut(cutContours(glyph, [k], own), '天', this.fontStyle) ? [k] : []
+    })
+    if (found.length !== 1 || glyph.contours.length < 2) return null
+    const rest = glyph.contours.flatMap((_, k) => k === found[0] ? [] : [k])
+    const pair = [found, rest].map(indices => cutContours(glyph, indices))
+    return at === 0 ? pair : pair.reverse()
+  }
+
+  /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
+   *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face.
+   *  Pen writing takes TW-Kai's seat in 門 and 鬥. */
+  gateSeat(op, [frame, inner]) {
+    if (op !== '⿵' || !tianLength(inner)) return null
+    const seats = enclosureSeats[this.fontStyle === 'pen-writing' ? 'regular' : this.fontStyle]
+    if (!seats) return null
+    if (frame === '门' && !seats.门) return this.fontStyle === 'regular' ? enclosureSeats.fangsong.门 : null
+    return seats[frame] ?? (frame === '鬥' ? seats.門 : null)
+  }
+  /** The face's 天 whose last stroke is a dot, with the first stroke `text` asks for: from a character
+   *  that sets it under a frame, or else 迗's. `{ char, piece }`, or null. */
+  yieldingTian(text) {
+    for (const entry of YIELDING_TIAN) {
+      const cut = this.designedCut('天', { 天: entry }), piece = cut && tianCut(cut.piece, text, this.fontStyle)
+      if (piece) return { char: entry[0], piece }
+    }
+    const host = this.hostsOf('天', '⿺1').find(h => h.v === 1 && !this.excluded(h.h) && this.cutOf(h))
+    const piece = host && tianCut(this.pieceOf(host), text, this.fontStyle)
+    return piece ? { char: host.h, piece } : null
+  }
+  /** 天 inside 門, 门 or 鬥, seated as the face seats its own flat-topped parts there, in the form whose last
+   *  stroke yields to the hook where the face has one. A top that meets the frame's bars is lowered and a
+   *  foot that meets its hook raised. */
+  tianInGate(children, outer, box, region) {
+    const text = children[1], seat = this.gateSeat('⿵', children)
+    if (!seat || this.partial || this.excluded(text) || this.excluded('天')) return null
+    const held = mapped(seat, [0, 0, 1, 1], union(outer.map(p => p.target)))
+    if (children[0] !== '门') held[3] = Math.min(held[3], box[3])
+    const yielding = this.yieldingTian(text)
+    const part = yielding ? placed(yielding.piece, yielding.piece.box, held, this.ink(yielding.char), `learned ${yielding.char}`)
+      : this.weightedTian(text, held)?.[0]
+    if (!part) return null
+    const clear = this.C.ROOM_MARGIN * this.stem0[0][0], step = (held[3] - held[1]) * 0.02
+    const meets = (below, above) => {
+      const [x0, y0, x1, y1] = part.target
+      return this.collide(outer, [{ ...part, target: [x0 - below, y0 - below, x1 + below, y1 + above] }], region, 256) > 0
+    }
+    // The foot is settled with the top held well below the bars, so that each is tested alone.
+    for (let n = 0; n < 10 && meets(clear, -8 * step); n++) part.target = part.target.with(1, part.target[1] + step)
+    for (let n = 0; n < 5 && meets(0, clear / 2); n++) part.target = part.target.with(3, part.target[3] - step)
+    // The drawn-out weight of a brush face folds the ends of strokes pressed this flat.
+    if (brushFace(this.fontStyle)) part.weightLimit = [0.7, 0.7]
+    const gate = {}
+    for (const p of outer) p.gate = gate
+    part.gate = gate
+    part.gated = true
+    return [part]
+  }
+  /** Weights are settled after the seats: 天 that has grown onto its 門 gives up height, then weight. */
+  clearGate(parts) {
+    for (const part of parts) {
+      if (!part.gated) continue
+      const outer = parts.filter(p => p.gate === part.gate && !p.gated)
+      if (!outer.length) continue
+      const region = union([...outer, part].map(drawnBox)), step = (part.target[3] - part.target[1]) * 0.02
+      const touch = target => this.collide(outer, [{ ...part, target }], region, 512)
+      for (let n = 0; n < 12; n++) {
+        const now = touch(part.target)
+        if (now === 0) break
+        const raised = part.target.with(1, part.target[1] + step), lowered = part.target.with(3, part.target[3] - step)
+        const [up, down] = [touch(raised), touch(lowered)]
+        if (Math.min(up, down) < now) part.target = up <= down ? raised : lowered
+        else part.weight = part.weight.map(w => w > 0 ? w * 0.8 : w)
+      }
+    }
   }
 
   /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
@@ -6579,6 +6751,8 @@ export class Composer {
     let outerBay = null
     for (let i = 0; i < children.length; i++) {
       const child = children[i]
+      const gated = i === 1 && op === '⿵' && tianLength(child) ? this.tianInGate(children, groups[0], boxes[1], frameOf) : null
+      if (gated) { groups.push(gated); continue }
       const seated = i === 1 && this.topFrameInner(op, children, groups[0], frameOf)
       if (seated) { groups.push(seated); continue }
       // A repeated glyph takes one cell per operand, whichever path draws it.
@@ -6592,7 +6766,7 @@ export class Composer {
         continue
       }
       // A component with a form of its own is drawn from it wherever it stands, before any host cut.
-      const declared = typeof child === 'string'
+      const declared = typeof child === 'string' && !tianLength(child)
         ? this.declaredParts(child, box)
         : null
       if (declared) { groups.push(declared); continue }
@@ -6600,7 +6774,9 @@ export class Composer {
       // Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can meet
       // the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
       if (i === 1 && op === '⿱' && typeof children[0] === 'string' && COVERS.has(children[0])
-        && typeof child === 'string' && !this.excluded(child) && this.sequenceOf(child)) {
+        && typeof child === 'string' && !this.excluded(child) && (this.sequenceOf(child) || tianLength(child))) {
+        const form = tianLength(child) && this.declaredParts(child, box)
+        if (form && stretchOf(form[0].part.box, box) <= C.STRETCH) { groups.push(form); continue }
         const own = this.glyph(child)
         if (own && stretchOf(own.box, box) <= C.STRETCH) {
           groups.push([this.place(own, box, this.ink(child), `glyph ${child}`)])
@@ -6646,7 +6822,7 @@ export class Composer {
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
       // beyond STRETCH is no form for that place (示's square glyph in a left column); 身 also takes
       // the left column's narrow form from 射, 躬 or 躭.
-      if (!part && ownParts && typeof child === 'string' && !this.excluded(child)
+      if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
         && !(op in this.ENCLOSE && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
         const designed = this.designedCut(child)
@@ -6654,7 +6830,7 @@ export class Composer {
           groups.push([this.place(designed.piece, box, this.ink(designed.record.h), `host ${designed.record.h}`)])
           continue
         }
-        const own = this.glyph(child)
+        const own = this.glyph(child) ?? this.weightedTian(child, box)?.[0].part
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
@@ -6665,7 +6841,7 @@ export class Composer {
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
-            && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > C.COLLIDE) {
+            && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
               const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
               this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })

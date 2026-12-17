@@ -51,6 +51,8 @@ export declare class Composer {
     ruleTrace: Set<any> | null;
     footlessCuts: Map<any, any>;
     footlessPieces: WeakMap<WeakKey, any>;
+    tianCuts: WeakMap<WeakKey, any>;
+    ownTian: Map<any, any>;
     _forced: Map<any, any>;
     spelled: Set<any>;
     rooms: any;
@@ -313,14 +315,10 @@ export declare class Composer {
     }[] | null;
     chain(node: any): any;
     /** A registered native cut takes precedence over the bundled form at every placement. */
-    declaredParts(key: any, region: any, atRoot?: boolean, allowBundled?: boolean): {
-        part: any;
-        source: any;
-        target: any;
-        weight: number[];
-        native: any;
-        origin: any;
-    }[] | null;
+    declaredParts(key: any, region: any, atRoot?: boolean, allowBundled?: boolean): any;
+    /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
+     *  two masters let the strokes keep their weight when the region is small. */
+    weightedTian(key: any, region: any): any;
     chainParts(node: any, region: any, atRoot?: boolean): any;
     /** A chain holding a part, or such an enclosure holding another (岛 as ⿹⿴#(-𠃌㇉)丶山): each inner
      *  part goes into the cell of the chain its operator names. Null for any other enclosure. */
@@ -922,6 +920,38 @@ export declare class Composer {
     enclosureRow(op: any, children: any, region: any): any;
     /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
     host(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
+    /** A described character that holds 天, drawn from its own two parts where it has them, with the first
+     *  stroke of 天 the length its spelling asks for. */
+    tianCharacter(op: any, children: any, region: any, atRoot: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
+    /** The two parts of one of the face's own glyphs the export records no cuts of, where 天 is one contour
+     *  standing about where the layout puts it. */
+    tianApart(glyph: any, op: any, children: any): {
+        contours: any[];
+        box: number[];
+    }[] | null;
+    /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
+     *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face.
+     *  Pen writing takes TW-Kai's seat in 門 and 鬥. */
+    gateSeat(op: any, [frame, inner]: [any, any]): any;
+    /** The face's 天 whose last stroke is a dot, with the first stroke `text` asks for: from a character
+     *  that sets it under a frame, or else 迗's. `{ char, piece }`, or null. */
+    yieldingTian(text: any): {
+        char: any;
+        piece: any;
+    } | null;
+    /** 天 inside 門, 门 or 鬥, seated as the face seats its own flat-topped parts there, in the form whose last
+     *  stroke yields to the hook where the face has one. A top that meets the frame's bars is lowered and a
+     *  foot that meets its hook raised. */
+    tianInGate(children: any, outer: any, box: any, region: any): any[] | null;
+    /** Weights are settled after the seats: 天 that has grown onto its 門 gives up height, then weight. */
+    clearGate(parts: any): void;
     /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
     designedCut(node: any, cutsByPart?: {
         氵: (string | {
