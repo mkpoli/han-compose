@@ -227,8 +227,21 @@ export function onlyTianForms(text, style = 'sans') {
   if (!text.includes('天') && !text.includes('&GW-u5929-g;') || tianPaired.test(text)) return false
   return !containsComponentForm(tianKeys.reduce((rest, key) => rest.replaceAll(key, ''), text), style)
 }
-/** The two horizontals of a drawn 天 as [left, right] in its box, and a height between them; null
- *  where they are joined to other ink and cannot be told apart, or where the stem stands above the first. */
+/** The run of ink in a raster row that lies nearest `at`, as [left, right]. */
+function runNearest(row, at) {
+  let best = null, start = -1
+  for (let x = 0; x <= row.length; x++) {
+    if (row[x]) { if (start < 0) start = x; continue }
+    if (start < 0) continue
+    const off = Math.max(start - at, at - x, 0)
+    if (!best || off < best[2]) best = [start, x, off]
+    start = -1
+  }
+  return best
+}
+/** The two horizontals of a drawn 天 as [left, right] in its box, a height between them, and its stem at
+ *  that height; null where they are joined to other ink and cannot be told apart, or where the stem
+ *  stands above the first. */
 function tianBars(piece) {
   const size = 400, mask = raster([placed(piece, piece.box, constants.face, 1, '')], size)
   const [x0, , x1, y1] = piece.box, w = x1 - x0, h = y1 - piece.box[1]
@@ -246,7 +259,11 @@ function tianBars(piece) {
       bar = null
     } else if (left >= 0 && !bars.length && left > size * 0.35 && right < size * 0.65 && ++above > size * 0.04) return null
   }
-  return bars.length < 2 ? null : { first: bars[0], second: bars[1], below }
+  if (bars.length < 2) return null
+  const middle = ((bars[1][0] + bars[1][1]) / 2 - x0) / w * size
+  const y = Math.min(size - 1, Math.floor((y1 - below) / h * size)), run = runNearest(mask.subarray(y * size, (y + 1) * size), middle)
+  const stem = run ? [run[0], run[1]].map(x => x0 + x / size * w) : [Infinity, -Infinity]
+  return { first: bars[0], second: bars[1], stem, below }
 }
 const tianRatios = new Map()
 /** A neighbour's cut of 天 with its first stroke the length `text` asks for. The ends of the stroke move
@@ -254,7 +271,7 @@ const tianRatios = new Map()
 export function tianCut(piece, text, style) {
   const length = tianLength(text), bars = tianBars(piece)
   if (!bars) return null
-  const { first, second, below } = bars
+  const { first, second, stem, below } = bars
   const id = `${style} ${length}`
   if (!tianRatios.has(id)) {
     const own = tianBars(forms(style).get(text).parts[0])
@@ -263,11 +280,13 @@ export function tianCut(piece, text, style) {
   const ratio = tianRatios.get(id), drawn = (first[1] - first[0]) / (second[1] - second[0])
   if (!ratio) return null
   if (length === 'longer' ? drawn >= ratio : drawn <= ratio) return piece
-  const middle = (second[0] + second[1]) / 2
+  const middle = (second[0] + second[1]) / 2, slack = (piece.box[2] - piece.box[0]) / 50
   const shift = first.map((x, i) => middle + (second[i] - middle) * ratio - x)
   // A point moves alike in both masters, so the weight between them stays as drawn.
   const moved = (points, { light }) => points.map((v, i) => {
     if (i % 2 || light[i + 1] < below) return v
+    // The shoulder of the stem stays on the stem, however far a short first stroke lets it reach.
+    if (light[i] > stem[0] - slack && light[i] < stem[1] + slack) return v
     const side = light[i] < middle ? 0 : 1
     return Math.abs(light[i] - middle) > Math.abs(first[side] - middle) * 0.3 ? v + shift[side] : v
   })
