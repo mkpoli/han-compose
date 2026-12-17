@@ -49,7 +49,8 @@ from pathlib import Path
 from typing import Self
 
 import numpy as np
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 from .rate_forms import contains_rate_form, rate_part
@@ -945,8 +946,13 @@ class Contour:
 
 
 def _contours(pen: DecomposingRecordingPen) -> list[tuple[list, np.ndarray]]:
+    commands = pen.value
+    if any(op == "curveTo" for op, _ in commands):
+        quad = RecordingPen()
+        pen.replay(Cu2QuPen(quad, max_err=1.0, reverse_direction=False))
+        commands = quad.value
     out, ops, points = [], [], []
-    for op, args in pen.value:
+    for op, args in commands:
         if op in ("closePath", "endPath"):
             out.append((ops, np.array(points, dtype=float)))
             ops, points = [], []
