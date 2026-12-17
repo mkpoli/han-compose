@@ -206,51 +206,23 @@
     {
       "host": "榛",
       "label": "榛 𡗗",
+      "contours": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
       "digest": "ddd7c69a763b27c9d2ac595d08bbb13ca5366e015364af2e233b36e8f1fa253c",
-      "body": {
-        "b": [
-          38.0,
-          396.0,
-          468.0,
-          842.0
-        ],
-        "p": [
-          [
-            "MLLQ6Q4Q6",
-            "VAMoDRAEKA0QBOIMEARaDPUDEAuhA6gJ/QI3CO4B0AYlATAGFwFHBuQAeAavAKoGmAC5BlcBTgdWApkI7wLxCToDOgtUA2cMVAPiDA==",
-            "r/8lAEMAJQBDAN3/QwDk/0QA4f9IANX/TADK/1EAyf9UAM//SgDh/yQAEwD6/0EA6P9QANn/PgDH/yUAuv8SALP/AwCv//D/r//i/w=="
-          ],
-          [
-            "MLLL",
-            "AAH4CyAH+AsgByALAAEgCw==",
-            "BQB6ABgAegAYANX/BQDV/w=="
-          ],
-          [
-            "MLLL",
-            "MAFYCugGWAroBogJMAGICQ==",
-            "BwBfACEAXwAhAMz/BwDM/w=="
-          ],
-          [
-            "MLLL",
-            "wABgCFAHYAhQB4AHwACABw==",
-            "DwBdACQAXQAkALH/DwCx/w=="
-          ],
-          [
-            "MQ4Q3Q4",
-            "EQWcCkUF1gnwBWgIzgZDB1AH6QYvB88G4AZyBscGTAY8BrcGUQX9B5sEkQlgBG4K",
-            "iAD2/3sADgBWADUAMQBQACYAUgALADoAy//q/7z/y/+9/9P/1v/V//T/0//6/9b/"
-          ]
-        ]
-      },
       "box": [
-        38,
-        396,
-        468,
-        842
+        34,
+        342,
+        464,
+        840
       ],
       "weight": [
-        0,
-        0
+        0.16,
+        0.05
       ]
     },
     {
@@ -267,7 +239,7 @@
         25,
         -82,
         973,
-        418
+        446
       ],
       "weight": [
         0,
@@ -304,51 +276,23 @@
     {
       "host": "榛",
       "label": "榛 𡗗",
+      "contours": [
+        0,
+        1,
+        3,
+        4,
+        5
+      ],
       "digest": "71bf4f6c8a12c1cd37cf236bf1ed8b6bd12e206fb4cf4ec032a800b45637a244",
-      "body": {
-        "b": [
-          36.0,
-          404.0,
-          454.0,
-          844.0
-        ],
-        "p": [
-          [
-            "MLQ3Q5LQ5",
-            "NAMwDWwEAg1nBOcMQATHDAkEwwzqA+ILeAMRCrQCVgiHAdkGqwBQBpAAcgZCAQoHNwKWCNICXwokA0MMNAMwDQ==",
-            "jP9DAE0AMQBNAN7/TwDH/1UAyf9TAPT/WADr/1cA3/9BANP/JwC3/y8ACAAgACkA8v8cAMX/EQCc/wgAjP9DAA=="
-          ],
-          [
-            "MLLQ4Q2L",
-            "4ABoC5EFaAsNBhgMDQYYDFoGzwvDBmsL8AY5C+UGAAupBgAL9gAACw==",
-            "UQBBAMD/QQDv/1kA7/9ZAAsAMwAyADEAQAAWAEAAv/87AL//UQC//w=="
-          ],
-          [
-            "MLLQ4Q2L",
-            "KAGuCUwFrgnKBVgKygVYChkGEAqGBrAJsAaBCaUGSAlnBkgJPgFICQ==",
-            "RAA+APX/PgAbAFcAGwBXADIALwBTAC4AYQATAGAAwv9fAML/RADC/w=="
-          ],
-          [
-            "MLLQ4Q2L",
-            "qADoB7wF6Ac3BpgINwaYCIQGTgjtBusHGAe7Bw0HgAfRBoAHvQCABw==",
-            "SABAAMX/QADt/1kA7f9ZAAYAMQAmADAAMwAVADMAwP8vAMD/SADA/w=="
-          ],
-          [
-            "MQ4LQ3Q3",
-            "SwSYCo0E1wllBYEIeQaBBxAHNwcLBxUH1wYNB4cGxAZ1BoQGnwUeB3QEJQkkBIMK",
-            "IgBOABsAGwAgACgAJwAyACkAIgApAM3/AADK/8n/4f++/6X/v//W/xUA6P8wACEA"
-          ]
-        ]
-      },
       "box": [
-        36,
-        404,
+        32,
+        342,
         454,
         844
       ],
       "weight": [
-        0,
-        0
+        0.18,
+        0.08
       ]
     },
     {
@@ -365,7 +309,7 @@
         29,
         -78,
         966,
-        418
+        444
       ],
       "weight": [
         0,
