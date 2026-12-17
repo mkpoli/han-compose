@@ -6,7 +6,7 @@
       "contours": [
         0
       ],
-      "digest": "266d887078470d34cc4f1bff9ce7f128743a813257c088392a70650dadb41396",
+      "digest": "3360b88d753ad34d30767242fce874d526a006904221c1dcc4a7fd52a1bc51d5",
       "box": [
         49,
         249,
@@ -21,7 +21,7 @@
         0,
         2
       ],
-      "digest": "9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9",
+      "digest": "385229f40bb81335be429238557758391d66c4d820dead3e5ca468af91dafdb9",
       "box": [
         46,
         -94,
@@ -40,7 +40,7 @@
         5,
         6
       ],
-      "digest": "fa8463c18556cfbca15404a195d804be8d3b271187eeeb784cc07fec412e2318",
+      "digest": "b45d891100f96a832acdf267cd4e1f0c5798a27f7233ab1f78f8cdcfceb48371",
       "box": [
         518,
         111,
@@ -56,7 +56,7 @@
       "contours": [
         2
       ],
-      "digest": "9f52a08f73b217e6961f09361a4668ab6edbe045252bd223586d973124302cc8",
+      "digest": "6b14a7a4d892da857703c1a4ec18c1b4e426c9762e8426912354d644a86bb18f",
       "box": [
         101,
         240,
@@ -71,7 +71,7 @@
         0,
         1
       ],
-      "digest": "ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed",
+      "digest": "9e2861f370ef079b3819d0b7fcd2fc9d66fc7f9f70dc9193d83ce6f2134f9b89",
       "box": [
         109,
         -71,
@@ -90,7 +90,7 @@
         6,
         7
       ],
-      "digest": "655ed0bec42b1c870f5aca1904e828ea25751147bc98c192b0f726184cb26bc1",
+      "digest": "3fcc3acbc7cd3aefd3b2685dc7e77d7cd86ec44c2a23f6ad71765c139cb16727",
       "box": [
         509,
         76,
@@ -103,13 +103,13 @@
     {
       "host": "榛",
       "label": "榛 𡗗",
-      "digest": "2383ce9a3ade4fd6e90b48deadfa2ac6a01b1dde02d42286a61db51264a755d6",
+      "digest": "8e540fa59269b9965ce428c37b2f0a61afb0a36192585dcc5cbf94f5eb03ca73",
       "body": {
         "b": [
           34.54,
           326.12,
           502.61,
-          880.0
+          880
         ],
         "p": [
           [
@@ -142,11 +142,11 @@
     {
       "host": "処",
       "label": "処 夂",
-      "digest": "436d2722998adaebce99093ca17d55094c25ab8b9406489c1eb8d5d826cdbc36",
+      "digest": "43faeb5fee66aee2c8b75131fafa7c3ccdf4377f51910a3c4fdc101da98805bc",
       "body": {
         "b": [
           47.03,
-          -108.0,
+          -108,
           961.63,
           421.06
         ],
@@ -189,7 +189,7 @@
         5,
         7
       ],
-      "digest": "1e5b1e134332206b77ab2ab4ec0b52ddf637b21c3b13cb238fc8bf5deccd64d6",
+      "digest": "290a62901e4dc6e7c78e33ac0984f754a1e87e49304483774dcd5bf181093ad3",
       "box": [
         506,
         36,

@@ -1,6 +1,6 @@
 import { derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
 import { nativeStroke, strokeDonor } from './stroke-donors.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 const key = '#(-㇝x1㇇)'
 
@@ -13,12 +13,12 @@ const key = '#(-㇝x1㇇)'
 /** @typedef {{ range: number[], bottom: number, top: number, offset: number[] }} Lift */
 /** @type {Record<string,{digest:string,join:number[],lift?:Lift}>} */
 const faces = {
-  sans: { digest: '5686253ee1f09e63ff8b7a8a716bb3ac656ce9c6b00520b7b66b95ad9ca2835f', join: [257, 703], lift: { range: [0, 12], bottom: 350, top: 643, offset: [8, 39] } },
-  serif: { digest: 'ec907f9019c0626008b3a11d2604fe5d285322691542fb2c774932a939a71f8e', join: [265, 717] },
-  fangsong: { digest: '0f6f9c63573331e58d3124b368a3b94772141fe7853d06665bc1b405cc7dd640', join: [359, 606], lift: { range: [0, 17], bottom: 305, top: 457, offset: [12, 132] } },
-  regular: { digest: '65b4573a35ba92e969c9e471006c17459cda60330ce79765247303477950fa32', join: [268, 603] },
-  'pen-writing': { digest: '5db681e1608e0cc088afaf27cac62f5e1bc6e3e2bea0b8242c33ec92b4a29a66', join: [313, 638], lift: { range: [4, 18], bottom: 320, top: 578, offset: [10, 41] } },
-  woodblock: { digest: '22917a218ee7c5afb8963b9805c9103041cf37382c0df5f5c7be7d287e6fa576', join: [285, 819] },
+  sans: { digest: '8b123e3ca5d0eb7924c9a14d7dcf5982f52ebc79c329347738e59c37343e6aac', join: [257, 703], lift: { range: [0, 12], bottom: 350, top: 643, offset: [8, 39] } },
+  serif: { digest: '86a008042f8ebd2d74e7ff3778dd4f0e24de475601fe8ec5a8b44fce9b0397b3', join: [265, 717] },
+  fangsong: { digest: 'e36142f5efedd52ad519f1267258909d84257af84dad8dc407496bd0a2c48b3a', join: [359, 606], lift: { range: [0, 17], bottom: 305, top: 457, offset: [12, 132] } },
+  regular: { digest: '8fb4ee9e664e6ce36092ce2f519383667f998f4a1fdfca0d4a19806667ce534d', join: [268, 603] },
+  'pen-writing': { digest: '398d3e4fb7d885c4b1bf299f9fb91bb022324392c47158fd61b89e5c9437dbe2', join: [313, 638], lift: { range: [4, 18], bottom: 320, top: 578, offset: [10, 41] } },
+  woodblock: { digest: 'ebf3d82b16c38be7d8247590416c12493f10aaae6d34c41ae212dca27a294601', join: [285, 819] },
 }
 
 /** @param {string} chain @param {string} style */
@@ -71,7 +71,7 @@ function risingEntry(stroke, body, tip) {
 export function youChainParts(composer, chain, region, atRoot) {
   if (chain !== key || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
   const face = faces[composer.fontStyle], record = composer.glyphRecord('又')
-  if (!face || record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== face.digest) return null
+  if (!face || record?.v !== 1 || outlineDigest(record.p) !== face.digest) return null
   const direct = composer.glyphRecord('㇀'), donor = strokeDonor('㇀', composer.fontStyle)
   const stroke = direct?.v === 1 ? partOf(direct) : donor && !composer.excluded(donor)
     ? nativeStroke('㇀', composer.fontStyle, char => composer.glyphRecord(char)) : null

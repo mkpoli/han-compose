@@ -49,7 +49,8 @@ from pathlib import Path
 from typing import Self
 
 import numpy as np
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 from .rate_forms import contains_rate_form, rate_part
@@ -944,9 +945,14 @@ class Contour:
         return float(np.linalg.norm(np.diff(np.vstack([self.light, self.light[:1]]), axis=0), axis=1).sum())
 
 
-def _contours(pen: DecomposingRecordingPen) -> list[tuple[list, np.ndarray]]:
+def _contours(pen: DecomposingRecordingPen, *, quadratic: bool = False) -> list[tuple[list, np.ndarray]]:
+    commands = pen.value
+    if quadratic and any(op == "curveTo" for op, _ in commands):
+        quad = RecordingPen()
+        pen.replay(Cu2QuPen(quad, max_err=1.0, reverse_direction=False))
+        commands = quad.value
     out, ops, points = [], [], []
-    for op, args in pen.value:
+    for op, args in commands:
         if op in ("closePath", "endPath"):
             out.append((ops, np.array(points, dtype=float)))
             ops, points = [], []
@@ -1165,7 +1171,7 @@ class Font:
                         scale = fallback.scale
                         pen = DecomposingRecordingPen(fallback.glyphs)
                         fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen)]
+                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
                         self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
                         part = Part(contours) if contours else None
                         break
@@ -1174,7 +1180,7 @@ class Font:
                 self.light[name].draw(light)
                 scale = self.scale
                 contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
-                            for ops, p in _contours(light)]
+                            for ops, p in _contours(light, quadratic=self.static)]
                 self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
                 part = Part(contours) if contours else None
             self._parts[char] = part
@@ -3659,7 +3665,7 @@ class Composer:
         character with a part the font cannot draw, and one whose pocket the sequence numbers."""
         op, inner = node[0], node[2]
         head, first, second = outer
-        if isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
+        if op not in ENCLOSE or isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
@@ -3957,8 +3963,8 @@ class Composer:
                     p.weight = (weight[0], weight[1])
 
     def _wheat_face(self, region: Box) -> list[Placed]:
-        """The checked 榛/秦, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
-        from .web_export import decode_part, part_record
+        """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
+        from .web_export import decode_part, outline_digest, part_record
 
         cuts = _WHEAT_FACE_CUTS.get(getattr(getattr(self.font, "style", None), "name", None), ())
         parts = []
@@ -3966,8 +3972,7 @@ class Composer:
             host = cut["host"]
             if host in self.exclude or (glyph := self.font.glyph(host)) is None:
                 return []
-            outlines = json.dumps(part_record(glyph)["p"], separators=(",", ":")).encode()
-            if hashlib.sha256(outlines).hexdigest() != cut["digest"]:
+            if outline_digest(part_record(glyph)["p"]) != cut["digest"]:
                 return []
             if "body" in cut:
                 body = cut["body"]

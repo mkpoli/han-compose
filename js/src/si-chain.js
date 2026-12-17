@@ -1,5 +1,5 @@
 import { derived, partInk, partOf, pointsBox, segments } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { siCounterContours } from './si-counter.js'
 
 // 統外字登記, row 579, small parenthesized variant of 巳.
@@ -13,33 +13,33 @@ export const SI_CHAIN = '#(一-𠃍㇄)'
 const cuts = {
   'sans': {
     donor: '匸', host: [2, 2, 30], bend: [1, 2, 27],
-    hostHash: 'de0b6d6134cde0e609ddf1a98f62a31050a49b56819903ad1790f1723c3b9faa',
-    donorHash: 'df3893e642d8d36acdac89e67a8de03123eb693728784c2ab57f272d15a03986',
+    hostHash: '80dc6d6caa513cabaf80f953b3a4e826f31c79a5079bf5c4d868fc2813a51a6b',
+    donorHash: '36001d9bbbbbd083e59b1c8b1109af1ac02a104932c5d8d46e7b754ab6c13264',
   },
   'serif': {
     donor: '匸', host: [1, 2, 22], bend: [1, 4, 26],
-    hostHash: '51a7d11c05b489d0305acf48e85192eea2652ab9d1d3890c55d7fc268c10a828',
-    donorHash: 'c7bb0e4aee2ed35941778b1ebf9e6157aed8f27ea2d36e7d409f1b7c1c236a32',
+    hostHash: '25d8dca9762f0ce36d93e0800c6353f63f93ad394776344fe72c642d39289f96',
+    donorHash: '82720c0d486ee46bca96ce3dd3f8988b1260a6959e0a82fe217844c6ef93cae6',
   },
   'regular': {
     donor: '匹', host: [0, 12, 49], bend: [0, 36, 67],
-    hostHash: '8e72db43ae2788f9ed8084d8b2f61a64067e4d83002f6e093bb07f11e99dbef3',
-    donorHash: 'b28ca94670adccf355788413e77e9a665c1e3fba479f3fcb5c83cfa2a3c2e382',
+    hostHash: '4c28221dabb1c2b557552a3fddea4b14457cd8eb7fc03f3ecf41da9862fce3e4',
+    donorHash: '4d2c04cc08ed28dfc27381d823ac139a19ee943d2b8e052524a3c5323a07bb89',
   },
   'fangsong': {
     donor: '四', host: [0, 33, 3], bend: [1, 24, 33], stretch: [26, 28],
-    hostHash: '27bb947f9fdd19422d09e77a73cc3d32428c194b1ba2bd3df64ef08fd47f2905',
-    donorHash: '33df12917209b063c18cdae6fea39aaaa99f559f331f263251eb1f8440d6d505',
+    hostHash: '7978f42c50b2b037b2d83182bdd8a8993b3d73119dab06d1c655f68c6ca1e225',
+    donorHash: '35f971d92a3e09d927ce6804522ceca0801acdc2b5873c2abbb3429592c67122',
   },
   'pen-writing': {
     donor: '匸', host: [0, 31, 12], bend: [0, 22, 38],
-    hostHash: 'a160d275562817e739d6717abcbe8c2464d0990ac52ed945bcbbf7a55217d119',
-    donorHash: 'b1fec889891c0d2a7290929f9335180465f407b5e2f3da34d97fe30ab75bdfa1',
+    hostHash: '34e96aecf93292c99d7fb7dde1ce4d5d065f9088845998fce73d859349cee398',
+    donorHash: 'd2cbd26494966ad953f7d0a2ba290de7471be3a6c0720085c93a428ad5708bd2',
   },
   'woodblock': {
     donor: '四', host: [1, 29, 20], bend: [1, 11, 21], stretch: [13, 18],
-    hostHash: 'c34784e10911a293e07319323e58c67ab018c60533e3e889630863d2d268e198',
-    donorHash: 'd955a8d005e059035ab44544fa3920a8029703dfaa1a4df38c0364379f8c7157',
+    hostHash: 'a27dd35e2ff22d3521db3af5a8b7c39621a617101b075b8266783a2dccb1b2a4',
+    donorHash: 'fd3a8dc8c12234bb765910904ef059b80c89e7532dc99fa9758b4ba6448d75a6',
   },
 }
 
@@ -89,7 +89,7 @@ export function siChainForm(composer) {
   if ([SI_CHAIN, '巳', '一', '𠃍', '㇄', cut.donor].some(key => composer.excluded(key))) return null
   const host = composer.glyphRecord('巳'), donor = composer.glyphRecord(cut.donor)
   if (host?.v !== 1 || donor?.v !== 1 ||
-      hexOf(JSON.stringify(host.p)) !== cut.hostHash || hexOf(JSON.stringify(donor.p)) !== cut.donorHash) return null
+      outlineDigest(host.p) !== cut.hostHash || outlineDigest(donor.p) !== cut.donorHash) return null
 
   const glyph = partOf(host), contours = siCounterContours(glyph.contours, composer.fontStyle)
   const body = contours[cut.host[0]], stroke = partOf(donor).contours[cut.bend[0]]

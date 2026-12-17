@@ -251,8 +251,10 @@ def test_a_character_unicode_lacks_is_drawn_from_its_parts(composer: compose.Com
     assert [p.part for p in composer.compose("⿻木口")] == [composer.font.glyph("束")]
     assert "⿻乙口" not in composer.by_sequence
     # Overlaid operands no character draws together are stacked, the first on top.
+    # 乙 may come from a character drawing it flat in a stack (㐊 is ⿱士乙).
     top, bottom = composer.compose("⿻乙口")
-    assert top.origin == "glyph 乙"
+    source = top.origin.split()[1]
+    assert source == "乙" or "乙" in composer.sequences[source]
     assert (top.target[1] + top.target[3]) / 2 > (bottom.target[1] + bottom.target[3]) / 2
 
 

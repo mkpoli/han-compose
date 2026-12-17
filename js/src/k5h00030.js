@@ -1,7 +1,7 @@
 import cuts from './k5h00030-cuts.json' with { type: 'json' }
 import { derived, mapped, partInk, partOf, placed, segments } from './geometry.js'
 import { reconnectStroke } from './stroke-donors.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // ROK Extension C1 submission, IRG N896, page 48, K5H00030 (128 × 128 bitmap).
 // The two crossing middle strokes have a short bar. The right side includes
@@ -135,7 +135,7 @@ export function k5Parts(composer, key, region) {
   for (const [i, donor] of donors.entries()) {
     const record = composer.glyphRecord(donor)
     const [digest, indices] = spec[donor]
-    if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== digest) return null
+    if (record?.v !== 1 || outlineDigest(record.p) !== digest) return null
     const whole = partOf(record)
     const contours = donor === '奴' ? middleContours(whole, indices, composer.fontStyle) : indices.map(index => whole.contours[index])
     const piece = derived(whole, contours)

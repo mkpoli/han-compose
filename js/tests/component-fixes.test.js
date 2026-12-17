@@ -15,7 +15,7 @@ import kuruma from './fixtures/kuruma-to.json' with { type: 'json' }
 import regularBirdHost from './fixtures/regular-bird-host.json' with { type: 'json' }
 import huKnife from './fixtures/regular-hu-knife.json' with { type: 'json' }
 import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
-import { hexOf } from 'han-compose/sha256'
+import { outlineDigest } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
 import baMiWuSixFaces from './fixtures/ba-mi-wu-six-faces.json' with { type: 'json' }
@@ -930,7 +930,7 @@ describe('⿵𦉪十', () => {
       [[461, -80, 542, 839], [55, 389, 952, 466]]), () => null)
     expect(fix.apply([frame], composerOf(sansGe().part, swapped.part))).toEqual([frame])
     const other = [[0, 0]]
-    expect(fix.glyphs['十']).not.toContain(hexOf(JSON.stringify(other)))
+    expect(fix.glyphs['十']).not.toContain(outlineDigest(other))
     const parts = [frame]
     expect(componentFix('⿵𦉪十', parts, { glyphRecord: ch => ch === '十' ? { p: other } : null })).toBe(parts)
   })
@@ -1005,7 +1005,7 @@ describe('C080 ⿻一止', () => {
   it('lists the five faces’ 止 and leaves any other outline alone', () => {
     expect(fix.glyphs['止']).toHaveLength(5)
     const other = [[0, 0]]
-    expect(fix.glyphs['止']).not.toContain(hexOf(JSON.stringify(other)))
+    expect(fix.glyphs['止']).not.toContain(outlineDigest(other))
     const parts = [line(), stop(ORDERS.serif)]
     expect(componentFix('⿻一止', parts, { glyphRecord: ch => ch === '止' ? { p: other } : null, face: [38, -81, 967, 840] })).toBe(parts)
   })
@@ -1219,7 +1219,7 @@ describe('爨 in a sparse Pen export', () => {
     }
   })
   it('stores four valid Woodblock 爨 groups', () => {
-    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.digest).toBe('ed4f095bc7002021b2c9984b21299e9ebfbba0161d235b3abf0a6e2d2a5bd5c7')
     expect(cuanForms.woodblock.groups).toHaveLength(4)
     for (const group of cuanForms.woodblock.groups) {
       expect(group.b.every(Number.isFinite)).toBe(true)

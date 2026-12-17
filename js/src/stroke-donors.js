@@ -1,7 +1,7 @@
 import native from './stroke-native-records.json' with { type: 'json' }
 import cuts from './stroke-donor-cuts.json' with { type: 'json' }
 import { derived, makePart, partOf, pointsBox, rings, segments, wound } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { chainForm } from './stroke-chain.js'
 
 /**
@@ -134,7 +134,7 @@ export function nativeStroke(char, style, recordOf = () => null) {
   if (!cut) return null
   const record = recordOf(cut.host)
   if (record?.v !== 1 || !Array.isArray(record.p)) return null
-  if (!digests.has(record)) digests.set(record, hexOf(JSON.stringify(record.p)))
+  if (!digests.has(record)) digests.set(record, outlineDigest(record.p))
   if (digests.get(record) !== cut.digest) return null
   /** @type {OutlinePart} */
   const part = partOf(record)
