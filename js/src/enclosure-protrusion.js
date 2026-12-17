@@ -53,7 +53,7 @@ export function measureEdgeProtrusion(parts, box, side, size = 64) {
       if (span > maxSpan) maxSpan = span
       rows++
     }
-    return { depth: (rows / inkH) * h, spanFrac: rows > 0 ? maxSpan : 1 }
+    return { depth: (rows / size) * h, spanFrac: rows > 0 ? maxSpan : 1 }
   }
 
   let cols = 0, maxSpan = 0
@@ -72,7 +72,7 @@ export function measureEdgeProtrusion(parts, box, side, size = 64) {
     if (span > maxSpan) maxSpan = span
     cols++
   }
-  return { depth: (cols / inkW) * w, spanFrac: cols > 0 ? maxSpan : 1 }
+  return { depth: (cols / size) * w, spanFrac: cols > 0 ? maxSpan : 1 }
 }
 
 /**
@@ -167,7 +167,6 @@ export function relaxEnclosureProtrusion(composer, op, outer, inner, region) {
   const leftProt = measureEdgeProtrusion(drawable, innerBox, 'L')
 
   const curTopGap = inkGapOnSide(outer, drawable, region, 'T')
-  const curLeftGap = inkGapOnSide(outer, drawable, region, 'L')
 
   // Minimum safe ink-to-ink gaps calibrated to 263 BMP 厂/广 glyphs:
   // top: 0.30*stem (~21u); left: 0.20*stem flat (~14u), down to 0.12*stem (~9u) with left protrusion.
@@ -180,11 +179,6 @@ export function relaxEnclosureProtrusion(composer, op, outer, inner, region) {
   const baseLeftTarget = leftProt.depth > 0 && leftProt.spanFrac < 0.45
     ? Math.max(0.12 * stem, 0.22 * stem - protrusionClearanceGain(leftProt.depth, leftProt.spanFrac, stem))
     : 0.20 * stem
-  const pullL = Number.isFinite(curLeftGap) && curLeftGap > baseLeftTarget + 2
-    ? Math.min(0.32 * stem, curLeftGap - baseLeftTarget)
-    : 0
-
-  if (liftT < 2 && pullL < 2) return false
 
   let changed = false
   if (liftT >= 2) {
@@ -196,11 +190,21 @@ export function relaxEnclosureProtrusion(composer, op, outer, inner, region) {
       for (let i = 0; i < drawable.length; i++) {
         drawable[i].target = targetFor(drawable[i], mapped(drawnBox({ ...drawable[i], target: saved[i] }), curBox, expanded))
       }
-      if (composer.collide(outer, drawable, region, 64) <= composer.C.COLLIDE) { applied = true; break }
+      if (composer.collide(outer, drawable, region, 64) <= composer.C.COLLIDE
+        && inkGapOnSide(outer, drawable, region, 'T') >= minTopGap - 1) {
+        applied = true
+        break
+      }
     }
     if (!applied) for (let i = 0; i < drawable.length; i++) drawable[i].target = saved[i]
     else changed = true
   }
+
+  // Re-measure left gap after any upward lift (a sloped spine narrows the left gap as inner rises).
+  const curLeftGap = inkGapOnSide(outer, drawable, region, 'L')
+  const pullL = Number.isFinite(curLeftGap) && curLeftGap > baseLeftTarget + 2
+    ? Math.min(0.32 * stem, curLeftGap - baseLeftTarget)
+    : 0
 
   if (pullL >= 2) {
     const curBox = union(drawable.map(drawnBox))
@@ -211,7 +215,12 @@ export function relaxEnclosureProtrusion(composer, op, outer, inner, region) {
       for (let i = 0; i < drawable.length; i++) {
         drawable[i].target = targetFor(drawable[i], mapped(drawnBox({ ...drawable[i], target: saved[i] }), curBox, expanded))
       }
-      if (composer.collide(outer, drawable, region, 64) <= composer.C.COLLIDE) { applied = true; break }
+      if (composer.collide(outer, drawable, region, 64) <= composer.C.COLLIDE
+        && inkGapOnSide(outer, drawable, region, 'L') >= baseLeftTarget - 1
+        && (!Number.isFinite(curTopGap) || inkGapOnSide(outer, drawable, region, 'T') >= minTopGap - 1)) {
+        applied = true
+        break
+      }
     }
     if (!applied) for (let i = 0; i < drawable.length; i++) drawable[i].target = saved[i]
     else changed = true

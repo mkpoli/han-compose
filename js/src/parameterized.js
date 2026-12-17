@@ -417,10 +417,14 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
   const [, sy0, , sy1] = placedPart.source
   const sh = sy1 - sy0
   if (sh <= 0) return placedPart
-  const sSplit = side === 'bottom' ? sy0 + fromFrac * sh : sy1 - fromFrac * sh
-  const tSplit = side === 'bottom' ? sy0 + toFrac * sh : sy1 - toFrac * sh
-  const bodyFrom = side === 'bottom' ? [sSplit, sy1] : [sy0, sSplit]
-  const bodyTo = side === 'bottom' ? [tSplit, sy1] : [sy0, tSplit]
+  // When an odd number of vertical flips (e.g. ⿿) inverted the part, the drawn stem sits at the
+  // opposite end in source coordinates.
+  const flippedY = (placedPart.flips ?? []).filter((/** @type {any} */ f) => f.y).length % 2 === 1
+  const srcSide = flippedY ? (side === 'bottom' ? 'top' : 'bottom') : side
+  const sSplit = srcSide === 'bottom' ? sy0 + fromFrac * sh : sy1 - fromFrac * sh
+  const tSplit = srcSide === 'bottom' ? sy0 + toFrac * sh : sy1 - toFrac * sh
+  const bodyFrom = srcSide === 'bottom' ? [sSplit, sy1] : [sy0, sSplit]
+  const bodyTo = srcSide === 'bottom' ? [tSplit, sy1] : [sy0, tSplit]
   const probe = { ...placedPart, target: placedPart.source, weight: [0, 0] }
   const bands = findHorizontals([probe], placedPart.source, 256, false)
     .filter(b => b.y0 >= bodyFrom[0] && b.y1 <= bodyFrom[1])
