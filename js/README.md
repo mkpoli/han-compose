@@ -254,7 +254,7 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 ```sh
 bun install
 bun run check                 # the types the declarations are made from
-bun test tests                # the engine, its loader, the Worker, the bundled outlines
+bun run test                  # the engine, its loader, the Worker, the bundled outlines
 bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
