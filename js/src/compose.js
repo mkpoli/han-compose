@@ -391,6 +391,8 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
+const STATIC_INTERLOCK_TOL = 0.004
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
@@ -9562,15 +9564,20 @@ export class Composer {
     }
   }
 
-  /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
-   *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+  /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
+   *  A static face draws its parts only as heavy as its own strokes, so any contact there is a new one,
+   *  and the strokes are then parted until a gap shows between them. */
   clearInterlocks(out) {
-    const drawn = new Set(out), slack = this.staticFace ? 0.0005 : 0.005
+    const drawn = new Set(out), stem = this.stem0[0][0], slack = this.staticFace ? 0.0005 : 0.005
     for (const [a, b, overlap] of this.interlocked) {
       const parts = [...a, ...b]
-      if (parts.every(p => drawn.has(p)) && parts.some(p => !p.fixed && p.weight?.some(Boolean))
-          && inkOverlap(a, b) > overlap + slack) {
-        resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
+      if (!parts.every(p => drawn.has(p))) continue
+      if (parts.some(p => !p.fixed && p.weight?.some(Boolean)) && inkOverlap(a, b) > overlap + slack) {
+        resolveInterlockCollision(a, b, { stem })
+      }
+      // One pass moves a part only so far; a deep contact takes a second.
+      for (let pass = 0; this.staticFace && pass < 2; pass++) {
+        if (!resolveInterlockCollision(a, b, { stem, tol: STATIC_INTERLOCK_TOL })) break
       }
     }
   }

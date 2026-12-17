@@ -211,3 +211,20 @@ it('fits what an arch holds again after a static face has weighted it', async ()
   composer.compose('⿱厃口')
   expect(order.slice(-3)).toEqual(['staticBalance', 'clearInterlocks', 'settleJoints'])
 })
+
+it('leaves a gap between an arch and what it holds in a static face', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const gap = (/** @type {boolean} */ staticFace, top = 497) => {
+    const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+    composer.staticFace = staticFace
+    const leg = part([0, 0, 300, 300], [600, 500, 900, 800], 80)
+    const held = part([0, 0, 800, top - 100], [100, 100, 900, top], 80)
+    composer.interlocked = [[[leg], [held], 0]]
+    composer.clearInterlocks([leg, held])
+    return leg.target[1] - held.target[3]
+  }
+  expect(gap(true)).toBeGreaterThanOrEqual(12)
+  expect(gap(true, 525)).toBeGreaterThanOrEqual(12)
+  expect(gap(false)).toBe(3)
+})
