@@ -1,7 +1,7 @@
 import componentCuts from './rcc-component-cuts.json' with { type: 'json' }
 import { derived, mapped, partInk, partOf, placed, rings, segments, union } from './geometry.js'
 import { horseFrameCut } from './host-chain.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 const water = '⿰氵⿱亠⿶#(𠃍-𠃊一)凵'
 const speech = '⿰讠⿹⿸⿻#(-亅一)一犬丶'
@@ -17,17 +17,17 @@ const completeHorse = '⿹⿷#(-一丨b𠃌)𰀁灬'
 // https://rare.glyphatlas.org/en/entry/1779#sighting-1857
 /** @type {Map<string, {digest: string, head: (number | Run)[], cliff: (number | Run)[], removed: (number | Run)[]}>} */
 const tigerCuts = new Map([
-  ['sans', { digest: 'b384e70877dd6886c56d027c80ad717ad1b27bd7c3708b2c32b94aed1d2d4cd4',
+  ['sans', { digest: '02f681611fdfacf05fec081669ecc7722a9667fc543272b8b1ca750fb81b2afb',
     head: [0, 2], cliff: [1, 5, 6], removed: [3, 4] }],
-  ['serif', { digest: '1cf7532f70a87e2e425b9b6026c62f250339a690cc9806693624dffa366d307c',
+  ['serif', { digest: '41bf3f2b85897795001e0476c8664e7f623f6adc3806026a9be6f0204e4fce10',
     head: [4, 6], cliff: [2, 3, 5], removed: [0, 1] }],
-  ['regular', { digest: '326bc25a5f31bc4f817fd3c199b8f65e944048975fcb8133403901f8a8241fc1',
+  ['regular', { digest: '426d8b21a7e07c9bfb4eff71a244806503a0ea2f7e3bab23c7545d6bd4a656ba',
     head: [[0, 0, 32]], cliff: [[0, 32, 0]], removed: [1] }],
-  ['fangsong', { digest: '3b8fd4d245463e60cf88b2a35f714681b84af49a310d446aa7b76f443706f3d2',
+  ['fangsong', { digest: '14794210aca8e93d43a2d2cac97e0bf5383e6ec2dbd334f2d191a6c34a1895dc',
     head: [[0, 13, 36]], cliff: [[0, 36, 13]], removed: [1] }],
-  ['pen-writing', { digest: 'f838989212785c13290143cd877ea982a63feb9360ffc031a5cfa7a4d70f3492',
+  ['pen-writing', { digest: '03b03ded151caadf04478393a26f6d0e35ca3fbbd711f9e3f4a668504f5d7446',
     head: [[0, 15, 34]], cliff: [[0, 34, 15]], removed: [1] }],
-  ['woodblock', { digest: '7458905d35e6bb637f71596a52e7f4e66b416aa510d4ef0c860cbbb053884113',
+  ['woodblock', { digest: 'aedab28590c926fc81a1e5b69f84a47de25c6c4d027b9aa9e8320763c8e3de02',
     head: [[0, 17, 28]], cliff: [[0, 28, 41], [0, 77, 17]], removed: [[0, 41, 77]] }],
 ])
 
@@ -89,7 +89,7 @@ function outlineThrough(glyph, runs) {
 /** @param {import('./compose.js').Composer} composer @param {string} char @param {string} [digest] */
 function native(composer, char, digest) {
   const record = composer.glyphRecord(char)
-  if (record?.v !== 1 || (digest && hexOf(JSON.stringify(record.p)) !== digest)) return null
+  if (record?.v !== 1 || (digest && outlineDigest(record.p) !== digest)) return null
   return partOf(record)
 }
 

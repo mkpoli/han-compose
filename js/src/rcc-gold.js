@@ -1,5 +1,5 @@
 import { contourSections, cutContours, derived, groupRings, mapped, partInk, partOf, placed, pointsBox, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // 行均《龍龕手鑑》, Southern Song Zhejiang edition, National Palace Museum.
 // https://rare.glyphatlas.org/zh-Hans/entry/2015
@@ -63,9 +63,9 @@ const faces = {
     mode: 'sans-twin',
     donors: ['䥂', '鋔', '冞'],
     hashes: [
-      '28e6636165fa69d9b874eef6ba4b00fceca1e477ceb9fbc96a7634fafacd439f',
-      '10b2c093a7a0dd8b5bfe087bfa88d1f0de601c4ed9715eac83e1bae23a791287',
-      '533bb939788ddf6bac5e77a4ec87a188e4cb273417525dc2c87cfe2e29fd870e',
+      '81b2a0d517531af20c724ccad281dc61e7935600dae2c20c9def97c82ce07b65',
+      '77469e0e6d1a350b8f8f47f00c6a6a25cb82f200ba2c4b8243c90888565ab7f6',
+      '601185cda40d2fa826820acb733206135cd83be116d1a53bee68cfa21c8d8d69',
     ],
     gold: [9, 10, 11, 12, 13, 14, 15, 16],
     cover: [0],
@@ -85,9 +85,9 @@ const faces = {
     mode: 'serif-twin',
     donors: ['䥉', '䤟', '鮮'],
     hashes: [
-      'eb8cfb249b9cb1f945a0c08270dcc3589c0c165ae02155448ce887b7fd2053a5',
-      '7429d1c52a5eb6f45d38f2ebdf7fe36e5dc9c300d8727d1f35879318b59c14b5',
-      '03bd2f582087c0a24401561774692e8b7140ef1d2fd20eadb2d04be8643f87d9',
+      '5f81d802bc3427c2c3812f7d8932667db983bcae2166438c048843349baf75fe',
+      '25384b40648fe3f0f1264f7b0049d9335559fac0ba1c5edf423c3858ef52a943',
+      'ac833e20106af991c973fe73f6974cca0c4a91e090143de3036cfcc18a2b3b50',
     ],
     gold: [13, 14, 15, 16, 17, 18, 19, 20],
     cover: [8, 9, 10],
@@ -110,9 +110,9 @@ const faces = {
     mode: 'woodblock-twin',
     donors: ['鋔', '瞑', '説'],
     hashes: [
-      '41a5866d9aff43ed0a9655e02060ff08083125f3a3eb3a0c8b54aa6f8de2301a',
-      'a22a2881345e2709798c23ff39c3ebbb8cdc59191e109bf9a9f1911eaf1c5423',
-      'cc988f41e1e10ecd019c0e92a259b0dff8f8cd250043a09621706011bfa00c23',
+      'd78ce2c95b823a12a99e2b0e6867ee130419a87803f6d401a729e00e1442c8d2',
+      'b5c87a00b5f9e14d65cc83033fe62cf200daeb33f817d6241c4006a3e0fced62',
+      'f0c5dcd26fc4d9e8a5c8c80b317d71164ee6de6316923aa14a8f90ce0e02c9bf',
     ],
     gold: [3, 4],
     cover: [8],
@@ -142,10 +142,10 @@ const faces = {
     mode: 'brush',
     donors: ['鋭', '兎', '壶', '暝'],
     hashes: [
-      '275d6809c00c303cd7508d1903b7dce0c4dd9956cd0ed14465d364617ff1948d',
-      '38e7fc4f99924bb7fd33ad9a79a7217c79af18015b7770965fb46071492f0b77',
-      '9cd8924e2b5173069be29b3a1b4c60cd77c38c2c7ebe809deb674df509c52e39',
-      'a02ba60415009882a9d8608bae08ad24dc15c75fca44b5c8678f722952c66689',
+      '6ac678e12b8ae27a31f2bc8ede6716bb597fcda68b43ba5e9a7aa4977e1597ab',
+      'e5221cec3c666dd985744f25b111b206cc651162d4d9b2e7a533fbe480f8afcc',
+      '06bc5ee7e3e5c16ea2eb3056cc9eecd3302467fc296fcf254ac88ef3028da869',
+      '784753018fbd53f5507942cc94e3ac071feb2e6e795c96f0f15ee6698f8a819b',
     ],
     gold: [1, 2], cover: [7], dots: [1, 3],
     tips: [332, 619],
@@ -161,10 +161,10 @@ const faces = {
     mode: 'brush',
     donors: ['鋭', '兎', '冞', '䤟'],
     hashes: [
-      'b75c65b5ee520ad0606f9b72832f52cdc8a1f3bb9b4e7f85d5830806d1ea182f',
-      'd7196448b0ae782bb974587734fcbb496dde2aaf089b14ca4b1f97c38a63cd51',
-      '63b23e69d9451854292d13c8e72c43fc92adaaa88562230e5f3c79d13c76f326',
-      '67da0a8308f9adaa40d3c101215f86d453273c785ab9fac17172a483e5176ab3',
+      '53dc02ab7223ac0b4e1952e17aef696187d06d5760ec65584b98c86d3cb33d88',
+      'b94e067321af4d99bd7f8abd5287b83d482fd0bf5c61b8b99c887ed7e664ea71',
+      'd047b026b2f5c1b987fa8d141454e1d088aeb7ea02e3d39525dbd0a697714eba',
+      '9701e7bc749072e6ca0f82f6f5a3c42cfc17da9f7ec2a43c7d9953970189c172',
     ],
     gold: [0, 1, 2], cover: [0], dots: [2, 3],
     tips: [371, 584],
@@ -180,10 +180,10 @@ const faces = {
     mode: 'brush',
     donors: ['鋭', '兎', '冞', '䤟'],
     hashes: [
-      'c7752e722b04cab90e3c09298ee1d44f4f8f1789b46d97892520eefed0d743ca',
-      'aab483f57fb530b6415b94d75ac9f96b74eccda17970017a1e9d9ec4f6201a1f',
-      'e2f4e40474c23d2a88f681eda6ac2e493e8412f9d2afc6fafb1384a39915f0b2',
-      '4710b568956c2f15e00583b1c105a6f7a61d4f63d3bd27f21b590bffb78e00b9',
+      '1a015241d3fe3c08e1b73c3b9fb743d498d7eec1f2011b789ede74c00cea9a27',
+      '86c4991febb1e56325b2a49eb9bf88e410af298664dc60f53fd0dbd15611a8a2',
+      'b6278ff86773905b9ce90d038eddf7ffdf848741bbc0298adee8534bc08c7855',
+      'efc86f52714a3f64f68d382c7e02601270f6958da437e94997158d26b3fcaa21',
     ],
     gold: [0, 4, 5], cover: [0], dots: [2, 3],
     tips: [385, 570],
@@ -211,7 +211,7 @@ export function goldParts(composer, key, region) {
   if (!spelling || !face) return null
   if ([...spelling, ...leaves, ...face.donors].some(ch => composer.excluded(ch))) return null
   const records = face.donors.map(ch => composer.glyphRecord(ch))
-  if (records.some((r, i) => r?.v !== 1 || hexOf(JSON.stringify(r.p)) !== face.hashes[i])) return null
+  if (records.some((r, i) => r?.v !== 1 || outlineDigest(r.p) !== face.hashes[i])) return null
   const partsIn = records.map(r => partOf(r))
   // The two recorded groupings visit 口 and 乚 in opposite orders.
   const order = key === alternate ? [0, 1, 2, 3, 5, 4] : [0, 1, 2, 3, 4, 5]

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import penVessel from './pen-vessel.json' with { type: 'json' }
 import { brushQiRows, houTop } from './qi-brush-cuts.js'
 import { backwards, segments, windingOf, derived, drawnContours, joinedDrawing, makePart, mapped, partInk, partOf, placed, pointsBox, rings, union } from './geometry.js'
@@ -159,13 +159,13 @@ function freeze(piece) {
 // Upper mouths, 大, lower mouths and dot in the dotted vessel of each export.
 const cuts = {
   // Sans 器
-  a2f530a92e83c228d1d1cd79633fbee99221538cd991b81411d37cb8eae32322: [[0, 1, 2, 3], [4, 7, 10], [5, 6, 8, 9], 11],
+  '21534242fee333f9ae0a73ce717d048a195a95aef1a621169196a0a39aab324f': [[0, 1, 2, 3], [4, 7, 10], [5, 6, 8, 9], 11],
   // Serif 器
-  '1fa82819af58c7d6423d4806e1048d9bd95f488fab391fd374e26bf686bfceea': [[10, 11, 12, 13, 14, 15], [1, 2, 3], [4, 5, 6, 7, 8, 9], 0],
+  'c8d9b7a57ed9c5d91e22dfb8e4c3f0ec3e2a1f7347c56c5b50b93ea0c6ef1e13': [[10, 11, 12, 13, 14, 15], [1, 2, 3], [4, 5, 6, 7, 8, 9], 0],
   // Pen 器
-  b014e58f7266b4223f742563ad1e519c41a75f3a38c3cab84915f620fdb8b3d1: [[0, 1, 2, 3], [4], [6, 7, 8, 9], 5],
+  '7dcfe7b01678952564de40e0d5e810bd570d631a67e7e5d98fb6fcd886bfdb3b': [[0, 1, 2, 3], [4], [6, 7, 8, 9], 5],
   // Regular 器
-  a86b9cb37ed95d18812400359caf143542216b365bf6486b9cc83d16dd528447: [[1, 2, 7, 8], [0], [3, 4, 5, 6], 9],
+  '3203b6daba78a2dd637896224e980ed971fdbfb3626c39456e208e9614bb7741': [[1, 2, 7, 8], [0], [3, 4, 5, 6], 9],
 }
 
 const nativeRows = new WeakMap()
@@ -180,7 +180,7 @@ function nativeTemplate(composer) {
           '737f04de3b2b222664b5386628b0a15b009c7dd69086a1050dac0e507117c5d6') record = penVessel
     if (record?.v !== 1) continue
     if (!nativeRows.has(record)) {
-      const digest = hexOf(JSON.stringify(record.p)), glyph = partOf(record)
+      const digest = outlineDigest(record.p), glyph = partOf(record)
       const cut = cuts[digest]
       const group = indices => derived(glyph, indices.map(i => glyph.contours[i]))
       nativeRows.set(record, cut ? { upper: group(cut[0]), body: group(cut[1]), lower: group(cut[2]), dot: group([cut[3]]) }
@@ -374,7 +374,7 @@ const houTops = new WeakMap()
 function hanCentre(composer, frame) {
   const record = !composer.excluded('侯') && composer.glyphRecord('侯')
   if (record?.v !== 1) return null
-  if (!houTops.has(record)) houTops.set(record, houTop(partOf(record), hexOf(JSON.stringify(record.p))))
+  if (!houTops.has(record)) houTops.set(record, houTop(partOf(record), outlineDigest(record.p)))
   const top = houTops.get(record)
   if (!top) return null
   const box = bounds(frame)
