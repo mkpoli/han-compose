@@ -325,6 +325,12 @@ test('the shoulder of the stem stays put when a short first stroke is lengthened
   expect(points[12] - points[0]).toBeGreaterThan(800)
 })
 
+test('a short first stroke over ink as wide as itself is still lengthened', () => {
+  const piece = cutOf([[355, 380, 645, 440], [100, 240, 900, 300], [360, 290, 640, 390], [60, -60, 940, 0], [470, -10, 530, 250]])
+  const [left, right] = firstOf(tianCut(piece, longer, 'sans'))
+  expect(right - left).toBeGreaterThan(800)
+})
+
 test('天 in 門 takes the form whose last stroke yields', () => {
   const composer = new Composer(store(), { fontStyle: 'sans' })
   const piece = cutOf(bars(120, 880)), asked = []

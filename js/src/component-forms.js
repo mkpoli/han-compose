@@ -262,7 +262,9 @@ function tianBars(piece) {
   if (bars.length < 2) return null
   const middle = ((bars[1][0] + bars[1][1]) / 2 - x0) / w * size
   const y = Math.min(size - 1, Math.floor((y1 - below) / h * size)), run = runNearest(mask.subarray(y * size, (y + 1) * size), middle)
-  const stem = run ? [run[0], run[1]].map(x => x0 + x / size * w) : [Infinity, -Infinity]
+  // Ink that spans most of the first stroke is no stem; nothing is then held back as one.
+  const narrow = run && (run[1] - run[0]) / size * w < (bars[0][1] - bars[0][0]) / 2
+  const stem = narrow ? [run[0], run[1]].map(x => x0 + x / size * w) : [Infinity, -Infinity]
   return { first: bars[0], second: bars[1], stem, below }
 }
 const tianRatios = new Map()
