@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { gzipSync } from 'node:zlib'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { commands, makePart, mapped, placed } from '../src/geometry.js'
+import { commands, makePart, mapped, partOf, placed, raster, svgPath } from '../src/geometry.js'
 import wheatFaces from './fixtures/wheat-faces.json' with { type: 'json' }
 import { character, constants, files, shards } from './fixtures/small-export.js'
 
@@ -195,18 +195,49 @@ describe('the kin table', () => {
   })
 })
 
-describe('the wheat enclosure in Zhuque Fangsong and TW-Kai', () => {
+describe('the wheat enclosure in Zhuque Fangsong, TW-Kai and Nôm Na Tống', () => {
   for (const [style, donors] of Object.entries(wheatFaces)) {
     it(`falls back when a ${style} donor is excluded or its outline changes`, () => {
       const node = ['⿺', ['⿱', '𡗗', '夂'], '面']
       const data = { ...store(), rec: key => donors[key] ?? records[key] ?? null }
-      const topHost = style === 'woodblock' ? '秦' : '榛'
-      const changed = { ...data, rec: key => key === topHost ? records.面 : data.rec(key) }
-      expect(new Composer(data, { exclude: [topHost] }).wheatFaceParts(node, constants.face)).toBeNull()
-      expect(new Composer(changed).wheatFaceParts(node, constants.face)).toBeNull()
+      for (const host of Object.keys(donors)) {
+        const changed = { ...data, rec: key => key === host ? records.面 : data.rec(key) }
+        const missing = { ...data, rec: key => key === host ? null : data.rec(key) }
+        expect(new Composer(data, { exclude: [host] }).wheatFaceParts(node, constants.face)).toBeNull()
+        expect(new Composer(changed).wheatFaceParts(node, constants.face)).toBeNull()
+        expect(new Composer(missing).wheatFaceParts(node, constants.face)).toBeNull()
+      }
     })
     it(`draws and sketches the same three leaves from a cold ${style} export`, async () => {
       const held = { ...files, ...shards('g', Object.entries(donors)) }
+      if (style === 'woodblock') {
+        const data = { ...store(), rec: key => donors[key] ?? records[key] ?? null }
+        const c = new Composer(data, { fontStyle: style })
+        const node = ['⿺', ['⿱', '𡗗', '夂'], '面']
+        const original = Object.values(donors).map(record => partOf(record.G).contours.map(contour =>
+          [Array.from(contour.light), Array.from(contour.heavy)]))
+        const parts = c.wheatFaceParts(node, constants.face)
+        const path = svgPath(parts)
+        const weights = parts.map(part => part.weight.slice())
+        c.balance(parts)
+        c.staticBalance(parts)
+        expect(parts.map(part => part.weight)).toEqual(weights)
+        expect(svgPath(parts)).toBe(path)
+        expect(svgPath(c.wheatFaceParts(node, constants.face))).toBe(path)
+        expect(Object.values(donors).map(record => partOf(record.G).contours.map(contour =>
+          [Array.from(contour.light), Array.from(contour.heavy)]))).toEqual(original)
+        for (const part of parts) for (const contour of part.part.contours) {
+          expect(contour.light.length).toBe(contour.heavy.length)
+          expect(contour.light.every(Number.isFinite) && contour.heavy.every(Number.isFinite)).toBe(true)
+          expect(Array.from(contour.light)).not.toEqual(Array.from(contour.heavy))
+        }
+        // The terminal remains separate from 面 at light, intermediate and heavy weights.
+        for (const weight of [0, 0.5, 1]) {
+          const weighted = parts.map(part => ({ ...part, weight: [weight, weight] }))
+          const foot = raster([weighted[1]], 256), face = raster([weighted[2]], 256)
+          expect(foot.some((ink, i) => ink && face[i])).toBe(false)
+        }
+      }
       const source = () => createSource(async name => {
         const data = held[name]
         if (!data) return null

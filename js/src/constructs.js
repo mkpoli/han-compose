@@ -9,6 +9,43 @@ import { centre, derived, fitted, mapped, partInk, partOf, placed, pointsBox, ri
 import { hexOf } from './sha256.js'
 
 
+/** Remap a cut's control coordinates in both masters without flattening its curves.
+ *  Axis knots are donor coordinates; outside their range the end displacement continues.
+ *  yBlendX feathers a vertical adjustment across a horizontal band, leaving the other arm intact.
+ *  @param {ReturnType<typeof partOf>} source
+ *  @param {number[]} indices
+ *  @param {{ x?: number[][], y?: number[][], yBlendX?: number[] }} [reshape]
+ */
+function reshapedCut(source, indices, reshape) {
+  /** @param {number} value @param {number[][] | undefined} knots */
+  const remap = (value, knots) => {
+    if (!knots?.length) return value
+    if (value <= knots[0][0]) return value + knots[0][1] - knots[0][0]
+    for (let i = 1; i < knots.length; i++) {
+      const [a, b] = knots[i - 1], [c, d] = knots[i]
+      if (value <= c) return b + (value - a) * (d - b) / (c - a)
+    }
+    const [a, b] = knots[knots.length - 1]
+    return value + b - a
+  }
+  const contours = indices.map(i => {
+    const contour = source.contours[i]
+    if (!reshape) return contour
+    /** @param {Float64Array} points */
+    const map = points => Float64Array.from(points, (value, axis) => {
+      const mapped = remap(value, reshape[axis % 2 ? 'y' : 'x'])
+      if (axis % 2 && reshape.yBlendX) {
+        const [start, end] = reshape.yBlendX
+        const t = Math.max(0, Math.min(1, (points[axis - 1] - start) / (end - start)))
+        return value + (mapped - value) * t * t * (3 - 2 * t)
+      }
+      return mapped
+    })
+    return { ...contour, light: map(contour.light), heavy: map(contour.heavy) }
+  })
+  return derived(source, contours)
+}
+
 /**
  * The flesh form ⿵冂⺀: 冂 with two short slanting dots, as 兪 (⿱⿵入一⿰⿵冂⺀巜) draws its lower
  * left. Both parts come from glyphs every face draws at full size, so the form has the face's own
@@ -236,7 +273,7 @@ export function constructBody(spec, box) {
  * keeps `keepParts` operands and fits a `body` (or the host's own `contours`) into the box the rest
  * filled. A digest names the outline a cut was made for; an export drawing another glyph keeps its
  * own parts. A `draw` entry builds its parts itself from the glyphs of its `hosts`.
- * @param {{ host: string, fill?: boolean, draw?: (records: Record<string, { b: number[], p: any[] } | null> | null, region: number[], atRoot: boolean) => any[], cuts?: { host: string, label: string, contours: number[], digest: string, box?: number[] }[], keep?: string, keepParts?: number, skipTail?: number, body?: any, contours?: number[], digest?: string }} spec
+ * @param {{ host: string, fill?: boolean, draw?: (records: Record<string, { b: number[], p: any[] } | null> | null, region: number[], atRoot: boolean) => any[], cuts?: { host: string, label: string, contours: number[], digest: string, box?: number[], weight?: number[], reshape?: { x?: number[][], y?: number[][], yBlendX?: number[] } }[], keep?: string, keepParts?: number, skipTail?: number, body?: any, contours?: number[], digest?: string }} spec
  * @param {any[]} out
  * @param {Record<string, { b: number[], p: any[] } | null> | null} [records] The glyphs the construct is drawn from.
  * @param {number[] | null} [face]
@@ -248,17 +285,20 @@ export function constructParts(spec, out, records = null, face = null, atRoot = 
     const host = records?.[spec.host]
     if (!host) return out
     const target = face ?? partOf(host).box
-    /** @type {[{ label: string, box?: number[] }, any][]} */
+    /** @type {[NonNullable<typeof spec.cuts>[number], any][]} */
     const pieces = []
     for (const cut of spec.cuts) {
       const record = records[cut.host]
       if (!record || hexOf(JSON.stringify(record.p)) !== cut.digest) return out
       const source = partOf(record)
-      pieces.push([cut, derived(source, (cut.contours ?? []).map(i => source.contours[i]))])
+      pieces.push([cut, reshapedCut(source, cut.contours ?? [], cut.reshape)])
     }
     // A `fill` construct is part of a character: inside one its cuts fill the place they are given.
     const frame = spec.fill && !atRoot ? union(pieces.map(([cut, piece]) => cut.box ?? piece.box)) : partOf(host).box
-    const parts = pieces.map(([cut, piece]) => placed(piece, piece.box, mapped(cut.box ?? piece.box, frame, target), 0, `construct ${cut.label}`, cut.weight))
+    const parts = pieces.map(([cut, piece]) => ({
+      ...placed(piece, piece.box, mapped(cut.box ?? piece.box, frame, target), 0, `construct ${cut.label}`, cut.weight),
+      ...(cut.weight ? { fixed: true } : {}),
+    }))
     // A `keepParts` entry replaces that many drawn parts with the cuts and leaves the rest.
     if (!spec.keepParts) return parts
     const kept = out.slice(spec.keepParts)
