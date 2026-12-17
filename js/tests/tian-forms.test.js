@@ -279,7 +279,7 @@ test('only 天 in 門, 门 or 鬥 has a seat', () => {
     expect(seat('sans', '⿵', ['門', text])).toEqual(seats.sans.門)
     expect(seat('sans', '⿵', ['鬥', text])).toEqual(seats.sans.門)
     expect(seat('regular', '⿵', ['门', text])).toEqual(seats.fangsong.门)
-    expect(seat('pen-writing', '⿵', ['門', text])).toEqual(seats.regular.門)
+    expect(seat('pen-writing', '⿵', ['門', text])).toEqual(seats['pen-writing'].門)
     expect(seat('pen-writing', '⿵', ['门', text])).toBeNull()
   }
   for (const [op, children] of [['⿵', ['門', '夫']], ['⿵', ['冂', '天']], ['⿴', ['囗', '天']], ['⿵', ['門', ['⿱', '天', '口']]]]) {
@@ -327,7 +327,7 @@ test('天 in 門 takes the form whose last stroke yields', () => {
     const [left, right] = firstOf(part.part)
     expect(right - left < 800).toBe(text === shorter)
   }
-  expect(asked.slice(0, 2)).toEqual(['𨳨', '癸'])
+  expect(asked.slice(0, 3)).toEqual(['関', '𨳨', '癸'])
 })
 
 test('a glyph whose parts share one outline is not told apart by its holes', () => {

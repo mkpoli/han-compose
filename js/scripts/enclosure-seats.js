@@ -1,7 +1,7 @@
 // Writes src/enclosure-seats.json: where each face seats a part like 天 inside 門 and its kin. The sides
 // and the foot are the medians of every ⿵門X the face draws; the top is read off
 // the line through the flat-topped X at the ink of 天, since a denser part stands taller.
-// usage: bun scripts/enclosure-seats.js <style>=<export folder> ...
+// usage: bun scripts/enclosure-seats.js <style>=<export folder or address> ...
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Composer } from '../src/compose.js'
@@ -33,7 +33,13 @@ function flatTopped(piece) {
 const seats = {}
 for (const argument of process.argv.slice(2)) {
   const [style, folder] = argument.split('=')
-  const source = createSource(async name => existsSync(join(folder, name)) ? new Uint8Array(readFileSync(join(folder, name))).buffer : null)
+  const source = createSource(async name => {
+    if (/^https?:/.test(folder)) {
+      const answer = await fetch(folder + name)
+      return answer.ok ? answer.arrayBuffer() : null
+    }
+    return existsSync(join(folder, name)) ? new Uint8Array(readFileSync(join(folder, name))).buffer : null
+  })
   seats[style] = {}
   for (const frame of FRAMES) {
     await compose(source, `⿵${frame}天`, { fontStyle: style }).catch(() => null)

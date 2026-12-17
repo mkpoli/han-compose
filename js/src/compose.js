@@ -1492,9 +1492,12 @@ const DESIGNED_CUTS = {
   }],
 }
 
-// 天 whose last stroke yields to a frame as a dot (避讓), in the faces that draw no 迗: Woodblock's own
-// 𨳨, and the 癸 of Zhuque Fangsong.
+// 天 whose last stroke yields to a frame as a dot (避讓): Woodblock's own 𨳨, 関 of the Regular face, which
+// sets it inside 門 itself, and 癸 of Zhuque Fangsong, which draws no 迗.
 const YIELDING_TIAN = [
+  ['関', {
+    '2963733484e30c25725ffe1e1dc15fcad1e24a6d36dd72c22ab47da9bae6945d': [5, 6],
+  }],
   ['𨳨', {
     '2f903807154b007c62149952a6cace69339d301d9e00f89f8f439724bc992679': [5],
   }],
@@ -6222,11 +6225,10 @@ export class Composer {
   }
 
   /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
-   *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face.
-   *  Pen writing takes TW-Kai's seat in 門 and 鬥. */
+   *  has few of them and is seated as 門; the Regular face draws none with 门 and follows Fangsong. */
   gateSeat(op, [frame, inner]) {
     if (op !== '⿵' || !tianLength(inner)) return null
-    const seats = enclosureSeats[this.fontStyle === 'pen-writing' ? 'regular' : this.fontStyle]
+    const seats = enclosureSeats[this.fontStyle]
     if (!seats) return null
     if (frame === '门' && !seats.门) return this.fontStyle === 'regular' ? enclosureSeats.fangsong.门 : null
     return seats[frame] ?? (frame === '鬥' ? seats.門 : null)
