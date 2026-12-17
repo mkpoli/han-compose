@@ -1273,6 +1273,19 @@ export declare class Composer {
         native: any;
         origin: any;
     }[] | null;
+    /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
+     *  the character's glyph without the one piece of it that touches no other and is shaped as the
+     *  second operand's glyph is (the 一 of 乌), or without its one 艹 (`withoutGrass`). Null where no piece is, or more than one, and where
+     *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
+     *  @param {(string | any[])[]} children @param {number[]} region */
+    lessFree([base, taken]: (string | any[])[], region: number[]): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
     /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
      *  from one junction on the curved spine to the other; the closing segment restores the spine. */
     pigStroke(region: any): ({
