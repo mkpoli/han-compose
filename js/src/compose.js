@@ -409,6 +409,8 @@ const YIN_PIERCE_SKIP = new Set([
 ])
 /** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
  *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
+/** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell. */
+const YIN_CLEAR = 0.025
 const yinPierceLeaf = ch => {
   if (ch === '㇐') return true
   const code = ch.codePointAt(0) ?? 0
@@ -8267,9 +8269,9 @@ export class Composer {
     return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
   }
 
-  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+  /** Placed parts drawn on a `size` by `size` grid over `span`, its top row first.
    *  @param {any[]} parts @param {number[]} span @param {number} [size] */
-  inkColumns(parts, span, size = 96) {
+  inkGrid(parts, span, size = 96) {
     const grid = new Uint8Array(size * size)
     const [gx0, gy0, gx1, gy1] = span
     if (!(gx1 > gx0 && gy1 > gy0)) return null
@@ -8291,6 +8293,13 @@ export class Composer {
         }
       }
     }
+    return grid
+  }
+
+  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+   *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+  inkColumns(parts, span, size = 96, grid = this.inkGrid(parts, span, size)) {
+    if (!grid) return null
     let top = size, bottom = -1
     const counts = Array.from({ length: size }, () => 0)
     for (let row = 0; row < size; row++) {
@@ -8307,13 +8316,16 @@ export class Composer {
     return counts.map(n => n / Math.max(bottom - top + 1, wide / 2))
   }
 
-  /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
-   *  between two stems (北, 日), whichever lies nearest the middle of its ink.
-   *  @param {any[]} parts @param {number[]} span @returns {number | null} */
-  yinAxis(parts, span) {
+  /** The vertical line 乚 follows through a drawn body: the body's own stem where strokes cross it
+   *  (木), or the gap between two stems (北, 日), whichever lies nearest the middle of its ink. A
+   *  stem with ink on one side only (the 匕 of 比) would vanish under 乚, so it is followed only
+   *  where there is no gap. `gap` is the clear width at that line, null on a stem. With `tight`,
+   *  for a body whose gap has no room for 乚, any stem or the middle between two will do.
+   *  @param {any[]} parts @param {number[]} span @param {boolean} [tight] @returns {{ at: number, gap: number | null } | null} */
+  yinAxis(parts, span, tight = false) {
     // A mirrored part is not where its target says.
     if (parts.some(p => p.flips?.length)) return null
-    const columns = this.inkColumns(parts, span)
+    const grid = this.inkGrid(parts, span), columns = grid && this.inkColumns(parts, span, 96, grid)
     if (!columns) return null
     const size = columns.length
     let lo = 0, hi = size - 1
@@ -8329,13 +8341,41 @@ export class Composer {
       col = end
     }
     const middle = (lo + hi + 1) / 2
-    const lines = stems.map(([a, b]) => (a + b) / 2)
-    for (let i = 1; i < stems.length; i++) lines.push((stems[i - 1][1] + stems[i][0]) / 2)
+    const reach = Math.max(2, Math.round(0.08 * (hi + 1 - lo)))
+    const crossed = ([from, to]) => {
+      if (from - reach < 0 || to + reach > size) return false
+      for (let row = 0; row < size; row++) {
+        let col = from - reach
+        while (col < to + reach && grid[row * size + col]) col++
+        if (col === to + reach) return true
+      }
+      return false
+    }
+    const near = (x, y) => Math.abs(x.at - middle) <= Math.abs(y.at - middle) ? x : y
+    const along = list => list.map(([from, to]) => ({ at: (from + to) / 2, gap: null }))
+    const gaps = []
+    for (let i = 1; i < stems.length; i++) {
+      // The clear columns between the two stems: 比 has them beside the 匕, past the bars. Where
+      // strokes reach over each other (林) none are clear, and the line runs midway.
+      const from = stems[i - 1][1], to = stems[i][0]
+      const runs = []
+      for (let col = from; col < to; col++) {
+        if (tight || columns[col] > 0.05) continue
+        let end = col
+        while (end + 1 < to && columns[end + 1] <= 0.05) end++
+        runs.push({ at: (col + end + 1) / 2, gap: end + 1 - col })
+        col = end
+      }
+      gaps.push(runs.length ? runs.reduce((x, y) => y.gap > x.gap ? y : x) : { at: (from + to) / 2, gap: 0 })
+    }
+    let lines = [...along(tight ? stems : stems.filter(crossed)), ...gaps]
+    if (!lines.length) lines = along(stems)
     // Level bars alone (二) give no line to follow.
     if (!lines.length) return null
-    let best = lines.reduce((a, b) => Math.abs(a - middle) <= Math.abs(b - middle) ? a : b)
-    if (Math.abs(best - middle) > 0.2 * (hi + 1 - lo)) best = middle
-    return span[0] + best / size * (span[2] - span[0])
+    let best = lines.reduce(near)
+    if (Math.abs(best.at - middle) > 0.2 * (hi + 1 - lo)) best = { at: middle, gap: null }
+    const unit = (span[2] - span[0]) / size
+    return { at: span[0] + best.at * unit, gap: best.gap === null ? null : best.gap * unit }
   }
 
   /** Where the foot of 乚 runs level between its stem and its hook, as shares of its width.
@@ -8372,6 +8412,28 @@ export class Composer {
     return { ...hook, part, source: box }
   }
 
+  /** A body drawn in two halves beside the line at `axis`, set apart until `need` is clear between
+   *  them over the width the body already has, with the middle of that gap. Null where there is room
+   *  already or a contour runs across the line.
+   *  @param {any} body @param {number} axis @param {number} gap @param {number} need
+   *  @returns {{ body: any, at: number } | null} */
+  openAt(body, axis, gap, need) {
+    const [x0, y0, x1, y1] = body.source, width = x1 - x0, target = body.target[2] - body.target[0]
+    if (!(gap < need) || !(target > need) || body.flips?.length) return null
+    const line = x0 + (axis - body.target[0]) / target * width
+    const sides = body.part.contours.map(c => {
+      const [left, , right] = pointsBox(c.light), past = (right - line) / Math.max(right - left, 1)
+      return past > 0.75 ? 1 : past < 0.25 ? 0 : null
+    })
+    if (sides.includes(null) || !sides.includes(0) || !sides.includes(1)) return null
+    const extra = (need * width - gap * width) / (target - need)
+    const move = (points, side) => side ? points.map((v, i) => i % 2 ? v : v + extra) : points
+    const box = [x0, y0, x1 + extra, y1]
+    const part = derived(body.part, body.part.contours.map((c, i) => ({ ...c, light: move(c.light, sides[i]), heavy: move(c.heavy, sides[i]) })), box)
+    const at = body.target[0] + (line - x0 + extra / 2) / (width + extra) * target
+    return { body: { ...body, part, source: box }, at }
+  }
+
   /** 乚 piercing vertically through the center of a body. */
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
@@ -8385,10 +8447,20 @@ export class Composer {
       throw error
     }
     const yinIdx = children[0] === '乚' ? 0 : 1
-    const yin = drawn[yinIdx], body = drawn[1 - yinIdx]
-    // What a subtraction leaves is not read off its parts.
-    const axis = children.some(subtracts) ? null : this.yinAxis(body, region)
+    const yin = drawn[yinIdx]
+    let body = drawn[1 - yinIdx]
     const hook = yin.length === 1 && !yin[0].flips?.length ? yin[0] : null
+    // What a subtraction leaves is not read off its parts.
+    const line = children.some(subtracts) ? null : this.yinAxis(body, region)
+    let axis = line?.at ?? null
+    if (line?.gap != null && hook && body.length === 1) {
+      const stem = 2 * this.yinStemShare({ ...hook.part, box: hook.source }) * (hook.source[2] - hook.source[0]) * scaleOf(hook)[1]
+      const need = stem + 2 * YIN_CLEAR * (region[2] - region[0]), opened = this.openAt(body[0], line.at, line.gap, need)
+      if (opened) {
+        body = drawn[1 - yinIdx] = [opened.body]
+        axis = opened.at
+      } else if (line.gap < stem) axis = this.yinAxis(body, region, true)?.at ?? null
+    }
     if (axis !== null && hook) {
       const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
       const share = this.yinStemShare({ ...hook.part, box: hook.source })
