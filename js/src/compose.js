@@ -56,7 +56,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // `data.identity(key)`: the key's sequence and the character it describes, without its record; one
 // over an export with a kin table answers `data.kin()` with it (`kin`, `kinOuter`).
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
-  placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
+  placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
@@ -388,8 +388,13 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
-/** The tallest a part may be, as a share of its width, to count as a flat bar for `closed`. */
-const BAR_FLAT = 0.25
+/** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
+ *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
+const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
+/** The steepest such a bar runs: the brush faces slant theirs, and the last stroke of 彡 is no bar. */
+const BAR_SLOPE = 0.12
+/** How many places across a part its lowest ink is read at. */
+const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
  *  (工 and 王 in the slanted faces, 米) that must stay clear of a bar above it. */
 const BAR_LED_HEAD = 0.2, BAR_LED_SPAN = 0.5
@@ -404,6 +409,12 @@ const YIN_PIERCE_SKIP = new Set([
 ])
 /** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
  *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
+/** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell: the strokes
+ *  grow into it when the drawing takes a heavier weight. */
+const YIN_CLEAR = 0.035
+/** The most of its width a body gives to the gap: past this its halves would be slivers, and 乚
+ *  keeps to a stem. */
+const YIN_GAP_MOST = 0.35
 const yinPierceLeaf = ch => {
   if (ch === '㇐') return true
   const code = ch.codePointAt(0) ?? 0
@@ -2476,6 +2487,7 @@ export class Composer {
         })
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
+      if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -3655,8 +3667,8 @@ export class Composer {
     return { frame, room: opening ?? mapped(fallback, bounds, region) }
   }
 
-  /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
-   *  榛 the narrow 𡗗. The sweep is 处’s in Zhuque and 麵’s in TW-Kai. */
+  /** Digest-pinned donor cuts for the wheat enclosure in Zhuque, TW-Kai and Nôm Na Tống.
+   *  The cut catalogue carries each face's placement, decomposed stroke bodies and explicit weights. */
   wheatFaceParts(node, region) {
     if (node[0] !== '⿺' || keyOf(node) !== WHEAT_FACE || this.excluded('麺')) return null
     const frame = this.glyphRecord('麺')
@@ -4469,6 +4481,8 @@ export class Composer {
     // 丨 from different hosts again.
     const personBar = this.personBarRow(node, region)
     if (personBar) return personBar
+    const xingGe = this.xingGe(node, region)
+    if (xingGe) return xingGe
     const written = this.respelled(node)
     // Once nothing draws this node whole, a run of it the export designs as one body is regrouped.
     // A rewrite stands as it is: an enclosure written as a stack (㗊 as ⿳吅X吅) holds its operand
@@ -8201,6 +8215,143 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
+  /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
+   *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
+   *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
+  xingGe(node, region) {
+    if (!Array.isArray(node) || node.note || this.partial) return null
+    const op = node[0], children = node.slice(1)
+    const isEnclose = op === '⿴' && children.length === 2 && children[0] === '行' && children[1] === '个'
+    const isRow = op === '⿲' && children.length === 3 && children[0] === '彳' && children[1] === '个' && children[2] === '亍'
+    if (!isEnclose && !isRow) return null
+    if (this.excluded('銜') || this.forced('行') || this.forced('彳') || this.forced('亍') || this.forced('个')) return null
+    const xian = this.drawnGlyph('銜', true)
+    const xianRec = this.rec('銜')
+    const ge = this.drawnGlyph('个', true)
+    if (!xian || !ge || ge.contours.length !== 2) return null
+    const [gx0, gy0, gx1, gy1] = xian.box, gw = gx1 - gx0, gh = gy1 - gy0
+    if (!(gw > 0 && gh > 0)) return null
+    const leftC = [], rightC = [], midTopC = []
+    for (const c of xian.contours) {
+      const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
+      if (cx < gx0 + 0.30 * gw) leftC.push(c)
+      else if (cx > gx0 + 0.72 * gw) rightC.push(c)
+      else if (b[3] > gy1 - 0.15 * gh && b[1] > gy0 + 0.45 * gh) midTopC.push(c)
+    }
+    // Faces where 銜's 金 is one merged contour: slice its native 𠆢 roof by digest-pinned section.
+    if (!midTopC.length && xianRec?.G?.p) {
+      const xianSections = {
+        // woodblock
+        '04e96f87adb33ca9272c1450182414f8f381b4cb5afeaae1a28eae4c9247bca7': [3, 14, 24],
+        // fangsong
+        '664813ebe3534372213659cbf5555fe724415a1ca4aa87b964e8cc05a9aecd23': [0, 16, 39],
+        // pen-writing
+        '35012536b51b0ac2e38ae8e11fecdad1616ede4a8705849ed54f843dca769660': [1, 26, 39],
+        // regular
+        '8fd21fd081d695dd66290f506b3851fd298f64d153e8c8d4e5c9eaac7f5faba4': [0, 79, 122],
+      }
+      const sec = xianSections[outlineDigest(xianRec.G.p)]
+      if (sec) midTopC.push(contourSections(xian.contours, sec))
+    }
+    if (!leftC.length || !rightC.length) return null
+    const leftPart = derived(xian, leftC), rightPart = derived(xian, rightC)
+    const xianInk = this.ink('銜'), geInk = this.ink('个')
+    // Gently tighten 銜's wide outer frame (built for bulky 金) by ~2.5% per side so sparse 个
+    // sits in balanced white channels rather than a hollow cavity.
+    const pull = 0.025 * gw
+    const lBox = [leftPart.box[0] + pull, leftPart.box[1], leftPart.box[2] + pull, leftPart.box[3]]
+    const rBox = [rightPart.box[0] - pull, rightPart.box[1], rightPart.box[2] - pull, rightPart.box[3]]
+    const leftPlaced = { ...placed(leftPart, leftPart.box, mapped(lBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const outerParts = [leftPlaced, rightPlaced]
+
+    // Measure the true visual midpoint between 彳's lower upright and 亍's lower upright so the
+    // left and right lower white channels are equal across every face.
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    const bandLo = ry0 + 0.18 * rh, bandHi = ry0 + 0.48 * rh
+    let leftUprightR = -Infinity, rightUprightL = Infinity
+    for (const ring of groupRings([leftPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] > leftUprightR) leftUprightR = ring[i]
+      }
+    }
+    for (const ring of groupRings([rightPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] < rightUprightL) rightUprightL = ring[i]
+      }
+    }
+    const midX = Number.isFinite(leftUprightR) && Number.isFinite(rightUprightL) && rightUprightL > leftUprightR
+      ? (leftUprightR + rightUprightL) / 2
+      : rx0 + 0.50 * rw
+
+    const geBoxes = ge.contours.map(c => pointsBox(c.light))
+    const roofIdx = (geBoxes[0][2] - geBoxes[0][0]) > (geBoxes[1][2] - geBoxes[1][0]) ? 0 : 1
+    const stemIdx = 1 - roofIdx
+    const geRoofPart = derived(ge, [ge.contours[roofIdx]])
+    const geStemPart = derived(ge, [ge.contours[stemIdx]])
+    const stemW = geBoxes[stemIdx][2] - geBoxes[stemIdx][0]
+    const wantStemW = stemW * (rw / gw) * 0.96
+
+    let roofPlaced
+    if (midTopC.length) {
+      // Sans and Serif: reuse 銜's native 𠆢 contours, centered on midX and shifted slightly if
+      // needed to keep clean contour clearance from 彳 and 亍.
+      const roofPart = derived(xian, midTopC)
+      const natBox = mapped(roofPart.box, xian.box, region)
+      const natW = natBox[2] - natBox[0], natH = natBox[3] - natBox[1]
+      const topY = natBox[3] - 0.12 * natH
+      let topMinX = Infinity, topMaxX = -Infinity
+      for (const ring of groupRings([placed(roofPart, roofPart.box, natBox, xianInk, 'host 銜')])) {
+        for (let i = 0; i < ring.length; i += 2) {
+          if (ring[i + 1] >= topY) {
+            if (ring[i] < topMinX) topMinX = ring[i]
+            if (ring[i] > topMaxX) topMaxX = ring[i]
+          }
+        }
+      }
+      const natApexX = Number.isFinite(topMinX) ? (topMinX + topMaxX) / 2 : (natBox[0] + natBox[2]) / 2
+      const baseShift = midX - natApexX
+      for (const scale of [1.0, 0.96, 0.92, 0.88]) {
+        const w = natW * scale
+        const x0 = natBox[0] + baseShift + (natW - w) / 2
+        const cand = { ...placed(roofPart, roofPart.box, [x0, natBox[1], x0 + w, natBox[3]], xianInk, 'host 銜'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
+    } else {
+      // Woodblock, Fangsong, Pen-writing, Regular: open 个's own 人 roof across ~42% width
+      // centered on midX, narrowing slightly if needed for clean contour clearance.
+      const roofH = 0.34 * rh
+      for (const frac of [0.43, 0.41, 0.39, 0.37, 0.35]) {
+        const w = frac * rw
+        const box = [midX - w / 2, ry1 - roofH, midX + w / 2, ry1]
+        const cand = { ...this.place(geRoofPart, box, geInk, 'glyph 个'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
+    }
+
+    // Tuck the 丨 stem up into the roof interior with a tight ~0.65-stem-width clearance below
+    // the local roof underside, and end its foot slightly above 彳/亍 (~96% down).
+    const rRings = groupRings([roofPlaced])
+    const bandL = midX - wantStemW * 0.55, bandR = midX + wantStemW * 0.55
+    let underY = ry1 - 0.16 * rh
+    for (const ring of rRings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i] >= bandL && ring[i] <= bandR && ring[i + 1] < underY) underY = ring[i + 1]
+      }
+    }
+    const stemTop = underY - 0.65 * wantStemW
+    const stemBottom = ry0 + 0.04 * rh
+    const stemTarget = [midX - wantStemW / 2, stemBottom, midX + wantStemW / 2, stemTop]
+    const stemPlaced = { ...this.place(geStemPart, stemTarget, geInk, 'glyph 个'), fixed: true }
+
+    const groups = isEnclose
+      ? [[leftPlaced, rightPlaced], [roofPlaced, stemPlaced]]
+      : [[leftPlaced], [roofPlaced, stemPlaced], [rightPlaced]]
+    return this.flatten(groups)
+  }
+
   /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
    *  pierced by 丄's full-height vertical stem and wider bottom bar, as in zi.tools ⿱艹⿻丄𬺣). */
   shangPierceBoxes(children, region) {
@@ -8262,9 +8413,9 @@ export class Composer {
     return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
   }
 
-  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+  /** Placed parts drawn on a `size` by `size` grid over `span`, its top row first.
    *  @param {any[]} parts @param {number[]} span @param {number} [size] */
-  inkColumns(parts, span, size = 96) {
+  inkGrid(parts, span, size = 96) {
     const grid = new Uint8Array(size * size)
     const [gx0, gy0, gx1, gy1] = span
     if (!(gx1 > gx0 && gy1 > gy0)) return null
@@ -8286,6 +8437,13 @@ export class Composer {
         }
       }
     }
+    return grid
+  }
+
+  /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
+   *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+  inkColumns(parts, span, size = 96, grid = this.inkGrid(parts, span, size)) {
+    if (!grid) return null
     let top = size, bottom = -1
     const counts = Array.from({ length: size }, () => 0)
     for (let row = 0; row < size; row++) {
@@ -8302,13 +8460,16 @@ export class Composer {
     return counts.map(n => n / Math.max(bottom - top + 1, wide / 2))
   }
 
-  /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
-   *  between two stems (北, 日), whichever lies nearest the middle of its ink.
-   *  @param {any[]} parts @param {number[]} span @returns {number | null} */
-  yinAxis(parts, span) {
+  /** The vertical line 乚 follows through a drawn body: the body's own stem where strokes cross it
+   *  (木), or the gap between two stems (北, 日), whichever lies nearest the middle of its ink. A
+   *  stem with ink on one side only (the 匕 of 比) would vanish under 乚, so it is followed only
+   *  where there is no gap. `gap` is the clear width at that line, null on a stem. With `tight`,
+   *  for a body whose gap has no room for 乚, any stem or the middle between two will do.
+   *  @param {any[]} parts @param {number[]} span @param {boolean} [tight] @returns {{ at: number, gap: number | null } | null} */
+  yinAxis(parts, span, tight = false) {
     // A mirrored part is not where its target says.
     if (parts.some(p => p.flips?.length)) return null
-    const columns = this.inkColumns(parts, span)
+    const grid = this.inkGrid(parts, span), columns = grid && this.inkColumns(parts, span, 96, grid)
     if (!columns) return null
     const size = columns.length
     let lo = 0, hi = size - 1
@@ -8324,13 +8485,41 @@ export class Composer {
       col = end
     }
     const middle = (lo + hi + 1) / 2
-    const lines = stems.map(([a, b]) => (a + b) / 2)
-    for (let i = 1; i < stems.length; i++) lines.push((stems[i - 1][1] + stems[i][0]) / 2)
+    const reach = Math.max(2, Math.round(0.08 * (hi + 1 - lo)))
+    const crossed = ([from, to]) => {
+      if (from - reach < 0 || to + reach > size) return false
+      for (let row = 0; row < size; row++) {
+        let col = from - reach
+        while (col < to + reach && grid[row * size + col]) col++
+        if (col === to + reach) return true
+      }
+      return false
+    }
+    const near = (x, y) => Math.abs(x.at - middle) <= Math.abs(y.at - middle) ? x : y
+    const along = list => list.map(([from, to]) => ({ at: (from + to) / 2, gap: null }))
+    const gaps = []
+    for (let i = 1; i < stems.length; i++) {
+      // The clear columns between the two stems: 比 has them beside the 匕, past the bars. Where
+      // strokes reach over each other (林) none are clear, and the line runs midway.
+      const from = stems[i - 1][1], to = stems[i][0]
+      const runs = []
+      for (let col = from; col < to; col++) {
+        if (tight || columns[col] > 0.05) continue
+        let end = col
+        while (end + 1 < to && columns[end + 1] <= 0.05) end++
+        runs.push({ at: (col + end + 1) / 2, gap: end + 1 - col })
+        col = end
+      }
+      gaps.push(runs.length ? runs.reduce((x, y) => y.gap > x.gap ? y : x) : { at: (from + to) / 2, gap: 0 })
+    }
+    let lines = [...along(tight ? stems : stems.filter(crossed)), ...gaps]
+    if (!lines.length) lines = along(stems)
     // Level bars alone (二) give no line to follow.
     if (!lines.length) return null
-    let best = lines.reduce((a, b) => Math.abs(a - middle) <= Math.abs(b - middle) ? a : b)
-    if (Math.abs(best - middle) > 0.2 * (hi + 1 - lo)) best = middle
-    return span[0] + best / size * (span[2] - span[0])
+    let best = lines.reduce(near)
+    if (Math.abs(best.at - middle) > 0.2 * (hi + 1 - lo)) best = { at: middle, gap: null }
+    const unit = (span[2] - span[0]) / size
+    return { at: span[0] + best.at * unit, gap: best.gap === null ? null : best.gap * unit }
   }
 
   /** Where the foot of 乚 runs level between its stem and its hook, as shares of its width.
@@ -8367,6 +8556,31 @@ export class Composer {
     return { ...hook, part, source: box }
   }
 
+  /** A body drawn in two halves beside the line at `axis`, set apart until `need` is clear between
+   *  them over the width the body already has, with the middle of that gap. Null where there is room
+   *  already, the body is too narrow or a contour runs across the line.
+   *  @param {any} body @param {number} axis @param {number} gap @param {number} need
+   *  @returns {{ body: any, at: number } | null} */
+  openAt(body, axis, gap, need) {
+    const [x0, y0, x1, y1] = body.source, width = x1 - x0, target = body.target[2] - body.target[0]
+    if (!(gap < need) || need > YIN_GAP_MOST * target || body.flips?.length) return null
+    const line = x0 + (axis - body.target[0]) / target * width
+    const sides = body.part.contours.map(c => {
+      const [left, , right] = pointsBox(c.light), past = (right - line) / Math.max(right - left, 1)
+      return past > 0.75 ? 1 : past < 0.25 ? 0 : null
+    })
+    if (sides.includes(null) || !sides.includes(0) || !sides.includes(1)) return null
+    const extra = (need * width - gap * width) / (target - need)
+    const move = (points, side) => side ? points.map((v, i) => i % 2 ? v : v + extra) : points
+    const box = [x0, y0, x1 + extra, y1]
+    const part = derived(body.part, body.part.contours.map((c, i) => ({ ...c, light: move(c.light, sides[i]), heavy: move(c.heavy, sides[i]) })), box)
+    // The contours keep their order, so the strokes they were read as still hold.
+    if (body.part.strokes) part.strokes = body.part.strokes
+    if (body.part.kv) kanjivgCut(part)
+    const at = body.target[0] + (line - x0 + extra / 2) / (width + extra) * target
+    return { body: { ...body, part, source: box }, at }
+  }
+
   /** 乚 piercing vertically through the center of a body. */
   yinPierce(children, region) {
     const boxes = this.yinPierceBoxes(children, region)
@@ -8380,10 +8594,23 @@ export class Composer {
       throw error
     }
     const yinIdx = children[0] === '乚' ? 0 : 1
-    const yin = drawn[yinIdx], body = drawn[1 - yinIdx]
-    // What a subtraction leaves is not read off its parts.
-    const axis = children.some(subtracts) ? null : this.yinAxis(body, region)
+    const yin = drawn[yinIdx]
+    let body = drawn[1 - yinIdx]
     const hook = yin.length === 1 && !yin[0].flips?.length ? yin[0] : null
+    // What a subtraction leaves is not read off its parts.
+    const line = children.some(subtracts) ? null : this.yinAxis(body, region)
+    let axis = line?.at ?? null
+    if (line?.gap != null && hook && body.length === 1) {
+      const stem = 2 * this.yinStemShare({ ...hook.part, box: hook.source }) * (hook.source[2] - hook.source[0]) * scaleOf(hook)[1]
+      // Strokes drawn narrow are thickened back later, and the stems beside the gap grow into it.
+      const [sx, sy] = scaleOf(body[0]), grown = stem * (1 + Math.max(0, 1 - Math.abs(sx / sy)))
+      const need = grown + 2 * YIN_CLEAR * Math.max(region[2] - region[0], region[3] - region[1])
+      const opened = this.openAt(body[0], line.at, line.gap, need)
+      if (opened) {
+        body = drawn[1 - yinIdx] = [opened.body]
+        axis = opened.at
+      } else if (line.gap < grown) axis = this.yinAxis(body, region, true)?.at ?? null
+    }
     if (axis !== null && hook) {
       const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
       const share = this.yinStemShare({ ...hook.part, box: hook.source })
@@ -8668,12 +8895,12 @@ export class Composer {
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
    *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
    *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
-   *  region inside the host glyph's box. Null where the export lists none, and where the drawing
-   *  is asked for part by part.
+   *  region inside the host glyph's box. Null where the export lists none. Part by part, the
+   *  drawing is the one part that is left, as it is for a remainder.
    *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
   less(children, region, index = 0) {
     const [first, taken] = children
-    if (!this.hosted || this.separate || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
+    if (!this.hosted || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
     const base = typeof first === 'string' ? first : this.spelled.has(keyOf(first)) ? null : this.bySequence(keyOf(first))
     if (!base || this.excluded(base)) return null
     const glyph = this.glyph(base), record = this.glyphRecord(base)
@@ -8708,17 +8935,17 @@ export class Composer {
    *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
-    if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    if (this.partial || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
     // Outlines named for the part that `less` would not take out are not looked for again.
     if (this.glyphRecord(base)?.ls?.[taken]) return null
     const sequence = this.sequenceOf(base)
     if (sequence && !sequence.startsWith(SUBTRACT)) return null
     const glyph = this.glyph(base), part = this.glyph(taken)
-    if (!glyph || glyph.contours.length < 2) return null
+    if (!glyph) return null
     let kept = null
     // ⺿ is the 艹 of four strokes; the base holds one or the other, whichever its font draws.
     if (taken === '艹' || taken === '⺿') {
-      const grass = withoutGrass(glyph)
+      const grass = withoutGrass(glyph, this.mayHoldGrass(base))
       if (grass?.length === 0) return null
       kept = grass
     }
@@ -8731,6 +8958,21 @@ export class Composer {
     }
     if (!kept?.length) return null
     return [placed(derived(glyph, kept, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(base), `glyph ${base}`)]
+  }
+
+  /** Whether a character may hold a 艹: its description leads to one, it has none, or one
+   *  of its parts has no record loaded. 甘 and 冓 lead to 卄 and 𠀎, which a cut at the necks would take a 艹 out of.
+   *  @param {string} ch @param {Set<string>} [seen] */
+  mayHoldGrass(ch, seen = new Set()) {
+    if (GRASS.has(ch)) return true
+    if (seen.has(ch)) return false
+    seen.add(ch)
+    const sequence = this.sequenceOf(ch)
+    if (!sequence) return seen.size === 1 ? !this.atomic(ch) : !this.rec(ch, false)
+    if (sequence === ch) return false
+    let tree
+    try { tree = this.parse(sequence) } catch { return true }
+    return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
@@ -8774,7 +9016,12 @@ export class Composer {
     }
     const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
       ?? (index === 0 ? this.lessFree(children, region) : null)
-    if (left) return left
+    if (left) {
+      // One part stands for every leaf of the subtraction; of several, none is known to.
+      for (const p of left) delete p.leafSpan
+      if (left.length === 1) left[0].leafSpan = leafTexts(node).length
+      return left
+    }
     // A character with no description the part can be found in: the part is laid over it and cut out.
     this.approximate.add(SUBTRACT)
     const out = this.node(children[0], region, atRoot)
@@ -9785,9 +10032,9 @@ export class Composer {
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
     let meet = aboveBottom + reach
-    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A flat
-    // bar has no such hollow: the same overlap runs a peak out through it (⿱一大 read as 夫) and lays
-    // a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
+    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A part
+    // that ends in a bar has no such hollow: the same overlap runs a peak out through the bar (⿱一大
+    // read as 夫) and lays a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
     const bar = barOver(above, peakOf(below))
     if (bar && meet > bar[1]) {
       if (topSpan(below, box, BAR_LED_HEAD) >= BAR_LED_SPAN) return false
@@ -10204,22 +10451,39 @@ function peakOf(group) {
   return x
 }
 
-/** The foot and head of a flat bar's ink at `x`, the lowest where several lie there, or null where
- *  the group is not flat or does not reach over `x`. Read from the ink, since a serif or a slant
- *  makes the box taller than the bar. */
+/** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
+ *  does not reach over `x`. Read from the ink at places across the group and set on one line through
+ *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness. */
 function barOver(group, x) {
-  const box = bounds(group)
-  if (box[3] - box[1] > BAR_FLAT * (box[2] - box[0])) return null
-  const edges = []
-  for (const part of group) for (const points of drawnContours(part)) {
-    const n = points.length
-    for (let k = 0; k < n; k += 2) {
-      const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-      if ((x0 <= x) !== (x1 <= x)) edges.push(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
-    }
+  const contours = group.flatMap(drawnContours)
+  let left = Infinity, right = -Infinity
+  for (const points of contours) for (let k = 0; k < points.length; k += 2) {
+    left = Math.min(left, points[k]); right = Math.max(right, points[k])
   }
-  edges.sort((a, b) => a - b)
-  return edges.length > 1 ? [edges[0], edges[1]] : null
+  const width = right - left
+  if (!(width > 0) || x < left || x > right) return null
+  const reads = []
+  for (let i = 1; i <= BAR_READS; i++) {
+    const at = left + width * (i / (BAR_READS + 1)), edges = []
+    for (const points of contours) {
+      const n = points.length
+      for (let k = 0; k < n; k += 2) {
+        const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
+        if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
+      }
+    }
+    if (edges.length < 2) return null
+    edges.sort((a, b) => a - b)
+    reads.push([at, edges[0], edges[1] - edges[0]])
+  }
+  const mean = i => reads.reduce((sum, read) => sum + read[i], 0) / reads.length
+  const mx = mean(0), my = mean(1)
+  const slope = reads.reduce((sum, [at, y]) => sum + (at - mx) * (y - my), 0) / reads.reduce((sum, [at]) => sum + (at - mx) ** 2, 0)
+  if (Math.abs(slope) > BAR_SLOPE) return null
+  const foot = at => my + slope * (at - mx)
+  if (reads.some(([at, y]) => Math.abs(y - foot(at)) > BAR_STRAIGHT * width)) return null
+  const thick = reads.map(read => read[2]).sort((a, b) => a - b)[reads.length >> 1]
+  return thick <= BAR_THICK * width ? [foot(x), foot(x) + thick] : null
 }
 
 /** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
@@ -10633,24 +10897,151 @@ function freePieces(glyph) {
   return pieces
 }
 
+/** The ways the 艹 over a character is written. */
+const GRASS = new Set(['艹', '⺾', '⺿', '⻀'])
+
 /** The widest neck, in units, a cross of a 艹 is parted from the strokes below it at: a little over
  *  the width of an upright, whose foot may stand in them. */
 const NECK = 80
+/** The sine of the least turn of a hollow corner. */
+const HOLLOW = 0.3
+/** The area, in square units, under which a piece a cut leaves is a scrap of the stroke it was cut from. */
+const SCRAP = 2500
+/** How many necks of a glyph, the narrowest, are tried two at a time. */
+const MOST_PAIRED = 160
 
-/** The part of a closed contour from one of its corners on to another, closed by a straight line.
- *  `corners` are its `[op, end]` with `end` the index past the corner's point. */
-function sectionOf(contour, corners, from, to) {
-  const n = corners.length, ops = [['M', 1]], at = corners[from][1]
-  const light = [contour.light[at - 2], contour.light[at - 1]], heavy = [contour.heavy[at - 2], contour.heavy[at - 1]]
-  for (let i = (from + 1) % n; ; i = (i + 1) % n) {
-    const [op, end] = corners[i]
-    // The line that closes the contour is drawn as one where the section runs over it.
-    const drawn = op[0] === 'M' ? ['L', 1] : op
-    ops.push(drawn)
-    for (let k = end - 2 * drawn[1]; k < end; k++) { light.push(contour.light[k]); heavy.push(contour.heavy[k]) }
-    if (i === to) break
+/** The outlines of a glyph as edges, each ending at a corner and knowing the edge that follows it,
+ *  so a cut can lead from one outline into another and into a counter. */
+function edgesOf(glyph) {
+  const edges = []
+  glyph.contours.forEach((contour, k) => {
+    // Implied points are made explicit: a corner may stand at one.
+    const heavy = segments(contour.ops, contour.heavy)
+    const own = segments(contour.ops, contour.light).map(([op, points], i) => (
+      { k, op: [op === 'M' ? 'L' : op, points.length], light: points.flat(), heavy: heavy[i][1].flat() }))
+    // The line that closes the contour, unless the outline is already back where it began.
+    if (own.length > 1 && own[0].light.every((v, i) => Math.abs(v - own.at(-1).light.slice(-2)[i]) < 0.01)) own.shift()
+    own.forEach((edge, i) => { edges.push(Object.assign(edge, { next: own[(i + 1) % own.length], before: own[(i + own.length - 1) % own.length] })) })
+  })
+  return edges
+}
+
+const endOf = edge => edge.light.slice(-2)
+const isStraight = edge => edge.op[0] === 'L'
+/** The first point an outline comes to past the end of `edge`, going on with `after`. */
+function ahead(edge, after = edge.next) {
+  const p = endOf(edge)
+  for (let on = after, n = 0; n < 8; on = on.next, n++) for (let i = 0; i < on.light.length; i += 2)
+    if (Math.hypot(on.light[i] - p[0], on.light[i + 1] - p[1]) > 0.01) return on.light.slice(i, i + 2)
+  return p
+}
+/** The last point an outline leaves before the end of `edge`. */
+function behind(edge) {
+  const p = endOf(edge)
+  for (let on = edge, n = 0; n < 8; on = on.before, n++) for (let i = on.light.length - 2; i >= 0; i -= 2)
+    if (Math.hypot(on.light[i] - p[0], on.light[i + 1] - p[1]) > 0.01) return on.light.slice(i, i + 2)
+  return p
+}
+/** The signed area of a glyph's largest contour, whose sign is the way its outlines run. */
+const largestArea = glyph => glyph.contours.reduce((best, c) => { const v = contourArea(c); return Math.abs(v) > Math.abs(best) ? v : best }, 0)
+
+/** The necks of a glyph, each a straight line through its ink from one hollow corner to another, or
+ *  level from a hollow corner to the straight side facing it, where a foot stands in a longer stroke.
+ *  `from` is the edge that ends at the corner; `to` the edge reached, at `t` of its length. */
+function necksOf(glyph, edges) {
+  const total = largestArea(glyph)
+  const rings = glyph.contours.map(contour => flattenRing(contour, 'light', 6).flat())
+  const inked = point => rings.reduce((sum, ring) => sum + (inside(point, ring) ? Math.sign(ringSide(ring)) : 0), 0) !== 0
+  const through = (p, q) => [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].every(t => inked([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]))
+  const unit = ([x, y]) => { const d = Math.hypot(x, y) || 1; return [x / d, y / d] }
+  const hollow = edges.filter(edge => {
+    const end = endOf(edge), back = behind(edge), on = ahead(edge)
+    const [a, b] = [unit([end[0] - back[0], end[1] - back[1]]), unit([on[0] - end[0], on[1] - end[1]])]
+    return (a[0] * b[1] - a[1] * b[0]) * Math.sign(total) < -HOLLOW
+  })
+  const necks = []
+  hollow.forEach((from, i) => {
+    const p = endOf(from)
+    for (const to of hollow.slice(i + 1)) {
+      // A side of the outline parts nothing.
+      if (to === from.next && isStraight(to) || from === to.next && isStraight(from)) continue
+      const q = endOf(to), width = Math.hypot(p[0] - q[0], p[1] - q[1])
+      if (width >= 1 && width <= NECK && through(p, q)) necks.push({ from, to, t: 1, width, p, q })
+    }
+    for (const side of [-1, 1]) {
+      let best = null
+      for (const to of edges) {
+        if (!isStraight(to) || to === from || to === from.next) continue
+        const [a, b] = [endOf(to.before), endOf(to)]
+        // A side that ends level with the corner is reached at its end.
+        if (a[1] === p[1] || (a[1] - p[1]) * (b[1] - p[1]) > 0 || Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1])) continue
+        const t = (p[1] - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t, width = (x - p[0]) * side
+        if (width >= 6 && width <= NECK && (!best || width < best.width)) {
+          // Level in the heavy master too, where the corner stands at another height.
+          const [low, high] = [to.before.heavy.at(-1), to.heavy.at(-1)]
+          const heavyT = high === low ? t : Math.min(1, Math.max(0, (from.heavy.at(-1) - low) / (high - low)))
+          best = { from, to, t, heavyT, width, p, q: [x, p[1]] }
+        }
+      }
+      // Where the line ends by a hollow corner, the neck between the two corners stands.
+      if (best && !necks.some(n => n.from === from && Math.hypot(n.q[0] - best.q[0], n.q[1] - best.q[1]) < 8) && through(p, best.q)) necks.push(best)
+    }
+  })
+  return necks.sort((a, b) => a.width - b.width)
+}
+
+/** The outlines left when a glyph is cut at `necks`: each a cycle of edges, with `cut` where a neck
+ *  closes it. An outline may be cut in two, and a counter cut open into the outline around it. */
+function partedAt(edges, necks, side = 1) {
+  const next = new Map(edges.map(edge => [edge, edge.next])), splits = new Map()
+  const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+  // A side a neck runs into ends there, and goes on from there.
+  const reach = neck => {
+    if (neck.t === 1) return neck.to
+    const { to, t, heavyT } = neck, stops = splits.get(to) ?? splits.set(to, []).get(to)
+    const known = stops.find(stop => Math.abs(stop.t - t) < 1e-6)
+    if (known) return known
+    const end = { ...to, light: between(endOf(to.before), endOf(to), t), heavy: between(to.before.heavy.slice(-2), to.heavy.slice(-2), heavyT), t }
+    stops.push(end)
+    return end
   }
-  return { ...contour, ops, light: Float64Array.from(light), heavy: Float64Array.from(heavy) }
+  const ends = necks.map(neck => [neck.from, reach(neck)])
+  for (const [edge, stops] of splits) {
+    stops.sort((a, b) => a.t - b.t)
+    for (const [before, after] of next) if (after === edge) next.set(before, stops[0])
+    stops.forEach((stop, i) => next.set(stop, stops[i + 1] ?? edge))
+  }
+  // Each neck is drawn both ways. Where necks meet at a corner they are taken in the order they
+  // turn through the ink from the side that leaves it, so each bounds one piece on either hand.
+  const corners = new Map()
+  for (const [u, v] of ends) {
+    const line = to => ({ k: -1, op: ['L', 1], light: endOf(to), heavy: to.heavy.slice(-2) })
+    const there = line(v), back = line(u)
+    for (const [at, out, into] of [[u, there, back], [v, back, there]]) (corners.get(at) ?? corners.set(at, []).get(at)).push({ out, into })
+  }
+  for (const [at, lines] of corners) {
+    const p = endOf(at), after = next.get(at), turn = ([x, y]) => Math.atan2(y - p[1], x - p[0])
+    const leaving = turn(ahead(at, after)), full = 2 * Math.PI
+    const swept = ({ out }) => (((turn(endOf(out)) - leaving) * side) % full + full) % full
+    lines.sort((a, b) => swept(a) - swept(b))
+    next.set(at, lines.at(-1).out)
+    lines.forEach(({ into }, i) => next.set(into, i ? lines[i - 1].out : after))
+  }
+  const seen = new Set(), cycles = []
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue
+    const cycle = []
+    for (let edge = start; !seen.has(edge); edge = next.get(edge)) { seen.add(edge); cycle.push(edge) }
+    cycles.push({ cycle, cuts: cycle.filter(edge => edge.k < 0).length, k: cycle[0].k })
+  }
+  return cycles
+}
+
+/** The edges of a cycle as a contour drawn like the one it comes from. */
+function contourOf(glyph, { cycle }) {
+  const [x, y] = endOf(cycle.at(-1)), heavy = cycle.at(-1).heavy.slice(-2)
+  return { ...glyph.contours[cycle.find(edge => edge.k >= 0).k], ops: [['M', 1], ...cycle.map(edge => edge.op)],
+    light: Float64Array.from([x, y, ...cycle.flatMap(edge => edge.light)]), heavy: Float64Array.from([...heavy, ...cycle.flatMap(edge => edge.heavy)]) }
 }
 
 /** The signed area of a contour's points. */
@@ -10660,26 +11051,37 @@ function contourArea({ light }) {
   return sum / 2
 }
 
-/** The single crosses a contour holds that a neck parts from the rest of it: for each the cross, the
- *  rest and the width of the neck. */
-function neckedCrosses(glyph, contour) {
-  let end = 0
-  const corners = contour.ops.map(op => [op, end += 2 * op[1]])
-  const n = corners.length, total = contourArea(contour), found = []
-  if (n < 12) return found
-  const point = i => [contour.light[corners[i][1] - 2], contour.light[corners[i][1] - 1]]
-  for (let from = 0; from < n; from++) for (let to = 0; to < n; to++) {
-    const steps = (to - from + n) % n
-    // A cross has twelve corners, the two at the neck among them.
-    if (steps < 9 || steps > n - 3) continue
-    const [p, q] = [point(from), point(to)], neck = Math.hypot(p[0] - q[0], p[1] - q[1])
-    if (neck > NECK) continue
-    const cross = sectionOf(contour, corners, from, to)
-    const share = contourArea(cross) / total
-    // Across white, the section would run the other way round.
-    if (!(share > 0 && share < 1) || !isGrass(derived(glyph, [cross]), 1)) continue
-    found.push({ cross, rest: sectionOf(contour, corners, to, from), neck })
+/** Twice the signed area of a flat ring of points. */
+function ringSide(ring) {
+  let sum = 0
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) sum += ring[j] * ring[i + 1] - ring[i] * ring[j + 1]
+  return sum
+}
+
+/** The crosses, and the 艹 drawn as one outline, that one neck or two part from the strokes they
+ *  are joined to: for each its contour, its necks and their width in all. */
+function neckedGrass(glyph, edges) {
+  const total = largestArea(glyph)
+  const necks = necksOf(glyph, edges), found = [], tested = new Set()
+  const test = (...chosen) => {
+    for (const part of partedAt(edges, chosen, Math.sign(total))) {
+      // A cross has twelve corners, a part closed by fewer necks was seen with those alone.
+      if (part.cuts !== chosen.length || part.cycle.length < 12 || part.cycle.length > 90) continue
+      const shape = contourOf(glyph, part), area = contourArea(shape) / total
+      if (!(area > 0 && area < 1)) continue
+      const box = tightBox({ contours: [shape] }), wide = box[2] - box[0], tall = box[3] - box[1]
+      if (wide < 100 || tall < 60 || wide < 0.8 * tall || wide > 9 * tall) continue
+      const key = [...box, area * 1e4].map(Math.round).join()
+      if (tested.has(key)) continue
+      tested.add(key)
+      const drawn = derived(glyph, [shape])
+      if (isGrass(drawn, 1) || isGrass(drawn)) found.push({ shape: [shape], necks: chosen, neck: chosen.reduce((sum, n) => sum + n.width, 0), taken: [] })
+    }
   }
+  // One neck before two, so a shape is known by the fewest and narrowest that part it;
+  // of a dense outline's many, the narrowest are paired.
+  necks.forEach(neck => test(neck))
+  necks.forEach((neck, i) => { for (const other of necks.slice(i + 1, MOST_PAIRED)) test(neck, other) })
   return found
 }
 
@@ -10705,23 +11107,24 @@ function isGrass(part, uprights = 2) {
   if (!bars.length) return false
   const first = bars[0], last = bars.at(-1), below = size - 1 - last
   if (last - first + 1 !== bars.length || last - first > 0.45 * size || below < 0.1 * size || first < Math.max(0.1 * size, 0.55 * below)) return false
-  // Above the bar only near the tops: the end of a Mincho bar rises in a triangle two thirds as high.
-  const seen = [...[0.12, 0.25].map(t => rows[Math.round(t * first)]), ...[0.25, 0.5, 0.75].map(t => rows[Math.round(last + t * below)])]
-  if (seen.some(runs => runs.length !== uprights || runs.some(([from, to]) => to - from > 0.3 * size))) return false
+  // Above the bar only near the tops, where a Mincho upright is wider by its serif: the end of the
+  // bar rises in a triangle up to four fifths as high.
+  const seen = [...[0.1, 0.18].map(t => rows[Math.round(t * first)]), ...[0.25, 0.5, 0.75].map(t => rows[Math.round(last + t * below)])]
+  if (seen.some((runs, i) => runs.length !== uprights || runs.some(([from, to]) => to - from > (i < 2 ? 0.38 : 0.3) * size))) return false
   const middles = seen.map(runs => runs.map(([from, to]) => (from + to) / 2 / size))
   const room = uprights === 2 ? [[0.1, 0.48], [0.52, 0.9]] : [[0.15, 0.85]]
   return middles.every(row => row.every((x, i) => x > room[i][0] && x < room[i][1] && Math.abs(x - middles.at(-1)[i]) < 0.06))
 }
 
 /** A glyph's contours without its one 艹: null where it has none, and none where it has several. A 艹 that only
- *  touches the strokes below comes away whole; a cross of one whose foot runs into them is parted
- *  from them at its neck (`neckedCrosses`), the narrowest there is. */
-function withoutGrass(glyph) {
-  const boxes = glyph.contours.map(c => tightBox({ contours: [c] }))
+ *  touches the strokes below comes away whole; one whose feet run into them is parted from them at
+ *  its necks (`neckedGrass`), the narrowest there are, where `fused` says one may be there. */
+function withoutGrass(glyph, fused = true) {
+  const boxes = glyph.contours.map(c => tightBox({ contours: [c] })), edges = edgesOf(glyph)
   const atoms = new Map()
   const add = indices => {
     const taken = indices.slice().sort((a, b) => a - b)
-    atoms.set(taken.join(), { taken, shape: taken.map(k => glyph.contours[k]), neck: 0, cut: [] })
+    atoms.set(taken.join(), { taken, shape: taken.map(k => glyph.contours[k]), neck: 0, necks: [] })
   }
   freePieces(glyph).forEach(add)
   boxes.forEach((bar, k) => {
@@ -10749,20 +11152,35 @@ function withoutGrass(glyph) {
         test(part, other)
       })
     })
-    return found.sort((a, b) => a.neck - b.neck)
+    return found
   }
   let found = search([...atoms.values()])
-  if (!found.length) {
-    const necked = glyph.contours.flatMap((contour, k) => neckedCrosses(glyph, contour)
-      .map(({ cross, rest, neck }) => ({ taken: [k], shape: [cross], neck, cut: [rest] })))
+  if (!found.length && fused) {
+    const necked = neckedGrass(glyph, edges)
     if (necked.length) found = search([...atoms.values(), ...necked])
   }
   if (!found.length) return null
-  const [best] = found
+  // What a choice leaves, and how many scraps of a stroke are among it.
+  const without = ({ chosen }) => {
+    const gone = chosen.flatMap(part => part.taken), necks = [...new Set(chosen.flatMap(part => part.necks))]
+    if (!necks.length) return { left: glyph.contours.filter((_, k) => !gone.includes(k)), scraps: 0 }
+    const box = contour => tightBox({ contours: [contour] }).map(Math.round).join()
+    const parted = chosen.filter(part => part.necks.length).map(part => box(part.shape[0]))
+    let scraps = 0
+    const left = partedAt(edges, necks, Math.sign(largestArea(glyph))).flatMap(part => {
+      if (!part.cuts) return gone.includes(part.k) ? [] : [glyph.contours[part.k]]
+      const contour = contourOf(glyph, part)
+      if (parted.includes(box(contour))) return []
+      if (Math.abs(contourArea(contour)) < SCRAP) scraps++
+      return [contour]
+    })
+    return { left, scraps }
+  }
+  const ranked = found.map(one => ({ ...one, ...without(one) })).sort((a, b) => a.scraps - b.scraps || a.neck - b.neck)
+  const [best] = ranked
   // Another 艹 elsewhere in the character leaves it open which is meant.
   if (found.some(({ box }) => box[0] > best.box[2] || box[2] < best.box[0] || box[1] > best.box[3] || box[3] < best.box[1])) return []
-  const gone = best.chosen.flatMap(part => part.taken)
-  return [...glyph.contours.filter((_, k) => !gone.includes(k)), ...best.chosen.flatMap(part => part.cut)]
+  return best.left
 }
 
 /** The least share of ink two shapes have in common, each stretched to one square, and the most
@@ -10775,6 +11193,15 @@ const ALIKE_BARS = 0.6, LONG_BAR = 4
 function isBar(part) {
   const box = tightBox(part)
   return box[2] - box[0] >= LONG_BAR * (box[3] - box[1])
+}
+
+/** Give the parts of a drawing their leaves where one of them stands for what a subtraction leaves
+ *  (`leafSpan`), if the parts, in reading order, account for every leaf. @param {any[]} parts @param {number} count */
+function numberSpans(parts, count) {
+  if (!parts.some(p => p.leafSpan) || parts.some(p => p.leaf !== undefined || p.sameLeaf || p.rccGroup || p.origin?.startsWith('mark '))) return
+  if (parts.reduce((sum, p) => sum + (p.leafSpan ?? 1), 0) !== count) return
+  let leaf = 0
+  for (const part of parts) { part.leaf = leaf; leaf += part.leafSpan ?? 1 }
 }
 
 /** Whether two parts are drawn alike, whatever size each stands at. */

@@ -9,6 +9,7 @@ test('assimilation families validate in createVariationRegistry and select acros
 
   expect(registry.select('⿵門T', [1], 'assimilation/T', '丅')).toBe('⿵門丅')
   expect(registry.select('⿵門T', [1], 'assimilation/T', '丁')).toBe('⿵門丁')
+  expect(registry.select('⿵門ㄒ', [1], 'assimilation/T', '丅')).toBe('⿵門丅')
   expect(registry.select('⿰3他', [0], 'assimilation/3', '了')).toBe('⿰了他')
   expect(registry.select('⿰彳ヱ', [1], 'assimilation/ヱ', '卫')).toBe('⿰彳卫')
   expect(registry.select('⿰亻云', [0], 'assimilation/亻', 'イ')).toBe('⿰イ云')
@@ -16,13 +17,17 @@ test('assimilation families validate in createVariationRegistry and select acros
   expect(registry.select('⿴囗O', [1], 'assimilation/〇', '〇')).toBe('⿴囗〇')
   expect(registry.select('⿰ノ木', [0], 'assimilation/丿', '丿')).toBe('⿰丿木')
   expect(registry.select('⿱マ口', [0], 'assimilation/龴', '龴')).toBe('⿱龴口')
+  expect(registry.select('⿰木ㄎ', [1], 'assimilation/丂', '丂')).toBe('⿰木丂')
+  expect(registry.select('⿰氵ㄚ', [1], 'assimilation/丫', '丫')).toBe('⿰氵丫')
+  expect(registry.select('⿰氵ㄑ', [1], 'assimilation/𡿨', '𡿨')).toBe('⿰氵𡿨')
 })
 
 test('assimilation lookup and search equivalents are symmetric without including self', () => {
   expect(assimilationFamiliesFor('T').map(f => f.id)).toEqual(['assimilation/T'])
   expect(assimilationFamiliesFor('丅').map(f => f.id)).toEqual(['assimilation/T'])
-  expect(assimilationEquivalents('T')).toEqual(['丅', '丁'])
-  expect(assimilationEquivalents('丅')).toEqual(['T', '丁'])
+  expect(assimilationEquivalents('T')).toEqual(['丅', '丁', 'ㄒ'])
+  expect(assimilationEquivalents('丅')).toEqual(['T', '丁', 'ㄒ'])
+  expect(assimilationEquivalents('ㄒ')).toEqual(['T', '丅', '丁'])
   expect(assimilationEquivalents('ヱ')).toEqual(['卫'])
   expect(assimilationEquivalents('卫')).toEqual(['ヱ'])
   expect(assimilationEquivalents('亻')).toEqual(['イ'])
@@ -37,7 +42,23 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('ナ')).toEqual(['𠂇'])
   expect(assimilationEquivalents('𠂇')).toEqual(['ナ'])
   expect(assimilationEquivalents('ロ')).toEqual(['口'])
+  expect(assimilationEquivalents('ㄎ')).toEqual(['丂'])
+  expect(assimilationEquivalents('ㄚ')).toEqual(['丫', 'Y'])
+  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', 'X'])
+  expect(assimilationEquivalents('ㆤ')).toEqual(['乜', 'セ'])
+  expect(assimilationEquivalents('ㄝ')).toEqual(['𠃒', 'せ'])
+  expect(assimilationEquivalents('ㄑ')).toEqual(['𡿨', 'く'])
+  expect(assimilationEquivalents('ㄌ')).toEqual(['𲏆'])
   expect(assimilationEquivalents('木')).toEqual([])
+
+  // Every subject appears in exactly one assimilation family.
+  const seen = new Set()
+  for (const family of assimilationFamilies) {
+    for (const subject of family.subjects) {
+      expect(seen.has(subject)).toBe(false)
+      seen.add(subject)
+    }
+  }
 })
 
 test('partScript treats custom components as han and normalizes kana', () => {
