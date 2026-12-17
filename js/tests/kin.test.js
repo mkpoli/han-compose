@@ -248,9 +248,8 @@ describe('the wheat enclosure in Zhuque Fangsong, TW-Kai and Nôm Na Tống', ()
       const warm = source()
       const drawing = await compose(warm, ids, { ...options, separate: true })
       expect(await sketch(warm, ids, options)).toEqual(boxes)
-      const topLabel = style === 'woodblock' ? 'construct 秦 𡗗' : 'construct 榛 𡗗'
       const sweepLabel = style === 'regular' ? 'construct 麵 夂' : style === 'woodblock' ? 'construct 処 夂' : 'construct 处 夂'
-      expect(drawing.origins).toEqual([topLabel, sweepLabel, 'construct 麺 面'])
+      expect(drawing.origins).toEqual(['construct 榛 𡗗', sweepLabel, 'construct 麺 面'])
       expect((await compose(source(), ids, options)).d).toBe(drawing.d)
       const [upper, sweep, inner] = boxes.map(leaf => leaf.box)
       expect(upper[0] + upper[2]).toBeLessThanOrEqual(inner[0] + 1)
