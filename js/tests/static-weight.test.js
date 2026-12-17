@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
+import { centralStem, seatStem } from '../src/interlock-space.js'
 import { compose, createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -239,4 +240,26 @@ it('keeps what an arch holds centred when one side of it is crowded in a static 
   composer.clearInterlocks([leg, held])
   expect(held.target[2]).toBeLessThan(870)
   expect((held.target[0] + held.target[2]) / 2).toBeCloseTo(500, 6)
+})
+
+it('seats the stem of what an arch holds, whatever its outline does beside it', () => {
+  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
+  // A stem at 400 under a bar that reaches further to the left: the outline's middle is 380.
+  const held = () => [part([0, 0, 40, 400], [380, 0, 420, 400], 40), part([0, 0, 600, 40], [80, 200, 680, 240], 40)]
+  const group = held()
+  expect(Math.abs((centralStem(group) ?? 0) - 400)).toBeLessThan(5)
+  expect(seatStem([arch], group, -0.03)).toBe(true)
+  expect(Math.abs((centralStem(group) ?? 0) - 473)).toBeLessThan(5)
+  expect(group[1].target[0] - group[0].target[0]).toBeCloseTo(-300, 6)
+})
+
+it('leaves a part without a central stem where the layout put it', () => {
+  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
+  const box = [part([0, 0, 40, 400], [300, 0, 340, 400], 40), part([0, 0, 40, 400], [660, 0, 700, 400], 40)]
+  const short = [part([0, 0, 40, 200], [480, 200, 520, 400], 40), part([0, 0, 400, 40], [300, 0, 700, 40], 40)]
+  for (const group of [box, short]) {
+    const before = group.map(p => p.target.slice())
+    expect(seatStem([arch], group, -0.03)).toBe(false)
+    expect(group.map(p => p.target)).toEqual(before)
+  }
 })

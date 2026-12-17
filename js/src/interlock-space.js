@@ -103,6 +103,54 @@ export function inkOverlap(a, b) {
   return both / Math.max(total, 1)
 }
 
+/** A stem is seated only if it runs unbroken for this share of the part's height, is no wider than
+ *  this share of the part, and stands this close to the part's own middle. */
+const STEM_RUN = 0.7, STEM_WIDTH = 0.16, STEM_OFF = 0.08
+const STEM_GRID = 256
+
+/**
+ * The central stem of a drawn group (手, 禾, 羊, 車), in em units, or null where no straight stroke
+ * stands in its middle (石, 力, 日) or a shorter one bends away (天, 豕).
+ * @param {any[]} group
+ * @returns {number | null}
+ */
+export function centralStem(group) {
+  const size = STEM_GRID, mask = fill(groupRings(group), size, EM_BOX), runs = Array.from({ length: size }, () => 0)
+  let left = size, right = -1, top = size, bottom = -1
+  for (let x = 0; x < size; x++) {
+    let run = 0
+    for (let y = 0; y < size; y++) {
+      run = mask[y * size + x] ? run + 1 : 0
+      if (!run) continue
+      runs[x] = Math.max(runs[x], run)
+      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+    }
+  }
+  const width = right - left + 1, longest = Math.max(...runs)
+  if (right < left || longest < STEM_RUN * (bottom - top + 1)) return null
+  const columns = runs.flatMap((run, x) => run > 0.8 * longest ? [x] : [])
+  const first = columns[0], last = columns[columns.length - 1], axis = columns.reduce((sum, x) => sum + x, 0) / columns.length
+  if (last - first + 1 > STEM_WIDTH * width || Math.abs(axis - (left + right) / 2) > STEM_OFF * width) return null
+  return EM_BOX[0] + (axis + 0.5) * (EM_BOX[2] - EM_BOX[0]) / size
+}
+
+/**
+ * Slide what an arch holds so that its central stem stands where the face hangs one: `seat` from the
+ * middle of the arch, as a share of the arch's width.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} seat
+ * @returns {boolean} Whether `b` was moved.
+ */
+export function seatStem(a, b, seat) {
+  if (!a.length || !b.length || !b.every(isMovablePart)) return false
+  const stem = centralStem(b)
+  if (stem === null) return false
+  const [x0, , x1] = union(a.map(p => p.target)), move = (x0 + x1) / 2 + seat * (x1 - x0) - stem
+  for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
+  return true
+}
+
 /**
  * Scan `maskA` outward from `(midCol, row)` to find the nearest left or right arch wall x-coord.
  * @param {Uint8Array} maskA

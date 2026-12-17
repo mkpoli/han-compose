@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
+import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, seatStem, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -393,6 +393,13 @@ const CLOSED_SPAN = 0.6
 const INTERLOCK_WELD = 0.007
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
 const STATIC_INTERLOCK_TOL = 0.004
+/** Where a static face hangs a central stem under an arch, from the middle of the arch as a share of its
+ *  width, measured on the face's own characters: for Regular, medians over 奉, 㤗, 泰, 秦 and over 拳, 桊, 牶,
+ *  and 癷; for Fangsong 泰 and 桊, the only ones it draws apart. */
+const ARCH_STEM_SEAT = {
+  regular: { 𡗗: -0.047, 龹: -0.029, 𠔉: -0.029, 癶: -0.03 },
+  fangsong: { 𡗗: -0.003, 龹: -0.005, 𠔉: -0.005 },
+}
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
@@ -7049,7 +7056,7 @@ export class Composer {
     if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
-    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]))
+    if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]), keyOf(children[0]))
     if (this.ruleOn('cover-stack-adjustments')) {
       this.closeUnderCover(op, children, groups)
       this.fitUnderCover(op, children, groups, region)
@@ -7700,7 +7707,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]))
+      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]), keyOf(children[0]))
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups, region)
@@ -9516,7 +9523,7 @@ export class Composer {
     return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
-  space(axis, groups, nested = false, yieldEnabled = true) {
+  space(axis, groups, nested = false, yieldEnabled = true, arch = '') {
     if (this.partial) return
     const C = this.C
     const least = this.facingLeast(axis)
@@ -9525,7 +9532,9 @@ export class Composer {
       const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
-        const stem = this.stem0[0][0], centred = this.staticFace, laid = b.map(p => [p.part, p.target])
+        const stem = this.stem0[0][0], centred = this.staticFace, seat = centred ? ARCH_STEM_SEAT[this.fontStyle]?.[arch] : undefined
+        if (seat !== undefined && k === 0) seatStem(a, b, seat)
+        const laid = b.map(p => [p.part, p.target])
         resolveInterlockCollision(a, b, { stem, centred })
         let overlap = inkOverlap(a, b)
         if (overlap > INTERLOCK_WELD) {
