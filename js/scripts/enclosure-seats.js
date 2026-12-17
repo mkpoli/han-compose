@@ -35,7 +35,7 @@ for (const argument of process.argv.slice(2)) {
   const [style, folder] = argument.split('=')
   const source = createSource(async name => {
     if (/^https?:/.test(folder)) {
-      const answer = await fetch(folder + name)
+      const answer = await fetch(folder.replace(/\/?$/, '/') + name)
       return answer.ok ? answer.arrayBuffer() : null
     }
     return existsSync(join(folder, name)) ? new Uint8Array(readFileSync(join(folder, name))).buffer : null
