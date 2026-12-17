@@ -136,6 +136,43 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     for (const i of [1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16]) expect(dx(i)).toBeCloseTo(0, 5)
   })
 
+  test('shortens a free lower bar that reaches an arch foot, keeping it centred and longest', () => {
+    const topArch = makePlaced([
+      rectContour(120, 620, 880, 700), rectContour(120, 300, 220, 700), rectContour(780, 300, 880, 700),
+    ], [120, 300, 880, 700])
+    // 言 without its box: a short bar, the long bar reaching both legs, and a shorter one under it.
+    const lower = makePlaced([
+      rectContour(300, 440, 700, 480), rectContour(130, 340, 870, 380), rectContour(260, 60, 740, 100),
+    ], [130, 60, 870, 480])
+
+    expect(resolveInterlockCollision([topArch], [lower], { stem: 80 })).toBe(true)
+    const xs = lower.part.contours.map((/** @type {any} */ c) => {
+      const x = Array.from(c.light).filter((_, i) => i % 2 === 0)
+      return [Math.min(...x), Math.max(...x)]
+    })
+    expect(xs[1][0]).toBeGreaterThan(220)
+    expect(xs[1][1]).toBeLessThan(780)
+    expect(xs[1][0] + xs[1][1]).toBeCloseTo(1000, 5)
+    expect(xs[1][1] - xs[1][0]).toBeGreaterThan(1.05 * 480)
+    expect(xs[2]).toEqual([260, 740])
+  })
+
+  test('keeps the triangular serif of a shortened separate bar rigid', () => {
+    const topArch = makePlaced([
+      rectContour(120, 620, 880, 700), rectContour(120, 200, 220, 700), rectContour(780, 200, 880, 700),
+    ], [120, 200, 880, 700])
+    const pts = Float64Array.from([150, 420, 700, 420, 760, 480, 850, 420, 840, 400, 150, 400])
+    const bar = { ops: Array.from({ length: 6 }, (_, i) => [i ? 'L' : 'M', 1]), light: pts, heavy: pts }
+    const lower = makePlaced([bar, rectContour(460, 60, 540, 400)], [150, 60, 850, 480])
+
+    expect(resolveInterlockCollision([topArch], [lower], { stem: 80 })).toBe(true)
+    const out = lower.part.contours[0].light
+    const dx = [0, 1, 2, 3, 4, 5].map(i => out[2 * i] - pts[2 * i])
+    expect(dx[1]).toBeLessThan(-8)
+    for (const i of [2, 3, 4]) expect(dx[i]).toBeCloseTo(dx[1], 5)
+    expect(dx[5]).toBeCloseTo(dx[0], 5)
+  })
+
   test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {
     const leftLeg = rectContour(120, 200, 220, 700)
     const rightLeg = rectContour(780, 200, 880, 700)

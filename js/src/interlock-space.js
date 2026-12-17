@@ -342,6 +342,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
     const maxBarH = Math.max(1.6 * Math.max(stem, 40), 0.16 * widthB)
     /** @type {{ index: number, x0: number, y0: number, x1: number, y1: number, w: number } | null} */
     let best = null
+    /** @type {Array<{ index: number, x0: number, y0: number, x1: number, y1: number, w: number }>} */
+    const bars = []
     for (let idx = 0; idx < p.part.contours.length; idx++) {
       const c = p.part.contours[idx]
       const [cx0, cy0, cx1, cy1] = pointsBox(c.light)
@@ -350,7 +352,9 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       const x1 = tx0 + (cx1 - sx0) * sx
       const y1 = ty0 + (cy1 - sy0) * sy
       const w = x1 - x0, h = y1 - y0
-      if (w < 0.45 * widthB || h > maxBarH || y1 < boxB[3] - 0.30 * heightB) continue
+      if (w < 0.45 * widthB || h > maxBarH) continue
+      bars.push({ index: idx, x0, y0, x1, y1, w })
+      if (y1 < boxB[3] - 0.30 * heightB) continue
       if (!best || y1 > best.y1 + 0.04 * heightB || (Math.abs(y1 - best.y1) <= 0.04 * heightB && w > best.w)) {
         best = { index: idx, x0, y0, x1, y1, w }
       }
@@ -378,7 +382,11 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       return false
     }
 
-    if (best) {
+    const top = best
+    // A free bar below the top one (the long stroke of 言) can still reach the foot of a leg. It
+    // shortens by the same amount at both ends, which keeps it centred on its component.
+    const lower = top ? bars.filter(c => c !== top && c.y1 < top.y0) : []
+    for (const best of top ? [top, ...lower] : []) {
       const cornerSpan = Math.max(0.16 * best.w, 0.9 * Math.max(stem, 40))
       const leftCorner = hasCornerStemBelow(maskP, size, best.x0, best.x0 + cornerSpan, best.y0, heightB, unitX, unitY)
       const rightCorner = hasCornerStemBelow(maskP, size, best.x1 - cornerSpan, best.x1, best.y0, heightB, unitX, unitY)
@@ -425,11 +433,17 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
         }
       }
       if (!sawLeftWall && !sawRightWall) continue
+      if (best !== top) {
+        if (leftCorner || rightCorner) continue
+        shrinkL = shrinkR = Math.max(shrinkL, shrinkR)
+      }
       if (shrinkL + shrinkR < 8) continue
 
       let newX0 = best.x0 + shrinkL
       let newX1 = best.x1 - shrinkR
-      const minW = 0.50 * best.w
+      // A lower bar longer than its neighbours stays the longest.
+      const shorter = best === top ? [] : bars.filter(c => c.w < 0.97 * best.w).map(c => c.w)
+      const minW = Math.min(best.w, Math.max(0.50 * best.w, 1.1 * Math.max(0, ...shorter)))
       if (newX1 - newX0 < minW) {
         const deficit = minW - (newX1 - newX0)
         const total = shrinkL + shrinkR
@@ -457,8 +471,8 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       newContours[best.index] = { ...orig, light: outL, heavy: outH }
       p.part = { ...p.part, contours: newContours }
       changed = true
-      continue
     }
+    if (top) continue
 
     // Fallback strictly for welded single/two-contour lower operands (e.g. serif 豕 in 豢, serif 刀
     // in 券): never run on multi-contour non-bar tops like 糸 (幺) or 韋. Require a genuine
