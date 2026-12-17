@@ -6,6 +6,7 @@ import {
   EM_BOX,
   derived,
   drawnBox,
+  drawnContours,
   fill,
   groupRings,
   grown,
@@ -13,6 +14,7 @@ import {
   placed,
   pointsBox,
   pyRound,
+  scaleOf,
   union,
 } from './geometry.js'
 
@@ -132,9 +134,10 @@ function rasterInfo(parts, box, size) {
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no horizontal bars qualify.
  * @returns {Band[]}
  */
-export function findHorizontals(parts, box, size = 64) {
+export function findHorizontals(parts, box, size = 64, fallback = true) {
   const info = rasterInfo(parts, box, size)
   if (!info) return []
   const { mask, rMin, rMax, cMin, cMax } = info
@@ -171,6 +174,7 @@ export function findHorizontals(parts, box, size = 64) {
     }
   }
   if (!bands.length) {
+    if (!fallback) return []
     bands.push({ r0: rMin, r1: rMax, c0: cMin, c1: cMax })
   }
   return bands.map(b => {
@@ -187,9 +191,10 @@ export function findHorizontals(parts, box, size = 64) {
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no vertical stems qualify.
  * @returns {Band[]}
  */
-export function findVerticals(parts, box, size = 64) {
+export function findVerticals(parts, box, size = 64, fallback = true) {
   const info = rasterInfo(parts, box, size)
   if (!info) return []
   const { mask, rMin, rMax, cMin, cMax } = info
@@ -225,6 +230,7 @@ export function findVerticals(parts, box, size = 64) {
     }
   }
   if (!bands.length) {
+    if (!fallback) return []
     bands.push({ c0: cMin, c1: cMax, r0: rMin, r1: rMax })
   }
   return bands.map(b => {
@@ -234,6 +240,42 @@ export function findVerticals(parts, box, size = 64) {
     const y0 = box[3] - ((b.r1 + 1) / size) * h
     return { x0, x1, cx: (x0 + x1) / 2, y0, y1, cy: (y0 + y1) / 2 }
   })
+}
+
+/**
+ * Measure the actual ink vertical span `[y0, y1]` of `parts` inside `band` at horizontal coordinate `cx`
+ * (ignoring tall serifs or left/right stroke slant away from `cx`).
+ * Falls back to `[band.y0, band.y1]` when no ink is found in the center slice.
+ * @param {any[]} parts
+ * @param {number[]} box
+ * @param {Band} band
+ * @param {number} cx
+ * @param {number} [size]
+ * @returns {[number, number]}
+ */
+function barSpanAtX(parts, box, band, cx, size = 128) {
+  const info = rasterInfo(parts, box, size)
+  if (!info) return [band.y0, band.y1]
+  const { mask } = info
+  const w = box[2] - box[0], h = box[3] - box[1]
+  if (w <= 0 || h <= 0) return [band.y0, band.y1]
+  const cMid = Math.round(((cx - box[0]) / w) * (size - 1))
+  const cPad = Math.max(1, Math.round(size * 0.04))
+  const c0 = Math.max(0, cMid - cPad), c1 = Math.min(size - 1, cMid + cPad)
+  const r0 = Math.max(0, Math.floor(((box[3] - band.y1) / h) * size) - 1)
+  const r1 = Math.min(size - 1, Math.ceil(((box[3] - band.y0) / h) * size) + 1)
+  let topR = size, botR = -1
+  for (let r = r0; r <= r1; r++) {
+    const off = r * size
+    for (let c = c0; c <= c1; c++) {
+      if (!mask[off + c]) continue
+      if (r < topR) topR = r
+      if (r > botR) botR = r
+      break
+    }
+  }
+  if (botR < topR) return [band.y0, band.y1]
+  return [box[3] - ((botR + 1) / size) * h, box[3] - (topR / size) * h]
 }
 
 /**
@@ -304,7 +346,7 @@ function remapPartsX(parts, fromSpan, toSpan) {
     const [x0, y0, x1, y1] = p.target
     const nx0 = tx0 + ((x0 - fx0) / fw) * (tx1 - tx0)
     const nx1 = tx0 + ((x1 - fx0) / fw) * (tx1 - tx0)
-    return { ...p, target: [nx0, y0, nx1, y1], fixed: true }
+    return { ...p, target: [nx0, y0, nx1, y1] }
   })
 }
 
@@ -321,8 +363,160 @@ function remapPartsY(parts, fromSpan, toSpan) {
     const [x0, y0, x1, y1] = p.target
     const ny0 = ty0 + ((y0 - fy0) / fh) * (ty1 - ty0)
     const ny1 = ty0 + ((y1 - fy0) / fh) * (ty1 - ty0)
-    return { ...p, target: [x0, ny0, x1, ny1], fixed: true }
+    return { ...p, target: [x0, ny0, x1, ny1] }
   })
+}
+
+/**
+ * Measure the clear protruding stem fraction at the `'bottom'` or `'top'` of `parts` inside `box`:
+ * the contiguous run of rows at that end where horizontal ink span stays narrow (`<= 0.38` of ink width),
+ * stopping before any wide body or hanging side-vertical feet.
+ * @param {any[]} parts
+ * @param {number[]} box
+ * @param {'bottom' | 'top'} side
+ * @param {number} [size]
+ * @returns {number}
+ */
+function clearStemFrac(parts, box, side, size = 64) {
+  const info = rasterInfo(parts, box, size)
+  if (!info) return 0
+  const { mask, rMin, rMax, cMin, cMax } = info
+  const inkW = cMax - cMin + 1
+  const inkH = rMax - rMin + 1
+  if (inkW <= 0 || inkH <= 0) return 0
+  let stemRows = 0
+  const start = side === 'bottom' ? rMax : rMin
+  const step = side === 'bottom' ? -1 : 1
+  for (let r = start; r >= rMin && r <= rMax; r += step) {
+    const off = r * size
+    let lo = size, hi = -1
+    for (let c = cMin; c <= cMax; c++) {
+      if (!mask[off + c]) continue
+      if (c < lo) lo = c
+      if (c > hi) hi = c
+    }
+    if (hi < lo) continue
+    if ((hi - lo + 1) / inkW > 0.38) break
+    stemRows++
+  }
+  return stemRows / inkH
+}
+
+/**
+ * Piecewise-linear vertical warp of a placed part's contours (`light` and `heavy`) that expands
+ * its clear protruding stem from `fromFrac` to `toFrac` while compressing its body cleanly.
+ * Clones `part` and its contours so cached glyphs are never mutated.
+ * @param {any} placedPart
+ * @param {'bottom' | 'top'} side
+ * @param {number} fromFrac
+ * @param {number} toFrac
+ */
+function warpStemZone(placedPart, side, fromFrac, toFrac) {
+  const part = placedPart?.part
+  if (!part?.contours?.length || toFrac <= fromFrac + 0.02 || toFrac >= 0.7 || fromFrac <= 0.02) return placedPart
+  const [, sy0, , sy1] = placedPart.source
+  const sh = sy1 - sy0
+  if (sh <= 0) return placedPart
+  // When an odd number of vertical flips (e.g. ⿿) inverted the part, the drawn stem sits at the
+  // opposite end in source coordinates.
+  const flippedY = (placedPart.flips ?? []).filter((/** @type {any} */ f) => f.y).length % 2 === 1
+  const srcSide = flippedY ? (side === 'bottom' ? 'top' : 'bottom') : side
+  const sSplit = srcSide === 'bottom' ? sy0 + fromFrac * sh : sy1 - fromFrac * sh
+  const tSplit = srcSide === 'bottom' ? sy0 + toFrac * sh : sy1 - toFrac * sh
+  const bodyFrom = srcSide === 'bottom' ? [sSplit, sy1] : [sy0, sSplit]
+  const bodyTo = srcSide === 'bottom' ? [tSplit, sy1] : [sy0, tSplit]
+  const probe = { ...placedPart, target: placedPart.source, weight: [0, 0] }
+  const bands = findHorizontals([probe], placedPart.source, 256, false)
+    .filter(b => b.y0 >= bodyFrom[0] && b.y1 <= bodyFrom[1])
+    .sort((a, b) => a.y0 - b.y0)
+  const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
+  const bodyHeight = bodyTo[1] - bodyTo[0]
+  const freeStem = bands.length > 0
+    ? (srcSide === 'bottom' ? bodyFrom[1] - bands[bands.length - 1].y1 : bands[0].y0 - bodyFrom[0])
+    : 0
+  const keepInk = ink + Math.max(0, freeStem)
+  // Preserve horizontal strokes and the free protruding stem without bloating past 1x.
+  const bodyScale = bands.length > 1
+    ? Math.min(1, bodyHeight / (2 * ink))
+    : (1 - toFrac) / (1 - fromFrac)
+  const gapScale = (bodyHeight - keepInk * bodyScale) / Math.max(bodyFrom[1] - bodyFrom[0] - keepInk, 1e-6)
+  /** @param {number} y */
+  const mapBody = y => {
+    let source = bodyFrom[0], target = bodyTo[0]
+    for (let i = 0; i < bands.length; i++) {
+      const b = bands[i]
+      const segScale = i === 0 && srcSide === 'top' ? bodyScale : gapScale
+      if (y < b.y0) return target + (y - source) * segScale
+      target += (b.y0 - source) * segScale
+      if (y <= b.y1) return target + (y - b.y0) * bodyScale
+      target += (b.y1 - b.y0) * bodyScale
+      source = b.y1
+    }
+    const tailScale = srcSide === 'bottom' ? bodyScale : gapScale
+    return target + (y - source) * tailScale
+  }
+  /** @param {number} y */
+  const mapY = y => {
+    if (bands.length > 1 && y >= bodyFrom[0] && y <= bodyFrom[1]) return mapBody(y)
+    if (y <= sSplit) return sy0 + ((y - sy0) / Math.max(sSplit - sy0, 1e-6)) * (tSplit - sy0)
+    return tSplit + ((y - sSplit) / Math.max(sy1 - sSplit, 1e-6)) * (sy1 - tSplit)
+  }
+  /** @param {number[]} pts */
+  const remapPts = pts => {
+    const out = pts.slice()
+    for (let i = 1; i < out.length; i += 2) out[i] = mapY(out[i])
+    return out
+  }
+  const contours = part.contours.map((/** @type {any} */ c) => ({
+    ...c,
+    light: remapPts(c.light),
+    // Keep growth local to each stroke; a heavy point can cross a compressed gap boundary.
+    heavy: c.heavy.map((/** @type {number} */ value, /** @type {number} */ i) =>
+      i % 2 ? mapY(c.light[i]) + (value - c.light[i]) * bodyScale : value),
+    scaled: [c.scaled?.[0] ?? 1, (c.scaled?.[1] ?? 1) * bodyScale],
+    ...(c.width ? { width: [c.width[0], c.width[1] * bodyScale] } : {}),
+  }))
+  return { ...placedPart, part: { ...part, contours } }
+}
+
+/** Compress the gaps of a disconnected bar stack before compressing its strokes.
+ * The same affine map within each band preserves the master's growth response;
+ * `scaled` and `width` carry that map into both weight balancers.
+ * @param {any} base @param {number} count
+ */
+function fitBarStack(base, count) {
+  const bands = splitPartBands(base, 'y', count)
+  if (!bands || count < 2) return base
+  const [sx, sy] = scaleOf(base)
+  const bottom = bands[bands.length - 1].lo, top = bands[0].hi
+  const ink = bands.reduce((sum, band) => sum + band.hi - band.lo, 0)
+  const height = top - bottom
+  const gap = Math.min(ink / count, base.part.contours[0].width?.[1] ?? ink / count)
+  // Keep each inter-bar gap open (~1.5x bar thickness) so bars never crowd each other after weighting.
+  const minTotalGap = (count - 1) * gap * 1.5
+  const factor = Math.min(sx / sy, height / (ink + minTotalGap))
+  if (!(factor > 1) || !(height > ink)) return base
+  const gapScale = (height - ink * factor) / (height - ink)
+  let edge = bottom, previous = bottom
+  const contours = []
+  for (const band of [...bands].reverse()) {
+    edge += (band.lo - previous) * gapScale
+    const start = edge
+    for (const c of band.contours) {
+      const map = (/** @type {number[]} */ points) => {
+        const out = points.slice()
+        for (let i = 1; i < out.length; i += 2) out[i] = start + (out[i] - band.lo) * factor
+        return out
+      }
+      contours.push({ ...c, light: map(c.light), heavy: map(c.heavy),
+        scaled: [c.scaled?.[0] ?? 1, (c.scaled?.[1] ?? 1) * factor],
+        ...(c.width ? { width: [c.width[0], c.width[1] * factor] } : {}),
+      })
+    }
+    edge += (band.hi - band.lo) * factor
+    previous = band.hi
+  }
+  return { ...base, part: { ...base.part, contours } }
 }
 
 /**
@@ -334,7 +528,9 @@ function remapPartsY(parts, fromSpan, toSpan) {
  * @param {number[]} region
  */
 function layoutSliceOverlay(composer, children, spec, region) {
-  const rH = region[3] - region[1]
+  const rW = region[2] - region[0], rH = region[3] - region[1]
+  if (rW <= 0 || rH <= 0) return null
+  const faceW = (composer.face?.[2] ?? EM_BOX[2]) - (composer.face?.[0] ?? EM_BOX[0])
   const natB = naturalBox(composer, children[1], region)
   const probeB = composer.node(children[1], natB)
   const probeBoxB = groupBox(probeB, natB)
@@ -344,42 +540,235 @@ function layoutSliceOverlay(composer, children, spec, region) {
   const { start, end } = normalizeSlice(spec, probeH.length)
   const topProtrude = start === 0
   const botProtrude = end === probeH.length
-  const padTop = topProtrude ? rH * 0.17 : 0
-  const padBot = botProtrude ? rH * 0.17 : 0
 
-  // Keep B's natural horizontal width inside region, and reserve vertical room for A's protrusion.
-  const bTarget = [
-    natB[0],
-    Math.max(region[1] + padBot, natB[1] + (botProtrude ? Math.max(0, padBot - (natB[1] - region[1])) : 0)),
-    natB[2],
-    Math.min(region[3] - padTop, natB[3] - (topProtrude ? Math.max(0, padTop - (region[3] - natB[3])) : 0)),
-  ]
-  if (bTarget[3] - bTarget[1] < rH * 0.25) {
-    bTarget[1] = region[1] + padBot
-    bTarget[3] = region[3] - padTop
+  // When B is a pure horizontal bar stack (no vertical stems, e.g. 一/二/三) and A has a horizontal
+  // body with a protruding stem on the non-protruding side (e.g. 申/甲/中 in ⿻[:-1]申二, or 由 in
+  // ⿻[1:]由二), place B on A's protruding stem instead of across A's body.
+  const natA = naturalBox(composer, children[0], region)
+  const probeBV = findVerticals(probeB, probeBoxB, 64, false)
+  const bBoxW = probeBoxB[2] - probeBoxB[0], bBoxH = probeBoxB[3] - probeBoxB[1]
+  const hasVerticalStem = probeBV.some(b => (b.x1 - b.x0) < bBoxW * 0.6 || bBoxH > bBoxW * 1.2)
+  /** @type {'bottom' | 'top' | null} */
+  let stemZoneMode = null
+  let stemFromFrac = 0
+  let stemToFrac = 0
+  // Inside a nested slot (such as ⿳ inside 𡉃), fill the slot's full width instead of
+  // double-applying EM_BOX sidebearings from natB.
+  const nestedSlot = rW < faceW * 0.75
+  const stemBX0 = nestedSlot ? region[0] : natB[0]
+  const stemBX1 = nestedSlot ? region[2] : natB[2]
+  let bTarget
+  if (!hasVerticalStem && topProtrude !== botProtrude) {
+    const probeA = composer.node(children[0], natA)
+    const probeBoxA = groupBox(probeA, natA)
+    const probeAH = findHorizontals(probeA, probeBoxA, 64, false)
+    const aInkH = probeBoxA[3] - probeBoxA[1]
+    if (probeAH.length && aInkH > 1) {
+      const m = probeH.length
+      const side = topProtrude ? 'bottom' : 'top'
+      const clearFrac = clearStemFrac(probeA, probeBoxA, side)
+      if (clearFrac >= 0.08) {
+        stemZoneMode = side
+        stemFromFrac = clearFrac
+        const minStem = m === 1 ? 0.22 : (m === 2 ? 0.35 : Math.min(0.46, 0.22 + 0.07 * m))
+        stemToFrac = Math.max(clearFrac, minStem)
+        const frac = m === 1 ? 0.50 : Math.min(0.78, m / (m + 0.7))
+        const bH = m === 1
+          ? Math.min(probeBoxB[3] - probeBoxB[1], stemToFrac * rH * 0.5)
+          : stemToFrac * rH * frac
+        bTarget = side === 'bottom'
+          ? [stemBX0, region[1], stemBX1, region[1] + Math.max(bH, rH * 0.08)]
+          : [stemBX0, region[3] - Math.max(bH, rH * 0.08), stemBX1, region[3]]
+      }
+    }
   }
 
-  const partsB = composer.node(children[1], bTarget)
-  const boxB = groupBox(partsB, bTarget)
+  if (!bTarget) {
+    const padTop = topProtrude ? rH * 0.17 : 0
+    const padBot = botProtrude ? rH * 0.17 : 0
+
+    // Keep B's natural horizontal width inside region, and reserve vertical room for A's protrusion.
+    bTarget = [
+      natB[0],
+      Math.max(region[1] + padBot, natB[1] + (botProtrude ? Math.max(0, padBot - (natB[1] - region[1])) : 0)),
+      natB[2],
+      Math.min(region[3] - padTop, natB[3] - (topProtrude ? Math.max(0, padTop - (region[3] - natB[3])) : 0)),
+    ]
+    if (bTarget[3] - bTarget[1] < rH * 0.25) {
+      bTarget[1] = region[1] + padBot
+      bTarget[3] = region[3] - padTop
+    }
+  }
+
+  let partsB = composer.node(children[1], bTarget)
+  let boxB = groupBox(partsB, bTarget)
+  if (stemZoneMode) {
+    if ((boxB[2] - boxB[0]) < (stemBX1 - stemBX0) * 0.95) {
+      partsB = remapPartsX(partsB, [boxB[0], boxB[2]], [stemBX0, stemBX1])
+      boxB = groupBox(partsB, bTarget)
+    }
+    if (partsB.length === 1) partsB = [fitBarStack(partsB[0], probeH.length)]
+  }
   const H = findHorizontals(partsB, boxB)
   if (!H.length) return null
 
   const norm = normalizeSlice(spec, H.length)
-  const aY1 = norm.start === 0 ? region[3] : H[Math.min(norm.start - 1, H.length - 1)].cy
-  const aY0 = norm.end === H.length ? region[1] : H[Math.min(norm.end, H.length - 1)].cy
+  const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
+  let aY1
+  if (norm.start === 0) {
+    aY1 = region[3]
+  } else {
+    const band = H[Math.min(norm.start - 1, H.length - 1)]
+    if (stemZoneMode) {
+      const [by0, by1] = barSpanAtX(partsB, boxB, band, bCx)
+      aY1 = by1 - 0.15 * (by1 - by0)
+    } else {
+      aY1 = band.cy
+    }
+  }
+  let aY0
+  if (norm.end === H.length) {
+    aY0 = region[1]
+  } else {
+    const band = H[Math.min(norm.end, H.length - 1)]
+    if (stemZoneMode) {
+      const [by0, by1] = barSpanAtX(partsB, boxB, band, bCx)
+      aY0 = by0 + 0.15 * (by1 - by0)
+    } else {
+      aY0 = band.cy
+    }
+  }
   if (aY1 <= aY0 + 1) return null
 
   // Center A horizontally on B, keeping A's natural width (clamped inside B when A is wider).
-  const natA = naturalBox(composer, children[0], region)
-  const bW = boxB[2] - boxB[0], bCx = (boxB[0] + boxB[2]) / 2
   const aNatW = natA[2] - natA[0]
-  const aW = aNatW > bW * 0.72 ? bW * 0.64 : aNatW
+  const aW = stemZoneMode
+    ? (nestedSlot ? bW * 0.84 : (aNatW > bW * 0.85 ? bW * 0.80 : aNatW))
+    : (aNatW > bW * 0.72 ? bW * 0.64 : aNatW)
   const aTarget = [bCx - aW / 2, aY0, bCx + aW / 2, aY1]
-  const partsA = composer.node(children[0], aTarget)
+  let partsA = composer.node(children[0], aTarget)
+  if (stemZoneMode) {
+    const boxA = groupBox(partsA, aTarget)
+    if (boxA[1] > aY0 + 1 || boxA[3] < aY1 - 1) {
+      partsA = remapPartsY(partsA, [boxA[1], boxA[3]], [aY0, aY1])
+    }
+    if (partsA.length === 1 && stemToFrac > stemFromFrac + 0.02) {
+      partsA = [warpStemZone(partsA[0], stemZoneMode, stemFromFrac, stemToFrac)]
+    }
+    if (partsA.length === 1 && partsB.length === 1 && probeH.length > 1) {
+      const overlay = {}
+      partsA[0].stemOverlay = { overlay, body: true }
+      partsB[0].stemOverlay = { overlay, body: false }
+    }
+  }
 
-  for (const p of partsA) p.fixed = true
-  for (const p of partsB) p.fixed = true
   return [...partsA, ...partsB]
+}
+
+/** Settle a stem overlay's white space after the enclosing layout and weight passes.
+ * All horizontal bands share one gap budget; translating a band preserves its stroke weight.
+ * @param {any[]} parts
+ */
+export function settleStemOverlays(parts) {
+  const groups = new Map()
+  for (const p of parts) {
+    if (!p.stemOverlay) continue
+    const key = p.stemOverlay.overlay
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(p)
+  }
+  for (const group of groups.values()) {
+    if (group.length !== 2) continue
+    const body = group.find((/** @type {any} */ p) => p.stemOverlay.body)
+    const bars = group.find((/** @type {any} */ p) => !p.stemOverlay.body)
+    if (!body || !bars || group.some((/** @type {any} */ p) => p.hostPlacement)) continue
+    const inkBox = (/** @type {any} */ p) => union(drawnContours(p).map(pointsBox))
+    const bodyBox = inkBox(body), barsBox = inkBox(bars)
+    const frameKey = bars.stemOverlay.overlay.frame
+    const frame = frameKey ? parts.filter(p => p.stemOverlayFrame === frameKey) : []
+    const bodyBands = findHorizontals([body], bodyBox, 512, false)
+    const barBands = findHorizontals([bars], barsBox, 512, false)
+    if (bodyBands.length < 2 || barBands.length < 2) continue
+    const bands = [...bodyBands, ...barBands].sort((a, b) => a.y0 - b.y0)
+    if (bands.some((b, i) => i > 0 && b.y0 <= bands[i - 1].y1)) continue
+    const lo = bands[0].y0, hi = bands[bands.length - 1].y1
+    const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
+    // Keep the free end's protruding stem intact (do not steal its reach into the inter-bar gaps).
+    const start = lo
+    const gap = (hi - lo - ink) / (bands.length - 1)
+    if (!(gap > 0)) continue
+    const knots = [[Math.min(bodyBox[1], barsBox[1]), Math.min(bodyBox[1], barsBox[1])]]
+    let edge = start
+    for (const band of bands) {
+      knots.push([band.y0, edge], [band.y1, edge + band.y1 - band.y0])
+      edge += band.y1 - band.y0 + gap
+    }
+    const top = Math.max(bodyBox[3], barsBox[3])
+    knots.push([top, top])
+    const mapY = (/** @type {number} */ y) => {
+      for (let i = 1; i < knots.length; i++) {
+        const [a, b] = knots[i - 1], [c, d] = knots[i]
+        if (y <= c && c > a) return b + (y - a) * (d - b) / (c - a)
+      }
+      return y
+    }
+    for (const p of group) {
+      const sy = scaleOf(p)[1] * (p.flips ?? []).reduce((/** @type {number} */ s, /** @type {any} */ f) => f.y ? -s : s, 1)
+      if (!sy) continue
+      const drawn = drawnContours(p)
+      p.part = { ...p.part, contours: p.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => {
+        const light = c.light.slice(), heavy = c.heavy.slice()
+        for (let i = 1; i < light.length; i += 2) {
+          const shift = (mapY(drawn[k][i]) - drawn[k][i]) / sy
+          light[i] += shift
+          heavy[i] += shift
+        }
+        return { ...c, light, heavy }
+      }) }
+      delete p.stemOverlay
+    }
+    if (frame.length) {
+      // Weighted serif tips may reach the enclosure spine after the layout's clearance
+      // check. Recede only the end facing the spine; the free edge and stroke heights stay put.
+      const box = inkBox(bars), region = union([...frame.map(inkBox), box]), size = 512
+      const outer = fill(groupRings(frame, 24), size, region)
+      const inner = fill(groupRings([bars], 24), size, region)
+      const unit = (region[2] - region[0]) / size
+      const left = (frame[0].flips ?? []).filter((/** @type {any} */ f) => f.x).length % 2 === 0
+      const column = (/** @type {number} */ x) => left ? x : size - 1 - x
+      const middle = column(Math.floor(((box[0] + box[2]) / 2 - region[0]) / unit))
+      const clearance = Math.min(12, barBands.reduce((s, b) => s + b.y1 - b.y0, 0) / barBands.length / 4)
+      let inset = 0
+      for (let y = 0; y < size; y++) {
+        const row = y * size
+        let first = 0
+        while (first < size && !inner[row + column(first)]) first++
+        if (first === size) continue
+        let last = Math.min(size - 1, middle)
+        while (last >= 0 && !outer[row + column(last)]) last--
+        if (last >= 0) {
+          const x = left ? region[0] + first * unit : region[2] - first * unit
+          const movement = (left ? box[2] - x : x - box[0]) / (box[2] - box[0])
+          if (movement > 0) inset = Math.max(inset, (clearance - (first - last - 1) * unit) / movement)
+        }
+      }
+      if (inset > 0 && inset < (box[2] - box[0]) * 0.08) {
+        const sx = scaleOf(bars)[0] * (bars.flips ?? []).reduce((/** @type {number} */ s, /** @type {any} */ f) => f.x ? -s : s, 1)
+        const drawn = drawnContours(bars)
+        bars.part = { ...bars.part, contours: bars.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => {
+          const light = c.light.slice(), heavy = c.heavy.slice()
+          for (let i = 0; i < light.length; i += 2) {
+            const reach = left ? box[2] - drawn[k][i] : box[0] - drawn[k][i]
+            const shift = inset * reach / (box[2] - box[0]) / sx
+            light[i] += shift
+            heavy[i] += shift
+          }
+          return { ...c, light, heavy }
+        }) }
+      }
+    }
+  }
+  for (const p of parts) delete p.stemOverlayFrame
 }
 
 /**
@@ -596,7 +985,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
           /** @type {any} */
           const out = placed(sub, sub.box, [lx, cur[1], rx, cur[3]], base.native, base.origin, base.weight)
           if (base.flips) out.flips = base.flips
-          out.fixed = true
           return out
         })
       }
@@ -639,7 +1027,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
             /** @type {any} */
             const out = placed(sub, sub.box, [cur[0], Math.min(ny0, ny1 - 1), cur[2], Math.max(ny1, ny0 + 1)], base.native, base.origin, base.weight)
             if (base.flips) out.flips = base.flips
-            out.fixed = true
             return out
           })
         }
@@ -669,8 +1056,6 @@ function layoutMatrixOverlay(composer, children, parsed, region) {
     }
   }
 
-  for (const p of partsA) p.fixed = true
-  for (const p of partsB) p.fixed = true
   return [...partsA, ...partsB]
 }
 
@@ -870,7 +1255,5 @@ export function indexedEnclose(composer, op, children, note, region) {
   if (index === 0 && rooms.length === 1) return null
   if (index >= rooms.length) return null
   const inner = composer.node(children[1], rooms[index])
-  for (const p of outer) p.fixed = true
-  for (const p of inner) p.fixed = true
   return [...outer, ...inner]
 }

@@ -31,9 +31,10 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
+import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
-import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
+import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
+import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -2513,6 +2514,7 @@ export class Composer {
       if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
+      if (!this.partial) settleStemOverlays(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
   }
@@ -5814,6 +5816,19 @@ export class Composer {
     // Match explicit hosts without merging the original editable leaves.
     const requested = this.requestedEnclosure(node)
     if (requested) return requested
+    // A left neighbour of 厂 stays in its column while 厂 encloses the new body.
+    // The standalone compound (𡉃, 𬑹) reserves too much width for that neighbour.
+    if (op === '⿸' && !node.note) {
+      let row = outer
+      if (typeof row === 'string') {
+        try { row = this.parse(this.sequenceOf(row) ?? '') } catch { /* no recorded decomposition */ }
+      }
+      if (Array.isArray(row) && row[0] === '⿰' && row.length === 3 && !row.note && row[2] === '厂'
+        // A subset export can draw the compound without drawing its separate components.
+        && row.slice(1).every(part => this.outlines(part) > 0)) {
+        return { tree: ['⿰', row[1], ['⿸', '厂', inner]], innerIndex: leafTexts(row[1]).length + 1 }
+      }
+    }
     if (op === '⿵' && keyOf(outer) === '⿲彳⿱山一攵') return { tree: ['⿲', '彳', ['⿱', ['⿱', '山', '一'], inner], '攵'], innerIndex: 3 }
     if (op === '⿴' && keyOf(outer) === '⿰彳亍') return { tree: ['⿲', '彳', inner, '亍'], innerIndex: 1 }
     if (op === '⿴' && keyOf(outer) === '⿰弓弓') return { tree: ['⿲', '弓', inner, '弓'], innerIndex: 1 }
@@ -7423,6 +7438,15 @@ export class Composer {
       }
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
         op === '⿽' ? { room, bounds: fitBounds } : undefined)
+      if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
+        relaxEnclosureProtrusion(this, op, outer, inner, region)
+        const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
+        if (unframed.length) {
+          const frame = {}
+          for (const p of outer) p.stemOverlayFrame = frame
+          for (const p of unframed) p.stemOverlay.overlay.frame = frame
+        }
+      }
       if ((op === '⿵' || lowerLeftFrames.has(children[0]) || rightTopFrames.has(children[0]) || brushClaw(children[0], this.fontStyle)) && outer[0]?.part.held) this.seatInDesignedFrame(op, children, [outer, inner])
       if (held) this.sweeps.push([outer, inner])
       return [...outer, ...inner]
@@ -9670,9 +9694,10 @@ export class Composer {
    *  hanging into the component below it, and raising a bar on to the bar above it welds the two. It
    *  grows no further than `STRETCH` allows: a wide gap is a sign the stack is not the one the donor
    *  drew. Two cuts whose boxes already meet still take the overlap, so a peak that merely touches a
-   *  bar above it tucks under it. Answers whether the pair is settled. */
+   *  bar above it tucks under it. Letters above are no component the donor joined, so a 魚 stays clear
+   *  of the 0.9 over it. Answers whether the pair is settled. */
   closed(below, above, share = 1) {
-    if (below.length !== 1 || !(below[0].gap < 0)) return false
+    if (below.length !== 1 || !(below[0].gap < 0) || lettersOnly(above)) return false
     const box = bounds(below), aboveBottom = bounds(above)[1]
     if (box[3] <= box[1] || topSpan(below, box) >= CLOSED_SPAN) return false
     // The overlap is measured in the donor's units, so it scales with the cut: the peak of ⿱一𧘇
@@ -9812,8 +9837,12 @@ export class Composer {
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
         if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+        const contour = p.part.contours[0]
+        const grownBy = contour?.width && !contour.kindred && !contour.foreign
+          ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
+          : ratio[axis]
         const limit = directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / ratio[axis])
+        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy)
         return directions[i] * lift
       })
     }

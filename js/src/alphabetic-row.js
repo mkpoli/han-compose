@@ -12,6 +12,9 @@ const METRIC_SCRIPTS = new Set(['latin', 'Grek', 'cyrillic'])
 /** Unicode Letter or Decimal Digit — excludes script-block symbols such as Cyrillic ҂ (U+0482). */
 const LETTER_OR_DIGIT = /^[\p{L}\p{Nd}]$/u
 
+/** Punctuation that stands on the same baseline as the letters or digits beside it. */
+const PUNCTUATION = new Set(".,:;!?'\"-·")
+
 /** Inter-letter ink gap on one line as a fraction of the line's reference height. */
 const TRACK_RATIO = 0.09
 /** Vertical gap between stacked lines as a fraction of the block's reference height. */
@@ -37,12 +40,20 @@ export function isMetricLetter(node) {
   return script !== null && METRIC_SCRIPTS.has(script)
 }
 
+/** Whether every part is the glyph of a letter, a digit or the punctuation of a row.
+ *  @param {{ origin: string }[]} parts */
+export const lettersOnly = parts => parts.length > 0 && parts.every(({ origin }) => {
+  const char = origin.startsWith('glyph ') ? origin.slice(6) : ''
+  return isMetricLetter(char) || PUNCTUATION.has(char)
+})
+
 /** @param {any} node */
 const hasNote = node => Boolean(/** @type {{ note?: string }} */ (node).note)
 
 /**
- * Flatten a horizontal (`⿰` / `⿲`) tree whose every leaf is a baseline-metric letter,
- * returning its leaves in reading order or `null` when any operand is not a metric letter.
+ * Flatten a horizontal (`⿰` / `⿲`) tree whose every leaf is a baseline-metric letter or the
+ * punctuation between them (the full stop of ⿲0.9), returning its leaves in reading order, or `null`
+ * when any operand is neither or no operand is a letter.
  * @param {any} node
  * @returns {string[] | null}
  */
@@ -56,11 +67,11 @@ export function alphabeticRun(node) {
       if ((cur[0] !== '⿰' && cur[0] !== '⿲') || hasNote(cur)) return false
       return cur.slice(1).every(collect)
     }
-    if (!isMetricLetter(cur)) return false
+    if (!isMetricLetter(cur) && !PUNCTUATION.has(cur)) return false
     letters.push(cur)
     return true
   }
-  return collect(node) && letters.length >= 2 ? letters : null
+  return collect(node) && letters.length >= 2 && letters.some(isMetricLetter) ? letters : null
 }
 
 /**
