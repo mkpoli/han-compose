@@ -280,6 +280,38 @@ function weldedBar(mask, size, rTop, rLimit, minRun) {
 }
 
 /**
+ * How far each outline x travels when a bar `[x0..x1]` loses `left` and `right` at its ends. A bar
+ * with a straight shaft moves its ends rigidly, so a triangular serif keeps its shape. A bowed or
+ * slanted stroke has points all along it, and shortens evenly between two rigid caps of `cap`.
+ * @param {ArrayLike<number>} points
+ * @param {number} x0
+ * @param {number} x1
+ * @param {number} left
+ * @param {number} right
+ * @param {number} cap
+ * @returns {(x: number) => number}
+ */
+function barShortening(points, x0, x1, left, right, cap) {
+  const span = x1 - x0
+  const xs = []
+  for (let i = 0; i < points.length; i += 2) xs.push(points[i])
+  xs.sort((a, b) => a - b)
+  let gap = 0, mid = 0
+  for (let i = 1; i < xs.length; i++) {
+    if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; mid = (xs[i] + xs[i - 1]) / 2 }
+  }
+  if (gap >= 0.4 * span && gap - left - right >= 0.1 * span) return x => (x < mid ? left : -right)
+  const capW = Math.min(0.22 * span, cap)
+  const lo = x0 + capW, hi = x1 - capW
+  return x => {
+    if (x <= lo) return left
+    if (x >= hi) return -right
+    const u = (x - lo) / Math.max(hi - lo, 1)
+    return left * (1 - u) - right * u
+  }
+}
+
+/**
  * Shrink a T/丁-style topmost horizontal bar (or slanted top stroke like 禾 in 秦) on `b` when
  * `a`'s arch legs flank it and crowd or collide with its ends. Handles both separate top-bar
  * contours and welded single-contour glyphs (like serif 豕 in 豢) without mutating cached glyphs.
@@ -414,24 +446,11 @@ export function shrinkTopBarUnderArch(maskA, b, { stem = 80, size = GRID_SIZE } 
       if (!(bSpan > 0)) continue
       const deltaL = (newX0 - best.x0) / sx
       const deltaR = (best.x1 - newX1) / sx
-      // Preserve serif end-caps and slanted stroke bevels by rigidly translating outer cap zones
-      // and absorbing the shortening linearly across the interior shaft.
-      const capW = Math.min(0.22 * bSpan, (1.1 * Math.max(stem, 40)) / sx)
-      const innerLo = bx0 + capW
-      const innerHi = bx1 - capW
-      const innerSpan = Math.max(innerHi - innerLo, 1)
-
+      const shift = barShortening(orig.light, bx0, bx1, deltaL, deltaR, (1.1 * Math.max(stem, 40)) / sx)
       for (let i = 0; i < outL.length; i += 2) {
-        const x = orig.light[i]
-        let delta
-        if (x <= innerLo) delta = deltaL
-        else if (x >= innerHi) delta = -deltaR
-        else {
-          const u = (x - innerLo) / innerSpan
-          delta = deltaL * (1 - u) - deltaR * u
-        }
-        outL[i] = x + delta
-        if (!sameHeavy) outH[i] = orig.heavy[i] + delta
+        const delta = shift(orig.light[i])
+        outL[i] += delta
+        if (!sameHeavy) outH[i] += delta
       }
 
       const newContours = p.part.contours.slice()
