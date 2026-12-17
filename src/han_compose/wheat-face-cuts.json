@@ -1,17 +1,230 @@
 {
   "fangsong": [
-    {"host": "榛", "label": "榛 𡗗", "contours": [0], "digest": "266d887078470d34cc4f1bff9ce7f128743a813257c088392a70650dadb41396", "box": [49, 249, 487, 803]},
-    {"host": "处", "label": "处 夂", "contours": [0, 2], "digest": "9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9", "box": [46, -94, 895, 334]},
-    {"host": "麺", "label": "麺 面", "contours": [1, 2, 3, 4, 5, 6], "digest": "fa8463c18556cfbca15404a195d804be8d3b271187eeeb784cc07fec412e2318", "box": [518, 111, 933, 784]}
+    {
+      "host": "榛",
+      "label": "榛 𡗗",
+      "contours": [
+        0
+      ],
+      "digest": "266d887078470d34cc4f1bff9ce7f128743a813257c088392a70650dadb41396",
+      "box": [
+        49,
+        249,
+        487,
+        803
+      ]
+    },
+    {
+      "host": "处",
+      "label": "处 夂",
+      "contours": [
+        0,
+        2
+      ],
+      "digest": "9f0a3965c175b4ecde5b44b6626b47f2f9241831bc1fbf350e15ba8ce2a3cdd9",
+      "box": [
+        46,
+        -94,
+        895,
+        334
+      ]
+    },
+    {
+      "host": "麺",
+      "label": "麺 面",
+      "contours": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "digest": "fa8463c18556cfbca15404a195d804be8d3b271187eeeb784cc07fec412e2318",
+      "box": [
+        518,
+        111,
+        933,
+        784
+      ]
+    }
   ],
   "regular": [
-    {"host": "榛", "label": "榛 𡗗", "contours": [2], "digest": "9f52a08f73b217e6961f09361a4668ab6edbe045252bd223586d973124302cc8", "box": [101, 240, 509, 777]},
-    {"host": "麵", "label": "麵 夂", "contours": [0, 1], "digest": "ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed", "box": [109, -71, 968, 335]},
-    {"host": "麺", "label": "麺 面", "contours": [2, 3, 4, 5, 6, 7], "digest": "655ed0bec42b1c870f5aca1904e828ea25751147bc98c192b0f726184cb26bc1", "box": [509, 76, 945, 736]}
+    {
+      "host": "榛",
+      "label": "榛 𡗗",
+      "contours": [
+        2
+      ],
+      "digest": "9f52a08f73b217e6961f09361a4668ab6edbe045252bd223586d973124302cc8",
+      "box": [
+        101,
+        240,
+        509,
+        777
+      ]
+    },
+    {
+      "host": "麵",
+      "label": "麵 夂",
+      "contours": [
+        0,
+        1
+      ],
+      "digest": "ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed",
+      "box": [
+        109,
+        -71,
+        968,
+        335
+      ]
+    },
+    {
+      "host": "麺",
+      "label": "麺 面",
+      "contours": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "digest": "655ed0bec42b1c870f5aca1904e828ea25751147bc98c192b0f726184cb26bc1",
+      "box": [
+        509,
+        76,
+        945,
+        736
+      ]
+    }
   ],
   "woodblock": [
-    {"host": "秦", "label": "秦 𡗗", "contours": [1], "digest": "a089ba61adf7daa66bcfa61679a4841c661bfe782f784aa097d601f041639bd9", "box": [38, 345, 488, 868], "weight": [0.48, 0.05]},
-    {"host": "処", "label": "処 夂", "contours": [0, 1], "digest": "436d2722998adaebce99093ca17d55094c25ab8b9406489c1eb8d5d826cdbc36", "box": [44, -105, 944, 408], "weight": [0.22, 0.48]},
-    {"host": "麺", "label": "麺 面", "contours": [1, 2, 3, 4, 5, 7], "digest": "1e5b1e134332206b77ab2ab4ec0b52ddf637b21c3b13cb238fc8bf5deccd64d6", "box": [502, 48, 952, 820], "weight": [0, 0]}
+    {
+      "host": "秦",
+      "label": "秦 𡗗",
+      "digest": "a089ba61adf7daa66bcfa61679a4841c661bfe782f784aa097d601f041639bd9",
+      "body": {
+        "b": [
+          46.61,
+          322.0,
+          498.0,
+          872.0
+        ],
+        "p": [
+          [
+            "MLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+            "ewPfB6EDNwjLA6cIAQROCSMEvwkyBPgJggR2C6UEgQzvBBwNCQSgDe8DuAzRA8sLzgO4C9EDuAuRA0AKdgO/CVoDTAk4A9wIEQNtCOgCCgiXAmMHPALGBgsCegajAe4FbQGvBTUBcwXrADsFugAIBQYBGgVhAT0FigFUBdMBjQU8AvUFgAJGBt8CywY0A1UH",
+            "SQDe/0oA4v9LAOX/TQDo/00A6/9OAO7/TwDz/04A6v9gABwAv/+TALH/CQCt/+n/qv/Y/6n/1f+x/w8Asv8SALP/FQC1/xkAtf8dALf/IQC6/yYAvP8qAL//LwDC/zMAxP81AMf/OQCY/wMAvf/Z/9b/rP8aALj/MAC//zYAxP88AMr/QADQ/0MA1P9GANn/"
+          ],
+          [
+            "MLLLLL",
+            "vgFtC3gHbwviBnAMeQbICxABxAs+ATgL",
+            "EACw/4oAsf8CAJkA1P9QAJv/MgDG/7P/"
+          ],
+          [
+            "MLLLLL",
+            "MgKpCfAGqQlSBpgK6QUACogBAAq7AXAJ",
+            "EgCw/5MAtP8DAIsA1v9QAJn/MgDI/7D/"
+          ],
+          [
+            "MLLLLL",
+            "dAHrB5gH6wcOB/AIowZCCMgAQgj0ALAH",
+            "EgCw/4MAs/8GAJ4A0/9QAJ3/MgDF/6//"
+          ],
+          [
+            "MLLLLLLLLLLLLLLLLLLLLLLL",
+            "rwTyB34EUAhQBCwIgwS4B5wEiAfWBCoHGgXNBmMFdgayBSQGLAa3BXsGfgXJBlAFBwd7BUMHoAWCB74FyAfWBTkHBgbGBjcGUwZ0BuIFuwZ4BQ0HNgVJB/oEigffBKsH",
+            "RAApAPD/WgDH/zkAuP/d/7r/2f+9/9P/wf/P/8X/yv/I/8b/zv/C/9T/vf8DAKH/KwC9/yYAuf9jAND/fAD1/0EAPQAjAEkAKABFAC4AQgA0AD0AOAA5AD0ANABAADAA"
+          ]
+        ],
+        "w": [
+          56.13,
+          24.11
+        ]
+      },
+      "box": [
+        47,
+        322,
+        498,
+        872
+      ],
+      "weight": [
+        0,
+        0
+      ]
+    },
+    {
+      "host": "処",
+      "label": "処 夂",
+      "digest": "436d2722998adaebce99093ca17d55094c25ab8b9406489c1eb8d5d826cdbc36",
+      "body": {
+        "b": [
+          56.0,
+          -102.0,
+          956.0,
+          424.0
+        ],
+        "p": [
+          [
+            "MLLLLLLLLLLLLLLLLLL",
+            "sQISA8kCNwOHA6MECASsBYAEJwZxA6AGZANABkEDpQUMA/8EygJWBH0CrANGAj0DCwLQAq8BOAJQAbABWgGwAaMB5QEBAjsCUQKWAg==",
+            "QgDS/0UA2f9IANv/QwDR/4kAGgC+/20Asv8WALL/FQC0/xsAtv8fALj/IgC5/yUAuv8oALz/KwDE/7H/zP+y/yQAv/86AMj/PQDN/w=="
+          ],
+          [
+            "MLLLLLL",
+            "EANrBIMFawSzBSgE0AXFBJ8FCAVTBa4EEAOuBA==",
+            "sP/j/+z/k/8fAH3/NgAUAB0AWgDb/1AAsP8dAA=="
+          ],
+          [
+            "MLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+            "bwTLAMwEMQETBboBTwVEAoEFzwK9BaMD7AV6BGgG9QSPBWgFXgUlBTUFLgQQBWgD8gTkAt4EowLFBGICqQQjAogE5AFjBKYBUASQAQwEUAGyA9YAPANKANYC3/+NApn/GwI3/6MB3/5UAa7+4AB1/uwAaP50AY/+7wHA/l0C/P7BAj//HwOI/3YD1v8=",
+            "OgDI/0IA0v9IAN3/SwDi/0wA6P9OAOz/SQDY/4YAEwDl/2EAuP8mALH/DgCx/xAAs/8UALT/GgC2/x8AuP8jALr/KAC+/y8Axf82AMT/NQDB/zEAxP81AMj/OQDK/zsAzv8+ANT/QgDa/0YArP/l/7f/2f8aALT/IgC4/yoAu/8vAL//MwDD/zYAxv8="
+          ],
+          [
+            "MLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+            "7gVaAHwFnwARBe0AzwQgAZQEVwEUBOkBkwOOAl4D4wJIAw4DGQOEA9gCfAMqA5wCdgPnAagDjwHkAzkBBwQPAZAEfQANBSIAkwXQ/yEGh/+5Bkj/WgcR/wQI5P62CL7+bAmf/iYKh/7kCnb+pgtr/mwMaP5MDWj+Fg7l/mIOEf+sDjP/8A5F/+MOWf/LDUv/sgxB/5oLPv/wCkH/SwpI/6wJVf8SCWf/fQh+/+8Hm/9lB77/4gbp/2UGHQA=",
+            "JwBGAC0AQwAwAEAANAA9ADkAOAA9ADMAQgAuAEYAJwBJACEAAABRAMb/SgC2/+L/uP/d/7z/1v/B/9D/xP/L/8v/xP/T/73/2P+6/9//t//k/7X/6f+0/+3/sv/x/7L/9P+x//f/sP/6/7D//f+w/wAAsP8WALD/KQC7/yUAuf8yAMH/RgABAE0AFQD8/1AA//9QAAAAUAACAFAABQBQAAgAUAALAE8ADgBPABEATgAXAEwAHABLACEASQA="
+          ]
+        ],
+        "w": [
+          49.06,
+          77.19
+        ]
+      },
+      "box": [
+        56,
+        -102,
+        956,
+        424
+      ],
+      "weight": [
+        0,
+        0
+      ]
+    },
+    {
+      "host": "麺",
+      "label": "麺 面",
+      "contours": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7
+      ],
+      "digest": "1e5b1e134332206b77ab2ab4ec0b52ddf637b21c3b13cb238fc8bf5deccd64d6",
+      "box": [
+        504,
+        38,
+        956,
+        855
+      ],
+      "weight": [
+        0,
+        0
+      ]
+    }
   ]
 }

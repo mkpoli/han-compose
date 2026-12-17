@@ -3606,7 +3606,7 @@ export class Composer {
   }
 
   /** Digest-pinned donor cuts for the wheat enclosure in Zhuque, TW-Kai and Nôm Na Tống.
-   *  The cut catalogue carries each face's placement, contour reshaping and explicit weights. */
+   *  The cut catalogue carries each face's placement, decomposed stroke bodies and explicit weights. */
   wheatFaceParts(node, region) {
     if (node[0] !== '⿺' || keyOf(node) !== WHEAT_FACE || this.excluded('麺')) return null
     const frame = this.glyphRecord('麺')

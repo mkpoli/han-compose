@@ -3957,8 +3957,8 @@ class Composer:
                     p.weight = (weight[0], weight[1])
 
     def _wheat_face(self, region: Box) -> list[Placed]:
-        """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque and TW-Kai."""
-        from .web_export import part_record
+        """The checked 榛/秦, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
+        from .web_export import decode_part, part_record
 
         cuts = _WHEAT_FACE_CUTS.get(getattr(getattr(self.font, "style", None), "name", None), ())
         parts = []
@@ -3969,8 +3969,33 @@ class Composer:
             outlines = json.dumps(part_record(glyph)["p"], separators=(",", ":")).encode()
             if hashlib.sha256(outlines).hexdigest() != cut["digest"]:
                 return []
-            part = Part([glyph.contours[i] for i in cut["contours"]])
-            parts.append(Placed(part, part.box, tuple(cut["box"]), origin=f"construct {cut['label']}"))
+            if "body" in cut:
+                body = cut["body"]
+                width = tuple(body["w"]) if "w" in body else None
+                ops_map = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo"}
+                contours = [
+                    Contour(
+                        [(ops_map[op], int(n or 1), bool(star)) for op, n, star in re.findall(r"([MLQ])(\d*)(\*?)", ops)],
+                        light,
+                        heavy,
+                        width=width,
+                    )
+                    for ops, light, heavy in decode_part(body)
+                ]
+                part = Part(contours)
+            else:
+                part = Part([glyph.contours[i] for i in cut["contours"]])
+            weight = tuple(cut["weight"]) if "weight" in cut else (0.0, 0.0)
+            parts.append(
+                Placed(
+                    part,
+                    part.box,
+                    tuple(cut["box"]),
+                    origin=f"construct {cut['label']}",
+                    weight=weight,
+                    fixed="weight" in cut,
+                )
+            )
         if parts:
             frame = self.font.glyph("麺").box
             for part in parts:
