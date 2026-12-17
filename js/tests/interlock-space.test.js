@@ -229,8 +229,8 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
       const top = arch(), lower = makePlaced([outline(light, heavy), rectContour(480, 60, 520, 400)], [150, 60, 850, 440])
       resolveInterlockCollision(top, [lower], { stem: 80 })
       const overlap = inkOverlap(top, [lower])
-      const clear = () => Composer.prototype.clear.call(
-        /** @type {any} */ ({ spaced: [], interlocked: [[top, [lower], overlap]], stem0: [[80]] }), [...top, lower])
+      const clear = () => Composer.prototype.clearInterlocks.call(
+        /** @type {any} */ ({ interlocked: [[top, [lower], overlap]], stem0: [[80]] }), [...top, lower])
       lower.weight = [0.05, 0.05]
       const before = lower.target.slice(), points = Array.from(lower.part.contours[0].light)
       clear()

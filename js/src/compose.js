@@ -2508,6 +2508,7 @@ export class Composer {
         this.settleSweeps()
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
       // The bundled body is Noto's: a face with its own forms keeps the drawing it made. A nested
@@ -9540,11 +9541,16 @@ export class Composer {
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
     }
-    // An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
+  }
+
+  /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
+   *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+  clearInterlocks(out) {
+    const drawn = new Set(out), slack = this.staticFace ? 0.0005 : 0.005
     for (const [a, b, overlap] of this.interlocked) {
       const parts = [...a, ...b]
       if (parts.every(p => drawn.has(p)) && parts.some(p => !p.fixed && p.weight?.some(Boolean))
-          && inkOverlap(a, b) > overlap + 0.005) {
+          && inkOverlap(a, b) > overlap + slack) {
         resolveInterlockCollision(a, b, { stem: this.stem0[0][0] })
       }
     }

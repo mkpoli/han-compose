@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
-import { createSource } from '../src/loader.js'
+import { compose, createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
 const staticFiles = {
@@ -198,4 +198,16 @@ it('falls back to each style calibrated least gap when an export omits or partia
   pen.spaced.push([0, [wLeft], [wRight]])
   pen.clear([wLeft, wRight])
   expect(wRight.target[0] - wLeft.target[2]).toBeGreaterThan(20)
+})
+
+it('fits what an arch holds again after a static face has weighted it', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' }), order = []
+  for (const step of ['staticBalance', 'clearInterlocks', 'settleJoints']) {
+    const run = composer[step].bind(composer)
+    composer[step] = (...args) => (order.push(step), run(...args))
+  }
+  composer.compose('⿱厃口')
+  expect(order.slice(-3)).toEqual(['staticBalance', 'clearInterlocks', 'settleJoints'])
 })
