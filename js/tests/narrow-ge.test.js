@@ -44,9 +44,10 @@ describe('⿴行个 and ⿲彳个亍 wide-roof layout (#616)', () => {
       const whole = union(groupRings(parts).map(pointsBox))
       const roof = union(groupRings([mid[0]]).map(pointsBox))
       const W = whole[2] - whole[0], H = whole[3] - whole[1]
-      // Roof opens across the space beside 彳/亍 (>= 34% width) and stays compact (<= 44% height).
+      // Roof uses 銜's own native 𠆢 across all faces (>= 34% width, <= 52% height).
+      expect(mid[0].origin).toBe('host 銜')
       expect((roof[2] - roof[0]) / W).toBeGreaterThan(0.34)
-      expect((roof[3] - roof[1]) / H).toBeLessThan(0.44)
+      expect((roof[3] - roof[1]) / H).toBeLessThan(0.52)
 
       // Standalone 个 stays on its native monolithic glyph.
       const standalone = c.compose('个')

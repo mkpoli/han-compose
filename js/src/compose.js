@@ -8206,6 +8206,7 @@ export class Composer {
     if (!isEnclose && !isRow) return null
     if (this.excluded('銜') || this.forced('行') || this.forced('彳') || this.forced('亍') || this.forced('个')) return null
     const xian = this.drawnGlyph('銜', true)
+    const xianRec = this.rec('銜')
     const ge = this.drawnGlyph('个', true)
     if (!xian || !ge || ge.contours.length !== 2) return null
     const [gx0, gy0, gx1, gy1] = xian.box, gw = gx1 - gx0, gh = gy1 - gy0
@@ -8216,6 +8217,21 @@ export class Composer {
       if (cx < gx0 + 0.30 * gw) leftC.push(c)
       else if (cx > gx0 + 0.72 * gw) rightC.push(c)
       else if (b[3] > gy1 - 0.15 * gh && b[1] > gy0 + 0.45 * gh) midTopC.push(c)
+    }
+    // Faces where 銜's 金 is one merged contour: slice its native 𠆢 roof by digest-pinned section.
+    if (!midTopC.length && xianRec?.G?.p) {
+      const xianSections = {
+        // woodblock
+        '04e96f87adb33ca9272c1450182414f8f381b4cb5afeaae1a28eae4c9247bca7': [3, 14, 24],
+        // fangsong
+        '664813ebe3534372213659cbf5555fe724415a1ca4aa87b964e8cc05a9aecd23': [0, 16, 39],
+        // pen-writing
+        '35012536b51b0ac2e38ae8e11fecdad1616ede4a8705849ed54f843dca769660': [1, 26, 39],
+        // regular
+        '8fd21fd081d695dd66290f506b3851fd298f64d153e8c8d4e5c9eaac7f5faba4': [0, 79, 122],
+      }
+      const sec = xianSections[outlineDigest(xianRec.G.p)]
+      if (sec) midTopC.push(contourSections(xian.contours, sec))
     }
     if (!leftC.length || !rightC.length) return null
     const leftPart = derived(xian, leftC), rightPart = derived(xian, rightC)
