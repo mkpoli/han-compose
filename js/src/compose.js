@@ -1491,10 +1491,10 @@ const DESIGNED_CUTS = {
 // 𨳨, and the 癸 of Zhuque Fangsong.
 const YIELDING_TIAN = [
   ['𨳨', {
-    '4d57f4cb103bdaf12051fb6a51c3d3bae0cd7b58100ebb7665362f13b1566c0c': [5],
+    '2f903807154b007c62149952a6cace69339d301d9e00f89f8f439724bc992679': [5],
   }],
   ['癸', {
-    '90c352f835b9b047bd9ba6003c0291f39883faf8a374dda00566e1f6765cca62': [0, 1],
+    'b5bbe98e1801cf81f2d929beadf60f64c11b17968b3e406f21dcda24efa0a237': [0, 1],
   }],
 ]
 
