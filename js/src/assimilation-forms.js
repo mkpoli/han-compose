@@ -1,0 +1,117 @@
+// @ts-check
+// Cross-script component assimilation families (楷化 / 假名化): distinct code points that stand in
+// for one another in mixed-script IDS descriptions (e.g. ⿵門T ↔ ⿵門丅/⿵門丁, ⿰3他 ↔ ⿰了他,
+// ⿰彳ヱ ↔ ⿰彳卫 / ⿰イヱ, ⿰丨云 ↔ ⿰ト云). Each entry records its evidence tier and source so
+// editorial correspondences stay distinct from attested ones.
+
+/** @typedef {'attested' | 'editorial'} EvidenceTier */
+/** @typedef {{ id: string, text: string, traits: { script: string }, relation: 'assimilation', tier: EvidenceTier }} AssimilationForm */
+/** @typedef {{ id: string, kind: 'assimilation', subjects: string[], reference: string, axes: { id: 'script', property: 'assimilation', locus: { path: number[] }[], values: string[] }[], forms: AssimilationForm[], sources: string[] }} AssimilationFamily */
+
+const ISSUE_2576 = 'https://github.com/mkpoli/glyph-atlas/issues/2576'
+
+/** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier }[], sources: string[] }[]} */
+const ENTRIES = [
+  {
+    id: 'T',
+    reference: 'T',
+    forms: [
+      { text: 'T', script: 'latin', tier: 'editorial' },
+      { text: '丅', script: 'han', tier: 'editorial' },
+      { text: '丁', script: 'han', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '3',
+    reference: '3',
+    forms: [
+      { text: '3', script: 'latin', tier: 'editorial' },
+      { text: '了', script: 'han', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: 'ヱ',
+    reference: 'ヱ',
+    forms: [
+      { text: 'ヱ', script: 'kana', tier: 'attested' },
+      { text: '卫', script: 'han', tier: 'attested' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: '亻',
+    reference: '亻',
+    forms: [
+      { text: '亻', script: 'han', tier: 'attested' },
+      { text: 'イ', script: 'kana', tier: 'attested' },
+    ],
+    sources: [ISSUE_2576],
+  },
+  {
+    id: 'ト',
+    reference: 'ト',
+    forms: [
+      { text: 'ト', script: 'kana', tier: 'attested' },
+      { text: '卜', script: 'han', tier: 'attested' },
+      { text: '丨', script: 'han', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2576],
+  },
+]
+
+/** @type {readonly AssimilationFamily[]} */
+export const assimilationFamilies = Object.freeze(ENTRIES.map(entry => {
+  const values = [...new Set(entry.forms.map(form => form.script))]
+  return {
+    id: `assimilation/${entry.id}`,
+    kind: /** @type {const} */ ('assimilation'),
+    subjects: entry.forms.map(form => form.text),
+    reference: entry.reference,
+    axes: [
+      {
+        id: /** @type {const} */ ('script'),
+        property: /** @type {const} */ ('assimilation'),
+        locus: [{ path: [] }],
+        values,
+      },
+    ],
+    forms: entry.forms.map(form => ({
+      id: form.text,
+      text: form.text,
+      traits: { script: form.script },
+      relation: /** @type {const} */ ('assimilation'),
+      tier: form.tier,
+    })),
+    sources: [...entry.sources],
+  }
+}))
+
+/** @type {Map<string, AssimilationFamily[]>} */
+const byText = new Map()
+/** @type {Map<string, string[]>} */
+const equivalents = new Map()
+
+for (const family of assimilationFamilies) {
+  for (const text of family.subjects) {
+    const list = byText.get(text)
+    if (list) list.push(family)
+    else byText.set(text, [family])
+    const peers = equivalents.get(text) ?? []
+    for (const other of family.subjects) {
+      if (other !== text && !peers.includes(other)) peers.push(other)
+    }
+    equivalents.set(text, peers)
+  }
+}
+for (const list of byText.values()) Object.freeze(list)
+for (const peers of equivalents.values()) Object.freeze(peers)
+
+/** Assimilation families containing `text`.
+ * @param {string} text @returns {readonly AssimilationFamily[]} */
+export const assimilationFamiliesFor = text => byText.get(text) ?? []
+
+/** Cross-script assimilated counterparts of `text` (excluding `text` itself), for search expansion.
+ * @param {string} text @returns {readonly string[]} */
+export const assimilationEquivalents = text => equivalents.get(text) ?? []
