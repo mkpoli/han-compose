@@ -78,13 +78,19 @@ const STYLE_OVERLAYS = [
   { id: 'woodblock-katakana', face: 'woodblock', trait: 'woodblockKatakana', kind: 'font', source: woodblockKatakanaSource, path: 'sources/woodblock-katakana/outlines.json.gz' },
 ]
 
+/** Face + trait combinations that offer a distinct matched-style vs native-script rendition. */
+const RENDITION_FACES = [
+  ...STYLE_OVERLAYS,
+  { id: 'fangsong-bopomofo', face: 'fangsong', trait: 'bopomofo' },
+]
+
 /** Rendition modes available for `sequence` in `fontStyle`: `['matched', 'native']` when the face
  *  has a paired style overlay for at least one leaf, or `[]` when there is nothing to toggle.
  *  @param {string} sequence @param {string} [fontStyle]
  *  @returns {('matched' | 'native')[]} */
 export function styleRenditions(sequence, fontStyle = 'sans') {
   const traits = traitsOf(sequence)
-  return STYLE_OVERLAYS.some(entry => entry.face === fontStyle && traits[entry.trait]) ? ['matched', 'native'] : []
+  return RENDITION_FACES.some(entry => entry.face === fontStyle && traits[entry.trait]) ? ['matched', 'native'] : []
 }
 
 /** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] @param {'matched' | 'native'} [rendition] */
@@ -117,7 +123,8 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   const prepared = emojiSlots(raw, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(raw) ? prepared.sequence : raw
   traits = traits ?? traitsOf(work)
-  const nativeBopomofo = fontStyle === 'fangsong' && traits.bopomofo && (base || exported)
+  const matchedBopomofo = fontStyle === 'fangsong' && rendition !== 'native'
+  const nativeBopomofo = matchedBopomofo && traits.bopomofo && (base || exported)
   const local = !remote && (bundled || traits.empty || (!nativeBopomofo && onlyBundled(work, separate, false, fontStyle, Boolean(base || exported))))
   /** The source of one script or palette, over `fallback`, reading its file by path or URL. A kind
    *  that reads one file asks for it by no name and gets `path`; the Unicode fallback asks for the
@@ -134,7 +141,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   // Bundled alone, a leaf may be one only the Unicode outlines hold; they load only what is asked for.
   if (local && (traits.loose || bundled)) source = overlay(unicodeSource, source, UNICODE)
   if (traits.tangut) source = overlay(tangutSource, source, 'sources/tangut/outlines.json.gz')
-  if (traits.bopomofo) source = overlay(bopomofoSource, source, 'sources/bopomofo/outlines.json.gz', { style: fontStyle })
+  if (traits.bopomofo) source = overlay(bopomofoSource, source, 'sources/bopomofo/outlines.json.gz', { style: matchedBopomofo ? 'fangsong' : 'sans' })
   if (traits.seal) source = overlay(smallSealSource, source, 'sources/small-seal/outlines.json.gz')
   if (traits.sealTemplates) source = overlay(smallSealTemplatesSource, source, 'sources/small-seal/templates.json.gz')
   if (traits.newKorean) source = overlay(newKoreanSource, source, 'sources/new-korean/outlines.json.gz')
