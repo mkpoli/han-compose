@@ -389,11 +389,10 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
     .filter(b => b.y0 >= bodyFrom[0] && b.y1 <= bodyFrom[1])
     .sort((a, b) => a.y0 - b.y0)
   const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
-  const [sx, sy] = scaleOf(placedPart)
   const bodyHeight = bodyTo[1] - bodyTo[0]
-  // Preserve horizontal strokes while the body yields its clear space to the extended stem.
+  // Preserve horizontal strokes without bloating them past 1x while the body yields clear space.
   const bodyScale = bands.length > 1
-    ? Math.min(Math.max(1, sx / sy), bodyHeight / (2 * ink))
+    ? Math.min(1, bodyHeight / (2 * ink))
     : (1 - toFrac) / (1 - fromFrac)
   const gapScale = (bodyHeight - ink * bodyScale) / (bodyFrom[1] - bodyFrom[0] - ink)
   /** @param {number} y */
@@ -444,9 +443,10 @@ function fitBarStack(base, count) {
   const bottom = bands[bands.length - 1].lo, top = bands[0].hi
   const ink = bands.reduce((sum, band) => sum + band.hi - band.lo, 0)
   const height = top - bottom
-  // Sloped bars and serifs have taller contour boxes than their measured stem.
   const gap = Math.min(ink / count, base.part.contours[0].width?.[1] ?? ink / count)
-  const factor = Math.min(sx / sy, height / (ink + gap))
+  // Keep each inter-bar gap open (~1.5x bar thickness) so bars never crowd each other after weighting.
+  const minTotalGap = (count - 1) * gap * 1.5
+  const factor = Math.min(sx / sy, height / (ink + minTotalGap))
   if (!(factor > 1) || !(height > ink)) return base
   const gapScale = (height - ink * factor) / (height - ink)
   let edge = bottom, previous = bottom
@@ -522,9 +522,9 @@ function layoutSliceOverlay(composer, children, spec, region) {
       if (clearFrac >= 0.08) {
         stemZoneMode = side
         stemFromFrac = clearFrac
-        const minStem = m === 1 ? 0.22 : (m === 2 ? 0.38 : Math.min(0.48, 0.22 + 0.08 * m))
+        const minStem = m === 1 ? 0.22 : (m === 2 ? 0.35 : Math.min(0.46, 0.22 + 0.07 * m))
         stemToFrac = Math.max(clearFrac, minStem)
-        const frac = m === 1 ? 0.50 : Math.min(0.76, m / (m + 0.9))
+        const frac = m === 1 ? 0.50 : Math.min(0.78, m / (m + 0.7))
         const bH = m === 1
           ? Math.min(probeBoxB[3] - probeBoxB[1], stemToFrac * rH * 0.5)
           : stemToFrac * rH * frac
