@@ -9,6 +9,7 @@
 /** @typedef {{ id: string, kind: 'assimilation', subjects: string[], reference: string, axes: { id: 'script', property: 'assimilation', locus: { path: number[] }[], values: string[] }[], forms: AssimilationForm[], sources: string[] }} AssimilationFamily */
 
 const ISSUE_2576 = 'https://github.com/mkpoli/glyph-atlas/issues/2576'
+const ISSUE_2602 = 'https://github.com/mkpoli/glyph-atlas/issues/2602'
 
 /** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier }[], sources: string[] }[]} */
 const ENTRIES = [
@@ -58,6 +59,36 @@ const ENTRIES = [
       { text: '丨', script: 'han', tier: 'editorial' },
     ],
     sources: [ISSUE_2576],
+  },
+  {
+    id: '〇',
+    reference: '〇',
+    forms: [
+      { text: '〇', script: 'han', tier: 'attested' },
+      { text: 'O', script: 'latin', tier: 'attested' },
+      { text: 'o', script: 'latin', tier: 'editorial' },
+      { text: '0', script: 'latin', tier: 'editorial' },
+      { text: 'ㅇ', script: 'hangul', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2602],
+  },
+  {
+    id: '丿',
+    reference: '丿',
+    forms: [
+      { text: '丿', script: 'han', tier: 'attested' },
+      { text: 'ノ', script: 'kana', tier: 'attested' },
+    ],
+    sources: [ISSUE_2602],
+  },
+  {
+    id: '龴',
+    reference: '龴',
+    forms: [
+      { text: '龴', script: 'han', tier: 'attested' },
+      { text: 'マ', script: 'kana', tier: 'attested' },
+    ],
+    sources: [ISSUE_2602],
   },
 ]
 
