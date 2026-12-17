@@ -4,7 +4,6 @@ import { describe, expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
-import { groupRings, pointsBox, union } from '../src/geometry.js'
 
 const exportsDir = path.join(process.env.HOME ?? '', 'projects/Philology/exports/f7')
 const localFaces = [
@@ -23,28 +22,28 @@ const localSource = dir => createSource(async name => {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
 })
 
-describe('narrow-column 个 re-proportioning (#616)', () => {
+describe('narrow-column 个 expansion (#616)', () => {
   for (const [fontStyle, dir] of localFaces) {
-    it.if(fs.existsSync(dir))(`keeps 个 roof compact and stem tall inside ⿴行个 in ${fontStyle}`, async () => {
+    it.if(fs.existsSync(dir))(`expands squeezed 个 to native ⿱𠆢丨 inside ⿴行个 in ${fontStyle}`, async () => {
       const src = localSource(dir)
       const drawing = await compose(src, '⿴行个', { fontStyle })
       const leaves = await sketch(src, '⿴行个', { fontStyle })
       expect(groupParts(drawing.parts, leaves)).toHaveLength(2)
+
       const c = new Composer(src.store(), { fontStyle })
       const parts = c.compose('⿴行个')
       const mid = parts.filter(p => p.branch[0] === 1)
       expect(mid).toHaveLength(2)
-      const boxes = mid.map(p => union(groupRings([p]).map(pointsBox)))
-      const whole = union(boxes)
-      const [roof, stem] = boxes[0][2] - boxes[0][0] > boxes[1][2] - boxes[1][0] ? boxes : [boxes[1], boxes[0]]
-      const H = whole[3] - whole[1]
-      // Roof stays compact (<= 44% of column height) instead of stretching into a 50%+ spear.
-      expect((roof[3] - roof[1]) / H).toBeLessThan(0.45)
-      // Vertical stem spans the lower ~60%+ of the column and stays collision-free against both roof and 彳/亍.
-      expect((stem[3] - stem[1]) / H).toBeGreaterThan(0.58)
+      expect(mid[0].origin).toBe('host 領')
       expect(c.collide([mid[0]], [mid[1]], c.face, 256)).toBe(0)
+
       const outer = parts.filter(p => p.branch[0] !== 1)
       expect(c.collide(outer, mid, c.face, 256)).toBe(0)
+
+      // Wide/standalone 个 stays on its native monolithic glyph.
+      const standalone = c.compose('个')
+      expect(standalone).toHaveLength(1)
+      expect(standalone[0].origin).toBe('glyph 个')
     })
   }
 })

@@ -8197,47 +8197,56 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /** Re-proportion 个's own roof (人) and vertical stem (丨) contours in a narrow column so the
-   *  roof keeps a natural angle instead of stretching vertically into a spear (e.g. ⿴行个). */
+  /** Build a native narrow-column 个 by pairing 領's narrow left-column 𠆢 roof (designed with a
+   *  shortened right stroke and full stroke weight) with 个's own 丨 vertical stem (e.g. ⿴行个). */
   narrowGe(glyph, region) {
     if (!glyph || glyph.contours.length !== 2) return null
     const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
     if (!(w > 0 && h > 0) || w / h >= 0.52) return null
+    const ling = this.drawnGlyph('領', true)
+    if (!ling) return null
+    const [gx0, gy0, gx1, gy1] = ling.box, gw = gx1 - gx0, gh = gy1 - gy0
+    const roofContours = ling.contours.filter(c => {
+      const b = pointsBox(c.light)
+      return b[2] < gx0 + 0.56 * gw && b[3] > gy1 - 0.12 * gh
+    })
+    if (!roofContours.length) return null
     const boxes = glyph.contours.map(c => pointsBox(c.light))
-    const widths = boxes.map(b => b[2] - b[0])
-    const gw = glyph.box[2] - glyph.box[0]
-    const roofIdx = widths[0] > widths[1] ? 0 : 1, stemIdx = 1 - roofIdx
-    const bRoof = boxes[roofIdx], bStem = boxes[stemIdx]
-    const roofW = bRoof[2] - bRoof[0], roofH = bRoof[3] - bRoof[1]
-    const stemW = bStem[2] - bStem[0]
-    if (!(roofW > 0.6 * gw && stemW < 0.25 * gw && roofH > 0)) return null
-    const roofPart = derived(glyph, [glyph.contours[roofIdx]])
+    const stemIdx = (boxes[0][2] - boxes[0][0]) < (boxes[1][2] - boxes[1][0]) ? 0 : 1
+    const bStem = boxes[stemIdx], stemW = bStem[2] - bStem[0]
+    const roofPart = derived(ling, roofContours)
     const stemPart = derived(glyph, [glyph.contours[stemIdx]])
-    // Keep the roof height proportional to the column width (~28-42% of cell height) instead of
-    // stretching it past 50% as uniform horizontal compression would.
-    const wantRoofH = Math.min(0.42 * h, Math.max(0.28 * h, (roofH / roofW) * w * 1.65))
+    const [rx0, ry0, rx1, ry1] = roofPart.box
+    const roofW = rx1 - rx0, roofH = ry1 - ry0
+    if (!(roofW > 0 && roofH > 0)) return null
+    // Preserve 領's narrow 𠆢 natural aspect ratio (capped to 32-48% of column height).
+    const wantRoofH = Math.min(0.48 * h, Math.max(0.32 * h, (roofH / roofW) * w))
     const roofTarget = [x0, y1 - wantRoofH, x1, y1]
-    const ink = this.ink('个')
-    const roofPlaced = { ...placed(roofPart, roofPart.box, roofTarget, ink, 'glyph 个'), fixed: true }
-    // Align the vertical stem under the roof's native apex and keep a crisp gap below the roof's
-    // underside across the stem's width so the stem head never pokes into the diagonal strokes.
-    const stemFracX = ((bStem[0] + bStem[2]) / 2 - bRoof[0]) / roofW
-    const cx = x0 + Math.min(0.6, Math.max(0.4, stemFracX)) * w
-    const wantStemW = Math.min(0.36 * w, stemW * 0.9)
-    const bandL = cx - wantStemW * 0.58, bandR = cx + wantStemW * 0.58
-    let roofUnderY = y1 - wantRoofH * ((bRoof[3] - bStem[3]) / roofH)
-    for (const ring of groupRings([roofPlaced])) {
+    const roofPlaced = this.place(roofPart, roofTarget, this.ink('領'), 'host 領')
+    // Find the roof's visual apex X so 丨 aligns directly underneath it, and keep a clean gap
+    // below the roof's underside across the stem's horizontal span.
+    let apexX = (x0 + x1) / 2, bestY = -Infinity
+    const roofRings = groupRings([roofPlaced])
+    for (const ring of roofRings) {
       for (let i = 0; i < ring.length; i += 2) {
-        const rx = ring[i], ry = ring[i + 1]
-        if (rx >= bandL && rx <= bandR && ry < roofUnderY) roofUnderY = ry
+        if (ring[i + 1] > bestY) { bestY = ring[i + 1]; apexX = ring[i] }
       }
     }
-    const nativeTop = y1 - wantRoofH * Math.max(0.55, (bRoof[3] - bStem[3]) / roofH)
-    const stemTop = Math.max(y0 + 0.5 * h, Math.min(nativeTop, roofUnderY - 0.032 * h))
+    const cx = Math.min(x0 + 0.62 * w, Math.max(x0 + 0.38 * w, apexX))
+    const wantStemW = Math.min(0.34 * w, stemW * 0.92)
+    const bandL = cx - wantStemW * 0.55, bandR = cx + wantStemW * 0.55
+    let roofUnderY = y1 - wantRoofH * 0.55
+    for (const ring of roofRings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const px = ring[i], py = ring[i + 1]
+        if (px >= bandL && px <= bandR && py < roofUnderY) roofUnderY = py
+      }
+    }
+    const stemTop = Math.max(y0 + 0.48 * h, Math.min(y1 - wantRoofH * 0.58, roofUnderY - 0.032 * h))
     const stemTarget = [cx - wantStemW / 2, y0, cx + wantStemW / 2, stemTop]
     return [
-      roofPlaced,
-      { ...placed(stemPart, stemPart.box, stemTarget, ink, 'glyph 个'), fixed: true },
+      { ...roofPlaced, fixed: true },
+      { ...this.place(stemPart, stemTarget, this.ink('个'), 'glyph 个'), fixed: true },
     ]
   }
 
