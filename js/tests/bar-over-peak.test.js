@@ -51,9 +51,13 @@ describe('a part raised to a flat bar above it', () => {
   ])
     it(`reaches no further than the bar a taller part ends in: ${sequence} in ${style}`, async () => {
       const [above, below] = await bands(style, sequence)
-      const middle = (above.top + above.foot) / 2
-      expect(below.top).toBeGreaterThan(middle)
+      expect(below.top).toBeGreaterThan(above.foot - (above.foot - above.top) / 4)
     })
+
+  it('leaves the join under a last stroke that slants, as 彡 ends', async () => {
+    const [above, below] = await bands('sans', '⿱彡金')
+    expect(below.top).toBeLessThan(above.foot)
+  })
 
   it('stops at the lower of two thin strokes', () => {
     const cut = (box, points, gap) => ({

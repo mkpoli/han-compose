@@ -391,6 +391,8 @@ const CLOSED_SPAN = 0.6
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
+/** The steepest such a bar runs: the brush faces slant theirs, and the last stroke of 彡 is no bar. */
+const BAR_SLOPE = 0.12
 /** How many places across a part its lowest ink is read at. */
 const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
@@ -10235,6 +10237,7 @@ function barOver(group, x) {
   const mean = i => reads.reduce((sum, read) => sum + read[i], 0) / reads.length
   const mx = mean(0), my = mean(1)
   const slope = reads.reduce((sum, [at, y]) => sum + (at - mx) * (y - my), 0) / reads.reduce((sum, [at]) => sum + (at - mx) ** 2, 0)
+  if (Math.abs(slope) > BAR_SLOPE) return null
   const foot = at => my + slope * (at - mx)
   if (reads.some(([at, y]) => Math.abs(y - foot(at)) > BAR_STRAIGHT * width)) return null
   const thick = reads.map(read => read[2]).sort((a, b) => a - b)[reads.length >> 1]
