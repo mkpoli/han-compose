@@ -394,8 +394,9 @@ const INTERLOCK_WELD = 0.007
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
  *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
 const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
-/** The steepest such a bar runs: the brush faces slant theirs, and the last stroke of 彡 is no bar. */
-const BAR_SLOPE = 0.12
+/** The steepest such a bar runs: the brush faces slant theirs. A straight last stroke steeper than
+ *  that, up to `SLANT_SLOPE`, is a slanted one, as 彡 ends. */
+const BAR_SLOPE = 0.12, SLANT_SLOPE = 0.6
 /** How many places across a part its lowest ink is read at. */
 const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
@@ -412,6 +413,8 @@ const YIN_PIERCE_SKIP = new Set([
 ])
 /** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
  *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
+/** The most a cut of 乚 through a body is stretched from its place in another character. */
+const YIN_CUT_STRETCH = 1.2
 /** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell: the strokes
  *  grow into it when the drawing takes a heavier weight. */
 const YIN_CLEAR = 0.035
@@ -6828,6 +6831,10 @@ export class Composer {
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
+      // 乚 through a body cut from a narrow place (𣃿) and drawn wide has its stems thinned past the
+      // font's lightest weight, which turns the tips of its hooks inside out: it is assembled here.
+      if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH
+        && this.hasGlyphs(child)) part = null
       if (op in this.ENCLOSE && i === 0 && (!part || (typeof child === 'string' && this.own(child)
         && stretchOf(part.piece.box, box) > C.ENCLOSING_STRETCH))) {
         // An enclosing part no host draws in its place, or every host squeezes, is drawn as its kin's.
@@ -8212,6 +8219,18 @@ export class Composer {
     return Math.max(0.04, Math.min(0.30, mid))
   }
 
+  /** Whether the face holds the own glyph of every character in `node`.
+   *  @param {any} node @returns {boolean} */
+  hasGlyphs(node) {
+    return Array.isArray(node) ? node.slice(1).every(kid => this.hasGlyphs(kid)) : Boolean(this.glyph(node))
+  }
+
+  /** Whether `node` is 乚 through such a body, in either order. */
+  isYinPierced(node) {
+    if (!Array.isArray(node) || node[0] !== '⿻' || node.length !== 3 || node.note) return false
+    return node[1] === '乚' ? this.isYinPierceBody(node[2]) : node[2] === '乚' && this.isYinPierceBody(node[1])
+  }
+
   /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
   isYinPierceBody(body) {
     if (typeof body === 'string') return yinPierceLeaf(body)
@@ -9024,9 +9043,9 @@ export class Composer {
     const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
       ?? (index === 0 ? this.lessFree(children, region) : null)
     if (left) {
-      // One part stands for every leaf of the subtraction; of several, none is known to.
-      for (const p of left) delete p.leafSpan
-      if (left.length === 1) left[0].leafSpan = leafTexts(node).length
+      // One part stands for every leaf of the subtraction. Of several, which leaf each draws is not
+      // known, and a span of none keeps them from being counted as a leaf apiece.
+      for (const p of left) p.leafSpan = left.length === 1 ? leafTexts(node).length : 0
       return left
     }
     // A character with no description the part can be found in: the part is laid over it and cut out.
@@ -10072,8 +10091,12 @@ export class Composer {
     // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A part
     // that ends in a bar has no such hollow: the same overlap runs a peak out through the bar (⿱一大
     // read as 夫) and lays a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
+    // Under a slanted last stroke (彡) it ends where the stroke passes over it.
     const bar = barOver(above, peakOf(below))
-    if (bar && meet > bar[1]) {
+    if (bar?.slanted) {
+      meet = Math.min(meet, bar[0])
+      if (meet <= box[3]) return false
+    } else if (bar && meet > bar[1]) {
       if (topSpan(below, box, BAR_LED_HEAD) >= BAR_LED_SPAN) return false
       meet = (bar[0] + bar[1]) / 2
       if (meet <= box[3]) return false
@@ -10490,7 +10513,9 @@ function peakOf(group) {
 
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
  *  does not reach over `x`. Read from the ink at places across the group and set on one line through
- *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness. */
+ *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness.
+ *  `slanted` marks a stroke too steep for a bar.
+ *  @returns {([number, number] & { slanted?: boolean }) | null} */
 function barOver(group, x) {
   const contours = group.flatMap(drawnContours)
   let left = Infinity, right = -Infinity
@@ -10499,9 +10524,8 @@ function barOver(group, x) {
   }
   const width = right - left
   if (!(width > 0) || x < left || x > right) return null
-  const reads = []
-  for (let i = 1; i <= BAR_READS; i++) {
-    const at = left + width * (i / (BAR_READS + 1)), edges = []
+  const edgesAt = at => {
+    const edges = []
     for (const points of contours) {
       const n = points.length
       for (let k = 0; k < n; k += 2) {
@@ -10509,18 +10533,26 @@ function barOver(group, x) {
         if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
       }
     }
+    return edges.sort((a, b) => a - b)
+  }
+  const reads = []
+  for (let i = 1; i <= BAR_READS; i++) {
+    const at = left + width * (i / (BAR_READS + 1)), edges = edgesAt(at)
     if (edges.length < 2) return null
-    edges.sort((a, b) => a - b)
     reads.push([at, edges[0], edges[1] - edges[0]])
   }
   const mean = i => reads.reduce((sum, read) => sum + read[i], 0) / reads.length
   const mx = mean(0), my = mean(1)
   const slope = reads.reduce((sum, [at, y]) => sum + (at - mx) * (y - my), 0) / reads.reduce((sum, [at]) => sum + (at - mx) ** 2, 0)
-  if (Math.abs(slope) > BAR_SLOPE) return null
+  if (Math.abs(slope) > SLANT_SLOPE) return null
   const foot = at => my + slope * (at - mx)
   if (reads.some(([at, y]) => Math.abs(y - foot(at)) > BAR_STRAIGHT * width)) return null
   const thick = reads.map(read => read[2]).sort((a, b) => a - b)[reads.length >> 1]
-  return thick <= BAR_THICK * width ? [foot(x), foot(x) + thick] : null
+  if (thick > BAR_THICK * width) return null
+  if (Math.abs(slope) <= BAR_SLOPE) return [foot(x), foot(x) + thick]
+  // A brushed slant bows away from the line, so its foot is the ink itself.
+  const low = edgesAt(x)[0] ?? foot(x)
+  return Object.assign(/** @type {[number, number]} */ ([low, low + thick]), { slanted: true })
 }
 
 /** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
