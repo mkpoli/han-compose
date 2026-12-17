@@ -1558,6 +1558,7 @@ export class Composer {
     this.footlessCuts = new Map()
     this.footlessPieces = new WeakMap()
     this.tianCuts = new WeakMap()
+    this.ownTian = new Map()
     this._forced = new Map()
     this.spelled = new Set(m.spelled)
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
@@ -2291,7 +2292,19 @@ export class Composer {
       const own = hostChainParts(this, canonical, region, atRoot, formKey)
       if (own) return own
     }
+    const weighted = !atRoot && allowBundled ? this.weightedTian(formKey, region) : null
+    if (weighted) return weighted
     return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
+  }
+  /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
+   *  two masters let the strokes keep their weight when the region is small. */
+  weightedTian(key, region) {
+    if (!tianLength(key) || this.excluded(key) || this.excluded('天')) return null
+    const glyph = this.data.rec('天')?.G
+    if (!glyph) return null
+    if (!this.ownTian.has(key)) this.ownTian.set(key, tianCut(partOf(glyph), key, this.fontStyle))
+    const piece = this.ownTian.get(key)
+    return piece && [placed(piece, piece.box, region, this.ink('天'), `glyph ${key}`)]
   }
   chainParts(node, region, atRoot = false) {
     if (!isChain(node) || this.excluded(node)) return null
@@ -6123,13 +6136,17 @@ export class Composer {
     const char = this.excluded('天') ? null : this.bySequence(keyOf([op, ...spelled]))
     const glyph = char && !this.excluded(char) ? this.glyph(char) : null
     if (!glyph || !atRoot && stretchOf(glyph.box, region) > this.C.STRETCH) return null
+    let cuts = spelled.map((child, i) => {
+      const place = this.slot(op, i)
+      const entry = this.alternatives(child, place).flatMap(written => this.hostsOf(written, place))
+        .find(h => h.h === char && this.cutOf(h))
+      return entry ? this.pieceOf(entry) : null
+    })
+    if (cuts.includes(null)) cuts = this.tianApart(glyph, op, spelled)
+    if (!cuts) return null
     const parts = []
     for (const [i, child] of children.entries()) {
-      const place = this.slot(op, i)
-      const entry = this.alternatives(spelled[i], place).flatMap(written => this.hostsOf(written, place))
-        .find(h => h.h === char && this.cutOf(h))
-      if (!entry) return null
-      const cut = this.pieceOf(entry)
+      const cut = cuts[i]
       const piece = tianLength(child) ? tianCut(cut, child, this.fontStyle) : this.pieceFor(child, cut)
       if (!piece) return null
       parts.push(placed(piece, piece.box, mapped(piece.box, atRoot ? this.C.face : glyph.box, region ?? this.face), this.ink(char), `host ${char}`))
@@ -6138,6 +6155,23 @@ export class Composer {
     if (this.collide([parts[0]], [parts[1]], region ?? this.face, 256) > this.C.COLLIDE
       && children.some(child => tianLength(child) === 'longer')) return null
     return parts
+  }
+
+  /** The two parts of a glyph the export records no cuts of, where 天 is one contour of its own standing
+   *  about where the layout puts it (𨳨). */
+  tianApart(glyph, op, children) {
+    const at = children.indexOf('天')
+    if (at !== children.lastIndexOf('天') || !this.layout?.ops.includes(op)) return null
+    const box = this.learnedBoxes(op, children, null)?.[at]
+    if (!box) return null
+    const found = glyph.contours.flatMap((contour, k) => {
+      const own = pointsBox(contour.light), shared = Math.min(within(own, box), within(box, own))
+      return shared > 0.6 && tianCut(cutContours(glyph, [k], own), '天', this.fontStyle) ? [k] : []
+    })
+    if (found.length !== 1 || glyph.contours.length < 2) return null
+    const rest = glyph.contours.flatMap((_, k) => k === found[0] ? [] : [k])
+    const pair = [found, rest].map(indices => cutContours(glyph, indices))
+    return at === 0 ? pair : pair.reverse()
   }
 
   /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */

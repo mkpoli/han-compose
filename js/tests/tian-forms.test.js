@@ -220,3 +220,29 @@ test('a described character keeps its own proportions with either first stroke',
   expect(small[0].target).toEqual(mapped([250, 560, 750, 820], constants.face, [0, -120, 500, 380]))
   expect(svgPath(draw('⿱口天', ['吴']))).not.toBe(svgPath(draw('⿱口天')))
 })
+
+test('天 keeps both weight masters where no neighbour has a cut of it', () => {
+  const data = store()
+  const composer = new Composer(data, { fontStyle: 'sans' })
+  for (const text of [shorter, longer]) {
+    const [part] = composer.declaredParts(text, [300, 0, 700, 400])
+    expect(part.fixed).toBeFalsy()
+    expect(part.target).toEqual([300, 0, 700, 400])
+    const [left, right] = firstOf(part.part)
+    expect(right - left < 800).toBe(text === shorter)
+  }
+  expect(new Composer(data, { fontStyle: 'sans', exclude: ['天'] }).weightedTian(longer, [0, 0, 1, 1])).toBeNull()
+})
+
+test('天 is told apart in a glyph whose cuts the export lacks', () => {
+  const one = [60, -60, 170, -60, 470, 240, 530, 240, 830, -60, 940, -60, 570, 240, 900, 240, 900, 300, 530, 300, 530, 380, 940, 380, 940, 440, 60, 440, 60, 380, 470, 380, 470, 300, 100, 300, 100, 240, 430, 240]
+  const ring = points => ({ ops: commands('M' + 'L'.repeat(points.length / 2 - 1)), light: points, heavy: points })
+  const glyph = makePart([ring(rect([250, 560, 750, 820])), ring(one)])
+  const composer = new Composer({ ...store(), layout: { ops: ['⿱'] } }, { fontStyle: 'sans' })
+  composer.learnedBoxes = () => [[250, 560, 750, 820], [50, -80, 950, 450]]
+  const [mouth, tian] = composer.tianApart(glyph, '⿱', ['口', '天'])
+  expect(mouth.box).toEqual([250, 560, 750, 820])
+  expect(tian.box).toEqual([60, -60, 940, 440])
+  composer.learnedBoxes = () => [[0, 0, 100, 100], [500, 700, 900, 800]]
+  expect(composer.tianApart(glyph, '⿱', ['口', '天'])).toBeNull()
+})
