@@ -7002,7 +7002,7 @@ export class Composer {
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
-      const stretchLimit = region && this.AXIS[op] === 1 ? Math.max(C.STRETCH, C.CELL_STRETCH) : C.STRETCH
+      const stretchLimit = region && this.AXIS[op] === 1 ? Math.max(C.STRETCH, C.CELL_STRETCH, 2.3) : C.STRETCH
       if (op in this.AXIS && stretchOf(source.box, box) > stretchLimit) {
         const own = region && this.AXIS[op] === 1 && typeof child === 'string' && !this.excluded(child) ? this.glyph(child) : null
         if (own && stretchOf(own.box, box) <= stretchLimit) {
@@ -7740,15 +7740,20 @@ export class Composer {
           part.target = [orig[k][0] + best, orig[k][1], orig[k][2] + best, orig[k][3]]
         })
       }
-      tuck(0, 1, 0.09)
-      tuck(2, -1, 0.18)
+      tuck(0, 1, 0.10)
+      tuck(2, -1, 0.20)
       const allParts = groups.flat().filter(part => !part.cut)
       const curBox = union(allParts.map(part => part.target))
-      if (curBox[2] > curBox[0]) {
+      const curW = curBox[2] - curBox[0]
+      if (curW > 0) {
+        // Keep the tucked spacing tight instead of stretching gaps back out across the full span.
+        const scale = curW > span ? span / curW : Math.min(1.04, span / curW)
+        const outW = curW * scale
+        const startX = region[0] + (span - outW) / 2
         for (const part of groups.flat()) {
           const [x0, y0, x1, y1] = part.target
-          const nx0 = region[0] + (x0 - curBox[0]) / (curBox[2] - curBox[0]) * span
-          const nx1 = region[0] + (x1 - curBox[0]) / (curBox[2] - curBox[0]) * span
+          const nx0 = startX + (x0 - curBox[0]) * scale
+          const nx1 = startX + (x1 - curBox[0]) * scale
           part.target = [nx0, y0, nx1, y1]
         }
       }
