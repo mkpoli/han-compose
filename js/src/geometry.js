@@ -154,6 +154,63 @@ export function contourSections(contours, ...sections) {
 }
 
 
+// A loop no wider than this many units is a slip of the outline, and one whose heavy points stand
+// further apart than the second draws as a spur at any weight but the light master's.
+const KINK = 4, KINK_SPREAD = 12
+
+/** The point where the line through `p` along `u` meets the line through `q` along `v`, or null where
+ *  they run within about 10° of each other. */
+function crossing(p, u, q, v) {
+  const det = u[0] * v[1] - u[1] * v[0]
+  if (Math.abs(det) < 0.17 * Math.hypot(...u) * Math.hypot(...v)) return null
+  const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / det
+  return [p[0] + t * u[0], p[1] + t * u[1]]
+}
+
+/** Gathers each tiny loop a contour makes at a corner onto the corner, in both weight masters. The
+ *  heavy master moves every point along its own normal, and in a loop those point every way: 扣 in
+ *  woodblock turns through 2 units at the top of 口, which are 70 in the heavy master. The points stay
+ *  in place in the list, as cuts name them by number. */
+function closeKinks(ops, light, heavy) {
+  const ends = []
+  let at = 0
+  for (const [op, n] of ops) { at += n; if (n) ends.push([op, at - 1]) }
+  const point = (points, i) => [points[2 * i], points[2 * i + 1]]
+  const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+  const size = light.length / 2
+  for (let a = 0; a < ends.length - 2; a++) {
+    const first = ends[a][1], corner = point(light, first)
+    let e = a
+    while (e + 1 < ends.length && ends[e + 1][0] === 'L' && apart(corner, point(light, ends[e + 1][1])) < KINK) e++
+    while (e > a + 1 && apart(corner, point(light, ends[e][1])) > 1) e--
+    if (e < a + 2) continue
+    const last = ends[e][1], loop = []
+    for (let i = first; i <= last; i++) loop.push(i)
+    // A loop is taken whole or left whole, so the search goes on after it either way.
+    a = e
+    if (!loop.some(i => loop.some(k => apart(point(heavy, i), point(heavy, k)) > KINK_SPREAD))) continue
+    // The edges into and out of the corner run from the nearest points standing off it. A point on the
+    // corner itself, as where the contour closes on its first point, is gathered with the loop.
+    const off = (from, step) => {
+      let i = (from + step + size) % size
+      while (i !== from && !loop.includes(i) && apart(point(light, i), point(light, from)) < 1e-6) { loop.push(i); i = (i + step + size) % size }
+      return i
+    }
+    const before = off(first, -1), after = off(last, 1)
+    if (loop.includes(before) || loop.includes(after)) continue
+    // A loop running through the contour's start is seen here only in part.
+    if ((before > first && apart(point(light, before), corner) < KINK) || (after < last && apart(point(light, after), corner) < KINK)) continue
+    const way = (i, k) => { const p = point(light, i), q = point(light, k); return [q[0] - p[0], q[1] - p[1]] }
+    const met = crossing(point(heavy, before), way(before, first), point(heavy, after), way(last, after))
+    const reach = 2 * Math.max(apart(point(light, before), point(heavy, before)), apart(point(light, after), point(heavy, after)))
+    if (!met || apart(met, corner) > reach) continue
+    for (const i of loop) {
+      light[2 * i] = corner[0]; light[2 * i + 1] = corner[1]
+      heavy[2 * i] = met[0]; heavy[2 * i + 1] = met[1]
+    }
+  }
+}
+
 /** A part record of the export (`b`, `p`, `w`) read as a part, decoded once. */
 export function partOf(record, quant = 4) {
   if (record._part) return record._part
@@ -169,6 +226,7 @@ export function partOf(record, quant = 4) {
     // One closing on an implied point starts on a control point instead, so it is left alone.
     const n = l.length
     if (n >= 4 && !cmds.at(-1)[2] && l[0] === l[n - 2] && l[1] === l[n - 1]) { h[0] = h[n - 2]; h[1] = h[n - 1] }
+    closeKinks(cmds, l, h)
     return { ops: cmds, light: l, heavy: h, width, ...from }
   })
   const part = wound(makePart(contours, record.b.slice()))

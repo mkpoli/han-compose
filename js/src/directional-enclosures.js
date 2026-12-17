@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { cutContours, fill, groupRings, grown, mapped, partOf, placed, pointsBox, shrunk, union } from './geometry.js'
 
 const bodies = new Set(['白', '百', '首'])
@@ -108,12 +108,12 @@ function refineBai(composer, outer, inner, siblings, footprint) {
 // These outline masters and their labeled contour sets are the five cuts whose
 // clearance and optical positions were measured for 百.
 const baiHooks = new Map([
-  ['sans', ['37d0cc42699c5db8c2fb7e5664e863c486173ec98770caf738bd41bfa5c0764b', [0, 4, 5]]],
-  ['serif', ['ad632123fd975f0833d2c98930d97bef0bb4e2a6afccfe1561e7046c5621c5d7', [7, 8, 9]]],
-  ['fangsong', ['c838b0fe144da47c0842495746e9bd37c93911df1586a6a792ef825ce73e04ac', [0]]],
-  ['regular', ['ad669b23065a2cba3e91abe492bb953772eddefe45d14ef4ef2cceda26c80a51', [4]]],
-  ['pen-writing', ['3c59efb4ca6cb568b309a43c1ebb67567617b68db01363333583e8fdaa4ad998', [0]]],
-  ['woodblock', ['0ccb8c40e93ed2978c5f775fed1907055f1b7718ec980ba2aabe343f81de8121', [5]]],
+  ['sans', ['6557b8e5ff566197ab5202c9322a33f56fe38c6c0fa7263217044769ff9487f3', [0, 4, 5]]],
+  ['serif', ['a876506124c1c5feb22fcb965bc70cb597b7e19943ae8ee595e91f07c32f4a88', [7, 8, 9]]],
+  ['fangsong', ['42469ad97c1068b84478d433e0fc8d4b3ba05a63a6a69dd168ff05d4366b1b15', [0]]],
+  ['regular', ['282ea67aaf3bc503c3414051a004bdf496b0d9a836464bb5bc3dc4b42a5cb2dd', [4]]],
+  ['pen-writing', ['a57f7cade1d684efebfa85fa658f37f5e9ac216f59a9d297420c6ba0e252f8a3', [0]]],
+  ['woodblock', ['724888225dbbb43c952fda6558e6d5dd316a7851f811d8311528eccf0c328280', [5]]],
 ])
 
 function baiReference(composer, outer, frame) {
@@ -121,7 +121,7 @@ function baiReference(composer, outer, frame) {
   const verified = baiHooks.get(composer.fontStyle)
   if (!verified || [host, fang ? '言' : '甫'].some(ch => composer.excluded(ch) || composer.forced(ch))) return null
   const [digest, indices] = verified, record = composer.glyphRecord(host)
-  if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== digest) return null
+  if (record?.v !== 1 || outlineDigest(record.p) !== digest) return null
   // Fangsong and Woodblock leave the donor unlabelled. The other exports also label 勹 and 甫.
   const held = record.p.map((_, i) => i).filter(i => !indices.includes(i))
   if (!unlabelled && ![[indices, record.ls?.勹], [held, record.ls?.甫]]

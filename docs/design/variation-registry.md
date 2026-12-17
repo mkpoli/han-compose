@@ -35,6 +35,23 @@ The two identifiers in each of the first two rows name the same Adobe glyph. A s
 
 The grass radical catalogue retains the encoded radical forms, two compatibility ideographs, two standardized variants and six IVSes as distinct spellings. For example, `艹︀` and `艹` share the same contextual drawing, and reopening either one recovers the original text. Plain `艹` leaves the drawing unspecified. [Unicode, StandardizedVariants.txt, 16.0](https://www.unicode.org/Public/16.0.0/ucd/StandardizedVariants.txt)
 
+## First horizontal of 天
+
+Import `tianFamily` from `han-compose/variants` to choose the length of the first horizontal relative to the second. All six faces use a shorter first stroke for plain 天 and a longer one for 天󠄀. The [Unicode IVD](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt) registers one sequence for 天. The short default is a project choice. [UTS #37, §2](https://www.unicode.org/reports/tr37/tr37-16.html#Description) leaves the appearance of the base character open.
+
+| Choice | Spelling | Witness |
+| --- | --- | --- |
+| `longer` | 天󠄀 (U+5929 U+E0100, VS17) | [Unicode Consortium, IVD 2026-08-03](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt), Adobe-Japan1 CID+3121 · [GlyphWiki contributors, IVS alias](https://glyphwiki.org/api/glyph?name=u5929-ue0100@7) and [u5929-j, revision 2](https://glyphwiki.org/api/glyph?name=u5929-j@2) |
+| `shorter` | 天 (U+5929) | [GlyphWiki contributors, u5929-g, revision 4](https://glyphwiki.org/api/glyph?name=u5929-g@4) · alias `&GW-u5929-g;` |
+
+The [outline builder](../../scripts/build_tian_forms.py) takes the short top stroke from the Chinese `hani/ZHS` localized glyph in [Noto Sans CJK 2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans) and [Noto Serif CJK 2.003](https://github.com/notofonts/noto-cjk/tree/Serif2.003/Serif). It aligns the stroke’s crown with the Japanese original, preserving the other strokes and ink bounds. The longer [TW-Kai](https://www.cns11643.gov.tw/opendata/Fonts_Kai.zip) form uses the first stroke of 不. The three remaining faces adjust the ends of the original stroke.
+
+In ⿰天天, the left 天 borrows the short diagonal of 夫 in 規 from the same [pinned font](../../scripts/build_tian_forms.py). The stroke branches below the second horizontal, leaving room for the right 天 to sweep underneath. This editorial placement follows 𭑈 in [Plangothic P1 2.9.5795](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project/releases/tag/V2.9.5795) and [Jigmo 2025-09-12](https://kamichikoichi.github.io/jigmo/).
+
+The stems stay in place in both ⿰ and ⿱ when either first stroke changes length.
+
+Beside any other component, 天 takes the place and the shape the face gives it there, as in 吴 and 吞. Its first stroke then moves at both ends to the length the spelling asks for. Inside 門, 门 and 鬥 its sides, foot and top follow the characters the face draws there, measured by [`enclosure-seats.js`](../../js/scripts/enclosure-seats.js), and its last stroke yields to the hook as a dot (避讓), cut from the face's own 迗, 関, 癸 or 𨳨.
+
 ## A component in full
 
 A radical takes a positional form in one place: 金 on the left is drawn as 釒, 竹 on top as 𥫗. `fullFormFamilies` (`han-compose/full-forms`) has one family for each such component and place, `full/L/金` for 金 on the left, built from the 32 positional rows of `data/vocab/han-component-forms.tsv`. Its forms are the positional forms, each written as its own character, and the component in full, written as the entity `&HC-u91d1-full;` (the code point in lowercase hexadecimal).

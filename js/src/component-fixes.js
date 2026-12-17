@@ -5,16 +5,16 @@
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
 import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
 
 // Interpolation factors for the hosted 口 outlines when fitted beside 乎.
 const mouthWeights = {
-  sans: ['412b5a81c5efb7a5f824853645e81e3aea284eb92b129004596757cdba72cc17', 1.5],
-  serif: ['dde421f19453a0eee88caff584e339a24fd70d66f40710f20349f3294afab006', 1.3],
-  fangsong: ['e6685a3625d9c79a9f80323a1a4aa9fe41a9abbefce6d69ecc42ce06b27d045d', 1.65],
-  'pen-writing': ['068b4bb60a0c0088ab291df86718480e499001dddeb79758e9e1054ddf3104af', -1.4],
+  sans: ['877ce7dcec61c8225299834f89c49f0d2c565723c39e1cb1c02ba32485226630', 1.5],
+  serif: ['c219f5e01f7bb6cc79588d32d61bb4567eed91c23314f2c9c931b18c9ce72c6b', 1.3],
+  fangsong: ['1cae52c7c506aa1cf5f7a04133c0e888311ca6a1335f9f1c966b8be690c32780', 1.65],
+  'pen-writing': ['1a9bf56ee2335c1efb4cdbd07b60809cb2ff31442dd51f806d2c71923b6f3ec4', -1.4],
 }
 
 /** The scale a placed part is drawn at, along x and y. */
@@ -312,20 +312,20 @@ export function dotIn(composer, band) {
 
 const GE_DONORS = {
   fangsong: {
-    冂: '1540bc73b468535943737d402161078936ba09458e915935d0d5980e8f647576',
-    丨: '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae',
-    一: 'fd758feb7055a5bd8c8ff3a068c16e099fc23012b156b3c6004c45355f387531',
-    儿: '7e1c56ed3c64c221cc3d624c48eb4488aeff55dc75bf884ddacdfe29a2e99098',
-    丅: 'c855dc3aa69a0b863c3062a014e876708b73d2b3b213773f679529340d4dcbdf',
-    十: 'ebfb2d357226098f7d3a9b935c7bebbadc5d33eff8def385a7af697e5b356e5c',
+    冂: '9fee8cd9083fbc1edd1e098a2ef21974aeec6d1c7b11333ecbde9b069afe24f2',
+    丨: '0d1853ea322fe170b5eb9fc01fdc586dd96da8dbabc9514b337f3b3a87f2aefe',
+    一: '03678b2a2fc852236ce51bfdbcd82b6f0734ea61b9c992995b02fb96a766a755',
+    儿: '79b75c51078b38944aa12ecffcf462107d27ac01e9e7752073af8a9878fb2785',
+    丅: '4a02b4db9e1c50d5392e0ec2d8c68aca5e89f8e5a18a5001a865c3be4d7a8fe0',
+    十: '1123bfadeab57fe1e0ff5982000acd711f6937df603a969e83e674a25bea8525',
   },
   'pen-writing': {
-    裔: '3618847597c0f20438df7a89dd8ffb72617473b2db94c7bf02abac85e8121f84',
-    十: '9e08077059bd53942eeea0cac5093aa57af5219e9230e9b1125ba376d5a93b06',
+    裔: '55f1dded8efc7d090d53907d25b477896ff80a088b5b2de0d70327deb812836a',
+    十: '3ea1e7435aa8fb4bf4a3b6a01c2675e43a0160b2ff033e416e95b5ac87d8b987',
   },
   regular: {
-    丨: '8754b19618028b58ace33f249f09cebf8bda4fe3539ca2ee51ab00f936bd4632',
-    儿: '7c510e94f82009f09bb08ab4e2132f37a7b2f2ccaf82e8f3091b21dc024267b4',
+    丨: '290d1237ceed1641e76d268b2529b83b81b672762d85251c81e90bed5ccdd911',
+    儿: 'd2da0393eb5a38c172765f823e6783ef5eb55f73aa37c9f39b6940fdb8c7ed44',
   },
 }
 
@@ -483,18 +483,18 @@ export function kuEnclosureParts(composer, key, region) {
 
 const recordMatches = (composer, char, digest) => {
   const record = composer.glyphRecord(char)
-  return Boolean(record && hexOf(JSON.stringify(record.p)) === digest)
+  return Boolean(record && outlineDigest(record.p) === digest)
 }
 
 // Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights
 // enclose x=224..783. The projecting top-right serif is outside that opening.
 const WOODBLOCK_GE = {
-  '冂': '12f4eb06be4410ce914a879e1cb8c49bbc081d36a01c0eb6d87d652b80798820',
-  '儿': '38f324d48a5bcc8dc6e6c26c45406911147692908197ab06aa5ee5ac6592fc28',
-  '丅': '4ba00f77b061ad483d9ed2a48fbcd96f95f06183e83bbd54d1a754952e75211a',
-  '十': 'e8f2d50a9a3343fcb2f451ef636f1a6dbc05bfe466fa1986424b356914bbfac0',
-  '羔': 'af9ac70fc0d176db35187fe70cc88998650c4233f8f99887613d11a5ce9c013a',
-  '口': '36f5303d3a183a5555edafba7e7edfc2af71596d6521319000f3fb065fd18f89',
+  '冂': 'd7faf29be7e8df915095dc027b404904cb8bacf2a2a43e7c53e6d0f6320d74e5',
+  '儿': 'affce067bff456afb3e15b19598d0c8221b7c43e8aa4ca68cf664704276c8490',
+  '丅': '9f3089e6bd4b23f0e9c995912987463e4953e64b7ff53c36e3f43b4e391a77eb',
+  '十': 'c05a08356cd3a518200855c919c623d33952d539f19de6a3de9f1a65b1eb9d2b',
+  '羔': '2d05c4e5b87d8f7db441ab173963cad85925cf2222655edcd4703e25ee8aec6a',
+  '口': '6b3b53cede7453eaa23c1b71fd90b04c587acdfa2fb49941e00712fbb466518f',
 }
 const WOODBLOCK_GE_STACK = '⿱羔⿱口⿵𦉪十'
 export function woodblockGeSources(key, style) {
@@ -569,26 +569,26 @@ export function woodblockGeParts(composer, key, region) {
 // Each tuple names the encoded character, exact outline digest and final 乙 contours.
 const EUL_NATIVE = {
   'sans': {
-    '⿱可乙': ['㐓', '1b5a5819ddec081bd1053a89edf522ac237c8c0f4079a75644e3af942730e439', [4, 5]],
-    '⿱豆乙': ['㐙', 'ea904c973a2e1ad5ef1c266f4d5169afe113dd9ba7dc68fded4daec90c35bd41', [6, 7]],
-    '⿱召乙': ['㐒', '5aecf973e8e72427b6cb0f738dd3fcf1c08a15ff632c103dcad6dbf1932e5f14', [5, 6]],
-    '⿱覀乙': ['𰀽', 'ad246b9fd80b8dbc8844f5e1e3aed26636f76187e1342545a9da19ad9e590ec3', [1]],
+    '⿱可乙': ['㐓', 'b164880995a47b305196c244d874382e8ffea68abe25c6997931d0b7c11aefd9', [4, 5]],
+    '⿱豆乙': ['㐙', '1d4f9f788b9414a186253946d8b106be3d826e5b599cc32dcea7db97ba97df2e', [6, 7]],
+    '⿱召乙': ['㐒', '51bc9cee24a35fb5906f90685e6e67a95086afaaf57c6241dd2145d9fe9106cc', [5, 6]],
+    '⿱覀乙': ['𰀽', '410a28c04240e90c99afc0d638056a8e88b5694648ae00a503a4172fac62df34', [1]],
   },
   'serif': {
-    '⿱可乙': ['㐓', '57d71439effc77dacc6bad5459b681bf21ac167bfaf8d8cc9fbd171b47ac4488', [0, 1]],
-    '⿱豆乙': ['㐙', 'de0b8067f351a18a4052d787987026645b5ba113be4153bad9821da194cabcbd', [7, 8]],
-    '⿱召乙': ['㐒', 'f0613c932ac660cf1adb114b8ebe32118e91e229a21e705f7953aa78214c67b6', [0, 1]],
-    '⿱覀乙': ['𰀽', '657b00bb9dfead9e20ae6714c4654f8dd22664adac0f999be27880ba732bffdf', [0]],
+    '⿱可乙': ['㐓', 'f715ebbcda70d291e92178d0dd9e0172741762d6c370e657de01254556998d21', [0, 1]],
+    '⿱豆乙': ['㐙', '601d140e3dd63aa468e96f4f65efd6ca394ad61b3501cf87941a0f0951866ce5', [7, 8]],
+    '⿱召乙': ['㐒', 'e5e9311b4481e21d282dd13dade17f589febdca0daa0add595c4751685afabcb', [0, 1]],
+    '⿱覀乙': ['𰀽', '0510e9dc7d9e3ade8d26c07c473fcdef05e4307e21521c7f8b3fd9fb1a50b606', [0]],
   },
   'regular': {
-    '⿱可乙': ['㐓', 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b', [3]],
-    '⿱豆乙': ['㐙', '925f8d0a6fd915cf8fb0918c9960296f5b2109e0c209c4fdd55a5f55cfb7d246', [4]],
-    '⿱召乙': ['㐒', '2c4871dbd93dd7004a1233ffe00808613501dc6771867c83b42e8e6deb6af48c', [2]],
+    '⿱可乙': ['㐓', 'd319516755139259e9146f717fc04f8f94c5f766140688db9fff358a013e3c63', [3]],
+    '⿱豆乙': ['㐙', '87af7e95fde0fe95318902cf0aeaf8489c5b0eaf4d23f769c99eb90c5b0f8ece', [4]],
+    '⿱召乙': ['㐒', '4899742d7bc661a9c9732f0e5019a2d004454282c6252537fa8615881ebb9a4c', [2]],
   },
   'pen-writing': {
-    '⿱可乙': ['㐓', 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c', [0]],
-    '⿱豆乙': ['㐙', 'a47445a2b534c8f60562688b23e3a890367058734881c724a5f638cc15a60514', [1]],
-    '⿱召乙': ['㐒', 'cefb81464cf80c0f222793e2bacc5276c2026c42dfe3100a5f1023d4f6f8d237', [1]],
+    '⿱可乙': ['㐓', 'ff3b561eac92a59809b7ea2679fb7a820ca58eddeb94c00e9abaa55866a5f2fb', [0]],
+    '⿱豆乙': ['㐙', 'fb95f2859439daa6a700112e689ddbeb5e2a3b55445a1410095ff50972b9a6df', [1]],
+    '⿱召乙': ['㐒', '120455c8f2195a0ba8b9bb2c864810369c81c0ca3005554cb09fc8c71b3fa55b', [1]],
   },
 }
 
@@ -614,19 +614,19 @@ export function nativeEulParts(composer, key, region) {
 // Operand boxes are fractions of the ink frame, y up; source contours remain unwarped.
 const EUL_DONORS = {
   'fangsong': {
-    可: '1b236dbe1708e746b40fb9b00b00ab909a55e920ca2edd36613f5ccb7bbfd265',
-    豆: 'ee425c6f679c87e7c719d56534404a810d3133f40c5399ffecda6d15005230ce',
-    召: '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
-    票: 'dcf0f309529651aa5b71483bcfffee074620f3cdc99843abf1e1d54ee91bcde6',
-    艺: '3d40ab2c26c551aa98085602162abff3c77a4b7215ad73082b9adddf36fe1d43',
+    可: '9777b2018bae4b4381be0b199a3153df3ef7c9508f37318d4c16ad7b24b9f841',
+    豆: 'b8b9d1b0f571c75b6170a852d41a6e71a11badebdbbc8e3193f016e683810b55',
+    召: 'bb9f4d82c1a63aec302771877d75c3bc8a0032cc841ee36ff505d36c6ccba7d9',
+    票: '63e65699c52f49ed63289a6eebb8382da73d51847fb4ba668e5466d11815d603',
+    艺: '0a32d8fdcbdd63683db5b05c0abd162fa6db8c12156e853e2e8fa0ed9278ceea',
   },
   'regular': {
-    票: '390afc4c29f5f0f707108c3340b9d4eec48a4d53c1f81a75c40b93ef5c8d2600',
-    㐓: 'af8fdadb55388e02a01845c6ab4e0a164aa9509df355f78a2bb8775eb4315c9b',
+    票: '148778222d21648c5f252c49791bf39e3a14d468334220a5e9a69429e040b6db',
+    㐓: 'd319516755139259e9146f717fc04f8f94c5f766140688db9fff358a013e3c63',
   },
   'pen-writing': {
-    票: '6e910b2a567c6a6d7dc2916f5ed12b65d072213f9308869f921bf76200f724e3',
-    㐓: 'dbef4e9acb37f4f130b36823d1f8e5b8133e40bd99b1cb498bc3f985a0843c8c',
+    票: '11b15e5ed4d5c59989aad626082fe07d95f8de5c48cb7c8bf6b52c0a069951d1',
+    㐓: 'ff3b561eac92a59809b7ea2679fb7a820ca58eddeb94c00e9abaa55866a5f2fb',
   },
 }
 
@@ -969,7 +969,7 @@ export function enclosedZeroTarget(zero, opening) {
 // 闭 supplies a dotted three-sided door around the entire height of its inner glyph.
 function penDoor(char) {
   return {
-    glyphs: { 闭: '6ece69c3cf7b4e294ee0d127ef5624c40142b755ae9d54cbdf681bb3ab5bb776' },
+    glyphs: { 闭: '48f2a750ee25ef75349e3bd87bc8f0663cd2d3c0d17934c2b2fae8872d2f6db2' },
     apply(parts, composer, region) {
       if (composer.fontStyle !== 'pen-writing' || ['门', '闭', char].some(ch => composer.excluded(ch))) return parts
       const host = composer.glyph('闭'), inner = composer.glyph(char)
@@ -1020,7 +1020,7 @@ function sheared(part, slope) {
   return { ...revised(part, contours, box), source: box }
 }
 
-const REGULAR_GONG_KOU_HASH = '9743c349b221ae181ba8d8f1d34800ed70f2863d8f84dcf602a3505b1f4c9af4'
+const REGULAR_GONG_KOU_HASH = '9864630ba0b0335d0b2713cb7bf0a02a528b3d6b938152cc6fca6968ff7ef3da'
 
 /** Match the horizontal bar slant of 工 and 口 in FangSong and Regular 𢀛 / ⿱工口. */
 const gongKouFix = {
@@ -1029,7 +1029,7 @@ const gongKouFix = {
     if (composer.fontStyle === 'regular' && parts.length === 1 && parts[0].origin === 'glyph 𢀛' &&
         parts[0].part.contours.length === 3) {
       const rec = composer.glyphRecord('𢀛')
-      if (!rec || hexOf(JSON.stringify(rec.p)) !== REGULAR_GONG_KOU_HASH) return parts
+      if (!rec || outlineDigest(rec.p) !== REGULAR_GONG_KOU_HASH) return parts
       const base = parts[0]
       const gBox = pointsBox(base.part.contours[0].light)
       const kBox = union([pointsBox(base.part.contours[1].light), pointsBox(base.part.contours[2].light)])
@@ -1081,14 +1081,14 @@ const linDaHuoFix = {
 }
 // Regular's host cut of 隹 from 䳡 (⿰隹鳥) carries contour 4 ([476, 52, 547, 210]),
 // the leftmost 灬 dot of 鳥. Drop it when drawing 䳡's 隹 in 招財進寶.
-const REGULAR_BIRD_HOST_HASH = '0465b12c59d76ca4e931e099bca1a37dbd292a2205c10af8d020f74439a9ed58'
+const REGULAR_BIRD_HOST_HASH = '8d49273b109589b3dc289ad69dc095f9a01b35cff23bf013fb2632d063a21a8d'
 
 function cleanRegularBird(part, composer, target) {
   if (composer.fontStyle !== 'regular' || !/^(?:host|learned) 䳡$/.test(part.origin) || part.part.contours.length !== 5) {
     return { ...part, target }
   }
   const record = composer.glyphRecord?.('䳡')
-  if (!record || hexOf(JSON.stringify(record.p)) !== REGULAR_BIRD_HOST_HASH) return { ...part, target }
+  if (!record || outlineDigest(record.p) !== REGULAR_BIRD_HOST_HASH) return { ...part, target }
   const clean = derived(part.part, part.part.contours.slice(0, 4))
   return placed(clean, clean.box, target, part.native, part.origin)
 }
@@ -1096,9 +1096,9 @@ function cleanRegularBird(part, composer, target) {
 // TW-Kai's standalone 虍 draws a compact radical 七 high under the hood, leaving the lower half empty.
 // Pair 虍's outer hood with a full-body 七 (its bar gently tucked inside the sweep) and 劇's 刂.
 const REGULAR_HU_KNIFE_GLYPHS = {
-  虍: '326bc25a5f31bc4f817fd3c199b8f65e944048975fcb8133403901f8a8241fc1',
-  七: 'e4208fc15e393a9ef4e781f05267f31c41ea5cd62c7392774f19e1f18b7d6cf1',
-  劇: 'd186c04b225953fc06125546977b0af5ee1deeab23c8844ff4ba89b0963a00a0',
+  虍: '426d8b21a7e07c9bfb4eff71a244806503a0ea2f7e3bab23c7545d6bd4a656ba',
+  七: '6c77ea573989a3a82b12971f00b40c11aad2689e5515f30bc5b43402de4bf0c9',
+  劇: '8f52e3fc4e17e819007f8a7a68c0c0599083db8de04f7d02e560935c6bed0fc5',
 }
 
 function regularHuPart(hu, qi) {
@@ -1146,9 +1146,9 @@ function regularHuPart(hu, qi) {
  */
 // 沀 (Regular/Pen) and 沝 (Woodblock) supply a full 水 drawn for a narrow left column.
 export const WATER_XING_DONORS = {
-  regular: { char: '沀', hash: '6dafb97f1950523ebb5d09952864e54470734e98ae59b68aa0907c91e7fe7814', contours: [0, 2] },
-  'pen-writing': { char: '沀', hash: '14aa4b584364ccfb7a67fb5b595cc00009783a6e2911547cc3e4d3fff1cbd4cb', contours: [1, 2] },
-  woodblock: { char: '沝', hash: '040f9e0ee382df2b7167176c30704b99b59e54c54e44a74e9495db92481c2197', contours: [0, 1] },
+  regular: { char: '沀', hash: '9e8e763867690356ed8262517670659c7593de546608a9475521b77e44a53f0f', contours: [0, 2] },
+  'pen-writing': { char: '沀', hash: '27c64ab38404fdc6a1c07f7600e42bba64f37dc465187dd0a195072b7d8a5405', contours: [1, 2] },
+  woodblock: { char: '沝', hash: '038a3048a39fb3f078396ab4b8246cc75838fb9e54c491dd6f3203eb37a6bb9f', contours: [0, 1] },
 }
 
 // Wide lower 日 from 昌, standalone glyph 丿, short top ㇒, and lower 十 per face for the
@@ -1157,48 +1157,48 @@ export const WATER_XING_DONORS = {
 // 昌's source coordinates where the face builds 日 from positive strokes rather than hole counters).
 const RI_PIE_FACES = {
   sans: {
-    chang: '9f1e38d2b584b1939dc8f1286135912a850443f83cb03b5109b7cb836979380f',
-    pie: 'be6e7c77ed22a138be59cae82446668db20e3f4a9ecd6cf3beaa3e60b9777751',
+    chang: '2c86223d951d5971e2f22e06a9b2a5dcee513d1b2a06841943df49d8ff357f24',
+    pie: '10f36c908ee70ebd4a0ea874994b7c17e7aebcc1a2f8d07e0a5d064d146a8786',
     contours: [3, 4, 5], inner: [501.5, 327.5],
-    topPie: { char: '卑', hash: '57944f6ff8d18e1ac9ac91772e081fcc0d83245de3cb08e60ed42f799ffa49b2', contour: 3, x0: 0.37, x1: 0.56, hAbove: 0.115, riTop: 0.875 },
-    shi: { char: '卑', hash: '57944f6ff8d18e1ac9ac91772e081fcc0d83245de3cb08e60ed42f799ffa49b2', contours: [6, 7], barFrac: 0.55 },
+    topPie: { char: '卑', hash: '5e29136e673097d205a4f8cd52ec5bfb8f4baf7d0887d064671a7c895c124d8e', contour: 3, x0: 0.37, x1: 0.56, hAbove: 0.115, riTop: 0.875 },
+    shi: { char: '卑', hash: '5e29136e673097d205a4f8cd52ec5bfb8f4baf7d0887d064671a7c895c124d8e', contours: [6, 7], barFrac: 0.55 },
   },
   serif: {
-    chang: '16a07bf7631e026b23094d53b7f9ed21118f1bb9138c5b9efae1d49c07c95106',
-    pie: '12e1853850e8835f94404d0791cbab5c3699809e4343e8e04a636126138fa7d9',
+    chang: '68658076efc85bfa2ff14165c8d005c4f7e47dcc794965b767bdd1d4b43efae8',
+    pie: 'b6d3fd05e07058a81400c80e6ff0605b13c9a46c097858f949bf6124600713b6',
     contours: [4, 5, 6, 7], inner: [498, 330],
-    topPie: { char: '卑', hash: '9b351b72b99a6e103bf37a8873ab5eeddd3cccee5062b82f127193583f3379f2', contour: 7, x0: 0.40, x1: 0.61, hAbove: 0.13, riTop: 0.86 },
-    shi: { char: '卑', hash: '9b351b72b99a6e103bf37a8873ab5eeddd3cccee5062b82f127193583f3379f2', contours: [1, 2], barFrac: 0.51 },
+    topPie: { char: '卑', hash: '171bf2010aeae47499d6adb945f06c2485f57b9ea8caa6d798e6a02485b6989b', contour: 7, x0: 0.40, x1: 0.61, hAbove: 0.13, riTop: 0.86 },
+    shi: { char: '卑', hash: '171bf2010aeae47499d6adb945f06c2485f57b9ea8caa6d798e6a02485b6989b', contours: [1, 2], barFrac: 0.51 },
   },
   fangsong: {
-    chang: 'cd0ad2c0c5f845e064e6440980c6a17628f36d9164dbb207f8c9b8d98625eb8f',
-    pie: '28ae5a6b2a054b8427219468f99f957470444028396162ba75dfa52335a4016e',
+    chang: '7178d38f073629b5ac54fe639efd96d1d049a5cef22f0b9a5b4bbcd092dc2a5a',
+    pie: '3e63b1729a65b08a0bf6c790d35ff39477ac559386ff579c6a067904a21e95b1',
     contours: [0, 1], counter: 1,
-    topPie: { char: '光', hash: 'ab5c83eda89f627cd9374f1bdc55f297590ea0904d332f618ca12920ab8f01fa', contour: 3, x0: 0.30, x1: 0.55, hAbove: 0.185, riTop: 0.81 },
-    shi: { char: '粹', hash: 'fdcb89274ddca43a518db94fa8dac9e6786e7e0d195bcf90acfbd3646eb4933e', contours: [1], barFrac: 0.62, shiftX: 0.025 },
+    topPie: { char: '光', hash: '6d56a0ab1c8b3e2d0879e62d7b742e6c10e88268f298b0dafb58c25c711c0852', contour: 3, x0: 0.30, x1: 0.55, hAbove: 0.185, riTop: 0.81 },
+    shi: { char: '粹', hash: '610101566b3336c348a68a8f662c14e3df715e7eb2564bc557f3a897e581a995', contours: [1], barFrac: 0.62, shiftX: 0.025 },
   },
   regular: {
-    chang: 'e71e857af5fde1c50f680fee4f5cfb65b3c172039861281ce39b753ac9b16bcb',
-    pie: '2c3ed20c614721563f10e4e3ae4267510c13589322618e0fee0a46fce44ea50e',
+    chang: 'a4e711a32c9d3c1caf6d6b7af5ceaa4d854e6818eb722be0f70c87ec49e718e7',
+    pie: '4d8a0f43fc472ac0ed0240274c0d8cc2f88c95a8611de57924b404101bb1bf10',
     contours: [0, 1, 2], counter: 1,
-    topPie: { char: '妥', hash: '87ca122a7dac3000add98d1b3f675496729539c1107705633e1810710d6374d2', contour: 3, x0: 0.26, x1: 0.54, hAbove: 0.165, riTop: 0.83 },
-    shi: { char: '萃', hash: 'a8be2a94460222872952e6b059941cfbb60ddd4573252c956d87f59501d1d288', contours: [2], barFrac: 0.64, shiftX: 0.03 },
+    topPie: { char: '妥', hash: 'ea82ed1bbe6dd93309cd7b080aae76fc77fd2225d96db23f8cf2aed5e87c19ab', contour: 3, x0: 0.26, x1: 0.54, hAbove: 0.165, riTop: 0.83 },
+    shi: { char: '萃', hash: 'ea3d718bc9097827925749e4f1b1dc8aed055ba4512a814807f56c52cf5430d2', contours: [2], barFrac: 0.64, shiftX: 0.03 },
   },
   'pen-writing': {
-    chang: '581a19d1fbf673e6717e0f54934bd057f8abd704b8c370a938ef36b397644422',
-    pie: 'ea4cd61f8ca90215144de4b8b1f0e4387c61097afd0b5820c7bb204d5c75d46e',
+    chang: 'e95576abb0c671edbb96fde66b3b594683f1efe0f3f6f2f22445755abfc28545',
+    pie: '574d0771dc7fb924df80438403372a9ead8cd12da7295e69c656bdb22dc258f7',
     contours: [3, 4, 5], counter: 1,
-    topPie: { char: '光', hash: 'd8b834d97a1754c49a6582b3b4a0dcc688ed157239e9d05cbd36894c2d580432', contour: 1, x0: 0.26, x1: 0.51, hAbove: 0.155, riTop: 0.84 },
-    shi: { char: '俾', hash: 'dd0ed24469fc2daabc134d0c250b4ad30686d99c862b131dcc5242cca10aae1b', contours: [6], barFrac: 0.60 },
+    topPie: { char: '光', hash: '06d24107a48f7011e14485ad4bf7a2866e44d6a79b106798f84a3b3d06b4b8cf', contour: 1, x0: 0.26, x1: 0.51, hAbove: 0.155, riTop: 0.84 },
+    shi: { char: '俾', hash: '842ce82032d22632a4750268b22f55acd5fda2be445352710605ce062acb13bf', contours: [6], barFrac: 0.60 },
   },
   woodblock: {
-    chang: '64d2d0ea93f4cc5b54acbd81f4caad476efea8bf1aac8fc5b79c2be0e0e7aaad',
-    pie: 'd20bd22aa7c5a4ef6c56a7cae519ff1fc9f3ee710d3d11e03c71bb581bac6563',
+    chang: '6f2ddfcb6414d95f38a4d2d90754fe49eb2bb819e2da4fb058af97ec3e23c740',
+    pie: 'e28e3aa9e165d85c1e2a9101f244b2c6f79906cc97dfa147dce0dd995757927c',
     contours: [0, 2, 3], counter: 2,
-    topPie: { char: '采', hash: 'a749114efe0b0d1a67404ac15b04f9fc66332d614ce81d509ffa84ec0a3d7372', contour: 4, x0: 0.28, x1: 0.52, hAbove: 0.145, riTop: 0.855 },
+    topPie: { char: '采', hash: 'c67c422cc83bb93501bb5ec60acf4df2a15095d77eed9950f717a70fcbd5d681', contour: 4, x0: 0.28, x1: 0.52, hAbove: 0.145, riTop: 0.855 },
     shi: {
-      char: '陴', hash: '81feff4ab784fc28e0617ccae7bee3c8ac894e1ae652d3a8a9309f72f61250b6', contours: [5], barFrac: 0.56,
-      wide: { char: '早', hash: 'f6ab67f758633a735710321d2b4f2d34bb6ce02a9d8d40b343032109f17e0b43', contours: [2], barFrac: 0.59, shiftX: 0.03 },
+      char: '陴', hash: '8ed82d95d27a6cafa7491aee09ee07bc7e5d5fb0e622f7073dd329e78aa08658', contours: [5], barFrac: 0.56,
+      wide: { char: '早', hash: 'f53f96b4c5daba023b086bd3e6015b2084c580f8a7c2d5aa68d2e4ec26d3edc5', contours: [2], barFrac: 0.59, shiftX: 0.03 },
     },
   },
 }
@@ -1341,49 +1341,49 @@ function buildRiPieFamily(parts, composer, region, { hasTopPie = false, hasShi =
 // modes emit the same three leaves with native brushwork instead of synthetic 一 + 儿 splits.
 const BA_MI_WU_FACES = {
   sans: {
-    ba: 'a7d83adb63d8abef18d447c89346e2aa7ecac9f32fad9bca7762bf0d128625d4',
-    mi: '626e1c688d553a5cd8972230756effa50aba14a731958b70f23ee1fe8501187a',
-    wu: { char: '兀', hash: 'fc785893a778272e59f9d201f34911cc20896b37f470412488bd4fbc8042d394', bar: [0.19, 0.81] },
+    ba: '877adc2380d78b9e7d84fadf50d41d63ba2390db29e3adecf8edd110a0dad1af',
+    mi: '06fac33f3f4154b304ff0aa453ff6e6839933a17ec2b99cebd44352e1b0b455c',
+    wu: { char: '兀', hash: '6b466595e5ecb9132a9b320cac4c90fb1e5105177f11015371e3241d8982160e', bar: [0.19, 0.81] },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.04, 0.50, 0.96, 0.72],
     wuBox: [0.06, 0.00, 0.94, 0.54],
   },
   serif: {
-    ba: '4b8f8db412c7c7633bd3febdb33475d5f650904bcc30199a57c095b7bbc855bf',
-    mi: '718c71dc91481884a49536f209abfb4c6d7718853b78180d611d482383333fee',
-    wu: { char: '兀', hash: 'ddb71fcf8badbd98c1445491bb98f5b7b82b0830cddee0b925f8c4fa2f0f2988', bar: [0.18, 0.82] },
+    ba: 'bb87883533ae9567da53eee643cd14d06ef1953b0668a86733dedf9fccfa94d4',
+    mi: '0229f517a564b1b5cb9ced5587c26eadde8a10dac2c93b03365c3d70e3e2265d',
+    wu: { char: '兀', hash: 'efc17fdc8057d2934c86b48d60495b3f5512fed7959f2d26c766de0dd742b013', bar: [0.18, 0.82] },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.04, 0.50, 0.96, 0.72],
     wuBox: [0.04, 0.00, 0.96, 0.54],
   },
   fangsong: {
-    ba: '75df10fc214d3f0f4cd8eab1b0e71b0bb8a20d6ab03819d21001cb447ca46edf',
-    mi: '46bca6d27b489c993b1528fe0de384f140361ab0772023b5e2c6a3a4ff43ad49',
-    wu: { char: '完', hash: '913a28910fcb6eeb57f9d1a3346351528707a0178230f861c0a05893414465f1', contour: 0 },
+    ba: '3a431a8819f529ea49c221f7d73ff94887906c05e7e5c2f7a8b3f683a321dc8c',
+    mi: 'bda1f4de54f387f82d69c3a9cfdb71eb23f827da8f01044f2197bf9e5b4345e1',
+    wu: { char: '完', hash: '1aee9d1bac5a104a1d59041eaa7fb6df490c42a64a2cfd4fcd06a006b36e94fe', contour: 0 },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.03, 0.50, 0.97, 0.72],
     wuBox: [0.06, 0.00, 0.94, 0.53],
   },
   regular: {
-    ba: 'b398ed58a802b105a17d2bcf1155590efb51d229bd96a3c5884e3fe10367416c',
-    mi: 'a2d28965752c20a4fbbebf4de1a14868b7516f654ac0ff888382275cbba39281',
-    wu: { char: '完', hash: '23e2464a9903cf1ec49f72ff385987195b9a4ee85e51bae02e0998042aaece2f', contour: 0 },
+    ba: '3667bc79fa51354bd39fb0f86623536b35f03ac7a1deb95add7746f512bec29a',
+    mi: '333d620d951a4b21d3bd71067f777bc51fa9c717426098d06adb15100e4983a1',
+    wu: { char: '完', hash: 'add389bfd3e254d2cde8910da3a165c825462bc0546125d42db9ea7cb51bec26', contour: 0 },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.05, 0.50, 0.95, 0.72],
     wuBox: [0.07, 0.00, 0.93, 0.53],
   },
   'pen-writing': {
-    ba: 'caea2ab4b3e622710cc41a0b8de065dc0e775dea595f5736ac335b4c20a93ec9',
-    mi: 'dd26ee32d7d39672fb794a827bc79bc449f0295bf92541613aaf38f69532bddf',
-    wu: { char: '浣', hash: '016d596493f164e974817fd6d0105771e1065d8be7d20bce605a27d5e4cc4942', contour: 4 },
+    ba: 'ccfa88658145d3e3a87de87f002be7e93c2509fb556dd5a84ac71d5af2bfa9f4',
+    mi: '1c91bdb498fbbfbfbf5cc6915138efd249b4b37d064a8026eebe359c246f6fbf',
+    wu: { char: '浣', hash: '19069b5fc4a368bbb90e77bda39fec49ed3c00071c897453c9d9e7456b6aac42', contour: 4 },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.03, 0.50, 0.97, 0.72],
     wuBox: [0.06, 0.00, 0.94, 0.53],
   },
   woodblock: {
-    ba: '2e637792398bb43834b2cfa07b60ff3690bbf85ffcc7f797e6087955f23a2901',
-    mi: '4c9aa9a65c4972306450063875dcff568dd0020a42e8ae781a0dc639fbeb66a6',
-    wu: { char: '尧', hash: 'ae80bbd371cca0f877d1ed30586a91b312904536525b88d16402d9678fc23fdb', contour: 0 },
+    ba: 'fad7a67fdeb3ab1232cd1adc867e266d0b918d24c0c8edfb0404ebdd7dab3ddb',
+    mi: '9ded5c21038847ce84d1ab9acbce2dab44d824b18674e7d11547968271942515',
+    wu: { char: '尧', hash: '4b5f8f7fef0c24d0d9ea4ecc921bdc14c9aa3cd07846d2790816876900a4439c', contour: 0 },
     dotsBox: [0.18, 0.72, 0.82, 0.98],
     miBox: [0.03, 0.50, 0.97, 0.72],
     wuBox: [0.06, 0.00, 0.94, 0.53],
@@ -1533,7 +1533,7 @@ export const COMPONENT_FIXES = {
       const [left, middle, right] = parts
       if (composer.fontStyle === 'woodblock') {
         if (['子', '𪦸'].some(ch => composer.excluded?.(ch))) return parts
-        if (!matches({ glyphs: { '𪦸': '27fb55b3ec51bbc4c620779065c1e409f0dc1fbe9006aa12315b616555880a52' } }, composer)) return parts
+        if (!matches({ glyphs: { '𪦸': '04ee3c265f2a594627680839cb0ac81ba67ba7e95fd31440ad4f6a20b5f3dbc5' } }, composer)) return parts
         const host = composer.glyph?.('𪦸')
         if (!host || !host.contours[0]) return parts
         // Use 𪦸's native rising-stroke (提) left 子 on both left and middle columns, matching Sans, Serif, FangSong, Regular, and Pen.
@@ -1590,7 +1590,7 @@ export const COMPONENT_FIXES = {
     },
   },
   '⿰𭃂尤': {
-    glyphs: { 那: '01053051d8d88a7b1897eaf9ce7cfa94a5ec113e2512adddfca040b9a94943cc' },
+    glyphs: { 那: '36b0f121c705cb6047f5e559e8e0dc3a9891c44336300d9e2e3ad5d5bc68c8ab' },
     apply(parts, composer, region) {
       if (composer.fontStyle !== 'fangsong' || ['那', '𭃂', '尤'].some(ch => composer.excluded(ch))) return parts
       const donor = composer.glyph('那'), you = composer.glyph('尤')
@@ -1684,9 +1684,11 @@ export const COMPONENT_FIXES = {
       const [top, bottom] = parts, frame = union([top.target, bottom.target])
       const upperBox = composer.fontStyle === 'pen-writing'
         ? mapped([.06, .50, .94, 1], [0, 0, 1, 1], frame)
-        : composer.fontStyle === 'serif'
-          ? mapped([.04, .50, .96, 1], [0, 0, 1, 1], frame)
-          : top.target
+        : composer.fontStyle === 'woodblock'
+          ? mapped([.04, .53, .96, 1], [0, 0, 1, 1], frame)
+          : composer.fontStyle === 'serif'
+            ? mapped([.04, .50, .96, 1], [0, 0, 1, 1], frame)
+            : top.target
       const upper = { ...top, target: upperBox }
       const fw = frame[2] - frame[0], fh = frame[3] - frame[1], cx = (frame[0] + frame[2]) / 2
       const minW = composer.fontStyle === 'pen-writing' ? 0.84 : 0.78
@@ -1771,7 +1773,7 @@ export const COMPONENT_FIXES = {
     },
   },
   '⿰貝並': {
-    glyphs: { 賦: 'adc3e80a626f45b4c611c368dea0e198bdd174b707ae9a4ea65fcf2e900f19bd' },
+    glyphs: { 賦: '0176284c0ef10a89a0d01e00ad89d92d577464d982a375ef511a32a8d8860f19' },
     apply(parts, composer) {
       if (composer.fontStyle !== 'fangsong' || parts.length !== 2) return parts
       const [shell, aligned] = parts, source = composer.glyph('賦')
@@ -1800,7 +1802,7 @@ export const COMPONENT_FIXES = {
       if (!glyph) return parts
       const donor = WATER_XING_DONORS[composer.fontStyle]
       const record = donor && !composer.excluded(donor.char) && composer.glyphRecord(donor.char)
-      if (record && hexOf(JSON.stringify(record.p)) === donor.hash) {
+      if (record && outlineDigest(record.p) === donor.hash) {
         const host = partOf(record)
         glyph = derived(host, donor.contours.map(i => host.contours[i]))
         donorChar = donor.char
@@ -1823,8 +1825,8 @@ export const COMPONENT_FIXES = {
     },
   },
   '⿸厂𤿁': {
-    glyphs: { '𤿁': ['265b41d9c34f6df9803deb35bcb60c79e090b55b7dac28605f1fa979e15c0435',
-      '04a5aa68d4ac68d4e9f9a3ba91d78abe33e8adc0c8febc265361b35ce190b628'] },
+    glyphs: { '𤿁': ['0b16bd3551fca411797abe29a62b4dbde3f05e6b16b433df72866577f466e3b6',
+      '29793406aaf33b0fe9cc07126baa6d27a7e283917f2c70f5847420592eab01c4'] },
     apply(parts, composer) {
       const [shell, inner] = parts, sans = composer.fontStyle === 'sans'
       if ((!sans && composer.fontStyle !== 'regular') || parts.length !== 2 || inner.origin !== 'glyph 𤿁' ||
@@ -1861,9 +1863,9 @@ export const COMPONENT_FIXES = {
   },
   '⿱艹堀': {
     glyphs: {
-      堀: 'f43243bd31c0029a0b42e359bec3243f319aa4d4d8c8500f62e67fb1f5a69542',
-      '䕋': '41fe0e171f99af334c530521fd232c29532c4f566d3435eb8f064f148ce2f740',
-      '䓛': '24db65003a6ef60f8a9efcece91167f5bb035ea042a02da399a8babbf48e11e8',
+      堀: 'ea6918204268a007b6dcc2a32123719341e8a102955a08d91ea7958429fef1d2',
+      '䕋': '543643bd42184934b0634014dcd627f52b721f4892bb2c1d1a4cd367f6b7f220',
+      '䓛': 'e9f38c2694983535e052d6337f6e63c2831258f879bf0a430a33bd0acbd4aae2',
     },
     apply: penGrassKu,
   },
@@ -1931,7 +1933,7 @@ export const COMPONENT_FIXES = {
     apply: heartColumnSpacing,
   },
   '⿱一丛': {
-    glyphs: { '丛': ['6101a4a331e919f7901aefbd3fb9feaec8802bb6daef6a46bea98fab1d35f811', 'dfc25b96a72d8ac1aa6559b6223e05b939b4899098b70cf468fb889a233a6b1f'] },
+    glyphs: { '丛': ['4bd789c0ea660d07feb7b656c884d806ee08071d1e2f3eb743bedc5d6339c9ca', '4acb6932eb99cc391434f5169f652d2032ce6431965b45cdd54c5f67aee7fa94'] },
     apply(parts, composer) {
       const [bar, lower] = parts
       if (!['sans', 'serif'].includes(composer.fontStyle) || parts.length !== 2 || lower.origin !== 'glyph 丛') return parts
@@ -1946,7 +1948,7 @@ export const COMPONENT_FIXES = {
     },
   },
   '⿰未⿱成公': {
-    glyphs: { '未': '86de49086c3f6a0d4443132473553216c9228682c8a129c9f76ae916b99cb427' },
+    glyphs: { '未': '7c1a23c888f6106d9f18086c4e540e34f7dc56bcec90617ac0cdebfec6ceb5b6' },
     apply(parts, composer) {
       if (composer.fontStyle !== 'pen-writing' || composer.excluded('未') || parts.length !== 3 || parts[0].origin !== 'host 㲠') return parts
       // 㲠 supplies a squat upper-left 未. Its broad bars grow heavy when stretched to a full column.
@@ -1970,7 +1972,7 @@ export const COMPONENT_FIXES = {
       // In 舳 the narrow boat sits beside the enclosed 由, as it does beside 苗’s 田.
       const record = composer.glyphRecord('舳')
       if (record?.v !== 1 || !record.ls?.舟?.length ||
-          hexOf(JSON.stringify(record.p)) !== '69594bf137680197f31cc87bd11c7899a30d9f11cc7c259d727bd14a2c5c47a8') return parts
+          outlineDigest(record.p) !== '58872c1c29aa12d84a63782155cc6ea08c871f09e8ba06ea7886d82825d8421c') return parts
       const cut = cutContours(partOf(record), record.ls.舟)
       const finishOutline = p => fitInk(placed(cut, cut.box, p.target, p.native, '舟 from 舳'), p)
       return [{ ...boat, finishOutline }, ...parts.slice(1)]
@@ -1980,13 +1982,13 @@ export const COMPONENT_FIXES = {
   // proportions also occur in 𥔉. Keep both inner parts within 穴's outer span.
 
   '⿰車ト': {
-    glyphs: { ト: 'ab453d8c58c4b817de9f562aaec9f1a600d347b59257584f93ff451e3d087c93' },
+    glyphs: { ト: '4c2dffb75288dc9cfcf17211494b429e5d5b8b28e2fd01b6cb8bb1d5067b99ab' },
     apply(parts, composer) {
       if (composer.fontStyle !== 'regular' || !composer.staticFace || composer.partial || parts.length !== 2) return parts
       const [car, kana] = parts
       if (car.fixed || kana.fixed || car.origin !== 'learned 䡎' || kana.origin !== 'glyph ト' || composer.excluded('軋')) return parts
       const record = composer.glyphRecord('軋')
-      if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== '2bc1ae0f90e8ec4da0e920154e1b30487cd0a3f157fe252070b673a885244c1d') return parts
+      if (record?.v !== 1 || outlineDigest(record.p) !== '29433cfc4b96e515c7dfc8ea5a5af4af563028b23ff55e86642ff3d26da8050b') return parts
       // 軋 places 車 beside a single stroke. Its last contour is the right-hand hook.
       const column = cutContours(partOf(record), [0, 1, 2, 3, 4])
       const buRecord = !composer.excluded('卜') && composer.glyphRecord('卜')
@@ -2011,7 +2013,7 @@ export const COMPONENT_FIXES = {
         return [sheng, yi].map((part, i) => ({ ...part, target: part.target.map((v, axis) => axis % 2 ? v : v + (i ? -move : move)) }))
       }
       if (!composer.excluded('甥') &&
-          matches({ glyphs: { '甥': '8db2f5156d8bd3fbc122c207d283f5cd1372a975944f82539c440174e6852fce' } }, composer)) {
+          matches({ glyphs: { '甥': 'e7ccb63a7daa4b4e6c12b6a008c18b553a0f33c647069fe120d16334406b9f46' } }, composer)) {
         const donor = composer.glyph('甥'), left = derived(donor, [donor.contours[0]])
         sheng = placed(left, left.box, sheng.target, composer.ink('甥'), 'host 甥')
       }
@@ -2022,7 +2024,7 @@ export const COMPONENT_FIXES = {
     },
   },
   '⿳吅工吅': {
-    glyphs: { '工': '681e3af08c44f984ad14700a49907b9839eb996d42adde52e2e86b6ea4a35277' },
+    glyphs: { '工': 'f933077aaf213316767df7c4f1f9cccb754de8cde1ca996c6682c26365c6d31e' },
     apply(parts, composer) {
       if (composer.fontStyle !== 'fangsong') return parts
       const middle = parts.findIndex(p => p.origin === 'glyph 工')
@@ -2073,8 +2075,8 @@ export const COMPONENT_FIXES = {
   },
   // As in 堇's lower body, 口 crosses the stem above both of 土's horizontal bars.
   '⿻口土': {
-    glyphs: { '口': '412b5a81c5efb7a5f824853645e81e3aea284eb92b129004596757cdba72cc17',
-      '土': '9c2d33ff79e57ea5d21a905b5a319697d917da892271e6cfffae7c5581898373' },
+    glyphs: { '口': '877ce7dcec61c8225299834f89c49f0d2c565723c39e1cb1c02ba32485226630',
+      '土': '0cc3f11bf7b05f80f57b3f7020a68dfe8dc537208b6ba124336218fe07694108' },
     apply(parts, composer) {
       const mouth = partFrom(parts, 'glyph 口'), earth = partFrom(parts, 'glyph 土')
       if (!mouth || !earth) return parts
@@ -2104,7 +2106,7 @@ export const COMPONENT_FIXES = {
         const foot = Math.max(y, right.target[3] + 0.06 * (top - right.target[1]))
         if (foot >= top) return parts
         const upper = { ...left, target: [x, foot, end, top], fixed: true }
-        if (!matches({ glyphs: { '呼': 'b73f8bbbd1687712617bf708c60d9514fa0ab8b48a557a30444751a8a9fb66e9' } }, composer)) return [upper, right]
+        if (!matches({ glyphs: { '呼': 'ad48c093911d9872934f7281b36e5a82a7593ecf1b9884be9a6ee9cee9e36504' } }, composer)) return [upper, right]
         // Lower the two contours of 口 (indices 0, 1) so 口 sits balanced beside 乎 while raising 呼 clear of 乙.
         const dyMouth = -0.14 * heightOf(left.source)
         const contours = left.part.contours.map((c, i) => {
@@ -2122,7 +2124,7 @@ export const COMPONENT_FIXES = {
         const foot = Math.max(y, right.target[3] + 0.05 * (top - right.target[1]))
         if (foot >= top) return parts
         const upper = { ...left, target: [x, foot, end, top] }
-        if (!matches({ glyphs: { '呼': '6b1060852f4620bd5824536997f9105af07b09003e159930435718d8a51d291a' } }, composer)) return [upper, right]
+        if (!matches({ glyphs: { '呼': 'd7611ea872c76360d8d9e2b63a8ff6de499701e5d165fc25c1b8c8072177e4d5' } }, composer)) return [upper, right]
         // Lower the two contours of 口, and move 乎 and its dots together.
         const dx = 0.03 * widthOf(left.source), dy = -0.025 * heightOf(left.source)
         const contours = left.part.contours.map((c, i) => {
@@ -2143,7 +2145,7 @@ export const COMPONENT_FIXES = {
       if (row[1] >= row[3]) return parts
       const face = composer.fontStyle
       if (face === 'fangsong' && !composer.excluded('呼') &&
-          matches({ glyphs: { '呼': '7dad688f1c5b8a9dafc7284970077d1ba7d4b50ef36240ae67b2d0ec9bed711d' } }, composer)) {
+          matches({ glyphs: { '呼': '483503c213b4fc7f0038bb6dadb65bc859a4b90fb0b3fb97e015ca52fca63910' } }, composer)) {
         const glyph = composer.glyph('呼')
         const frame = [bottom.target[0], bottom.target[1], bottom.target[2], row[3] + 0.025 * heightOf(row)]
         return [
@@ -2181,7 +2183,7 @@ export const COMPONENT_FIXES = {
         lip.target = [lip.target[0] + inset, lip.target[1], lip.target[2] + inset, lip.target[3]]
         hu.target = fittedBox
       }
-      if (composer.fontStyle === 'pen-writing' && matches({ glyphs: { '呼': 'bfc223bec870e2306976f48830406872284ae282c08cc697bf4127fa55b44779' } }, composer)) {
+      if (composer.fontStyle === 'pen-writing' && matches({ glyphs: { '呼': 'a80bc4ba898f34bc0a8335a5cab8e73d8f9c4390c69031c2d008311bcf52d2bf' } }, composer)) {
         hu.weight = [-0.6, -0.6]
         hu.fixed = true
       }
@@ -2226,8 +2228,8 @@ export const COMPONENT_FIXES = {
       if (built) return built
       const frame = partFrom(parts, 'overlay 甲'), slash = partFrom(parts, 'overlay 屮')
       if (!frame || !slash) return parts
-      if (composer?.glyphRecord && !matches({ glyphs: { '甲': 'db4b5893a98a4005abf097b7100d8f9cf6eff88240aceb25c7b474b1ce9ce3ef',
-        '屮': '52041b363c2da211e721574b5136ec16e60fc243bffae7d6116ff071ac0498d1' } }, composer)) return parts
+      if (composer?.glyphRecord && !matches({ glyphs: { '甲': '94c9def90e286998376162d63029cd15d52b8ddef1828fdd27813acd071573e6',
+        '屮': 'e5b29aef3e318da2a496b0b850e1452f70bbe1cacffa369b88120811c9f60e0a' } }, composer)) return parts
       const bars = barsOf(frame)
       if (!bars.length) return parts
       const top = Math.max(...frame.part.contours.map(c => boxIn(frame, c)[3]))
@@ -2262,9 +2264,9 @@ export const COMPONENT_FIXES = {
   // joins 止 into one outline moves the same strokes. The left stroke is shortened below its head,
   // which keeps its shape.
   '⿻一止': {
-    glyphs: { '止': ['d9cf7eaf2648b8013a21bd390043e9d8f757f7af0f35af748ec96357a65ea6d0', '5c3b9c7da7f4c9120ea1966ca6f3c7ffebfe374b344fff5e3e9b4ece8440201f',
-      '057fcad4bac3a40f3749acaaec39e7beff5e18d0e01deb18b074bc3e06367174', '2e7bfdb342d36055f8d4138b9b64ceaa892cc6504d62ea76c696800d6faf3221',
-      '5b6ad905a25d1b050e00cbf2880c5dbe39f474faace65f2ec048a660daf41103'] },
+    glyphs: { '止': ['0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44', '90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b',
+      '9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e', '54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2',
+      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4'] },
     apply(parts) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
       if (!stop || !bar || heightOf(bar.target) > 0.2 * widthOf(bar.target)) return parts
@@ -2303,12 +2305,12 @@ export const COMPONENT_FIXES = {
   // 0.8 of a stroke where heavy strokes fill a narrow cell.
   '⿸⿹丅丿丨': {
     glyphs: {
-      '丅': ['78dcd9aa0146cd9317b3cb7455389db2cc8f21df17d072493358c5efb0ed98fd', 'f2668a2d4aa3d88c538ddcecd7a48f607521f1be4f5e4b53d786ff9de7d8445d',
-        'c855dc3aa69a0b863c3062a014e876708b73d2b3b213773f679529340d4dcbdf', '5c45e7e1ea0d588d8d6d80706db05a36fee0b6ff51766d296d908483d81db0b8'],
-      '丿': ['be6e7c77ed22a138be59cae82446668db20e3f4a9ecd6cf3beaa3e60b9777751', '12e1853850e8835f94404d0791cbab5c3699809e4343e8e04a636126138fa7d9',
-        '28ae5a6b2a054b8427219468f99f957470444028396162ba75dfa52335a4016e', 'ea4cd61f8ca90215144de4b8b1f0e4387c61097afd0b5820c7bb204d5c75d46e'],
-      '丨': ['7a86fb1164e56134835216c1085defdbce640b035e60a788677eb53f6af77129', '9e418e5a6f65e3857fb1f5e8b976250e544ee7cdaaecde9555f6e854ca884f1c',
-        '5ee12cda66677f02028da080932fc19f68bd23c83e5d30d11cf5509060aca6ae', 'aabe4c0f157f163a2d1a12310696bebac525fadea126faa8ad176029dc6bfc37'],
+      '丅': ['e93b6f5f1ef63dca38135b612839553996426f2d4d735fe00cf9f25a8aed217a', 'f0c8ab47279675afe9bf5120930e5a589d53daf0eceaf9a6037a86af7afba785',
+        '4a02b4db9e1c50d5392e0ec2d8c68aca5e89f8e5a18a5001a865c3be4d7a8fe0', 'af448e198df53e6429908f45c08f5a72a6152723ce64ea819dd83e4b29ffb193'],
+      '丿': ['10f36c908ee70ebd4a0ea874994b7c17e7aebcc1a2f8d07e0a5d064d146a8786', 'b6d3fd05e07058a81400c80e6ff0605b13c9a46c097858f949bf6124600713b6',
+        '3e63b1729a65b08a0bf6c790d35ff39477ac559386ff579c6a067904a21e95b1', '574d0771dc7fb924df80438403372a9ead8cd12da7295e69c656bdb22dc258f7'],
+      '丨': ['6ee217e3edcdce84ffea41838f343c4e1ce6e669af6cf6c6dc991afa12102f15', '9253bdd26b1bcd3afaf66e2d71ddd1b87ed8d7d2547c7b668b851e04275801c1',
+        '0d1853ea322fe170b5eb9fc01fdc586dd96da8dbabc9514b337f3b3a87f2aefe', '93ad32b37d398abc5e95722b8cba2f3fb1742da05d09c73a734ea60d11eb6884'],
     },
     apply(parts, composer, region = composer.face) {
       const tee = partFrom(parts, 'glyph 丅'), slash = partFrom(parts, 'glyph 丿'), stroke = parts.find(part => part !== tee && part !== slash)
@@ -2344,8 +2346,8 @@ export const COMPONENT_FIXES = {
   // 㐧 supplies the proportions: a long projecting hook head and a diagonal
   // starting under the bar. The generic surround shrinks this body twice.
   '⿹⿻乛亅㇒': {
-    glyphs: { '乛': 'a69b2b57b6cd11538bdc7c7167de84cd8a7230733fde05a719ad938a26e8eeee',
-      '亅': '94220e40be5cc0d543297333f960bf55dee8a8f099224a03ca973429aeeab603' },
+    glyphs: { '乛': 'fa1005592da23865a3bde9b36e474cb79a81e2b31d511545451a1ed9c5af539c',
+      '亅': 'b2967156b0fadd05fde20d5a0a900a7bca83a2e3e42a84ce02c49b7d9fb18902' },
     apply(parts, composer, region = composer.face) {
       const bar = partFrom(parts, 'glyph 乛'), hook = partFrom(parts, 'glyph 亅'), slash = partFrom(parts, 'glyph ㇒')
       if (!bar || !hook || !slash) return parts
@@ -2362,9 +2364,9 @@ export const COMPONENT_FIXES = {
   '⿵𦉪丅': {
     glyphs: {
       '鬲': [
-        '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
-        'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
-        '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
+        '393c7f032586b884b8f70fab414047cbf72d1e80c5634eaa2960ed2a010ce655',
+        '1d92b8b8c52d34b6d26606beaca7eb32152d413e093cb101a8d2183bab303e68',
+        'b8b29666a93d2c8669d88159706969956d6af573c78a425acb43d0b6a8b826f2',
       ],
     },
     apply(parts, composer) {
@@ -2395,14 +2397,14 @@ export const COMPONENT_FIXES = {
   '⿵𦉪十': {
     glyphs: {
       '鬲': [
-        '77e24fb157b9a4fff77f27a1a31f1fb9b9ca21bc332dd18809015d3f0214a9a6',
-        'f2cce4e4b895cb546341399693139fdbb7478ff5c02f2c9c565a3817099bbc91',
-        '34c251f59334a1df4fe395aca9131e4b77cf3bf349417a8c58180ebf488cfd2e',
+        '393c7f032586b884b8f70fab414047cbf72d1e80c5634eaa2960ed2a010ce655',
+        '1d92b8b8c52d34b6d26606beaca7eb32152d413e093cb101a8d2183bab303e68',
+        'b8b29666a93d2c8669d88159706969956d6af573c78a425acb43d0b6a8b826f2',
       ],
       '十': [
-        'ce6ceba94c9cff059884ae9f408b550499c7fd68870f52d4b58249bc654f8c48',
-        '8ba0401e9267ccab67dd66212c1cb4d456dec0c706ea12d995a7ec7493512d3f',
-        '0b14b79b7a3e5edda08ab22dbfe5aceddd8e6bee2d2d420ec2b6d27ba0b51e3d',
+        '6133b81f94c01e785f73752da06e72fcb64cbfa0f72eb497552ab4111d180a5b',
+        'dfe60d12cf26260babebeaa6df9daac15cc4dedea151c2d851c2c066c1d671f4',
+        '69a88c9f0ae7ab1362ae972f4bf6cd529162b4568d6e70afe1a41a121c7e3e85',
       ],
     },
     apply(parts, composer) {
@@ -2457,7 +2459,7 @@ export const COMPONENT_FIXES = {
   // them. 臼 sets its inner bars at 0.12 of the face apart; the pair keeps that distance, taking it
   // from their inner ends so the outer edges stay where the layout put them.
   '⿰𠄠𠄠': {
-    glyphs: { '𠄠': 'cd8c6569945d1d15acf7c0bcd567dbb4491a257ac4ef5bb80a45aa409493fe7e' },
+    glyphs: { '𠄠': 'a0ce156c51278c58d36489a4c96179ea16b398bae303dbd08b7ad8c4dc03afb1' },
     apply(parts) {
       const pair = parts.filter(part => part.origin === 'glyph 𠄠')
       if (pair.length !== 2) return parts
@@ -2481,8 +2483,8 @@ export const COMPONENT_FIXES = {
   // under 𰀁 the top overhangs it as 亮 and 凉 never let it. The 口 takes the cell's foot and the
   // width and height 亮's 口 has; 𰀁 keeps a short stem below its lower bar, clear of 口.
   '⿱𰀁口': {
-    glyphs: { '𤆖': 'e2341850ee010f94f376c8724147025f713626cbdb97a050d310fb33ed9d5c74',
-      '吂': 'f5b707cdf67842858aacb756da8c6aeeb61982cfa5925930403ae59616acfa10' },
+    glyphs: { '𤆖': '47fe197d883ebdd4e37e52f0779ce2922d63db1942edb31a5eac2eae765a02a0',
+      '吂': 'ebc3907027df8147ef064334a6815fc3bf3d342a0d53ac5ff29a166e35fdaa16' },
     apply(parts, composer, region = composer.face) {
       const top = partFrom(parts, 'learned 𤆖'), mouth = partFrom(parts, 'learned 吂')
       if (!top || !mouth) return parts
@@ -2526,8 +2528,8 @@ export const COMPONENT_FIXES = {
   // 麗 a vertical inside 冂 hangs from the top bar; this one is raised to the frame's top, where the
   // bar hides its end and the stroke reads as joined.
   '⿵冂丨': {
-    glyphs: { '円': '86e9d56419bf78529599d260ae57dd0a9c3cd6c9ac4b4bbe853207586e403f23',
-      '丨': '7a86fb1164e56134835216c1085defdbce640b035e60a788677eb53f6af77129' },
+    glyphs: { '円': 'fde21da63a871f0b7dbf046426581f60bfeef7ad71a2e2336159328535a36b23',
+      '丨': '6ee217e3edcdce84ffea41838f343c4e1ce6e669af6cf6c6dc991afa12102f15' },
     apply(parts) {
       const frame = partFrom(parts, 'learned 円'), bar = partFrom(parts, 'glyph 丨')
       if (!frame || !bar) return parts
@@ -2614,7 +2616,7 @@ export const COMPONENT_FIXES = {
 function matches(fix, composer) {
   return (!fix.matches || fix.matches(composer)) && Object.entries(fix.glyphs).every(([ch, digests]) => {
     const record = composer.glyphRecord(ch)
-    return record && [digests].flat().includes(hexOf(JSON.stringify(record.p)))
+    return record && [digests].flat().includes(outlineDigest(record.p))
   })
 }
 

@@ -4,7 +4,7 @@ import { drawingChain } from './chain-corrections.js'
 import cuts from './host-chain-cuts.json' with { type: 'json' }
 import { recordedNativeRecord } from './recorded-native.js'
 import { reconnectStroke } from './stroke-donors.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { parseChain } from './stroke-chain.js'
 
 // Yi Bai, ids_lv2.txt, 2597437b. 馬 is ⿹⿷#(-一丨b𠃌)𰀁灬 and
@@ -84,7 +84,7 @@ export function hostContextParts(composer, key, region) {
   const { style, host, chain, side, written, inputs } = context
   if (inputs.some((/** @type {string} */ input) => composer.excluded(input))) return null
   const record = composer.glyphRecord(host), cut = nativeCuts[chain].faces[style]
-  if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== cut[1]) return null
+  if (record?.v !== 1 || outlineDigest(record.p) !== cut[1]) return null
   const glyph = partOf(record), bodyContours = /** @type {number[]} */ (cut[2])
   // These bodies own whole contours. Every remaining contour belongs to the other operand.
   const sideContours = Array.from({ length: glyph.contours.length }, (_, i) => i).filter(i => !bodyContours.includes(i))
@@ -192,7 +192,7 @@ function cutPiece(glyph, cuts) {
  * @param {any} record @param {string} style @param {boolean} allowNoto */
 export function horseFrameCut(record, style, allowNoto) {
   if (record?.v !== 1) return null
-  const node = '#(-一丨b𠃌)', face = cutFace(node, style, hexOf(JSON.stringify(record.p)), allowNoto)
+  const node = '#(-一丨b𠃌)', face = cutFace(node, style, outlineDigest(record.p), allowNoto)
   return face ? { face, frame: (/** @type {any} */ glyph) => cutPiece(glyph, nativeCuts[node].faces[face][2]) } : null
 }
 
@@ -200,7 +200,7 @@ export function horseFrameCut(record, style, allowNoto) {
  * @param {any} record @param {string} style */
 export function leFrameCut(record, style) {
   if (record?.v !== 1) return null
-  const node = '#(丿𠃊)', face = cutFace(node, style, hexOf(JSON.stringify(record.p)), false)
+  const node = '#(丿𠃊)', face = cutFace(node, style, outlineDigest(record.p), false)
   const cut = face && nativeCuts[node].faces[face]
   return cut && cut[0] === '乐' ? { face, indices: cut[2] } : null
 }
@@ -218,7 +218,7 @@ export function hostChainParts(composer, node, region, atRoot, written = node) {
   const live = composer.glyphRecord(char)
   const record = live?.v === 1 ? live : cut && recordedNativeRecord(composer.fontStyle, char)
   if (!record) return null
-  const digest = hexOf(JSON.stringify(record.p))
+  const digest = outlineDigest(record.p)
   const face = cutFace(node, composer.fontStyle, digest, notoFallbackFrames.has(node))
   if (!face) return null
   const native = cutPiece(partOf(record), source.faces[face][2])

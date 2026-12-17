@@ -10,6 +10,7 @@ import { grassShape, partKey } from './variants.js'
 import { chainHost } from './host-chain.js'
 import { drawingChain } from './chain-corrections.js'
 import { hasNewKorean } from './new-korean.js'
+import { hasBundledSmallSealTemplate } from './small-seal.js'
 import { hasUnicodeGlyph } from './unicode.js'
 import { isPua } from './pua.js'
 
@@ -46,7 +47,7 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     }
     filled = true
     const written = /** @type {string} */ (bare)
-    return isSpace(written) || (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
+    return isSpace(written) || (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasBundledSmallSealTemplate(node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }
   return local(tree) && filled
 }

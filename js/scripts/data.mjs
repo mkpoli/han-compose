@@ -29,6 +29,8 @@ for (const name of ['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu',
   const from = join(source, 'sources', name, 'outlines.json.gz')
   copy(from, join(into, 'sources', name, 'outlines.json.gz'))
 }
+copy(join(source, 'sources', 'small-seal', 'templates.json.gz'), join(into, 'sources', 'small-seal', 'templates.json.gz'))
+copy(join(source, 'sources', 'small-seal', 'templates-index.json'), join(into, 'sources', 'small-seal', 'templates-index.json'))
 // The Unicode sandbox: which characters the export draws, their properties, their scripts, and the
 // shards of the fallback outlines a page draws as a webfont.
 for (const name of ['coverage.json', 'properties.json', 'script-ranges.json', 'outlines.json']) {
