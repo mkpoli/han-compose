@@ -49,7 +49,8 @@ from pathlib import Path
 from typing import Self
 
 import numpy as np
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 from .rate_forms import contains_rate_form, rate_part
@@ -944,9 +945,14 @@ class Contour:
         return float(np.linalg.norm(np.diff(np.vstack([self.light, self.light[:1]]), axis=0), axis=1).sum())
 
 
-def _contours(pen: DecomposingRecordingPen) -> list[tuple[list, np.ndarray]]:
+def _contours(pen: DecomposingRecordingPen, *, quadratic: bool = False) -> list[tuple[list, np.ndarray]]:
+    commands = pen.value
+    if quadratic and any(op == "curveTo" for op, _ in commands):
+        quad = RecordingPen()
+        pen.replay(Cu2QuPen(quad, max_err=1.0, reverse_direction=False))
+        commands = quad.value
     out, ops, points = [], [], []
-    for op, args in pen.value:
+    for op, args in commands:
         if op in ("closePath", "endPath"):
             out.append((ops, np.array(points, dtype=float)))
             ops, points = [], []
@@ -1165,7 +1171,7 @@ class Font:
                         scale = fallback.scale
                         pen = DecomposingRecordingPen(fallback.glyphs)
                         fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen)]
+                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
                         self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
                         part = Part(contours) if contours else None
                         break
@@ -1174,7 +1180,7 @@ class Font:
                 self.light[name].draw(light)
                 scale = self.scale
                 contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
-                            for ops, p in _contours(light)]
+                            for ops, p in _contours(light, quadratic=self.static)]
                 self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
                 part = Part(contours) if contours else None
             self._parts[char] = part
