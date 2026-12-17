@@ -955,13 +955,13 @@ export declare class Composer {
     /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
     designedCut(node: any, cutsByPart?: {
         氵: (string | {
-            '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': number[];
+            '500f4b5545915759a7c2ee1fb7ac57de5a7a27df76c921e72ad4faa87e6d4670': number[];
         })[];
         䒑: (string | {
-            '56b0a45b06ac33ea462799b1ba3cc806f464d5a09236012da3ed1616e523aef2': number[];
+            '944784fcc3c2f59cbd51c006369b17afc69a488c0d17071f0d61d9afbecae8dc': number[];
         })[];
         𦉪: (string | {
-            de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f: number[];
+            '7b1f46cb5acd8f84cc63e192b10864b960b0904d7f2dcd6ddde8d0ee17fc35ce': number[];
         })[];
     }): {
         record: {

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { contourSections, derived, drawnContours, groupRings, makePart, mapped, partInk, partOf, placed, pointsBox, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 const expanded = '⿳白小⿰⿱白小⿱白小'
 const grouped = '⿱⿱白小⿰⿱白小⿱白小'
@@ -8,22 +8,22 @@ const unit = [0, 0, 1, 1]
 // Main's visible ink bounds for the enclosed and standalone IDS in each export.
 // For the missing Pen literal, use its drawable expanded spelling.
 const faces = {
-  fangsong: { digest: 'd7cdc4e802fcf34bd5c3abd76c2dd908587646967cec42d39c8ad41552da3c2b',
+  fangsong: { digest: 'b641b888c681306a7ed55c18f4f239e15ae07bd3da3494e152fb01204d156472',
     enclosed: [30, -77.6, 880, 767.7], inner: [47.8, -110, 954.2, 807.3],
     groupedEnclosed: [30.9, -85.5, 894.8, 762], groupedInner: [95.4, -103.3, 906.9, 798.7] },
-  'pen-writing': { digest: '735b264cf90cd11213668d00c1750b9892066df257c62575be3a36e870aeb33d',
+  'pen-writing': { digest: 'c30d69aebaf116cbbf22fe3d4d3bfdd4c77389c7c31b164a8e98f7bb33147bdf',
     enclosed: [38.2, -63.5, 874.8, 754.7], inner: [52.9, -89.4, 947.2, 813.4],
     groupedEnclosed: [38.2, -63.5, 874.8, 754.7], groupedInner: [64.5, -86.8, 949, 797.7] },
-  woodblock: { digest: '1168103c39279e857d5e3059d7e4b1dd893f42268442434854c21224d3432669',
+  woodblock: { digest: 'f30eb5f9e4af757f71e8d6329e97e275ce01408720b324cae9b678cf9e77c57d',
     enclosed: [62, -128, 945, 844], inner: [62, -128, 945, 844],
     groupedEnclosed: [62, -128, 945, 844], groupedInner: [62, -128, 945, 844] },
 }
 
 const encoded = {
-  sans: { digest: '265b41d9c34f6df9803deb35bcb60c79e090b55b7dac28605f1fa979e15c0435',
+  sans: { digest: '0b16bd3551fca411797abe29a62b4dbde3f05e6b16b433df72866577f466e3b6',
     enclosed: [33, -80.7, 951.9, 796.5], inner: [40.7, -92.1, 965.3, 851.4],
     groupedEnclosed: [31.2, -78.7, 948.4, 795.7], groupedInner: [44.8, -89, 969.3, 821.9] },
-  regular: { digest: '04a5aa68d4ac68d4e9f9a3ba91d78abe33e8adc0c8febc265361b35ce190b628',
+  regular: { digest: '29793406aaf33b0fe9cc07126baa6d27a7e283917f2c70f5847420592eab01c4',
     enclosed: [109, 31.2, 840.5, 787.6], inner: [89.4, -56.1, 914.5, 799.9],
     groupedEnclosed: [116.9, 30.2, 801.9, 762.1], groupedInner: [89.4, -40.7, 914.6, 784.5] },
 }
@@ -89,7 +89,7 @@ function fitInk(pieces, face, key, fullFace, region) {
 
 function encodedParts(composer, key, region, measure) {
   const style = composer.fontStyle, face = encoded[style], record = composer.glyphRecord('𤿁')
-  if (!record || hexOf(JSON.stringify(record.p)) !== face.digest) return null
+  if (!record || outlineDigest(record.p) !== face.digest) return null
   const enclosed = key.startsWith('⿸厂')
   const ref = measure(enclosed ? yuanReference : '𤿁')
   if (!ref || ref.length !== (enclosed ? 2 : 1)) return null
@@ -113,7 +113,7 @@ export function yuanParts(composer, key, region, measure) {
   if ((enclosed && composer.excluded('厂')) || (literal && composer.own('𤿁'))) return null
   if (encoded[style]) return encodedParts(composer, key, region, measure)
   const record = composer.glyphRecord('原'), face = faces[style]
-  if (!record || hexOf(JSON.stringify(record.p)) !== face.digest) return null
+  if (!record || outlineDigest(record.p) !== face.digest) return null
   const donor = partOf(record)
   const [shell, white, small] = yuanContours(donor, style).map(contours => derived(donor, contours))
   const pair = derived(donor, [...white.contours, ...small.contours])

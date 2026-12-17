@@ -6,7 +6,7 @@
 // its parts from its hosts' glyphs. Outlines: Noto Sans CJK JP and its fallbacks, SIL OFL 1.1 / CC0.
 import constants from './constants.json' with { type: 'json' }
 import { centre, derived, fitted, mapped, partInk, partOf, placed, pointsBox, rings, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 
 /**
@@ -25,17 +25,17 @@ const FLESH = {
   dots: '斗',
   faces: [
     // Noto Sans CJK JP.
-    { frame: '48603871f396fef1e1f397eb0bf3cbe5d5d1fd43136db653c8cd2926e6e8b127',
-      dots: '752e2007a0eb368d6c6133ea1179c9ca52de9606f0b798081cff58d47ca0b053', contours: [2, 3] },
+    { frame: '5586b116887cf72d114e165674b8c7e775a90895f4849678bf777f01c2bf375f',
+      dots: '82b116d7a11e6accdaee9e4a96621057b2d1d29450f57d6097c495e3354c725e', contours: [2, 3] },
     // Noto Serif CJK JP.
-    { frame: '6e93dd63760a5f69f57b7d44645089d372acb81ec013beb49f13944c2990aba7',
-      dots: 'f130606454c6fb3d9f071b9ac824915084da4682f30b0de059fd55be05574e26', contours: [0, 1] },
+    { frame: '6c0ef61ed10f7a6956cda0dba774647f5919b02a77ed4af43031e889f7d5c7b1',
+      dots: '9573f9b2642e0e1056e046b98b249edb518b352a10df6797f7061d60c6fa68a5', contours: [0, 1] },
     // Zhuque Fangsong.
-    { frame: '1540bc73b468535943737d402161078936ba09458e915935d0d5980e8f647576',
-      dots: '285397283d5264531ba4133a51c70b7746daa7bf23d891a2df821fa92fc17c78', contours: [2, 1] },
+    { frame: '9fee8cd9083fbc1edd1e098a2ef21974aeec6d1c7b11333ecbde9b069afe24f2',
+      dots: 'd30652241b70cb29840a88c1b72faea5d1e160f62c6ca7371144f399fd0f834e', contours: [2, 1] },
     // The Kaisho export.
-    { frame: '909af0cabf947cc9c4bddc13eccf8dadc5b9339cc1494e5c4141adf6afb70bff',
-      dots: 'ce53c78da51036dd4d8929c0619245e2ed9b00ffa182896728024c875099e49d', contours: [1, 2] },
+    { frame: 'de4b3be753f34124a16421d5117de817d76b3408b7ad8eee7aacdc7e28fa753a',
+      dots: 'a0a388f19db3e49e8833e82953383dfb82b5300cb3c8046a51a4e83426882b71', contours: [1, 2] },
   ],
   aspect: 0.68,
   across: 0.48,
@@ -54,8 +54,8 @@ const XIE_BOTTOM = {"b":[135.0,-69.0,872.0,538.0],"p":[["MLQ2LQ2","SATUBugEIAeoB
  * glyph's outlines, so an export drawing another glyph keeps the composer's own parts.
  */
 const YU_DIGESTS = {
-  俞: '2f8ca6b4ea92ee80aa50d3ab72d8f8709dde4b00a5af553c803025a476fc9aef',
-  兪: 'b0bef1b6e2a0f5eadf578075db74a73c2e6347b4d4c714e2c82ff114588a3950',
+  俞: 'c7276197e383f4cb843cf8bbe333455c5f909826434f8bbd2dac2bc55d97e8ce',
+  兪: '9be8b2fe391b005f8450c8314215b9843d41ffe1ad3a7ddb440210d7bc6f9dc5',
 }
 
 /** 兪's top: the 入 and the 一 it covers, contours 0–3 of 兪's glyph. */
@@ -68,9 +68,9 @@ const YU_JI_TOP = { host: '俞', label: '俞 top', contours: [0, 1], digest: YU_
 const YU_MONTH_ROW = [
   { host: '俞', label: '俞 月刂 frame', contours: [2, 3, 4, 7], digest: YU_DIGESTS['俞'] },
   { host: '⺝', label: '⺝ upper bar', contours: [1], box: [195, 229, 445, 292],
-    digest: '7ba2ecdf2fe192c994f70f9a148cf1dc7624c34c97a1788f26651037ea8f35b7' },
+    digest: '1bbe35f1d9c18818faf45cf2310f394faad38b29e193013c1fc12e29435c4e38' },
   { host: '⺝', label: '⺝ lower bar', contours: [2], box: [195, 96, 445, 159],
-    digest: '7ba2ecdf2fe192c994f70f9a148cf1dc7624c34c97a1788f26651037ea8f35b7' },
+    digest: '1bbe35f1d9c18818faf45cf2310f394faad38b29e193013c1fc12e29435c4e38' },
 ]
 
 /** 兪's 肉 form: the 冂 and the two dots of ⺀, contours 4–7 of 兪's glyph. */
@@ -85,7 +85,7 @@ const YU_JIAN = { host: '俞', label: '俞 刂', contours: [2, 4], digest: YU_DI
  * has neither that width nor that height, and the pair then reads as two parts stood apart.
  */
 const JIE = { host: '㓞', keep: 'whole', keepParts: 0, contours: [0, 1, 2, 3, 4, 5, 6],
-  digest: '751eb13018db2212efc045350a45782cea85daa9acea6fd267fe3e02eee678d5' }
+  digest: '71238e2b09e55e4ba90429bf672cd9d100f11fce2bb12d907372591f2af577ca' }
 
 /** 𣱪's 气 frame: its three bars, slant and hook. The glyph's other 气 contour is 票's 示 bar,
  *  which belongs to the inside and is left out. */
@@ -113,19 +113,19 @@ export const CONSTRUCTS = {
   // Apply at every depth so a side component has the same form as the standalone drawing.
   '⿳𠂉一乙': { host: '气', nested: true, cuts: [
     { host: '气', label: '气 first three strokes', contours: [0, 1, 3],
-      digest: '22629c2788919f3c1b3471a77e9a1f8843583acd2fa8c0922d3703a030588d19' },
+      digest: '92eb29568e177fa922e0e3e0ff2365bd913e8dac0f61560decb75d763add8f12' },
     { host: '乙', label: '乙 closing stroke', contours: [0, 1], box: [153.25, -78.75, 962.5, 447.75],
-      digest: 'ad473c2c2cf293512d44377319d9421cfb26b8ca149417bebf81994b8a341679' },
+      digest: '3ff13f71487ba590b8a1368adc2f0d31b3ac5be143609dae8521b6f9c7db934d' },
   ] },
   '⿰⿻三丨刀': JIE,
   // ⿲𰀪丨⿱丶丶, 眔's lower half with 𰀪 and two dots, as the Kaisho export's 眔 draws it: its five
   // strokes stand apart (8 and 6 the 𰀪, 1 the stem, 7 and 5 the dots), one cut per leaf. The cuts
   // fill the description's place; alone, they stay where 眔 sets them.
   '⿲𰀪丨⿱丶丶': { host: '眔', nested: true, fill: true, cuts: [
-    { host: '眔', label: '眔 𰀪', contours: [8, 6], digest: 'c64879c4a5b1ea6bab191c69549cfce19af842d496ddd279d505cd49f6b338f2' },
-    { host: '眔', label: '眔 丨', contours: [1], digest: 'c64879c4a5b1ea6bab191c69549cfce19af842d496ddd279d505cd49f6b338f2' },
-    { host: '眔', label: '眔 upper 丶', contours: [7], digest: 'c64879c4a5b1ea6bab191c69549cfce19af842d496ddd279d505cd49f6b338f2' },
-    { host: '眔', label: '眔 lower 丶', contours: [5], digest: 'c64879c4a5b1ea6bab191c69549cfce19af842d496ddd279d505cd49f6b338f2' },
+    { host: '眔', label: '眔 𰀪', contours: [8, 6], digest: '3214ab33708813d956473742da9c28d869ba81578942808227417f84a0f34251' },
+    { host: '眔', label: '眔 丨', contours: [1], digest: '3214ab33708813d956473742da9c28d869ba81578942808227417f84a0f34251' },
+    { host: '眔', label: '眔 upper 丶', contours: [7], digest: '3214ab33708813d956473742da9c28d869ba81578942808227417f84a0f34251' },
+    { host: '眔', label: '眔 lower 丶', contours: [5], digest: '3214ab33708813d956473742da9c28d869ba81578942808227417f84a0f34251' },
   ] },
   // The flesh form is a shape of 月, so a layout gives it the place it gives 月 (`like`).
   '⿵冂⺀': { host: FLESH.frame, hosts: [FLESH.frame, FLESH.dots], nested: true, like: '月', draw: fleshParts },
@@ -195,7 +195,7 @@ function narrowed(frame, by) {
 function fleshParts(records, region, atRoot) {
   const frameRecord = records?.[FLESH.frame], dotsRecord = records?.[FLESH.dots]
   if (!frameRecord || !dotsRecord) return []
-  const digests = [frameRecord, dotsRecord].map(record => hexOf(JSON.stringify(record.p)))
+  const digests = [frameRecord, dotsRecord].map(record => outlineDigest(record.p))
   const indices = FLESH.faces.find(face => face.frame === digests[0] && face.dots === digests[1])?.contours
   if (!indices) return []
   const glyph = partOf(frameRecord), donor = partOf(dotsRecord)
@@ -252,7 +252,7 @@ export function constructParts(spec, out, records = null, face = null, atRoot = 
     const pieces = []
     for (const cut of spec.cuts) {
       const record = records[cut.host]
-      if (!record || hexOf(JSON.stringify(record.p)) !== cut.digest) return out
+      if (!record || outlineDigest(record.p) !== cut.digest) return out
       const source = partOf(record)
       pieces.push([cut, derived(source, (cut.contours ?? []).map(i => source.contours[i]))])
     }
@@ -272,7 +272,7 @@ export function constructParts(spec, out, records = null, face = null, atRoot = 
   const record = records?.[spec.host]
   if (!spec.body && !record) return out
   // A stored cut names the outline it was made for: another export keeps its own drawing.
-  if (!spec.body && spec.digest && (!record || hexOf(JSON.stringify(record.p)) !== spec.digest)) return out
+  if (!spec.body && spec.digest && (!record || outlineDigest(record.p) !== spec.digest)) return out
   const body = spec.body ? partOf(spec.body)
     : (() => {
         const glyph = partOf(record), contours = (spec.contours ?? []).map(i => glyph.contours[i]).filter(Boolean)
@@ -296,8 +296,8 @@ export function constructParts(spec, out, records = null, face = null, atRoot = 
 export const BODY_FORMS = {
   '囪': {
     host: '囱',
-    keep: { 'f3b630d190dd20c70130b2b037955a13dc05833fc5f72ddc3a059dac1beee9b2': [0, 1, 2] },
-    body: { '2e76d4d2c8063f3277e1ba9bacba05ff555239d79aa05ab9a8d3979569d0933c': [0, 1, 2, 3] },
+    keep: { '89f7b08019d804682d962a91b4819911ceaadc8ffe588e9d7d0e4205e57115e8': [0, 1, 2] },
+    body: { '313f05b1cdce396640a505d50e72c475a4eeb958a958332a93f813c76c1626e8': [0, 1, 2, 3] },
   },
 }
 
@@ -317,12 +317,12 @@ export const IVD_FORMS = {
     forms: {
       sans: {
         font: 'Noto Sans CJK JP 2.004',
-        digest: 'e735d8c416d947ebe873f00a8277d10b34600cb12322ae8fa5ceb2ee6fd4ea8b',
+        digest: '8adc6c4981b9ab67edac246bfeebdacf189c46169fc465282a8b6a1495199ade',
         body: {"b":[32,-80,950,840],"p":[["MQ2Q2LLLLLLLLLLLLQ2Q2Q2Q2Q2Q2Q2LLLLLLLLLQ2Q2Q2LQ2Q2Q2LQ2Q2LLLQ2Q2","FA2YDKsMDgw4DIgLxgsCC0gLhApICygLZAcoC2QHIA08BiANPAYoCzgCKAs4AiAKPAYgCjwGQAjMAEAIzAA0BzQHNAerBTIG+gNfBUgCjASAAPADngDQA8MAoQPoAHIDCgFDAywBFANAAfQC+gE8A7MCiwNsA9oDIAQ0BCAEwP5MBcD+TAVE/6gLRP+oC9D+3AzQ/twMZAWsC2QFHAzgBdgLFAZxC08GCQuKBpUKwAYgCvYGtAkcByQJhAZ+CWAG4QkwBkQKAAagCssF/AqWBUALZAVYBmQFDwfQBcAHQwZwCLYGGAk0B9gONAfYDkAIbApACHQLGwlgDA4KSw0BCxQODAw=","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],["MLLQ2","ZAdACGQHIArkCiAK3AkkCbAIQAg=","AAAAAAAAAAAAAAAAAAAAAAAAAAA="],["MLLL","TAXoAagL6AGoC0gATAVIAA==","AAAAAAAAAAAAAAAAAAAAAA=="],["MLLL","TAXYAkwFZASoC2QEqAvYAg==","AAAAAAAAAAAAAAAAAAAAAA=="]]},
       },
       serif: {
         font: 'Noto Serif CJK JP 2.002',
-        digest: 'bb54b23a604baa92944b75b214089e4e51d01bc26b0474f0bcf229741643e795',
+        digest: '816f0649db4a0db87c4e5c578cb152e8931d77107533b0f12f426ccd23b59c2f',
         body: {"b":[26,-78,956,838],"p":[["MLQ2Q2LQ2Q2LLQ2Q2Q2LLLLQ2Q2Q2LQ2Q2LLLQ2Q2LQ2Q2Q2Q2Q2Q2Q2Q2Q2LLQ2Q2Q2Q2Q2LLQ2Q2Q2Q2LQ2Q2Q2Q2Q2Q2LLLQ2Q2LLLLLLLLLQ2L","XARoBVwEXAVmA8kEaAJGBGoBxANoAFgDiAAYA4QBbwN6AtYDbwM+BFwEsARcBMj+hATI/roEyP7sBNj+HQXo/jwF/f5cBRL/XAUg/1wFxP+EC8T/hAvo/qwL6P7WC+j+CQz5/jsMCv9hDB//hgw0/4gMQP+IDMAExwzMBPMM4gQfDfgENA0QBewLCAZcC2gFvAVoBZQG3QVeB1wGJwjbBuQIXAfMCEQHEgkYB1gJ1gaeCZQG1QlJBgwK/gUkCrgFZAqVBZcKogXLCq4F5graBQELBgb4CkIG8Ap+BroKuwaECvgGFgooB6cJVwf0CGgHPAmcB4QOnAffDpwH8A7cB7wOCgh9Dj4IPw5xCAgOngjQDcwIrA3oCIgNBAmIDQQJxAwQCNwJEAj8CugI7gvGCd8MowqcDXgL4Q1aCwUOXgspDmELRA58C+wMjAySDBcMKgyiC8ELLAtMC7QKHAveCugKCQuzCjQLhgpYC1kKfAs8CpILIAqoCyAKqAtkCbwKXAe8ClwHiAyhB5QMvgeuDNoHyQzgB/AMVAYYDVQGvAoEArwKJAJIClQGSApUBhAIsAAQCNQAnAe8B5wHZAaYBuAErAVcBOgF","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],["MLQ2L","XAdICuAKSAq2CSQJVAgQCFwHEAg=","AAAAAAAAAAAAAAAAAAAAAAAAAAA="],["MLLL","hAv0BIQL6AJcBegCXAX0BA==","AAAAAAAAAAAAAAAAAAAAAA=="],["MLLL","XAV0AoQLdAKECzgAXAU4AA==","AAAAAAAAAAAAAAAAAAAAAA=="]]},
       },
     },
@@ -342,7 +342,7 @@ export const IVD_FORMS = {
  */
 export function ivdParts(spec, text, record, style, region, atRoot) {
   const form = spec.forms[style]
-  if (!form || !record || hexOf(JSON.stringify(record.p)) !== form.digest) return null
+  if (!form || !record || outlineDigest(record.p) !== form.digest) return null
   const part = partOf(form.body)
   const target = atRoot ? part.box.slice() : region
   return [{ ...placed(part, part.box, target, partInk(part), `IVS ${spec.label} (${form.font}): ${text}`), fixed: true }]
@@ -376,8 +376,8 @@ function carried(contour, from, into) {
  */
 export function bodyForm(record, host, spec) {
   if (!record || !host) return null
-  const keep = spec.keep[hexOf(JSON.stringify(record.p))]
-  const body = spec.body[hexOf(JSON.stringify(host.p))]
+  const keep = spec.keep[outlineDigest(record.p)]
+  const body = spec.body[outlineDigest(host.p)]
   if (!keep || !body) return null
   const frame = partOf(record), source = partOf(host)
   return derived(frame, [

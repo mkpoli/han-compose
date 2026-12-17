@@ -149,10 +149,10 @@ export declare const BODY_FORMS: {
     囪: {
         host: string;
         keep: {
-            f3b630d190dd20c70130b2b037955a13dc05833fc5f72ddc3a059dac1beee9b2: number[];
+            '89f7b08019d804682d962a91b4819911ceaadc8ffe588e9d7d0e4205e57115e8': number[];
         };
         body: {
-            '2e76d4d2c8063f3277e1ba9bacba05ff555239d79aa05ab9a8d3979569d0933c': number[];
+            '313f05b1cdce396640a505d50e72c475a4eeb958a958332a93f813c76c1626e8': number[];
         };
     };
 };

@@ -1,7 +1,7 @@
 {
   "sans": {
     "特": [
-      "2a2e661a40c340dea08d6c60a54d36bc15dcb30ed0abd64758c483bbbe65f983",
+      "22fe1d936a669664dc003f36e6a71d4fb115362bff30c175558bd45a557301e7",
       [
         6,
         7,
@@ -10,7 +10,7 @@
       ]
     ],
     "奴": [
-      "4344dc16bd458f5e85ab7847f7e016423f4465ebf697afb48acd94dbaa6fe30b",
+      "4db4ab472448fc3ccde6d541fb5550aeda56c21a662278c77d3e4cc06e9438f3",
       [
         3,
         4,
@@ -19,7 +19,7 @@
       ]
     ],
     "鳴": [
-      "0a64df1e3b2e2892e4830a8b95aa9305fb85183234fe9a6d35d09e17755acc3e",
+      "5016320291729a2964f1a9abfd5d983bb4555fd5e5f5e2b8ac1b74eeda66264b",
       [
         0,
         1,
@@ -37,7 +37,7 @@
   },
   "serif": {
     "特": [
-      "9c55574da32c2a9cc6fceeb9c1700d48e22320ceff72fa2dac34e05b95865e89",
+      "c96fc1239bf2f4bdf169751ccbbcff9e8923b45afcd9ad8f1b824bc6f9fd5907",
       [
         6,
         7,
@@ -46,7 +46,7 @@
       ]
     ],
     "奴": [
-      "85c2bfea04d159a73be3cec294ae152b93e89497ddd70a4eef3197c300671ac1",
+      "85d27baef99eb4ac2ff4bcfab3b3843b75bf83820e671440337491c03f87a151",
       [
         3,
         4,
@@ -55,7 +55,7 @@
       ]
     ],
     "鳴": [
-      "52046551822f9e2e434faea4ee5d406f3791eb316225fc9d9c9dfe1e3ed54bd3",
+      "293c71c24fad91e2b8a283cacec27274a4b57eb35a2a1b2e54856405488d80e0",
       [
         0,
         1,
@@ -75,20 +75,20 @@
   },
   "regular": {
     "特": [
-      "546d9e31b1f809bc755f55fb6d70818e833d4c7a7d345c48b8b608a90865e36f",
+      "6ef6dcac4db7c9be458a8e42109c6111964c8d2596f17dfaf5e264bcc2ff039b",
       [
         3
       ]
     ],
     "奴": [
-      "67ba1627cb9b0af88f166c55fe4d52ee4cd0df37be41ece8e690b5193802ad1d",
+      "bdc4277ea5916cd08190abe2021a607718e126db3af917ad3c330c8d25ac114e",
       [
         0,
         1
       ]
     ],
     "鳴": [
-      "b40260f249a5645d60e986c75e1923e91518966dcc9c5f57841de8dd0da14cd8",
+      "3235c9a8e27b43677d04044453a0033bb094ccc5fcadccd9f9763c2597eede46",
       [
         0,
         1,
@@ -102,20 +102,20 @@
   },
   "fangsong": {
     "特": [
-      "82c1d44264db39d32c32fe2608b5048b426a01953bc2b4abb2bfaf94a73feb00",
+      "a9987e233c3908d7767138afc44b666e0462ae762318b547ffbeaf23ab1f7199",
       [
         1
       ]
     ],
     "奴": [
-      "00583d2f18c8cbe43ff428161c66c88eb84d11b8c78cf42dc46c9970be5e138c",
+      "06e5cbce1587cd7f2d669f2a6cc17a14994418fd58525a58b4918b90ba2e623e",
       [
         1,
         2
       ]
     ],
     "鳴": [
-      "7898a157d94cedf423ddb5b242aac552e02e2210322d6bb3e44dd53718cdd939",
+      "3283b8d065ad2d41248117dc42ba2d1f9d9611c84e8c0fd4ad63126cc551c8f1",
       [
         0,
         1,
@@ -128,20 +128,20 @@
   },
   "pen-writing": {
     "特": [
-      "6157dfdea0f25c6b40834d0e73515604885af58a152f8e1c1e32c73c4b9757f0",
+      "56d8c968c5f4c7cdc2448bb869be1f4a06151d956d1ab01ca4aa004340af1456",
       [
         1
       ]
     ],
     "奴": [
-      "ed768c50daa1842b3017c1510cde236a528feb75819d5918aa4400c7cef3700f",
+      "f00708ec4892c9c06c95fe43bdea3dab23c37729f291a9a93f830a108cae2544",
       [
         0,
         2
       ]
     ],
     "鳴": [
-      "c4ee987250da4a9ed8d393c43ce059ca0bfcfb254ea7afcd0c05ed9d20f1b312",
+      "add12bb95739c501f498fd04574d5a054b4069b7763bd0c2ed22f08b9d7cca89",
       [
         0,
         1,
@@ -155,19 +155,19 @@
   },
   "woodblock": {
     "特": [
-      "6b033462e4112fbdad05852b96f61ac731eab10c6aaf1c66db311593cbb3625b",
+      "4bd17650b2486f7ed8bb17436284f98e1639a8073fcbe5dc7a25be978abccca4",
       [
         2
       ]
     ],
     "奴": [
-      "2e0a506fce6a5a5d1e445aa0126e0975ff27cc5e4c85c52b2b168473b8c81927",
+      "3469df5a471135f6e1cbae794b052336c2a61477f095946a1382b53c3a294a40",
       [
         1
       ]
     ],
     "鳴": [
-      "92b1fdb580ffdf2d8929abca882303ddca3cfc2cd19902ea2a53d166146ee625",
+      "8438012ca9e32fc43beeb1f910f2e8a0b00212a11acb6b5b6852a557bff49fda",
       [
         5,
         7,
