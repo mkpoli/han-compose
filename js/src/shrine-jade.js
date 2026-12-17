@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { contourSections, cutContours, derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // R+07AB (https://rare.glyphatlas.org/ja/entry/1963), Mika-jinja (Misato, Saitama)
 // hanging plaque (Taisuke.Kasuya, CC BY-SA 4.0,
@@ -13,46 +13,46 @@ import { hexOf } from './sha256.js'
 const faces = {
   sans: {
     grass: [62, 654, 941, 846],
-    top: { host: '夌', contours: [0, 1, 2, 7, 8], digest: '2af35d6a2656cd6734dd76098369a88f1b5668a597c8fa22f452db9f39c4e424', box: [62, 290, 462, 636], weight: [1.20, 0.70] },
-    foot: { host: '麵', contours: [1, 2, 4, 5], digest: '06770e5c308b82d94f8b5fe611129bcf0fba8afcb6a5129961adb963fd97afe8', box: [29, -80, 964, 334], weight: [0, 0.20] },
+    top: { host: '夌', contours: [0, 1, 2, 7, 8], digest: 'f907343a170b6a67d7ef46fc57585f262a9d6a0236c9abb6cc7bb507b4e84879', box: [62, 290, 462, 636], weight: [1.20, 0.70] },
+    foot: { host: '麵', contours: [1, 2, 4, 5], digest: 'af5e16e86d3cb30d8088f2411d2434ee1a25d3952a9a257e2d00e00c82bad2d3', box: [29, -80, 964, 334], weight: [0, 0.20] },
     jade: [484, 54, 956, 626],
   },
   serif: {
     grass: [44, 656, 957, 844],
-    top: { host: '夌', contours: [0, 1, 2, 3, 8], digest: '7aaa7594c18c9954eebb712bd3978c012a5f27170b943747394b6011b8c282fc', box: [66, 292, 468, 630], weight: [1.25, 0.80] },
-    foot: { host: '麵', contours: [9, 11, 12, 13], digest: 'ff0fbc45535f7b38f2439fa06cd31d639d8f0d6a4fbfc2a2df1fd737fc91f3e3', box: [37, -78, 975, 332], weight: [0, 0.20] },
+    top: { host: '夌', contours: [0, 1, 2, 3, 8], digest: 'e8dc64164e2c4e81cc5a562ec30b34ded61171ad619e8150b0cd944c6c054f27', box: [66, 292, 468, 630], weight: [1.25, 0.80] },
+    foot: { host: '麵', contours: [9, 11, 12, 13], digest: '564f2b4c7e488762a3e1e1e476318ce38b3d9a8b24b89a0702511b2b0362aa48', box: [37, -78, 975, 332], weight: [0, 0.20] },
     jade: [488, 52, 958, 632],
   },
   woodblock: {
     grass: [73, 636, 936, 878],
-    top: { host: '圥', contours: [0], digest: '50a92a4296467c9f7aa00513d73e84aff21e56fa6fd592f67cc7c74ec54530de', box: [52, 298, 468, 636], weight: [1.25, 1.35] },
+    top: { host: '圥', contours: [0], digest: '7661f3003b59a6e2575594c73b06efe1b0c67ba3ea7f134f48b125997d5e8b87', box: [52, 298, 468, 636], weight: [1.25, 1.35] },
     // In 處, contour 2 encloses the whole 夂 and contour 0 opens its counter.
-    foot: { host: '處', contours: [0, 2], digest: '2a944fb12498cce9ad85a3b460e4893079fe763b3a8776b7442123707da68e8b', box: [46, -96, 954, 300], sweep: [627, 841, 150] },
+    foot: { host: '處', contours: [0, 2], digest: '81164592d755deda2e1c38b40f69569b1113fdcb0dbb69d9d135a598aa031f27', box: [46, -96, 954, 300], sweep: [627, 841, 150] },
     jade: [492, 46, 948, 628],
     jadeWeight: [0.95, 0.55],
     fixedWeight: true,
   },
   fangsong: {
     grass: [90, 608, 908, 818],
-    top: { host: '贊', sections: [[6, 0, 13], [6, 26, 83]], digest: '94dc9e439f3822418f8580adf6293923dd21d5db977ec8d3022aee8e86f18923', box: [66, 294, 482, 608], weight: [0.15, 0.25] },
+    top: { host: '贊', sections: [[6, 0, 13], [6, 26, 83]], digest: '82dd76996a640ac0b959268827ee068e01f67c42e6e614d0e785198827d2e6de', box: [66, 294, 482, 608], weight: [0.15, 0.25] },
     // In 處, contour 1 encloses 夂 with 几 fused at commands 35..71, and contour 2 opens its counter.
-    foot: { host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '722af9da37d8e0343ff9dd91cbc60bdd5765cb9b0eb92614aa0642cb5e272923', box: [52, -96, 954, 304], weight: [-0.08, 0.02], sweep: [535, 746, 175] },
+    foot: { host: '處', sections: [[1, 0, 34], [1, 72, 82]], contours: [2], digest: '79fe093135f6d0fc80a098e88677fe305934c94a8f3dec6262afd771bb5655e9', box: [52, -96, 954, 304], weight: [-0.08, 0.02], sweep: [535, 746, 175] },
     jade: [452, 36, 940, 604],
     jadeWeight: [0.65, 0.30],
     fixedWeight: true,
   },
   regular: {
     grass: [128, 624, 868, 824],
-    top: { host: '夌', contours: [2], digest: '7f629b89013b0cd88c04391d2094c0a8d89fdb2ab49bc76a2c7692c3e8a8dda8', box: [84, 284, 464, 614], weight: [1.05, 0.55] },
-    foot: { host: '麵', contours: [0, 1], digest: 'ed53c4ad4f73b97a25d65ff588dec58dbb4d494673542185ed4861f8cc04f8ed', box: [56, -70, 960, 314] },
+    top: { host: '夌', contours: [2], digest: '34057904ca1565ffe44c4628fc354a77491e659611feecc63b4f2bf4818e892a', box: [84, 284, 464, 614], weight: [1.05, 0.55] },
+    foot: { host: '麵', contours: [0, 1], digest: '9e2861f370ef079b3819d0b7fcd2fc9d66fc7f9f70dc9193d83ce6f2134f9b89', box: [56, -70, 960, 314] },
     jade: [496, 74, 946, 610],
     jadeWeight: [0.60, 0.25],
     fixedWeight: true,
   },
   'pen-writing': {
     grass: [108, 612, 890, 830],
-    top: { host: '夌', contours: [0], digest: '1f6225db987f9a178fc4d8979c113c9bde1850d3360a70b5d84388e6abe98272', box: [76, 260, 464, 608], weight: [-0.48, -0.28] },
-    foot: { host: '麵', contours: [8, 10], digest: 'e9730770b34d2f5a33019030e0ba856b9847620cc244e636aabb96c6a5b2890b', box: [40, -82, 969, 326] },
+    top: { host: '夌', contours: [0], digest: '111a6d65506f8d3cfeee8aed8bef0ccf3db9a20dbfd00bf3c6e90464763acf79', box: [76, 260, 464, 608], weight: [-0.48, -0.28] },
+    foot: { host: '麵', contours: [8, 10], digest: '05275ce6d31c91ebdd331bf916e54d01cdf54b2728b32aa61a2e1b61767e83d3', box: [40, -82, 969, 326] },
     jade: [494, 52, 948, 602],
     jadeWeight: [-0.42, -0.20],
     fixedWeight: true,
@@ -63,7 +63,7 @@ const digests = new WeakMap()
 
 function recordDigest(rec) {
   let d = digests.get(rec)
-  if (!d) { d = hexOf(JSON.stringify(rec.p)); digests.set(rec, d) }
+  if (!d) { d = outlineDigest(rec.p); digests.set(rec, d) }
   return d
 }
 

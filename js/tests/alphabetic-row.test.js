@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Composer } from '../src/compose.js'
-import { alphabeticLines, alphabeticRun, fitMetricFrame, hasAlphabeticBlock, isMetricLetter } from '../src/alphabetic-row.js'
+import { alphabeticLines, alphabeticRun, fitMetricFrame, hasAlphabeticBlock, isMetricLetter, lettersOnly } from '../src/alphabetic-row.js'
 import { sketch } from '../src/loader.js'
 import { regularLatinSource } from '../src/regular-latin.js'
 import constants from '../src/constants.json' with { type: 'json' }
@@ -41,6 +41,28 @@ describe('alphabetic-row metric helpers', () => {
     for (const ch of ['气', '木', 'あ', '한', 'ㄅ', '҂', '-', '.', '⬚', '⿰', 'Xe', '']) {
       expect(isMetricLetter(ch)).toBe(false)
     }
+  })
+
+  it('carries punctuation in a run that holds a letter or digit', () => {
+    expect(alphabeticRun(['⿲', '0', '.', '9'])).toEqual(['0', '.', '9'])
+    expect(alphabeticRun(['⿰', 'A', '!'])).toEqual(['A', '!'])
+    expect(alphabeticRun(['⿰', '.', '.'])).toBeNull()
+    expect(alphabeticRun(['⿰', '木', '.'])).toBeNull()
+  })
+
+  it('never raises a part into the letters above it', () => {
+    const cut = () => ({ origin: 'learned 鯊', gap: -60, source: [0, 0, 900, 600], target: [50, 0, 950, 500],
+      part: { contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false]],
+        light: Float64Array.from([0, 0, 900, 0, 450, 600]), heavy: Float64Array.from([0, 0, 900, 0, 450, 600]) }], box: [0, 0, 900, 600] }, weight: [0, 0] })
+    const above = (/** @type {string} */ char) => [{ origin: `glyph ${char}`, target: [300, 520, 700, 900] }]
+    const composer = new Composer(makeStore(), { fontStyle: 'regular' })
+    expect(lettersOnly(above('9'))).toBe(true)
+    expect(lettersOnly(above('木'))).toBe(false)
+    const letters = cut(), han = cut()
+    expect(composer.closed([letters], above('9'))).toBe(false)
+    expect(letters.target).toEqual([50, 0, 950, 500])
+    expect(composer.closed([han], above('木'))).toBe(true)
+    expect(han.target[3]).toBeGreaterThan(520)
   })
 
   it('detects nested alphabetic blocks for sketch shard loading', () => {

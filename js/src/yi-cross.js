@@ -1,34 +1,34 @@
 // @ts-nocheck
 import { derived, mapped, partInk, partOf, placed } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // The unencoded 弋 form uses the same 十 and hook as ⿽戈十 (𢦏).
 // FangSong draws 𢦏 as the frame of 戴. Its inner 異 is outside the selection.
 const forms = {
-  sans: { digest: 'd26b6ef7e5890cb0d66621d22a2da89e51b468386401dba1273388508d4d8d0f', outer: [0, 1, 2], ge: [0, 1, 2, 5], ten: [3, 4] },
-  serif: { digest: 'f11daabbc6ac15c7cbff98c6d91fbb5c23a91a149a1f887c1972ba0f483094a9', outer: [0, 2, 3], ge: [0, 2, 3, 4], ten: [1, 5] },
-  fangsong: { digest: '106a25d96cdd4f0f419767c92cf1d46d5391d27179f6b2422b0053d8a83f3c5d', dot: 7,
+  sans: { digest: '288ba324a0ea985a918e09abd9947e698dac750c01cc2b457831ffc6bd961454', outer: [0, 1, 2], ge: [0, 1, 2, 5], ten: [3, 4] },
+  serif: { digest: 'fa062e5643837b35a651f5abd7ceaf9080696a927c8277825e1efafd71befd4d', outer: [0, 2, 3], ge: [0, 2, 3, 4], ten: [1, 5] },
+  fangsong: { digest: '5773c16482963c82cbab6dbfca1c973a03a991a704f1da033ee169c12b82b9e9', dot: 7,
     hook: [[0, 3], [6, 14], [32, 59], [70, 80]], cross: [[14, 32]] },
-  regular: { digest: '2c79ad8bf5b9bebaa68741710a8fe51f09974e0798941894b6d23f15df6ed433', dot: 1,
+  regular: { digest: 'dd9234e2890a4a04ae1775bfa9fb353d1fa07bdc5062b59dd744926e3ff1bc15', dot: 1,
     hook: [[0, 7], [30, 48], [57, 70], [77, 80]], cross: [[7, 30]] },
-  'pen-writing': { digest: 'ccb55af7bfe9e26ad40cec8d3c22bce14cf34a7909a6fa0fd28d4c8fe40497e2', dot: 1,
+  'pen-writing': { digest: '423934c9b0a7cabd662efa1c5889ebc16db6e523107f6265d45d84942646ba14', dot: 1,
     hook: [[13, 31], [42, 60], [100, 133]], cross: [[60, 100]] },
-  woodblock: { digest: 'c9240f9dbb142d4f6b20de09627b840bf287db4c23440a22f24da6861801833d', dot: 1,
+  woodblock: { digest: '8d56b51b0ba5e004705499667652788364cc916c8cdfe49a85a663e99612b203', dot: 1,
     hook: [[0, 8], [13, 24], [38, 45], [48, 50]], cross: [[24, 38]] },
 }
 
 // 哉 has its own 十 and 口 proportions. Cut the complete enclosing form here
 // so a separately fitted 口 cannot move away from its place under the bar.
 const mouthForms = {
-  sans: { digest: '4a088ae5cb05d7f5324c84b429ed28dd1c53ae60785ddcbb86953862c8e70524', outer: [0, 1, 2], ten: [3, 4], mouth: [5, 6] },
-  serif: { digest: 'dd207011e0373378195366c7dc3cf35b90e070c294db6837aaf5f7328e2d7a01', outer: [0, 2, 3], ten: [1, 8], mouth: [5, 6, 7] },
-  fangsong: { digest: 'bec910e337f626a5fea56fa9c11e1553c4aac82b61bf4e5adafd64b41e270250', dot: 3, mouth: [1, 2],
+  sans: { digest: 'f62d491b2d56af0b5ddcbbc42d8b10899a06abdd5b78e38172113d4bd29f2216', outer: [0, 1, 2], ten: [3, 4], mouth: [5, 6] },
+  serif: { digest: '849660d4e2cdb8a0ea2f3b54d5fa3cdafa334a3a827a6e4670c82774aa774b97', outer: [0, 2, 3], ten: [1, 8], mouth: [5, 6, 7] },
+  fangsong: { digest: 'cbfce3964da36b6835971cdfb9366db3e8e1577507adc1dc23ba890b89954213', dot: 3, mouth: [1, 2],
     hook: [[0, 5], [9, 23], [52, 78], [86, 95]], cross: [[23, 52]] },
-  regular: { digest: '0c3a1765e49d19bcfce15b9e1c6ad3fc3b4045003e84155567369353e116cba1', dot: 3, mouth: [1, 2],
+  regular: { digest: 'c93f94fd2a3550e200437b2fe1177db59fdfc27244f48ca896bf54e7e035b367', dot: 3, mouth: [1, 2],
     hook: [[34, 73], [91, 121], [132, 152]], cross: [[0, 34], [152, 152]] },
-  'pen-writing': { digest: 'cd13e9ff48f0a506fc91947eaff4bb3c07becb0f6a44a8262a4f4c49ee6055a0', dot: 1, mouth: [2, 3],
+  'pen-writing': { digest: '38b47be4b31c3ed96de2546e03122a6e57c5118f95396e1d64be9821f6915aaa', dot: 1, mouth: [2, 3],
     hook: [[0, 13], [36, 46], [50, 60], [66, 67]], cross: [[13, 36]] },
-  woodblock: { digest: '8c128fe13c2f9a84c58f522e2ddbc23c1480afdda1afe4451b6fb6a6799f3ee2', body: 2, dot: 3, mouth: [0, 1],
+  woodblock: { digest: '0de3540b4bbb5717ac08d37a6369a82de1741812fa80491acfb4c0333bb6d8d9', body: 2, dot: 3, mouth: [0, 1],
     hook: [[0, 10], [14, 28], [43, 49]], cross: [[28, 43]] },
 }
 
@@ -64,7 +64,7 @@ export function yiCrossParts(composer, node, region) {
   const style = composer.fontStyle, host = yiCrossDonor(node, style)
   if (!host || [host, '弋', '十'].some(ch => composer.excluded(ch)) || (host === '哉' && composer.excluded('口'))) return null
   const record = composer.glyphRecord(host), form = (host === '哉' ? mouthForms : forms)[style]
-  if (!record || hexOf(JSON.stringify(record.p)) !== form.digest) return null
+  if (!record || outlineDigest(record.p) !== form.digest) return null
   const donor = partOf(record), c = donor.contours, main = c[form.body ?? 0]
   const groups = form.outer
     ? [form.outer.map(i => c[i]), form.ten.map(i => c[i])]
@@ -103,7 +103,7 @@ export function yiLowerRightFrame(composer, ch, region) {
   const host = style === 'fangsong' ? '戴' : '𢦏'
   if ([host, ch].some(c => composer.excluded(c))) return null
   const record = composer.glyphRecord(host)
-  if (!record || hexOf(JSON.stringify(record.p)) !== form.digest) return null
+  if (!record || outlineDigest(record.p) !== form.digest) return null
   const donor = partOf(record), c = donor.contours, main = c[form.body ?? 0]
   const contours = ch === '戈'
     ? form.ge.map(i => c[i])

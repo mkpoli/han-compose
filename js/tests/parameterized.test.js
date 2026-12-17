@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
+import { Composer } from '../src/compose.js'
+import { drawnContours, makePart, placed, pointsBox, union } from '../src/geometry.js'
 import {
   isTrivialOverlayModifier,
   parseEnclosureIndex,
   parseOverlayModifier,
+  findHorizontals,
+  settleStemOverlays,
 } from '../src/parameterized.js'
 import { character, files, shards } from './fixtures/small-export.js'
 
@@ -23,6 +27,18 @@ const RI = [
   [160, 40, 230, 760], [770, 40, 840, 760],
   [160, 690, 840, 760], [160, 365, 840, 435], [160, 40, 840, 110],
 ]
+// 申: box in [260..720] + central vertical stem protruding above (to 860) and below (to 0).
+const SHEN = [
+  [160, 260, 230, 720], [770, 260, 840, 720],
+  [160, 650, 840, 720], [160, 455, 840, 525], [160, 260, 840, 330],
+  [465, 0, 535, 860],
+]
+// 由: box in [40..540] + central vertical stem protruding above (to 840).
+const YOU = [
+  [160, 40, 230, 540], [770, 40, 840, 540],
+  [160, 470, 840, 540], [160, 255, 840, 325], [160, 40, 840, 110],
+  [465, 40, 535, 840],
+]
 // ⺵: top bar + four vertical legs creating 3 open-bottom bays.
 const THREE_BAYS = [
   [80, 720, 920, 800],
@@ -31,7 +47,7 @@ const THREE_BAYS = [
 // 丶: small dot.
 const DIAN = [[440, 340, 560, 460]]
 
-function makeSource() {
+function makeSource(weighted = false) {
   const input = {
     ...files,
     ...shards('g', [
@@ -41,9 +57,26 @@ function makeSource() {
       ['一', character('一', YI)],
       ['〢', character('〢', CHUAN2)],
       ['日', character('日', RI)],
+      ['申', character('申', SHEN)],
+      ['由', character('由', YOU)],
       ['⺵', character('⺵', THREE_BAYS)],
       ['丶', character('丶', DIAN)],
-    ]),
+    ].map(([key, record]) => {
+      if (!weighted) return [key, record]
+      // Paired masters grow each 70-unit stem to 110 units without moving its centre.
+      record.G.w = [70, 70]
+      record.G.p = record.G.p.map(([ops, light]) => [ops, light,
+        Buffer.from(Int16Array.from([-80, -80, 80, -80, 80, 80, -80, 80]).buffer).toString('base64')])
+      return [key, record]
+    })),
+  }
+  if (weighted) {
+    const manifest = JSON.parse(files['manifest.json'])
+    manifest.weighted = true
+    Object.assign(manifest.constants, { stem: [[70, 110], [70, 110]],
+      STEM_CURVE: [[70, 0], [70, 0]], PART_STEMS: [0.3, 0.3],
+      PART_SPREAD: [1.2, 1.2], PART_SCALE_LEAST: 0.2, WEIGHT_GROWTH: 3, STATIC: true })
+    input['manifest.json'] = JSON.stringify(manifest)
   }
   return createSource(async name => input[name] === undefined ? null : Uint8Array.from(Buffer.from(input[name])).buffer)
 }
@@ -82,6 +115,103 @@ describe('parameterized modifier parsing', () => {
 })
 
 describe('parameterized overlay composition', () => {
+  it('preserves stroke weight while moving bar gaps into a protruding stem', async () => {
+    const source = makeSource(true)
+    for (const seq of ['⿻[:-1]申二', '⿻[1:]由二', '⿱⿻[:-1]申二口']) {
+      await compose(source, seq)
+      const composer = new Composer(source.store())
+      const parts = composer.compose(seq)
+      const body = parts.find(p => /glyph [申由]/u.test(p.origin))
+      const bars = parts.find(p => p.origin === 'glyph 二')
+      const heights = p => drawnContours(p).map(points => {
+        const ys = Array.from(points).filter((_, i) => i % 2)
+        return Math.max(...ys) - Math.min(...ys)
+      })
+      const bodyStrokes = heights(body).slice(2, 5)
+      const barStrokes = heights(bars)
+      const strokes = [...bodyStrokes, ...barStrokes]
+      expect(Math.max(...strokes) / Math.min(...strokes)).toBeLessThan(1.25)
+      expect(Math.min(...strokes)).toBeGreaterThan(35)
+      for (const p of [body, bars]) for (const w of p.weight) {
+        expect(Number.isFinite(w)).toBe(true)
+        expect(w).toBeLessThanOrEqual(1)
+      }
+      // Warps must not mutate the source shared with native and subsequent compositions.
+      const first = composer.compose(seq)
+      expect(first.map(p => drawnContours(p))).toEqual(parts.map(p => drawnContours(p)))
+    }
+  })
+
+  it('shares the final white space across weighted body counters and attached bars', async () => {
+    const source = makeSource(true)
+    for (const seq of ['⿻[:-1]申二', '⿻[1:]由二', '⿱⿻[:-1]申二口', '⿿⿻[:-1]申二']) {
+      await compose(source, seq)
+      const composer = new Composer(source.store())
+      const parts = composer.compose(seq)
+      const overlay = parts.filter(p => /glyph [申由二]/u.test(p.origin))
+      const bands = overlay.flatMap(p => findHorizontals([p], union(drawnContours(p).map(pointsBox)), 512, false))
+        .sort((a, b) => a.y0 - b.y0)
+      expect(bands).toHaveLength(5)
+      const gaps = bands.slice(1).map((b, i) => b.y0 - bands[i].y1)
+      expect(Math.min(...gaps)).toBeGreaterThan(20)
+      expect(Math.max(...gaps) / Math.min(...gaps)).toBeLessThan(1.12)
+      expect(composer.compose(seq).map(drawnContours)).toEqual(parts.map(drawnContours))
+    }
+  })
+
+  it('clears a weighted bar tip from its enclosure without moving the terminal edge', async () => {
+    const source = makeSource(true)
+    await compose(source, '⿻[:-1]申二')
+    for (const mirrored of [false, true]) {
+      const parts = new Composer(source.store()).compose('⿻[:-1]申二')
+      const body = parts.find(p => p.origin === 'glyph 申')
+      const bars = parts.find(p => p.origin === 'glyph 二')
+      const inkBox = p => union(drawnContours(p).map(pointsBox))
+      const before = inkBox(bars), edge = before[0] + 5
+      const points = [edge - 40, before[1], edge, before[1], edge, before[3], edge - 40, before[3]]
+      const piece = makePart([{ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: points, heavy: points }])
+      const frame = placed(piece, piece.box, piece.box, 0, 'frame')
+      if (mirrored) for (const p of [frame, ...parts]) p.flips = [{ x: true, y: false, about: [500, 400] }]
+      const key = {}, overlay = { frame: key }
+      frame.stemOverlayFrame = key
+      body.stemOverlay = { overlay, body: true }
+      bars.stemOverlay = { overlay, body: false }
+      const frameBefore = drawnContours(frame)
+      settleStemOverlays([frame, ...parts])
+      const after = inkBox(bars)
+      expect(before[0]).toBeLessThan(edge)
+      if (mirrored) {
+        expect(after[2]).toBeLessThan(1000 - edge - 8)
+        expect(after[0]).toBeCloseTo(1000 - before[2], 5)
+      } else {
+        expect(after[0]).toBeGreaterThan(edge + 8)
+        expect(after[2]).toBeCloseTo(before[2], 5)
+      }
+      expect(after[1]).toBeCloseTo(before[1], 5)
+      expect(drawnContours(frame)).toEqual(frameBefore)
+    }
+  })
+
+  it('allows for the smaller movement of a shorter bar beside the spine', () => {
+    const rects = boxes => {
+      const piece = makePart(boxes.map(([x0, y0, x1, y1]) => {
+        const points = [x0, y0, x1, y0, x1, y1, x0, y1]
+        return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: points, heavy: points }
+      }))
+      return placed(piece, piece.box, piece.box, 0, 'test')
+    }
+    const body = rects([[200, 500, 800, 540], [200, 620, 800, 660], [200, 760, 800, 800], [480, 100, 520, 860]])
+    const bars = rects([[100, 100, 900, 140], [400, 300, 850, 340]])
+    const frame = rects([[380, 250, 415, 450]])
+    const key = {}, overlay = { frame: key }
+    frame.stemOverlayFrame = key
+    body.stemOverlay = { overlay, body: true }
+    bars.stemOverlay = { overlay, body: false }
+    settleStemOverlays([frame, body, bars])
+    expect(pointsBox(drawnContours(bars)[1])[0]).toBeGreaterThan(425)
+    expect(pointsBox(drawnContours(bars)[0])[2]).toBe(900)
+  })
+
   it('positions ⿻[x_,x_]冂二, ⿻[_x,_x]冂二, ⿻[__,__]冂二, and ⿻[xx,xx]冂二 distinctly', async () => {
     const source = makeSource()
     const leftCross = await compose(source, '⿻[x_,x_]冂二')
@@ -184,6 +314,48 @@ describe('parameterized overlay composition', () => {
     const pYue = pair(yue)
     expect(yTop(pYue.stem)).toBeGreaterThan(centerY(pYue.box) - 40)
     expect(yBottom(pYue.stem)).toBeGreaterThan(yBottom(pYue.box) + 50)
+  })
+
+  it('places 二 on the lower protruding stem of 申 in ⿻[:-1]申二 and upper stem of 由 in ⿻[1:]由二', async () => {
+    const source = makeSource()
+    const shenEr = await compose(source, '⿻[:-1]申二')
+    const shen = shenEr.parts.find(p => p.origin === 'glyph 申').box
+    const er = shenEr.parts.find(p => p.origin === 'glyph 二').box
+    // 二 sits in the lower stem zone below 申's box (roughly bottom 30% of 申).
+    const shenBoxBottom = yTop(shen) + shen[3] * (1 - 260 / 860)
+    expect(yTop(er)).toBeGreaterThan(shenBoxBottom)
+    // 申's bottom stem reaches into 二's lower bar, and 二 keeps its full horizontal width.
+    expect(yBottom(shen)).toBeGreaterThan(centerY(er))
+    expect(yBottom(shen)).toBeLessThanOrEqual(yBottom(er) + 5)
+    expect(er[2]).toBeGreaterThan(700)
+    expect(shen[2]).toBeGreaterThan(er[2] * 0.72)
+
+    const youEr = await compose(source, '⿻[1:]由二')
+    const you = youEr.parts.find(p => p.origin === 'glyph 由').box
+    const erTop = youEr.parts.find(p => p.origin === 'glyph 二').box
+    // 二 sits in the upper stem zone above 由's box (roughly top 37% of 由).
+    const youBoxTop = yTop(you) + you[3] * (300 / 800)
+    expect(yBottom(erTop)).toBeLessThan(youBoxTop)
+    expect(yTop(you)).toBeLessThan(centerY(erTop))
+    expect(yTop(you)).toBeGreaterThanOrEqual(yTop(erTop) - 5)
+    expect(erTop[2]).toBeGreaterThan(700)
+
+    // Single-bar B (一) also attaches to the protruding stem rather than cutting through the box.
+    const shenYi = await compose(source, '⿻[:-1]申一')
+    const shen1 = shenYi.parts.find(p => p.origin === 'glyph 申').box
+    const yiBot = shenYi.parts.find(p => p.origin === 'glyph 一').box
+    const shen1BoxBottom = yTop(shen1) + shen1[3] * (1 - 260 / 860)
+    expect(yTop(yiBot)).toBeGreaterThan(shen1BoxBottom)
+    expect(yBottom(shen1)).toBeGreaterThan(centerY(yiBot))
+    expect(yBottom(shen1)).toBeLessThanOrEqual(yBottom(yiBot) + 2)
+
+    const youYi = await compose(source, '⿻[1:]由一')
+    const you1 = youYi.parts.find(p => p.origin === 'glyph 由').box
+    const yiTop = youYi.parts.find(p => p.origin === 'glyph 一').box
+    const you1BoxTop = yTop(you1) + you1[3] * (300 / 800)
+    expect(yBottom(yiTop)).toBeLessThan(you1BoxTop)
+    expect(yTop(you1)).toBeLessThan(centerY(yiTop))
+    expect(yTop(you1)).toBeGreaterThanOrEqual(yTop(yiTop) - 2)
   })
 
   it('trims per-column stems and per-row bars in ⿻[,._]〢二', async () => {
