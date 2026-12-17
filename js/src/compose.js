@@ -8456,10 +8456,13 @@ export class Composer {
 
   /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
    *  the character's glyph without the one piece of it that touches no other and is shaped as the
-   *  second operand's glyph is (the 一 of 乌). Null where no piece is, or more than one.
+   *  second operand's glyph is (the 一 of 乌). Null where no piece is, or more than one, and where
+   *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
     if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    const sequence = this.sequenceOf(base)
+    if (sequence && !sequence.startsWith(SUBTRACT)) return null
     const glyph = this.glyph(base), part = this.glyph(taken)
     if (!glyph || !part || glyph.contours.length < 2) return null
     const alike = freePieces(glyph).filter(piece => resembles(derived(glyph, piece.map(k => glyph.contours[k])), part))
@@ -10284,25 +10287,36 @@ function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
   return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
 }
 
-/** A glyph's contours in groups whose ink touches, each a list of contour indices. */
+/** A glyph's contours in groups whose ink touches, each a list of contour indices, by glyph. */
+const FREE_PIECES = new WeakMap()
 function freePieces(glyph) {
-  const size = 400, reach = 1
-  const masks = glyph.contours.map(contour => {
-    const part = derived(glyph, [contour])
-    return grown(fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, EM_BOX), size, reach)
-  })
-  const group = masks.map((_, k) => k)
-  for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
-    if (group[a] === group[b] || !masks[a].some((v, i) => v && masks[b][i])) continue
+  const known = FREE_PIECES.get(glyph)
+  if (known) return known
+  const size = 250, pixel = (EM_BOX[2] - EM_BOX[0]) / size, masks = []
+  const parts = glyph.contours.map(contour => derived(glyph, [contour]))
+  const mask = k => masks[k] ??= fill(groupRings([placed(parts[k], parts[k].box, parts[k].box, 0, '')]), size, EM_BOX)
+  const group = parts.map((_, k) => k)
+  for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
+    const [p, q] = [parts[a].box, parts[b].box]
+    if (group[a] === group[b] || p[0] > q[2] + pixel || q[0] > p[2] + pixel || p[1] > q[3] + pixel || q[1] > p[3] + pixel) continue
+    const one = mask(a), other = mask(b)
+    let meet = false
+    // Ink in one pixel, or in two beside each other, is ink that touches.
+    for (let i = 0; i < one.length && !meet; i++) {
+      meet = Boolean(one[i] && (other[i] || other[i - 1] || other[i + 1] || other[i - size] || other[i + size]))
+    }
+    if (!meet) continue
     const [from, to] = [group[b], group[a]]
     group.forEach((g, k) => { if (g === from) group[k] = to })
   }
-  return [...new Set(group)].map(g => group.flatMap((v, k) => v === g ? [k] : []))
+  const pieces = [...new Set(group)].map(g => group.flatMap((v, k) => v === g ? [k] : []))
+  FREE_PIECES.set(glyph, pieces)
+  return pieces
 }
 
 /** The least share of ink two shapes have in common, each stretched to one square, and the most
  *  their proportions differ by, for one to be read as the other. */
-const ALIKE_INK = 0.6, ALIKE_ASPECT = 1.6
+const ALIKE_INK = 0.8, ALIKE_ASPECT = 1.6
 /** Whether two parts are drawn alike, whatever size each stands at. */
 function resembles(a, b) {
   const size = 64, boxes = [a, b].map(part => bounds([placed(part, part.box, part.box, 0, '')]))

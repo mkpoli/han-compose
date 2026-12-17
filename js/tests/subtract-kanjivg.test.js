@@ -67,6 +67,12 @@ describe('a subtraction KanjiVG names', () => {
     }
   })
 
+  it('takes no free piece out of a character whose description does not hold the operand', async () => {
+    const drawn = await compose(sourceOver(null, { ...soldier, s: '⿱三木' }), '㇯兵丶')
+    expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+    expect(drawn.approximate).toContain('㇯')
+  })
+
   it('keeps a part for each operand where the parts are asked for', async () => {
     const drawn = await compose(sourceOver({ 丶: [2] }), '㇯兵丶', { separate: true })
     expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
