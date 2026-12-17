@@ -17,11 +17,12 @@ const ONE_SIDED_SCALES = [1.0, 0.95]
 const ONE_SIDED_SHIFTS = [0, -10, -20]
 
 /**
- * Whether a placed part can safely undergo rigid target-box repositioning.
+ * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
+ * mark settles its stroke weight, and ordinary spacing moves its target as well.
  * @param {any} p
  */
 function isMovablePart(p) {
-  if (!p || p.fixed || p.cut || p.flips?.length) return false
+  if (!p || p.cut || p.flips?.length) return false
   const [tx0, ty0, tx1, ty1] = p.target
   return tx1 > tx0 && ty1 > ty0
 }
@@ -122,7 +123,7 @@ function scanArchWall(maskA, size, row, midCol, dir, unitX) {
  */
 export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size = GRID_SIZE } = {}) {
   if (!a?.length || !b?.length) return false
-  if (a.some(p => p.cut) || b.some(p => p.cut)) return false
+  if (a.some(p => p.cut) || !b.every(isMovablePart)) return false
   const boxA = union(a.map(p => p.target))
   const boxB = union(b.map(p => p.target))
   const interlock = boxB[3] - boxA[1]

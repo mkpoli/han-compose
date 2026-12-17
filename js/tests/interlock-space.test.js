@@ -173,6 +173,18 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(dx[5]).toBeCloseTo(dx[0], 5)
   })
 
+  test('clears a part of settled weight and leaves a flipped part to ordinary spacing', () => {
+    const topArch = makePlaced([
+      rectContour(120, 620, 880, 700), rectContour(120, 200, 220, 700), rectContour(780, 200, 880, 700),
+    ], [120, 200, 880, 700])
+    const lower = () => makePlaced([rectContour(150, 400, 850, 440), rectContour(460, 60, 540, 400)], [150, 60, 850, 440])
+    const settled = { ...lower(), fixed: true }
+    expect(isInterlockedVerticalPair([topArch], [settled])).toBe(true)
+    expect(resolveInterlockCollision([topArch], [settled], { stem: 80 })).toBe(true)
+    expect(settled.part.contours[0].light[0]).toBeGreaterThan(220)
+    expect(isInterlockedVerticalPair([topArch], [{ ...lower(), flips: ['x'] }])).toBe(false)
+  })
+
   test('never shrinks only the top bar when both ends form right-angle corners (直角, e.g. 臼, 㔾, 日)', () => {
     const leftLeg = rectContour(120, 200, 220, 700)
     const rightLeg = rectContour(780, 200, 880, 700)
