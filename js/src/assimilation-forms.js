@@ -12,6 +12,7 @@ const ISSUE_2576 = 'https://github.com/mkpoli/glyph-atlas/issues/2576'
 const ISSUE_2602 = 'https://github.com/mkpoli/glyph-atlas/issues/2602'
 const ISSUE_2616 = 'https://github.com/mkpoli/glyph-atlas/issues/2616'
 const ISSUE_2664 = 'https://github.com/mkpoli/glyph-atlas/issues/2664'
+const ISSUE_2674 = 'https://github.com/mkpoli/glyph-atlas/issues/2674'
 
 /** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier }[], sources: string[] }[]} */
 const ENTRIES = [
@@ -100,7 +101,6 @@ const ENTRIES = [
     ['𠂇', 'ナ'],
     ['工', 'エ'],
     ['八', 'ハ'],
-    ['厶', 'ム'],
     ['夕', 'タ'],
     ['千', 'チ'],
     ['乂', 'メ'],
@@ -108,7 +108,6 @@ const ENTRIES = [
     ['三', 'ミ'],
     ['礻', 'ネ'],
     ['宀', 'ウ'],
-    ['又', 'ヌ'],
     ['匕', 'ヒ'],
     ['井', 'ヰ'],
   ].map(([han, kana]) => ({
@@ -120,6 +119,27 @@ const ENTRIES = [
     ],
     sources: [ISSUE_2616],
   })),
+  // Katakana + Bopomofo ↔ Han families (#2616 + #2674).
+  {
+    id: '厶',
+    reference: '厶',
+    forms: [
+      { text: '厶', script: 'han', tier: 'attested' },
+      { text: 'ム', script: 'kana', tier: 'attested' },
+      { text: 'ㄙ', script: 'bopomofo', tier: 'attested' },
+    ],
+    sources: [ISSUE_2616, ISSUE_2674],
+  },
+  {
+    id: '又',
+    reference: '又',
+    forms: [
+      { text: '又', script: 'han', tier: 'attested' },
+      { text: 'ヌ', script: 'kana', tier: 'attested' },
+      { text: 'ㄡ', script: 'bopomofo', tier: 'attested' },
+    ],
+    sources: [ISSUE_2616, ISSUE_2674],
+  },
   // Katakana + Hangul ↔ Han families (#2616 + #2664).
   {
     id: '二',
@@ -234,16 +254,61 @@ const ENTRIES = [
     ],
     sources: [ISSUE_2576],
   },
+  // Common-Han Bopomofo ↔ Han pairs omitted by Unihan kStrange (issue #2674).
+  ...[
+    ['勹', 'ㄅ'],
+    ['攵', 'ㄆ'],
+    ['冂', 'ㄇ'],
+    ['厂', 'ㄏ'],
+    ['彳', 'ㄔ'],
+    ['幺', 'ㄠ'],
+    ['尢', 'ㄤ'],
+    ['儿', 'ㄦ'],
+    ['凵', 'ㄩ'],
+    ['万', 'ㄪ'],
+    ['兀', 'ㄫ'],
+    ['广', 'ㄬ'],
+  ].map(([han, bopomofo]) => ({
+    id: han,
+    reference: han,
+    forms: [
+      { text: han, script: 'han', tier: /** @type {EvidenceTier} */ ('attested') },
+      { text: bopomofo, script: 'bopomofo', tier: /** @type {EvidenceTier} */ ('attested') },
+    ],
+    sources: [ISSUE_2674],
+  })),
+  // Bopomofo + Hangul ↔ Han families (#2664 + #2674).
+  {
+    id: '匚',
+    reference: '匚',
+    forms: [
+      { text: '匚', script: 'han', tier: 'attested' },
+      { text: 'ㄈ', script: 'bopomofo', tier: 'attested' },
+      { text: 'ㄷ', script: 'hangul', tier: 'editorial' },
+      { text: '\u1103', script: 'hangul', tier: 'editorial' },
+      { text: '\u11AE', script: 'hangul', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2664, ISSUE_2674],
+  },
+  {
+    id: '一',
+    reference: '一',
+    forms: [
+      { text: '一', script: 'han', tier: 'attested' },
+      { text: 'ㄧ', script: 'bopomofo', tier: 'attested' },
+      { text: 'ㅡ', script: 'hangul', tier: 'editorial' },
+      { text: '\u1173', script: 'hangul', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2664, ISSUE_2674],
+  },
   // Hangul Jamo + Hangul Compatibility Jamo ↔ Han component pairs (issue #2664).
   ...[
     ['𠃍', ['ㄱ', '\u1100', '\u11A8']],
-    ['匚', ['ㄷ', '\u1103', '\u11AE']],
     ['己', ['ㄹ', '\u1105', '\u11AF']],
     ['人', ['ㅅ', '\u1109', '\u11BA']],
     ['从', ['ㅆ', '\u110A', '\u11BB']],
     ['𰀄', ['ㅌ', '\u1110', '\u11C0']],
     ['𮯰', ['ㅍ', '\u1111', '\u11C1']],
-    ['一', ['ㅡ', '\u1173']],
     ['丨', ['ㅣ', '\u1175']],
   ].map(([han, jamos]) => ({
     id: /** @type {string} */ (han),
