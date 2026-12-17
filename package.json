@@ -1,5 +1,8 @@
 {
   "name": "han-compose-monorepo",
   "private": true,
-  "workspaces": ["js"]
+  "workspaces": ["js"],
+  "devDependencies": {
+    "playwright-core": "1.65.0"
+  }
 }
