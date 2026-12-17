@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
-import { centralStem, seatStem } from '../src/interlock-space.js'
+import { centralStem, neckOf, seatStem } from '../src/interlock-space.js'
 import { compose, createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -221,7 +221,7 @@ it('leaves a gap between an arch and what it holds in a static face', async () =
     composer.staticFace = staticFace
     const leg = part([0, 0, 300, 300], [600, 500, 900, 800], 80)
     const held = part([0, 0, 800, top - 100], [100, 100, 900, top], 80)
-    composer.interlocked = [[[leg], [held], 0]]
+    composer.interlocked = [[[leg], [held], 0, staticFace]]
     composer.clearInterlocks([leg, held])
     return leg.target[1] - held.target[3]
   }
@@ -236,7 +236,7 @@ it('keeps what an arch holds centred when one side of it is crowded in a static 
   const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
   const leg = part([0, 0, 300, 800], [870, 0, 1170, 800], 80)
   const held = part([0, 0, 800, 500], [100, 100, 900, 600], 80)
-  composer.interlocked = [[[leg], [held], 0]]
+  composer.interlocked = [[[leg], [held], 0, true]]
   composer.clearInterlocks([leg, held])
   expect(held.target[2]).toBeLessThan(870)
   expect((held.target[0] + held.target[2]) / 2).toBeCloseTo(500, 6)
@@ -262,4 +262,16 @@ it('leaves a part without a central stem where the layout put it', () => {
     expect(seatStem([arch], group, -0.03)).toBe(false)
     expect(group.map(p => p.target)).toEqual(before)
   }
+})
+
+it('finds the neck of 天 above the legs that spread below it', () => {
+  // Two bars, the neck between them at 480, and two legs that stand apart under the second bar.
+  const held = [part([0, 0, 400, 40], [300, 400, 700, 440], 40), part([0, 0, 600, 40], [200, 240, 800, 280], 40),
+    part([0, 0, 40, 120], [460, 280, 500, 400], 40),
+    part([0, 0, 40, 240], [250, 0, 290, 240], 40), part([0, 0, 40, 240], [710, 0, 750, 240], 40)]
+  expect(centralStem(held)).toBeNull()
+  expect(Math.abs((neckOf(held) ?? 0) - 480)).toBeLessThan(4)
+  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
+  expect(seatStem([arch], held, -0.01, neckOf)).toBe(true)
+  expect(Math.abs((neckOf(held) ?? 0) - 491)).toBeLessThan(4)
 })

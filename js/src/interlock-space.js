@@ -134,17 +134,59 @@ export function centralStem(group) {
   return EM_BOX[0] + (axis + 0.5) * (EM_BOX[2] - EM_BOX[0]) / size
 }
 
+/** The neck is looked for in the part's upper share of this size, this close to the part's middle. Its edges
+ *  move sideways by no more than this much for each step down, where the tip of a slanted stroke moves faster. */
+const NECK_DEPTH = 0.5, NECK_OFF = 0.16, NECK_TILT = 0.5
+
 /**
- * Slide what an arch holds so that its central stem stands where the face hangs one: `seat` from the
- * middle of the arch, as a share of the arch's width.
+ * The neck of 天 or 夭, the short stroke that joins its two upper strokes, in em units: the longest upright
+ * run of narrow rows near the middle of the part's upper half. Null where there is none.
+ * @param {any[]} group
+ * @returns {number | null}
+ */
+export function neckOf(group) {
+  const size = 2 * STEM_GRID, mask = fill(groupRings(group), size, EM_BOX)
+  let left = size, right = -1, top = size, bottom = -1
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue
+    const x = i % size, y = Math.floor(i / size)
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+  }
+  const width = right - left + 1, middle = (left + right) / 2
+  /** @type {{ x: number, sum: number, rows: number }[]} */
+  let open = []
+  /** @type {{ x: number, sum: number, rows: number } | null} */
+  let best = null
+  for (let y = top; y <= top + NECK_DEPTH * (bottom - top); y++) {
+    const next = []
+    for (let x = left, start = -1; x <= right + 1; x++) {
+      if (x <= right && mask[y * size + x]) { if (start < 0) start = x; continue }
+      if (start < 0) continue
+      const centre = (start + x - 1) / 2, narrow = x - start <= STEM_WIDTH * width
+      start = -1
+      if (!narrow || Math.abs(centre - middle) > NECK_OFF * width) continue
+      const above = open.find(track => Math.abs(track.x - centre) <= NECK_TILT)
+      const track = { x: centre, sum: (above?.sum ?? 0) + centre, rows: (above?.rows ?? 0) + 1 }
+      next.push(track)
+      if (!best || track.rows > best.rows) best = track
+    }
+    open = next
+  }
+  return best && best.rows > 0.03 * (bottom - top) ? EM_BOX[0] + (best.sum / best.rows + 0.5) * (EM_BOX[2] - EM_BOX[0]) / size : null
+}
+
+/**
+ * Slide what an arch holds so that its central stem, or the neck of 天 or 夭, stands where the face hangs
+ * one: `seat` from the middle of the arch, as a share of the arch's width.
  * @param {any[]} a
  * @param {any[]} b
  * @param {number} seat
+ * @param {(group: any[]) => number | null} [axis]
  * @returns {boolean} Whether `b` was moved.
  */
-export function seatStem(a, b, seat) {
+export function seatStem(a, b, seat, axis = centralStem) {
   if (!a.length || !b.length || !b.every(isMovablePart)) return false
-  const stem = centralStem(b)
+  const stem = axis(b)
   if (stem === null) return false
   const [x0, , x1] = union(a.map(p => p.target)), move = (x0 + x1) / 2 + seat * (x1 - x0) - stem
   for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
