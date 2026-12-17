@@ -44,6 +44,11 @@ describe('⿻丄𬺣 piercing overlay (#728)', () => {
       expect(dBox[1] - sBox[1]).toBeGreaterThan(0.12 * sH)
       expect(sBox[3] - dBox[3]).toBeGreaterThan(0.05 * sH)
       expect(sBox[2] - sBox[0]).toBeGreaterThan(dBox[2] - dBox[0])
+      if (dan.length === 2) {
+        const mouth = union(groupRings([dan[0]]).map(pointsBox))
+        const bar = union(groupRings([dan[1]]).map(pointsBox))
+        expect((mouth[2] - mouth[0]) / (bar[2] - bar[0])).toBeGreaterThan(0.75)
+      }
     })
   }
 })
