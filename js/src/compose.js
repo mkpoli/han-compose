@@ -25,7 +25,7 @@ import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { grassShape, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
+import { grassShape, MIN_VARIANT_CONTOURS, partKey, WHOLE_CUT_CONTOURS } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
@@ -3201,6 +3201,16 @@ export class Composer {
         const cut = this.cutOf(h)
         return !cut || cut.count >= minContours
       })
+    }
+    // A cut that leaves one of the part's dots to its neighbour gives way to the whole ones. 鰱 stays:
+    // `pieceOf` restores its dot.
+    const wholeContours = WHOLE_CUT_CONTOURS.get(this.fontStyle)?.get(`${place}\t${written}`)
+    if (wholeContours !== undefined) {
+      const whole = list.filter(h => {
+        const cut = this.cutOf(h)
+        return !cut || cut.count >= wholeContours || (written === '魚' && h.h === '鰱')
+      })
+      if (whole.some(h => this.cutOf(h))) list = whole
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }

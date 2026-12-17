@@ -84,6 +84,16 @@ export const MIN_VARIANT_CONTOURS = new Map([
   ['卝', 2], ['⺿', 2], ['⻀', 2],
 ])
 
+/** Outlines a whole host cut holds, by style and by place TAB operand. Some hosts give a dot that
+ *  stands apart to the neighbouring part: the lower right dot of 雨 in Nôm Na Tống's 靄 goes to 謁,
+ *  and the fourth dot of 魚 in Kureedo's 魞 to 入.
+ *  @type {ReadonlyMap<string, ReadonlyMap<string, number>>} */
+export const WHOLE_CUT_CONTOURS = new Map([
+  ['woodblock', new Map([['T\t雨', 5]])],
+  ['fangsong', new Map([['T\t雨', 5]])],
+  ['pen-writing', new Map([['L\t魚', 10]])],
+])
+
 /** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, Kangxi Radicals U+2F00..U+2FD5 -> Unified Ideographs, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
 export const partKey = text => {
   const mapped = partKeys.get(text) ?? grassShapes.get(text)
