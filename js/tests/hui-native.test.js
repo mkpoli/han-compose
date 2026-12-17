@@ -86,4 +86,13 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       expect(Math.abs(shan - si)).toBeLessThan(12)
     })
   }
+
+  const [sansFace, sansDir] = localFaces[0]
+  it.if(fs.existsSync(sansDir))('leaves the stretch limit of other nested stacks alone', async () => {
+    const src = localSource(sansDir)
+    const squashed = await compose(src, '⿰⿳土口䒑⿱欠口', { fontStyle: sansFace, exclude: ['𲂞'] })
+    expect(squashed.origins.some(o => o.endsWith('立'))).toBe(false)
+    const sheep = await compose(src, '⿰口⿱羊土', { fontStyle: sansFace })
+    expect(sheep.origins).toContain('learned 善')
+  })
 })

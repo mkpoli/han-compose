@@ -7053,21 +7053,21 @@ export class Composer {
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
-      const stretchLimit = region && this.AXIS[op] === 1 && i === 1
-        ? Math.max(C.STRETCH, C.CELL_STRETCH, 2.3)
-        : C.STRETCH
       const hostStretch = op in this.AXIS ? stretchOf(source.box, box) : 0
-      const preferOwnTop = region && this.AXIS[op] === 1 && i === 0 && hostStretch > 1.35
-      if (op in this.AXIS && (hostStretch > stretchLimit || preferOwnTop)) {
-        const own = region && this.AXIS[op] === 1 && typeof child === 'string' && !this.excluded(child) ? this.glyph(child) : null
+      // 山 over 糸 in a tall, narrow column: each part's own glyph replaces a cut stretched further
+      // than it would be, and 糸 may stretch to fill the column.
+      const shanSi = region && op === '⿱' && children[0] === '山' && children[1] === '糸'
+      const stretchLimit = shanSi && i === 1 ? Math.max(C.STRETCH, C.CELL_STRETCH, 2.3) : C.STRETCH
+      if (shanSi && (hostStretch > stretchLimit || (i === 0 && hostStretch > 1.35))) {
+        const own = this.excluded(child) ? null : this.glyph(child)
         const ownStretch = own ? stretchOf(own.box, box) : Infinity
-        if (own && ownStretch <= Math.max(stretchLimit, C.CELL_STRETCH)
+        if (ownStretch <= Math.max(stretchLimit, C.CELL_STRETCH)
           && (hostStretch > stretchLimit || ownStretch < hostStretch - 0.15)) {
           groups.push([this.place(own, box, this.ink(child), `glyph ${child}`)])
           continue
         }
-        if (hostStretch > stretchLimit) return null
       }
+      if (hostStretch > stretchLimit) return null
       // 天 leads with a bar of its own, so it never rises into what stands above as it does under the 癶 of 癸.
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 && !tianLength(child) ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
