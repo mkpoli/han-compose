@@ -4386,6 +4386,10 @@ export class Composer {
           const w = (x1 - x0) * scale, h = (y1 - y0) * scale
           return [{ ...placed(context, context.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], numberedFiveContext.ink, `glyph ${encoded}`), fixed: true, nativeAspect: true }]
         }
+        if (!atRoot && encoded === '个') {
+          const narrow = this.narrowGe(glyph, region)
+          if (narrow) return narrow
+        }
         return [this.place(glyph, region, this.ink(encoded), `glyph ${encoded}`)]
       }
       if (!tree) {
@@ -6837,7 +6841,7 @@ export class Composer {
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
-          const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
+          const group = (child === '个' && this.narrowGe(own, box)) || [this.place(own, box, this.ink(child), `glyph ${child}`)]
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
           // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
@@ -8191,6 +8195,50 @@ export class Composer {
     if (yinPierceHolds(body, false)) return false
     if (op === '⿱' || op === '⿳') return kids.some(k => yinPierceHolds(k, true))
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
+  }
+
+  /** Re-proportion 个's own roof (人) and vertical stem (丨) contours in a narrow column so the
+   *  roof keeps a natural angle instead of stretching vertically into a spear (e.g. ⿴行个). */
+  narrowGe(glyph, region) {
+    if (!glyph || glyph.contours.length !== 2) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    if (!(w > 0 && h > 0) || w / h >= 0.52) return null
+    const boxes = glyph.contours.map(c => pointsBox(c.light))
+    const widths = boxes.map(b => b[2] - b[0])
+    const gw = glyph.box[2] - glyph.box[0]
+    const roofIdx = widths[0] > widths[1] ? 0 : 1, stemIdx = 1 - roofIdx
+    const bRoof = boxes[roofIdx], bStem = boxes[stemIdx]
+    const roofW = bRoof[2] - bRoof[0], roofH = bRoof[3] - bRoof[1]
+    const stemW = bStem[2] - bStem[0]
+    if (!(roofW > 0.6 * gw && stemW < 0.25 * gw && roofH > 0)) return null
+    const roofPart = derived(glyph, [glyph.contours[roofIdx]])
+    const stemPart = derived(glyph, [glyph.contours[stemIdx]])
+    // Keep the roof height proportional to the column width (~28-42% of cell height) instead of
+    // stretching it past 50% as uniform horizontal compression would.
+    const wantRoofH = Math.min(0.42 * h, Math.max(0.28 * h, (roofH / roofW) * w * 1.65))
+    const roofTarget = [x0, y1 - wantRoofH, x1, y1]
+    const ink = this.ink('个')
+    const roofPlaced = { ...placed(roofPart, roofPart.box, roofTarget, ink, 'glyph 个'), fixed: true }
+    // Align the vertical stem under the roof's native apex and keep a crisp gap below the roof's
+    // underside across the stem's width so the stem head never pokes into the diagonal strokes.
+    const stemFracX = ((bStem[0] + bStem[2]) / 2 - bRoof[0]) / roofW
+    const cx = x0 + Math.min(0.6, Math.max(0.4, stemFracX)) * w
+    const wantStemW = Math.min(0.36 * w, stemW * 0.9)
+    const bandL = cx - wantStemW * 0.58, bandR = cx + wantStemW * 0.58
+    let roofUnderY = y1 - wantRoofH * ((bRoof[3] - bStem[3]) / roofH)
+    for (const ring of groupRings([roofPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const rx = ring[i], ry = ring[i + 1]
+        if (rx >= bandL && rx <= bandR && ry < roofUnderY) roofUnderY = ry
+      }
+    }
+    const nativeTop = y1 - wantRoofH * Math.max(0.55, (bRoof[3] - bStem[3]) / roofH)
+    const stemTop = Math.max(y0 + 0.5 * h, Math.min(nativeTop, roofUnderY - 0.032 * h))
+    const stemTarget = [cx - wantStemW / 2, y0, cx + wantStemW / 2, stemTop]
+    return [
+      roofPlaced,
+      { ...placed(stemPart, stemPart.box, stemTarget, ink, 'glyph 个'), fixed: true },
+    ]
   }
 
   /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
