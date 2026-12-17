@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { componentParts, onlyTianForms, tianCut, tianPair } from '../src/component-forms.js'
 import { Composer } from '../src/compose.js'
 import constants from '../src/constants.json' with { type: 'json' }
+import seats from '../src/enclosure-seats.json' with { type: 'json' }
 import { commands, makePart, mapped, raster, svgPath } from '../src/geometry.js'
 import { compose, sketch } from '../src/loader.js'
 import { onlyBundled } from '../src/local.js'
@@ -245,4 +246,41 @@ test('天 is told apart in a glyph whose cuts the export lacks', () => {
   expect(tian.box).toEqual([60, -60, 940, 440])
   composer.learnedBoxes = () => [[0, 0, 100, 100], [500, 700, 900, 800]]
   expect(composer.tianApart(glyph, '⿱', ['口', '天'])).toBeNull()
+})
+
+test('天 inside 門 takes the seat measured on the face’s own characters', () => {
+  const frameOf = rects => {
+    const part = cutOf(rects)
+    return [{ part, source: part.box, target: part.box, weight: [0, 0], native: 0, origin: 'frame' }]
+  }
+  const region = constants.face, style = 'sans', seat = seats.sans.門
+  const posts = [[0, -100, 60, 900], [940, -100, 1000, 900]]
+  const seated = (rects, text = shorter, box = [150, 0, 850, 900]) =>
+    new Composer(store(), { fontStyle: style }).tianInGate(['門', text], frameOf(rects), box, region)[0]
+  const open = seated(posts).target
+  const expected = mapped(seat, [0, 0, 1, 1], [0, -100, 1000, 900])
+  open.forEach((edge, i) => expect(edge).toBeCloseTo(expected[i], 6))
+  expect(seated(posts, shorter, [150, 0, 850, 400]).target[3]).toBe(400)
+  for (const text of lengths) {
+    const [left, right] = firstOf(seated(posts, text).part)
+    expect(right - left < 800).toBe(text === shorter)
+  }
+  const hooked = seated([...posts, [700, -100, 940, open[1] + 20]]).target
+  expect(hooked[1]).toBeGreaterThan(open[1])
+  expect(hooked[3]).toBe(open[3])
+  const barred = seated([...posts, [60, open[3] - 10, 940, open[3] + 40]]).target
+  expect(barred[3]).toBeLessThan(open[3])
+  expect(barred[1]).toBe(open[1])
+})
+
+test('only 天 in 門, 门 or 鬥 has a seat', () => {
+  const seat = (style, op, children) => new Composer(store(), { fontStyle: style }).gateSeat(op, children)
+  for (const text of lengths) {
+    expect(seat('sans', '⿵', ['門', text])).toEqual(seats.sans.門)
+    expect(seat('sans', '⿵', ['鬥', text])).toEqual(seats.sans.門)
+    expect(seat('regular', '⿵', ['门', text])).toEqual(seats.fangsong.门)
+  }
+  for (const [op, children] of [['⿵', ['門', '夫']], ['⿵', ['冂', '天']], ['⿴', ['囗', '天']], ['⿵', ['門', ['⿱', '天', '口']]]]) {
+    expect(seat('sans', op, children)).toBeNull()
+  }
 })

@@ -50,7 +50,7 @@ In ⿰天天, the left 天 borrows the short diagonal of 夫 in 規 from the sam
 
 The stems stay in place in both ⿰ and ⿱ when either first stroke changes length.
 
-Beside any other component, 天 takes the place and the shape the face gives it there, as in 吴 and 吞. Its first stroke then moves at both ends to the length the spelling asks for.
+Beside any other component, 天 takes the place and the shape the face gives it there, as in 吴 and 吞. Its first stroke then moves at both ends to the length the spelling asks for. Inside 門, 门 and 鬥 its sides, foot and top follow the characters the face draws there, measured by [`enclosure-seats.js`](../../js/scripts/enclosure-seats.js).
 
 ## A component in full
 
