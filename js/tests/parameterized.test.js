@@ -256,6 +256,12 @@ describe('parameterized overlay composition', () => {
       expect(xLeft(bar)).toBeLessThan(xLeft(bc.frame) - 20)
       expect(xRight(bar)).toBeGreaterThan(xRight(bc.frame) + 20)
     }
+
+    // Unmodified ⿻冂二 and trivial modifiers ⿻[:]冂二 / ⿻[x]冂二 render identically to ⿻[xx,xx]冂二.
+    for (const equiv of ['⿻冂二', '⿻[:]冂二', '⿻[x]冂二']) {
+      const drawn = await compose(source, equiv)
+      expect(drawn.parts.map(p => p.box)).toEqual(bothCross.parts.map(p => p.box))
+    }
   })
 
   it('positions ⿻[l]丨一 and ⿻[r]丨一 on opposite sides of 丨', async () => {

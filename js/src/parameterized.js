@@ -1078,10 +1078,10 @@ export function parameterizedOverlay(composer, children, note, region) {
  * @param {any[]} outer
  * @param {number[]} region
  * @param {number} [size]
+ * @param {boolean} [infer] Require walls across the center of an unnumbered opening.
  * @returns {number[][]}
  */
-export function indexedEnclosureRooms(composer, op, outer, region, size = 48) {
-  if (composer.partial) return []
+export function indexedEnclosureRooms(composer, op, outer, region, size = 48, infer = false) {
   const sides = composer.ENCLOSE[op]
   if (!sides) return []
   const C = composer.C
@@ -1119,13 +1119,16 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48) {
   const colMin = sides.includes('L') ? 0 : inkLeft
   const colMax = sides.includes('R') ? size : inkRight + 1
   const sideChars = [...sides]
+  // A closed counter and an open bay may have three walls in common.
+  const directions = /** @type {const} */ (['L', 'R', 'T', 'B'])
+  const open = infer && sides.length === 3 ? directions.find(s => !sides.includes(s)) : null
 
-  /** @type {{ area: number, r0: number, r1: number, c0: number, c1: number }[]} */
+  /** @type {{ area: number, r0: number, r1: number, c0: number, c1: number, blocked: number }[]} */
   const rooms = []
   const heights = new Int32Array(size)
 
   for (let iter = 0; iter < 24; iter++) {
-    /** @type {{ area: number, r0: number, r1: number, c0: number, c1: number } | null} */
+    /** @type {typeof rooms[number] | null} */
     let best = null
     heights.fill(0)
     for (let row = rowMin; row < rowMax; row++) {
@@ -1141,15 +1144,18 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48) {
           const width = col - left
           if (!height || !width) continue
           const r0 = row - height + 1, r1 = row + 1, c0 = left, c1 = col
+          // A tip of a brush stroke near a corner can look like an extra wall.
+          // Keep the full search span for explicit indices so their order stays stable.
+          const dx = infer ? Math.floor(width / 3) : 0, dy = infer ? Math.floor(height / 3) : 0
           const closed = {
-            L: sum(r0, r1, 0, c0),
-            R: sum(r0, r1, c1, size),
-            T: sum(0, r0, c0, c1),
-            B: sum(r1, size, c0, c1),
+            L: sum(r0 + dy, r1 - dy, 0, c0),
+            R: sum(r0 + dy, r1 - dy, c1, size),
+            T: sum(0, r0, c0 + dx, c1 - dx),
+            B: sum(r1, size, c0 + dx, c1 - dx),
           }
           if (sideChars.every(s => closed[/** @type {'L'|'R'|'T'|'B'} */ (s)] > 0)) {
             const area = height * width
-            if (!best || area > best.area) best = { area, r0, r1, c0, c1 }
+            if (!best || area > best.area) best = { area, r0, r1, c0, c1, blocked: open && closed[open] ? 1 : 0 }
           }
         }
         stack.push(col)
@@ -1217,6 +1223,7 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48) {
     for (const col of orderedCols) rooms.push(...col.rooms)
   }
 
+  if (open) rooms.sort((a, b) => a.blocked - b.blocked)
   const w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
   return rooms.map(r => [region[0] + r.c0 * w, region[3] - r.r1 * h, region[0] + r.c1 * w, region[3] - r.r0 * h])
 }
