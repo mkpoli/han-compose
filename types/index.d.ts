@@ -119,6 +119,10 @@ export type PreviewOptions = {
      * Relative shares of the face exports and an independent stroke weight.
      */
     mix?: import('./font-mix.js').FontMix;
+    /**
+     * Whether to use the face's paired style overlay (`matched`) or native script glyphs (`native`).
+     */
+    rendition?: 'matched' | 'native';
     signal?: AbortSignal;
     onSketch?: (leaves: SketchLeaf[]) => void;
 };
@@ -150,6 +154,7 @@ export type PreviewOptions = {
 /**
  * @typedef {object} PreviewOptions
  * @property {import('./font-mix.js').FontMix} [mix] Relative shares of the face exports and an independent stroke weight.
+ * @property {'matched' | 'native'} [rendition] Whether to use the face's paired style overlay (`matched`) or native script glyphs (`native`).
  * @property {AbortSignal} [signal]
  * @property {(leaves: SketchLeaf[]) => void} [onSketch]
  */
@@ -182,14 +187,15 @@ export type FontStyle = import('./font-mix.js').FontStyle;
  * drawing's `emoji`, with `restored` and `cut` saying what ㇯ does to it.
  *
  * `preferExport` draws from the export even where the bundled outlines would cover the sequence.
- * @param {{ base: string, separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing',
+ * @param {{ base: string, separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', rendition?: 'matched' | 'native',
  *   faceBases?: Partial<Record<import('./font-mix.js').FontStyle, string>>, preferExport?: boolean, worker?: () => WorkerLike, loaders?: Record<string, string>, timeout?: number }} options
  * @returns {((sequence: string, options?: PreviewOptions) => Promise<Drawing>) & { warm: () => void }}
  */
-export declare function composerPreview({ base, faceBases, separate, fontStyle, preferExport, loaders, timeout, worker }: {
+export declare function composerPreview({ base, faceBases, separate, fontStyle, rendition, preferExport, loaders, timeout, worker }: {
     base: string;
     separate?: boolean;
     fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing';
+    rendition?: 'matched' | 'native';
     faceBases?: Partial<Record<import('./font-mix.js').FontStyle, string>>;
     preferExport?: boolean;
     worker?: () => WorkerLike;

@@ -53,9 +53,10 @@ export declare function createDrawer(makeWorker: () => WorkerLike, base: string,
     loaders?: Loaders;
     timeout?: number;
 }): {
-    draw: (sequence: string, onSketch?: ((leaves: SketchLeaf[]) => void) | null, { separate, fontStyle, preferExport, faces, weight, carSlots, loaders }?: {
+    draw: (sequence: string, onSketch?: ((leaves: SketchLeaf[]) => void) | null, { separate, fontStyle, rendition, preferExport, faces, weight, carSlots, loaders }?: {
         separate?: boolean;
         fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing';
+        rendition?: 'matched' | 'native';
         preferExport?: boolean;
         faces?: {
             style: string;
