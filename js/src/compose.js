@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { alphabeticLines, alphabeticBlockParts } from './alphabetic-row.js'
+import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier } from './parameterized.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
@@ -9494,9 +9494,10 @@ export class Composer {
    *  hanging into the component below it, and raising a bar on to the bar above it welds the two. It
    *  grows no further than `STRETCH` allows: a wide gap is a sign the stack is not the one the donor
    *  drew. Two cuts whose boxes already meet still take the overlap, so a peak that merely touches a
-   *  bar above it tucks under it. Answers whether the pair is settled. */
+   *  bar above it tucks under it. Letters above are no component the donor joined, so a 魚 stays clear
+   *  of the 0.9 over it. Answers whether the pair is settled. */
   closed(below, above, share = 1) {
-    if (below.length !== 1 || !(below[0].gap < 0)) return false
+    if (below.length !== 1 || !(below[0].gap < 0) || lettersOnly(above)) return false
     const box = bounds(below), aboveBottom = bounds(above)[1]
     if (box[3] <= box[1] || topSpan(below, box) >= CLOSED_SPAN) return false
     // The overlap is measured in the donor's units, so it scales with the cut: the peak of ⿱一𧘇
