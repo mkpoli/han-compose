@@ -15,8 +15,13 @@ export declare function traitsOf(sequence: any): {
     entity: boolean;
     variation: boolean;
 };
-/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] */
-export declare const traitKey: (traits: ReturnType<typeof traitsOf>, fontStyle?: string) => string;
+/** Rendition modes available for `sequence` in `fontStyle`: `['matched', 'native']` when the face
+ *  has a paired style overlay for at least one leaf, or `[]` when there is nothing to toggle.
+ *  @param {string} sequence @param {string} [fontStyle]
+ *  @returns {('matched' | 'native')[]} */
+export declare function styleRenditions(sequence: string, fontStyle?: string): ('matched' | 'native')[];
+/** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] @param {'matched' | 'native'} [rendition] */
+export declare const traitKey: (traits: ReturnType<typeof traitsOf>, fontStyle?: string, rendition?: 'matched' | 'native') => string;
 /**
  * The source `sequence` draws from over the export at `base`. `loaders` gives the URL each bundled
  * file is served at, by its path under the package's `data/` (`sources/tangut/outlines.json.gz`),
@@ -29,11 +34,12 @@ export declare const traitKey: (traits: ReturnType<typeof traitsOf>, fontStyle?:
  * from `base`, so the export's files are read once however the sequences differ; how that source
  * reads the export was said when it was built, and `fetch` and `read` here reach the bundled files alone.
  * @param {string} sequence
- * @param {{ base?: string, fontStyle?: string, separate?: boolean, bundled?: boolean, remote?: boolean, loaders?: Record<string, string>, traits?: ReturnType<typeof traitsOf>, exported?: ReturnType<typeof exportSource> | null, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response> }} [options]
+ * @param {{ base?: string, fontStyle?: string, rendition?: 'matched' | 'native', separate?: boolean, bundled?: boolean, remote?: boolean, loaders?: Record<string, string>, traits?: ReturnType<typeof traitsOf>, exported?: ReturnType<typeof exportSource> | null, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response> }} [options]
  */
-export declare function sourceFor(sequence: string, { base, fontStyle, separate, bundled, remote, loaders, traits, exported, fetch: get, read }?: {
+export declare function sourceFor(sequence: string, { base, fontStyle, rendition, separate, bundled, remote, loaders, traits, exported, fetch: get, read }?: {
     base?: string;
     fontStyle?: string;
+    rendition?: 'matched' | 'native';
     separate?: boolean;
     bundled?: boolean;
     remote?: boolean;
