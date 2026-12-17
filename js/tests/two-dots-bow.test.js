@@ -11,13 +11,14 @@ const FACES = [
   ['pen-writing', '弱'],
 ]
 
-describe('⿻弓冫 reference layout across all six faces', () => {
-  const tree = ['⿻', '弓', '冫']
+describe('⿹弓冫 reference layout across all six faces', () => {
+  const tree = ['⿹', '弓', '冫']
 
   for (const [style, donorChar] of FACES) {
     it(`seats native ${donorChar}-donor 冫 inside 弓 lower-left cavity in ${style}`, () => {
       const entry = referenceLayout(tree, style)
       expect(entry).not.toBeNull()
+      expect(referenceLayout(['⿻', '弓', '冫'], style)).toBeNull()
       const donor = entry?.donors?.['冫']
       expect(donor && 'char' in donor ? donor.char : null).toBe(donorChar)
       expect(donor && 'digest' in donor ? donor.digest.length : 0).toBe(64)
