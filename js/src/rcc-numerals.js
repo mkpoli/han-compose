@@ -1,7 +1,7 @@
 import { contourSections, derived, mapped, partInk, partOf, placed, pointsBox, rings } from './geometry.js'
 import { recordedNativeGlyph } from './recorded-native.js'
 import { reconnectStroke } from './stroke-donors.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { parseChain } from './stroke-chain.js'
 import { leaves, parseDescription } from './tree.js'
 
@@ -45,12 +45,12 @@ function place(part, region, box, origin, rccLeaf) {
  * The FangSong outline connects the left foot of 頁 to the final sweep.
  * @type {Record<string, [string, number[]]>} */
 const shi = {
-  sans: ['60196ce3677c4af2e1ae4591e02907c1eb81eb6eb9605d1a34318839af4ecdee', [0, 1, 2, 3, 5, 6, 13, 14]],
-  serif: ['15c486279231c2b42bb8b1a1de42e1c1ba00ec47deda61167cf25973c37914bf', [0, 1, 2, 3, 4, 5, 6, 7, 17]],
+  sans: ['945edc688fab8204fe2da77ede671eb516ced5176022f2a75658df611e24c840', [0, 1, 2, 3, 5, 6, 13, 14]],
+  serif: ['60829527d8b1a41b5196629a45c5df05e1f5a12e2882aa1d7af1ae0e30b112f5', [0, 1, 2, 3, 4, 5, 6, 7, 17]],
   regular: ['062b5b14afea66854b96fc3f08ca91298a838a751a98925501fddcd169f54eed', [0, 5, 6, 7]],
-  fangsong: ['3a751fa9778257252420e4f5f0607634c779df3c3b6dca6e87f34da7371d8da6', [1, 3]],
-  'pen-writing': ['be6365b6ed6e9ae9cbbb73dfeec4c6441a64d3d095dbedd76999982a4471e80b', [1, 2, 3, 6]],
-  woodblock: ['51b5a108c14fb5f22958c85891d5beca867d26d0869c9e81d36e02a9f6e9fbe4', [2, 3, 5, 8]],
+  fangsong: ['dcd38a714e695081d5ac3d27af88e188760b30c689801248d5e13d08baf5b2af', [1, 3]],
+  'pen-writing': ['050981d0e80c3207b84e7157cc955f6bcd3cf974a20bcb69957f16772d90864e', [1, 2, 3, 6]],
+  woodblock: ['d6c6b00768216a06d84892d04e50f41eb628ac0604884e4e0704ae0bbe68774c', [2, 3, 5, 8]],
 }
 
 /** 《復興日報》, 1948-05-31, 《想像中的「代辭字」》. The mark sits beside the 日 of 是.
@@ -58,7 +58,7 @@ const shi = {
  * @param {any} composer @param {number[]} region @param {any} mark @param {boolean} historic */
 function questionParts(composer, region, mark, historic) {
   const entry = shi[composer.fontStyle], record = composer.glyphRecord('題')
-  if (!entry || record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== entry[0]) return null
+  if (!entry || record?.v !== 1 || outlineDigest(record.p) !== entry[0]) return null
   const title = partOf(record), contours = entry[1].map(i => title.contours[i])
   if (composer.fontStyle === 'fangsong') contours.push(reconnectStroke(title.contours, [[0, 0, 44], [0, 110, 127]]))
   const body = derived(title, contours)
@@ -72,11 +72,11 @@ function questionParts(composer, region, mark, historic) {
  * Serif already has one contour for each. Other faces share a contour.
  * @type {Record<string, [string, number[][], number[][]]>} */
 const digitCuts = {
-  sans: ['0ef2896e05679ef7e8a75d4b994fc8912550b7b4a86978f578a8e1d42f2e3132', [[0, 2, 8]], [[0, 8, 10], [0, 0, 2]]],
-  serif: ['d2129db167a828f9669ca9fdc5d05646db07ff142d1a6cdbde0534d58161cc32', [[1]], [[0]]],
-  regular: ['6f508f5a9c5f1736252e22c027087561fa844a3ab5c1e5fda2de4789b008cdd3', [[0, 10, 17], [0, 0, 2]], [[0, 2, 10]]],
-  fangsong: ['bbbb0bb6289ca25fbf4998b8ecb64a01419b3739d3ce24ff4ee2d5a9338f958f', [[0, 0, 10]], [[0, 10, 18]]],
-  woodblock: ['5a256dda947c0d05566f11aecc887dc3a953c118552ceb76f034a1827ac46a93', [[0, 1, 9]], [[0, 9, 14], [0, 0, 1]]],
+  sans: ['09abbfa1732ccd6eb8c7576319f0845ea1e05f1940b4fb49cd656c247fb0df1b', [[0, 2, 8]], [[0, 8, 10], [0, 0, 2]]],
+  serif: ['2d24cc704b2bcbdb48fcc89a29172e0bf686920bbfd2c8a1c949434ff4ebb52e', [[1]], [[0]]],
+  regular: ['765e77d1ad2f34e852b849ebc75c070b60655dad63159a8a2375c4fdedc030d4', [[0, 10, 17], [0, 0, 2]], [[0, 2, 10]]],
+  fangsong: ['f9531935235ec5b11c4c2c20956c35a942e9b272a3bd8a45caae914f1aa734c7', [[0, 0, 10]], [[0, 10, 18]]],
+  woodblock: ['68b3e29c94acde731c8f62e67024fb60b78b539b5b0fceea1200db1f4976aba1', [[0, 1, 9]], [[0, 9, 14], [0, 0, 1]]],
 }
 
 /** Intersections of native ink with a vertical (axis 0) or horizontal (axis 1) line.
@@ -112,7 +112,7 @@ function exerciseParts(composer, glyphs, region, historic) {
   const drawing = place(digit, region, box, 'glyph ' + digitKey, 1)
   if (historic && !glyphs.一) {
     const cuts = digitCuts[composer.fontStyle], record = composer.glyphRecord(digitKey)
-    if (cuts && record?.v === 1 && hexOf(JSON.stringify(record.p)) === cuts[0]) {
+    if (cuts && record?.v === 1 && outlineDigest(record.p) === cuts[0]) {
       for (const [i, sections] of [cuts[1], cuts[2]].entries()) {
         const contour = sections[0].length === 1 ? digit.contours[sections[0][0]] : contourSections(digit.contours, ...sections)
         parts.push(cutPlacement(drawing, [contour], i ? 'base' : 'staff', 1 + i))

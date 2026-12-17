@@ -1,18 +1,18 @@
 // @ts-nocheck
 import { derived, mapped, partInk, partOf, placed } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // The connected contextual sweep is from Zhuque Fangsong 0.212 尅 (SIL OFL 1.1).
 // Zhuque lacks 𠀧, 𥪞 and 兛. For 巴 and 竜, retain the native head and
 // join its upright to the low stroke and upturned tip from 尅.
-const KE_DONOR = '59500d3d2cfd9d7852b3ae0ae80801610a2c76d676c333efed708021f9443979'
+const KE_DONOR = 'b2aa4087583499a49ca33b85ecd4a3a5e45f6e5cccb2927d4c19e20a8c3dd0c9'
 // ZhongYi FangSong 兛 and the cross-style Jigmo 𥪞 guide the inner placements.
 const forms = {
   巴: { inner: '三', room: [515, 186, 882, 650],
-    digest: '7b094ea2c516dd35dda099e75a0ccc9c4f28fc06323157702835d524abc018b9',
+    digest: 'bdfa8f9ad8199ece900cac43fdcc06cb52b9312ef5ce49b682e6fcf5ee32880e',
     contour: 0, join: [54, 83], left: 104, width: 363, tip: 950, floor: -49 },
   竜: { inner: '内', room: [501, 80, 897, 752],
-    digest: 'e4b19e281efb1551db14b62c9cc96badbab08656a79a6a41e37832ee75284efe',
+    digest: '16918eddc548a4ce5be9b1cde3bb0f3c2994e4b8d76250143fd5b815f40e42d2',
     contour: 1, join: [59, 87], left: 48, width: 458, tip: 946, floor: -92 },
   克: { inner: '千', room: [513, 45, 937, 738] },
 }
@@ -84,14 +84,14 @@ export function hookParts(composer, node, region) {
   if (form.inner !== inner || [outer, inner, '尅'].some(ch => composer.excluded(ch))) return null
   const donor = composer.glyphRecord('尅')
   const filling = composer.glyphRecord(inner)
-  if (filling?.v !== 1 || donor?.v !== 1 || hexOf(JSON.stringify(donor.p)) !== KE_DONOR) return null
+  if (filling?.v !== 1 || donor?.v !== 1 || outlineDigest(donor.p) !== KE_DONOR) return null
   const ke = partOf(donor)
   let frame
   if (outer === '克') {
     frame = keFrame(ke)
   } else {
     const record = composer.glyphRecord(outer)
-    if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== form.digest) return null
+    if (record?.v !== 1 || outlineDigest(record.p) !== form.digest) return null
     frame = withSweep(partOf(record), ke.contours[2], form)
   }
   const place = (part, box, name) => ({ ...placed(part, part.box,
