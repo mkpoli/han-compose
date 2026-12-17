@@ -431,22 +431,29 @@ function warpStemZone(placedPart, side, fromFrac, toFrac) {
     .sort((a, b) => a.y0 - b.y0)
   const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
   const bodyHeight = bodyTo[1] - bodyTo[0]
-  // Preserve horizontal strokes without bloating them past 1x while the body yields clear space.
+  const freeStem = bands.length > 0
+    ? (srcSide === 'bottom' ? bodyFrom[1] - bands[bands.length - 1].y1 : bands[0].y0 - bodyFrom[0])
+    : 0
+  const keepInk = ink + Math.max(0, freeStem)
+  // Preserve horizontal strokes and the free protruding stem without bloating past 1x.
   const bodyScale = bands.length > 1
     ? Math.min(1, bodyHeight / (2 * ink))
     : (1 - toFrac) / (1 - fromFrac)
-  const gapScale = (bodyHeight - ink * bodyScale) / (bodyFrom[1] - bodyFrom[0] - ink)
+  const gapScale = (bodyHeight - keepInk * bodyScale) / Math.max(bodyFrom[1] - bodyFrom[0] - keepInk, 1e-6)
   /** @param {number} y */
   const mapBody = y => {
     let source = bodyFrom[0], target = bodyTo[0]
-    for (const b of bands) {
-      if (y < b.y0) return target + (y - source) * gapScale
-      target += (b.y0 - source) * gapScale
+    for (let i = 0; i < bands.length; i++) {
+      const b = bands[i]
+      const segScale = i === 0 && srcSide === 'top' ? bodyScale : gapScale
+      if (y < b.y0) return target + (y - source) * segScale
+      target += (b.y0 - source) * segScale
       if (y <= b.y1) return target + (y - b.y0) * bodyScale
       target += (b.y1 - b.y0) * bodyScale
       source = b.y1
     }
-    return target + (y - source) * gapScale
+    const tailScale = srcSide === 'bottom' ? bodyScale : gapScale
+    return target + (y - source) * tailScale
   }
   /** @param {number} y */
   const mapY = y => {
@@ -686,13 +693,9 @@ export function settleStemOverlays(parts) {
     if (bands.some((b, i) => i > 0 && b.y0 <= bands[i - 1].y1)) continue
     const lo = bands[0].y0, hi = bands[bands.length - 1].y1
     const ink = bands.reduce((sum, b) => sum + b.y1 - b.y0, 0)
-    // Half the free end's protrusion joins the gap budget. The tip and the opposite
-    // terminal bar stay anchored, so the overlay keeps its allocated ink extent.
-    const bottom = bodyBands[0].cy > barBands[0].cy
-    const reach = bottom ? bodyBox[3] - hi : lo - bodyBox[1]
-    const give = Math.max(0, reach) * 0.5
-    const start = lo - (bottom ? 0 : give)
-    const gap = (hi - lo + give - ink) / (bands.length - 1)
+    // Keep the free end's protruding stem intact (do not steal its reach into the inter-bar gaps).
+    const start = lo
+    const gap = (hi - lo - ink) / (bands.length - 1)
     if (!(gap > 0)) continue
     const knots = [[Math.min(bodyBox[1], barsBox[1]), Math.min(bodyBox[1], barsBox[1])]]
     let edge = start
