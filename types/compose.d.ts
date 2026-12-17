@@ -1153,6 +1153,10 @@ export declare class Composer {
     yinStemShare(part: any, size?: number): number;
     /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
     isYinPierceBody(body: any): any;
+    /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
+     *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
+     *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
+    xingGe(node: any, region: any): any;
     /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
      *  pierced by 丄's full-height vertical stem and wider bottom bar, as in zi.tools ⿱艹⿻丄𬺣). */
     shangPierceBoxes(children: any, region: any): any[][] | null;
