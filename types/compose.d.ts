@@ -1283,8 +1283,8 @@ export declare class Composer {
      *  own glyph without the outlines the export lists for that name (`G.ls`, written by
      *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
      *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
-     *  region inside the host glyph's box. Null where the export lists none, and where the drawing
-     *  is asked for part by part.
+     *  region inside the host glyph's box. Null where the export lists none. Part by part, the
+     *  drawing is the one part that is left, as it is for a remainder.
      *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
     less(children: (string | any[])[], region: number[], index?: number): {
         part: any;
