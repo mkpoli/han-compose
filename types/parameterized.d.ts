@@ -44,17 +44,24 @@ export declare function parseEnclosureIndex(note: string | undefined | null): nu
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no horizontal bars qualify.
  * @returns {Band[]}
  */
-export declare function findHorizontals(parts: any[], box: number[], size?: number): Band[];
+export declare function findHorizontals(parts: any[], box: number[], size?: number, fallback?: boolean): Band[];
 /**
  * Detect vertical stems in `parts`, ordered left to right (increasing x in font coordinates).
  * @param {any[]} parts
  * @param {number[]} box
  * @param {number} [size]
+ * @param {boolean} [fallback] When true (default), return a single full-extent band if no vertical stems qualify.
  * @returns {Band[]}
  */
-export declare function findVerticals(parts: any[], box: number[], size?: number): Band[];
+export declare function findVerticals(parts: any[], box: number[], size?: number, fallback?: boolean): Band[];
+/** Settle a stem overlay's white space after the enclosing layout and weight passes.
+ * All horizontal bands share one gap budget; translating a band preserves its stroke weight.
+ * @param {any[]} parts
+ */
+export declare function settleStemOverlays(parts: any[]): void;
 /**
  * Parameterized overlay entry point for `⿻[note] A B`.
  * Returns placed parts, or `null` to fall back to standard overlay layout.
