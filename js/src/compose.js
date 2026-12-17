@@ -57,7 +57,7 @@ import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOv
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
   placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -1557,6 +1557,7 @@ export class Composer {
     this.ruleTrace = traceRules ? new Set() : null
     this.footlessCuts = new Map()
     this.footlessPieces = new WeakMap()
+    this.tianCuts = new WeakMap()
     this._forced = new Map()
     this.spelled = new Set(m.spelled)
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
@@ -1741,7 +1742,12 @@ export class Composer {
       this.siForm ??= siChainForm(this) ?? false
       if (this.siForm) return this.siForm
     }
-    return isNativeForm(key, this.fontStyle) ? null : componentRecord(key, this.fontStyle)
+    if (isNativeForm(key, this.fontStyle)) return null
+    const form = componentRecord(key, this.fontStyle)
+    if (!form || !tianLength(key)) return form
+    // Either 天 is laid out as the face lays out its own; the outline and the description stay the form's.
+    const { G: _glyph, P: _places, s: _sequence, e: _described, ...layout } = this.data.rec('天', false) ?? {}
+    return { ...form, ...layout }
   }
   /** What a description's identity is found by: a key's sequence (`s`) and the character it
    *  describes (`e`). A store with an identity table answers from it; without one, and for a
@@ -3145,7 +3151,7 @@ export class Composer {
     if (!this.hosted) return false
     const places = this.data.manifest.files?.hosts?.places
     if (!places) return true
-    return children.some((child, i) => places.includes(`${this.slot(op, i)}\t${this.renderKey(child)}`))
+    return children.some((child, i) => places.includes(`${this.slot(op, i)}\t${tianLength(child) ? '天' : this.renderKey(child)}`))
   }
 
   /** What a host entry's cut is known by before its outlines are read: its box and its contour
@@ -4547,7 +4553,9 @@ export class Composer {
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
-    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
+    const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
+    if (ownTian) return ownTian
+    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
       const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)))
@@ -6065,6 +6073,18 @@ export class Composer {
       const designed = this.enclosureForm(op, node)
       if (designed) return designed
     }
+    // 天 takes the closest cut, its first stroke set to the length the spelling asks for.
+    if (typeof node === 'string' && tianLength(node)) {
+      if (this.excluded(node) || this.excluded('天')) return null
+      for (const [, { record, piece: source }] of this.ranked(op, index, '天', siblings, box, isPlaced)) {
+        let cuts = this.tianCuts.get(source)
+        if (!cuts) this.tianCuts.set(source, cuts = new Map())
+        if (!cuts.has(node)) cuts.set(node, tianCut(source, node, this.fontStyle))
+        const piece = cuts.get(node)
+        if (piece) return { record, piece }
+      }
+      return null
+    }
     // A component form draws from its own outlines; a cut form with a library of host cuts (`P`, its
     // places) draws, like an encoded part, from the cut closest to its place.
     const library = typeof node === 'string' && this.formRecord(node)?.P?.length
@@ -6092,6 +6112,32 @@ export class Composer {
       return best
     }
     return this.designedCut(node)
+  }
+
+  /** A described character that holds 天, drawn from its own two parts where it has them, with the first
+   *  stroke of 天 the length its spelling asks for. */
+  tianCharacter(op, children, region, atRoot) {
+    if (!this.hosted || children.length !== 2 || !children.some(child => tianLength(child))) return null
+    if (this.separate && children.some(Array.isArray) || children.some(child => this.excluded(keyOf(child)))) return null
+    const spelled = children.map(child => tianLength(child) ? '天' : child)
+    const char = this.excluded('天') ? null : this.bySequence(keyOf([op, ...spelled]))
+    const glyph = char && !this.excluded(char) ? this.glyph(char) : null
+    if (!glyph || !atRoot && stretchOf(glyph.box, region) > this.C.STRETCH) return null
+    const parts = []
+    for (const [i, child] of children.entries()) {
+      const place = this.slot(op, i)
+      const entry = this.alternatives(spelled[i], place).flatMap(written => this.hostsOf(written, place))
+        .find(h => h.h === char && this.cutOf(h))
+      if (!entry) return null
+      const cut = this.pieceOf(entry)
+      const piece = tianLength(child) ? tianCut(cut, child, this.fontStyle) : this.pieceFor(child, cut)
+      if (!piece) return null
+      parts.push(placed(piece, piece.box, mapped(piece.box, atRoot ? this.C.face : glyph.box, region ?? this.face), this.ink(char), `host ${char}`))
+    }
+    // A first stroke drawn out past its own length can reach the other part: the pair is spaced anew.
+    if (this.collide([parts[0]], [parts[1]], region ?? this.face, 256) > this.C.COLLIDE
+      && children.some(child => tianLength(child) === 'longer')) return null
+    return parts
   }
 
   /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
@@ -6577,7 +6623,7 @@ export class Composer {
         continue
       }
       // A component with a form of its own is drawn from it wherever it stands, before any host cut.
-      const declared = typeof child === 'string'
+      const declared = typeof child === 'string' && !tianLength(child)
         ? this.declaredParts(child, box)
         : null
       if (declared) { groups.push(declared); continue }
@@ -6585,7 +6631,9 @@ export class Composer {
       // Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can meet
       // the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
       if (i === 1 && op === '⿱' && typeof children[0] === 'string' && COVERS.has(children[0])
-        && typeof child === 'string' && !this.excluded(child) && this.sequenceOf(child)) {
+        && typeof child === 'string' && !this.excluded(child) && (this.sequenceOf(child) || tianLength(child))) {
+        const form = tianLength(child) && this.declaredParts(child, box)
+        if (form && stretchOf(form[0].part.box, box) <= C.STRETCH) { groups.push(form); continue }
         const own = this.glyph(child)
         if (own && stretchOf(own.box, box) <= C.STRETCH) {
           groups.push([this.place(own, box, this.ink(child), `glyph ${child}`)])

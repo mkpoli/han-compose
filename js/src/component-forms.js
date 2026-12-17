@@ -17,7 +17,7 @@ import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
-import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
+import { WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
 
 const mergeByStyle = (a = {}, b = {}) => Object.fromEntries(
@@ -216,6 +216,61 @@ export const brushFace = style => style === 'regular' || style === 'pen-writing'
 export const ownFormsOnly = style => brushFace(style) || style === 'woodblock'
 const forms = style => styles[style] ?? (ownFormsOnly(style) ? null : styles.sans)
 export const containsComponentForm = (text, style = 'sans') => containsRateForm(text) || [...(forms(style)?.entries() ?? [])].some(([key, form]) => !form.native && text.includes(key))
+const tianLengths = new Map(tianFamily.forms.flatMap(({ id, text, aliases = [] }) => [text, ...aliases].map(key => [key, id])))
+const tianKeys = [...tianLengths.keys()].sort((a, b) => b.length - a.length)
+const tianPaired = new RegExp(`[⿰⿱](?:${tianKeys.join('|')})(?:${tianKeys.join('|')})`, 'u')
+/** The first stroke a spelling of 天 asks for, `longer` or `shorter`; undefined for anything else. */
+export const tianLength = text => tianLengths.get(text)
+/** Whether 天 is the only component form in `text`, with no two of them set as a pair. Its layout and
+ *  the cuts of its neighbours are then the ones the face gives 天. */
+export function onlyTianForms(text, style = 'sans') {
+  if (!text.includes('天') && !text.includes('&GW-u5929-g;') || tianPaired.test(text)) return false
+  return !containsComponentForm(tianKeys.reduce((rest, key) => rest.replaceAll(key, ''), text), style)
+}
+/** The two horizontals of a drawn 天 as [left, right] in its box, and the height between them; null
+ *  where they are joined to other ink and cannot be told apart, or where the stem stands above the first. */
+function tianBars(piece) {
+  const size = 400, mask = raster([placed(piece, piece.box, constants.face, 1, '')], size)
+  const [x0, , x1, y1] = piece.box, w = x1 - x0, h = y1 - piece.box[1]
+  const bars = []
+  let bar = null, below = 0, above = 0
+  for (let y = 0; y < size && bars.length < 2; y++) {
+    const row = mask.subarray(y * size, (y + 1) * size), left = row.indexOf(1), right = row.lastIndexOf(1) + 1
+    if (left >= 0 && right - left > size * 0.3) {
+      bar = bar ? [Math.min(bar[0], left), Math.max(bar[1], right)] : [left, right]
+    } else if (bar) {
+      if (!bars.length) below = y1 - y / size * h
+      bars.push(bar.map(x => x0 + x / size * w))
+      bar = null
+    } else if (left >= 0 && !bars.length && left > size * 0.35 && right < size * 0.65 && ++above > size * 0.04) return null
+  }
+  return bars.length < 2 ? null : { first: bars[0], second: bars[1], below }
+}
+const tianRatios = new Map()
+/** A neighbour's cut of 天 with its first stroke the length `text` asks for. The ends of the stroke move
+ *  whole, keeping their serifs, to the share of the second stroke the face's own form has. */
+export function tianCut(piece, text, style) {
+  const length = tianLength(text), bars = tianBars(piece)
+  if (!bars) return null
+  const { first, second, below } = bars
+  const id = `${style} ${length}`
+  if (!tianRatios.has(id)) {
+    const own = tianBars(forms(style).get(text).parts[0])
+    tianRatios.set(id, own && (own.first[1] - own.first[0]) / (own.second[1] - own.second[0]))
+  }
+  const ratio = tianRatios.get(id), drawn = (first[1] - first[0]) / (second[1] - second[0])
+  if (!ratio) return null
+  if (length === 'longer' ? drawn >= ratio : drawn <= ratio) return piece
+  const middle = (second[0] + second[1]) / 2
+  const shift = first.map((x, i) => middle + (second[i] - middle) * ratio - x)
+  // A point moves alike in both masters, so the weight between them stays as drawn.
+  const moved = (points, { light }) => points.map((v, i) => {
+    if (i % 2 || light[i + 1] < below) return v
+    const side = light[i] < middle ? 0 : 1
+    return Math.abs(light[i] - middle) > Math.abs(first[side] - middle) * 0.3 ? v + shift[side] : v
+  })
+  return derived(piece, piece.contours.map(contour => ({ ...contour, light: moved(contour.light, contour), heavy: moved(contour.heavy, contour) })), piece.box)
+}
 export const isAtomicForm = (text, style) => forms(style)?.get(text)?.atomic === true
 export const isGroupedForm = (text, style = 'sans') => (forms(style)?.get(text)?.parts.length ?? 0) > 1
 export const isComponentForm = (text, style = 'sans') => forms(style)?.has(text) ?? false

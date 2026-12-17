@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
-import { componentParts, tianPair } from '../src/component-forms.js'
-import { raster } from '../src/geometry.js'
+import { componentParts, onlyTianForms, tianCut, tianPair } from '../src/component-forms.js'
+import { Composer } from '../src/compose.js'
+import constants from '../src/constants.json' with { type: 'json' }
+import { commands, makePart, mapped, raster, svgPath } from '../src/geometry.js'
 import { compose, sketch } from '../src/loader.js'
 import { onlyBundled } from '../src/local.js'
 import { sourceFor } from '../src/source.js'
@@ -139,3 +141,82 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'p
     }
   })
 }
+
+// 天 in four bars: two horizontals, a stem and a foot, above or below a plain block.
+const rect = ([x0, y0, x1, y1]) => [x0, y0, x1, y0, x1, y1, x0, y1]
+const bars = (firstLeft, firstRight) => [[firstLeft, 380, firstRight, 440], [100, 240, 900, 300], [470, 290, 530, 390], [60, -60, 940, 0], [470, -10, 530, 250]]
+const cutOf = rects => makePart(rects.map(r => ({ ops: commands('MLLL'), light: rect(r), heavy: rect(r) })))
+const firstOf = part => [part.contours[0].light[0], part.contours[0].light[2]]
+
+test('a neighbour’s cut takes the first stroke its spelling asks for and keeps the rest', () => {
+  const long = cutOf(bars(60, 940)), short = cutOf(bars(200, 800))
+  expect(tianCut(short, shorter, 'sans')).toBe(short)
+  expect(tianCut(long, longer, 'sans')).toBe(long)
+  for (const [cut, text] of [[long, shorter], [short, longer]]) {
+    const set = tianCut(cut, text, 'sans'), [left, right] = firstOf(set)
+    expect(right - left < 800).toBe(text === shorter)
+    expect(left + right).toBeCloseTo(1000, -1)
+    expect(set.box).toEqual(cut.box)
+    expect(set.contours.slice(1).map(c => c.light)).toEqual(cut.contours.slice(1).map(c => c.light))
+  }
+})
+
+test('a point of the first stroke moves alike in both masters', () => {
+  const cut = cutOf(bars(60, 940))
+  const weight = [-30, 20, 400, 20, 30, 20, -400, 20]
+  cut.contours[0].heavy = cut.contours[0].light.map((v, i) => v + weight[i])
+  const { light, heavy } = tianCut(cut, shorter, 'sans').contours[0]
+  expect(heavy.map((v, i) => Math.round(v - light[i]))).toEqual(weight)
+})
+
+test('a cut whose stem stands above the first stroke is no 天', () => {
+  expect(tianCut(cutOf([...bars(200, 800), [470, 430, 530, 560]]), shorter, 'sans')).toBeNull()
+})
+
+test('only an unpaired 天 is laid out as the face lays out its own', () => {
+  for (const text of ['⿱口天', '⿱口' + longer, '⿰氵⿱口&GW-u5929-g;']) expect(onlyTianForms(text)).toBe(true)
+  for (const text of ['⿰天天', '⿱天' + longer, '⿱⿰天天口', '⿱口大']) expect(onlyTianForms(text)).toBe(false)
+})
+
+function store() {
+  const encode = values => Buffer.from(Int16Array.from(values.map(v => Math.round(v * 4))).buffer).toString('base64')
+  const glyph = rects => ({ b: cutOf(rects).box, v: 1, p: rects.map(r => ['MLLL', encode(rect(r)), encode(Array(8).fill(0))]) })
+  const mouth = [250, 560, 750, 820], drawn = [mouth, ...bars(120, 880)]
+  const usual = { B: [[50, -80, 950, 430], [1, 1, 1, 1], 9] }
+  const records = {
+    天: { G: glyph(bars(60, 940)), s: '⿱一大', ink: 7000, o: 5, u: usual, f: [1, 2, 3] },
+    口: { G: glyph([mouth]), ink: 3000, o: 1 },
+    吴: { G: glyph(drawn), s: '⿱口天', ink: 9000, o: 6 },
+    '⿱口天': { e: '吴' },
+  }
+  const host = (k, j, ok) => ({ h: '吴', op: '⿱', i: j, r: j, j, k, b: cutOf(k.map(i => drawn[i])).box, v: 1, d: 0, wh: 1, si: 5000, ok: [ok] })
+  const hosts = { '口:T': [host([0], 0, '天')], '天:B': [host([1, 2, 3, 4, 5], 1, '口')] }
+  return {
+    manifest: { constants, style: 'sans', face: constants.face, stem: constants.stem, rooms: {}, files: { hosts: {} } },
+    missing: new Set(), layout: null, rec: key => records[key] ?? null, hosts: (key, place) => hosts[`${key}:${place}`] ?? [],
+    places: key => Object.keys(hosts).filter(k => k.startsWith(key + ':')).map(k => k.split(':')[1]),
+    identity: key => records[key] ?? null, kin: () => null, usual,
+  }
+}
+
+test('both spellings keep the layout record the face has for 天', () => {
+  const data = store(), composer = new Composer(data, { fontStyle: 'sans' })
+  for (const text of [shorter, longer, '&GW-u5929-g;']) {
+    expect(composer.rec(text).u).toEqual(data.usual)
+    expect(composer.rec(text).G).toBeUndefined()
+  }
+})
+
+test('a described character keeps its own proportions with either first stroke', () => {
+  const draw = (text, exclude) => new Composer(store(), { fontStyle: 'sans', exclude }).compose(text)
+  for (const text of [shorter, longer]) {
+    const [mouth, tian] = draw('⿱口' + text)
+    expect(mouth.target).toEqual([250, 560, 750, 820])
+    expect([tian.target[1], tian.target[3]]).toEqual([-60, 440])
+    const [left, right] = firstOf(tian.part)
+    expect(right - left < 800).toBe(text === shorter)
+  }
+  const small = new Composer(store(), { fontStyle: 'sans', face: [0, -120, 500, 380] }).compose('⿱口天')
+  expect(small[0].target).toEqual(mapped([250, 560, 750, 820], constants.face, [0, -120, 500, 380]))
+  expect(svgPath(draw('⿱口天', ['吴']))).not.toBe(svgPath(draw('⿱口天')))
+})
