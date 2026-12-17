@@ -357,7 +357,7 @@ export declare class Composer {
     /** The face a character takes beside its outbound marks: the whole face where none needs room. @param {string} marks */
     faceBeside(marks: string): any;
     /** The leaves of `sequence` laid out in the current face. */
-    sketched(sequence: any): any;
+    sketched(sequence: any, yuLeaves?: null): any;
     /** An empty slot's placeholder: no ink, in the box its node gives it, with the slot's number. */
     placeholder(node: any, region: any): {
         part: any;

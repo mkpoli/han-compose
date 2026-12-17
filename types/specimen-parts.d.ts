@@ -1,5 +1,6 @@
 export declare const containsSpecimen: (key: any, style: any) => boolean;
 export declare function specimenFor(node: any, style: any, keyOf: any): any;
+export declare function jyuCorners(composer: any, run: any, region: any, lower: any): any;
 export declare function specimenParts(composer: any, node: any, region: any, keyOf: any): {
     part: any;
     source: any;

@@ -65,7 +65,7 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
@@ -586,6 +586,11 @@ function enclosureRun(node) {
 function hookedCorner(run) {
   return run.base === '㇇' && run.slots.length === 2 && run.slots.some(s => s.op === '⿺')
     && run.slots.find(s => s.op === '⿸' && s.child === '乚')
+}
+
+function yuLowerCorner(run) {
+  return run.base === '㇉' && run.slots.length === 2 && run.slots.some(s => s.op === '⿺' && s.child === '一')
+    && run.slots.find(s => s.op === '⿹')
 }
 
 // The top bar would grow too heavy if stretched as much as the falling stroke.
@@ -1375,6 +1380,11 @@ export const designedSources = (tree, style = 'sans') => {
     if (run) {
       out.add(run.base)
       if (hookedCorner(run)) out.add('乚')
+      const lower = yuLowerCorner(run)
+      if (lower) {
+        if (style !== 'pen-writing') out.add('与')
+        if (lower.child === '卄' && style !== 'regular') out.add('艹')
+      }
     }
     if (isRouOverlay(node)) { out.add('禺'); out.add('禸') }
     if (isYouOverlay(node)) { out.add('尤'); out.add('口') }
@@ -2815,7 +2825,7 @@ export class Composer {
     clearHookContacts(this, out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
-    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame'))
+    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame' || p.sharedFrame === 'yu-stroke-frame'))
       this.preserveEnclosureInk(tree, tree, out, region)
     return out
   }
@@ -2830,15 +2840,17 @@ export class Composer {
   sketch(sequence, marks = '') {
     // As `compose` draws it: laid out in the whole face, then carried into what the marks leave.
     const frame = this.face.slice(), face = this.faceBeside(marks)
-    const leaves = this.sketched(sequence)
+    const yuLeaves = new Set()
+    const leaves = this.sketched(sequence, yuLeaves)
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
-    if (/⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
+    if (yuLeaves.size || /⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
       const editable = Object.create(this)
       editable.separate = true
       try {
         const drawn = editable.compose(sequence, marks).filter(p => !p.origin?.startsWith('mark '))
         if (drawn.length === leaves.length && drawn.every((p, i) => !p.cut && (p.leaf === undefined || p.leaf === i))) {
-          for (const [i, p] of drawn.entries()) if (p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
+          // Restoring the extent of a shared 与 moves its contents along with the frame.
+          for (const [i, p] of drawn.entries()) if (yuLeaves.has(i) || p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
         }
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -2859,7 +2871,7 @@ export class Composer {
   }
 
   /** The leaves of `sequence` laid out in the current face. */
-  sketched(sequence) {
+  sketched(sequence, yuLeaves = null) {
     const editable = Object.create(this)
     editable.separate = true
     const partitioned = this.leafCutSketch(sequence)
@@ -2964,9 +2976,12 @@ export class Composer {
       const overlay = this.youOverlay(node)
       const run = this.sharedRooms(overlay ?? node, region)
       if (run) {
+        const start = out.length
         walk(run.base, run.frame.target, false)
         if (overlay && node[2] === '吅') walk('吅', union(run.slots.map(slot => slot.room)), false)
         else for (const { child, room } of overlay ? run.slots.reverse() : run.slots) walk(child, room, false)
+        if (yuLeaves && run.frame.sharedFrame === 'yu-stroke-frame')
+          for (let i = start; i < out.length; i++) yuLeaves.add(i)
         return
       }
       const earthPair = op === '⿻' && this.earthRow(...kids)
@@ -7043,12 +7058,15 @@ export class Composer {
     if (this.partial || !Array.isArray(tree)) return
     const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
-    if ((!top && !parts.some(p => p.sharedFrame)) || parts.some(p => p.empty !== undefined || p.cut || p.pua)) return
+    if (!top && !parts.some(p => p.sharedFrame)) return
+    if (parts.some(p => p.cut || p.pua)) return
     const shared = new Set(parts.map(p => p.sharedFrame).filter(Boolean))
+    // Slots have no contours, but their editable boxes follow the same transform.
+    if (!shared.has('yu-stroke-frame') && parts.some(p => p.empty !== undefined)) return
     const disableRules = [...(this.disabledRules ?? [])]
     // The unjoined layout can itself use the ordinary corner rules.
-    const hooked = shared.has('hooked-stroke-frame')
-    if (hooked) disableRules.push('hooked-stroke-frame')
+    const hooked = ['hooked-stroke-frame', 'yu-stroke-frame'].filter(id => shared.has(id))
+    if (hooked.length) disableRules.push(...hooked)
     else {
       if (top) disableRules.push('top-enclosure-layout')
       disableRules.push(...shared)
@@ -7061,13 +7079,15 @@ export class Composer {
     ordinary.readingQiReference = this.readingQiReference
     let baseline
     try {
-      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion) : ordinary.compose(keyOf(shared.size ? rendered : tree))
+      // compose() numbers placeholders again when parsing the reference.
+      baseline = cellRegion ? ordinary.cellLayout(tree, cellRegion)
+        : ordinary.compose(keyOf(shared.size ? rendered : tree).replace(/⬚\d+/gu, EMPTY))
     } catch (error) {
       if (!(error instanceof LookupError)) throw error
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked || shared.has('multiple-openings') || shared.has('rou-overlay')
+    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -8649,6 +8669,15 @@ export class Composer {
   sharedRooms(node, region) {
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
+    const lower = yuLowerCorner(run)
+    if (lower && this.ruleOn('yu-stroke-frame')) {
+      const joined = jyuCorners(this, run, region, lower)
+      if (joined) {
+        // A vacant slot contributes no left edge to the visible bounds.
+        if (isEmpty(lower.child)) lower.room[0] = joined.frame.target[0]
+        return joined
+      }
+    }
     const foot = hookedCorner(run)
     if (foot && this.ruleOn('hooked-stroke-frame')) {
       const joined = this.hookedStrokeFrame(run, region, foot)
