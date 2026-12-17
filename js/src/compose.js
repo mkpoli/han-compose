@@ -1283,6 +1283,13 @@ const wheatHosts = [...new Set(Object.values(wheatFaceCuts).flat().map(cut => cu
 /** Donor records needed by both the drawing and its leaf boxes, including a nested enclosure. */
 export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatHosts : []
 
+// Native 徽 omits the horizontal bar 一 between 山 and 糸 in the four JP-form faces
+// (sans, serif, pen-writing, woodblock), while fangsong and regular include 一.
+const HUI_NO_BAR_STYLES = new Set(['sans', 'serif', 'pen-writing', 'woodblock'])
+const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
+const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
+const huiNativeKey = (key, style) => (HUI_NO_BAR_STYLES.has(style) ? HUI_NO_BAR_KEYS : HUI_BAR_KEYS).has(key)
+
 // Use only exact attested spellings for whole-character references. User-written
 // operators and variant annotations remain part of the key.
 function recordedDonor(key) {
@@ -1316,6 +1323,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    if (huiNativeKey(key, style)) out.add('徽')
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -1791,6 +1799,7 @@ export class Composer {
   identity = key => {
     if (key.includes(EMPTY)) return null
     if (key === BOAT_VERTICAL_KEY && needsBoatVertical(this, key)) return null
+    if (!this.excluded('徽') && huiNativeKey(key, this.fontStyle) && this.lookupIdentity('徽')) return { e: '徽' }
     const form = this.formRecord(key)
     if (form) return form
     const found = this.lookupIdentity(key)
