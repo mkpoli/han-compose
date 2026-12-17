@@ -302,3 +302,30 @@ test('天 that its weight has grown onto 門 is cleared again', () => {
   expect([tian.target[0], tian.target[2]]).toEqual([60, 940])
   expect(frame.target).toEqual(frame.source)
 })
+
+test('the corner of a serif that hangs below the first stroke moves with its end', () => {
+  const hung = [[60, -60, 940, 0], [470, -10, 530, 390], [100, 240, 900, 300]]
+  const first = [120, 440, 200, 365, 220, 380, 880, 380, 880, 440]
+  const piece = makePart([{ ops: commands('MLLLL'), light: first, heavy: first },
+    ...hung.map(r => ({ ops: commands('MLLL'), light: rect(r), heavy: rect(r) }))])
+  const points = tianCut(piece, longer, 'sans').contours[0].light
+  expect(points[0]).toBeLessThan(120)
+  expect(points[2] - points[0]).toBeCloseTo(80, 6)
+  expect(points[4] - points[0]).toBeCloseTo(100, 6)
+})
+
+test('天 in 門 takes the form whose last stroke yields', () => {
+  const composer = new Composer(store(), { fontStyle: 'sans' })
+  const piece = cutOf(bars(120, 880)), asked = []
+  composer.designedCut = (node, table) => (asked.push(table[node][0]), table[node][0] === '癸' ? { record: { h: '癸' }, piece } : null)
+  composer.ink = () => 7000
+  const frame = cutOf([[0, -100, 60, 900], [940, -100, 1000, 900]])
+  const outer = [{ part: frame, source: frame.box, target: frame.box, weight: [0, 0], native: 0, origin: 'frame' }]
+  for (const text of lengths) {
+    const [part] = composer.tianInGate(['門', text], outer, [150, 0, 850, 900], constants.face)
+    expect(part.origin).toBe('learned 癸')
+    const [left, right] = firstOf(part.part)
+    expect(right - left < 800).toBe(text === shorter)
+  }
+  expect(asked.slice(0, 2)).toEqual(['𨳨', '癸'])
+})

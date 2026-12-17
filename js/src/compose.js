@@ -1486,6 +1486,17 @@ const DESIGNED_CUTS = {
   }],
 }
 
+// 天 whose last stroke yields to a frame as a dot (避讓), in the faces that draw no 迗: Woodblock's own
+// 𨳨, and the 癸 of Zhuque Fangsong.
+const YIELDING_TIAN = [
+  ['𨳨', {
+    '4d57f4cb103bdaf12051fb6a51c3d3bae0cd7b58100ebb7665362f13b1566c0c': [5],
+  }],
+  ['癸', {
+    '90c352f835b9b047bd9ba6003c0291f39883faf8a374dda00566e1f6765cca62': [0, 1],
+  }],
+]
+
 // Cuts used in 羔口's middle and lower bands, indexed against each donor's outlines.
 const GAO_MOUTH_CUTS = {
   𦉪: ['裔', {
@@ -6197,17 +6208,28 @@ export class Composer {
     if (frame === '门' && !seats.门) return this.fontStyle === 'regular' ? enclosureSeats.fangsong.门 : null
     return seats[frame] ?? (frame === '鬥' ? seats.門 : null)
   }
-  /** 天 inside 門, 门 or 鬥, seated as the face seats its own flat-topped parts there. The face's cut with a
-   *  short last stroke goes in where it has one; a top that meets the frame's bars is
-   *  lowered and a foot that meets its hook raised. */
+  /** The face's 天 whose last stroke is a dot, with the first stroke `text` asks for: from a character
+   *  that sets it under a frame, or else 迗's. `{ char, piece }`, or null. */
+  yieldingTian(text) {
+    for (const entry of YIELDING_TIAN) {
+      const cut = this.designedCut('天', { 天: entry }), piece = cut && tianCut(cut.piece, text, this.fontStyle)
+      if (piece) return { char: entry[0], piece }
+    }
+    const host = this.hostsOf('天', '⿺1').find(h => h.v === 1 && !this.excluded(h.h) && this.cutOf(h))
+    const piece = host && tianCut(this.pieceOf(host), text, this.fontStyle)
+    return piece ? { char: host.h, piece } : null
+  }
+  /** 天 inside 門, 门 or 鬥, seated as the face seats its own flat-topped parts there, in the form whose last
+   *  stroke yields to the hook where the face has one. A top that meets the frame's bars is lowered and a
+   *  foot that meets its hook raised. */
   tianInGate(children, outer, box, region) {
     const text = children[1], seat = this.gateSeat('⿵', children)
     if (!seat || this.partial || this.excluded(text) || this.excluded('天')) return null
     const held = mapped(seat, [0, 0, 1, 1], union(outer.map(p => p.target)))
     if (children[0] !== '门') held[3] = Math.min(held[3], box[3])
-    const short = this.hostsOf('天', '⿺1').find(h => h.v === 1 && !this.excluded(h.h) && this.cutOf(h))
-    const cut = short ? tianCut(this.pieceOf(short), text, this.fontStyle) : null
-    const part = cut ? placed(cut, cut.box, held, this.ink(short.h), `learned ${short.h}`) : this.weightedTian(text, held)?.[0]
+    const yielding = this.yieldingTian(text)
+    const part = yielding ? placed(yielding.piece, yielding.piece.box, held, this.ink(yielding.char), `learned ${yielding.char}`)
+      : this.weightedTian(text, held)?.[0]
     if (!part) return null
     const clear = this.C.ROOM_MARGIN * this.stem0[0][0], step = (held[3] - held[1]) * 0.02
     const meets = (below, above) => {
