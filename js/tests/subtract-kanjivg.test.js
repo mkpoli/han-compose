@@ -6,8 +6,10 @@ import { character, files, records, shards } from './fixtures/small-export.js'
 
 // Three strokes of 兵: a bar, a stem and a dot at the lower right.
 const soldier = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [700, 0, 800, 100]])
-const sourceOver = (gone = null) => {
-  const record = gone ? { ...soldier, G: { ...soldier.G, ls: gone } } : soldier
+// The same with the dot run into the foot of the stem.
+const joined = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [500, 0, 600, 120]])
+const sourceOver = (gone = null, host = soldier) => {
+  const record = gone ? { ...host, G: { ...host.G, ls: gone } } : host
   const input = { ...files, ...shards('g', Object.entries({ ...records, 兵: record, 丶: character('丶', [[450, 350, 550, 450]]) })) }
   return createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
 }
@@ -40,8 +42,26 @@ describe('a subtraction KanjiVG names', () => {
   })
 
   it('cuts the second operand out as before where the export lists no such name', async () => {
-    for (const source of [sourceOver(), sourceOver({ 丨: [1] })]) {
+    for (const source of [sourceOver(null, joined), sourceOver({ 丨: [1] }, joined)]) {
       const drawn = await compose(source, '㇯兵丶')
+      expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+      expect(drawn.approximate).toContain('㇯')
+    }
+  })
+
+  it('takes out the one free piece shaped as the operand where the export lists no name', async () => {
+    const drawn = await compose(sourceOver(), '㇯兵丶')
+    expect(drawn.origins).toEqual(['glyph 兵'])
+    expect(drawn.cut ?? '').toBe('')
+    expect(drawn.approximate ?? []).not.toContain('㇯')
+    expect(drawn.d).toBe((await compose(sourceOver({ 丶: [2] }), '㇯兵丶')).d)
+  })
+
+  it('cuts the operand out where two free pieces are shaped as it is, or none is', async () => {
+    const pair = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [700, 0, 800, 100], [200, 0, 300, 100]])
+    const bar = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [600, 0, 900, 60]])
+    for (const host of [pair, bar]) {
+      const drawn = await compose(sourceOver(null, host), '㇯兵丶')
       expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
       expect(drawn.approximate).toContain('㇯')
     }
@@ -53,7 +73,7 @@ describe('a subtraction KanjiVG names', () => {
   })
 
   it('takes nothing where every outline would go', async () => {
-    const drawn = await compose(sourceOver({ 丶: [0, 1, 2] }), '㇯兵丶')
+    const drawn = await compose(sourceOver({ 丶: [0, 1, 2] }, joined), '㇯兵丶')
     expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
   })
 

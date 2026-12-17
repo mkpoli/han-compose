@@ -8454,6 +8454,20 @@ export class Composer {
     return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
   }
 
+  /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
+   *  the character's glyph without the one piece of it that touches no other and is shaped as the
+   *  second operand's glyph is (the 一 of 乌). Null where no piece is, or more than one.
+   *  @param {(string | any[])[]} children @param {number[]} region */
+  lessFree([base, taken], region) {
+    if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    const glyph = this.glyph(base), part = this.glyph(taken)
+    if (!glyph || !part || glyph.contours.length < 2) return null
+    const alike = freePieces(glyph).filter(piece => resembles(derived(glyph, piece.map(k => glyph.contours[k])), part))
+    if (alike.length !== 1 || alike[0].length === glyph.contours.length) return null
+    const kept = glyph.contours.filter((_, k) => !alike[0].includes(k))
+    return [placed(derived(glyph, kept, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(base), `glyph ${base}`)]
+  }
+
   /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
    *  from one junction on the curved spine to the other; the closing segment restores the spine. */
   pigStroke(region) {
@@ -8494,6 +8508,7 @@ export class Composer {
       if (native) return native
     }
     const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
+      ?? (index === 0 ? this.lessFree(children, region) : null)
     if (left) return left
     // A character with no description the part can be found in: the part is laid over it and cut out.
     this.approximate.add(SUBTRACT)
@@ -10267,6 +10282,36 @@ function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
     return gaps[lo] + (gaps[hi] - gaps[lo]) * (pos - lo)
   }
   return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
+}
+
+/** A glyph's contours in groups whose ink touches, each a list of contour indices. */
+function freePieces(glyph) {
+  const size = 400, reach = 1
+  const masks = glyph.contours.map(contour => {
+    const part = derived(glyph, [contour])
+    return grown(fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, EM_BOX), size, reach)
+  })
+  const group = masks.map((_, k) => k)
+  for (let a = 0; a < masks.length; a++) for (let b = a + 1; b < masks.length; b++) {
+    if (group[a] === group[b] || !masks[a].some((v, i) => v && masks[b][i])) continue
+    const [from, to] = [group[b], group[a]]
+    group.forEach((g, k) => { if (g === from) group[k] = to })
+  }
+  return [...new Set(group)].map(g => group.flatMap((v, k) => v === g ? [k] : []))
+}
+
+/** The least share of ink two shapes have in common, each stretched to one square, and the most
+ *  their proportions differ by, for one to be read as the other. */
+const ALIKE_INK = 0.6, ALIKE_ASPECT = 1.6
+/** Whether two parts are drawn alike, whatever size each stands at. */
+function resembles(a, b) {
+  const size = 64, boxes = [a, b].map(part => bounds([placed(part, part.box, part.box, 0, '')]))
+  const [first, second] = boxes.map(box => (box[2] - box[0]) / Math.max(box[3] - box[1], 1))
+  if (Math.max(first / second, second / first) > ALIKE_ASPECT) return false
+  const [one, other] = [a, b].map((part, i) => fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, boxes[i]))
+  let both = 0, either = 0
+  one.forEach((v, i) => { if (v && other[i]) both++; if (v || other[i]) either++ })
+  return both >= ALIKE_INK * either
 }
 
 /** The share of a fallback glyph's white runs its weighting must leave open. */
