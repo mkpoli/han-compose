@@ -10,6 +10,7 @@
 
 const ISSUE_2576 = 'https://github.com/mkpoli/glyph-atlas/issues/2576'
 const ISSUE_2602 = 'https://github.com/mkpoli/glyph-atlas/issues/2602'
+const ISSUE_2616 = 'https://github.com/mkpoli/glyph-atlas/issues/2616'
 
 /** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier }[], sources: string[] }[]} */
 const ENTRIES = [
@@ -89,6 +90,34 @@ const ENTRIES = [
     ],
     sources: [ISSUE_2602],
   },
+  // Clean 1-to-1 Katakana ↔ Han component pairs (issue #2616 / Ashide).
+  ...[
+    ['力', 'カ'],
+    ['𠂇', 'ナ'],
+    ['工', 'エ'],
+    ['二', 'ニ'],
+    ['八', 'ハ'],
+    ['口', 'ロ'],
+    ['厶', 'ム'],
+    ['夕', 'タ'],
+    ['千', 'チ'],
+    ['乂', 'メ'],
+    ['刂', 'リ'],
+    ['三', 'ミ'],
+    ['礻', 'ネ'],
+    ['宀', 'ウ'],
+    ['又', 'ヌ'],
+    ['匕', 'ヒ'],
+    ['井', 'ヰ'],
+  ].map(([han, kana]) => ({
+    id: han,
+    reference: han,
+    forms: [
+      { text: han, script: 'han', tier: /** @type {EvidenceTier} */ ('attested') },
+      { text: kana, script: 'kana', tier: /** @type {EvidenceTier} */ ('attested') },
+    ],
+    sources: [ISSUE_2616],
+  })),
 ]
 
 /** @type {readonly AssimilationFamily[]} */

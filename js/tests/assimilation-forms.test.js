@@ -32,6 +32,11 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('O')).toEqual(['〇', 'o', '0', 'ㅇ'])
   expect(assimilationEquivalents('ノ')).toEqual(['丿'])
   expect(assimilationEquivalents('マ')).toEqual(['龴'])
+  expect(assimilationEquivalents('カ')).toEqual(['力'])
+  expect(assimilationEquivalents('力')).toEqual(['カ'])
+  expect(assimilationEquivalents('ナ')).toEqual(['𠂇'])
+  expect(assimilationEquivalents('𠂇')).toEqual(['ナ'])
+  expect(assimilationEquivalents('ロ')).toEqual(['口'])
   expect(assimilationEquivalents('木')).toEqual([])
 })
 
