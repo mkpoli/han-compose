@@ -54,7 +54,7 @@ describe('alphabetic-row metric helpers', () => {
     const cut = () => ({ origin: 'learned 鯊', gap: -60, source: [0, 0, 900, 600], target: [50, 0, 950, 500],
       part: { contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false]],
         light: Float64Array.from([0, 0, 900, 0, 450, 600]), heavy: Float64Array.from([0, 0, 900, 0, 450, 600]) }], box: [0, 0, 900, 600] }, weight: [0, 0] })
-    const above = (/** @type {string} */ char) => [{ origin: `glyph ${char}`, target: [300, 520, 700, 900] }]
+    const above = (/** @type {string} */ char) => [{ ...cut(), origin: `glyph ${char}`, target: [300, 520, 700, 900] }]
     const composer = new Composer(makeStore(), { fontStyle: 'regular' })
     expect(lettersOnly(above('9'))).toBe(true)
     expect(lettersOnly(above('木'))).toBe(false)
