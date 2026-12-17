@@ -432,6 +432,7 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   const editorial = editorialForms.get(text)
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
+  if (tianLength(text) && parts.length === 1) tian(parts[0])
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
 }
 // Placement is independent of the two first-stroke lengths.

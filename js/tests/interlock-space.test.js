@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { firstStrokeTrims, tianCut } from '../src/component-forms.js'
+import { componentParts, firstStrokeTrims, tianCut } from '../src/component-forms.js'
 import { Composer } from '../src/compose.js'
 import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from '../src/interlock-space.js'
 import { EM_BOX, fill, groupRings, placed } from '../src/geometry.js'
@@ -402,6 +402,10 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(trimFirstStroke([arch], [tian])).toBe(true)
     expect(inkOverlap([arch], [tian])).toBe(0)
     expect(tian.part.contours.slice(1).map(c => Array.from(c.light))).toEqual(piece.contours.slice(1).map(c => Array.from(c.light)))
+  })
+
+  test('trims 天 drawn from a bundled form', () => {
+    for (const text of ['天', '天\u{E0100}']) expect(firstStrokeTrims(componentParts(text, undefined, 'sans')[0].part)).not.toBeNull()
   })
 
   test('trims no 天 whose stem cannot be found between its horizontals', () => {
