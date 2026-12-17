@@ -27,13 +27,15 @@ describe('⿴行个 and ⿲彳个亍 wide-roof layout (#616)', () => {
   for (const [fontStyle, dir] of localFaces) {
     it.if(fs.existsSync(dir))(`draws wide-roof 个 inside 銜 frame for ⿴行个 and ⿲彳个亍 in ${fontStyle}`, async () => {
       const src = localSource(dir)
-      const drawing = await compose(src, '⿴行个', { fontStyle })
+      const drawing = await compose(src, '⿴行个', { fontStyle, separate: true })
       const leaves = await sketch(src, '⿴行个', { fontStyle })
       expect(groupParts(drawing.parts, leaves)).toHaveLength(2)
+      expect(drawing.parts.some(p => p.origin === 'host 銜')).toBe(true)
 
-      const rowDrawing = await compose(src, '⿲彳个亍', { fontStyle })
+      const rowDrawing = await compose(src, '⿲彳个亍', { fontStyle, separate: true })
       const rowLeaves = await sketch(src, '⿲彳个亍', { fontStyle })
       expect(groupParts(rowDrawing.parts, rowLeaves)).toHaveLength(3)
+      expect(rowDrawing.parts.some(p => p.origin === 'host 銜')).toBe(true)
 
       const c = new Composer(src.store(), { fontStyle })
       const parts = c.compose('⿴行个')
