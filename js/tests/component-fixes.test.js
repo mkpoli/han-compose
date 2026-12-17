@@ -949,6 +949,35 @@ describe('C049 ⿱𰀁口', () => {
   })
 })
 
+describe('⿻屮一', () => {
+  // 屮's arms stand on feet 60 units below the base, whose underside is at 300, and the stem's foot is at 0.
+  const source = [0, 0, 1000, 1000], target = [100, 200, 600, 700]
+  const ARMS = { left: [0, 240, 80, 900], right: [920, 240, 1000, 900], base: [0, 300, 1000, 380], stem: [460, 0, 540, 1000] }
+  const sprout = () => {
+    const drawn = part('glyph 屮', source, target, Object.values(ARMS))
+    for (const contour of drawn.part.contours) contour.ops = [['M', 1], ['L', 1], ['L', 1], ['L', 1]]
+    return drawn
+  }
+  const line = () => part('glyph 一', [50, 400, 950, 470], [130, 330, 570, 365], [[50, 400, 950, 470]])
+  for (const [fontStyle, feet] of [['sans', 0], ['regular', 0.35]]) {
+    it(`crosses the stem below the base, clear of the arms (${fontStyle})`, () => {
+      const [body, bar] = COMPONENT_FIXES['⿻屮一'].apply([sprout(), line()], { fontStyle })
+      const [left, right, base, stem] = body.part.contours.map(contour => targetBox(body, contour))
+      const middle = (bar.target[1] + bar.target[3]) / 2
+      expect((base[1] - middle) / (base[1] - stem[1])).toBeCloseTo(0.38, 2)
+      expect(bar.target[3] - bar.target[1]).toBeCloseTo(35, 6)
+      expect(bar.target[3]).toBeLessThan(Math.min(left[1], right[1]))
+      expect(base[1] - left[1]).toBeCloseTo(30 * feet, 0)
+      expect(bar.target[0]).toBeLessThan(left[0])
+      expect(bar.target[2]).toBeGreaterThan(right[2])
+    })
+  }
+  it('leaves the parts alone where 屮 is not drawn from its own glyph', () => {
+    const parts = [part('learned 𦫹', source, target, Object.values(ARMS)), line()]
+    expect(COMPONENT_FIXES['⿻屮一'].apply(parts, { fontStyle: 'sans' })).toBe(parts)
+  })
+})
+
 describe('C080 ⿻一止', () => {
   // 止's strokes in font units, in the order each face numbers them; the 一 from 吏. The right bar
   // starts inside the stem, as Serif's does.
