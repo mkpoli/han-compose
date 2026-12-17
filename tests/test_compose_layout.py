@@ -112,6 +112,7 @@ def learned_composer(monkeypatch, boxes):
                         (SimpleNamespace(char=f"host{i}", whole=True, pieces=[source]), 0))
     monkeypatch.setattr(c, "ink", lambda *args: 1.0)
     monkeypatch.setattr(c, "_space", lambda *args: calls.append("space"))
+    monkeypatch.setattr(c, "_pair_horizontal_donors", lambda *args: None)
     return c, calls
 
 
