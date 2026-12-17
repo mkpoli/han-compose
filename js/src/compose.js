@@ -8218,7 +8218,7 @@ export class Composer {
    *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
    *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
   xingGe(node, region) {
-    if (!Array.isArray(node) || node.note || this.separate || this.partial) return null
+    if (!Array.isArray(node) || node.note || this.partial) return null
     const op = node[0], children = node.slice(1)
     const isEnclose = op === '⿴' && children.length === 2 && children[0] === '行' && children[1] === '个'
     const isRow = op === '⿲' && children.length === 3 && children[0] === '彳' && children[1] === '个' && children[2] === '亍'
