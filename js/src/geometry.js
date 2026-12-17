@@ -198,6 +198,8 @@ function closeKinks(ops, light, heavy) {
     }
     const before = off(first, -1), after = off(last, 1)
     if (loop.includes(before) || loop.includes(after)) continue
+    // A loop running through the contour's start is seen here only in part.
+    if ((before > first && apart(point(light, before), corner) < KINK) || (after < last && apart(point(light, after), corner) < KINK)) continue
     const way = (i, k) => { const p = point(light, i), q = point(light, k); return [q[0] - p[0], q[1] - p[1]] }
     const met = crossing(point(heavy, before), way(before, first), point(heavy, after), way(last, after))
     const reach = 2 * Math.max(apart(point(light, before), point(heavy, before)), apart(point(light, after), point(heavy, after)))

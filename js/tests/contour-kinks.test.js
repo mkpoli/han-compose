@@ -49,3 +49,8 @@ it('leaves a loop whole on a nearly straight edge', () => {
   const light = [[500, 500], [100, 500], [100, 501], [98, 501], [100, 500], [-300, 501]]
   expect([...contour(light, [[520, 520], [80, 520], [120, 521], [50, 521], [80, 480], [-320, 521]]).light]).toEqual(light.flat())
 })
+
+it('leaves a loop that runs through the start of the contour', () => {
+  const light = [[100.5, 500.5], [99, 501], [100, 500], [100, 100], [500, 100], [500, 500], [100, 500]]
+  expect([...contour(light, [[120, 521], [50, 521], [80, 480], [80, 80], [520, 80], [520, 520], [80, 520]]).light]).toEqual(light.flat())
+})
