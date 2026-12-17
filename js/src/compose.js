@@ -10517,7 +10517,8 @@ function peakOf(group) {
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
  *  does not reach over `x`. Read from the ink at places across the group and set on one line through
  *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness.
- *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read.
+ *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read,
+ *  and where the last one curves, the stroke itself at `x`.
  *  `slanted` marks a stroke too steep for a bar.
  *  @returns {([number, number] & { slanted?: boolean }) | null} */
 function barOver(group, x) {
@@ -10539,7 +10540,14 @@ function barOver(group, x) {
     }
     return edges.sort((a, b) => a - b)
   }
-  return barAcross(edgesAt, left, right, x) ?? shortBar(edgesAt, left, right, x)
+  return barAcross(edgesAt, left, right, x) ?? shortBar(edgesAt, left, right, x) ?? strokeOver(edgesAt, width, x)
+}
+
+/** The lowest stroke passing over `x` where the group ends in no straight one: the curved foot of a
+ *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. */
+function strokeOver(edgesAt, width, x) {
+  const [foot, head] = edgesAt(x)
+  return head - foot <= BAR_THICK * width ? [foot, head] : null
 }
 
 /** The bar over `x` where it is narrower than the ink from `left` to `right`: the lowest ink is
