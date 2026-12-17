@@ -397,6 +397,9 @@ const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
 /** The steepest such a bar runs: the brush faces slant theirs. A straight last stroke steeper than
  *  that, up to `SLANT_SLOPE`, is a slanted one, as 彡 ends. */
 const BAR_SLOPE = 0.12, SLANT_SLOPE = 0.6
+/** A last bar shorter than the strokes above it: the steps its foot is followed in across the group,
+ *  the jump in height that ends it, and the least share of the group's width it spans. */
+const SHORT_BAR_STEPS = 40, SHORT_BAR_JUMP = 0.05, SHORT_BAR_SPAN = 0.4
 /** How many places across a part its lowest ink is read at. */
 const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
@@ -10514,6 +10517,7 @@ function peakOf(group) {
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
  *  does not reach over `x`. Read from the ink at places across the group and set on one line through
  *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness.
+ *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read.
  *  `slanted` marks a stroke too steep for a bar.
  *  @returns {([number, number] & { slanted?: boolean }) | null} */
 function barOver(group, x) {
@@ -10535,7 +10539,31 @@ function barOver(group, x) {
     }
     return edges.sort((a, b) => a - b)
   }
-  const reads = []
+  return barAcross(edgesAt, left, right, x) ?? shortBar(edgesAt, left, right, x)
+}
+
+/** The bar over `x` where it is narrower than the ink from `left` to `right`: the lowest ink is
+ *  followed out from `x` to where it jumps, and read between the two jumps. */
+function shortBar(edgesAt, left, right, x) {
+  const width = right - left, step = width / SHORT_BAR_STEPS
+  const end = side => {
+    let at = x, foot = edgesAt(x)[0]
+    while (foot !== undefined && at + side * step > left && at + side * step < right) {
+      const next = edgesAt(at + side * step)[0]
+      if (next === undefined || Math.abs(next - foot) > SHORT_BAR_JUMP * width) break
+      at += side * step; foot = next
+    }
+    return at
+  }
+  const from = end(-1), to = end(1)
+  if (to - from < SHORT_BAR_SPAN * width || to - from > width - 3 * step) return null
+  const bar = barAcross(edgesAt, from, to, x)
+  return bar?.slanted ? null : bar
+}
+
+/** The foot and head at `x` of the one straight stroke that is the lowest ink from `left` to `right`. */
+function barAcross(edgesAt, left, right, x) {
+  const width = right - left, reads = []
   for (let i = 1; i <= BAR_READS; i++) {
     const at = left + width * (i / (BAR_READS + 1)), edges = edgesAt(at)
     if (edges.length < 2) return null

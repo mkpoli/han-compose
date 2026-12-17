@@ -54,6 +54,19 @@ describe('a part raised to a flat bar above it', () => {
       expect(below.top).toBeGreaterThan(above.foot - (above.foot - above.top) / 4)
     })
 
+  for (const [style, sequence, share] of [
+    ['fangsong', '⿱士大', 0.2],
+    ['woodblock', '⿱士大', 0.1],
+    ['sans', '⿱士金', 0.2],
+    ['pen-writing', '⿱士火', 0.2],
+    ['sans', '⿱志金', 0.1],
+    ['fangsong', '⿱吉金', 0.1]
+  ])
+    it(`ends at a last bar shorter than the strokes above it: ${sequence} in ${style}`, async () => {
+      const [above, below] = await bands(style, sequence)
+      expect(below.top).toBeGreaterThan(above.foot - share * (above.foot - above.top))
+    })
+
   for (const [style, sequence] of [
     ['sans', '⿱彡金'],
     ['sans', '⿱彡心'],
