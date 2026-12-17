@@ -6210,6 +6210,9 @@ export class Composer {
     if (found.length !== 1 || glyph.contours.length < 2) return null
     const rest = glyph.contours.flatMap((_, k) => k === found[0] ? [] : [k])
     const pair = [found, rest].map(indices => cutContours(glyph, indices))
+    // Where the parts are joined in one outline, the rest is only its holes, which lie on it and fill in apart.
+    const [tian, others] = pair.map(piece => [placed(piece, piece.box, piece.box, 1, '')])
+    if (collision(tian, others, glyph.box, 256) > this.C.COLLIDE) return null
     return at === 0 ? pair : pair.reverse()
   }
 

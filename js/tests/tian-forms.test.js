@@ -329,3 +329,15 @@ test('天 in 門 takes the form whose last stroke yields', () => {
   }
   expect(asked.slice(0, 2)).toEqual(['𨳨', '癸'])
 })
+
+test('a glyph whose parts share one outline is not told apart by its holes', () => {
+  // 吞 as one outline: 天 reaching down into a 口 whose counter is the only other contour.
+  const joined = [[60, 380, 940, 440], [100, 240, 900, 300], [470, 290, 530, 390], [60, -60, 940, 0], [470, -10, 530, 250]]
+  const tian = cutOf(joined), outline = { ops: tian.contours.flatMap(c => [...c.ops]), light: tian.contours.flatMap(c => [...c.light]), heavy: tian.contours.flatMap(c => [...c.heavy]) }
+  const hole = rect([200, -50, 400, -10]), glyph = makePart([outline, { ops: commands('MLLL'), light: hole, heavy: hole }])
+  const apart = rect([200, 560, 400, 820]), split = makePart([outline, { ops: commands('MLLL'), light: apart, heavy: apart }])
+  const composer = new Composer({ ...store(), layout: { ops: ['⿱'] } }, { fontStyle: 'sans' })
+  composer.learnedBoxes = () => [[60, -60, 940, 440], [200, -50, 400, -10]]
+  expect(composer.tianApart(split, '⿱', ['天', '口'])).not.toBeNull()
+  expect(composer.tianApart(glyph, '⿱', ['天', '口'])).toBeNull()
+})
