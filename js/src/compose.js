@@ -8812,12 +8812,12 @@ export class Composer {
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
    *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
    *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
-   *  region inside the host glyph's box. Null where the export lists none, and where the drawing
-   *  is asked for part by part.
+   *  region inside the host glyph's box. Null where the export lists none. Part by part, the
+   *  drawing is the one part that is left, as it is for a remainder.
    *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
   less(children, region, index = 0) {
     const [first, taken] = children
-    if (!this.hosted || this.separate || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
+    if (!this.hosted || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
     const base = typeof first === 'string' ? first : this.spelled.has(keyOf(first)) ? null : this.bySequence(keyOf(first))
     if (!base || this.excluded(base)) return null
     const glyph = this.glyph(base), record = this.glyphRecord(base)
@@ -8852,7 +8852,7 @@ export class Composer {
    *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
-    if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    if (this.partial || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
     // Outlines named for the part that `less` would not take out are not looked for again.
     if (this.glyphRecord(base)?.ls?.[taken]) return null
     const sequence = this.sequenceOf(base)
