@@ -41,20 +41,21 @@ const ENTRIES = [
     sources: [ISSUE_2576],
   },
   {
-    id: '彳',
-    reference: '彳',
+    id: '亻',
+    reference: '亻',
     forms: [
-      { text: '彳', script: 'han', tier: 'editorial' },
-      { text: 'イ', script: 'kana', tier: 'editorial' },
+      { text: '亻', script: 'han', tier: 'attested' },
+      { text: 'イ', script: 'kana', tier: 'attested' },
     ],
     sources: [ISSUE_2576],
   },
   {
-    id: '丨',
-    reference: '丨',
+    id: 'ト',
+    reference: 'ト',
     forms: [
+      { text: 'ト', script: 'kana', tier: 'attested' },
+      { text: '卜', script: 'han', tier: 'attested' },
       { text: '丨', script: 'han', tier: 'editorial' },
-      { text: 'ト', script: 'kana', tier: 'editorial' },
     ],
     sources: [ISSUE_2576],
   },

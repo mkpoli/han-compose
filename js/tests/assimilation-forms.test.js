@@ -11,8 +11,9 @@ test('assimilation families validate in createVariationRegistry and select acros
   expect(registry.select('⿵門T', [1], 'assimilation/T', '丁')).toBe('⿵門丁')
   expect(registry.select('⿰3他', [0], 'assimilation/3', '了')).toBe('⿰了他')
   expect(registry.select('⿰彳ヱ', [1], 'assimilation/ヱ', '卫')).toBe('⿰彳卫')
-  expect(registry.select('⿰彳ヱ', [0], 'assimilation/彳', 'イ')).toBe('⿰イヱ')
-  expect(registry.select('⿰丨云', [0], 'assimilation/丨', 'ト')).toBe('⿰ト云')
+  expect(registry.select('⿰亻云', [0], 'assimilation/亻', 'イ')).toBe('⿰イ云')
+  expect(registry.select('⿰丨云', [0], 'assimilation/ト', 'ト')).toBe('⿰ト云')
+  expect(registry.select('⿰丨云', [0], 'assimilation/ト', '卜')).toBe('⿰卜云')
 })
 
 test('assimilation lookup and search equivalents are symmetric without including self', () => {
@@ -22,6 +23,9 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('丅')).toEqual(['T', '丁'])
   expect(assimilationEquivalents('ヱ')).toEqual(['卫'])
   expect(assimilationEquivalents('卫')).toEqual(['ヱ'])
+  expect(assimilationEquivalents('亻')).toEqual(['イ'])
+  expect(assimilationEquivalents('ト')).toEqual(['卜', '丨'])
+  expect(assimilationEquivalents('卜')).toEqual(['ト', '丨'])
   expect(assimilationEquivalents('木')).toEqual([])
 })
 
