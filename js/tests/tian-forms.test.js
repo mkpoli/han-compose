@@ -179,10 +179,10 @@ test('only an unpaired 天 is laid out as the face lays out its own', () => {
   for (const text of ['⿰天天', '⿱天' + longer, '⿱⿰天天口', '⿱口大']) expect(onlyTianForms(text)).toBe(false)
 })
 
-function store() {
+function store(first = [120, 880]) {
   const encode = values => Buffer.from(Int16Array.from(values.map(v => Math.round(v * 4))).buffer).toString('base64')
   const glyph = rects => ({ b: cutOf(rects).box, v: 1, p: rects.map(r => ['MLLL', encode(rect(r)), encode(Array(8).fill(0))]) })
-  const mouth = [250, 560, 750, 820], drawn = [mouth, ...bars(120, 880)]
+  const mouth = [250, 560, 750, 820], drawn = [mouth, ...bars(...first)]
   const usual = { B: [[50, -80, 950, 430], [1, 1, 1, 1], 9] }
   const records = {
     天: { G: glyph(bars(60, 940)), s: '⿱一大', ink: 7000, o: 5, u: usual, f: [1, 2, 3] },
@@ -340,4 +340,15 @@ test('a glyph whose parts share one outline is not told apart by its holes', () 
   composer.learnedBoxes = () => [[60, -60, 940, 440], [200, -50, 400, -10]]
   expect(composer.tianApart(split, '⿱', ['天', '口'])).not.toBeNull()
   expect(composer.tianApart(glyph, '⿱', ['天', '口'])).toBeNull()
+})
+
+test('天 stays clear of the component above, however far the cut’s own glyph overlapped it', () => {
+  const data = { ...store([300, 700]), layout: { ops: ['⿱'] } }, { rec, hosts } = data
+  data.rec = key => key === '⿱口天' ? null : rec(key === '叩' ? '吴' : key)
+  data.hosts = (key, place) => hosts(key, place).map(host => ({ ...host, h: key === '口' ? '叩' : host.h, g: -150 }))
+  const composer = new Composer(data, { fontStyle: 'sans' })
+  composer.learnedBoxes = () => [[250, 560, 750, 820], [60, -60, 940, 500]]
+  const [mouth, tian] = composer.compose('⿱口天')
+  expect(tian.origin).toBe('learned 吴')
+  expect(tian.target[3]).toBeLessThan(mouth.target[1])
 })

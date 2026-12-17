@@ -6971,7 +6971,8 @@ export class Composer {
         }
       }
       if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
-      groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 ? { gap: drawn.g } : {}) }])
+      // 天 leads with a bar of its own, so it never rises into what stands above as it does under the 癶 of 癸.
+      groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 && !tianLength(child) ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
         const hostGlyph = this.glyph(drawn.h)
         if (hostGlyph && hostGlyph.contours.length > drawn.k.length) {
