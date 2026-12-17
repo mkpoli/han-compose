@@ -56,7 +56,6 @@ const ENTRIES = [
     forms: [
       { text: 'ト', script: 'kana', tier: 'attested' },
       { text: '卜', script: 'han', tier: 'attested' },
-      { text: '丨', script: 'han', tier: 'editorial' },
     ],
     sources: [ISSUE_2576],
   },
