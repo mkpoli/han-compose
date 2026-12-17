@@ -7628,9 +7628,11 @@ export class Composer {
     }
     // ⿲彳<stack>攵 (such as composed ⿲彳⿱山糸攵): give 攵 its wider share and interlock
     // both side columns with the middle stack so the three columns sit compactly like native 徽.
+    const rowSpan = region[2] - region[0]
+    const huiMidProbe = [region[0] + rowSpan * 0.255, region[1], region[0] + rowSpan * 0.625, region[3]]
     const compactHui = op === '⿲' && children.length === 3 && children[0] === '彳' && children[2] === '攵'
       && Array.isArray(children[1]) && (children[1][0] === '⿱' || children[1][0] === '⿳')
-      && !this.shortStackBox(children[1], region)
+      && !this.shortStackBox(children[1], huiMidProbe)
     if (compactHui) {
       weights[0] = 0.25
       weights[1] = 0.37
