@@ -388,8 +388,13 @@ const CLOSED_SHARE = 0.15
  *  peaked: a flaring left leg (月 in woodblock) narrows the top bar's share of the box below
  *  `COVER_SPAN`, while peaked feet (𧘇) stay narrower still. */
 const CLOSED_SPAN = 0.6
-/** The tallest a part may be, as a share of its width, to count as a flat bar for `closed`. */
-const BAR_FLAT = 0.25
+/** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
+ *  one straight line, both as shares of its width: 一, 二, 亠, 立 and 土 do, 艹 and 宀 do not. */
+const BAR_THICK = 0.2, BAR_STRAIGHT = 0.05
+/** The steepest such a bar runs: the brush faces slant theirs, and the last stroke of 彡 is no bar. */
+const BAR_SLOPE = 0.12
+/** How many places across a part its lowest ink is read at. */
+const BAR_READS = 15
 /** How deep from its top, and how wide there, a lower operand reads as led by a bar or a row of dots
  *  (工 and 王 in the slanted faces, 米) that must stay clear of a bar above it. */
 const BAR_LED_HEAD = 0.2, BAR_LED_SPAN = 0.5
@@ -9785,9 +9790,9 @@ export class Composer {
     const reach = -below[0].gap * scaleOf(below[0])[1] * share
     if (reach < CLOSED_SHARE * Math.max(0, aboveBottom - box[3])) return false
     let meet = aboveBottom + reach
-    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A flat
-    // bar has no such hollow: the same overlap runs a peak out through it (⿱一大 read as 夫) and lays
-    // a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
+    // A donor that nests the cut inside a roof (大 in 突, 王 in 全) overlaps it without touching. A part
+    // that ends in a bar has no such hollow: the same overlap runs a peak out through the bar (⿱一大
+    // read as 夫) and lays a bar over it. The peak ends inside the bar, and a part led by a bar stays below.
     const bar = barOver(above, peakOf(below))
     if (bar && meet > bar[1]) {
       if (topSpan(below, box, BAR_LED_HEAD) >= BAR_LED_SPAN) return false
@@ -10204,22 +10209,39 @@ function peakOf(group) {
   return x
 }
 
-/** The foot and head of a flat bar's ink at `x`, the lowest where several lie there, or null where
- *  the group is not flat or does not reach over `x`. Read from the ink, since a serif or a slant
- *  makes the box taller than the bar. */
+/** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
+ *  does not reach over `x`. Read from the ink at places across the group and set on one line through
+ *  them, so a slant, a serif or the dot of 亠 standing on the bar does not count as its thickness. */
 function barOver(group, x) {
-  const box = bounds(group)
-  if (box[3] - box[1] > BAR_FLAT * (box[2] - box[0])) return null
-  const edges = []
-  for (const part of group) for (const points of drawnContours(part)) {
-    const n = points.length
-    for (let k = 0; k < n; k += 2) {
-      const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
-      if ((x0 <= x) !== (x1 <= x)) edges.push(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
-    }
+  const contours = group.flatMap(drawnContours)
+  let left = Infinity, right = -Infinity
+  for (const points of contours) for (let k = 0; k < points.length; k += 2) {
+    left = Math.min(left, points[k]); right = Math.max(right, points[k])
   }
-  edges.sort((a, b) => a - b)
-  return edges.length > 1 ? [edges[0], edges[1]] : null
+  const width = right - left
+  if (!(width > 0) || x < left || x > right) return null
+  const reads = []
+  for (let i = 1; i <= BAR_READS; i++) {
+    const at = left + width * (i / (BAR_READS + 1)), edges = []
+    for (const points of contours) {
+      const n = points.length
+      for (let k = 0; k < n; k += 2) {
+        const x0 = points[k], y0 = points[k + 1], x1 = points[(k + 2) % n], y1 = points[(k + 3) % n]
+        if ((x0 <= at) !== (x1 <= at)) edges.push(y0 + (at - x0) / (x1 - x0) * (y1 - y0))
+      }
+    }
+    if (edges.length < 2) return null
+    edges.sort((a, b) => a - b)
+    reads.push([at, edges[0], edges[1] - edges[0]])
+  }
+  const mean = i => reads.reduce((sum, read) => sum + read[i], 0) / reads.length
+  const mx = mean(0), my = mean(1)
+  const slope = reads.reduce((sum, [at, y]) => sum + (at - mx) * (y - my), 0) / reads.reduce((sum, [at]) => sum + (at - mx) ** 2, 0)
+  if (Math.abs(slope) > BAR_SLOPE) return null
+  const foot = at => my + slope * (at - mx)
+  if (reads.some(([at, y]) => Math.abs(y - foot(at)) > BAR_STRAIGHT * width)) return null
+  const thick = reads.map(read => read[2]).sort((a, b) => a - b)[reads.length >> 1]
+  return thick <= BAR_THICK * width ? [foot(x), foot(x) + thick] : null
 }
 
 /** How much of its own width a group's ink spans within the top `head` of its height: 1 for a
