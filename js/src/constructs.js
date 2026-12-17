@@ -258,7 +258,7 @@ export function constructParts(spec, out, records = null, face = null, atRoot = 
     }
     // A `fill` construct is part of a character: inside one its cuts fill the place they are given.
     const frame = spec.fill && !atRoot ? union(pieces.map(([cut, piece]) => cut.box ?? piece.box)) : partOf(host).box
-    const parts = pieces.map(([cut, piece]) => placed(piece, piece.box, mapped(cut.box ?? piece.box, frame, target), 0, `construct ${cut.label}`))
+    const parts = pieces.map(([cut, piece]) => placed(piece, piece.box, mapped(cut.box ?? piece.box, frame, target), 0, `construct ${cut.label}`, cut.weight))
     // A `keepParts` entry replaces that many drawn parts with the cuts and leaves the rest.
     if (!spec.keepParts) return parts
     const kept = out.slice(spec.keepParts)
