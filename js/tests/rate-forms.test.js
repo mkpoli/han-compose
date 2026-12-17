@@ -96,3 +96,24 @@ test('𳅀 left 率 matches 遺 vertical height across all six faces without 1.6
     }
   }
 })
+
+test('woodblock double-stroke right dots clear 幺 and stay inside 率 across all 37 hosts', () => {
+  const xRange = idx => {
+    const vals = woodblock.contours[idx][1].split(' ').map(Number)
+    let x0 = Infinity, x1 = -Infinity
+    for (let i = 0; i < vals.length; i += 2) { x0 = Math.min(x0, vals[i]); x1 = Math.max(x1, vals[i]) }
+    return [x0, x1]
+  }
+  for (const [host, forms] of Object.entries(woodblock.forms)) {
+    const f1 = forms[1]
+    const [, yaoX1] = xRange(f1[f1.length - 5])
+    const [topLX0, topLX1] = xRange(f1[f1.length - 4])
+    const [topRX0, topRX1] = xRange(f1[f1.length - 2])
+    const [botRX0, botRX1] = xRange(f1[f1.length - 1])
+    const leftW = topLX1 - topLX0
+    expect(topRX0, `${host} top-right dot clears 幺`).toBeGreaterThan(yaoX1)
+    expect(botRX0, `${host} bottom-right dot clears 幺`).toBeGreaterThan(yaoX1)
+    expect(topRX1 - topRX0, `${host} top-right dot width`).toBeGreaterThan(leftW * 0.65)
+    expect(botRX1 - botRX0, `${host} bottom-right dot width`).toBeGreaterThan(leftW * 0.68)
+  }
+})
