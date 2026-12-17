@@ -937,8 +937,7 @@ export declare class Composer {
         box: number[];
     }[] | null;
     /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
-     *  has few of them and is seated as 門; TW-Kai has none with 门 and follows the other brush face.
-     *  Pen writing takes TW-Kai's seat in 門 and 鬥. */
+     *  has few of them and is seated as 門; the Regular face draws none with 门 and follows Fangsong. */
     gateSeat(op: any, [frame, inner]: [any, any]): any;
     /** The face's 天 whose last stroke is a dot, with the first stroke `text` asks for: from a character
      *  that sets it under a frame, or else 迗's. `{ char, piece }`, or null. */
