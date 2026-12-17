@@ -1,5 +1,5 @@
 import { cutContours, derived, mapped, partInk, partOf, placed } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { reconnectStroke } from './stroke-donors.js'
 
 export const walkingYou = '⿺#(㇋乀)由'
@@ -13,24 +13,24 @@ const operands = [walkingYou, '#(㇋乀)', '㇋', '乀', '由']
 /** @type {Record<string, WalkingCut>} */
 const cuts = {
   regular: {
-    yan: '1ccb6a08140282e5618bc5995684e35a89ce32a52df2289ba5d87637abfac21b',
+    yan: '52c48306a4b3d69f2205136bf8f6c5ff9a52b128ca7995519b9dc46edeb17e1d',
     contour: 0, runs: [[0, 0, 96], [0, 113, 130]], inside: [.371, .260, .987, 1],
-    inner: '廸', digest: '8a70c838e829ec6b5227d60619f140cfa0606d8e4b31b296c1b113920a8438de', body: [1, 2, 3, 4, 5],
+    inner: '廸', digest: '6106effdff9eef5a4a8fcd7f16185afbcb624b54bc355a38e3264b3c4359d1c3', body: [1, 2, 3, 4, 5],
   },
   fangsong: {
-    yan: '949fd016fee24cc06b7e419fe1b59417e449f51aeff8e9437f144a013500afcc',
+    yan: 'ed96b85ac5f3accc718b887a40f0d2dd1ea85226d2090492bc0d0e3c58744099',
     contour: 0, runs: [[0, 0, 45]], inside: [.403, .255, .987, 1],
-    inner: '迪', digest: 'e1f6b56e37645cd7d2e544638b251e3ecb79ce27d7871ed80516cdd71c7d081e', body: [1, 3, 4, 5],
+    inner: '迪', digest: '2a8bccb5d243dfec79e8b0b15b58ce217752c02edb418666a89a8da27bdfa399', body: [1, 3, 4, 5],
   },
   'pen-writing': {
-    yan: '38e04fa183b046237dc974dc1d15b8199c2de7a432867935d9de42386df4dde8',
+    yan: 'e87fd3132d52881a87526a6628742b6f7eda124733473587c01ad65eb763ce8f',
     contour: 1, runs: [[1, 0, 55], [1, 62, 76]], inside: [.360, .271, .987, 1],
-    inner: '廸', digest: 'ef14dfc19db2f5da28a37af260d11ed1a975a5253f58219b5f8878c0523cd00e', body: [0, 2, 3, 4, 5],
+    inner: '廸', digest: '1202e2adf9dfc052ca4596514e75a0e13fd9876071aeffa17669c7abb738575f', body: [0, 2, 3, 4, 5],
   },
   woodblock: {
-    yan: 'bd00affd72e8482d82b1f0a5466c29d34c0b39ff86cdb0a6e71c480088e212ad',
+    yan: 'f651d92bc061bbbacd3f7042849766b35f196f1545d1b36f3699766e528496ab',
     contour: 0, runs: [[0, 0, 44]], inside: [.40, .24, .987, 1],
-    inner: '廸', digest: '41a1f59f8002358c99665a31e5af44b2b66e5b2df70886d9d8c48eb657c60fd9', body: [0, 1, 2, 3, 5],
+    inner: '廸', digest: '8fd43820eed735af896ff43c11d80223cd6cbb23da889ec132b890d1da151fa2', body: [0, 1, 2, 3, 5],
   },
 }
 const unit = [0, 0, 1, 1]
@@ -48,7 +48,7 @@ export function walkingYouParts(composer, region) {
   const cut = cuts[composer.fontStyle], parts = []
   for (const [rccLeaf, char] of donors.entries()) {
     const record = composer.glyphRecord(char)
-    if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== (rccLeaf ? cut.digest : cut.yan)) return null
+    if (record?.v !== 1 || outlineDigest(record.p) !== (rccLeaf ? cut.digest : cut.yan)) return null
     const glyph = partOf(record)
     let piece = pieces.get(glyph)
     if (!piece) {

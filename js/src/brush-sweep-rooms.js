@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 import { tileHost, tileParts } from './fangsong-tile.js'
 import { hookParts } from './fangsong-hook-forms.js'
@@ -17,7 +17,7 @@ export function brushSweepRoom(node, style) {
 
 // The Pen donor has a single returning contour. Its terminal retains its reach
 // when the upper strokes of 竜 are brought to the left of 内.
-const penDragon = { digest: '2dd4122d824db3a01264bc18fb72c348ef21aca24744ff214eb19a6764f7a8ce',
+const penDragon = { digest: '5a72c1a2d71d50b7041869cec6441eadf5c3adb8a36307d9b7e7934193e7a458',
   scale: 0.48, left: 53, pivot: 485, tip: 947, contour: 3, range: [41, 75] }
 
 // Keep the main drawing's visible dimensions at the same em after fitting the native hook.
@@ -52,7 +52,7 @@ function drawSweep(composer, node, region) {
   if (fang) return hookParts(composer, node, region)
   const spec = penDragon, source = composer.glyphRecord(outer)
   const filling = composer.glyph(inner)
-  if (!source || !filling || hexOf(JSON.stringify(source.p)) !== spec.digest) return null
+  if (!source || !filling || outlineDigest(source.p) !== spec.digest) return null
   const glyph = partOf(source), [lo, , hi] = glyph.box
   const extra = spec.tip - (spec.left + spec.scale * (hi - lo))
   const narrow = (points, contour) => {

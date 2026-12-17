@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { drawnContours, makePart, mapped, partOf, placed, pointsBox, rings, scaleOf } from 'han-compose/geometry'
 import { BODY_FORMS, CONSTRUCTS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructParts, ivdParts } from 'han-compose/constructs'
 import { Composer } from 'han-compose/compose'
-import { hexOf } from 'han-compose/sha256.js'
+import { outlineDigest } from 'han-compose/sha256.js'
 import constants from 'han-compose/constants.json' with { type: 'json' }
 import notoCong from './fixtures/noto-cong-body.json' with { type: 'json' }
 import notoYu from './fixtures/noto-yu.json' with { type: 'json' }
@@ -91,8 +91,8 @@ describe('a body form', () => {
     [220, 10, 280, 10, 280, 40, 220, 40])
   const spec = {
     host: '冎',
-    keep: { [hexOf(JSON.stringify(frame.p))]: [0] },
-    body: { [hexOf(JSON.stringify(host.p))]: [0] },
+    keep: { [outlineDigest(frame.p)]: [0] },
+    body: { [outlineDigest(host.p)]: [0] },
   }
 
   it('keeps its own contours and carries the host body into its box', () => {
@@ -113,8 +113,8 @@ describe('a body form', () => {
   it('names the 囪 and 囱 outlines of the export', () => {
     const form = BODY_FORMS['囪']
     expect(form.host).toBe('囱')
-    expect(form.keep[hexOf(JSON.stringify(notoCong['囪'].G.p))]).toEqual([0, 1, 2])
-    expect(form.body[hexOf(JSON.stringify(notoCong['囱'].G.p))]).toEqual([0, 1, 2, 3])
+    expect(form.keep[outlineDigest(notoCong['囪'].G.p)]).toEqual([0, 1, 2])
+    expect(form.body[outlineDigest(notoCong['囱'].G.p)]).toEqual([0, 1, 2, 3])
   })
 
   it('draws 囪 with the 夕 of 囱 inside its own frame', () => {
@@ -148,7 +148,7 @@ describe('a variation sequence form', () => {
     expect([...spec.sequence]).toEqual(['者', '\u{E0101}'])
     expect(spec.forms.sans.font).toBe('Noto Sans CJK JP 2.004')
     expect(spec.forms.serif.font).toBe('Noto Serif CJK JP 2.002')
-    for (const style of ['sans', 'serif']) expect(spec.forms[style].digest).toBe(hexOf(JSON.stringify(notoZhe[style].p)))
+    for (const style of ['sans', 'serif']) expect(spec.forms[style].digest).toBe(outlineDigest(notoZhe[style].p))
   })
 
   it('draws ⿻者丶 with the dotted 者 of each font', () => {
@@ -207,7 +207,7 @@ describe('a whole component taken from its character', () => {
     expect(spec.host).toBe('㓞')
     expect(spec.keepParts).toBe(0)
     expect(spec.contours).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(spec.digest).toBe(hexOf(JSON.stringify(notoJie['㓞'].G.p)))
+    expect(spec.digest).toBe(outlineDigest(notoJie['㓞'].G.p))
   })
 
   it('draws ⿰⿻三丨刀 as one 㓞 rather than two operands', () => {

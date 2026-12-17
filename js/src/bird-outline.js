@@ -2,7 +2,7 @@
 import cuts from './bird-outline-cuts.json' with { type: 'json' }
 import { derived, fitted, mapped, partInk, partOf, placed, pointsBox, union } from './geometry.js'
 import { splitBirdCrest, splitContourAt } from './bird-crest.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 const frame = '#(-𠃌㇉)'
 const eye = `⿴${frame}丶`
@@ -32,7 +32,7 @@ function verified(composer, char, spec) {
   if (composer.excluded(char)) return null
   const record = composer.glyphRecord(char)
   if (record?.v !== 1) return null
-  if (!digests.has(record)) digests.set(record, hexOf(JSON.stringify(record.p)))
+  if (!digests.has(record)) digests.set(record, outlineDigest(record.p))
   return digests.get(record) === spec.digest ? partOf(record) : null
 }
 

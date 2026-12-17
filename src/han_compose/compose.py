@@ -3958,7 +3958,7 @@ class Composer:
 
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque and TW-Kai."""
-        from .web_export import part_record
+        from .web_export import outline_digest, part_record
 
         cuts = _WHEAT_FACE_CUTS.get(getattr(getattr(self.font, "style", None), "name", None), ())
         parts = []
@@ -3966,8 +3966,7 @@ class Composer:
             host = cut["host"]
             if host in self.exclude or (glyph := self.font.glyph(host)) is None:
                 return []
-            outlines = json.dumps(part_record(glyph)["p"], separators=(",", ":")).encode()
-            if hashlib.sha256(outlines).hexdigest() != cut["digest"]:
+            if outline_digest(part_record(glyph)["p"]) != cut["digest"]:
                 return []
             part = Part([glyph.contours[i] for i in cut["contours"]])
             parts.append(Placed(part, part.box, tuple(cut["box"]), origin=f"construct {cut['label']}"))

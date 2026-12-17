@@ -1,7 +1,7 @@
 // @ts-nocheck
 import cuts from './rcc-booklet-cuts.json' with { type: 'json' }
 import { contourSections, derived, groupRings, mapped, partInk, partOf, placed, pointsBox, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 export const booklet = '⿻⿻⺆⺆一'
 const unit = [0, 0, 1, 1]
@@ -47,7 +47,7 @@ function fitStrokes(part, index, cut, donorBox) {
 
 // Under the crossbar TW-Kai's 册 closes each left leg with a blunt upright.
 // 月 has a left-falling stroke with two continuous curved edges and a fine point.
-const kaiMoon = '1315ee40fd8ec6bfb83d5f87b057d6dc190e9d138e2cf5b37d6a821b794cec15'
+const kaiMoon = 'f4149f659c049b09d3b641f615dd97bae462e7b9a7e1a6767ef94911223d4252'
 function kaiFallingLeg(frame, index, sourceRuns, moon) {
   const original = frame.contours[0], last = original.ops.length - 1
   const [, start, end] = sourceRuns.at(-1)
@@ -85,8 +85,8 @@ export function bookletParts(composer, region) {
   const moon = kai && !composer.excluded('月') ? composer.glyphRecord('月') : null
   let cached = cache.get(record)
   if (cached?.cut !== cut || cached.moon !== moon) {
-    if (hexOf(JSON.stringify(record.p)) !== cut.digest) return null
-    const useMoon = moon?.v === 1 && hexOf(JSON.stringify(moon.p)) === kaiMoon
+    if (outlineDigest(record.p) !== cut.digest) return null
+    const useMoon = moon?.v === 1 && outlineDigest(moon.p) === kaiMoon
     const glyph = partOf(record)
     const pieces = cut.groups.map((group, i) => {
       const contours = group.map(item => Number.isInteger(item) ? glyph.contours[item] : contourSections(glyph.contours, ...item))

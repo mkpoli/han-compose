@@ -180,6 +180,14 @@ def part_record(part: C.Part) -> dict:
     return out
 
 
+def outline_digest(contours: list) -> str:
+    """The SHA-256 of a part record's pen commands and weight-400 points (`part_record(...)["p"]`
+    without the heavy deltas), as compact JSON: names a glyph by the font's own outline, whatever
+    the heavy weight grown from it."""
+    light = [[ops, points] for ops, points, *_ in contours]
+    return hashlib.sha256(json.dumps(light, separators=(",", ":")).encode()).hexdigest()
+
+
 def decode_part(record: dict) -> list[tuple[str, np.ndarray, np.ndarray]]:
     """A part record read back: per contour its commands, its light points and its heavy points."""
     out = []

@@ -45,3 +45,8 @@ export function sha256(data) {
 const encoder = new TextEncoder()
 /** The SHA-256 of a text's UTF-8, in hex. */
 export const hexOf = text => [...sha256(encoder.encode(text))].map(b => b.toString(16).padStart(2, '0')).join('')
+/** The SHA-256 of one exported contour's pen commands and weight-400 points, without its heavy delta. */
+export const contourDigest = ([ops, light]) => hexOf(JSON.stringify([ops, light]))
+/** The SHA-256 of a glyph record's outlines (`record.p`) without their heavy deltas: names a glyph by
+ *  the font's own outline, whatever the heavy weight grown from it. Python's `outline_digest`. */
+export const outlineDigest = contours => hexOf(JSON.stringify(contours.map(([ops, light]) => [ops, light])))
