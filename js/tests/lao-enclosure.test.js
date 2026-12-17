@@ -73,7 +73,7 @@ describe('⿸耂 -> ⿱耂 normalization', () => {
     const source = fixture()
     await source.ready()
     const c = new Composer(source.store())
-    for (const frame of ['厂', '广', '尸', '戶', '戸', '户', '疒', '虍', '辰', '麻', '鹿', '虎', '雨', '宀', '髟']) {
+    for (const frame of ['厂', '广', '尸', '戶', '戸', '户', '疒', '虍', '辰', '麻', '鹿', '虎', '雨', '宀']) {
       expect(c.requestedEnclosure(c.parse(`⿸${frame}木`))).toBeNull()
       expect(c.splitEnclosure(c.parse(`⿸${frame}木`))).toBeNull()
     }

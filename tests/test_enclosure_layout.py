@@ -508,13 +508,24 @@ def test_requested_enclosure_normalization_keeps_nested_slots_and_unrelated_layo
         assert c._normalize_requested_enclosures(tree) == tree
 
 
+def test_biao_upper_left_enclosure_splits_into_chang_and_shan_stack():
+    c = compose.Composer(None, {})
+    for outer in ("髟", "⾽", "⿰镸彡"):
+        assert compose.key(c._normalize_requested_enclosures(compose.parse(f"⿸{outer}龰"))) == "⿰镸⿱彡龰"
+    assert compose.key(c._normalize_requested_enclosures(compose.parse("⿱⿸髟犬首"))) == "⿱⿰镸⿱彡犬首"
+    assert compose.key(c._normalize_requested_enclosures(compose.parse("⿸髟⬚"))) == "⿰镸⿱彡⬚"
+    for other in ("⿱髟龰", "⿵髟龰", "⿸厂木", "⿸广木"):
+        tree = compose.parse(other)
+        assert c._normalize_requested_enclosures(tree) == tree
+
+
 def test_lao_top_written_with_upper_left_enclosure_normalizes_to_stack():
     c = compose.Composer(None, {})
     for cover in ("耂", "⺹"):
         assert compose.key(c._normalize_requested_enclosures(compose.parse(f"⿸{cover}子"))) == f"⿱{cover}子"
     assert compose.key(c._normalize_requested_enclosures(compose.parse("⿰口⿸耂匕"))) == "⿰口⿱耂匕"
     assert compose.key(c._normalize_requested_enclosures(compose.parse("⿸耂⬚"))) == "⿱耂⬚"
-    for frame in ("厂", "广", "尸", "戶", "户", "疒", "虍", "辰", "麻", "鹿", "雨", "宀", "髟"):
+    for frame in ("厂", "广", "尸", "戶", "户", "疒", "虍", "辰", "麻", "鹿", "雨", "宀"):
         tree = compose.parse(f"⿸{frame}木")
         assert c._normalize_requested_enclosures(tree) == tree
 
