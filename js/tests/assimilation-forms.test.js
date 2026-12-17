@@ -33,7 +33,7 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('亻')).toEqual(['イ'])
   expect(assimilationEquivalents('ト')).toEqual(['卜'])
   expect(assimilationEquivalents('卜')).toEqual(['ト'])
-  expect(assimilationEquivalents('丨')).toEqual(['ㅣ', '\u1175'])
+  expect(assimilationEquivalents('丨')).toEqual(['ㅣ', '\u1175', '〡'])
   expect(assimilationEquivalents('O')).toEqual(['〇', 'o', '0', 'ㅇ', '\u110B', '\u11BC'])
   expect(assimilationEquivalents('ノ')).toEqual(['丿'])
   expect(assimilationEquivalents('マ')).toEqual(['龴'])
@@ -55,7 +55,7 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('ㄙ')).toEqual(['厶', 'ム'])
   expect(assimilationEquivalents('ㄎ')).toEqual(['丂'])
   expect(assimilationEquivalents('ㄚ')).toEqual(['丫', 'Y'])
-  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', 'X'])
+  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', 'X', '〤'])
   expect(assimilationEquivalents('ㆤ')).toEqual(['乜', 'セ'])
   expect(assimilationEquivalents('ㄝ')).toEqual(['𠃒', 'せ'])
   expect(assimilationEquivalents('ㄑ')).toEqual(['𡿨', 'く'])
@@ -70,6 +70,19 @@ test('assimilation lookup and search equivalents are symmetric without including
       seen.add(subject)
     }
   }
+})
+
+test('Suzhou numerals pair with the one Han component each looks like', () => {
+  const pairs = { '〡': '丨', '〣': '川', '〤': '㐅', '〦': '亠', '〸': '十', '〹': '卄', '〺': '卅' }
+  for (const [numeral, han] of Object.entries(pairs)) {
+    expect(assimilationEquivalents(numeral)).toContain(han)
+    expect(assimilationEquivalents(han)).toContain(numeral)
+    const form = assimilationFamiliesFor(numeral)[0].forms.find(f => f.text === numeral)
+    expect(form?.traits.script).toBe('suzhou')
+    // Attested where Unicode itself maps the numeral to the ideograph.
+    expect(form?.tier).toBe(numeral.normalize('NFKC') === han ? 'attested' : 'editorial')
+  }
+  for (const numeral of '〢〥〧〨〩') expect(assimilationEquivalents(numeral)).toEqual([])
 })
 
 test('partScript treats custom components as han and normalizes kana', () => {
