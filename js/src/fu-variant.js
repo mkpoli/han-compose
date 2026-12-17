@@ -1,5 +1,5 @@
 import { contourSections, derived, drawnContours, partOf, placed, pointsBox, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { hexOf, outlineDigest } from './sha256.js'
 
 /** @typedef {import('./stroke-donors.js').OutlinePart} Part */
 
@@ -27,17 +27,21 @@ const kureedo = {
     [[707, 712, 681, 726, 668, 726], [727, 724, 689, 746, 668, 746]],
   ],
 }
-// The earlier Kaisho export has different closing deltas. VS18 uses standalone 刀 there.
+// The earlier Kaisho export has different closing deltas. VS18 uses standalone 刀 there. Its
+// digest is of the whole record (`hexOf(JSON.stringify(record.p))`), deltas included.
+// The later Kaisho export shares Pen-writing's outline and differs only in its opposite weight
+// deltas, so it is also told apart by its whole record.
+const laterKaisho = 'db040f43832fff42da6738c38273ab26f2f89b3f4c54320983d08bd0811534ea'
 const earlyKaisho = '9246827bb2836809fe5972971d689215e341a2585cb44da2fcda4768d6bff353'
 const kaisho = {
   ...kureedo, weight: [-0.08, -0.45],
-  host: 'f0120352ba3fe6892def2af305610eaa3cba611b28325b10a9ad5e227530370a',
+  host: 'd00466b4274d46e33da27d8a23be0801bf93795a1d1445c243f06b0eec642470',
 }
 const cuts = new Map([
   // Zhuque FangSong. Keep the rising bar and turn at a pointed shoulder as in 包.
-  ['cd9e2971c9a77f7b43db6e94bacc8a193fb85fd8ecc4c92a22865250fd084965', {
+  ['ffaba4daa3910cd7fef844372adb6b692f916f60951fd1c61582baa1015ee817', {
     rim: [[0, 0, 6], [0, 40, 59]], counter: -1,
-    host: '998b56129bb03f48197aab19d3c87d74e1387411a30eaa63a40b317bd07b1dd2',
+    host: 'bb9f4d82c1a63aec302771877d75c3bc8a0032cc841ee36ff505d36c6ccba7d9',
     blade: 0, box: [100, 441, 815, 820], weight: [0.10, 0.32],
     left: [[0, 10, 27]],
     turn: [
@@ -55,16 +59,15 @@ const cuts = new Map([
       [[716, 606, 730, 649], [693, 610, 705, 630]],
     ],
   }],
-  // Kaisho and Pen-writing use opposite weight deltas.
-  ['db040f43832fff42da6738c38273ab26f2f89b3f4c54320983d08bd0811534ea', kaisho],
-  ['262dc45ca7a387b466ea5e153991c0eca64fef5e1641f66b53fd7fb08fa19ca9', {
+  // Pen-writing. Kaisho draws the same outline with opposite weight deltas (`laterKaisho`).
+  ['14e18d616b45727a72eae9feddcb6cb74fa08d5c2a07c529877217a2f039357a', {
     ...kureedo, weight: [0.08, 0.45],
-    host: '3e0c203eb38ea78710560ffd3cd7b0b9f1bf6e40a71f63d31c9901826dcf9ec3',
+    host: 'd00466b4274d46e33da27d8a23be0801bf93795a1d1445c243f06b0eec642470',
   }],
   // TW-Kai. Extend the rising bar of 負 into a rounded shoulder and lift as in 召.
-  ['e5c5832f199bc81ec4cdf0382673e2c51a23ae67674fa4e6805514d6f3d8e848', {
+  ['6d3e788af0be2092ee4d8f6154aad1039b53a32feb181305a9a476ba73317343', {
     rim: [[0, 56, 128]], counter: -1,
-    host: '2cda67c756ec5a7ef5aae6fcafcac702d7b662f2655f5b4ee5e8fbedd8c7b6d3',
+    host: '556092e900238854f233eb822cc684f7820e15b5f3cd6872cf9570acef83e839',
     blade: 0, box: [244, 483, 736, 793], weight: [0.12, 0.38],
     left: [[0, 6, 41]],
     turn: [
@@ -87,9 +90,9 @@ const cuts = new Map([
     ],
   }],
   // Nôm Na Tống. Level bar, knife-cut corner and a flared terminal as in 召.
-  ['56789e292d037fc18496cf85f9097f8cf62e29603c74e803e6cf9cc555e93327', {
+  ['c5d297a44b35adb29e24c27c756d17301bdb6a7caf022f77dca681af04b9bf27', {
     rim: [[0, 0, 8], [5, 4, 4], [0, 22, 26]], counter: 5,
-    host: 'b976d9fcb084a1a2439f58b0e9e86f7d15071ace5354bd7144524ce67a9da2bb',
+    host: '2c7c0460766ce9b90043ddf3bee4d3ba612cdeed5d93308af92d94489bb3bc7c',
     blade: 2, box: [122, 528, 852, 876], weight: [0.08, 0.18],
     left: [[0, 16, 22], [5, 0, 1]],
     turn: [
@@ -118,11 +121,13 @@ export function fuVariant(composer, hooked = false) {
   if (!base) return null
   /** @type {Part} */
   const glyph = partOf(base)
-  const hash = hexOf(JSON.stringify(base.p))
-  const cut = hooked && hash === earlyKaisho ? kaisho : cuts.get(hash)
+  // Kaisho exports differ from Pen-writing only in their heavy deltas, which the outline digest
+  // leaves out, so they are told apart by the whole record.
+  const whole = hexOf(JSON.stringify(base.p))
+  const cut = whole === laterKaisho || (hooked && whole === earlyKaisho) ? kaisho : cuts.get(outlineDigest(base.p))
   const host = !hooked && native('召')
   let contours
-  if (cut && (hooked || (host && hexOf(JSON.stringify(host.p)) === cut.host))) {
+  if (cut && (hooked || (host && outlineDigest(host.p) === cut.host))) {
     const body = glyph.contours.filter((_, i) => i !== cut.counter)
     body[0] = contourSections(glyph.contours, ...cut.rim)
     if (hooked) {
