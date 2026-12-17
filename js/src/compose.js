@@ -6825,7 +6825,8 @@ export class Composer {
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
       // 乚 through a body cut from a narrow place (𣃿) and drawn wide has its stems thinned past the
       // font's lightest weight, which turns the tips of its hooks inside out: it is assembled here.
-      if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH) part = null
+      if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH
+        && this.hasGlyphs(child)) part = null
       if (op in this.ENCLOSE && i === 0 && (!part || (typeof child === 'string' && this.own(child)
         && stretchOf(part.piece.box, box) > C.ENCLOSING_STRETCH))) {
         // An enclosing part no host draws in its place, or every host squeezes, is drawn as its kin's.
@@ -8208,6 +8209,12 @@ export class Composer {
     centers.sort((a, b) => a - b)
     const mid = centers[Math.floor(centers.length / 2)]
     return Math.max(0.04, Math.min(0.30, mid))
+  }
+
+  /** Whether the face holds the own glyph of every character in `node`.
+   *  @param {any} node @returns {boolean} */
+  hasGlyphs(node) {
+    return Array.isArray(node) ? node.slice(1).every(kid => this.hasGlyphs(kid)) : Boolean(this.glyph(node))
   }
 
   /** Whether `node` is 乚 through such a body, in either order. */
