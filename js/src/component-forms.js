@@ -227,7 +227,7 @@ export function onlyTianForms(text, style = 'sans') {
   if (!text.includes('天') && !text.includes('&GW-u5929-g;') || tianPaired.test(text)) return false
   return !containsComponentForm(tianKeys.reduce((rest, key) => rest.replaceAll(key, ''), text), style)
 }
-/** The two horizontals of a drawn 天 as [left, right] in its box, and the height between them; null
+/** The two horizontals of a drawn 天 as [left, right] in its box, and a height between them; null
  *  where they are joined to other ink and cannot be told apart, or where the stem stands above the first. */
 function tianBars(piece) {
   const size = 400, mask = raster([placed(piece, piece.box, constants.face, 1, '')], size)
@@ -237,6 +237,8 @@ function tianBars(piece) {
   for (let y = 0; y < size && bars.length < 2; y++) {
     const row = mask.subarray(y * size, (y + 1) * size), left = row.indexOf(1), right = row.lastIndexOf(1) + 1
     if (left >= 0 && right - left > size * 0.3) {
+      // The serif of a brushed stroke hangs a little below its bar.
+      if (!bar && bars.length) below -= (below - (y1 - y / size * h)) / 3
       bar = bar ? [Math.min(bar[0], left), Math.max(bar[1], right)] : [left, right]
     } else if (bar) {
       if (!bars.length) below = y1 - y / size * h
