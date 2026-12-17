@@ -14,6 +14,7 @@ import { hasNewKorean, newKoreanSource } from './new-korean.js'
 import { hasShuishu, shuishuSource } from './shuishu.js'
 import { hasJurchen, jurchenSource } from './jurchen.js'
 import { hasRegularLatin, regularLatinSource } from './regular-latin.js'
+import { hasRegularKatakana, regularKatakanaSource } from './regular-katakana.js'
 import { hasWoodblockKatakana, woodblockKatakanaSource } from './woodblock-katakana.js'
 import { hasPaletteGlyph, paletteSource } from './palette.js'
 import { CUSTOM_FORMS, customFormsSource, hasCustomComponent } from './custom-forms.js'
@@ -64,6 +65,7 @@ export function traitsOf(sequence) {
     shuishu: hasShuishu(work),
     jurchen: hasJurchen(work),
     regularLatin: hasLatinLeaf(tree, work),
+    regularKatakana: hasRegularKatakana(work),
     woodblockKatakana: hasWoodblockKatakana(work),
     palette: [...work].some(hasPaletteGlyph),
     custom: hasCustomComponent(work),
@@ -75,6 +77,7 @@ export function traitsOf(sequence) {
 /** Per-face style overlays that harmonize non-Han leaves with a face's brushwork. */
 const STYLE_OVERLAYS = [
   { id: 'regular-latin', face: 'regular', trait: 'regularLatin', kind: 'font', source: regularLatinSource, path: 'sources/regular-latin/outlines.json.gz' },
+  { id: 'regular-katakana', face: 'regular', trait: 'regularKatakana', kind: 'font', source: regularKatakanaSource, path: 'sources/regular-katakana/outlines.json.gz' },
   { id: 'woodblock-katakana', face: 'woodblock', trait: 'woodblockKatakana', kind: 'font', source: woodblockKatakanaSource, path: 'sources/woodblock-katakana/outlines.json.gz' },
 ]
 

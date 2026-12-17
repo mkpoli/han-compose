@@ -20,7 +20,7 @@ describe('Woodblock paired Serif Katakana (Noto Serif CJK JP)', () => {
   it('scopes traitKey to woodblock without perturbing other styles', () => {
     expect(traitsOf('⿰木ト').woodblockKatakana).toBe(true)
     expect(traitsOf('⿰木口').woodblockKatakana).toBe(false)
-    for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+    for (const style of ['sans', 'serif', 'fangsong', 'pen-writing']) {
       expect(traitKey(traitsOf('⿰木ト'), style)).toBe(traitKey(traitsOf('⿰木口'), style))
     }
     expect(traitKey(traitsOf('⿰木ト'), 'woodblock')).not.toBe(traitKey(traitsOf('⿰木口'), 'woodblock'))

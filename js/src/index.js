@@ -220,6 +220,7 @@ export const dataUrls = {
   'sources/shuishu/outlines.json.gz': dataUrl('sources/shuishu/outlines.json.gz'),
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
   'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),
+  'sources/regular-katakana/outlines.json.gz': dataUrl('sources/regular-katakana/outlines.json.gz'),
   'sources/woodblock-katakana/outlines.json.gz': dataUrl('sources/woodblock-katakana/outlines.json.gz'),
   'sources/palette/outlines.json.gz': dataUrl('sources/palette/outlines.json.gz'),
   'numbered-sans-outlines.json.gz': dataUrl('numbered-sans-outlines.json.gz'),

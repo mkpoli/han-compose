@@ -114,6 +114,10 @@
       "types": "./types/regular-latin.d.ts",
       "default": "./src/regular-latin.js"
     },
+    "./regular-katakana": {
+      "types": "./types/regular-katakana.d.ts",
+      "default": "./src/regular-katakana.js"
+    },
     "./woodblock-katakana": {
       "types": "./types/woodblock-katakana.d.ts",
       "default": "./src/woodblock-katakana.js"
