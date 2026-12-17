@@ -140,6 +140,31 @@ describe('a subtraction KanjiVG names', () => {
           [366, 760], [366, 836], [293, 836], [293, 760], [60, 760], [60, 700], [293, 700], [293, 600], [100, 600]],
         [[366, 600], [366, 700], [632, 700], [632, 600]], [[150, 150], [150, 550], [850, 550], [850, 150]]],
         [[[100, 100], [900, 100], [900, 600], [100, 600]], [[150, 150], [150, 550], [850, 550], [850, 150]]]))
+      it('finds corners at the implied points of a curve', async () => {
+        const host = traced([], [[100, 100], [900, 100], [900, 600], [705, 600], [705, 700], [940, 700], [940, 760], [705, 760], [705, 836], [632, 836], [632, 760],
+          [366, 760], [366, 836], [293, 836], [293, 760], [60, 760], [60, 700], [293, 700], [293, 600], [100, 600]])
+        // The counter as control points alone, two at each corner.
+        const [, light, delta] = outline([[366, 600], [366, 700], [632, 700], [632, 600]].flatMap(p => [p, p]))
+        host.G.p.push(['Q8*', light, delta])
+        expect((await compose(over(host), '㇯兵艹')).approximate ?? []).not.toContain('㇯')
+      })
+      it('parts a cross larger than what it stands on', () => leaves(
+        [[...cross(43, 484, 300, 560).slice(1), [300, 560], [100, 560], [100, 540], [900, 540], [900, 560]], cross(516, 957, 636, 590)],
+        [[[100, 560], [100, 540], [900, 540], [900, 560]]]))
+      it('parts feet whose necks share a corner, whichever way the outline runs', async () => {
+        const left = [[300, 100], [364, 100], [364, 540], [900, 540], [900, 600], [364, 600], [364, 712], [484, 712], [484, 737], [364, 737], [364, 836],
+          [300, 836], [300, 737], [43, 737], [43, 712], [300, 712], [300, 600]]
+        const right = cross(516, 957, 636, 610)
+        for (const way of [points => points, points => points.toReversed()]) {
+          expect((await compose(over(traced([], way(left), way(right))), '㇯兵艹')).approximate ?? []).not.toContain('㇯')
+        }
+      })
+      it('gives up soon on an outline of many corners', async () => {
+        const star = Array.from({ length: 80 }, (_, i) => [0, 1].map(k => Math.round(500 + (i % 2 ? 25 : 40) * (k ? Math.sin(i * Math.PI / 40) : Math.cos(i * Math.PI / 40)))))
+        const began = performance.now()
+        expect((await compose(over(traced([], star)), '㇯兵艹')).approximate).toContain('㇯')
+        expect(performance.now() - began).toBeLessThan(4000)
+      })
       it('cuts level across a foot that runs on down one side', () => leaves(
         [[[300, 100], [364, 100], [364, 540], [900, 540], [900, 600], [364, 600], [364, 712], [484, 712], [484, 737], [364, 737], [364, 836],
           [300, 836], [300, 737], [43, 737], [43, 712], [300, 712]], cross(516, 957, 636, 610)],

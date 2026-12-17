@@ -56,7 +56,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 // `data.identity(key)`: the key's sequence and the character it describes, without its record; one
 // over an export with a kin table answers `data.kin()` with it (`kin`, `kinOuter`).
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
-  placed, pointsBox, pyRound, raster, rings, scaleOf, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
+  placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
@@ -10819,19 +10819,18 @@ const NECK = 80
 const HOLLOW = 0.3
 /** The area, in square units, under which a piece a cut leaves is a scrap of the stroke it was cut from. */
 const SCRAP = 2500
+/** How many necks of a glyph, the narrowest, are tried two at a time. */
+const MOST_PAIRED = 160
 
 /** The outlines of a glyph as edges, each ending at a corner and knowing the edge that follows it,
  *  so a cut can lead from one outline into another and into a counter. */
 function edgesOf(glyph) {
   const edges = []
   glyph.contours.forEach((contour, k) => {
-    let at = 0
-    const own = contour.ops.map(([op, n, ...rest]) => {
-      const take = from => Array.from(from.slice(at, at + 2 * n))
-      const edge = { k, op: [op === 'M' ? 'L' : op, n, ...rest], light: take(contour.light), heavy: take(contour.heavy) }
-      at += 2 * n
-      return edge
-    })
+    // Implied points are made explicit: a corner may stand at one.
+    const heavy = segments(contour.ops, contour.heavy)
+    const own = segments(contour.ops, contour.light).map(([op, points], i) => (
+      { k, op: [op === 'M' ? 'L' : op, points.length], light: points.flat(), heavy: heavy[i][1].flat() }))
     // The line that closes the contour, unless the outline is already back where it began.
     if (own.length > 1 && own[0].light.every((v, i) => Math.abs(v - own.at(-1).light.slice(-2)[i]) < 0.01)) own.shift()
     own.forEach((edge, i) => { edges.push(Object.assign(edge, { next: own[(i + 1) % own.length], before: own[(i + own.length - 1) % own.length] })) })
@@ -10841,18 +10840,34 @@ function edgesOf(glyph) {
 
 const endOf = edge => edge.light.slice(-2)
 const isStraight = edge => edge.op[0] === 'L'
+/** The first point an outline comes to past the end of `edge`, going on with `after`. */
+function ahead(edge, after = edge.next) {
+  const p = endOf(edge)
+  for (let on = after, n = 0; n < 8; on = on.next, n++) for (let i = 0; i < on.light.length; i += 2)
+    if (Math.hypot(on.light[i] - p[0], on.light[i + 1] - p[1]) > 0.01) return on.light.slice(i, i + 2)
+  return p
+}
+/** The last point an outline leaves before the end of `edge`. */
+function behind(edge) {
+  const p = endOf(edge)
+  for (let on = edge, n = 0; n < 8; on = on.before, n++) for (let i = on.light.length - 2; i >= 0; i -= 2)
+    if (Math.hypot(on.light[i] - p[0], on.light[i + 1] - p[1]) > 0.01) return on.light.slice(i, i + 2)
+  return p
+}
+/** The signed area of a glyph's largest contour, whose sign is the way its outlines run. */
+const largestArea = glyph => glyph.contours.reduce((best, c) => { const v = contourArea(c); return Math.abs(v) > Math.abs(best) ? v : best }, 0)
 
 /** The necks of a glyph, each a straight line through its ink from one hollow corner to another, or
  *  level from a hollow corner to the straight side facing it, where a foot stands in a longer stroke.
  *  `from` is the edge that ends at the corner; `to` the edge reached, at `t` of its length. */
 function necksOf(glyph, edges) {
-  const total = glyph.contours.reduce((best, c) => { const v = contourArea(c); return Math.abs(v) > Math.abs(best) ? v : best }, 0)
+  const total = largestArea(glyph)
   const rings = glyph.contours.map(contour => flattenRing(contour, 'light', 6).flat())
   const inked = point => rings.reduce((sum, ring) => sum + (inside(point, ring) ? Math.sign(ringSide(ring)) : 0), 0) !== 0
   const through = (p, q) => [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].every(t => inked([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]))
   const unit = ([x, y]) => { const d = Math.hypot(x, y) || 1; return [x / d, y / d] }
   const hollow = edges.filter(edge => {
-    const end = endOf(edge), back = edge.light.length > 2 ? edge.light.slice(-4, -2) : endOf(edge.before), on = edge.next.light.slice(0, 2)
+    const end = endOf(edge), back = behind(edge), on = ahead(edge)
     const [a, b] = [unit([end[0] - back[0], end[1] - back[1]]), unit([on[0] - end[0], on[1] - end[1]])]
     return (a[0] * b[1] - a[1] * b[0]) * Math.sign(total) < -HOLLOW
   })
@@ -10870,9 +10885,15 @@ function necksOf(glyph, edges) {
       for (const to of edges) {
         if (!isStraight(to) || to === from || to === from.next) continue
         const [a, b] = [endOf(to.before), endOf(to)]
-        if ((a[1] - p[1]) * (b[1] - p[1]) >= 0 || Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1])) continue
+        // A side that ends level with the corner is reached at its end.
+        if (a[1] === p[1] || (a[1] - p[1]) * (b[1] - p[1]) > 0 || Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1])) continue
         const t = (p[1] - a[1]) / (b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t, width = (x - p[0]) * side
-        if (width >= 6 && width <= NECK && (!best || width < best.width)) best = { from, to, t, width, p, q: [x, p[1]] }
+        if (width >= 6 && width <= NECK && (!best || width < best.width)) {
+          // Level in the heavy master too, where the corner stands at another height.
+          const [low, high] = [to.before.heavy.at(-1), to.heavy.at(-1)]
+          const heavyT = high === low ? t : Math.min(1, Math.max(0, (from.heavy.at(-1) - low) / (high - low)))
+          best = { from, to, t, heavyT, width, p, q: [x, p[1]] }
+        }
       }
       // Where the line ends by a hollow corner, the neck between the two corners stands.
       if (best && !necks.some(n => n.from === from && Math.hypot(n.q[0] - best.q[0], n.q[1] - best.q[1]) < 8) && through(p, best.q)) necks.push(best)
@@ -10883,15 +10904,17 @@ function necksOf(glyph, edges) {
 
 /** The outlines left when a glyph is cut at `necks`: each a cycle of edges, with `cut` where a neck
  *  closes it. An outline may be cut in two, and a counter cut open into the outline around it. */
-function partedAt(edges, necks) {
+function partedAt(edges, necks, side = 1) {
   const next = new Map(edges.map(edge => [edge, edge.next])), splits = new Map()
   const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
   // A side a neck runs into ends there, and goes on from there.
   const reach = neck => {
     if (neck.t === 1) return neck.to
-    const on = splits.get(neck.to) ?? splits.set(neck.to, []).get(neck.to)
-    const { to, t } = neck, end = { ...to, light: between(endOf(to.before), endOf(to), t), heavy: between(to.before.heavy.slice(-2), to.heavy.slice(-2), t), t }
-    on.push(end)
+    const { to, t, heavyT } = neck, stops = splits.get(to) ?? splits.set(to, []).get(to)
+    const known = stops.find(stop => Math.abs(stop.t - t) < 1e-6)
+    if (known) return known
+    const end = { ...to, light: between(endOf(to.before), endOf(to), t), heavy: between(to.before.heavy.slice(-2), to.heavy.slice(-2), heavyT), t }
+    stops.push(end)
     return end
   }
   const ends = necks.map(neck => [neck.from, reach(neck)])
@@ -10900,10 +10923,21 @@ function partedAt(edges, necks) {
     for (const [before, after] of next) if (after === edge) next.set(before, stops[0])
     stops.forEach((stop, i) => next.set(stop, stops[i + 1] ?? edge))
   }
+  // Each neck is drawn both ways. Where necks meet at a corner they are taken in the order they
+  // turn through the ink from the side that leaves it, so each bounds one piece on either hand.
+  const corners = new Map()
   for (const [u, v] of ends) {
     const line = to => ({ k: -1, op: ['L', 1], light: endOf(to), heavy: to.heavy.slice(-2) })
-    const there = line(v), back = line(u), [a, b] = [next.get(u), next.get(v)]
-    next.set(u, there).set(there, b).set(v, back).set(back, a)
+    const there = line(v), back = line(u)
+    for (const [at, out, into] of [[u, there, back], [v, back, there]]) (corners.get(at) ?? corners.set(at, []).get(at)).push({ out, into })
+  }
+  for (const [at, lines] of corners) {
+    const p = endOf(at), after = next.get(at), turn = ([x, y]) => Math.atan2(y - p[1], x - p[0])
+    const leaving = turn(ahead(at, after)), full = 2 * Math.PI
+    const swept = ({ out }) => (((turn(endOf(out)) - leaving) * side) % full + full) % full
+    lines.sort((a, b) => swept(a) - swept(b))
+    next.set(at, lines.at(-1).out)
+    lines.forEach(({ into }, i) => next.set(into, i ? lines[i - 1].out : after))
   }
   const seen = new Set(), cycles = []
   for (const start of next.keys()) {
@@ -10939,14 +10973,14 @@ function ringSide(ring) {
 /** The crosses, and the 艹 drawn as one outline, that one neck or two part from the strokes they
  *  are joined to: for each its contour, its necks and their width in all. */
 function neckedGrass(glyph, edges) {
-  const total = glyph.contours.reduce((best, c) => { const v = contourArea(c); return Math.abs(v) > Math.abs(best) ? v : best }, 0)
+  const total = largestArea(glyph)
   const necks = necksOf(glyph, edges), found = [], tested = new Set()
   const test = (...chosen) => {
-    for (const part of partedAt(edges, chosen)) {
+    for (const part of partedAt(edges, chosen, Math.sign(total))) {
       // A cross has twelve corners, a part closed by fewer necks was seen with those alone.
-      if (part.cuts !== chosen.length || part.cycle.length < 12 || part.cycle.length > 60) continue
+      if (part.cuts !== chosen.length || part.cycle.length < 12 || part.cycle.length > 90) continue
       const shape = contourOf(glyph, part), area = contourArea(shape) / total
-      if (!(area > 0 && area < 0.6)) continue
+      if (!(area > 0 && area < 1)) continue
       const box = tightBox({ contours: [shape] }), wide = box[2] - box[0], tall = box[3] - box[1]
       if (wide < 100 || tall < 60 || wide < 0.8 * tall || wide > 9 * tall) continue
       const key = [...box, area * 1e4].map(Math.round).join()
@@ -10956,9 +10990,10 @@ function neckedGrass(glyph, edges) {
       if (isGrass(drawn, 1) || isGrass(drawn)) found.push({ shape: [shape], necks: chosen, neck: chosen.reduce((sum, n) => sum + n.width, 0), taken: [] })
     }
   }
-  // One neck before two, so a shape is known by the fewest and narrowest that part it.
+  // One neck before two, so a shape is known by the fewest and narrowest that part it;
+  // of a dense outline's many, the narrowest are paired.
   necks.forEach(neck => test(neck))
-  necks.forEach((neck, i) => { for (const other of necks.slice(i + 1)) test(neck, other) })
+  necks.forEach((neck, i) => { for (const other of necks.slice(i + 1, MOST_PAIRED)) test(neck, other) })
   return found
 }
 
@@ -11044,7 +11079,7 @@ function withoutGrass(glyph, fused = true) {
     const box = contour => tightBox({ contours: [contour] }).map(Math.round).join()
     const parted = chosen.filter(part => part.necks.length).map(part => box(part.shape[0]))
     let scraps = 0
-    const left = partedAt(edges, necks).flatMap(part => {
+    const left = partedAt(edges, necks, Math.sign(largestArea(glyph))).flatMap(part => {
       if (!part.cuts) return gone.includes(part.k) ? [] : [glyph.contours[part.k]]
       const contour = contourOf(glyph, part)
       if (parted.includes(box(contour))) return []
