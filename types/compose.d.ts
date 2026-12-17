@@ -1165,19 +1165,37 @@ export declare class Composer {
     /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
      *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
     yinPierceBoxes(children: any, region: any): any[][] | null;
+    /** Placed parts drawn on a `size` by `size` grid over `span`, its top row first.
+     *  @param {any[]} parts @param {number[]} span @param {number} [size] */
+    inkGrid(parts: any[], span: number[], size?: number): Uint8Array<ArrayBuffer> | null;
     /** Columns of placed parts as shares of their ink height, over `size` columns of `span`.
      *  @param {any[]} parts @param {number[]} span @param {number} [size] */
-    inkColumns(parts: any[], span: number[], size?: number): number[] | null;
-    /** The vertical line 乚 follows through a drawn body: the body's own stem (木) or the gap
-     *  between two stems (北, 日), whichever lies nearest the middle of its ink.
-     *  @param {any[]} parts @param {number[]} span @returns {number | null} */
-    yinAxis(parts: any[], span: number[]): number | null;
+    inkColumns(parts: any[], span: number[], size?: number, grid?: Uint8Array<ArrayBuffer> | null): number[] | null;
+    /** The vertical line 乚 follows through a drawn body: the body's own stem where strokes cross it
+     *  (木), or the gap between two stems (北, 日), whichever lies nearest the middle of its ink. A
+     *  stem with ink on one side only (the 匕 of 比) would vanish under 乚, so it is followed only
+     *  where there is no gap. `gap` is the clear width at that line, null on a stem. With `tight`,
+     *  for a body whose gap has no room for 乚, any stem or the middle between two will do.
+     *  @param {any[]} parts @param {number[]} span @param {boolean} [tight] @returns {{ at: number, gap: number | null } | null} */
+    yinAxis(parts: any[], span: number[], tight?: boolean): {
+        at: number;
+        gap: number | null;
+    } | null;
     /** Where the foot of 乚 runs level between its stem and its hook, as shares of its width.
      *  @param {any} hook @returns {number[] | null} */
     levelFoot(hook: any): number[] | null;
     /** 乚 placed wider than it is tall for its design, with the added width all in its level foot, so
      *  its stem and hook keep the thickness they have at its height. @param {any} hook */
     widenFoot(hook: any): any;
+    /** A body drawn in two halves beside the line at `axis`, set apart until `need` is clear between
+     *  them over the width the body already has, with the middle of that gap. Null where there is room
+     *  already, the body is too narrow or a contour runs across the line.
+     *  @param {any} body @param {number} axis @param {number} gap @param {number} need
+     *  @returns {{ body: any, at: number } | null} */
+    openAt(body: any, axis: number, gap: number, need: number): {
+        body: any;
+        at: number;
+    } | null;
     /** 乚 piercing vertically through the center of a body. */
     yinPierce(children: any, region: any): any;
     /** 黽-frame layout for ⿷⿹(⿻乚口 / ⿻口乚)<left><right> (e.g. ⿷⿹⿻乚口&X-00070;𫜹):
