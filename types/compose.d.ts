@@ -1307,6 +1307,10 @@ export declare class Composer {
         native: any;
         origin: any;
     }[] | null;
+    /** Whether a character may hold a 艹: its description leads to one, it has none, or one
+     *  of its parts has no record loaded. 甘 and 冓 lead to 卄 and 𠀎, which a cut at the necks would take a 艹 out of.
+     *  @param {string} ch @param {Set<string>} [seen] */
+    mayHoldGrass(ch: string, seen?: Set<string>): any;
     /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
      *  from one junction on the curved spine to the other; the closing segment restores the spine. */
     pigStroke(region: any): ({
