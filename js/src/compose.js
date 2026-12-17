@@ -7717,8 +7717,22 @@ export class Composer {
         if (!right.some((value, i) => value && mask[i])) break
       }
     } else if (compactHui && !this.partial && groups.every(g => g.length && g.every(p => p.empty === undefined && !p.cut))) {
-      // Tuck 彳 right and 攵 left toward the middle stack without touching its ink,
-      // then re-fit the trio horizontally into region so outer bearings stay intact.
+      // If a narrow top part (e.g. pen-writing 山) sits over a wider bottom part in the middle stack,
+      // widen the top slightly so it matches the column rhythm and avoids upper-corner voids.
+      if (groups[1].length === 2) {
+        const [topPart, botPart] = groups[1]
+        const [tx0, ty0, tx1, ty1] = topPart.target
+        const [bx0, , bx1] = botPart.target
+        const tw = tx1 - tx0, bw = bx1 - bx0
+        if (tw > 0 && bw > 0 && tw < bw * 0.82) {
+          const want = Math.min(bw * 0.86, tw * 1.24)
+          const cx = (tx0 + tx1) / 2
+          topPart.target = [cx - want / 2, ty0, cx + want / 2, ty1]
+        }
+      }
+      // Tuck 彳 right and 攵 left toward the middle stack without touching its ink; when a single
+      // localized protrusion (such as the splayed bottom-right 丶 of B-slot 糸 meeting 攵's lower
+      // sweep) leaves a wide median corridor, tuck past the pinch and yield only that protrusion.
       const size = 256
       const midInk = groups[1].filter(part => !part.cut)
       const mask = grown(fill(groupRings(midInk), size, region), size, 1)
@@ -7726,6 +7740,21 @@ export class Composer {
         const [x0, y0, x1, y1] = part.target
         return { ...part, target: [x0 + dx, y0, x1 + dx, y1] }
       })
+      const seamMedian = (leftGroup, rightGroup) => {
+        const ma = fill(groupRings(leftGroup), size, region)
+        const mb = fill(groupRings(rightGroup), size, region)
+        const gaps = []
+        for (let y = 0; y < size; y++) {
+          const base = y * size
+          let la = -1, fb = -1
+          for (let x = size - 1; x >= 0; x--) if (ma[base + x]) { la = x; break }
+          for (let x = 0; x < size; x++) if (mb[base + x]) { fb = x; break }
+          if (la >= 0 && fb >= 0) gaps.push((fb - la) / size)
+        }
+        if (gaps.length < 5) return 0
+        gaps.sort((a, b) => a - b)
+        return gaps[Math.floor(gaps.length / 2)]
+      }
       const tuck = (idx, dir, maxFrac) => {
         const orig = groups[idx].map(part => part.target.slice())
         let best = 0
@@ -7739,6 +7768,16 @@ export class Composer {
         if (best) groups[idx].forEach((part, k) => {
           part.target = [orig[k][0] + best, orig[k][1], orig[k][2] + best, orig[k][3]]
         })
+        const leftG = idx === 0 ? groups[0] : groups[1]
+        const rightG = idx === 0 ? groups[1] : groups[2]
+        const med = seamMedian(leftG, rightG)
+        if (med > 0.115) {
+          const extra = dir * span * Math.min(0.055, (med - 0.105) * 0.85)
+          groups[idx].forEach(part => {
+            part.target = [part.target[0] + extra, part.target[1], part.target[2] + extra, part.target[3]]
+          })
+          yieldFacingProtrusions(leftG, rightG, { least: Math.max(12, Math.round(span * 0.014)), stem: this.stem0[0][0] })
+        }
       }
       tuck(0, 1, 0.10)
       tuck(2, -1, 0.20)
@@ -7746,8 +7785,8 @@ export class Composer {
       const curBox = union(allParts.map(part => part.target))
       const curW = curBox[2] - curBox[0]
       if (curW > 0) {
-        // Keep the tucked spacing tight instead of stretching gaps back out across the full span.
-        const scale = curW > span ? span / curW : Math.min(1.04, span / curW)
+        // Keep the tucked spacing tight while preserving healthy overall character width.
+        const scale = curW > span ? span / curW : Math.min(1.08, span / curW)
         const outW = curW * scale
         const startX = region[0] + (span - outW) / 2
         for (const part of groups.flat()) {
