@@ -1151,6 +1151,11 @@ export declare class Composer {
     doubleTurnParts(node: any, region: any): any;
     /** Normalized horizontal center of 乚's vertical stem inside its own bounding box. */
     yinStemShare(part: any, size?: number): number;
+    /** Whether the face holds the own glyph of every character in `node`.
+     *  @param {any} node @returns {boolean} */
+    hasGlyphs(node: any): boolean;
+    /** Whether `node` is 乚 through such a body, in either order. */
+    isYinPierced(node: any): any;
     /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
     isYinPierceBody(body: any): any;
     /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both

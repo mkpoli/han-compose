@@ -409,6 +409,8 @@ const YIN_PIERCE_SKIP = new Set([
 ])
 /** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
  *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
+/** The most a cut of 乚 through a body is stretched from its place in another character. */
+const YIN_CUT_STRETCH = 1.2
 /** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell: the strokes
  *  grow into it when the drawing takes a heavier weight. */
 const YIN_CLEAR = 0.035
@@ -6821,6 +6823,10 @@ export class Composer {
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
+      // 乚 through a body cut from a narrow place (𣃿) and drawn wide has its stems thinned past the
+      // font's lightest weight, which turns the tips of its hooks inside out: it is assembled here.
+      if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH
+        && this.hasGlyphs(child)) part = null
       if (op in this.ENCLOSE && i === 0 && (!part || (typeof child === 'string' && this.own(child)
         && stretchOf(part.piece.box, box) > C.ENCLOSING_STRETCH))) {
         // An enclosing part no host draws in its place, or every host squeezes, is drawn as its kin's.
@@ -8203,6 +8209,18 @@ export class Composer {
     centers.sort((a, b) => a - b)
     const mid = centers[Math.floor(centers.length / 2)]
     return Math.max(0.04, Math.min(0.30, mid))
+  }
+
+  /** Whether the face holds the own glyph of every character in `node`.
+   *  @param {any} node @returns {boolean} */
+  hasGlyphs(node) {
+    return Array.isArray(node) ? node.slice(1).every(kid => this.hasGlyphs(kid)) : Boolean(this.glyph(node))
+  }
+
+  /** Whether `node` is 乚 through such a body, in either order. */
+  isYinPierced(node) {
+    if (!Array.isArray(node) || node[0] !== '⿻' || node.length !== 3 || node.note) return false
+    return node[1] === '乚' ? this.isYinPierceBody(node[2]) : node[2] === '乚' && this.isYinPierceBody(node[1])
   }
 
   /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
