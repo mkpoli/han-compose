@@ -3,7 +3,7 @@ import { Composer } from '../src/compose.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
-const source = () => {
+const source = (changes = {}) => {
   // L-hook 乚: vertical stem on left (x 180..260), bottom bar (y 0..80), upturned hook on right (x 780..860).
   const yin = character('乚', [
     [180, 0, 260, 820],
@@ -53,7 +53,7 @@ const source = () => {
   ])
   const data = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er, 才: cai, 北: bei, 一: yi, 𰀋: host, '⿻一乚': { ink: 4000, nl: 4, o: 4, P: ['⿺0'] } })),
+    ...shards('g', Object.entries({ ...records, 乚: yin, 口: kou, 昌: chang, 丶: dot, 丨: shu, 中: zhong, 二: er, 才: cai, 北: bei, 一: yi, 𰀋: host, '⿻一乚': { ink: 4000, nl: 4, o: 4, P: ['⿺0'] }, ...changes })),
     // Include 中 as a real ⿻口丨 host so overlayTeachers(['口', '乚']) finds it,
     // verifying ⿻口乚 is not hijacked into 中's narrow 丨 slot.
     ...shards('p', [
@@ -209,4 +209,15 @@ it('crosses a level bar under either of its names', async () => {
   const composer = new Composer(src.store())
   expect(composer.isYinPierceBody('一')).toBe(true)
   expect(composer.isYinPierceBody('㇐')).toBe(true)
+})
+
+it('widens a narrow 乚 along its foot and leaves its stem the width it has upright', async () => {
+  const yin = character('乚', [[180, 0, 260, 820], [180, 0, 360, 80], [280, 0, 360, 220]])
+  const { parts } = await compose(source({ 乚: yin }), '⿻才乚', { separate: true })
+  const drawn = parts[1]
+  const xs = drawn.d.split('Z').filter(Boolean).map(d => [...d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => +m[1]))
+  const [stem, foot] = xs.map(values => Math.max(...values) - Math.min(...values))
+  const upright = drawn.box[3] / 820
+  expect(foot).toBeGreaterThan(180 * upright * 1.3)
+  expect(Math.abs(stem - 80 * upright)).toBeLessThan(4)
 })

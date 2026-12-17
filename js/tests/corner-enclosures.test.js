@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { EM, EM_BOX, pathMask, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { EM, EM_BOX, pathMask, pathRings, pointsBox, partOf, rings, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
-import { files, records, shards } from './fixtures/small-export.js'
+import { character, files, records, shards } from './fixtures/small-export.js'
 // Noto Sans CJK JP 2.004 (SIL OFL 1.1), Sans export 6290a89809fd.
 import dottedVessel from './fixtures/sans-dotted-vessel.json' with { type: 'json' }
 import corners from './fixtures/sans-corner-frames.json' with { type: 'json' }
@@ -220,10 +220,14 @@ test('雅余 puts the right mouth in the hook and the left mouth below the short
 
 test('雅余 extends the openings without stretching the Sans bars or hook tip', async () => {
   const src = source({ ...corners, 器: { G: dottedVessel } })
+  const vessel = partOf(dottedVessel)
+  const nativeBar = pointsBox(rings(vessel.contours, vessel.contours.map(c => c.light), 16)[4])
+  const weight = nativeBar[3] - nativeBar[1]
   for (const ids of [yayu, dotless]) {
     const [, frame, east, west] = (await compose(src, ids)).parts
     const [bar, , hook] = pathRings(frame.d)
     const [, low, , high] = pointsBox(bar)
+    expect(Math.abs(high - low - weight)).toBeLessThan(6)
     for (const mouth of [west, east]) {
       const mask = pathMask(mouth.d, EM)
       const x = Math.floor(mouth.box[0] + mouth.box[2] / 2)
@@ -285,5 +289,33 @@ test('雅余 can draw the dotless frame from 尤 alone', async () => {
     const result = await compose(src, ids)
     expect(result.parts[0].origin).toBe('吅 in 器')
     expect(pathRings(result.d)).toHaveLength(11)
+  }
+})
+
+test('overlaid strokes leave the mouth openings clear and preserve the written leaves', async () => {
+  const glyphs = {
+    ...corners, 器: { G: dottedVessel },
+    厶: character('厶', [[100, 50, 850, 130], [100, 130, 180, 700], [760, 130, 850, 360]]),
+    㗊: character('㗊', [[80, 60, 880, 800]]),
+    丄: character('丄', [[450, 120, 520, 800], [80, 60, 880, 120]]),
+    七: character('七', [[70, 420, 920, 480], [360, 60, 430, 810], [430, 60, 910, 110]]),
+    丨: character('丨', [[410, 50, 510, 850]]),
+  }
+  for (const [ids, leaves] of [
+    ['⿱吅⿻尢吅', '吅尢吅'], ['⿱吅⿷尤口', '吅尤口'], ['⿱吅⿷尢厶', '吅尢厶'],
+    ['⿻十㗊', '十㗊'], ['⿱⿻丄吅吅', '丄吅吅'], ['⿻㗊⿻丨七', '㗊丨七'],
+  ]) {
+    const cold = await sketch(source(glyphs), ids)
+    const src = source(glyphs), drawing = await compose(src, ids)
+    expect(drawing.origins).toEqual([...leaves].map(ch => ch + ' in 器'))
+    expect(cold.map(p => p.box)).toEqual(drawing.parts.map(p => p.box))
+    if (ids === '⿻㗊⿻丨七') {
+      for (const stroke of drawing.parts.slice(1)) disjoint([drawing.parts[0], stroke])
+    } else disjoint(drawing.parts)
+    for (const layout of ['composed', 'cells']) {
+      const edited = await compose(src, ids, { layout, separate: true })
+      expect(edited.d).toBe(drawing.d)
+      expect(edited.parts.map((p, i) => p.leaf ?? i)).toEqual([...leaves].map((_, i) => i))
+    }
   }
 })

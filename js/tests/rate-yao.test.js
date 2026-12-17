@@ -31,9 +31,25 @@ test('woodblock returning 幺 preserves the upper vertical stem of 十 in 率', 
   const mask = fill(pathRings(/** @type {string} */ (d), 12), size, box)
   for (const [x, y] of [[500, 231], [500, 251], [500, 280]]) {
     const gx = Math.floor(((x - box[0]) / (box[2] - box[0])) * size)
-    const gy = Math.floor(((y - box[1]) / (box[3] - box[1])) * size)
+    const gy = Math.floor(((box[3] - y) / (box[3] - box[1])) * size)
     expect(mask[gy * size + gx]).toBe(1)
   }
+})
+
+test('all six faces use distinct CCW returning 幺 outlines in standalone and 率 hosts', () => {
+  const faces = ['serif', 'pen-writing', 'sans', 'fangsong', 'regular', 'woodblock']
+  const standalone = new Set()
+  const ratePaths = new Set()
+  for (const face of faces) {
+    const part = yaoPart('returning', face)
+    expect(part.contours.length).toBeGreaterThan(0)
+    standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
+    const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
+    expect(d).toBeTruthy()
+    ratePaths.add(d)
+  }
+  expect(standalone.size).toBe(6)
+  expect(ratePaths.size).toBe(6)
 })
 
 test('pen-writing returning 幺 uses a Kureedo pen-kai outline in both standalone and 率 hosts', async () => {
