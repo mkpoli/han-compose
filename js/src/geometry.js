@@ -178,25 +178,34 @@ function closeKinks(ops, light, heavy) {
   const point = (points, i) => [points[2 * i], points[2 * i + 1]]
   const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
   const size = light.length / 2
-  for (let a = 1; a < ends.length - 2; a++) {
+  for (let a = 0; a < ends.length - 2; a++) {
     const first = ends[a][1], corner = point(light, first)
     let e = a
     while (e + 1 < ends.length && ends[e + 1][0] === 'L' && apart(corner, point(light, ends[e + 1][1])) < KINK) e++
     while (e > a + 1 && apart(corner, point(light, ends[e][1])) > 1) e--
     if (e < a + 2) continue
     const last = ends[e][1], loop = []
-    for (let i = first; i <= last; i++) loop.push(point(heavy, i))
-    if (!loop.some(p => loop.some(q => apart(p, q) > KINK_SPREAD))) continue
-    const before = first - 1, after = (last + 1) % size
-    const way = (i, j) => { const p = point(light, i), q = point(light, j); return [q[0] - p[0], q[1] - p[1]] }
+    for (let i = first; i <= last; i++) loop.push(i)
+    // A loop is taken whole or left whole, so the search goes on after it either way.
+    a = e
+    if (!loop.some(i => loop.some(k => apart(point(heavy, i), point(heavy, k)) > KINK_SPREAD))) continue
+    // The edges into and out of the corner run from the nearest points standing off it. A point on the
+    // corner itself, as where the contour closes on its first point, is gathered with the loop.
+    const off = (from, step) => {
+      let i = (from + step + size) % size
+      while (i !== from && !loop.includes(i) && apart(point(light, i), point(light, from)) < 1e-6) { loop.push(i); i = (i + step + size) % size }
+      return i
+    }
+    const before = off(first, -1), after = off(last, 1)
+    if (loop.includes(before) || loop.includes(after)) continue
+    const way = (i, k) => { const p = point(light, i), q = point(light, k); return [q[0] - p[0], q[1] - p[1]] }
     const met = crossing(point(heavy, before), way(before, first), point(heavy, after), way(last, after))
     const reach = 2 * Math.max(apart(point(light, before), point(heavy, before)), apart(point(light, after), point(heavy, after)))
     if (!met || apart(met, corner) > reach) continue
-    for (let i = first; i <= last; i++) {
+    for (const i of loop) {
       light[2 * i] = corner[0]; light[2 * i + 1] = corner[1]
       heavy[2 * i] = met[0]; heavy[2 * i + 1] = met[1]
     }
-    a = e
   }
 }
 
