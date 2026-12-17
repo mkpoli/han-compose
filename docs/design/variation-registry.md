@@ -50,6 +50,8 @@ In ⿰天天, the left 天 borrows the short diagonal of 夫 in 規 from the sam
 
 The stems stay in place in both ⿰ and ⿱ when either first stroke changes length.
 
+Beside any other component, 天 takes the place and the shape the face gives it there, as in 吴 and 吞. Its first stroke then moves at both ends to the length the spelling asks for. Inside 門, 门 and 鬥 its sides, foot and top follow the characters the face draws there, measured by [`enclosure-seats.js`](../../js/scripts/enclosure-seats.js), and its last stroke yields to the hook as a dot (避讓), cut from the face's own 迗, 癸 or 𨳨.
+
 ## A component in full
 
 A radical takes a positional form in one place: 金 on the left is drawn as 釒, 竹 on top as 𥫗. `fullFormFamilies` (`han-compose/full-forms`) has one family for each such component and place, `full/L/金` for 金 on the left, built from the 32 positional rows of `data/vocab/han-component-forms.tsv`. Its forms are the positional forms, each written as its own character, and the component in full, written as the entity `&HC-u91d1-full;` (the code point in lowercase hexadecimal).
