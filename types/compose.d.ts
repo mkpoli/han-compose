@@ -602,8 +602,8 @@ export declare class Composer {
         };
         room: any[];
     } | null;
-    /** Three native cuts for the described wheat enclosure. 麺 supplies the frame and right-hand 面,
-     *  榛 the narrow 𡗗. The sweep is 处’s in Zhuque and 麵’s in TW-Kai. */
+    /** Digest-pinned donor cuts for the wheat enclosure in Zhuque, TW-Kai and Nôm Na Tống.
+     *  The cut catalogue carries each face's placement, decomposed stroke bodies and explicit weights. */
     wheatFaceParts(node: any, region: any): any[] | null;
     /** 吉祥如意: 陈坚, 2011-01-12 (https://news.fznews.com.cn/kjww/2011-1-12/2011112ql7wk9qCih23027.shtml).
      *  Sets top 士 (host 吉) directly over the shared 口 beside left-radical 女 (host 如), with

@@ -109,7 +109,7 @@ export declare function constructBody(spec: {
  * keeps `keepParts` operands and fits a `body` (or the host's own `contours`) into the box the rest
  * filled. A digest names the outline a cut was made for; an export drawing another glyph keeps its
  * own parts. A `draw` entry builds its parts itself from the glyphs of its `hosts`.
- * @param {{ host: string, fill?: boolean, draw?: (records: Record<string, { b: number[], p: any[] } | null> | null, region: number[], atRoot: boolean) => any[], cuts?: { host: string, label: string, contours: number[], digest: string, box?: number[] }[], keep?: string, keepParts?: number, skipTail?: number, body?: any, contours?: number[], digest?: string }} spec
+ * @param {{ host: string, fill?: boolean, draw?: (records: Record<string, { b: number[], p: any[] } | null> | null, region: number[], atRoot: boolean) => any[], cuts?: { host: string, label: string, contours?: number[], body?: any, digest: string, box?: number[], weight?: number[] }[], keep?: string, keepParts?: number, skipTail?: number, body?: any, contours?: number[], digest?: string }} spec
  * @param {any[]} out
  * @param {Record<string, { b: number[], p: any[] } | null> | null} [records] The glyphs the construct is drawn from.
  * @param {number[] | null} [face]
@@ -125,9 +125,11 @@ export declare function constructParts(spec: {
     cuts?: {
         host: string;
         label: string;
-        contours: number[];
+        contours?: number[];
+        body?: any;
         digest: string;
         box?: number[];
+        weight?: number[];
     }[];
     keep?: string;
     keepParts?: number;
