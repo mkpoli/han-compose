@@ -213,6 +213,10 @@
       "types": "./types/full-forms.d.ts",
       "default": "./src/full-forms.js"
     },
+    "./assimilation-forms": {
+      "types": "./types/assimilation-forms.d.ts",
+      "default": "./src/assimilation-forms.js"
+    },
     "./constants.json": "./src/constants.json",
     "./variation-syntax": {
       "types": "./types/variation-syntax.d.ts",
