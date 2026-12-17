@@ -8195,8 +8195,9 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /** Draw ⿴行个 and ⿲彳个亍 using 銜's native 彳/亍 frame and wide roof span (~45% width),
-   *  tucking 个's roof legs into the open space beside 彳 and 亍 as fonts do in 銜 (#616). */
+  /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
+   *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
+   *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
   xingGe(node, region) {
     if (!Array.isArray(node) || node.note || this.separate || this.partial) return null
     const op = node[0], children = node.slice(1)
@@ -8219,9 +8220,33 @@ export class Composer {
     if (!leftC.length || !rightC.length) return null
     const leftPart = derived(xian, leftC), rightPart = derived(xian, rightC)
     const xianInk = this.ink('銜'), geInk = this.ink('个')
-    const leftPlaced = { ...placed(leftPart, leftPart.box, mapped(leftPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
-    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rightPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    // Gently tighten 銜's wide outer frame (built for bulky 金) by ~2.5% per side so sparse 个
+    // sits in balanced white channels rather than a hollow cavity.
+    const pull = 0.025 * gw
+    const lBox = [leftPart.box[0] + pull, leftPart.box[1], leftPart.box[2] + pull, leftPart.box[3]]
+    const rBox = [rightPart.box[0] - pull, rightPart.box[1], rightPart.box[2] - pull, rightPart.box[3]]
+    const leftPlaced = { ...placed(leftPart, leftPart.box, mapped(lBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
+    const rightPlaced = { ...placed(rightPart, rightPart.box, mapped(rBox, xian.box, region), xianInk, 'host 銜'), fixed: true }
     const outerParts = [leftPlaced, rightPlaced]
+
+    // Measure the true visual midpoint between 彳's lower upright and 亍's lower upright so the
+    // left and right lower white channels are equal across every face.
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    const bandLo = ry0 + 0.18 * rh, bandHi = ry0 + 0.48 * rh
+    let leftUprightR = -Infinity, rightUprightL = Infinity
+    for (const ring of groupRings([leftPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] > leftUprightR) leftUprightR = ring[i]
+      }
+    }
+    for (const ring of groupRings([rightPlaced])) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (ring[i + 1] >= bandLo && ring[i + 1] <= bandHi && ring[i] < rightUprightL) rightUprightL = ring[i]
+      }
+    }
+    const midX = Number.isFinite(leftUprightR) && Number.isFinite(rightUprightL) && rightUprightL > leftUprightR
+      ? (leftUprightR + rightUprightL) / 2
+      : rx0 + 0.50 * rw
 
     const geBoxes = ge.contours.map(c => pointsBox(c.light))
     const roofIdx = (geBoxes[0][2] - geBoxes[0][0]) > (geBoxes[1][2] - geBoxes[1][0]) ? 0 : 1
@@ -8229,43 +8254,60 @@ export class Composer {
     const geRoofPart = derived(ge, [ge.contours[roofIdx]])
     const geStemPart = derived(ge, [ge.contours[stemIdx]])
     const stemW = geBoxes[stemIdx][2] - geBoxes[stemIdx][0]
+    const wantStemW = stemW * (rw / gw) * 0.96
 
     let roofPlaced
     if (midTopC.length) {
-      // Sans and Serif keep 銜's 𠆢 as separate contours: reuse them in their native position.
+      // Sans and Serif: reuse 銜's native 𠆢 contours, centered on midX and shifted slightly if
+      // needed to keep clean contour clearance from 彳 and 亍.
       const roofPart = derived(xian, midTopC)
-      roofPlaced = { ...placed(roofPart, roofPart.box, mapped(roofPart.box, xian.box, region), xianInk, 'host 銜'), fixed: true }
+      const natBox = mapped(roofPart.box, xian.box, region)
+      const natW = natBox[2] - natBox[0], natH = natBox[3] - natBox[1]
+      const topY = natBox[3] - 0.12 * natH
+      let topMinX = Infinity, topMaxX = -Infinity
+      for (const ring of groupRings([placed(roofPart, roofPart.box, natBox, xianInk, 'host 銜')])) {
+        for (let i = 0; i < ring.length; i += 2) {
+          if (ring[i + 1] >= topY) {
+            if (ring[i] < topMinX) topMinX = ring[i]
+            if (ring[i] > topMaxX) topMaxX = ring[i]
+          }
+        }
+      }
+      const natApexX = Number.isFinite(topMinX) ? (topMinX + topMaxX) / 2 : (natBox[0] + natBox[2]) / 2
+      const baseShift = midX - natApexX
+      for (const scale of [1.0, 0.96, 0.92, 0.88]) {
+        const w = natW * scale
+        const x0 = natBox[0] + baseShift + (natW - w) / 2
+        const cand = { ...placed(roofPart, roofPart.box, [x0, natBox[1], x0 + w, natBox[3]], xianInk, 'host 銜'), fixed: true }
+        roofPlaced = cand
+        if (this.collide(outerParts, [cand], this.face, 256) === 0) break
+      }
     } else {
-      // Faces where 銜's 金 is one merged contour: open 个's own 人 roof across 銜's wide span
-      // (~45% width), narrowing slightly if needed to clear 彳 and 亍 cleanly.
-      const centerX = gx0 + 0.485 * gw, rh = 0.35 * gh
-      for (const frac of [0.45, 0.43, 0.41, 0.39, 0.37, 0.35]) {
-        const rw = frac * gw
-        const box = mapped([centerX - rw / 2, gy1 - rh, centerX + rw / 2, gy1], xian.box, region)
+      // Woodblock, Fangsong, Pen-writing, Regular: open 个's own 人 roof across ~42% width
+      // centered on midX, narrowing slightly if needed for clean contour clearance.
+      const roofH = 0.34 * rh
+      for (const frac of [0.43, 0.41, 0.39, 0.37, 0.35]) {
+        const w = frac * rw
+        const box = [midX - w / 2, ry1 - roofH, midX + w / 2, ry1]
         const cand = { ...this.place(geRoofPart, box, geInk, 'glyph 个'), fixed: true }
         roofPlaced = cand
         if (this.collide(outerParts, [cand], this.face, 256) === 0) break
       }
     }
 
+    // Tuck the 丨 stem up into the roof interior with a tight ~0.65-stem-width clearance below
+    // the local roof underside, and end its foot slightly above 彳/亍 (~96% down).
     const rRings = groupRings([roofPlaced])
-    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
-    let apexX = rx0 + 0.485 * rw, bestY = -Infinity
-    for (const ring of rRings) {
-      for (let i = 0; i < ring.length; i += 2) {
-        if (ring[i + 1] > bestY) { bestY = ring[i + 1]; apexX = ring[i] }
-      }
-    }
-    const wantStemW = stemW * (rw / gw) * 0.96
-    const bandL = apexX - wantStemW * 0.58, bandR = apexX + wantStemW * 0.58
-    let underY = ry1 - 0.25 * rh
+    const bandL = midX - wantStemW * 0.55, bandR = midX + wantStemW * 0.55
+    let underY = ry1 - 0.16 * rh
     for (const ring of rRings) {
       for (let i = 0; i < ring.length; i += 2) {
         if (ring[i] >= bandL && ring[i] <= bandR && ring[i + 1] < underY) underY = ring[i + 1]
       }
     }
-    const stemTop = Math.min(ry1 - 0.33 * rh, underY - 0.035 * rh)
-    const stemTarget = [apexX - wantStemW / 2, ry0, apexX + wantStemW / 2, stemTop]
+    const stemTop = underY - 0.65 * wantStemW
+    const stemBottom = ry0 + 0.04 * rh
+    const stemTarget = [midX - wantStemW / 2, stemBottom, midX + wantStemW / 2, stemTop]
     const stemPlaced = { ...this.place(geStemPart, stemTarget, geInk, 'glyph 个'), fixed: true }
 
     const groups = isEnclose
