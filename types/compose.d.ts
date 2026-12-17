@@ -1466,6 +1466,10 @@ export declare function strokeMiddle(part: any, share: any, size?: number): numb
 export declare function near(outer: any, inner: any, region: any, reach: any, size?: number): boolean;
 /** The share of the inner parts' ink lying on the enclosing part's. */
 export declare function collision(outer: any, inner: any, region: any, size?: number): number;
+/** A glyph of another design has no heavy master: its outline is pushed out by one amount, which
+ *  shuts the counters of a dense character squeezed into a narrow column (𮍄 in ⿰臟𮍄). Its weight is
+ *  lowered until the white runs between its strokes stay open, across and down. */
+export declare function keepOpen(part: any): void;
 /**
  * The enclosed parts moved and scaled together to the largest size at which their ink fits the
  * enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, nearest where they stand

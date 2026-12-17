@@ -2446,6 +2446,7 @@ export class Composer {
       }
       if (!this.partial && this.weighted) {
         this.balance(out)
+        for (const part of out) keepOpen(part)
         this.clear(out)
         this.settleSweeps()
       }
@@ -10266,6 +10267,33 @@ function postApartGaps(rightEdge, leftEdge, ba, bb, push, squeeze, size = 128) {
   }
   return { min: gaps[0], p10: pct(0.1), p25: pct(0.25), median: pct(0.5) }
 }
+
+/** The share of a fallback glyph's white runs its weighting must leave open. */
+const OPEN_RUNS = 0.9
+/** A glyph of another design has no heavy master: its outline is pushed out by one amount, which
+ *  shuts the counters of a dense character squeezed into a narrow column (𮍄 in ⿰臟𮍄). Its weight is
+ *  lowered until the white runs between its strokes stay open, across and down. */
+export function keepOpen(part) {
+  if (part.fixed || !part.part?.contours?.[0]?.foreign || !part.weight?.some(w => w > 0)) return
+  const full = part.weight, size = 250
+  const runs = (/** @type {number} */ share) => {
+    part.weight = full.map(w => w > 0 ? w * share : w)
+    const mask = fill(groupRings([part]), size, EM_BOX), count = [0, 0]
+    for (const axis of [0, 1]) for (let line = 0; line < size; line++) {
+      let last = -1
+      for (let k = 0; k < size; k++) {
+        if (!mask[axis === 0 ? line * size + k : k * size + line]) continue
+        if (last >= 0 && k - last > 1) count[axis]++
+        last = k
+      }
+    }
+    return count
+  }
+  const least = runs(0).map(n => n * OPEN_RUNS)
+  for (let step = 10; step > 0; step--) if (runs(step / 10).every((n, axis) => n >= least[axis])) return
+  part.weight = full.map(w => Math.min(w, 0))
+}
+
 
 /** The median gap between two groups along their facing edges, and the nearest gap, in font units
  *  (`_facing`). The median keeps one tapered stroke from widening every gap; the nearest tells
