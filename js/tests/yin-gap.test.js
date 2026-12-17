@@ -44,6 +44,17 @@ describe('乚 through the gap of a body in two halves', () => {
         }
       })
 
+  it('keeps the strokes of a body it sets apart', async () => {
+    const drawn = async (sequence) => {
+      const source = sourceFor(sequence, { base: exports.sans, fontStyle: 'sans' })
+      await source.ready()
+      return (await compose(source, sequence, { fontStyle: 'sans' })).parts
+    }
+    const [alone] = await drawn('比')
+    expect(alone.strokes).toHaveLength(4)
+    expect((await drawn('⿻乚比'))[1].strokes).toEqual(alone.strokes)
+  })
+
   it('still follows a stem that strokes cross', async () => {
     const [row] = await edges('sans', '木')
     expect(row.body.some(([left, right]) => left <= row.hook[0] + 5 && right >= row.hook[1] - 5)).toBe(true)

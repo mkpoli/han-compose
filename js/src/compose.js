@@ -409,8 +409,12 @@ const YIN_PIERCE_SKIP = new Set([
 ])
 /** Whether `ch` is a body 乚 can pierce: any component other than an empty slot or a single
  *  stroke. A level bar (一, ㇐) is crossed like a body, as in 七. */
-/** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell. */
-const YIN_CLEAR = 0.025
+/** The clear width 乚 keeps on each side of its stem in a gap, as a share of the cell: the strokes
+ *  grow into it when the drawing takes a heavier weight. */
+const YIN_CLEAR = 0.035
+/** The most of its width a body gives to the gap: past this its halves would be slivers, and 乚
+ *  keeps to a stem. */
+const YIN_GAP_MOST = 0.35
 const yinPierceLeaf = ch => {
   if (ch === '㇐') return true
   const code = ch.codePointAt(0) ?? 0
@@ -8553,12 +8557,12 @@ export class Composer {
 
   /** A body drawn in two halves beside the line at `axis`, set apart until `need` is clear between
    *  them over the width the body already has, with the middle of that gap. Null where there is room
-   *  already or a contour runs across the line.
+   *  already, the body is too narrow or a contour runs across the line.
    *  @param {any} body @param {number} axis @param {number} gap @param {number} need
    *  @returns {{ body: any, at: number } | null} */
   openAt(body, axis, gap, need) {
     const [x0, y0, x1, y1] = body.source, width = x1 - x0, target = body.target[2] - body.target[0]
-    if (!(gap < need) || !(target > need) || body.flips?.length) return null
+    if (!(gap < need) || need > YIN_GAP_MOST * target || body.flips?.length) return null
     const line = x0 + (axis - body.target[0]) / target * width
     const sides = body.part.contours.map(c => {
       const [left, , right] = pointsBox(c.light), past = (right - line) / Math.max(right - left, 1)
@@ -8569,6 +8573,9 @@ export class Composer {
     const move = (points, side) => side ? points.map((v, i) => i % 2 ? v : v + extra) : points
     const box = [x0, y0, x1 + extra, y1]
     const part = derived(body.part, body.part.contours.map((c, i) => ({ ...c, light: move(c.light, sides[i]), heavy: move(c.heavy, sides[i]) })), box)
+    // The contours keep their order, so the strokes they were read as still hold.
+    if (body.part.strokes) part.strokes = body.part.strokes
+    if (body.part.kv) kanjivgCut(part)
     const at = body.target[0] + (line - x0 + extra / 2) / (width + extra) * target
     return { body: { ...body, part, source: box }, at }
   }
@@ -8594,11 +8601,14 @@ export class Composer {
     let axis = line?.at ?? null
     if (line?.gap != null && hook && body.length === 1) {
       const stem = 2 * this.yinStemShare({ ...hook.part, box: hook.source }) * (hook.source[2] - hook.source[0]) * scaleOf(hook)[1]
-      const need = stem + 2 * YIN_CLEAR * (region[2] - region[0]), opened = this.openAt(body[0], line.at, line.gap, need)
+      // Strokes drawn narrow are thickened back later, and the stems beside the gap grow into it.
+      const [sx, sy] = scaleOf(body[0]), grown = stem * (1 + Math.max(0, 1 - Math.abs(sx / sy)))
+      const need = grown + 2 * YIN_CLEAR * Math.max(region[2] - region[0], region[3] - region[1])
+      const opened = this.openAt(body[0], line.at, line.gap, need)
       if (opened) {
         body = drawn[1 - yinIdx] = [opened.body]
         axis = opened.at
-      } else if (line.gap < stem) axis = this.yinAxis(body, region, true)?.at ?? null
+      } else if (line.gap < grown) axis = this.yinAxis(body, region, true)?.at ?? null
     }
     if (axis !== null && hook) {
       const [, y0, x1, y1] = hook.target, width = region[2] - region[0]
