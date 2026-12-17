@@ -147,9 +147,23 @@ describe('a subtraction KanjiVG names', () => {
     expect(drawn.d.match(/M/g)).toHaveLength(2)
   })
 
-  it('keeps a part for each operand where the parts are asked for', async () => {
-    const drawn = await compose(sourceOver({ 丶: [2] }), '㇯兵丶', { separate: true })
-    expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+  it('draws what is left as one part where the parts are asked for', async () => {
+    for (const source of [sourceOver({ 丶: [2] }), sourceOver()]) {
+      const whole = await compose(source, '㇯兵丶'), parts = await compose(source, '㇯兵丶', { separate: true })
+      expect(parts.origins).toEqual(['glyph 兵'])
+      expect(parts.d).toBe(whole.d)
+      expect(parts.cut ?? '').toBe('')
+    }
+  })
+  it('numbers the parts beside what is left by the leaves they draw', async () => {
+    const leaves = async sequence => (await compose(sourceOver(), sequence, { separate: true })).parts.map(part => part.leaf)
+    expect(await leaves('㇯兵丶')).toEqual([0])
+    expect(await leaves('⿰㇯兵丶兵')).toEqual([0, 2])
+    expect(await leaves('⿰兵㇯兵丶')).toEqual([0, 1])
+  })
+  it('lays an emoji over what is left', async () => {
+    const drawn = await compose(sourceOver(), '⿻㇯兵丶👩🏽‍💻', { separate: true })
+    expect(drawn.parts.map(part => [part.origin, part.leaf])).toEqual([['glyph 兵', 0], ['emoji', 2]])
   })
 
   it('takes nothing where every outline would go', async () => {

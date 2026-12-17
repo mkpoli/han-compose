@@ -2487,6 +2487,7 @@ export class Composer {
         })
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
+      if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -8894,12 +8895,12 @@ export class Composer {
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
    *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
    *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
-   *  region inside the host glyph's box. Null where the export lists none, and where the drawing
-   *  is asked for part by part.
+   *  region inside the host glyph's box. Null where the export lists none. Part by part, the
+   *  drawing is the one part that is left, as it is for a remainder.
    *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
   less(children, region, index = 0) {
     const [first, taken] = children
-    if (!this.hosted || this.separate || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
+    if (!this.hosted || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
     const base = typeof first === 'string' ? first : this.spelled.has(keyOf(first)) ? null : this.bySequence(keyOf(first))
     if (!base || this.excluded(base)) return null
     const glyph = this.glyph(base), record = this.glyphRecord(base)
@@ -8934,7 +8935,7 @@ export class Composer {
    *  the character's description lists its parts: 汨 is 氵 and 日, so no 口 is taken out of it.
    *  @param {(string | any[])[]} children @param {number[]} region */
   lessFree([base, taken], region) {
-    if (this.partial || this.separate || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
+    if (this.partial || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
     // Outlines named for the part that `less` would not take out are not looked for again.
     if (this.glyphRecord(base)?.ls?.[taken]) return null
     const sequence = this.sequenceOf(base)
@@ -9000,7 +9001,12 @@ export class Composer {
     }
     const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
       ?? (index === 0 ? this.lessFree(children, region) : null)
-    if (left) return left
+    if (left) {
+      // One part stands for every leaf of the subtraction; of several, none is known to.
+      for (const p of left) delete p.leafSpan
+      if (left.length === 1) left[0].leafSpan = leafTexts(node).length
+      return left
+    }
     // A character with no description the part can be found in: the part is laid over it and cut out.
     this.approximate.add(SUBTRACT)
     const out = this.node(children[0], region, atRoot)
@@ -11018,6 +11024,15 @@ const ALIKE_BARS = 0.6, LONG_BAR = 4
 function isBar(part) {
   const box = tightBox(part)
   return box[2] - box[0] >= LONG_BAR * (box[3] - box[1])
+}
+
+/** Give the parts of a drawing their leaves where one of them stands for what a subtraction leaves
+ *  (`leafSpan`), if the parts, in reading order, account for every leaf. @param {any[]} parts @param {number} count */
+function numberSpans(parts, count) {
+  if (!parts.some(p => p.leafSpan) || parts.some(p => p.leaf !== undefined || p.sameLeaf || p.rccGroup || p.origin?.startsWith('mark '))) return
+  if (parts.reduce((sum, p) => sum + (p.leafSpan ?? 1), 0) !== count) return
+  let leaf = 0
+  for (const part of parts) { part.leaf = leaf; leaf += part.leafSpan ?? 1 }
 }
 
 /** Whether two parts are drawn alike, whatever size each stands at. */
