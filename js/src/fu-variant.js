@@ -30,7 +30,8 @@ const kureedo = {
 // The earlier Kaisho export has different closing deltas. VS18 uses standalone 刀 there. Its
 // digest is of the whole record (`hexOf(JSON.stringify(record.p))`), deltas included.
 // The later Kaisho export shares Pen-writing's outline and differs only in its opposite weight
-// deltas, so it is also told apart by its whole record.
+// deltas, so it is also told apart by its whole record. han-compose now exports Kureedo only as
+// Pen-writing, so these two Kaisho records are the only ones there will be.
 const laterKaisho = 'db040f43832fff42da6738c38273ab26f2f89b3f4c54320983d08bd0811534ea'
 const earlyKaisho = '9246827bb2836809fe5972971d689215e341a2585cb44da2fcda4768d6bff353'
 const kaisho = {
