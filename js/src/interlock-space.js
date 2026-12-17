@@ -681,9 +681,10 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number }} [options]
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
+ *   `b`'s centre where it is however it is narrowed.
  */
-export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
@@ -708,7 +709,7 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const minSide = Math.min(base.left, base.right)
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
   // A single crowded edge can retract without pulling the clear edge away from its learned position.
-  let anchorX = twoSidedSqueeze ? bCx : base.left > base.right ? boxB[2] : boxB[0]
+  let anchorX = twoSidedSqueeze || centred ? bCx : base.left > base.right ? boxB[2] : boxB[0]
   const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
@@ -750,7 +751,7 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   }
   let best = search()
   // Keep the learned centre when moving it cannot produce a clearing placement within the limits.
-  if (!twoSidedSqueeze && !best.clears) {
+  if (anchorX !== bCx && !best.clears) {
     anchorX = bCx
     best = search()
   }

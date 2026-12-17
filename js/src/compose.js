@@ -9522,13 +9522,13 @@ export class Composer {
       const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
-        const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
-        resolveInterlockCollision(a, b, { stem })
+        const stem = this.stem0[0][0], centred = this.staticFace, laid = b.map(p => [p.part, p.target])
+        resolveInterlockCollision(a, b, { stem, centred })
         let overlap = inkOverlap(a, b)
         if (overlap > INTERLOCK_WELD) {
           const fitted = b.map(p => [p.part, p.target])
           b.forEach((p, i) => { [p.part, p.target] = laid[i] })
-          if (trimFirstStroke(a, b)) resolveInterlockCollision(a, b, { stem })
+          if (trimFirstStroke(a, b)) resolveInterlockCollision(a, b, { stem, centred })
           const trimmed = inkOverlap(a, b)
           if (trimmed < overlap) overlap = trimmed
           else b.forEach((p, i) => { [p.part, p.target] = fitted[i] })
@@ -9566,18 +9566,18 @@ export class Composer {
 
   /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
    *  A static face draws its parts only as heavy as its own strokes, so any contact there is a new one,
-   *  and the strokes are then parted until a gap shows between them. */
+   *  and the strokes are then parted until a gap shows between them, the held part staying centred. */
   clearInterlocks(out) {
-    const drawn = new Set(out), stem = this.stem0[0][0], slack = this.staticFace ? 0.0005 : 0.005
+    const drawn = new Set(out), stem = this.stem0[0][0], centred = this.staticFace, slack = centred ? 0.0005 : 0.005
     for (const [a, b, overlap] of this.interlocked) {
       const parts = [...a, ...b]
       if (!parts.every(p => drawn.has(p))) continue
       if (parts.some(p => !p.fixed && p.weight?.some(Boolean)) && inkOverlap(a, b) > overlap + slack) {
-        resolveInterlockCollision(a, b, { stem })
+        resolveInterlockCollision(a, b, { stem, centred })
       }
       // One pass moves a part only so far; a deep contact takes a second.
       for (let pass = 0; this.staticFace && pass < 2; pass++) {
-        if (!resolveInterlockCollision(a, b, { stem, tol: STATIC_INTERLOCK_TOL })) break
+        if (!resolveInterlockCollision(a, b, { stem, tol: STATIC_INTERLOCK_TOL, centred })) break
       }
     }
   }

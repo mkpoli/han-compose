@@ -228,3 +228,15 @@ it('leaves a gap between an arch and what it holds in a static face', async () =
   expect(gap(true, 525)).toBeGreaterThanOrEqual(12)
   expect(gap(false)).toBe(3)
 })
+
+it('keeps what an arch holds centred when one side of it is crowded in a static face', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+  const leg = part([0, 0, 300, 800], [870, 0, 1170, 800], 80)
+  const held = part([0, 0, 800, 500], [100, 100, 900, 600], 80)
+  composer.interlocked = [[[leg], [held], 0]]
+  composer.clearInterlocks([leg, held])
+  expect(held.target[2]).toBeLessThan(870)
+  expect((held.target[0] + held.target[2]) / 2).toBeCloseTo(500, 6)
+})
