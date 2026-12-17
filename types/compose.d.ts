@@ -1389,7 +1389,8 @@ export declare class Composer {
      *  hanging into the component below it, and raising a bar on to the bar above it welds the two. It
      *  grows no further than `STRETCH` allows: a wide gap is a sign the stack is not the one the donor
      *  drew. Two cuts whose boxes already meet still take the overlap, so a peak that merely touches a
-     *  bar above it tucks under it. Answers whether the pair is settled. */
+     *  bar above it tucks under it. Letters above are no component the donor joined, so a 魚 stays clear
+     *  of the 0.9 over it. Answers whether the pair is settled. */
     closed(below: any, above: any, share?: number): boolean;
     /** A cover shortens what it covers, and the designer's own drawing leaves a band of white between
      *  the operands of the stack it holds: the 心 of 𡩬 stands clear of the 皿 under it. A pair drawn

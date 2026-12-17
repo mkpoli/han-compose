@@ -4,9 +4,15 @@
  * @returns {boolean}
  */
 export declare function isMetricLetter(node: unknown): boolean;
+/** Whether every part is the glyph of a letter, a digit or the punctuation of a row.
+ *  @param {{ origin: string }[]} parts */
+export declare const lettersOnly: (parts: {
+    origin: string;
+}[]) => boolean;
 /**
- * Flatten a horizontal (`⿰` / `⿲`) tree whose every leaf is a baseline-metric letter,
- * returning its leaves in reading order or `null` when any operand is not a metric letter.
+ * Flatten a horizontal (`⿰` / `⿲`) tree whose every leaf is a baseline-metric letter or the
+ * punctuation between them (the full stop of ⿲0.9), returning its leaves in reading order, or `null`
+ * when any operand is neither or no operand is a letter.
  * @param {any} node
  * @returns {string[] | null}
  */
