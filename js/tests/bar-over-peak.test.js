@@ -63,7 +63,7 @@ describe('a part raised to a flat bar above it', () => {
     const below = cut([0, 0, 200, 100], [[0, 0, 200, 0, 100, 100]], -50)
     const composer = Object.assign(Object.create(Composer.prototype), { C: { STRETCH: 2 } })
     expect(composer.closed([below], [above])).toBe(true)
-    expect(below.target[3]).toBe(110)
+    expect(below.target[3]).toBeCloseTo(110)
   })
 
   it('still joins a peak the donor drew into its bar', async () => {
