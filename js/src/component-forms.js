@@ -309,7 +309,7 @@ export function firstStrokeTrims(piece) {
   const bars = tianPieces.has(piece) ? tianBars(piece) : null
   if (!bars) return null
   const { first, stem } = bars, reach = [stem[0] - first[0], first[1] - stem[1]]
-  if (!(reach[0] > 0 && reach[1] > 0)) return null
+  if (!reach.every(x => x > 0 && Number.isFinite(x))) return null
   return shares => withFirst(piece, bars, (x, side) => {
     const out = side ? x - stem[1] : stem[0] - x, inner = reach[side] * (1 - TRIM_END)
     return (side ? -1 : 1) * shares[side] * reach[side] * Math.min(1, Math.max(0, out / inner))

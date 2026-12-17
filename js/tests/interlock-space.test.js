@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { tianCut } from '../src/component-forms.js'
+import { firstStrokeTrims, tianCut } from '../src/component-forms.js'
 import { Composer } from '../src/compose.js'
 import { inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from '../src/interlock-space.js'
 import { EM_BOX, fill, groupRings, placed } from '../src/geometry.js'
@@ -402,6 +402,12 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
     expect(trimFirstStroke([arch], [tian])).toBe(true)
     expect(inkOverlap([arch], [tian])).toBe(0)
     expect(tian.part.contours.slice(1).map(c => Array.from(c.light))).toEqual(piece.contours.slice(1).map(c => Array.from(c.light)))
+  })
+
+  test('trims no 天 whose stem cannot be found between its horizontals', () => {
+    const contours = [rectContour(160, 340, 840, 400), rectContour(130, 180, 870, 220), rectContour(150, 0, 850, 50), rectContour(470, 40, 530, 200)]
+    const piece = tianCut(makePlaced(contours, [130, 0, 870, 400]).part, '天', 'sans')
+    expect(firstStrokeTrims(piece)).toBeNull()
   })
 
   test('caps whole-component narrowing at 0.90 when both arch legs squeeze a full-width frame', () => {
