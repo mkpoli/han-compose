@@ -314,6 +314,17 @@ test('the corner of a serif that hangs below the first stroke moves with its end
   expect(points[4] - points[0]).toBeCloseTo(100, 6)
 })
 
+test('the shoulder of the stem stays put when a short first stroke is lengthened', () => {
+  // The stem broadens to 560 under the stroke, past the share of it that counts as its middle.
+  const first = [340, 380, 470, 380, 470, 300, 530, 300, 560, 365, 535, 380, 660, 380, 660, 440, 340, 440]
+  const rest = [[100, 240, 900, 300], [60, -60, 940, 0], [470, -10, 530, 250]]
+  const piece = makePart([{ ops: commands('M' + 'L'.repeat(first.length / 2 - 1)), light: first, heavy: first },
+    ...rest.map(r => ({ ops: commands('MLLL'), light: rect(r), heavy: rect(r) }))])
+  const points = tianCut(piece, longer, 'sans').contours[0].light
+  expect(points.slice(2, 12)).toEqual(first.slice(2, 12))
+  expect(points[12] - points[0]).toBeGreaterThan(800)
+})
+
 test('天 in 門 takes the form whose last stroke yields', () => {
   const composer = new Composer(store(), { fontStyle: 'sans' })
   const piece = cutOf(bars(120, 880)), asked = []
