@@ -54,10 +54,36 @@ describe('a part raised to a flat bar above it', () => {
       expect(below.top).toBeGreaterThan(above.foot - (above.foot - above.top) / 4)
     })
 
-  it('leaves the join under a last stroke that slants, as 彡 ends', async () => {
-    const [above, below] = await bands('sans', '⿱彡金')
-    expect(below.top).toBeLessThan(above.foot)
-  })
+  for (const [style, sequence] of [
+    ['sans', '⿱彡金'],
+    ['sans', '⿱彡心'],
+    ['sans', '⿱彡人'],
+    ['regular', '⿱彡金'],
+    ['pen-writing', '⿱彡金'],
+    ['pen-writing', '⿱彡合']
+  ])
+    it(`ends under a last stroke that slants: ${sequence} in ${style}`, async () => {
+      const source = sourceFor(sequence, { base: exports[style], fontStyle: style })
+      await source.ready()
+      const [above, below] = (await compose(source, sequence, { fontStyle: style })).parts.map(({ d }) =>
+        d
+          .split('Z')
+          .map((contour) =>
+            [...contour.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((match) => [
+              Number(match[1]),
+              Number(match[2])
+            ])
+          )
+      )
+      const [x, top] = below.flat().reduce((peak, point) => (point[1] < peak[1] ? point : peak))
+      const crossings = above.flatMap((points) =>
+        points.flatMap(([x0, y0], i) => {
+          const [x1, y1] = points[(i + 1) % points.length]
+          return x0 <= x !== x1 <= x ? [y0 + ((x - x0) / (x1 - x0)) * (y1 - y0)] : []
+        })
+      )
+      expect(top).toBeGreaterThan(Math.max(...crossings) - 5)
+    })
 
   it('stops at the lower of two thin strokes', () => {
     const cut = (box, points, gap) => ({
