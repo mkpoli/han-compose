@@ -1443,7 +1443,7 @@ export const designedSources = (tree, style = 'sans') => {
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
-  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𭰏', '⿰氵杂'],
+  ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𬺣', '⿱口一'], ['𭰏', '⿰氵杂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -2995,7 +2995,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && this.yinPierceBoxes(kids, region)
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -8014,6 +8014,27 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
+  /** Target boxes for 丄 piercing 𬺣 (⿱口一) so the lower half forms 土 (口 + upper bar from 𬺣
+   *  pierced by 丄's full-height vertical stem and wider bottom bar, as in zi.tools ⿱艹⿻丄𬺣). */
+  shangPierceBoxes(children, region) {
+    if (children.length !== 2) return null
+    const shangIdx = children[0] === '丄' ? 0 : children[1] === '丄' ? 1 : -1
+    if (shangIdx < 0) return null
+    const body = children[1 - shangIdx]
+    if (body !== '𬺣' && keyOf(body) !== '⿱口一') return null
+    const shangNorm = [0.00, 0.00, 1.00, 1.00]
+    const bodyNorm = [0.13, 0.20, 0.87, 0.86]
+    const norms = shangIdx === 0 ? [shangNorm, bodyNorm] : [bodyNorm, shangNorm]
+    return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
+  }
+
+  /** Draws ⿻丄𬺣 (and symmetric ⿻𬺣丄 / ⿻丄⿱口一) with 丄 piercing from top to bottom to form 土. */
+  shangPierce(children, region) {
+    const boxes = this.shangPierceBoxes(children, region)
+    if (!boxes) return null
+    return this.flatten(children.map((child, i) => this.node(child, boxes[i])))
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -8367,7 +8388,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = nonTrivialNote ? null : this.yinPierce(children, region)
+    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region))
     if (pierced) return pierced
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
