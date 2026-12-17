@@ -7002,7 +7002,15 @@ export class Composer {
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
-      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
+      const stretchLimit = region && this.AXIS[op] === 1 ? Math.max(C.STRETCH, C.CELL_STRETCH) : C.STRETCH
+      if (op in this.AXIS && stretchOf(source.box, box) > stretchLimit) {
+        const own = region && this.AXIS[op] === 1 && typeof child === 'string' && !this.excluded(child) ? this.glyph(child) : null
+        if (own && stretchOf(own.box, box) <= stretchLimit) {
+          groups.push([this.place(own, box, this.ink(child), `glyph ${child}`)])
+          continue
+        }
+        return null
+      }
       // 天 leads with a bar of its own, so it never rises into what stands above as it does under the 癶 of 癸.
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 && !tianLength(child) ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
@@ -7618,9 +7626,19 @@ export class Composer {
         }
       }
     }
+    // ⿲彳<stack>攵 (such as composed ⿲彳⿱山糸攵): give 攵 its wider share and interlock
+    // both side columns with the middle stack so the three columns sit compactly like native 徽.
+    const compactHui = op === '⿲' && children.length === 3 && children[0] === '彳' && children[2] === '攵'
+      && Array.isArray(children[1]) && (children[1][0] === '⿱' || children[1][0] === '⿳')
+      && !this.shortStackBox(children[1], region)
+    if (compactHui) {
+      weights[0] = 0.25
+      weights[1] = 0.37
+      weights[2] = 0.38
+    }
     // A three-band stack is a vertical chain: each band is drawn on to the one below it (丅 on 口 on
     // 丄). A pair keeps a row's gap unless the learned boxes above place it.
-    const gap = compactYan ? 0.01 : axis === 1 && children.length > 2 ? 0 : share.gap
+    const gap = compactYan ? 0.01 : compactHui ? 0.005 : axis === 1 && children.length > 2 ? 0 : share.gap
     const fit = (1 - gap * (children.length - 1)) / weights.reduce((a, b) => a + b, 0)
     const lo = region[axis], span = region[axis + 2] - region[axis]
     const groups = []
@@ -7652,7 +7670,8 @@ export class Composer {
       const target = top ?? box
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(declared); return }
-      const part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
@@ -7694,6 +7713,42 @@ export class Composer {
         groups[1].forEach((part, i) => { part.target = mapped(original[i], yanBox, frame) })
         const right = fill(groupRings(groups[1].filter(part => !part.cut)), size, region)
         if (!right.some((value, i) => value && mask[i])) break
+      }
+    } else if (compactHui && !this.partial && groups.every(g => g.length && g.every(p => p.empty === undefined && !p.cut))) {
+      // Tuck 彳 right and 攵 left toward the middle stack without touching its ink,
+      // then re-fit the trio horizontally into region so outer bearings stay intact.
+      const size = 256
+      const midInk = groups[1].filter(part => !part.cut)
+      const mask = grown(fill(groupRings(midInk), size, region), size, 2)
+      const shiftGroup = (group, dx) => group.map(part => {
+        const [x0, y0, x1, y1] = part.target
+        return { ...part, target: [x0 + dx, y0, x1 + dx, y1] }
+      })
+      const tuck = (idx, dir, maxFrac) => {
+        const orig = groups[idx].map(part => part.target.slice())
+        let best = 0
+        for (let step = 1; step <= 18; step++) {
+          const dx = dir * span * (maxFrac * step / 18)
+          const cand = shiftGroup(groups[idx].map((p, k) => ({ ...p, target: orig[k] })), dx)
+          const hit = fill(groupRings(cand.filter(part => !part.cut)), size, region)
+          if (hit.some((v, k) => v && mask[k])) break
+          best = dx
+        }
+        if (best) groups[idx].forEach((part, k) => {
+          part.target = [orig[k][0] + best, orig[k][1], orig[k][2] + best, orig[k][3]]
+        })
+      }
+      tuck(0, 1, 0.06)
+      tuck(2, -1, 0.12)
+      const allParts = groups.flat().filter(part => !part.cut)
+      const curBox = union(allParts.map(part => part.target))
+      if (curBox[2] > curBox[0]) {
+        for (const part of groups.flat()) {
+          const [x0, y0, x1, y1] = part.target
+          const nx0 = region[0] + (x0 - curBox[0]) / (curBox[2] - curBox[0]) * span
+          const nx1 = region[0] + (x1 - curBox[0]) / (curBox[2] - curBox[0]) * span
+          part.target = [nx0, y0, nx1, y1]
+        }
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)

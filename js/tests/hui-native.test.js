@@ -75,6 +75,16 @@ describe('native 徽 identity across JP and CN faces', () => {
         expect(noBarDrawing.origins).not.toEqual(['glyph 徽'])
         expect(barredDrawing.origins).toEqual(['glyph 徽'])
       }
+      // Composed ⿲彳⿱山糸攵 (separate mode, and default on barred faces) keeps 山 compact
+      // and gives 攵 a full right-column share interlocked with the middle stack.
+      const composed = await compose(src, '⿲彳⿱山糸攵', { fontStyle, separate: true })
+      expect(composed.parts).toHaveLength(4)
+      const [chi, shan, si, pu] = composed.parts
+      const totalW = pu.box[0] + pu.box[2] - chi.box[0]
+      const totalH = Math.max(chi.box[3], pu.box[3])
+      expect(shan.box[3] / totalH).toBeLessThan(0.36)
+      expect(pu.box[2] / totalW).toBeGreaterThan(0.35)
+      expect(si.box[1]).toBeGreaterThan(shan.box[1])
     })
   }
 })
