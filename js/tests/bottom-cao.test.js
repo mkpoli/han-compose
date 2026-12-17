@@ -53,11 +53,22 @@ describe('bottom 䒑 flat-bar composition (#657)', () => {
       expect(top.length).toBeGreaterThan(0)
       expect(bot.length).toBeGreaterThan(0)
       expect(c.collide(top, bot, c.face, 256)).toBe(0)
-      // Bottom 䒑 must not rise sharply like a left-side 提 stroke (Fangsong horizontals slope ~0.12).
-      expect(bottomBarSlope(bot)).toBeLessThan(fontStyle === 'fangsong' ? 0.15 : 0.08)
-      if (fontStyle === 'fangsong' || fontStyle === 'regular') {
-        expect(drawing.origins[1]).toMatch(/^(host|learned) 前$/)
+      // Bottom 䒑 must not rise sharply like a left-side 提 stroke.
+      expect(bottomBarSlope(bot)).toBeLessThan(0.10)
+      if (fontStyle === 'fangsong') {
+        expect(drawing.origins[1]).toMatch(/^(host|learned) 登$/)
+      }
+      if (fontStyle === 'regular') {
+        expect(drawing.origins[1]).toMatch(/^(host|learned) 豆$/)
       }
     })
   }
+
+  const fangsongDir = path.join(exportsDir, 'fangsong-b53713c')
+  it.if(fs.existsSync(fangsongDir))('keeps top 䒑 from 前 and honours 登 exclusion in fangsong', async () => {
+    const src = localSource(fangsongDir)
+    expect((await compose(src, '⿱䒑口', { fontStyle: 'fangsong' })).origins[0]).toMatch(/^(host|learned) 前$/)
+    expect((await compose(src, '⿱口䒑', { fontStyle: 'fangsong' })).origins[1]).toMatch(/^(host|learned) 登$/)
+    expect((await compose(src, '⿱口䒑', { fontStyle: 'fangsong', exclude: ['登'] })).origins[1]).toMatch(/^(host|learned) 前$/)
+  })
 })

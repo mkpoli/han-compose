@@ -1431,6 +1431,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (frame === KE_BAI && style === 'regular' && unflippedOperand(children[1]) === '口') out.add('加')
     for (const [key, [char]] of Object.entries(DESIGNED_CUTS)) if (children.includes(key)) out.add(char)
+    if ((op === '⿱' && children[1] === '䒑') || (op === '⿳' && children[2] === '䒑')) { out.add('登'); out.add('豆') }
     children.forEach(visit)
   }
   visit(tree)
@@ -1475,14 +1476,24 @@ const DESIGNED_CUTS = {
   氵: ['𭰲', {
     '345749510c894ac303898cacbbd71bc35880cb6179990632d00b1ffe463f2d71': [0, 1, 2],
   }],
-  // Zhuque Fangsong draws no 䒑 and Regular's standalone 䒑 rises like a 提; 前 holds each face's own flat-bar 䒑.
+  // Zhuque Fangsong draws no 䒑; 前 holds the face's own top 䒑, its bar and two dots as contour 0 and 3.
   䒑: ['前', {
     '56b0a45b06ac33ea462799b1ba3cc806f464d5a09236012da3ed1616e523aef2': [0, 3],
-    'db7ab09e5169c977b93420fcfc8b360fccd4dc2ef8c93baf6da1964f76cf601b': [0, 4, 5],
   }],
   // Zhuque draws 鬲's lower frame as one outline; its own 𦉪 is not in the face.
   𦉪: ['鬲', {
     de5606e4968f68067080c0219e1634cc3622f007c35c8936df34e55186b7f88f: [0],
+  }],
+}
+
+// Flat-bar bottom 䒑 cuts for faces whose standalone 䒑 rises like a 提 (Regular) or whose generic
+// 䒑 cut comes from top-positioned 前 (Fangsong): Fangsong 登 contour 5, Regular 豆 lower 䒑.
+const BOTTOM_CAO_CUTS = {
+  fangsong: ['登', {
+    '671abdebd0b9b9734a76c5ba9fefe6f7622458348483c9ce692a6a4ecff5cc81': [5],
+  }],
+  regular: ['豆', {
+    '108a9f4bc4a05246902f4973754eda90ccfd5fdb25fb84b3982d56d6f2220e6c': [[[0, 39, 84], [0, 0, 4], [1, 5, 16], [1, 0, 4]]],
   }],
 }
 
@@ -6053,7 +6064,7 @@ export class Composer {
       && (this.fontStyle === 'sans' || this.fontStyle === 'serif') && !this.excluded('丛') && this.glyph('丛')) return null
     // The face's own cut of a component it does not draw stands ahead of a cut of another shape.
     if (node === '䒑') {
-      const designed = this.designedCut(node)
+      const designed = this.designedCutFor(op, index, node)
       if (designed) return designed
     }
     // Use the enclosing posture drawn in 爬, 尅, 戴, 戒 or 貳 before borrowing a generic host.
@@ -6091,6 +6102,24 @@ export class Composer {
         if (own && preferOwnOverStretchedHost(best.piece.box, own.box, box, this.C.STRETCH)) return null
       }
       return best
+    }
+    return this.designedCut(node)
+  }
+
+  /** Positional bottom 䒑 cut (Fangsong 登, Regular 豆) when available, else generic designedCut. */
+  designedCutFor(op, index, node) {
+    if (node === '䒑' && ((op === '⿱' && index === 1) || (op === '⿳' && index === 2))) {
+      const entry = BOTTOM_CAO_CUTS[this.fontStyle]
+      if (entry && !this.excluded(entry[0]) && this.ruleOn('designed-cuts')) {
+        const [char, cuts] = entry, record = this.glyphRecord(char)
+        const sections = record ? cuts[hexOf(JSON.stringify(record.p))] : null
+        if (sections) {
+          const glyph = partOf(record)
+          const piece = derived(glyph, sections.map(s => typeof s === 'number'
+            ? glyph.contours[s] : contourSections(glyph.contours, ...s)))
+          return { record: { h: char }, piece }
+        }
+      }
     }
     return this.designedCut(node)
   }
@@ -6635,7 +6664,7 @@ export class Composer {
       if (!part && ownParts && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
         && !(op in this.ENCLOSE && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
-        const designed = this.designedCut(child)
+        const designed = this.designedCutFor(op, i, child)
         if (designed) {
           groups.push([this.place(designed.piece, box, this.ink(designed.record.h), `host ${designed.record.h}`)])
           continue
@@ -7279,7 +7308,7 @@ export class Composer {
             const box = region.slice()
             box[axis] = ranges[i][0]
             box[axis + 2] = ranges[i][1]
-            const designed = typeof child === 'string' ? this.designedCut(child) : null
+            const designed = typeof child === 'string' ? this.designedCutFor(op, i, child) : null
             const glyph = typeof child === 'string' ? this.glyph(child) : null
             if (designed) groups.push(placed(designed.piece, designed.piece.box, fitted(designed.piece.box, box, C.STRETCH), this.ink(designed.record.h), `host ${designed.record.h}`))
             else if (glyph && !(axis === 0 && child === '\u{F2A9}' && this.fontStyle === 'sans')) groups.push(placed(glyph, glyph.box, box, this.ink(child), `glyph ${child}`))
