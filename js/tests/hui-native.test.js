@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
+import { fill, pathRings } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import { compose, createSource } from '../src/loader.js'
 
@@ -87,6 +88,21 @@ describe('native 徽 identity and frame extraction across all faces', () => {
     })
   }
 
+  for (const [fontStyle, dir] of localFaces) {
+    it.if(fs.existsSync(dir))(`draws 𪦩's 山, 糸 and 攵 as barless 徽 does beside a full-height 女 in ${fontStyle}`, async () => {
+      const { parts, origins } = await compose(localSource(dir), '⿲女⿱山糸攵', { fontStyle, separate: true })
+      expect(origins.slice(-3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+      expect(origins[0]).toMatch(/^host /)
+      const [nu, shan, si, pu] = parts.map(p => p.box)
+      expect(Math.abs(si[1] - (shan[1] + shan[3]))).toBeLessThan(2)
+      expect(nu[3] / pu[3]).toBeGreaterThan(0.6)
+      // 女 reaches under 徽's narrow 彳 top but never into 山 or 糸.
+      const box = [0, 0, 1000, 1000], ink = p => fill(pathRings(p.d), 256, box)
+      const side = ink(parts[0]), middle = [ink(parts[1]), ink(parts[2])]
+      expect(side.some((v, i) => v === 1 && middle.some(m => m[i] === 1))).toBe(false)
+    })
+  }
+
   const kinFaces = [['sans', path.join(exportsDir, 'sans-bdfd736')], ...['woodblock', 'pen-writing', 'fangsong', 'regular'].map(face => [face, path.join(exportsDir, `${face}-bc98276`)])]
   it('preloads 徽\'s kin for a composed 彳 column', () => {
     expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], 'pen-writing')).toContain('徴')
@@ -110,6 +126,29 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       expect(alone.origins).not.toContain('host 徴')
     })
   }
+
+  it('preloads 徽 for another part beside its 山 and 糸', () => {
+    expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '力'], 'sans')).toContain('徽')
+    expect(designedSources(['⿲', '女', ['⿱', '山', '糸'], '攵'], 'sans')).toContain('徽')
+  })
+  for (const [fontStyle, dir] of [['serif', path.join(exportsDir, 'serif-bdfd736')], ...kinFaces]) {
+    it.if(fs.existsSync(dir))(`draws another right part into the room of 徽's 攵 in ${fontStyle}`, async () => {
+      const src = localSource(dir)
+      const { origins } = await compose(src, '⿲彳⿱山糸力', { fontStyle })
+      expect(origins.slice(0, 3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+      expect(origins[3]).not.toBe('host 徽')
+      // 彳 with 亍 stays in the frame of 行, and a row with neither 彳 nor 攵 keeps nothing of 徽.
+      for (const sequence of ['⿲彳⿱山糸亍', '⿲女⿱山糸力']) {
+        const other = await compose(src, sequence, { fontStyle, exclude: ['𧗼'] })
+        expect(other.origins).not.toContain('host 徽')
+      }
+    })
+  }
+  const woodblockDir = path.join(exportsDir, 'woodblock-bc98276')
+  it.if(fs.existsSync(woodblockDir))('keeps a right part that no cut draws at full height out of 徽\'s frame', async () => {
+    const { origins } = await compose(localSource(woodblockDir), '⿲彳⿱山糸夂', { fontStyle: 'woodblock' })
+    expect(origins).not.toContain('host 徽')
+  })
 
   const [sansFace, sansDir] = localFaces[0]
   it.if(fs.existsSync(sansDir))('leaves the stretch limit of other nested stacks alone', async () => {

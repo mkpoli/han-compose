@@ -1303,6 +1303,16 @@ export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatH
 const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
 const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
 const huiNativeKey = key => HUI_BAR_KEYS.has(key)
+/** The side columns of a row that holds barless 徽's 山 and 糸 between them, as [left, right]:
+ *  each is null where it is 徽's own 彳 or 攵 (𪦩 as ⿲女⿱山糸攵 gives [女, null]). Null when the
+ *  row is not one, or is barless 徽 itself. */
+const huiSides = node => {
+  if (!Array.isArray(node) || node.length !== 4 || node[0] !== '⿲' || keyOf(node[2]) !== '⿱山糸') return null
+  const left = node[1] === '彳' ? null : node[1], right = node[3] === '攵' ? null : node[3]
+  // 彳 with 亍 is the frame of 行, not of 徽; with neither 彳 nor 攵 nothing of 徽's frame is left.
+  if (right === '亍' || (left && right)) return null
+  return left || right ? [left, right] : null
+}
 
 // Characters that draw 山 alone at the top of the middle column of 彳 and 攵, as 徽 does.
 const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
@@ -1355,6 +1365,19 @@ const levelStroke = (part, reach, size = 256) => {
   }
   level.sort((a, b) => a - b)
   return level.length ? level[level.length >> 1] : 0
+}
+
+/** Whether the ink of `parts` comes within `gap` font units of the ink of `others` along a row. */
+const clashes = (parts, others, box, gap, size = 256) => {
+  const a = fill(groupRings(parts), size, box), b = fill(groupRings(others), size, box)
+  const reach = Math.ceil(gap / ((box[2] - box[0]) / size))
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (a[r * size + c] !== 1) continue
+      for (let d = -reach; d <= reach; d++) if (c + d >= 0 && c + d < size && b[r * size + c + d] === 1) return true
+    }
+  }
+  return false
 }
 
 /** The contours of 彳, 山, 糸 and 攵 in a drawn 徽, or null where its 一 cannot be told from them. */
@@ -1410,7 +1433,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
-    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
+    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -8574,12 +8597,17 @@ export class Composer {
   /**
    * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
    * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+   * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳, and another
+   * right part (力 in ⿲彳⿱山糸力) into the room of its 攵.
    */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
-    if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null
-    if (['徽', '彳', '山', '糸', '攵'].some(ch => this.excluded(ch))) return null
-    if (['彳', '山', '糸', '攵'].some(ch => this.forced(ch))) return null
+    const [side, end] = huiSides(node) ?? [null, null]
+    if (!side && !end && !HUI_NO_BAR_KEYS.has(keyOf(node))) return null
+    if (['徽', '山', '糸'].some(ch => this.excluded(ch))) return null
+    if (['山', '糸'].some(ch => this.forced(ch))) return null
+    if (!side && (this.excluded('彳') || this.forced('彳'))) return null
+    if (!end && (this.excluded('攵') || this.forced('攵'))) return null
     const hui = this.drawnGlyph('徽', true)
     if (!hui) return null
     const groups = huiParts(hui, this.rec('徽')?.G)
@@ -8592,6 +8620,36 @@ export class Composer {
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
     const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
+    let left = null
+    if (side) {
+      // 徽's 糸 tucks under the narrow top of 彳, which a full-height part may reach into: it is
+      // narrowed from the right, at its own height, until its ink no longer meets 山 or 糸.
+      const room = mapped(chi.box, hui.box, region), step = 0.03 * (room[2] - room[0])
+      const gap = 0.15 * this.stem0[0][0]
+      for (let k = 0, right = room[2]; k < 8; k++, right -= step) {
+        left = this.huiSidePart(side, room, right)
+        if (!clashes(left, [parts[1], parts[2]], region, gap)) break
+      }
+    }
+    let right = null
+    if (end) {
+      // 糸's last dot may reach under the top of 攵's room: the part there is narrowed from the
+      // left until its ink no longer meets 山 or 糸.
+      const room = mapped(pu.box, hui.box, region), step = 0.03 * (room[2] - room[0])
+      const gap = 0.15 * this.stem0[0][0]
+      const found = this.host('⿰', 1, end, ['彳'], room)
+      const target = found && fitted(found.piece.box, room, this.C.STRETCH)
+      // 攵 stands the full height of 徽: a cut that would leave much of that room empty (the short
+      // top form of 夂), or one still meeting 山 or 糸 once narrowed, leaves the row to be laid out
+      // as any other.
+      if (!target || target[3] - target[1] < 0.8 * (room[3] - room[1])) return null
+      for (let k = 0; k < 8 && !right; k++) {
+        const at = [Math.max(target[0], room[0] + k * step), target[1], target[2], target[3]]
+        const part = [placed(found.piece, found.piece.box, at, this.ink(found.record.h), `host ${found.record.h}`)]
+        if (!clashes(part, [parts[1], parts[2]], region, gap)) right = part
+      }
+      if (!right) return null
+    }
     // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
     // as much, solving for the weight at which the measured level stroke is back to its own.
     const reach = 3 * this.stem0[1][0]
@@ -8608,7 +8666,17 @@ export class Composer {
       }
       part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
     }
-    return parts
+    return [...(left ?? [parts[0]]), parts[1], parts[2], ...(right ?? [parts[3]])]
+  }
+
+  /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
+   *  left, else as it is drawn alone. */
+  huiSidePart(side, room, right = room[2]) {
+    const found = this.host('⿰', 0, side, ['攵'], room)
+    if (!found) return this.node(side, [room[0], room[1], right, room[3]])
+    const target = fitted(found.piece.box, room, this.C.STRETCH)
+    target[2] = Math.min(target[2], right)
+    return [placed(found.piece, found.piece.box, target, this.ink(found.record.h), `host ${found.record.h}`)]
   }
 
   /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
