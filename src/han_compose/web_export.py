@@ -779,12 +779,14 @@ def _write_variants(out: Path, manifest: dict, keys: Iterable[str]) -> None:
 
 
 def own_letters(font: C.Font) -> set[str]:
-    """Every letter the style's main font maps, ideographs included: a character with no usable
-    sequence (帰) is still written, on its own and as an operand."""
+    """Every letter the style's main font maps, ideographs included, and every CJK radical and stroke
+    it draws (㇕, ⼀), which Unicode files as symbols: a character with no usable sequence (帰) is
+    still written, on its own and as an operand."""
     import unicodedata
 
     return {chr(point) for point in font.cmap
-            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"}
+            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"
+            or any(lo <= point <= hi for lo, hi in CJK_BLOCKS)}
 
 
 #: CJK ideograph, radical, stroke and compatibility blocks a style's fallback fonts may supply even
