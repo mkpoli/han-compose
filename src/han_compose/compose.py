@@ -4276,8 +4276,8 @@ class Composer:
         # Alone, a cut that can stretch fills the writing face, as the ink `js/`'s published exports
         # drew it with (`chain-ink-metrics.json`) does; a pen frames it by its host's own box.
         frame = None
-        if at_root and spans and pen:
-            host = self.font.glyph(source["host"])
+        if at_root and pen:
+            host = self.font.glyph(source["host"]) if self.font.own(source["host"]) else None
             frame = fitted(host.box if host is not None else native.box, self.face)
         elif at_root and (spans or gap):
             frame = self.face
