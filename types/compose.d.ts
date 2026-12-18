@@ -60,6 +60,17 @@ export declare class Composer {
     tianCuts: WeakMap<WeakKey, any>;
     ownTian: Map<any, any>;
     _forced: Map<any, any>;
+    /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
+    _splitGrass: boolean | undefined;
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
+    _hostGrass: WeakMap<object, Map<string, boolean>>;
+    /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
+    _headScale: {
+        mid: number;
+        margin: number;
+    } | null | undefined;
+    /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
+    _heads: Map<string, string | null>;
     spelled: Set<any>;
     rooms: any;
     AXIS: any;
@@ -213,6 +224,60 @@ export declare class Composer {
     /** A stroke the face's own data or one of its characters supplies whole. */
     cutStroke(ch: any): any;
     glyphRecord(ch: any): any;
+    /**
+     * The character whose glyph draws `node`, given `encoded`, the one its sequence names, where the
+     * grass heads agree: each head `node` writes as an operand is drawn the same way in the glyph,
+     * split in two (⺿, 艹󠄂) or joined (艹 as this face draws it alone, 艹󠄀). A glyph whose head
+     * differs is no drawing of `node`, which is then composed from its parts; a split head that names
+     * no character takes the glyph of the sequence written with 艹, where that glyph splits its head.
+     * A glyphless character and a description with no grass head keep `encoded`. Only the Sans face
+     * reads its heads so: a serif's strokes can pass for two halves where the head is joined. The head
+     * over 幺幺 is read the same way in every face that tells its own 兹 from its 茲 (`headIn`): a
+     * description writing 兹 takes no glyph drawing 茲 there, and one writing 茲 takes the glyph of
+     * the same description written with 兹 where that glyph draws 茲.
+     * @param {any[]} node @param {string | null} encoded
+     */
+    grassGlyph(node: any[], encoded: string | null): any;
+    /** Whether each grass head `node` writes is split or joined in `char`'s glyph as `node` writes it.
+     *  A head is split where the glyph's outlines hold two halves of one (`grassPairs`) in the box the
+     *  operand takes; an inward head (⻀) agrees with no glyph. @param {string} char @param {any[]} node */
+    grassAgrees(char: string, node: any[]): boolean;
+    /**
+     * Whether `glyph`, drawn for `node`, has each grass head of `node` in the shape it names: a head
+     * is split where two halves of one are centred in the box its operand takes in the glyph (the
+     * boxes `replaceGlyph` reads) and reach its top, where a grass head stands. A pair lower down
+     * belongs to another part (strokes of 彗 in 蔧).
+     * @param {any} glyph @param {number[] | undefined} owned @param {any} node
+     */
+    grassAgreesIn(glyph: any, owned: number[] | undefined, node: any): boolean;
+    /**
+     * Whether a host's cut, drawn for `node`, has the grass heads `node` names (`grassAgreesIn`): a cut
+     * of 楧 keeps the split head its glyph draws, which ⿱艹央 does not write. Sans only, as `grassGlyph`.
+     * @param {any} h @param {any} node
+     */
+    hostGrassAgrees(h: any, node: any): boolean | undefined;
+    /**
+     * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
+     * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
+     * head is one brush stroke). Null until both glyphs are loaded.
+     */
+    headScale(): {
+        mid: number;
+        margin: number;
+    } | null;
+    /** The head over 幺幺 `glyph` draws in `region`: 兹 (dots), 茲 (grass), or null where it cannot be
+     *  read. @param {any} glyph @param {number[]} region */
+    headIn(glyph: any, region: number[]): "兹" | "茲" | null;
+    /** The head a leaf names: 兹 and 茲 their own, a character holding either (慈, 滋) the one its
+     *  glyph draws here, else null. @param {string} leaf */
+    headOf(leaf: string): string | null;
+    /** Whether `ch` is written with 兹 or 茲, at most two characters down, as the identity table
+     *  spells it: reading it loads no record. @param {string} ch */
+    holdsHead(ch: string, depth?: number): any;
+    /** The leaves of `node` that name a head over 幺幺 (`headOf`). @param {any} node @returns {string[]} */
+    twinHeads(node: any): string[];
+    /** Whether this face's own 艹 splits its head in two. */
+    splitGrass(): boolean;
     /** A forced component replaced in the native glyph: the glyph without the component's outlines,
      *  and the form placed where they were. The rest of the glyph keeps its own design and weight. */
     replaceGlyph(native: any, char: any, tree?: null): any[];
