@@ -2359,7 +2359,9 @@ class Composer:
         """The drawn character each sequence describes. Characters in `ENCLOSED_DEER` whose J/K
         sequence spells an enclosing ⿸鹿 frame as stacked ⿱鹿 are re-keyed to their enclosure
         twins (`spelling_twins`) where no character, drawn or not, owns that twin, leaving stacked
-        queries like `⿱鹿米` and `⿱鹿金` free to compose stacked."""
+        queries like `⿱鹿米` and `⿱鹿金` free to compose stacked. A sequence also names its
+        character under its same-shape spellings (`same_shape_twins`: ⿰言冝 for 𧨏 ⿰訁冝) that no
+        character owns."""
         found: dict[str, str] = {}
         rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
