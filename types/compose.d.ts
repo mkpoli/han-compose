@@ -41,6 +41,7 @@ export declare const composableDescription: (description: string) => boolean;
 export declare const leafCutChar: (sequence: string) => any;
 /** Donor records needed by both the drawing and its leaf boxes, including a nested enclosure. */
 export declare const wheatFaceHosts: (sequence: any) => string[];
+export declare const huiKin: (key: any) => string[];
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export declare const designedSources: (tree: any, style?: string) => any[];
 export declare class Composer {
@@ -95,6 +96,7 @@ export declare class Composer {
     carried: number;
     _dragonCuts: any;
     handForms: boolean | undefined;
+    huiColumn: any;
     stroke: any[] | undefined;
     /**
      * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
@@ -1164,6 +1166,31 @@ export declare class Composer {
     isYinPierced(node: any): any;
     /** Whether `body` is a component, frame, or vertical stack pierced down the center by 乚. */
     isYinPierceBody(body: any): any;
+    /** Whether `box` sits at the top of the middle column of 彳 and 攵 being drawn. */
+    atHuiTop(box: any): boolean;
+    /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
+     *  top of its middle column, kept to its own proportions and at most its own size, or null. */
+    kindredShan(box: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    } | null;
+    /**
+     * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
+     * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+     */
+    huiFrame(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        fixed: boolean;
+    }[] | null;
     /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
      *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
      *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
