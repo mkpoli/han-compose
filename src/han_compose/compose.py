@@ -1901,9 +1901,12 @@ CELL_STRETCH = 2.2
 STEM_REACH = 0.12
 #: The widest a bare stem (丨) is against its height.
 STEM_ASPECT = 0.3
-#: The enclosures that seat two parts either side of a stem, by the outer one: the inner one and the
-#: stem's shape (⿸⿹丅ab, ⿺⿽丄ab).
-STEM_SEATS = {"⿸": ("⿹", "T"), "⿺": ("⿽", "⊥")}
+#: The corner enclosures, whose runs over one frame (⿸⿹丅ab) seat each operand in its own corner.
+CORNERS = frozenset("⿸⿹⿺⿽")
+#: The enclosures a run over one frame is made of.
+ENCLOSURES = CORNERS | frozenset("⿴⿵⿶⿷⿼")
+#: The least side of a corner's room, as a share of the frame's raster (`_ink_room`).
+CORNER_SIDE = 0.14
 #: The least height of a stem's room against the part's: 十 has 0.44 under its bar, 大 0.25 over its
 #: arms, too little to hold anything.
 STEM_ROOM = 0.3
@@ -2447,6 +2450,9 @@ class Composer:
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
+    _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
+    _shared_off: bool = field(default=False, init=False, repr=False)
     _root_ranks: list[float] = field(default_factory=list, init=False, repr=False)
     _expanding: set[str] = field(default_factory=set, init=False, repr=False)
     _inks: dict[str, float] = field(default_factory=dict, init=False, repr=False)
@@ -4043,6 +4049,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._shared_frames.clear()
         tree, marks = described(sequence)
         if marks:
             from .marks import marked
@@ -4102,7 +4109,28 @@ class Composer:
         if self._columns and SUBTRACT not in sequence:
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
+        if self._shared_frames:
+            self._keep_shared_extent(sequence, placed)
         return placed
+
+    def _keep_shared_extent(self, sequence: str, placed: list[Placed]) -> None:
+        """A drawing with a frame several corners share (`_shared_rooms`) spans the ink the same
+        sequence covers drawn without shared frames: the corners change where the parts sit inside
+        the character, not its size in the em."""
+        if self._shared_off or not any(id(p) in self._shared_frames for p in placed) or any(p.cut for p in placed):
+            return
+        self._shared_off = True
+        try:
+            baseline = self.compose(sequence)
+        except LookupError:
+            return
+        finally:
+            self._shared_off = False
+        before, after = _ink_box(baseline), _ink_box(placed)
+        if min(before[2] - before[0], before[3] - before[1], after[2] - after[0], after[3] - after[1]) <= 0:
+            return
+        for part in placed:
+            part.target = mapped(part.target, after, before)
     def _reranked(self, tree: Node, placed: list[Placed]) -> list[tuple[float, list[Placed], list[float]]]:
         """A two-part ⿰ or ⿱ character drawn by the learned layout from two hosts, and drawn again
         with its second part from each of the next `RERANK` hosts: each drawing with its expected
@@ -4503,6 +4531,10 @@ class Composer:
                     else self._instance(node, region))
         if instance is not None:
             return [instance]
+        # A run of corners over one frame is measured on the bare frame before anything is drawn.
+        shared = self._shared_rooms(node, region)
+        if shared is not None:
+            return shared
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
         op, children = node[0], list(node[1:])
@@ -4569,9 +4601,6 @@ class Composer:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
             return self._overlay(children, region, plain=not isinstance(node, Noted))
-        split = None if isinstance(node, Noted) else self._stem_split(op, children, region)
-        if split is not None:
-            return split
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -5205,7 +5234,7 @@ class Composer:
         teachers, taken from those overlaying the same first operand, else the same second one,
         else any overlay the font draws. An operand a teacher draws is taken from it; another is
         drawn into its box. A side-by-side pair over a middle stem, with no modifier (`plain`),
-        is seated either side of it (`_stem_split`)."""
+        is seated either side of it (`_stem_seated`)."""
         if self.hosted and self.kvg is not None and key((OVERLAY, *children)) not in self.spelled:
             # The overlay drawn whole in another character, where KanjiVG groups its components.
             from .kanjivg_cuts import groups_like
@@ -5215,9 +5244,9 @@ class Composer:
             if found and found[0][0] <= STRETCH:
                 _, char, piece = found[0]
                 return [Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")]
-        split = self._stem_split(OVERLAY, children, region) if plain else None
-        if split is not None:
-            return split
+        seated = self._stem_seated(children, region) if plain else None
+        if seated is not None:
+            return self._node(seated, region)
         keys = [key(c) for c in children]
         teachers = []
         if self.hosted:
@@ -5271,52 +5300,25 @@ class Composer:
                 out.extend(self._node(child, box))
         return out
 
-    def _stem_split(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
-        """Two parts seated either side of a part's middle stem, one in each room it leaves: under a
-        T's bar (丅), over a ⊥'s (丄), or beside a bare stem (丨). Spelled as an overlay of the stem
-        part and a side-by-side pair (⿻丅⿰ab), or as the two enclosures that seat the halves
-        (⿸⿹丅ab, ⿺⿽丄ab): both are drawn alike. None for any other node."""
+    def _stem_seated(self, children: list[Node], region: Box) -> Node | None:
+        """A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled
+        as its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s
+        (⿺⿽丄ab), or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. None for
+        any other overlay."""
         if len(children) != 2:
             return None
-        if op == OVERLAY:
-            spellings = [(children[i], children[1 - i]) for i in (0, 1)]
-            spellings = [(stem, pair[1:], None) for stem, pair in spellings
-                         if isinstance(pair, tuple) and pair[0] == "⿰" and len(pair) == 3 and not isinstance(pair, Noted)]
-        elif op in STEM_SEATS:
-            first = children[0]
-            if not isinstance(first, tuple) or first[0] != STEM_SEATS[op][0] or len(first) != 3 or isinstance(first, Noted):
-                return None
-            spellings = [(first[1], (first[2], children[1]), STEM_SEATS[op][1])]
-        else:
-            return None
-        for stem, halves, wanted in spellings:
-            found = self._stem_rooms(stem, region)
-            if found is None or wanted is not None and found[0] != wanted:
+        for i in (0, 1):
+            stem, pair = children[i], children[1 - i]
+            if not isinstance(pair, tuple) or pair[0] != "⿰" or len(pair) != 3 or isinstance(pair, Noted):
                 continue
-            shape, outer, rooms = found
+            found = self._stem_rooms(stem, region)
+            shape = found[0] if found is not None else None
+            if shape == "T":
+                return ("⿸", ("⿹", stem, pair[1]), pair[2])
+            if shape == "⊥":
+                return ("⿺", ("⿽", stem, pair[1]), pair[2])
             if shape == "|":
-                return self._node(("⿲", halves[0], stem, halves[1]), region)
-            out, inner = list(outer), []
-            rooms = [_shrunk(room, OPENING_SHARE) for room in rooms]
-            if key(halves[0]) == key(halves[1]):
-                # The same part twice stands level where both rooms share a band (⿻丅⿰十十).
-                low, high = max(r[1] for r in rooms), min(r[3] for r in rooms)
-                if high - low >= 0.75 * min(r[3] - r[1] for r in rooms):
-                    rooms = [(r[0], low, r[2], high) for r in rooms]
-            for half, room in zip(halves, rooms):
-                # Each half kept in its proportions in its room, as a T holds one part (⿹丅六).
-                own = self.font.glyph(half) if isinstance(half, str) and half not in self.exclude else None
-                drawn = self._node(half, own.box if own is not None else self.face)
-                if not drawn:
-                    return None
-                source = _ink_box(drawn)
-                target = fitted(source, room, 1.0)
-                for part in drawn:
-                    part.target = mapped(part.target, source, target)
-                inner.extend(drawn)
-            for part in out + inner:
-                part.fixed = True
-            return out + inner
+                return ("⿲", pair[1], stem, pair[2])
         return None
 
     def _stem_rooms(self, stem: Node, region: Box) -> tuple[str, list[Placed], tuple[Box, Box] | None] | None:
@@ -5336,7 +5338,7 @@ class Composer:
         least = CELL_ROOM * _area(region)
         best = None
         for shape, ops in (("T", ("⿹", "⿸")), ("⊥", ("⿽", "⿺"))):
-            rooms = (self._room(ops[0], outer, left), self._room(ops[1], outer, right))
+            rooms = (self._ink_room(ops[0], outer, left), self._ink_room(ops[1], outer, right))
             if any(r is None or _area(r) < least or r[3] - r[1] < STEM_ROOM * height for r in rooms):
                 continue
             # Each room runs from the stem out past the part's own edge on its side.
@@ -5346,6 +5348,118 @@ class Composer:
             if best is None or size > best[0]:
                 best = (size, shape, rooms)
         return None if best is None else (best[1], outer, best[2])
+
+    def _shared_rooms(self, node: Node, region: Box) -> list[Placed] | None:
+        """A run of distinct corners over one frame (⿸⿹丅ab, ⿹⿸牛口口): the frame's glyph, and each
+        operand drawn into its own corner of it, every corner measured on the bare frame so that a
+        part already placed opens no room for the next. A part written twice stands level where its
+        rooms share a band. None for any other node, or where a corner finds no room."""
+        run = None if self._shared_off else _enclosure_run(node)
+        if run is None:
+            return None
+        base, slots = run
+        ops = [op for op, _ in slots]
+        if len(set(ops)) != len(ops) or not all(op in CORNERS for op in ops):
+            return None
+        if not isinstance(base, str) or base in self.exclude:
+            return None
+        if slots[0][0] == "⿽" and self._lower_right_frame("⿽", base, region) is not None:
+            # 弋 and 戈 under ⿹⿽ take the frame designed from 𢦏, whose lowered crossbar the bare
+            # glyph lacks.
+            return None
+        glyph = self.font.glyph(base)
+        if glyph is None:
+            return None
+        frame = self._place(glyph, region, self.ink(base), f"glyph {base}")
+        self._shared_frames.add(id(frame))
+        rooms = []
+        for op in ops:
+            # Corners on a common side (⿸ and ⿹ under one bar) each keep to their quadrant.
+            adjacent = any(other != op and set(ENCLOSE[op]) & set(ENCLOSE[other]) for other in ops)
+            room = self._ink_room(op, [frame], frame.target, 80, "quadrant" if adjacent else "side")
+            if room is None or any(room[0] < b[2] and room[2] > b[0] and room[1] < b[3] and room[3] > b[1] for b in rooms):
+                return None
+            rooms.append(room)
+        rooms = [_shrunk(room, OPENING_SHARE) for room in rooms]
+        if len(slots) == 2 and key(slots[0][1]) == key(slots[1][1]):
+            low, high = max(r[1] for r in rooms), min(r[3] for r in rooms)
+            if high - low >= 0.75 * min(r[3] - r[1] for r in rooms):
+                rooms = [(r[0], low, r[2], high) for r in rooms]
+        out = [frame]
+        for (_, child), room in zip(slots, rooms):
+            out.extend(self._node(child, room))
+        return out
+
+    def _ink_room(self, op: str, outer: list[Placed], region: Box, size: int = 48, corner: str | None = None) -> Box | None:
+        """The largest empty box inside `region` that the placed part closes on the sides `op`
+        closes, `ROOM_MARGIN` stroke widths clear of its ink. On an open side the box stops at the
+        part's own ink, so a part sits between arms (凵, 門) and not over their tips. A `corner`
+        room lies on its own side of the frame's middle, and with "quadrant" in its own half
+        across too, at least `CORNER_SIDE` of the raster each way."""
+        rings = [ring for p in outer for ring in _rings(p.part.contours, p.contours())]
+        ink = fill(rings, size, region)
+        rows, cols = np.nonzero(ink)
+        if not len(rows):
+            return None
+        margin = max(1, round(ROOM_MARGIN * self.font.stem[0][0] / ((region[2] - region[0]) / size)))
+        blocked = ink.copy()
+        for _ in range(margin):
+            step = blocked.copy()
+            step[1:] |= blocked[:-1]
+            step[:-1] |= blocked[1:]
+            step[:, 1:] |= blocked[:, :-1]
+            step[:, :-1] |= blocked[:, 1:]
+            blocked = step
+        pre = np.zeros((size + 1, size + 1), int)
+        pre[1:, 1:] = ink.astype(int).cumsum(0).cumsum(1)
+
+        def inked(r0: int, r1: int, c0: int, c1: int) -> int:
+            if r1 <= r0 or c1 <= c0:
+                return 0
+            return int(pre[r1, c1] - pre[r0, c1] - pre[r1, c0] + pre[r0, c0])
+
+        sides = ENCLOSE[op]
+        first_row, last_row = (0 if "T" in sides else int(rows.min())), (size if "B" in sides else int(rows.max()) + 1)
+        first_col, last_col = (0 if "L" in sides else int(cols.min())), (size if "R" in sides else int(cols.max()) + 1)
+        best = best_open = None
+        heights = np.zeros(size, int)
+        for row in range(first_row, last_row):
+            heights = np.where(blocked[row], 0, heights + 1)
+            stack: list[int] = []
+            for col in range(first_col, last_col + 1):
+                h = heights[col] if col < last_col else 0
+                while stack and heights[stack[-1]] >= h:
+                    top = stack.pop()
+                    height, left = int(heights[top]), (stack[-1] + 1 if stack else first_col)
+                    width = col - left
+                    if not height or not width:
+                        continue
+                    r0, r1, c0, c1 = row - height + 1, row + 1, left, col
+                    if corner:
+                        if min(width, height) < size * CORNER_SIDE:
+                            continue
+                        if (c0 + c1 <= size) if "L" in sides else (c0 + c1 >= size):
+                            continue
+                        if corner == "quadrant" and ((r0 + r1 <= size) if "T" in sides else (r0 + r1 >= size)):
+                            continue
+                    closed = {"L": inked(r0, r1, 0, c0), "R": inked(r0, r1, c1, size),
+                              "T": inked(0, r0, c0, c1), "B": inked(r1, size, c0, c1)}
+                    if all(closed[side] > 0 for side in sides):
+                        area = height * width
+                        if best is None or area > best[0]:
+                            best = (area, r0, r1, c0, c1)
+                        # A lower-right enclosure (⿽) opens above and to the left: prefer a room
+                        # whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
+                        if op == "⿽" and not closed["T"] and not closed["L"] and (best_open is None or area > best_open[0]):
+                            best_open = (area, r0, r1, c0, c1)
+                stack.append(col)
+        if best_open is not None:
+            best = best_open
+        if best is None:
+            return None
+        _, r0, r1, c0, c1 = best
+        w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
+        return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
 
     def _overlays(self, index: int | None, operand: str | None) -> list[tuple[str, Host, list[str]]]:
         """Two-operand overlays the font draws, cut into their operands: with `operand` at `index`,
@@ -5928,6 +6042,23 @@ def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) 
             for placed in lower:
                 placed.target = (placed.target[0], placed.target[1] + shift,
                                  placed.target[2], placed.target[3] + shift)
+
+
+def _enclosure_run(node: Node) -> tuple[Node, list[tuple[str, Node]]] | None:
+    """A run of enclosures nested down their first operand (⿸⿹丅ab): the innermost frame and each
+    enclosure's operator and held operand, from the frame outwards. None where the node is no such
+    run of two or more, a corner carries a modifier, or the frame is a stroke chain."""
+    if not isinstance(node, tuple) or node[0] not in ENCLOSURES or not isinstance(node[1], tuple):
+        return None
+    slots = []
+    while isinstance(node, tuple):
+        if node[0] not in ENCLOSURES or len(node) != 3 or isinstance(node, Noted):
+            return None
+        slots.append((node[0], node[2]))
+        node = node[1]
+    if node.startswith("#("):
+        return None
+    return node, slots[::-1]
 
 
 def _crossed_bars(glyph: Part) -> bool:
