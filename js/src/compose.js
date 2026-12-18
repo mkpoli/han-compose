@@ -370,6 +370,9 @@ const PLACE_AXIS = { L: 0, C: 0, R: 0, T: 1, M: 1, B: 1 }
 /** The most of its grown heavy master a static part takes: three quarters of the outline's 20-unit
  *  growth keeps thin counters open, where the full growth closes them into hairlines. */
 const STATIC_WEIGHT = 0.75
+/** 山 has no counter to close. Its own glyph shrunk to about a third, over 糸 in a column of
+ *  ⿲彳⿱山糸攵 or ⿲彳⿱山糸亍, may take its grown master this far to keep the stroke of the parts beside it. */
+const SHAN_REACH = 1.5
 /** A short stack in a tall column of a ⿲ keeps to the top of its column, leaving the rest empty:
  *  山 over 一 in ⿲彳⿱山一攵 stands as 微 and 徵 set it, with 攵 filling the lower right. A stack is
  *  short when each part stays under this share of the column's height at the column's width, and
@@ -1296,6 +1299,84 @@ const wheatHosts = [...new Set(Object.values(wheatFaceCuts).flat().map(cut => cu
 /** Donor records needed by both the drawing and its leaf boxes, including a nested enclosure. */
 export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatHosts : []
 
+// Native 徽 carries the horizontal bar 一 between 山 and 糸 (⿲彳⿳山一糸攵) across all six faces.
+const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
+const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
+const huiNativeKey = key => HUI_BAR_KEYS.has(key)
+
+// Characters that draw 山 alone at the top of the middle column of 彳 and 攵, as 徽 does.
+const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
+export const huiKin = key => /^⿲彳[⿱⿳]山/.test(key) ? HUI_KIN : []
+
+// Faces whose 徽 fuses 一 with its neighbours, by outline digest: the contour sections of
+// 彳, 山, 糸 and 攵. A bare number is a whole contour; a list of sections closes into one.
+const HUI_CUTS = {
+  // fangsong
+  '35f16b4fe1dbf022c4e8c432516b88806b089bde3d5709ee154554b2f25403dd': [
+    [1, [[4, 0, 28], [4, 93, 95]]], [2], [0, [[4, 37, 91]], [[3, 4, 14]]], [[[3, 14, 74], [3, 0, 4]]],
+  ],
+  // regular
+  'ea913a11ceb73fa6438c8d2500d4ba32a5c4a073fd1a4de2de34432a09302c65': [
+    [5, 6], [4], [1, 3, [[2, 33, 127], [2, 0, 14]]], [0],
+  ],
+  // pen-writing
+  'a5511f12865cf8f88834756b7b35a2afd6b65dfd709994c4590cb274259b1c67': [
+    [1, 3], [2], [6, 7, [[5, 37, 51], [5, 0, 24]]], [0, 4],
+  ],
+  // woodblock
+  '1c42a74d886a09cd0573095f1222be0d4b0b31804688f131788e4f85ca3c84f8': [
+    [1, 4], [[[2, 20, 41]]], [5, [[2, 45, 64], [2, 0, 18]]], [0, 3],
+  ],
+}
+
+/** The median thickness of a part's level strokes as drawn, in font units: its vertical runs of ink
+ *  shorter than `reach` that the same run continues at the same height twice its own length along.
+ *  An upright's run is longer, and a slant's moves up or down. */
+const levelStroke = (part, reach, size = 256) => {
+  const box = drawnBox(part), unit = (box[3] - box[1]) / size
+  if (!(unit > 0)) return 0
+  const mask = fill(groupRings([part]), size, box), columns = []
+  for (let c = 0; c < size; c++) {
+    const runs = []
+    let run = 0
+    for (let r = 0; r <= size; r++) {
+      if (r < size && mask[r * size + c] === 1) run++
+      else if (run) { runs.push([r - run, run]); run = 0 }
+    }
+    columns.push(runs)
+  }
+  const level = []
+  for (const [c, runs] of columns.entries()) {
+    for (const [top, run] of runs) {
+      if (run * unit >= reach) continue
+      const along = columns[c + 2 * run], slack = Math.max(1, run * 0.25)
+      if (along?.some(([t, n]) => Math.abs(t - top) <= slack && Math.abs(n - run) <= slack)) level.push(run * unit)
+    }
+  }
+  level.sort((a, b) => a - b)
+  return level.length ? level[level.length >> 1] : 0
+}
+
+/** The contours of 彳, 山, 糸 and 攵 in a drawn 徽, or null where its 一 cannot be told from them. */
+const huiParts = (hui, record) => {
+  const cuts = record && HUI_CUTS[outlineDigest(record.p)]
+  if (cuts) return cuts.map(part => part.map(c => Array.isArray(c) ? contourSections(hui.contours, ...c) : hui.contours[c]))
+  const [x0, y0, x1, y1] = hui.box, w = x1 - x0, h = y1 - y0
+  if (!(w > 0 && h > 0)) return null
+  const chi = [], shan = [], bar = [], si = [], pu = []
+  for (const c of hui.contours) {
+    const b = pointsBox(c.light), cx = (b[0] + b[2]) / 2
+    if (cx < x0 + 0.25 * w && b[2] < x0 + 0.42 * w) chi.push(c)
+    else if (cx > x0 + 0.68 * w && b[0] > x0 + 0.48 * w) pu.push(c)
+    else if (b[0] < x0 + 0.15 * w) return null
+    else if (b[1] > y0 + 0.64 * h && b[3] > y0 + 0.76 * h) shan.push(c)
+    else if (b[2] - b[0] > 0.30 * w && b[3] - b[1] < 0.12 * h && b[1] > y0 + 0.50 * h && b[3] < y0 + 0.76 * h) bar.push(c)
+    else if (b[3] < y0 + 0.70 * h) si.push(c)
+    else return null
+  }
+  return [chi, shan, bar, si, pu].every(part => part.length) ? [chi, shan, si, pu] : null
+}
+
 // Use only exact attested spellings for whole-character references. User-written
 // operators and variant annotations remain part of the key.
 function recordedDonor(key) {
@@ -1329,6 +1410,8 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
+    for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -1841,6 +1924,7 @@ export class Composer {
   identity = key => {
     if (key.includes(EMPTY)) return null
     if (key === BOAT_VERTICAL_KEY && needsBoatVertical(this, key)) return null
+    if (!this.excluded('徽') && huiNativeKey(key) && this.lookupIdentity('徽')) return { e: '徽' }
     const form = this.formRecord(key)
     if (form) return form
     const found = this.lookupIdentity(key)
@@ -4559,6 +4643,8 @@ export class Composer {
     if (personBar) return personBar
     const xingGe = this.xingGe(node, region)
     if (xingGe) return xingGe
+    const hui = this.huiFrame(node, region)
+    if (hui) return hui
     const written = this.respelled(node)
     // Once nothing draws this node whole, a run of it the export designs as one body is regrouped.
     // A rewrite stands as it is: an enclosure written as a stack (㗊 as ⿳吅X吅) holds its operand
@@ -6895,6 +6981,12 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
+      // size and weight of the strokes beside it.
+      if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {
+        const kin = this.kindredShan(box)
+        if (kin) { groups.push([kin]); continue }
+      }
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
@@ -6940,6 +7032,7 @@ export class Composer {
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
           const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
+          if (region && op === '⿱' && i === 0 && child === '山' && children[1] === '糸') group[0].weightReach = SHAN_REACH
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
           // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
@@ -7067,7 +7160,21 @@ export class Composer {
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
-      if (op in this.AXIS && stretchOf(source.box, box) > C.STRETCH) return null
+      const hostStretch = op in this.AXIS ? stretchOf(source.box, box) : 0
+      // 山 over 糸 in a tall, narrow column: each part's own glyph replaces a cut stretched further
+      // than it would be, and 糸 may stretch to fill the column.
+      const shanSi = region && op === '⿱' && children[0] === '山' && children[1] === '糸'
+      const stretchLimit = shanSi && i === 1 ? Math.max(C.STRETCH, C.CELL_STRETCH, 2.3) : C.STRETCH
+      if (shanSi && (hostStretch > stretchLimit || (i === 0 && hostStretch > 1.35))) {
+        const own = this.excluded(child) ? null : this.glyph(child)
+        const ownStretch = own ? stretchOf(own.box, box) : Infinity
+        if (ownStretch <= Math.max(stretchLimit, C.CELL_STRETCH)
+          && (hostStretch > stretchLimit || ownStretch < hostStretch - 0.15)) {
+          groups.push([{ ...this.place(own, box, this.ink(child), `glyph ${child}`), ...(i === 0 ? { weightReach: SHAN_REACH } : {}) }])
+          continue
+        }
+      }
+      if (hostStretch > stretchLimit) return null
       // 天 leads with a bar of its own, so it never rises into what stands above as it does under the 癶 of 癸.
       groups.push([{ ...placed(source, source.box, box, this.ink(drawn.h), `learned ${drawn.h}`), ...(this.AXIS[op] === 1 && !tianLength(child) ? { gap: drawn.g } : {}) }])
       if (i === 0 && op === '⿺' && drawn.k) {
@@ -7683,15 +7790,31 @@ export class Composer {
         }
       }
     }
+    // ⿲彳<stack>攵 (such as composed ⿲彳⿱山糸攵): give 攵 its wider share and interlock
+    // both side columns with the middle stack so the three columns sit compactly like native 徽.
+    const rowSpan = region[2] - region[0]
+    const huiMidProbe = [region[0] + rowSpan * 0.255, region[1], region[0] + rowSpan * 0.625, region[3]]
+    const compactHui = op === '⿲' && children.length === 3 && children[0] === '彳' && children[2] === '攵'
+      && Array.isArray(children[1]) && (children[1][0] === '⿱' || children[1][0] === '⿳')
+      && !this.shortStackBox(children[1], huiMidProbe)
+    if (compactHui) {
+      weights[0] = 0.26
+      weights[1] = 0.35
+      weights[2] = 0.39
+    }
     // A three-band stack is a vertical chain: each band is drawn on to the one below it (丅 on 口 on
     // 丄). A pair keeps a row's gap unless the learned boxes above place it.
-    const gap = compactYan ? 0.01 : axis === 1 && children.length > 2 ? 0 : share.gap
+    const gap = compactYan ? 0.01 : compactHui ? 0.005 : axis === 1 && children.length > 2 ? 0 : share.gap
     const fit = (1 - gap * (children.length - 1)) / weights.reduce((a, b) => a + b, 0)
     const lo = region[axis], span = region[axis + 2] - region[axis]
     const groups = []
     let yanBox = null
     let at = 0
+    // The middle column between 彳 and 攵 or 亍, whose 山 on top is drawn as 徽's kin draw it.
+    const huiRow = op === '⿲' && children[0] === '彳'
+    const huiColumn = this.huiColumn
     children.forEach((child, i) => {
+      if (huiRow) this.huiColumn = null
       let a = at, b = at + weights[i] * fit
       at = b + gap
       if (axis === 1) [a, b] = [1 - b, 1 - a]
@@ -7715,9 +7838,15 @@ export class Composer {
       // ⿲彳⿱山一攵), leaving the rest empty for the column beside it to fill.
       const top = op === '⿲' && axis === 0 ? this.shortStackBox(child, box) : null
       const target = top ?? box
+      if (huiRow && i === 1) this.huiColumn = target
+      if ((op === '⿱' || op === '⿳') && i === 0 && child === '山' && this.atHuiTop(target) && !this.forced(child)) {
+        const kin = this.kindredShan(target)
+        if (kin) { groups.push([kin]); return }
+      }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(declared); return }
-      const part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
@@ -7730,6 +7859,7 @@ export class Composer {
         groups.push(stack)
       }
     })
+    if (huiRow) this.huiColumn = huiColumn
     // Two dots either side of a part are one dot drawn twice: cut from different hosts, the left one
     // stands short and high and the right one long and low (丶 from 𭕄 and from 小 beside 讠).
     if (axis === 0 && children.length === 3 && DOTS.has(children[0]) && children[2] === children[0]
@@ -7759,6 +7889,99 @@ export class Composer {
         groups[1].forEach((part, i) => { part.target = mapped(original[i], yanBox, frame) })
         const right = fill(groupRings(groups[1].filter(part => !part.cut)), size, region)
         if (!right.some((value, i) => value && mask[i])) break
+      }
+    } else if (compactHui && !this.partial && groups.every(g => g.length && g.every(p => p.empty === undefined && !p.cut))) {
+      // If a narrow top part (e.g. pen-writing 山) sits over a wider bottom part in the middle stack,
+      // widen the top slightly so it matches the column rhythm and avoids upper-corner voids.
+      if (groups[1].length === 2) {
+        const [topPart, botPart] = groups[1]
+        const [tx0, ty0, tx1, ty1] = topPart.target
+        const [bx0, , bx1] = botPart.target
+        const tw = tx1 - tx0, bw = bx1 - bx0
+        if (tw > 0 && bw > 0 && tw < bw * 0.82) {
+          const want = Math.min(bw * 0.86, tw * 1.24)
+          const cx = (tx0 + tx1) / 2
+          topPart.target = [cx - want / 2, ty0, cx + want / 2, ty1]
+        }
+      }
+      // Tuck 彳 right and 攵 left toward the middle stack without touching its ink; when a single
+      // localized protrusion (such as the splayed bottom-right 丶 of B-slot 糸 meeting 攵's lower
+      // sweep) leaves a wide median corridor, tuck past the pinch and yield only that protrusion.
+      const size = 256
+      const midInk = groups[1].filter(part => !part.cut)
+      const mask = grown(fill(groupRings(midInk), size, region), size, 1)
+      const shiftGroup = (group, dx) => group.map(part => {
+        const [x0, y0, x1, y1] = part.target
+        return { ...part, target: [x0 + dx, y0, x1 + dx, y1] }
+      })
+      const seamMedian = (leftGroup, rightGroup) => {
+        const ma = fill(groupRings(leftGroup), size, region)
+        const mb = fill(groupRings(rightGroup), size, region)
+        const gaps = []
+        for (let y = 0; y < size; y++) {
+          const base = y * size
+          let la = -1, fb = -1
+          for (let x = size - 1; x >= 0; x--) if (ma[base + x]) { la = x; break }
+          for (let x = 0; x < size; x++) if (mb[base + x]) { fb = x; break }
+          if (la >= 0 && fb >= 0) gaps.push((fb - la) / size)
+        }
+        if (gaps.length < 5) return 0
+        gaps.sort((a, b) => a - b)
+        return gaps[Math.floor(gaps.length / 2)]
+      }
+      const tuck = (idx, dir, maxFrac) => {
+        const orig = groups[idx].map(part => part.target.slice())
+        let best = 0
+        for (let step = 1; step <= 24; step++) {
+          const dx = dir * span * (maxFrac * step / 24)
+          const cand = shiftGroup(groups[idx].map((p, k) => ({ ...p, target: orig[k] })), dx)
+          const hit = fill(groupRings(cand.filter(part => !part.cut)), size, region)
+          if (hit.some((v, k) => v && mask[k])) break
+          best = dx
+        }
+        if (best) groups[idx].forEach((part, k) => {
+          part.target = [orig[k][0] + best, orig[k][1], orig[k][2] + best, orig[k][3]]
+        })
+        const leftG = idx === 0 ? groups[0] : groups[1]
+        const rightG = idx === 0 ? groups[1] : groups[2]
+        const med = seamMedian(leftG, rightG)
+        if (med > 0.115) {
+          const extra = dir * span * Math.min(0.055, (med - 0.105) * 0.85)
+          groups[idx].forEach(part => {
+            part.target = [part.target[0] + extra, part.target[1], part.target[2] + extra, part.target[3]]
+          })
+          yieldFacingProtrusions(leftG, rightG, { least: Math.max(12, Math.round(span * 0.014)), stem: this.stem0[0][0] })
+        }
+      }
+      tuck(0, 1, 0.10)
+      tuck(2, -1, 0.20)
+      const allParts = groups.flat().filter(part => !part.cut)
+      const curBox = union(allParts.map(drawnBox))
+      const curW = curBox[2] - curBox[0]
+      if (curW > 0) {
+        // Center the tucked trio, then extend only the outer edges of 彳 (to region[0])
+        // and 攵 (to region[2]) so outer bearings match native 徽 without reopening inner seams.
+        const shift = region[0] + (span - curW) / 2 - curBox[0]
+        for (const part of groups.flat()) {
+          const [x0, y0, x1, y1] = drawnBox(part)
+          part.target = targetFor(part, [x0 + shift, y0, x1 + shift, y1])
+        }
+        const leftBox = union(groups[0].map(p => p.target))
+        if (leftBox[2] > leftBox[0] && leftBox[0] > region[0]) {
+          const sL = Math.min(1.4, (leftBox[2] - region[0]) / (leftBox[2] - leftBox[0]))
+          for (const part of groups[0]) {
+            const [x0, y0, x1, y1] = part.target
+            part.target = [leftBox[2] - (leftBox[2] - x0) * sL, y0, leftBox[2] - (leftBox[2] - x1) * sL, y1]
+          }
+        }
+        const rightBox = union(groups[2].map(p => p.target))
+        if (rightBox[2] > rightBox[0] && rightBox[2] < region[2]) {
+          const sR = Math.min(1.4, (region[2] - rightBox[0]) / (rightBox[2] - rightBox[0]))
+          for (const part of groups[2]) {
+            const [x0, y0, x1, y1] = part.target
+            part.target = [rightBox[0] + (x0 - rightBox[0]) * sR, y0, rightBox[0] + (x1 - rightBox[0]) * sR, y1]
+          }
+        }
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
@@ -8306,6 +8529,86 @@ export class Composer {
     if (yinPierceHolds(body, false)) return false
     if (op === '⿱' || op === '⿳') return kids.some(k => yinPierceHolds(k, true))
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
+  }
+
+  /** Whether `box` sits at the top of the middle column of 彳 and 攵 being drawn. */
+  atHuiTop(box) {
+    const column = this.huiColumn
+    return Boolean(column) && Math.abs(box[3] - column[3]) < 1 && box[0] > column[0] - 1 && box[2] < column[2] + 1
+  }
+
+  /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
+   *  top of its middle column, kept to its own proportions and at most its own size, or null. */
+  kindredShan(box) {
+    for (const ch of HUI_KIN) {
+      if (this.excluded(ch)) continue
+      const glyph = this.drawnGlyph(ch, true)
+      if (!glyph) continue
+      const [x0, y0, x1, y1] = glyph.box, w = x1 - x0, h = y1 - y0
+      if (!(w > 0 && h > 0)) continue
+      const base = glyph.contours.filter(c => {
+        const b = pointsBox(c.light)
+        return b[0] > x0 + 0.22 * w && b[2] < x0 + 0.70 * w && b[2] - b[0] > 0.2 * w && b[1] > y0 + 0.5 * h && b[3] > y0 + 0.9 * h
+      })
+      if (base.length !== 1) continue
+      // A face may draw 山's middle upright apart from its 凵: any outline standing inside the 凵's
+      // span and above its foot belongs to it.
+      const [bx0, by0, bx1] = pointsBox(base[0].light), tol = 0.02 * w
+      const shan = glyph.contours.filter(c => {
+        if (c === base[0]) return true
+        const b = pointsBox(c.light)
+        return b[0] > bx0 - tol && b[2] < bx1 + tol && b[1] > by0 - tol && b[3] > y0 + 0.75 * h
+      })
+      const part = derived(glyph, shan)
+      // One scale on both axes, never above the kin's own: a short, wide box (beside 亍) would
+      // otherwise widen its uprights. It stays centred and seated on the part below.
+      const [px0, py0, px1, py1] = part.box
+      const scale = Math.min(1, (box[2] - box[0]) / (px1 - px0), (box[3] - box[1]) / (py1 - py0))
+      const cx = (box[0] + box[2]) / 2, half = (px1 - px0) * scale / 2
+      const room = [cx - half, box[1], cx + half, box[1] + (py1 - py0) * scale]
+      return placed(part, part.box, room, this.ink('山'), `host ${ch}`)
+    }
+    return null
+  }
+
+  /**
+   * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
+   * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+   */
+  huiFrame(node, region) {
+    if (!Array.isArray(node) || node.note || this.partial) return null
+    if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null
+    if (['徽', '彳', '山', '糸', '攵'].some(ch => this.excluded(ch))) return null
+    if (['彳', '山', '糸', '攵'].some(ch => this.forced(ch))) return null
+    const hui = this.drawnGlyph('徽', true)
+    if (!hui) return null
+    const groups = huiParts(hui, this.rec('徽')?.G)
+    if (!groups) return null
+    const [chi, shan, si, pu] = groups.map(contours => derived(hui, contours))
+    const ink = this.ink('徽')
+    const place = (part, box = part.box) => ({ ...placed(part, part.box, mapped(box, hui.box, region), ink, 'host 徽'), fixed: true })
+    const shanBox = shan.box.slice(), siBox = si.box.slice()
+    const close = Math.max(0, shanBox[1] - siBox[3])
+    shanBox[1] -= close * 0.38
+    siBox[3] += close * 0.62
+    const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
+    // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
+    // as much, solving for the weight at which the measured level stroke is back to its own.
+    const reach = 3 * this.stem0[1][0]
+    for (const part of [parts[1], parts[2]]) {
+      const taller = scaleOf(part)[1] / scaleOf(parts[0])[1]
+      if (!(taller > 1)) continue
+      const at = weight => { part.weight = [0, weight]; return levelStroke(part, reach) - aim }
+      const aim = levelStroke(part, reach) / taller
+      // Secant steps from no weight and half the lightest, held within the weights a part may take.
+      let [a, fa] = [0, at(0)], [b, fb] = [-0.5 * growthDirection(part), at(-0.5 * growthDirection(part))]
+      for (let step = 0; step < 3 && fb !== fa && Math.abs(fb) > 0.5; step++) {
+        const next = Math.max(-0.6, Math.min(0.6, b - fb * (b - a) / (fb - fa)))
+        ;[a, fa, b, fb] = [b, fb, next, at(next)]
+      }
+      part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
+    }
+    return parts
   }
 
   /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
@@ -10322,8 +10625,8 @@ export class Composer {
         const grownBy = contour?.width && !contour.kindred && !contour.foreign
           ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
           : ratio[axis]
-        const limit = directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy)
+        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2)
+        const lift = Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (aim[axis] / current - 1) / grownBy)
         return directions[i] * lift
       })
     }
