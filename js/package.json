@@ -259,7 +259,11 @@
     "./data/custom-forms.tsv": "./data/custom-forms.tsv",
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
+  "bin": {
+    "han-compose-typst": "bin/han-compose-typst.js"
+  },
   "files": [
+    "bin",
     "src",
     "types",
     "data",

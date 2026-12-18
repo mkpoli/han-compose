@@ -1,0 +1,65 @@
+# han-compose for Typst
+
+Sets a Han character drawn from its ideographic description sequence (IDS) inline in Typst text,
+such as `#han("⿰亻哥")`. The character is a native vector outline the size of the text's em, on its
+baseline and in its colour, in any of han-compose's six styles.
+
+```typ
+#import "@local/han-compose:0.1.0": han-compose
+
+#let han = han-compose(path("han-glyphs.json"))
+
+歌の#han("⿰亻哥")を書く。#han("⿵門⿰亻哥", style: "serif")
+```
+
+Typst cannot run the composer itself, so `han-compose-typst` draws the outlines. It reads every
+`#han` call in the document, draws the sequences the glyph table `han-glyphs.json` lacks from the
+public exports, and writes them into the table. A sequence the table does not hold yet is drawn as
+a dashed box.
+
+## Install
+
+Link this folder as a local package, once:
+
+```sh
+mkdir -p ~/.local/share/typst/packages/local/han-compose
+ln -s "$PWD/typst" ~/.local/share/typst/packages/local/han-compose/0.1.0
+```
+
+The command is the `han-compose-typst` binary of the npm package in `js/`; from a checkout, run it
+as `node js/bin/han-compose-typst.js`. It needs Node 20.16 or later (or Bun) and `typst` 0.15 on the
+`PATH`.
+
+## Compile
+
+```sh
+han-compose-typst compile paper.typ                  # draw what is missing, then compile
+han-compose-typst watch paper.typ                    # the same on every change
+han-compose-typst sync paper.typ                     # draw what is missing, no compile
+han-compose-typst compile paper.typ out.pdf -- --root .. --font-path fonts
+```
+
+Options after `--` go to Typst; `eval`, which reads the calls, gets the ones it shares with
+`compile`. `--glyphs FILE` names the table (default: `han-glyphs.json` beside the document), and
+`--export STYLE=URL` draws a style from another export. Unused glyphs are pruned unless `--keep`
+is given. Export files are cached under `~/.cache/han-compose/exports`, since an export's files
+never change under its URL.
+
+## API
+
+`han-compose(glyphs, style: "sans")` returns the `han` function. `glyphs` is a `path` to the table,
+its parsed contents, or `none`.
+
+`han(ids, style: auto, size: 1em, fill: auto, baseline: 12%)` draws one character. `ids` is a
+string or plain markup (`#han[⿰亻哥]`). `style` is one of `styles`: `sans`, `serif`, `woodblock`,
+`fangsong`, `regular`, `pen-writing`. `fill` defaults to the text's colour, which may be a gradient.
+The drawing's 1000-unit box spans the ideographic em, ascender 880 to descender −120, so its foot
+hangs 12% below the baseline.
+
+A drawing that needs a mask (a ㇯ removal that falls back to masking), an emoji or a PUA frame is
+kept as an SVG and set in black.
+
+## Licence
+
+The package is MIT. Composed glyphs that use KanjiVG cuts are CC BY-SA 3.0; the fonts and their
+licences are listed under [Sources](https://github.com/mkpoli/han-compose#sources).
