@@ -2630,7 +2630,8 @@ class Composer:
             return sum(self.ink(n, seen=seen) for n in node[1:])
         if node not in self.exclude:
             if node not in self._inks:
-                glyph = self.font.glyph(node)
+                # A stroke the face draws from a donor holds the donor's ink.
+                glyph = self._leaf_glyph(node) if len(node) == 1 else self.font.glyph(node)
                 if glyph is not None:
                     self._inks[node] = self.ink(node, glyph)
             if node in self._inks:
@@ -4288,6 +4289,84 @@ class Composer:
         return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=origin,
                        spans=(spans, hook_run) if spans and not at_root else None)]
 
+    @property
+    def _style_name(self) -> str:
+        return getattr(getattr(self.font, "style", None), "name", None) or "sans"
+
+    def _own_glyph(self, char: str) -> Part | None:
+        return self.font.glyph(char) if self.font.own(char) else None
+
+    def _donated(self, stroke) -> Part | None:
+        """A stroke outline from `stroke_donors`, wound the way the face's own glyphs are."""
+        if stroke is None:
+            return None
+        from .marks import _reversed
+        from .stroke_donors import winds_back
+
+        like = self._own_glyph("一")
+        if like is None or winds_back(stroke.part) == winds_back(like):
+            return stroke.part
+        return Part([_reversed(c) for c in stroke.part.contours])
+
+    def _cut_stroke(self, char: str) -> Part | None:
+        """A stroke the face's bundled outlines or one of its own characters supply whole (㇉ from 马)."""
+        from .stroke_donors import native_stroke, stroke_donor
+
+        host = stroke_donor(char, self._style_name)
+        if host is not None and host in self.exclude:
+            return None
+        cuts = self.__dict__.setdefault("_cut_strokes", {})
+        if char not in cuts:
+            cuts[char] = self._donated(native_stroke(char, self._style_name, self._own_glyph))
+        return cuts[char]
+
+    def _chain_stroke(self, char: str) -> Part | None:
+        """A stroke a chain is joined from: the face's own glyph, else one cut from a donor or rebuilt
+        from other strokes, else another font's glyph (`js/`'s `chainStroke`)."""
+        from .stroke_donors import reconstruct_stroke
+
+        if char in self.exclude:
+            return None
+        if (own := self._own_glyph(char)) is not None:
+            return own
+        return (self._cut_stroke(char) or self._donated(reconstruct_stroke(char, self._style_name, self._chain_stroke))
+                or self.font.glyph(char))
+
+    def _face_stroke(self, char: str) -> str:
+        """A CJK stroke the face lacks, drawn as the unified ideograph of the same stroke (㇕ as 𠃍)."""
+        from .stroke_chain import STROKE_ALIASES
+
+        own = STROKE_ALIASES.get(char)
+        if own is None or self._style_name == "sans" or char in self.exclude or own in self.exclude or self.font.own(char):
+            return char
+        return own if self._leaf_glyph(own) is not None else char
+
+    def _joined_stroke(self, stroke: str, char: str) -> Part | None:
+        """A CJK stroke (U+31C0–U+31EF) the face has no glyph of, cut from a character that holds it,
+        or joined end to end from other strokes where the face has neither."""
+        from .stroke_chain import STROKE_ALIASES
+
+        if (len(stroke) != 1 or not 0x31C0 <= ord(stroke) <= 0x31EF or self._style_name == "sans"
+                or stroke in self.exclude or self.font.own(char)):
+            return None
+        own = STROKE_ALIASES.get(stroke, stroke)
+        if own in self.exclude:
+            return None
+        return self._cut_stroke(own) or (self._chain_stroke(own) if char == stroke else None)
+
+    def _leaf_glyph(self, char: str) -> Part | None:
+        """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
+        comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
+        stroke, char = char, self._face_stroke(char)
+        if (joined := self._joined_stroke(stroke, char)) is not None:
+            return joined
+        from .stroke_donors import stroke_donor
+
+        glyph = self.font.glyph(char)
+        if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
+            return glyph
+        return self._cut_stroke(char) or glyph
+
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
         alone it keeps its own size within the face; inside a description it fills its box."""
@@ -4297,7 +4376,7 @@ class Composer:
             return None
         forms = self.__dict__.setdefault("_chain_forms", {})
         if node not in forms:
-            forms[node] = chain_form(node, lambda ch: None if ch in self.exclude else self.font.glyph(ch))
+            forms[node] = chain_form(node, self._chain_stroke)
         form = forms[node]
         if form is None:
             return None
@@ -4416,7 +4495,7 @@ class Composer:
             if alone is not None:
                 return [alone]
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
-            glyph = self.font.glyph(encoded)
+            glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
             tree = node if isinstance(node, tuple) else None
             if tree is None and encoded in self.sequences and encoded not in self.exclude:
                 try:
@@ -4458,7 +4537,7 @@ class Composer:
             finally:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
-            glyph = self.font.glyph(node)
+            glyph = self._leaf_glyph(node)
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
             return [self._place(glyph, region, self.ink(node), f"glyph {node}")]
