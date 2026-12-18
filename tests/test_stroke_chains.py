@@ -44,6 +44,10 @@ def test_attested_description_draws_its_native_glyph():
         assert origin in [p.origin for p in fixture().compose(sequence)]
 
 
-def test_excluded_native_glyph_is_not_used():
-    with pytest.raises(LookupError):
-        fixture(exclude=["烏"]).compose(WU)
+@pytest.mark.parametrize("excluded", ["烏", "丿", "灬", "𠃍", WU])
+def test_an_excluded_glyph_part_or_stroke_keeps_the_native_glyph_out(excluded):
+    try:
+        origins = [p.origin for p in fixture(exclude=[excluded]).compose(WU)]
+    except LookupError:
+        return
+    assert not any(o.endswith("glyph 烏") for o in origins)

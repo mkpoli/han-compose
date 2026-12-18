@@ -4051,6 +4051,16 @@ class Composer:
                     weight[axis] = float(np.clip((held / base - 1) / grown, -0.6, WEIGHT_GROWTH))
                     p.weight = (weight[0], weight[1])
 
+    def _excludes_leaf(self, node: Node) -> bool:
+        """Whether the description, any component of it, or any stroke a chain in it names is
+        excluded: an attested whole glyph would draw what was excluded."""
+        if key(node) in self.exclude:
+            return True
+        if isinstance(node, tuple):
+            return any(self._excludes_leaf(child) for child in node[1:])
+        strokes = [ch for ch in node[2:-1] if ord(ch) > 0x7F] if node.startswith("#(") else []
+        return node in self.exclude or any(ch in self.exclude for ch in strokes)
+
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
         from .web_export import decode_part, outline_digest, part_record
@@ -4126,7 +4136,7 @@ class Composer:
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
         recorded = recorded_chain_char(text)
-        if (recorded and recorded not in self.exclude and text not in self.exclude
+        if (recorded and recorded not in self.exclude and not self._excludes_leaf(node)
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
