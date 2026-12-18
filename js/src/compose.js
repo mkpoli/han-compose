@@ -1297,6 +1297,10 @@ const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
 const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
 const huiNativeKey = key => HUI_BAR_KEYS.has(key)
 
+// Characters that draw 山 alone at the top of the middle column of 彳 and 攵, as 徽 does.
+const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
+export const huiKin = key => /^⿲彳[⿱⿳]山/.test(key) ? HUI_KIN : []
+
 // Faces whose 徽 fuses 一 with its neighbours, by outline digest: the contour sections of
 // 彳, 山, 糸 and 攵. A bare number is a whole contour; a list of sections closes into one.
 const HUI_CUTS = {
@@ -1400,6 +1404,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const key = keyOf(node)
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
+    for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -6912,6 +6917,12 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
+      // size and weight of the strokes beside it.
+      if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {
+        const kin = this.kindredShan(box)
+        if (kin) { groups.push([kin]); continue }
+      }
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
@@ -7735,7 +7746,11 @@ export class Composer {
     const groups = []
     let yanBox = null
     let at = 0
+    // The middle column between 彳 and 攵 or 亍, whose 山 on top is drawn as 徽's kin draw it.
+    const huiRow = op === '⿲' && children[0] === '彳'
+    const huiColumn = this.huiColumn
     children.forEach((child, i) => {
+      if (huiRow) this.huiColumn = null
       let a = at, b = at + weights[i] * fit
       at = b + gap
       if (axis === 1) [a, b] = [1 - b, 1 - a]
@@ -7759,6 +7774,11 @@ export class Composer {
       // ⿲彳⿱山一攵), leaving the rest empty for the column beside it to fill.
       const top = op === '⿲' && axis === 0 ? this.shortStackBox(child, box) : null
       const target = top ?? box
+      if (huiRow && i === 1) this.huiColumn = target
+      if ((op === '⿱' || op === '⿳') && i === 0 && child === '山' && this.atHuiTop(target) && !this.forced(child)) {
+        const kin = this.kindredShan(target)
+        if (kin) { groups.push([kin]); return }
+      }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(declared); return }
       let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
@@ -7775,6 +7795,7 @@ export class Composer {
         groups.push(stack)
       }
     })
+    if (huiRow) this.huiColumn = huiColumn
     // Two dots either side of a part are one dot drawn twice: cut from different hosts, the left one
     // stands short and high and the right one long and low (丶 from 𭕄 and from 小 beside 讠).
     if (axis === 0 && children.length === 3 && DOTS.has(children[0]) && children[2] === children[0]
@@ -8450,6 +8471,32 @@ export class Composer {
    * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
    * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
    */
+  /** Whether `box` sits at the top of the middle column of 彳 and 攵 being drawn. */
+  atHuiTop(box) {
+    const column = this.huiColumn
+    return Boolean(column) && Math.abs(box[3] - column[3]) < 1 && box[0] > column[0] - 1 && box[2] < column[2] + 1
+  }
+
+  /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws it as one outline in the
+   *  top of its middle column, or null. */
+  kindredShan(box) {
+    for (const ch of HUI_KIN) {
+      if (this.excluded(ch)) continue
+      const glyph = this.drawnGlyph(ch, true)
+      if (!glyph) continue
+      const [x0, y0, x1, y1] = glyph.box, w = x1 - x0, h = y1 - y0
+      if (!(w > 0 && h > 0)) continue
+      const shan = glyph.contours.filter(c => {
+        const b = pointsBox(c.light)
+        return b[0] > x0 + 0.22 * w && b[2] < x0 + 0.70 * w && b[2] - b[0] > 0.2 * w && b[1] > y0 + 0.5 * h && b[3] > y0 + 0.9 * h
+      })
+      if (shan.length !== 1) continue
+      const part = derived(glyph, shan)
+      return placed(part, part.box, box, this.ink('山'), `host ${ch}`)
+    }
+    return null
+  }
+
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
     if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null

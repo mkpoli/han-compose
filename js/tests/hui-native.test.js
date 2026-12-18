@@ -87,6 +87,25 @@ describe('native 徽 identity and frame extraction across all faces', () => {
     })
   }
 
+  const kinFaces = ['woodblock', 'pen-writing', 'fangsong', 'regular'].map(face => [face, path.join(exportsDir, `${face}-bc98276`)])
+  it('preloads 徽\'s kin for a composed 彳 column', () => {
+    expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], 'pen-writing')).toContain('徴')
+    expect(designedSources(['⿲', '彳', ['⿳', '山', '一', '口'], '攵'], 'pen-writing')).toContain('徴')
+    expect(designedSources(['⿳', '山', '一', '口'], 'pen-writing')).not.toContain('徴')
+  })
+  for (const [fontStyle, dir] of kinFaces) {
+    it.if(fs.existsSync(dir))(`takes 山 from 徽's kin in a composed 彳 column in ${fontStyle}`, async () => {
+      const src = localSource(dir)
+      const kin = /^(host|instance) [徴徵微幑㣲]$/
+      for (const sequence of ['⿲彳⿱山糸攵', '⿲彳⿱山糸亍', '⿲彳⿳山一口攵']) {
+        const { origins } = await compose(src, sequence, { fontStyle, exclude: ['徽', '𧗼'] })
+        expect(origins[1]).toMatch(kin)
+      }
+      const alone = await compose(src, '⿱⿳山一口木', { fontStyle })
+      expect(alone.origins).not.toContain('host 徴')
+    })
+  }
+
   const [sansFace, sansDir] = localFaces[0]
   it.if(fs.existsSync(sansDir))('leaves the stretch limit of other nested stacks alone', async () => {
     const src = localSource(sansDir)
