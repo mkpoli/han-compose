@@ -107,6 +107,13 @@ import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
+/** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
+const FORM_PLACES = new Map()
+for (const [where, base, form] of POSITIONAL_FORMS) {
+  if (!FORM_PLACES.has(form)) FORM_PLACES.set(form, [])
+  FORM_PLACES.get(form).push([base, where])
+}
+
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
   'serif': {
@@ -6961,7 +6968,9 @@ export class Composer {
     const places = [this.slot(op, 0), this.slot(op, 1)]
     const keys = children.map((child, i) => {
       const place = places[i], raw = keyOf(child)
-      const like = this.shapeProxy(child) || this.strokeProxy(child, place)
+      // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
+      // the boxes of ⿱X木.
+      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
@@ -7506,21 +7515,27 @@ export class Composer {
     }
   }
 
+  /** The bases an operand stands for when it is a positional form the learned layout has hardly
+   *  seen in its place (木 for 朩 below), in the table's order; none for any other operand
+   *  (`_form_bases`). A form the layout has seen written there (訁 on the left) is laid out by it, and a
+   *  compatibility ideograph (U+FA5D 艹) is the unified character it equals. */
+  formBases(op, index, child) {
+    if (typeof child !== 'string' || !FORM_PLACES.has(child) || child.normalize('NFC') !== child) return []
+    const place = this.slot(op, index)
+    if (this.layout && (this.rec(child, false)?.u?.[place]?.[2] ?? 0) >= (this.C.FORM_LEARNED ?? 3)) return []
+    return FORM_PLACES.get(child).filter(([, where]) => where === place).map(([base]) => base)
+  }
+
   /** A row with one operand written in a positional form the learned layout has hardly seen there
    *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
    *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
    *  the box of the base it stands for. */
   formSibling(op, children, region, atRoot) {
     if (!this.hosted || !(op in this.AXIS)) return null
-    const C = this.C, least = C.FORM_LEARNED ?? 3
+    const C = this.C
     for (let j = 0; j < children.length; j++) {
       const child = children[j]
-      if (typeof child !== 'string') continue
-      const place = this.slot(op, j)
-      for (const [where, base, form] of POSITIONAL_FORMS) {
-        if (form !== child || where !== place) continue
-        // A form the layout has seen written there (纟 on the left) is laid out by it.
-        if (this.layout && (this.rec(child, false)?.u?.[place]?.[2] ?? 0) >= least) break
+      for (const base of this.formBases(op, j, child)) {
         const swapped = [op, ...children.slice(0, j), base, ...children.slice(j + 1)]
         const ch = this.bySequence(keyOf(swapped))
         if (!ch || this.excluded(ch) || !this.own(ch)) continue

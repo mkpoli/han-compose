@@ -113,4 +113,11 @@ describe('a positional form in the room of the part it stands for', () => {
     const composer = composerWith(constants.FORM_LEARNED ?? 3)
     expect(composer.formSibling('⿱', ['其', '朩'], composer.face, true)).toBeNull()
   })
+
+  it('stands for its base where the layout has hardly seen it there', () => {
+    expect(composerWith().formBases('⿱', 1, '朩')).toEqual(['木'])
+    expect(composerWith().formBases('⿱', 0, '朩')).toEqual([])
+    expect(composerWith(constants.FORM_LEARNED ?? 3).formBases('⿱', 1, '朩')).toEqual([])
+    expect(composerWith().formBases('⿱', 0, '\uFA5D')).toEqual([])
+  })
 })
