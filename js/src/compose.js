@@ -2011,11 +2011,12 @@ export class Composer {
    * split in two (⺿, 艹󠄂) or joined (艹 as this face draws it alone, 艹󠄀). A glyph whose head
    * differs is no drawing of `node`, which is then composed from its parts; a split head that names
    * no character takes the glyph of the sequence written with 艹, where that glyph splits its head.
-   * A glyphless character and a description with no grass head keep `encoded`.
+   * A glyphless character and a description with no grass head keep `encoded`. Only the Sans face
+   * reads its heads so: a serif's strokes can pass for two halves where the head is joined.
    * @param {any[]} node @param {string | null} encoded
    */
   grassGlyph(node, encoded) {
-    const heads = grassHeads(node)
+    const heads = this.fontStyle === 'sans' ? grassHeads(node) : []
     if (!heads.length) return encoded
     if (encoded) return this.excluded(encoded) || !this.glyph(encoded) || this.grassAgrees(encoded, node) ? encoded : null
     if (!heads.some(head => grassShape(head) === '⺿')) return null
@@ -2254,7 +2255,7 @@ export class Composer {
       const operand = this.joined(child)
       if (!Array.isArray(operand) || this.spelled.has(keyOf(operand))) return operand
       const named = this.bySequence(keyOf(operand))
-      const name = this.forced(operand) ? named : this.grassGlyph(operand, named)
+      const name = this.grassGlyph(operand, named)
       return name && !this.excluded(name) ? name : operand
     })
   }
@@ -4504,7 +4505,7 @@ export class Composer {
     }
     // A description names the shape of each grass head, and a character's glyph draws one: 菄's Sans
     // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
-    if (Array.isArray(node) && !this.forced(node)) encoded = this.grassGlyph(node, encoded)
+    if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.

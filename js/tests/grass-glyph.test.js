@@ -27,9 +27,11 @@ it('gives a split head the glyph that splits it, and an inward head none', () =>
   expect(c.grassGlyph(c.parse(`⿱${INWARD}東`), null)).toBeNull()
 })
 
-it('keeps the lookup of a description with no grass head, and of an excluded character', () => {
+it('keeps the lookup of a description with no grass head, of an excluded character, and in other faces', () => {
   const c = composer()
   expect(c.grassGlyph(c.parse('⿰木東'), '棟')).toBe('棟')
   const excluding = new Composer({ manifest: { constants }, rec: key => records[key] ?? null }, { exclude: ['菄'] })
   expect(excluding.grassGlyph(excluding.parse('⿱艹東'), '菄')).toBe('菄')
+  const serif = new Composer({ manifest: { constants }, rec: key => records[key] ?? null }, { fontStyle: 'serif' })
+  expect(serif.grassGlyph(serif.parse('⿱艹東'), '菄')).toBe('菄')
 })
