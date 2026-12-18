@@ -65,6 +65,21 @@ it('draws in the top of what an arch holds until it clears the sweeps', () => {
   expect(taperTopUnderArch(arch, [clear])).toBe(false)
 })
 
+it('draws in the end of a bar that runs out above a stroke sweeping out lower down', () => {
+  const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
+  const arch = [sweep([0, 300, 250, 900]), sweep([750, 300, 1000, 900])]
+  const outline = (/** @type {number[]} */ points) => ({ ops: commands('MLLL'), light: Float64Array.from(points), heavy: Float64Array.from(points), width: [40, 40] })
+  // A bar over a 丿 that sweeps out past the bar's left end at its foot, and a body to its right.
+  const bar = outline([100, 300, 100, 360, 900, 360, 900, 300])
+  const pie = outline([400, 280, 460, 280, 100, -100, 40, -100])
+  const body = outline([400, -100, 400, 280, 600, 280, 600, -100])
+  const held = placed(makePart([bar, pie, body]), [40, -100, 900, 360], [40, -100, 900, 360], 0, 'test')
+  expect(taperTopUnderArch(arch, [held])).toBe(true)
+  const [top, stroke] = held.part.contours
+  expect(top.light[0]).toBeGreaterThan(100)
+  expect(Array.from(stroke.light.slice(4))).toEqual([100, -100, 40, -100])
+})
+
 it('narrows what an arch holds no further than its own proportions allow before shrinking it whole', () => {
   const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
   const arch = [sweep([250, 200, 330, 800]), sweep([670, 200, 750, 800])]

@@ -117,11 +117,11 @@ const TAPER_KEEP = 0.5, TAPER_LEAST = 0.3, TAPER_STEP = 0.1, TAPER_REACH = 0.04
 
 /**
  * Draw in the free ends of the top of a part an arch holds, as a font shortens the bar of 天 in 奏: the
- * bar of 石 under 𡗗 runs out past its 口 toward the sweeps. Points in the part's top `TAPER_TOP` that lie
- * outside the span of the points below it keep `TAPER_KEEP` of their reach past it, or less down to
- * `TAPER_LEAST` where that clears the sweeps. Only an end that reaches out further than it stands tall
- * is a bar's: a top no wider than its body, or a corner a stroke runs down from, as of 口 or 刀, keeps
- * its outline. Both masters move alike.
+ * bar of 石 under 𡗗 runs out past its 丿 and 口 toward the sweeps. Points in the part's top `TAPER_TOP` that
+ * lie outside the span of the outline in the band as tall below it keep `TAPER_KEEP` of their reach past
+ * it, or less down to `TAPER_LEAST` where that clears the sweeps. Only an end that reaches out further
+ * than it stands tall is a bar's: a top no wider than its body, or a corner a stroke runs down from, as of
+ * 口 or 刀, keeps its outline. Both masters move alike.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ size?: number, tol?: number }} [options]
@@ -132,17 +132,27 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
   const [part] = b, drawn = part.part, [x0, y0, x1, y1] = part.source
   if (!(x1 > x0 && y1 > y0)) return false
   const maskA = fill(groupRings(a), size, EM_BOX), clearMaskA = dilateMask(maskA, size, 1)
-  const top = y1 - TAPER_TOP * (y1 - y0)
+  // A stroke that sweeps out lower down, as the 丿 of 石, leaves the bar's end above it free.
+  const top = y1 - TAPER_TOP * (y1 - y0), below = top - TAPER_TOP * (y1 - y0)
+  // The span is read off the outline's edges where they cross the band, a long straight edge included.
   let lo = Infinity, hi = -Infinity
   for (const { light } of drawn.contours) {
-    for (let i = 0; i < light.length; i += 2) if (light[i + 1] < top) { lo = Math.min(lo, light[i]); hi = Math.max(hi, light[i]) }
+    for (let i = 0; i < light.length; i += 2) {
+      const j = (i + 2) % light.length, [ax, ay, bx, by] = [light[i], light[i + 1], light[j], light[j + 1]]
+      const from = Math.max(below, Math.min(ay, by)), to = Math.min(top, Math.max(ay, by))
+      if (from > to) continue
+      for (const y of [from, to]) {
+        const x = ay === by ? (y === ay ? ax : NaN) : ax + (bx - ax) * (y - ay) / (by - ay)
+        for (const v of ay === by ? [ax, bx] : [x]) if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+      }
+    }
   }
   if (!(hi > lo)) return false
   // How far each side of the top reaches past the body, and how tall what reaches past it stands.
   const reach = [0, 0], low = [Infinity, Infinity], high = [-Infinity, -Infinity]
   for (const { light } of drawn.contours) {
     for (let i = 0; i < light.length; i += 2) {
-      const side = light[i] > hi ? 1 : light[i] < lo ? 0 : -1
+      const side = light[i + 1] < top ? -1 : light[i] > hi ? 1 : light[i] < lo ? 0 : -1
       if (side < 0) continue
       reach[side] = Math.max(reach[side], side ? light[i] - hi : lo - light[i])
       low[side] = Math.min(low[side], light[i + 1]); high[side] = Math.max(high[side], light[i + 1])
@@ -152,7 +162,8 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
   if (!free[0] && !free[1]) return false
   const inward = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by : x > hi && free[1] ? hi + (x - hi) * by : x
   const drawnIn = (/** @type {number} */ share) => derived(drawn, drawn.contours.map((/** @type {any} */ contour) => {
-    const move = (/** @type {Float64Array} */ points) => points.map((v, i) => i % 2 ? v : inward(v, share))
+    // Each master's own points stand at its own height; the light master says which are the top's.
+    const move = (/** @type {Float64Array} */ points) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
     return { ...contour, light: move(contour.light), heavy: move(contour.heavy) }
   }), drawn.box)
   const clear = () => overlapMetrics(maskA, clearMaskA, b, (part.target[0] + part.target[2]) / 2, size).clear
