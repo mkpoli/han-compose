@@ -27,6 +27,11 @@ const HELD_ASPECT = 0.8
 const HELD_LOWERINGS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]
 /** What narrowing what an arch holds costs against lowering it by a share of its height. */
 const HELD_NARROWING = 4
+/** The heights, as shares of its own, an arch is drawn at to raise its feet over what it holds, as Pen
+ *  draws 𡗗 over 臼 in 舂 and 龹 over 馬 in 駦; and what each share it gives up costs against a share
+ *  of lowering. */
+const ARCH_HEIGHTS = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
+const ARCH_SHORTENING = 0.5
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -814,12 +819,14 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90`) to `b`, with tighter
  *    bounds when only one side touches. One-sided narrowing holds the uncrowded edge fixed if
  *    this clears the contact; unresolved contacts and two-sided squeezes keep `b` centred.
- * Never mutates `a`. Returns `true` if `b` was adjusted.
+ * Moves `a` only to draw an arch cut as one piece shorter over what it holds. Returns `true` if `b`
+ * was adjusted.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
  *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
- *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow.
+ *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow or
+ *   drawing a one-piece arch shorter over it where that costs less.
  */
 export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
@@ -905,6 +912,28 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   if (!best.clears && allowed.length < scales.length) {
     const lowered = search(true)
     if (lowered.clears || lowered.score < best.score - 0.005) best = lowered
+    // What the layout already drew as narrow as its proportions allow, under an arch drawn as one cut,
+    // is given room by drawing the arch shorter, its top kept, where that costs less than lowering it.
+    if (allowed.length === 1 && a.length === 1 && a[0].target[3] > boxB[3]) {
+      const [arch] = a, laid = arch.target.slice(), lowest = best.clears ? -best.dy / bH : Infinity
+      const shorten = (/** @type {number} */ height) => { arch.target = [laid[0], laid[3] - (laid[3] - laid[1]) * height, laid[2], laid[3]] }
+      let shortest = null
+      for (const height of ARCH_HEIGHTS) {
+        shorten(height)
+        const mask = fill(groupRings(a), size, EM_BOX), clearMask = dilateMask(mask, size, 1)
+        for (const share of [0, ...HELD_LOWERINGS]) {
+          const cost = share + ARCH_SHORTENING * (1 - height)
+          if (cost >= Math.min(lowest, shortest?.cost ?? Infinity)) break
+          applyCandidate(1, -share * bH, true)
+          const ov = overlapMetrics(mask, clearMask, b, bCx, size)
+          if (ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol) { shortest = { height, share, cost }; break }
+        }
+      }
+      if (shortest) {
+        shorten(shortest.height)
+        best = { sx: 1, dy: -shortest.share * bH, score: 0, cost: shortest.cost, clears: true, deep: true }
+      } else arch.target = laid
+    }
   }
 
   if (best.clears || best.score < baseScore - 0.005) {

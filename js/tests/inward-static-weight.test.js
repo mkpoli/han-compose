@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
-import { resolveInterlockCollision, taperTopUnderArch } from '../src/interlock-space.js'
+import { inkOverlap, resolveInterlockCollision, taperTopUnderArch } from '../src/interlock-space.js'
 import { createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -98,4 +98,20 @@ it('keeps what an arch holds within its own proportions, lowering it onto its fo
   resolveInterlockCollision(arch, [wide], { centred: true })
   expect(wide.target[3]).toBe(300)
   expect(aspect(wide)).toBeLessThan(1)
+})
+
+it('draws an arch cut as one piece shorter over what it holds where its proportions keep it from narrowing', () => {
+  const sweep = (/** @type {number[]} */ [x0, y0, x1, y1]) => ({ ops: commands('MLLL'), light: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]),
+    heavy: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]), width: [40, 40] })
+  const arch = placed(makePart([sweep([250, 200, 330, 800]), sweep([670, 200, 750, 800])]), [0, 0, 1000, 1000], [0, 0, 1000, 1000], 0, 'test')
+  const held = part([0, 0, 1000, 1000], [300, -100, 700, 471], [40, 40], 0)
+  expect(resolveInterlockCollision([arch], [held], { centred: true })).toBe(true)
+  // The arch keeps its top and raises its feet; what it holds keeps its width and foot, and is lowered
+  // less than the arch alone would leave it, clear of the sweeps.
+  expect(arch.target[3]).toBe(1000)
+  expect(arch.target[1]).toBeGreaterThan(0)
+  expect(held.target[2] - held.target[0]).toBe(400)
+  expect(held.target[1]).toBe(-100)
+  expect(held.target[3]).toBeGreaterThan(471 - 0.4 * 571)
+  expect(inkOverlap([arch], [held])).toBe(0)
 })
