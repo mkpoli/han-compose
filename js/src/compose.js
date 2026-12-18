@@ -287,6 +287,14 @@ const CELL_INSET = 0.018
 const CELL_TOP = 0.28
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
+/** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
+ *  part's outer edge: a T's (丅) reaches both, 廾's stops at a leg and 山's at an outer stem. */
+const STEM_REACH = 0.12
+/** The widest a bare stem (丨) is against its height. */
+const STEM_ASPECT = 0.3
+/** The least height of a stem's room against the part's: 十 has 0.44 under its bar, 大 0.25 over its
+ *  arms, too little to hold anything. */
+const STEM_ROOM = 0.3
 // The share of a narrow row's cell the parts of a character drawn from its description cover, under
 // which the character's glyph fills the cell instead.
 const CELL_FILLED = 0.85
@@ -9284,6 +9292,8 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region))
     if (pierced) return pierced
+    const seated = nonTrivialNote ? null : this.stemSeated(children, region)
+    if (seated) return this.node(seated, region)
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -9323,6 +9333,49 @@ export class Composer {
       }
       return this.node(child, box)
     })
+  }
+
+  /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
+   *  its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s (⿺⿽丄ab),
+   *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
+   *  overlay. */
+  stemSeated(children, region) {
+    if (children.length !== 2) return null
+    for (const i of [0, 1]) {
+      const stem = children[i], pair = children[1 - i]
+      if (!Array.isArray(pair) || pair[0] !== '⿰' || pair.length !== 3 || pair.note) continue
+      const shape = this.stemRooms(stem, region)?.shape
+      if (shape === 'T') return ['⿸', ['⿹', stem, pair[1]], pair[2]]
+      if (shape === '⊥') return ['⿺', ['⿽', stem, pair[1]], pair[2]]
+      if (shape === '|') return ['⿲', pair[1], stem, pair[2]]
+    }
+    return null
+  }
+
+  /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the
+   *  stem hangs from, "⊥" above one it stands on, "|" all along a bare stem; the part drawn in
+   *  `region`; and the rooms left and right of the stem. Null where the stem is closed in, off
+   *  centre or absent. A cross (十) opens both ways and takes the larger side. */
+  stemRooms(stem, region) {
+    const outer = this.node(stem, region)
+    if (!outer.length) return null
+    const ink = bounds(outer), width = ink[2] - ink[0], height = ink[3] - ink[1]
+    const mid = (ink[0] + ink[2]) / 2, reach = STEM_REACH * (region[2] - region[0])
+    if (width <= STEM_ASPECT * height) {
+      return Math.abs(mid - (region[0] + region[2]) / 2) <= reach ? { shape: '|', outer, rooms: null } : null
+    }
+    const left = [region[0], region[1], mid, region[3]], right = [mid, region[1], region[2], region[3]]
+    const least = this.C.CELL_ROOM * area(region)
+    let best = null
+    for (const [shape, ops] of [['T', ['⿹', '⿸']], ['⊥', ['⿽', '⿺']]]) {
+      const rooms = [this.room(ops[0], outer, left), this.room(ops[1], outer, right)]
+      if (rooms.some(r => !r || area(r) < least || r[3] - r[1] < STEM_ROOM * height)) continue
+      // Each room runs from the stem out past the part's own edge on its side.
+      if (rooms[0][2] < mid - reach || rooms[1][0] > mid + reach || rooms[0][0] > ink[0] + reach || rooms[1][2] < ink[2] - reach) continue
+      const size = area(rooms[0]) + area(rooms[1])
+      if (!best || size > best.size) best = { size, shape, rooms }
+    }
+    return best && { shape: best.shape, outer, rooms: best.rooms }
   }
 
   /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */
