@@ -16,7 +16,7 @@ import outlines from '../data/unicode/outlines.json' with { type: 'json' }
 
 export { APPROXIMATE, EMPTY }
 export { LIMITS, LookupError, PYRAMID_LAYERS, compose, createSource, createDrawer, fromUrl, size, sketch, svgBox, tooLarge }
-export { unicodeSource, hasUnicodeGlyph, UNICODE_COVERAGE } from './unicode.js'
+export { unicodeSource, hasUnicodeGlyph, mayHaveVariationGlyph, UNICODE_COVERAGE } from './unicode.js'
 export { unpack } from './loader.js'
 export { componentDrawing, componentParts } from './component-forms.js'
 export { documentSource, composeDocumentSource } from './document-source.js'
