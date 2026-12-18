@@ -596,6 +596,49 @@ def recorded_chain_char(text: str) -> str | None:
     return None
 
 
+#: Chains whose host cut is checked against the Noto outline too, where a brush face draws the host
+#: from Noto (`js/`'s `notoFallbackFrames`). Yi Bai, ids_lv2.txt at 2597437b: 馬 is ⿹⿷#(-一丨b𠃌)𰀁灬
+#: and 島 is ⿱丿⿹⿷⿴#(一-𠃍丨b𠃌)一一山. https://github.com/yi-bai/ids/blob/2597437b/ids_lv2.txt
+NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
+#: The fitting rules some host cuts carry beyond their contours, which `js/` applies and this
+#: composer does not yet: a chain that carries one is left to the other ways of drawing it.
+HOST_CHAIN_FITTING = frozenset({"uprightGap", "strokeSpans", "standalonePen", "hookRun", "standaloneNativeSize"})
+
+
+@cache
+def _host_chain_cuts() -> dict:
+    """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
+    contours, or runs of segments, that draw the chain."""
+    return json.loads((ROOT / "js" / "src" / "host-chain-cuts.json").read_text(encoding="utf-8"))
+
+
+def reconnected(contours: list[Contour], runs: list[list[int]]) -> Contour:
+    """One contour joined from runs of segments, each `[contour, first, last]`: from the end of
+    segment `first` along every segment to `last` (`js/`'s `reconnectStroke`)."""
+    commands = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+
+    def outline(master: str) -> list[tuple[str, list[np.ndarray]]]:
+        out = []
+        for i, (index, first, last) in enumerate(runs):
+            contour = contours[index]
+            path = _segments(contour.ops, getattr(contour, master))
+            out.append(("L" if i else "M", [path[first][1][-1]]))
+            out.extend(path[first + 1:last + 1])
+        return out
+
+    light, heavy = outline("light"), outline("heavy")
+    source = contours[runs[0][0]]
+    return Contour([(commands[op], len(points), False) for op, points in light],
+                   np.array([p for _, points in light for p in points], dtype=float),
+                   np.array([p for _, points in heavy for p in points], dtype=float),
+                   width=source.width, foreign=source.foreign, kindred=source.kindred)
+
+
+def host_chain_piece(glyph: Part, cuts: list) -> Part:
+    """The contours of `glyph` a host cut names: whole contours by index, the rest joined from runs."""
+    return Part([glyph.contours[c] if isinstance(c, int) else reconnected(glyph.contours, c) for c in cuts])
+
+
 @cache
 def full_form(text: str) -> str | None:
     """The character an entity writes in full (`FULL_FORM`), None for anything else."""
@@ -4061,6 +4104,38 @@ class Composer:
         strokes = [ch for ch in node[2:-1] if ord(ch) > 0x7F] if node.startswith("#(") else []
         return node in self.exclude or any(ch in self.exclude for ch in strokes)
 
+    def _host_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """A stroke chain cut from the character that draws it (`#(一-𠃍丨b𠃌)` from 島), where the
+        host's outline is the one the cut was read against (`js/`'s `hostChainParts`)."""
+        from .web_export import outline_digest, part_record
+
+        chain = drawing_chain(node)
+        source = _host_chain_cuts().get(chain)
+        if source is None or HOST_CHAIN_FITTING & source.keys():
+            return None
+        style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+        cut = source["faces"].get(style)
+        char = cut[0] if cut else source["host"] if chain in NOTO_FALLBACK_FRAMES else None
+        if not char or self._excludes_leaf(node) or {chain, char, source["host"]} & self.exclude:
+            return None
+        glyph = self.font.glyph(char)
+        if glyph is None:
+            return None
+        digest = outline_digest(part_record(glyph)["p"])
+        faces = (style, "sans", "serif") if chain in NOTO_FALLBACK_FRAMES else (style,)
+
+        def matches(face: str) -> bool:
+            expected = source["faces"].get(face, (None, None))[1]
+            return digest in expected if isinstance(expected, list) else digest == expected
+
+        face = next((f for f in faces if matches(f)), None)
+        if face is None:
+            return None
+        piece = host_chain_piece(glyph, source["faces"][face][2])
+        # At the root the cut keeps where it stands in its host; inside a description it fills its box.
+        target = mapped(piece.box, self.face, region) if at_root else region
+        return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=f"chain {node}, cut from {char}")]
+
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
         from .web_export import decode_part, outline_digest, part_record
@@ -4139,6 +4214,8 @@ class Composer:
         if (recorded and recorded not in self.exclude and not self._excludes_leaf(node)
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
+        if isinstance(node, str) and node.startswith("#(") and (cut := self._host_chain(node, region, at_root)):
+            return cut
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
         if isinstance(node, str) and is_jamo_run(node):
