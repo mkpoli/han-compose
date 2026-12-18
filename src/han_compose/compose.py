@@ -2842,6 +2842,7 @@ class Composer:
         compare pieces with; None when it cannot be drawn."""
         def draw() -> Part | None:
             try:
+                self._plain._beside_rows.clear()
                 placed = self._plain._node(node, self._plain.face)
             except LookupError:
                 return None
@@ -4713,16 +4714,19 @@ class Composer:
         shared = self._shared_rooms(node, region)
         if shared is not None:
             return shared
-        beside = id(node) in self._beside_rows
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
         op, children = node[0], list(node[1:])
+        beside = id(node) in self._beside_rows
         # A pair aligned along the axis of the row it is an operand of stands beside that row's other
         # parts: its operand list is marked for `_narrow_row`, and so are such pairs among its operands.
         if beside:
             self._beside_rows[id(children)] = children
         if op in AXIS:
             for child in children:
+                # A variant mark draws its operand as it is (`VARIANT`): the pair under it is marked.
+                while isinstance(child, tuple) and len(child) == 2 and child[0] == VARIANT:
+                    child = child[1]
                 if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
                     self._beside_rows[id(child)] = child
         if (regroup and self.hosted and op in ("⿲", "⿳") and len(children) == 3
@@ -6051,7 +6055,8 @@ class Composer:
         if len(group) == 1 and group[0].origin.startswith("glyph "):
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
         elif (id(children) in self._beside_rows and len(group) > 1 and isinstance(child, str)
-              and child not in self.exclude and (glyph := self.font.glyph(child)) is not None
+              and child not in self.exclude and not (self.hosted and self._foreign(child))
+              and (glyph := self.font.glyph(child)) is not None
               and _covered([p.target for p in group if not p.cut]) < CELL_FILLED * _area(box)):
             return [Placed(glyph, glyph.box, fitted(glyph.box, box, ROW_STRETCH), native=self.ink(child), origin=f"glyph {child}")]
         return group

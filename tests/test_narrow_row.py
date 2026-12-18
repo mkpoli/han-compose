@@ -83,3 +83,28 @@ def test_a_sparse_drawing_in_a_pair_beside_a_row_gives_way_to_the_glyph():
 def test_covered_counts_an_overlap_once():
     assert C._covered([(0, 0, 10, 10), (5, 5, 15, 15)]) == 175
     assert C._covered([]) == 0
+
+
+def test_a_character_only_a_fallback_draws_stays_drawn_from_its_parts(monkeypatch):
+    c = composer({'靇': square()})
+    children = ['靇', '心']
+    c._beside_rows[id(children)] = children
+    monkeypatch.setattr(c, '_foreign', lambda char: True)
+    part = square(10)
+    sparse = [C.Placed(part, part.box, (0, 0, 100, 100), origin='learned 甲'),
+              C.Placed(part, part.box, (300, 300, 400, 400), origin='learned 乙')]
+    assert c._fill_cell('靇', sparse, (0, 0, 400, 400), children) is sparse
+
+
+def test_a_respelled_pair_is_marked_only_as_written_anew(monkeypatch):
+    c = composer()
+    pair = ('⿰', ('⿱', '口', '口'), ('⿱', '口', '口'))
+    respelled = ('⿱', ('⿰', '口', '口'), ('⿰', '口', '口'))
+    c._beside_rows[id(pair)] = pair
+    seen = []
+    monkeypatch.setattr(c, '_instance', lambda *args: None)
+    monkeypatch.setattr(c, '_respelled', lambda node: respelled if node is pair else node)
+    monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
+    monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append(children) or [])
+    c._node(pair, (0, 0, 1000, 1000), regroup=False)
+    assert not c._narrow_row(seen[0])
