@@ -1181,16 +1181,12 @@ export declare class Composer {
     /**
      * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
      * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+     * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳.
      */
-    huiFrame(node: any, region: any): {
-        part: any;
-        source: any;
-        target: any;
-        weight: number[];
-        native: any;
-        origin: any;
-        fixed: boolean;
-    }[] | null;
+    huiFrame(node: any, region: any): any;
+    /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
+     *  left, else as it is drawn alone. */
+    huiSidePart(side: any, room: any, right?: any): any;
     /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
      *  the wide roof (~42% width) and 丨 stem on the visual midpoint between 彳 and 亍's uprights
      *  with a tight ~0.65-stem-width roof-to-stem gap (#616). */
