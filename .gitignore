@@ -22,3 +22,10 @@ src/han_compose/_raster*.so
 
 # The glyph table han-compose-typst writes for the Typst example.
 typst/examples/han-glyphs.json
+# What js/scripts/typst-parity.js writes for the Typst sample sheet.
+typst/samples/han-glyphs.json
+typst/samples/parity.json
+typst/samples/samples.pdf
+typst/samples/.parity/
+typst/samples/.python-*.json
+typst/samples/.fonts/
