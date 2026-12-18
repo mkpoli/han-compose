@@ -1181,7 +1181,8 @@ export declare class Composer {
     /**
      * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
      * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
-     * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳.
+     * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳, and another
+     * right part (力 in ⿲彳⿱山糸力) into the room of its 攵.
      */
     huiFrame(node: any, region: any): any;
     /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
