@@ -1,6 +1,6 @@
 // The glyph table the Typst package reads: outlines as absolute commands, and what a document lacks.
 import { describe, expect, it } from 'bun:test'
-import { glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT } from '../src/typst.js'
+import { eachLimited, glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT, tableKey } from '../src/typst.js'
 
 describe('path commands', () => {
   it('keeps absolute lines and curves, rounded to a tenth', () => {
@@ -49,6 +49,48 @@ describe('the glyph table', () => {
   it('lists each sequence the table lacks once, by style', () => {
     const table = { glyphs: { sans: { '⿰亻哥': { path: [] } } } }
     const wanted = [{ ids: '⿰亻哥', style: 'sans' }, { ids: '⿰亻哥', style: 'serif' }, { ids: '⿰口馬', style: 'sans' }, { ids: '⿰口馬', style: 'sans' }]
-    expect([...missingSequences(wanted, table)]).toEqual([['serif', ['⿰亻哥']], ['sans', ['⿰口馬']]])
+    expect([...missingSequences(wanted, table)]).toEqual([
+      ['serif', [{ ids: '⿰亻哥', exclude: [], key: '⿰亻哥' }]],
+      ['sans', [{ ids: '⿰口馬', exclude: [], key: '⿰口馬' }]],
+    ])
+  })
+  it('keys a drawing by the characters it may not take, as the package does', () => {
+    expect(tableKey('⿰口馬', '馬嗎嗎')).toBe('⿰口馬\u001f嗎馬')
+    expect(tableKey('X', '\uF900𠀀')).toBe('X\u001f\uF900𠀀')
+    const wanted = [{ ids: '⿰口馬', style: 'sans', exclude: '嗎' }, { ids: '⿰口馬', style: 'sans' }]
+    expect(missingSequences(wanted, { glyphs: { sans: { '⿰口馬': { path: [] } } } }).get('sans')).toEqual([{ ids: '⿰口馬', exclude: ['嗎'], key: '⿰口馬\u001f嗎' }])
+  })
+})
+
+describe('drawing several at once', () => {
+  it('runs every item, at most limit at once', async () => {
+    let running = 0, most = 0
+    const done = []
+    await eachLimited([1, 2, 3, 4, 5], 2, async item => {
+      most = Math.max(most, ++running)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      running--
+      done.push(item)
+    })
+    expect(done.sort()).toEqual([1, 2, 3, 4, 5])
+    expect(most).toBe(2)
+  })
+
+  it('starts nothing more once a task throws', async () => {
+    const started = []
+    const run = eachLimited([1, 2, 3, 4, 5], 2, async item => {
+      started.push(item)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      if (item === 1) throw new Error('one')
+    })
+    await expect(run).rejects.toThrow('one')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(started.length).toBeLessThan(5)
+  })
+
+  it('runs one at a time for a limit below one', async () => {
+    const done = []
+    await eachLimited([1, 2], 0, async item => { done.push(item) })
+    expect(done).toEqual([1, 2])
   })
 })
