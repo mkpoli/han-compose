@@ -1,6 +1,6 @@
 // The glyph table the Typst package reads: outlines as absolute commands, and what a document lacks.
 import { describe, expect, it } from 'bun:test'
-import { glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT } from '../src/typst.js'
+import { glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT, tableKey } from '../src/typst.js'
 
 describe('path commands', () => {
   it('keeps absolute lines and curves, rounded to a tenth', () => {
@@ -49,6 +49,15 @@ describe('the glyph table', () => {
   it('lists each sequence the table lacks once, by style', () => {
     const table = { glyphs: { sans: { '⿰亻哥': { path: [] } } } }
     const wanted = [{ ids: '⿰亻哥', style: 'sans' }, { ids: '⿰亻哥', style: 'serif' }, { ids: '⿰口馬', style: 'sans' }, { ids: '⿰口馬', style: 'sans' }]
-    expect([...missingSequences(wanted, table)]).toEqual([['serif', ['⿰亻哥']], ['sans', ['⿰口馬']]])
+    expect([...missingSequences(wanted, table)]).toEqual([
+      ['serif', [{ ids: '⿰亻哥', exclude: [], key: '⿰亻哥' }]],
+      ['sans', [{ ids: '⿰口馬', exclude: [], key: '⿰口馬' }]],
+    ])
+  })
+  it('keys a drawing by the characters it may not take, as the package does', () => {
+    expect(tableKey('⿰口馬', '馬嗎嗎')).toBe('⿰口馬\u001f嗎馬')
+    expect(tableKey('X', '\uF900𠀀')).toBe('X\u001f\uF900𠀀')
+    const wanted = [{ ids: '⿰口馬', style: 'sans', exclude: '嗎' }, { ids: '⿰口馬', style: 'sans' }]
+    expect(missingSequences(wanted, { glyphs: { sans: { '⿰口馬': { path: [] } } } }).get('sans')).toEqual([{ ids: '⿰口馬', exclude: ['嗎'], key: '⿰口馬\u001f嗎' }])
   })
 })

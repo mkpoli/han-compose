@@ -50,9 +50,11 @@ never change under its URL.
 `han-compose(glyphs, style: "sans")` returns the `han` function. `glyphs` is a `path` to the table,
 its parsed contents, or `none`.
 
-`han(ids, style: auto, size: 1em, fill: auto, baseline: auto)` draws one character. `ids` is a
+`han(ids, style: auto, size: 1em, fill: auto, baseline: auto, exclude: "")` draws one character. `ids` is a
 string or plain markup (`#han[⿰亻哥]`). `style` is one of `styles`: `sans`, `serif`, `woodblock`,
 `fangsong`, `regular`, `pen-writing`. `fill` defaults to the text's colour, which may be a gradient.
+`exclude` names characters whose own glyphs the drawing may not take, so `#han("⿰口馬", exclude: "嗎")`
+composes 嗎 from its parts.
 The drawing's 1000-unit box spans the ideographic em, ascender 880 to descender −120, so its foot
 hangs 12% below the baseline. The composer lifts woodblock and regular glyphs to where Noto CJK's
 stand (`lifts`, in thousandths of the em); by default `baseline` lowers them by the same amount,

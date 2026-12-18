@@ -97,21 +97,46 @@ export function glyphRecord(drawing) {
   return path ? { path } : { svg: drawingSvg(drawing) }
 }
 
+/** Code point order, which Typst sorts strings in; `sort()` alone compares UTF-16 units. @param {string} a @param {string} b */
+const byCodePoint = (a, b) => {
+  const [x, y] = [[...a], [...b]]
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = /** @type {number} */ (x[i].codePointAt(0)) - /** @type {number} */ (y[i].codePointAt(0))
+    if (d) return d
+  }
+  return x.length - y.length
+}
+const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' })
+
+/** The characters a drawing may not take: its grapheme clusters, each once, in code point order, as the package writes them. @param {string | undefined} exclude */
+export const excludedChars = exclude => [...new Set([...clusters.segment(String(exclude ?? ''))].map(part => part.segment))].sort(byCodePoint)
+
 /**
- * The sequences a document asks for that its table does not hold, each once, by style.
- * @param {{ ids: string, style: string }[]} wanted
+ * A drawing's key in the table: the sequence, then the characters it may not take, after U+001F.
+ * The package's `_key` writes the same.
+ * @param {string} ids @param {string} [exclude]
+ */
+export const tableKey = (ids, exclude) => {
+  const chars = excludedChars(exclude)
+  return chars.length ? `${ids}\u001f${chars.join('')}` : ids
+}
+
+/**
+ * The drawings a document asks for that its table does not hold, each once, by style.
+ * @param {{ ids: string, style: string, exclude?: string }[]} wanted
  * @param {{ glyphs?: Record<string, Record<string, unknown>> }} table
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, { ids: string, exclude: string[], key: string }[]>}
  */
 export function missingSequences(wanted, table) {
-  /** @type {Map<string, Set<string>>} */
+  /** @type {Map<string, Map<string, { ids: string, exclude: string[], key: string }>>} */
   const missing = new Map()
-  for (const { ids, style } of wanted) {
-    if (table.glyphs?.[style]?.[ids]) continue
-    if (!missing.has(style)) missing.set(style, new Set())
-    missing.get(style)?.add(ids)
+  for (const { ids, style, exclude } of wanted) {
+    const key = tableKey(ids, exclude)
+    if (table.glyphs?.[style]?.[key]) continue
+    if (!missing.has(style)) missing.set(style, new Map())
+    missing.get(style)?.set(key, { ids, exclude: excludedChars(exclude), key })
   }
-  return new Map([...missing].map(([style, set]) => [style, [...set]]))
+  return new Map([...missing].map(([style, drawings]) => [style, [...drawings.values()]]))
 }
 
 /** Whether JSON text is a glyph table of the format the package reads. @param {string | null} text */
