@@ -70,9 +70,17 @@ def hosted(monkeypatch, faces=None, extra=(), exclude=()):
     cuts = {ISLAND: {"host": "島", "faces": faces or {"sans": ["島", digest, [0, 2]]}, **dict(extra)}}
     monkeypatch.setattr(compose, "_host_chain_cuts", lambda: cuts)
     c = fixture("木", exclude=exclude)
-    glyph = c.font.glyph
+    glyph, own = c.font.glyph, c.font.own
     c.font.glyph = lambda ch: island if ch == "島" else glyph(ch)
+    c.font.own = lambda ch: ch == "島" or own(ch)
     return c
+
+
+def test_a_fallback_font_glyph_is_not_the_attested_one():
+    c = fixture()
+    c.font.own = lambda ch: ch != "烏"
+    with pytest.raises(LookupError):
+        c.compose(WU)
 
 
 def test_a_bare_chain_is_cut_from_its_host(monkeypatch):
@@ -86,9 +94,8 @@ def test_a_bare_chain_is_cut_from_its_host(monkeypatch):
     {"faces": {"sans": ["島", "another outline", [0, 2]]}},
     {"exclude": ["島"]},
     {"exclude": ["𠃍"]},
-    {"extra": {"strokeSpans": {}}},
 ])
-def test_no_cut_from_another_outline_an_excluded_host_or_stroke_or_an_unported_fitting(monkeypatch, options):
+def test_no_cut_from_another_outline_or_an_excluded_host_or_stroke(monkeypatch, options):
     with pytest.raises(LookupError):
         hosted(monkeypatch, **options).compose(ISLAND)
 
@@ -105,3 +112,44 @@ def test_an_excluded_stroke_of_the_corrected_spelling_keeps_a_chain_out():
     # #(PHPHwg) is drawn as #(丿乙): excluding 乙 excludes it.
     assert fixture(exclude=["乙"])._excludes_leaf("#(PHPHwg)")
     assert not fixture()._excludes_leaf("#(PHPHwg)")
+
+
+def test_spans_stretch_and_keep_the_strokes_width():
+    # Two 20-wide uprights at 0 and 80, a 60-wide gap between them: only the gap grows.
+    piece = compose.Part([square(0, 20), square(80, 20)])
+    fitted = compose.fit_stroke_spans(piece, [[[20, 80]], [[0, 100]]], (0, 0, 200, 100))
+    assert [c.box for c in fitted.contours] == [(0, 0, 20, 100), (180, 0, 200, 100)]
+
+
+def test_a_nested_cut_with_spans_is_fitted_to_its_final_box(monkeypatch):
+    c = hosted(monkeypatch, extra={"strokeSpans": {"sans": [[[100, 400]], [[0, 100]]]}})
+    parts = c.compose(f"⿰木{ISLAND}")
+    cut = next(p for p in parts if p.origin.endswith("cut from 島"))
+    assert cut.spans is None
+    widths = [c.box[2] - c.box[0] for c in cut.part.contours]
+    assert widths == pytest.approx([100, 100])
+    box = cut.part.box
+    aspect = (cut.target[2] - cut.target[0]) / (cut.target[3] - cut.target[1])
+    assert (box[2] - box[0]) / (box[3] - box[1]) == pytest.approx(aspect, rel=0.02)
+
+
+def test_a_standalone_native_size_cut_keeps_its_size(monkeypatch):
+    c = hosted(monkeypatch, extra={"standaloneNativeSize": True})
+    (cut,) = c.compose(ISLAND)
+    assert cut.fixed
+    assert cut.scale == pytest.approx((1, 1))
+
+
+def test_the_gap_between_uprights_widens_to_the_frame():
+    piece = compose.Part([square(0, 20), square(80, 20)])
+    wide = compose.widen_upright_gap(piece, [20, 80], (0, 0, 300, 100))
+    assert [c.box for c in wide.contours] == [(0, 0, 20, 100), (280, 0, 300, 100)]
+    assert compose.widen_upright_gap(piece, [20, 80], (0, 0, 50, 100)) is piece
+
+
+def test_alone_a_cut_with_an_upright_gap_fills_the_face(monkeypatch):
+    c = hosted(monkeypatch, extra={"uprightGap": {"sans": [100, 400]}})
+    (cut,) = c.compose(ISLAND)
+    assert cut.target == pytest.approx(c.face)
+    (plain,) = hosted(monkeypatch).compose(ISLAND)
+    assert plain.target != pytest.approx(c.face)
