@@ -16,6 +16,9 @@ const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
 const NARROW_SCALES = [1.0, 0.95, 0.90]
 const ONE_SIDED_SCALES = [1.0, 0.95]
 const ONE_SIDED_SHIFTS = [0, -10, -20]
+// A part kept centred between two sweeps narrows further before it is lowered, as 豕 does in 豢.
+const CENTRED_SCALES = [1.0, 0.95, 0.90, 0.85, 0.80]
+const CENTRED_ONE_SIDED_SCALES = [1.0, 0.95, 0.90]
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -103,94 +106,58 @@ export function inkOverlap(a, b) {
   return both / Math.max(total, 1)
 }
 
-/** A stem is seated only if it runs unbroken for this share of the part's height, is no wider than
- *  this share of the part, and stands this close to the part's own middle. */
-const STEM_RUN = 0.7, STEM_WIDTH = 0.16, STEM_OFF = 0.08
-const STEM_GRID = 256
+/** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
+const BALANCE_GRID = 256, BALANCE_ROWS = 0.1
+/** The faces' own characters differ by about this much between the two sides (拳 56 and 54, 秦 50 and 58,
+ *  Fangsong 泰 56 and 32), so a part within it stays where the layout put it. */
+const BALANCE_SPREAD = 12
 
 /**
- * The central stem of a drawn group (手, 禾, 羊, 車), in em units, or null where no straight stroke
- * stands in its middle (石, 力, 日) or a shorter one bends away (天, 豕).
- * @param {any[]} group
- * @returns {number | null}
- */
-export function centralStem(group) {
-  const size = STEM_GRID, mask = fill(groupRings(group), size, EM_BOX), runs = Array.from({ length: size }, () => 0)
-  let left = size, right = -1, top = size, bottom = -1
-  for (let x = 0; x < size; x++) {
-    let run = 0
-    for (let y = 0; y < size; y++) {
-      run = mask[y * size + x] ? run + 1 : 0
-      if (!run) continue
-      runs[x] = Math.max(runs[x], run)
-      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
-    }
-  }
-  const width = right - left + 1, longest = Math.max(...runs)
-  if (right < left || longest < STEM_RUN * (bottom - top + 1)) return null
-  const columns = runs.flatMap((run, x) => run > 0.8 * longest ? [x] : [])
-  const first = columns[0], last = columns[columns.length - 1], axis = columns.reduce((sum, x) => sum + x, 0) / columns.length
-  if (last - first + 1 > STEM_WIDTH * width || Math.abs(axis - (left + right) / 2) > STEM_OFF * width) return null
-  return EM_BOX[0] + (axis + 0.5) * (EM_BOX[2] - EM_BOX[0]) / size
-}
-
-/** The neck is looked for in the part's upper share of this size, this close to the part's middle. Its edges
- *  move sideways by no more than this much for each step down, where the tip of a slanted stroke moves faster. */
-const NECK_DEPTH = 0.5, NECK_OFF = 0.16, NECK_TILT = 0.5
-
-/**
- * The neck of 天 or 夭, the short stroke that joins its two upper strokes, in em units: the longest upright
- * run of narrow rows near the middle of the part's upper half. Null where there is none.
- * @param {any[]} group
- * @returns {number | null}
- */
-export function neckOf(group) {
-  const size = 2 * STEM_GRID, mask = fill(groupRings(group), size, EM_BOX)
-  let left = size, right = -1, top = size, bottom = -1
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue
-    const x = i % size, y = Math.floor(i / size)
-    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
-  }
-  const width = right - left + 1, middle = (left + right) / 2
-  /** @type {{ x: number, sum: number, rows: number }[]} */
-  let open = []
-  /** @type {{ x: number, sum: number, rows: number } | null} */
-  let best = null
-  for (let y = top; y <= top + NECK_DEPTH * (bottom - top); y++) {
-    const next = []
-    for (let x = left, start = -1; x <= right + 1; x++) {
-      if (x <= right && mask[y * size + x]) { if (start < 0) start = x; continue }
-      if (start < 0) continue
-      const centre = (start + x - 1) / 2, narrow = x - start <= STEM_WIDTH * width
-      start = -1
-      if (!narrow || Math.abs(centre - middle) > NECK_OFF * width) continue
-      const above = open.find(track => Math.abs(track.x - centre) <= NECK_TILT)
-      const track = { x: centre, sum: (above?.sum ?? 0) + centre, rows: (above?.rows ?? 0) + 1 }
-      next.push(track)
-      if (!best || track.rows > best.rows) best = track
-    }
-    open = next
-  }
-  return best && best.rows > 0.03 * (bottom - top) ? EM_BOX[0] + (best.sum / best.rows + 0.5) * (EM_BOX[2] - EM_BOX[0]) / size : null
-}
-
-/**
- * Slide what an arch holds so that its central stem, or the neck of 天 or 夭, stands where the face hangs
- * one: `seat` from the middle of the arch, as a share of the arch's width.
+ * The sideways clearance from what an arch holds to the sweep on each side of it, in em units: over the
+ * rows where a sweep faces the held part, the one a tenth of the way up from the closest. Null on a side
+ * no sweep faces.
  * @param {any[]} a
  * @param {any[]} b
- * @param {number} seat
- * @param {(group: any[]) => number | null} [axis]
+ * @returns {[number | null, number | null]}
+ */
+export function sideClearance(a, b) {
+  const size = BALANCE_GRID, maskA = fill(groupRings(a), size, EM_BOX), maskB = fill(groupRings(b), size, EM_BOX)
+  /** @type {number[][]} */
+  const found = [[], []]
+  for (let y = 0; y < size; y++) {
+    let first = -1, last = -1
+    for (let x = 0; x < size; x++) if (maskB[y * size + x]) { if (first < 0) first = x; last = x }
+    if (first < 0) continue
+    for (let x = first - 1; x >= 0; x--) if (maskA[y * size + x]) { found[0].push(first - x - 1); break }
+    for (let x = last + 1; x < size; x++) if (maskA[y * size + x]) { found[1].push(x - last - 1); break }
+  }
+  const unit = (EM_BOX[2] - EM_BOX[0]) / size
+  return /** @type {[number | null, number | null]} */ (found.map(gaps =>
+    gaps.length ? gaps.sort((p, q) => p - q)[Math.floor(BALANCE_ROWS * gaps.length)] * unit : null))
+}
+
+/**
+ * Slide what an arch holds until it stands about as clear of one sweep as of the other, which is where
+ * the faces draw it (拳, 奏, 豢, 春). It moves by no more than `most`, and stays where a sweep faces it on
+ * one side only.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} most
  * @returns {boolean} Whether `b` was moved.
  */
-export function seatStem(a, b, seat, axis = centralStem) {
+export function balanceUnderArch(a, b, most) {
   if (!a.length || !b.length || !b.every(isMovablePart)) return false
-  const stem = axis(b)
-  if (stem === null) return false
-  const [x0, , x1] = union(a.map(p => p.target)), move = (x0 + x1) / 2 + seat * (x1 - x0) - stem
-  for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
-  return true
+  let moved = 0
+  for (let pass = 0; pass < 3; pass++) {
+    const [left, right] = sideClearance(a, b)
+    if (left === null || right === null) break
+    const lean = right - left, excess = Math.sign(lean) * Math.max(0, Math.abs(lean) - BALANCE_SPREAD) / 2
+    const move = Math.max(-most - moved, Math.min(most - moved, excess))
+    if (Math.abs(move) < 2) break
+    for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
+    moved += move
+  }
+  return moved !== 0
 }
 
 /**
@@ -772,7 +739,7 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
- *   `b`'s centre where it is however it is narrowed.
+ *   `b`'s centre where it is however it is narrowed, and lets it narrow to 0.80 before it is lowered.
  */
 export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
@@ -800,7 +767,8 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
   // A single crowded edge can retract without pulling the clear edge away from its learned position.
   let anchorX = twoSidedSqueeze || centred ? bCx : base.left > base.right ? boxB[2] : boxB[0]
-  const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
+  const scales = centred ? (twoSidedSqueeze ? CENTRED_SCALES : CENTRED_ONE_SIDED_SCALES)
+    : twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
   /** @param {number} sx @param {number} dy */

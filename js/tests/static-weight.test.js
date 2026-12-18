@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
-import { centralStem, neckOf, seatStem } from '../src/interlock-space.js'
+import { balanceUnderArch, sideClearance } from '../src/interlock-space.js'
 import { compose, createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -221,7 +221,7 @@ it('leaves a gap between an arch and what it holds in a static face', async () =
     composer.staticFace = staticFace
     const leg = part([0, 0, 300, 300], [600, 500, 900, 800], 80)
     const held = part([0, 0, 800, top - 100], [100, 100, 900, top], 80)
-    composer.interlocked = [[[leg], [held], 0, staticFace]]
+    composer.interlocked = [[[leg], [held], 0]]
     composer.clearInterlocks([leg, held])
     return leg.target[1] - held.target[3]
   }
@@ -230,7 +230,7 @@ it('leaves a gap between an arch and what it holds in a static face', async () =
   expect(gap(false)).toBe(3)
 })
 
-it('keeps what an arch holds centred when one side of it is crowded in a static face', async () => {
+it('keeps what a holding arch holds centred when one side of it is crowded in a static face', async () => {
   const loaded = source()
   await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
   const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
@@ -242,36 +242,53 @@ it('keeps what an arch holds centred when one side of it is crowded in a static 
   expect((held.target[0] + held.target[2]) / 2).toBeCloseTo(500, 6)
 })
 
-it('seats the stem of what an arch holds, whatever its outline does beside it', () => {
-  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
-  // A stem at 400 under a bar that reaches further to the left: the outline's middle is 380.
-  const held = () => [part([0, 0, 40, 400], [380, 0, 420, 400], 40), part([0, 0, 600, 40], [80, 200, 680, 240], 40)]
-  const group = held()
-  expect(Math.abs((centralStem(group) ?? 0) - 400)).toBeLessThan(5)
-  expect(seatStem([arch], group, -0.03)).toBe(true)
-  expect(Math.abs((centralStem(group) ?? 0) - 473)).toBeLessThan(5)
-  expect(group[1].target[0] - group[0].target[0]).toBeCloseTo(-300, 6)
+it('stands what an arch holds about as clear of one sweep as of the other', () => {
+  const sweeps = () => [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  // 250 units clear on the left and 30 on the right.
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(balanceUnderArch(sweeps(), held, 200)).toBe(true)
+  const [left, right] = sideClearance(sweeps(), held)
+  expect(Math.abs((left ?? 0) - (right ?? 0))).toBeLessThan(20)
+  expect(Math.abs(held[0].target[0] - 296)).toBeLessThan(8)
+  expect(held[0].target[2] - held[0].target[0]).toBeCloseTo(420, 6)
 })
 
-it('leaves a part without a central stem where the layout put it', () => {
-  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
-  const box = [part([0, 0, 40, 400], [300, 0, 340, 400], 40), part([0, 0, 40, 400], [660, 0, 700, 400], 40)]
-  const short = [part([0, 0, 40, 200], [480, 200, 520, 400], 40), part([0, 0, 400, 40], [300, 0, 700, 40], 40)]
-  for (const group of [box, short]) {
-    const before = group.map(p => p.target.slice())
-    expect(seatStem([arch], group, -0.03)).toBe(false)
-    expect(group.map(p => p.target)).toEqual(before)
+it('slides what an arch holds no further than it is allowed', () => {
+  const sweeps = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(balanceUnderArch(sweeps, held, 40)).toBe(true)
+  expect(held[0].target[0]).toBeCloseTo(360, 6)
+})
+
+it('leaves a part that is nearly as clear on both sides where the layout put it', () => {
+  const sweeps = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [294, 100, 714, 400], 40)]
+  expect(balanceUnderArch(sweeps, held, 200)).toBe(false)
+  expect(held[0].target).toEqual([294, 100, 714, 400])
+})
+
+it('leaves a part where the layout put it when a sweep faces it on one side only', () => {
+  const sweep = [part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(sideClearance(sweep, held)[0]).toBeNull()
+  expect(balanceUnderArch(sweep, held, 200)).toBe(false)
+  expect(held[0].target).toEqual([400, 100, 820, 400])
+})
+
+it('balances what 𡗗 holds in a static face and leaves it under a roof', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const left = (/** @type {string} */ top, staticFace = true) => {
+    const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+    composer.staticFace = staticFace
+    const arch = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50),
+      part([0, 0, 800, 40], [100, 760, 900, 800], 40)]
+    const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+    composer.space(1, [arch, held], false, true, [top, '口'])
+    expect(composer.interlocked.length).toBe(1)
+    return held[0].target[0]
   }
-})
-
-it('finds the neck of 天 above the legs that spread below it', () => {
-  // Two bars, the neck between them at 480, and two legs that stand apart under the second bar.
-  const held = [part([0, 0, 400, 40], [300, 400, 700, 440], 40), part([0, 0, 600, 40], [200, 240, 800, 280], 40),
-    part([0, 0, 40, 120], [460, 280, 500, 400], 40),
-    part([0, 0, 40, 240], [250, 0, 290, 240], 40), part([0, 0, 40, 240], [710, 0, 750, 240], 40)]
-  expect(centralStem(held)).toBeNull()
-  expect(Math.abs((neckOf(held) ?? 0) - 480)).toBeLessThan(4)
-  const arch = part([0, 0, 900, 300], [50, 500, 950, 800], 80)
-  expect(seatStem([arch], held, -0.01, neckOf)).toBe(true)
-  expect(Math.abs((neckOf(held) ?? 0) - 491)).toBeLessThan(4)
+  expect(Math.abs(left('𡗗') - 296)).toBeLessThan(12)
+  expect(left('人')).toBe(400)
+  expect(left('𡗗', false)).toBe(400)
 })
