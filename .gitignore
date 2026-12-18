@@ -19,3 +19,6 @@ js/LICENSE
 # The Rust kernel's build output.
 rust/target/
 src/han_compose/_raster*.so
+
+# The glyph table han-compose-typst writes for the Typst example.
+typst/examples/han-glyphs.json

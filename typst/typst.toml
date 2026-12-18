@@ -1,0 +1,12 @@
+[package]
+name = "han-compose"
+version = "0.1.0"
+entrypoint = "lib.typ"
+compiler = "0.15.0"
+authors = ["mkpoli"]
+license = "MIT"
+description = "Han characters drawn from ideographic description sequences, set inline as text."
+repository = "https://github.com/mkpoli/han-compose"
+keywords = ["cjk", "han", "kanji", "hanzi", "ids", "glyph"]
+categories = ["text"]
+exclude = ["examples"]

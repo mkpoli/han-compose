@@ -1,0 +1,131 @@
+// Han characters drawn from ideographic description sequences, set inline as text.
+//
+// The outlines come from a glyph table that `han-compose-typst` writes from the document's own
+// `#han(...)` calls. A sequence the table does not hold yet is drawn as a dashed box.
+
+/// The styles han-compose draws in, as the glyph table names them.
+#let styles = (
+  "sans",
+  "serif",
+  "woodblock",
+  "fangsong",
+  "regular",
+  "pen-writing",
+)
+
+// The drawing's 1000-unit box spans the em from the ideographic ascender at 880 to the
+// descender at -120, as in Noto CJK; its baseline lies 120 units above the box's foot.
+#let _units = 1000
+#let _descent = 12%
+
+#let _format = 1
+#let _choices = "; the styles are " + styles.join(", ")
+
+/// The text of a sequence given as a string or as plain markup.
+#let _text(ids) = {
+  if type(ids) == str { return ids }
+  if type(ids) == content and ids.has("text") { return ids.text }
+  panic("han: the sequence must be a string or plain text, got " + repr(ids))
+}
+
+/// One path command as a curve segment, coordinates scaled from the drawing's units to `size`.
+#let _segment(command, size) = {
+  let k = command.at(0)
+  let p(i) = (command.at(i) * size / _units, command.at(i + 1) * size / _units)
+  if k == "M" {
+    curve.move(p(1))
+  } else if k == "L" {
+    curve.line(p(1))
+  } else if k == "Q" {
+    curve.quad(p(1), p(3))
+  } else if k == "C" {
+    curve.cubic(p(1), p(3), p(5))
+  } else if k == "Z" {
+    curve.close(mode: "straight")
+  } else {
+    panic("han: unknown path command " + repr(k))
+  }
+}
+
+/// The glyph, `size` wide and high, in `fill`.
+#let _glyph(record, size, fill) = {
+  if "path" in record {
+    let segments = record.path.map(c => _segment(c, size))
+    curve(fill: fill, stroke: none, fill-rule: "non-zero", ..segments)
+  } else {
+    // A drawing with a mask, an emoji or a PUA frame: drawn as its SVG, in black.
+    image(bytes(record.svg), format: "svg", width: size, height: size)
+  }
+}
+
+/// The box a sequence the table does not hold yet stands in.
+#let _missing(ids, size, fill) = {
+  // A gradient or tiling is kept as it is.
+  let faint(amount) = if type(fill) == color {
+    fill.transparentize(amount)
+  } else { fill }
+  // Placed, so the box around it keeps its own baseline, not the label's.
+  place(block(
+    width: size,
+    height: size,
+    stroke: (paint: faint(50%), thickness: size / 40, dash: "dashed"),
+    align(center + horizon, text(size: size / 4, fill: faint(30%), ids)),
+  ))
+}
+
+/// Make the `han` function that draws from a glyph table.
+///
+/// - glyphs (path, dictionary, none): the glyph table: a `path` to the JSON file
+///   `han-compose-typst` writes, its already parsed contents, or `none` for no table yet,
+///   which draws every sequence as a dashed box.
+/// - style (str): the default style, one of `styles`.
+/// -> function
+///
+/// ```typ
+/// #import "@local/han-compose:0.1.0": han-compose
+/// #let han = han-compose(path("han-glyphs.json"))
+/// #han("⿰亻哥") #han("⿰亻哥", style: "serif")
+/// ```
+#let han-compose(glyphs, style: "sans") = {
+  let table = if glyphs == none {
+    (format: _format, glyphs: (:))
+  } else if type(glyphs) == dictionary {
+    glyphs
+  } else {
+    json(glyphs)
+  }
+  if table.at("format", default: none) != _format {
+    panic(
+      "han-compose: the glyph table is of another format; run han-compose-typst sync",
+    )
+  }
+  assert(
+    style in styles,
+    message: "han-compose: no style " + repr(style) + _choices,
+  )
+  let default-style = style
+
+  /// Draw `ids` as one character of the surrounding text.
+  ///
+  /// - ids (str, content): the ideographic description sequence.
+  /// - style (str): the style to draw in.
+  /// - size (length): the character's em; the text size by default.
+  /// - fill (color, gradient, tiling, auto): its paint; the text's by default.
+  /// - baseline (relative): how far the box hangs below the baseline.
+  /// -> content
+  (ids, style: auto, size: 1em, fill: auto, baseline: _descent) => {
+    let ids = _text(ids)
+    let style = if style == auto { default-style } else { style }
+    assert(style in styles, message: "han: no style " + repr(style) + _choices)
+    let record = table.glyphs.at(style, default: (:)).at(ids, default: none)
+    [#metadata((ids: ids, style: style))<han-compose>]
+    context {
+      let em = size.to-absolute()
+      let ink = if fill == auto { text.fill } else { fill }
+      let drawn = if record == none { _missing(ids, em, ink) } else {
+        _glyph(record, em, ink)
+      }
+      box(width: em, height: em, baseline: baseline, drawn)
+    }
+  }
+}
