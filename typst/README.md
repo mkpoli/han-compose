@@ -56,7 +56,8 @@ string or plain markup (`#han[⿰亻哥]`). `style` is one of `styles`: `sans`, 
 The drawing's 1000-unit box spans the ideographic em, ascender 880 to descender −120, so its foot
 hangs 12% below the baseline. The composer lifts woodblock and regular glyphs to where Noto CJK's
 stand (`lifts`, in thousandths of the em); by default `baseline` lowers them by the same amount,
-which sets them level with their own font's glyphs.
+which sets them level with their own font's glyphs. In the line a drawing takes the em's width and the
+height the text's own glyphs take, so it leaves the line spacing as it is.
 
 A drawing that needs a mask (a ㇯ removal that falls back to masking), an emoji or a PUA frame is
 kept as an SVG and set in black.

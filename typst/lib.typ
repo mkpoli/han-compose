@@ -63,19 +63,24 @@
   }
 }
 
+/// A relative length as an absolute one, its ratio taken of `em`. Needs context.
+#let _absolute(value, em) = if type(value) == ratio { value * em } else {
+  let value = 0% + value
+  value.ratio * em + value.length.to-absolute()
+}
+
 /// The box a sequence the table does not hold yet stands in.
 #let _missing(ids, size, fill) = {
   // A gradient or tiling is kept as it is.
   let faint(amount) = if type(fill) == color {
     fill.transparentize(amount)
   } else { fill }
-  // Placed, so the box around it keeps its own baseline, not the label's.
-  place(block(
+  block(
     width: size,
     height: size,
     stroke: (paint: faint(50%), thickness: size / 40, dash: "dashed"),
     align(center + horizon, text(size: size / 4, fill: faint(30%), ids)),
-  ))
+  )
 }
 
 /// Make the `han` function that draws from a glyph table.
@@ -116,8 +121,9 @@
   /// - style (str): the style to draw in.
   /// - size (length): the character's em; the text size by default.
   /// - fill (color, gradient, tiling, auto): its paint; the text's by default.
-  /// - baseline (relative, auto): how far the box hangs below the baseline; by default as far as
-  ///   sets the drawing on the baseline of the style's font, undoing its `lifts`.
+  /// - baseline (relative, auto): how far the drawing's foot hangs below the baseline, a ratio
+  ///   of the em; by default as far as sets it on the baseline of the style's font, undoing its
+  ///   `lifts`. In the line it takes the em's width and the height of the text's own glyphs.
   /// -> content
   (
     ids,
@@ -140,7 +146,26 @@
       let baseline = if baseline == auto {
         _descent + lifts.at(style, default: 0) / _units * 100%
       } else { baseline }
-      box(width: em, height: em, baseline: baseline, drawn)
+      // How far the drawing's foot hangs below the baseline.
+      let hang = _absolute(baseline, em)
+      // The box takes the height a glyph of the text takes, between its top and bottom edges, so
+      // the drawing moves the lines around it no more than the font's own characters do.
+      let edge(top, bottom) = {
+        measure(text(
+          size: em,
+          top-edge: top,
+          bottom-edge: bottom,
+          "一",
+        )).height
+      }
+      let rise = edge(text.top-edge, "baseline")
+      let depth = edge("baseline", text.bottom-edge)
+      box(
+        width: em,
+        height: rise + depth,
+        baseline: depth,
+        place(top + left, dy: rise + hang - em, drawn),
+      )
     }
   }
 }
