@@ -8416,7 +8416,7 @@ export class Composer {
 
   /**
    * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
-   * Both side columns stay exactly where 徽 has them; 山 and 糸 take up most of the bar's room.
+   * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
    */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
@@ -8431,7 +8431,7 @@ export class Composer {
     const ink = this.ink('徽')
     const place = (part, box = part.box) => ({ ...placed(part, part.box, mapped(box, hui.box, region), ink, 'host 徽'), fixed: true })
     const shanBox = shan.box.slice(), siBox = si.box.slice()
-    const close = Math.max(0, shanBox[1] - siBox[3]) * 0.72
+    const close = Math.max(0, shanBox[1] - siBox[3])
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
     return [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]

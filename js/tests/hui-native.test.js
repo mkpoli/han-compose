@@ -67,7 +67,7 @@ describe('native 徽 identity and frame extraction across all faces', () => {
         const [native] = barredDrawing.parts
         expect(Math.abs(chi.box[0] - native.box[0])).toBeLessThan(2)
         expect(Math.abs(totalW - native.box[2])).toBeLessThan(2)
-        expect(shan.box[3] / totalH).toBeLessThan(0.41)
+        expect(Math.abs(si.box[1] - (shan.box[1] + shan.box[3]))).toBeLessThan(2)
         expect(pu.box[2] / totalW).toBeGreaterThan(0.35)
         expect(si.box[1]).toBeGreaterThan(shan.box[1])
       }
