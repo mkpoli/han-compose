@@ -8434,7 +8434,18 @@ export class Composer {
     const close = Math.max(0, shanBox[1] - siBox[3])
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
-    return [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
+    const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
+    // 山 and 糸 are taller than 徽 draws them, and their level strokes thicker by as much: weigh
+    // them back to the level stroke of the columns beside them.
+    const stem = this.stem0, level = scaleOf(parts[0])[1], width = hui.contours[0]?.width
+    const grownBy = this.staticFace && width?.[1] ? (stem[1][1] - stem[1][0]) / width[1] : stem[1][1] / stem[1][0] - 1
+    if (grownBy > 0 && level > 0) {
+      for (const part of [parts[1], parts[2]]) {
+        const taller = scaleOf(part)[1] / level
+        if (taller > 1) part.weight = [0, growthDirection(part) * Math.max(-0.6, (1 / taller - 1) / grownBy)]
+      }
+    }
+    return parts
   }
 
   /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
