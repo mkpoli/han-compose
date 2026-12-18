@@ -4709,11 +4709,14 @@ class Composer:
         """The boxes the learned layout gives a node's two operands (`_learned`), carried into
         `region` when nested; None when one has no extent."""
         tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+        # A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩
+        # takes the boxes of ⿱X木.
         predict_keys = [
             "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
-                     and self._lower_right_frame("⿽", k[1], self.face) is not None) else k
-            for k in keys
+                     and self._lower_right_frame("⿽", k[1], self.face) is not None)
+            else next(iter(self._form_bases(op, i, k)), k)
+            for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:
@@ -5058,6 +5061,22 @@ class Composer:
                 inner[0] = cand
                 return
 
+    def _form_bases(self, op: str, index: int, child: Node) -> list[str]:
+        """The bases an operand stands for when it is a positional form the learned layout has
+        hardly seen in its place (木 for 朩 below), in the table's order; none for any other operand.
+        A form the layout has seen written there (訁 on the left) is laid out by it, as counted by
+        the model `_learned_boxes` asks. A compatibility ideograph (U+FA5D 艹) stands for no base: it
+        is the unified character it equals, not a form the layout never saw."""
+        if (not isinstance(child, str) or child not in radical_places()
+                or unicodedata.normalize("NFC", child) != child):
+            return []
+        place = slot(op, index)
+        if self.layout is not None:
+            tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+            if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
+                return []
+        return [base for base, where in radical_places().get(child, ()) if where == place]
+
     def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
         """A row with one operand written in a positional form the learned layout has hardly seen
         there (朩, 木 written below) laid out as the character that writes the base form instead
@@ -5067,18 +5086,7 @@ class Composer:
         if not self.hosted or op not in AXIS:
             return None
         for j, child in enumerate(children):
-            if not isinstance(child, str):
-                continue
-            place = slot(op, j)
-            for base, where in radical_places().get(child, ()):
-                if where != place:
-                    continue
-                # A form the layout has seen written there (訁 on the left) is laid out by it, as
-                # counted by the model `_learned_boxes` would ask.
-                if self.layout is not None:
-                    tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
-                    if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
-                        break
+            for base in self._form_bases(op, j, child):
                 swapped = (op, *children[:j], base, *children[j + 1:])
                 char = self.by_sequence.get(key(swapped))
                 if char is None or char in self.exclude or not self.font.own(char):
