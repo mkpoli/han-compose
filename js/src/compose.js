@@ -1781,6 +1781,10 @@ export class Composer {
     this.tianCuts = new WeakMap()
     this.ownTian = new Map()
     this._forced = new Map()
+    /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
+    this._splitGrass = undefined
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
+    this._hostGrass = new WeakMap()
     this.spelled = new Set(m.spelled)
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
     this.rooms = m.rooms ?? {}
@@ -2141,6 +2145,98 @@ export class Composer {
     return glyph ?? (ch === '艹' && !this.excluded('⺾') ? this.glyphRecord('⺾') : null)
   }
 
+  /**
+   * The character whose glyph draws `node`, given `encoded`, the one its sequence names, where the
+   * grass heads agree: each head `node` writes as an operand is drawn the same way in the glyph,
+   * split in two (⺿, 艹󠄂) or joined (艹 as this face draws it alone, 艹󠄀). A glyph whose head
+   * differs is no drawing of `node`, which is then composed from its parts; a split head that names
+   * no character takes the glyph of the sequence written with 艹, where that glyph splits its head.
+   * A glyphless character and a description with no grass head keep `encoded`. Only the Sans face
+   * reads its heads so: a serif's strokes can pass for two halves where the head is joined.
+   * @param {any[]} node @param {string | null} encoded
+   */
+  grassGlyph(node, encoded) {
+    const heads = this.fontStyle === 'sans' ? grassHeads(node) : []
+    if (!heads.length) return encoded
+    if (encoded) return this.excluded(encoded) || !this.glyph(encoded) || this.grassAgrees(encoded, node) ? encoded : null
+    if (!heads.some(head => grassShape(head) === '⺿')) return null
+    const plain = this.bySequence(keyOf(mapLeaves(node, leaf => grassShape(leaf) === '⺿' ? '艹' : leaf)))
+    return plain && !this.excluded(plain) && this.glyph(plain) && this.grassAgrees(plain, node) ? plain : null
+  }
+  /** Whether each grass head `node` writes is split or joined in `char`'s glyph as `node` writes it.
+   *  A head is split where the glyph's outlines hold two halves of one (`grassPairs`) in the box the
+   *  operand takes; an inward head (⻀) agrees with no glyph. @param {string} char @param {any[]} node */
+  grassAgrees(char, node) {
+    const glyph = this.glyph(char)
+    return !glyph || this.grassAgreesIn(glyph, this.glyphRecord(char)?.ls?.['艹'], node)
+  }
+  /**
+   * Whether `glyph`, drawn for `node`, has each grass head of `node` in the shape it names: a head
+   * is split where two halves of one are centred in the box its operand takes in the glyph (the
+   * boxes `replaceGlyph` reads) and reach its top, where a grass head stands. A pair lower down
+   * belongs to another part (strokes of 彗 in 蔧).
+   * @param {any} glyph @param {number[] | undefined} owned @param {any} node
+   */
+  grassAgreesIn(glyph, owned, node) {
+    const groups = grassPairs(glyph, owned)
+    const plainSplit = this.splitGrass()
+    const whole = tightBox(glyph)
+    let agrees = true
+    const visit = (part, box) => {
+      if (!agrees) return
+      if (typeof part === 'string') {
+        const shape = grassShape(part)
+        if (!shape) return
+        if (shape === '⻀') { agrees = false; return }
+        const wanted = shape === '⺿' || part === '艹' && plainSplit
+        const split = groups.some(({ box: g }) => {
+          const x = (g[0] + g[2]) / 2, y = (g[1] + g[3]) / 2
+          return x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && g[3] >= box[3] - GRASS_TOP * (box[3] - box[1])
+        })
+        if (wanted !== split) agrees = false
+        return
+      }
+      if (!Array.isArray(part)) return
+      const axis = this.AXIS[part[0]], count = part.length - 1
+      for (let i = 0; i < count; i++) {
+        const child = box.slice()
+        if (axis !== undefined) {
+          const span = (box[axis + 2] - box[axis]) / count
+          const step = axis === 1 ? count - i - 1 : i
+          child[axis] = box[axis] + span * step
+          child[axis + 2] = child[axis] + span
+        }
+        visit(part[i + 1], child)
+      }
+    }
+    visit(node, whole)
+    return agrees
+  }
+  /**
+   * Whether a host's cut, drawn for `node`, has the grass heads `node` names (`grassAgreesIn`): a cut
+   * of 楧 keeps the split head its glyph draws, which ⿱艹央 does not write. Sans only, as `grassGlyph`.
+   * @param {any} h @param {any} node
+   */
+  hostGrassAgrees(h, node) {
+    if (this.fontStyle !== 'sans' || !grassHeads(node).length) return true
+    let known = this._hostGrass.get(h)
+    if (!known) this._hostGrass.set(h, known = new Map())
+    const key = keyOf(node)
+    if (!known.has(key)) {
+      let piece = null
+      try { piece = this.pieceOf(h) } catch { piece = null }
+      known.set(key, !piece?.contours?.length || this.grassAgreesIn(piece, undefined, node))
+    }
+    return known.get(key)
+  }
+  /** Whether this face's own 艹 splits its head in two. */
+  splitGrass() {
+    if (this._splitGrass === undefined) {
+      const glyph = this.glyph('艹')
+      this._splitGrass = Boolean(glyph && grassPairs(glyph, this.glyphRecord('艹')?.ls?.['艹']).length)
+    }
+    return this._splitGrass
+  }
   /** A forced component replaced in the native glyph: the glyph without the component's outlines,
    *  and the form placed where they were. The rest of the glyph keeps its own design and weight. */
   replaceGlyph(native, char, tree = null) {
@@ -2326,7 +2422,8 @@ export class Composer {
     return mapOperands(node, child => {
       const operand = this.joined(child)
       if (!Array.isArray(operand) || this.spelled.has(keyOf(operand))) return operand
-      const name = this.bySequence(keyOf(operand))
+      const named = this.bySequence(keyOf(operand))
+      const name = this.grassGlyph(operand, named)
       return name && !this.excluded(name) ? name : operand
     })
   }
@@ -4574,6 +4671,9 @@ export class Composer {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
       if (redrawn) encoded = redrawn
     }
+    // A description names the shape of each grass head, and a character's glyph draws one: 菄's Sans
+    // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
+    if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -6572,6 +6672,7 @@ export class Composer {
       const scored = []
       for (const [h, alien] of candidates) {
         if (this.excluded(h.h)) continue
+        if (!this.hostGrassAgrees(h, node)) continue
         if (hand !== null) {
           // The hand an entry's node writes (`hd`).
           if (h.hd !== hand) continue
@@ -8280,6 +8381,7 @@ export class Composer {
           if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
+          if (!this.hostGrassAgrees(h, node)) continue
           if (isLeaf && h.v !== 1) continue
           const cut = this.cutOf(h)
           if (stroked && cut.count !== need) continue
@@ -11603,6 +11705,15 @@ function freePieces(glyph) {
 
 /** The ways the 艹 over a character is written. */
 const GRASS = new Set(['艹', '⺾', '⺿', '⻀'])
+/** The grass heads written as operands of `node` (艹, ⺿, 艹󠄂 …), at any depth. @param {any} node @returns {string[]} */
+/** How far below the top of its operand's box a grass head's pair may end (`grassAgreesIn`). */
+const GRASS_TOP = 0.2
+const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node] : [])
+  : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
+/** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
+const mapLeaves = (node, change) => typeof node === 'string' ? change(node)
+  : Array.isArray(node) ? [node[0], ...node.slice(1).map(part => mapLeaves(part, change))] : node
+
 
 /** The widest neck, in units, a cross of a 艹 is parted from the strokes below it at: a little over
  *  the width of an upright, whose foot may stand in them. */
