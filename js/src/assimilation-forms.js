@@ -4,13 +4,13 @@
 // ⿰彳ヱ ↔ ⿰彳卫 / ⿰イヱ, ⿰丨云 ↔ ⿰ト云). Each entry records its evidence tier and source so
 // editorial correspondences stay distinct from attested ones.
 //
-// A family is one comparison group. Its forms fall into strands (`match`, the family's reference
-// unless a form names another): forms of one strand match one another in search, and forms of
-// different strands of a family are only offered for comparison, so a description written with
-// one is never taken for a description written with the other.
+// A family is one comparison group, and search finds every form of it from any other. Its forms
+// fall into strands (`strand`, the family's reference unless a form names another). Forms of one
+// strand are the same component; forms of different strands only may be (有可能統合), so a
+// description written with one is found by, but never rewritten to or filed as, the other.
 
 /** @typedef {'attested' | 'editorial'} EvidenceTier */
-/** @typedef {{ id: string, text: string, traits: { script: string }, relation: 'assimilation', tier: EvidenceTier, match: string }} AssimilationForm */
+/** @typedef {{ id: string, text: string, traits: { script: string }, relation: 'assimilation', tier: EvidenceTier, strand: string }} AssimilationForm */
 /** @typedef {{ id: string, kind: 'assimilation', subjects: string[], reference: string, axes: { id: 'script', property: 'assimilation', locus: { path: number[] }[], values: string[] }[], forms: AssimilationForm[], sources: string[] }} AssimilationFamily */
 
 const ISSUE_2576 = 'https://github.com/mkpoli/glyph-atlas/issues/2576'
@@ -22,7 +22,7 @@ const ISSUE_2752 = 'https://github.com/mkpoli/glyph-atlas/issues/2752'
 const ISSUE_779 = 'https://github.com/mkpoli/han-compose/issues/779'
 const UCD = 'https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt'
 
-/** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier, match?: string }[], sources: string[] }[]} */
+/** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier, strand?: string }[], sources: string[] }[]} */
 const ENTRIES = [
   {
     id: 'T',
@@ -221,8 +221,8 @@ const ENTRIES = [
     ],
     sources: [ISSUE_2576],
   },
-  // The crossed shapes compare as one group (#2752). 㐅 and 乂 are different characters, and
-  // ⿰㐅也 and ⿰X也 are recorded apart, so each strand matches only itself.
+  // The crossed shapes are searched as one group (#2752). 㐅 and 乂 are different characters,
+  // and X is a Latin letter: ⿰X也 finds ⿰㐅也 and ⿰乂也 without being one of their descriptions.
   {
     id: '㐅',
     reference: '㐅',
@@ -230,9 +230,9 @@ const ENTRIES = [
       { text: '㐅', script: 'han', tier: 'attested' },
       { text: 'ㄨ', script: 'bopomofo', tier: 'attested' },
       { text: '〤', script: 'suzhou', tier: 'editorial' },
-      { text: '乂', script: 'han', tier: 'attested', match: '乂' },
-      { text: 'メ', script: 'kana', tier: 'attested', match: '乂' },
-      { text: 'X', script: 'latin', tier: 'editorial', match: 'X' },
+      { text: '乂', script: 'han', tier: 'attested', strand: '乂' },
+      { text: 'メ', script: 'kana', tier: 'attested', strand: '乂' },
+      { text: 'X', script: 'latin', tier: 'editorial', strand: 'X' },
     ],
     sources: [ISSUE_2576, ISSUE_2616, ISSUE_779, ISSUE_2752],
   },
@@ -393,7 +393,7 @@ export const assimilationFamilies = Object.freeze(ENTRIES.map(entry => {
       traits: { script: form.script },
       relation: /** @type {const} */ ('assimilation'),
       tier: form.tier,
-      match: form.match ?? entry.reference,
+      strand: form.strand ?? entry.reference,
     })),
     sources: [...entry.sources],
   }
@@ -420,7 +420,10 @@ for (const family of assimilationFamilies) {
     else byText.set(form.text, [family])
     equivalents.set(form.text, equivalents.get(form.text) ?? [])
     options.set(form.text, options.get(form.text) ?? [])
-    for (const other of family.forms) add(other.match === form.match ? equivalents : options, form.text, other.text)
+    for (const other of family.forms) {
+      add(equivalents, form.text, other.text)
+      if (other.strand !== form.strand) add(options, form.text, other.text)
+    }
   }
 }
 for (const list of byText.values()) Object.freeze(list)
@@ -430,10 +433,11 @@ for (const peers of [...equivalents.values(), ...options.values()]) Object.freez
  * @param {string} text @returns {readonly AssimilationFamily[]} */
 export const assimilationFamiliesFor = text => byText.get(text) ?? []
 
-/** Cross-script assimilated counterparts of `text` in its own strand (excluding `text` itself), for search expansion.
+/** Cross-script assimilated counterparts of `text` (excluding `text` itself), for search expansion.
  * @param {string} text @returns {readonly string[]} */
 export const assimilationEquivalents = text => equivalents.get(text) ?? []
 
-/** Forms compared with `text` in its family but kept out of search expansion (e.g. `X` for `㐅`).
+/** Counterparts of `text` from other strands, which may be the same component but are not taken
+ * for it (e.g. `X` and `乂` for `㐅`): search finds them, and nothing rewrites one into another.
  * @param {string} text @returns {readonly string[]} */
 export const assimilationOptions = text => options.get(text) ?? []

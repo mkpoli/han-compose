@@ -55,7 +55,7 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('ㄙ')).toEqual(['厶', 'ム'])
   expect(assimilationEquivalents('ㄎ')).toEqual(['丂'])
   expect(assimilationEquivalents('ㄚ')).toEqual(['丫', 'Y'])
-  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', '〤'])
+  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', '〤', '乂', 'メ', 'X'])
   expect(assimilationEquivalents('ㆤ')).toEqual(['乜', 'セ'])
   expect(assimilationEquivalents('ㄝ')).toEqual(['𠃒', 'せ'])
   expect(assimilationEquivalents('ㄑ')).toEqual(['𡿨', 'く'])
@@ -72,21 +72,21 @@ test('assimilation lookup and search equivalents are symmetric without including
   }
 })
 
-test('crossed shapes compare as one family and match only within their strand', () => {
+test('crossed shapes are searched as one family and kept apart by strand', () => {
   const [family] = assimilationFamiliesFor('X')
   expect(family.id).toBe('assimilation/㐅')
   expect(family.subjects).toEqual(['㐅', 'ㄨ', '〤', '乂', 'メ', 'X'])
   for (const text of family.subjects) expect(assimilationFamiliesFor(text)).toEqual([family])
-  expect(family.forms.map(form => form.match)).toEqual(['㐅', '㐅', '㐅', '乂', '乂', 'X'])
+  expect(family.forms.map(form => form.strand)).toEqual(['㐅', '㐅', '㐅', '乂', '乂', 'X'])
 
-  expect(assimilationEquivalents('㐅')).toEqual(['ㄨ', '〤'])
-  expect(assimilationEquivalents('乂')).toEqual(['メ'])
-  expect(assimilationEquivalents('メ')).toEqual(['乂'])
-  expect(assimilationEquivalents('X')).toEqual([])
+  // ⿰X也, ⿰メ也 and ⿰乂也 all find ⿰㐅也.
+  expect(assimilationEquivalents('X')).toEqual(['㐅', 'ㄨ', '〤', '乂', 'メ'])
+  expect(assimilationEquivalents('メ')).toEqual(['㐅', 'ㄨ', '〤', '乂', 'X'])
 
   expect(assimilationOptions('X')).toEqual(['㐅', 'ㄨ', '〤', '乂', 'メ'])
   expect(assimilationOptions('㐅')).toEqual(['乂', 'メ', 'X'])
-  expect(assimilationOptions('メ')).toEqual(['㐅', 'ㄨ', '〤', 'X'])
+  expect(assimilationOptions('乂')).toEqual(['㐅', 'ㄨ', '〤', 'X'])
+  expect(assimilationOptions('ㄨ')).toEqual(['乂', 'メ', 'X'])
   expect(assimilationOptions('T')).toEqual([])
   expect(assimilationOptions('木')).toEqual([])
 
