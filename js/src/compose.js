@@ -59,6 +59,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { EM_BOX, area, centre, contourSections, count, cutContours, derived, drawnBox, drawnContours, fill, fitted, grown, groupRings, joinedDrawing, makePart, mapped, partInk, partOf,
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
+import { headLean } from './head-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1785,6 +1786,10 @@ export class Composer {
     this._splitGrass = undefined
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     this._hostGrass = new WeakMap()
+    /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
+    this._headScale = undefined
+    /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
+    this._heads = new Map()
     this.spelled = new Set(m.spelled)
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
     this.rooms = m.rooms ?? {}
@@ -2152,16 +2157,28 @@ export class Composer {
    * differs is no drawing of `node`, which is then composed from its parts; a split head that names
    * no character takes the glyph of the sequence written with 艹, where that glyph splits its head.
    * A glyphless character and a description with no grass head keep `encoded`. Only the Sans face
-   * reads its heads so: a serif's strokes can pass for two halves where the head is joined.
+   * reads its heads so: a serif's strokes can pass for two halves where the head is joined. The head
+   * over 幺幺 is read the same way in every face that tells its own 兹 from its 茲 (`headIn`): a
+   * description writing 兹 takes no glyph drawing 茲 there, and one writing 茲 takes the glyph of
+   * the same description written with 兹 where that glyph draws 茲.
    * @param {any[]} node @param {string | null} encoded
    */
   grassGlyph(node, encoded) {
-    const heads = this.fontStyle === 'sans' ? grassHeads(node) : []
-    if (!heads.length) return encoded
+    const grass = this.fontStyle === 'sans' ? grassHeads(node) : []
+    const twins = this.twinHeads(node)
+    if (!grass.length && !twins.length) return encoded
     if (encoded) return this.excluded(encoded) || !this.glyph(encoded) || this.grassAgrees(encoded, node) ? encoded : null
-    if (!heads.some(head => grassShape(head) === '⺿')) return null
-    const plain = this.bySequence(keyOf(mapLeaves(node, leaf => grassShape(leaf) === '⺿' ? '艹' : leaf)))
-    return plain && !this.excluded(plain) && this.glyph(plain) && this.grassAgrees(plain, node) ? plain : null
+    const agrees = name => name && !this.excluded(name) && this.glyph(name) && this.grassAgrees(name, node) ? name : null
+    if (grass.some(head => grassShape(head) === '⺿')) {
+      const plain = agrees(this.bySequence(keyOf(mapLeaves(node, leaf => grassShape(leaf) === '⺿' ? '艹' : leaf))))
+      if (plain) return plain
+    }
+    // ⿰女⿱茲心 names no character, but 嬨, spelled with 兹, draws 茲 in Noto Sans CJK JP.
+    if (twins.some(leaf => HEAD_TWINS.has(leaf))) {
+      const other = mapLeaves(node, leaf => HEAD_TWINS.get(leaf) ?? leaf)
+      return agrees(this.bySequence(keyOf(other))) ?? agrees(this.bySequence(keyOf(this.joined(other))))
+    }
+    return null
   }
   /** Whether each grass head `node` writes is split or joined in `char`'s glyph as `node` writes it.
    *  A head is split where the glyph's outlines hold two halves of one (`grassPairs`) in the box the
@@ -2178,15 +2195,20 @@ export class Composer {
    * @param {any} glyph @param {number[] | undefined} owned @param {any} node
    */
   grassAgreesIn(glyph, owned, node) {
-    const groups = grassPairs(glyph, owned)
-    const plainSplit = this.splitGrass()
+    const groups = this.fontStyle === 'sans' ? grassPairs(glyph, owned) : []
+    const plainSplit = this.fontStyle === 'sans' && this.splitGrass()
     const whole = tightBox(glyph)
     let agrees = true
     const visit = (part, box) => {
       if (!agrees) return
       if (typeof part === 'string') {
         const shape = grassShape(part)
-        if (!shape) return
+        if (!shape) {
+          const want = this.headOf(part), drawn = want && this.headIn(glyph, box)
+          if (drawn && drawn !== want) agrees = false
+          return
+        }
+        if (this.fontStyle !== 'sans') return
         if (shape === '⻀') { agrees = false; return }
         const wanted = shape === '⺿' || part === '艹' && plainSplit
         const split = groups.some(({ box: g }) => {
@@ -2218,7 +2240,7 @@ export class Composer {
    * @param {any} h @param {any} node
    */
   hostGrassAgrees(h, node) {
-    if (this.fontStyle !== 'sans' || !grassHeads(node).length) return true
+    if (!(this.fontStyle === 'sans' && grassHeads(node).length) && !this.twinHeads(node).length) return true
     let known = this._hostGrass.get(h)
     if (!known) this._hostGrass.set(h, known = new Map())
     const key = keyOf(node)
@@ -2228,6 +2250,52 @@ export class Composer {
       known.set(key, !piece?.contours?.length || this.grassAgreesIn(piece, undefined, node))
     }
     return known.get(key)
+  }
+  /**
+   * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
+   * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
+   * head is one brush stroke). Null until both glyphs are loaded.
+   */
+  headScale() {
+    if (this._headScale !== undefined) return this._headScale
+    const dots = this.glyph('兹'), grass = this.glyph('茲')
+    if (!dots || !grass) return null
+    const a = headLean(dots, tightBox(dots)), b = headLean(grass, tightBox(grass))
+    this._headScale = a !== null && b !== null && a - b >= HEAD_GAP ? { mid: (a + b) / 2, margin: (a - b) / 4 } : null
+    return this._headScale
+  }
+  /** The head over 幺幺 `glyph` draws in `region`: 兹 (dots), 茲 (grass), or null where it cannot be
+   *  read. @param {any} glyph @param {number[]} region */
+  headIn(glyph, region) {
+    const scale = this.headScale()
+    if (!scale) return null
+    const lean = headLean(glyph, region)
+    if (lean === null || Math.abs(lean - scale.mid) < scale.margin) return null
+    return lean > scale.mid ? '兹' : '茲'
+  }
+  /** The head a leaf names: 兹 and 茲 their own, a character holding either (慈, 滋) the one its
+   *  glyph draws here, else null. @param {string} leaf */
+  headOf(leaf) {
+    if (HEAD_TWINS.has(leaf)) return this.headScale() ? leaf : null
+    const heads = this._heads ??= new Map()
+    if (heads.has(leaf)) return heads.get(leaf) ?? null
+    if (!this.holdsHead(leaf)) { heads.set(leaf, null); return null }
+    const glyph = this.glyph(leaf), head = glyph ? this.headIn(glyph, tightBox(glyph)) : null
+    if (glyph && this.headScale()) heads.set(leaf, head)
+    return head
+  }
+  /** Whether `ch` is written with 兹 or 茲, at most two characters down, as the identity table
+   *  spells it: reading it loads no record. @param {string} ch */
+  holdsHead(ch, depth = 0) {
+    const identity = this.data?.identity
+    const sequence = identity ? identity(ch)?.s ?? null : this.sequenceOf(ch)
+    if (!sequence || sequence === ch) return false
+    return [...sequence].some(part => HEAD_TWINS.has(part) || depth < 1 && part !== ch && /\p{Script=Han}/u.test(part) && this.holdsHead(part, depth + 1))
+  }
+  /** The leaves of `node` that name a head over 幺幺 (`headOf`). @param {any} node @returns {string[]} */
+  twinHeads(node) {
+    if (typeof node === 'string') return this.headOf(node) ? [node] : []
+    return Array.isArray(node) ? node.slice(1).flatMap(part => this.twinHeads(part)) : []
   }
   /** Whether this face's own 艹 splits its head in two. */
   splitGrass() {
@@ -11708,6 +11776,10 @@ const GRASS = new Set(['艹', '⺾', '⺿', '⻀'])
 /** The grass heads written as operands of `node` (艹, ⺿, 艹󠄂 …), at any depth. @param {any} node @returns {string[]} */
 /** How far below the top of its operand's box a grass head's pair may end (`grassAgreesIn`). */
 const GRASS_TOP = 0.2
+/** 兹 and 茲, each the other with its head over 幺幺 changed (`headIn`). */
+const HEAD_TWINS = new Map([['兹', '茲'], ['茲', '兹']])
+/** The least difference of lean a face's 兹 and 茲 heads must show for its heads to be read (`headScale`). */
+const HEAD_GAP = 0.2
 const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node] : [])
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
