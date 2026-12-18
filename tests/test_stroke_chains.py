@@ -99,3 +99,9 @@ def test_runs_of_segments_are_joined_into_one_contour():
     assert [op for op, _, _ in joined.ops] == ["moveTo", "lineTo", "lineTo", "lineTo", "lineTo"]
     assert joined.light.tolist() == [[100, 0], [100, 100], [0, 100], [300, 100], [200, 100]]
     assert joined.heavy.tolist() == (joined.light + 1).tolist()
+
+
+def test_an_excluded_stroke_of_the_corrected_spelling_keeps_a_chain_out():
+    # #(PHPHwg) is drawn as #(丿乙): excluding 乙 excludes it.
+    assert fixture(exclude=["乙"])._excludes_leaf("#(PHPHwg)")
+    assert not fixture()._excludes_leaf("#(PHPHwg)")

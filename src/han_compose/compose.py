@@ -4101,7 +4101,9 @@ class Composer:
             return True
         if isinstance(node, tuple):
             return any(self._excludes_leaf(child) for child in node[1:])
-        strokes = [ch for ch in node[2:-1] if ord(ch) > 0x7F] if node.startswith("#(") else []
+        # A chain's strokes as written and as drawn, after its correction or alias.
+        spellings = (node, drawing_chain(node)) if node.startswith("#(") else ()
+        strokes = [ch for text in spellings for ch in text[2:-1] if ord(ch) > 0x7F]
         return node in self.exclude or any(ch in self.exclude for ch in strokes)
 
     def _host_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
