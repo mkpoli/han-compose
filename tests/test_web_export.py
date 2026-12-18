@@ -925,3 +925,25 @@ def test_a_changed_record_and_a_changed_layout_are_named(exported, tmp_path: Pat
     assert report["files"] == ["layout.json"]
     assert report["records"]["changed"] == 1 and report["records"]["changed_keys"] == ["可"]
     assert report["hosts"]["changed"] == 0
+
+
+def test_a_commit_the_browser_engine_keys_drawing_data_by_is_a_difference(exported, tmp_path: Path, monkeypatch) -> None:
+    a, b, _ = exported
+    renamed = tmp_path / "keyed"
+    shutil.copytree(b, renamed)
+    manifest = json.loads((renamed / "manifest.json").read_text(encoding="utf-8"))
+    manifest["composer"]["commit"] = "0123456789ab"
+    (renamed / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    monkeypatch.setattr(web_export, "_commit_keyed", lambda: {"0123456789ab": {"⿰亻可": [0, 0, 900, 900]}})
+    report = web_export.compare(a, renamed)
+    assert not report["same"] and report["files"] == ["manifest.json"]
+
+
+def test_the_host_places_a_manifest_lists_are_compared(exported, tmp_path: Path) -> None:
+    a, b, _ = exported
+    listed = tmp_path / "listed"
+    shutil.copytree(b, listed)
+    manifest = json.loads((listed / "manifest.json").read_text(encoding="utf-8"))
+    manifest["files"]["hosts"]["places"] = ["L\t可"]
+    (listed / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert web_export.compare(a, listed)["files"] == ["manifest.json"]

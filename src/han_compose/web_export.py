@@ -1831,6 +1831,16 @@ def _pack_pending(out: Path, manifest: dict, log, changed: list[str]) -> dict:
 
 #: What names the export that wrote a folder rather than what it draws: left out when two folders are compared.
 _NAMING = {"version", "pack"}
+#: The browser engine's table of ink boxes by export commit (`js/src/chain-ink.js`): the one place a
+#: port draws by the commit an export names.
+COMMIT_KEYED = "js/src/chain-ink-metrics.json"
+
+
+def _commit_keyed() -> dict:
+    from .vocab import ROOT
+
+    path = ROOT / COMMIT_KEYED
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 #: The keys `compare` lists of each kind, at most.
 COMPARE_SAMPLE = 20
 
@@ -1843,16 +1853,19 @@ def _drawn(name: str, data: bytes):
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if k not in _NAMING}
         if name == "manifest.json":
-            value.pop("files", None)
-            value["composer"] = {k: v for k, v in value.get("composer", {}).items() if k not in ("commit", "dirty")}
+            # The commit stands in for what the browser engine keys by it.
+            composer = value.get("composer", {})
+            value["composer"] = {k: v for k, v in composer.items() if k not in ("commit", "dirty")}
+            value["composer"]["keyed"] = _commit_keyed().get(composer.get("commit"))
     return value
 
 
 def compare(old: Path, new: Path) -> dict:
     """What differs between two packed exports of one style: the top-level files read as drawing data
-    (the version, the commit and the shard summaries left out), and every record and host list by
-    key. A shard whose bytes are the same in both is not decoded. `same` is true when nothing a port
-    reads differs, so `new` need not be published in place of `old`."""
+    (the version and the commit left out, but what `COMMIT_KEYED` holds for the commit kept), and
+    every record and host list by key. A shard whose bytes are the same in both is not decoded.
+    `same` is true when nothing a port reads differs, so `new` need not be published in place of
+    `old`."""
     files = sorted({p.name for folder in (old, new) for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")})
     differ = []
     for name in files:
