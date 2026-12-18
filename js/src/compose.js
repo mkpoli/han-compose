@@ -1315,6 +1315,34 @@ const HUI_CUTS = {
   ],
 }
 
+/** The median thickness of a part's level strokes as drawn, in font units: its vertical runs of ink
+ *  shorter than `reach` that the same run continues at the same height twice its own length along.
+ *  An upright's run is longer, and a slant's moves up or down. */
+const levelStroke = (part, reach, size = 256) => {
+  const box = drawnBox(part), unit = (box[3] - box[1]) / size
+  if (!(unit > 0)) return 0
+  const mask = fill(groupRings([part]), size, box), columns = []
+  for (let c = 0; c < size; c++) {
+    const runs = []
+    let run = 0
+    for (let r = 0; r <= size; r++) {
+      if (r < size && mask[r * size + c] === 1) run++
+      else if (run) { runs.push([r - run, run]); run = 0 }
+    }
+    columns.push(runs)
+  }
+  const level = []
+  for (const [c, runs] of columns.entries()) {
+    for (const [top, run] of runs) {
+      if (run * unit >= reach) continue
+      const along = columns[c + 2 * run], slack = Math.max(1, run * 0.25)
+      if (along?.some(([t, n]) => Math.abs(t - top) <= slack && Math.abs(n - run) <= slack)) level.push(run * unit)
+    }
+  }
+  level.sort((a, b) => a - b)
+  return level.length ? level[level.length >> 1] : 0
+}
+
 /** The contours of 彳, 山, 糸 and 攵 in a drawn 徽, or null where its 一 cannot be told from them. */
 const huiParts = (hui, record) => {
   const cuts = record && HUI_CUTS[outlineDigest(record.p)]
@@ -8435,15 +8463,21 @@ export class Composer {
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
     const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
-    // 山 and 糸 are taller than 徽 draws them, and their level strokes thicker by as much: weigh
-    // them back to the level stroke of the columns beside them.
-    const stem = this.stem0, level = scaleOf(parts[0])[1], width = hui.contours[0]?.width
-    const grownBy = this.staticFace && width?.[1] ? (stem[1][1] - stem[1][0]) / width[1] : stem[1][1] / stem[1][0] - 1
-    if (grownBy > 0 && level > 0) {
-      for (const part of [parts[1], parts[2]]) {
-        const taller = scaleOf(part)[1] / level
-        if (taller > 1) part.weight = [0, growthDirection(part) * Math.max(-0.6, (1 / taller - 1) / grownBy)]
+    // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
+    // as much, solving for the weight at which the measured level stroke is back to its own.
+    const reach = 3 * this.stem0[1][0]
+    for (const part of [parts[1], parts[2]]) {
+      const taller = scaleOf(part)[1] / scaleOf(parts[0])[1]
+      if (!(taller > 1)) continue
+      const at = weight => { part.weight = [0, weight]; return levelStroke(part, reach) - aim }
+      const aim = levelStroke(part, reach) / taller
+      // Secant steps from no weight and half the lightest, held within the weights a part may take.
+      let [a, fa] = [0, at(0)], [b, fb] = [-0.5 * growthDirection(part), at(-0.5 * growthDirection(part))]
+      for (let step = 0; step < 3 && fb !== fa && Math.abs(fb) > 0.5; step++) {
+        const next = Math.max(-0.6, Math.min(0.6, b - fb * (b - a) / (fb - fa)))
+        ;[a, fa, b, fb] = [b, fb, next, at(next)]
       }
+      part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
     }
     return parts
   }
