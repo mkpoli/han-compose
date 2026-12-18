@@ -600,9 +600,6 @@ def recorded_chain_char(text: str) -> str | None:
 #: from Noto (`js/`'s `notoFallbackFrames`). Yi Bai, ids_lv2.txt at 2597437b: 馬 is ⿹⿷#(-一丨b𠃌)𰀁灬
 #: and 島 is ⿱丿⿹⿷⿴#(一-𠃍丨b𠃌)一一山. https://github.com/yi-bai/ids/blob/2597437b/ids_lv2.txt
 NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
-#: The fitting rules some host cuts carry beyond their contours, which `js/` applies and this
-#: composer does not yet: a chain that carries one is left to the other ways of drawing it.
-HOST_CHAIN_FITTING = frozenset({"uprightGap", "strokeSpans", "standalonePen", "hookRun", "standaloneNativeSize"})
 
 
 @cache
@@ -632,6 +629,85 @@ def reconnected(contours: list[Contour], runs: list[list[int]]) -> Contour:
                    np.array([p for _, points in light for p in points], dtype=float),
                    np.array([p for _, points in heavy for p in points], dtype=float),
                    width=source.width, foreign=source.foreign, kindred=source.kindred)
+
+
+def fit_stroke_spans(piece: Part, spans: list, box: Box, hook_run: list | None = None,
+                     pen: dict | None = None) -> Part:
+    """`piece` brought to the size of `box` by stretching only its registered spans, `[lo, hi]` on
+    each axis, so its strokes keep their width (`js/`'s `fitStrokeSpans`). A hook run
+    `[contour, first point, last point, anchor point]` moves across with its anchor; a pen's scale
+    and rise give a wide standalone form the rising bars of its host (Kai 㠯 from 官)."""
+    scale = pen["scale"] if pen else 1.0
+    growth = [(box[a + 2] - box[a]) / scale - (piece.box[a + 2] - piece.box[a]) for a in (0, 1)]
+    rise = (pen or {}).get("rise", 0.0) if growth[0] > 0 else 0.0
+    growth[1] -= growth[0] * rise
+    shifts = [max(growth[a] / len(spans[a]), *(lo - hi for lo, hi in spans[a])) for a in (0, 1)]
+
+    def shift_at(axis: int, station: np.ndarray) -> np.ndarray:
+        return sum(shifts[axis] * np.clip((station - lo) / (hi - lo), 0, 1) for lo, hi in spans[axis])
+
+    contours = []
+    for index, contour in enumerate(piece.contours):
+        hook = hook_run if hook_run and hook_run[0] == index else None
+        light = contour.light
+
+        def stretch(points: np.ndarray) -> np.ndarray:
+            # A hook's contour is shifted by its light master's stations, so the grown master keeps
+            # its brush weight.
+            stations = light.copy() if hook else points.copy()
+            if hook:
+                stations[hook[1]:hook[2] + 1, 0] = light[hook[3], 0]
+            out = points.copy()
+            out[:, 0] += shift_at(0, stations[:, 0])
+            out[:, 1] += shift_at(1, stations[:, 1]) + (rise * shift_at(0, points[:, 0]) if rise else 0)
+            return out
+
+        contours.append(Contour(contour.ops, stretch(light), stretch(contour.heavy), width=contour.width,
+                                foreign=contour.foreign, kindred=contour.kindred))
+    return Part(contours)
+
+
+def widen_upright_gap(piece: Part, gap: list[float], box: Box) -> Part:
+    """`piece` widened to the proportions of `box` inside the clear strip `gap` between its two
+    uprights, so the strokes either side keep one scale (`js/`'s `widenUprightGap`, for 亞's sides)."""
+    x0, y0, x1, y1 = piece.box
+    extra = (y1 - y0) * (box[2] - box[0]) / (box[3] - box[1]) - (x1 - x0)
+    if extra <= 0:
+        return piece
+    left, right = gap
+
+    def spread(points: np.ndarray) -> np.ndarray:
+        out = points.copy()
+        out[:, 0] += extra * np.clip((points[:, 0] - left) / (right - left), 0, 1)
+        return out
+
+    return Part([Contour(c.ops, spread(c.light), spread(c.heavy), width=c.width, foreign=c.foreign, kindred=c.kindred)
+                 for c in piece.contours])
+
+
+def fit_nested_host_chains(placed: list[Placed]) -> None:
+    """Each host chain cut with spans refitted to its final box with one pen scale, keeping at least
+    half of every span so its bars keep room between their joins (`js/`'s `fitNestedHostChains`)."""
+    for part in placed:
+        if getattr(part, "spans", None) is None:
+            continue
+        spans, hook_run = part.spans
+        part.spans = None
+        widths = (part.target[2] - part.target[0], part.target[3] - part.target[1])
+        if min(widths) <= 0:
+            continue
+        native = part.part
+        scale = 1.0
+        for axis, ranges in enumerate(spans):
+            extent = native.box[axis + 2] - native.box[axis]
+            # A moved hook reaches into the span beside its stem: a narrow box scales it evenly.
+            if axis == 0 and hook_run:
+                scale = min(scale, widths[axis] / extent)
+            else:
+                shortest = min(hi - lo for lo, hi in ranges)
+                scale = min(scale, widths[axis] / (extent - len(ranges) * shortest / 2))
+        outline = fit_stroke_spans(native, spans, (0, 0, widths[0] / scale, widths[1] / scale), hook_run)
+        part.part, part.source = outline, outline.box
 
 
 def host_chain_piece(glyph: Part, cuts: list) -> Part:
@@ -1973,6 +2049,9 @@ class Placed:
     cut: bool = False
     #: Whether the part keeps the size and weight it was placed at, whatever the character's density.
     fixed: bool = False
+    #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
+    #: it (`fit_nested_host_chains`).
+    spans: tuple | None = None
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -3978,6 +4057,7 @@ class Composer:
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
             placed = type(placed)(carried[id(p)] for p in placed)
+        fit_nested_host_chains(placed)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
@@ -4160,14 +4240,14 @@ class Composer:
 
         chain = drawing_chain(node)
         source = _host_chain_cuts().get(chain)
-        if source is None or HOST_CHAIN_FITTING & source.keys():
+        if source is None:
             return None
         style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
         cut = source["faces"].get(style)
         char = cut[0] if cut else source["host"] if chain in NOTO_FALLBACK_FRAMES else None
         if not char or self._excludes_leaf(node) or {chain, char, source["host"]} & self.exclude:
             return None
-        glyph = self.font.glyph(char)
+        glyph = self.font.glyph(char) if self.font.own(char) else None
         if glyph is None:
             return None
         digest = outline_digest(part_record(glyph)["p"])
@@ -4180,10 +4260,33 @@ class Composer:
         face = next((f for f in faces if matches(f)), None)
         if face is None:
             return None
-        piece = host_chain_piece(glyph, source["faces"][face][2])
+        native = host_chain_piece(glyph, source["faces"][face][2])
+        origin = f"chain {node}, cut from {char}"
+        if at_root and source.get("standaloneNativeSize"):
+            # The turn of 乐 spans its character: alone, it keeps its size and weight, its centre
+            # moved to the face's.
+            shift = [(self.face[a] + self.face[a + 2] - native.box[a] - native.box[a + 2]) / 2 for a in (0, 1)]
+            frame = tuple(edge + shift[i % 2] for i, edge in enumerate(native.box))
+            target = fitted(native.box, mapped(frame, self.face, region), 1.0)
+            return [Placed(native, native.box, target, native=self.ink(node, native), origin=origin, fixed=True)]
+        spans = source.get("strokeSpans", {}).get(face)
+        hook_run = source.get("hookRun", {}).get(face)
+        pen = source.get("standalonePen", {}).get(face)
+        gap = source.get("uprightGap", {}).get(style)
+        # Alone, a cut that can stretch fills the writing face, as the ink `js/`'s published exports
+        # drew it with (`chain-ink-metrics.json`) does; a pen frames it by its host's own box.
+        frame = None
+        if at_root and spans and pen:
+            host = self.font.glyph(source["host"])
+            frame = fitted(host.box if host is not None else native.box, self.face)
+        elif at_root and (spans or gap):
+            frame = self.face
+        piece = (fit_stroke_spans(native, spans, frame, hook_run, pen) if spans and frame
+                 else widen_upright_gap(native, gap, frame) if gap and frame else native)
         # At the root the cut keeps where it stands in its host; inside a description it fills its box.
-        target = mapped(piece.box, self.face, region) if at_root else region
-        return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=f"chain {node}, cut from {char}")]
+        target = mapped(frame or piece.box, self.face, region) if at_root else region
+        return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=origin,
+                       spans=(spans, hook_run) if spans and not at_root else None)]
 
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
@@ -4260,7 +4363,12 @@ class Composer:
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
         recorded = recorded_chain_char(text)
-        if (recorded and recorded not in self.exclude and not self._excludes_leaf(node)
+        if (recorded == "㠯" and style == "regular" and isinstance(node, str) and node.startswith("#(")
+                and recorded not in self.exclude and (cut := self._host_chain(node, region, at_root))):
+            # A component can close a counter its freestanding character leaves open: Kai 㠯 as 官 draws it.
+            return cut
+        # Only the style's own font draws the attested glyph: a fallback's is another design.
+        if (recorded and recorded not in self.exclude and not self._excludes_leaf(node) and self.font.own(recorded)
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if isinstance(node, str) and node.startswith("#(") and (cut := self._host_chain(node, region, at_root)):
