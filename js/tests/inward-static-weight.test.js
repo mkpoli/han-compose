@@ -26,3 +26,18 @@ it('reads an export older than the weighted flag that draws at one weight as a s
     expect(new Composer(loaded.store(), { fontStyle: 'pen-writing' }).staticFace).toBe(expected)
   }
 })
+
+it('brings every part of a face grown inward to the stroke the parts draw in their own glyphs', async () => {
+  const loaded = exportWith({})
+  await loaded.ready()
+  const composer = new Composer(loaded.store(), { fontStyle: 'pen-writing' })
+  const frame = part([0, 0, 500, 1000], [0, 0, 500, 1000], [50, 40])
+  const thin = part([0, 0, 1000, 1000], [0, 0, 500, 500], [50, 40])
+  const heavy = part([0, 0, 1000, 1000], [0, 0, 1000, 1000], [60, 48])
+  composer.staticBalance([frame, thin, heavy])
+  // Toward the inward master thins: the heavy part takes a positive weight, the thin one a negative one,
+  // past what the half limit of a face grown outward would allow.
+  expect(heavy.weight[0]).toBeGreaterThan(0)
+  expect(thin.weight[0]).toBeLessThan(-0.375)
+  expect(thin.weight[0]).toBeGreaterThanOrEqual(-1)
+})

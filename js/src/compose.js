@@ -10342,7 +10342,7 @@ export class Composer {
     })
     // A face whose contours wind the other way grows its synthetic heavy master inward; a negative
     // weight then takes the part outward, past the light master.
-    const directions = group.map(p => {
+    const growth = group.map(p => {
       const ink = w => {
         const was = p.weight
         p.weight = [w, w]
@@ -10350,9 +10350,23 @@ export class Composer {
         p.weight = was
         return mask.reduce((sum, value) => sum + value, 0)
       }
-      return ink(1) >= ink(0) ? 1 : -1
+      return ink(1) - ink(0)
     })
+    // A part too small for the raster to see its master move grows as the rest of the drawing does.
+    const overall = growth.reduce((sum, value) => sum + value, 0)
+    const directions = growth.map(value => (value || overall) >= 0 ? 1 : -1)
+    // A face whose heavy master grows inward thins a part by moving toward it, which keeps its outline
+    // whole: every part there is brought to the stroke the parts draw in their own glyphs, as their
+    // ink weighs it.
+    const thins = directions.every(direction => direction < 0)
+    const inks = group.map(p => { const [sx, sy] = scaleOf(p); return (p.inkLength ?? partInk(p.part)) * (sx + sy) / 2 })
+    const own = group.map(p => p.part.contours[0]?.width ?? null)
     const aim = [0, 1].map(axis => {
+      if (thins) {
+        const kept = own.map((w, i) => [w?.[axis] ?? 0, inks[i]]).filter(([w, ink]) => w > 0 && ink > 0)
+        const total = kept.reduce((sum, [, ink]) => sum + ink, 0)
+        if (total > 0) return Math.exp(kept.reduce((sum, [w, ink]) => sum + ink * Math.log(w), 0) / total)
+      }
       const values = widths.map(w => w[axis]).sort((a, b) => a - b)
       return values[Math.round((values.length - 1) * 0.75)] ?? 0
     })
@@ -10361,13 +10375,15 @@ export class Composer {
       if (p.empty !== undefined || p.fixed) continue
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
-        if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+        if (!(current > 0) || ratio[axis] <= 0 || (current >= aim[axis] && !thins)) return 0
         const contour = p.part.contours[0]
         const grownBy = contour?.width && !contour.kindred && !contour.foreign
           ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
           : ratio[axis]
-        const limit = directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy)
+        // A face grown inward draws a part out past its light master by as much as the master grows.
+        const limit = directions[i] > 0 ? STATIC_WEIGHT : thins ? 1 : STATIC_WEIGHT / 2
+        // Thinning moves toward the heavy master, as far as the master goes.
+        const lift = Math.max(-1, Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy))
         return directions[i] * lift
       })
     }
