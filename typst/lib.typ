@@ -18,6 +18,11 @@
 #let _units = 1000
 #let _descent = 12%
 
+/// How far above its font's baseline the composer draws each style, in thousandths of the em
+/// (`y_shift` in han-compose's `Style`): it lifts a face whose ideographs sit low to where Noto CJK's
+/// stand. A style missing here is drawn on its font's baseline.
+#let lifts = (woodblock: 31.0, regular: 79.2)
+
 #let _format = 1
 #let _choices = "; the styles are " + styles.join(", ")
 
@@ -111,9 +116,16 @@
   /// - style (str): the style to draw in.
   /// - size (length): the character's em; the text size by default.
   /// - fill (color, gradient, tiling, auto): its paint; the text's by default.
-  /// - baseline (relative): how far the box hangs below the baseline.
+  /// - baseline (relative, auto): how far the box hangs below the baseline; by default as far as
+  ///   sets the drawing on the baseline of the style's font, undoing its `lifts`.
   /// -> content
-  (ids, style: auto, size: 1em, fill: auto, baseline: _descent) => {
+  (
+    ids,
+    style: auto,
+    size: 1em,
+    fill: auto,
+    baseline: auto,
+  ) => {
     let ids = _text(ids)
     let style = if style == auto { default-style } else { style }
     assert(style in styles, message: "han: no style " + repr(style) + _choices)
@@ -125,6 +137,9 @@
       let drawn = if record == none { _missing(ids, em, ink) } else {
         _glyph(record, em, ink)
       }
+      let baseline = if baseline == auto {
+        _descent + lifts.at(style, default: 0) / _units * 100%
+      } else { baseline }
       box(width: em, height: em, baseline: baseline, drawn)
     }
   }
