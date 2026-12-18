@@ -6740,7 +6740,6 @@ export class Composer {
       const scored = []
       for (const [h, alien] of candidates) {
         if (this.excluded(h.h)) continue
-        if (!this.hostGrassAgrees(h, node)) continue
         if (hand !== null) {
           // The hand an entry's node writes (`hd`).
           if (h.hd !== hand) continue
@@ -6753,7 +6752,20 @@ export class Composer {
       const cmp4 = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]) || (a[3] - b[3])
       const ordered = scored.slice().sort(cmp4)
       const limit = isPlaced ? 32 : 16
-      const mineAll = ordered.filter(r => r[4].v === 1), foreignAll = ordered.filter(r => r[4].v !== 1)
+      // A host's grass heads are read from its glyph, which loads its record: only as many are read as
+      // the hosts weighed need (`hostGrassAgrees`).
+      const agreeing = rows => {
+        const kept = []
+        let next = 0
+        return count => {
+          while (kept.length < count && next < rows.length) {
+            const row = rows[next++]
+            if (this.hostGrassAgrees(row[4], node)) kept.push(row)
+          }
+          return kept.slice(0, count)
+        }
+      }
+      const mineAll = agreeing(ordered.filter(r => r[4].v === 1)), foreignAll = agreeing(ordered.filter(r => r[4].v !== 1))
       const found = []
       const scoreCandidate = ([notExact, alien, ratio, depth, h]) => {
         // An entry the composer could not cut takes its place among those weighed, and is passed over.
@@ -6787,13 +6799,13 @@ export class Composer {
         return [notExact, ratio + shape + 0.5 * size + stretch + 0.1 * depth + near + C.KIN_COST * alien
           + C.FOREIGN_COST * (h.v !== 1) + C.UNJAPANESE_COST * (h.j !== 1), h, b]
       }
-      for (const row of [...mineAll.slice(0, limit), ...foreignAll.slice(0, limit)].sort(cmp4)) {
+      for (const row of [...mineAll(limit), ...foreignAll(limit)].sort(cmp4)) {
         const entry = scoreCandidate(row)
         if (entry) found.push(entry)
       }
-      if (mineAll.length > limit && !found.some(r => r[2].v === 1)) {
+      if (!found.some(r => r[2].v === 1) && mineAll(limit + 1).length > limit) {
         let extraOwn = 0
-        for (const row of mineAll.slice(limit, limit + 64)) {
+        for (const row of mineAll(limit + 64).slice(limit)) {
           const entry = scoreCandidate(row)
           if (entry) {
             found.push(entry)
@@ -8449,14 +8461,14 @@ export class Composer {
           if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
-          if (!this.hostGrassAgrees(h, node)) continue
           if (isLeaf && h.v !== 1) continue
           const cut = this.cutOf(h)
           if (stroked && cut.count !== need) continue
           if (cut.count < C.INSTANCE_KEPT * need) continue
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
-          if (s <= C.STRETCH && (!best || s < best[0])) best = [s, h]
+          // Read last: a host's grass heads load its record (`hostGrassAgrees`).
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node)) best = [s, h]
         }
       }
     }
