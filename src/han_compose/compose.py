@@ -4288,6 +4288,26 @@ class Composer:
         return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=origin,
                        spans=(spans, hook_run) if spans and not at_root else None)]
 
+    def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
+        alone it keeps its own size within the face; inside a description it fills its box."""
+        from .stroke_chain import chain_form
+
+        if self._excludes_leaf(node) or drawing_chain(node) in self.exclude:
+            return None
+        forms = self.__dict__.setdefault("_chain_forms", {})
+        if node not in forms:
+            forms[node] = chain_form(node, lambda ch: None if ch in self.exclude else self.font.glyph(ch))
+        form = forms[node]
+        if form is None:
+            return None
+        x0, y0, x1, y1 = mapped(form["frame"], self.face, region)
+        target = (max(x0, region[0]), max(y0, region[1]), min(x1, region[2]), min(y1, region[3])) if at_root else region
+        corrected = CHAIN_CORRECTIONS.get(node)
+        origin = f"chain {node}, reference {corrected}" if corrected else f"chain {node}"
+        return [Placed(part, part.box, mapped(part.box, form["frame"], target), native=form["ink"], origin=origin)
+                for part in form["parts"]]
+
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
         from .web_export import decode_part, outline_digest, part_record
@@ -4371,8 +4391,9 @@ class Composer:
         if (recorded and recorded not in self.exclude and not self._excludes_leaf(node) and self.font.own(recorded)
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
-        if isinstance(node, str) and node.startswith("#(") and (cut := self._host_chain(node, region, at_root)):
-            return cut
+        if isinstance(node, str) and node.startswith("#(") and (
+                drawn := self._host_chain(node, region, at_root) or self._chain_form(node, region, at_root)):
+            return drawn
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
         if isinstance(node, str) and is_jamo_run(node):
