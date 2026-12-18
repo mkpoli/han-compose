@@ -127,6 +127,26 @@ describe('native 徽 identity and frame extraction across all faces', () => {
     })
   }
 
+  it('preloads 徽 for another part beside its 山 and 糸', () => {
+    expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '力'], 'sans')).toContain('徽')
+    expect(designedSources(['⿲', '女', ['⿱', '山', '糸'], '攵'], 'sans')).toContain('徽')
+  })
+  for (const [fontStyle, dir] of [['serif', path.join(exportsDir, 'serif-bdfd736')], ...kinFaces]) {
+    it.if(fs.existsSync(dir))(`draws another right part into the room of 徽's 攵 in ${fontStyle}`, async () => {
+      const src = localSource(dir)
+      for (const sequence of ['⿲彳⿱山糸力', '⿲彳⿱山糸寸']) {
+        const { origins } = await compose(src, sequence, { fontStyle })
+        expect(origins.slice(0, 3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+        expect(origins[3]).not.toBe('host 徽')
+      }
+    })
+  }
+  const woodblockDir = path.join(exportsDir, 'woodblock-bc98276')
+  it.if(fs.existsSync(woodblockDir))('keeps a right part that no cut draws at full height out of 徽\'s frame', async () => {
+    const { origins } = await compose(localSource(woodblockDir), '⿲彳⿱山糸夂', { fontStyle: 'woodblock' })
+    expect(origins).not.toContain('host 徽')
+  })
+
   const [sansFace, sansDir] = localFaces[0]
   it.if(fs.existsSync(sansDir))('leaves the stretch limit of other nested stacks alone', async () => {
     const src = localSource(sansDir)

@@ -1303,10 +1303,14 @@ export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatH
 const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
 const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
 const huiNativeKey = key => HUI_BAR_KEYS.has(key)
-/** The left column of a row that holds barless 徽's 山, 糸 and 攵 beside another part (𪦩 as
- *  ⿲女⿱山糸攵), or null. */
-const huiSide = node => Array.isArray(node) && node.length === 4 && node[0] === '⿲' && node[1] !== '彳' &&
-  keyOf(node[2]) === '⿱山糸' && node[3] === '攵' ? node[1] : null
+/** The side columns of a row that holds barless 徽's 山 and 糸 between them, as [left, right]:
+ *  each is null where it is 徽's own 彳 or 攵 (𪦩 as ⿲女⿱山糸攵 gives [女, null]). Null when the
+ *  row is not one, or is barless 徽 itself. */
+const huiSides = node => {
+  if (!Array.isArray(node) || node.length !== 4 || node[0] !== '⿲' || keyOf(node[2]) !== '⿱山糸') return null
+  const left = node[1] === '彳' ? null : node[1], right = node[3] === '攵' ? null : node[3]
+  return left || right ? [left, right] : null
+}
 
 // Characters that draw 山 alone at the top of the middle column of 彳 and 攵, as 徽 does.
 const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
@@ -1427,7 +1431,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
-    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || /^⿲.+⿱山糸攵$/.test(key)) out.add('徽')
+    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -8591,14 +8595,17 @@ export class Composer {
   /**
    * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
    * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
-   * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳.
+   * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳, and another
+   * right part (力 in ⿲彳⿱山糸力) into the room of its 攵.
    */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
-    const side = huiSide(node)
-    if (!side && !HUI_NO_BAR_KEYS.has(keyOf(node))) return null
-    if (['徽', '彳', '山', '糸', '攵'].some(ch => this.excluded(ch))) return null
-    if (['彳', '山', '糸', '攵'].some(ch => this.forced(ch))) return null
+    const [side, end] = huiSides(node) ?? [null, null]
+    if (!side && !end && !HUI_NO_BAR_KEYS.has(keyOf(node))) return null
+    if (['徽', '山', '糸'].some(ch => this.excluded(ch))) return null
+    if (['山', '糸'].some(ch => this.forced(ch))) return null
+    if (!side && (this.excluded('彳') || this.forced('彳'))) return null
+    if (!end && (this.excluded('攵') || this.forced('攵'))) return null
     const hui = this.drawnGlyph('徽', true)
     if (!hui) return null
     const groups = huiParts(hui, this.rec('徽')?.G)
@@ -8622,6 +8629,18 @@ export class Composer {
         if (!clashes(left, [parts[1], parts[2]], region, gap)) break
       }
     }
+    let right = null
+    if (end) {
+      // 糸's last dot may reach under the top of 攵's room: the part there is narrowed from the
+      // left until its ink no longer meets 山 or 糸.
+      const room = mapped(pu.box, hui.box, region), step = 0.03 * (room[2] - room[0])
+      const gap = 0.15 * this.stem0[0][0]
+      for (let k = 0, from = room[0]; k < 8; k++, from += step) {
+        right = this.huiEndPart(end, room, from)
+        if (!right || !clashes(right, [parts[1], parts[2]], region, gap)) break
+      }
+      if (!right) return null
+    }
     // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
     // as much, solving for the weight at which the measured level stroke is back to its own.
     const reach = 3 * this.stem0[1][0]
@@ -8638,7 +8657,19 @@ export class Composer {
       }
       part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
     }
-    return left ? [...left, ...parts.slice(1)] : parts
+    return [...(left ?? [parts[0]]), parts[1], parts[2], ...(right ?? [parts[3]])]
+  }
+
+  /** `end` in the room of 徽's 攵, starting at `from`, cut from a character that draws it on the
+   *  right; null when no cut stands that tall. */
+  huiEndPart(end, room, from = room[0]) {
+    const found = this.host('⿰', 1, end, ['彳'], room)
+    const target = found && fitted(found.piece.box, room, this.C.STRETCH)
+    // 攵 stands the full height of 徽: a cut that would leave much of that room empty (the short
+    // top form of 夂) leaves the row to be laid out as any other.
+    if (!target || target[3] - target[1] < 0.8 * (room[3] - room[1])) return null
+    target[0] = Math.max(target[0], from)
+    return [placed(found.piece, found.piece.box, target, this.ink(found.record.h), `host ${found.record.h}`)]
   }
 
   /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
