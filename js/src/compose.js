@@ -2033,7 +2033,9 @@ export class Composer {
       if (typeof part.origin !== 'string') continue
       part.origin = part.origin.replace(/[\uFDD0-\uFDEF]/gu, key => {
         const made = this.ucvMade.get(key)
-        return made ? `${made.host} ${insideDonor(this.fontStyle, made.entry, made.side)}` : key
+        if (!made) return key
+        // The donor is named only where its inside was drawn; an unswapped fallback is the host alone.
+        return made.G ? `${made.host} ${insideDonor(this.fontStyle, made.entry, made.side)}` : made.host
       })
     }
   }
@@ -2044,7 +2046,7 @@ export class Composer {
     if (!made) return null
     const base = this.data.rec(made.host, needGlyph)
     if (!base) return null
-    const { s: _sequence, e: _described, a: _forms, P: _places, G: _glyph, ...record } = base
+    const { s: _sequence, e: _described, a: _forms, P: _places, G: _glyph, sg: _groups, ...record } = base
     if (!needGlyph) return record
     if (made.G === undefined) {
       const donor = insideDonor(this.fontStyle, made.entry, made.side)
@@ -2055,7 +2057,9 @@ export class Composer {
         if (base.G && (!donor || donorG !== undefined)) made.G = null
       } else {
         const part = swappedInside(partOf(base.G), hostForm.inside, partOf(donorG), donorForm.inside)
-        made.G = part ? { ...base.G, b: part.box, p: part.contours, _part: part } : null
+        // ls, lo and sg index the host's own contours, which the swap renumbers.
+        const { ls: _taken, lo: _overlaps, sg: _strokes, ...glyph } = base.G
+        made.G = part ? { ...glyph, b: part.box, p: part.contours, _part: part } : null
       }
     }
     return { ...record, G: made.G ?? base.G }
