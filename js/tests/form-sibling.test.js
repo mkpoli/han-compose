@@ -56,7 +56,19 @@ describe('a positional form in the room of the part it stands for', () => {
 
   // 棊 writes 木 under 其; ⿱其朩 keeps 棊's 其 where it stands and puts 朩 in 木's room.
   const glyph = part([...LEGS, ...BASE])
-  const entry = (i, ok, k, b) => ({ h: '棊', op: '⿱', d: 0, i, j: 1, ok: [ok], k, b, r: 0, v: 1 })
+  const entry = (i, ok, k, b) => ({
+    h: '棊',
+    op: '⿱',
+    d: 0,
+    i,
+    j: 1,
+    ok: [ok],
+    k,
+    b,
+    fr: [0, -120, 1000, 880],
+    r: 0,
+    v: 1
+  })
   const lists = {
     'T\t其': [entry(0, '木', [0, 1], [0, 150, 1000, 880])],
     'B\t木': [entry(1, '其', [2, 3], [0, -120, 1000, 400])]
@@ -87,6 +99,14 @@ describe('a positional form in the room of the part it stands for', () => {
     expect([zhu.target[1], zhu.target[3]]).toEqual([-120, 400])
     expect(zhu.target[0]).toBeGreaterThanOrEqual(100)
     expect(zhu.target[2]).toBeLessThanOrEqual(900)
+  })
+
+  it('takes an operand that is itself a sequence by its key', () => {
+    lists['T\t⿰丬夕'] = [entry(0, '木', [0, 1], [0, 150, 1000, 880])]
+    const composer = composerWith()
+    composer.bySequence = (key) => (key === '⿱⿰丬夕木' ? '棊' : null)
+    const [top] = composer.formSibling('⿱', [['⿰', '丬', '夕'], '朩'], composer.face, true)
+    expect(top.origin).toBe('teacher 棊')
   })
 
   it('is left to the learned layout where it has seen the form there', () => {

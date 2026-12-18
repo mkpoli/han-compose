@@ -7409,13 +7409,19 @@ export class Composer {
         const swapped = [op, ...children.slice(0, j), base, ...children.slice(j + 1)]
         const ch = this.bySequence(keyOf(swapped))
         if (!ch || this.excluded(ch) || !this.own(ch)) continue
-        // The character's own cut of each operand, as its node at the top level lists it.
-        const pieces = swapped.slice(1).map((operand, i) => {
-          const h = this.hostsOf(operand, this.slot(op, i)).find(h => h.h === ch && !h.d && h.op === op && h.i === i)
-          return h ? this.pieceFor(operand, this.pieceOf(h)) : null
-        })
+        // The character's own cut of each operand, as its node at the top level lists it, all of one cut.
+        const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
+        const entries = []
+        for (const [i, operand] of swapped.slice(1).entries()) {
+          const h = this.hostsOf(keyOf(operand), this.slot(op, i))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr)))
+          if (!h) break
+          entries.push(h)
+        }
+        if (entries.length !== children.length) continue
+        const pieces = entries.map((h, i) => this.pieceFor(keyOf(swapped[i + 1]), this.pieceOf(h)))
         if (pieces.some(p => !p)) continue
-        const frame = union(pieces.map(p => p.box))
+        const frame = entries[0].fr ?? union(pieces.map(p => p.box))
         const boxes = pieces.map(p => atRoot ? p.box.slice() : mapped(p.box, frame, region))
         const siblings = [...children.slice(0, j), ...children.slice(j + 1)]
         const found = this.host(op, j, child, siblings, boxes[j], atRoot)
