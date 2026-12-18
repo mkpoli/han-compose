@@ -6973,7 +6973,7 @@ export class Composer {
       const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
-      // Match Python's lookup order: literal key first (unless a construct maps it via `like`),
+      // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
       // then its normalized/spelled character, then that character's positional forms in `place`.
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
