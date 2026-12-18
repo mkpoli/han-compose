@@ -515,6 +515,130 @@ FULL_FORM = re.compile(r"&HC-u([0-9a-f]{4,6})-full;")
 ENTITY_LONGEST = 48
 
 
+#: The character a zi.tools stroke chain names, by its contents (without `#(` and `)`), as `js/`
+#: reads one (`STROKE_CHAINS`). Source: NightFurySL2001, （白式）IDS 延展语法导论,
+#: <https://nightfurySl2001.github.io/bai-ids/>, §5.3.
+STROKE_CHAINS = {
+    "H": "一", "S": "丨", "P": "丿", "N": "乀", "D": "丶", "T": "㇀", "SZ": "㇘",
+    "Qa": "◝", "Qb": "◞", "Qc": "◟", "Qd": "◜",
+    "HNg": "⺄", "Wg": "㇁", "Ng": "㇂", "SHw": "㇄", "HSH": "㇅", "HP": "㇇", "HSHwg": "㇈", "SHSg": "㇉",
+    "HST": "㇊", "HSHP": "㇋", "HPWg": "㇌", "HSHw": "㇍", "HSHS": "㇎", "HN": "乁", "J": "㇝", "Pg": "㇢",
+    "HPHwg": "乙", "SHwg": "乚", "Hg": "乛", "Sg": "亅", "SH": "𠃊", "PH": "𠃋", "HSg": "𠃌", "HS": "𠃍",
+    "SHS": "𠃑", "ST": "𠄌", "HSHSg": "𠄎", "◟◜◝◞z": "〇",
+    "丿丿": "𠂆", "-一𠃊": "匚", "-𠃊㇈": "𠤬", "-𠃊㇎z": "𱍫", "𠃍-一㇉": "弓", "𠃍-一乚": "己",
+    "一-𠃍乚": "巳", "-丨𠃍-一z": "口", "-乀x1㇇": "又",
+}
+#: What a stroke chain may hold, and its longest spelling in code points (`js/`'s `CUSTOM_LONGEST`).
+CHAIN_BODY = re.compile(r"[^\s()\[\]{}#&;]+")
+CHAIN_LONGEST = 128
+
+
+def _chain(chars: list[str], at: int) -> tuple[str, int] | None:
+    """The stroke chain (`#(-𠃌㇉)`, 白式 IDS §5) starting at `chars[at]` and where it ends: the
+    character it names where the grammar gives it one, else the chain as written. None where no
+    chain starts there."""
+    if chars[at] != "#" or at + 1 >= len(chars) or chars[at + 1] != "(":
+        return None
+    close = next((k for k in range(at + 2, min(len(chars), at + CHAIN_LONGEST + 1)) if chars[k] == ")"), None)
+    if close is None:
+        return None
+    body = "".join(chars[at + 2:close])
+    if body in STROKE_CHAINS:
+        return STROKE_CHAINS[body], close + 1
+    return (f"#({body})", close + 1) if CHAIN_BODY.fullmatch(body) else None
+
+
+#: Obsolete chain spellings whose stated joins conflict, or whose single old stroke name has no
+#: modern reading, with the reference spelling `js/` draws them by (`chain-corrections.js`).
+#: Yi Bai, ids_lv0.txt before and after the explicit-join revision:
+#: https://github.com/yi-bai/ids/commit/078797d20191d3901d9067fd744961690f4e0af0
+CHAIN_CORRECTIONS = {
+    "#(𠄌一𠃑v^)": "#(𠃑-一𠄌)",
+    "#(丿丿乀乀^>v,0>3)": "#(-乀-丿乀丿z)",
+    "#(乀丿乀丿>^>,0v3)": "#(-乀-丿乀丿z)",
+    "#(丨𠃍一丨一一乚𠃍^v>>,0>5,3v7,5>6)": "#(𠃍-𠃊一-𠃍𠃊乚)",
+    "#(Qc,Qd,Qa,Qb>>>,0>3)": "#(◟◜◝◞z)",
+    "#(丨㇎一一丨^v,0v3,2>4,3^4)": "#(-丨一-丨㇎-一z)",
+    "#(丨㇎一丨一^v>^,0v4)": "#(-丨一-丨㇎-一z)",
+    "#(PHPHwg)": "#(丿乙)",
+}
+
+
+@cache
+def _chain_catalogues() -> tuple[dict, dict]:
+    """`js/`'s recorded and historical chain catalogues, read once."""
+    folder = ROOT / "js" / "src"
+    return tuple(json.loads((folder / name).read_text(encoding="utf-8"))
+                 for name in ("recorded-chains.json", "historical-chains.json"))
+
+
+def drawing_chain(chain: str) -> str:
+    """A chain's drawable spelling: its correction, then its verified modern equivalent."""
+    aliases = _chain_catalogues()[1]["aliases"]
+    chain = CHAIN_CORRECTIONS.get(chain, chain)
+    return aliases.get(chain, chain)
+
+
+def recorded_chain_char(text: str) -> str | None:
+    """The one native character attested for a description written with a stroke chain, exactly as
+    written (Yi Bai's level-0 IDS, `js/`'s `recordedDonor`): ⿱丿⿹⿷#(一-𠃍丨b𠃌)一灬 is 烏. None
+    for any other."""
+    if "#(" not in text:
+        return None
+    recorded, historical = _chain_catalogues()
+    normalized = re.sub(r"#\([^()]*\)", lambda m: drawing_chain(m[0]), text)
+    if normalized in recorded["native"]:
+        return recorded["native"][normalized][0]
+    if text in historical["nativeIdentities"]:
+        return historical["nativeIdentities"][text]["char"]
+    if normalized.startswith("#(") and normalized.endswith(")") and normalized.count("#(") == 1:
+        return STROKE_CHAINS.get(normalized[2:-1])
+    return None
+
+
+#: Chains whose host cut is checked against the Noto outline too, where a brush face draws the host
+#: from Noto (`js/`'s `notoFallbackFrames`). Yi Bai, ids_lv2.txt at 2597437b: 馬 is ⿹⿷#(-一丨b𠃌)𰀁灬
+#: and 島 is ⿱丿⿹⿷⿴#(一-𠃍丨b𠃌)一一山. https://github.com/yi-bai/ids/blob/2597437b/ids_lv2.txt
+NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
+#: The fitting rules some host cuts carry beyond their contours, which `js/` applies and this
+#: composer does not yet: a chain that carries one is left to the other ways of drawing it.
+HOST_CHAIN_FITTING = frozenset({"uprightGap", "strokeSpans", "standalonePen", "hookRun", "standaloneNativeSize"})
+
+
+@cache
+def _host_chain_cuts() -> dict:
+    """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
+    contours, or runs of segments, that draw the chain."""
+    return json.loads((ROOT / "js" / "src" / "host-chain-cuts.json").read_text(encoding="utf-8"))
+
+
+def reconnected(contours: list[Contour], runs: list[list[int]]) -> Contour:
+    """One contour joined from runs of segments, each `[contour, first, last]`: from the end of
+    segment `first` along every segment to `last` (`js/`'s `reconnectStroke`)."""
+    commands = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+
+    def outline(master: str) -> list[tuple[str, list[np.ndarray]]]:
+        out = []
+        for i, (index, first, last) in enumerate(runs):
+            contour = contours[index]
+            path = _segments(contour.ops, getattr(contour, master))
+            out.append(("L" if i else "M", [path[first][1][-1]]))
+            out.extend(path[first + 1:last + 1])
+        return out
+
+    light, heavy = outline("light"), outline("heavy")
+    source = contours[runs[0][0]]
+    return Contour([(commands[op], len(points), False) for op, points in light],
+                   np.array([p for _, points in light for p in points], dtype=float),
+                   np.array([p for _, points in heavy for p in points], dtype=float),
+                   width=source.width, foreign=source.foreign, kindred=source.kindred)
+
+
+def host_chain_piece(glyph: Part, cuts: list) -> Part:
+    """The contours of `glyph` a host cut names: whole contours by index, the rest joined from runs."""
+    return Part([glyph.contours[c] if isinstance(c, int) else reconnected(glyph.contours, c) for c in cuts])
+
+
 @cache
 def full_form(text: str) -> str | None:
     """The character an entity writes in full (`FULL_FORM`), None for anything else."""
@@ -617,6 +741,14 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
         end = next((k for k in range(at, min(len(chars), at + ENTITY_LONGEST)) if chars[k] == ";"), None)
         if end is not None and re.fullmatch(r"[A-Za-z][A-Za-z0-9+_-]*", "".join(chars[at:end])):
             return "".join(chars[at - 1:end + 1]), end + 1
+    if char == "#" and (chain := _chain(chars, at - 1)) is not None:
+        # A stroke chain is one component: the character it names, which takes a variation
+        # selector like one, else the chain as written.
+        char, at = chain
+        if len(char) == 1 and at < len(chars) and _selector(chars[at]):
+            char += chars[at]
+            at += 1
+        return char, at
     if not arity:
         # Only an initial opens a run: every other leaf is spared the look.
         end = _jamo_run(chars, at - 1) if "\u1100" <= char <= "\u115e" or "\ua960" <= char <= "\ua97c" else None
@@ -3962,6 +4094,50 @@ class Composer:
                     weight[axis] = float(np.clip((held / base - 1) / grown, -0.6, WEIGHT_GROWTH))
                     p.weight = (weight[0], weight[1])
 
+    def _excludes_leaf(self, node: Node) -> bool:
+        """Whether the description, any component of it, or any stroke a chain in it names is
+        excluded: an attested whole glyph would draw what was excluded."""
+        if key(node) in self.exclude:
+            return True
+        if isinstance(node, tuple):
+            return any(self._excludes_leaf(child) for child in node[1:])
+        # A chain's strokes as written and as drawn, after its correction or alias.
+        spellings = (node, drawing_chain(node)) if node.startswith("#(") else ()
+        strokes = [ch for text in spellings for ch in text[2:-1] if ord(ch) > 0x7F]
+        return node in self.exclude or any(ch in self.exclude for ch in strokes)
+
+    def _host_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """A stroke chain cut from the character that draws it (`#(一-𠃍丨b𠃌)` from 島), where the
+        host's outline is the one the cut was read against (`js/`'s `hostChainParts`)."""
+        from .web_export import outline_digest, part_record
+
+        chain = drawing_chain(node)
+        source = _host_chain_cuts().get(chain)
+        if source is None or HOST_CHAIN_FITTING & source.keys():
+            return None
+        style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+        cut = source["faces"].get(style)
+        char = cut[0] if cut else source["host"] if chain in NOTO_FALLBACK_FRAMES else None
+        if not char or self._excludes_leaf(node) or {chain, char, source["host"]} & self.exclude:
+            return None
+        glyph = self.font.glyph(char)
+        if glyph is None:
+            return None
+        digest = outline_digest(part_record(glyph)["p"])
+        faces = (style, "sans", "serif") if chain in NOTO_FALLBACK_FRAMES else (style,)
+
+        def matches(face: str) -> bool:
+            expected = source["faces"].get(face, (None, None))[1]
+            return digest in expected if isinstance(expected, list) else digest == expected
+
+        face = next((f for f in faces if matches(f)), None)
+        if face is None:
+            return None
+        piece = host_chain_piece(glyph, source["faces"][face][2])
+        # At the root the cut keeps where it stands in its host; inside a description it fills its box.
+        target = mapped(piece.box, self.face, region) if at_root else region
+        return [Placed(piece, piece.box, target, native=self.ink(node, piece), origin=f"chain {node}, cut from {char}")]
+
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
         from .web_export import decode_part, outline_digest, part_record
@@ -4036,6 +4212,12 @@ class Composer:
         style = getattr(getattr(self.font, "style", None), "name", None)
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
+        recorded = recorded_chain_char(text)
+        if (recorded and recorded not in self.exclude and not self._excludes_leaf(node)
+                and (glyph := self.font.glyph(recorded)) is not None):
+            return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
+        if isinstance(node, str) and node.startswith("#(") and (cut := self._host_chain(node, region, at_root)):
+            return cut
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
         if isinstance(node, str) and is_jamo_run(node):

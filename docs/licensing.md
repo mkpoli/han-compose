@@ -164,6 +164,9 @@ with every text in `data/licences/`.
 | Palette fallback | Plangothic, Noto Sans CJK, BabelStone Han PUA | SIL OFL 1.1; Arphic Public License | `OFL-Plangothic.txt`, `OFL-NotoSansCJK.txt`, `Arphic-Public-License.txt` |
 | Unicode fallback | The Noto fonts, Jigmo, Noto Emoji, GNU Unifont, Iosevka, UniHieroglyphica | per source, with its copyright line, in `data/unicode/outlines.json` | `OFL-1.1.txt`, `CC0-1.0.txt` |
 
+The Unicode fallback's variation sequences (`data/unicode/outlines/v*.json.gz`) are Jigmo's alone,
+under CC0 1.0.
+
 The chart font the Shuishu outlines come from states no redistribution terms. `data/README.md`
 records each set's files, digests and rebuild.
 

@@ -403,6 +403,22 @@ def redraw_parity(out: Path, style: str = STYLE) -> None:
     print(json.dumps(web_export.redraw_parity(composer, out, log=lambda line: print(line, flush=True))))
 
 
+@app.command("export-web-compare")
+def export_web_compare(old: Path, new: Path) -> None:
+    """Compare two packed exports of one style (`han_compose.web_export.compare`): print what differs
+    as JSON, and exit 1 when anything a port reads does, so an export that draws what the published
+    one does need not be uploaded or pinned."""
+    from han_compose import web_export
+
+    for out in (old, new):
+        if not (out / "manifest.json").exists():
+            raise typer.BadParameter(f"{out} has no manifest.json.")
+    report = web_export.compare(old, new)
+    print(json.dumps(report, ensure_ascii=False))
+    if not report["same"]:
+        raise typer.Exit(1)
+
+
 @app.command("export-web-pack")
 def export_web_pack(out: Path) -> None:
     """Build the `g/` and `p/` shards of a finished export in `out` from its per-key files under
