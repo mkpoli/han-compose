@@ -370,6 +370,9 @@ const PLACE_AXIS = { L: 0, C: 0, R: 0, T: 1, M: 1, B: 1 }
 /** The most of its grown heavy master a static part takes: three quarters of the outline's 20-unit
  *  growth keeps thin counters open, where the full growth closes them into hairlines. */
 const STATIC_WEIGHT = 0.75
+/** 山 has no counter to close. Its own glyph shrunk to about a third, over 糸 in a column of
+ *  ⿲彳⿱山糸攵 or ⿲彳⿱山糸亍, may take its grown master this far to keep the stroke of the parts beside it. */
+const SHAN_REACH = 1.5
 /** A short stack in a tall column of a ⿲ keeps to the top of its column, leaving the rest empty:
  *  山 over 一 in ⿲彳⿱山一攵 stands as 微 and 徵 set it, with 攵 filling the lower right. A stack is
  *  short when each part stays under this share of the column's height at the column's width, and
@@ -6954,6 +6957,7 @@ export class Composer {
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= C.STRETCH)) {
           const group = [this.place(own, box, this.ink(child), `glyph ${child}`)]
+          if (region && op === '⿱' && i === 0 && child === '山' && children[1] === '糸') group[0].weightReach = SHAN_REACH
           groups.push(narrow ? this.fillCell(child, group, box, this.beside.has(children)) : group)
           // The lower turn of む holds the inner glyph, and own-parts faces falling back to a standalone
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
@@ -7091,7 +7095,7 @@ export class Composer {
         const ownStretch = own ? stretchOf(own.box, box) : Infinity
         if (ownStretch <= Math.max(stretchLimit, C.CELL_STRETCH)
           && (hostStretch > stretchLimit || ownStretch < hostStretch - 0.15)) {
-          groups.push([this.place(own, box, this.ink(child), `glyph ${child}`)])
+          groups.push([{ ...this.place(own, box, this.ink(child), `glyph ${child}`), ...(i === 0 ? { weightReach: SHAN_REACH } : {}) }])
           continue
         }
       }
@@ -10478,8 +10482,8 @@ export class Composer {
         const grownBy = contour?.width && !contour.kindred && !contour.foreign
           ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
           : ratio[axis]
-        const limit = directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy)
+        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2)
+        const lift = Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (aim[axis] / current - 1) / grownBy)
         return directions[i] * lift
       })
     }
