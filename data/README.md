@@ -1158,6 +1158,19 @@ Rebuild with `uv run scripts/build_unicode_outlines.py FONT_DIR [FONT_DIR ...]`,
 package font directories plus every Noto CJK, Jigmo, Noto Emoji, Unifont, UniHieroglyphica and Iosevka file listed in
 `unicode-fonts.json`. The builder checks every source digest, selects the first
 available glyph in the lock file's order, and normalizes coordinates to 1000 units per em.
+[FontTools Cu2QuPen](https://fonttools.readthedocs.io/en/latest/pens/cu2quPen.html) converts cubic
+curves with a maximum error of 0.5 normalized units; packed coordinates use quarter-unit precision.
+Unicode acceptance uses the bundled Unicode 18.0.0 properties, matching the editor's rules. The gzip OS header is
+normalized so supported Python versions produce the same shard bytes.
+
+After the main build, `uv run scripts/build_project_outlines.py` replaces the fallback outlines of the
+characters in `ids-characters.tsv` with Plangothic P2 glyphs (SIL OFL 1.1), a Source Han Sans design, so
+Extension J characters such as 𳑳 match the Sans face instead of Jigmo's serif. The script updates the
+shard hashes and adds the Plangothic source to `unicode-outlines.json`.
+
+These are individual monochrome glyphs, without contextual shaping or color-emoji layers.
+A variation selector needs an explicit glyph in the selected export; it is not silently dropped.
+Unassigned and private-use characters without a source outline remain unavailable.
 
 ### Variation sequences
 
@@ -1172,19 +1185,6 @@ plain glyphs answer.
 
 Rebuild with `uv run scripts/build_jigmo_variation_shards.py Jigmo.ttf Jigmo2.ttf Jigmo3.ttf`,
 the files of https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip.
-[FontTools Cu2QuPen](https://fonttools.readthedocs.io/en/latest/pens/cu2quPen.html) converts cubic
-curves with a maximum error of 0.5 normalized units; packed coordinates use quarter-unit precision.
-Unicode acceptance uses the bundled Unicode 18.0.0 properties, matching the editor's rules. The gzip OS header is
-normalized so supported Python versions produce the same shard bytes.
-
-After the main build, `uv run scripts/build_project_outlines.py` replaces the fallback outlines of the
-characters in `ids-characters.tsv` with Plangothic P2 glyphs (SIL OFL 1.1), a Source Han Sans design, so
-Extension J characters such as 𳑳 match the Sans face instead of Jigmo's serif. The script updates the
-shard hashes and adds the Plangothic source to `unicode-outlines.json`.
-
-These are individual monochrome glyphs, without contextual shaping or color-emoji layers.
-A variation selector needs an explicit glyph in the selected export; it is not silently dropped.
-Unassigned and private-use characters without a source outline remain unavailable.
 
 ## Pyramid glyph catalog
 

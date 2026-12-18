@@ -6,7 +6,7 @@
 import { bundledSource } from './bundled.js'
 import { fromUrl, unpack } from './loader.js'
 import { onlyBundled } from './local.js'
-import { fetchBundled, hasUnicodeGlyph, mayHaveVariationGlyph, unicodeSource } from './unicode.js'
+import { fetchBundled, hasUnicodeGlyph, unicodeSource } from './unicode.js'
 import { hasTangut, tangutSource } from './tangut.js'
 import { hasBopomofo, bopomofoSource } from './bopomofo.js'
 import { hasSmallSeal, hasSmallSealTemplate, smallSealSource, smallSealTemplatesSource } from './small-seal.js'
@@ -72,10 +72,6 @@ export function traitsOf(sequence) {
   }
 }
 
-/** Each character of `text` that an ideographic variation selector follows, with that selector.
- *  @param {string} text @returns {string[]} */
-const variationKeys = text => text.match(/[^\u{E0100}-\u{E01EF}][\u{E0100}-\u{E01EF}]/gu) ?? []
-
 /** Per-face style overlays that harmonize non-Han leaves with a face's brushwork. */
 const STYLE_OVERLAYS = [
   { id: 'regular-latin', face: 'regular', trait: 'regularLatin', kind: 'font', source: regularLatinSource, path: 'sources/regular-latin/outlines.json.gz' },
@@ -136,9 +132,11 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   // A sequence the face's font draws with its plain glyph has no record of its own in the export.
   if (source && hasPlainVariants(fontStyle) && traits.variation) source = plainVariantSource({ fallback: source, style: fontStyle })
   // Bundled alone, a leaf may be one only the Unicode outlines hold; they load only what is asked for.
+  if (local && (traits.loose || bundled)) source = overlay(unicodeSource, source, UNICODE, { variation: true })
   // A variation sequence neither the export nor the face's plain glyphs answer draws from the
-  // fallback font's outline of it, read from its shard when asked for.
-  if ((local && (traits.loose || bundled)) || (traits.variation && variationKeys(work).some(mayHaveVariationGlyph))) source = overlay(unicodeSource, source, UNICODE, { variation: true })
+  // fallback font's outline of it, a Mincho: in Sans and Serif, which every other face falls back to.
+  // The layer goes by the trait alone, as a source kept for one set of traits draws every such sequence.
+  else if (source && traits.variation && (fontStyle === 'sans' || fontStyle === 'serif')) source = overlay(unicodeSource, source, UNICODE, { variation: 'only' })
   if (traits.tangut) source = overlay(tangutSource, source, 'sources/tangut/outlines.json.gz')
   if (traits.bopomofo) source = overlay(bopomofoSource, source, 'sources/bopomofo/outlines.json.gz', { style: fontStyle })
   if (traits.seal) source = overlay(smallSealSource, source, 'sources/small-seal/outlines.json.gz')

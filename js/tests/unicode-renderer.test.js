@@ -125,6 +125,24 @@ describe('Unicode fallback outlines', () => {
     await over.ready()
     expect(over.store().rec(key).G.v).toBe(1)
   })
+  it('leaves the characters to the layer beneath when it answers sequences only', async () => {
+    const key = '鄕\u{E0102}', asked = []
+    const load = async name => { asked.push(name); return data(name) }
+    const inner = unicodeSource({ load })
+    const outer = unicodeSource({ fallback: inner, load, variation: 'only' })
+    await outer.ready()
+    for (let round = 0; round < 3; round++) {
+      const store = outer.store()
+      store.rec(key); store.rec('〇')
+      if (!store.missing.size) break
+      await outer.load(store.missing)
+    }
+    const store = outer.store()
+    expect(store.rec(key)).toMatchObject({ k: key, G: { v: 0 } })
+    expect(store.rec('〇')).toMatchObject({ G: { v: 0 } })
+    expect(store.missing.size).toBe(0)
+    expect(asked.sort()).toEqual(['unicode/030', 'unicode/v091'])
+  })
 })
 
 it('renders the audited Unicode gaps as real outlines', async () => {

@@ -63,10 +63,13 @@ const readShard = name => pageLoader(`unicode/outlines/${name.slice('unicode/'.l
 
 /** Add missing glyphs to an export, or draw bundled glyphs alone with geometric layout. `load`
  *  answers a bundled file's parsed JSON by its path under `data/`. `variation` also answers a
- *  variation sequence the export has no record for, where the fallback font draws one. */
+ *  variation sequence the export has no record for, where the fallback font draws one; `'only'`
+ *  answers nothing else, for a layer above a source that reads the characters' shards itself. */
 export function unicodeSource({ fallback = null, load = readShard, variation: sequences = false } = {}) {
   /** Whether a bundled shard may hold `key`: a character, or with `variation` a variation sequence. */
-  const bundledKey = key => hasUnicodeGlyph(key) || (sequences && mayHaveVariationGlyph(key))
+  const bundledKey = key => (sequences !== 'only' && hasUnicodeGlyph(key)) || (sequences && mayHaveVariationGlyph(key))
+  /** Whether this source reads the file `name`: with `only`, a layer beneath reads the characters' shards. */
+  const own = name => name.startsWith(sequences === 'only' ? 'unicode/v' : 'unicode/')
   const files = new Map(), loading = new Map()
   let ready = null
   const source = {
@@ -80,7 +83,7 @@ export function unicodeSource({ fallback = null, load = readShard, variation: se
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     async load(names) {
       const remote = [], local = []
-      for (const name of names) (name.startsWith('unicode/') ? local : remote).push(name)
+      for (const name of names) (own(name) ? local : remote).push(name)
       await Promise.all([
         fallback?.load(remote),
         ...local.map(name => {
