@@ -2,7 +2,7 @@
 // Export files kept on disk after their first download, for Node and Bun. An export's files never
 // change under its URL, so a file once read is read from disk ever after.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { download } from '../src/retry.js'
@@ -27,7 +27,10 @@ export function cachedFetch(bases, root = EXPORT_CACHE) {
     if (!response.ok) return response
     const body = new Uint8Array(await response.arrayBuffer())
     mkdirSync(root, { recursive: true })
-    writeFileSync(file, body)
+    // Written beside it and renamed, so a write cut short never stands as the file.
+    const part = `${file}.${process.pid}.part`
+    writeFileSync(part, body)
+    renameSync(part, file)
     return new Response(body, { status: response.status, headers: response.headers })
   })
 }

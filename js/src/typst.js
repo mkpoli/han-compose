@@ -145,16 +145,21 @@ export function isTable(text) {
 }
 
 /**
- * Runs `task` on every item, at most `limit` at once, and resolves once all have settled. Drawings
+ * Runs `task` on every item, at most `limit` at once, and resolves once all have run; the first
+ * task that throws stops the rest from starting and rejects with its error. Drawings
  * from one source share its loads, and a drawing waits on the network far longer than it computes,
  * so drawing several at once overlaps their waits.
  * @template T
  * @param {T[]} items @param {number} limit @param {(item: T) => Promise<void>} task
  */
 export async function eachLimited(items, limit, task) {
-  let next = 0
-  const worker = async () => { while (next < items.length) await task(items[next++]) }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  let next = 0, stopped = false
+  const worker = async () => {
+    while (!stopped && next < items.length) {
+      try { await task(items[next++]) } catch (error) { stopped = true; throw error }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker))
 }
 
 /**

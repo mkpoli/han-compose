@@ -120,10 +120,12 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
     }
   }
   // Keys in a stable order, so a table under version control changes only where its glyphs do.
+  /** @param {[string, unknown]} a @param {[string, unknown]} b */
+  const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
   const sorted = {
     format: TABLE_FORMAT,
-    bases: Object.fromEntries(Object.entries(table.bases).sort()),
-    glyphs: Object.fromEntries(Object.entries(table.glyphs).sort().map(([style, glyphs]) => [style, Object.fromEntries(Object.entries(glyphs).sort())])),
+    bases: Object.fromEntries(Object.entries(table.bases).sort(byKey)),
+    glyphs: Object.fromEntries(Object.entries(table.glyphs).sort(byKey).map(([style, glyphs]) => [style, Object.fromEntries(Object.entries(glyphs).sort(byKey))])),
   }
   const next = JSON.stringify(sorted) + '\n'
   const changed = next !== readFileSync(options.glyphs, 'utf8')
