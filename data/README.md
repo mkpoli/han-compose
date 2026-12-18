@@ -1172,6 +1172,20 @@ These are individual monochrome glyphs, without contextual shaping or color-emoj
 A variation selector needs an explicit glyph in the selected export; it is not silently dropped.
 Unassigned and private-use characters without a source outline remain unavailable.
 
+### Variation sequences
+
+`unicode/outlines/v*.json.gz` holds 10,884 outlines of ideographic variation sequences in 324
+chunks, 8,651,240 compressed bytes, each chunk covering the base characters of one 256-code-point
+block and each record keyed by the character and its selector. They are the sequences
+[Jigmo](https://kamichikoichi.github.io/jigmo/) 2025-09-12 (CC0 1.0) draws with a glyph of their
+own; the 18,751 it maps to the base character's glyph have no record. `unicode/variation.json`
+lists the chunks, and `unicode/outlines.json` their hashes, counts and the three fonts' digests.
+The composer reads a chunk only for a sequence that neither the selected export nor the face's
+plain glyphs answer.
+
+Rebuild with `uv run scripts/build_jigmo_variation_shards.py Jigmo.ttf Jigmo2.ttf Jigmo3.ttf`,
+the files of https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip.
+
 ## Pyramid glyph catalog
 
 `src/composer/pyramid-glyphs.json` contains all 146 one-over-two repeated-component
