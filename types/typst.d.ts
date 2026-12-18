@@ -25,20 +25,42 @@ export declare function glyphRecord(drawing: import('./drawing-svg.js').DrawingF
 } | {
     svg: string;
 };
+/** The characters a drawing may not take: its grapheme clusters, each once, in code point order, as the package writes them. @param {string | undefined} exclude */
+export declare const excludedChars: (exclude: string | undefined) => string[];
 /**
- * The sequences a document asks for that its table does not hold, each once, by style.
- * @param {{ ids: string, style: string }[]} wanted
+ * A drawing's key in the table: the sequence, then the characters it may not take, after U+001F.
+ * The package's `_key` writes the same.
+ * @param {string} ids @param {string} [exclude]
+ */
+export declare const tableKey: (ids: string, exclude?: string) => string;
+/**
+ * The drawings a document asks for that its table does not hold, each once, by style.
+ * @param {{ ids: string, style: string, exclude?: string }[]} wanted
  * @param {{ glyphs?: Record<string, Record<string, unknown>> }} table
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, { ids: string, exclude: string[], key: string }[]>}
  */
 export declare function missingSequences(wanted: {
     ids: string;
     style: string;
+    exclude?: string;
 }[], table: {
     glyphs?: Record<string, Record<string, unknown>>;
-}): Map<string, string[]>;
+}): Map<string, {
+    ids: string;
+    exclude: string[];
+    key: string;
+}[]>;
 /** Whether JSON text is a glyph table of the format the package reads. @param {string | null} text */
 export declare function isTable(text: string | null): boolean;
+/**
+ * Runs `task` on every item, at most `limit` at once, and resolves once all have run; the first
+ * task that throws stops the rest from starting and rejects with its error. Drawings
+ * from one source share its loads, and a drawing waits on the network far longer than it computes,
+ * so drawing several at once overlaps their waits.
+ * @template T
+ * @param {T[]} items @param {number} limit @param {(item: T) => Promise<void>} task
+ */
+export declare function eachLimited<T>(items: T[], limit: number, task: (item: T) => Promise<void>): Promise<void>;
 /**
  * A glyph table read from its JSON text: an empty one where there is none, or where it was drawn
  * from other exports, so that nothing drawn from another export stays in a style.
