@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { assimilationEquivalents, assimilationFamilies, assimilationFamiliesFor } from '../src/assimilation-forms.js'
+import { assimilationEquivalents, assimilationFamilies, assimilationFamiliesFor, assimilationOptions } from '../src/assimilation-forms.js'
 import { characterScript, partScript } from '../src/scripts.js'
 import { createVariationRegistry } from '../src/variation-registry.js'
 
@@ -55,7 +55,7 @@ test('assimilation lookup and search equivalents are symmetric without including
   expect(assimilationEquivalents('ㄙ')).toEqual(['厶', 'ム'])
   expect(assimilationEquivalents('ㄎ')).toEqual(['丂'])
   expect(assimilationEquivalents('ㄚ')).toEqual(['丫', 'Y'])
-  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', 'X', '〤'])
+  expect(assimilationEquivalents('ㄨ')).toEqual(['㐅', '〤'])
   expect(assimilationEquivalents('ㆤ')).toEqual(['乜', 'セ'])
   expect(assimilationEquivalents('ㄝ')).toEqual(['𠃒', 'せ'])
   expect(assimilationEquivalents('ㄑ')).toEqual(['𡿨', 'く'])
@@ -70,6 +70,29 @@ test('assimilation lookup and search equivalents are symmetric without including
       seen.add(subject)
     }
   }
+})
+
+test('crossed shapes compare as one family and match only within their strand', () => {
+  const [family] = assimilationFamiliesFor('X')
+  expect(family.id).toBe('assimilation/㐅')
+  expect(family.subjects).toEqual(['㐅', 'ㄨ', '〤', '乂', 'メ', 'X'])
+  for (const text of family.subjects) expect(assimilationFamiliesFor(text)).toEqual([family])
+  expect(family.forms.map(form => form.match)).toEqual(['㐅', '㐅', '㐅', '乂', '乂', 'X'])
+
+  expect(assimilationEquivalents('㐅')).toEqual(['ㄨ', '〤'])
+  expect(assimilationEquivalents('乂')).toEqual(['メ'])
+  expect(assimilationEquivalents('メ')).toEqual(['乂'])
+  expect(assimilationEquivalents('X')).toEqual([])
+
+  expect(assimilationOptions('X')).toEqual(['㐅', 'ㄨ', '〤', '乂', 'メ'])
+  expect(assimilationOptions('㐅')).toEqual(['乂', 'メ', 'X'])
+  expect(assimilationOptions('メ')).toEqual(['㐅', 'ㄨ', '〤', 'X'])
+  expect(assimilationOptions('T')).toEqual([])
+  expect(assimilationOptions('木')).toEqual([])
+
+  const registry = createVariationRegistry(assimilationFamilies)
+  expect(registry.select('⿰X也', [0], 'assimilation/㐅', '㐅')).toBe('⿰㐅也')
+  expect(registry.select('⿰㐅也', [0], 'assimilation/㐅', 'X')).toBe('⿰X也')
 })
 
 test('Suzhou numerals pair with the one Han component each looks like', () => {
