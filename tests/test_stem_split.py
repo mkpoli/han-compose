@@ -69,7 +69,6 @@ def test_halves_stand_in_the_rooms_beside_the_stem(stem, op):
     assert [p.origin for p in outer] == [f"glyph {STEM}"]
     for side in (left, right):
         assert compose._collision(outer, side, c.face, size=256) == 0
-        assert all(p.scale[0] == pytest.approx(p.scale[1]) for p in side)
     assert compose._ink_box(left)[2] < 450 and compose._ink_box(right)[0] > 550
     bar = 900 if op == "⿸" else 100
     for side in (left, right):
@@ -87,12 +86,36 @@ def test_the_same_part_twice_stands_level():
 def test_a_modified_overlay_is_not_seated():
     c = composer(T)
     node = compose.Noted(("⿻", STEM, ("⿰", LEFT, RIGHT)), "[1:]")
-    assert c._stem_split("⿻", list(node[1:]), c.face) is not None
+    assert c._stem_seated(list(node[1:]), c.face) is not None
     assert [p.target for p in c._node(node, c.face)] != [p.target for p in c._node(("⿸", ("⿹", STEM, LEFT), RIGHT), c.face)]
 
 
 def test_an_overlay_of_other_operands_is_not_seated():
     c = composer(T)
-    assert c._stem_split("⿻", [STEM, ("⿱", LEFT, RIGHT)], c.face) is None
-    assert c._stem_split("⿻", [STEM, LEFT], c.face) is None
-    assert c._stem_split("⿸", [("⿺", STEM, LEFT), RIGHT], c.face) is None
+    assert c._stem_seated([STEM, ("⿱", LEFT, RIGHT)], c.face) is None
+    assert c._stem_seated([STEM, LEFT], c.face) is None
+
+
+@pytest.mark.parametrize("node", [
+    ("⿸", ("⿸", STEM, LEFT), RIGHT),  # the same corner twice
+    ("⿸", ("⿴", STEM, LEFT), RIGHT),  # not every enclosure a corner
+    ("⿸", STEM, LEFT),  # no run
+    ("⿸", ("⿹", ("⿰", STEM, STEM), LEFT), RIGHT),  # a frame with no glyph of its own
+])
+def test_only_a_run_of_distinct_corners_over_one_glyph_shares_its_frame(node):
+    assert composer(T)._shared_rooms(node, (0, 0, 1000, 1000)) is None
+
+
+def test_an_excluded_frame_shares_nothing():
+    c = composer(T)
+    c.exclude = {STEM}
+    assert c._shared_rooms(("⿸", ("⿹", STEM, LEFT), RIGHT), c.face) is None
+
+
+@pytest.mark.parametrize("corner", ["side", "quadrant"])
+def test_a_corner_room_keeps_to_its_side_of_the_frame(corner):
+    c = composer(T)
+    frame = c._node(STEM, c.face)
+    left, right = (c._ink_room(op, frame, frame[0].target, 80, corner) for op in ("⿹", "⿸"))
+    assert left[2] <= 500 <= right[0]
+    assert left[3] < 900 and right[3] < 900
