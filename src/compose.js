@@ -99,6 +99,7 @@ import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
+import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
@@ -287,6 +288,14 @@ const CELL_INSET = 0.018
 const CELL_TOP = 0.28
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
+/** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
+ *  part's outer edge: a T's (丅) reaches both, 廾's stops at a leg and 山's at an outer stem. */
+const STEM_REACH = 0.12
+/** The widest a bare stem (丨) is against its height. */
+const STEM_ASPECT = 0.3
+/** The least height of a stem's room against the part's: 十 has 0.44 under its bar, 大 0.25 over its
+ *  arms, too little to hold anything. */
+const STEM_ROOM = 0.3
 // The share of a narrow row's cell the parts of a character drawn from its description cover, under
 // which the character's glyph fills the cell instead.
 const CELL_FILLED = 0.85
@@ -1727,6 +1736,28 @@ function dottedBeside(h) {
   const place = DOTTED_PARTS.get(h.ok[0])?.place
   return place && place === TWO_PART.get(h.op) ? { part: h.ok[0], place } : null
 }
+/** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
+ *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
+ *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
+ *  `stretch`; the least crossing found where no width crosses as little. */
+export function noMoreCrossing(form, base, others, across, narrow, size, stretch) {
+  const ink = raster(others, size)
+  const crossing = mask => { let n = 0; for (let i = 0; i < mask.length; i++) if (mask[i] && ink[i]) n++; return n }
+  const allowed = crossing(raster([base], size))
+  const box = base.target, middle = (box[across] + box[across + 2]) / 2, half = (box[across + 2] - box[across]) / 2
+  let best = box.slice(), least = null
+  for (let step = 0; step < Math.round(1 / narrow); step++) {
+    const share = 1 - step * narrow, target = box.slice()
+    target[across] = middle - half * share
+    target[across + 2] = middle + half * share
+    if (stretchOf(form.box, target) > stretch) break
+    const crossed = crossing(raster([placed(form, form.box, target, 0, '')], size))
+    if (crossed <= allowed) return target
+    if (least === null || crossed < least) { best = target; least = crossed }
+  }
+  return best
+}
+
 /** The place of the first part under each operator of two parts set apart. */
 const TWO_PART = new Map([['⿱', 'T'], ['⿰', 'L']])
 
@@ -4786,6 +4817,8 @@ export class Composer {
     }
     const lao = this.laoComposition(op, children, region)
     if (lao) return lao
+    const sibling = this.formSibling(op, children, region, atRoot)
+    if (sibling) return sibling
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
@@ -7372,6 +7405,53 @@ export class Composer {
     }
   }
 
+  /** A row with one operand written in a positional form the learned layout has hardly seen there
+   *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
+   *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
+   *  the box of the base it stands for. */
+  formSibling(op, children, region, atRoot) {
+    if (!this.hosted || !(op in this.AXIS)) return null
+    const C = this.C, least = C.FORM_LEARNED ?? 3
+    for (let j = 0; j < children.length; j++) {
+      const child = children[j]
+      if (typeof child !== 'string') continue
+      const place = this.slot(op, j)
+      for (const [where, base, form] of POSITIONAL_FORMS) {
+        if (form !== child || where !== place) continue
+        // A form the layout has seen written there (纟 on the left) is laid out by it.
+        if (this.layout && (this.rec(child, false)?.u?.[place]?.[2] ?? 0) >= least) break
+        const swapped = [op, ...children.slice(0, j), base, ...children.slice(j + 1)]
+        const ch = this.bySequence(keyOf(swapped))
+        if (!ch || this.excluded(ch) || !this.own(ch)) continue
+        // The character's own cut of each operand, as its node at the top level lists it, all of one cut.
+        const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
+        const entries = []
+        for (const [i, operand] of swapped.slice(1).entries()) {
+          const h = this.hostsOf(keyOf(operand), this.slot(op, i))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr)))
+          if (!h) break
+          entries.push(h)
+        }
+        if (entries.length !== children.length) continue
+        const pieces = entries.map((h, i) => this.pieceFor(keyOf(swapped[i + 1]), this.pieceOf(h)))
+        if (pieces.some(p => !p)) continue
+        const frame = entries[0].fr ?? union(pieces.map(p => p.box))
+        const boxes = pieces.map(p => atRoot ? p.box.slice() : mapped(p.box, frame, region))
+        const siblings = [...children.slice(0, j), ...children.slice(j + 1)]
+        const found = this.host(op, j, child, siblings, boxes[j], atRoot)
+        const drawn = found ? found.piece : this.glyph(child)
+        if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
+        const kept = pieces.map((p, i) => placed(p, p.box, boxes[i], this.ink(ch), `teacher ${ch}`))
+        const [standIn] = kept.splice(j, 1)
+        const target = noMoreCrossing(drawn, standIn, kept, 1 - this.AXIS[op], C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH)
+        kept.splice(j, 0, found ? placed(drawn, drawn.box, target, this.ink(found.record.h), `host ${found.record.h}`)
+          : placed(drawn, drawn.box, target, this.ink(child), `glyph ${child}`))
+        return this.flatten(kept)
+      }
+    }
+    return null
+  }
+
   /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */
   transplant(op, children) {
     const C = this.C, axis = this.AXIS[op], options = []
@@ -9284,6 +9364,8 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region))
     if (pierced) return pierced
+    const seated = nonTrivialNote ? null : this.stemSeated(children, region)
+    if (seated) return this.node(seated, region)
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -9323,6 +9405,49 @@ export class Composer {
       }
       return this.node(child, box)
     })
+  }
+
+  /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
+   *  its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s (⿺⿽丄ab),
+   *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
+   *  overlay. */
+  stemSeated(children, region) {
+    if (children.length !== 2) return null
+    for (const i of [0, 1]) {
+      const stem = children[i], pair = children[1 - i]
+      if (!Array.isArray(pair) || pair[0] !== '⿰' || pair.length !== 3 || pair.note) continue
+      const shape = this.stemRooms(stem, region)?.shape
+      if (shape === 'T') return ['⿸', ['⿹', stem, pair[1]], pair[2]]
+      if (shape === '⊥') return ['⿺', ['⿽', stem, pair[1]], pair[2]]
+      if (shape === '|') return ['⿲', pair[1], stem, pair[2]]
+    }
+    return null
+  }
+
+  /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the
+   *  stem hangs from, "⊥" above one it stands on, "|" all along a bare stem; the part drawn in
+   *  `region`; and the rooms left and right of the stem. Null where the stem is closed in, off
+   *  centre or absent. A cross (十) opens both ways and takes the larger side. */
+  stemRooms(stem, region) {
+    const outer = this.node(stem, region)
+    if (!outer.length) return null
+    const ink = bounds(outer), width = ink[2] - ink[0], height = ink[3] - ink[1]
+    const mid = (ink[0] + ink[2]) / 2, reach = STEM_REACH * (region[2] - region[0])
+    if (width <= STEM_ASPECT * height) {
+      return Math.abs(mid - (region[0] + region[2]) / 2) <= reach ? { shape: '|', outer, rooms: null } : null
+    }
+    const left = [region[0], region[1], mid, region[3]], right = [mid, region[1], region[2], region[3]]
+    const least = this.C.CELL_ROOM * area(region)
+    let best = null
+    for (const [shape, ops] of [['T', ['⿹', '⿸']], ['⊥', ['⿽', '⿺']]]) {
+      const rooms = [this.room(ops[0], outer, left), this.room(ops[1], outer, right)]
+      if (rooms.some(r => !r || area(r) < least || r[3] - r[1] < STEM_ROOM * height)) continue
+      // Each room runs from the stem out past the part's own edge on its side.
+      if (rooms[0][2] < mid - reach || rooms[1][0] > mid + reach || rooms[0][0] > ink[0] + reach || rooms[1][2] < ink[2] - reach) continue
+      const size = area(rooms[0]) + area(rooms[1])
+      if (!best || size > best.size) best = { size, shape, rooms }
+    }
+    return best && { shape: best.shape, outer, rooms: best.rooms }
   }
 
   /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */

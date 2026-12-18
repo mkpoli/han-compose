@@ -44,6 +44,11 @@ export declare const wheatFaceHosts: (sequence: any) => string[];
 export declare const huiKin: (key: any) => string[];
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export declare const designedSources: (tree: any, style?: string) => any[];
+/** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
+ *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
+ *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
+ *  `stretch`; the least crossing found where no width crosses as little. */
+export declare function noMoreCrossing(form: any, base: any, others: any, across: any, narrow: any, size: any, stretch: any): any;
 export declare class Composer {
     data: any;
     C: any;
@@ -1027,6 +1032,11 @@ export declare class Composer {
     /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
      *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
     pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
+    /** A row with one operand written in a positional form the learned layout has hardly seen there
+     *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
+     *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
+     *  the box of the base it stands for. */
+    formSibling(op: any, children: any, region: any, atRoot: any): any;
     /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */
     transplant(op: any, children: any): any;
     /** The box a short two-part stack takes at the top of a tall column (`SHORT_STACK_PART`,
@@ -1310,6 +1320,24 @@ export declare class Composer {
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
     overlay(children: any, region: any, note?: string): any;
+    /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
+     *  its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s (⿺⿽丄ab),
+     *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
+     *  overlay. */
+    stemSeated(children: any, region: any): any[] | null;
+    /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the
+     *  stem hangs from, "⊥" above one it stands on, "|" all along a bare stem; the part drawn in
+     *  `region`; and the rooms left and right of the stem. Null where the stem is closed in, off
+     *  centre or absent. A cross (十) opens both ways and takes the larger side. */
+    stemRooms(stem: any, region: any): {
+        shape: string;
+        outer: any;
+        rooms: null;
+    } | {
+        shape: string | string[];
+        outer: any;
+        rooms: (any[] | null)[];
+    } | null;
     /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */
     cells(op: any, outer: any, region: any, inner: any): any[] | null;
     /** ⿾ its operand mirrored left to right, ⿿ turned half round, about the region's centre. */
