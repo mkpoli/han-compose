@@ -2629,9 +2629,12 @@ class Composer:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
         if node not in self.exclude:
+            # A stroke the face draws from a donor holds the donor's ink. Which donor serves depends
+            # on what is excluded, so that ink is not kept.
+            if len(node) == 1 and (drawn := self._leaf_glyph(node)) is not None and drawn is not self.font.glyph(node):
+                return self.ink(node, drawn)
             if node not in self._inks:
-                # A stroke the face draws from a donor holds the donor's ink.
-                glyph = self._leaf_glyph(node) if len(node) == 1 else self.font.glyph(node)
+                glyph = self.font.glyph(node)
                 if glyph is not None:
                     self._inks[node] = self.ink(node, glyph)
             if node in self._inks:
@@ -4303,7 +4306,8 @@ class Composer:
         from .marks import _reversed
         from .stroke_donors import winds_back
 
-        like = self._own_glyph("一")
+        # The winding is the font's, read from any of its plain glyphs the drawing may use.
+        like = next((g for ch in "一二十口" if ch not in self.exclude and (g := self._own_glyph(ch)) is not None), None)
         if like is None or winds_back(stroke.part) == winds_back(like):
             return stroke.part
         return Part([_reversed(c) for c in stroke.part.contours])
@@ -4374,10 +4378,11 @@ class Composer:
 
         if self._excludes_leaf(node) or drawing_chain(node) in self.exclude:
             return None
+        # Which strokes and donors a chain is joined from depends on what is excluded.
         forms = self.__dict__.setdefault("_chain_forms", {})
-        if node not in forms:
-            forms[node] = chain_form(node, self._chain_stroke)
-        form = forms[node]
+        if (node, frozenset(self.exclude)) not in forms:
+            forms[node, frozenset(self.exclude)] = chain_form(node, self._chain_stroke)
+        form = forms[node, frozenset(self.exclude)]
         if form is None:
             return None
         x0, y0, x1, y1 = mapped(form["frame"], self.face, region)

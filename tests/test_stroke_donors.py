@@ -103,18 +103,23 @@ def test_bundled_records_are_the_fonts_own_glyphs(style):
     assert not mismatched, f"{style}: {mismatched}"
 
 
-def drawn(char: str, exclude=()):
-    """What a woodblock composer draws for `char` where the face's own font has only 〇 and another
-    font supplies a square ◝."""
+def woodblock(exclude=()):
+    """A woodblock composer whose own font has 〇 and a bar 一, and another font a square ◝."""
     circle = stroke_donors._bundled("woodblock", "〇")
     square = np.array([[0.0, 0.0], [0.0, 100.0], [100.0, 100.0], [100.0, 0.0]])
     foreign = Part([Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, square, square)])
-    glyphs = {"〇": circle, "◝": foreign}
-    font = SimpleNamespace(glyph=glyphs.get, has=lambda ch: ch in glyphs, own=lambda ch: ch == "〇",
+    bar = np.array([[0.0, 0.0], [0.0, 10.0], [100.0, 10.0], [100.0, 0.0]])
+    glyphs = {"〇": circle, "◝": foreign, "一": Part([Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, bar, bar)])}
+    font = SimpleNamespace(glyph=glyphs.get, has=lambda ch: ch in glyphs, own=lambda ch: ch in ("〇", "一"),
                            stem=((4, 8), (4, 8)), style=SimpleNamespace(name="woodblock"))
     c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False, exclude=set(exclude))
     c.__dict__["spelled"] = set()
     c.__dict__["atomic"] = set()
+    return c, foreign
+
+
+def drawn(char: str, exclude=()):
+    c, foreign = woodblock(exclude)
     return c.compose(char), foreign
 
 
@@ -129,3 +134,17 @@ def test_a_stroke_the_face_lacks_is_cut_from_its_own_glyph_before_another_fonts(
 def test_with_its_donor_excluded_the_stroke_is_another_fonts_glyph():
     parts, foreign = drawn("◝", exclude=["〇"])
     assert [p.part for p in parts] == [foreign]
+
+
+def test_a_donated_strokes_ink_follows_what_is_excluded():
+    c, foreign = woodblock()
+    donated = c.ink("◝")
+    c.exclude = {"〇"}
+    assert c.ink("◝") == pytest.approx(sum(contour.length for contour in foreign.contours))
+    c.exclude = set()
+    assert c.ink("◝") == pytest.approx(donated)
+
+
+def test_the_reference_drawing_finds_the_winding_without_an_excluded_one():
+    c, _ = woodblock(exclude=["一"])
+    assert c._plain._leaf_glyph("◝") is not None
