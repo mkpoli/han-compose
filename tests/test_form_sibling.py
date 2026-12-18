@@ -59,5 +59,15 @@ def test_zhu_under_qi_takes_the_room_of_mu_in_qi_mu(style: str) -> None:
 
 def test_a_form_the_layout_has_seen_there_is_laid_out_by_it() -> None:
     composer = _composer("sans")
-    assert composer.layout.tables["all"].counts.get(("L", "纟"), 0) >= compose.FORM_LEARNED
-    assert composer._form_sibling("⿰", ["纟", "工"], composer.face, True) is None
+    # 訂 writes 言 beside 丁, but 訁 on the left is common enough for the layout to place itself.
+    assert composer.by_sequence.get("⿰言丁") == "訂"
+    assert composer.layout.tables["all"].counts.get(("L", "訁"), 0) >= compose.FORM_LEARNED
+    assert composer._form_sibling("⿰", ["訁", "丁"], composer.face, True) is None
+
+
+def test_the_forms_are_the_browsers() -> None:
+    import json
+
+    rows = json.loads((Path(__file__).resolve().parents[1] / "js/src/positional-forms.json").read_text(encoding="utf-8"))
+    mine = [(place, base, form) for form, found in compose.radical_places().items() for base, place in found]
+    assert sorted(mine) == sorted(map(tuple, rows))

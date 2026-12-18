@@ -2021,6 +2021,19 @@ def positional_forms() -> dict[str, list[tuple[str, str | None]]]:
     return out
 
 
+@lru_cache(maxsize=1)
+def radical_places() -> dict[str, list[tuple[str, str]]]:
+    """form → (base, place) for each radical variant the table places, in its order, the
+    simplified ones (纟 for 糸) left out: 朩 → [(木, B)]. `js/src/positional-forms.json` holds the
+    same rows."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for form, char, source, detail in read_rows("han-component-forms.tsv"):
+        kind, _, where = detail.partition(" ")
+        if source == "cjkvi-variants" and kind == "radical-variant" and where in FORM_POSITION:
+            out.setdefault(form, []).append((char, FORM_POSITION[where]))
+    return out
+
+
 def fitted(source: Box, target: Box, stretch: float = 0.0) -> Box:
     """`target` narrowed about its centre so that a part from `source` changes its proportions by
     at most `stretch` (`STRETCH` unless given)."""
@@ -5021,10 +5034,10 @@ class Composer:
             if not isinstance(child, str):
                 continue
             place = slot(op, j)
-            for base in self.bases.get(child, ()):
-                if (child, place) not in self.forms.get(base, ()):
+            for base, where in radical_places().get(child, ()):
+                if where != place:
                     continue
-                # A form the layout has seen written there (纟 on the left) is laid out by it.
+                # A form the layout has seen written there (訁 on the left) is laid out by it.
                 if self.layout is not None and self.layout.tables["all"].counts.get((place, child), 0) >= FORM_LEARNED:
                     break
                 swapped = (op, *children[:j], base, *children[j + 1:])
