@@ -40,7 +40,7 @@ import math
 import os
 import re
 import unicodedata
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache, cached_property, lru_cache
@@ -53,6 +53,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
+from . import stroke_check
 from .rate_forms import contains_rate_form, rate_part
 
 from ._raster import fill
@@ -3231,30 +3232,55 @@ class Composer:
 
         if fellows:
             need = max(TYPICAL_AGREE, math.ceil(TYPICAL_SHARE * len(shapes)))
-            return sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) >= need
-        return agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH)
+            if sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need:
+                return False
+        elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
+            return False
+        return self._strokes_kept(piece, place, operand)
+
+    def _strokes_kept(self, piece: Part, place: str, operand: str) -> bool:
+        """Whether a piece neither lost a stroke of its operand nor took one of its neighbour's
+        (`stroke_check`): a share of all ink misses the foot of 貝 lost from 債. It holds the
+        strokes of the operand's own glyph, or those of enough of the operand's other pieces in that
+        place."""
+        if not piece.contours:
+            return True
+        fellows = [part for _, _, part in self._memo(self._typical, (place, operand), lambda: self._fellows(place, operand))]
+        # The piece's own host is among its fellows, cut the same: it is left out once.
+        sign = _stroke_sign(piece)
+        mine = next((k for k, part in enumerate(fellows) if _stroke_sign(part) == sign), None)
+        others = [part for k, part in enumerate(fellows) if k != mine][:stroke_check.PEERS]
+        glyph = None
+        if place not in COMBINING_PLACES and operand not in self.exclude and self.font.own(operand):
+            glyph = self.font.glyph(operand)
+        own = glyph if glyph is not None and glyph.contours else None
+        return stroke_check.kept(piece, own, others, _stroke_drawing, _aspect_of(piece),
+                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE)
+
+    def _fellows(self, place: str, operand: str) -> list[tuple[str, np.ndarray, Part]]:
+        """Up to `TYPICAL_HOSTS` pieces of an operand in a place, one per host, cut without the checks
+        that compare them, each with its host and its shape."""
+        hosts, _ = self._index
+        found = []
+        seen = set()
+        for char, tree, path, i in hosts.get((place, operand), []):
+            if char in seen or char in self.exclude:
+                continue
+            host = self._host_node(char, tree, path, strict=False)
+            if host is not None:
+                mask = _square(host.pieces[i])
+                if mask.any():
+                    found.append((char, mask, host.pieces[i]))
+                    seen.add(char)
+                    if len(found) >= TYPICAL_HOSTS:
+                        break
+        return found
 
     def _consensus(self, place: str, operand: str) -> tuple[list[np.ndarray], bool] | None:
         """The shapes of an operand's pieces in a place, cut without this check, and whether they come
         from them; else its own glyph's alone (except for `COMBINING_PLACES`, whose enclosing form
         diverges from the standalone glyph); None for neither."""
-        def cut() -> list[tuple[str, np.ndarray]]:
-            hosts, _ = self._index
-            masks = []
-            seen = set()
-            for char, tree, path, i in hosts.get((place, operand), []):
-                if char in seen or char in self.exclude:
-                    continue
-                found = self._host_node(char, tree, path, strict=False)
-                if found is not None:
-                    mask = _square(found.pieces[i])
-                    if mask.any():
-                        masks.append((char, mask))
-                        seen.add(char)
-                        if len(masks) >= TYPICAL_HOSTS:
-                            break
-            return masks
-        masks = [mask for _, mask in self._memo(self._typical, (place, operand), cut)]
+        masks = [mask for _, mask, _ in self._memo(self._typical, (place, operand), lambda: self._fellows(place, operand))]
         if len(masks) >= TYPICAL_FEW:
             return masks, True
         if place in COMBINING_PLACES:
@@ -6360,6 +6386,37 @@ def _crossings(part: Part, axis: int) -> float:
 def _square(part: Part, size: int = TYPICAL_SIZE) -> np.ndarray:
     """A part's ink stretched to fill a size × size square."""
     return fill(_rings(part.contours, [c.light for c in part.contours], steps=2), size, part.box)
+
+
+def _aspect_of(part: Part) -> float:
+    """A part's width over its height."""
+    box = part.box
+    return max(box[2] - box[0], 1) / max(box[3] - box[1], 1)
+
+
+def _stroke_sign(part: Part) -> tuple:
+    """What tells one cut piece from another: the box of each of its outlines."""
+    return tuple(tuple(round(float(v), 1) for v in c.box) for c in part.contours)
+
+
+#: The most drawings `_stroke_drawing` keeps: an export weighs hundreds of thousands of pieces.
+STROKE_DRAWINGS = 8192
+_stroke_drawings: OrderedDict[tuple[int, int], tuple[Part, stroke_check.Drawing]] = OrderedDict()
+
+
+def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
+    """A part drawn in a frame of the aspect `key` names, the latest `STROKE_DRAWINGS` kept (each
+    with its part, so that no other part takes its id)."""
+    found = _stroke_drawings.get((id(part), key))
+    if found is not None:
+        _stroke_drawings.move_to_end((id(part), key))
+        return found[1]
+    rings = _rings(part.contours, [c.light for c in part.contours], steps=2)
+    drawing = stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
+    _stroke_drawings[(id(part), key)] = (part, drawing)
+    if len(_stroke_drawings) > STROKE_DRAWINGS:
+        _stroke_drawings.popitem(last=False)
+    return drawing
 
 
 def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bool:
