@@ -63,10 +63,10 @@
   }
 }
 
-/// A relative length as an absolute one, its ratio taken of `em`. Needs context.
-#let _absolute(value, em) = if type(value) == ratio { value * em } else {
-  let value = 0% + value
-  value.ratio * em + value.length.to-absolute()
+/// A relative length as an absolute one, its ratio and its `em` part both taken of `em`.
+#let _absolute(value, em) = {
+  let value = 0% + 0pt + value
+  value.ratio * em + value.length.em * em + value.length.abs
 }
 
 /// The box a sequence the table does not hold yet stands in.
