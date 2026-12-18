@@ -1997,6 +1997,9 @@ STRETCH = 1.6
 #: on the 19 drawn ⿳ and ⿲ characters that place a whole glyph, 0.392 at `STRETCH`, 0.513 at 4.
 #: Two operands gain nothing from it (⿱ 0.640 → 0.639, ⿰ 0.652 → 0.654 on 382).
 ROW_STRETCH = 4.0
+#: The share of a narrow row's cell the parts of a character drawn from its description cover, under
+#: which the character's glyph fills the cell instead (`_fill_cell`).
+CELL_FILLED = 0.85
 
 
 def slot(op: str, index: int) -> str:
@@ -2425,6 +2428,9 @@ class Composer:
     _faces: dict[None, tuple] = field(default_factory=dict, init=False, repr=False)
     #: The box a character is carried into beside its loose marks, while it is drawn.
     _beside: Box | None = field(default=None, init=False, repr=False)
+    #: The pairs written as operands of a row along their own axis, and their operand lists, by id,
+    #: held while the drawing lasts (`_narrow_row`).
+    _beside_rows: dict[int, object] = field(default_factory=dict, init=False, repr=False)
     _hosts: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
     _sketches: dict[str, tuple] = field(default_factory=dict, init=False, repr=False)
     _strokes: dict[tuple[str, str], tuple] = field(default_factory=dict, init=False, repr=False)
@@ -4011,6 +4017,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._beside_rows.clear()
         tree, marks = described(sequence)
         if marks:
             from .marks import marked
@@ -4471,9 +4478,18 @@ class Composer:
                     else self._instance(node, region))
         if instance is not None:
             return [instance]
+        beside = id(node) in self._beside_rows
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
         op, children = node[0], list(node[1:])
+        # A pair aligned along the axis of the row it is an operand of stands beside that row's other
+        # parts: its operand list is marked for `_narrow_row`, and so are such pairs among its operands.
+        if beside:
+            self._beside_rows[id(children)] = children
+        if op in AXIS:
+            for child in children:
+                if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
+                    self._beside_rows[id(child)] = child
         if (regroup and self.hosted and op in ("⿲", "⿳") and len(children) == 3
                 and not all(key(c) == key(children[0]) for c in children[1:])):
             # Few characters hold a part in the middle of three, so it often has no host and its
@@ -4571,7 +4587,7 @@ class Composer:
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
             if part is None:
-                group = self._row(child, box, len(children))
+                group = self._row(child, box, children)
                 if op in AXIS and len(group) == 1 and group[0].origin.startswith("glyph "):
                     across = 1 - AXIS[op]
                     target = group[0].target
@@ -4765,7 +4781,11 @@ class Composer:
                         placed = as_kin and self._kin_outer(op, child, kin, children[1], as_kin[0], as_kin[1])
                         if placed:
                             boxes = as_kin
-                    groups.append(placed or self._node(child, box))
+                    if placed:
+                        groups.append(placed)
+                    else:
+                        group = self._node(child, box)
+                        groups.append(self._fill_cell(child, group, box, children) if op in AXIS and self._narrow_row(children) else group)
                 continue
             drawn, k = part
             source = drawn.pieces[k]
@@ -5554,12 +5574,31 @@ class Composer:
         """A whole glyph drawn into `target`, its proportions changed by at most `STRETCH`."""
         return Placed(part, part.box, fitted(part.box, target), native=native, origin=origin)
 
-    def _row(self, child: Node, box: Box, count: int) -> list[Placed]:
-        """`child` drawn into `box` as one of `count` aligned operands; a whole glyph in a row of
-        three may change its proportions by up to `ROW_STRETCH`."""
+    def _row(self, child: Node, box: Box, children: list[Node]) -> list[Placed]:
+        """`child` drawn into `box` as one of the aligned operands `children`; in a narrow row
+        (`_narrow_row`) it fills its cell (`_fill_cell`)."""
         group = self._node(child, box)
-        if count == 3 and len(group) == 1 and group[0].origin.startswith("glyph "):
+        return self._fill_cell(child, group, box, children) if self._narrow_row(children) else group
+
+    def _narrow_row(self, children: list[Node]) -> bool:
+        """Whether the cells of the aligned operands `children` are as narrow as a row of three's:
+        three operands, or a pair written as an operand of a row along its own axis (丗 and 木 in
+        ⿳亠厶⿱丗木, the four columns of ⿰⿰週末⿰農場). A pair in a stack beside a row, or in the room
+        of an enclosure, is neither."""
+        return len(children) >= 3 or id(children) in self._beside_rows
+
+    def _fill_cell(self, child: Node, group: list[Placed], box: Box, children: list[Node]) -> list[Placed]:
+        """What `_node` drew for `child` in a narrow row's cell, filling the cell: a whole glyph may
+        change its proportions by up to `ROW_STRETCH`. In a pair beside another part, a character
+        drawn from its description whose parts cover under `CELL_FILLED` of the cell is drawn from its
+        glyph after all (辶 under 周 in a quarter column, 曲 and 辰 apart in theirs), so one column of
+        the row is not smaller than the next."""
+        if len(group) == 1 and group[0].origin.startswith("glyph "):
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
+        elif (id(children) in self._beside_rows and len(group) > 1 and isinstance(child, str)
+              and child not in self.exclude and (glyph := self.font.glyph(child)) is not None
+              and _covered([p.target for p in group if not p.cut]) < CELL_FILLED * _area(box)):
+            return [Placed(glyph, glyph.box, fitted(glyph.box, box, ROW_STRETCH), native=self.ink(child), origin=f"glyph {child}")]
         return group
 
     def _lower_right_frame(self, op: str, outer: Node, region: Box) -> list[Placed] | None:
@@ -5675,7 +5714,7 @@ class Composer:
                 source = drawn.pieces[k]
                 groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"host {drawn.char}")])
             else:
-                groups.append(self._row(child, box, len(children)))
+                groups.append(self._row(child, box, children))
         self._space(axis, groups)
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
@@ -5802,6 +5841,21 @@ def _shrunk(box: Box, share: float) -> Box:
 
 def _area(box: Box) -> float:
     return max(box[2] - box[0], 0) * max(box[3] - box[1], 0)
+
+
+def _covered(boxes: list[Box]) -> float:
+    """The area `boxes` cover together, an overlap counted once."""
+    xs = sorted({x for b in boxes for x in (b[0], b[2])})
+    total = 0.0
+    for x0, x1 in zip(xs, xs[1:]):
+        spans = sorted((b[1], b[3]) for b in boxes if b[0] <= x0 and b[2] >= x1)
+        high, height = float("-inf"), 0.0
+        for y0, y1 in spans:
+            if y1 > high:
+                height += y1 - max(y0, high)
+                high = y1
+        total += height * (x1 - x0)
+    return total
 
 
 def _within(box: Box, room: Box) -> float:
