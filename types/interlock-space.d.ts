@@ -5,6 +5,25 @@
  */
 export declare function inkOverlap(a: any[], b: any[]): number;
 /**
+ * The sideways clearance from what an arch holds to the sweep on each side of it, in em units: over the
+ * rows where a sweep faces the held part, the one a tenth of the way up from the closest. Null on a side
+ * no sweep faces.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @returns {[number | null, number | null]}
+ */
+export declare function sideClearance(a: any[], b: any[]): [number | null, number | null];
+/**
+ * Slide what an arch holds until it stands about as clear of one sweep as of the other, which is where
+ * the faces draw it (拳, 奏, 豢, 春). It moves by no more than `most`, and stays where a sweep faces it on
+ * one side only.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} most
+ * @returns {boolean} Whether `b` was moved.
+ */
+export declare function balanceUnderArch(a: any[], b: any[], most: number): boolean;
+/**
  * Whether vertical pair `(a, b)` is a genuine arch-pocket interlock:
  * 1. The learned boxes interlock deeply (`boxB[3] - boxA[1] >= max(95, 1.2 * stem, 1.5 * facingY)`).
  * 2. `a`'s raster mask actually forms an open pocket flanked by ink legs on BOTH sides of `b`'s
@@ -55,10 +74,12 @@ export declare function trimFirstStroke(a: any[], b: any[], { size }?: {
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number }} [options]
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
+ *   `b`'s centre where it is however it is narrowed, and lets it narrow to 0.80 before it is lowered.
  */
-export declare function resolveInterlockCollision(a: any[], b: any[], { tol, stem, size }?: {
+export declare function resolveInterlockCollision(a: any[], b: any[], { tol, stem, size, centred }?: {
     tol?: number;
     stem?: number;
     size?: number;
+    centred?: boolean;
 }): boolean;

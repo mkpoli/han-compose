@@ -16,6 +16,9 @@ const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
 const NARROW_SCALES = [1.0, 0.95, 0.90]
 const ONE_SIDED_SCALES = [1.0, 0.95]
 const ONE_SIDED_SHIFTS = [0, -10, -20]
+// A part kept centred between two sweeps narrows further before it is lowered, as 豕 does in 豢.
+const CENTRED_SCALES = [1.0, 0.95, 0.90, 0.85, 0.80]
+const CENTRED_ONE_SIDED_SCALES = [1.0, 0.95, 0.90]
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -101,6 +104,60 @@ export function inkOverlap(a, b) {
   let both = 0, total = 0
   for (let i = 0; i < maskB.length; i++) if (maskB[i]) { total++; both += maskA[i] }
   return both / Math.max(total, 1)
+}
+
+/** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
+const BALANCE_GRID = 256, BALANCE_ROWS = 0.1
+/** The faces' own characters differ by about this much between the two sides (拳 56 and 54, 秦 50 and 58,
+ *  Fangsong 泰 56 and 32), so a part within it stays where the layout put it. */
+const BALANCE_SPREAD = 12
+
+/**
+ * The sideways clearance from what an arch holds to the sweep on each side of it, in em units: over the
+ * rows where a sweep faces the held part, the one a tenth of the way up from the closest. Null on a side
+ * no sweep faces.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @returns {[number | null, number | null]}
+ */
+export function sideClearance(a, b) {
+  const size = BALANCE_GRID, maskA = fill(groupRings(a), size, EM_BOX), maskB = fill(groupRings(b), size, EM_BOX)
+  /** @type {number[][]} */
+  const found = [[], []]
+  for (let y = 0; y < size; y++) {
+    let first = -1, last = -1
+    for (let x = 0; x < size; x++) if (maskB[y * size + x]) { if (first < 0) first = x; last = x }
+    if (first < 0) continue
+    for (let x = first - 1; x >= 0; x--) if (maskA[y * size + x]) { found[0].push(first - x - 1); break }
+    for (let x = last + 1; x < size; x++) if (maskA[y * size + x]) { found[1].push(x - last - 1); break }
+  }
+  const unit = (EM_BOX[2] - EM_BOX[0]) / size
+  return /** @type {[number | null, number | null]} */ (found.map(gaps =>
+    gaps.length ? gaps.sort((p, q) => p - q)[Math.floor(BALANCE_ROWS * gaps.length)] * unit : null))
+}
+
+/**
+ * Slide what an arch holds until it stands about as clear of one sweep as of the other, which is where
+ * the faces draw it (拳, 奏, 豢, 春). It moves by no more than `most`, and stays where a sweep faces it on
+ * one side only.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} most
+ * @returns {boolean} Whether `b` was moved.
+ */
+export function balanceUnderArch(a, b, most) {
+  if (!a.length || !b.length || !b.every(isMovablePart)) return false
+  let moved = 0
+  for (let pass = 0; pass < 3; pass++) {
+    const [left, right] = sideClearance(a, b)
+    if (left === null || right === null) break
+    const lean = right - left, excess = Math.sign(lean) * Math.max(0, Math.abs(lean) - BALANCE_SPREAD) / 2
+    const move = Math.max(-most - moved, Math.min(most - moved, excess))
+    if (Math.abs(move) < 2) break
+    for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
+    moved += move
+  }
+  return moved !== 0
 }
 
 /**
@@ -681,9 +738,10 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * Never mutates `a`. Returns `true` if `b` was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number }} [options]
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
+ *   `b`'s centre where it is however it is narrowed, and lets it narrow to 0.80 before it is lowered.
  */
-export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
@@ -708,8 +766,9 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const minSide = Math.min(base.left, base.right)
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
   // A single crowded edge can retract without pulling the clear edge away from its learned position.
-  let anchorX = twoSidedSqueeze ? bCx : base.left > base.right ? boxB[2] : boxB[0]
-  const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
+  let anchorX = twoSidedSqueeze || centred ? bCx : base.left > base.right ? boxB[2] : boxB[0]
+  const scales = centred ? (twoSidedSqueeze ? CENTRED_SCALES : CENTRED_ONE_SIDED_SCALES)
+    : twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
   /** @param {number} sx @param {number} dy */
@@ -750,7 +809,7 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   }
   let best = search()
   // Keep the learned centre when moving it cannot produce a clearing placement within the limits.
-  if (!twoSidedSqueeze && !best.clears) {
+  if (anchorX !== bCx && !best.clears) {
     anchorX = bCx
     best = search()
   }

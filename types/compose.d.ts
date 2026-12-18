@@ -1426,12 +1426,16 @@ export declare class Composer {
     /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
      *  resolved per axis when an export omits or partially specifies `FACING_LEAST`. */
     facingLeast(axis: any): any;
-    space(axis: any, groups: any, nested?: boolean, yieldEnabled?: boolean): void;
+    space(axis: any, groups: any, nested?: boolean, yieldEnabled?: boolean, children?: any[]): void;
     /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
      *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
     clear(out: any): void;
-    /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together. A
-     *  static face draws its parts only as heavy as its own strokes, so any contact there is a new one. */
+    /** Stand what an arch holds as clear of one sweep as of the other.
+     *  @param {any[]} a @param {any[]} b @returns {boolean} Whether `b` moved. */
+    centreUnderArch(a: any[], b: any[]): boolean;
+    /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
+     *  A static face draws its parts only as heavy as its own strokes, so any contact there is a new one,
+     *  and the strokes are then parted until a gap shows between them, the held part staying between the sweeps. */
     clearInterlocks(out: any): void;
     /** The shallow 𦉪十 under 羔口. In the single-outline faces the frame's two legs
      *  share the lintel and the 十 occupies the full opening below. */
