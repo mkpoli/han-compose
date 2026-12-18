@@ -225,17 +225,22 @@ def _sign(v: float) -> int:
 def _meeting(a: list[float], b: list[float]) -> str | None:
     """Whether two straight segments share a point, and whether they cross inside both."""
 
-    def side(s, x, y):
-        return _sign((s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0]))
-
-    def on(s, x, y):
-        return (side(s, x, y) == 0 and min(s[0], s[2]) <= x <= max(s[0], s[2])
-                and min(s[1], s[3]) <= y <= max(s[1], s[3]))
-
-    a0, a1, b0, b1 = side(b, a[0], a[1]), side(b, a[2], a[3]), side(a, b[0], b[1]), side(a, b[2], b[3])
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    # Which side of the other segment's line each end lies on, each worked out once.
+    a0 = _sign((bx1 - bx0) * (ay0 - by0) - (by1 - by0) * (ax0 - bx0))
+    a1 = _sign((bx1 - bx0) * (ay1 - by0) - (by1 - by0) * (ax1 - bx0))
+    b0 = _sign((ax1 - ax0) * (by0 - ay0) - (ay1 - ay0) * (bx0 - ax0))
+    b1 = _sign((ax1 - ax0) * (by1 - ay0) - (ay1 - ay0) * (bx1 - ax0))
     if a0 * a1 < 0 and b0 * b1 < 0:
         return "cross"
-    return "touch" if on(b, a[0], a[1]) or on(b, a[2], a[3]) or on(a, b[0], b[1]) or on(a, b[2], b[3]) else None
+
+    def within(x0, y0, x1, y1, x, y):
+        return min(x0, x1) <= x <= max(x0, x1) and min(y0, y1) <= y <= max(y0, y1)
+
+    touches = ((a0 == 0 and within(bx0, by0, bx1, by1, ax0, ay0)) or (a1 == 0 and within(bx0, by0, bx1, by1, ax1, ay1))
+               or (b0 == 0 and within(ax0, ay0, ax1, ay1, bx0, by0)) or (b1 == 0 and within(ax0, ay0, ax1, ay1, bx1, by1)))
+    return "touch" if touches else None
 
 
 _solved: dict[str, Solved | None] = {}
@@ -410,13 +415,19 @@ def _solve(text: str) -> Solved | None:
                 total += 1
         return total
 
+    # Each order's ends, along x and along y, worked out once: the search pairs every x order with
+    # every y order.
+    seg_x = [(xs.find(s.start), xs.find(s.end)) for s in segments]
+    seg_y = [(ys.find(s.start), ys.find(s.end)) for s in segments]
+    ends_x = [[(lx.get(a, 0), lx.get(b, 0)) for a, b in seg_x] for lx in ox]
+    ends_y = [[(-ly.get(a, 0), -ly.get(b, 0)) for a, b in seg_y] for ly in oy]
     best, broken, least = None, math.inf, math.inf
     for i, lx in enumerate(ox):
         for j, ly in enumerate(oy):
             total = cx[i] + cy[j]
             if broken == 0 and total >= least:
                 continue
-            found = breaks([ring_of(s, lx, ly) for s in segments], broken)
+            found = breaks([(x0, y0, x1, y1) for (x0, x1), (y0, y1) in zip(ends_x[i], ends_y[j])], broken)
             if found < broken or (found == broken and total < least):
                 broken, least, best = found, total, (lx, ly)
     if best is None:
