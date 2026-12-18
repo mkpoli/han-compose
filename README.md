@@ -149,6 +149,14 @@ uv run scripts/compose_ids.py redraw-parity out/ --style pen-writing   # the par
 rclone copy out/ <remote>:<bucket>/<version>/ --exclude '.work/**'
 ```
 
+`export-web-compare OLD NEW` compares two packed exports of one style key by key, leaving out what
+names the export (its version and commit), and prints what differs as JSON. It exits 0 when every
+record, host list and top-level file reads the same, so the new folder need not be uploaded or pinned:
+
+```sh
+uv run scripts/compose_ids.py export-web-compare published/ out/
+```
+
 Fonts download to `cache/fonts/` on first use. `$HAN_COMPOSE_CACHE` points the cache elsewhere.
 `COMPOSE_GUIDE` points at a folder of `guide-*.onnx`.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -894,3 +895,33 @@ def test_export_includes_sequences_for_characters_absent_from_font(tmp_path: Pat
     assert "実" in table.get("undrawn", "") and "⿱宀⿱一夫" not in table["e"]
     sequences, described, _ = web_export.read_identity(table)
     assert sequences["実"] == "⿱宀⿱一夫" and "⿱宀⿱一夫" not in described
+
+
+def test_two_exports_that_draw_alike_compare_the_same_whatever_their_version(exported, tmp_path: Path) -> None:
+    a, b, _ = exported
+    renamed = tmp_path / "renamed"
+    shutil.copytree(b, renamed)
+    manifest = json.loads((renamed / "manifest.json").read_text(encoding="utf-8"))
+    manifest["version"] = "0123456789ab" + manifest["version"][12:]
+    manifest["composer"]["commit"] = "0123456789ab"
+    (renamed / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    report = web_export.compare(a, renamed)
+    assert report["same"] and report["files"] == []
+    assert report["records"]["same"] == manifest["files"]["records"]["entries"]
+    assert report["hosts"]["same"] == manifest["files"]["hosts"]["entries"]
+
+
+def test_a_changed_record_and_a_changed_layout_are_named(exported, tmp_path: Path) -> None:
+    a, b, _ = exported
+    changed = tmp_path / "changed"
+    shutil.copytree(b, changed)
+    shard = changed / web_export.record_shard("可")
+    records = json.loads(gzip.decompress(shard.read_bytes()))
+    records["可"]["ink"] += 1
+    shard.write_bytes(gzip.compress(json.dumps(records).encode(), 9, mtime=0))
+    (changed / "layout.json").write_text("{}", encoding="utf-8")
+    report = web_export.compare(a, changed)
+    assert not report["same"]
+    assert report["files"] == ["layout.json"]
+    assert report["records"]["changed"] == 1 and report["records"]["changed_keys"] == ["可"]
+    assert report["hosts"]["changed"] == 0
