@@ -6686,6 +6686,22 @@ export class Composer {
     return measured ? { ...baseRec, ...measured } : baseRec
   }
 
+  /**
+   * A component's record with its usual box in `place`. An export can hold the cuts of a component in a
+   * place without the mean of their boxes (Pen's 𡗗 is cut from 奉, 奏 and 秦 and has no usual box as a
+   * top), and the layout then reads the default box of the place, which is no taller than a roof. The
+   * mean, spread and count of the cuts' own boxes stand in.
+   * @param {string} key @param {string} place @param {any} record @returns {any}
+   */
+  withUsual(key, place, record) {
+    if (!record || record.u?.[place] || this.partial) return record
+    const boxes = this.hostsOf(key, place).filter(h => !this.excluded(h.h) && this.cutOf(h)).map(h => this.cutOf(h).box)
+    if (!boxes.length) return record
+    const mean = [0, 1, 2, 3].map(k => boxes.reduce((sum, box) => sum + box[k], 0) / boxes.length)
+    const spread = [0, 1, 2, 3].map(k => Math.sqrt(boxes.reduce((sum, box) => sum + (box[k] - mean[k]) ** 2, 0) / boxes.length))
+    return { ...record, u: { ...record.u, [place]: [mean, spread, boxes.length] } }
+  }
+
   /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
   inkShareBoxes(axis, children) {
     const w0 = Math.sqrt(Math.max(this.ink(children[0]), 1))
@@ -6726,7 +6742,7 @@ export class Composer {
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
-    const records = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const records = children.map((child, i) => this.withUsual(keys[i], places[i], this.subtreeRecord(child, this.rec(keys[i]))))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
     if (op in this.AXIS && children.length === 2 && spread > 55
       && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
