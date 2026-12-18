@@ -838,6 +838,47 @@ def spelling_twins(sequence: str) -> list[str]:
     return out
 
 
+#: Operands drawn the same in a slot under two code points, each with the other: 言 on the left is
+#: 訁. A sequence spelled with either names the character spelled with the other.
+SAME_SHAPE = {"L": {"言": "訁", "訁": "言"}}
+
+
+def same_shape_twins(sequence: str) -> list[str]:
+    """`sequence` respelled with operands of the same shape where they stand (`SAME_SHAPE`), every
+    choice of them: ⿰訁冝 as ⿰言冝; empty when it has none, too many (`MAX_TWIN_FRAMES`) or does
+    not parse."""
+    if not any(c in sequence for forms in SAME_SHAPE.values() for c in forms):
+        return []
+    try:
+        tree = parse(sequence)
+    except ValueError:
+        return []
+    paths: list[tuple[tuple[int, ...], str]] = []
+
+    def find(node: Node, path: tuple[int, ...]) -> None:
+        if isinstance(node, str):
+            return
+        for i, child in enumerate(node[1:]):
+            twin = SAME_SHAPE.get(slot(node[0], i), {}).get(child) if isinstance(child, str) else None
+            if twin is not None:
+                paths.append(((*path, i), twin))
+            find(child, (*path, i))
+
+    find(tree, ())
+    if not paths or len(paths) > MAX_TWIN_FRAMES:
+        return []
+
+    def respelled(node: Node, path: tuple[int, ...], chosen: dict[tuple[int, ...], str]) -> Node:
+        if path in chosen:
+            return chosen[path]
+        if isinstance(node, str):
+            return node
+        return renoded(node, (respelled(child, (*path, i), chosen) for i, child in enumerate(node[1:])))
+
+    return [key(respelled(tree, (), {path: twin for bit, (path, twin) in enumerate(paths) if mask & (1 << bit)}))
+            for mask in range(1, 1 << len(paths))]
+
+
 def described(sequence: str) -> tuple[Node, str]:
     """A sequence's tree (`parse`) and the loose marks written after it: `⿰木口́` as ⿰木口 and ́.
     A mark where an operand is due is that operand (⿰木́)."""
@@ -2331,6 +2372,10 @@ class Composer:
                 found[seq] = char
         for seq, char in rekeyed:
             for twin in spelling_twins(seq):
+                if twin not in owned:
+                    found.setdefault(twin, char)
+        for seq, char in list(found.items()):
+            for twin in same_shape_twins(seq):
                 if twin not in owned:
                     found.setdefault(twin, char)
         return found
