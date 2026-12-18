@@ -88,6 +88,8 @@ class Face:
         for source in (spec.font, *spec.fallbacks):
             path = cache_root() / "fonts" / source.file
             if not path.exists():
+                if source is spec.font:
+                    raise SystemExit(f"{style}: main font {source.file} is not in {path.parent}")
                 continue
             font = TTFont(path, lazy=True)
             glyphs = font.getGlyphSet(location={"wght": 400}) if "fvar" in font else font.getGlyphSet()
