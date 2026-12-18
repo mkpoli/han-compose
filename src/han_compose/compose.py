@@ -515,6 +515,87 @@ FULL_FORM = re.compile(r"&HC-u([0-9a-f]{4,6})-full;")
 ENTITY_LONGEST = 48
 
 
+#: The character a zi.tools stroke chain names, by its contents (without `#(` and `)`), as `js/`
+#: reads one (`STROKE_CHAINS`). Source: NightFurySL2001, （白式）IDS 延展语法导论,
+#: <https://nightfurySl2001.github.io/bai-ids/>, §5.3.
+STROKE_CHAINS = {
+    "H": "一", "S": "丨", "P": "丿", "N": "乀", "D": "丶", "T": "㇀", "SZ": "㇘",
+    "Qa": "◝", "Qb": "◞", "Qc": "◟", "Qd": "◜",
+    "HNg": "⺄", "Wg": "㇁", "Ng": "㇂", "SHw": "㇄", "HSH": "㇅", "HP": "㇇", "HSHwg": "㇈", "SHSg": "㇉",
+    "HST": "㇊", "HSHP": "㇋", "HPWg": "㇌", "HSHw": "㇍", "HSHS": "㇎", "HN": "乁", "J": "㇝", "Pg": "㇢",
+    "HPHwg": "乙", "SHwg": "乚", "Hg": "乛", "Sg": "亅", "SH": "𠃊", "PH": "𠃋", "HSg": "𠃌", "HS": "𠃍",
+    "SHS": "𠃑", "ST": "𠄌", "HSHSg": "𠄎", "◟◜◝◞z": "〇",
+    "丿丿": "𠂆", "-一𠃊": "匚", "-𠃊㇈": "𠤬", "-𠃊㇎z": "𱍫", "𠃍-一㇉": "弓", "𠃍-一乚": "己",
+    "一-𠃍乚": "巳", "-丨𠃍-一z": "口", "-乀x1㇇": "又",
+}
+#: What a stroke chain may hold, and its longest spelling in code points (`js/`'s `CUSTOM_LONGEST`).
+CHAIN_BODY = re.compile(r"[^\s()\[\]{}#&;]+")
+CHAIN_LONGEST = 128
+
+
+def _chain(chars: list[str], at: int) -> tuple[str, int] | None:
+    """The stroke chain (`#(-𠃌㇉)`, 白式 IDS §5) starting at `chars[at]` and where it ends: the
+    character it names where the grammar gives it one, else the chain as written. None where no
+    chain starts there."""
+    if chars[at] != "#" or at + 1 >= len(chars) or chars[at + 1] != "(":
+        return None
+    close = next((k for k in range(at + 2, min(len(chars), at + CHAIN_LONGEST + 1)) if chars[k] == ")"), None)
+    if close is None:
+        return None
+    body = "".join(chars[at + 2:close])
+    if body in STROKE_CHAINS:
+        return STROKE_CHAINS[body], close + 1
+    return (f"#({body})", close + 1) if CHAIN_BODY.fullmatch(body) else None
+
+
+#: Obsolete chain spellings whose stated joins conflict, or whose single old stroke name has no
+#: modern reading, with the reference spelling `js/` draws them by (`chain-corrections.js`).
+#: Yi Bai, ids_lv0.txt before and after the explicit-join revision:
+#: https://github.com/yi-bai/ids/commit/078797d20191d3901d9067fd744961690f4e0af0
+CHAIN_CORRECTIONS = {
+    "#(𠄌一𠃑v^)": "#(𠃑-一𠄌)",
+    "#(丿丿乀乀^>v,0>3)": "#(-乀-丿乀丿z)",
+    "#(乀丿乀丿>^>,0v3)": "#(-乀-丿乀丿z)",
+    "#(丨𠃍一丨一一乚𠃍^v>>,0>5,3v7,5>6)": "#(𠃍-𠃊一-𠃍𠃊乚)",
+    "#(Qc,Qd,Qa,Qb>>>,0>3)": "#(◟◜◝◞z)",
+    "#(丨㇎一一丨^v,0v3,2>4,3^4)": "#(-丨一-丨㇎-一z)",
+    "#(丨㇎一丨一^v>^,0v4)": "#(-丨一-丨㇎-一z)",
+    "#(PHPHwg)": "#(丿乙)",
+}
+
+
+@cache
+def _chain_catalogues() -> tuple[dict, dict]:
+    """`js/`'s recorded and historical chain catalogues, read once."""
+    folder = ROOT / "js" / "src"
+    return tuple(json.loads((folder / name).read_text(encoding="utf-8"))
+                 for name in ("recorded-chains.json", "historical-chains.json"))
+
+
+def drawing_chain(chain: str) -> str:
+    """A chain's drawable spelling: its correction, then its verified modern equivalent."""
+    aliases = _chain_catalogues()[1]["aliases"]
+    chain = CHAIN_CORRECTIONS.get(chain, chain)
+    return aliases.get(chain, chain)
+
+
+def recorded_chain_char(text: str) -> str | None:
+    """The one native character attested for a description written with a stroke chain, exactly as
+    written (Yi Bai's level-0 IDS, `js/`'s `recordedDonor`): ⿱丿⿹⿷#(一-𠃍丨b𠃌)一灬 is 烏. None
+    for any other."""
+    if "#(" not in text:
+        return None
+    recorded, historical = _chain_catalogues()
+    normalized = re.sub(r"#\([^()]*\)", lambda m: drawing_chain(m[0]), text)
+    if normalized in recorded["native"]:
+        return recorded["native"][normalized][0]
+    if text in historical["nativeIdentities"]:
+        return historical["nativeIdentities"][text]["char"]
+    if normalized.startswith("#(") and normalized.endswith(")") and normalized.count("#(") == 1:
+        return STROKE_CHAINS.get(normalized[2:-1])
+    return None
+
+
 @cache
 def full_form(text: str) -> str | None:
     """The character an entity writes in full (`FULL_FORM`), None for anything else."""
@@ -617,6 +698,14 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
         end = next((k for k in range(at, min(len(chars), at + ENTITY_LONGEST)) if chars[k] == ";"), None)
         if end is not None and re.fullmatch(r"[A-Za-z][A-Za-z0-9+_-]*", "".join(chars[at:end])):
             return "".join(chars[at - 1:end + 1]), end + 1
+    if char == "#" and (chain := _chain(chars, at - 1)) is not None:
+        # A stroke chain is one component: the character it names, which takes a variation
+        # selector like one, else the chain as written.
+        char, at = chain
+        if len(char) == 1 and at < len(chars) and _selector(chars[at]):
+            char += chars[at]
+            at += 1
+        return char, at
     if not arity:
         # Only an initial opens a run: every other leaf is spared the look.
         end = _jamo_run(chars, at - 1) if "\u1100" <= char <= "\u115e" or "\ua960" <= char <= "\ua97c" else None
@@ -4036,6 +4125,10 @@ class Composer:
         style = getattr(getattr(self.font, "style", None), "name", None)
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
+        recorded = recorded_chain_char(text)
+        if (recorded and recorded not in self.exclude and text not in self.exclude
+                and (glyph := self.font.glyph(recorded)) is not None):
+            return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
         if isinstance(node, str) and is_jamo_run(node):
