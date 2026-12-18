@@ -5037,9 +5037,12 @@ class Composer:
             for base, where in radical_places().get(child, ()):
                 if where != place:
                     continue
-                # A form the layout has seen written there (訁 on the left) is laid out by it.
-                if self.layout is not None and self.layout.tables["all"].counts.get((place, child), 0) >= FORM_LEARNED:
-                    break
+                # A form the layout has seen written there (訁 on the left) is laid out by it, as
+                # counted by the model `_learned_boxes` would ask.
+                if self.layout is not None:
+                    tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+                    if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
+                        break
                 swapped = (op, *children[:j], base, *children[j + 1:])
                 char = self.by_sequence.get(key(swapped))
                 if char is None or char in self.exclude or not self.font.own(char):
