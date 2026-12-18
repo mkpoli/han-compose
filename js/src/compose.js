@@ -1993,6 +1993,8 @@ export class Composer {
     if (!host || this.excluded(host)) return null
     const swap = formToSwap(this.fontStyle, host, named)
     if (!swap) return null
+    const donor = insideDonor(this.fontStyle, swap.entry, swap.side)
+    if (!donor || this.excluded(donor)) return null
     this.ucvMade ??= new Map()
     this.ucvKeys ??= new Map()
     const id = `${host}\t${swap.entry}\t${swap.side}`
@@ -2006,13 +2008,17 @@ export class Composer {
     return { e: madeKey }
   }
   /** The character a description names once each part that names one is read as it: ⿰口⿱黒土 is
-   *  ⿰口墨, which is 嚜. Null where the whole names none. */
+   *  ⿰口墨, which is 嚜. Each part is looked up as written before as read, as the identity table may
+   *  hold either. Null where the whole names none. */
   ucvFolded(key) {
+    const named = text => {
+      const e = this.lookupIdentity(text)?.e
+      return typeof e === 'string' && [...e].length === 1 ? e : null
+    }
     const fold = node => {
       if (typeof node === 'string') return node
       const folded = keyOf([node[0], ...node.slice(1).map(fold)])
-      const e = this.lookupIdentity(folded)?.e
-      return typeof e === 'string' && [...e].length === 1 ? e : folded
+      return named(keyOf(node)) ?? named(folded) ?? folded
     }
     let tree
     try { tree = this.parse(key) } catch { return null }
@@ -3585,19 +3591,17 @@ export class Composer {
     if (written.includes(EMPTY)) return []
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
-    let list = this.data.hosts(written, place)
     // A host whose glyph draws the other UCV form of a part (𥢾 drawing 熏 for 𤋱, 黙 drawing 黑 for 里) lends none.
-    if (hasUcvForms(this.fontStyle)) {
-      const named = namedForms(written, true)
-      if (named.size) list = list.filter(h => !formToSwap(this.fontStyle, h.h, named))
-    }
+    const named = hasUcvForms(this.fontStyle) ? namedForms(written, true) : new Map()
+    const ownForm = (/** @type {any[]} */ hosts) => named.size ? hosts.filter(h => !formToSwap(this.fontStyle, h.h, named)) : hosts
+    let list = ownForm(this.data.hosts(written, place))
     // A face that cannot draw the component itself takes one of its other places' cuts before any
     // fallback glyph: Zhuque Fangsong's 善 holds 䒑 in its middle but the export cannot cut it clean,
     // while its 立 holds one at the bottom that it can.
     if (ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
       const axis = PLACE_AXIS[place]
       for (const other of this.data.places(written)) {
-        if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(this.data.hosts(written, other))
+        if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(ownForm(this.data.hosts(written, other)))
       }
     }
     // Woodblock 齋 fuses 示's stem into 齊's lower frame contour; fall through to 齎.

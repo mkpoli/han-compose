@@ -1,8 +1,9 @@
 import { expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
 import { makePart } from '../src/geometry.js'
 import { compose, createSource } from '../src/loader.js'
 import { glyphForm, insideContours, namedForms, partnerKey, swappedInside } from '../src/ucv-glyph-forms.js'
-import { character, files, records, shards } from './fixtures/small-export.js'
+import { character, constants, files, records, shards } from './fixtures/small-export.js'
 
 const square = ([x0, y0, x1, y1], hole = false) => {
   const points = hole ? [x0, y0, x0, y1, x1, y1, x1, y0] : [x0, y0, x1, y0, x1, y1, x0, y1]
@@ -64,4 +65,33 @@ it('draws ⿰口⿱黒土 as 嚜 with 黒 in its box where the face draws 嚜 wi
   expect(own.d.match(/M/g)?.length).toBe(4)
   expect(asked.d.match(/M/g)?.length).toBe(3)
   expect(asked.d.split('Z')[0]).toBe(own.d.split('Z')[0])
+})
+
+it('finds the character an inner spelling names, takes nothing from an excluded donor', async () => {
+  // The identity table holds ⿰口⿱黒土 and ⿱黒土 but not ⿰口墨: the literal spelling still names 嚜.
+  const dots = [[520, 620, 600, 700], [690, 620, 770, 700]]
+  const glyphs = {
+    ...records,
+    嚜: { ...character('嚜', [[440, 560, 845, 760], ...dots, [80, 100, 380, 700]]), s: '⿰口⿱黒土' },
+    墨: { ...character('墨', [[210, 460, 800, 770], [238, 606, 773, 626], [300, 100, 700, 200]]), s: '⿱黑土' },
+    黒: character('黒', [[210, 460, 800, 770], [238, 606, 773, 626]]),
+    '⿰口⿱黒土': { e: '嚜' },
+    '⿱黒土': { e: '墨' },
+  }
+  const input = { ...files, ...shards('g', Object.entries(glyphs)) }
+  const source = createSource(async key => input[key] === undefined ? null : Uint8Array.from(Buffer.from(input[key])).buffer)
+  const asked = await compose(source, '⿰口⿱黒土', { fontStyle: 'sans' })
+  expect(asked.origins).toEqual(['glyph 嚜 黒'])
+  expect(asked.d.match(/M/g)?.length).toBe(3)
+  const excluded = await compose(source, '⿰口⿱黒土', { fontStyle: 'sans', exclude: ['黒'] })
+  expect(excluded.origins.some(o => o.includes('嚜 黒'))).toBe(false)
+})
+
+it('takes no host of the other form from another place either', () => {
+  // Zhuque Fangsong's 燻 draws 熏; it lends 𤋱 no cut at R, nor at L when R has none.
+  const cut = h => ({ h, k: [1], b: [400, 0, 900, 900] })
+  const data = { manifest: { constants, spelled: [] }, rec: () => ({ G: { v: 1 } }), places: () => ['R', 'L'],
+    hosts: () => [cut('燻')] }
+  const fangsong = new Composer(data, { fontStyle: 'fangsong' })
+  expect(fangsong.hostsOf('𤋱', 'R')).toEqual([])
 })
