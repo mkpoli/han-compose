@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
+import { fill, pathRings } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import { compose, createSource } from '../src/loader.js'
 
@@ -84,6 +85,21 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       const { parts } = await compose(localSource(dir), '⿲彳⿱山⿾糸攵', { fontStyle, separate: true })
       const [shan, si] = [parts[1].box, parts[2].box].map(([x, , w]) => x + w / 2)
       expect(Math.abs(shan - si)).toBeLessThan(12)
+    })
+  }
+
+  for (const [fontStyle, dir] of localFaces) {
+    it.if(fs.existsSync(dir))(`draws 𪦩's 山, 糸 and 攵 as barless 徽 does beside a full-height 女 in ${fontStyle}`, async () => {
+      const { parts, origins } = await compose(localSource(dir), '⿲女⿱山糸攵', { fontStyle, separate: true })
+      expect(origins.slice(-3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+      expect(origins[0]).toMatch(/^host /)
+      const [nu, shan, si, pu] = parts.map(p => p.box)
+      expect(Math.abs(si[1] - (shan[1] + shan[3]))).toBeLessThan(2)
+      expect(nu[3] / pu[3]).toBeGreaterThan(0.6)
+      // 女 reaches under 徽's narrow 彳 top but never into 山 or 糸.
+      const box = [0, 0, 1000, 1000], ink = p => fill(pathRings(p.d), 256, box)
+      const side = ink(parts[0]), middle = [ink(parts[1]), ink(parts[2])]
+      expect(side.some((v, i) => v === 1 && middle.some(m => m[i] === 1))).toBe(false)
     })
   }
 
