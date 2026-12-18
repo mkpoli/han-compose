@@ -13,7 +13,9 @@ const glyph = () => makePart(BOXES.map(([x0, y0, x1, y1]) => {
 const entry = (i, ok, k, b, h = '霏') => ({ h, op: '⿱', d: 0, i, j: 1, ok: [ok], k, b, r: 0, v: 1 })
 const lists = {
   // 雲 holds 雨 whole, in three outlines.
-  'T\t雨': [entry(0, '非', [0, 1], [100, 500, 900, 900]), entry(0, '云', [0, 1, 2], [100, 500, 900, 900], '雲')],
+  'T\t雨': [entry(0, '非', [0, 1], [100, 500, 900, 900]), entry(0, '云', [0, 1, 2], [100, 500, 900, 900], '雲'),
+    // 𩅌 has three parts, and its middle one would keep the dot.
+    { ...entry(0, '尚', [0, 1], [100, 500, 900, 900], '𩅌'), op: '⿳', ok: ['尚', '大'] }],
   'B\t非': [entry(1, '雨', [2, 3, 4], [100, 0, 900, 760])],
   'T\t雪': [entry(0, '非', [0, 1], [100, 500, 900, 900])],
   'B\t隹': [entry(1, '雪', [2, 3, 4], [100, 0, 900, 760])],
@@ -43,6 +45,9 @@ describe('a dot of 雨 that the host cut gives to the part below', () => {
   it('is not looked for in a cut as full as any', () => {
     expect(boxes(pieceOf('雨', 'T', 1))).toEqual([BOXES[0], BOXES[1], BOXES[2]])
     expect(boxes(pieceOf('云', 'B'))).toEqual([BOXES[3], BOXES[4]])
+  })
+  it('is not taken in a host of three parts', () => {
+    expect(boxes(pieceOf('雨', 'T', 2))).toEqual([BOXES[0], BOXES[1]])
   })
   it('stays in the cut beside a part that has no row of dots', () => {
     expect(boxes(pieceOf('雪', 'T'))).toEqual([BOXES[0], BOXES[1]])

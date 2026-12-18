@@ -1612,8 +1612,10 @@ const STRAY_DOT_SIZE = 0.35, STRAY_DOT_REACH = 0.08
 function dottedBeside(h) {
   if (!h.k || h.i !== 1 || h.ok?.length !== 1) return null
   const place = DOTTED_PARTS.get(h.ok[0])?.place
-  return place && place === (h.op === '⿱' ? 'T' : h.op === '⿰' ? 'L' : null) ? { part: h.ok[0], place } : null
+  return place && place === TWO_PART.get(h.op) ? { part: h.ok[0], place } : null
 }
+/** The place of the first part under each operator of two parts set apart. */
+const TWO_PART = new Map([['⿱', 'T'], ['⿰', 'L']])
 
 export class Composer {
   /**
@@ -3243,7 +3245,8 @@ export class Composer {
       const full = Math.max(0, ...list.map(h => h.k?.length ?? 0))
       for (const h of list) {
         if (!h.k || h._dots !== undefined) continue
-        const missing = full - h.k.length
+        // Only in a host of two parts, where the one neighbour gives the dot up (`dottedBeside`).
+        const missing = TWO_PART.has(h.op) && h.ok?.length === 1 ? full - h.k.length : 0
         Object.defineProperty(h, '_dots', { value: missing > 0 ? { ...dotted, missing } : null, enumerable: false })
       }
     }
