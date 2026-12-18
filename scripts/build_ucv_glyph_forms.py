@@ -172,7 +172,12 @@ def measure(host, pair):
             t = blur(cv2.resize(shared, (w, h), interpolation=cv2.INTER_AREA) > 0.5)
             if t.std() == 0:
                 continue
-            _, v, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(hb, t, cv2.TM_CCOEFF_NORMED))
+            fit = cv2.matchTemplate(hb, t, cv2.TM_CCOEFF_NORMED)
+            # A window with little ink correlates by chance (a stroke's tip in a corner scored 0.95 in
+            # TW-Kai's 會); one holding a quarter of the template's ink or less is no match.
+            ink = cv2.matchTemplate(host.astype(np.float32), np.ones((h, w), np.float32), cv2.TM_CCORR)
+            fit[~np.isfinite(fit) | (fit > 1.0) | (ink < 0.25 * float((t > 0.5).sum()))] = -1.0
+            _, v, _, (x, y) = cv2.minMaxLoc(fit)
             if v > best:
                 best, at = v, (x, y, w, h)
     x, y, w, h = at
@@ -191,7 +196,7 @@ def measure(host, pair):
         _, fit = cv2.findTransformECC(blur(np.minimum(ca, cv2.dilate(cb, np.ones((5, 5), np.uint8))) > 0.5, 2.5),
                                       blur(region, 2.5), warp.copy(), cv2.MOTION_AFFINE,
                                       (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 80, 1e-5), None, 5)
-        if np.all(np.abs(fit[:, :2] - np.eye(2)) < 0.35):
+        if np.all(np.abs(fit[:, :2] - np.eye(2)) < 0.35) and np.all(np.abs(fit[:, 2]) < 0.15 * np.array(region.shape[::-1])):
             warp = fit
     except cv2.error:
         pass
@@ -233,7 +238,8 @@ def box_cells(host, window):
     cells = [tuple(int(v) for v in box) for _, box, _ in found]
     inside = np.zeros(host.shape, bool)
     inside[max(0, int(wy0 - my)):int(wy1 + my) + 1, max(0, int(wx0 - mx)):int(wx1 + mx) + 1] = True
-    group = [box for (mask, _, _), box in zip(found, cells) if inside[mask].mean() >= 0.5]
+    share = [inside[mask].mean() for mask, _, _ in found]
+    group = [box for box, part in zip(cells, share) if part >= 0.5] or [box for box, part in zip(cells, share) if part >= 0.25]
     if not group:
         return window
 
@@ -277,22 +283,20 @@ def families():
         if len(row) < 3:
             continue
         ids[row[1]] = [re.sub(r"\([^)]*\)$", "", d) for d in row[2].split(" ") if d]
-    memo = {}
+    parts = {char: {t for d in ds for t in TOKEN.findall(d) if len(t) == 1 and t != char} for char, ds in ids.items()}
 
-    def holds(char, members, depth=0):
-        if char in members:
-            return True
-        if depth > 6 or (char, members) in memo:
-            return memo.get((char, members), False)
-        memo[(char, members)] = False
-        found = any(holds(t, members, depth + 1) for d in ids.get(char, ()) for t in TOKEN.findall(d)
-                    if len(t) == 1 and t != char)
-        memo[(char, members)] = found
-        return found
+    def holding(members):
+        """Every character whose description holds one of `members`, at any depth."""
+        found = set(members)
+        while True:
+            more = {char for char, held in parts.items() if char not in found and held & found}
+            if not more:
+                return found
+            found |= more
 
-    found = {entry: {c for c in ids if holds(c, a + b)} for entry, (a, b, _, _) in PAIRS.items()}
+    found = {entry: holding(set(a + b)) & set(ids) for entry, (a, b, _, _) in PAIRS.items()}
     # 黑 also stands written apart: its top as {68} (黙 ⿱⿰{68}犬灬), or 黒's 里 above 灬 (⿱⿰里犬灬).
-    found["184"] |= {c for c, ds in ids.items() for d in ds if "{68}" in d or ("里" in d and "灬" in d)}
+    found["184"] = holding(found["184"] | {c for c, ds in ids.items() for d in ds if "{68}" in d or ("里" in d and "灬" in d)}) & set(ids)
     return {entry: sorted(chars) for entry, chars in found.items()}
 
 
@@ -326,7 +330,7 @@ def face_forms(job):
             # The entry's own two glyphs draw their forms by definition; TW-Kai's slanting lines in 黒
             # read as neither.
             own = donors[entry].index(char) if char in donors[entry] else None
-            if own is None and (found < 0.8 or abs(score) < SURE):
+            if found < 0.8 or (own is None and abs(score) < SURE):
                 continue
             side = ("L", "R")[own] if own is not None else "L" if score > 0 else "R"
             forms.setdefault(char, {})[entry] = [side, *em(inside)]
