@@ -1630,9 +1630,10 @@ export class Composer {
    * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
    * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
    * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
-   * so a view that changes one part can address its leaf.
+   * so a view that changes one part can address its leaf; `plain`: draw every part at its own
+   * weight, with no correction of its stroke.
    */
-  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false } = {}) {
+  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false, plain = false } = {}) {
     this.data = data
     const m = data.manifest, c = m.constants
     this.C = c
@@ -1664,8 +1665,9 @@ export class Composer {
     // A static face keeps its own stroke weights; a variable export weights its parts. Its export
     // grows a heavy master on every side (`STATIC_GROW`), which can lift a thin part to the weight
     // of the parts drawn at their own size.
-    this.weighted = m.weighted ?? m.heavy !== 400
-    this.staticFace = m.weighted === false
+    this.weighted = !plain && (m.weighted ?? m.heavy !== 400)
+    // An export older than the flag that draws at one weight (Pen's, heavy 400) is a static face too.
+    this.staticFace = !plain && (m.weighted === false || (m.weighted == null && m.heavy === 400))
     this.stem0 = c.stem
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
