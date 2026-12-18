@@ -2176,7 +2176,7 @@ export class Composer {
     // ⿰女⿱茲心 names no character, but 嬨, spelled with 兹, draws 茲 in Noto Sans CJK JP.
     if (twins.some(leaf => HEAD_TWINS.has(leaf))) {
       const other = mapLeaves(node, leaf => HEAD_TWINS.get(leaf) ?? leaf)
-      return agrees(this.bySequence(keyOf(other)) ?? this.bySequence(keyOf(this.joined(other))))
+      return agrees(this.bySequence(keyOf(other))) ?? agrees(this.bySequence(keyOf(this.joined(other))))
     }
     return null
   }
