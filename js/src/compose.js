@@ -8467,10 +8467,6 @@ export class Composer {
     return YIN_PIERCE_ENCLOSURES.has(op) && yinPierceHolds(kids[0], true)
   }
 
-  /**
-   * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
-   * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
-   */
   /** Whether `box` sits at the top of the middle column of 彳 and 攵 being drawn. */
   atHuiTop(box) {
     const column = this.huiColumn
@@ -8478,7 +8474,7 @@ export class Composer {
   }
 
   /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws it as one outline in the
-   *  top of its middle column, or null. */
+   *  top of its middle column, kept to its own proportions and at most its own size, or null. */
   kindredShan(box) {
     for (const ch of HUI_KIN) {
       if (this.excluded(ch)) continue
@@ -8492,11 +8488,21 @@ export class Composer {
       })
       if (shan.length !== 1) continue
       const part = derived(glyph, shan)
-      return placed(part, part.box, box, this.ink('山'), `host ${ch}`)
+      // One scale on both axes, never above the kin's own: a short, wide box (beside 亍) would
+      // otherwise widen its uprights. It stays centred and seated on the part below.
+      const [px0, py0, px1, py1] = part.box
+      const scale = Math.min(1, (box[2] - box[0]) / (px1 - px0), (box[3] - box[1]) / (py1 - py0))
+      const cx = (box[0] + box[2]) / 2, half = (px1 - px0) * scale / 2
+      const room = [cx - half, box[1], cx + half, box[1] + (py1 - py0) * scale]
+      return placed(part, part.box, room, this.ink('山'), `host ${ch}`)
     }
     return null
   }
 
+  /**
+   * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
+   * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+   */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
     if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null
