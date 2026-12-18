@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { download } from '../src/retry.js'
 
 /** Where the files are kept: `$XDG_CACHE_HOME/han-compose/exports`. */
 export const EXPORT_CACHE = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'han-compose', 'exports')
@@ -18,10 +19,11 @@ export const EXPORT_CACHE = join(process.env.XDG_CACHE_HOME || join(homedir(), '
 export function cachedFetch(bases, root = EXPORT_CACHE) {
   return /** @type {typeof globalThis.fetch} */ (async (input, init) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (!bases.some(base => url.startsWith(base))) return fetch(input, init)
+    if (!bases.some(base => url.startsWith(base))) return download(input, init)
     const file = join(root, createHash('sha256').update(url).digest('hex'))
     if (existsSync(file)) return new Response(readFileSync(file))
-    const response = await fetch(input, init)
+    // Fetched as the loader fetches without a cache: asked again when the connection drops.
+    const response = await download(input, init)
     if (!response.ok) return response
     const body = new Uint8Array(await response.arrayBuffer())
     mkdirSync(root, { recursive: true })

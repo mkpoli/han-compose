@@ -16,7 +16,10 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { cachedFetch } from './export-cache.js'
 import { compose } from '../src/loader.js'
 import { exportSource, sourceFor } from '../src/source.js'
-import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, glyphRecord, isTable, missingSequences, readTable, tableKey } from '../src/typst.js'
+import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, glyphRecord, isTable, missingSequences, readTable, tableKey } from '../src/typst.js'
+
+/** Drawings made at once from one export. */
+const CONCURRENCY = 8
 
 const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--keep] [-- TYPST OPTIONS]`
 
@@ -96,7 +99,8 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
       continue
     }
     const exported = exportSource(base, { fetch: get })
-    for (const { ids, exclude, key } of sequences) {
+    if (sequences.length > 20) console.error(`${style}: drawing ${sequences.length}`)
+    await eachLimited(sequences, CONCURRENCY, async ({ ids, exclude, key }) => {
       try {
         const drawing = await compose(sourceFor(ids, { base, fontStyle: style, exported }), ids, { fontStyle: style, exclude })
         ;(table.glyphs[style] ??= {})[key] = glyphRecord(drawing)
@@ -106,7 +110,7 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
         console.error(`${style} ${ids}${exclude.length ? ` without ${exclude.join('')}` : ''}: ${/** @type {Error} */ (error).message}`)
         failed++
       }
-    }
+    })
   }
   if (!options.keep) {
     const used = new Set(wanted.map(({ ids, style, exclude }) => `${style}\u0000${tableKey(ids, exclude)}`))

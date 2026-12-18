@@ -145,6 +145,19 @@ export function isTable(text) {
 }
 
 /**
+ * Runs `task` on every item, at most `limit` at once, and resolves once all have settled. Drawings
+ * from one source share its loads, and a drawing waits on the network far longer than it computes,
+ * so drawing several at once overlaps their waits.
+ * @template T
+ * @param {T[]} items @param {number} limit @param {(item: T) => Promise<void>} task
+ */
+export async function eachLimited(items, limit, task) {
+  let next = 0
+  const worker = async () => { while (next < items.length) await task(items[next++]) }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
+/**
  * A glyph table read from its JSON text: an empty one where there is none, or where it was drawn
  * from other exports, so that nothing drawn from another export stays in a style.
  * @param {string | null} text
