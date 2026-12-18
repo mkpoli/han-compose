@@ -2279,7 +2279,7 @@ export class Composer {
     if (HEAD_TWINS.has(leaf)) return this.headScale() ? leaf : null
     const heads = this._heads ??= new Map()
     if (heads.has(leaf)) return heads.get(leaf) ?? null
-    if (!this.holdsHead(leaf)) return null
+    if (!this.holdsHead(leaf)) { heads.set(leaf, null); return null }
     const glyph = this.glyph(leaf), head = glyph ? this.headIn(glyph, tightBox(glyph)) : null
     if (glyph && this.headScale()) heads.set(leaf, head)
     return head
