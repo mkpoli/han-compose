@@ -124,7 +124,7 @@ nothing may be taken from.
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |
 | `⿸广⿰KO` | Letters and digits of Latin, Greek, Cyrillic, kana and Hangul as parts. |
 | `⿰ㄱㅏ` | Hangul letters, drawn as the syllable they spell. |
-| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them. |
+| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them; a sequence neither holds is drawn from Jigmo, where Jigmo has a glyph of its own for it. |
 | `⿺辶󠄁禺󠄁` | A variation sequence as a part: laid out as its base character is, in the sequence's own shape. |
 
 ## In a page
