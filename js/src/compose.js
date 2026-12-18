@@ -1670,6 +1670,8 @@ export class Composer {
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
     this.subtreeFeatures = new Map()
+    /** Boxes `predict` read from the cuts of a part rather than from the network. @type {WeakSet<number[]>} */
+    this.fromCuts = new WeakSet()
     this._probingSubtrees = new Set()
     this.expanding = new Set()
     // The pairs written as operands of a row along their own axis, by their node and by their
@@ -6695,11 +6697,16 @@ export class Composer {
    */
   withUsual(key, place, record) {
     if (!record || record.u?.[place] || this.partial) return record
-    const boxes = this.hostsOf(key, place).filter(h => !this.excluded(h.h) && this.cutOf(h)).map(h => this.cutOf(h).box)
+    const boxes = this.cutHosts(key, place).map(h => this.cutOf(h).box)
     if (!boxes.length) return record
     const mean = [0, 1, 2, 3].map(k => boxes.reduce((sum, box) => sum + box[k], 0) / boxes.length)
     const spread = [0, 1, 2, 3].map(k => Math.sqrt(boxes.reduce((sum, box) => sum + (box[k] - mean[k]) ** 2, 0) / boxes.length))
     return { ...record, u: { ...record.u, [place]: [mean, spread, boxes.length] } }
+  }
+
+  /** The host entries of `key` in `place` the drawing may cut from. @param {string} key @param {string} place */
+  cutHosts(key, place) {
+    return this.hostsOf(key, place).filter(h => !this.excluded(h.h) && this.cutOf(h))
   }
 
   /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
@@ -6742,8 +6749,26 @@ export class Composer {
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
-    const records = children.map((child, i) => this.withUsual(keys[i], places[i], this.subtreeRecord(child, this.rec(keys[i]))))
+    const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const records = given.map((record, i) => this.withUsual(keys[i], places[i], record))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
+    // The network never saw a part whose usual box is read from its cuts, and draws it as it draws the
+    // parts it knows in that place. Such a top keeps the box of its cuts. The part under it stands on the
+    // foot of those cuts' hosts and reaches halfway from the network's top to where the hosts' lower
+    // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
+    // proportions the network gave it where that narrows it.
+    if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
+      const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
+      if (!hosts.length) return boxes
+      boxes[0] = records[0].u[places[0]][0].slice()
+      this.fromCuts.add(boxes[0])
+      const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
+      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
+      const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
+      boxes[1] = [middle - half, bottom, middle + half, top]
+      this.fromCuts.add(boxes[1])
+      return boxes
+    }
     if (op in this.AXIS && children.length === 2 && spread > 55
       && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
       return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
@@ -7068,7 +7093,8 @@ export class Composer {
       }
       const sameAxis = !drawn.op || this.AXIS[drawn.op] === this.AXIS[op]
       const sameSlot = sameAxis && (!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i))
-      if (!region && op in this.AXIS && drawn.wh && sameSlot) {
+      // A box read from cuts already holds the extent the font gives the part there.
+      if (!region && op in this.AXIS && drawn.wh && sameSlot && !this.fromCuts.has(box)) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]

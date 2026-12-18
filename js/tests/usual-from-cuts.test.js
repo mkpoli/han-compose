@@ -28,3 +28,18 @@ test('a usual box the export gives is kept, and a top with no cuts takes the def
   expect(composer(cuts, { u: { T: [[35, 208, 967, 840], [5, 67, 5, 1], 8] } }).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(208, 3)
   expect(composer([]).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(500, 3)
 })
+
+test('the part under such a top stands in the band its hosts leave below the cut', () => {
+  // Without a foot (`fr`) and a gap (`g`) the hosts say nothing of what stands below the cut.
+  const banded = cuts.map((h, i) => ({ ...h, fr: [h.b[0], [-93, -85, -87][i], h.b[2], h.b[3]], g: [-284, -223, -260][i] }))
+  const c = composer(banded), [top, under] = c.predict('⿱', ['𡗗', '石'])
+  expect(top.map(Math.round)).toEqual([44, 110, 982, 819])
+  // The fake network sets the lower box to nothing, so the part stands on the hosts' mean foot, reaches
+  // halfway from 0 to the band the hosts leave (382, 331 and 384 high), and is not widened.
+  expect(under[0]).toBeCloseTo(0, 3)
+  expect(under[2]).toBeCloseTo(0, 3)
+  expect(under[1]).toBeCloseTo(-265 / 3, 3)
+  expect(under[3]).toBeCloseTo(1097 / 6, 3)
+  // Both boxes are read from cuts, so a whole-width host cut keeps them.
+  expect(c.fromCuts.has(top) && c.fromCuts.has(under)).toBe(true)
+})
