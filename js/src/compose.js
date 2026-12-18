@@ -25,7 +25,7 @@ import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { grassShape, MIN_VARIANT_CONTOURS, partKey, WHOLE_CUT_CONTOURS } from './variants.js'
+import { grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
@@ -1579,6 +1579,40 @@ const LAO_CUTS = {
     老: { hash: '0550740a933b26ecb2fc4d87a6630791a2e9c00c52c27ddac3577502d9c18d52', upper: [[[0, 16, 71]]], lower: [[[0, 71, 77], [0, 0, 16]]] },
     考: { hash: 'b559c7b17b505f7fcfd126eb3bd41ef6cd77eb6ff398199caa0de958573fa284', upper: [[[0, 18, 74]]], lower: [[[0, 74, 81], [0, 0, 18]]] },
   },
+}
+
+/** The contours of a host's glyph that a cut of a dotted part leaves out though they belong to it,
+ *  at most `missing` of them: outlines no larger than a dot, centred inside the cut's box or just
+ *  past its edge, where the lower dots of a brushed 雨 hang, that fill a place left open in a row or a
+ *  column of the dots the cut does hold. The counters of 田 are small outlines too, wound the other
+ *  way, and are no dots. */
+function strayDots(glyph, h, { missing, row, column }) {
+  const [x0, y0, x1, y1] = h.b, width = x1 - x0, height = y1 - y0
+  const mx = STRAY_DOT_REACH * width, my = STRAY_DOT_REACH * height
+  const boxes = glyph.contours.map(contour => pointsBox(contour.light))
+  const small = ([l, b, r, t]) => r - l <= STRAY_DOT_SIZE * width && t - b <= STRAY_DOT_SIZE * height
+  const shared = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) >= 0.5 * Math.min(a1 - a0, b1 - b0)
+  const ink = windingOf(h.k.map(i => glyph.contours[i]?.light ?? []))
+  const dot = i => boxes[i] && small(boxes[i]) && windingOf([glyph.contours[i].light]) === ink
+  const held = h.k.filter(dot).map(i => boxes[i])
+  const out = []
+  boxes.forEach((box, i) => {
+    if (h.k.includes(i) || !dot(i)) return
+    const [l, b, r, t] = box, x = (l + r) / 2, y = (b + t) / 2
+    if (x <= x0 - mx || x >= x1 + mx || y <= y0 - my || y >= y1 + my) return
+    const across = held.filter(other => shared(b, t, other[1], other[3])).length
+    const along = column ? held.filter(other => shared(l, r, other[0], other[2])).length : 0
+    if (across < row && along < Math.max(column, 1) && across + along > 0) out.push(i)
+  })
+  return out.length <= missing ? out : []
+}
+const STRAY_DOT_SIZE = 0.35, STRAY_DOT_REACH = 0.08
+
+/** The dotted part a host entry's cut lies below or right of, and that part's place; else null. */
+function dottedBeside(h) {
+  if (!h.k || h.i !== 1 || h.ok?.length !== 1) return null
+  const place = DOTTED_PARTS.get(h.ok[0])?.place
+  return place && place === (h.op === '⿱' ? 'T' : h.op === '⿰' ? 'L' : null) ? { part: h.ok[0], place } : null
 }
 
 export class Composer {
@@ -3202,15 +3236,16 @@ export class Composer {
         return !cut || cut.count >= minContours
       })
     }
-    // A cut that leaves one of the part's dots to its neighbour gives way to the whole ones. 鰱 stays:
-    // `pieceOf` restores its dot.
-    const wholeContours = WHOLE_CUT_CONTOURS.get(this.fontStyle)?.get(`${place}\t${written}`)
-    if (wholeContours !== undefined) {
-      const whole = list.filter(h => {
-        const cut = this.cutOf(h)
-        return !cut || cut.count >= wholeContours || (written === '魚' && h.h === '鰱')
-      })
-      if (whole.some(h => this.cutOf(h))) list = whole
+    // Its dots are looked for when a piece is read: a cut with fewer outlines than the fullest of
+    // the part's cuts may have left some to its neighbour.
+    const dotted = DOTTED_PARTS.get(written)
+    if (dotted?.place === place) {
+      const full = Math.max(0, ...list.map(h => h.k?.length ?? 0))
+      for (const h of list) {
+        if (!h.k || h._dots !== undefined) continue
+        const missing = full - h.k.length
+        Object.defineProperty(h, '_dots', { value: missing > 0 ? { ...dotted, missing } : null, enumerable: false })
+      }
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }
@@ -3249,7 +3284,10 @@ export class Composer {
         if (own) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())
-      piece = cutContours(glyph, h.k, h.b.slice())
+      const dots = h._dots ? strayDots(glyph, h, h._dots) : [], beside = dots.length ? null : dottedBeside(h)
+      const lent = beside ? this.lentDots(h, glyph, beside) : []
+      // The box stays the cut's, which is where the layout expects the part.
+      piece = cutContours(glyph, [...h.k.filter(i => !lent.includes(i)), ...dots], h.b.slice())
       // Kureedo's fourth 魚 dot touches 辶 in 鰱, so its whole-contour fish cut loses the dot.
       if (this.fontStyle === 'pen-writing' && h.h === '鰱' && h.k.join(',') === '0,3,6,7,8,10,4,9,12'
         && outlineDigest(this.glyphRecord('鰱').p) === '46d78f68e7dac1e202a1ecb331bbd475926aafd303871dc1eee108dc9c75827f') {
@@ -3261,6 +3299,12 @@ export class Composer {
     // A piece cut along KanjiVG's groups, which a drawing using it credits.
     if (h.kv && !piece.kv) Object.defineProperty(piece, 'kv', { value: true, enumerable: false })
     return piece
+  }
+
+  /** The contours in a host entry's cut that are dots of the dotted part beside it. */
+  lentDots(h, glyph, { part, place }) {
+    const beside = this.hostsOf(part, place).find(o => o.h === h.h && o.d === h.d && o.k)
+    return beside?._dots ? strayDots(glyph, beside, beside._dots).filter(i => h.k.includes(i)) : []
   }
 
   finishPenParts(parts) {
