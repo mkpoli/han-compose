@@ -8473,7 +8473,7 @@ export class Composer {
     return Boolean(column) && Math.abs(box[3] - column[3]) < 1 && box[0] > column[0] - 1 && box[2] < column[2] + 1
   }
 
-  /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws it as one outline in the
+  /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
    *  top of its middle column, kept to its own proportions and at most its own size, or null. */
   kindredShan(box) {
     for (const ch of HUI_KIN) {
@@ -8482,11 +8482,19 @@ export class Composer {
       if (!glyph) continue
       const [x0, y0, x1, y1] = glyph.box, w = x1 - x0, h = y1 - y0
       if (!(w > 0 && h > 0)) continue
-      const shan = glyph.contours.filter(c => {
+      const base = glyph.contours.filter(c => {
         const b = pointsBox(c.light)
         return b[0] > x0 + 0.22 * w && b[2] < x0 + 0.70 * w && b[2] - b[0] > 0.2 * w && b[1] > y0 + 0.5 * h && b[3] > y0 + 0.9 * h
       })
-      if (shan.length !== 1) continue
+      if (base.length !== 1) continue
+      // A face may draw 山's middle upright apart from its 凵: any outline standing inside the 凵's
+      // span and above its foot belongs to it.
+      const [bx0, by0, bx1] = pointsBox(base[0].light), tol = 0.02 * w
+      const shan = glyph.contours.filter(c => {
+        if (c === base[0]) return true
+        const b = pointsBox(c.light)
+        return b[0] > bx0 - tol && b[2] < bx1 + tol && b[1] > by0 - tol && b[3] > y0 + 0.75 * h
+      })
       const part = derived(glyph, shan)
       // One scale on both axes, never above the kin's own: a short, wide box (beside 亍) would
       // otherwise widen its uprights. It stays centred and seated on the part below.

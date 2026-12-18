@@ -87,7 +87,7 @@ describe('native 徽 identity and frame extraction across all faces', () => {
     })
   }
 
-  const kinFaces = ['woodblock', 'pen-writing', 'fangsong', 'regular'].map(face => [face, path.join(exportsDir, `${face}-bc98276`)])
+  const kinFaces = [['sans', path.join(exportsDir, 'sans-bdfd736')], ...['woodblock', 'pen-writing', 'fangsong', 'regular'].map(face => [face, path.join(exportsDir, `${face}-bc98276`)])]
   it('preloads 徽\'s kin for a composed 彳 column', () => {
     expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], 'pen-writing')).toContain('徴')
     expect(designedSources(['⿲', '彳', ['⿳', '山', '一', '口'], '攵'], 'pen-writing')).toContain('徴')
@@ -98,8 +98,13 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       const src = localSource(dir)
       const kin = /^(host|instance) [徴徵微幑㣲]$/
       for (const sequence of ['⿲彳⿱山糸攵', '⿲彳⿱山糸亍', '⿲彳⿳山一口攵']) {
-        const { origins } = await compose(src, sequence, { fontStyle, exclude: ['徽', '𧗼'] })
+        const { origins } = await compose(src, sequence, { fontStyle, exclude: ['徽', '𧗼', '𪦩'] })
         expect(origins[1]).toMatch(kin)
+      }
+      // Sans draws the middle upright of 徴's 山 apart from its 凵.
+      if (fontStyle === 'sans') {
+        const { parts } = await compose(src, '⿲彳⿱山糸攵', { fontStyle, exclude: ['徽'] })
+        expect(parts[1].d.match(/M/g).length).toBe(2)
       }
       const alone = await compose(src, '⿱⿳山一口木', { fontStyle })
       expect(alone.origins).not.toContain('host 徴')
