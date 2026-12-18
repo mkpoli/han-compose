@@ -99,6 +99,7 @@ import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
+import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
@@ -1735,6 +1736,28 @@ function dottedBeside(h) {
   const place = DOTTED_PARTS.get(h.ok[0])?.place
   return place && place === TWO_PART.get(h.op) ? { part: h.ok[0], place } : null
 }
+/** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
+ *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
+ *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
+ *  `stretch`; the least crossing found where no width crosses as little. */
+export function noMoreCrossing(form, base, others, across, narrow, size, stretch) {
+  const ink = raster(others, size)
+  const crossing = mask => { let n = 0; for (let i = 0; i < mask.length; i++) if (mask[i] && ink[i]) n++; return n }
+  const allowed = crossing(raster([base], size))
+  const box = base.target, middle = (box[across] + box[across + 2]) / 2, half = (box[across + 2] - box[across]) / 2
+  let best = box.slice(), least = null
+  for (let step = 0; step < Math.round(1 / narrow); step++) {
+    const share = 1 - step * narrow, target = box.slice()
+    target[across] = middle - half * share
+    target[across + 2] = middle + half * share
+    if (stretchOf(form.box, target) > stretch) break
+    const crossed = crossing(raster([placed(form, form.box, target, 0, '')], size))
+    if (crossed <= allowed) return target
+    if (least === null || crossed < least) { best = target; least = crossed }
+  }
+  return best
+}
+
 /** The place of the first part under each operator of two parts set apart. */
 const TWO_PART = new Map([['⿱', 'T'], ['⿰', 'L']])
 
@@ -4794,6 +4817,8 @@ export class Composer {
     }
     const lao = this.laoComposition(op, children, region)
     if (lao) return lao
+    const sibling = this.formSibling(op, children, region, atRoot)
+    if (sibling) return sibling
     const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
@@ -7378,6 +7403,53 @@ export class Composer {
       groups[0] = cands[0][bestA].group
       groups[1] = cands[1][bestB].group
     }
+  }
+
+  /** A row with one operand written in a positional form the learned layout has hardly seen there
+   *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
+   *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
+   *  the box of the base it stands for. */
+  formSibling(op, children, region, atRoot) {
+    if (!this.hosted || !(op in this.AXIS)) return null
+    const C = this.C, least = C.FORM_LEARNED ?? 3
+    for (let j = 0; j < children.length; j++) {
+      const child = children[j]
+      if (typeof child !== 'string') continue
+      const place = this.slot(op, j)
+      for (const [where, base, form] of POSITIONAL_FORMS) {
+        if (form !== child || where !== place) continue
+        // A form the layout has seen written there (纟 on the left) is laid out by it.
+        if (this.layout && (this.rec(child, false)?.u?.[place]?.[2] ?? 0) >= least) break
+        const swapped = [op, ...children.slice(0, j), base, ...children.slice(j + 1)]
+        const ch = this.bySequence(keyOf(swapped))
+        if (!ch || this.excluded(ch) || !this.own(ch)) continue
+        // The character's own cut of each operand, as its node at the top level lists it, all of one cut.
+        const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
+        const entries = []
+        for (const [i, operand] of swapped.slice(1).entries()) {
+          const h = this.hostsOf(keyOf(operand), this.slot(op, i))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr)))
+          if (!h) break
+          entries.push(h)
+        }
+        if (entries.length !== children.length) continue
+        const pieces = entries.map((h, i) => this.pieceFor(keyOf(swapped[i + 1]), this.pieceOf(h)))
+        if (pieces.some(p => !p)) continue
+        const frame = entries[0].fr ?? union(pieces.map(p => p.box))
+        const boxes = pieces.map(p => atRoot ? p.box.slice() : mapped(p.box, frame, region))
+        const siblings = [...children.slice(0, j), ...children.slice(j + 1)]
+        const found = this.host(op, j, child, siblings, boxes[j], atRoot)
+        const drawn = found ? found.piece : this.glyph(child)
+        if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
+        const kept = pieces.map((p, i) => placed(p, p.box, boxes[i], this.ink(ch), `teacher ${ch}`))
+        const [standIn] = kept.splice(j, 1)
+        const target = noMoreCrossing(drawn, standIn, kept, 1 - this.AXIS[op], C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH)
+        kept.splice(j, 0, found ? placed(drawn, drawn.box, target, this.ink(found.record.h), `host ${found.record.h}`)
+          : placed(drawn, drawn.box, target, this.ink(child), `glyph ${child}`))
+        return this.flatten(kept)
+      }
+    }
+    return null
   }
 
   /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */

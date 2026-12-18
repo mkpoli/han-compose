@@ -1989,6 +1989,13 @@ SHARES = {("⿰", 2): (0.5, 0.2, 1.0, -0.034), ("⿱", 2): (0.3, 0.5, 1.0, -0.01
 SHARES_OLD = {("⿳", 3): (0.85, 0.75), ("⿲", 3): (0.5, 0.95)}
 #: The size of the raster a glyph's strokes are counted on (`crossings`).
 CROSSING_SIZE = 64
+#: The share of its width a positional form gives up at a time in the box of the base it stands
+#: for (`_no_more_crossing`), and the raster its crossings are counted on.
+FORM_NARROW = 0.05
+FORM_SIZE = 128
+#: Fewest characters the learned layout saw writing a positional form in a place for it to lay
+#: that form out there itself; below it, the form stands where its base does (`_form_sibling`).
+FORM_LEARNED = 3
 #: Choosing a part for a box in the em: font units of mean edge distance that count as one unit of
 #: mismatch, and the mismatch a part drawn inside a nested node counts as, its em place unknown.
 PLACED_UNITS = 40.0
@@ -2023,6 +2030,19 @@ def positional_forms() -> dict[str, list[tuple[str, str | None]]]:
     for form, char, source, detail in read_rows("han-component-forms.tsv"):
         if source == "cjkvi-variants":
             out.setdefault(char, []).append((form, FORM_POSITION.get(detail.rsplit(" ", 1)[-1])))
+    return out
+
+
+@lru_cache(maxsize=1)
+def radical_places() -> dict[str, list[tuple[str, str]]]:
+    """form → (base, place) for each radical variant the table places, in its order, the
+    simplified ones (纟 for 糸) left out: 朩 → [(木, B)]. `js/src/positional-forms.json` holds the
+    same rows."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for form, char, source, detail in read_rows("han-component-forms.tsv"):
+        kind, _, where = detail.partition(" ")
+        if source == "cjkvi-variants" and kind == "radical-variant" and where in FORM_POSITION:
+            out.setdefault(form, []).append((char, FORM_POSITION[where]))
     return out
 
 
@@ -4557,6 +4577,9 @@ class Composer:
             return quadrant
         # An unreadable row can expand far beyond a single glyph's horizontal footprint.
         unknown = not at_root and op == "⿰" and any(self._unknown_aligned(c, 0) for c in children)
+        sibling = self._form_sibling(op, children, region, at_root)
+        if sibling is not None:
+            return sibling
         if self.hosted and self.layout is not None and len(children) == 2 and (
                 op in self.layout.ops if at_root else op in ("⿰", "⿱") and not unknown):
             learned = self._learned(op, children, None if at_root else region)
@@ -5034,6 +5057,50 @@ class Composer:
             if _collision(outer, [cand], region, size=256) <= 0.005:
                 inner[0] = cand
                 return
+
+    def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
+        """A row with one operand written in a positional form the learned layout has hardly seen
+        there (朩, 木 written below) laid out as the character that writes the base form instead
+        (棊 for ⿱其朩): its other operands are used as its designer drew and placed them, and the
+        form is drawn into the box of the base it stands for. None when no such character is
+        drawn, or the form is drawn nowhere in about the proportions of that box."""
+        if not self.hosted or op not in AXIS:
+            return None
+        for j, child in enumerate(children):
+            if not isinstance(child, str):
+                continue
+            place = slot(op, j)
+            for base, where in radical_places().get(child, ()):
+                if where != place:
+                    continue
+                # A form the layout has seen written there (訁 on the left) is laid out by it, as
+                # counted by the model `_learned_boxes` would ask.
+                if self.layout is not None:
+                    tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+                    if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
+                        break
+                swapped = (op, *children[:j], base, *children[j + 1:])
+                char = self.by_sequence.get(key(swapped))
+                if char is None or char in self.exclude or not self.font.own(char):
+                    continue
+                host = self._host_node(char, swapped, ())
+                if host is None or len(host.pieces) != len(children):
+                    continue
+                boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]
+                found = self._host(op, j, child, children[:j] + children[j + 1:], boxes[j], placed=at_root)
+                if found is not None:
+                    form, native, origin = found[0].pieces[found[1]], self.ink(found[0].char), f"host {found[0].char}"
+                else:
+                    form, native, origin = self.font.glyph(child), self.ink(child), f"glyph {child}"
+                if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
+                    continue
+                kept = [Placed(piece, piece.box, box, native=self.ink(char), origin=f"teacher {char}")
+                        for piece, box in zip(host.pieces, boxes)]
+                stand_in = kept.pop(j)
+                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
+                kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
+                return kept
+        return None
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
@@ -6179,6 +6246,30 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
         return 4 * np.count_nonzero(starts >= 2) >= np.count_nonzero(occupied)
 
     return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, (has_counters(first), has_counters(second))
+
+
+def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
+    """The box of `base` narrowed along `across` about its centre, a `FORM_NARROW` share at a time,
+    until `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which
+    spans its box, stays between 其's legs as 木's shorter bar does in 棊. Never past `STRETCH`; the
+    least crossing found where no width crosses as little."""
+    ink = raster(others, FORM_SIZE)
+    allowed = int((raster([base], FORM_SIZE) & ink).sum())
+    box, best, least = base.target, base.target, None
+    middle, half = (box[across] + box[across + 2]) / 2, (box[across + 2] - box[across]) / 2
+    for step in range(round(1 / FORM_NARROW)):
+        share = 1 - step * FORM_NARROW
+        target = list(box)
+        target[across], target[across + 2] = middle - half * share, middle + half * share
+        target = tuple(target)
+        if Composer._stretch(form.box, target) > STRETCH:
+            break
+        crossing = int((raster([Placed(form, form.box, target)], FORM_SIZE) & ink).sum())
+        if crossing <= allowed:
+            return target
+        if least is None or crossing < least:
+            best, least = target, crossing
+    return best
 
 
 def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float], least: float = 0.0) -> None:
