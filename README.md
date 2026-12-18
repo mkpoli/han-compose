@@ -249,6 +249,9 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 | `/host` | `hostSource`, `HOST_OUTLINES`: outlines a host supplies for entity references |
 | `/src/<name>.js` | Every other module of the engine |
 
+`han-compose-typst` draws the sequences a Typst document asks for into the glyph table the
+[Typst package](https://github.com/mkpoli/han-compose/tree/main/typst) reads.
+
 ## Develop
 
 ```sh

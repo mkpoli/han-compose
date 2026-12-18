@@ -259,7 +259,11 @@
     "./data/custom-forms.tsv": "./data/custom-forms.tsv",
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
+  "bin": {
+    "han-compose-typst": "bin/han-compose-typst.js"
+  },
   "files": [
+    "bin",
     "src",
     "types",
     "data",
@@ -272,5 +276,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "e6b5836678dec0aefab8fb3e9f00087cb22f0fc3"
+  "gitHead": "c46d208610e7b5af02acd133398351a522dcac4b"
 }
