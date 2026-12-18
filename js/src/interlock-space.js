@@ -19,6 +19,8 @@ const ONE_SIDED_SHIFTS = [0, -10, -20]
 // A part kept centred between two sweeps narrows further before it is lowered, as 豕 does in 豢.
 const CENTRED_SCALES = [1.0, 0.95, 0.90, 0.85, 0.80]
 const CENTRED_ONE_SIDED_SCALES = [1.0, 0.95, 0.90]
+/** The least width for its height, against its own outline, that narrowing alone leaves what an arch holds. */
+const HELD_ASPECT = 0.8
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -831,10 +833,16 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
     : twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
+  // How much narrower than tall what an arch holds is drawn, against its own outline.
+  const source = union(b.map(p => p.source))
+  const aspect = ((boxB[2] - boxB[0]) / Math.max(source[2] - source[0], 1)) / (bH / Math.max(source[3] - source[1], 1))
   /** @param {number} sx @param {number} dy */
   const applyCandidate = (sx, dy) => {
-    // Anchor b's bottom when lowering its top so b never drops below the em-box floor.
-    const sy = Math.max(0.82, (bH + dy) / bH)
+    // Anchor b's bottom when lowering its top so b never drops below the em-box floor. What an arch
+    // holds narrows alone only until it is `HELD_ASPECT` as wide for its height as its own outline;
+    // past that it shrinks as a whole, standing on its foot.
+    const lowered = Math.max(0.82, (bH + dy) / bH)
+    const sy = centred ? Math.min(lowered, Math.max(sx, sx * aspect / HELD_ASPECT)) : lowered
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [

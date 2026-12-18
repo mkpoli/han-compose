@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
-import { taperTopUnderArch } from '../src/interlock-space.js'
+import { resolveInterlockCollision, taperTopUnderArch } from '../src/interlock-space.js'
 import { createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -63,4 +63,22 @@ it('draws in the top of what an arch holds until it clears the sweeps', () => {
   // A part already clear of the sweeps keeps its outline.
   const clear = placed(makePart([body]), [400, -100, 600, 280], [400, -100, 600, 280], 0, 'test')
   expect(taperTopUnderArch(arch, [clear])).toBe(false)
+})
+
+it('narrows what an arch holds no further than its own proportions allow before shrinking it whole', () => {
+  const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
+  const arch = [sweep([250, 200, 330, 800]), sweep([670, 200, 750, 800])]
+  const square = (/** @type {number[]} */ target) => part([0, 0, 1000, 1000], target, [40, 40], 0)
+  const aspect = (/** @type {any} */ p) => (p.target[2] - p.target[0]) / (p.target[3] - p.target[1])
+  // Already narrower for its height than its outline: it keeps that shape and its foot.
+  const narrow = square([300, -100, 700, 471])
+  expect(resolveInterlockCollision(arch, [narrow], { centred: true })).toBe(true)
+  expect(narrow.target[2] - narrow.target[0]).toBeLessThan(400)
+  expect(aspect(narrow)).toBeCloseTo(400 / 571, 6)
+  expect(narrow.target[1]).toBe(-100)
+  // A part of its outline's shape narrows alone, down to the floor.
+  const wide = square([300, -100, 700, 300])
+  resolveInterlockCollision(arch, [wide], { centred: true })
+  expect(wide.target[3]).toBe(300)
+  expect(aspect(wide)).toBeLessThan(1)
 })
