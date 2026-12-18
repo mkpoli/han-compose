@@ -30,6 +30,7 @@ from a character a type designer drew; a sequence (⿰亻哥) is drawn in three 
 
 The result is a set of closed outlines in the font's 1000-unit em, y up, drawn out by `svg_path`.
 Operands drawn across each other (⿻) are laid out as characters that overlay the same operands do.
+A side-by-side pair over a part with one middle stem is seated either side of it (⿻丅⿰ab as ⿸⿹丅ab).
 """
 
 from __future__ import annotations
@@ -1895,6 +1896,17 @@ OPEN_ROOM = 0.15
 CELL_ROOM = 0.06
 #: How far a part may change its proportions to fill its cell.
 CELL_STRETCH = 2.2
+#: How far, as a share of the region's width, a stem's room may stop short of the stem and of the
+#: part's outer edge: a T's (丅) reaches both, 廾's stops at a leg and 山's at an outer stem.
+STEM_REACH = 0.12
+#: The widest a bare stem (丨) is against its height.
+STEM_ASPECT = 0.3
+#: The enclosures that seat two parts either side of a stem, by the outer one: the inner one and the
+#: stem's shape (⿸⿹丅ab, ⿺⿽丄ab).
+STEM_SEATS = {"⿸": ("⿹", "T"), "⿺": ("⿽", "⊥")}
+#: The least height of a stem's room against the part's: 十 has 0.44 under its bar, 大 0.25 over its
+#: arms, too little to hold anything.
+STEM_ROOM = 0.3
 #: How many times larger than the opposite opening that opening must be (山 0.17 against 0.01).
 OPEN_ONE_SIDE = 4.0
 #: Characters overlaying the same first operand looked at, and how many agree an overlaid layout.
@@ -4536,7 +4548,10 @@ class Composer:
         if op not in AXIS and op not in ENCLOSE and op != OVERLAY:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
-            return self._overlay(children, region)
+            return self._overlay(children, region, plain=not isinstance(node, Noted))
+        split = None if isinstance(node, Noted) else self._stem_split(op, children, region)
+        if split is not None:
+            return split
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -5117,12 +5132,13 @@ class Composer:
         counts = [self._outlines(n, seen) for n in node[1:]]
         return sum(counts) if all(counts) else 0
 
-    def _overlay(self, children: list[Node], region: Box) -> list[Placed]:
+    def _overlay(self, children: list[Node], region: Box, plain: bool = True) -> list[Placed]:
         """Operands drawn across each other (⿻), where characters that overlay like operands put
         them: each operand's box as a share of the node's, averaged over up to `TEACHERS_OVERLAY`
         teachers, taken from those overlaying the same first operand, else the same second one,
         else any overlay the font draws. An operand a teacher draws is taken from it; another is
-        drawn into its box."""
+        drawn into its box. A side-by-side pair over a middle stem, with no modifier (`plain`),
+        is seated either side of it (`_stem_split`)."""
         if self.hosted and self.kvg is not None and key((OVERLAY, *children)) not in self.spelled:
             # The overlay drawn whole in another character, where KanjiVG groups its components.
             from .kanjivg_cuts import groups_like
@@ -5132,6 +5148,9 @@ class Composer:
             if found and found[0][0] <= STRETCH:
                 _, char, piece = found[0]
                 return [Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")]
+        split = self._stem_split(OVERLAY, children, region) if plain else None
+        if split is not None:
+            return split
         keys = [key(c) for c in children]
         teachers = []
         if self.hosted:
@@ -5184,6 +5203,82 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _stem_split(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
+        """Two parts seated either side of a part's middle stem, one in each room it leaves: under a
+        T's bar (丅), over a ⊥'s (丄), or beside a bare stem (丨). Spelled as an overlay of the stem
+        part and a side-by-side pair (⿻丅⿰ab), or as the two enclosures that seat the halves
+        (⿸⿹丅ab, ⿺⿽丄ab): both are drawn alike. None for any other node."""
+        if len(children) != 2:
+            return None
+        if op == OVERLAY:
+            spellings = [(children[i], children[1 - i]) for i in (0, 1)]
+            spellings = [(stem, pair[1:], None) for stem, pair in spellings
+                         if isinstance(pair, tuple) and pair[0] == "⿰" and len(pair) == 3 and not isinstance(pair, Noted)]
+        elif op in STEM_SEATS:
+            first = children[0]
+            if not isinstance(first, tuple) or first[0] != STEM_SEATS[op][0] or len(first) != 3 or isinstance(first, Noted):
+                return None
+            spellings = [(first[1], (first[2], children[1]), STEM_SEATS[op][1])]
+        else:
+            return None
+        for stem, halves, wanted in spellings:
+            found = self._stem_rooms(stem, region)
+            if found is None or wanted is not None and found[0] != wanted:
+                continue
+            shape, outer, rooms = found
+            if shape == "|":
+                return self._node(("⿲", halves[0], stem, halves[1]), region)
+            out, inner = list(outer), []
+            rooms = [_shrunk(room, OPENING_SHARE) for room in rooms]
+            if key(halves[0]) == key(halves[1]):
+                # The same part twice stands level where both rooms share a band (⿻丅⿰十十).
+                low, high = max(r[1] for r in rooms), min(r[3] for r in rooms)
+                if high - low >= 0.75 * min(r[3] - r[1] for r in rooms):
+                    rooms = [(r[0], low, r[2], high) for r in rooms]
+            for half, room in zip(halves, rooms):
+                # Each half kept in its proportions in its room, as a T holds one part (⿹丅六).
+                own = self.font.glyph(half) if isinstance(half, str) and half not in self.exclude else None
+                drawn = self._node(half, own.box if own is not None else self.face)
+                if not drawn:
+                    return None
+                source = _ink_box(drawn)
+                target = fitted(source, room, 1.0)
+                for part in drawn:
+                    part.target = mapped(part.target, source, target)
+                inner.extend(drawn)
+            for part in out + inner:
+                part.fixed = True
+            return out + inner
+        return None
+
+    def _stem_rooms(self, stem: Node, region: Box) -> tuple[str, list[Placed], tuple[Box, Box] | None] | None:
+        """How the space beside a part's middle stem opens, the part drawn in `region`, and the room
+        left and right of the stem: "T" below a bar the stem hangs from, "⊥" above one it stands on,
+        "|" all along a bare stem (no rooms). None where the stem is closed in, off centre or absent.
+        A cross (十) opens both ways and takes the larger side."""
+        outer = self._node(stem, region)
+        if not outer:
+            return None
+        ink = _ink_box(outer)
+        width, height = ink[2] - ink[0], ink[3] - ink[1]
+        mid, reach = (ink[0] + ink[2]) / 2, STEM_REACH * (region[2] - region[0])
+        if width <= STEM_ASPECT * height:
+            return ("|", outer, None) if abs(mid - (region[0] + region[2]) / 2) <= reach else None
+        left, right = (region[0], region[1], mid, region[3]), (mid, region[1], region[2], region[3])
+        least = CELL_ROOM * _area(region)
+        best = None
+        for shape, ops in (("T", ("⿹", "⿸")), ("⊥", ("⿽", "⿺"))):
+            rooms = (self._room(ops[0], outer, left), self._room(ops[1], outer, right))
+            if any(r is None or _area(r) < least or r[3] - r[1] < STEM_ROOM * height for r in rooms):
+                continue
+            # Each room runs from the stem out past the part's own edge on its side.
+            if rooms[0][2] < mid - reach or rooms[1][0] > mid + reach or rooms[0][0] > ink[0] + reach or rooms[1][2] < ink[2] - reach:
+                continue
+            size = sum(_area(r) for r in rooms)
+            if best is None or size > best[0]:
+                best = (size, shape, rooms)
+        return None if best is None else (best[1], outer, best[2])
 
     def _overlays(self, index: int | None, operand: str | None) -> list[tuple[str, Host, list[str]]]:
         """Two-operand overlays the font draws, cut into their operands: with `operand` at `index`,
