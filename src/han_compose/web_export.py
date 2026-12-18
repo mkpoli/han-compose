@@ -1827,3 +1827,71 @@ def _pack_pending(out: Path, manifest: dict, log, changed: list[str]) -> dict:
     _sync_dir(out)
     log(f"{len(changed)} of {len(pending['shards'])} shards changed")
     return manifest
+
+
+#: What names the export that wrote a folder rather than what it draws: left out when two folders are compared.
+_NAMING = {"version", "pack"}
+#: The browser engine's table of ink boxes by export commit (`js/src/chain-ink.js`): the one place a
+#: port draws by the commit an export names.
+COMMIT_KEYED = "js/src/chain-ink-metrics.json"
+
+
+def _commit_keyed() -> dict:
+    from .vocab import ROOT
+
+    path = ROOT / COMMIT_KEYED
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+#: The keys `compare` lists of each kind, at most.
+COMPARE_SAMPLE = 20
+
+
+def _drawn(name: str, data: bytes):
+    """A top-level file as it bears on drawing: JSON without what names its export, text as bytes."""
+    if not name.endswith(".json"):
+        return data
+    value = json.loads(data)
+    if isinstance(value, dict):
+        value = {k: v for k, v in value.items() if k not in _NAMING}
+        if name == "manifest.json":
+            # The commit stands in for what the browser engine keys by it.
+            composer = value.get("composer", {})
+            value["composer"] = {k: v for k, v in composer.items() if k not in ("commit", "dirty")}
+            value["composer"]["keyed"] = _commit_keyed().get(composer.get("commit"))
+    return value
+
+
+def compare(old: Path, new: Path) -> dict:
+    """What differs between two packed exports of one style: the top-level files read as drawing data
+    (the version and the commit left out, but what `COMMIT_KEYED` holds for the commit kept), and
+    every record and host list by key. A shard whose bytes are the same in both is not decoded.
+    `same` is true when nothing a port reads differs, so `new` need not be published in place of
+    `old`."""
+    files = sorted({p.name for folder in (old, new) for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")})
+    differ = []
+    for name in files:
+        a, b = old / name, new / name
+        if not a.exists() or not b.exists() or _drawn(name, a.read_bytes()) != _drawn(name, b.read_bytes()):
+            differ.append(name)
+    report: dict = {"files": differ}
+    manifest = json.loads((new / "manifest.json").read_text(encoding="utf-8"))["files"]
+    for folder, kind in (("g", "records"), ("p", "hosts")):
+        counts = {"same": 0, "changed": 0, "added": 0, "removed": 0}
+        keys: dict[str, list[str]] = {"changed": [], "added": [], "removed": []}
+        shards = sorted({str(p.relative_to(root)) for root in (old, new) for p in (root / folder).rglob("*.json")})
+        for shard in shards:
+            a, b = old / shard, new / shard
+            raw = (a.read_bytes() if a.exists() else None, b.read_bytes() if b.exists() else None)
+            if raw[0] == raw[1]:
+                continue
+            before, after = (json.loads(gzip.decompress(r)) if r is not None else {} for r in raw)
+            for key in sorted(before.keys() | after.keys()):
+                kind_ = "added" if key not in before else "removed" if key not in after else None if before[key] == after[key] else "changed"
+                if kind_ is not None:
+                    counts[kind_] += 1
+                    if len(keys[kind_]) < COMPARE_SAMPLE:
+                        keys[kind_].append(key)
+        # Every key of the new export that is neither changed nor added is the same, decoded or not.
+        counts["same"] = manifest[kind]["entries"] - counts["changed"] - counts["added"]
+        report[kind] = {**counts, **{f"{k}_keys": v for k, v in keys.items() if v}}
+    report["same"] = not differ and all(report[k][c] == 0 for k in ("records", "hosts") for c in ("changed", "added", "removed"))
+    return report
