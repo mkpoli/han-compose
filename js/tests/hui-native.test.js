@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
+import { fill, pathRings } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import { compose, createSource } from '../src/loader.js'
 
@@ -95,6 +96,10 @@ describe('native 徽 identity and frame extraction across all faces', () => {
       const [nu, shan, si, pu] = parts.map(p => p.box)
       expect(Math.abs(si[1] - (shan[1] + shan[3]))).toBeLessThan(2)
       expect(nu[3] / pu[3]).toBeGreaterThan(0.6)
+      // 女 reaches under 徽's narrow 彳 top but never into 山 or 糸.
+      const box = [0, 0, 1000, 1000], ink = p => fill(pathRings(p.d), 256, box)
+      const side = ink(parts[0]), middle = [ink(parts[1]), ink(parts[2])]
+      expect(side.some((v, i) => v === 1 && middle.some(m => m[i] === 1))).toBe(false)
     })
   }
 

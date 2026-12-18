@@ -1361,6 +1361,19 @@ const levelStroke = (part, reach, size = 256) => {
   return level.length ? level[level.length >> 1] : 0
 }
 
+/** Whether the ink of `parts` comes within `gap` font units of the ink of `others` along a row. */
+const clashes = (parts, others, box, gap, size = 256) => {
+  const a = fill(groupRings(parts), size, box), b = fill(groupRings(others), size, box)
+  const reach = Math.ceil(gap / ((box[2] - box[0]) / size))
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (a[r * size + c] !== 1) continue
+      for (let d = -reach; d <= reach; d++) if (c + d >= 0 && c + d < size && b[r * size + c + d] === 1) return true
+    }
+  }
+  return false
+}
+
 /** The contours of 彳, 山, 糸 and 攵 in a drawn 徽, or null where its 一 cannot be told from them. */
 const huiParts = (hui, record) => {
   const cuts = record && HUI_CUTS[outlineDigest(record.p)]
@@ -8598,7 +8611,17 @@ export class Composer {
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
     const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
-    const left = side ? this.huiSidePart(side, mapped(chi.box, hui.box, region)) : null
+    let left = null
+    if (side) {
+      // 徽's 糸 tucks under the narrow top of 彳, which a full-height part may reach into: it is
+      // narrowed from the right, at its own height, until its ink no longer meets 山 or 糸.
+      const room = mapped(chi.box, hui.box, region), step = 0.03 * (room[2] - room[0])
+      const gap = 0.15 * this.stem0[0][0]
+      for (let k = 0, right = room[2]; k < 8; k++, right -= step) {
+        left = this.huiSidePart(side, room, right)
+        if (!clashes(left, [parts[1], parts[2]], region, gap)) break
+      }
+    }
     // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
     // as much, solving for the weight at which the measured level stroke is back to its own.
     const reach = 3 * this.stem0[1][0]
@@ -8618,11 +8641,14 @@ export class Composer {
     return left ? [...left, ...parts.slice(1)] : parts
   }
 
-  /** `side` in the room of 徽's 彳: cut from a character that draws it on the left, else as it is drawn alone. */
-  huiSidePart(side, room) {
+  /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
+   *  left, else as it is drawn alone. */
+  huiSidePart(side, room, right = room[2]) {
     const found = this.host('⿰', 0, side, ['攵'], room)
-    if (!found || this.excluded(found.record.h)) return this.node(side, room)
-    return [placed(found.piece, found.piece.box, fitted(found.piece.box, room, this.C.STRETCH), this.ink(found.record.h), `host ${found.record.h}`)]
+    if (!found) return this.node(side, [room[0], room[1], right, room[3]])
+    const target = fitted(found.piece.box, room, this.C.STRETCH)
+    target[2] = Math.min(target[2], right)
+    return [placed(found.piece, found.piece.box, target, this.ink(found.record.h), `host ${found.record.h}`)]
   }
 
   /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
