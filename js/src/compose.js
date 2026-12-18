@@ -1309,6 +1309,8 @@ const huiNativeKey = key => HUI_BAR_KEYS.has(key)
 const huiSides = node => {
   if (!Array.isArray(node) || node.length !== 4 || node[0] !== '⿲' || keyOf(node[2]) !== '⿱山糸') return null
   const left = node[1] === '彳' ? null : node[1], right = node[3] === '攵' ? null : node[3]
+  // 彳 with 亍 is the frame of 行, not of 徽; with neither 彳 nor 攵 nothing of 徽's frame is left.
+  if (right === '亍' || (left && right)) return null
   return left || right ? [left, right] : null
 }
 
@@ -8635,9 +8637,16 @@ export class Composer {
       // left until its ink no longer meets 山 or 糸.
       const room = mapped(pu.box, hui.box, region), step = 0.03 * (room[2] - room[0])
       const gap = 0.15 * this.stem0[0][0]
-      for (let k = 0, from = room[0]; k < 8; k++, from += step) {
-        right = this.huiEndPart(end, room, from)
-        if (!right || !clashes(right, [parts[1], parts[2]], region, gap)) break
+      const found = this.host('⿰', 1, end, ['彳'], room)
+      const target = found && fitted(found.piece.box, room, this.C.STRETCH)
+      // 攵 stands the full height of 徽: a cut that would leave much of that room empty (the short
+      // top form of 夂), or one still meeting 山 or 糸 once narrowed, leaves the row to be laid out
+      // as any other.
+      if (!target || target[3] - target[1] < 0.8 * (room[3] - room[1])) return null
+      for (let k = 0; k < 8 && !right; k++) {
+        const at = [Math.max(target[0], room[0] + k * step), target[1], target[2], target[3]]
+        const part = [placed(found.piece, found.piece.box, at, this.ink(found.record.h), `host ${found.record.h}`)]
+        if (!clashes(part, [parts[1], parts[2]], region, gap)) right = part
       }
       if (!right) return null
     }
@@ -8658,18 +8667,6 @@ export class Composer {
       part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
     }
     return [...(left ?? [parts[0]]), parts[1], parts[2], ...(right ?? [parts[3]])]
-  }
-
-  /** `end` in the room of 徽's 攵, starting at `from`, cut from a character that draws it on the
-   *  right; null when no cut stands that tall. */
-  huiEndPart(end, room, from = room[0]) {
-    const found = this.host('⿰', 1, end, ['彳'], room)
-    const target = found && fitted(found.piece.box, room, this.C.STRETCH)
-    // 攵 stands the full height of 徽: a cut that would leave much of that room empty (the short
-    // top form of 夂) leaves the row to be laid out as any other.
-    if (!target || target[3] - target[1] < 0.8 * (room[3] - room[1])) return null
-    target[0] = Math.max(target[0], from)
-    return [placed(found.piece, found.piece.box, target, this.ink(found.record.h), `host ${found.record.h}`)]
   }
 
   /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the

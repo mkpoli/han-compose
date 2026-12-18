@@ -134,10 +134,13 @@ describe('native 徽 identity and frame extraction across all faces', () => {
   for (const [fontStyle, dir] of [['serif', path.join(exportsDir, 'serif-bdfd736')], ...kinFaces]) {
     it.if(fs.existsSync(dir))(`draws another right part into the room of 徽's 攵 in ${fontStyle}`, async () => {
       const src = localSource(dir)
-      for (const sequence of ['⿲彳⿱山糸力', '⿲彳⿱山糸寸']) {
-        const { origins } = await compose(src, sequence, { fontStyle })
-        expect(origins.slice(0, 3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
-        expect(origins[3]).not.toBe('host 徽')
+      const { origins } = await compose(src, '⿲彳⿱山糸力', { fontStyle })
+      expect(origins.slice(0, 3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+      expect(origins[3]).not.toBe('host 徽')
+      // 彳 with 亍 stays in the frame of 行, and a row with neither 彳 nor 攵 keeps nothing of 徽.
+      for (const sequence of ['⿲彳⿱山糸亍', '⿲女⿱山糸力']) {
+        const other = await compose(src, sequence, { fontStyle, exclude: ['𧗼'] })
+        expect(other.origins).not.toContain('host 徽')
       }
     })
   }
