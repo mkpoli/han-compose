@@ -1158,6 +1158,20 @@ Rebuild with `uv run scripts/build_unicode_outlines.py FONT_DIR [FONT_DIR ...]`,
 package font directories plus every Noto CJK, Jigmo, Noto Emoji, Unifont, UniHieroglyphica and Iosevka file listed in
 `unicode-fonts.json`. The builder checks every source digest, selects the first
 available glyph in the lock file's order, and normalizes coordinates to 1000 units per em.
+
+### Variation sequences
+
+`unicode/outlines/v*.json.gz` holds 10,884 outlines of ideographic variation sequences in 324
+chunks, 8,651,240 compressed bytes, each chunk covering the base characters of one 256-code-point
+block and each record keyed by the character and its selector. They are the sequences
+[Jigmo](https://kamichikoichi.github.io/jigmo/) 2025-09-12 (CC0 1.0) draws with a glyph of their
+own; the 18,751 it maps to the base character's glyph have no record. `unicode/variation.json`
+lists the chunks, and `unicode/outlines.json` their hashes, counts and the three fonts' digests.
+The composer reads a chunk only for a sequence that neither the selected export nor the face's
+plain glyphs answer.
+
+Rebuild with `uv run scripts/build_jigmo_variation_shards.py Jigmo.ttf Jigmo2.ttf Jigmo3.ttf`,
+the files of https://kamichikoichi.github.io/jigmo/Jigmo-20250912.zip.
 [FontTools Cu2QuPen](https://fonttools.readthedocs.io/en/latest/pens/cu2quPen.html) converts cubic
 curves with a maximum error of 0.5 normalized units; packed coordinates use quarter-unit precision.
 Unicode acceptance uses the bundled Unicode 18.0.0 properties, matching the editor's rules. The gzip OS header is
