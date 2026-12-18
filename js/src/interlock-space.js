@@ -6,7 +6,7 @@
 // stroke is a wide top horizontal bar or slanted top stroke flanked by the top operand's arch legs
 // (whether a separate contour or welded into a single outline like serif 豕 in 豢), clamp the
 // protruding side(s) to fit the arch opening, then resolve any remaining 2D ink weld rigidly.
-import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
+import { EM_BOX, derived, fill, groupRings, pointsBox, union } from './geometry.js'
 import { firstStrokeTrims } from './component-forms.js'
 
 const GRID_SIZE = 128
@@ -104,6 +104,66 @@ export function inkOverlap(a, b) {
   let both = 0, total = 0
   for (let i = 0; i < maskB.length; i++) if (maskB[i]) { total++; both += maskA[i] }
   return both / Math.max(total, 1)
+}
+
+/** The top of a held part whose free ends are drawn in, as a share of the part's height. */
+const TAPER_TOP = 0.3
+/** How much of its reach past the body a held part's top keeps, how much at least where the sweeps still
+ *  touch it, and in what steps it gives it up; and the least reach, as a share of the part's width, it
+ *  draws in at all. */
+const TAPER_KEEP = 0.5, TAPER_LEAST = 0.3, TAPER_STEP = 0.1, TAPER_REACH = 0.04
+
+/**
+ * Draw in the free ends of the top of a part an arch holds, as a font shortens the bar of 天 in 奏: the
+ * bar of 石 under 𡗗 runs out past its 口 toward the sweeps. Points in the part's top `TAPER_TOP` that lie
+ * outside the span of the points below it keep `TAPER_KEEP` of their reach past it, or less down to
+ * `TAPER_LEAST` where that clears the sweeps. Only an end that reaches out further than it stands tall
+ * is a bar's: a top no wider than its body, or a corner a stroke runs down from, as of 口 or 刀, keeps
+ * its outline. Both masters move alike.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ size?: number, tol?: number }} [options]
+ * @returns {boolean} Whether the top was drawn in.
+ */
+export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) {
+  if (b.length !== 1 || !isMovablePart(b[0])) return false
+  const [part] = b, drawn = part.part, [x0, y0, x1, y1] = part.source
+  if (!(x1 > x0 && y1 > y0)) return false
+  const maskA = fill(groupRings(a), size, EM_BOX), clearMaskA = dilateMask(maskA, size, 1)
+  const top = y1 - TAPER_TOP * (y1 - y0)
+  let lo = Infinity, hi = -Infinity
+  for (const { light } of drawn.contours) {
+    for (let i = 0; i < light.length; i += 2) if (light[i + 1] < top) { lo = Math.min(lo, light[i]); hi = Math.max(hi, light[i]) }
+  }
+  if (!(hi > lo)) return false
+  // How far each side of the top reaches past the body, and how tall what reaches past it stands.
+  const reach = [0, 0], low = [Infinity, Infinity], high = [-Infinity, -Infinity]
+  for (const { light } of drawn.contours) {
+    for (let i = 0; i < light.length; i += 2) {
+      const side = light[i] > hi ? 1 : light[i] < lo ? 0 : -1
+      if (side < 0) continue
+      reach[side] = Math.max(reach[side], side ? light[i] - hi : lo - light[i])
+      low[side] = Math.min(low[side], light[i + 1]); high[side] = Math.max(high[side], light[i + 1])
+    }
+  }
+  const free = [0, 1].map(side => reach[side] >= TAPER_REACH * (x1 - x0) && reach[side] > high[side] - low[side])
+  if (!free[0] && !free[1]) return false
+  const inward = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by : x > hi && free[1] ? hi + (x - hi) * by : x
+  const drawnIn = (/** @type {number} */ share) => derived(drawn, drawn.contours.map((/** @type {any} */ contour) => {
+    const move = (/** @type {Float64Array} */ points) => points.map((v, i) => i % 2 ? v : inward(v, share))
+    return { ...contour, light: move(contour.light), heavy: move(contour.heavy) }
+  }), drawn.box)
+  const clear = () => overlapMetrics(maskA, clearMaskA, b, (part.target[0] + part.target[2]) / 2, size).clear
+  part.part = drawnIn(TAPER_KEEP)
+  let best = clear(), kept = TAPER_KEEP
+  for (let share = TAPER_KEEP - TAPER_STEP; share >= TAPER_LEAST - 1e-9 && best > tol; share -= TAPER_STEP) {
+    part.part = drawnIn(share)
+    const now = clear()
+    if (now < best - 1e-6) { best = now; kept = share }
+    if (now <= tol) break
+  }
+  part.part = drawnIn(kept)
+  return true
 }
 
 /** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
