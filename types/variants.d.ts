@@ -17,6 +17,16 @@ export declare const grassIVS: Readonly<{
 export declare const grassShape: (text: string) => string | undefined;
 /** Minimum contour count required for a host cut of a split/inward grass part (rejects 1-contour 艹 cuts). */
 export declare const MIN_VARIANT_CONTOURS: Map<string, number>;
+/** Parts with dots that stand apart, by the place their hosts hold them in, with how many dots make
+ *  a row and how many a column (0 where the dots form no columns). Some hosts give such a dot to the
+ *  neighbouring part: the lower right dot of 雨 in Nôm Na Tống's 靄 goes to 謁, both lower dots in
+ *  Zhuque Fangsong's 霏 to 非, and the fourth dot of 魚 in Kureedo's 魞 to 入.
+ *  @type {ReadonlyMap<string, { place: string, row: number, column: number }>} */
+export declare const DOTTED_PARTS: ReadonlyMap<string, {
+    place: string;
+    row: number;
+    column: number;
+}>;
 /** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, Kangxi Radicals U+2F00..U+2FD5 -> Unified Ideographs, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */
 export declare const partKey: (text: string) => string;
 /** Attested spellings of the grass radical, grouped by the contextual shape used by the
