@@ -44,6 +44,7 @@ export function pathCommands(d) {
   while (at < tokens.length) {
     if (/^[A-Za-z]$/.test(tokens[at])) command = tokens[at++]
     else if (!command) return null
+    else if (command.toUpperCase() === 'Z') return null
     const upper = command.toUpperCase()
     const count = ARITY[upper]
     if (count === undefined || upper === 'A') return null
@@ -111,6 +112,11 @@ export function missingSequences(wanted, table) {
     missing.get(style)?.add(ids)
   }
   return new Map([...missing].map(([style, set]) => [style, [...set]]))
+}
+
+/** Whether JSON text is a glyph table of the format the package reads. @param {string | null} text */
+export function isTable(text) {
+  try { return JSON.parse(text ?? '')?.format === TABLE_FORMAT } catch { return false }
 }
 
 /**

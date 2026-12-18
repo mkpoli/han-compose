@@ -1,6 +1,6 @@
 // The glyph table the Typst package reads: outlines as absolute commands, and what a document lacks.
 import { describe, expect, it } from 'bun:test'
-import { glyphRecord, missingSequences, pathCommands, readTable, TABLE_FORMAT } from '../src/typst.js'
+import { glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT } from '../src/typst.js'
 
 describe('path commands', () => {
   it('keeps absolute lines and curves, rounded to a tenth', () => {
@@ -23,6 +23,7 @@ describe('path commands', () => {
     expect(pathCommands('M0 0A5 5 0 0 1 10 0')).toBeNull()
     expect(pathCommands('M0')).toBeNull()
     expect(pathCommands('10 10')).toBeNull()
+    expect(pathCommands('M0 0Z5')).toBeNull()
   })
 })
 
@@ -43,6 +44,7 @@ describe('the glyph table', () => {
     expect(readTable(text, bases).glyphs).toEqual({ sans: { 甲: { path: [] } } })
     expect(readTable(JSON.stringify({ format: 0, glyphs: { sans: { 甲: {} } } }), bases).glyphs).toEqual({})
     expect(readTable('not json', bases).glyphs).toEqual({})
+    expect([isTable(text), isTable('{"format":2}'), isTable('not json'), isTable(null)]).toEqual([true, false, false, false])
   })
   it('lists each sequence the table lacks once, by style', () => {
     const table = { glyphs: { sans: { '⿰亻哥': { path: [] } } } }

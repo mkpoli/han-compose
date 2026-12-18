@@ -17,12 +17,12 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { compose } from '../src/loader.js'
 import { exportSource, sourceFor } from '../src/source.js'
-import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, glyphRecord, missingSequences, readTable } from '../src/typst.js'
+import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, glyphRecord, isTable, missingSequences, readTable } from '../src/typst.js'
 
 const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--keep] [-- TYPST OPTIONS]`
 
 /** Typst options `eval` shares with `compile`; the rest go to compile and watch alone. */
-const SHARED = new Set(['--root', '--font-path', '--input', '--ignore-system-fonts', '--ignore-embedded-fonts', '--package-path', '--package-cache-path', '--features', '--target', '--cert'])
+const SHARED = new Set(['--root', '--font-path', '--input', '--ignore-system-fonts', '--ignore-embedded-fonts', '--package-path', '--package-cache-path', '--features', '--target'])
 const SHARED_FLAGS = new Set(['--ignore-system-fonts', '--ignore-embedded-fonts'])
 
 function parseArgs(/** @type {string[]} */ argv) {
@@ -98,10 +98,9 @@ function wantedSequences(/** @type {ReturnType<typeof parseArgs>} */ options) {
 
 /** Draws what the table lacks and writes it. Returns whether the table changed. */
 async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
-  const exists = existsSync(options.glyphs)
-  const text = exists ? readFileSync(options.glyphs, 'utf8') : null
-  // The document reads the table, so it must exist before it can be queried.
-  if (!exists) writeFileSync(options.glyphs, JSON.stringify({ format: TABLE_FORMAT, bases: {}, glyphs: {} }) + '\n')
+  const text = existsSync(options.glyphs) ? readFileSync(options.glyphs, 'utf8') : null
+  // The document reads the table, so it must be one the package reads before it can be queried.
+  if (!isTable(text)) writeFileSync(options.glyphs, JSON.stringify({ format: TABLE_FORMAT, bases: {}, glyphs: {} }) + '\n')
   const wanted = wantedSequences(options)
   const table = readTable(text, options.bases)
   const missing = missingSequences(wanted, table)
