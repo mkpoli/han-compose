@@ -80,17 +80,19 @@ it('draws in the end of a bar that runs out above a stroke sweeping out lower do
   expect(Array.from(stroke.light.slice(4))).toEqual([100, -100, 40, -100])
 })
 
-it('narrows what an arch holds no further than its own proportions allow before shrinking it whole', () => {
+it('keeps what an arch holds within its own proportions, lowering it onto its foot where it cannot narrow', () => {
   const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
   const arch = [sweep([250, 200, 330, 800]), sweep([670, 200, 750, 800])]
   const square = (/** @type {number[]} */ target) => part([0, 0, 1000, 1000], target, [40, 40], 0)
   const aspect = (/** @type {any} */ p) => (p.target[2] - p.target[0]) / (p.target[3] - p.target[1])
-  // Already narrower for its height than its outline: it keeps that shape and its foot.
+  // Already narrower for its height than its outline: it keeps its width and foot and is lowered,
+  // no flatter than its outline allows.
   const narrow = square([300, -100, 700, 471])
   expect(resolveInterlockCollision(arch, [narrow], { centred: true })).toBe(true)
-  expect(narrow.target[2] - narrow.target[0]).toBeLessThan(400)
-  expect(aspect(narrow)).toBeCloseTo(400 / 571, 6)
+  expect(narrow.target[2] - narrow.target[0]).toBe(400)
   expect(narrow.target[1]).toBe(-100)
+  expect(narrow.target[3]).toBeLessThan(471)
+  expect(aspect(narrow)).toBeLessThanOrEqual(1 / 0.8 + 1e-9)
   // A part of its outline's shape narrows alone, down to the floor.
   const wide = square([300, -100, 700, 300])
   resolveInterlockCollision(arch, [wide], { centred: true })

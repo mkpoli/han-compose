@@ -19,8 +19,14 @@ const ONE_SIDED_SHIFTS = [0, -10, -20]
 // A part kept centred between two sweeps narrows further before it is lowered, as 豕 does in 豢.
 const CENTRED_SCALES = [1.0, 0.95, 0.90, 0.85, 0.80]
 const CENTRED_ONE_SIDED_SCALES = [1.0, 0.95, 0.90]
-/** The least width for its height, against its own outline, that narrowing alone leaves what an arch holds. */
+/** How far what an arch holds may stray from its own proportions, either way: it is narrowed until it is
+ *  `HELD_ASPECT` as wide for its height as its own outline, and, as Pen draws 馬 in 騫 and 日 in 春,
+ *  lowered onto its foot until it is `1 / HELD_ASPECT` as wide. */
 const HELD_ASPECT = 0.8
+/** The shares of its height what an arch holds is lowered by, onto its foot, where it cannot narrow. */
+const HELD_LOWERINGS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]
+/** What narrowing what an arch holds costs against lowering it by a share of its height. */
+const HELD_NARROWING = 4
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -812,7 +818,8 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
- *   `b`'s centre where it is however it is narrowed, and lets it narrow to 0.80 before it is lowered.
+ *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
+ *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow.
  */
 export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
@@ -847,13 +854,13 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   // How much narrower than tall what an arch holds is drawn, against its own outline.
   const source = union(b.map(p => p.source))
   const aspect = ((boxB[2] - boxB[0]) / Math.max(source[2] - source[0], 1)) / (bH / Math.max(source[3] - source[1], 1))
-  /** @param {number} sx @param {number} dy */
-  const applyCandidate = (sx, dy) => {
-    // Anchor b's bottom when lowering its top so b never drops below the em-box floor. What an arch
-    // holds narrows alone only until it is `HELD_ASPECT` as wide for its height as its own outline;
-    // past that it shrinks as a whole, standing on its foot.
-    const lowered = Math.max(0.82, (bH + dy) / bH)
-    const sy = centred ? Math.min(lowered, Math.max(sx, sx * aspect / HELD_ASPECT)) : lowered
+  // What an arch holds narrows no thinner than `HELD_ASPECT` of its own proportions.
+  const narrowest = centred ? HELD_ASPECT / aspect : 0
+  /** @param {number} sx @param {number} dy @param {boolean} [deep] */
+  const applyCandidate = (sx, dy, deep = false) => {
+    // Anchor b's bottom when lowering its top so b never drops below the em-box floor; lowered deeper
+    // than that, what an arch holds still stands no flatter than `1 / HELD_ASPECT` of its own proportions.
+    const sy = deep ? Math.max((bH + dy) / bH, sx * aspect * HELD_ASPECT) : Math.max(0.82, (bH + dy) / bH)
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [
@@ -866,22 +873,24 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   }
 
   const baseScore = 3 * base.raw + base.clear
-  const search = () => {
-    let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
+  const allowed = scales.filter(sx => sx === 1.0 || sx >= narrowest)
+  const search = (deep = false) => {
+    let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false, deep }
 
-    for (const sx of scales) {
-      for (const dy of shifts) {
+    for (const sx of allowed) {
+      for (const dy of deep ? HELD_LOWERINGS.map(share => -share * bH) : shifts) {
         if (sx === 1.0 && dy === 0) continue
-        if (sx < 1.0 && dy < -45) continue
-        applyCandidate(sx, dy)
+        if (!deep && sx < 1.0 && dy < -45) continue
+        applyCandidate(sx, dy, deep)
         const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
         const score = 3 * ov.raw + ov.clear
         const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-        const cost = Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
+        const cost = deep ? -dy / bH + HELD_NARROWING * (1 - sx)
+          : Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
         const better = (clears && !best.clears)
           || (clears && best.clears && cost < best.cost)
           || (!clears && !best.clears && score < best.score - 0.005)
-        if (better) best = { sx, dy, score, cost, clears }
+        if (better) best = { sx, dy, score, cost, clears, deep }
       }
     }
     return best
@@ -892,9 +901,14 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
     anchorX = bCx
     best = search()
   }
+  // What its own proportions keep from narrowing far enough is lowered further instead.
+  if (!best.clears && allowed.length < scales.length) {
+    const lowered = search(true)
+    if (lowered.clears || lowered.score < best.score - 0.005) best = lowered
+  }
 
   if (best.clears || best.score < baseScore - 0.005) {
-    applyCandidate(best.sx, best.dy)
+    applyCandidate(best.sx, best.dy, best.deep)
     return true
   }
 
