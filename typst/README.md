@@ -50,9 +50,11 @@ never change under its URL.
 `han-compose(glyphs, style: "sans")` returns the `han` function. `glyphs` is a `path` to the table,
 its parsed contents, or `none`.
 
-`han(ids, style: auto, size: 1em, fill: auto, baseline: auto)` draws one character. `ids` is a
+`han(ids, style: auto, size: 1em, fill: auto, baseline: auto, exclude: "")` draws one character. `ids` is a
 string or plain markup (`#han[⿰亻哥]`). `style` is one of `styles`: `sans`, `serif`, `woodblock`,
 `fangsong`, `regular`, `pen-writing`. `fill` defaults to the text's colour, which may be a gradient.
+`exclude` names characters whose own glyphs the drawing may not take, so `#han("⿰口馬", exclude: "嗎")`
+composes 嗎 from its parts.
 The drawing's 1000-unit box spans the ideographic em, ascender 880 to descender −120, so its foot
 hangs 12% below the baseline. The composer lifts woodblock and regular glyphs to where Noto CJK's
 stand (`lifts`, in thousandths of the em); by default `baseline` lowers them by the same amount,
@@ -61,6 +63,23 @@ height the text's own glyphs take, so it leaves the line spacing as it is.
 
 A drawing that needs a mask (a ㇯ removal that falls back to masking), an emoji or a PUA frame is
 kept as an SVG and set in black.
+
+## Sample sheet
+
+`typst/samples/samples.typ` draws each sample four ways: the style font's own glyph, `#han`, the JS
+composer's SVG and the Python composer's SVG, with the overlap of their ink at 96 px. Encoded
+characters are drawn from their sequences without their own glyphs, and passages of the 千字文 and two
+Tang poems are set in the font and composed. Build it from `js/`; Python draws from the checkout's fonts
+and models:
+
+```sh
+bun scripts/typst-parity.js [--styles sans,serif] [--python-project ..]
+```
+
+The samples in `samples.json` come from the IDS Workshop's font comparison: the opening of the
+[千字文](https://zh.wikisource.org/wiki/千字文) and 靜夜思 and 江雪 from Wikisource, the first basic
+examples of the IDS Workshop's example list, and unencoded-db records without a code point (exported
+2026-11-28). Each encoded character's sequence is the one the Python composer draws it from.
 
 ## Licence
 

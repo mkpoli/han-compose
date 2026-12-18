@@ -130,6 +130,24 @@ def draw_many(sequences: Path, out: Path, style: str = STYLE) -> None:
         print(f"{sequence}\t{name}")
 
 
+@app.command("draw-json")
+def draw_json(style: str = STYLE) -> None:
+    """Draw each `{"sequence", "exclude"}` of a JSON array read from stdin, without the glyphs of the
+    characters in `exclude`, and print a JSON array of their SVGs, null for one that cannot be drawn."""
+    _collect_less()
+    composer = _composer(style)
+    out = []
+    for item in json.load(sys.stdin):
+        composer.exclude = set(item.get("exclude") or [])
+        try:
+            out.append(compose.svg(composer.compose(item["sequence"])))
+        except (LookupError, ValueError) as error:
+            print(f"{item['sequence']}: {error}", file=sys.stderr)
+            out.append(None)
+    composer.exclude = set()
+    print(json.dumps(out, ensure_ascii=False))
+
+
 #: Where `variants` writes, and whether its sheet draws a form another form already draws.
 VARIANTS_OUT = typer.Option(..., "--out", help="the folder variants.json and variants.svg go in")
 VARIANTS_ALL = typer.Option(False, "--all", help="draw the forms another form already draws too")

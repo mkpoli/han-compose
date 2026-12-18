@@ -11,13 +11,15 @@
 // --keep (keep glyphs the document no longer uses). Export files are cached on disk under
 // $XDG_CACHE_HOME/han-compose/exports, since an export's files never change under its URL.
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { cachedFetch } from './export-cache.js'
 import { compose } from '../src/loader.js'
 import { exportSource, sourceFor } from '../src/source.js'
-import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, glyphRecord, isTable, missingSequences, readTable } from '../src/typst.js'
+import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, glyphRecord, isTable, missingSequences, readTable, tableKey } from '../src/typst.js'
+
+/** Drawings made at once from one export. */
+const CONCURRENCY = 8
 
 const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--keep] [-- TYPST OPTIONS]`
 
@@ -69,29 +71,12 @@ function sharedArgs(args) {
   return out
 }
 
-/** A fetch that keeps each export file on disk after its first download. */
-function cachedFetch(/** @type {string[]} */ bases) {
-  const root = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'han-compose', 'exports')
-  return async (/** @type {string | URL | Request} */ input, /** @type {RequestInit} */ init) => {
-    const url = String(input instanceof Request ? input.url : input)
-    if (!bases.some(base => url.startsWith(base))) return fetch(input, init)
-    const file = join(root, createHash('sha256').update(url).digest('hex'))
-    if (existsSync(file)) return new Response(readFileSync(file))
-    const response = await fetch(input, init)
-    if (!response.ok) return response
-    const body = new Uint8Array(await response.arrayBuffer())
-    mkdirSync(root, { recursive: true })
-    writeFileSync(file, body)
-    return new Response(body, { status: response.status, headers: response.headers })
-  }
-}
-
 /** The sequences the document asks for, as `#han` records them. */
 function wantedSequences(/** @type {ReturnType<typeof parseArgs>} */ options) {
   const result = spawnSync('typst', ['eval', 'query(<han-compose>).map(m => m.value)', '--in', options.doc, ...sharedArgs(options.typst)], { encoding: 'utf8' })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(result.stderr.trim() || `typst eval exited with ${result.status}`)
-  /** @type {{ ids: string, style: string }[]} */
+  /** @type {{ ids: string, style: string, exclude?: string }[]} */
   const values = JSON.parse(result.stdout)
   return values.filter(value => typeof value?.ids === 'string' && typeof value?.style === 'string')
 }
@@ -114,30 +99,33 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
       continue
     }
     const exported = exportSource(base, { fetch: get })
-    for (const ids of sequences) {
+    if (sequences.length > 20) console.error(`${style}: drawing ${sequences.length}`)
+    await eachLimited(sequences, CONCURRENCY, async ({ ids, exclude, key }) => {
       try {
-        const drawing = await compose(sourceFor(ids, { base, fontStyle: style, exported }), ids, { fontStyle: style })
-        ;(table.glyphs[style] ??= {})[ids] = glyphRecord(drawing)
+        const drawing = await compose(sourceFor(ids, { base, fontStyle: style, exported }), ids, { fontStyle: style, exclude })
+        ;(table.glyphs[style] ??= {})[key] = glyphRecord(drawing)
         table.bases[style] = base
         drawn++
       } catch (error) {
-        console.error(`${style} ${ids}: ${/** @type {Error} */ (error).message}`)
+        console.error(`${style} ${ids}${exclude.length ? ` without ${exclude.join('')}` : ''}: ${/** @type {Error} */ (error).message}`)
         failed++
       }
-    }
+    })
   }
   if (!options.keep) {
-    const used = new Set(wanted.map(({ ids, style }) => `${style}\u0000${ids}`))
+    const used = new Set(wanted.map(({ ids, style, exclude }) => `${style}\u0000${tableKey(ids, exclude)}`))
     for (const [style, glyphs] of Object.entries(table.glyphs)) {
-      for (const ids of Object.keys(glyphs)) if (!used.has(`${style}\u0000${ids}`)) delete glyphs[ids]
+      for (const key of Object.keys(glyphs)) if (!used.has(`${style}\u0000${key}`)) delete glyphs[key]
       if (!Object.keys(glyphs).length) { delete table.glyphs[style]; delete table.bases[style] }
     }
   }
   // Keys in a stable order, so a table under version control changes only where its glyphs do.
+  /** @param {[string, unknown]} a @param {[string, unknown]} b */
+  const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
   const sorted = {
     format: TABLE_FORMAT,
-    bases: Object.fromEntries(Object.entries(table.bases).sort()),
-    glyphs: Object.fromEntries(Object.entries(table.glyphs).sort().map(([style, glyphs]) => [style, Object.fromEntries(Object.entries(glyphs).sort())])),
+    bases: Object.fromEntries(Object.entries(table.bases).sort(byKey)),
+    glyphs: Object.fromEntries(Object.entries(table.glyphs).sort(byKey).map(([style, glyphs]) => [style, Object.fromEntries(Object.entries(glyphs).sort(byKey))])),
   }
   const next = JSON.stringify(sorted) + '\n'
   const changed = next !== readFileSync(options.glyphs, 'utf8')
