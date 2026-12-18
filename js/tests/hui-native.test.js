@@ -87,6 +87,17 @@ describe('native 徽 identity and frame extraction across all faces', () => {
     })
   }
 
+  for (const [fontStyle, dir] of localFaces) {
+    it.if(fs.existsSync(dir))(`draws 𪦩's 山, 糸 and 攵 as barless 徽 does beside a full-height 女 in ${fontStyle}`, async () => {
+      const { parts, origins } = await compose(localSource(dir), '⿲女⿱山糸攵', { fontStyle, separate: true })
+      expect(origins.slice(-3)).toEqual(['host 徽', 'host 徽', 'host 徽'])
+      expect(origins[0]).toMatch(/^host /)
+      const [nu, shan, si, pu] = parts.map(p => p.box)
+      expect(Math.abs(si[1] - (shan[1] + shan[3]))).toBeLessThan(2)
+      expect(nu[3] / pu[3]).toBeGreaterThan(0.6)
+    })
+  }
+
   const kinFaces = [['sans', path.join(exportsDir, 'sans-bdfd736')], ...['woodblock', 'pen-writing', 'fangsong', 'regular'].map(face => [face, path.join(exportsDir, `${face}-bc98276`)])]
   it('preloads 徽\'s kin for a composed 彳 column', () => {
     expect(designedSources(['⿲', '彳', ['⿱', '山', '糸'], '攵'], 'pen-writing')).toContain('徴')

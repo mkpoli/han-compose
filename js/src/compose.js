@@ -1303,6 +1303,10 @@ export const wheatFaceHosts = sequence => sequence.includes(WHEAT_FACE) ? wheatH
 const HUI_NO_BAR_KEYS = new Set(['⿲彳⿱山糸攵', '⿰彳⿰⿱山糸攵'])
 const HUI_BAR_KEYS = new Set(['⿲彳⿳山一糸攵', '⿰彳⿰⿳山一糸攵'])
 const huiNativeKey = key => HUI_BAR_KEYS.has(key)
+/** The left column of a row that holds barless 徽's 山, 糸 and 攵 beside another part (𪦩 as
+ *  ⿲女⿱山糸攵), or null. */
+const huiSide = node => Array.isArray(node) && node.length === 4 && node[0] === '⿲' && node[1] !== '彳' &&
+  keyOf(node[2]) === '⿱山糸' && node[3] === '攵' ? node[1] : null
 
 // Characters that draw 山 alone at the top of the middle column of 彳 and 攵, as 徽 does.
 const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
@@ -1410,7 +1414,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
-    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key)) out.add('徽')
+    if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || /^⿲.+⿱山糸攵$/.test(key)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
@@ -8574,10 +8578,12 @@ export class Composer {
   /**
    * Draw ⿲彳⿱山糸攵 (and ⿰彳⿰⿱山糸攵) from native 徽's own 彳, 山, 糸 and 攵, leaving out its 一.
    * Both side columns stay exactly where 徽 has them; 山 and 糸 grow into the bar's room until they meet.
+   * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳.
    */
   huiFrame(node, region) {
     if (!Array.isArray(node) || node.note || this.partial) return null
-    if (!HUI_NO_BAR_KEYS.has(keyOf(node))) return null
+    const side = huiSide(node)
+    if (!side && !HUI_NO_BAR_KEYS.has(keyOf(node))) return null
     if (['徽', '彳', '山', '糸', '攵'].some(ch => this.excluded(ch))) return null
     if (['彳', '山', '糸', '攵'].some(ch => this.forced(ch))) return null
     const hui = this.drawnGlyph('徽', true)
@@ -8592,6 +8598,7 @@ export class Composer {
     shanBox[1] -= close * 0.38
     siBox[3] += close * 0.62
     const parts = [place(chi), place(shan, shanBox), place(si, siBox), place(pu)]
+    const left = side ? this.huiSidePart(side, mapped(chi.box, hui.box, region)) : null
     // Growing taller thickens 山's and 糸's level strokes by the same factor. Weigh each back by
     // as much, solving for the weight at which the measured level stroke is back to its own.
     const reach = 3 * this.stem0[1][0]
@@ -8608,7 +8615,14 @@ export class Composer {
       }
       part.weight = [0, Math.abs(fb) < Math.abs(fa) ? b : a]
     }
-    return parts
+    return left ? [...left, ...parts.slice(1)] : parts
+  }
+
+  /** `side` in the room of 徽's 彳: cut from a character that draws it on the left, else as it is drawn alone. */
+  huiSidePart(side, room) {
+    const found = this.host('⿰', 0, side, ['攵'], room)
+    if (!found || this.excluded(found.record.h)) return this.node(side, room)
+    return [placed(found.piece, found.piece.box, fitted(found.piece.box, room, this.C.STRETCH), this.ink(found.record.h), `host ${found.record.h}`)]
   }
 
   /** Draw ⿴行个 and ⿲彳个亍 using 銜's 彳/亍 frame tightened for sparse 个, centering both
