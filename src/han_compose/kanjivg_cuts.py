@@ -723,14 +723,13 @@ def _named(group: Group) -> list[Group]:
     return [g for sub in group.groups for g in ([sub] if sub.element else _named(sub))]
 
 
-def across(node: tuple, names: list[str], held: list[list[int]], boxes: list[C.Box]) -> bool:
+def across(node: tuple, names: list[str], boxes: list[C.Box]) -> bool:
     """Whether a group made of an overlay's components draws its two operands across each other.
-    `names` are the group's components, and for each of its outlines `held` lists the components
-    whose strokes it holds and `boxes` its box. An operand's outlines are those holding its
-    components' strokes alone; the two operands cross where the boxes of their outlines overlap by
-    `OVERLAY_CROSS` of the smaller along both axes. A stack or a row of the same components does
-    not (呆 in 褒 for ⿻木口). True where it cannot be told: a component both operands name, or an
-    operand with no outline of its own."""
+    `names` are the group's components and `boxes` the box of each as KanjiVG draws it. An
+    operand's box is the union of its components' boxes; the two operands cross where those boxes
+    overlap by `OVERLAY_CROSS` of the smaller along both axes. A stack or a row of the same
+    components does not (呆 in 褒 for ⿻木口). True where it cannot be told: a component both
+    operands name, or an operand holding none of the group's components."""
     if len(node) != 3:
         return True
     first, second = (set(_leaves(operand)) for operand in node[1:])
@@ -738,7 +737,7 @@ def across(node: tuple, names: list[str], held: list[list[int]], boxes: list[C.B
         return True
     sides = []
     for side in (first, second):
-        own = [box for box, parts in zip(boxes, held) if all(names[n] in side for n in parts)]
+        own = [box for name, box in zip(names, boxes) if name in side]
         if not own:
             return True
         sides.append((min(b[0] for b in own), min(b[1] for b in own), max(b[2] for b in own), max(b[3] for b in own)))
@@ -762,20 +761,29 @@ def group_index(cutter: Cutter) -> dict[tuple[str, ...], list[tuple[str, Group]]
     return cutter._by_parts
 
 
-def group_cut(cutter: Cutter, char: str, group: Group) -> tuple[list[int], list[list[int]]] | None:
+def group_cut(cutter: Cutter, char: str, group: Group) -> tuple[list[int], list[list[int]], list[C.Box]] | None:
     """A group as its character's glyph draws it: which of the glyph's outlines lie wholly within
     the group's strokes, and for each the group's components (as `_named` orders them) whose strokes
-    it holds. None when the glyph and KanjiVG disagree, or when an outline shared with strokes
-    outside the group leaves some of the group's strokes out."""
+    it holds, and the box of each component's strokes as KanjiVG maps them onto the glyph. None
+    when the glyph and KanjiVG disagree, or when an outline shared with strokes outside the group
+    leaves some of the group's strokes out."""
     owners, glyph = cutter.owners(char), cutter.c.font.glyph(char)
-    if owners is None or glyph is None:
+    entry = cutter.entries.get(char)
+    if owners is None or glyph is None or entry is None:
         return None
     strokes = set(group.all_strokes())
     kept = [k for k, own in enumerate(owners) if own and own <= strokes]
     if not kept or set().union(*(owners[k] for k in kept)) != strokes:
         return None
     parts = [set(g.all_strokes()) for g in _named(group)]
-    return kept, [[n for n, own in enumerate(parts) if owners[k] & own] for k in kept]
+    held = [[n for n, own in enumerate(parts) if owners[k] & own] for k in kept]
+    centres = cutter._strokes_em(entry, glyph.box)
+    boxes = []
+    for own in parts:
+        points = np.vstack([centres[s] for s in sorted(own)])
+        boxes.append((float(points[:, 0].min()), float(points[:, 1].min()),
+                      float(points[:, 0].max()), float(points[:, 1].max())))
+    return kept, held, boxes
 
 
 def groups_like(cutter: Cutter, node: tuple, exclude: set[str]) -> list[tuple[str, C.Part]]:
@@ -791,6 +799,6 @@ def groups_like(cutter: Cutter, node: tuple, exclude: set[str]) -> list[tuple[st
         if cut is None:
             continue
         contours = [cutter.c.font.glyph(char).contours[k] for k in cut[0]]
-        if across(node, [g.element for g in _named(group)], cut[1], [c.box for c in contours]):
+        if across(node, [g.element for g in _named(group)], cut[2]):
             out.append((char, C.Part(contours)))
     return out
