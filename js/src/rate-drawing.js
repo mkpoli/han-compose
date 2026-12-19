@@ -29,7 +29,8 @@ function density(rings) {
 /** @type {Record<string, string>} */
 const returningSources = {
   ...returningFaces,
-  'pen-writing': penDesign.forms.returning.standalone,
+  // Kureedo's 率 host keeps its native lower half; this reviewed rate drawing matches it.
+  'pen-writing': penDesign.forms.returning.rate,
   serif: design.forms.returning.right,
 }
 /** @type {Map<string, ReturnType<typeof prepareWeight>>} */

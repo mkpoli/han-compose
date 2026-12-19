@@ -42,7 +42,7 @@ test('all six faces use distinct CCW returning 幺 outlines in standalone and �
   const ratePaths = new Set()
   for (const face of faces) {
     const part = yaoPart('returning', face)
-    expect(part.contours.length).toBeGreaterThan(0)
+    expect(part.contours).toHaveLength(1)
     standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
     const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
     expect(d).toBeTruthy()

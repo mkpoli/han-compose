@@ -3,7 +3,7 @@ import fangsongComponents from './fangsong-components.json' with { type: 'json' 
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
 import { resolveYaoForm } from './yao-forms.js'
-import { alignedYaoGroups, collapseYaoHost, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart } from './yao-surgical.js'
+import { alignedYaoGroups, collapseYaoHost, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -1910,7 +1910,7 @@ export class Composer {
     if (!containsYaoVariant(text) || this.yaoChoice(text) || rateRenderChoice(text)) return null
     const collapsed = collapseYaoHost(text, k => this.bySequence(k))
     if (!collapsed || collapsed.host === '幺' || this.excluded(collapsed.host)) return null
-    const glyph = this.drawnGlyph(collapsed.host)
+    const glyph = splitYaoHostContours(this.drawnGlyph(collapsed.host), collapsed.host, this.fontStyle)
     const isPrimary = this.glyphRecord(collapsed.host)?.v === 1
     if (!glyph || !alignedYaoGroups(glyph, collapsed.host, collapsed.paths.length, this.fontStyle, isPrimary, this.drawnGlyph('幺'))) return null
     return { ...collapsed, glyph }
@@ -1940,9 +1940,9 @@ export class Composer {
     const form = this.standaloneYao(text)
     if (pair || form) {
       let part = form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair)
-      if (form && (!atRoot || (this.fontStyle !== 'serif' && form.id === 'returning'))) {
+      if (form && !atRoot) {
         const nativeYao = this.drawnGlyph('幺')
-        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, atRoot ? nativeYao.box : region, this.fontStyle)
+        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, region, this.fontStyle)
       }
       const target = atRoot ? mapped(part.box, componentConstants.face, region) : region
       const faceNames = { 'pen-writing': 'Kureedo', sans: 'Noto Sans CJK', fangsong: '朱雀仿宋', regular: 'TW-Kai', woodblock: 'Nôm Na Tống' }
@@ -1955,7 +1955,7 @@ export class Composer {
     if (rate && !this.excluded(rate.host)) return rateParts(text, this.fontStyle, region, atRoot)
     const surgical = this.surgicalYao(text)
     if (surgical) {
-      const glyph = atRoot ? surgical.glyph : (this.drawnGlyph(surgical.host, true) ?? surgical.glyph)
+      const glyph = atRoot ? surgical.glyph : splitYaoHostContours(this.drawnGlyph(surgical.host, true) ?? surgical.glyph, surgical.host, this.fontStyle)
       const isPrimary = this.glyphRecord(surgical.host)?.v === 1
       return replaceYaoInPart(glyph, surgical.host, surgical.paths, surgical.edits, region, atRoot, {
         fontStyle: this.fontStyle,
