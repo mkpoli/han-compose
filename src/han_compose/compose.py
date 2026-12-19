@@ -3439,8 +3439,13 @@ class Composer:
     @cached_property
     def _er_threshold(self) -> float | None:
         """The foot width between this face's 儿 and 八, or None where it does not tell them apart."""
-        er = self.font.glyph("儿")
-        ba = self.font.glyph("八")
+        if "儿" in self.exclude or "八" in self.exclude:
+            return None
+        try:
+            er = self.font.glyph("儿")
+            ba = self.font.glyph("八")
+        except LookupError:
+            return None
         if er is None or ba is None:
             return None
         a, b = _er_foot(er, er.box), _er_foot(ba, ba.box)
@@ -3451,8 +3456,10 @@ class Composer:
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
         a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
+        if not _has_top_er(node):
+            return True
         threshold = self._er_threshold
-        if threshold is None or not _has_top_er(node):
+        if threshold is None:
             return True
 
         def check(piece: Part, child: Node, box: Box) -> bool:
@@ -4717,7 +4724,8 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
-            if glyph is not None and tree is not None and not self._er_agrees(glyph, tree):
+            if (isinstance(node, tuple) and glyph is not None and tree is not None
+                    and not self._er_agrees(glyph, tree)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).

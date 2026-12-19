@@ -3,7 +3,9 @@
 import sys
 from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from han_compose import compose
@@ -58,3 +60,54 @@ def test_a_description_that_names_a_character_still_checks_its_nested_er() -> No
     sans = _composer("sans")
     drawn = sans.compose("⿰香⿳儿𠆢口")
     assert all("glyph 𧯄" not in part.origin for part in drawn)
+
+
+def _box_part(size: int = 100) -> compose.Part:
+    points = np.array([[0, 0], [size, 0], [size, size], [0, size]], float)
+    return compose.Part([compose.Contour(ops=[], light=points, heavy=points)])
+
+
+def _font(glyphs: dict | None = None, raising: set[str] | None = None) -> SimpleNamespace:
+    glyphs, raising = glyphs or {}, raising or set()
+
+    def glyph(char: str) -> compose.Part | None:
+        if char in raising:
+            raise LookupError(f"Excluded reference glyph: {char}")
+        return glyphs.get(char)
+
+    return SimpleNamespace(glyph=glyph, has=lambda char: char in glyphs,
+                           own=lambda char: char in glyphs, style=None)
+
+
+def test_er_check_skips_calibration_for_excluded_glyphs_and_off_scope_nodes() -> None:
+    excluded = compose.Composer(_font(raising={"八"}), {}, exclude={"八"})
+    assert excluded._er_threshold is None
+    assert excluded._er_agrees(_box_part(), compose.parse("⿰木木"))
+    off_scope = compose.Composer(_font(raising={"儿", "八"}), {})
+    assert off_scope._er_agrees(_box_part(), compose.parse("⿰木木"))
+
+
+def test_a_scalar_glyph_is_not_rejected_by_a_top_er_in_its_sequence() -> None:
+    composer = compose.Composer(_font(), {"X": "⿳儿𠆢口"})
+    composer.hosted = False
+    composer._leaf_glyph = lambda char: _box_part()
+    composer.stroked = lambda node: False
+    composer.ink = lambda *args: 1.0
+    calls = []
+    composer._er_agrees = lambda part, node: calls.append(node) or False
+    drawn = composer._node("X", (0, 0, 1000, 1000))
+    assert calls == []
+    assert [part.origin for part in drawn] == ["glyph X"]
+
+
+def test_a_description_still_checks_its_top_er() -> None:
+    composer = compose.Composer(_font({"X": _box_part()}), {})
+    composer.hosted = False
+    composer.stroked = lambda node: False
+    composer.ink = lambda *args: 1.0
+    calls = []
+    composer.by_sequence = {"⿳儿𠆢口": "X"}
+    composer._er_agrees = lambda part, node: calls.append(node) or True
+    drawn = composer._node(compose.parse("⿳儿𠆢口"), (0, 0, 1000, 1000))
+    assert calls == [compose.parse("⿳儿𠆢口")]
+    assert [part.origin for part in drawn] == ["glyph X"]
