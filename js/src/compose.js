@@ -6554,9 +6554,14 @@ export class Composer {
       return null
     }
     // A component form draws from its own outlines; a cut form with a library of host cuts (`P`, its
-    // places) draws, like an encoded part, from the cut closest to its place.
+    // places) draws, like an encoded part, from the cut closest to its place. A description holding
+    // a form is cut from the characters that draw it in their place (⿱宀儿 from 窈 and 突 for 窒,
+    // where the form is 宂 whole), as the Python composer cuts it; a form the font draws only as a
+    // variation sequence (the dotted ⿻者丶) has no host that draws it, and keeps its own outlines.
     const library = typeof node === 'string' && this.formRecord(node)?.P?.length
-    if (!library && containsComponentForm(keyOf(node), this.fontStyle)) return null
+    const nodeKey = keyOf(node)
+    if (!library && containsComponentForm(nodeKey, this.fontStyle)
+      && (typeof node === 'string' || Object.keys(IVD_FORMS).some(form => nodeKey.includes(form)))) return null
     if (this.keepsRowLayout(op, node)) return null
     // A cut of an entire repeated row can include strokes belonging to its host.
     // Draw the row from its own glyph or its operands instead.
