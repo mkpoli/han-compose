@@ -510,6 +510,31 @@ def _selector(char: str) -> bool:
     return 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF
 
 
+@cache
+def _compatibility_by_base() -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for first, last in ((0xF900, 0xFAFF), (0x2F800, 0x2FA1F)):
+        for point in range(first, last + 1):
+            char = chr(point)
+            unified = unicodedata.normalize("NFC", char)
+            if unified != char:
+                found.setdefault(unified, []).append(char)
+    return found
+
+
+def compatibility_ideograph(key: str) -> str | None:
+    """The CJK compatibility ideograph a standardized variation sequence stands for: 艹 U+8279 U+FE01
+    is 艹 U+FA5E, 勺 U+52FA U+FE00 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
+    ideograph its unified ideograph with U+FE00 onward, counted in code point order among the
+    compatibility ideographs of that unified ideograph. A description reads the sequence as that
+    code point, which more fonts draw. None for any other key."""
+    if len(key) != 2 or not 0xFE00 <= ord(key[1]) <= 0xFE0F:
+        return None
+    found = _compatibility_by_base().get(key[0], [])
+    index = ord(key[1]) - 0xFE00
+    return found[index] if index < len(found) else None
+
+
 #: A component written in full where characters write its positional form: `&HC-u91d1-full;` is
 #: 金 as it stands alone, on the left too, where plain 金 is drawn as 釒.
 FULL_FORM = re.compile(r"&HC-u([0-9a-f]{4,6})-full;")
@@ -839,7 +864,7 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
             selected = end < len(chars) and _selector(chars[end])
             char, at = whole if len(whole) == 1 and not selected else run, end
         if at < len(chars) and _selector(chars[at]):
-            char += chars[at]
+            char = compatibility_ideograph(char + chars[at]) or char + chars[at]
             at += 1
         return char, at
     note = _modifier(chars, at) if char in MODIFIABLE else ""
