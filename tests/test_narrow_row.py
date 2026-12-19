@@ -108,3 +108,16 @@ def test_a_respelled_pair_is_marked_only_as_written_anew(monkeypatch):
     monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append(children) or [])
     c._node(pair, (0, 0, 1000, 1000), regroup=False)
     assert not c._narrow_row(seen[0])
+
+
+def test_a_character_in_a_band_of_a_stack_of_three_flattens_only_to_cell_stretch():
+    c = composer()
+    part = square()
+    band = (0, 0, 800, 200)
+    stack, row = ['亠', '囚', '儿'], ['亻', '囚', '儿']
+    banded = c._fill_cell('囚', [C.Placed(part, part.box, band, origin='glyph 囚')], band, stack, side_by_side=False)
+    limit = min(C.ROW_STRETCH, max(C.STRETCH, C.CELL_STRETCH))
+    assert banded[0].target == C.fitted(part.box, band, limit)
+    assert banded[0].target[2] - banded[0].target[0] < 800
+    columned = c._fill_cell('囚', [C.Placed(part, part.box, band, origin='glyph 囚')], band, row)
+    assert columned[0].target == (0, 0, 800, 200)
