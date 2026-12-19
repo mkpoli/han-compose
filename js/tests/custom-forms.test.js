@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { addCutForms, componentDrawing, isComponentForm } from '../src/component-forms.js'
-import { hasCustomComponent, resetCustomForms } from '../src/custom-forms.js'
+import { hasCustomComponent, resetCustomForms, spellKanaComponents } from '../src/custom-forms.js'
 import { compose, createSource } from '../src/loader.js'
 import { sourceFor, traitsOf } from '../src/source.js'
 import componentDonors from './fixtures/chain-component-donors.json' with { type: 'json' }
@@ -198,5 +198,18 @@ it('lifts formerly serif-only forms into native cuts across multiple faces', () 
   for (const style of ['sans', 'serif', 'regular', 'pen-writing']) {
     expect(isComponentForm('&AJ1-18056;', style)).toBe(true)
     expect(componentDrawing('&AJ1-18056;', style)?.d).toMatch(/^M/)
+  }
+})
+
+it('spells a kana zi.tools names a component by as that component where the component is written', () => {
+  // リ is the left of 帅 帰 归 (X-00049), コ the top of 叚's right side (X-00050).
+  expect(spellKanaComponents('⿰リ帚')).toBe('⿰&CDP-8968;帚')
+  expect(spellKanaComponents('⿱⿰リ巾口')).toBe('⿱⿰&CDP-8968;巾口')
+  expect(spellKanaComponents('⿱コ又')).toBe('⿱&CDP-8C78;又')
+  expect(hasCustomComponent('⿰リ帚')).toBe(true)
+  // Where its hosts never write the component, and beside no Han part, the kana stays.
+  for (const text of ['⿰帚リ', '⿰木コ', '⿰木ス', '⿱コト', '⿰イリ', 'リ']) {
+    expect(spellKanaComponents(text)).toBe(text)
+    expect(hasCustomComponent(text)).toBe(false)
   }
 })
