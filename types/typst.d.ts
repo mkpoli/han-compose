@@ -25,6 +25,17 @@ export declare function glyphRecord(drawing: import('./drawing-svg.js').DrawingF
 } | {
     svg: string;
 };
+/**
+ * The record for a drawing that comes as SVG: its outline where the SVG holds plain paths whose
+ * commands are curves, else the SVG itself.
+ * @param {string} svg
+ * @returns {{ path: (string | number)[][] } | { svg: string }}
+ */
+export declare function svgRecord(svg: string): {
+    path: (string | number)[][];
+} | {
+    svg: string;
+};
 /** The characters a drawing may not take: its grapheme clusters, each once, in code point order, as the package writes them. @param {string | undefined} exclude */
 export declare const excludedChars: (exclude: string | undefined) => string[];
 /**
