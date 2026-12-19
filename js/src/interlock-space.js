@@ -206,21 +206,72 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
 }
 
 /**
- * Fit what an arch holds: whole, where the arch can be drawn shorter over it, as Pen keeps the slanted
- * bar of 石 whole under 殳 in 磬; otherwise with its top drawn in before it is narrowed or lowered.
+ * Fit what an arch holds with its top drawn in before it is narrowed or lowered.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ stem?: number }} [options]
  * @returns {boolean} Whether `b` was adjusted.
  */
 export function fitUnderArch(a, b, { stem = 80 } = {}) {
-  const arch = a.map(p => p.target), laid = b.map(p => [p.part, p.target])
-  if (resolveInterlockCollision(a, b, { stem, centred: true, whole: true }) && a.some((p, i) => p.target[1] !== arch[i][1])
-      && inkOverlap(a, b) <= RAW_OVERLAP_TOL) return true
-  a.forEach((p, i) => { p.target = arch[i] })
-  b.forEach((p, i) => { [p.part, p.target] = laid[i] })
   const tapered = taperTopUnderArch(a, b)
   return resolveInterlockCollision(a, b, { stem, centred: true }) || tapered
+}
+
+/** How tall, as a share of what an arch holds, an outline stands for drawing its top in to bend more than a bar. */
+const JOINED_BAR = 0.6
+
+/**
+ * Whether drawing in the top of what an arch holds would bend an outline that runs on down the part, as
+ * the bar of 石 runs on into its 丿: drawn in, such a bar slants off its stroke.
+ * @param {any[]} a
+ * @param {any[]} b
+ */
+export function drawsInJoined(a, b) {
+  const laid = b.map(p => p.part)
+  if (!taperTopUnderArch(a, b)) return false
+  const joined = b.some((p, k) => {
+    const [, y0, , y1] = p.source
+    return laid[k].contours.some((/** @type {any} */ c, /** @type {number} */ i) => {
+      const [, cy0, , cy1] = pointsBox(c.light)
+      return c.light.some((/** @type {number} */ v, /** @type {number} */ j) => v !== p.part.contours[i].light[j]) && cy1 - cy0 >= JOINED_BAR * (y1 - y0)
+    })
+  })
+  b.forEach((p, k) => { p.part = laid[k] })
+  return joined
+}
+
+/** The grid a held part's clearance under a shortened arch is read on, and the gap, as a share of the
+ *  stem, it keeps from the sweeps. */
+const WHOLE_GRID = 256, WHOLE_GAP = 0.5
+/** The heights, as shares of its own, an arch is drawn at to stand over what it holds whole. */
+const WHOLE_HEIGHTS = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6]
+
+/**
+ * Draw an arch cut as one piece at the tallest of `WHOLE_HEIGHTS`, its top kept, that leaves what it
+ * holds clear of it by `WHOLE_GAP` of a stem where neither is moved otherwise. Leaves both as they were
+ * where none does.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {boolean} Whether the arch was drawn shorter.
+ */
+export function archOver(a, b, stem) {
+  if (a.length !== 1 || !b.length || !b.every(isMovablePart)) return false
+  const [arch] = a, laid = arch.target.slice()
+  if (!(laid[3] > union(b.map(p => p.target))[3])) return false
+  const maskB = fill(groupRings(b), WHOLE_GRID, EM_BOX)
+  const cells = Math.ceil(WHOLE_GAP * stem / ((EM_BOX[3] - EM_BOX[1]) / WHOLE_GRID))
+  const clear = () => {
+    const near = dilateMask(fill(groupRings(a), WHOLE_GRID, EM_BOX), WHOLE_GRID, cells)
+    return !maskB.some((v, i) => v && near[i])
+  }
+  if (clear()) return false
+  for (const height of WHOLE_HEIGHTS) {
+    arch.target = [laid[0], laid[3] - (laid[3] - laid[1]) * height, laid[2], laid[3]]
+    if (clear()) return true
+  }
+  arch.target = laid
+  return false
 }
 
 /** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
@@ -856,20 +907,19 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean, whole?: boolean }} [options] `whole`
- *   leaves `b`'s top bar as drawn. `centred` keeps
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
  *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
  *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow or
  *   drawing a one-piece arch shorter over it where that costs less.
  */
-export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false, whole = false } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
   const maskA = fill(ringsA, size, EM_BOX)
   const clearMaskA = dilateMask(maskA, size, 1)
 
-  const shrunkBar = !whole && shrinkTopBarUnderArch(maskA, b, { stem, size })
+  const shrunkBar = shrinkTopBarUnderArch(maskA, b, { stem, size })
 
   const origTargets = b.map(p => p.target.slice())
   const boxB = union(origTargets)

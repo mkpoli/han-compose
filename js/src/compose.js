@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { balanceUnderArch, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
+import { archOver, balanceUnderArch, drawsInJoined, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -396,6 +396,9 @@ const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
  *  sweep as of the other (拳, 奏, 豢, 春, 癸); under a roof (人, 大, 八) it follows the roof's peak instead. */
 const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶'])
+/** The arches the fonts draw shorter over a wide part, as Pen draws 𡗗 over 臼 in 舂, where under 龹 and 𠔉
+ *  they tuck the part in with its top drawn in, as in 券, 豢 and 桊. */
+const RAISED_ARCHES = new Set(['𡗗'])
 /** The farthest what such an arch holds slides to stand between the sweeps, as a share of the arch's width. */
 const ARCH_BALANCE_MOST = 0.12
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
@@ -9633,6 +9636,13 @@ export class Composer {
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
         const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
+        // What an arch holds whose top could only be drawn in by bending a stroke it runs on into stands
+        // whole where the arch can be drawn shorter over it, as Pen keeps the slanted bar of 石 whole under
+        // 殳 in 磬; the pair is then kept apart as it stands.
+        if (held && RAISED_ARCHES.has(children[0]) && drawsInJoined(a, b) && archOver(a, b, stem)) {
+          this.interlocked.push([a, b, 0, false])
+          continue
+        }
         if (held) fitUnderArch(a, b, { stem })
         else resolveInterlockCollision(a, b, { stem })
         let overlap = inkOverlap(a, b)
