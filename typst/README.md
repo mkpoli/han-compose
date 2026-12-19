@@ -28,18 +28,24 @@ table holds is taken before the plugin's, and a sequence neither draws is a dash
 
 ## Install
 
-Link this folder as a local package, once:
+The plugin and the style pack are built, not kept in git. A `typst-v*` release carries the package
+with both (`han-compose-typst.zip`); from a checkout, build them once and link this folder as a
+local package:
 
 ```sh
+scripts/build_typst_package.sh
 mkdir -p ~/.local/share/typst/packages/local/han-compose
 ln -s "$PWD/typst" ~/.local/share/typst/packages/local/han-compose/0.1.0
 ```
 
-The command is the `han-compose-typst` binary of the npm package in `js/`; from a checkout, run it
-as `node js/bin/han-compose-typst.js`. It needs Node 20.16 or later (or Bun) and `typst` 0.15 on the
-`PATH`.
+The build needs cargo with the `wasm32-unknown-unknown` target and bun with the JS dependencies
+installed (`bun install`). `--bundle DIR` also copies the package as Typst installs it into `DIR`.
 
 ## Compile with a glyph table
+
+`han-compose-typst` is a binary of the npm package in `js/`; from a checkout, run it
+as `node js/bin/han-compose-typst.js`. It needs Node 20.16 or later (or Bun) and `typst` 0.15 on the
+`PATH`.
 
 ```sh
 han-compose-typst compile paper.typ                  # draw what is missing, then compile
@@ -82,11 +88,7 @@ characters in `pack/base.txt` (`scripts/build_typst_pack_base.py`) and the host 
 `pack/rank-sans.json.gz` (`js/scripts/typst-pack-rank.js`). `js/scripts/typst-plugin-parity.js`
 compares the plugin with the JS composer reading the same pack.
 
-```sh
-cd plugin && cargo build --release --target wasm32-unknown-unknown
-cp target/wasm32-unknown-unknown/release/han_compose_typst.wasm ../han-compose.wasm
-cd ../../js && bun scripts/typst-pack.js --style sans
-```
+`scripts/build_typst_package.sh` runs both builds.
 
 ## Sample sheet
 
