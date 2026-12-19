@@ -111,6 +111,9 @@ import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
 /** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
+/** A form laid out as the character whose footprint it shares, where the layout has no usual box for
+ *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
+const LAYOUT_ALIASES = Object.freeze({ '𤣩': '王' })
 const FORM_PLACES = new Map()
 for (const [where, base, form] of POSITIONAL_FORMS) {
   if (!FORM_PLACES.has(form)) FORM_PLACES.set(form, [])
@@ -7236,6 +7239,14 @@ export class Composer {
     return this.excluded(ideograph) ? null : ideograph
   }
 
+  /** The character a form is laid out as in `place` where the layout has no usual box for the form
+   *  itself (`LAYOUT_ALIASES`: 𤣩 below as 王), or null. */
+  layoutAlias(child, place) {
+    if (typeof child !== 'string' || !Object.hasOwn(LAYOUT_ALIASES, child) || this.rec(child, false)?.u?.[place]) return null
+    const like = LAYOUT_ALIASES[child]
+    return this.excluded(like) ? null : like
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
@@ -7244,7 +7255,7 @@ export class Composer {
       const place = places[i], raw = keyOf(child)
       // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
       // the boxes of ⿱X木.
-      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place)
+      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
