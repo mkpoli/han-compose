@@ -241,10 +241,11 @@ export function drawsInJoined(a, b) {
 }
 
 /** The grid a held part's clearance under a shortened arch is read on, and the gap, as a share of the
- *  stem, it keeps from the sweeps. */
-const WHOLE_GRID = 256, WHOLE_GAP = 0.5
-/** The heights, as shares of its own, an arch is drawn at to stand over what it holds whole. */
-const WHOLE_HEIGHTS = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6]
+ *  stem, it keeps from the sweeps: a hairline, so the arch stays as tall and close as it can. */
+const WHOLE_GRID = 256, WHOLE_GAP = 0.1
+/** The heights, as shares of its own, an arch is drawn at to stand over what it holds whole, from 0.975
+ *  down to 0.6. */
+const WHOLE_HEIGHTS = Array.from({ length: 16 }, (_, i) => 0.975 - 0.025 * i)
 
 /**
  * Draw an arch cut as one piece at the tallest of `WHOLE_HEIGHTS`, its top kept, that leaves what it
