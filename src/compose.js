@@ -2909,7 +2909,7 @@ export class Composer {
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))
-    const rendered = this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree))
+    const rendered = this.coverHolds(this.variationLeaves(this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree))))
     // A mark that sits beside the drawing takes a margin: the character shrinks toward the opposite
     // corner, so the mark stands outside its strokes instead of over them.
     const frame = this.face.slice()
@@ -6312,6 +6312,39 @@ export class Composer {
       return { tree: ['⿱', outer, inner], innerIndex: 1 }
     }
     return null
+  }
+
+  /** A cover holds the part below it, whatever stands above the cover: ⿱⿱士冖亚 (壸) is laid out as
+   *  士 over ⿱冖亚, so the 亚 is drawn inside the 冖's legs as it is under a 冖 alone, rather than
+   *  as a band below the whole crown. Leaf order is unchanged. A compound above the cover is a crown
+   *  the font closes on it as one (⿴𦥑同 over 冖 in 爂, as 爨 draws it), and where the cover and the
+   *  part below it spell a character of their own (⿱冖儿 is 㓁, in 売) the writer named no such
+   *  character: these stacks stay as written. The bundled ⿱士冖 crown stands over a part only where
+   *  the two make a form of their own (⿱⿱士冖一); elsewhere it would set the part below its legs. */
+  coverHolds(node) {
+    if (!Array.isArray(node)) return node
+    const held = mapOperands(node, child => this.coverHolds(child))
+    const [op, top, below] = held
+    if (op !== '⿱' || held.length !== 3 || !Array.isArray(top) || top[0] !== '⿱' || top.length !== 3 || held.note || top.note || typeof top[1] !== 'string') return held
+    if (!SIDE_COVERS.has(top[2]) || this.bySequence(keyOf(['⿱', top[2], below]))) return held
+    // A crown with a layout of its own keeps it: the KRM ⿱⺊冖 top tucks the part below under its
+    // bar, and a crown drawn with its foot as one form (⿱⿱士冖一, as ⿳士冖一) stays that form.
+    if (keyOf(top) === '⿱⺊冖' || isComponentForm(keyOf(held), this.fontStyle)) return held
+    // A stack that is a character draws as that character (壸 for ⿱⿱士冖亚 while 壸 is drawable).
+    const char = this.bySequence(keyOf(held))
+    if (char && !this.excluded(char)) return held
+    return Object.assign(['⿱', top[1], ['⿱', top[2], below]], held.note ? { note: held.note } : {})
+  }
+
+  /** A description the font draws as a variation sequence (`IVD_FORMS`) is that sequence's glyph,
+   *  where the export holds it: the dotted ⿻者丶 is 者 U+E0101, laid out among its siblings as the
+   *  character it is and weighted like any glyph of the face. A separated drawing keeps the written
+   *  leaves, so each part still answers to its own. */
+  variationLeaves(node) {
+    if (this.separate || !Array.isArray(node)) return node
+    const ivd = IVD_FORMS[keyOf(node)]
+    if (ivd && !this.excluded(ivd.base) && !this.excluded(ivd.sequence) && this.glyphRecord(ivd.sequence)) return ivd.sequence
+    return mapOperands(node, child => this.variationLeaves(child))
   }
 
   /** A flat stack or row holding a pair the faces draw as one prepared form takes that pair as one

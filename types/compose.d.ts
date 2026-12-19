@@ -958,6 +958,19 @@ export declare class Composer {
         tree: any[];
         innerIndex: number;
     } | null;
+    /** A cover holds the part below it, whatever stands above the cover: ⿱⿱士冖亚 (壸) is laid out as
+     *  士 over ⿱冖亚, so the 亚 is drawn inside the 冖's legs as it is under a 冖 alone, rather than
+     *  as a band below the whole crown. Leaf order is unchanged. A compound above the cover is a crown
+     *  the font closes on it as one (⿴𦥑同 over 冖 in 爂, as 爨 draws it), and where the cover and the
+     *  part below it spell a character of their own (⿱冖儿 is 㓁, in 売) the writer named no such
+     *  character: these stacks stay as written. The bundled ⿱士冖 crown stands over a part only where
+     *  the two make a form of their own (⿱⿱士冖一); elsewhere it would set the part below its legs. */
+    coverHolds(node: any): any;
+    /** A description the font draws as a variation sequence (`IVD_FORMS`) is that sequence's glyph,
+     *  where the export holds it: the dotted ⿻者丶 is 者 U+E0101, laid out among its siblings as the
+     *  character it is and weighted like any glyph of the face. A separated drawing keeps the written
+     *  leaves, so each part still answers to its own. */
+    variationLeaves(node: any): any;
     /** A flat stack or row holding a pair the faces draw as one prepared form takes that pair as one
      *  operand: ⿳八⿻王丷X draws 金 with its roof opened into 八 (the form ⿱八⿻王丷) over X. A
      *  sequence that is itself a form or an encoded character keeps its own drawing. Leaf order is
