@@ -116,6 +116,18 @@ it('draws an arch cut as one piece shorter over what it holds where its proporti
   expect(inkOverlap([arch], [held])).toBe(0)
 })
 
+it('lifts a part of a face grown inward no further than the stroke its own glyph draws', async () => {
+  const loaded = exportWith({})
+  await loaded.ready()
+  const composer = new Composer(loaded.store(), { fontStyle: 'pen-writing' })
+  const frame = part([0, 0, 1000, 1000], [0, 0, 1000, 1000], [60, 60])
+  const small = part([0, 0, 1000, 1000], [0, 0, 800, 800], [40, 40])
+  composer.staticBalance([frame, small])
+  // Drawn at 32 against the parts' common stroke near 50, it is brought to its own 40 and no further.
+  expect(composer.stroke[0]).toBeGreaterThan(45)
+  expect(small.weight[0]).toBeCloseTo(-(40 / 32 - 1), 6)
+})
+
 it('slides the free end of a held bar in whole, keeping the outline of its cap', () => {
   const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
   const arch = [sweep([0, 300, 250, 900]), sweep([750, 300, 1000, 900])]

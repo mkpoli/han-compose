@@ -10384,8 +10384,12 @@ export class Composer {
           : ratio[axis]
         // A face grown inward draws a part out past its light master by as much as the master grows.
         const limit = directions[i] > 0 ? STATIC_WEIGHT : thins ? 1 : STATIC_WEIGHT / 2
+        // There a part drawn thinner than the stroke is lifted no further than its own glyph draws it,
+        // as Pen draws 馬 in 駦 lighter than the 龹 over it.
+        const own = contour?.width?.[axis]
+        const goal = thins && current < aim[axis] && own > 0 ? Math.min(aim[axis], Math.max(current, own)) : aim[axis]
         // Thinning moves toward the heavy master, as far as the master goes.
-        const lift = Math.max(-1, Math.min(limit, p.weightLimit?.[axis] ?? 1, (aim[axis] / current - 1) / grownBy))
+        const lift = Math.max(-1, Math.min(limit, p.weightLimit?.[axis] ?? 1, (goal / current - 1) / grownBy))
         return directions[i] * lift
       })
     }
