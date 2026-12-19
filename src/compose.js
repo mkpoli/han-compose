@@ -2453,8 +2453,10 @@ export class Composer {
         const fallback = this.drawnGlyph('彐', contain)
         if (fallback) return fallback
       }
+      // A stroke the export has no record of may be bundled under its own name (Sans ㇍), with no
+      // other character to exclude.
       const donor = strokeDonor(ch, this.fontStyle)
-      if (!donor || this.excluded(ch) || this.excluded(donor)) return null
+      if (this.excluded(ch) || (donor && this.excluded(donor))) return null
       return nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key))
     }
     const form = BODY_FORMS[ch]
