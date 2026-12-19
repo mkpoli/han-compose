@@ -169,6 +169,28 @@ export declare class Composer {
      * cut from this face before the layout sees it.
      */
     variantRecord(key: any, needGlyph?: boolean): any;
+    /**
+     * A description naming one UCV form (`ucv-glyph-forms.js`) whose character's glyph draws the other:
+     * the character it names stands for that glyph with its box's inside redrawn. ⿰口⿱黒土 is 嚜,
+     * whose Japanese glyph holds 黑; ⿱⿰&X-00067;犬灬, which names no character, is 黙 ⿱⿰里犬灬
+     * with 黑's dots in its 里. The redrawn glyph is keyed by a noncharacter of this drawing's own, its
+     * identity naming nothing further, so the description never folds on to the glyph it replaces.
+     */
+    ucvSwap(key: any): {
+        e?: undefined;
+    } | {
+        e: any;
+    } | null;
+    /** The character a description names once each part that names one is read as it: ⿰口⿱黒土 is
+     *  ⿰口墨, which is 嚜. Each part is looked up as written before as read, as the identity table may
+     *  hold either. Null where the whole names none. */
+    ucvFolded(key: any): string | null;
+    /** A part drawn from a glyph `ucvSwap` redraws names its character and the form drawn into it:
+     *  `glyph 嚜 黒`. */
+    nameUcvOrigins(parts: any): void;
+    /** The record of a glyph `ucvSwap` redraws: its character's, with the outline redrawn once both
+     *  glyphs are loaded, and the character's own outline where either cannot be swapped. */
+    ucvRecord(key: any, needGlyph?: boolean): any;
     /** A component form's record, which stands in for the export's; a native form's does only where
      *  the export records nothing. */
     formRecord: (key: any) => any;
@@ -466,7 +488,7 @@ export declare class Composer {
     alternatives(node: any, place: any): any[];
     /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
      *  a piece, which the composer weighs before finding it cannot cut them. */
-    hostsOf(written: any, place: any, uncut?: boolean): any;
+    hostsOf(written: any, place: any, uncut?: boolean): any[];
     /** Whether the export lists a host for a node's operands in their places. An export that names
      *  its host places (`files.hosts.places`) can carry some operands only; a node without a list
      *  takes the plain shares. An export without the list is taken to cover what it carries. */
@@ -641,7 +663,7 @@ export declare class Composer {
      * The result is local to this loader pass, since more source shards can arrive. */
     hookInkBounds(node: any): any;
     /** Whether an enclosing lower-left operand has a usable native `⿺0` host library. */
-    hasNativeLowerLeftHost(outer: any): any;
+    hasNativeLowerLeftHost(outer: any): boolean;
     /** Place the enclosing strokes and map their opening into the same cell. */
     lowerLeftFrame(node: any, region: any, counterEntry?: null): {
         frame: {

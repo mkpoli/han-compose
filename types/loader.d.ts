@@ -28,6 +28,7 @@ export declare function createSource(read: any, { concurrency }?: {
         missing: Set<any>;
         readonly layout: any;
         rec: (key: any) => any;
+        pending: (key: any) => boolean;
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
