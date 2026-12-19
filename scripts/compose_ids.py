@@ -48,6 +48,9 @@ app = typer.Typer(add_completion=False)
 
 #: The design drawn in, from `compose.STYLES`.
 STYLE = typer.Option(compose.DEFAULT_STYLE, "--style", help=", ".join(compose.STYLES))
+#: `export-web` workers. They fork from one frozen heap and share the fonts and the layout: an
+#: export with three peaked at 2.1 GB, and three kept about 2.4 of 16 cores busy.
+EXPORT_WORKERS = min(8, os.cpu_count() or 1)
 
 
 def _style(style: str) -> str:
@@ -384,7 +387,7 @@ def learn_alone(records: str = "", workers: int = 3, style: str = STYLE) -> None
 
 
 @app.command("export-web")
-def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = 1, style: str = STYLE,
+def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXPORT_WORKERS, style: str = STYLE,
                add: str = "", dry_run: bool = False) -> None:
     """Write what a browser port of the composer needs into `out` (`han_compose.web_export`):
     manifest, layout, and the records and host lists packed into shards by hash. `--parity N` also draws N compound jōyō
