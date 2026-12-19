@@ -7,7 +7,7 @@
 
 #let samples = json("samples.json")
 #let parity = json("parity.json")
-#let han = han-compose(path("han-glyphs.json"))
+#let han = han-compose(glyphs: path("han-glyphs.json"))
 
 /// The fonts each style draws from, its main font first.
 #let fonts = json("fonts.json")

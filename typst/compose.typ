@@ -3,6 +3,9 @@
 #let _plugin = plugin("han-compose.wasm")
 #let _hex = "0123456789abcdef"
 
+/// The styles the package holds a pack for.
+#let packed = ("sans",)
+
 #let _pack(style) = "pack/" + style + "/"
 
 /// The plugin with `style`'s pack tables loaded.
@@ -23,13 +26,14 @@
   (_u16(id), _u32(data.len()), data).join()
 }
 
-/// The drawing of `ids` in `style` as `(path: ...)`, reading the chunks it needs.
+/// The drawing of `ids` in `style` as `(path: ...)`, reading the chunks it needs; `none` where the
+/// sequence does not parse or nothing in the pack draws it.
 #let compose(ids, style: "sans", exclude: "") = {
   let p = _loaded(style)
   let chunks = ()
   for round in range(12) {
     let out = json(p.compose(bytes(ids), chunks.join(default: bytes(())), bytes(exclude)))
-    if "missing" not in out { return out }
+    if "missing" not in out { return if out.at("path", default: ()).len() > 0 { out } else { none } }
     chunks += out.missing.map(id => _chunk(p, style, id))
   }
   panic("han: " + ids + " still needs chunks after 12 rounds")
