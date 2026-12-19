@@ -55,6 +55,19 @@ function run(command, argv, options = {}, allowed = [0]) {
   return String(result.stdout)
 }
 
+/** Draws `items` in `style` with the checkout's Python composer, once more where the process was killed. @param {string} style @param {{ sequence: string, exclude: string[] }[]} items */
+function drawPython(style, items) {
+  const input = JSON.stringify(items)
+  const argv = ['run', '--project', python, 'python', join(ROOT, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style]
+  const attempt = () => JSON.parse(run('uv', argv, { input, cwd: python }))
+  try {
+    return attempt()
+  } catch (error) {
+    console.error(`${style}: Python stopped (${/** @type {Error} */ (error).message.slice(0, 200)}); drawing again`)
+    return attempt()
+  }
+}
+
 const previous = existsSync(PARITY) ? JSON.parse(readFileSync(PARITY, 'utf8')) : null
 
 /** @type {Record<string, Record<string, { js: string | null, python: string | null, iou: Record<string, number | null> }>>} */
@@ -99,48 +112,34 @@ for (const style of styles) {
   // Python's drawings are kept per style under the checkout's commit, and only those missing are drawn.
   const kept = join(DIR, `.python-${style}.json`)
   const cache = existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')) : null
+  const sequenceRows = Object.entries(samples.sequences)
+  const sequenceKey = createHash('sha256').update(JSON.stringify(sequenceRows)).digest('hex').slice(0, 16)
+  const savedPassages = commit && cache?.passages?.commit === commit && cache.passages.key === sequenceKey
+  /** @type {Record<string, string | null>} */
+  const passages = savedPassages ? { ...cache.passages.drawings } : {}
   /** @type {Record<string, string | null>} */
   const drawings = commit && cache?.commit === commit ? cache.drawings : {}
   const todo = rows.filter(row => !(tableKey(row.ids, row.char) in drawings))
-  let changed = false
   console.error(`${style}: Python, ${todo.length} to draw`)
   if (todo.length) {
-    const input = JSON.stringify(todo.map(row => ({ sequence: row.ids, exclude: row.char ? [row.char] : [] })))
-    const argv = ['run', '--project', python, 'python', join(ROOT, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style]
-    // A process killed from outside, as a full memory slice kills one, is run once more.
-    let drawn
-    try {
-      drawn = JSON.parse(run('uv', argv, { input, cwd: python }))
-    } catch (error) {
-      console.error(`${style}: Python stopped (${/** @type {Error} */ (error).message.slice(0, 200)}); drawing again`)
-      drawn = JSON.parse(run('uv', argv, { input, cwd: python }))
-    }
+    const drawn = drawPython(style, todo.map(row => ({ sequence: row.ids, exclude: row.char ? [row.char] : [] })))
     todo.forEach((row, at) => { drawings[tableKey(row.ids, row.char)] = drawn[at] })
-    changed = true
+    if (commit) writeFileSync(kept, JSON.stringify({ commit, drawings, ...(savedPassages ? { passages: { commit, key: sequenceKey, drawings: passages } } : {}) }))
   }
   for (const row of rows) parity[style][tableKey(row.ids, row.char)].python = drawings[tableKey(row.ids, row.char)] ?? null
   // The passages' drawings, kept the same way, for the Typst table and the composed passages.
-  const sequenceRows = Object.entries(samples.sequences)
-  const sequenceKey = createHash('sha256').update(JSON.stringify(sequenceRows)).digest('hex').slice(0, 16)
-  /** @type {Record<string, string | null>} */
-  const passages = commit && cache?.passages?.commit === commit && cache.passages.key === sequenceKey
-    ? cache.passages.drawings : {}
   const passageTodo = sequenceRows.filter(([char]) => !(char in passages))
   console.error(`${style}: Python passages, ${passageTodo.length} to draw`)
   if (passageTodo.length) {
-    const input = JSON.stringify(passageTodo.map(([char, ids]) => ({ sequence: ids, exclude: [char] })))
-    const argv = ['run', '--project', python, 'python', join(ROOT, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style]
-    const drawn = JSON.parse(run('uv', argv, { input, cwd: python }))
+    const drawn = drawPython(style, passageTodo.map(([char, ids]) => ({ sequence: ids, exclude: [char] })))
     passageTodo.forEach(([char], at) => { passages[char] = drawn[at] })
-    changed = true
+    if (commit) writeFileSync(kept, JSON.stringify({ commit, drawings, passages: { commit, key: sequenceKey, drawings: passages } }))
   }
-  if (commit && changed) {
-    writeFileSync(kept, JSON.stringify({ commit, drawings, passages: { commit, key: sequenceKey, drawings: passages } }))
-  }
-  passageDrawings[style] = Object.fromEntries(Object.entries(passages).filter(([, svg]) => svg))
+  passageDrawings[style] = /** @type {Record<string, string>} */ (Object.fromEntries(Object.entries(passages).filter(([, svg]) => typeof svg === 'string')))
 }
 
 // The Typst glyph table, from the checkout's drawings: the table rows and the passages.
+/** @type {{ format: number, bases: Record<string, string>, glyphs: Record<string, Record<string, { path: (string | number)[][] } | { svg: string }>> }} */
 const glyphs = { format: TABLE_FORMAT, bases: {}, glyphs: {} }
 for (const style of styles) {
   /** @type {Record<string, { path: (string | number)[][] } | { svg: string }>} */

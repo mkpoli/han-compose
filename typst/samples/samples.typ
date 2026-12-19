@@ -8,8 +8,10 @@
 
 #let samples = json("samples.json")
 #let parity = json("parity.json")
-#let han = han-compose(glyphs: path("han-glyphs.json"))
-#let selected = sys.inputs.at("styles", default: styles.join(",")).split(",").filter(s => s in styles)
+#let glyphs = json("han-glyphs.json")
+#let han = han-compose(glyphs: glyphs)
+#let present = styles.filter(s => s in glyphs.glyphs)
+#let selected = sys.inputs.at("styles", default: present.join(",")).split(",").filter(s => s in styles)
 
 /// The fonts each style draws from, its main font first.
 #let fonts = json("fonts.json")
@@ -92,7 +94,7 @@ with Python, *P–J* Python with the published JS export, *T–F* and *P–F* ea
     (bottom: 0.2pt + luma(85%))
   },
   table.header([Style], [Samples], [T–P], [P–J], [T–F], [P–F]),
-  ..styles.map(summary-row).flatten(),
+  ..selected.map(summary-row).flatten(),
 )
 
 #text(size: 7.5pt, fill: luma(35%))[
