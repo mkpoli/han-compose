@@ -110,10 +110,10 @@ import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
-/** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 /** A form laid out as the character whose footprint it shares, where the layout has no usual box for
  *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
 const LAYOUT_ALIASES = Object.freeze({ '𤣩': '王' })
+/** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 const FORM_PLACES = new Map()
 for (const [where, base, form] of POSITIONAL_FORMS) {
   if (!FORM_PLACES.has(form)) FORM_PLACES.set(form, [])
