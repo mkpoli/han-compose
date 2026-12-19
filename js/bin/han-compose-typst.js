@@ -8,20 +8,22 @@
 //   han-compose-typst watch   DOC.typ [OUT.pdf]  [options] [-- typst options]
 //
 // Options: --glyphs FILE (default: han-glyphs.json beside DOC), --export STYLE=URL (repeatable),
+// --python-project DIR (draw every missing style from that checkout's Python composer),
 // --keep (keep glyphs the document no longer uses). Export files are cached on disk under
 // $XDG_CACHE_HOME/han-compose/exports, since an export's files never change under its URL.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { cachedFetch } from './export-cache.js'
 import { compose } from '../src/loader.js'
 import { exportSource, sourceFor } from '../src/source.js'
-import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, glyphRecord, isTable, missingSequences, readTable, tableKey } from '../src/typst.js'
+import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, glyphRecord, isTable, missingSequences, readTable, svgRecord, tableKey } from '../src/typst.js'
 
 /** Drawings made at once from one export. */
 const CONCURRENCY = 8
 
-const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--keep] [-- TYPST OPTIONS]`
+const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--python-project DIR] [--keep] [-- TYPST OPTIONS]`
 
 /** Typst options `eval` shares with `compile`; the rest go to compile and watch alone. */
 const SHARED = new Set(['--root', '--font-path', '--input', '--ignore-system-fonts', '--ignore-embedded-fonts', '--package-path', '--package-cache-path', '--features', '--target'])
@@ -35,12 +37,21 @@ function parseArgs(/** @type {string[]} */ argv) {
   /** @type {string[]} */
   const positional = []
   const bases = { ...PUBLIC_EXPORTS }
-  let glyphs = null, keep = false
+  let glyphs = null, keep = false, pythonProject = null, exports = 0
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]
     if (arg === '--glyphs') glyphs = rest[++i]
     else if (arg === '--keep') keep = true
+    else if (arg === '--python-project') {
+      const value = rest[++i]
+      if (!value) fail('--python-project takes a checkout directory')
+      pythonProject = resolve(value)
+      if (!existsSync(join(pythonProject, 'scripts', 'compose_ids.py'))) {
+        fail(`--python-project needs a han-compose checkout with scripts/compose_ids.py: ${pythonProject}`)
+      }
+    }
     else if (arg === '--export') {
+      exports++
       const [style, ...url] = String(rest[++i]).split('=')
       if (!FONT_STYLES.includes(/** @type {any} */ (style)) || !url.length) fail(`--export takes STYLE=URL, STYLE one of ${FONT_STYLES.join(', ')}`)
       const base = url.join('=')
@@ -48,9 +59,10 @@ function parseArgs(/** @type {string[]} */ argv) {
     } else if (arg.startsWith('-')) fail(`unknown option ${arg}`)
     else positional.push(arg)
   }
+  if (pythonProject && exports) fail('--python-project draws every style from the checkout; it cannot take --export')
   if (!['sync', 'compile', 'watch'].includes(command) || !positional.length || positional.length > (command === 'sync' ? 1 : 2)) fail(USAGE)
   const doc = resolve(positional[0])
-  return { command, doc, out: positional[1], glyphs: resolve(glyphs ?? join(dirname(doc), 'han-glyphs.json')), bases, keep, typst }
+  return { command, doc, out: positional[1], glyphs: resolve(glyphs ?? join(dirname(doc), 'han-glyphs.json')), bases, pythonProject, keep, typst }
 }
 
 /** @returns {never} */
@@ -71,6 +83,68 @@ function sharedArgs(args) {
   return out
 }
 
+/**
+ * The table base of a checkout's Python composer: its HEAD and a digest of the composer's source
+ * files, so a table drawn from another commit or another checkout is drawn again.
+ * @param {string} project
+ */
+function pythonBase(project) {
+  const git = (/** @type {string[]} */ args) => {
+    const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8' })
+    return result.status === 0 ? String(result.stdout).trim() : ''
+  }
+  const head = git(['rev-parse', 'HEAD']) || 'unknown'
+  const hash = createHash('sha256')
+  /** @param {string} file */
+  const add = file => {
+    const stats = statSync(file)
+    hash.update(`${relative(project, file)} ${stats.size} ${stats.mtimeMs}\n`)
+  }
+  /** @param {string} folder */
+  const walk = folder => {
+    if (!existsSync(folder)) return
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const file = join(folder, entry.name)
+      if (entry.isDirectory()) walk(file)
+      else if (entry.isFile() && file.endsWith('.py')) add(file)
+    }
+  }
+  walk(join(project, 'src', 'han_compose'))
+  add(join(project, 'scripts', 'compose_ids.py'))
+  return `python:${project}:${head}:${hash.digest('hex').slice(0, 12)}`
+}
+
+/**
+ * Draws `sequences` in `style` with a checkout's Python composer, returning one SVG or null each.
+ * @param {string} project @param {string} style @param {{ ids: string, exclude: string[] }[]} sequences
+ * @returns {(string | null)[]}
+ */
+function drawPython(project, style, sequences) {
+  const result = spawnSync('uv', ['run', '--project', project, 'python', join(project, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style], {
+    input: JSON.stringify(sequences.map(({ ids, exclude }) => ({ sequence: ids, exclude }))),
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    cwd: project,
+  })
+  if (result.error) throw result.error
+  if (result.stderr) process.stderr.write(result.stderr)
+  if (result.status !== 0) {
+    const tail = String(result.stderr).trim().split('\n').slice(-1)[0]
+    throw new Error(`the checkout composer exited with ${result.status}${tail ? `: ${tail}` : ''}`)
+  }
+  /** @type {unknown} */
+  let svgs
+  try {
+    svgs = JSON.parse(result.stdout)
+  } catch {
+    throw new Error('the checkout composer printed no drawings')
+  }
+  if (!Array.isArray(svgs) || svgs.length !== sequences.length) {
+    throw new Error(`the checkout composer returned ${Array.isArray(svgs) ? svgs.length : 'no'} drawings for ${sequences.length} sequences`)
+  }
+  return /** @type {(string | null)[]} */ (svgs)
+}
+
 /** The sequences the document asks for, as `#han` records them. */
 function wantedSequences(/** @type {ReturnType<typeof parseArgs>} */ options) {
   const result = spawnSync('typst', ['eval', 'query(<han-compose>).map(m => m.value)', '--in', options.doc, ...sharedArgs(options.typst)], { encoding: 'utf8' })
@@ -87,12 +161,29 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
   // The document reads the table, so it must be one the package reads before it can be queried.
   if (!isTable(text)) writeFileSync(options.glyphs, JSON.stringify({ format: TABLE_FORMAT, bases: {}, glyphs: {} }) + '\n')
   const wanted = wantedSequences(options)
-  const table = readTable(text, options.bases)
+  const bases = pythonSources ?? options.bases
+  const table = readTable(text, bases)
   const missing = missingSequences(wanted, table)
   const get = cachedFetch(Object.values(options.bases))
   let drawn = 0, failed = 0
   for (const [style, sequences] of missing) {
-    const base = options.bases[style]
+    const base = bases[style]
+    if (options.pythonProject) {
+      if (!sequences.length) continue
+      if (sequences.length > 20) console.error(`${style}: drawing ${sequences.length} from the checkout`)
+      const svgs = drawPython(options.pythonProject, style, sequences)
+      sequences.forEach(({ key }, at) => {
+        const svg = svgs[at]
+        if (typeof svg !== 'string') {
+          failed++
+          return
+        }
+        ;(table.glyphs[style] ??= {})[key] = svgRecord(svg)
+        table.bases[style] = base
+        drawn++
+      })
+      continue
+    }
     if (!base) {
       console.error(`${style}: no export for this style`)
       failed += sequences.length
@@ -137,6 +228,11 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
 }
 
 const options = parseArgs(process.argv.slice(2))
+const pythonProject = options.pythonProject
+/** @type {Record<string, string> | null} */
+const pythonSources = pythonProject
+  ? Object.fromEntries(FONT_STYLES.map(style => [style, pythonBase(pythonProject)]))
+  : null
 const typstOutput = options.out ? [options.out] : []
 
 if (options.command === 'watch') {
