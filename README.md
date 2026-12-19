@@ -27,7 +27,9 @@ so the image is shared under CC BY-SA 3.0.
 han-compose lays out ⿰ ⿱ ⿲ ⿳, the enclosures ⿴ to ⿺ and ⿼ ⿽, the overlay ⿻, the reflection ⿾
 and the half-turn ⿿. The right-hand enclosures ⿼ and ⿽ use the enclosing outline's opening or a
 default box when no opening is found; their placement is approximate and can differ substantially
-from a designed glyph. 〾 draws its operand as it is.
+from a designed glyph. A side-by-side pair overlaid on a part with one stem down its middle
+is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
+〾 draws its operand as it is.
 
 ㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
 Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
@@ -57,7 +59,8 @@ uv run scripts/compose_ids.py draw-many sequences.txt out/
 ```
 
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
-and lists those it cannot draw.
+with CJK compatibility ideographs kept as written (艹 U+FA5E is the split grass head), and lists those
+it cannot draw.
 
 Every command takes `--style sans` (the default), `--style serif`, `--style woodblock`, `--style fangsong`,
 `--style regular` or `--style pen-writing`. Each style has its own fonts and models: a style's model is cached as
@@ -156,6 +159,9 @@ record, host list and top-level file reads the same, so the new folder need not 
 ```sh
 uv run scripts/compose_ids.py export-web-compare published/ out/
 ```
+
+In Typst, the package in [`typst/`](typst/README.md) sets a composed character inline as text:
+`#han("⿰亻哥")`. `han-compose-typst` draws the document's sequences from the public exports first.
 
 Fonts download to `cache/fonts/` on first use. `$HAN_COMPOSE_CACHE` points the cache elsewhere.
 `COMPOSE_GUIDE` points at a folder of `guide-*.onnx`.

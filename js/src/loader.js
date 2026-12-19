@@ -8,6 +8,7 @@ import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
+import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
 import { gongReference, qiReference } from './qi-family.js'
 import { splitDescription } from './tree.js'
@@ -194,6 +195,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
         // The learned layout, asked for when a node is first laid out by it.
         get layout() { if (!layout) missing.add(model().layout.path); return layout },
         rec: key => held(file(recordFile(key)), key),
+        // Whether a key's record shard is still to load, as against a key with no record.
+        pending: key => missing.has(recordFile(key)),
         // A host list in the order of the composer's index (`r`).
         hosts: (key, place) => {
           const f = file(hostsFile(key, place)), id = hostsKey(key, place)
@@ -281,6 +284,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     if (pyramid) {
       const cell = keyOf(pyramid.cell)
       if (!cell.includes(EMPTY)) out.push(cell)
+      if (Object.hasOwn(IVD_FORMS, cell)) out.push(IVD_FORMS[cell].sequence)
       if (Array.isArray(pyramid.cell)) pyramid.cell.slice(1).forEach(n => keysOf(n, out, separate, fontStyle, false))
       return out
     }
@@ -289,6 +293,8 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     for (const host of collectYaoHosts(keyOf(tree))) out.push(host)
   }
   if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
+  // A description the font draws as a variation sequence is drawn from that sequence's record.
+  if (Object.hasOwn(IVD_FORMS, keyOf(tree))) out.push(IVD_FORMS[keyOf(tree)].sequence)
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
   const designed = leafCutChar(keyOf(tree))

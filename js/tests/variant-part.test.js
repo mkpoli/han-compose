@@ -194,3 +194,20 @@ test('unknown outlines fit 刀 and 貝 as one glyph and only explicit 賏 counts
   draw.compose('賏')
   expect([...draw.missingGlyphs]).toEqual(['賏'])
 })
+
+test('a description the font draws as a variation sequence is that sequence, where the export holds it', () => {
+  const zhe = {
+    木: character('木', [[100, -60, 900, 0], [470, -80, 530, 820]]),
+    者: character('者', plain),
+    丶: character('丶', [[400, 400, 500, 500]]),
+    ['者' + SELECTOR]: character('者', crossed),
+  }
+  const store = held => ({ manifest: { constants, spelled: [] }, layout: null,
+    rec: key => (held || key !== '者' + SELECTOR ? zhe[key] : null) ?? null, hosts: () => [], places: () => [] })
+  const origins = (held, options = {}) => new Composer(store(held), options).compose('⿰木⿻者丶').map(part => part.origin)
+  expect(origins(true)).toContain('glyph 者' + SELECTOR)
+  expect(origins(false)).not.toContain('glyph 者' + SELECTOR)
+  // A separated drawing keeps one part for each written leaf.
+  expect(origins(true, { separate: true })).not.toContain('glyph 者' + SELECTOR)
+  expect(origins(true, { exclude: ['者' + SELECTOR] })).not.toContain('glyph 者' + SELECTOR)
+})

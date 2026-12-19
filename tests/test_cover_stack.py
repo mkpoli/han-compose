@@ -51,8 +51,8 @@ def test_cover_stack_host_returns_pieces_only_when_every_check_passes() -> None:
             font=SimpleNamespace(glyph=lambda ch: part),
             _traded=lambda pieces, operands: traded,
             _kept=lambda piece, operand: True,
-            _counted=lambda piece, op, k, operand: True,
-            _like_fellows=lambda piece, place, operand: like,
+            _counted=lambda piece, op, k, operand, host=None: True,
+            _like_fellows=lambda piece, place, operand, host=None: like,
             slot=lambda op, k: ("T", "M", "B")[k],
         )
 
