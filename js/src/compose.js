@@ -2909,7 +2909,7 @@ export class Composer {
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))
-    const rendered = this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree))
+    const rendered = this.variationLeaves(this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree)))
     // A mark that sits beside the drawing takes a margin: the character shrinks toward the opposite
     // corner, so the mark stands outside its strokes instead of over them.
     const frame = this.face.slice()
@@ -6312,6 +6312,17 @@ export class Composer {
       return { tree: ['⿱', outer, inner], innerIndex: 1 }
     }
     return null
+  }
+
+  /** A description the font draws as a variation sequence (`IVD_FORMS`) is that sequence's glyph,
+   *  where the export holds it: the dotted ⿻者丶 is 者 U+E0101, laid out among its siblings as the
+   *  character it is and weighted like any glyph of the face. A separated drawing keeps the written
+   *  leaves, so each part still answers to its own. */
+  variationLeaves(node) {
+    if (this.separate || !Array.isArray(node)) return node
+    const ivd = IVD_FORMS[keyOf(node)]
+    if (ivd && !this.excluded(ivd.base) && !this.excluded(ivd.sequence) && this.glyphRecord(ivd.sequence)) return ivd.sequence
+    return mapOperands(node, child => this.variationLeaves(child))
   }
 
   /** A flat stack or row holding a pair the faces draw as one prepared form takes that pair as one
