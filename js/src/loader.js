@@ -284,6 +284,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     if (pyramid) {
       const cell = keyOf(pyramid.cell)
       if (!cell.includes(EMPTY)) out.push(cell)
+      if (Object.hasOwn(IVD_FORMS, cell)) out.push(IVD_FORMS[cell].sequence)
       if (Array.isArray(pyramid.cell)) pyramid.cell.slice(1).forEach(n => keysOf(n, out, separate, fontStyle, false))
       return out
     }
