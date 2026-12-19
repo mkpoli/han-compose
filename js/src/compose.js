@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { archOver, balanceUnderArch, drawsInJoined, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
+import { archOver, balanceUnderArch, cutsWall, drawsInJoined, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -9636,10 +9636,12 @@ export class Composer {
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
         const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
-        // What an arch holds whose top could only be drawn in by bending a stroke it runs on into stands
-        // whole where the arch can be drawn shorter over it, as Pen keeps the slanted bar of 石 whole under
-        // 殳 in 磬; the pair is then kept apart as it stands.
-        if (held && RAISED_ARCHES.has(children[0]) && drawsInJoined(a, b) && archOver(a, b, stem)) {
+        // What an arch holds whose top could only be drawn in by bending a stroke it runs on into, or, in a
+        // face that weights its parts, by cutting a bar back past the wall it caps, stands whole where the
+        // arch can be drawn shorter over it, as Pen and Sans keep the bar of 石 whole under 殳 in 磬; the
+        // pair is then kept apart as it stands.
+        const raised = k === 0 && children.length === 2 && RAISED_ARCHES.has(children[0])
+        if (raised && (held ? drawsInJoined(a, b) : !this.staticFace && cutsWall(a, b, stem)) && archOver(a, b, stem)) {
           this.interlocked.push([a, b, 0, false])
           continue
         }

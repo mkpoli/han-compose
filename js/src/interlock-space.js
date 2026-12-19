@@ -247,6 +247,63 @@ const WHOLE_GRID = 256, WHOLE_GAP = 0.1
  *  down to 0.6. */
 const WHOLE_HEIGHTS = Array.from({ length: 16 }, (_, i) => 0.975 - 0.025 * i)
 
+/** The share of what an arch holds an upright under the end of its top bar runs down, to be a wall the
+ *  bar caps (the sides of 口 in 石); and the share of its overhang past it the bar keeps. */
+const WALL_RUN = 0.3, WALL_KEEP = 0.5
+
+/**
+ * Whether drawing in the top bar of what an arch holds would end it inside a wall it caps, as cutting the
+ * bar of 石 back past the side of its 口. A bar over a wider stroke or a slant, as the top of 天 or 禾, is
+ * drawn in as the fonts draw it.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {boolean}
+ */
+export function cutsWall(a, b, stem) {
+  if (!b.length || !b.every(isMovablePart)) return false
+  const copies = b.map(p => ({ ...p, target: p.target.slice() }))
+  if (!shrinkTopBarUnderArch(fill(groupRings(a), GRID_SIZE, EM_BOX), copies, { stem })) return false
+  const unit = (EM_BOX[2] - EM_BOX[0]) / GRID_SIZE, [, by0, , by1] = union(b.map(p => p.target))
+  return b.some((p, i) => {
+    const drawn = copies[i].part
+    if (drawn === p.part) return false
+    const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+    const toX = (/** @type {number} */ x) => tx0 + (x - sx0) * (tx1 - tx0) / (sx1 - sx0)
+    const toY = (/** @type {number} */ y) => ty0 + (y - sy0) * (ty1 - ty0) / (sy1 - sy0)
+    return p.part.contours.some((/** @type {any} */ c, /** @type {number} */ k) => {
+      if (drawn.contours[k] === c) return false
+      const [x0, y0, x1] = pointsBox(c.light), [n0, , n1] = pointsBox(drawn.contours[k].light)
+      const [X0, X1, N0, N1] = [x0, x1, n0, n1].map(toX)
+      const rest = fill(groupRings(b.map(q => (q === p
+        ? { ...p, part: { ...p.part, contours: p.part.contours.filter((/** @type {any} */ _, /** @type {number} */ j) => j !== k) } }
+        : q))), GRID_SIZE, EM_BOX)
+      const r0 = Math.max(0, Math.ceil((EM_BOX[3] - toY(y0)) / unit))
+      let c0 = GRID_SIZE, c1 = -1
+      for (let r = r0; r < GRID_SIZE; r++) for (let col = 0; col < GRID_SIZE; col++) {
+        if (rest[r * GRID_SIZE + col]) { c0 = Math.min(c0, col); c1 = Math.max(c1, col) }
+      }
+      if (c1 < 0) return false
+      // A column within a stem of the outermost ink beneath, inked down a run of `WALL_RUN` of the part.
+      const run = Math.ceil(WALL_RUN * (by1 - by0) / unit), reach = Math.ceil(stem / unit)
+      const wall = (/** @type {number} */ from, /** @type {number} */ to) => {
+        for (let col = Math.max(0, from); col <= Math.min(GRID_SIZE - 1, to); col++) {
+          let length = 0
+          for (let r = r0; r < GRID_SIZE; r++) {
+            length = rest[r * GRID_SIZE + col] ? length + 1 : 0
+            if (length >= run) return true
+          }
+        }
+        return false
+      }
+      const u0 = EM_BOX[0] + c0 * unit, u1 = EM_BOX[0] + (c1 + 1) * unit
+      const right = N1 < X1 - 1 && wall(c1 - reach, c1) && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
+      const left = N0 > X0 + 1 && wall(c0, c0 + reach) && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
+      return right || left
+    })
+  })
+}
+
 /**
  * Draw an arch cut as one piece at the tallest of `WHOLE_HEIGHTS`, its top kept, that leaves what it
  * holds clear of it by `WHOLE_GAP` of a stem where neither is moved otherwise. Leaves both as they were
