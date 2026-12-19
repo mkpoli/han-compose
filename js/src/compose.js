@@ -2829,8 +2829,11 @@ export class Composer {
     const d = sx > sy ? 0 : 1
     if (this.AXIS[op] !== d || count < 2) return parts
     const size = (box[d + 2] - box[d]) * (d === 0 ? sy / sx : sx / sy) * CUT_STRETCH, cell = box.slice()
-    if (at === 0) cell[d] = box[d + 2] - size
-    else if (at === count - 1) cell[d + 2] = box[d] + size
+    // The first operand's neighbour is on its right, or below it, where y runs up.
+    const high = d === 0 ? at === 0 : at === count - 1
+    const low = d === 0 ? at === count - 1 : at === 0
+    if (high) cell[d] = box[d + 2] - size
+    else if (low) cell[d + 2] = box[d] + size
     else { const middle = (box[d] + box[d + 2]) / 2; cell[d] = middle - size / 2; cell[d + 2] = middle + size / 2 }
     return this.declaredParts(key, cell) ?? parts
   }

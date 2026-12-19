@@ -202,13 +202,13 @@ it('lifts formerly serif-only forms into native cuts across multiple faces', () 
 })
 
 it('spells a kana zi.tools names a component by as that component where the component is written', () => {
-  // リ is the left of 帅 帰 归 (X-00049), コ the top of 叚's right side (X-00050).
+  // リ is the left of 帅 帰 归 (X-00049), drawn down the whole left of them.
   expect(spellKanaComponents('⿰リ帚')).toBe('⿰&CDP-8968;帚')
   expect(spellKanaComponents('⿱⿰リ巾口')).toBe('⿱⿰&CDP-8968;巾口')
-  expect(spellKanaComponents('⿱コ又')).toBe('⿱&CDP-8C78;又')
   expect(hasCustomComponent('⿰リ帚')).toBe(true)
-  // Where its hosts never write the component, and beside no Han part, the kana stays.
-  for (const text of ['⿰帚リ', '⿰木コ', '⿰木ス', '⿱コト', '⿰イリ', 'リ']) {
+  // Where its hosts never write the component, beside no Han part, and where the form is a small
+  // corner of its hosts (コ, the top of 叚's right side), the kana stays.
+  for (const text of ['⿰帚リ', '⿰木コ', '⿱コ又', '⿰木ス', '⿱コト', '⿰⿱リト帚', '⿰イリ', 'リ']) {
     expect(spellKanaComponents(text)).toBe(text)
     expect(hasCustomComponent(text)).toBe(false)
   }
