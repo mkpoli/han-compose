@@ -33,6 +33,8 @@ from han_compose.vocab import cache_root, read_rows
 N = 256
 TOP = 880  # the composer's em runs from -120 to 880
 SURE = 0.25
+#: The reading a glyph needs to lend its inside to another.
+LEND = 0.6
 #: Each entry's two forms, left (dots) and right (lines), and the band of them that differs.
 PAIRS = {
     "184": ("黑", "黒", 0.0, 0.6),
@@ -241,7 +243,11 @@ def box_cells(host, window):
     inside = np.zeros(host.shape, bool)
     inside[max(0, int(wy0 - my)):int(wy1 + my) + 1, max(0, int(wx0 - mx)):int(wx1 + mx) + 1] = True
     share = [inside[mask].mean() for mask, _, _ in found]
-    group = [box for box, part in zip(cells, share) if part >= 0.5] or [box for box, part in zip(cells, share) if part >= 0.25]
+    # A seed lies mostly in the window and centres in it: woodblock 曾's 丷 closes a hole above the
+    # box that reaches half into the window.
+    centred = [wx0 <= (c[0] + c[2]) / 2 <= wx1 and wy0 <= (c[1] + c[3]) / 2 <= wy1 for c in cells]
+    group = ([box for box, part, mid in zip(cells, share, centred) if part >= 0.5 and mid]
+             or [box for box, part in zip(cells, share) if part >= 0.25])
     if not group:
         return window
 
@@ -298,8 +304,21 @@ def families():
 
     found = {entry: holding(set(a + b)) & set(ids) for entry, (a, b, _, _) in PAIRS.items()}
     # 黑 also stands written apart: its top as {68} (黙 ⿱⿰{68}犬灬), or 黒's 里 above 灬 (⿱⿰里犬灬).
-    found["184"] = holding(found["184"] | {c for c, ds in ids.items() for d in ds if "{68}" in d or ("里" in d and "灬" in d)}) & set(ids)
-    return {entry: sorted(chars) for entry, chars in found.items()}
+    # 里 over 火 stands for 黒's top as well (𭴬 ⿱里火), its fire not split from it as 灬.
+    apart = ("{68}", "⿱里火", "⿱里灬")
+    found["184"] = holding(found["184"] | {c for c, ds in ids.items() for d in ds
+                                          if any(t in d for t in apart) or ("里" in d and "灬" in d)}) & set(ids)
+    return {entry: sorted(chars) for entry, chars in found.items()}, spelled(ids)
+
+
+#: Descriptions the UCV list itself gives a form, which BabelStone spells otherwise (㑹 ⿳{88}由日).
+UCV_SPELLED = {"⿳亼田日": "㑹"}
+
+
+def spelled(ids):
+    """Descriptions naming 黑's top as ids-input writes it (㇯黑灬, for BabelStone's {68}), by the
+    character they describe: the identity table, which drops {68}, never reaches 㸃 from them."""
+    return {d.replace("{68}", "㇯黑灬"): char for char, ds in ids.items() for d in ds if "{68}" in d} | UCV_SPELLED
 
 
 def face_forms(job):
@@ -318,7 +337,7 @@ def face_forms(job):
         except ValueError:
             continue
         donors.setdefault(entry, [a, b])
-    forms = {}
+    forms, lenders = {}, {}
     wanted = {entry: set(chars) | set(donors.get(entry, ())) for entry, chars in members.items() if entry in pairs}
     for entry, chars in wanted.items():
         for char in sorted(chars):
@@ -336,7 +355,11 @@ def face_forms(job):
                 continue
             side = ("L", "R")[own] if own is not None else "L" if score > 0 else "R"
             forms.setdefault(char, {})[entry] = [side, *em(inside)]
-    return style, {"donors": donors, "forms": dict(sorted(forms.items()))}
+            # A glyph lends its box's inside to another only when the face's own font draws it and
+            # it reads clearly: a fallback font's 𡾽 can draw the other form.
+            if own is not None or (abs(score) >= LEND and face.raster(char, main_only=True) is not None):
+                lenders.setdefault(entry, []).append(char)
+    return style, {"donors": donors, "forms": dict(sorted(forms.items())), "lenders": lenders}
 
 
 def main():
@@ -346,13 +369,24 @@ def main():
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--only", default="", help="measure only these characters")
     args = parser.parse_args()
-    members = families()
+    members, written = families()
     if args.only:
         members = {entry: [c for c in chars if c in args.only] for entry, chars in members.items()}
     with ProcessPoolExecutor(args.workers) as pool:
         faces = dict(pool.map(face_forms, [(style, members) for style in args.styles]))
-    result = {"pairs": {entry: [a, b] for entry, (a, b, _, _) in PAIRS.items()},
+    result = {"pairs": {entry: [a, b] for entry, (a, b, _, _) in PAIRS.items()}, "spelled": written,
               "faces": {style: faces[style] for style in args.styles}}
+    if args.only and args.output.exists():
+        # Measuring some characters again keeps every other measurement as it was.
+        before = json.loads(args.output.read_text())
+        for style, face in result["faces"].items():
+            kept = before["faces"].get(style, {"donors": face["donors"], "forms": {}})
+            kept["forms"] = {c: f for c, f in kept["forms"].items() if c not in args.only} | face["forms"]
+            for entry, chars in face["lenders"].items():
+                old = [c for c in kept.get("lenders", {}).get(entry, []) if c not in args.only]
+                kept.setdefault("lenders", {})[entry] = sorted(set(old) | set(chars))
+            result["faces"][style] = kept
+        result["faces"] = before["faces"] | result["faces"]
     args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
     for style, face in result["faces"].items():
         print(style, len(face["forms"]), "glyphs")
