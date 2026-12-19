@@ -299,12 +299,16 @@ export function cutsWall(a, b, stem) {
         }
       }
       const first = Math.max(0, Math.floor((X0 - EM_BOX[0]) / unit)), last = Math.min(GRID_SIZE - 1, Math.ceil((X1 - EM_BOX[0]) / unit) - 1)
+      // A wall the bar caps stands under its overhang, in the outer 30% of the bar's span on either side;
+      // a vertical run nearer the middle, as a slant crossing under the bar of 天, is not a wall it caps.
+      const band = Math.max(1, Math.round((last - first + 1) * 0.3))
       let c0 = -1, c1 = -1
-      for (let col = first; col <= last; col++) if (walled[col]) { if (c0 < 0) c0 = col; c1 = col }
-      if (c1 < 0) return false
+      for (let col = first; col <= Math.min(last, first + band - 1); col++) if (walled[col]) { c0 = col; break }
+      for (let col = last; col >= Math.max(first, last - band + 1); col--) if (walled[col]) { c1 = col; break }
+      if (c0 < 0 && c1 < 0) return false
       const u0 = EM_BOX[0] + c0 * unit, u1 = EM_BOX[0] + (c1 + 1) * unit
-      const right = N1 < X1 - 1 && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
-      const left = N0 > X0 + 1 && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
+      const right = c1 >= 0 && N1 < X1 - 1 && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
+      const left = c0 >= 0 && N0 > X0 + 1 && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
       return right || left
     })
   })
