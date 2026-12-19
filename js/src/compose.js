@@ -7340,13 +7340,14 @@ export class Composer {
       this.fromCuts.add(boxes[0])
       const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
       const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
+      if (!(top > bottom)) return boxes
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
       boxes[1] = [middle - half, bottom, middle + half, top]
       this.fromCuts.add(boxes[1])
       return boxes
     }
     if (op in this.AXIS && children.length === 2 && spread > 55
-      && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
+      && (!given[0]?.u?.[places[0]] || !given[1]?.u?.[places[1]])) {
       return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
     }
     return boxes

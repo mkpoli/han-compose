@@ -47,3 +47,11 @@ test('the part under such a top stands in the band its hosts leave below the cut
   // Both boxes are read from cuts, so a whole-width host cut keeps them.
   expect(c.fromCuts.has(top) && c.fromCuts.has(under)).toBe(true)
 })
+
+test('a host band that ends below its foot leaves the lower box to the network', () => {
+  const bad = cuts.map((h, i) => ({ ...h, fr: [h.b[0], 500, h.b[2], h.b[3]], g: [-284, -223, -260][i] }))
+  const [top, under] = composer(bad).predict('⿱', ['𡗗', '石'])
+  expect(top.map(Math.round)).toEqual([44, 110, 982, 819])
+  const [, plainUnder] = composer(cuts).predict('⿱', ['𡗗', '石'])
+  expect(under.map(Math.round)).toEqual(plainUnder.map(Math.round))
+})
