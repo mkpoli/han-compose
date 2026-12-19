@@ -4,6 +4,8 @@ import { openHookCounters } from '../src/hook-seat.js'
 import { hookFloor } from '../src/hook-floor.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { character, files, shards } from './fixtures/small-export.js'
+import fangsongStrokes from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
+import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
 // Sans export a83fc941166b: Noto Sans CJK JP and its Plangothic extension fallback.
 // Serif export 8156f838798c: Noto Serif CJK JP 2.003.
 // Regular export c14ee5e08798: CNS11643 TW-Kai.
@@ -380,4 +382,21 @@ it('seats non-counter hook operands via a narrow bay host cut or IDS expansion',
   })
   const innerUnion = union(expanded.parts.slice(1).map(({ box: [x, y, w, h] }) => [x, y, x + w, y + h]))
   expect(innerUnion[3] - innerUnion[1]).toBeGreaterThan(base.parts[1].box[3] * 1.2)
+})
+
+it('seats the inner counter on a borrowed hook glyph', async () => {
+  // FangSong borrows 乚 from a fallback face: its record is v0 and lists places (`P`), so
+  // `glyphRecord` withholds it and only the leaf fallback may draw it. The hook seating still runs.
+  const hook = { ...fangsongStrokes['乚'], P: ['⿺0'] }
+  const counter = { G: riPieSixFaces.fangsong['日'], ink: 4000 }
+  const input = {
+    ...files,
+    ...shards('g', Object.entries({ 乚: hook, 日: counter })),
+  }
+  const src = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'fangsong' })
+  expect(parts.map(p => p.origin)).toEqual(['enclosing 乚', 'glyph 日'])
+  const [frame, inner] = parts
+  expect(inner.box[3] / frame.box[3]).toBeCloseTo(0.668, 2)
+  expect(inner.box[2] / frame.box[2]).toBeLessThan(0.5)
 })

@@ -4032,7 +4032,9 @@ export class Composer {
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
     if (this.bySequence(keyOf(node))) return null
-    let glyph = explicit ? null : this.glyph(outer)
+    // A face may borrow its enclosing stroke from a fallback glyph (FangSong's 乚); seat the
+    // enclosed part on that hook as it does on its own.
+    let glyph = explicit ? null : this.glyph(outer) ?? this.borrowedGlyph(outer)
     let topCount = 0
     if (!glyph) {
       // Some exports omit both the outline and its identity. U+2155A is
