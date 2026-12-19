@@ -71,3 +71,14 @@ def test_the_forms_are_the_browsers() -> None:
     rows = json.loads((Path(__file__).resolve().parents[1] / "js/src/positional-forms.json").read_text(encoding="utf-8"))
     mine = [(place, base, form) for form, found in compose.radical_places().items() for base, place in found]
     assert sorted(mine) == sorted(map(tuple, rows))
+
+
+def test_a_form_takes_the_boxes_its_base_would_where_no_character_writes_the_base() -> None:
+    # No character is ⿱田木: ⿱田朩 stands as the learned layout stands ⿱田木, 田 the same height.
+    composer = _composer("sans")
+    assert composer.by_sequence.get("⿱田木") is None
+    assert composer._form_bases("⿱", 1, "朩") == ["木"]
+    assert composer._form_bases("⿱", 0, "\uFA5D") == []
+    assert composer._learned_boxes("⿱", ["田", "朩"], None) == composer._learned_boxes("⿱", ["田", "木"], None)
+    tian, _ = composer.compose("⿱田朩")
+    assert tian.target == composer.compose("⿱田木")[0].target
