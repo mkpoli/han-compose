@@ -413,6 +413,12 @@ export declare class Composer {
     chain(node: any): any;
     /** A registered native cut takes precedence over the bundled form at every placement. */
     declaredParts(key: any, region: any, atRoot?: boolean, allowBundled?: boolean): any;
+    /** A cut form drawn in the cell `box` of a row or stack, at `at` of `count`. A cut is a static
+     *  outline, its strokes widened as far as the cell stretches it (リ of ⿰リ巾 cut from 𲃀): it keeps
+     *  its proportions within `CUT_STRETCH`. Stretched along the row or stack, it gives up the room on
+     *  the side away from its neighbour; stretched across it while the row keeps its size, it stands
+     *  where its hosts write it. */
+    cutInCell(key: any, parts: any, box: any, op: any, at: any, count: any): any;
     /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
      *  two masters let the strokes keep their weight when the region is small. */
     weightedTian(key: any, region: any): any;

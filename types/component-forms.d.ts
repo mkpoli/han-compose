@@ -44,6 +44,9 @@ export declare function addCutForms(data: {
     }>>;
     aliases?: Record<string, string>;
 }): void;
+/** Whether `text` is drawn from a cut `addCutForms` registered: a static outline, whose strokes widen
+ *  as far as its cell stretches it. */
+export declare const isCutForm: (text: any, style?: string) => any;
 /** Remove every form previously registered by `addCutForms`, leaving built-in forms untouched. */
 export declare function resetCutForms(): void;
 export declare function componentParts(text: any, region?: number[], style?: string, atRoot?: boolean, exclude?: undefined): {
