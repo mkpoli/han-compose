@@ -5791,6 +5791,28 @@ export class Composer {
     if (targets.every((target, k) => stretchOf(upper[k].source, target) <= this.C.STRETCH)) upper.forEach((p, k) => { p.target = targets[k] })
   }
 
+  /** A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in the
+   *  column left of the enclosed part's box, its lower part along the foot where the stack sets it,
+   *  so the enclosed part stands beside the upper part over the foot: the parts, and the enclosed
+   *  part's box cut to the room they leave it. Null for any other outer. */
+  describedSweep(op, outer, box, innerBox, region) {
+    // A hook frame (⿱日乚) measures the ink it restores against the plain stack.
+    if (op !== '⿺' || this.partial || this.measuringHookInk || !Array.isArray(outer) || outer.note || outer[0] !== '⿱' || outer.length !== 3) return null
+    const stack = this.learnedBoxes('⿱', outer.slice(1), box)
+    if (!stack) return null
+    const [top, low] = stack
+    const right = Math.min(top[2], innerBox[0] - this.C.FACING[0])
+    if (right - box[0] < (box[2] - box[0]) / 4) return null
+    const above = this.node(outer[1], [box[0], top[1], right, top[3]])
+    const below = this.node(outer[2], low)
+    // A separated drawing keeps reading order, the upper operand first.
+    const parts = this.separate ? [...above, ...below] : [...below, ...above]
+    // A lower part rising at the right (⿽𬼂丶's dot) leaves the enclosed part only the room above it.
+    const room = this.room(op, parts, region)
+    const cut = room && [Math.max(room[0], innerBox[0]), Math.max(room[1], innerBox[1]), Math.min(room[2], innerBox[2]), Math.min(room[3], innerBox[3])]
+    return { parts, held: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : innerBox }
+  }
+
   /** The upper part of an enclosing character written over a lower part (`_upper`), as the first
    *  character holding it on the left draws it, narrow as it stands over a sweep (⻊'s 口), cut along
    *  KanjiVG: `{ part, source }`, or null. */
@@ -7448,6 +7470,10 @@ export class Composer {
           const asKin = this.learnedBoxes(op, [kin.char, children[1]], region)
           drawn = asKin && this.kinOuter(op, child, kin, children[1], asKin[0], asKin[1])
           if (drawn) boxes = asKin
+        }
+        if (!drawn) {
+          const swept = this.describedSweep(op, child, box, boxes[1], frameOf)
+          if (swept) { drawn = swept.parts; boxes = [boxes[0], swept.held] }
         }
         if (drawn) {
           groups.push(drawn)

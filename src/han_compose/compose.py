@@ -3125,6 +3125,30 @@ class Composer:
                 best = (count, other, tree)
         return None if best is None else (best[1], best[2], own)
 
+    def _described_sweep(self, op: str, outer: Node, box: Box, inner_box: Box,
+                         region: Box) -> tuple[list[Placed], Box] | None:
+        """A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in
+        the column left of the enclosed part's box, its lower part along the foot where the stack
+        sets it, so the enclosed part stands beside the upper part over the foot: the parts, and
+        the enclosed part's box cut to the room they leave it. None for any other outer."""
+        if op != "⿺" or not (isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿱"):
+            return None
+        stack = self._learned_boxes("⿱", [key(outer[1]), key(outer[2])], box)
+        if not stack:
+            return None
+        top, low = stack
+        right = min(top[2], inner_box[0] - FACING[0])
+        if right - box[0] < (box[2] - box[0]) / 4:
+            return None
+        parts = self._node(outer[2], low) + self._node(outer[1], (box[0], top[1], right, top[3]))
+        # A lower part rising at the right (⿽𬼂丶's dot) leaves the enclosed part only the room above it.
+        room = self._room(op, parts, region)
+        if room is None:
+            return parts, inner_box
+        cut = (max(room[0], inner_box[0]), max(room[1], inner_box[1]),
+               min(room[2], inner_box[2]), min(room[3], inner_box[3]))
+        return parts, cut if cut[0] < cut[2] and cut[1] < cut[3] else inner_box
+
     def _kin_outer(self, op: str, outer: Node, kin: tuple[str, tuple, tuple], inner: Node, box: Box,
                    inner_box: Box) -> list[Placed] | None:
         """An enclosing part drawn as its kin's (`_kin`): 足 round 羽 in 䟳 as 走's sweep, cut from a
@@ -4976,6 +5000,12 @@ class Composer:
                         placed = as_kin and self._kin_outer(op, child, kin, children[1], as_kin[0], as_kin[1])
                         if placed:
                             boxes = as_kin
+                    if (not placed and op == "⿺" and isinstance(child, tuple)
+                            and len(child) == 3 and child[0] == "⿱"):
+                        swept = self._described_sweep(op, child, box, boxes[1], region or self.face)
+                        if swept is not None:
+                            placed, held = swept
+                            boxes = [boxes[0], held]
                     groups.append(placed or self._node(child, box))
                 continue
             drawn, k = part
