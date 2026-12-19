@@ -61,7 +61,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -296,6 +296,9 @@ const CELL_INSET = 0.018
 /** A single top part takes this share of a stacked description's height; the reference design for
  *  the 108-stroke 「ぼんのう」 gives 苦 about a quarter above a much taller bottom. */
 const CELL_TOP = 0.28
+/** A cut form changes its proportions by at most this much in a cell: its strokes have no masters to
+ *  keep their weight (`cutInCell`). */
+const CUT_STRETCH = 1.1
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
@@ -2811,6 +2814,25 @@ export class Composer {
     const weighted = !atRoot && allowBundled ? this.weightedTian(formKey, region) : null
     if (weighted) return weighted
     return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
+  }
+  /** A cut form drawn in the cell `box` of a row or stack, at `at` of `count`. A cut is a static
+   *  outline, its strokes widened as far as the cell stretches it (リ of ⿰リ巾 cut from 𲃀): along
+   *  the row it keeps its proportions within `CUT_STRETCH`, against the side its neighbour stands on. */
+  cutInCell(key, parts, box, op, at, count) {
+    if (!isCutForm(key, this.fontStyle) && !isCutForm(partKey(key), this.fontStyle)) return parts
+    const source = union(parts.map(p => p.source)), target = union(parts.map(p => p.target))
+    if (stretchOf(source, target) <= CUT_STRETCH) return parts
+    const sx = (target[2] - target[0]) / Math.max(source[2] - source[0], 1)
+    const sy = (target[3] - target[1]) / Math.max(source[3] - source[1], 1)
+    // Stretched along the row, it gives up the room it does not fill on the side away from its
+    // neighbour; stretched across the row, it keeps the cell, as the row is that long.
+    const d = sx > sy ? 0 : 1
+    if (this.AXIS[op] !== d || count < 2) return parts
+    const size = (box[d + 2] - box[d]) * (d === 0 ? sy / sx : sx / sy) * CUT_STRETCH, cell = box.slice()
+    if (at === 0) cell[d] = box[d + 2] - size
+    else if (at === count - 1) cell[d + 2] = box[d] + size
+    else { const middle = (box[d] + box[d + 2]) / 2; cell[d] = middle - size / 2; cell[d + 2] = middle + size / 2 }
+    return this.declaredParts(key, cell) ?? parts
   }
   /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
    *  two masters let the strokes keep their weight when the region is small. */
@@ -7398,7 +7420,7 @@ export class Composer {
       const declared = typeof child === 'string' && !tianLength(child)
         ? this.declaredParts(child, box)
         : null
-      if (declared) { groups.push(declared); continue }
+      if (declared) { groups.push(this.cutInCell(child, declared, box, op, i, children.length)); continue }
       if (typeof child === 'string' && child !== '艹' && this.forced(child)) { groups.push(this.node(child, box)); continue }
       // Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can meet
       // the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
@@ -8339,7 +8361,7 @@ export class Composer {
         if (kin) { groups.push([kin]); return }
       }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
-      if (declared) { groups.push(declared); return }
+      if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
       let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
       if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
