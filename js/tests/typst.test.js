@@ -1,6 +1,6 @@
 // The glyph table the Typst package reads: outlines as absolute commands, and what a document lacks.
 import { describe, expect, it } from 'bun:test'
-import { eachLimited, glyphRecord, isTable, missingSequences, pathCommands, readTable, TABLE_FORMAT, tableKey } from '../src/typst.js'
+import { eachLimited, glyphRecord, isTable, missingSequences, pathCommands, readTable, svgRecord, TABLE_FORMAT, tableKey } from '../src/typst.js'
 
 describe('path commands', () => {
   it('keeps absolute lines and curves, rounded to a tenth', () => {
@@ -34,6 +34,13 @@ describe('glyph records', () => {
   it('keeps a drawing with a cut as its SVG', () => {
     const record = glyphRecord({ d: 'M0 0L1 0L1 1Z', cut: 'M0 0L1 1L0 1Z' })
     expect('svg' in record && record.svg.includes('<mask')).toBe(true)
+  })
+  it('reads plain SVG paths as an outline and keeps the rest as SVG', () => {
+    expect(svgRecord('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><path d="M0 0L1 0L1 1Z"/></svg>')).toEqual({
+      path: [['M', 0, 0], ['L', 1, 0], ['L', 1, 1], ['Z']],
+    })
+    const clipped = '<svg viewBox="0 0 1000 1000"><mask id="m"><path d="M0 0L1 1Z"/></mask><path d="M0 0L1 0L1 1Z"/></svg>'
+    expect(svgRecord(clipped)).toEqual({ svg: clipped })
   })
 })
 

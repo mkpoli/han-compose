@@ -410,6 +410,9 @@ export function addCutForms(data) {
     }
   }
 }
+/** Whether `text` is drawn from a cut `addCutForms` registered: a static outline, whose strokes widen
+ *  as far as its cell stretches it. */
+export const isCutForm = (text, style = 'sans') => cutKeys.get(style)?.has(text) ?? false
 /** Remove every form previously registered by `addCutForms`, leaving built-in forms untouched. */
 export function resetCutForms() {
   for (const [style, keys] of cutKeys) {

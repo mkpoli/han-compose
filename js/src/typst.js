@@ -97,6 +97,27 @@ export function glyphRecord(drawing) {
   return path ? { path } : { svg: drawingSvg(drawing) }
 }
 
+/**
+ * The record for a drawing that comes as SVG: its outline where the SVG holds plain paths whose
+ * commands are curves, else the SVG itself.
+ * @param {string} svg
+ * @returns {{ path: (string | number)[][] } | { svg: string }}
+ */
+export function svgRecord(svg) {
+  if (!svg || /<(?:mask|defs|image|use|text)\b/i.test(svg)) return { svg }
+  const tags = [...svg.matchAll(/<path\b[^>]*>/g)].map(match => match[0])
+  if (!tags.length || tags.some(tag => /fill-rule\s*=\s*"(?!nonzero")/i.test(tag))) return { svg }
+  const paths = tags.map(tag => tag.match(/\bd="([^"]*)"/)?.[1]).map(d => pathCommands(d ?? ''))
+  if (paths.some(path => path === null)) return { svg }
+  const rest = svg
+    .replace(/<path\b[^>]*>/g, '')
+    .replace(/<\?xml[^>]*\?>/g, '')
+    .replace(/<svg\b[^>]*>/, '')
+    .replace(/<\/svg>/, '')
+    .trim()
+  return rest ? { svg } : { path: paths.flatMap(path => path ?? []) }
+}
+
 /** Code point order, which Typst sorts strings in; `sort()` alone compares UTF-16 units. @param {string} a @param {string} b */
 const byCodePoint = (a, b) => {
   const [x, y] = [[...a], [...b]]
