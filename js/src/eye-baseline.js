@@ -45,6 +45,11 @@ export function eyeInStack(node) {
 const bounds = p => union(groupRings([p], 16).map(pointsBox))
 const glyphBounds = p => union(rings(p.contours, p.contours.map(c => c.light), 16).map(pointsBox))
 const fixed = (p, target, origin) => ({ ...placed(p, glyphBounds(p), target, partInk(p), origin), fixed: true })
+/** A rebuilt part keeps the attribution of the cut its outline came from. */
+const keepKv = (part, ...sources) => {
+  if (sources.some(source => source?.part?.kv)) Object.defineProperty(part.part, 'kv', { value: true, enumerable: false })
+  return part
+}
 
 // Clip at a scanline above the hook. Place both cut faces inside the baseline ink.
 function clipFeet(ring, y) {
@@ -134,8 +139,8 @@ export function joinEye(parts, match) {
     crossbars.push(seg)
   }
   const lines = outline(crossbars), out = parts.slice()
-  out[i] = { ...wall, ...fixed(cap, glyphBounds(cap), wall.origin) }
-  out[i + 1] = { ...bars, ...fixed(lines, glyphBounds(lines), bars.origin) }
+  out[i] = keepKv({ ...wall, ...fixed(cap, glyphBounds(cap), wall.origin) }, wall)
+  out[i + 1] = keepKv({ ...bars, ...fixed(lines, glyphBounds(lines), bars.origin) }, bars)
   return out
 }
 
@@ -145,7 +150,9 @@ export function fitEye(parts, original, face, region) {
   return parts.map(p => {
     const points = drawnContours(p)
     const g = makePart(p.part.contours.map((c, i) => ({ ...c, light: points[i], heavy: points[i] })), null, runsBack(p))
-    return { ...fixed(g, mapped(bounds(p), extent, frame), p.origin), ...(p.leaf === undefined ? {} : { leaf: p.leaf }) }
+    const out = keepKv({ ...fixed(g, mapped(bounds(p), extent, frame), p.origin), ...(p.leaf === undefined ? {} : { leaf: p.leaf }) }, p)
+    if (p.branch) out.branch = p.branch.slice()
+    return out
   })
 }
 
@@ -154,7 +161,7 @@ export function fitEye(parts, original, face, region) {
 export function singleFoot(parts, j) {
   const pair = parts.slice(j, j + 2)
   const g = outline(pair.flatMap(p => groupRings([p], 16)))
-  return [...parts.slice(0, j), fixed(g, glyphBounds(g), '𡭕 from 一 and 小'), ...parts.slice(j + 2)]
+  return [...parts.slice(0, j), keepKv(fixed(g, glyphBounds(g), '𡭕 from 一 and 小'), ...pair), ...parts.slice(j + 2)]
 }
 
 export function firstFoot(parts, match) {
@@ -162,7 +169,7 @@ export function firstFoot(parts, match) {
   const extent = union([bounds(out[i]), bounds(out[j]), bounds(out[j + 1])])
   const fit = (n, seat) => {
     const p = out[n], g = outline(groupRings([p], 16))
-    out[n] = fixed(g, mapped(seat, [0, 0, 1, 1], extent), p.origin)
+    out[n] = keepKv({ ...fixed(g, mapped(seat, [0, 0, 1, 1], extent), p.origin), ...(p.branch ? { branch: p.branch.slice() } : {}) }, p)
   }
   fit(i, [.13, .39, .87, 1])
   fit(j, [.045, .34, .955, .405])
