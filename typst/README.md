@@ -2,35 +2,50 @@
 
 Sets a Han character drawn from its ideographic description sequence (IDS) inline in Typst text,
 such as `#han("⿰亻哥")`. The character is a native vector outline the size of the text's em, on its
-baseline and in its colour, in any of han-compose's six styles.
+baseline and in its colour.
 
 ```typ
-#import "@local/han-compose:0.1.0": han-compose
+#import "@local/han-compose:0.1.0": han
 
-#let han = han-compose(path("han-glyphs.json"))
-
-歌の#han("⿰亻哥")を書く。#han("⿵門⿰亻哥", style: "serif")
+歌の#han("⿰亻哥")を書く。
 ```
 
-Typst cannot run the composer itself, so `han-compose-typst` draws the outlines. It reads every
-`#han` call in the document, draws the sequences the glyph table `han-glyphs.json` lacks from the
-public exports, and writes them into the table. A sequence the table does not hold yet is drawn as
-a dashed box.
+A plain `typst compile` (or `typst watch`, or the web app) draws it: a WebAssembly plugin composes
+the sequence from a style pack inside Typst, reading only the parts of the pack it needs. The pack
+holds the sans style.
+
+For the full composer's drawings, and for the other five styles, give `han-compose` a glyph table.
+`han-compose-typst` fills it from the calls of every `han` function made with a table; a drawing the
+table holds is taken before the plugin's, and a sequence neither draws is a dashed box.
+
+```typ
+#import "@local/han-compose:0.1.0": han, han-compose
+
+#let han-full = han-compose(glyphs: path("han-glyphs.json"))
+
+#han("⿰亻哥") #han-full("⿰亻哥") #han-full("⿵門⿰亻哥", style: "serif")
+```
 
 ## Install
 
-Link this folder as a local package, once:
+The plugin and the style pack are built, not kept in git. A `typst-v*` release carries the package
+with both (`han-compose-typst.zip`); from a checkout, build them once and link this folder as a
+local package:
 
 ```sh
+scripts/build_typst_package.sh
 mkdir -p ~/.local/share/typst/packages/local/han-compose
 ln -s "$PWD/typst" ~/.local/share/typst/packages/local/han-compose/0.1.0
 ```
 
-The command is the `han-compose-typst` binary of the npm package in `js/`; from a checkout, run it
+The build needs cargo with the `wasm32-unknown-unknown` target and bun with the JS dependencies
+installed (`bun install`). `--bundle DIR` also copies the package as Typst installs it into `DIR`.
+
+## Compile with a glyph table
+
+`han-compose-typst` is a binary of the npm package in `js/`; from a checkout, run it
 as `node js/bin/han-compose-typst.js`. It needs Node 20.16 or later (or Bun) and `typst` 0.15 on the
 `PATH`.
-
-## Compile
 
 ```sh
 han-compose-typst compile paper.typ                  # draw what is missing, then compile
@@ -47,8 +62,9 @@ never change under its URL.
 
 ## API
 
-`han-compose(glyphs, style: "sans")` returns the `han` function. `glyphs` is a `path` to the table,
-its parsed contents, or `none`.
+`han-compose(glyphs: none, style: "sans")` returns a `han` function. `glyphs` is a `path` to the
+table, its parsed contents, or `none` for the plugin alone. The package's own `han` is
+`han-compose()`.
 
 `han(ids, style: auto, size: 1em, fill: auto, baseline: auto, exclude: "")` draws one character. `ids` is a
 string or plain markup (`#han[⿰亻哥]`). `style` is one of `styles`: `sans`, `serif`, `woodblock`,
@@ -63,6 +79,16 @@ height the text's own glyphs take, so it leaves the line spacing as it is.
 
 A drawing that needs a mask (a ㇯ removal that falls back to masking), an emoji or a PUA frame is
 kept as an SVG and set in black.
+
+## Plugin and style packs
+
+The plugin is the Rust crate in `plugin/`, built for `wasm32-unknown-unknown` and copied to
+`han-compose.wasm`. A pack is built from a public export by `js/scripts/typst-pack.js`, from the base
+characters in `pack/base.txt` (`scripts/build_typst_pack_base.py`) and the host ranking in
+`pack/rank-sans.json.gz` (`js/scripts/typst-pack-rank.js`). `js/scripts/typst-plugin-parity.js`
+compares the plugin with the JS composer reading the same pack.
+
+`scripts/build_typst_package.sh` runs both builds.
 
 ## Sample sheet
 

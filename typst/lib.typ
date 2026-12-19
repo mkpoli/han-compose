@@ -1,7 +1,9 @@
 // Han characters drawn from ideographic description sequences, set inline as text.
 //
-// The outlines come from a glyph table that `han-compose-typst` writes from the document's own
-// `#han(...)` calls. A sequence the table does not hold yet is drawn as a dashed box.
+// The outlines come from the plugin, which composes a sequence from a style pack inside Typst, or
+// from a glyph table that `han-compose-typst` writes with the full composer: a drawing the table
+// holds is taken first. A sequence neither can draw is a dashed box.
+#import "compose.typ": compose, packed
 
 /// The styles han-compose draws in, as the glyph table names them.
 #let styles = (
@@ -74,7 +76,7 @@
   value.ratio * em + value.length.em * em + value.length.abs
 }
 
-/// The box a sequence the table does not hold yet stands in.
+/// The box a sequence nothing draws stands in.
 #let _missing(ids, size, fill) = {
   // A gradient or tiling is kept as it is.
   let faint(amount) = if type(fill) == color {
@@ -88,28 +90,27 @@
   )
 }
 
-/// Make the `han` function that draws from a glyph table.
+/// Make a `han` function.
 ///
-/// - glyphs (path, dictionary, none): the glyph table: a `path` to the JSON file
-///   `han-compose-typst` writes, its already parsed contents, or `none` for no table yet,
-///   which draws every sequence as a dashed box.
+/// - glyphs (path, dictionary, none): a glyph table to take drawings from before the plugin: a
+///   `path` to the JSON file `han-compose-typst` writes, its parsed contents, or `none` for the
+///   plugin alone. Only a function with a table records its calls for `han-compose-typst sync`.
 /// - style (str): the default style, one of `styles`.
 /// -> function
 ///
 /// ```typ
-/// #import "@local/han-compose:0.1.0": han-compose
-/// #let han = han-compose(path("han-glyphs.json"))
-/// #han("⿰亻哥") #han("⿰亻哥", style: "serif")
+/// #import "@local/han-compose:0.1.0": han, han-compose
+/// #han("⿰亻哥")
+/// #let han-full = han-compose(glyphs: path("han-glyphs.json"))
+/// #han-full("⿰亻哥", style: "serif")
 /// ```
-#let han-compose(glyphs, style: "sans") = {
-  let table = if glyphs == none {
-    (format: _format, glyphs: (:))
-  } else if type(glyphs) == dictionary {
+#let han-compose(glyphs: none, style: "sans") = {
+  let table = if glyphs == none { none } else if type(glyphs) == dictionary {
     glyphs
   } else {
     json(glyphs)
   }
-  if table.at("format", default: none) != _format {
+  if table != none and table.at("format", default: none) != _format {
     panic(
       "han-compose: the glyph table is of another format; run han-compose-typst sync",
     )
@@ -147,9 +148,15 @@
       type(exclude) == str,
       message: "han: exclude must be a string of characters",
     )
-    let key = _key(ids, exclude)
-    let record = table.glyphs.at(style, default: (:)).at(key, default: none)
-    [#metadata((ids: ids, style: style, exclude: exclude))<han-compose>]
+    let record = if table == none { none } else {
+      table.glyphs.at(style, default: (:)).at(_key(ids, exclude), default: none)
+    }
+    if record == none and style in packed {
+      record = compose(ids, style: style, exclude: exclude)
+    }
+    if table != none {
+      [#metadata((ids: ids, style: style, exclude: exclude))<han-compose>]
+    }
     context {
       let em = size.to-absolute()
       let ink = if fill == auto { text.fill } else { fill }
@@ -182,3 +189,6 @@
     }
   }
 }
+
+/// Draws a sequence in the plugin's styles, with no glyph table: `han-compose()`'s function.
+#let han = han-compose()
