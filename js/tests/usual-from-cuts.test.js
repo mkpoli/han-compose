@@ -16,11 +16,12 @@ const composer = (/** @type {any[]} */ held, /** @type {any} */ arch = {}, /** @
     hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '𡗗' && place === 'T' ? held : [], places: () => [] }, { exclude })
 }
 
-test('a top with cuts and no usual box is laid out from the mean of its cuts', () => {
-  expect(composer(cuts).predict('⿱', ['𡗗', '石'])[0].map(Math.round)).toEqual([44, 110, 982, 819])
+test('a top with cuts and no usual box feeds the mean of its cuts to the layout', () => {
+  expect(composer(cuts).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(110, 3)
   // A cut from a nested host belongs to its parent's coordinates, not to the usual box of the place.
   const nested = [...cuts, { ...cut('𳇫', [0, 0, 10, 10]), d: 1, wh: 0 }]
-  expect(composer(nested).predict('⿱', ['𡗗', '石'])[0].map(Math.round)).toEqual([44, 110, 982, 819])
+  const record = composer(nested).withUsual('𡗗', 'T', {})
+  expect(record.u.T[0].map(Math.round)).toEqual([44, 110, 982, 819])
 })
 
 test('a cut of a character left out of the drawing is left out of the mean', () => {

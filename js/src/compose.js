@@ -7329,10 +7329,10 @@ export class Composer {
     // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
     // proportions the network gave it where that narrows it.
     if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
-      boxes[0] = records[0].u[places[0]][0].slice()
-      this.fromCuts.add(boxes[0])
       const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
       if (!hosts.length) return boxes
+      boxes[0] = records[0].u[places[0]][0].slice()
+      this.fromCuts.add(boxes[0])
       const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
       const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
