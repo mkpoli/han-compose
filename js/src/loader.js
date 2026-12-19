@@ -194,6 +194,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
         // The learned layout, asked for when a node is first laid out by it.
         get layout() { if (!layout) missing.add(model().layout.path); return layout },
         rec: key => held(file(recordFile(key)), key),
+        // Whether a key's record shard is still to load, as against a key with no record.
+        pending: key => missing.has(recordFile(key)),
         // A host list in the order of the composer's index (`r`).
         hosts: (key, place) => {
           const f = file(hostsFile(key, place)), id = hostsKey(key, place)
