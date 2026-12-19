@@ -62,7 +62,7 @@ is given. Export files are cached under `~/.cache/han-compose/exports`, since an
 never change under its URL. `--python-project DIR` draws every missing style from that checkout's
 Python composer (`uv run scripts/compose_ids.py draw-json`, needing `uv` and the checkout's fonts and
 models) instead of the exports, so a Typst document in the checkout gets the checkout's drawings; it
-cannot be combined with `--export`. The table records the checkout's commit and source digest, so a
+cannot be combined with `--export`. The table records the checkout's commit and a digest of its sources, data and cached fonts/models, so a
 changed checkout draws its styles again.
 
 ## API

@@ -98,19 +98,26 @@ function pythonBase(project) {
   /** @param {string} file */
   const add = file => {
     const stats = statSync(file)
-    hash.update(`${relative(project, file)} ${stats.size} ${stats.mtimeMs}\n`)
+    hash.update(`${file} ${stats.size} ${stats.mtimeMs}\n`)
   }
   /** @param {string} folder */
   const walk = folder => {
     if (!existsSync(folder)) return
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name === '__pycache__') continue
       const file = join(folder, entry.name)
       if (entry.isDirectory()) walk(file)
-      else if (entry.isFile() && file.endsWith('.py')) add(file)
+      else if (entry.isFile() && !file.endsWith('.pyc')) add(file)
     }
   }
-  walk(join(project, 'src', 'han_compose'))
-  add(join(project, 'scripts', 'compose_ids.py'))
+  for (const folder of [join(project, 'src', 'han_compose'), join(project, 'data'), join(project, 'scripts')]) walk(folder)
+  const cache = process.env.HAN_COMPOSE_CACHE || join(project, 'cache')
+  for (const folder of [join(cache, 'fonts'), join(cache, 'compose')]) walk(folder)
+  if (process.env.COMPOSE_GUIDE) walk(process.env.COMPOSE_GUIDE)
+  if (process.env.COMPOSE_LAYOUT && existsSync(process.env.COMPOSE_LAYOUT)) add(process.env.COMPOSE_LAYOUT)
+  for (const name of ['HAN_COMPOSE_CACHE', 'COMPOSE_GUIDE', 'COMPOSE_LAYOUT']) {
+    if (process.env[name]) hash.update(`${name}=${process.env[name]}\n`)
+  }
   return `python:${project}:${head}:${hash.digest('hex').slice(0, 12)}`
 }
 
@@ -128,9 +135,10 @@ function drawPython(project, style, sequences) {
   })
   if (result.error) throw result.error
   if (result.stderr) process.stderr.write(result.stderr)
-  if (result.status !== 0) {
+  if (result.status !== 0 || result.signal) {
+    const how = result.signal ? `was killed by ${result.signal}` : `exited with ${result.status}`
     const tail = String(result.stderr).trim().split('\n').slice(-1)[0]
-    throw new Error(`the checkout composer exited with ${result.status}${tail ? `: ${tail}` : ''}`)
+    throw new Error(`the checkout composer ${how}${tail ? `: ${tail}` : ''}`)
   }
   /** @type {unknown} */
   let svgs
@@ -161,6 +169,10 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
   // The document reads the table, so it must be one the package reads before it can be queried.
   if (!isTable(text)) writeFileSync(options.glyphs, JSON.stringify({ format: TABLE_FORMAT, bases: {}, glyphs: {} }) + '\n')
   const wanted = wantedSequences(options)
+  const pythonProject = options.pythonProject
+  const pythonSources = pythonProject
+    ? Object.fromEntries(FONT_STYLES.map(style => [style, pythonBase(pythonProject)]))
+    : null
   const bases = pythonSources ?? options.bases
   const table = readTable(text, bases)
   const missing = missingSequences(wanted, table)
@@ -168,10 +180,17 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
   let drawn = 0, failed = 0
   for (const [style, sequences] of missing) {
     const base = bases[style]
-    if (options.pythonProject) {
+    if (pythonProject) {
       if (!sequences.length) continue
       if (sequences.length > 20) console.error(`${style}: drawing ${sequences.length} from the checkout`)
-      const svgs = drawPython(options.pythonProject, style, sequences)
+      let svgs
+      try {
+        svgs = drawPython(pythonProject, style, sequences)
+      } catch (error) {
+        console.error(`${style}: ${/** @type {Error} */ (error).message}`)
+        failed += sequences.length
+        continue
+      }
       sequences.forEach(({ key }, at) => {
         const svg = svgs[at]
         if (typeof svg !== 'string') {
@@ -228,11 +247,6 @@ async function sync(/** @type {ReturnType<typeof parseArgs>} */ options) {
 }
 
 const options = parseArgs(process.argv.slice(2))
-const pythonProject = options.pythonProject
-/** @type {Record<string, string> | null} */
-const pythonSources = pythonProject
-  ? Object.fromEntries(FONT_STYLES.map(style => [style, pythonBase(pythonProject)]))
-  : null
 const typstOutput = options.out ? [options.out] : []
 
 if (options.command === 'watch') {
