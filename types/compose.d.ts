@@ -1252,9 +1252,9 @@ export declare class Composer {
     /** An overlay drawn whole in another character, where KanjiVG groups exactly its components and
      *  draws its two operands across each other (`kanjivg_cuts.groups_like`): the top of 脊 in 鶺 for
      *  ⿻人⿰二二, 束 in 整 for ⿻木口. The export lists such groups under `OVERLAY_GROUPS` by their
-     *  components, sorted and joined; a group whose operands do not cross is a stack or a row of
-     *  them (呆 for ⿻木口) and is passed over. The one needing the least stretch is taken, if within
-     *  `STRETCH`. Null where the export lists none.
+     *  components, sorted and joined, with each component's box as KanjiVG draws it (`gb`); a group
+     *  whose operands do not cross is a stack or a row of them (呆 for ⿻木口) and is passed over. The
+     *  one needing the least stretch is taken, if within `STRETCH`. Null where the export lists none.
      *  @param {(string | any[])[]} children @param {number[]} region */
     overlayGroup(children: (string | any[])[], region: number[]): {
         part: any;
