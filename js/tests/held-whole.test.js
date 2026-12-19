@@ -1,0 +1,18 @@
+import { expect, it } from 'bun:test'
+import exports from '../examples/font-mixer/exports.json' with { type: 'json' }
+import { Composer } from '../src/compose.js'
+import { compose } from '../src/loader.js'
+import { pointsBox, union } from '../src/geometry.js'
+import { sourceFor } from '../src/source.js'
+
+it('keeps the slanted bar of 石 whole under 𡗗 in Pen, drawing the arch shorter over it', async () => {
+  const style = 'pen-writing', sequence = '⿱𡗗石'
+  const source = sourceFor(sequence, { base: exports[style], fontStyle: style })
+  await source.ready()
+  await compose(source, sequence, { fontStyle: style })
+  const [arch, held] = new Composer(source.store(), { fontStyle: style }).compose(sequence)
+  // The cut's outline reaches its own box: no end of the bar is drawn in.
+  expect(union(held.part.contours.map(c => pointsBox(c.light)))[2]).toBeCloseTo(held.source[2], 6)
+  // The arch is drawn shorter than its cut, its feet raised over the bar.
+  expect((arch.target[3] - arch.target[1]) / (arch.source[3] - arch.source[1])).toBeLessThan(0.9)
+}, 60000)

@@ -205,6 +205,24 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
   return true
 }
 
+/**
+ * Fit what an arch holds: whole, where the arch can be drawn shorter over it, as Pen keeps the slanted
+ * bar of 石 whole under 殳 in 磬; otherwise with its top drawn in before it is narrowed or lowered.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ stem?: number }} [options]
+ * @returns {boolean} Whether `b` was adjusted.
+ */
+export function fitUnderArch(a, b, { stem = 80 } = {}) {
+  const arch = a.map(p => p.target), laid = b.map(p => [p.part, p.target])
+  if (resolveInterlockCollision(a, b, { stem, centred: true, whole: true }) && a.some((p, i) => p.target[1] !== arch[i][1])
+      && inkOverlap(a, b) <= RAW_OVERLAP_TOL) return true
+  a.forEach((p, i) => { p.target = arch[i] })
+  b.forEach((p, i) => { [p.part, p.target] = laid[i] })
+  const tapered = taperTopUnderArch(a, b)
+  return resolveInterlockCollision(a, b, { stem, centred: true }) || tapered
+}
+
 /** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
 const BALANCE_GRID = 256, BALANCE_ROWS = 0.1
 /** The faces' own characters differ by about this much between the two sides (拳 56 and 54, 秦 50 and 58,
@@ -838,19 +856,20 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  * was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean, whole?: boolean }} [options] `whole`
+ *   leaves `b`'s top bar as drawn. `centred` keeps
  *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
  *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow or
  *   drawing a one-piece arch shorter over it where that costs less.
  */
-export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false, whole = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
   const maskA = fill(ringsA, size, EM_BOX)
   const clearMaskA = dilateMask(maskA, size, 1)
 
-  const shrunkBar = shrinkTopBarUnderArch(maskA, b, { stem, size })
+  const shrunkBar = !whole && shrinkTopBarUnderArch(maskA, b, { stem, size })
 
   const origTargets = b.map(p => p.target.slice())
   const boxB = union(origTargets)

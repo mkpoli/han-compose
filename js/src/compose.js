@@ -31,7 +31,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { balanceUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, taperTopUnderArch, trimFirstStroke } from './interlock-space.js'
+import { balanceUnderArch, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -9633,9 +9633,8 @@ export class Composer {
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
         const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
-        // What an arch holds draws its top in before it is narrowed or lowered as a whole.
-        if (held) taperTopUnderArch(a, b)
-        resolveInterlockCollision(a, b, { stem, centred: held })
+        if (held) fitUnderArch(a, b, { stem })
+        else resolveInterlockCollision(a, b, { stem })
         let overlap = inkOverlap(a, b)
         if (overlap > INTERLOCK_WELD) {
           const fitted = b.map(p => [p.part, p.target])
