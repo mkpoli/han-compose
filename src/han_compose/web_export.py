@@ -540,8 +540,9 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
     those components drawn whole in another character (`kanjivg_cuts.groups_like`). Each entry: `r`
     its position among the groups of those components, `h` the character, `v` and `j` as a host
     entry has them, `gn` the group's components, `gc` for each outline the piece keeps the
-    components (positions in `gn`) whose strokes it holds, and `c` the piece as a host entry's cut
-    states it: `k` the indices of the character's contours, `b` their box, `kv` 1."""
+    components (positions in `gn`) whose strokes it holds, `gb` the box of each component's KanjiVG
+    strokes on the glyph (positions in `gn`), and `c` the piece as a host entry's cut states it:
+    `k` the indices of the character's contours, `b` their box, `kv` 1."""
     records = []
     for rank, (char, group) in enumerate(K.group_index(composer.kvg).get(tuple(key), [])):
         cut = K.group_cut(composer.kvg, char, group)
@@ -550,6 +551,7 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
         piece = C.Part([composer.font.glyph(char).contours[k] for k in cut[0]])
         records.append({"r": rank, "h": char, "v": int(composer.font.own(char)), "j": int(char in composer.japanese),
                         "gn": [g.element for g in K._named(group)], "gc": cut[1],
+                        "gb": [_r(box) for box in cut[2]],
                         "c": {"b": _r(piece.box), "k": cut[0], "kv": 1}})
     return records
 
@@ -1131,7 +1133,7 @@ RECORD = {
     "f": "shape features the layout reads (compose_layout.shape): a sequence's are those of the character it describes",
     "u": "layout table 'all' per place: [mean box, spread, count]",
     "hosts": "a host list in a p/ shard: every entry of Composer._index for that place and operand, in its order. Each entry: r its position there (the kin and facing places slice the list to KIN_HOSTS, _instance to INSTANCE_HOSTS), h host, i operand index, op node operator, ok other operands' keys, si their ink, d depth, v 1 when the variable font draws the host, j 1 when Japan writes it, hd the hand (丿 or 一) the hand filter compares when the host has one, and c its cut. c is null when _host_node does not cut the entry cleanly; else {k the indices of the host glyph's contours (the host's G in its record) the piece keeps, b the piece's box, fr the node's frame, wh 1 for the whole character, g the pieces' gap, kv 1 when cut along KanjiVG's groups}, with p (and w) its own outlines in place of k for a piece holding a contour its glyph does not. pc 1 marks a cut only a parity drawing made, under its own exclusion. A port ranks the whole list against the target as _ranked does (exact, alien, sibling-ink ratio, depth), takes its caps (32 of the variable font's and 32 of the fallbacks' for a part placed in the em, 16 each otherwise) before cutting, so an entry with c null still takes a place, and draws a chosen entry's piece from its host's G",
-    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
+    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds, gb for each component in gn the box of its KanjiVG strokes on the glyph. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
     "parity rows":"c character, s sequence, x characters excluded while drawing it (it and its twins), face the em face under that exclusion, d SVG path (y down from ascent) or null with error, origins per part",
 }
 
