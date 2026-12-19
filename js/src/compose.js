@@ -25,6 +25,7 @@ import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
+import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
 import { grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
@@ -1772,6 +1773,15 @@ export function noMoreCrossing(form, base, others, across, narrow, size, stretch
 /** The place of the first part under each operator of two parts set apart. */
 const TWO_PART = new Map([['⿱', 'T'], ['⿰', 'L']])
 
+/** A number for each object asked about, the same for as long as it lives. */
+const TAGS = new WeakMap()
+let tags = 0
+const tagOf = (object) => {
+  let tag = TAGS.get(object)
+  if (tag === undefined) TAGS.set(object, (tag = ++tags))
+  return tag
+}
+
 export class Composer {
   /**
    * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
@@ -1826,6 +1836,8 @@ export class Composer {
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
     this.subtreeFeatures = new Map()
+    /** Each cut's verdict from `strokesKept`, by operand, place and the cuts weighed with it. */
+    this.strokeVerdicts = new Map()
     this._probingSubtrees = new Set()
     this.expanding = new Set()
     // The pairs written as operands of a row along their own axis, by their node and by their
@@ -6941,7 +6953,7 @@ export class Composer {
         row[1] += consensusAspectPenalty(logAspect(row[3]), targetLogAspect, consensus)
       }
       found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
-      return this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]), written, place)
+      return this.strokesKept(this.nativeShapes(found.map(r => [r[1], this.chosen(r[2])]), written, place), written, place)
     }
     const facing = C.FACING_PLACES[place]
     for (const written of this.alternatives(node, place)) {
@@ -7004,6 +7016,43 @@ export class Composer {
       return along > 0 && thick <= ACROSS_THICK * along
     })
   }
+
+  /** Cuts that lost a stroke of their operand or took one of their neighbour's are left out
+   *  (`Composer._strokes_kept`): a cut stays when it holds the strokes of the operand's own glyph, or
+   *  those of enough other hosts' cuts of it ranked beside it (`TYPICAL_SHARE` of them, at least
+   *  `TYPICAL_AGREE`), so that a positional form most hosts share stands. A cut with neither
+   *  reference stays. The export draws its fellows from the whole index; a drawing takes the cuts it
+   *  ranks, whose records it loads anyway. */
+  strokesKept(ranked, written, place) {
+    if (this.partial || ranked.length === 0) return ranked
+    const C = this.C
+    const rows = ranked.map(row => ({ row, piece: row[1].piece, host: row[1].record?.h }))
+    const peers = []
+    for (const r of rows) {
+      if (!r.piece.contours.length || peers.some(p => p.host === r.host)) continue
+      peers.push(r)
+      if (peers.length > STROKE_PEERS) break
+    }
+    // A verdict holds for the cuts it was weighed against: another call may rank others, and a
+    // host may give more than one cut of the operand there.
+    const id = [written, place, ...peers.map(p => tagOf(p.row[1].record ?? p.piece))].join('\t')
+    let verdicts = this.strokeVerdicts.get(id)
+    if (!verdicts) this.strokeVerdicts.set(id, (verdicts = new Map()))
+    const glyph = typeof written === 'string' && [...written].length === 1 && !C.COMBINING_PLACES.includes(place)
+      && !this.excluded(written) && this.own(written) ? this.glyph(written) : null
+    const own = glyph?.contours.length ? glyph : null
+    const rule = { few: C.TYPICAL_FEW, agree: C.TYPICAL_AGREE, share: C.TYPICAL_SHARE }
+    return rows.filter(({ row, piece, host }) => {
+      const key = row[1].record ?? piece
+      if (!verdicts.has(key)) {
+        const others = peers.filter(p => p.host !== host).slice(0, STROKE_PEERS).map(p => p.piece)
+        // A piece with no outlines read is left to the checks that know it.
+        verdicts.set(key, piece.contours.length === 0 || strokesHeld(piece, own, others, drawingOf, aspectOf(piece), rule))
+      }
+      return verdicts.get(key)
+    }).map(({ row }) => row)
+  }
+
 
   /** Truncated native cuts (missing strokes vs standalone without peer consensus) and fallback
    *  cuts missing structure or carrying a detached bar the native cuts lack are left out (`_native_shapes`). */

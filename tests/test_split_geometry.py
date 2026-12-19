@@ -117,7 +117,7 @@ def test_peer_validation_cannot_select_a_worse_boundary(monkeypatch):
     expected = [compose.Part([bars[2]]), compose.Part(bars[:2])]
     c = composer(dict(zip("AB", expected)))
     # A bad peer population accepts only the truncated bottom part.
-    monkeypatch.setattr(c, "_counted", lambda piece, op, index, node: index == 0 or len(piece.contours) == 1)
+    monkeypatch.setattr(c, "_counted", lambda piece, op, index, node, host=None: index == 0 or len(piece.contours) == 1)
     whole = compose.Part(bars)
     assert identities(c._cut(whole, ("⿱", "A", "B"), strict=False)[0]) == identities(expected)
     assert c._cut(whole, ("⿱", "A", "B"), strict=True) is None
