@@ -61,6 +61,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
+import { erFoot } from './er-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1824,8 +1825,12 @@ export class Composer {
     this._splitGrass = undefined
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     this._hostGrass = new WeakMap()
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
+    this._hostEr = new WeakMap()
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     this._headScale = undefined
+    /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
+    this._erScale = undefined
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     this._heads = new Map()
     this.spelled = new Set(m.spelled)
@@ -2393,6 +2398,75 @@ export class Composer {
       let piece = null
       try { piece = this.pieceOf(h) } catch { piece = null }
       known.set(key, !piece?.contours?.length || this.grassAgreesIn(piece, undefined, node))
+    }
+    return known.get(key)
+  }
+  /** The foot width between this face's 儿 and 八, or null where it does not tell them apart. */
+  erScale() {
+    if (this._erScale !== undefined) return this._erScale
+    const er = this.glyph('儿'), ba = this.glyph('八')
+    if (!er || !ba) return this._erScale = null
+    const a = erFoot(er, tightBox(er)), b = erFoot(ba, tightBox(ba))
+    this._erScale = a !== null && b !== null && a - b >= ER_GAP ? { mid: (a + b) / 2 } : null
+    return this._erScale
+  }
+  /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
+   *  or the topmost path of a compound operand beside or below it. @param {any} node */
+  hasTopEr(node) {
+    if (typeof node === 'string') return node === '儿'
+    return Array.isArray(node) && this.AXIS[node[0]] !== undefined && node.length > 1
+      && (this.hasTopEr(node[1]) || node.slice(2).some(child => Array.isArray(child) && this.hasTopEr(child)))
+  }
+  /** Whether `glyph`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with: a
+   *  谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿. @param {any} glyph @param {any} node */
+  erAgreesIn(glyph, node) {
+    const scale = this.erScale()
+    if (!scale || !this.hasTopEr(node)) return true
+    const check = (part, box) => {
+      if (typeof part === 'string') {
+        if (part !== '儿') return true
+        const foot = erFoot(glyph, box)
+        return foot !== null && foot >= scale.mid
+      }
+      if (!Array.isArray(part)) return true
+      const axis = this.AXIS[part[0]], count = part.length - 1
+      if (axis === undefined || count < 1) return true
+      const span = (box[axis + 2] - box[axis]) / count
+      for (let i = 1; i < part.length; i++) {
+        const operand = part[i]
+        if (i > 1 && !Array.isArray(operand)) continue
+        const child = box.slice()
+        if (axis === 1) {
+          child[axis] = box[axis + 2] - span * i
+          child[axis + 2] = box[axis + 2] - span * (i - 1)
+        } else {
+          child[axis] = box[axis] + span * (i - 1)
+          child[axis + 2] = box[axis] + span * i
+        }
+        if (!check(operand, child)) return false
+      }
+      return true
+    }
+    return check(node, tightBox(glyph))
+  }
+  /** `encoded` when its glyph gives the topmost 儿 `node` names the face's foot, else null.
+   *  @param {any} node @param {string | null} encoded */
+  erGlyph(node, encoded) {
+    if (!encoded || !this.hasTopEr(node) || this.excluded(encoded)) return encoded
+    const glyph = this.glyph(encoded)
+    return !glyph || this.erAgreesIn(glyph, node) ? encoded : null
+  }
+  /** Whether a host's cut, drawn for `node`, gives its topmost 儿 the face's foot (`erAgreesIn`).
+   *  @param {any} h @param {any} node */
+  hostErAgrees(h, node) {
+    if (!this.hasTopEr(node)) return true
+    let known = this._hostEr.get(h)
+    if (!known) this._hostEr.set(h, known = new Map())
+    const key = keyOf(node)
+    if (!known.has(key)) {
+      let piece = null
+      try { piece = this.pieceOf(h) } catch { piece = null }
+      known.set(key, !piece?.contours?.length || this.erAgreesIn(piece, node))
     }
     return known.get(key)
   }
@@ -4932,6 +5006,7 @@ export class Composer {
     // A description names the shape of each grass head, and a character's glyph draws one: 菄's Sans
     // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
     if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
+    if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -7008,7 +7083,7 @@ export class Composer {
         return count => {
           while (kept.length < count && next < rows.length) {
             const row = rows[next++]
-            if (this.hostGrassAgrees(row[4], node)) kept.push(row)
+            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node)) kept.push(row)
           }
           return kept.slice(0, count)
         }
@@ -7955,7 +8030,8 @@ export class Composer {
         const entries = []
         for (const [i, operand] of swapped.slice(1).entries()) {
           const h = this.hostsOf(keyOf(operand), this.slot(op, i))
-            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr)))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr))
+              && this.hostErAgrees(h, swapped[i + 1]))
           if (!h) break
           entries.push(h)
         }
@@ -7988,7 +8064,8 @@ export class Composer {
       const found = []
       for (const written of this.alternatives(children[i], this.slot(op, i)))
         for (const h of upTo(this.hostsOf(written, this.slot(op, i)), C.TRANSPLANT_HOSTS)) {
-          if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1) continue
+          if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1
+              || !this.hostErAgrees(h, children[i])) continue
           found.push([Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1))), h])
         }
       found.sort((a, b) => a[0] - b[0])
@@ -8814,7 +8891,7 @@ export class Composer {
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           // Read last: a host's grass heads load its record (`hostGrassAgrees`).
-          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node)) best = [s, h]
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node)) best = [s, h]
         }
       }
     }
@@ -10197,7 +10274,7 @@ export class Composer {
       let whole = at
       while (Array.isArray(whole) && whole[0] === SUBTRACT) whole = whole[1]
       const entry = this.hostsOf(keyOf(whole), this.slot(op, index), true).filter(h => h.h === base)[order.get(path)]
-      if (!entry || !this.cutOf(entry)) return false
+      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at)) return false
       const piece = this.pieceOf(entry), target = mapped(piece.box, glyph.box, frame)
       if (!inner) { out.push(placed(piece, piece.box, target, this.ink(base), `host ${base}`)); return true }
       const rest = this.remainder(at, target)
@@ -12174,6 +12251,8 @@ const GRASS_TOP = 0.2
 const HEAD_TWINS = new Map([['兹', '茲'], ['茲', '兹']])
 /** The least difference of lean a face's 兹 and 茲 heads must show for its heads to be read (`headScale`). */
 const HEAD_GAP = 0.2
+/** How much wider a face's 儿 foot must be than its 八 foot before a cut is read by it (`erScale`). */
+const ER_GAP = 0.08
 const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node] : [])
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */

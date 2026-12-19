@@ -1,0 +1,60 @@
+"""A description writing 儿 draws a 儿, not the 八 that some faces put at the top of 谷 or 穴."""
+
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+import pytest
+
+from han_compose import compose
+from han_compose.vocab import cache_root
+
+
+@lru_cache(maxsize=2)
+def _composer(style: str) -> compose.Composer:
+    spec = compose.STYLES[style]
+    if not (cache_root() / "fonts" / spec.font.file).exists():
+        pytest.skip(f"The {style} fonts are not cached.")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import compose_ids
+
+    composer = compose_ids._composer(style)
+    if composer.layout is None:
+        pytest.skip(f"The {style} layout is not cached.")
+    return composer
+
+
+@pytest.mark.parametrize("style", ["sans", "fangsong"])
+def test_the_face_tells_its_er_from_its_ba_and_reads_a_top_er(style: str) -> None:
+    composer = _composer(style)
+    assert composer._er_threshold is not None
+    assert compose._has_top_er(compose.parse("儿"))
+    assert compose._has_top_er(compose.parse("⿳儿𠆢口"))
+    assert compose._has_top_er(compose.parse("⿰亻⿳儿𠆢口"))
+    assert not compose._has_top_er(compose.parse("⿱宀儿"))
+    assert composer._er_agrees(composer.font.glyph("儿"), "儿")
+    assert not composer._er_agrees(composer.font.glyph("八"), "儿")
+    assert not composer._er_agrees(composer.font.glyph("谷"), compose.parse("⿳儿𠆢口"))
+
+
+def test_a_jiu_whose_inner_er_is_ba_is_no_host_for_er() -> None:
+    sans = _composer("sans")
+    fangsong = _composer("fangsong")
+    assert sans._host_node("究", compose.parse(sans.sequences["究"]), (0,)) is not None
+    assert fangsong._host_node("究", compose.parse(fangsong.sequences["究"]), (0,)) is None
+    top = fangsong.compose("⿳儿𠆢口")[0]
+    assert top.origin == "glyph 儿"
+
+
+def test_a_gu_top_ba_is_no_host_for_the_er_of_a_three_stack() -> None:
+    sans = _composer("sans")
+    assert [p.origin for p in sans.compose("⿰亻谷")] == ["glyph 俗"]
+    nested = sans.compose("⿰亻⿳儿𠆢口")
+    assert all("𧯄" not in p.origin for p in nested)
+    assert [p.origin for p in sans.compose("⿳八𠆢口")] == ["glyph 谷"]
+
+
+def test_a_description_that_names_a_character_still_checks_its_nested_er() -> None:
+    sans = _composer("sans")
+    drawn = sans.compose("⿰香⿳儿𠆢口")
+    assert all("glyph 𧯄" not in part.origin for part in drawn)
