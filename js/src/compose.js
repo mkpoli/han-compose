@@ -2151,6 +2151,8 @@ export class Composer {
       const described = this.lookupIdentity(twin)?.e
       if (typeof described === 'string' && ENCLOSED_DEER.has(described)) return { ...found, e: described }
     }
+    const alias = Object.hasOwn(sequenceAliases, key) ? sequenceAliases[key] : null
+    if (alias && !this.excluded(alias) && this.glyph(alias)) return { ...(found ?? {}), e: alias }
     return found
   }
   /** @param {string} key */
@@ -2637,7 +2639,7 @@ export class Composer {
   joined(node) {
     if (!Array.isArray(node)) {
       const base = typeof node === 'string' && Object.hasOwn(atomicVariants, node) ? atomicVariants[node] : null
-      return base && !this.excluded(base) ? base : node
+      return base && !this.excluded(node) && !this.excluded(base) ? base : node
     }
     return mapOperands(node, child => {
       const operand = this.joined(child)
@@ -2648,8 +2650,6 @@ export class Composer {
     })
   }
   bySequence(key) {
-    const alias = Object.hasOwn(sequenceAliases, key) ? sequenceAliases[key] : null
-    if (alias && !this.excluded(alias) && this.glyph(alias)) return alias
     try { return this.resolution(this.parse(key)).encoded } catch { return null }
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which

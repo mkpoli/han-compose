@@ -58,7 +58,7 @@ for (const name of ['numbered-five-context.json']) {
 for (const name of ['fallback-characters.json', 'bundled-coverage.json']) {
   copy(join(source, 'palette', name), join(into, 'palette', name))
 }
-// Atomic variants (丄 as 上) and attested alternate descriptions (⿱亠⿻人⿱从丛 as 𠁊), read by the
+// Atomic variants (丄 as 上) and attested alternate descriptions (⿱亠⿻人⿱从丛 as 爽), read by the
 // browser composer from the repository's vocab tables.
 const vocab = name => readFileSync(join(root, '..', 'data', 'vocab', name), 'utf8').split('\n')
   .filter(line => line && !line.startsWith('#')).slice(1).map(line => line.split('\t'))

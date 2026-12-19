@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
 import { character, files, shards } from './fixtures/small-export.js'
 
@@ -23,5 +24,9 @@ describe('spelling aliases', () => {
   it('draws an attested description as its character', async () => {
     const source = sourceOf([glyph('爽')])
     expect((await compose(source, '⿱亠⿻人⿱从丛')).origins).toEqual(['glyph 爽'])
+    await source.ready()
+    const c = new Composer(source.store())
+    expect(c.ink(c.parse('⿱亠⿻人⿱从丛'))).toBe(c.ink('爽'))
+    expect(c.outlines(c.parse('⿱亠⿻人⿱从丛'))).toBe(c.outlines('爽'))
   })
 })

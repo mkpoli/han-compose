@@ -2731,7 +2731,9 @@ class Composer:
         if isinstance(node, tuple):
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
-            name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
+            name = None if key(node) in self.spelled else self.by_sequence.get(key(node))
+            if name is None and key(node) not in self.spelled:
+                name = self.by_sequence.get(key(self._joined(node)))
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
@@ -4608,7 +4610,7 @@ class Composer:
         if type(node) is not tuple:
             if isinstance(node, str):
                 base = atomic_variants().get(node)
-                if base is not None and base not in self.exclude:
+                if base is not None and node not in self.exclude and base not in self.exclude:
                     return base
             return node
         operands = []
@@ -5421,7 +5423,9 @@ class Composer:
                 except ValueError:
                     pass
             return 0
-        name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
+        name = None if key(node) in self.spelled else self.by_sequence.get(key(node))
+        if name is None and key(node) not in self.spelled:
+            name = self.by_sequence.get(key(self._joined(node)))
         if name is not None and name not in seen and name not in self.exclude:
             glyph = self.font.glyph(name)
             if glyph is not None:

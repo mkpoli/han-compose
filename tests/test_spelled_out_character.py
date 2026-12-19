@@ -49,3 +49,17 @@ def test_an_attested_alias_description_draws_its_character() -> None:
     c = _composer({"爽": "⿻大㸚"})
     assert c.by_sequence["⿱亠⿻人⿱从丛"] == "爽"
     assert [p.origin for p in c.compose("⿱亠⿻人⿱从丛")] == ["glyph 爽"]
+
+
+def test_a_canonical_sequence_keeps_its_own_metrics_before_variants_are_joined() -> None:
+    c = _composer({"神": "⿰礻申", "礻": "礻", "申": "申"})
+    node = C.parse("⿰礻申")
+    assert c.ink(node) == c.ink("神")
+    assert c._outlines(node) == c._outlines("神")
+
+
+def test_an_aliased_description_takes_the_character_metrics() -> None:
+    c = _composer({"爽": "⿻大㸚"})
+    node = C.parse("⿱亠⿻人⿱从丛")
+    assert c.ink(node) == c.ink("爽")
+    assert c._outlines(node) == c._outlines("爽")
