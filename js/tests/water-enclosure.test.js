@@ -16,7 +16,7 @@ it('preserves the 2 leaves of ⿺水巜, balances 巜 height and stroke weight, 
     runs.sort((a, b) => a - b)
     return runs[runs.length >> 1]
   }
-  for (const style of ['sans', 'fangsong', 'regular', 'pen-writing', 'serif']) {
+  for (const style of ['sans', 'fangsong', 'regular', 'pen-writing', 'serif', 'woodblock']) {
     const parts = componentParts('⿺水巜', undefined, style)
     expect(parts).toHaveLength(2)
     for (const donor of ['水', style === 'fangsong' ? '巛' : '巜']) {

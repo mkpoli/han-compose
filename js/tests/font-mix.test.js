@@ -12,7 +12,7 @@ import {
 import { inkPolygons, limitDisplacement } from '../src/mix-outline.js'
 import { count, pathMask } from '../src/geometry.js'
 import { compose } from '../src/loader.js'
-import { files } from './fixtures/small-export.js'
+import { files, serifFiles } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 
 it('normalizes only active faces and rejects invalid coordinates', () => {
@@ -34,16 +34,90 @@ it('reproduces each pole exactly without consulting other exports', async () => 
   }
 })
 
-it('moves five distinct outlines and adjusts ink while retaining the counter', () => {
+it('uses the balanced serif x master without growing bars or rounding corners', async () => {
+  const serif = sourceOver(serifFiles(), [])
+  const draw = (weight) => composeMixed({ serif }, '木', { shares: { serif: 1 }, weight })
+  const regular = await draw(1)
+  const bold = await draw(1.5)
+  const [bar, stem] = regular.d.split('Z')
+  const [heavyBar, heavyStem] = bold.d.split('Z')
+  expect(heavyBar).toBe(bar)
+  const width = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  expect(width(heavyStem) / width(stem)).toBeCloseTo(1.5, 2)
+  expect(bold.parts[0].d).toBe(bold.d)
+  expect(bold.stroke).toEqual([regular.stroke[0] * 1.5, regular.stroke[1]])
+  expect((await draw(1)).d).toBe(regular.d)
+})
+
+it('uses native heavy x and y masters for non-serif weighted faces above regular weight', async () => {
+  const sans = sourceOver(serifFiles(), [])
+  const regular = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1 })
+  const bold = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1.5 })
+  const [bar, stem] = regular.d.split('Z')
+  const [heavyBar, heavyStem] = bold.d.split('Z')
+  const spanX = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const spanY = (path) => {
+    const ys = [...path.matchAll(/[ML]-?[\d.]+[, ](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(spanX(heavyStem) / spanX(stem)).toBeCloseTo(1.5, 2)
+  expect(spanY(heavyBar)).toBeGreaterThan(spanY(bar))
+  expect(bold.stroke).toEqual([regular.stroke[0] * 1.5, regular.stroke[1] * 1.5])
+})
+
+it('uses master interpolation below regular weight (0.65) without hourglass distortion', async () => {
+  const sans = sourceOver(serifFiles(), [])
+  const regular = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1 })
+  const light = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 0.65 })
+  const [bar, stem] = regular.d.split('Z')
+  const [lightBar, lightStem] = light.d.split('Z')
+  const spanX = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const spanY = (path) => {
+    const ys = [...path.matchAll(/[ML]-?[\d.]+[, ](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(spanX(lightStem)).toBeLessThan(spanX(stem))
+  expect(spanY(lightBar)).toBeLessThan(spanY(bar))
+  expect(light.parts[0].d).toBe(light.d)
+  expect(light.stroke).toEqual([regular.stroke[0] * 0.65, regular.stroke[1] * 0.65])
+})
+
+it('approaches the native heavy serif pole continuously from a blend', async () => {
+  const sources = { sans: sourceOver(files, []), serif: sourceOver(serifFiles(), []) }
+  const draw = (sans) => composeMixed(sources, '木', { shares: { sans, serif: 1 - sans }, weight: 1.5 })
+  const pole = await draw(0)
+  const near = await draw(0.000001)
+  expect(pathMask(near.d, 256)).toEqual(pathMask(pole.d, 256))
+  expect(near.stroke[0]).toBeCloseTo(pole.stroke[0], 4)
+  expect(near.stroke[1]).toBeCloseTo(pole.stroke[1], 4)
+})
+
+it('keeps the generic weight path for serif drawings without a heavier master', async () => {
+  const serif = sourceOver(files, [])
+  const regular = await composeMixed({ serif }, '木', { shares: { serif: 1 } })
+  const bold = await composeMixed({ serif }, '木', { shares: { serif: 1 }, weight: 1.5 })
+  expect(count(pathMask(bold.d, 256))).toBeGreaterThan(count(pathMask(regular.d, 256)))
+})
+
+it('moves distinct outlines and adjusts ink while retaining the counter', () => {
   const drawings = FONT_STYLES.map((style, i) => {
-    const l = 80 + 24 * i,
-      r = 920 - 24 * i
-    return { d: `M${l} 100L${r} 100L${r} 900L${l} 900ZM300 300L300 700L700 700L700 300Z`, kanjivg: i === 4 }
+    const l = 80 + 20 * i,
+      r = 920 - 20 * i
+    return { d: `M${l} 100L${r} 100L${r} 900L${l} 900ZM300 300L300 700L700 700L700 300Z`, kanjivg: i === FONT_STYLES.length - 1 }
   })
   const masks = [0.65, 1, 1.5].map((weight) => {
     const mix = mixDrawings(
       drawings,
-      drawings.map(() => 0.2),
+      drawings.map(() => 1 / drawings.length),
       weight
     )
     expect(mix.kanjivg).toBe(true)
@@ -53,8 +127,9 @@ it('moves five distinct outlines and adjusts ink while retaining the counter', (
   })
   expect(masks[0]).toBeLessThan(masks[1])
   expect(masks[1]).toBeLessThan(masks[2])
-  for (let i = 0; i < 5; i++) {
-    const shares = drawings.map((_, j) => (i === j ? 0.6 : 0.1))
+  for (let i = 0; i < drawings.length; i++) {
+    const rest = 0.4 / (drawings.length - 1)
+    const shares = drawings.map((_, j) => (i === j ? 0.6 : rest))
     expect(mixDrawings(drawings, shares, 1).d).not.toBe(drawings[i].d)
   }
 })
@@ -99,20 +174,23 @@ it('keeps ready-to-edit operands across different donor cuts', () => {
   expect(mixed.parts.map((p) => p.leaf)).toEqual([0, 1])
 })
 
-it('moves the median ink position toward each of the five poles', () => {
+it('moves the median ink position toward each pole', () => {
+  const step = Math.floor(720 / FONT_STYLES.length)
   const draws = FONT_STYLES.map((_, i) => ({
-    d: `M${50 + i * 140} 100L${210 + i * 140} 100L${210 + i * 140} 900L${50 + i * 140} 900Z`
+    d: `M${50 + i * step} 100L${210 + i * step} 100L${210 + i * step} 900L${50 + i * step} 900Z`
   }))
   const centre = (d) => {
     const mask = pathMask(d, 100)
     return mask.reduce((sum, p, i) => sum + p * (i % 100), 0) / count(mask)
   }
-  const neutral = centre(mixDrawings(draws, [0.2, 0.2, 0.2, 0.2, 0.2], 1).d)
+  const equal = draws.map(() => 1 / draws.length)
+  const neutral = centre(mixDrawings(draws, equal, 1).d)
+  const rest = 0.5 / draws.length
   draws.forEach((pole, i) => {
     const biased = centre(
       mixDrawings(
         draws,
-        draws.map((_, j) => (i === j ? 0.6 : 0.1)),
+        draws.map((_, j) => (i === j ? 0.5 + rest : rest)),
         1
       ).d
     )

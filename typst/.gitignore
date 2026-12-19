@@ -1,0 +1,4 @@
+# Built style packs and the plugin build: see js/scripts/typst-pack.js and plugin/.
+/pack/*/
+/han-compose.wasm
+/.parity-*/
