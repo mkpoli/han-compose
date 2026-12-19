@@ -177,9 +177,9 @@ it('draws bars beside another part from their own glyph, not a cut spread on the
   const out = await compose(sourceOf(input), '⿰二口', { fontStyle: 'sans' })
   expect(out.origins).toContain('glyph 二')
   // 木 has an upright, so its facing cut is still taken.
-  const wood = { h: '休', i: 1, op: '⿰', ok: ['亻'], v: 1, c: { k: [1, 2], b: [450, 0, 950, 800], fr: [0, 0, 1000, 1000] } }
+  const wood = { h: '休', i: 1, op: '⿰', ok: ['亻'], v: 1, c: { k: [1, 2], b: [450, -80, 950, 820], fr: [0, 0, 1000, 1000] } }
   const foreign = { h: '𠚧', i: 0, op: '⿰', ok: ['刂'], v: 0, c: { k: [0, 1], b: [100, 100, 400, 770], fr: [0, 0, 1000, 1000] } }
-  const rest = character('休', [[100, 0, 300, 800], [450, 500, 950, 570], [670, 0, 730, 800]])
+  const rest = character('休', [[100, 0, 300, 800], [450, -60, 950, 0], [670, -80, 730, 820]])
   const more = { ...entries, 休: rest }
   const trees = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...more })), ...shards('g', Object.entries(more)), ...shards('p', [['L\t木', [foreign]], ['R\t木', [wood]]]) }
   expect((await compose(sourceOf(trees), '⿰木口', { fontStyle: 'sans' })).origins.some(origin => origin.endsWith(' 休'))).toBe(true)

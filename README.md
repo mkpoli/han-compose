@@ -59,7 +59,8 @@ uv run scripts/compose_ids.py draw-many sequences.txt out/
 ```
 
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
-and lists those it cannot draw.
+with CJK compatibility ideographs kept as written (艹 U+FA5E is the split grass head), and lists those
+it cannot draw.
 
 Every command takes `--style sans` (the default), `--style serif`, `--style woodblock`, `--style fangsong`,
 `--style regular` or `--style pen-writing`. Each style has its own fonts and models: a style's model is cached as
