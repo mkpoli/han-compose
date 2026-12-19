@@ -61,11 +61,12 @@ Options after `--` go to Typst; `eval`, which reads the calls, gets the ones it 
 is given. Export files are cached under `~/.cache/han-compose/exports`, since an export's files
 never change under its URL.
 
-Run inside a han-compose checkout, the CLI draws every missing style from that checkout's Python
-composer (`uv run scripts/compose_ids.py draw-json`, needing `uv` and the checkout's fonts and
-models); `--python-project DIR` names another checkout, and `--published` forces the public exports.
-The table records the checkout's commit and a digest of its sources, data and cached fonts/models, so
-a changed checkout draws its styles again. `--python-project` cannot be combined with `--export`.
+Run inside a han-compose checkout (or any of its subdirectories), the CLI draws every missing style
+from that checkout's Python composer (`uv run scripts/compose_ids.py draw-json`, needing `uv` and the
+checkout's fonts and models); `--python-project DIR` names another checkout, while `--published` or
+passing `--export` draws from the public exports instead. `--python-project` cannot be combined with
+`--export` or `--published`. The table records the checkout's commit and a digest of its sources, data
+and cached fonts/models, so a changed checkout draws its styles again.
 
 ## API
 

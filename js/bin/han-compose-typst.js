@@ -64,8 +64,7 @@ function parseArgs(/** @type {string[]} */ argv) {
   if (pythonProject && exports) fail('--python-project draws every style from the checkout; it cannot take --export')
   if (pythonProject && published) fail('--published and --python-project choose different drawings')
   if (!pythonProject && !exports && !published) {
-    const checkout = [process.cwd(), resolve(import.meta.dirname, '..', '..')].find(isCheckout)
-    if (checkout) pythonProject = checkout
+    pythonProject = findCheckout(process.cwd()) ?? findCheckout(import.meta.dirname)
   }
   if (!['sync', 'compile', 'watch'].includes(command) || !positional.length || positional.length > (command === 'sync' ? 1 : 2)) fail(USAGE)
   const doc = resolve(positional[0])
@@ -83,6 +82,16 @@ function isCheckout(dir) {
   return existsSync(join(dir, 'scripts', 'compose_ids.py'))
     && existsSync(join(dir, 'pyproject.toml'))
     && existsSync(join(dir, 'typst', 'typst.toml'))
+}
+
+/** The nearest han-compose checkout containing `dir` or one of its ancestors. @param {string} dir */
+function findCheckout(dir) {
+  for (;;) {
+    if (isCheckout(dir)) return dir
+    const parent = dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
 }
 
 /** The Typst options `eval` accepts, out of those given for compiling. @param {string[]} args */

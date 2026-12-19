@@ -162,7 +162,8 @@ uv run scripts/compose_ids.py export-web-compare published/ out/
 
 In Typst, the package in [`typst/`](typst/README.md) sets a composed character inline as text:
 `#han("⿰亻哥")`. `han-compose-typst` draws the document's sequences from a checkout's Python
-composer when run in one (or with `--python-project`), and from the public exports otherwise.
+composer when run in one (or with `--python-project`), and from the public exports otherwise;
+`--published` forces the exports.
 
 Fonts download to `cache/fonts/` on first use. `$HAN_COMPOSE_CACHE` points the cache elsewhere.
 `COMPOSE_GUIDE` points at a folder of `guide-*.onnx`.
