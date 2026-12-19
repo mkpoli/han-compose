@@ -92,15 +92,20 @@ compares the plugin with the JS composer reading the same pack.
 
 ## Sample sheet
 
-`typst/samples/samples.typ` draws each sample four ways: the style font's own glyph, `#han`, the JS
-composer's SVG and the Python composer's SVG, with the overlap of their ink at 96 px. Encoded
-characters are drawn from their sequences without their own glyphs, and passages of the 千字文 and two
-Tang poems are set in the font and composed. Build it from `js/`; Python draws from the checkout's fonts
-and models:
+`typst/samples/samples.typ` draws each sample four ways: the style font's own glyph, `#han` (from a
+glyph table the generator writes from the checkout's Python composer), the JS composer's SVG from the
+published exports and the Python composer's SVG from the checkout, with the overlap of their ink at
+96 px. Encoded characters are drawn from their sequences without their own glyphs, and passages of the
+千字文 and two Tang poems are set in the font and composed. Build the package first
+(`scripts/build_typst_package.sh`), then build the sheet from `js/`; Python draws from the checkout's
+fonts and models:
 
 ```sh
 bun scripts/typst-parity.js [--styles sans,serif] [--python-project ..]
 ```
+
+`--styles` limits the sheet and its glyph table to those styles; a direct compile shows the styles
+the table holds.
 
 The samples in `samples.json` come from the IDS Workshop's font comparison: the opening of the
 [千字文](https://zh.wikisource.org/wiki/千字文) and 靜夜思 and 江雪 from Wikisource, the first basic

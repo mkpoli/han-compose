@@ -1,14 +1,14 @@
 // @ts-check
-// The Typst sample sheet's parity data: every sample drawn by the Typst package, the JS composer and
-// the Python composer, scored against each other and against the style font's own glyph, then the
-// sheet compiled.
+// The Typst sample sheet's parity data: every sample drawn by the Typst package, the published JS
+// export and the checkout's Python composer, scored against each other and against the style font's
+// own glyph, then the sheet compiled.
 //
 //   bun scripts/typst-parity.js [--styles sans,serif] [--python-project DIR] [--out FILE.pdf]
 //
-// The Typst package draws from the glyph table `han-compose-typst sync` writes from the JS composer;
-// JS draws from the public exports, Python from the checkout's fonts and models under
-// `--python-project` (default: this repository). Every drawing is rasterised by Typst at 96 px, the
-// style fonts read from that checkout's `cache/fonts`, and the scores are the intersection over union of ink.
+// The Typst package draws from a glyph table this script writes from the checkout's Python composer;
+// JS draws from the published exports, Python from the checkout itself under `--python-project`
+// (default: this repository). Every drawing is rasterised by Typst at 96 px, the style fonts read
+// from that checkout's `cache/fonts`, and the scores are the intersection over union of ink.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { cachedFetch } from '../bin/export-cache.js'
 import { compose } from '../src/loader.js'
 import { drawingSvg } from '../src/drawing-svg.js'
 import { exportSource, sourceFor } from '../src/source.js'
-import { FONT_STYLES, PUBLIC_EXPORTS, eachLimited, tableKey } from '../src/typst.js'
+import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, svgRecord, tableKey } from '../src/typst.js'
 
 const args = process.argv.slice(2)
 const flag = (/** @type {string} */ name) => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined }
@@ -39,11 +39,11 @@ for (const name of readdirSync(join(python, 'cache', 'fonts'))) {
 const styles = (flag('--styles') ?? FONT_STYLES.join(',')).split(',')
 for (const style of styles) if (!FONT_STYLES.includes(/** @type {any} */ (style))) throw new Error(`no style ${style}`)
 const out = resolve(flag('--out') ?? join(DIR, 'samples.pdf'))
-const typstArgs = ['--root', TYPST, '--font-path', fontPath]
+const typstArgs = ['--root', TYPST, '--font-path', fontPath, '--input', `styles=${styles.join(',')}`]
 /** Raster size in pixels, as `bench` scores at. */
 const SIZE = 96
 
-/** @type {{ sets: { id: string, rows: { ids: string, char: string }[] }[] }} */
+/** @type {{ sets: { id: string, rows: { ids: string, char: string }[] }[], sequences: Record<string, string> }} */
 const samples = JSON.parse(readFileSync(join(DIR, 'samples.json'), 'utf8'))
 const rows = [...new Map(samples.sets.flatMap(set => set.rows).map(row => [tableKey(row.ids, row.char), row])).values()]
 
@@ -55,20 +55,25 @@ function run(command, argv, options = {}, allowed = [0]) {
   return String(result.stdout)
 }
 
-// The sheet reads the parity data, so it must exist before the glyph table can be synced.
-const previous = existsSync(PARITY) ? JSON.parse(readFileSync(PARITY, 'utf8')) : null
-if (!previous) writeFileSync(PARITY, JSON.stringify({ format: 1, styles: {} }) + '\n')
-console.error('syncing the glyph table')
-// A drawing the composer cannot make exits 1 after the rest are written, and the summary line says
-// how many failed: the sheet shows those as missing. Any other exit 1 is a crash.
-const synced = spawnSync('node', [join(ROOT, 'js', 'bin', 'han-compose-typst.js'), 'sync', SHEET, '--', ...typstArgs], { encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] })
-process.stderr.write(synced.stderr ?? '')
-if (synced.status !== 0 && !(synced.status === 1 && / uses, \d+ drawn, \d+ failed$/m.test(synced.stderr))) {
-  throw new Error(`han-compose-typst sync exited with ${synced.signal ?? synced.status}`)
+/** Draws `items` in `style` with the checkout's Python composer, once more where the process was killed. @param {string} style @param {{ sequence: string, exclude: string[] }[]} items */
+function drawPython(style, items) {
+  const input = JSON.stringify(items)
+  const argv = ['run', '--project', python, 'python', join(ROOT, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style]
+  const attempt = () => JSON.parse(run('uv', argv, { input, cwd: python }))
+  try {
+    return attempt()
+  } catch (error) {
+    console.error(`${style}: Python stopped (${/** @type {Error} */ (error).message.slice(0, 200)}); drawing again`)
+    return attempt()
+  }
 }
+
+const previous = existsSync(PARITY) ? JSON.parse(readFileSync(PARITY, 'utf8')) : null
 
 /** @type {Record<string, Record<string, { js: string | null, python: string | null, iou: Record<string, number | null> }>>} */
 const parity = {}
+/** @type {Record<string, Record<string, string>>} */
+const passageDrawings = {}
 /**
  * What Python's drawings are kept under: the checkout's commit and the files it draws from that git
  * does not track (fonts and models in `cache/`), or null where its tracked files differ from the commit.
@@ -107,26 +112,51 @@ for (const style of styles) {
   // Python's drawings are kept per style under the checkout's commit, and only those missing are drawn.
   const kept = join(DIR, `.python-${style}.json`)
   const cache = existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')) : null
+  const sequenceRows = Object.entries(samples.sequences)
+  const sequenceKey = createHash('sha256').update(JSON.stringify(sequenceRows)).digest('hex').slice(0, 16)
+  const savedPassages = commit && cache?.passages?.commit === commit && cache.passages.key === sequenceKey
+  /** @type {Record<string, string | null>} */
+  const passages = savedPassages ? { ...cache.passages.drawings } : {}
   /** @type {Record<string, string | null>} */
   const drawings = commit && cache?.commit === commit ? cache.drawings : {}
   const todo = rows.filter(row => !(tableKey(row.ids, row.char) in drawings))
   console.error(`${style}: Python, ${todo.length} to draw`)
   if (todo.length) {
-    const input = JSON.stringify(todo.map(row => ({ sequence: row.ids, exclude: row.char ? [row.char] : [] })))
-    const argv = ['run', '--project', python, 'python', join(ROOT, 'scripts', 'compose_ids.py'), 'draw-json', '--style', style]
-    // A process killed from outside, as a full memory slice kills one, is run once more.
-    let drawn
-    try {
-      drawn = JSON.parse(run('uv', argv, { input, cwd: python }))
-    } catch (error) {
-      console.error(`${style}: Python stopped (${/** @type {Error} */ (error).message.slice(0, 200)}); drawing again`)
-      drawn = JSON.parse(run('uv', argv, { input, cwd: python }))
-    }
+    const drawn = drawPython(style, todo.map(row => ({ sequence: row.ids, exclude: row.char ? [row.char] : [] })))
     todo.forEach((row, at) => { drawings[tableKey(row.ids, row.char)] = drawn[at] })
-    if (commit) writeFileSync(kept, JSON.stringify({ commit, drawings }))
+    if (commit) writeFileSync(kept, JSON.stringify({ commit, drawings, ...(savedPassages ? { passages: { commit, key: sequenceKey, drawings: passages } } : {}) }))
   }
   for (const row of rows) parity[style][tableKey(row.ids, row.char)].python = drawings[tableKey(row.ids, row.char)] ?? null
+  // The passages' drawings, kept the same way, for the Typst table and the composed passages.
+  const passageTodo = sequenceRows.filter(([char]) => !(char in passages))
+  console.error(`${style}: Python passages, ${passageTodo.length} to draw`)
+  if (passageTodo.length) {
+    const drawn = drawPython(style, passageTodo.map(([char, ids]) => ({ sequence: ids, exclude: [char] })))
+    passageTodo.forEach(([char], at) => { passages[char] = drawn[at] })
+    if (commit) writeFileSync(kept, JSON.stringify({ commit, drawings, passages: { commit, key: sequenceKey, drawings: passages } }))
+  }
+  passageDrawings[style] = /** @type {Record<string, string>} */ (Object.fromEntries(Object.entries(passages).filter(([, svg]) => typeof svg === 'string')))
 }
+
+// The Typst glyph table, from the checkout's drawings: the table rows and the passages.
+/** @type {{ format: number, bases: Record<string, string>, glyphs: Record<string, Record<string, { path: (string | number)[][] } | { svg: string }>> }} */
+const glyphs = { format: TABLE_FORMAT, bases: {}, glyphs: {} }
+for (const style of styles) {
+  /** @type {Record<string, { path: (string | number)[][] } | { svg: string }>} */
+  const records = {}
+  for (const row of rows) {
+    const svg = parity[style][tableKey(row.ids, row.char)].python
+    if (svg) records[tableKey(row.ids, row.char)] = svgRecord(svg)
+  }
+  for (const [char, ids] of Object.entries(samples.sequences)) {
+    const svg = passageDrawings[style]?.[char]
+    if (svg) records[tableKey(ids, char)] = svgRecord(svg)
+  }
+  glyphs.glyphs[style] = Object.fromEntries(Object.entries(records).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+  glyphs.bases[style] = `python:${commit ?? 'working tree'}`
+}
+writeFileSync(join(DIR, 'han-glyphs.json'), JSON.stringify(glyphs) + '\n')
+console.error('wrote the glyph table from the checkout')
 
 // One 96 px page per drawing: Typst, JS, Python and the font's glyph of each sample in each style.
 const KINDS = /** @type {const} */ (['typst', 'js', 'python', 'font'])
@@ -134,7 +164,7 @@ rmSync(WORK, { recursive: true, force: true })
 mkdirSync(WORK, { recursive: true })
 writeFileSync(join(WORK, 'drawings.json'), JSON.stringify(parity))
 writeFileSync(join(WORK, 'raster.typ'), `#import "/lib.typ": han-compose, lifts
-#let han = han-compose(path("/samples/han-glyphs.json"))
+#let han = han-compose(glyphs: path("/samples/han-glyphs.json"))
 #let drawings = json("drawings.json")
 #let rows = json(bytes(${JSON.stringify(JSON.stringify(rows))}))
 #let fonts = json("/samples/fonts.json")
@@ -178,7 +208,7 @@ for (const style of styles) {
     const [typst, js, py, font] = KINDS.map(() => ink(page++))
     const entry = parity[style][tableKey(row.ids, row.char)]
     entry.iou = {
-      'typst-js': iou(typst, js),
+      'typst-python': entry.python ? iou(typst, py) : null,
       'python-js': entry.python ? iou(py, js) : null,
       'typst-font': row.char ? iou(typst, font) : null,
       'python-font': row.char && entry.python ? iou(py, font) : null,
@@ -197,8 +227,8 @@ for (const style of styles) {
     const values = entries.map(entry => entry.iou[name]).filter(value => typeof value === 'number')
     return values.length ? (values.reduce((a, b) => a + /** @type {number} */ (b), 0) / values.length).toFixed(3) : '–'
   }
-  const low = entries.filter(entry => (entry.iou['typst-js'] ?? 1) < 0.98).length
-  console.log(`${style}\tT–J ${mean('typst-js')}\tP–J ${mean('python-js')}\tT–F ${mean('typst-font')}\tP–F ${mean('python-font')}\tT–J below 0.98: ${low}`)
+  const low = entries.filter(entry => (entry.iou['typst-python'] ?? 1) < 0.98).length
+  console.log(`${style}\tT–P ${mean('typst-python')}\tP–J ${mean('python-js')}\tT–F ${mean('typst-font')}\tP–F ${mean('python-font')}\tT–P below 0.98: ${low}`)
 }
 console.error('compiling the sheet')
 run('typst', ['compile', SHEET, out, ...typstArgs])
