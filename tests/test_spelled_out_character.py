@@ -18,6 +18,7 @@ def _composer(sequences: dict[str, str], **options) -> C.Composer:
 
 
 SEQUENCES = {"喃": "⿰口南", "𬞑": "⿱艹喃", "口": "口", "南": "南", "艹": "艹"}
+COMPOUND = {"辰": "辰", "曲": "曲", "雨": "雨", "農": "⿱曲辰", "𩅽": "⿱雨農"}
 
 
 def test_operands_that_spell_a_character_are_joined_from_the_innermost_out() -> None:
@@ -35,3 +36,16 @@ def test_a_character_spelled_out_is_drawn_as_its_glyph() -> None:
 def test_an_excluded_character_is_not_joined() -> None:
     c = _composer(SEQUENCES, exclude={"喃"})
     assert c._joined(C.parse("⿱艹⿰口南")) == C.parse("⿱艹⿰口南")
+
+
+def test_an_atomic_variant_names_the_character_it_is_written_as() -> None:
+    c = _composer(COMPOUND)
+    assert C.atomic_variants()["𮝾"] == "辰"
+    assert c._joined(C.parse("⿱雨⿱曲𮝾")) == ("⿱", "雨", "農")
+    assert [p.origin for p in c.compose("⿱雨⿱曲𮝾")] == ["glyph 𩅽"]
+
+
+def test_an_attested_alias_description_draws_its_character() -> None:
+    c = _composer({"爽": "⿻大㸚"})
+    assert c.by_sequence["⿱亠⿻人⿱从丛"] == "爽"
+    assert [p.origin for p in c.compose("⿱亠⿻人⿱从丛")] == ["glyph 爽"]

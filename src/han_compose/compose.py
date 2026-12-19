@@ -1059,6 +1059,20 @@ def atomic_characters() -> set[str]:
 
 
 @cache
+def atomic_variants() -> dict[str, str]:
+    """Each atomic character another is written as (丄 → 上, 𮝾 → 辰), the entry column of
+    `data/vocab/han-atomic.tsv`."""
+    return {row[0]: row[1] for row in read_rows("han-atomic.tsv") if row[0] != row[1]}
+
+
+@cache
+def sequence_aliases() -> dict[str, str]:
+    """Attested descriptions drawn as an encoded character whose own sequence differs
+    (`data/vocab/han-ids-aliases.tsv`)."""
+    return {row[0]: row[1] for row in read_rows("han-ids-aliases.tsv")}
+
+
+@cache
 def constructs() -> dict[str, dict]:
     """Sequences whose last operands are one known construct, by sequence: the host character, the
     piece to keep (top or bottom of its glyph) and how many of the sequence's parts to keep."""
@@ -2549,6 +2563,9 @@ class Composer:
             for twin in same_shape_twins(seq):
                 if twin not in owned:
                     found.setdefault(twin, char)
+        for seq, char in sequence_aliases().items():
+            if self.font.has(char):
+                found.setdefault(seq, char)
         return found
 
     @cached_property
@@ -4586,8 +4603,13 @@ class Composer:
 
     def _joined(self, node: Node) -> Node:
         """`node` with each operand that spells a drawn character replaced by that character, from
-        the innermost out: ⿱艹⿰口南 as ⿱艹喃."""
+        the innermost out: ⿱艹⿰口南 as ⿱艹喃; an atomic variant names the character it is
+        written as (𮝾 as 辰, so ⿱雨⿱曲𮝾 as ⿱雨農)."""
         if type(node) is not tuple:
+            if isinstance(node, str):
+                base = atomic_variants().get(node)
+                if base is not None and base not in self.exclude:
+                    return base
             return node
         operands = []
         for operand in node[1:]:

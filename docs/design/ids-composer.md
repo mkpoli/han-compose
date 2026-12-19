@@ -44,7 +44,10 @@ editor can put its placeholder in the box the layout gave it.
   like the target's, averaged; at the top level in the em, where the designer placed them.
 - A part comes from a character that draws it in the same place, in the positional form Japanese
   characters write there (𤣩 for 王 on the left), with the stroke count that operand usually has
-  there; a nested sequence a character draws whole is taken whole.
+  there; a nested sequence a character draws whole is taken whole. An atomic variant names the
+  character it is written as (𮝾 as 辰, so ⿱雨⿱曲𮝾 as 𩅽 through ⿱曲辰 as 農), and
+  `data/vocab/han-ids-aliases.tsv` names the character an attested description spells
+  (⿱亠⿻人⿱从丛 as 爽).
 - A sequence is BabelStone's, unless a hand-written row in `data/vocab/han-ids-drawn.tsv` replaces
   it because BabelStone's sequence draws the character wrongly: 㞙's 水 sits inside 尸 above 毛, and
   㐧 is one shape whose strokes the sequence lists one by one. The row keeps the replaced sequence

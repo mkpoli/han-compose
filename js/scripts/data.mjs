@@ -2,7 +2,7 @@
 // draws without an export, and the licence texts a package needs. `data/` holds them once, for the
 // Python composer and the browser one alike; this copies the browser's share into `js/data/`, which
 // `.gitignore` leaves out and `files` publishes. Run by `prepare`, `pretest` and `prepack`.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
@@ -58,6 +58,14 @@ for (const name of ['numbered-five-context.json']) {
 for (const name of ['fallback-characters.json', 'bundled-coverage.json']) {
   copy(join(source, 'palette', name), join(into, 'palette', name))
 }
+// Atomic variants (丄 as 上) and attested alternate descriptions (⿱亠⿻人⿱从丛 as 𠁊), read by the
+// browser composer from the repository's vocab tables.
+const vocab = name => readFileSync(join(root, '..', 'data', 'vocab', name), 'utf8').split('\n')
+  .filter(line => line && !line.startsWith('#')).slice(1).map(line => line.split('\t'))
+writeFileSync(join(into, 'atomic-variants.json'), JSON.stringify(Object.fromEntries(
+  vocab('han-atomic.tsv').filter(([char, entry]) => char !== entry))))
+writeFileSync(join(into, 'han-ids-aliases.json'), JSON.stringify(Object.fromEntries(
+  vocab('han-ids-aliases.tsv').map(([sequence, char]) => [sequence, char]))))
 // The licence texts a published package carries, and the code licence beside them.
 copy(join(root, '..', 'LICENSE'), join(root, 'LICENSE'))
 for (const name of readdirSync(join(source, 'licences'))) {
