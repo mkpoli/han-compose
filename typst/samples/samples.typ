@@ -12,6 +12,13 @@
 #let han = han-compose(glyphs: glyphs)
 #let present = styles.filter(s => s in glyphs.glyphs)
 #let selected = sys.inputs.at("styles", default: present.join(",")).split(",").filter(s => s in styles)
+/// Whether the table holds a drawing for `ids`, keyed as `han-compose` keys it.
+#let has-drawing(style, ids, exclude) = {
+  let key = if exclude == "" { ids } else {
+    ids + "\u{1f}" + exclude.clusters().sorted().dedup().join()
+  }
+  key in glyphs.glyphs.at(style, default: (:))
+}
 
 /// The fonts each style draws from, its main font first.
 #let fonts = json("fonts.json")
@@ -179,13 +186,13 @@ with Python, *P–J* Python with the published JS export, *T–F* and *P–F* ea
 
 = Passages
 
-The same text set twice in each style: in the style's fonts, then with every character that has a sequence
-drawn from it by `#han`, without its own glyph. Characters without a sequence stay in the font.
+The same text set twice in each style: in the style's fonts, then with every character that has a
+drawing in the table set by `#han`, without its own glyph. Characters without a drawing stay in the font.
 
 #let composed(style, line) = {
   let drawn(c) = {
     let ids = samples.sequences.at(c, default: none)
-    if ids == none { c } else { han(ids, style: style, exclude: c) }
+    if ids == none or not has-drawing(style, ids, c) { c } else { han(ids, style: style, exclude: c) }
   }
   line.clusters().map(drawn).join()
 }
