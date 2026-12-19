@@ -2673,6 +2673,8 @@ export class Composer {
     if (typeof node !== 'string') {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
+      const joined = this.bySequence(keyOf(this.joined(node)))
+      if (joined && !this.excluded(joined) && !seen.has(joined) && this.rec(joined)?.G) return this.ink(joined, seen)
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
@@ -2706,6 +2708,8 @@ export class Composer {
     }
     const key = this.renderKey(node), record = this.rec(key)
     if (!this.excluded(key) && record?.G) return record.G.p.length
+    const joined = this.bySequence(keyOf(this.joined(node)))
+    if (joined && !this.excluded(joined) && !seen.has(joined) && this.rec(joined)?.G) return this.rec(joined).G.p.length
     const counts = node.slice(1).map(n => this.outlines(n, seen))
     return counts.every(Boolean) ? counts.reduce((a, b) => a + b, 0) : 0
   }

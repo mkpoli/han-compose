@@ -20,6 +20,10 @@ describe('spelling aliases', () => {
       ['⿱雨農', { k: '⿱雨農', e: '𩅽' }],
     ])
     expect((await compose(source, '⿱雨⿱曲𮝾')).origins).toEqual(['glyph 𩅽'])
+    await source.ready()
+    const c = new Composer(source.store())
+    expect(c.ink(c.parse('⿱雨⿱曲𮝾'))).toBe(c.ink('𩅽'))
+    expect(c.outlines(c.parse('⿱雨⿱曲𮝾'))).toBe(c.outlines('𩅽'))
   })
   it('draws an attested description as its character', async () => {
     const source = sourceOf([glyph('爽')])
