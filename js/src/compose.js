@@ -1725,6 +1725,15 @@ function dottedBeside(h) {
 /** The place of the first part under each operator of two parts set apart. */
 const TWO_PART = new Map([['⿱', 'T'], ['⿰', 'L']])
 
+/** A number for each object asked about, the same for as long as it lives. */
+const TAGS = new WeakMap()
+let tags = 0
+const tagOf = (object) => {
+  let tag = TAGS.get(object)
+  if (tag === undefined) TAGS.set(object, (tag = ++tags))
+  return tag
+}
+
 export class Composer {
   /**
    * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
@@ -6685,8 +6694,9 @@ export class Composer {
       peers.push(r)
       if (peers.length > STROKE_PEERS) break
     }
-    // A verdict holds for the cuts it was weighed against: another call may rank others.
-    const id = [written, place, ...peers.map(p => p.host)].join('\t')
+    // A verdict holds for the cuts it was weighed against: another call may rank others, and a
+    // host may give more than one cut of the operand there.
+    const id = [written, place, ...peers.map(p => tagOf(p.row[1].record ?? p.piece))].join('\t')
     let verdicts = this.strokeVerdicts.get(id)
     if (!verdicts) this.strokeVerdicts.set(id, (verdicts = new Map()))
     const glyph = typeof written === 'string' && [...written].length === 1 && !C.COMBINING_PLACES.includes(place)

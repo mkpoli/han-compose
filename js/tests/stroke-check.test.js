@@ -115,6 +115,13 @@ describe('a composer ranking cuts of 貝', () => {
     const kept = composer.strokesKept([甲, ...['乙', '丙', '丁', '戊'].map((h) => row(h, whole))], '貝', 'B')
     expect(kept.map((r) => r[1].record.h)).toEqual(['乙', '丙', '丁', '戊'])
   })
+  it('weighs a cut again beside another cut of the same host', () => {
+    const hosts = ['乙', '丙', '丁', '戊']
+    const first = composer.strokesKept([甲, ...hosts.map((h) => row(h, whole))], '貝', 'B')
+    const again = composer.strokesKept([甲, ...hosts.map((h) => row(h, footless))], '貝', 'B')
+    expect(first.map((r) => r[1].record.h)).toEqual(hosts)
+    expect(again.map((r) => r[1].record.h)).toEqual(['甲', ...hosts])
+  })
   it('weighs a cut again beside other cuts', () => {
     const kept = composer.strokesKept(
       [甲, ...['己', '庚', '辛', '壬'].map((h) => row(h, footless))],

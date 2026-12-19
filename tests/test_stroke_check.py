@@ -92,3 +92,21 @@ def test_a_piece_knows_its_own_cut_among_its_fellows():
     whole = compose.Part(shell() + feet())
     assert compose._stroke_sign(whole) == compose._stroke_sign(compose.Part(shell() + feet()))
     assert compose._stroke_sign(whole) != compose._stroke_sign(compose.Part(shell() + feet()[1:]))
+
+
+def test_a_piece_has_no_vote_from_another_cut_of_its_own_host(monkeypatch):
+    """A host holding the operand twice gives its first piece to the fellows; the second piece of
+    that host is weighed without it."""
+    from types import SimpleNamespace
+
+    c = compose.Composer(SimpleNamespace(own=lambda _: False), {}, weighted=True)
+    whole, bare = shell() + feet(), shell()
+    near = shell() + [rect(150, 152, 230, 280), rect(370, 150, 450, 280)]
+    cuts = {"甲": whole, "庚": whole, "辛": whole, **{h: bare for h in "乙丙丁戊己"}}
+    tree = ("⿱", "貝", "貝")
+    c.__dict__["_index"] = ({("B", "貝"): [(h, tree, (), 1) for h in cuts]}, {})
+    monkeypatch.setattr(c, "_host_node", lambda h, *_, **__: SimpleNamespace(pieces=[None, compose.Part(cuts[h])]))
+    piece = compose.Part(near)
+    assert compose._stroke_sign(piece) != compose._stroke_sign(compose.Part(whole))
+    assert c._strokes_kept(piece, "B", "貝")
+    assert not c._strokes_kept(piece, "B", "貝", "甲")

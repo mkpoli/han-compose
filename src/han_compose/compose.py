@@ -2821,12 +2821,14 @@ class Composer:
                     best = rank, pieces
         return None if best is None else best[1]
 
-    def _cut(self, part: Part, node: tuple, strict: bool = True) -> tuple[list[Part], float] | None:
+    def _cut(self, part: Part, node: tuple, strict: bool = True,
+             host: str | None = None) -> tuple[list[Part], float] | None:
         """`part`, drawn as `node`, cut into its operands with the mean gap between them; None when
         no clean cut exists or a piece does not look like its operand. Strictly, each piece must
         also have as many strokes as that operand usually has in that place (`strokes`): the
         variable font keeps each stroke an outline of its own, so a piece with a stroke too many
-        or too few took one from its neighbour or left one behind."""
+        or too few took one from its neighbour or left one behind. `host` names the character
+        `part` belongs to, which its pieces are not compared with."""
         if node[0] not in AXIS and node[0] not in ENCLOSE:
             return None
         if node[0] in ENCLOSE:
@@ -2836,7 +2838,7 @@ class Composer:
                        if self._drawn_whole(inner, node[2])
                        and (isinstance(node[2], str) or self._drawn_whole(outer, node[1]))]
             for outer, inner in ([guided[:2]] if guided else []) + enclosures(part, node[0]) + by_side:
-                if strict and not (self._counted(outer, node[0], 0, node[1]) and self._counted(inner, node[0], 1, node[2])):
+                if strict and not (self._counted(outer, node[0], 0, node[1], host) and self._counted(inner, node[0], 1, node[2], host)):
                     continue
                 # A piece with under half its operand's own strokes is a stroke or two of something
                 # else (one stroke of 鬼 taken for 厶); a positional form keeps most of them (忄, 氵).
@@ -2870,7 +2872,7 @@ class Composer:
                 return None
         if strict:
             def counted(cut: list[Part]) -> bool:
-                return all(self._counted(p, node[0], i, n) for i, (p, n) in enumerate(zip(cut, node[1:])))
+                return all(self._counted(p, node[0], i, n, host) for i, (p, n) in enumerate(zip(cut, node[1:])))
 
             if not counted(pieces):
                 # A squashed piece may look like its operand with a stroke missing (口 without its
@@ -3188,15 +3190,15 @@ class Composer:
                 best = (sum(scores), pieces)
         return None if best is None else best[1]
 
-    def _counted(self, piece: Part, op: str, index: int, node: Node) -> bool:
-        """Whether a piece has a number of strokes its operand commonly has in that place."""
+    def _counted(self, piece: Part, op: str, index: int, node: Node, host: str | None = None) -> bool:
+        """Whether a piece of `host` has a number of strokes its operand commonly has in that place."""
         if not isinstance(node, str):
             return True
         expected = self._own_outlines(node)
         if (piece.contours and not piece.contours[0].measured and expected
                 and len(piece.contours) > expected + EXTRA_OUTLINES):
             return False
-        if not self._like_fellows(piece, slot(op, index), node):
+        if not self._like_fellows(piece, slot(op, index), node, host):
             return False
         if piece.contours and not piece.contours[0].measured and len(piece.contours) == expected:
             # Drawn with its operand's own strokes, whatever most hosts there draw (巳 left of 攵 in
@@ -3214,7 +3216,7 @@ class Composer:
         common = max(counts.values())
         return counts.get(len(piece.contours), 0) >= STROKE_SHARE * common
 
-    def _like_fellows(self, piece: Part, place: str, operand: str) -> bool:
+    def _like_fellows(self, piece: Part, place: str, operand: str, host: str | None = None) -> bool:
         """Whether a piece, scaled to a square, keeps to the shape the operand's other pieces in that
         place take there, or to its own glyph's where few hosts hold it."""
         reference = self._consensus(place, operand)
@@ -3236,20 +3238,24 @@ class Composer:
                 return False
         elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
-        return self._strokes_kept(piece, place, operand)
+        return self._strokes_kept(piece, place, operand, host)
 
-    def _strokes_kept(self, piece: Part, place: str, operand: str) -> bool:
+    def _strokes_kept(self, piece: Part, place: str, operand: str, host: str | None = None) -> bool:
         """Whether a piece neither lost a stroke of its operand nor took one of its neighbour's
         (`stroke_check`): a share of all ink misses the foot of 貝 lost from 債. It holds the
         strokes of the operand's own glyph, or those of enough of the operand's other pieces in that
-        place."""
+        place. Its own host `host` gives no other piece; with no host named, the fellow cut the same
+        as the piece is left out."""
         if not piece.contours:
             return True
-        fellows = [part for _, _, part in self._memo(self._typical, (place, operand), lambda: self._fellows(place, operand))]
-        # The piece's own host is among its fellows, cut the same: it is left out once.
-        sign = _stroke_sign(piece)
-        mine = next((k for k, part in enumerate(fellows) if _stroke_sign(part) == sign), None)
-        others = [part for k, part in enumerate(fellows) if k != mine][:stroke_check.PEERS]
+        fellows = self._memo(self._typical, (place, operand), lambda: self._fellows(place, operand))
+        if host is not None:
+            others = [part for char, _, part in fellows if char != host]
+        else:
+            sign = _stroke_sign(piece)
+            mine = next((k for k, (_, _, part) in enumerate(fellows) if _stroke_sign(part) == sign), None)
+            others = [part for k, (_, _, part) in enumerate(fellows) if k != mine]
+        others = others[:stroke_check.PEERS]
         glyph = None
         if place not in COMBINING_PLACES and operand not in self.exclude and self.font.own(operand):
             glyph = self.font.glyph(operand)
@@ -3364,16 +3370,16 @@ class Composer:
                 node = node[1 + step]
             if (found is not None and all(self._kept(p, n) for p, n in zip(found.pieces, node[1:]))
                     and not self._traded(found.pieces, node[1:])
-                    and (not strict or all(self._like_fellows(p, slot(node[0], k), n) for k, (p, n) in enumerate(zip(found.pieces, node[1:]))
+                    and (not strict or all(self._like_fellows(p, slot(node[0], k), n, char) for k, (p, n) in enumerate(zip(found.pieces, node[1:]))
                                            if isinstance(n, str)))):
                 return found
         part, node = self.font.glyph(char), tree
         for step in path:
-            cut = self._cut(part, node, strict)
+            cut = self._cut(part, node, strict, char)
             if cut is None:
                 return None
             part, node = cut[0][step], node[1 + step]
-        cut = self._cut(part, node, strict)
+        cut = self._cut(part, node, strict, char)
         if cut is None or self._traded(cut[0], node[1:]):
             return self._cover_stack_host(char, tree, path, strict)
         return Host(char, cut[0], part.box, cut[1], whole=not path, op=node[0])
@@ -3400,10 +3406,10 @@ class Composer:
             return None
         if not all(self._kept(piece, operand) for piece, operand in zip(pieces, operands)):
             return None
-        if strict and not all(self._counted(piece, node[0], k, operand)
+        if strict and not all(self._counted(piece, node[0], k, operand, char)
                               for k, (piece, operand) in enumerate(zip(pieces, operands))):
             return None
-        if strict and not all(self._like_fellows(piece, slot(node[0], k), operand)
+        if strict and not all(self._like_fellows(piece, slot(node[0], k), operand, char)
                               for k, (piece, operand) in enumerate(zip(pieces, operands))
                               if isinstance(operand, str)):
             return None
