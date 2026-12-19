@@ -2526,7 +2526,8 @@ class Composer:
         twins (`spelling_twins`) where no character, drawn or not, owns that twin, leaving stacked
         queries like `⿱鹿米` and `⿱鹿金` free to compose stacked. A sequence also names its
         character under its same-shape spellings (`same_shape_twins`: ⿰言冝 for 𧨏 ⿰訁冝) that no
-        character owns."""
+        character owns. An editorial spelling in `han-ids-drawn.tsv` also names its character under
+        the source spelling it replaces, where that spelling is no character's own."""
         found: dict[str, str] = {}
         rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
@@ -2541,6 +2542,9 @@ class Composer:
             for twin in spelling_twins(seq):
                 if twin not in owned:
                     found.setdefault(twin, char)
+        for char, _seq, source, _note in read_rows("han-ids-drawn.tsv"):
+            if source and source not in owned and char in self.sequences and self.font.has(char):
+                found.setdefault(source, char)
         for seq, char in list(found.items()):
             for twin in same_shape_twins(seq):
                 if twin not in owned:
