@@ -2844,7 +2844,9 @@ export class Composer {
       const size = (box[d + 2] - box[d]) * (scale / (d === 0 ? sx : sy)) * CUT_STRETCH
       const record = componentRecord(key, this.fontStyle) ?? componentRecord(partKey(key), this.fontStyle)
       const written = record?.u?.[this.slot(op, at)]?.[0]
-      const middle = (box[d] + box[d + 2]) / 2 + (written ? ((written[d] + written[d + 2]) / 2 - 500) / 1000 * (box[d + 2] - box[d]) : 0)
+      const em = d === 0 ? (EM_BOX[0] + EM_BOX[2]) / 2 : (EM_BOX[1] + EM_BOX[3]) / 2
+      const emSpan = d === 0 ? EM_BOX[2] - EM_BOX[0] : EM_BOX[3] - EM_BOX[1]
+      const middle = (box[d] + box[d + 2]) / 2 + (written ? ((written[d] + written[d + 2]) / 2 - em) / emSpan * (box[d + 2] - box[d]) : 0)
       cell[d] = Math.max(box[d], Math.min(middle - size / 2, box[d + 2] - size))
       cell[d + 2] = cell[d] + size
     }

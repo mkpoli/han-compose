@@ -30,9 +30,10 @@ const placeOf = (op, at) => constants.SLOTS[op]?.[at] ?? `${op}${at}`
 /** A description with each kana zi.tools names a Han component by (リ of ⿰リ帚 for 帰) spelled as that
  *  component, where the component's hosts write it and a Han part stands beside it. A kana beside
  *  no Han part keeps its form (⿱コト is the kana ligature, in ⿰⿱コト帚 too), and so does a kana
- *  where the component is never written.
- *  @param {string} text */
-export function spellKanaComponents(text) {
+ *  where the component is never written or the face has no cut for it. A missing `fontStyle` asks
+ *  whether any face can spell it.
+ *  @param {string} text @param {string | null} [fontStyle] */
+export function spellKanaComponents(text, fontStyle = null) {
   if (!HAN.test(text) || !KANA_NAMED.test(text)) return text
   let tree
   try { tree = parseDescription(text) } catch { return text }
@@ -42,6 +43,7 @@ export function spellKanaComponents(text) {
     if (isNode(part)) return spell(part)
     const named = typeof part === 'string' ? kanaNames[part] : null
     if (!named?.places.includes(placeOf(node.op, at))) return part
+    if (fontStyle !== null && !named.styles.includes(fontStyle)) return part
     if (!node.parts.some((other, i) => i !== at && HAN.test(writeDescription(other)))) return part
     changed = true
     return named.key

@@ -382,7 +382,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   // Loose marks hang off the drawing; they are not leaves of it.
   const { base: written, marks } = splitDescription(work)
-  const base = spellKanaComponents(written)
+  const base = spellKanaComponents(written, fontStyle)
   const arity = ch => { const c = source.manifest.constants; return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0 }
   const description = normaliseHangul(hangulOfIds(base) ?? base, arity)
   // A partitioned glyph lays its leaves out from its own outlines, so its record loads before the layout.
@@ -451,7 +451,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0
   }
   const { base: written, marks } = splitDescription(work)
-  const base = spellKanaComponents(written)
+  const base = spellKanaComponents(written, fontStyle)
   if (layout === 'cells' && marks) throw new LookupError('Cells layout does not draw loose marks.')
   // A Hangul syllable described letter by letter draws as the syllable: ⿰ㄱㅏ is 가.
   const syllable = hangulOfIds(base)
