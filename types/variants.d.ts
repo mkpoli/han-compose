@@ -8,6 +8,12 @@
 export declare function variationSequences(base: string, { fetch: get }?: {
     fetch?: (url: string) => Promise<Response>;
 }): Promise<Map<string, string[]>>;
+/** The CJK compatibility ideograph a standardized variation sequence stands for: 艹 U+8279 U+FE01 is
+ *  艹 U+FA5E, 勺 U+52FA U+FE01 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
+ *  ideograph its unified ideograph with U+FE00 onward, counted in code point order among the
+ *  compatibility ideographs of that unified ideograph. Null for any other key.
+ *  @param {string} key */
+export declare function compatibilityIdeograph(key: string): string | null;
 export declare const grassIVS: Readonly<{
     connected: "艹󠄀";
     split: "艹󠄂";
