@@ -1,0 +1,128 @@
+"""The enclosure and vertical-stack rules ported from the JS engine."""
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from han_compose import compose as C
+
+
+def rectangle(x0, y0, x1, y1):
+    points = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], dtype=float)
+    return C.Part([C.Contour(ops=[], light=points, heavy=points)])
+
+
+def placed(box, origin="glyph"):
+    return C.Placed(rectangle(*box), box, box, origin=origin)
+
+
+def test_wide_band_stretch_widens_square_glyphs_but_not_skinny_strokes():
+    band = (0, 0, 800, 200)
+    assert C._wide_band_stretch((60, -80, 940, 840), band) == max(C.STRETCH, C.CELL_STRETCH)
+    assert C._wide_band_stretch((450, 0, 550, 800), band) == C.STRETCH
+
+
+def test_learned_falls_back_to_the_own_glyph_when_a_host_cut_exceeds_stretch():
+    bar = rectangle(100, 420, 900, 500)
+    frame = rectangle(120, -60, 880, 760)
+    font = SimpleNamespace(glyph={"一": bar, "冂": frame}.get, own=lambda _: True, stem=((80, 80), (80, 80)))
+    c = SimpleNamespace(
+        font=font, exclude=set(), reuse=False, standalone=None, hosted=True,
+        _learned_boxes=lambda op, keys, region: [(120, 330, 880, 415), (180, -55, 840, 295)],
+        _host=lambda op, i, child, siblings, box, **kw: (
+            (C.Host("元", [rectangle(320, 640, 680, 730)], (0, 0, 100, 100), 0), 0) if i == 0 else None),
+        _node=lambda child, box: [C.Placed(rectangle(*box), box, box, origin=f"glyph {child}")],
+        _kin=lambda *args: None,
+        _space=lambda *args: None,
+        _stretch=C.Composer._stretch,
+        ink=lambda _: 1.0,
+    )
+    drawn = C.Composer._learned(c, "⿱", ["一", "冂"], None)
+    assert drawn is not None
+    top = next(p for p in drawn if p.origin == "glyph 一")
+    assert top.target[3] - top.target[1] < 110
+    frame_part = next(p for p in drawn if p.origin == "glyph 冂")
+    assert frame_part.target[2] - frame_part.target[0] > 600
+
+
+def test_covering_enclosure_shrinks_the_room_and_caps_flat_inner_glyphs(monkeypatch):
+    room = (100, 100, 800, 800)
+    expected_room = C._shrunk(room, C.OPENING_SHARE)
+    seen = []
+    fitted_rooms = []
+
+    def node(child, box):
+        seen.append((child, box))
+        return [C.Placed(rectangle(*box), box, box, origin=f"glyph {child}")]
+
+    c = SimpleNamespace(font=SimpleNamespace(stem=((80, 80), (80, 80))), exclude=set(),
+                        _node=node, _room=lambda op, outer, region: room)
+    monkeypatch.setattr(C, "_fit_inside",
+                        lambda outer, inner, region, stem, **kw: fitted_rooms.append(kw.get("room")) or True)
+    C.Composer._shares(c, "⿵", ["𰀃", "亠"], (0, 0, 1000, 1000))
+    assert seen[1][1] == expected_room
+    assert fitted_rooms == [expected_room]
+    flat = C.Placed(rectangle(50, 370, 950, 660), (50, 370, 950, 660), expected_room)
+    C._cap_flat_inner([flat], expected_room)
+    assert flat.target == C.fitted((50, 370, 950, 660), expected_room, 1.15)
+
+
+def test_cap_flat_inner_bounds_vertical_stretch():
+    room = (100, 100, 800, 800)
+    flat = C.Placed(rectangle(50, 370, 950, 660), (50, 370, 950, 660), room)
+    C._cap_flat_inner([flat], room)
+    assert flat.target == C.fitted((50, 370, 950, 660), room, 1.15)
+    assert (flat.target[3] - flat.target[1]) < (room[3] - room[1])
+
+
+def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
+    face = (0, 0, 1000, 1000)
+    squashed = (74, 43, 920, 754)
+    inner = (334, 367, 623, 456)
+
+    def composer(unseen):
+        table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0 if unseen else 1, 0))
+        layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
+        return SimpleNamespace(exclude=set(), face=face, layout=layout)
+
+    boxes = C.Composer._learned_boxes(composer(True), "⿵", ["𰀃", "亠"], None)
+    assert boxes[0] == face
+    boxes = C.Composer._learned_boxes(composer(False), "⿵", ["𰀃", "亠"], None)
+    assert boxes[0] == squashed
+
+
+def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
+    opening = (100, 100, 900, 900)
+    expected = C._shrunk(opening, C.OPENING_SHARE)
+    inner_boxes = []
+    fit_rooms = []
+    outer = placed((40, 420, 960, 840), "glyph 𰀃")
+    font = SimpleNamespace(glyph=lambda ch: None, own=lambda _: True, stem=((80, 80), (80, 80)))
+    table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0, 0))
+    layout = SimpleNamespace(table=table)
+
+    def node(child, box):
+        if child == "亠":
+            inner_boxes.append(box)
+            return [C.Placed(rectangle(50, 370, 950, 660), (50, 370, 950, 660), box, origin="glyph 亠")]
+        return [outer]
+
+    c = SimpleNamespace(
+        font=font, exclude=set(), face=(0, 0, 1000, 1000), layout=layout, reuse=False, standalone=None,
+        _learned_boxes=lambda op, keys, region: [(40, 420, 960, 840), (334, 367, 623, 456)],
+        _host=lambda *args, **kw: None,
+        _node=node,
+        _room=lambda op, outer_group, region: opening,
+        _enclosed_room=lambda *args: None,
+        _kin=lambda *args: None,
+        _stretch=C.Composer._stretch,
+        ink=lambda _: 1.0,
+    )
+    monkeypatch.setattr(C, "_fit_inside",
+                        lambda outer_group, inner_group, region, stem, **kw: fit_rooms.append(kw.get("room")) or True)
+    monkeypatch.setattr(C, "_fit_under_cover", lambda *args, **kw: None)
+    drawn = C.Composer._learned(c, "⿵", ["𰀃", "亠"], None)
+    assert inner_boxes == [expected]
+    assert fit_rooms == [expected]
+    inner = next(p for p in drawn if p.origin == "glyph 亠")
+    assert inner.target[3] - inner.target[1] > 140
