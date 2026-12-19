@@ -77,6 +77,7 @@ import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.
 import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
+import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
 import { chainHost, hostChainParts, standaloneHostParts, fitNestedHostChains } from './host-chain.js'
@@ -1944,7 +1945,7 @@ export class Composer {
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
     const glyph = needGlyph && !this.excluded(key)
-    return this.formRecord(key) ?? this.variantRecord(key, glyph) ?? this.fullRecord(key, glyph) ?? this.yaoHostRecord(key, glyph) ?? this.data.rec(key, glyph) ?? componentRecord(key, this.fontStyle)
+    return this.ucvRecord(key, glyph) ?? this.formRecord(key) ?? this.variantRecord(key, glyph) ?? this.fullRecord(key, glyph) ?? this.yaoHostRecord(key, glyph) ?? this.data.rec(key, glyph) ?? componentRecord(key, this.fontStyle)
   }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
@@ -1974,6 +1975,106 @@ export class Composer {
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
+  /**
+   * A description naming one UCV form (`ucv-glyph-forms.js`) whose character's glyph draws the other:
+   * the character it names stands for that glyph with its box's inside redrawn. ⿰口⿱黒土 is 嚜,
+   * whose Japanese glyph holds 黑; ⿱⿰&X-00067;犬灬, which names no character, is 黙 ⿱⿰里犬灬
+   * with 黑's dots in its 里. The redrawn glyph is keyed by a noncharacter of this drawing's own, its
+   * identity naming nothing further, so the description never folds on to the glyph it replaces.
+   */
+  ucvSwap(key) {
+    const made = this.ucvMade?.get(key)
+    if (made) return {}
+    if (!hasUcvForms(this.fontStyle) || [...key].length < 2) return null
+    const spelled = spelledCharacter(key)
+    const named = namedForms(key)
+    // A spelling the identity table never holds (UCV 188's ⿳亼田日) names its character.
+    if (!named.size) return spelled ? { e: spelled } : null
+    const partner = partnerKey(key)
+    const host = spelled ?? [key, ...(partner === key ? [] : [partner])].map(k => this.ucvFolded(k)).find(Boolean)
+    if (!host || this.excluded(host)) return null
+    const swap = formToSwap(this.fontStyle, host, named)
+    // A {68} spelling the identity table never holds names its character as it is when that
+    // character's glyph already draws the form.
+    if (!swap) return spelled && glyphForm(this.fontStyle, spelled, '184') ? { e: spelled } : null
+    const donors = insideDonors(this.fontStyle, swap.entry, swap.side, host).filter(d => !this.excluded(d))
+    if (!donors.length) return null
+    this.ucvMade ??= new Map()
+    this.ucvKeys ??= new Map()
+    const id = `${host}\t${swap.entry}\t${swap.side}`
+    let madeKey = this.ucvKeys.get(id)
+    if (!madeKey) {
+      if (this.ucvKeys.size >= 32) return null
+      madeKey = String.fromCodePoint(0xFDD0 + this.ucvKeys.size)
+      this.ucvKeys.set(id, madeKey)
+      this.ucvMade.set(madeKey, { host, donors, ...swap })
+    }
+    return { e: madeKey }
+  }
+  /** The character a description names once each part that names one is read as it: ⿰口⿱黒土 is
+   *  ⿰口墨, which is 嚜. Each part is looked up as written before as read, as the identity table may
+   *  hold either. Null where the whole names none. */
+  ucvFolded(key) {
+    const named = text => {
+      const e = this.lookupIdentity(text)?.e
+      return typeof e === 'string' && [...e].length === 1 ? e : null
+    }
+    const fold = node => {
+      if (typeof node === 'string') return node
+      // An operator's index ([1]) stays, or ⿵[1]門黒 would fold as ⿵門黒 and swap a glyph it does not name.
+      const folded = keyOf(mapOperands(node, fold))
+      return named(keyOf(node)) ?? named(folded) ?? folded
+    }
+    let tree
+    try { tree = this.parse(key) } catch { return null }
+    const found = fold(tree)
+    return typeof found === 'string' && [...found].length === 1 ? found : null
+  }
+  /** A part drawn from a glyph `ucvSwap` redraws names its character and the form drawn into it:
+   *  `glyph 嚜 黒`. */
+  nameUcvOrigins(parts) {
+    if (!this.ucvMade?.size) return
+    for (const part of parts) {
+      if (typeof part.origin !== 'string') continue
+      part.origin = part.origin.replace(/[\uFDD0-\uFDEF]/gu, key => {
+        const made = this.ucvMade.get(key)
+        if (!made) return key
+        // The donor is named only where its inside was drawn; an unswapped fallback is the host alone.
+        return made.G ? `${made.host} ${made.donor}` : made.host
+      })
+    }
+  }
+  /** The record of a glyph `ucvSwap` redraws: its character's, with the outline redrawn once both
+   *  glyphs are loaded, and the character's own outline where either cannot be swapped. */
+  ucvRecord(key, needGlyph = true) {
+    const made = this.ucvMade?.get(key)
+    if (!made) return null
+    const base = this.data.rec(made.host, needGlyph)
+    if (!base) return null
+    const { s: _sequence, e: _described, a: _forms, P: _places, G: _glyph, sg: _groups, ...record } = base
+    if (!needGlyph) return record
+    const hostForm = glyphForm(this.fontStyle, made.host, made.entry)
+    if (made.G === undefined && base.G && (!base.G.p || !hostForm)) made.G = null
+    if (made.G === undefined && base.G) {
+      // Every donor is asked for at once, so one loader pass fetches them all; the best-fitting
+      // one that swaps is taken, waiting on any better one still loading.
+      const glyphs = made.donors.map(donor => this.data.rec(donor, true)?.G)
+      for (const [i, donor] of made.donors.entries()) {
+        const donorG = glyphs[i], donorForm = glyphForm(this.fontStyle, donor, made.entry)
+        if (donorG === undefined && this.data.pending?.(donor)) break
+        if (!donorG?.p || !donorForm) continue
+        const part = swappedInside(partOf(base.G), hostForm.inside, partOf(donorG), donorForm.inside)
+        if (!part) continue
+        // ls, lo and sg index the host's own contours, which the swap renumbers.
+        const { ls: _taken, lo: _overlaps, sg: _strokes, ...glyph } = base.G
+        made.G = { ...glyph, b: part.box, p: part.contours, _part: part }
+        made.donor = donor
+        break
+      }
+      if (made.G === undefined && !made.donors.some(donor => this.data.pending?.(donor))) made.G = null
+    }
+    return { ...record, G: made.G ?? base.G }
+  }
   /** A component form's record, which stands in for the export's; a native form's does only where
    *  the export records nothing. */
   formRecord = key => {
@@ -1993,6 +2094,8 @@ export class Composer {
    *  component form, the key's record does. */
   identity = key => {
     if (key.includes(EMPTY)) return null
+    const swapped = this.ucvSwap(key)
+    if (swapped) return swapped
     if (key === BOAT_VERTICAL_KEY && needsBoatVertical(this, key)) return null
     if (!this.excluded('徽') && huiNativeKey(key) && this.lookupIdentity('徽')) return { e: '徽' }
     const form = this.formRecord(key)
@@ -2902,6 +3005,7 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
   }
@@ -3502,19 +3606,18 @@ export class Composer {
     if (written.includes(EMPTY)) return []
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
-    let list = this.data.hosts(written, place)
+    // A host whose glyph draws the other UCV form of a part (𥢾 drawing 熏 for 𤋱, 黙 drawing 黑 for 里) lends none.
+    const named = hasUcvForms(this.fontStyle) ? namedForms(written, true) : new Map()
+    const ownForm = (/** @type {any[]} */ hosts) => named.size ? hosts.filter(h => !formToSwap(this.fontStyle, h.h, named)) : hosts
+    let list = ownForm(this.data.hosts(written, place))
     // A face that cannot draw the component itself takes one of its other places' cuts before any
     // fallback glyph: Zhuque Fangsong's 善 holds 䒑 in its middle but the export cannot cut it clean,
     // while its 立 holds one at the bottom that it can.
     if (ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
       const axis = PLACE_AXIS[place]
       for (const other of this.data.places(written)) {
-        if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(this.data.hosts(written, other))
+        if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(ownForm(this.data.hosts(written, other)))
       }
-    }
-    // Older Zhuque exports index 練 and 煉 by their Japanese descriptions. Their right cut is 柬.
-    if (written === '東' && (this.data.manifest?.style ?? this.fontStyle) === 'fangsong') {
-      list = list.filter(h => h.h !== '練' && h.h !== '煉')
     }
     // Woodblock 齋 fuses 示's stem into 齊's lower frame contour; fall through to 齎.
     if (written === '齊' && (this.data.manifest?.style ?? this.fontStyle) === 'woodblock') {
