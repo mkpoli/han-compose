@@ -12,7 +12,7 @@ export declare function parseTree(sequence: any, arity: any, render?: boolean): 
 export declare function leafTexts(node: any): string[];
 /** A node written out again as a sequence, including crossing constraints. */
 export declare const keyOf: (node: any) => string;
-/** Rebuild operands without losing their operator's crossing constraint. */
+/** Rebuild operands without losing their operator's crossing constraint or cover crown. */
 export declare const mapOperands: (node: any, visit: any) => any[] & ({
     note: any;
 } | {
@@ -114,6 +114,7 @@ export declare class Composer {
     sweeps: any[];
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
     carried: number;
+    rootDescription: any;
     _dragonCuts: any;
     handForms: boolean | undefined;
     huiColumn: any;
@@ -1135,6 +1136,9 @@ export declare class Composer {
     /** The unified ideograph a CJK stroke is laid out as in `place` where the layout has no usual box
      *  for the stroke itself (㇐ as 一), or null. */
     strokeProxy(child: any, place: any): string | null;
+    /** The character a form is laid out as in `place` where the layout has no usual box for the form
+     *  itself (`LAYOUT_ALIASES`: 𤣩 below as 王), or null. */
+    layoutAlias(child: any, place: any): any;
     /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
      *  no character of its own, and is read as the character it is a shape of (`like`). */
     predict(op: any, children: any): number[][];
@@ -1160,7 +1164,9 @@ export declare class Composer {
     /** The boxes the learned layout gives a node's operands (`_learned_boxes`), carried into `region`
      *  when nested; null when one has no extent. */
     learnedBoxes(op: any, children: any, region: any): number[][] | null;
-    learned(op: any, children: any, region: any, ownParts?: boolean): any;
+    /** `crown` is what stands above a cover that holds the part below it (`coverHolds`): the part's
+     *  donors are weighed against the crown and cover together, as the part stood when written. */
+    learned(op: any, children: any, region: any, ownParts?: boolean, crown?: undefined): any;
     /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
      *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
     pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
@@ -1203,7 +1209,7 @@ export declare class Composer {
     } | null;
     /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
      *  enclosing part leaves. */
-    shares(op: any, children: any, region: any, atRoot?: boolean): any;
+    shares(op: any, children: any, region: any, atRoot?: boolean, crown?: undefined): any;
     /** `child` drawn into `box` as one of the aligned operands of a row; in a narrow row
      *  (`narrowRow`) it fills its cell (`fillCell`). */
     row(child: any, box: any, narrow: any, sideBySide: any, pair?: boolean): any;
