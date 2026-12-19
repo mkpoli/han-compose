@@ -6307,16 +6307,20 @@ export class Composer {
    *  as a band below the whole crown. Leaf order is unchanged. A compound above the cover is a crown
    *  the font closes on it as one (⿴𦥑同 over 冖 in 爂, as 爨 draws it), and where the cover and the
    *  part below it spell a character of their own (⿱冖儿 is 㓁, in 売) the writer named no such
-   *  character: these stacks stay as written. */
+   *  character: these stacks stay as written. The bundled ⿱士冖 crown stands over a part only where
+   *  the two make a form of their own (⿱⿱士冖一); elsewhere it would set the part below its legs. */
   coverHolds(node) {
     if (!Array.isArray(node)) return node
     const held = mapOperands(node, child => this.coverHolds(child))
     const [op, top, below] = held
-    if (op !== '⿱' || held.length !== 3 || !Array.isArray(top) || top[0] !== '⿱' || top.length !== 3 || top.note || typeof top[1] !== 'string') return held
+    if (op !== '⿱' || held.length !== 3 || !Array.isArray(top) || top[0] !== '⿱' || top.length !== 3 || held.note || top.note || typeof top[1] !== 'string') return held
     if (!SIDE_COVERS.has(top[2]) || this.bySequence(keyOf(['⿱', top[2], below]))) return held
     // A crown with a layout of its own keeps it: the KRM ⿱⺊冖 top tucks the part below under its
     // bar, and a crown drawn with its foot as one form (⿱⿱士冖一, as ⿳士冖一) stays that form.
     if (keyOf(top) === '⿱⺊冖' || isComponentForm(keyOf(held), this.fontStyle)) return held
+    // A stack that is a character draws as that character (壸 for ⿱⿱士冖亚 while 壸 is drawable).
+    const char = this.bySequence(keyOf(held))
+    if (char && !this.excluded(char)) return held
     return Object.assign(['⿱', top[1], ['⿱', top[2], below]], held.note ? { note: held.note } : {})
   }
 
