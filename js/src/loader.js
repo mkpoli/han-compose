@@ -414,7 +414,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
     catch (error) {
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
-    const missing = measured ? [...store.missing] : source.modelFiles().filter(name => store.missing.has(name))
+    const files = source.modelFiles().filter(name => store.missing.has(name))
+    // A cut-derived usual box reads its host list; a sketch that reached that layout needs the shard too.
+    const hosts = [...store.missing].filter(name => name.startsWith('p/'))
+    const missing = measured ? [...store.missing] : [...new Set([...files, ...hosts])]
     if (!missing.length || (!measured && round > 0)) {
       const mapped = leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
       return prepared.emoji.length ? withEmoji({ d: '' }, prepared.emoji, mapped).sketch ?? mapped : mapped

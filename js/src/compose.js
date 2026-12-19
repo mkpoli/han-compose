@@ -1841,6 +1841,8 @@ export class Composer {
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
     this.subtreeFeatures = new Map()
+    /** Boxes `predict` read from the cuts of a part rather than from the network. @type {WeakSet<number[]>} */
+    this.fromCuts = new WeakSet()
     /** Each cut's verdict from `strokesKept`, by operand, place and the cuts weighed with it. */
     this.strokeVerdicts = new Map()
     this._probingSubtrees = new Set()
@@ -3657,8 +3659,9 @@ export class Composer {
   }
 
   /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
-   *  a piece, which the composer weighs before finding it cannot cut them. */
-  hostsOf(written, place, uncut = false) {
+   *  a piece, which the composer weighs before finding it cannot cut them; with `borrowed` false, no
+   *  other place's cuts. */
+  hostsOf(written, place, uncut = false, borrowed = true) {
     if (written.includes(EMPTY)) return []
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
@@ -3669,7 +3672,7 @@ export class Composer {
     // A face that cannot draw the component itself takes one of its other places' cuts before any
     // fallback glyph: Zhuque Fangsong's 善 holds 䒑 in its middle but the export cannot cut it clean,
     // while its 立 holds one at the bottom that it can.
-    if (ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
+    if (borrowed && ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
       const axis = PLACE_AXIS[place]
       for (const other of this.data.places(written)) {
         if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(ownForm(this.data.hosts(written, other)))
@@ -7252,6 +7255,29 @@ export class Composer {
     return measured ? { ...baseRec, ...measured } : baseRec
   }
 
+  /**
+   * A component's record with its usual box in `place`. An export can hold the cuts of a component in a
+   * place without the mean of their boxes (Pen's 𡗗 is cut from 奉, 奏 and 秦 and has no usual box as a
+   * top), and the layout then reads the default box of the place, which is no taller than a roof. The
+   * mean, spread and count of the cuts' own boxes stand in.
+   * @param {string} key @param {string} place @param {any} record @returns {any}
+   */
+  withUsual(key, place, record) {
+    if (!record || record.u?.[place] || this.partial) return record
+    const boxes = this.cutHosts(key, place).map(h => this.cutOf(h).box)
+    if (!boxes.length) return record
+    const mean = [0, 1, 2, 3].map(k => boxes.reduce((sum, box) => sum + box[k], 0) / boxes.length)
+    const spread = [0, 1, 2, 3].map(k => Math.sqrt(boxes.reduce((sum, box) => sum + (box[k] - mean[k]) ** 2, 0) / boxes.length))
+    return { ...record, u: { ...record.u, [place]: [mean, spread, boxes.length] } }
+  }
+
+  /** The whole-character hosts of `key` in `place` the drawing may cut from; a nested host's box and foot
+   *  belong to its own parent, and another place's cut is not measured in this place.
+   *  @param {string} key @param {string} place */
+  cutHosts(key, place) {
+    return this.hostsOf(key, place, false, false).filter(h => !this.excluded(h.h) && h.wh && !h.d && this.cutOf(h))
+  }
+
   /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
   inkShareBoxes(axis, children) {
     const w0 = Math.sqrt(Math.max(this.ink(children[0]), 1))
@@ -7294,10 +7320,29 @@ export class Composer {
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
-    const records = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const records = given.map((record, i) => this.withUsual(keys[i], places[i], record))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
+    // The network never saw a part whose usual box is read from its cuts, and draws it as it draws the
+    // parts it knows in that place. Such a top keeps the box of its cuts. The part under it stands on the
+    // foot of those cuts' hosts and reaches halfway from the network's top to where the hosts' lower
+    // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
+    // proportions the network gave it where that narrows it.
+    if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
+      const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
+      if (!hosts.length) return boxes
+      boxes[0] = records[0].u[places[0]][0].slice()
+      this.fromCuts.add(boxes[0])
+      const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
+      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
+      if (!(top > bottom)) return boxes
+      const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
+      boxes[1] = [middle - half, bottom, middle + half, top]
+      this.fromCuts.add(boxes[1])
+      return boxes
+    }
     if (op in this.AXIS && children.length === 2 && spread > 55
-      && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
+      && (!given[0]?.u?.[places[0]] || !given[1]?.u?.[places[1]])) {
       return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
     }
     return boxes
@@ -7580,7 +7625,7 @@ export class Composer {
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
       // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
       if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
-        && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
+        && !this.fromCuts.has(box) && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
           const low = box[3] - natural
@@ -7627,7 +7672,8 @@ export class Composer {
       }
       const sameAxis = !drawn.op || this.AXIS[drawn.op] === this.AXIS[op]
       const sameSlot = sameAxis && (!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i))
-      if (!region && op in this.AXIS && drawn.wh && sameSlot) {
+      // A box read from cuts already holds the extent the font gives the part there.
+      if (!region && op in this.AXIS && drawn.wh && sameSlot && !this.fromCuts.has(box)) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
