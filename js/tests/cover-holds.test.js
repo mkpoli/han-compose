@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { constants } from './fixtures/small-export.js'
+import { compose, createSource } from '../src/loader.js'
+import { character, constants, files, records, shards } from './fixtures/small-export.js'
 
 const composer = new Composer({ manifest: { constants, spelled: [] }, layout: null, rec: () => null, hosts: () => [], places: () => [] })
 composer.bySequence = key => key === '⿱冖儿' ? '㓁' : key === '⿱⿱士冖亚' ? '壸' : null
@@ -37,4 +38,13 @@ test('a stack that is a character draws as that character unless it is excluded'
   const noted = Object.assign(['⿱', ['⿱', '士', '冖'], '亞'], { note: 'x' })
   expect(composer.coverHolds(noted)).toEqual(noted)
   expect(composer.coverHolds(noted).note).toBe('x')
+})
+
+test('a description that names a character still draws its glyph after coverHolds regroups the stack', async () => {
+  const sequence = '⿰⿱⿱士冖𤣩殳'
+  const record = { ...character('㲄', [[100, 0, 900, 800]]), s: sequence }
+  const input = { ...files, ...shards('g', Object.entries({ ...records, 㲄: record, [sequence]: { e: '㲄' } })) }
+  const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  const drawn = await compose(source, sequence, { fontStyle: 'sans' })
+  expect(drawn.origins).toEqual(['glyph 㲄'])
 })
