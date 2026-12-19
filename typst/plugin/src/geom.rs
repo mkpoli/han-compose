@@ -393,7 +393,7 @@ pub fn fit_inside(outer: &[Placed], inner: &mut [Placed], region: Box4, stem: f6
                 offsets.push(((rr as f64 - want_row).powi(2) + (cc as f64 - want_col).powi(2), rr, cc));
             }
         }
-        offsets.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+        offsets.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
         let Some(&(_, rr, cc)) = offsets.iter().find(|&&(_, rr, cc)| free(rr, cc)) else { continue };
         let top_edge = region[3] - (rr as f64 - r0 as f64) * h;
         let left = region[0] + (cc as f64 - c0 as f64) * w;
@@ -543,7 +543,7 @@ pub struct Gaps {
 }
 
 fn percentiles(gaps: &mut [f64]) -> Gaps {
-    gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    gaps.sort_by(|a, b| a.total_cmp(b));
     let n = gaps.len();
     let pct = |p: f64| {
         let pos = p * (n - 1) as f64;

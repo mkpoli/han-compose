@@ -420,7 +420,7 @@ impl<'a> Composer<'a> {
             let aspect = (bx[2] - bx[0]) / (bx[3] - bx[1]).max(1.0);
             let mut native: Vec<f64> = found.iter().filter(|f| f.2.e["v"].as_u64() == Some(1)).map(|f| log_aspect(f.3)).collect();
             if native.len() >= 3 {
-                native.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                native.sort_by(|a, b| a.total_cmp(b));
                 let m = native.len();
                 let consensus = if m % 2 == 1 { native[m / 2] } else { (native[m / 2 - 1] + native[m / 2]) / 2.0 };
                 let target = aspect.ln();
@@ -431,7 +431,7 @@ impl<'a> Composer<'a> {
                     }
                 }
             }
-            found.sort_by(|a, b| (a.0 as u8).cmp(&(b.0 as u8)).then(a.1.partial_cmp(&b.1).unwrap()));
+            found.sort_by(|a, b| (a.0 as u8).cmp(&(b.0 as u8)).then(a.1.total_cmp(&b.1)));
             return found.into_iter().map(|(_, score, r, b)| {
                 let c = &r.e["c"];
                 let width = c.get("w").and_then(|w| w.as_array()).filter(|w| w.len() == 2).map(|w| [num(&w[0]), num(&w[1])]);
@@ -467,7 +467,7 @@ impl<'a> Composer<'a> {
             Row { not_exact: !exact, alien, ratio, depth: num(&e["d"]), e, blob }
         }).collect();
         let cmp = |a: &Row, b: &Row| (a.not_exact as u8).cmp(&(b.not_exact as u8)).then((a.alien as u8).cmp(&(b.alien as u8)))
-            .then(a.ratio.partial_cmp(&b.ratio).unwrap()).then(a.depth.partial_cmp(&b.depth).unwrap());
+            .then(a.ratio.total_cmp(&b.ratio)).then(a.depth.total_cmp(&b.depth));
         rows.sort_by(cmp);
         let limit = if is_placed { 32 } else { 16 };
         let mine: Vec<Row> = rows.iter().filter(|r| r.e["v"].as_u64() == Some(1)).take(limit).cloned().collect();
@@ -749,7 +749,7 @@ impl<'a> Composer<'a> {
         if self.listed("COVERING", op) {
             boxes[0] = geom::union(boxes);
         }
-        if boxes.iter().any(|b| b[2] <= b[0] || b[3] <= b[1]) {
+        if boxes.iter().any(|b| !(b[2] > b[0] && b[3] > b[1])) {
             return None;
         }
         // A rare nested stack the network gives a band its strokes do not fill takes the ink shares.
