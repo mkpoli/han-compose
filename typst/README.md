@@ -52,13 +52,18 @@ han-compose-typst compile paper.typ                  # draw what is missing, the
 han-compose-typst watch paper.typ                    # the same on every change
 han-compose-typst sync paper.typ                     # draw what is missing, no compile
 han-compose-typst compile paper.typ out.pdf -- --root .. --font-path fonts
+han-compose-typst compile paper.typ --python-project .. # use the checkout's Python composer
 ```
 
 Options after `--` go to Typst; `eval`, which reads the calls, gets the ones it shares with
 `compile`. `--glyphs FILE` names the table (default: `han-glyphs.json` beside the document), and
 `--export STYLE=URL` draws a style from another export. Unused glyphs are pruned unless `--keep`
 is given. Export files are cached under `~/.cache/han-compose/exports`, since an export's files
-never change under its URL.
+never change under its URL. `--python-project DIR` draws every missing style from that checkout's
+Python composer (`uv run scripts/compose_ids.py draw-json`, needing `uv` and the checkout's fonts and
+models) instead of the exports, so a Typst document in the checkout gets the checkout's drawings; it
+cannot be combined with `--export`. The table records the checkout's commit and a digest of its sources, data and cached fonts/models, so a
+changed checkout draws its styles again.
 
 ## API
 
