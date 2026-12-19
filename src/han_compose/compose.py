@@ -1890,6 +1890,10 @@ ACROSS_THICK = 0.3
 #: How much a host a fallback font draws is ranked down: its strokes are merged into fewer outlines
 #: and drawn to another design (令 in 𧰾, whose foot is not this font's 卩).
 FOREIGN_COST = 0.5
+# A host whose neighbours hold none of this part's neighbours' components pays this much more than
+# one whose neighbours hold them all (⿳士冖一 beside the 王 of 瑴, for the 王 under ⿱士冖 in 㲄).
+# A tie-breaker: 0.1 picks 㲄's donors and leaves the 75 crown drawings it was measured on unchanged.
+NEIGHBOUR_UNLIKE = 0.1
 #: How much a host with no Japanese sequence is ranked down: it may write a part in a form Japan does
 #: not (奐 in 㬇, 免 in 睌, a stroke short of 喚's and 勉's).
 UNJAPANESE_COST = 0.5
@@ -2073,6 +2077,24 @@ def radical_places() -> dict[str, list[tuple[str, str]]]:
         if source == "cjkvi-variants" and kind == "radical-variant" and where in FORM_POSITION:
             out.setdefault(form, []).append((char, FORM_POSITION[where]))
     return out
+
+
+def _leaves(node: Node) -> list[str]:
+    """The leaves of a tree in reading order."""
+    if isinstance(node, tuple):
+        return [leaf for child in node[1:] for leaf in _leaves(child)]
+    return [node]
+
+
+def _shared(want: list[str], have: list[str]) -> float:
+    """The share of `want`'s components that `have` also holds, each counted once."""
+    left = list(have)
+    n = 0
+    for ch in want:
+        if ch in left:
+            left.remove(ch)
+            n += 1
+    return n / len(want)
 
 
 def fitted(source: Box, target: Box, stretch: float = 0.0) -> Box:
@@ -3565,6 +3587,8 @@ class Composer:
             return []
         hosts, _ = self._index
         want = sum(self.ink(s) for s in siblings)
+        # The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
+        want_leaves = [leaf for s in siblings for leaf in _leaves(s)]
         aspect = (box[2] - box[0]) / max(box[3] - box[1], 1)
         # The hand 𠂇 of 右 is not that of 左: where KanjiVG tells which this one is, it comes only
         # from hosts KanjiVG shows writing the same (布's from 右 or 有, never 友 or the unlisted 㔫).
@@ -3590,6 +3614,8 @@ class Composer:
                 # 摇 holds 䍃 beside 扌 as 搖 does, drawn to the Chinese design.
                 exact = exact and char in self.japanese
                 ratio = abs(math.log(max(sum(self.ink(s) for s in others), 1) / max(want, 1)))
+                if not exact and want_leaves:
+                    ratio += NEIGHBOUR_UNLIKE * (1 - _shared(want_leaves, [leaf for n in others for leaf in _leaves(n)]))
                 scored.append((not exact, alien, ratio, len(path), char, tree, path, i))
             found_all = []
             # As many hosts the variable font draws as others: where most hosts of a part are

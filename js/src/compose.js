@@ -110,6 +110,9 @@ import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
+/** A form laid out as the character whose footprint it shares, where the layout has no usual box for
+ *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
+const LAYOUT_ALIASES = Object.freeze({ '𤣩': '王' })
 /** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 const FORM_PLACES = new Map()
 for (const [where, base, form] of POSITIONAL_FORMS) {
@@ -567,10 +570,16 @@ export function leafTexts(node) {
   return out
 }
 
+/** The crown `coverHolds` moved above a cover, carried on the held stack so its host ranking sees it. */
+const CROWN = Symbol('crown')
 /** A node written out again as a sequence, including crossing constraints. */
 export const keyOf = node => typeof node === 'string' ? node : node[0] + (node.note ? `[${node.note}]` : '') + node.slice(1).map(keyOf).join('')
-/** Rebuild operands without losing their operator's crossing constraint. */
-export const mapOperands = (node, visit) => Object.assign([node[0], ...node.slice(1).map(visit)], node.note ? { note: node.note } : {})
+/** Rebuild operands without losing their operator's crossing constraint or cover crown. */
+export const mapOperands = (node, visit) => {
+  const copy = Object.assign([node[0], ...node.slice(1).map(visit)], node.note ? { note: node.note } : {})
+  if (node[CROWN] !== undefined) Object.defineProperty(copy, CROWN, { value: node[CROWN] })
+  return copy
+}
 
 /** An empty slot, as the editor writes it (EMPTY in ids-input's core). The composer lays a tree with empty
  *  slots out as it would a whole one, each empty slot an operand it knows nothing of (the layout
@@ -2958,6 +2967,9 @@ export class Composer {
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))
+    // `coverHolds` may regroup the tree; remember what the written description names so the glyph
+    // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
+    this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
     const rendered = this.coverHolds(this.variationLeaves(this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree))))
     // A mark that sits beside the drawing takes a margin: the character shrinks toward the opposite
     // corner, so the mark stands outside its strokes instead of over them.
@@ -4810,6 +4822,7 @@ export class Composer {
   }
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
+    const crown = Array.isArray(node) ? node[CROWN] : undefined
     const shrine = shrineJadeParts(this, node, region)
     if (shrine) return shrine
     const auspicious = this.auspiciousInscription(node, region)
@@ -4911,6 +4924,7 @@ export class Composer {
     // A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own sequence is
     // ⿱艹喃) is that character (`_joined`).
     if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.bySequence(keyOf(this.joined(node)))
+    if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
       if (redrawn) encoded = redrawn
@@ -5102,7 +5116,7 @@ export class Composer {
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
-    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot)
+    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
@@ -5170,7 +5184,7 @@ export class Composer {
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true)?.flat()
+      const gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
         const whole = union(gate.map(p => p.target))
         return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
@@ -5179,14 +5193,14 @@ export class Composer {
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
-      const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)))
+      const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)), crown)
       if (learned) return learned
     }
     if (!binaryGaoMouth && !this.separate && !hasRepetition && atRoot && op in this.AXIS && !this.rowHoldsEnclosure(node) && !this.forced(node)) {
       const moved = this.transplant(op, children)
       if (moved) return moved
     }
-    return this.shares(op, children, region, atRoot)
+    return this.shares(op, children, region, atRoot, crown)
   }
 
   /** The letters of one Bopomofo syllable stacked in the block, centered and separated by a small
@@ -6383,7 +6397,9 @@ export class Composer {
     // A stack that is a character draws as that character (壸 for ⿱⿱士冖亚 while 壸 is drawable).
     const char = this.bySequence(keyOf(held))
     if (char && !this.excluded(char)) return held
-    return Object.assign(['⿱', top[1], ['⿱', top[2], below]], held.note ? { note: held.note } : {})
+    const inner = ['⿱', top[2], below]
+    Object.defineProperty(inner, CROWN, { value: top[1] })
+    return Object.assign(['⿱', top[1], inner], held.note ? { note: held.note } : {})
   }
 
   /** A description the font draws as a variation sequence (`IVD_FORMS`) is that sequence's glyph,
@@ -6929,8 +6945,24 @@ export class Composer {
     const want = siblings.reduce((s, n) => s + this.ink(n), 0)
     const aspect = (box[2] - box[0]) / Math.max(box[3] - box[1], 1)
     const siblingKeys = siblings.map(child => this.renderKey(child))
+    // The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
+    const wantLeaves = siblings.flatMap(child => leafTexts(child))
+    const shared = (want, leaves) => {
+      const left = [...leaves]
+      let n = 0
+      for (const ch of want) { const at = left.indexOf(ch); if (at >= 0) { n++; left.splice(at, 1) } }
+      return n / want.length
+    }
     const siblingKey = written => {
       try { return this.renderKey(this.parse(written)) } catch { return written }
+    }
+    const keysLeaves = new Map()
+    const leavesOf = key => {
+      let leaves = keysLeaves.get(key)
+      if (leaves) return leaves
+      try { leaves = leafTexts(this.parse(key)) } catch { leaves = [key] }
+      keysLeaves.set(key, leaves)
+      return leaves
     }
     // ⿰身X draws its 身 as 射, 躬 and 躭 do: the first stroke shortens and the foot lifts for the
     // narrow column. A cut from a dense neighbour (𨊂, 軀, 軆) keeps the standalone width.
@@ -6958,9 +6990,11 @@ export class Composer {
           // The hand an entry's node writes (`hd`).
           if (h.hd !== hand) continue
         }
-        const exact = h.j === 1 && h.op === op && h.ok.length === siblingKeys.length
-          && h.ok.every((key, j) => siblingKey(key) === siblingKeys[j])
+        const okKeys = (h.ok == null ? [] : [h.ok].flat()).map(siblingKey)
+        const exact = h.j === 1 && h.op === op && okKeys.length === siblingKeys.length
+          && okKeys.every((key, j) => key === siblingKeys[j])
         const ratio = Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1)))
+          + (exact || !wantLeaves.length ? 0 : (C.NEIGHBOUR_UNLIKE ?? 0.1) * (1 - shared(wantLeaves, okKeys.flatMap(leavesOf))))
         scored.push([!exact, alien, ratio, h.d, h])
       }
       const cmp4 = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]) || (a[3] - b[3])
@@ -7309,6 +7343,14 @@ export class Composer {
     return this.excluded(ideograph) ? null : ideograph
   }
 
+  /** The character a form is laid out as in `place` where the layout has no usual box for the form
+   *  itself (`LAYOUT_ALIASES`: 𤣩 below as 王), or null. */
+  layoutAlias(child, place) {
+    if (typeof child !== 'string' || !Object.hasOwn(LAYOUT_ALIASES, child) || this.rec(child, false)?.u?.[place]) return null
+    const like = LAYOUT_ALIASES[child]
+    return this.excluded(like) ? null : like
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
@@ -7317,7 +7359,7 @@ export class Composer {
       const place = places[i], raw = keyOf(child)
       // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
       // the boxes of ⿱X木.
-      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place)
+      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
@@ -7428,7 +7470,9 @@ export class Composer {
     return boxes.some(b => b[2] <= b[0] || b[3] <= b[1]) ? null : boxes
   }
 
-  learned(op, children, region, ownParts = false) {
+  /** `crown` is what stands above a cover that holds the part below it (`coverHolds`): the part's
+   *  donors are weighed against the crown and cover together, as the part stood when written. */
+  learned(op, children, region, ownParts = false, crown = undefined) {
     const split = this.splitFrame(op, children, region ?? this.face)
     if (split) return split
     const C = this.C, stem = this.stem0[0][0], frameOf = region ?? this.face
@@ -7512,7 +7556,7 @@ export class Composer {
         continue
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
-      let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
       // size and weight of the strokes beside it.
       if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {
@@ -8122,7 +8166,7 @@ export class Composer {
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
    *  enclosing part leaves. */
-  shares(op, children, region, atRoot = false) {
+  shares(op, children, region, atRoot = false, crown = undefined) {
     const C = this.C
     if (op in this.ENCLOSE) {
       // Inside a larger description the halves stand apart as they do at the root.
@@ -8256,7 +8300,7 @@ export class Composer {
     // A stack the layout can place takes its learned boxes even where a component form kept `learned`
     // from running: sharing ink would leave an arbitrary band gap (the 冖 under ⿴𦥑同).
     if (!binaryGaoMouth && axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
-      const learned = this.learned(op, children, atRoot ? null : region)
+      const learned = this.learned(op, children, atRoot ? null : region, false, crown)
       if (learned) return learned
     }
     // Without a host cut a whole glyph stands in for a component. Equal halves make a left 木 as
