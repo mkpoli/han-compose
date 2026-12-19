@@ -2,6 +2,7 @@
 //! `load(meta, layout)` reads the pack's tables once (through `plugin.transition`); `compose(ids,
 //! chunks, exclude)` answers `{"missing": [...]}` with the chunks it still needs, or `{"path": [...]}`.
 pub mod compose;
+pub mod geom;
 pub mod layout;
 pub mod pack;
 
@@ -37,17 +38,26 @@ pub fn load(meta: &[u8], layout: &[u8]) -> Result<Vec<u8>, String> {
 
 /// The drawing of `ids`, or the chunks it needs first, as JSON.
 pub fn compose_with(state: &State, ids: &str, chunks: &[u8], exclude: &str) -> Result<Value, String> {
+    compose_parts(state, ids, chunks, exclude, false)
+}
+
+/// As `compose_with`; with `parts`, the placed parts (origin, source, target, weight) instead of
+/// the path.
+pub fn compose_parts(state: &State, ids: &str, chunks: &[u8], exclude: &str, parts: bool) -> Result<Value, String> {
     let store = pack::Store::read(chunks)?;
-    let c = compose::Composer { store: &store, c: &state.constants, layout: &state.layout, unit: state.unit, exclude: exclude.chars().map(|c| c.to_string()).collect() };
-    let tree = c.parse(ids).ok_or_else(|| format!("{ids} is not a sequence"))?;
+    let c = compose::Composer { store: &store, c: &state.constants, layout: &state.layout, unit: state.unit, exclude: exclude.chars().map(|c| c.to_string()).collect(), subtrees: Default::default(), probing: Default::default(), spaced: Default::default(), serial: Default::default() };
+    let Some(tree) = c.parse(ids) else { return Ok(json!({ "error": format!("{ids} is not a sequence") })) };
     let tree = c.expand(tree, 0);
-    let mut group = Vec::new();
-    c.node(&tree, c_face(&state.constants), true, &mut group);
+    let mut group = c.node(&tree, c_face(&state.constants), true);
     let missing = store.missing.borrow();
     if !missing.is_empty() {
         return Ok(json!({ "missing": missing.iter().collect::<Vec<_>>() }));
     }
     c.balance(&mut group);
+    c.clear(&mut group);
+    if parts {
+        return Ok(Value::Array(group.iter().map(|p| json!({ "origin": p.origin, "source": p.source, "target": p.target, "weight": p.weight })).collect()));
+    }
     Ok(json!({ "path": compose::path(&group) }))
 }
 
