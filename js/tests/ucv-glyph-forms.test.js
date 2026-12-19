@@ -110,3 +110,11 @@ it('lends a box from the measured glyph closest in shape, drawn by the face itse
   expect(donors).toContain('黑')
   expect(insideDonors('sans', '184', 'L')).toEqual(['黑'])
 })
+
+it('keeps an operator index when folding a description to its character', () => {
+  const data = { manifest: { constants, spelled: [] }, places: () => [], hosts: () => [],
+    rec: (/** @type {string} */ key) => key === '⿵門黑' ? { e: '𨶯' } : null }
+  const sans = new Composer(data, { fontStyle: 'sans' })
+  expect(sans.ucvFolded('⿵門黑')).toBe('𨶯')
+  expect(sans.ucvFolded('⿵[1]門黑')).toBe(null)
+})

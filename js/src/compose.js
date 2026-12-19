@@ -2021,7 +2021,8 @@ export class Composer {
     }
     const fold = node => {
       if (typeof node === 'string') return node
-      const folded = keyOf([node[0], ...node.slice(1).map(fold)])
+      // An operator's index ([1]) stays, or ⿵[1]門黒 would fold as ⿵門黒 and swap a glyph it does not name.
+      const folded = keyOf(mapOperands(node, fold))
       return named(keyOf(node)) ?? named(folded) ?? folded
     }
     let tree
