@@ -89,6 +89,8 @@ export declare class Composer {
     arities: Map<any, any>;
     crossingCache: Map<any, any>;
     subtreeFeatures: Map<any, any>;
+    /** Boxes `predict` read from the cuts of a part rather than from the network. @type {WeakSet<number[]>} */
+    fromCuts: WeakSet<number[]>;
     /** Each cut's verdict from `strokesKept`, by operand, place and the cuts weighed with it. */
     strokeVerdicts: Map<any, any>;
     _probingSubtrees: Set<any>;
@@ -495,8 +497,9 @@ export declare class Composer {
      *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
     alternatives(node: any, place: any): any[];
     /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
-     *  a piece, which the composer weighs before finding it cannot cut them. */
-    hostsOf(written: any, place: any, uncut?: boolean): any[];
+     *  a piece, which the composer weighs before finding it cannot cut them; with `borrowed` false, no
+     *  other place's cuts. */
+    hostsOf(written: any, place: any, uncut?: boolean, borrowed?: boolean): any[];
     /** Whether the export lists a host for a node's operands in their places. An export that names
      *  its host places (`files.hosts.places`) can carry some operands only; a node without a list
      *  takes the plain shares. An export without the list is taken to cover what it carries. */
@@ -1113,6 +1116,18 @@ export declare class Composer {
     shapeProxy(child: any): any;
     /** Bottom-up shape record `{ o, f }` for an unseen compound operand whose export record lacks `f`. */
     subtreeRecord(child: any, baseRec: any): any;
+    /**
+     * A component's record with its usual box in `place`. An export can hold the cuts of a component in a
+     * place without the mean of their boxes (Pen's 𡗗 is cut from 奉, 奏 and 秦 and has no usual box as a
+     * top), and the layout then reads the default box of the place, which is no taller than a roof. The
+     * mean, spread and count of the cuts' own boxes stand in.
+     * @param {string} key @param {string} place @param {any} record @returns {any}
+     */
+    withUsual(key: string, place: string, record: any): any;
+    /** The whole-character hosts of `key` in `place` the drawing may cut from; a nested host's box and foot
+     *  belong to its own parent, and another place's cut is not measured in this place.
+     *  @param {string} key @param {string} place */
+    cutHosts(key: string, place: string): any[];
     /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
     inkShareBoxes(axis: any, children: any): any[][];
     /** The unified ideograph a CJK stroke is laid out as in `place` where the layout has no usual box
