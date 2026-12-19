@@ -8,9 +8,10 @@
 //   han-compose-typst watch   DOC.typ [OUT.pdf]  [options] [-- typst options]
 //
 // Options: --glyphs FILE (default: han-glyphs.json beside DOC), --export STYLE=URL (repeatable),
-// --python-project DIR (draw every missing style from that checkout's Python composer),
-// --keep (keep glyphs the document no longer uses). Export files are cached on disk under
-// $XDG_CACHE_HOME/han-compose/exports, since an export's files never change under its URL.
+// --python-project DIR (draw every missing style from that checkout's Python composer; a checkout
+// does this by default), --published (use the exports even in a checkout), --keep (keep glyphs the
+// document no longer uses). Export files are cached on disk under $XDG_CACHE_HOME/han-compose/exports,
+// since an export's files never change under its URL.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -23,7 +24,7 @@ import { FONT_STYLES, PUBLIC_EXPORTS, TABLE_FORMAT, eachLimited, glyphRecord, is
 /** Drawings made at once from one export. */
 const CONCURRENCY = 8
 
-const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--python-project DIR] [--keep] [-- TYPST OPTIONS]`
+const USAGE = `usage: han-compose-typst <sync|compile|watch> DOC.typ [OUT] [--glyphs FILE] [--export STYLE=URL]... [--python-project DIR] [--published] [--keep] [-- TYPST OPTIONS]`
 
 /** Typst options `eval` shares with `compile`; the rest go to compile and watch alone. */
 const SHARED = new Set(['--root', '--font-path', '--input', '--ignore-system-fonts', '--ignore-embedded-fonts', '--package-path', '--package-cache-path', '--features', '--target'])
@@ -37,11 +38,12 @@ function parseArgs(/** @type {string[]} */ argv) {
   /** @type {string[]} */
   const positional = []
   const bases = { ...PUBLIC_EXPORTS }
-  let glyphs = null, keep = false, pythonProject = null, exports = 0
+  let glyphs = null, keep = false, pythonProject = null, exports = 0, published = false
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]
     if (arg === '--glyphs') glyphs = rest[++i]
     else if (arg === '--keep') keep = true
+    else if (arg === '--published') published = true
     else if (arg === '--python-project') {
       const value = rest[++i]
       if (!value) fail('--python-project takes a checkout directory')
@@ -60,6 +62,11 @@ function parseArgs(/** @type {string[]} */ argv) {
     else positional.push(arg)
   }
   if (pythonProject && exports) fail('--python-project draws every style from the checkout; it cannot take --export')
+  if (pythonProject && published) fail('--published and --python-project choose different drawings')
+  if (!pythonProject && !exports && !published) {
+    const checkout = [process.cwd(), resolve(import.meta.dirname, '..', '..')].find(isCheckout)
+    if (checkout) pythonProject = checkout
+  }
   if (!['sync', 'compile', 'watch'].includes(command) || !positional.length || positional.length > (command === 'sync' ? 1 : 2)) fail(USAGE)
   const doc = resolve(positional[0])
   return { command, doc, out: positional[1], glyphs: resolve(glyphs ?? join(dirname(doc), 'han-glyphs.json')), bases, pythonProject, keep, typst }
@@ -69,6 +76,13 @@ function parseArgs(/** @type {string[]} */ argv) {
 function fail(/** @type {string} */ message) {
   console.error(message)
   process.exit(2)
+}
+
+/** Whether `dir` is a han-compose checkout whose Python composer can draw. @param {string} dir */
+function isCheckout(dir) {
+  return existsSync(join(dir, 'scripts', 'compose_ids.py'))
+    && existsSync(join(dir, 'pyproject.toml'))
+    && existsSync(join(dir, 'typst', 'typst.toml'))
 }
 
 /** The Typst options `eval` accepts, out of those given for compiling. @param {string[]} args */
