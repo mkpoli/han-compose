@@ -106,6 +106,7 @@ def test_subtraction_preserves_host_glyph_frame_position():
     assert out_ys.max() < 520.0
 
 
+@requires_overlap
 def test_split_bent_stroke_contour_keeps_top_bar_when_removing_left_vertical():
     """When a bent stroke (㇕b, top + right) is split across a fused ┏ contour and a separate
     right vertical (as in Noto Serif 口), `owners` must credit ┏ with both strokes so `㇯口丨`
@@ -185,6 +186,7 @@ def test_frame_wall_vertical_distinguishes_central_spine_as_in_car():
     assert cutter.inner_vertical_index("車") == 2
 
 
+@requires_overlap
 def test_allow_partial_drop_keeps_shared_contour_when_another_contour_dropped_the_stroke():
     """When a dropped stroke's main ink already lived in a purely-dropped contour (e.g. fangsong
     刃's 丶), `allow_partial_drop=True` allows the shared contour to survive even if the dropped
