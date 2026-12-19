@@ -3619,8 +3619,9 @@ export class Composer {
   }
 
   /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
-   *  a piece, which the composer weighs before finding it cannot cut them. */
-  hostsOf(written, place, uncut = false) {
+   *  a piece, which the composer weighs before finding it cannot cut them; with `borrowed` false, no
+   *  other place's cuts. */
+  hostsOf(written, place, uncut = false, borrowed = true) {
     if (written.includes(EMPTY)) return []
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
@@ -3631,7 +3632,7 @@ export class Composer {
     // A face that cannot draw the component itself takes one of its other places' cuts before any
     // fallback glyph: Zhuque Fangsong's 善 holds 䒑 in its middle but the export cannot cut it clean,
     // while its 立 holds one at the bottom that it can.
-    if (ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
+    if (borrowed && ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
       const axis = PLACE_AXIS[place]
       for (const other of this.data.places(written)) {
         if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(ownForm(this.data.hosts(written, other)))
@@ -7230,9 +7231,11 @@ export class Composer {
     return { ...record, u: { ...record.u, [place]: [mean, spread, boxes.length] } }
   }
 
-  /** The host entries of `key` in `place` the drawing may cut from. @param {string} key @param {string} place */
+  /** The whole-character hosts of `key` in `place` the drawing may cut from; a nested host's box and foot
+   *  belong to its own parent, and another place's cut is not measured in this place.
+   *  @param {string} key @param {string} place */
   cutHosts(key, place) {
-    return this.hostsOf(key, place).filter(h => !this.excluded(h.h) && this.cutOf(h))
+    return this.hostsOf(key, place, false, false).filter(h => !this.excluded(h.h) && h.wh && !h.d && this.cutOf(h))
   }
 
   /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
@@ -7286,10 +7289,10 @@ export class Composer {
     // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
     // proportions the network gave it where that narrows it.
     if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
-      const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
-      if (!hosts.length) return boxes
       boxes[0] = records[0].u[places[0]][0].slice()
       this.fromCuts.add(boxes[0])
+      const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
+      if (!hosts.length) return boxes
       const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
       const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
@@ -7581,7 +7584,7 @@ export class Composer {
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
       // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
       if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
-        && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
+        && !this.fromCuts.has(box) && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
           const low = box[3] - natural
