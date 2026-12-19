@@ -10530,9 +10530,15 @@ export class Composer {
         // arch can be drawn shorter over it, as Pen and Sans keep the bar of 石 whole under 殳 in 磬; the
         // pair is then kept apart as it stands.
         const raised = k === 0 && children.length === 2 && RAISED_ARCHES.has(children[0])
-        if (raised && (held ? drawsInJoined(a, b) : drawsInJoined(a, b) || cutsWall(a, b, stem)) && archOver(a, b, stem)) {
-          this.interlocked.push([a, b, 0, false])
-          continue
+        // A face that weights its parts draws in every bar end; the arch is only raised where the bar reaches
+        // a stem past what lies below it, not for the short serif end of a box such as 日 in 春.
+        const joined = raised && (held ? drawsInJoined(a, b) : drawsInJoined(a, b, { reach: stem }))
+        if (raised && (joined || (!held && cutsWall(a, b, stem)))) {
+          const fit = archOver(a, b, stem)
+          if (fit) {
+            this.interlocked.push([a, b, 0, false])
+            continue
+          }
         }
         if (held) fitUnderArch(a, b, { stem })
         else resolveInterlockCollision(a, b, { stem })

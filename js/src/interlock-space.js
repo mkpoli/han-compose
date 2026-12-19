@@ -6,7 +6,7 @@
 // stroke is a wide top horizontal bar or slanted top stroke flanked by the top operand's arch legs
 // (whether a separate contour or welded into a single outline like serif 豕 in 豢), clamp the
 // protruding side(s) to fit the arch opening, then resolve any remaining 2D ink weld rigidly.
-import { EM_BOX, derived, fill, groupRings, pointsBox, union } from './geometry.js'
+import { EM_BOX, fill, groupRings, pointsBox, union } from './geometry.js'
 import { firstStrokeTrims } from './component-forms.js'
 
 const GRID_SIZE = 128
@@ -135,10 +135,11 @@ const TAPER_KEEP = 0.5, TAPER_LEAST = 0.3, TAPER_STEP = 0.1, TAPER_REACH = 0.04
  * 口 or 刀, keeps its outline. Both masters move alike.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ size?: number, tol?: number }} [options]
+ * @param {{ size?: number, tol?: number, reach?: number }} [options] `reach` demands a bar end reaching at least
+ *   that far past the body.
  * @returns {boolean} Whether the top was drawn in.
  */
-export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) {
+export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004, reach: leastReach = 0 } = {}) {
   if (b.length !== 1 || !isMovablePart(b[0])) return false
   const [part] = b, drawn = part.part, [x0, y0, x1, y1] = part.source
   if (!(x1 > x0 && y1 > y0)) return false
@@ -170,7 +171,7 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
     }
   }
   const free = [0, 1].map(side => reach[side] >= TAPER_REACH * (x1 - x0) && reach[side] > high[side] - low[side])
-  if (!free[0] && !free[1]) return false
+  if (!free[0] && !free[1] || Math.max(reach[0], reach[1]) < leastReach) return false
   // A free end slides in whole, its cap's outline kept, as a pen stops the bar sooner; where that would
   // carry a point past the next one along its outline that stays, as where the end turns down into a
   // stroke, the end is drawn in toward the body instead.
@@ -178,28 +179,34 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
     : x > hi && free[1] ? x - (1 - by) * reach[1] : x
   const drawnInto = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by
     : x > hi && free[1] ? hi + (x - hi) * by : x
-  const drawnIn = (/** @type {number} */ share) => derived(drawn, drawn.contours.map((/** @type {any} */ contour) => {
-    // Each master's own points stand at its own height; the light master says which are the top's.
-    const moves = (/** @type {number} */ i) => contour.light[i + 1] >= top && slid(contour.light[i], share) !== contour.light[i]
-    const move = (/** @type {Float64Array} */ points, /** @type {typeof slid} */ inward) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
-    const sliding = move(contour.light, slid), n = sliding.length
-    const folds = Array.from({ length: n / 2 }, (_, k) => 2 * k).some(i => moves(i) && [i - 2, i + 2].some(j => {
-      const k = (j + n) % n
-      if (moves(k)) return false
-      const before = contour.light[i] - contour.light[k], after = sliding[i] - contour.light[k]
-      return before !== 0 && Math.sign(after) !== Math.sign(before)
-    }))
-    const inward = folds ? drawnInto : slid
-    return { ...contour, light: move(contour.light, inward), heavy: move(contour.heavy, inward) }
-  }), drawn.box)
+  const drawnIn = (/** @type {number} */ share) => {
+    const contours = drawn.contours.map((/** @type {any} */ contour) => {
+      // Each master's own points stand at its own height; the light master says which are the top's.
+      const moves = (/** @type {number} */ i) => contour.light[i + 1] >= top && slid(contour.light[i], share) !== contour.light[i]
+      const move = (/** @type {Float64Array} */ points, /** @type {typeof slid} */ inward) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
+      const sliding = move(contour.light, slid), n = sliding.length
+      const folds = Array.from({ length: n / 2 }, (_, k) => 2 * k).some(i => moves(i) && [i - 2, i + 2].some(j => {
+        const k = (j + n) % n
+        if (moves(k)) return false
+        const before = contour.light[i] - contour.light[k], after = sliding[i] - contour.light[k]
+        return before !== 0 && Math.sign(after) !== Math.sign(before)
+      }))
+      const inward = folds ? drawnInto : slid
+      return { ...contour, light: move(contour.light, inward), heavy: move(contour.heavy, inward) }
+    })
+    // The part keeps its own fields (strokes, fixed, kv), not only the drawn contours.
+    const out = { ...drawn, contours, box: drawn.box }
+    if (drawn.kv) Object.defineProperty(out, 'kv', { value: true, enumerable: false })
+    return out
+  }
   const clear = () => overlapMetrics(maskA, clearMaskA, b, (part.target[0] + part.target[2]) / 2, size).clear
   part.part = drawnIn(TAPER_KEEP)
   let best = clear(), kept = TAPER_KEEP
   for (let share = TAPER_KEEP - TAPER_STEP; share >= TAPER_LEAST - 1e-9 && best > tol; share -= TAPER_STEP) {
     part.part = drawnIn(share)
     const now = clear()
+    if (now <= tol) { kept = share; break }
     if (now < best - 1e-6) { best = now; kept = share }
-    if (now <= tol) break
   }
   part.part = drawnIn(kept)
   return true
@@ -225,10 +232,11 @@ const JOINED_BAR = 0.6
  * the bar of 石 runs on into its 丿: drawn in, such a bar slants off its stroke.
  * @param {any[]} a
  * @param {any[]} b
+ * @param {{ reach?: number }} [options] passed to `taperTopUnderArch`
  */
-export function drawsInJoined(a, b) {
+export function drawsInJoined(a, b, { reach = 0 } = {}) {
   const laid = b.map(p => p.part)
-  if (!taperTopUnderArch(a, b)) return false
+  if (!taperTopUnderArch(a, b, { reach })) return false
   const joined = b.some((p, k) => {
     const [, y0, , y1] = p.source
     return laid[k].contours.some((/** @type {any} */ c, /** @type {number} */ i) => {
@@ -279,26 +287,24 @@ export function cutsWall(a, b, stem) {
         ? { ...p, part: { ...p.part, contours: p.part.contours.filter((/** @type {any} */ _, /** @type {number} */ j) => j !== k) } }
         : q))), GRID_SIZE, EM_BOX)
       const r0 = Math.max(0, Math.ceil((EM_BOX[3] - toY(y0)) / unit))
-      let c0 = GRID_SIZE, c1 = -1
-      for (let r = r0; r < GRID_SIZE; r++) for (let col = 0; col < GRID_SIZE; col++) {
-        if (rest[r * GRID_SIZE + col]) { c0 = Math.min(c0, col); c1 = Math.max(c1, col) }
-      }
-      if (c1 < 0) return false
-      // A column within a stem of the outermost ink beneath, inked down a run of `WALL_RUN` of the part.
-      const run = Math.ceil(WALL_RUN * (by1 - by0) / unit), reach = Math.ceil(stem / unit)
-      const wall = (/** @type {number} */ from, /** @type {number} */ to) => {
-        for (let col = Math.max(0, from); col <= Math.min(GRID_SIZE - 1, to); col++) {
-          let length = 0
-          for (let r = r0; r < GRID_SIZE; r++) {
-            length = rest[r * GRID_SIZE + col] ? length + 1 : 0
-            if (length >= run) return true
-          }
+      // The walls under the bar: columns inked down a run of `WALL_RUN` of the part. Ink that sweeps
+      // past the bar's span is not a wall it caps.
+      const run = Math.ceil(WALL_RUN * (by1 - by0) / unit)
+      const walled = new Array(GRID_SIZE).fill(false)
+      for (let col = 0; col < GRID_SIZE; col++) {
+        let length = 0
+        for (let r = r0; r < GRID_SIZE; r++) {
+          length = rest[r * GRID_SIZE + col] ? length + 1 : 0
+          if (length >= run) { walled[col] = true; break }
         }
-        return false
       }
+      const first = Math.max(0, Math.floor((X0 - EM_BOX[0]) / unit)), last = Math.min(GRID_SIZE - 1, Math.ceil((X1 - EM_BOX[0]) / unit) - 1)
+      let c0 = -1, c1 = -1
+      for (let col = first; col <= last; col++) if (walled[col]) { if (c0 < 0) c0 = col; c1 = col }
+      if (c1 < 0) return false
       const u0 = EM_BOX[0] + c0 * unit, u1 = EM_BOX[0] + (c1 + 1) * unit
-      const right = N1 < X1 - 1 && wall(c1 - reach, c1) && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
-      const left = N0 > X0 + 1 && wall(c0, c0 + reach) && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
+      const right = N1 < X1 - 1 && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
+      const left = N0 > X0 + 1 && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
       return right || left
     })
   })
@@ -311,25 +317,26 @@ export function cutsWall(a, b, stem) {
  * @param {any[]} a
  * @param {any[]} b
  * @param {number} stem
- * @returns {boolean} Whether the arch was drawn shorter.
+ * @returns {'clear' | 'shortened' | null} `'clear'` where it already clears, `'shortened'` where the arch
+ *   was drawn shorter, null where it fails to or is not one piece.
  */
 export function archOver(a, b, stem) {
-  if (a.length !== 1 || !b.length || !b.every(isMovablePart)) return false
+  if (a.length !== 1 || !b.length || !b.every(isMovablePart)) return null
   const [arch] = a, laid = arch.target.slice()
-  if (!(laid[3] > union(b.map(p => p.target))[3])) return false
+  if (!(laid[3] > union(b.map(p => p.target))[3])) return null
   const maskB = fill(groupRings(b), WHOLE_GRID, EM_BOX)
   const cells = Math.ceil(WHOLE_GAP * stem / ((EM_BOX[3] - EM_BOX[1]) / WHOLE_GRID))
   const clear = () => {
     const near = dilateMask(fill(groupRings(a), WHOLE_GRID, EM_BOX), WHOLE_GRID, cells)
     return !maskB.some((v, i) => v && near[i])
   }
-  if (clear()) return false
+  if (clear()) return 'clear'
   for (const height of WHOLE_HEIGHTS) {
     arch.target = [laid[0], laid[3] - (laid[3] - laid[1]) * height, laid[2], laid[3]]
-    if (clear()) return true
+    if (clear()) return 'shortened'
   }
   arch.target = laid
-  return false
+  return null
 }
 
 /** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
