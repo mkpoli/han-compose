@@ -524,7 +524,7 @@ def _compatibility_by_base() -> dict[str, list[str]]:
 
 def compatibility_ideograph(key: str) -> str | None:
     """The CJK compatibility ideograph a standardized variation sequence stands for: 艹 U+8279 U+FE01
-    is 艹 U+FA5E, 勺 U+52FA U+FE00 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
+    is 艹 U+FA5E, 勺 U+52FA U+FE01 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
     ideograph its unified ideograph with U+FE00 onward, counted in code point order among the
     compatibility ideographs of that unified ideograph. A description reads the sequence as that
     code point, which more fonts draw. None for any other key."""
