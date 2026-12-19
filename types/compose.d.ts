@@ -89,6 +89,8 @@ export declare class Composer {
     arities: Map<any, any>;
     crossingCache: Map<any, any>;
     subtreeFeatures: Map<any, any>;
+    /** Each cut's verdict from `strokesKept`, by operand, place and the cuts weighed with it. */
+    strokeVerdicts: Map<any, any>;
     _probingSubtrees: Set<any>;
     expanding: Set<any>;
     beside: WeakSet<WeakKey>;
@@ -1078,6 +1080,13 @@ export declare class Composer {
      *  (level strokes in a row, upright ones in a stack), each no thicker than `ACROSS_THICK` of its
      *  length. */
     strokesAlong(ch: any, axis: any): any;
+    /** Cuts that lost a stroke of their operand or took one of their neighbour's are left out
+     *  (`Composer._strokes_kept`): a cut stays when it holds the strokes of the operand's own glyph, or
+     *  those of enough other hosts' cuts of it ranked beside it (`TYPICAL_SHARE` of them, at least
+     *  `TYPICAL_AGREE`), so that a positional form most hosts share stands. A cut with neither
+     *  reference stays. The export draws its fellows from the whole index; a drawing takes the cuts it
+     *  ranks, whose records it loads anyway. */
+    strokesKept(ranked: any, written: any, place: any): any;
     /** Truncated native cuts (missing strokes vs standalone without peer consensus) and fallback
      *  cuts missing structure or carrying a detached bar the native cuts lack are left out (`_native_shapes`). */
     nativeShapes(ranked: any, written?: null, place?: null): any;
