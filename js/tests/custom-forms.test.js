@@ -205,10 +205,16 @@ it('spells a kana zi.tools names a component by as that component where the comp
   // リ is the left of 帅 帰 归 (X-00049), drawn down the whole left of them.
   expect(spellKanaComponents('⿰リ帚')).toBe('⿰&CDP-8968;帚')
   expect(spellKanaComponents('⿱⿰リ巾口')).toBe('⿱⿰&CDP-8968;巾口')
+  // ユ is the top of 侯 候 叏 (X-00014), コ the top right of 叚 (X-00050), ス what 辶 surrounds
+  // in 𲅋 (X-00813).
+  expect(spellKanaComponents('⿰亻⿱ユ矢')).toBe('⿰亻⿱&CDP-8BC8;矢')
+  expect(spellKanaComponents('⿱ユ又')).toBe('⿱&CDP-8BC8;又')
+  expect(spellKanaComponents('⿱コ又')).toBe('⿱&CDP-8C78;又')
+  expect(spellKanaComponents('⿺辶ス')).toBe('⿺辶&CDP-89E1;')
   expect(hasCustomComponent('⿰リ帚')).toBe(true)
-  // Where its hosts never write the component, beside no Han part, and where the form is a small
-  // corner of its hosts (コ, the top of 叚's right side), the kana stays.
-  for (const text of ['⿰帚リ', '⿰木コ', '⿱コ又', '⿰木ス', '⿱コト', '⿰⿱リト帚', '⿰イリ', 'リ']) {
+  expect(hasCustomComponent('⿰亻⿱ユ矢')).toBe(true)
+  // Where its hosts never write the component, beside no Han part, the kana stays.
+  for (const text of ['⿰帚リ', '⿰木コ', '⿰木ス', '⿱コト', '⿰⿱コト帚', '⿰⿱リト帚', '⿰イリ', 'リ']) {
     expect(spellKanaComponents(text)).toBe(text)
     expect(hasCustomComponent(text)).toBe(false)
   }

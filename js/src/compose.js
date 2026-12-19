@@ -2816,25 +2816,38 @@ export class Composer {
     return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
   }
   /** A cut form drawn in the cell `box` of a row or stack, at `at` of `count`. A cut is a static
-   *  outline, its strokes widened as far as the cell stretches it (リ of ⿰リ巾 cut from 𲃀): along
-   *  the row it keeps its proportions within `CUT_STRETCH`, against the side its neighbour stands on. */
+   *  outline, its strokes widened as far as the cell stretches it (リ of ⿰リ巾 cut from 𲃀): it keeps
+   *  its proportions within `CUT_STRETCH`. Stretched along the row or stack, it gives up the room on
+   *  the side away from its neighbour; stretched across it while the row keeps its size, it stands
+   *  where its hosts write it. */
   cutInCell(key, parts, box, op, at, count) {
     if (!isCutForm(key, this.fontStyle) && !isCutForm(partKey(key), this.fontStyle)) return parts
     const source = union(parts.map(p => p.source)), target = union(parts.map(p => p.target))
     if (stretchOf(source, target) <= CUT_STRETCH) return parts
     const sx = (target[2] - target[0]) / Math.max(source[2] - source[0], 1)
     const sy = (target[3] - target[1]) / Math.max(source[3] - source[1], 1)
-    // Stretched along the row, it gives up the room it does not fill on the side away from its
-    // neighbour; stretched across the row, it keeps the cell, as the row is that long.
     const d = sx > sy ? 0 : 1
-    if (this.AXIS[op] !== d || count < 2) return parts
-    const size = (box[d + 2] - box[d]) * (d === 0 ? sy / sx : sx / sy) * CUT_STRETCH, cell = box.slice()
-    // The first operand's neighbour is on its right, or below it, where y runs up.
-    const high = d === 0 ? at === 0 : at === count - 1
-    const low = d === 0 ? at === count - 1 : at === 0
-    if (high) cell[d] = box[d + 2] - size
-    else if (low) cell[d + 2] = box[d] + size
-    else { const middle = (box[d] + box[d + 2]) / 2; cell[d] = middle - size / 2; cell[d + 2] = middle + size / 2 }
+    const axis = this.AXIS[op], cell = box.slice()
+    if (axis === d && count >= 2) {
+      const size = (box[d + 2] - box[d]) * (d === 0 ? sy / sx : sx / sy) * CUT_STRETCH
+      // The first operand's neighbour is on its right, or below it, where y runs up.
+      const high = d === 0 ? at === 0 : at === count - 1
+      const low = d === 0 ? at === count - 1 : at === 0
+      if (high) cell[d] = box[d + 2] - size
+      else if (low) cell[d + 2] = box[d] + size
+      else { const middle = (box[d] + box[d + 2]) / 2; cell[d] = middle - size / 2; cell[d + 2] = middle + size / 2 }
+    } else {
+      // Across the row or stack it keeps its proportions while the cell does not squeeze it along
+      // the row or stack, and takes the place its hosts give it.
+      const scale = axis === 0 ? sx : sy
+      if ((axis !== 0 && axis !== 1) || scale < 1) return parts
+      const size = (box[d + 2] - box[d]) * (scale / (d === 0 ? sx : sy)) * CUT_STRETCH
+      const record = componentRecord(key, this.fontStyle) ?? componentRecord(partKey(key), this.fontStyle)
+      const written = record?.u?.[this.slot(op, at)]?.[0]
+      const middle = (box[d] + box[d + 2]) / 2 + (written ? ((written[d] + written[d + 2]) / 2 - 500) / 1000 * (box[d + 2] - box[d]) : 0)
+      cell[d] = Math.max(box[d], Math.min(middle - size / 2, box[d + 2] - size))
+      cell[d + 2] = cell[d] + size
+    }
     return this.declaredParts(key, cell) ?? parts
   }
   /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
