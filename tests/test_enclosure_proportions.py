@@ -56,7 +56,8 @@ def test_covering_enclosure_shrinks_the_room_and_caps_flat_inner_glyphs(monkeypa
         return [C.Placed(rectangle(*box), box, box, origin=f"glyph {child}")]
 
     c = SimpleNamespace(font=SimpleNamespace(stem=((80, 80), (80, 80))), exclude=set(),
-                        _node=node, _room=lambda op, outer, region: room)
+                        _node=node, _room=lambda op, outer, region: room,
+                        _lower_right_frame=lambda *args: None)
     monkeypatch.setattr(C, "_fit_inside",
                         lambda outer, inner, region, stem, **kw: fitted_rooms.append(kw.get("room")) or True)
     C.Composer._shares(c, "⿵", ["𰀃", "亠"], (0, 0, 1000, 1000))
@@ -83,7 +84,8 @@ def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
     def composer(unseen):
         table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0 if unseen else 1, 0))
         layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
-        return SimpleNamespace(exclude=set(), face=face, layout=layout)
+        return SimpleNamespace(exclude=set(), face=face, layout=layout,
+                               _form_bases=lambda *args: (), _lower_right_frame=lambda *args: None)
 
     boxes = C.Composer._learned_boxes(composer(True), "⿵", ["𰀃", "亠"], None)
     assert boxes[0] == face

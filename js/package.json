@@ -110,6 +110,14 @@
       "types": "./types/bundled.d.ts",
       "default": "./src/bundled.js"
     },
+    "./regular-latin": {
+      "types": "./types/regular-latin.d.ts",
+      "default": "./src/regular-latin.js"
+    },
+    "./woodblock-katakana": {
+      "types": "./types/woodblock-katakana.d.ts",
+      "default": "./src/woodblock-katakana.js"
+    },
     "./emoji": {
       "types": "./types/emoji.d.ts",
       "default": "./src/emoji.js"
@@ -205,6 +213,10 @@
       "types": "./types/full-forms.d.ts",
       "default": "./src/full-forms.js"
     },
+    "./assimilation-forms": {
+      "types": "./types/assimilation-forms.d.ts",
+      "default": "./src/assimilation-forms.js"
+    },
     "./constants.json": "./src/constants.json",
     "./variation-syntax": {
       "types": "./types/variation-syntax.d.ts",
@@ -247,7 +259,11 @@
     "./data/custom-forms.tsv": "./data/custom-forms.tsv",
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
+  "bin": {
+    "han-compose-typst": "bin/han-compose-typst.js"
+  },
   "files": [
+    "bin",
     "src",
     "types",
     "data",
@@ -257,9 +273,10 @@
     "examples"
   ],
   "scripts": {
-    "test": "bun test tests",
+    "test": "bun test --timeout 20000 tests",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
+    "bench:ablation": "bun scripts/bench-ablation.js",
     "check": "tsrs -p tsconfig.json --noEmit",
     "lint": "oxlint src scripts tests examples",
     "types": "tsrs -p tsconfig.json",

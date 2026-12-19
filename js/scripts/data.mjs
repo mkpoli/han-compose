@@ -25,13 +25,15 @@ function copy(from, to) {
 }
 
 // The outlines of each bundled script, and of the palette's fallback glyphs.
-for (const name of ['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu', 'jurchen', 'palette']) {
+for (const name of ['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu', 'jurchen', 'regular-latin', 'woodblock-katakana', 'palette']) {
   const from = join(source, 'sources', name, 'outlines.json.gz')
   copy(from, join(into, 'sources', name, 'outlines.json.gz'))
 }
+copy(join(source, 'sources', 'small-seal', 'templates.json.gz'), join(into, 'sources', 'small-seal', 'templates.json.gz'))
+copy(join(source, 'sources', 'small-seal', 'templates-index.json'), join(into, 'sources', 'small-seal', 'templates-index.json'))
 // The Unicode sandbox: which characters the export draws, their properties, their scripts, and the
 // shards of the fallback outlines a page draws as a webfont.
-for (const name of ['coverage.json', 'properties.json', 'script-ranges.json', 'outlines.json']) {
+for (const name of ['coverage.json', 'properties.json', 'script-ranges.json', 'outlines.json', 'variation.json']) {
   copy(join(source, 'unicode', name), join(into, 'unicode', name))
 }
 for (const name of readdirSync(join(source, 'unicode', 'outlines'))) {

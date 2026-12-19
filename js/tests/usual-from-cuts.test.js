@@ -1,0 +1,57 @@
+import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { character, constants } from './fixtures/small-export.js'
+
+const box = [[100, 0, 900, 800]], zero = Array.from({ length: 71 }, () => 0)
+const rows = 1 + 2 * 81, data = new Float32Array(rows * 8)
+// One linear seed: the second output reads the mean y0 of the first operand's usual box.
+data[(1 + 1) * 8 + 1] = 1
+const layout = { ops: ['⿱'], shape: 71, defaults: { T: [0, 500, 1000, 800], B: [0, 0, 1000, 500] },
+  seeds: [[{ w: { rows, cols: 8, data }, b: new Float32Array(8) }]] }
+const cut = (/** @type {string} */ h, /** @type {number[]} */ b) => ({ h, k: [0], b, op: '⿱', i: 0, ok: ['禾'], si: 400, d: 0, j: 1, v: 1, wh: 1 })
+const cuts = [cut('奉', [42, 98, 981, 820]), cut('奏', [52, 108, 992, 815]), cut('秦', [37, 124, 973, 821])]
+const composer = (/** @type {any[]} */ held, /** @type {any} */ arch = {}, /** @type {string[]} */ exclude = []) => {
+  const records = /** @type {Record<string, any>} */ ({ 𡗗: { ...character('𡗗', box), o: 5, f: zero, ...arch }, 石: { ...character('石', box), o: 2, f: zero } })
+  return new Composer({ manifest: { constants, spelled: [] }, layout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '𡗗' && place === 'T' ? held : [], places: () => [] }, { exclude })
+}
+
+test('a top with cuts and no usual box feeds the mean of its cuts to the layout', () => {
+  expect(composer(cuts).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(110, 3)
+  // A cut from a nested host belongs to its parent's coordinates, not to the usual box of the place.
+  const nested = [...cuts, { ...cut('𳇫', [0, 0, 10, 10]), d: 1, wh: 0 }]
+  const record = composer(nested).withUsual('𡗗', 'T', {})
+  expect(record.u.T[0].map(Math.round)).toEqual([44, 110, 982, 819])
+})
+
+test('a cut of a character left out of the drawing is left out of the mean', () => {
+  expect(composer(cuts, {}, ['秦']).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(103, 3)
+})
+
+test('a usual box the export gives is kept, and a top with no cuts takes the default of its place', () => {
+  expect(composer(cuts, { u: { T: [[35, 208, 967, 840], [5, 67, 5, 1], 8] } }).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(208, 3)
+  expect(composer([]).predict('⿱', ['𡗗', '石'])[0][1]).toBeCloseTo(500, 3)
+})
+
+test('the part under such a top stands in the band its hosts leave below the cut', () => {
+  // Without a foot (`fr`) and a gap (`g`) the hosts say nothing of what stands below the cut.
+  const banded = cuts.map((h, i) => ({ ...h, fr: [h.b[0], [-93, -85, -87][i], h.b[2], h.b[3]], g: [-284, -223, -260][i] }))
+  const c = composer(banded), [top, under] = c.predict('⿱', ['𡗗', '石'])
+  expect(top.map(Math.round)).toEqual([44, 110, 982, 819])
+  // The fake network sets the lower box to nothing, so the part stands on the hosts' mean foot, reaches
+  // halfway from 0 to the band the hosts leave (382, 331 and 384 high), and is not widened.
+  expect(under[0]).toBeCloseTo(0, 3)
+  expect(under[2]).toBeCloseTo(0, 3)
+  expect(under[1]).toBeCloseTo(-265 / 3, 3)
+  expect(under[3]).toBeCloseTo(1097 / 6, 3)
+  // Both boxes are read from cuts, so a whole-width host cut keeps them.
+  expect(c.fromCuts.has(top) && c.fromCuts.has(under)).toBe(true)
+})
+
+test('a host band that ends below its foot leaves the lower box to the network', () => {
+  const bad = cuts.map((h, i) => ({ ...h, fr: [h.b[0], 500, h.b[2], h.b[3]], g: [-284, -223, -260][i] }))
+  const [top, under] = composer(bad).predict('⿱', ['𡗗', '石'])
+  expect(top.map(Math.round)).toEqual([44, 110, 982, 819])
+  const [, plainUnder] = composer(cuts).predict('⿱', ['𡗗', '石'])
+  expect(under.map(Math.round)).toEqual(plainUnder.map(Math.round))
+})

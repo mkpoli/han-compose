@@ -28,7 +28,7 @@ Five are public ([Exports](#exports)), and `compose` fetches only the files a se
 import { writeFile } from 'node:fs/promises'
 import { compose, drawingSvg, fromUrl } from 'han-compose'
 
-const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/')
+const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/')
 
 const drawing = await compose(source, '⿰亻哥')
 await writeFile('out.svg', drawingSvg(drawing))
@@ -49,11 +49,12 @@ One source serves any number of sequences and keeps what it has loaded.
 
 ```js
 const EXPORTS = {
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/',
-  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/',
+  sans: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
+  serif: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-serif-compose-layout-v4-serif-f7/',
+  woodblock: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-woodblock-compose-layout-v4-woodblock-f7/',
+  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-fangsong-compose-layout-v4-fangsong-f7/',
+  regular: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-regular-compose-layout-v4-regular-f7/',
+  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-pen-writing-compose-layout-v4-pen-writing-f7/',
 }
 
 // `fontStyle` names the export's style. It defaults to 'sans'.
@@ -124,7 +125,7 @@ nothing may be taken from.
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |
 | `⿸广⿰KO` | Letters and digits of Latin, Greek, Cyrillic, kana and Hangul as parts. |
 | `⿰ㄱㅏ` | Hangul letters, drawn as the syllable they spell. |
-| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them. |
+| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them; a sequence neither holds is drawn from Jigmo, where Jigmo has a glyph of its own for it. |
 | `⿺辶󠄁禺󠄁` | A variation sequence as a part: laid out as its base character is, in the sequence's own shape. |
 
 ## In a page
@@ -137,7 +138,7 @@ before it, whose promise rejects with an `AbortError`, as does a drawing that ou
 import { composerPreview, drawingSvg } from 'han-compose'
 
 const preview = composerPreview({
-  base: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
+  base: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
 })
 preview.warm() // start the Worker and read the export before the first drawing
 
@@ -249,13 +250,16 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 | `/host` | `hostSource`, `HOST_OUTLINES`: outlines a host supplies for entity references |
 | `/src/<name>.js` | Every other module of the engine |
 
+`han-compose-typst` draws the sequences a Typst document asks for into the glyph table the
+[Typst package](https://github.com/mkpoli/han-compose/tree/main/typst) reads.
+
 ## Develop
 
 ```sh
 bun install
 bun run check                 # the types the declarations are made from
-bun test tests                # the engine, its loader, the Worker, the bundled outlines
-bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
+bun run test                  # the engine, its loader, the Worker, the bundled outlines
+bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
 ```
@@ -288,6 +292,8 @@ The prepared form in `src/mu-net-forms.json` takes 氵 from 河, the left 木 fr
 
 For ⿺木 followed by another operand, the same enclosing 木 holds the operand in the opening above its final stroke. 术 and its spelling ⿺木丶 retain their ordinary 木.
 
+The missing FangSong strokes in `src/fangsong-components.json` are cut from Zhuque Fangsong 0.212. The two dots of 丷 come from 半, ㇒ from 丿, 𠃌 from 司, 龺 from 朝, ⺀ from 冬, ⺈ from 欠, 歺 from 粲 and 厃 from 危. The joined strokes 𠃍, ⺊ and ㇉ follow the lower right of 片, the top of 卓 and the lower turn of 弓. Copyright 2023 JadeFoci, SIL Open Font License 1.1. [Font licensing](https://github.com/mkpoli/han-compose/blob/main/docs/licensing.md)
+
 The FangSong 龰 in the 唯吾知足 ligature follows the lower stroke of 足 in Zhuque Fangsong 0.212 (© 2023 JadeFoci, SIL OFL 1.1). [Font licensing](../docs/licensing.md)
 
 For ⿴口도 and ⿴囗도, each face encloses 도 in its own 囗 frame from characters such as 國, 圖, and 園, pairing FangSong, Regular, and Pen with Gowun Batang. [Gowun Batang source](https://github.com/yangheeryu/Gowun-Batang) · [SIL Open Font License 1.1](../data/licences/OFL-GowunBatang.txt)
@@ -304,6 +310,6 @@ The ㅏ and ㄴ in the FangSong drawing of ⿱⿰◇ㅏㄴ retain their position
 
 `rateFormsFor(text)` from `han-compose/rate-forms` returns four choices for 率 and 36 compounds. Each has an `id`, `host`, `label`, and `text`. Store the chosen `text` in place of the selected IDS subtree. Calling the function on that subtree recovers the same choices.
 
-Two choices use structural IDS spellings. Two use Adobe-Japan1 sequences for 率. A compound wraps that component in its own IDS. `rateDrawing(text, style)` from `han-compose/rate-drawing` returns the reviewed 1000-unit SVG path for an exact choice in one of the five supported faces.
+Two choices use structural IDS spellings. Two use Adobe-Japan1 sequences for 率. A compound wraps that component in its own IDS. `rateDrawing(text, style)` from `han-compose/rate-drawing` returns the reviewed 1000-unit SVG path for an exact choice in one of the six supported faces.
 
 The [Unicode IVD](https://www.unicode.org/ivd/data/2026-08-03/IVD_Sequences.txt) registers 率 VS17 as Adobe-Japan1 CID+3952 and 率 VS18 as CID+14085. Other registered sequences of the host can open the picker. The gallery compares 𳅀 against the [Plangothic P2 source](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project).

@@ -1,11 +1,11 @@
 // @ts-nocheck: the pen glyph records carry both synthetic masters.
 import { contourSections, cutContours, derived, drawnContours, groupRings, mapped, partOf, placed, pointsBox, union } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 export const isGrassTang = key => key === '䕋' || key === '⿱艹塘'
 const outlines = [
-  ['䕋', '41fe0e171f99af334c530521fd232c29532c4f566d3435eb8f064f148ce2f740'],
-  ['蓎', 'eb7ba05a55801eb372937c7cc2d3162d4aca511c28901a50a5bad7afdfd362fe'],
+  ['䕋', '543643bd42184934b0634014dcd627f52b721f4892bb2c1d1a4cd367f6b7f220'],
+  ['蓎', '9a013c936b26b7069149ac4a4a00fba3eaa91e1ed0429b85d556a665a8603771'],
 ]
 const native = part => placed(part, part.box, part.box, 0, '')
 const bounds = group => union(groupRings(group, 24).map(pointsBox))
@@ -20,7 +20,7 @@ export function penGrassTang(parts, composer, key) {
   if (composer.fontStyle !== 'pen-writing' || composer.partial || !isGrassTang(key) ||
       !parts.length || parts.length > 2 || ['艹', '塘', '䕋', '蓎', '⿱艹塘'].some(c => composer.excluded(c))) return parts
   const records = outlines.map(([c]) => composer.glyphRecord(c))
-  if (!records.every((g, i) => g?.v === 1 && hexOf(JSON.stringify(g.p)) === outlines[i][1])) return parts
+  if (!records.every((g, i) => g?.v === 1 && outlineDigest(g.p) === outlines[i][1])) return parts
   const [source, reference] = records.map(g => partOf(g))
   // 蓎 has a detached grass head and a short dot growing from the roof of 广.
   // The two sides of the dot meet the roof at commands 22 and 2.

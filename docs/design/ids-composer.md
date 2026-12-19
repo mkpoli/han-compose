@@ -49,6 +49,13 @@ editor can put its placeholder in the box the layout gave it.
   it because BabelStone's sequence draws the character wrongly: 㞙's 水 sits inside 尸 above 毛, and
   㐧 is one shape whose strokes the sequence lists one by one. The row keeps the replaced sequence
   and the reason.
+- A cut piece keeps every stroke of its operand and takes none of its neighbour's. Each piece is
+  drawn at 64 px in a frame of its own proportions beside its operand's own glyph and the operand's
+  other pieces in that place; the largest patch one holds that the other lacks, half a stroke
+  thick or more, must stay within one squared stroke width, or two against the glyph when fewer
+  than four other pieces stand beside it (`stroke_check`). A share of all ink
+  missed these: the foot of 貝 is a few hundredths of 債. A piece passes against the glyph, or
+  against a third of the other pieces, so a positional form most hosts share (雨 on top) stands.
 - A host is cut along its outlines: a counter goes with the outline around it, while a stroke
   that only lies inside another's box (the strokes inside 図's 冂) is a shape of its own. An
   unmistakable enclosing part is cut away even when what it holds looks unlike a sketch of its
@@ -151,8 +158,8 @@ and 0.139 for 以 `⿽人⿰𠄌丶`. These layouts need better component placem
 ### Strokes added, lost or reshaped
 
 - 麺 ⿺麦面 (刂 added), 抹 ⿰扌末 (丿 added), 題 ⿺是頁 (part added), 駅 ⿰馬尺 and 期 ⿰其月
-  (丿 lost), 菜 ⿱艹采 (⿱㇒𭕄 lost), ⿰⿱𠆢品攴 (stroke added). (Stroke-count check added; to
-  confirm.)
+  (丿 lost), 菜 ⿱艹采 (⿱㇒𭕄 lost), ⿰⿱𠆢品攴 (stroke added), ⿱債⿰債債 (債 from 𲛴 lost a foot
+  of 貝). (Stroke check on every cut piece; to confirm on the other cases.)
 - ⿰訁者, 被 ⿰衤皮: parts drawn as dots.
 - 定 ⿱宀𤴓: 宀's bar shortens over what it covers.
 - 靴 ⿰革化: 革 on the left does not pass under 化.

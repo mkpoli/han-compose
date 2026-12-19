@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "han-compose-monorepo",
+      "devDependencies": {
+        "playwright-core": "1.65.0",
+      },
     },
     "js": {
       "name": "han-compose",

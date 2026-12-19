@@ -5,6 +5,7 @@ import serif from './data/originals-serif.json' with { type: 'json' }
 import regular from './data/originals-regular.json' with { type: 'json' }
 import fangsong from './data/originals-fangsong.json' with { type: 'json' }
 import pen from './data/originals-pen-writing.json' with { type: 'json' }
+import woodblock from './data/originals-woodblock.json' with { type: 'json' }
 import plangothic from './data/plangothic.json' with { type: 'json' }
 
 const faces = {
@@ -12,7 +13,8 @@ const faces = {
   serif: { label: '宋体', font: 'Noto Serif CJK JP', originals: serif },
   regular: { label: '正楷', font: 'TW-Kai', originals: regular },
   fangsong: { label: '仿宋', font: '朱雀仿宋', originals: fangsong },
-  'pen-writing': { label: '文楷', font: 'Kureedo', originals: pen }
+  'pen-writing': { label: '文楷', font: 'Kureedo', originals: pen },
+  woodblock: { label: '刻本', font: 'Nôm Na Tống', originals: woodblock }
 }
 const sources = [
   ['许可', '字体版权与许可', './licences/NOTICE.txt'],
@@ -42,6 +44,7 @@ const sources = [
   ],
   ['仿宋', '朱雀仿宋 0.212 · SIL OFL 1.1', 'https://github.com/TrionesType/zhuque'],
   ['文楷', 'Kureedo Full 0.5.0 · SIL OFL 1.1'],
+  ['刻本', 'Nôm Na Tống 5.20 · MIT License', 'https://github.com/nomfoundation/font/releases/tag/v5.20'],
   [
     '参考字形',
     `Plangothic P1、P2 ${plangothic.release} · ${plangothic.license} · ${plangothic.copyright}`,

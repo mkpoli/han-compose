@@ -12,7 +12,7 @@ import {
 import { inkPolygons, limitDisplacement } from '../src/mix-outline.js'
 import { count, pathMask } from '../src/geometry.js'
 import { compose } from '../src/loader.js'
-import { files } from './fixtures/small-export.js'
+import { files, serifFiles } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 
 it('normalizes only active faces and rejects invalid coordinates', () => {
@@ -32,6 +32,80 @@ it('reproduces each pole exactly without consulting other exports', async () => 
     const actual = await composeMixed({ [style]: source }, '⿰木口', { shares: { [style]: 4 } })
     expect(actual).toEqual(await compose(source, '⿰木口', { fontStyle: style }))
   }
+})
+
+it('uses the balanced serif x master without growing bars or rounding corners', async () => {
+  const serif = sourceOver(serifFiles(), [])
+  const draw = (weight) => composeMixed({ serif }, '木', { shares: { serif: 1 }, weight })
+  const regular = await draw(1)
+  const bold = await draw(1.5)
+  const [bar, stem] = regular.d.split('Z')
+  const [heavyBar, heavyStem] = bold.d.split('Z')
+  expect(heavyBar).toBe(bar)
+  const width = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  expect(width(heavyStem) / width(stem)).toBeCloseTo(1.5, 2)
+  expect(bold.parts[0].d).toBe(bold.d)
+  expect(bold.stroke).toEqual([regular.stroke[0] * 1.5, regular.stroke[1]])
+  expect((await draw(1)).d).toBe(regular.d)
+})
+
+it('uses native heavy x and y masters for non-serif weighted faces above regular weight', async () => {
+  const sans = sourceOver(serifFiles(), [])
+  const regular = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1 })
+  const bold = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1.5 })
+  const [bar, stem] = regular.d.split('Z')
+  const [heavyBar, heavyStem] = bold.d.split('Z')
+  const spanX = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const spanY = (path) => {
+    const ys = [...path.matchAll(/[ML]-?[\d.]+[, ](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(spanX(heavyStem) / spanX(stem)).toBeCloseTo(1.5, 2)
+  expect(spanY(heavyBar)).toBeGreaterThan(spanY(bar))
+  expect(bold.stroke).toEqual([regular.stroke[0] * 1.5, regular.stroke[1] * 1.5])
+})
+
+it('uses master interpolation below regular weight (0.65) without hourglass distortion', async () => {
+  const sans = sourceOver(serifFiles(), [])
+  const regular = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 1 })
+  const light = await composeMixed({ sans }, '木', { shares: { sans: 1 }, weight: 0.65 })
+  const [bar, stem] = regular.d.split('Z')
+  const [lightBar, lightStem] = light.d.split('Z')
+  const spanX = (path) => {
+    const xs = [...path.matchAll(/[ML](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  const spanY = (path) => {
+    const ys = [...path.matchAll(/[ML]-?[\d.]+[, ](-?[\d.]+)/g)].map((m) => Number(m[1]))
+    return Math.max(...ys) - Math.min(...ys)
+  }
+  expect(spanX(lightStem)).toBeLessThan(spanX(stem))
+  expect(spanY(lightBar)).toBeLessThan(spanY(bar))
+  expect(light.parts[0].d).toBe(light.d)
+  expect(light.stroke).toEqual([regular.stroke[0] * 0.65, regular.stroke[1] * 0.65])
+})
+
+it('approaches the native heavy serif pole continuously from a blend', async () => {
+  const sources = { sans: sourceOver(files, []), serif: sourceOver(serifFiles(), []) }
+  const draw = (sans) => composeMixed(sources, '木', { shares: { sans, serif: 1 - sans }, weight: 1.5 })
+  const pole = await draw(0)
+  const near = await draw(0.000001)
+  expect(pathMask(near.d, 256)).toEqual(pathMask(pole.d, 256))
+  expect(near.stroke[0]).toBeCloseTo(pole.stroke[0], 4)
+  expect(near.stroke[1]).toBeCloseTo(pole.stroke[1], 4)
+})
+
+it('keeps the generic weight path for serif drawings without a heavier master', async () => {
+  const serif = sourceOver(files, [])
+  const regular = await composeMixed({ serif }, '木', { shares: { serif: 1 } })
+  const bold = await composeMixed({ serif }, '木', { shares: { serif: 1 }, weight: 1.5 })
+  expect(count(pathMask(bold.d, 256))).toBeGreaterThan(count(pathMask(regular.d, 256)))
 })
 
 it('moves distinct outlines and adjusts ink while retaining the counter', () => {
