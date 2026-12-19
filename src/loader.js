@@ -441,10 +441,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * `layout` is `'composed'`, `'cells'`, or `'auto'`: cells lays each leaf out in its own cell and
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
- * `cells: true` and its parts' `origin` reads `cells <char>`.
+ * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {},
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false } = {},
   captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
@@ -471,7 +471,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -479,7 +479,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing

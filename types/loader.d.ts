@@ -95,16 +95,17 @@ export declare function sketch(source: any, sequence: any, { fontStyle, carSlots
  * `layout` is `'composed'`, `'cells'`, or `'auto'`: cells lays each leaf out in its own cell and
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
- * `cells: true` and its parts' `origin` reads `cells <char>`.
+ * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export declare function compose(source: any, sequence: any, { exclude, face, separate, fontStyle, layout, keepBars, carSlots }?: {
+export declare function compose(source: any, sequence: any, { exclude, face, separate, fontStyle, layout, keepBars, carSlots, plain }?: {
     carSlots?: number[] | undefined;
     exclude?: never[] | undefined;
     face?: null | undefined;
     fontStyle?: string | undefined;
     keepBars?: boolean | undefined;
     layout?: string | undefined;
+    plain?: boolean | undefined;
     separate?: boolean | undefined;
 }, captureHeavy?: ((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined): Promise<{
     d: string;

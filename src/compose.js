@@ -32,7 +32,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { balanceUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
+import { archOver, balanceUnderArch, cutsWall, drawsInJoined, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -423,6 +423,9 @@ const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
  *  sweep as of the other (拳, 奏, 豢, 春, 癸); under a roof (人, 大, 八) it follows the roof's peak instead. */
 const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶'])
+/** The arches the fonts draw shorter over a wide part, as Pen draws 𡗗 over 臼 in 舂, where under 龹 and 𠔉
+ *  they tuck the part in with its top drawn in, as in 券, 豢 and 桊. */
+const RAISED_ARCHES = new Set(['𡗗'])
 /** The farthest what such an arch holds slides to stand between the sweeps, as a share of the arch's width. */
 const ARCH_BALANCE_MOST = 0.12
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
@@ -1793,9 +1796,10 @@ export class Composer {
    * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
    * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
    * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
-   * so a view that changes one part can address its leaf.
+   * so a view that changes one part can address its leaf; `plain`: draw every part at its own
+   * weight, with no correction of its stroke.
    */
-  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false } = {}) {
+  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false, plain = false } = {}) {
     this.data = data
     const m = data.manifest, c = m.constants
     this.C = c
@@ -1835,8 +1839,9 @@ export class Composer {
     // A static face keeps its own stroke weights; a variable export weights its parts. Its export
     // grows a heavy master on every side (`STATIC_GROW`), which can lift a thin part to the weight
     // of the parts drawn at their own size.
-    this.weighted = m.weighted ?? m.heavy !== 400
-    this.staticFace = m.weighted === false
+    this.weighted = !plain && (m.weighted ?? m.heavy !== 400)
+    // An export older than the flag that draws at one weight (Pen's, heavy 400) is a static face too.
+    this.staticFace = !plain && (m.weighted === false || (m.weighted == null && m.heavy === 400))
     this.stem0 = c.stem
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
@@ -10564,7 +10569,23 @@ export class Composer {
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
         const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
-        resolveInterlockCollision(a, b, { stem, centred: held })
+        // What an arch holds whose top could only be drawn in by bending a stroke it runs on into, or, in a
+        // face that weights its parts, by cutting a bar back past the wall it caps, stands whole where the
+        // arch can be drawn shorter over it, as Pen and Sans keep the bar of 石 whole under 殳 in 磬; the
+        // pair is then kept apart as it stands.
+        const raised = k === 0 && children.length === 2 && RAISED_ARCHES.has(children[0])
+        // A face that weights its parts draws in every bar end; the arch is only raised where the bar reaches
+        // a stem past what lies below it, not for the short serif end of a box such as 日 in 春.
+        const joined = raised && (held ? drawsInJoined(a, b) : drawsInJoined(a, b, { reach: stem }))
+        if (raised && (joined || (!held && cutsWall(a, b, stem)))) {
+          const fit = archOver(a, b, stem)
+          if (fit) {
+            this.interlocked.push([a, b, 0, false])
+            continue
+          }
+        }
+        if (held) fitUnderArch(a, b, { stem })
+        else resolveInterlockCollision(a, b, { stem })
         let overlap = inkOverlap(a, b)
         if (overlap > INTERLOCK_WELD) {
           const fitted = b.map(p => [p.part, p.target])
@@ -11273,7 +11294,7 @@ export class Composer {
     })
     // A face whose contours wind the other way grows its synthetic heavy master inward; a negative
     // weight then takes the part outward, past the light master.
-    const directions = group.map(p => {
+    const growth = group.map(p => {
       const ink = w => {
         const was = p.weight
         p.weight = [w, w]
@@ -11281,9 +11302,23 @@ export class Composer {
         p.weight = was
         return mask.reduce((sum, value) => sum + value, 0)
       }
-      return ink(1) >= ink(0) ? 1 : -1
+      return ink(1) - ink(0)
     })
+    // A part too small for the raster to see its master move grows as the rest of the drawing does.
+    const overall = growth.reduce((sum, value) => sum + value, 0)
+    const directions = growth.map(value => (value || overall) >= 0 ? 1 : -1)
+    // A face whose heavy master grows inward thins a part by moving toward it, which keeps its outline
+    // whole: every part there is brought to the stroke the parts draw in their own glyphs, as their
+    // ink weighs it.
+    const thins = directions.every(direction => direction < 0)
+    const inks = group.map(p => { const [sx, sy] = scaleOf(p); return (p.inkLength ?? partInk(p.part)) * (sx + sy) / 2 })
+    const own = group.map(p => p.part.contours[0]?.width ?? null)
     const aim = [0, 1].map(axis => {
+      if (thins) {
+        const kept = own.map((w, i) => [w?.[axis] ?? 0, inks[i]]).filter(([w, ink]) => w > 0 && ink > 0)
+        const total = kept.reduce((sum, [, ink]) => sum + ink, 0)
+        if (total > 0) return Math.exp(kept.reduce((sum, [w, ink]) => sum + ink * Math.log(w), 0) / total)
+      }
       const values = widths.map(w => w[axis]).sort((a, b) => a - b)
       return values[Math.round((values.length - 1) * 0.75)] ?? 0
     })
@@ -11292,13 +11327,19 @@ export class Composer {
       if (p.empty !== undefined || p.fixed) continue
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
-        if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+        if (!(current > 0) || ratio[axis] <= 0 || (current >= aim[axis] && !thins)) return 0
         const contour = p.part.contours[0]
         const grownBy = contour?.width && !contour.kindred && !contour.foreign
           ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
           : ratio[axis]
-        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2)
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (aim[axis] / current - 1) / grownBy)
+        // A face grown inward draws a part out past its light master by as much as the master grows.
+        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : thins ? 1 : STATIC_WEIGHT / 2)
+        // There a part drawn thinner than the stroke is lifted no further than its own glyph draws it,
+        // as Pen draws 馬 in 駦 lighter than the 龹 over it.
+        const own = contour?.width?.[axis]
+        const goal = thins && current < aim[axis] && own > 0 ? Math.min(aim[axis], Math.max(current, own)) : aim[axis]
+        // Thinning moves toward the heavy master, as far as the master goes.
+        const lift = Math.max(-1, Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (goal / current - 1) / grownBy))
         return directions[i] * lift
       })
     }

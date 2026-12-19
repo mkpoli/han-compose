@@ -123,15 +123,17 @@ export declare class Composer {
      * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
      * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
      * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
-     * so a view that changes one part can address its leaf.
+     * so a view that changes one part can address its leaf; `plain`: draw every part at its own
+     * weight, with no correction of its stroke.
      */
-    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, traceRules }?: {
+    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, traceRules, plain }?: {
         carSlots?: never[] | undefined;
         disableRules?: null | undefined;
         exclude?: never[] | undefined;
         face?: null | undefined;
         fontStyle?: string | undefined;
         keepBars?: boolean | undefined;
+        plain?: boolean | undefined;
         separate?: boolean | undefined;
         traceRules?: boolean | undefined;
     });

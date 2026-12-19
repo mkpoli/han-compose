@@ -5,6 +5,65 @@
  */
 export declare function inkOverlap(a: any[], b: any[]): number;
 /**
+ * Draw in the free ends of the top of a part an arch holds, as a font shortens the bar of 天 in 奏: the
+ * bar of 石 under 𡗗 runs out past its 丿 and 口 toward the sweeps. Points in the part's top `TAPER_TOP` that
+ * lie outside the span of the outline in the band as tall below it keep `TAPER_KEEP` of their reach past
+ * it, or less down to `TAPER_LEAST` where that clears the sweeps. Only an end that reaches out further
+ * than it stands tall is a bar's: a top no wider than its body, or a corner a stroke runs down from, as of
+ * 口 or 刀, keeps its outline. Both masters move alike.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ size?: number, tol?: number, reach?: number }} [options] `reach` demands a bar end reaching at least
+ *   that far past the body.
+ * @returns {boolean} Whether the top was drawn in.
+ */
+export declare function taperTopUnderArch(a: any[], b: any[], { size, tol, reach: leastReach }?: {
+    size?: number;
+    tol?: number;
+    reach?: number;
+}): boolean;
+/**
+ * Fit what an arch holds with its top drawn in before it is narrowed or lowered.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ stem?: number }} [options]
+ * @returns {boolean} Whether `b` was adjusted.
+ */
+export declare function fitUnderArch(a: any[], b: any[], { stem }?: {
+    stem?: number;
+}): boolean;
+/**
+ * Whether drawing in the top of what an arch holds would bend an outline that runs on down the part, as
+ * the bar of 石 runs on into its 丿: drawn in, such a bar slants off its stroke.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ reach?: number }} [options] passed to `taperTopUnderArch`
+ */
+export declare function drawsInJoined(a: any[], b: any[], { reach }?: {
+    reach?: number;
+}): boolean;
+/**
+ * Whether drawing in the top bar of what an arch holds would end it inside a wall it caps, as cutting the
+ * bar of 石 back past the side of its 口. A bar over a wider stroke or a slant, as the top of 天 or 禾, is
+ * drawn in as the fonts draw it.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {boolean}
+ */
+export declare function cutsWall(a: any[], b: any[], stem: number): boolean;
+/**
+ * Draw an arch cut as one piece at the tallest of `WHOLE_HEIGHTS`, its top kept, that leaves what it
+ * holds clear of it by `WHOLE_GAP` of a stem where neither is moved otherwise. Leaves both as they were
+ * where none does.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {'clear' | 'shortened' | null} `'clear'` where it already clears, `'shortened'` where the arch
+ *   was drawn shorter, null where it fails to or is not one piece.
+ */
+export declare function archOver(a: any[], b: any[], stem: number): 'clear' | 'shortened' | null;
+/**
  * The sideways clearance from what an arch holds to the sweep on each side of it, in em units: over the
  * rows where a sweep faces the held part, the one a tenth of the way up from the closest. Null on a side
  * no sweep faces.
@@ -71,11 +130,14 @@ export declare function trimFirstStroke(a: any[], b: any[], { size }?: {
  *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90`) to `b`, with tighter
  *    bounds when only one side touches. One-sided narrowing holds the uncrowded edge fixed if
  *    this clears the contact; unresolved contacts and two-sided squeezes keep `b` centred.
- * Never mutates `a`. Returns `true` if `b` was adjusted.
+ * Moves `a` only to draw an arch cut as one piece shorter over what it holds. Returns `true` if `b`
+ * was adjusted.
  * @param {any[]} a
  * @param {any[]} b
  * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
- *   `b`'s centre where it is however it is narrowed, and lets it narrow to 0.80 before it is lowered.
+ *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
+ *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow or
+ *   drawing a one-piece arch shorter over it where that costs less.
  */
 export declare function resolveInterlockCollision(a: any[], b: any[], { tol, stem, size, centred }?: {
     tol?: number;
