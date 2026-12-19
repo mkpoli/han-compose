@@ -67,7 +67,7 @@ def test_crossing_allocation_requires_an_unknown_linear_operand(monkeypatch, chi
     monkeypatch.setattr(c, 'ink', lambda node: 1.0)
     monkeypatch.setattr(c, 'crossings', lambda node, axis: crossed.append(node) or 1.0)
     monkeypatch.setattr(c, '_host', lambda *args: None)
-    monkeypatch.setattr(c, '_row', lambda node, box, count: boxes.append(box) or [])
+    monkeypatch.setattr(c, '_row', lambda node, box, *rest: boxes.append(box) or [])
     monkeypatch.setattr(c, '_space', lambda *args: None)
     c._shares('⿰', ['D', child], (0, 0, 100, 100))
     assert bool(crossed) == linear
