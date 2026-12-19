@@ -95,8 +95,9 @@ compares the plugin with the JS composer reading the same pack.
 `typst/samples/samples.typ` draws each sample four ways: the style font's own glyph, `#han`, the JS
 composer's SVG and the Python composer's SVG, with the overlap of their ink at 96 px. Encoded
 characters are drawn from their sequences without their own glyphs, and passages of the 千字文 and two
-Tang poems are set in the font and composed. Build it from `js/`; Python draws from the checkout's fonts
-and models:
+Tang poems are set in the font and composed. Build the package first
+(`scripts/build_typst_package.sh`), then build the sheet from `js/`; Python draws from the checkout's
+fonts and models:
 
 ```sh
 bun scripts/typst-parity.js [--styles sans,serif] [--python-project ..]

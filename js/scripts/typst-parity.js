@@ -134,7 +134,7 @@ rmSync(WORK, { recursive: true, force: true })
 mkdirSync(WORK, { recursive: true })
 writeFileSync(join(WORK, 'drawings.json'), JSON.stringify(parity))
 writeFileSync(join(WORK, 'raster.typ'), `#import "/lib.typ": han-compose, lifts
-#let han = han-compose(path("/samples/han-glyphs.json"))
+#let han = han-compose(glyphs: path("/samples/han-glyphs.json"))
 #let drawings = json("drawings.json")
 #let rows = json(bytes(${JSON.stringify(JSON.stringify(rows))}))
 #let fonts = json("/samples/fonts.json")
