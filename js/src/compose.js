@@ -296,6 +296,8 @@ const CELL_INSET = 0.018
 const CELL_TOP = 0.28
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
+/** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
+const IVD_KEYS = Object.keys(IVD_FORMS)
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
  *  part's outer edge: a T's (丅) reaches both, 廾's stops at a leg and 山's at an outer stem. */
 const STEM_REACH = 0.12
@@ -6561,7 +6563,7 @@ export class Composer {
     const library = typeof node === 'string' && this.formRecord(node)?.P?.length
     const nodeKey = keyOf(node)
     if (!library && containsComponentForm(nodeKey, this.fontStyle)
-      && (typeof node === 'string' || Object.keys(IVD_FORMS).some(form => nodeKey.includes(form)))) return null
+      && (typeof node === 'string' || IVD_KEYS.some(form => nodeKey.includes(form)))) return null
     if (this.keepsRowLayout(op, node)) return null
     // A cut of an entire repeated row can include strokes belonging to its host.
     // Draw the row from its own glyph or its operands instead.
