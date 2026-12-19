@@ -637,6 +637,33 @@ def test_an_enclosure_drawn_as_its_kin_is_laid_out_as_the_kin():
     assert outer_boxes == [kin_boxes[0]] and inner_boxes == [kin_boxes[1]]
 
 
+def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_its_upper_part():
+    # ⿱日⿽𬼂丶 round 頁, R+1C14: 日 stands in the column left of 頁's box and
+    # ⿽𬼂丶 along the foot, so 頁 keeps its place beside 日 above the dot rising at the foot's right.
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    stack = [(40, 420, 960, 840), (40, -80, 960, 380)]
+    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    drawn = []
+
+    def node(tree, box):
+        drawn.append((tree, box))
+        # The second part of ⿽𬼂丶 rises to 300 on the right; the first keeps to the left half.
+        boxes = [box] if tree == "日" else [(box[0], box[1], 480, box[3]), (520, box[1], box[2], 300)]
+        return [compose.Placed(compose.Part([rectangle(b)]), b, b, origin=f"glyph {tree}") for b in boxes]
+
+    c._node = node
+    outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (500, 40, 960, 840)
+    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+
+    assert drawn == [(("⿽", "𬼂", "丶"), stack[1]), ("日", (40, 420, 500 - compose.FACING[0], 840))]
+    assert len(parts) == 3
+    # 頁 keeps its box's sides and top and stands clear of the dot, not in the cup of the sweeping foot.
+    assert held[0] >= inner[0] and held[2] == inner[2] and held[3] <= inner[3]
+    assert held[1] >= 300
+    assert c._described_sweep("⿸", outer, box, inner, box) is None
+    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, inner, box) is None
+
+
 def test_an_upper_part_in_a_kin_room_is_lowered_to_stand_as_close_as_the_kin_upper():
     # 𡗗's 人 ends 100 units above the sweep where 來's legs come within 50 of it in 麥.
     c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
