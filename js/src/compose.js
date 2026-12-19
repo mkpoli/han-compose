@@ -26,7 +26,7 @@ import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
-import { grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
+import { compatibilityIdeograph, grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
@@ -514,7 +514,9 @@ export function parseTree(sequence, arity, render = false) {
       const end = toneMarksAt(chars, at)
       const tones = chars.slice(at, end).join('')
       at = end
-      return (render ? grassShape(ch) ?? ch : ch) + tones
+      // Drawn, a standardized variation sequence is its compatibility ideograph (勺 U+52FA U+FE01 is
+      // 勺 U+2F828), which more fonts draw.
+      return (render ? grassShape(ch) ?? compatibilityIdeograph(ch) ?? ch : ch) + tones
     }
     let note = ''
     if (MODIFIABLE.has(ch) && chars[at] === '[') {
