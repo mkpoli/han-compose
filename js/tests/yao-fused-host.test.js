@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
 import fixture from './fixtures/yao-fangsong-jie.json' with { type: 'json' }
+import { constants } from './fixtures/small-export.js'
+import { Composer } from '../src/compose.js'
 import { EM_BOX, fill, partOf, rings } from '../src/geometry.js'
 import { alignedYaoGroups, splitYaoHostContours } from '../src/yao-surgical.js'
-import { yaoOccurrences } from '../src/yao-occurrences.js'
+import { selectYao, yaoOccurrences } from '../src/yao-occurrences.js'
 
 test('separating Zhuque 結 at its fused 幺–士 junction preserves every native ink pixel', () => {
   const native = partOf(fixture.結.G)
@@ -33,4 +35,17 @@ test('the split glyph locates its 幺 for surgical replacement', () => {
   const groups = alignedYaoGroups(glyph, '結', sites.length, 'fangsong', true, nativeYao)
   expect(groups).toHaveLength(sites.length)
   expect(groups[0].box[2]).toBeLessThan(glyph.box[0] + (glyph.box[2] - glyph.box[0]) * 0.55)
+})
+
+test('Fangsong 結 returning flows through the split host and keeps its 士 contour', () => {
+  const records = { 幺: fixture.幺, 結: fixture.結 }
+  const store = { manifest: { constants, spelled: [] }, rec: key => records[key], hosts: () => [], places: () => [], layout: null }
+  const composer = new Composer(store, { fontStyle: 'fangsong' })
+  const [site] = yaoOccurrences('結')
+  const native = composer.compose('結')
+  const returning = composer.compose(selectYao('結', site.path, 'returning'))
+  expect(native[0].part.contours).toHaveLength(6)
+  expect(returning).toHaveLength(1)
+  expect(returning[0].origin).toBe('結 · 幺')
+  expect(returning[0].part.contours).toHaveLength(7)
 })
