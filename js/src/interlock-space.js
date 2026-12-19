@@ -171,11 +171,26 @@ export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004 } = {}) 
   }
   const free = [0, 1].map(side => reach[side] >= TAPER_REACH * (x1 - x0) && reach[side] > high[side] - low[side])
   if (!free[0] && !free[1]) return false
-  const inward = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by : x > hi && free[1] ? hi + (x - hi) * by : x
+  // A free end slides in whole, its cap's outline kept, as a pen stops the bar sooner; where that would
+  // carry a point past the next one along its outline that stays, as where the end turns down into a
+  // stroke, the end is drawn in toward the body instead.
+  const slid = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? x + (1 - by) * reach[0]
+    : x > hi && free[1] ? x - (1 - by) * reach[1] : x
+  const drawnInto = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by
+    : x > hi && free[1] ? hi + (x - hi) * by : x
   const drawnIn = (/** @type {number} */ share) => derived(drawn, drawn.contours.map((/** @type {any} */ contour) => {
     // Each master's own points stand at its own height; the light master says which are the top's.
-    const move = (/** @type {Float64Array} */ points) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
-    return { ...contour, light: move(contour.light), heavy: move(contour.heavy) }
+    const moves = (/** @type {number} */ i) => contour.light[i + 1] >= top && slid(contour.light[i], share) !== contour.light[i]
+    const move = (/** @type {Float64Array} */ points, /** @type {typeof slid} */ inward) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
+    const sliding = move(contour.light, slid), n = sliding.length
+    const folds = Array.from({ length: n / 2 }, (_, k) => 2 * k).some(i => moves(i) && [i - 2, i + 2].some(j => {
+      const k = (j + n) % n
+      if (moves(k)) return false
+      const before = contour.light[i] - contour.light[k], after = sliding[i] - contour.light[k]
+      return before !== 0 && Math.sign(after) !== Math.sign(before)
+    }))
+    const inward = folds ? drawnInto : slid
+    return { ...contour, light: move(contour.light, inward), heavy: move(contour.heavy, inward) }
   }), drawn.box)
   const clear = () => overlapMetrics(maskA, clearMaskA, b, (part.target[0] + part.target[2]) / 2, size).clear
   part.part = drawnIn(TAPER_KEEP)

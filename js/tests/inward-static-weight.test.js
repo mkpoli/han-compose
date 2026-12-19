@@ -115,3 +115,18 @@ it('draws an arch cut as one piece shorter over what it holds where its proporti
   expect(held.target[3]).toBeGreaterThan(471 - 0.4 * 571)
   expect(inkOverlap([arch], [held])).toBe(0)
 })
+
+it('slides the free end of a held bar in whole, keeping the outline of its cap', () => {
+  const sweep = (/** @type {number[]} */ box) => part(box, box, [40, 40], 20)
+  const arch = [sweep([0, 300, 250, 900]), sweep([750, 300, 1000, 900])]
+  const outline = (/** @type {number[]} */ points) => ({ ops: commands('MLLLL'), light: Float64Array.from(points), heavy: Float64Array.from(points), width: [40, 40] })
+  // A bar whose ends rise into a cap 80 long, over a narrow body.
+  const bar = outline([100, 300, 180, 380, 820, 380, 900, 300, 500, 290])
+  const body = outline([400, -100, 400, 280, 600, 280, 600, -100, 500, -100])
+  const held = placed(makePart([bar, body]), [100, -100, 900, 380], [100, -100, 900, 380], 0, 'test')
+  expect(taperTopUnderArch(arch, [held])).toBe(true)
+  const [top] = held.part.contours
+  expect(top.light[0]).toBeGreaterThan(100)
+  expect(top.light[2] - top.light[0]).toBeCloseTo(80, 6)
+  expect(top.light[6] - top.light[4]).toBeCloseTo(80, 6)
+})
