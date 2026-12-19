@@ -1097,6 +1097,11 @@ export declare class Composer {
     /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
      *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
     pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
+    /** The bases an operand stands for when it is a positional form the learned layout has hardly
+     *  seen in its place (木 for 朩 below), in the table's order; none for any other operand
+     *  (`_form_bases`). A form the layout has seen written there (訁 on the left) is laid out by it, and a
+     *  compatibility ideograph (U+FA5D 艹) is the unified character it equals. */
+    formBases(op: any, index: any, child: any): any;
     /** A row with one operand written in a positional form the learned layout has hardly seen there
      *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
      *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
