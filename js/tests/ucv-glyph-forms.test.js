@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { makePart } from '../src/geometry.js'
 import { compose, createSource } from '../src/loader.js'
-import { glyphForm, insideContours, namedForms, partnerKey, swappedInside } from '../src/ucv-glyph-forms.js'
+import { glyphForm, insideContours, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from '../src/ucv-glyph-forms.js'
 import { character, constants, files, records, shards } from './fixtures/small-export.js'
 
 const square = ([x0, y0, x1, y1], hole = false) => {
@@ -42,8 +42,8 @@ it('swaps the inside of a box and keeps its walls and a stem running past it', (
   const donor = makePart([square([0, 0, 400, 400]), square([50, 50, 350, 190], true), square([50, 210, 350, 350], true)], [0, 0, 400, 400])
   const swapped = swappedInside(host, [200, 200, 800, 700], donor, [50, 50, 350, 350])
   expect(swapped.contours.slice(0, 2)).toEqual([wall, stem])
-  // The donor's two cells stretch to the host's box.
-  expect(swapped.contours.slice(2).map(c => boundsOf(c).map(Math.round))).toEqual([[200, 200, 800, 433], [200, 467, 800, 700]])
+  // The donor's two cells take the host's box, the line between them kept at its own weight.
+  expect(swapped.contours.slice(2).map(c => boundsOf(c).map(Math.round))).toEqual([[200, 200, 800, 440], [200, 460, 800, 700]])
 })
 
 it('draws ⿰口⿱黒土 as 嚜 with 黒 in its box where the face draws 嚜 with 黑', async () => {
@@ -94,4 +94,19 @@ it('takes no host of the other form from another place either', () => {
     hosts: () => [cut('燻')] }
   const fangsong = new Composer(data, { fontStyle: 'fangsong' })
   expect(fangsong.hostsOf('𤋱', 'R')).toEqual([])
+})
+
+it('names the character a {68} or UCV spelling describes', () => {
+  expect(spelledCharacter('⿱⿰㇯黑灬占灬')).toBe('㸃')
+  expect(spelledCharacter('⿱⿰\u{F0043}犬灬')).toBe('黙')
+  expect(spelledCharacter('⿳亼田日')).toBe('㑹')
+  expect(spelledCharacter('⿱里火')).toBe(null)
+})
+
+it('lends a box from the measured glyph closest in shape, drawn by the face itself', () => {
+  // 黙's top-left is narrow: a 黑 drawn narrow beside another part fits it better than 黑 alone.
+  const donors = insideDonors('sans', '184', 'L', '黙')
+  expect(donors[0]).not.toBe('黑')
+  expect(donors).toContain('黑')
+  expect(insideDonors('sans', '184', 'L')).toEqual(['黑'])
 })

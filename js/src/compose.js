@@ -77,7 +77,7 @@ import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.
 import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
-import { formToSwap, glyphForm, hasUcvForms, insideDonor, namedForms, partnerKey, swappedInside } from './ucv-glyph-forms.js'
+import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
 import { youChainDonors, youChainParts } from './you-chain.js'
 import { chainHost, hostChainParts, standaloneHostParts, fitNestedHostChains } from './host-chain.js'
@@ -1986,15 +1986,19 @@ export class Composer {
     const made = this.ucvMade?.get(key)
     if (made) return {}
     if (!hasUcvForms(this.fontStyle) || [...key].length < 2) return null
+    const spelled = spelledCharacter(key)
     const named = namedForms(key)
-    if (!named.size) return null
+    // A spelling the identity table never holds (UCV 188's ⿳亼田日) names its character.
+    if (!named.size) return spelled ? { e: spelled } : null
     const partner = partnerKey(key)
-    const host = [key, ...(partner === key ? [] : [partner])].map(k => this.ucvFolded(k)).find(Boolean)
+    const host = spelled ?? [key, ...(partner === key ? [] : [partner])].map(k => this.ucvFolded(k)).find(Boolean)
     if (!host || this.excluded(host)) return null
     const swap = formToSwap(this.fontStyle, host, named)
-    if (!swap) return null
-    const donor = insideDonor(this.fontStyle, swap.entry, swap.side)
-    if (!donor || this.excluded(donor)) return null
+    // A {68} spelling the identity table never holds names its character as it is when that
+    // character's glyph already draws the form.
+    if (!swap) return spelled && glyphForm(this.fontStyle, spelled, '184') ? { e: spelled } : null
+    const donors = insideDonors(this.fontStyle, swap.entry, swap.side, host).filter(d => !this.excluded(d))
+    if (!donors.length) return null
     this.ucvMade ??= new Map()
     this.ucvKeys ??= new Map()
     const id = `${host}\t${swap.entry}\t${swap.side}`
@@ -2003,7 +2007,7 @@ export class Composer {
       if (this.ucvKeys.size >= 32) return null
       madeKey = String.fromCodePoint(0xFDD0 + this.ucvKeys.size)
       this.ucvKeys.set(id, madeKey)
-      this.ucvMade.set(madeKey, { host, ...swap })
+      this.ucvMade.set(madeKey, { host, donors, ...swap })
     }
     return { e: madeKey }
   }
@@ -2035,7 +2039,7 @@ export class Composer {
         const made = this.ucvMade.get(key)
         if (!made) return key
         // The donor is named only where its inside was drawn; an unswapped fallback is the host alone.
-        return made.G ? `${made.host} ${insideDonor(this.fontStyle, made.entry, made.side)}` : made.host
+        return made.G ? `${made.host} ${made.donor}` : made.host
       })
     }
   }
@@ -2048,19 +2052,25 @@ export class Composer {
     if (!base) return null
     const { s: _sequence, e: _described, a: _forms, P: _places, G: _glyph, sg: _groups, ...record } = base
     if (!needGlyph) return record
-    if (made.G === undefined) {
-      const donor = insideDonor(this.fontStyle, made.entry, made.side)
-      const donorG = donor && this.data.rec(donor, true)?.G
-      const hostForm = glyphForm(this.fontStyle, made.host, made.entry)
-      const donorForm = donor && glyphForm(this.fontStyle, donor, made.entry)
-      if (!base.G?.p || !donorG?.p || !hostForm || !donorForm) {
-        if (base.G && (!donor || donorG !== undefined)) made.G = null
-      } else {
+    const hostForm = glyphForm(this.fontStyle, made.host, made.entry)
+    if (made.G === undefined && base.G && (!base.G.p || !hostForm)) made.G = null
+    if (made.G === undefined && base.G) {
+      // Every donor is asked for at once, so one loader pass fetches them all; the best-fitting
+      // one that swaps is taken, waiting on any better one still loading.
+      const glyphs = made.donors.map(donor => this.data.rec(donor, true)?.G)
+      for (const [i, donor] of made.donors.entries()) {
+        const donorG = glyphs[i], donorForm = glyphForm(this.fontStyle, donor, made.entry)
+        if (donorG === undefined && this.data.pending?.(donor)) break
+        if (!donorG?.p || !donorForm) continue
         const part = swappedInside(partOf(base.G), hostForm.inside, partOf(donorG), donorForm.inside)
+        if (!part) continue
         // ls, lo and sg index the host's own contours, which the swap renumbers.
         const { ls: _taken, lo: _overlaps, sg: _strokes, ...glyph } = base.G
-        made.G = part ? { ...glyph, b: part.box, p: part.contours, _part: part } : null
+        made.G = { ...glyph, b: part.box, p: part.contours, _part: part }
+        made.donor = donor
+        break
       }
+      if (made.G === undefined && !made.donors.some(donor => this.data.pending?.(donor))) made.G = null
     }
     return { ...record, G: made.G ?? base.G }
   }

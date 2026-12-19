@@ -26,7 +26,7 @@ for (const [entry, [left, right]] of Object.entries(measured.pairs)) {
 }
 for (const top of BLACK_TOP) { MEMBERS.set(top, ['184', 'L']); PARTNERS.set(top, '里') }
 
-const FACES = /** @type {Record<string, { donors: Record<string, string[]>, forms: Record<string, Record<string, (string | number)[]>> }>} */ (measured.faces)
+const FACES = /** @type {Record<string, { donors: Record<string, string[]>, forms: Record<string, Record<string, (string | number)[]>>, lenders?: Record<string, string[]> }>} */ (measured.faces)
 
 /** Whether `style` has measured glyphs. @param {string} style */
 export const hasUcvForms = style => Object.hasOwn(FACES, style)
@@ -59,9 +59,54 @@ export function glyphForm(style, char, entry) {
   return row ? { side: /** @type {'L' | 'R'} */ (row[0]), inside: /** @type {number[]} */ (row.slice(1)) } : null
 }
 
-/** The face's glyph whose box's inside is drawn for `side` of `entry`. @param {string} style @param {string} entry @param {'L' | 'R'} side */
+/** @type {Record<string, string>} */
+const SPELLED = /** @type {any} */ (measured).spelled ?? {}
+
+/** The character a description names where it writes 黑's top as ids-input does (㇯黑灬, or
+ *  &X-00067; or U+F0043), which BabelStone writes {68}: ⿱⿰㇯黑灬占灬 is 㸃. @param {string} key */
+export function spelledCharacter(key) {
+  return SPELLED[BLACK_TOP.reduce((text, top) => text.replaceAll(top, '㇯黑灬'), key)] ?? null
+}
+
+/** @type {Map<string, string[]>} */
+const donorsBy = new Map()
+
+/** The face's glyphs that can lend the inside of their box for `side` of `entry`, the closest
+ *  in shape to `host`'s box first: 黙's narrow top-left takes 點's 黑, which the font already drew
+ *  narrow, before the standalone 黑 squeezed into it. Without a host, the entry's own donor.
+ *  @param {string} style @param {string} entry @param {'L' | 'R'} side @param {string} [host] */
+export function insideDonors(style, entry, side, host) {
+  const face = FACES[style]
+  const own = face?.donors[entry]?.[side === 'L' ? 0 : 1]
+  if (!own) return []
+  const box = host && glyphForm(style, host, entry)?.inside
+  if (!box) return [own]
+  const id = `${style}\u0000${entry}\u0000${side}\u0000${host}`
+  const known = donorsBy.get(id)
+  if (known) return known
+  const lenders = new Set(face.lenders?.[entry] ?? [])
+  const [w, h] = [box[2] - box[0], box[3] - box[1]]
+  const misfit = (/** @type {number[]} */ b) =>
+    Math.abs(Math.log((b[2] - b[0]) / (b[3] - b[1]) / (w / h))) + 0.5 * Math.abs(Math.log((b[2] - b[0]) * (b[3] - b[1]) / (w * h)))
+  /** @type {[string, number][]} */
+  const ranked = []
+  for (const [char, forms] of Object.entries(face.forms)) {
+    const row = forms[entry]
+    if (char === host || !row || row[0] !== side || !lenders.has(char)) continue
+    const b = /** @type {number[]} */ (row.slice(1))
+    if (b[2] > b[0] && b[3] > b[1]) ranked.push([char, misfit(b) - (char === own ? 0.05 : 0)])
+  }
+  ranked.sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))
+  const out = ranked.slice(0, 6).map(([char]) => char)
+  if (!out.includes(own)) out.push(own)
+  donorsBy.set(id, out)
+  return out
+}
+
+/** The face's own glyph for `side` of `entry`, the one its measurement took as the form.
+ *  @param {string} style @param {string} entry @param {'L' | 'R'} side */
 export function insideDonor(style, entry, side) {
-  return FACES[style]?.donors[entry]?.[side === 'L' ? 0 : 1] ?? null
+  return insideDonors(style, entry, side)[0] ?? null
 }
 
 /** Where a glyph's own form for an entry differs from the one a description names, or null.
@@ -137,6 +182,52 @@ function mappedContour(contour, map) {
   return { ...contour, light: move(contour.light), heavy: move(contour.heavy) }
 }
 
+/** Moves each master of `contour` by its own map. @param {Contour} contour
+ *  @param {(x: number, y: number) => number[]} light @param {(x: number, y: number) => number[]} heavy */
+function mappedMasters(contour, light, heavy) {
+  const move = (/** @type {Float64Array} */ points, /** @type {(x: number, y: number) => number[]} */ map) => {
+    const out = new Float64Array(points.length)
+    for (let i = 0; i < points.length; i += 2) [out[i], out[i + 1]] = map(points[i], points[i + 1])
+    return out
+  }
+  return { ...contour, light: move(contour.light, light), heavy: move(contour.heavy, heavy) }
+}
+
+/** One axis of the donor's box mapped onto the host's, its cells' spans given: the gaps between
+ *  cells (the line across 田, the stem down it) keep their thickness while the cells take up what
+ *  the box gains or loses, so 黒's 田 squeezed into 黨's flat box keeps a middle line as heavy as
+ *  its walls. The gaps give way only where they would fill over half the box.
+ *  @param {number[][]} spans @param {number} d0 @param {number} d1 @param {number} h0 @param {number} h1 */
+function partedAxis(spans, d0, d1, h0, h1) {
+  const scale = (h1 - h0) / (d1 - d0)
+  const linear = (/** @type {number} */ v) => h0 + (v - d0) * scale
+  /** @type {number[][]} */
+  const runs = []
+  for (const [a, b] of [...spans].sort((p, q) => p[0] - q[0])) {
+    const last = runs[runs.length - 1]
+    if (last && a < last[1]) last[1] = Math.max(last[1], b)
+    else runs.push([a, b])
+  }
+  if (runs.length < 2) return linear
+  const first = runs[0][0], end = runs[runs.length - 1][1]
+  const gaps = runs.slice(1).reduce((sum, run, i) => sum + run[0] - runs[i][1], 0)
+  const cells = end - first - gaps, room = linear(end) - linear(first)
+  if (cells <= 0 || room <= 0) return linear
+  const keep = Math.min(1, 0.5 * room / gaps), grow = (room - gaps * keep) / cells
+  const knots = [[first, linear(first)]]
+  for (const [i, [a, b]] of runs.entries()) {
+    if (i) knots.push([a, knots[knots.length - 1][1] + (a - runs[i - 1][1]) * keep])
+    knots.push([b, knots[knots.length - 1][1] + (b - a) * grow])
+  }
+  return (/** @type {number} */ v) => {
+    if (v <= first) return knots[0][1] + (v - first) * scale
+    if (v >= end) return knots[knots.length - 1][1] + (v - end) * scale
+    const k = knots.findIndex(([at]) => at >= v)
+    const [a, ha] = knots[k - 1], [b, hb] = knots[k]
+    return b === a ? ha : ha + (v - a) * (hb - ha) / (b - a)
+  }
+}
+
 /** A rectangle over `light` and `heavy` ([x0, y0, x1, y1] in each master), wound as `sign`.
  *  @param {Contour} like @param {number[]} light @param {number[]} heavy @param {number} sign */
 function rectangle(like, light, heavy, sign) {
@@ -192,14 +283,22 @@ export function swappedInside(host, hostInside, donor, donorInside) {
   const isInk = (/** @type {Contour} */ c) => Math.sign(signedArea(c)) === sign
   const oldCells = old.filter(c => !isInk(c)), freshCells = fresh.filter(c => !isInk(c))
   const [hx0, hy0, hx1, hy1] = hostInside, [dx0, dy0, dx1, dy1] = donorInside
-  const sx = (hx1 - hx0) / (dx1 - dx0), sy = (hy1 - hy0) / (dy1 - dy0), s = Math.min(sx, sy)
+  const sx = (hx1 - hx0) / (dx1 - dx0), sy = (hy1 - hy0) / (dy1 - dy0)
   const stretch = (/** @type {number} */ x, /** @type {number} */ y) => [hx0 + (x - dx0) * sx, hy0 + (y - dy0) * sy]
   const stretched = (/** @type {number[]} */ [x0, y0, x1, y1]) => [...stretch(x0, y0), ...stretch(x1, y1)]
   const like = old[0]
+  // Each master's donor cells are placed with their parting lines kept whole.
+  const parted = (/** @type {'light' | 'heavy'} */ m) => {
+    const boxes = freshCells.map(c => boundsOfPoints(c[m]))
+    const mx = partedAxis(boxes.map(b => [b[0], b[2]]), dx0, dx1, hx0, hx1)
+    const my = partedAxis(boxes.map(b => [b[1], b[3]]), dy0, dy1, hy0, hy1)
+    return (/** @type {number} */ x, /** @type {number} */ y) => [mx(x), my(y)]
+  }
+  const light = parted('light'), heavy = parted('heavy')
   /** @type {Contour[]} */
   const added = []
   if (oldCells.length) {
-    if (freshCells.length) added.push(...freshCells.map(c => mappedContour(c, stretch)))
+    if (freshCells.length) added.push(...freshCells.map(c => mappedMasters(c, light, heavy)))
     else {
       const all = (/** @type {'light' | 'heavy'} */ m) => oldCells.map(c => boundsOfPoints(c[m]))
         .reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])])
@@ -207,12 +306,17 @@ export function swappedInside(host, hostInside, donor, donorInside) {
     }
     for (const gap of cellGaps(oldCells, 'across')) added.push(rectangle(like, gap.light, gap.heavy, sign))
   } else {
-    for (const gap of cellGaps(freshCells, 'down')) added.push(rectangle(like, stretched(gap.light), stretched(gap.heavy), sign))
+    const placed = (/** @type {(x: number, y: number) => number[]} */ map, /** @type {number[]} */ [x0, y0, x1, y1]) => [...map(x0, y0), ...map(x1, y1)]
+    for (const gap of cellGaps(freshCells, 'down')) added.push(rectangle(like, placed(light, gap.light), placed(heavy, gap.heavy), sign))
   }
+  // Ink inside the box (黑's dots, a bar) keeps the face's stroke weight: a bar stretches only
+  // along its length and a dot shrinks no more than the box's roomier axis does.
+  const weight = Math.min(1, Math.max(sx, sy))
   for (const contour of fresh.filter(isInk)) {
     const [a, b, c, d] = boundsOf(contour)
-    const kx = c - a > 0.6 * (dx1 - dx0) ? sx : s, ky = d - b > 0.6 * (dy1 - dy0) ? sy : s
-    const [cx, cy] = stretch((a + c) / 2, (b + d) / 2)
+    const kx = c - a > 0.6 * (dx1 - dx0) ? sx : Math.min(weight, sx * 1.25)
+    const ky = d - b > 0.6 * (dy1 - dy0) ? sy : Math.min(weight, sy * 1.25)
+    const [cx, cy] = (freshCells.length ? light : stretch)((a + c) / 2, (b + d) / 2)
     added.push(mappedContour(contour, (x, y) => [cx + (x - (a + c) / 2) * kx, cy + (y - (b + d) / 2) * ky]))
   }
   const gone = new Set(old)
