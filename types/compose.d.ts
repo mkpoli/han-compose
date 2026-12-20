@@ -388,10 +388,7 @@ export declare class Composer {
     } | null;
     /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
      *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
-    native2e77e(): {
-        contours: any[];
-        box: number[];
-    } | null;
+    native2e77e(): any;
     /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
      *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
      *  (`pieceOf`) keeps the font's own contours. */
@@ -1021,6 +1018,8 @@ export declare class Composer {
     standaloneRepeatedGrid(node: any): string | null;
     /** Canonicalize attested grids before lookup; preserve the editor's tree and leaf order. */
     normalizeRepeatedGrids(node: any): any;
+    /** The 𭀠/𭀣 family shares one operand identity across layout, hosts and editor previews. */
+    normalizeMianTu(node: any): any;
     repeatedGrid(node: any): {
         tree: (string | string[])[];
         order: number[];
