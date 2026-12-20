@@ -81,24 +81,52 @@
         ],
         "bridge": 1,
         "stem": [
-          427,
-          503
+          431,
+          499
         ],
         "stemTop": [
-          435,
-          507
+          440,
+          504
         ],
         "stemCtrl": [
-          431,
-          507
+          436,
+          502
         ],
-        "smoothCounter": {
-          "index": 2,
-          "from": 18,
-          "to": 21,
-          "xOp": 21,
-          "yOp": 18
-        }
+        "smoothCounters": [
+          {
+            "index": 1,
+            "from": 2,
+            "to": 7,
+            "ops": [
+              ["Q", 2, false]
+            ],
+            "pts": [
+              424,
+              420,
+              427,
+              489
+            ],
+            "anchorOp": 6
+          },
+          {
+            "index": 2,
+            "from": 18,
+            "to": 22,
+            "ops": [
+              ["L", 1, false],
+              ["Q", 2, false]
+            ],
+            "pts": [
+              497,
+              496,
+              491,
+              424,
+              472,
+              352
+            ],
+            "anchorOp": 20
+          }
+        ]
       },
       "digests": {
         "免": "44b7d7ef6024926800afee033289b7b4da52c56acad2644ab6b73d429c226955",

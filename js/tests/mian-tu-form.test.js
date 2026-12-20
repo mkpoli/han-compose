@@ -154,7 +154,7 @@ for (const [fontStyle, glyphs] of Object.entries(fixture.faces)) {
             expect(kept.heavy.length).toBe(kept.light.length)
             expect(kept.light.some((value, i) => value !== kept.heavy[i])).toBe(true)
           }
-          expect(smoothedCount).toBeLessThanOrEqual(1)
+          expect(smoothedCount).toBeLessThanOrEqual(2)
           const bounds = union(groupRings(parts).map(pointsBox))
           expect(bounds[2] - bounds[0]).toBeGreaterThan(700)
           expect(bounds[3] - bounds[1]).toBeGreaterThan(750)

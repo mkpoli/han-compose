@@ -93,13 +93,28 @@ function barHeight(head, x, master) {
   return crossings.length >= 2 ? (crossings.at(-1) + crossings.at(-2)) / 2 : null
 }
 
-/** Smooth an inner brush-entry notch on a 口 counter so the central 撇 reads as one continuous stroke.
- * @param {any} contour @param {{ from: number, to: number, xOp: number, yOp: number }} smooth */
+/** Smooth an inner brush-entry notch or hourglass bulge on a 口 counter so the central 撇 reads as one continuous stroke.
+ * @param {any} contour @param {any} smooth */
 function smoothCounterContour(contour, smooth) {
-  const { from, to, xOp, yOp } = smooth
-  const ops = [...contour.ops.slice(0, from), ['L', 1, false], ...contour.ops.slice(to + 1)]
+  const { from, to } = smooth
   const startOff = contour.ops.slice(0, from).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
   const endOff = contour.ops.slice(0, to + 1).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+  if (smooth.pts) {
+    const ops = [...contour.ops.slice(0, from), ...smooth.ops, ...contour.ops.slice(to + 1)]
+    const lightRef = endpoint(contour, smooth.anchorOp, 'light')
+    /** @type {any} */
+    const out = { ...contour, ops }
+    for (const master of /** @type {const} */ (['light', 'heavy'])) {
+      const ref = endpoint(contour, smooth.anchorOp, master)
+      const dx = ref[0] - lightRef[0], dy = ref[1] - lightRef[1]
+      const repl = smooth.pts.map((/** @type {number} */ v, /** @type {number} */ i) => v + (i % 2 === 0 ? dx : dy))
+      const pts = contour[master]
+      out[master] = Float64Array.from([...pts.slice(0, startOff), ...repl, ...pts.slice(endOff)])
+    }
+    return out
+  }
+  const { xOp, yOp } = smooth
+  const ops = [...contour.ops.slice(0, from), ['L', 1, false], ...contour.ops.slice(to + 1)]
   /** @type {any} */
   const out = { ...contour, ops }
   for (const master of /** @type {const} */ (['light', 'heavy'])) {
@@ -165,10 +180,11 @@ function replaceHead(donor, arrow, spec, headRuns) {
       body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
     }
   }
-  const kept = spec.keep.map((/** @type {number} */ i) =>
-    spec.smoothCounter && spec.smoothCounter.index === i
-      ? smoothCounterContour(donor.contours[i], spec.smoothCounter)
-      : donor.contours[i])
+  const smoothList = spec.smoothCounters ?? (spec.smoothCounter ? [spec.smoothCounter] : [])
+  const kept = spec.keep.map((/** @type {number} */ i) => {
+    const smooth = smoothList.find((/** @type {any} */ s) => s.index === i)
+    return smooth ? smoothCounterContour(donor.contours[i], smooth) : donor.contours[i]
+  })
   return derived(donor, [...seated.contours, body, ...kept], donor.box)
 }
 
