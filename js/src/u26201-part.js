@@ -4,12 +4,15 @@ import { ASCENT, makePart, wound } from './geometry.js'
 import { renderU26201, yaoOutline } from './render-u26201.js'
 import penDesign from './yao-pen.json' with { type: 'json' }
 import returningFaces from './yao-returning-faces.json' with { type: 'json' }
+import foldedReturningFaces from './yao-folded-returning-faces.json' with { type: 'json' }
 
 /** @type {Record<string, string>} */
 const returningFaceOutlines = {
   ...returningFaces,
   'pen-writing': penDesign.forms.returning.standalone,
 }
+/** @type {Record<string, string>} */
+const foldedReturningFaceOutlines = { ...foldedReturningFaces }
 
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const cache = new Map()
@@ -27,7 +30,9 @@ export function u26201Part({ left, right }) {
 
 /** @param {string} id Canonical variant ID. @param {string} [style] */
 export function yaoPart(id, style) {
-  const custom = id === 'returning' && style && style in returningFaceOutlines ? returningFaceOutlines[style] : null
+  const custom = id === 'returning' && style && style in returningFaceOutlines ? returningFaceOutlines[style]
+    : id === 'folded-returning' && style && style in foldedReturningFaceOutlines ? foldedReturningFaceOutlines[style]
+    : null
   const key = custom ? `${style}:${id}` : id
   const saved = cache.get(key)
   if (saved) return saved

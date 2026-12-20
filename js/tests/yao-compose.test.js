@@ -15,7 +15,7 @@ test('canonical 幺 forms and their source spellings draw standalone and at eith
     expect(compound.parts).toHaveLength(2)
     siblings.add(compound.parts[1].d)
   }
-  expect(paths.size).toBe(3)
+  expect(paths.size).toBe(4)
   expect(siblings.size).toBe(1)
 })
 
