@@ -36,5 +36,8 @@ it('regroups ⿱⺊⿸{84}X into ⿸⿱⺊{84}X while keeping leaf order unchang
     const tree = ['⿰', ['⿱', '⺊', ['⿸', '{84}', ['⿱', '一', '貝']]], '攵']
     const normalized = composer.normalizeFormRuns(tree)
     expect(keyOf(normalized)).toBe('⿰⿸⿱⺊{84}⿱一貝攵')
+    // Non-enclosure prepared crowns (e.g. ⿱宀儿) must stay ungrouped.
+    const unrelated = ['⿱', '宀', ['⿸', '儿', '木']]
+    expect(keyOf(composer.normalizeFormRuns(unrelated))).toBe('⿱宀⿸儿木')
   }
 })
