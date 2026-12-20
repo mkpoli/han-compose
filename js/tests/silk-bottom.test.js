@@ -89,12 +89,14 @@ test('collapseYaoHost and collectYaoHosts recover bottom-only and combined edits
       const edited = selectSilkBottom(ch, site.path, 'straight')
       const collapsed = collapseYaoHost(edited)
       expect(collapsed).not.toBeNull()
-      expect(collapsed.host).toBe(ch === '糸' ? '糹' : ch)
+      expect(collapsed.host).toBe(ch === '糹' ? '糸' : ch)
       expect(collapsed.edits).toEqual([])
       expect(collapsed.bottomEdits).toEqual([{ index: idx, path: site.path, formId: 'straight' }])
       expect(collectYaoHosts(edited)).toContain(ch)
     }
   }
+  expect(collapseYaoHost(selectSilkBottom('糸', [1], 'dots'))?.host).toBe('糹')
+  expect(collapseYaoHost(selectSilkBottom('糹', [1], 'small'))?.host).toBe('糸')
   // VR/5E7A 幺-only hosts that depend on exact 糹 vs 糸 distinction must not regress.
   for (const ch of ['𦹴', '𧑿']) {
     for (const site of yaoOccurrences(ch)) {
@@ -150,6 +152,13 @@ test('surgical bottom replacement swaps only the lower part and combines cleanly
   expect(small).toHaveLength(1)
   expect(straight).toHaveLength(1)
   expect(retSmall).toHaveLength(1)
+  const dotsKeep = replaceYaoInPart(syntheticHong, '紅', [[0, 0]], [], constants.face, true, {
+    fontStyle: 'serif',
+    bottomEdits: [{ index: 0, path: [0, 1], formId: 'dots' }],
+  })
+  expect(dotsKeep).toHaveLength(1)
+  expect(dotsKeep[0].origin).toBe('glyph 紅')
+  expect(dotsKeep[0].part).toBe(syntheticHong)
   const dSmall = svgPath(small), dStraight = svgPath(straight), dRetSmall = svgPath(retSmall)
   expect(dSmall).not.toBe(dStraight)
   expect(dSmall).not.toBe(dRetSmall)

@@ -145,7 +145,7 @@ function collapseTree(text, lookupEncoded = null) {
   }
   const keys = read()
   if (keys === null || at !== list.length) return null
-  const resolved = keys.map(k => (k === SILK_NODE ? '糹' : k))
+  const resolved = keys.map(k => (k === SILK_NODE ? (text.includes('&VR-7CF9-03;') ? '糹' : '糸') : k))
   const single = resolved.find(k => [...k].length === 1) ?? resolved[0]
   return { key: single, hosts }
 }
@@ -1061,6 +1061,106 @@ function upperBarJoinY(upperContours, upperBox, cx, halfW) {
   return Math.max(ty0 + 18, Math.min(ty0 + 80, mid))
 }
 
+/** Collect contour indices belonging to the lower part (`小` / `𡭔` / `{86}`) directly under `group`.
+ * @param {{ contours: any[], box: number[] }} glyph @param {YaoGroup} group @param {number[][]} allBoxes
+ * @param {Set<number>} [skip] */
+function silkLowerIndices(glyph, group, allBoxes, skip) {
+  const [gx0, gy0, gx1, gy1] = group.box
+  const gw = gx1 - gx0, gh = gy1 - gy0
+  const yaoIdxSet = new Set(group.indices)
+  const srcContours = group.indices.map(i => glyph.contours[i])
+  const origSrcBox = union(srcContours.map(c => pointsBox(c.light)))
+  const maxGapBelow = Math.max(95, gh * 0.45)
+  const minBotY = group.stemCut
+    ? Math.min(origSrcBox[1] - 35, gy0 - Math.max(240, gh * 1.15))
+    : gy0 - Math.max(240, gh * 1.15)
+  /** @type {number[]} */
+  const lowerIdxs = []
+  for (let k = 0; k < allBoxes.length; k++) {
+    if (yaoIdxSet.has(k) || skip?.has(k)) continue
+    const b = allBoxes[k]
+    if (b[1] < gy0 + gh * 0.25 && b[3] < gy0 + gh * 0.48 &&
+        b[3] >= gy0 - maxGapBelow && b[1] >= minBotY &&
+        b[0] >= gx0 - gw * 0.35 && b[2] <= gx1 + gw * 0.35 &&
+        (b[2] - b[0]) <= gw * 1.15) {
+      lowerIdxs.push(k)
+    }
+  }
+  return { lowerIdxs, origSrcBox }
+}
+
+/** Horizontal span `[minX, maxX]` of `ringList` at scanline `y` within `[boundLo, boundHi]`.
+ * @param {number[][]} ringList @param {number} y @param {number} boundLo @param {number} boundHi */
+function scanlineXRange(ringList, y, boundLo, boundHi) {
+  let lo = Infinity, hi = -Infinity
+  for (const r of ringList) {
+    const n = r.length
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n
+      const x0 = r[i], y0 = r[i + 1], x1 = r[j], y1 = r[j + 1]
+      if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y)) {
+        const x = x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)
+        if (x >= boundLo && x <= boundHi) {
+          if (x < lo) lo = x
+          if (x > hi) hi = x
+        }
+      }
+    }
+  }
+  return lo <= hi ? [lo, hi] : null
+}
+
+/** Classify the native 糹/糸 lower-part form (`'small'`, `'straight'`, or `'dots'`) already drawn by
+ * `glyph` under `group`, or `null` when ambiguous. Allows surgical replacement to preserve native
+ * lower contours verbatim whenever the host already matches the requested VR/7CF9 form.
+ * @param {{ contours: any[], box: number[] }} glyph @param {YaoGroup} group @param {number[][]} allBoxes
+ * @returns {'small' | 'straight' | 'dots' | null} */
+export function classifyNativeSilkBottom(glyph, group, allBoxes) {
+  const [gx0, gy0, gx1, gy1] = group.box
+  const gw = gx1 - gx0, gh = gy1 - gy0
+  const { lowerIdxs, origSrcBox } = silkLowerIndices(glyph, group, allBoxes)
+  const cx = (gx0 + gx1) / 2
+  let stemRingList = null
+  let sy0 = 0, sy1 = 0, boundLo = -Infinity, boundHi = Infinity
+  if (group.stemCut) {
+    const srcContours = group.indices.map(i => glyph.contours[i])
+    stemRingList = rings(srcContours, srcContours.map(c => c.light), 8)
+    sy0 = origSrcBox[1]
+    sy1 = group.stemCut.yCut
+    boundLo = group.stemCut.stemX0 - gw * 0.42
+    boundHi = group.stemCut.stemX1 + gw * 0.18
+  } else {
+    const candidates = lowerIdxs.map(k => ({
+      k, b: allBoxes[k], h: allBoxes[k][3] - allBoxes[k][1],
+      mx: (allBoxes[k][0] + allBoxes[k][2]) / 2,
+    }))
+    candidates.sort((a, b) => b.h - a.h)
+    const tallest = candidates[0]
+    const others = candidates.slice(1)
+    const avgOtherH = others.length ? others.reduce((s, o) => s + o.h, 0) / others.length : 0
+    const isStem = tallest &&
+      Math.abs(tallest.mx - cx) <= gw * 0.28 &&
+      tallest.b[3] >= gy0 - Math.max(45, gh * 0.16) &&
+      (others.length < 2 || tallest.h >= avgOtherH * 1.32)
+    if (!isStem) return lowerIdxs.length >= 2 && lowerIdxs.length <= 4 ? 'dots' : null
+    const c = glyph.contours[tallest.k]
+    stemRingList = rings([c], [c.light], 8)
+    sy0 = tallest.b[1]
+    sy1 = tallest.b[3]
+  }
+  const sh = sy1 - sy0
+  if (sh < 30) return null
+  const mid = scanlineXRange(stemRingList, sy0 + sh * 0.55, boundLo, boundHi)
+  if (!mid) return null
+  const stemW = Math.max(15, mid[1] - mid[0])
+  let minBotLeft = mid[0]
+  for (const frac of [0.06, 0.12, 0.18, 0.24]) {
+    const span = scanlineXRange(stemRingList, sy0 + sh * frac, boundLo, boundHi)
+    if (span && span[0] < minBotLeft) minBotLeft = span[0]
+  }
+  return (mid[0] - minBotLeft) / stemW > 0.45 ? 'small' : 'straight'
+}
+
 /** Replace only the edited 幺 and/or 糹/糸 lower-part occurrence(s) inside `glyph`, keeping every
  * other stroke and layout proportion native to `host`.
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
@@ -1071,6 +1171,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
   const { fontStyle = 'serif', isPrimary = true, nativeInk = null, nativeYao = null, bottomEdits = [] } = opts
   const groups = alignedYaoGroups(glyph, host, paths.length, fontStyle, isPrimary, nativeYao)
   if (!groups) return null
+  const allBoxes = glyph.contours.map(c => pointsBox(c.light))
   const cut = new Set()
   /** @type {any[]} */
   const nativeAdditions = []
@@ -1078,7 +1179,16 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
   const wholeSwaps = []
   /** @type {Map<number, any[]>} */
   const upperContoursBySite = new Map()
-  const botByIdx = new Map(bottomEdits.map(e => [e.index, e]))
+  // Skip bottom replacement at sites whose native host already draws the requested VR/7CF9 form.
+  /** @type {SiteEdit[]} */
+  const activeBottomEdits = []
+  for (const botEdit of bottomEdits) {
+    const group = groups[botEdit.index]
+    if (!group) return null
+    if (classifyNativeSilkBottom(glyph, group, allBoxes) === botEdit.formId) continue
+    activeBottomEdits.push(botEdit)
+  }
+  const botByIdx = new Map(activeBottomEdits.map(e => [e.index, e]))
 
   for (const edit of edits) {
     const group = groups[edit.index]
@@ -1101,34 +1211,15 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     }
   }
 
-  // Locate and replace lower silk contours (`小` / `𡭔` / `{86}`) for each bottom-edited site.
-  const allBoxes = glyph.contours.map(c => pointsBox(c.light))
+  // Locate and replace lower silk contours (`小` / `𡭔` / `{86}`) for each active bottom-edited site.
   /** @type {{ index: number, group: YaoGroup, formId: string, bottomBox: number[], refPart: { contours: any[], box: number[] } }[]} */
   const bottomSwaps = []
-  for (const botEdit of bottomEdits) {
+  for (const botEdit of activeBottomEdits) {
     const group = groups[botEdit.index]
-    if (!group) return null
-    const [gx0, gy0, gx1, gy1] = group.box
-    const gw = gx1 - gx0, gh = gy1 - gy0
-    const yaoIdxSet = new Set(group.indices)
+    const [gx0, gy0, gx1] = group.box
+    const gw = gx1 - gx0
     const srcContours = group.indices.map(i => glyph.contours[i])
-    const origSrcBox = union(srcContours.map(c => pointsBox(c.light)))
-    const maxGapBelow = Math.max(95, gh * 0.45)
-    const minBotY = group.stemCut
-      ? Math.min(origSrcBox[1] - 35, gy0 - Math.max(240, gh * 1.15))
-      : gy0 - Math.max(240, gh * 1.15)
-    /** @type {number[]} */
-    const lowerIdxs = []
-    for (let k = 0; k < allBoxes.length; k++) {
-      if (yaoIdxSet.has(k) || cut.has(k)) continue
-      const b = allBoxes[k]
-      if (b[1] < gy0 + gh * 0.25 && b[3] < gy0 + gh * 0.48 &&
-          b[3] >= gy0 - maxGapBelow && b[1] >= minBotY &&
-          b[0] >= gx0 - gw * 0.35 && b[2] <= gx1 + gw * 0.35 &&
-          (b[2] - b[0]) <= gw * 1.15) {
-        lowerIdxs.push(k)
-      }
-    }
+    const { lowerIdxs, origSrcBox } = silkLowerIndices(glyph, group, allBoxes, cut)
     lowerIdxs.forEach(k => cut.add(k))
 
     let refUpperPart
