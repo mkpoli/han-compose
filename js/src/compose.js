@@ -24,7 +24,7 @@ import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from
 import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
-import { mianTuBase, mianTuParts } from './mian-tu-form.js'
+import { mianTuBase, mianTuCanonical, mianTuParts } from './mian-tu-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
 import { compatibilityIdeograph, grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
@@ -1516,7 +1516,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const mianTu = mianTuBase(node)
-    if (mianTu) { out.add(mianTu); out.add('𠂉') }
+    if (mianTu) { out.add(mianTu); out.add(mianTu === '免' ? '𭀠' : '𭀣'); out.add('𠂉'); out.add('矢') }
     if (!Array.isArray(node)) return
     if ((node[0] === '⿱' || node[0] === '⿳') && node[1] === '儿') {
       out.add('八')
@@ -3099,7 +3099,7 @@ export class Composer {
     this.resetDrawing()
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))
+    const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
     // `coverHolds` may regroup the tree; remember what the written description names so the glyph
     // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
     this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
@@ -3259,6 +3259,7 @@ export class Composer {
    *  `region` is the box the grid fills (the frame's opening for an inner grid); a grid drawn as
    *  part of a larger drawing passes `leafIndices: false`, since its leaves are not its own. */
   cellLayout(tree, region = this.face, { leafIndices = true } = {}) {
+    tree = this.normalizeMianTu(tree)
     // Size the parent cells with the same operands as composed layout.
     // The editor still numbers the leaves of the source spelling.
     let slots = 0, expanded = false
@@ -3776,7 +3777,7 @@ export class Composer {
     }
     let index = 0
     const numberSlots = node => node === EMPTY ? `${EMPTY}${index++}` : Array.isArray(node) ? mapOperands(node, numberSlots) : node
-    const tree = this.parse(sequence)
+    const tree = this.normalizeMianTu(this.parse(sequence))
     walk(this.normalizeYan(this.cancelTransforms(this.carSlots.length ? numberSlots(tree) : tree)), this.face.slice(), true)
     return out
   }
@@ -6520,6 +6521,13 @@ export class Composer {
     return grid ? grid.tree : mapOperands(node, child => this.normalizeRepeatedGrids(child))
   }
 
+  /** The 𭀠/𭀣 family shares one operand identity across layout, hosts and editor previews. */
+  normalizeMianTu(node) {
+    if (!Array.isArray(node) || node.note) return node
+    const canonical = mianTuCanonical(this, node)
+    return canonical ?? mapOperands(node, child => this.normalizeMianTu(child))
+  }
+
   repeatedGrid(node) {
     for (const part of ['口', '火', '又', '水', '屮']) {
       if (keyOf(node) === `⿰⿱${part}${part}⿱${part}${part}`)
@@ -7422,10 +7430,10 @@ export class Composer {
   shapeProxy(child) {
     const raw = keyOf(child)
     if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
+    const mianTu = mianTuBase(child)
+    if (mianTu && ![raw, mianTu, '𠂉'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? mianTu : null
     if (!Array.isArray(child)) return null
     if (usesGhostForm(child, this.fontStyle) && !['鬼', '儿', child[1][1], child[2]].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
-    const mianTu = mianTuBase(child)
-    if (mianTu && ![mianTu, '𠂉'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? mianTu : null
     const vessel = qiOperands(qiStack(child), keyOf)
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null

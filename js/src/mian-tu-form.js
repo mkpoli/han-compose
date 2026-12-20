@@ -1,8 +1,7 @@
 // @ts-check
-import clipper from 'clipper-lib'
-import { fitted, mapped, partInk, partOf, placed, pointsBox, raster, rings, wound } from './geometry.js'
-
-const CLIP_SCALE = 10
+import { contourSections, derived, fitted, partInk, partOf, placed, rings } from './geometry.js'
+import { outlineDigest } from './sha256.js'
+import cuts from './mian-tu-cuts.json' with { type: 'json' }
 
 /** @param {any} n @returns {boolean} */
 const isPlainNode = n => Array.isArray(n) && !/** @type {any} */ (n).note
@@ -12,219 +11,142 @@ const isPlainNode = n => Array.isArray(n) && !/** @type {any} */ (n).note
 export function mianTuBase(node) {
   if (node === '𭀠') return '免'
   if (node === '𭀣') return '兔'
-  if (!isPlainNode(node)) return null
+  if (!isPlainNode(node) || node.length !== 3) return null
   const [op, a, b] = node
-  // 𭀠 = ⿱𠂉⿸⿻口丿乚
-  if (op === '⿱' && a === '𠂉' && isPlainNode(b) && b[0] === '⿸' && b[2] === '乚' &&
-      isPlainNode(b[1]) && b[1][0] === '⿻' &&
-      ((b[1][1] === '口' && b[1][2] === '丿') || (b[1][1] === '丿' && b[1][2] === '口'))) {
-    return '免'
-  }
-  // Alternate spelling of 𭀠: ⿻⿸𫡏乚口 (and symmetric ⿻口⿸𫡏乚), where 𫡏 = ⿱𠂉丿
+  // The dot may surround the encoded character or any undotted spelling.
+  if (op === '⿷' && b === '丶' && mianTuBase(a) === '免') return '兔'
+  // 𭀠 = ⿱𠂉⿸⿻口丿乚; 𭀣's recorded spelling associates 乚 outside the stack.
+  if (op === '⿱' && a === '𠂉' && mianBody(b)) return '免'
+  if (op === '⿸' && b === '乚' && plainPair(a, '⿱', '𠂉') && mouthSweep(a[2])) return '免'
+  // ⿻⿸𫡏乚口 also accepts the recorded expansion 𫡏 = ⿱𠂉丿.
   if (op === '⿻') {
     const [other, frame] = a === '口' ? [a, b] : b === '口' ? [b, a] : [null, null]
-    if (other === '口' && isPlainNode(frame) && frame[0] === '⿸' && frame[1] === '𫡏' && frame[2] === '乚') {
+    if (other === '口' && plainPair(frame, '⿸') && frame[2] === '乚' &&
+        (frame[1] === '𫡏' || (plainPair(frame[1], '⿱', '𠂉') && frame[1][2] === '丿'))) {
       return '免'
     }
   }
-  // 𭀣 = ⿷⿸⿱𠂉⿻口丿乚丶
-  if (op === '⿷' && b === '丶' && isPlainNode(a) && a[0] === '⿸' && a[2] === '乚' &&
-      isPlainNode(a[1]) && a[1][0] === '⿱' && a[1][1] === '𠂉' &&
-      isPlainNode(a[1][2]) && a[1][2][0] === '⿻' &&
-      ((a[1][2][1] === '口' && a[1][2][2] === '丿') || (a[1][2][1] === '丿' && a[1][2][2] === '口'))) {
-    return '兔'
-  }
+  if (op === '⿱' && a === '𠂉' && plainPair(b, '⿷') && b[2] === '丶' && mianBody(b[1])) return '兔'
   return null
+}
+
+/** @param {any} node @param {string} op @param {string} [first] */
+function plainPair(node, op, first) {
+  return isPlainNode(node) && node.length === 3 && node[0] === op && (first === undefined || node[1] === first)
+}
+
+/** @param {any} node */
+function mouthSweep(node) {
+  return plainPair(node, '⿻') && ((node[1] === '口' && node[2] === '丿') || (node[1] === '丿' && node[2] === '口'))
+}
+
+/** @param {any} node */
+function mianBody(node) {
+  if (plainPair(node, '⿸') && node[2] === '乚' && mouthSweep(node[1])) return true
+  if (!plainPair(node, '⿻')) return false
+  const frame = node[1] === '口' ? node[2] : node[2] === '口' ? node[1] : null
+  return plainPair(frame, '⿸', '丿') && frame[2] === '乚'
+}
+
+/** A recognized spelling can share one layout identity only when this face can draw it whole.
+ * @param {any} composer @param {any} node @returns {string | null} */
+export function mianTuCanonical(composer, node) {
+  const base = mianTuBase(node)
+  if (!base) return null
+  const canonical = base === '免' ? '𭀠' : '𭀣'
+  if (excludedTree(composer, node) || [canonical, '𠂉', '口', '丿', '乚', ...(base === '兔' ? ['丶'] : [])].some(ch => composer.excluded(ch))) return null
+  if (composer.glyphRecord(canonical)) return canonical
+  if ([base, '矢'].some(ch => composer.excluded(ch))) return null
+  const config = styles[composer.fontStyle]
+  const record = composer.glyphRecord(base), arrow = composer.glyphRecord('矢')
+  return config && record && arrow && outlineDigest(record.p) === config.digests[base] && outlineDigest(arrow.p) === config.digests.矢
+    ? canonical : null
 }
 
 /** @param {any} node @returns {boolean} */
 export const usesMianTuForm = node => mianTuBase(node) !== null
 
-/** @param {Float64Array[]} ringList @param {number} sx */
-function verticalCrossings(ringList, sx) {
-  const ys = []
-  for (const r of ringList) {
-    const n = r.length / 2
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n
-      const x0 = r[2 * i], y0 = r[2 * i + 1], x1 = r[2 * j], y1 = r[2 * j + 1]
-      if ((x0 <= sx && x1 > sx) || (x1 <= sx && x0 > sx)) {
-        ys.push(y0 + (y1 - y0) * (sx - x0) / (x1 - x0))
+// These cuts name native pen-command boundaries in both masters. Unknown outlines
+// fall through to ordinary composition instead of applying coordinates to another font.
+/** @type {Record<string, any>} */
+const styles = cuts.styles
+
+/** @param {any} contour @param {number} index @param {'light' | 'heavy'} master */
+function endpoint(contour, index, master) {
+  const offset = contour.ops.slice(0, index + 1).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+  return Array.from(contour[master].slice(offset - 2, offset))
+}
+
+/** The middle of the head's horizontal stroke at the central stem.
+ * @param {any} head @param {number} x @param {'light' | 'heavy'} master */
+function barHeight(head, x, master) {
+  const crossings = []
+  for (const ring of rings(head.contours, head.contours.map((/** @type {any} */ c) => c[master]), 12)) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length
+      if ((ring[i] <= x && ring[j] > x) || (ring[j] <= x && ring[i] > x)) {
+        crossings.push(ring[i + 1] + (ring[j + 1] - ring[i + 1]) * (x - ring[i]) / (ring[j] - ring[i]))
       }
     }
   }
-  return ys.sort((a, b) => a - b)
+  crossings.sort((a, b) => a - b)
+  return crossings.length >= 2 ? (crossings.at(-1) + crossings.at(-2)) / 2 : null
 }
 
-/** @param {Float64Array[]} ringList @param {number} sy */
-function horizontalCrossings(ringList, sy) {
-  const xs = []
-  for (const r of ringList) {
-    const n = r.length / 2
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n
-      const x0 = r[2 * i], y0 = r[2 * i + 1], x1 = r[2 * j], y1 = r[2 * j + 1]
-      if ((y0 <= sy && y1 > sy) || (y1 <= sy && y0 > sy)) {
-        xs.push(x0 + (x1 - x0) * (sy - y0) / (y1 - y0))
-      }
-    }
-  }
-  return xs.sort((a, b) => a - b)
-}
-
-/** Locate the top edge of 口's upper bar (`yCut`) and left edge of 口's left wall (`mouthLeft`)
- *  from the native 免/兔 outlines.
- * @param {Float64Array[]} ringList @param {number[]} box */
-function measureMouthCut(ringList, box) {
-  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0
-  const bandLo = y0 + 0.50 * h, bandHi = y0 + 0.78 * h
-  const tops = []
-  for (const frac of [0.34, 0.62]) {
-    const ys = verticalCrossings(ringList, x0 + frac * w)
-    // Walk ink intervals [ys[2k], ys[2k+1]] and take the lowest interval whose top sits in 口's upper-bar band.
-    for (let k = 0; k + 1 < ys.length; k += 2) {
-      const top = ys[k + 1]
-      if (top >= bandLo && top <= bandHi) { tops.push(top); break }
-    }
-  }
-  if (!tops.length) return null
-  const yCut = Math.max(...tops) + 2
-  const midY = yCut - 0.14 * h
-  const xs = horizontalCrossings(ringList, midY)
-  const mouthLeft = xs.length ? xs[0] : x0 + 0.14 * w
-  return { yCut, mouthLeft }
-}
-
-/** Subtract `rects` (each [x0, y0, x1, y1]) from polygon rings via ClipperLib.
- * @param {Float64Array[]} ringList @param {number[][]} rects @returns {Float64Array[]} */
-function clipSubtract(ringList, rects) {
-  const toPath = (/** @type {Float64Array} */ r) => {
-    const out = []
-    for (let i = 0; i < r.length; i += 2) out.push({ X: Math.round(r[i] * CLIP_SCALE), Y: Math.round(r[i + 1] * CLIP_SCALE) })
-    return out
-  }
-  const rectPath = (/** @type {number[]} */ [rx0, ry0, rx1, ry1]) => [
-    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
-    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
-    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
-    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
-  ]
-  const subj = ringList.filter(r => r.length >= 6).map(toPath)
-  const clip = rects.map(rectPath)
-  const cpr = new clipper.Clipper()
-  cpr.AddPaths(subj, clipper.PolyType.ptSubject, true)
-  cpr.AddPaths(clip, clipper.PolyType.ptClip, true)
-  /** @type {{ X: number, Y: number }[][]} */
-  const sol = []
-  cpr.Execute(clipper.ClipType.ctDifference, sol, clipper.PolyFillType.pftNonZero, clipper.PolyFillType.pftNonZero)
-  return sol.filter(p => p.length >= 3).map(p => {
-    const arr = new Float64Array(p.length * 2)
-    for (let i = 0; i < p.length; i++) {
-      arr[2 * i] = p[i].X / CLIP_SCALE
-      arr[2 * i + 1] = p[i].Y / CLIP_SCALE
-    }
-    return arr
+/** Build the body at its original scale and seat one connected head relative to 口.
+ * @param {any} donor @param {any} arrow @param {any} spec @param {number[][]} headRuns */
+function replaceHead(donor, arrow, spec, headRuns) {
+  const head = derived(arrow, [contourSections(arrow.contours, ...headRuns)])
+  const [left, right, top] = spec.mouth
+  const [x0, y0, x1, y1] = donor.box, w = x1 - x0, h = y1 - y0
+  // The slash reaches below 口's upper-left corner; the horizontal ends just past
+  // its right wall. Fit the pair together so their shared join cannot open.
+  const target = [Math.max(x0, left - 0.16 * w), top - 0.09 * h, right + 0.025 * w, y1]
+  const move = (/** @type {Float64Array} */ points) => Float64Array.from(points, (v, i) => {
+    const axis = i % 2
+    return target[axis] + (v - head.box[axis]) * (target[axis + 2] - target[axis]) / (head.box[axis + 2] - head.box[axis])
   })
-}
-
-/** Build a polyline Contour from a flat Float64Array ring (preserving winding).
- * @param {Float64Array} ring */
-function ringToContour(ring) {
-  const n = ring.length / 2
-  const ops = [['M', 1, false]]
-  for (let i = 1; i < n; i++) ops.push(['L', 1, false])
-  return { ops, light: ring, heavy: ring }
-}
-
-/** Interpolate one contour's master coordinates at `weight = [wx, wy]`.
- * @param {any} contour @param {number[]} weight @returns {Float64Array} */
-function weightedPoints(contour, [wx, wy]) {
-  const { light, heavy } = contour
-  if ((!wx && !wy) || !heavy) return light
-  const out = new Float64Array(light.length)
-  for (let i = 0; i < light.length; i += 2) {
-    out[i] = light[i] + wx * (heavy[i] - light[i])
-    out[i + 1] = light[i + 1] + wy * (heavy[i + 1] - light[i + 1])
+  const seated = derived(head, head.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })))
+  const body = contourSections(donor.contours, ...spec.runs)
+  if (spec.bridge) {
+    const preceding = /** @type {number[][]} */ (spec.runs.slice(0, spec.bridge))
+    const command = preceding.reduce((n, [, start, end]) => n + end - start + 1, 0)
+    const offset = body.ops.slice(0, command).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+    for (const master of /** @type {const} */ (['light', 'heavy'])) {
+      const points = body[master], a = points.slice(offset - 2, offset), b = points.slice(offset, offset + 2)
+      const nx = spec.neck ? endpoint(donor.contours[spec.neck[0]], spec.neck[1], master)[0] : b[0]
+      const y = barHeight(seated, (a[0] + nx) / 2, master)
+      if (y === null) return null
+      const bridge = [a[0], y, nx, y, ...(spec.neck ? [nx, a[1]] : [])]
+      body[master] = Float64Array.from([...points.slice(0, offset), ...bridge, ...points.slice(offset)])
+    }
+    body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
   }
-  return out
+  return derived(donor, [...seated.contours, body, ...spec.keep.map((/** @type {number} */ i) => donor.contours[i])], donor.box)
 }
 
-/** Remove the top ⺈ from a native 免 or 兔 part at `weight` while keeping 口 + 丿 + 乚 (+ 丶) intact.
- * @param {any} donor @param {number[]} weight */
-function stripTopRoof(donor, weight) {
-  const weightedRings = rings(donor.contours, donor.contours.map((/** @type {any} */ c) => weightedPoints(c, weight)), 12)
-  const cut = measureMouthCut(weightedRings, donor.box)
-  if (!cut) return null
-  const [x0, y0, x1, y1] = donor.box, h = y1 - y0
-  const rects = [
-    [x0 - 50, cut.yCut, x1 + 50, y1 + 50],
-    [x0 - 50, cut.yCut - 0.20 * h, cut.mouthLeft - 6, y1 + 50],
-  ]
-  const clipped = clipSubtract(weightedRings, rects)
-  if (!clipped.length) return null
-  const contours = clipped.map(ringToContour)
-  const boxes = contours.map(c => pointsBox(c.light))
-  const box = [
-    Math.min(...boxes.map(b => b[0])),
-    Math.min(...boxes.map(b => b[1])),
-    Math.max(...boxes.map(b => b[2])),
-    Math.max(...boxes.map(b => b[3])),
-  ]
-  return { part: wound({ contours, box, ink: donor.ink, weight: donor.weight }), yCut: cut.yCut }
+/** Respect exclusions on every explicitly written subtree before replacing its spelling.
+ * @param {any} composer @param {any} node @returns {boolean} */
+function excludedTree(composer, node) {
+  const key = typeof node === 'string' ? node : node.flat(Infinity).join('')
+  return composer.excluded(key) || (Array.isArray(node) && node.slice(1).some(child => excludedTree(composer, child)))
 }
 
-const STATIC_WEIGHT = 0.75
-
-/** Draw 𭀠 / 𭀣 / ⿻⿸𫡏乚口 from native 免 / 兔 with ⺈ cleanly replaced by face-native 𠂉.
+/** Draw a recognized family spelling with a whole available glyph, or verified native cuts.
  * @param {any} composer @param {any} node @param {number[]} region @param {boolean} [atRoot] */
 export function mianTuParts(composer, node, region, atRoot = false) {
-  const base = mianTuBase(node)
-  if (!base) return null
-  if (typeof node === 'string' && !composer.excluded(node) && composer.glyphRecord(node)) return null
-  if ([base, '𠂉'].some(ch => composer.excluded(ch))) return null
-  const record = composer.glyphRecord(base)
-  if (!record) return null
-  const donor = partOf(record)
-  const target = atRoot
-    ? fitted(donor.box, region, composer.C.STRETCH)
-    : fitted(donor.box, region, Math.max(composer.C.STRETCH, 1.85))
-  /** @type {any} */
-  const whole = placed(donor, donor.box, target, composer.ink(base), `glyph ${base}`)
-  if (composer.weighted && !composer.partial) {
-    if (!atRoot) {
-      const [fl, fb, fr, ft] = composer.C.face
-      const fillRatio = ((target[2] - target[0]) * (target[3] - target[1])) / Math.max((fr - fl) * (ft - fb), 1)
-      if (fillRatio > 0.15 && fillRatio < 0.85) whole.inkLength = partInk(donor) / Math.sqrt(fillRatio)
-    }
-    const stroke = composer.stroke
-    composer.balance([whole])
-    composer.stroke = stroke
-  } else if (composer.staticFace && !composer.partial) {
-    const stem = composer.stem0
-    const ratio = [0, 1].map(axis => stem[axis][1] / stem[axis][0] - 1)
-    const scale = [
-      (whole.target[2] - whole.target[0]) / Math.max(whole.source[2] - whole.source[0], 1e-6),
-      (whole.target[3] - whole.target[1]) / Math.max(whole.source[3] - whole.source[1], 1e-6),
-    ]
-    const ink = (/** @type {number} */ w) => {
-      whole.weight = [w, w]
-      return raster([whole], 32).reduce((sum, value) => sum + value, 0)
-    }
-    const dir = ink(1) >= ink(0) ? 1 : -1
-    const limit = dir > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2
-    whole.weight = [0, 1].map(axis => {
-      if (scale[axis] >= 0.98 || ratio[axis] <= 0) return 0
-      return dir * Math.min(limit, (1 / scale[axis] - 1) / ratio[axis])
-    })
+  const canonical = mianTuCanonical(composer, node)
+  if (!canonical) return null
+  if (composer.glyphRecord(canonical)) {
+    return typeof node === 'string' ? null : composer.node(canonical, region, atRoot)
   }
-  const stripped = stripTopRoof(donor, whole.weight)
-  if (!stripped) return null
-  const bodyPart = {
-    ...placed(stripped.part, stripped.part.box, mapped(stripped.part.box, donor.box, whole.target), partInk(stripped.part), `body from ${base}`, [0, 0]),
-    fixed: true,
-  }
-  const [dx0, dy0, dx1, dy1] = donor.box, dh = dy1 - dy0
-  const topBox = mapped([dx0, stripped.yCut - 0.04 * dh, dx1, dy1], donor.box, whole.target)
-  const headParts = composer.node('𠂉', topBox)
-  return [...headParts, bodyPart]
+  const base = canonical === '𭀠' ? '免' : '兔'
+  const config = styles[composer.fontStyle]
+  const record = composer.glyphRecord(base), arrow = composer.glyphRecord('矢')
+  const part = replaceHead(partOf(record), partOf(arrow), config[base], config.head)
+  if (!part) return null
+  const target = fitted(part.box, region, atRoot ? composer.C.STRETCH : Math.max(composer.C.STRETCH, 1.85))
+  // One part keeps the head, counters, legs and dot on the same weight interpolation
+  // through the composer's ordinary balancing, including narrow compound slots.
+  return [placed(part, part.box, target, partInk(part), `${canonical} from ${base} and 矢`)]
 }
