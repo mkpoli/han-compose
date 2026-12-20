@@ -252,6 +252,12 @@ undecomposed; KanjiVG (CC BY-SA 3.0) supplies component ownership when a host is
 from KanjiVG-assisted cuts are shared alike, with its notice kept. The `export-web` manifest carries
 the same notices for the data it writes.
 
+A local [han-decompose v0.1.0 release](https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0)
+supplies accepted contour partitions before KanjiVG and geometry; the CLI reads
+`HAN_DECOMPOSE_RELEASE` or `~/.cache/han-decompose/release/v0.1.0` when present.
+Cuts require the exact font file, variation selector and expanded tree, with the composer's
+variant and host checks; exports include the release's source attributions and licence texts.
+
 [KAGE](https://github.com/kamichikoichi/kage-engine), created by Koichi Kamichi, and the
 [GlyphWiki](https://glyphwiki.org/) contributors developed a system for drawing characters from
 reusable strokes and components. Their work is a predecessor to character composition here. The

@@ -60,6 +60,7 @@ from .rate_forms import contains_rate_form, rate_part
 from ._raster import fill
 from ._raster import ring as _ring
 from .spine_weight import grow_spine_aware
+from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
@@ -1292,6 +1293,11 @@ class Fallback:
         self.scale = em / self.font["head"].unitsPerEm
 
     @cached_property
+    def sha256(self) -> str:
+        with self.path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    @cached_property
     def glyphs(self):
         # A process forked since the font was opened shares its file with the others forked from
         # it, and reading the tables there would move the file under them: it opens the font again.
@@ -1305,6 +1311,7 @@ class Font:
 
     def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
         self.style = STYLES[style]
+        self.path = path
         self.font = TTFont(path)
         by_file = {source.file: source for source in self.style.fallbacks}
         self.fallbacks = [
@@ -1432,6 +1439,23 @@ class Font:
     def has(self, char: str) -> bool:
         char = full_form(char) or char
         return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+
+    @cached_property
+    def sha256(self) -> str:
+        """Digest of the opened font file, including manually supplied fonts."""
+        with self.path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    def source_sha256(self, char: str) -> str | None:
+        """Digest of the actual font supplying this exact glyph, including IVS."""
+        char = full_form(char) or char
+        if self._name(char) is not None:
+            return self.sha256
+        if len(char) == 1:
+            for fallback in self.fallbacks:
+                if ord(char) in fallback.cmap:
+                    return fallback.sha256 or None
+        return None
 
     def glyph(self, char: str) -> Part | None:
         """The glyph's outline at weight 400. Its heavy outline, and its stroke width where that is
@@ -2484,6 +2508,8 @@ class Composer:
     standalone: object | None = None
     #: A `kanjivg_cuts.Cutter` cutting hosts along KanjiVG's component groups, when set.
     kvg: object | None = None
+    #: A `decompose_cuts.DecomposeCutter` supplying pre-cut contours from a `han-decompose` release.
+    decompose: object | None = None
     #: Whether an encoded character redrawn without its glyph that the learned layout cannot place
     #: whole from hosts is taken whole from where other characters draw it; an atomic one always is.
     reuse: bool = True
@@ -3307,7 +3333,15 @@ class Composer:
         if sum(counts.values()) < STROKE_EVIDENCE:
             return True
         common = max(counts.values())
-        return counts.get(len(piece.contours), 0) >= STROKE_SHARE * common
+        if counts.get(len(piece.contours), 0) >= STROKE_SHARE * common:
+            return True
+        if piece.contours and not piece.contours[0].measured:
+            # A large population of merged static outlines can outvote an intact variable-font
+            # variant. Require independent support from separate-stroke peers to rescue it.
+            strokes = self.strokes(slot(op, index), node, stroke_grain=True)
+            return (sum(strokes.values()) >= STROKE_EVIDENCE
+                    and strokes.get(len(piece.contours), 0) >= STROKE_SHARE * max(strokes.values()))
+        return False
 
     def _like_fellows(self, piece: Part, place: str, operand: str, host: str | None = None) -> bool:
         """Whether a piece, scaled to a square, keeps to the shape the operand's other pieces in that
@@ -3396,9 +3430,9 @@ class Composer:
         own = self._outlines(node)
         return not own or KEPT * own <= len(piece.contours)
 
-    def strokes(self, place: str, operand: str) -> Counter:
+    def strokes(self, place: str, operand: str, *, stroke_grain: bool = False) -> Counter:
         """How many strokes (outlines) an operand's piece has, over the drawn characters holding it
-        in `place`, each cut without this check."""
+        in `place`, each cut without this check; optionally only separate-stroke outlines."""
         def count() -> Counter:
             hosts, _ = self._index
             counts: Counter = Counter()
@@ -3406,18 +3440,22 @@ class Composer:
             for char, tree, path, i in hosts.get((place, operand), []):
                 if char in self.exclude:
                     continue
+                if stroke_grain and (self.font.static or not self.font.own(char)):
+                    continue
                 found = self._host_node(char, tree, path, strict=False)
                 if found is not None:
+                    if stroke_grain and found.pieces[i].contours[0].measured:
+                        continue
                     counts[len(found.pieces[i].contours)] += 1
                     usable += 1
                     if usable >= STROKE_HOSTS:
                         break
             return counts
-        return self._memo(self._strokes, (place, operand), count)
+        cache_key = (place, operand, "stroke") if stroke_grain else (place, operand)
+        return self._memo(self._strokes, cache_key, count)
 
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
-        """The node `path` leads to in `char`, cut into its operands, level by level: along KanjiVG's
-        component groups when a cutter is set and it can (`kanjivg_cuts`), else by geometry."""
+        """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         return self._memo(self._hosts, (char, key(tree), path, strict), lambda: self._cut_host(char, tree, path, strict))
 
     @cached_property
@@ -3456,6 +3494,20 @@ class Composer:
             # A cut checked and found wrong in this font (Zhuque's 鰨 draws 魚's last dot and 𦐇 as one
             # outline): the host gives no piece of the node.
             return None
+        if self.decompose is not None:
+            node = tree
+            for step in path:
+                node = node[1 + step]
+            own_var = self.font.own(char) and not self.font.static
+            for found in self.decompose.host_nodes(char, tree, path):
+                if (len(found.pieces) == len(node) - 1
+                        and all(variant_witness_ok(p, n, self.font.glyph, _square)
+                                for p, n in zip(found.pieces, node[1:]) if isinstance(n, str))
+                        and (not own_var or all(self._kept(p, n) for p, n in zip(found.pieces, node[1:])))
+                        and not self._traded(found.pieces, node[1:])
+                        and (not strict or all(self._counted(p, node[0], k, n, char)
+                                               for k, (p, n) in enumerate(zip(found.pieces, node[1:]))))):
+                    return found
         if self.kvg is not None:
             found = self.kvg.host_node(char, tree, path)
             node = tree
