@@ -64,10 +64,16 @@ export declare class Composer {
     _splitGrass: boolean | undefined;
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     _hostGrass: WeakMap<object, Map<string, boolean>>;
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
+    _hostEr: WeakMap<object, Map<string, boolean>>;
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     _headScale: {
         mid: number;
         margin: number;
+    } | null | undefined;
+    /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
+    _erScale: {
+        mid: number;
     } | null | undefined;
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     _heads: Map<string, string | null>;
@@ -285,6 +291,22 @@ export declare class Composer {
      * @param {any} h @param {any} node
      */
     hostGrassAgrees(h: any, node: any): boolean | undefined;
+    /** The foot width between this face's 儿 and 八, or null where it does not tell them apart. */
+    erScale(): {
+        mid: number;
+    } | null;
+    /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
+     *  or the topmost path of a compound operand beside or below it. @param {any} node */
+    hasTopEr(node: any): any;
+    /** Whether `glyph`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with: a
+     *  谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿. @param {any} glyph @param {any} node */
+    erAgreesIn(glyph: any, node: any): boolean;
+    /** `encoded` when its glyph gives the topmost 儿 `node` names the face's foot, else null.
+     *  @param {any} node @param {string | null} encoded */
+    erGlyph(node: any, encoded: string | null): string | null;
+    /** Whether a host's cut, drawn for `node`, gives its topmost 儿 the face's foot (`erAgreesIn`).
+     *  @param {any} h @param {any} node */
+    hostErAgrees(h: any, node: any): boolean | undefined;
     /**
      * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
      * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
