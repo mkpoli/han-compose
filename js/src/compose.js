@@ -9652,10 +9652,25 @@ export class Composer {
     const jiuIdx = children[0] === '久' && children[1] === '冂' ? 0
       : children[0] === '冂' && children[1] === '久' ? 1 : -1
     if (jiuIdx < 0) return null
-    const jiongNorm = [0.00, 0.00, 1.00, 0.87]
-    const jiuNorm = [0.16, 0.11, 0.84, 1.00]
-    const norms = jiuIdx === 0 ? [jiuNorm, jiongNorm] : [jiongNorm, jiuNorm]
-    return norms.map(norm => mapped(norm, [0, 0, 1, 1], region))
+    const jiongBox = mapped([0.00, 0.00, 1.00, 0.87], [0, 0, 1, 1], region)
+    let jiuBox = mapped([0.16, 0.11, 0.84, 1.00], [0, 0, 1, 1], region)
+    if (!this.excluded('冂') && this.glyph('冂')) {
+      const outer = this.node('冂', jiongBox)
+      const opening = this.roomFromInk('⿵', outer, jiongBox)
+      if (opening) {
+        const h = jiongBox[3] - jiongBox[1]
+        jiuBox = [opening[0], Math.max(opening[1], jiongBox[1] + 0.11 * h), opening[2], region[3]]
+      }
+    }
+    if (!this.excluded('久') && this.glyph('久')) {
+      const inner = this.node('久', jiuBox)
+      const innerInk = inkBounds(inner)
+      if (innerInk.every(Number.isFinite)) {
+        const dy = innerInk[3] < region[3] - 1 ? region[3] - innerInk[3] : 0
+        jiuBox = [innerInk[0], innerInk[1] + dy, innerInk[2], innerInk[3] + dy]
+      }
+    }
+    return jiuIdx === 0 ? [jiuBox, jiongBox] : [jiongBox, jiuBox]
   }
 
   /** Draws ⿻久冂 (and symmetric ⿻冂久) with 久 seated inside 冂's measured cavity and its first

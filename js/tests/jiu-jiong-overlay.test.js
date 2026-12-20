@@ -46,6 +46,10 @@ describe('⿻久冂 piercing overlay (#843)', () => {
       expect(jiuBox[0]).toBeGreaterThan(jiongBox[0])
       expect(jiuBox[2]).toBeLessThan(jiongBox[2])
       expect(jiuBox[1]).toBeGreaterThan(jiongBox[1])
+      // Sketch frame [x, y, w, h] (SVG y = 880 - fontY) matches composed ink bounds closely.
+      const [, sy, , sh] = leaves[0].box
+      expect(Math.abs((880 - sy) - jiuBox[3])).toBeLessThan(40)
+      expect(Math.abs((880 - (sy + sh)) - jiuBox[1])).toBeLessThan(40)
     })
   }
 })

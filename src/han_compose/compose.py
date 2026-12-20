@@ -5016,7 +5016,8 @@ class Composer:
         if op not in AXIS and op not in ENCLOSE and op != OVERLAY:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
-            return self._overlay(children, region, plain=not isinstance(node, Noted))
+            plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
+            return self._overlay(children, region, plain=plain)
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
