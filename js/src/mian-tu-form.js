@@ -146,10 +146,24 @@ function replaceHead(donor, arrow, spec, headRuns) {
       }
       const y = barHeight(seated, (topAx + topNx) / 2, master)
       if (y === null) return null
-      const bridge = [topAx, y, topNx, y, ...(spec.neck ? [nx, a[1]] : [])]
-      body[master] = Float64Array.from([...headPoints.slice(0, offset), ...bridge, ...headPoints.slice(offset)])
+      if (spec.stemCtrl) {
+        const leftCtrlX = spec.stemCtrl[0] + (a[0] - lightA[0])
+        const rightCtrlX = spec.stemCtrl[1] + (b[0] - lightB[0])
+        const midYLeft = (a[1] + y) / 2, midYRight = (b[1] + y) / 2
+        // Replace the straight L into b with a Q curve from topNx down into b.
+        const bridge = [leftCtrlX, midYLeft, topAx, y, topNx, y, rightCtrlX, midYRight]
+        body[master] = Float64Array.from([...headPoints.slice(0, offset), ...bridge, ...headPoints.slice(offset)])
+      } else {
+        const bridge = [topAx, y, topNx, y, ...(spec.neck ? [nx, a[1]] : [])]
+        body[master] = Float64Array.from([...headPoints.slice(0, offset), ...bridge, ...headPoints.slice(offset)])
+      }
     }
-    body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
+    if (spec.stemCtrl) {
+      body.ops[command] = ['Q', 2, false]
+      body.ops.splice(command, 0, ['Q', 2, false], ['L', 1, false])
+    } else {
+      body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
+    }
   }
   const kept = spec.keep.map((/** @type {number} */ i) =>
     spec.smoothCounter && spec.smoothCounter.index === i
