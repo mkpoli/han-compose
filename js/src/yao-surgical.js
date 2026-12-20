@@ -673,7 +673,8 @@ const envYaoPartCache = new Map()
 export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif', env = '') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
   const envD = env ? (envYaoOutlines[fontStyle]?.[env]?.[formId] ?? null) : null
-  const faceKey = envD ? `${fontStyle}:${env}` : (formId === 'returning' && fontStyle !== 'serif' ? fontStyle : '')
+  const isReturning = formId === 'returning' || formId === 'folded-returning'
+  const faceKey = envD ? `${fontStyle}:${env}` : (isReturning && fontStyle !== 'serif' ? fontStyle : '')
   const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
@@ -1208,7 +1209,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     if (!group) return null
     const hasBottomEdit = botByIdx.has(edit.index)
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
-    if (native5 && edit.formId !== 'returning') {
+    if (native5 && edit.formId !== 'returning' && edit.formId !== 'folded-returning') {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
       if (edit.formId === 'folded') {

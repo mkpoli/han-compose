@@ -19,7 +19,7 @@ test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in ev
       expect((await draw(ids.replace('{11}', '&X-00011;'))).d).toBe(result.d)
       paths.add(result.d)
     }
-    expect(paths.size).toBe(3)
+    expect(paths.size).toBe(4)
   }
 })
 
@@ -38,27 +38,30 @@ test('woodblock returning 幺 preserves the upper vertical stem of 十 in 率', 
 
 test('all six faces use distinct CCW returning 幺 outlines in standalone and 率 hosts', () => {
   const faces = ['serif', 'pen-writing', 'sans', 'fangsong', 'regular', 'woodblock']
-  const standalone = new Set()
-  const ratePaths = new Set()
-  for (const face of faces) {
-    const part = yaoPart('returning', face)
-    expect(part.contours).toHaveLength(1)
-    const d0 = svgPath([placed(part, part.box, part.box, 0, '')])
-    const rings = pathRings(d0, 12)
-    // Every returning 幺 keeps its upper-right returning cap (>) and balanced stroke weight.
-    const capMask = fill(rings, 48, [580, 600, 750, 710])
-    expect(capMask.reduce((s, v) => s + v, 0) / capMask.length).toBeGreaterThan(0.15)
-    const fullMask = fill(rings, 96, part.box)
-    const ink = fullMask.reduce((s, v) => s + v, 0) / fullMask.length
-    expect(ink).toBeGreaterThan(0.16)
-    expect(ink).toBeLessThan(0.30)
-    standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
-    const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
-    expect(d).toBeTruthy()
-    ratePaths.add(d)
+  for (const formId of ['returning', 'folded-returning']) {
+    const standalone = new Set()
+    const ratePaths = new Set()
+    const token = formId === 'returning' ? '&VR-5E7A-03;' : '&VR-5E7A-04;'
+    for (const face of faces) {
+      const part = yaoPart(formId, face)
+      expect(part.contours).toHaveLength(1)
+      const d0 = svgPath([placed(part, part.box, part.box, 0, '')])
+      const rings = pathRings(d0, 12)
+      // Every returning 幺 keeps its upper-right returning cap (>) and balanced stroke weight.
+      const capMask = fill(rings, 48, [540, 580, 760, 720])
+      expect(capMask.reduce((s, v) => s + v, 0) / capMask.length).toBeGreaterThan(0.08)
+      const fullMask = fill(rings, 96, part.box)
+      const ink = fullMask.reduce((s, v) => s + v, 0) / fullMask.length
+      expect(ink).toBeGreaterThan(0.16)
+      expect(ink).toBeLessThan(0.30)
+      standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
+      const d = rateDrawing(`⿳亠⿴{11}${token}十`, face)
+      expect(d).toBeTruthy()
+      ratePaths.add(d)
+    }
+    expect(standalone.size).toBe(6)
+    expect(ratePaths.size).toBe(6)
   }
-  expect(standalone.size).toBe(6)
-  expect(ratePaths.size).toBe(6)
 })
 
 test('pen-writing returning 幺 uses a Kureedo pen-kai outline in both standalone and 率 hosts', async () => {

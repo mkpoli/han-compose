@@ -48,6 +48,7 @@ const regional = {
   detached: [{...notoRelease, regions: ['JP', 'KR'], glyph: 'cid16889'}],
   folded: [{...notoRelease, regions: ['SC', 'TC', 'HK'], glyph: 'cid16890'}],
   returning: [],
+  'folded-returning': [],
 }
 
 export const yaoFamily = {
