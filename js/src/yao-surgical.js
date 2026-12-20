@@ -1223,8 +1223,12 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     let refUpperPart
     if (group.stemCut) {
       const stemCut = group.stemCut
+      // Trim the narrow stem column slightly higher than yCut so sloped 幺 bottom bars leave no stub.
+      const stemTrimY = stemCut.yCut + 50
       const upperClipped = clipContoursToRects(srcContours, [
-        [origSrcBox[0] - 20, stemCut.yCut, origSrcBox[2] + 20, origSrcBox[3] + 20],
+        [origSrcBox[0] - 20, stemCut.yCut, stemCut.stemX0 - 4, origSrcBox[3] + 20],
+        [stemCut.stemX1 + 4, stemCut.yCut, origSrcBox[2] + 20, origSrcBox[3] + 20],
+        [origSrcBox[0] - 20, stemTrimY, origSrcBox[2] + 20, origSrcBox[3] + 20],
       ], polyBox => polyBox[3] > stemCut.yCut + 40)
       refUpperPart = upperClipped.length ? makePart(upperClipped) : makePart(srcContours)
       // If 幺 itself was NOT edited, keep the native upper 幺 verbatim while discarding the fused stem!
