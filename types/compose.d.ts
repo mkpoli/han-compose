@@ -616,9 +616,12 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            sharedFrame?: string | undefined;
+            balanceWeight?: boolean | undefined;
         }[];
         room: any[];
         previous: any[];
+        openStem: boolean;
         counterFit: {
             part: {
                 contours: any[];
@@ -636,6 +639,8 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            sharedFrame?: string | undefined;
+            balanceWeight?: boolean | undefined;
         }[];
         room: any[];
         previous: any[];
@@ -647,6 +652,7 @@ export declare class Composer {
             source: any[];
             factor: number;
         };
+        openStem: boolean;
     } | {
         parts: {
             part: any;
@@ -656,7 +662,10 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            sharedFrame?: string | undefined;
+            balanceWeight?: boolean | undefined;
         }[];
+        openStem: boolean;
         room: any;
         previous: any;
         counterFit: {
@@ -675,7 +684,10 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            sharedFrame?: string | undefined;
+            balanceWeight?: boolean | undefined;
         }[];
+        openStem: boolean;
         previous?: undefined;
         counterFit?: undefined;
         room: any[];
@@ -691,8 +703,11 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            sharedFrame?: string | undefined;
+            balanceWeight?: boolean | undefined;
         }[];
         room: any[];
+        openStem: boolean;
     } | null;
     /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
      *  1) a host cut proportioned for the bay, fitted within `STRETCH` and lowered toward the floor;
