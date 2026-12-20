@@ -154,14 +154,17 @@ export declare class Composer {
         witnesses: string[];
         aliases: string[];
     } | null;
+    standaloneSilkBottom(text: any): {
+        id: string;
+        text: string;
+        component: string;
+        witnesses: string[];
+    } | null;
     surgicalYao(text: any): {
         host: string;
         paths: number[][];
-        edits: {
-            index: number;
-            path: number[];
-            formId: string;
-        }[];
+        edits: import("./yao-surgical.js").SiteEdit[];
+        bottomEdits: import("./yao-surgical.js").SiteEdit[];
         glyph: any;
     } | null;
     reviewedMetric(text: any): any;
@@ -179,7 +182,7 @@ export declare class Composer {
         origin: any;
     }[] | null;
     parse: (sequence: any) => any;
-    yaoHostRecord(key: any, needGlyph?: boolean): any;
+    yaoHostRecord(key: any): any;
     rec: (key: any, needGlyph?: boolean) => any;
     /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
      *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
