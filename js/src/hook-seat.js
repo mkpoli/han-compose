@@ -88,9 +88,11 @@ function balanceSides(sums, rows, seat, region) {
 }
 
 /** Lower a fitted leaf toward the hook floor while keeping its strokes clear of the bend and tip. */
-export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, floor) {
+export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, floor, openStem = false) {
   const floorY = region[1] + (floor - frameBox[1]) * (region[3] - region[1]) / (frameBox[3] - frameBox[1])
-  const drop = Math.min(grid * 0.093, grid * ((seat[1] - floorY) / (region[3] - region[1]) - 0.09))
+  // A bare stem has no body beside the leaf. Search down to the floor and
+  // across the bay; the silhouette still limits every candidate placement.
+  const drop = Math.min(openStem ? grid : grid * 0.093, grid * ((seat[1] - floorY) / (region[3] - region[1]) - 0.09))
   const [x, y, right, high] = mapped(seat, region, [0, 0, grid, grid])
   const sums = frameInk(frame, frameBox), rows = innerProfile(inner, innerBox)
   if (!(drop >= 1)) return balanceSides(sums, rows, seat, region)
@@ -99,7 +101,7 @@ export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, fl
     const width = (right - x) * scale, height = high - y
     const centre = (x + right - width) / 2
     for (let down = drop; down > 0; down--) {
-      for (let shift = 0; shift <= 14; shift++) {
+      for (let shift = 0; shift <= (openStem ? Math.floor(centre) : 14); shift++) {
         // Prefer the original size and alignment when two seats lower the glyph comparably.
         const score = down - 0.18 * shift - grid * (1 - scale) * 0.18
         if (score <= bestScore) break
@@ -211,6 +213,8 @@ const hookCounters = new Map([
   ['白', { count: 2, height: 0.852 }],
   ['自', { count: 3, height: 0.804 }],
 ])
+
+export const isHookCounter = char => hookCounters.has(char)
 
 function columnGaps(mask, size, fraction) {
   const column = Math.floor(size * fraction), gaps = []

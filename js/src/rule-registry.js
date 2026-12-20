@@ -33,6 +33,22 @@ export const RULE_CATEGORIES = Object.freeze([
  */
 export const RULES = Object.freeze([
   {
+    id: 'bare-hook-layout',
+    category: 'seating',
+    ops: ['⿺'],
+    witnesses: ['⿺乚日', '⿳⺈冖⿰𢑑⿺乚日'],
+    retirable: true,
+    description: 'Seat contents beside the native stem of 乚 and above its returning floor.',
+  },
+  {
+    id: 'middle-canopy',
+    category: 'layout',
+    ops: ['⿳'],
+    witnesses: ['⿳⺈冖⿰𢑑⿺乚日'],
+    retirable: true,
+    description: 'Allocate enough height for a middle 冖 donor to span its compound body.',
+  },
+  {
     id: 'corner-enclosures',
     category: 'seating',
     ops: ['⿸', '⿹', '⿺', '⿽', '⿻'],

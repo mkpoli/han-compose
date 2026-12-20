@@ -1,11 +1,15 @@
 import { expect, it } from 'bun:test'
-import { ASCENT, derived, partOf, pathMask, pathRings, placed, pointsBox, svgPath, union } from '../src/geometry.js'
+import { ASCENT, derived, drawnBox, partOf, pathMask, pathRings, placed, pointsBox, svgPath, union } from '../src/geometry.js'
 import { openHookCounters } from '../src/hook-seat.js'
 import { hookFloor } from '../src/hook-floor.js'
 import { compose, createSource, sketch } from '../src/loader.js'
+import { Composer } from '../src/compose.js'
 import { character, files, shards } from './fixtures/small-export.js'
 import fangsongStrokes from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
 import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
+// Native stroke and 日 records from f7 exports fangsong/regular/woodblock/
+// pen-writing-bb67056 and sans/serif-6290a89. Font sources: docs/licensing.md.
+import bareHooks from './fixtures/bare-hook.json' with { type: 'json' }
 // Sans export a83fc941166b: Noto Sans CJK JP and its Plangothic extension fallback.
 // Serif export 8156f838798c: Noto Serif CJK JP 2.003.
 // Regular export c14ee5e08798: CNS11643 TW-Kai.
@@ -385,8 +389,7 @@ it('seats non-counter hook operands via a narrow bay host cut or IDS expansion',
 })
 
 it('seats the inner counter on a borrowed hook glyph', async () => {
-  // FangSong borrows 乚 from a fallback face: its record is v0 and lists places (`P`), so
-  // `glyphRecord` withholds it and only the leaf fallback may draw it. The hook seating still runs.
+  // A minimal export without the verified 儿 donor can still seat a fallback hook.
   const hook = { ...fangsongStrokes['乚'], P: ['⿺0'] }
   const counter = { G: riPieSixFaces.fangsong['日'], ink: 4000 }
   const input = {
@@ -397,6 +400,109 @@ it('seats the inner counter on a borrowed hook glyph', async () => {
   const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'fangsong' })
   expect(parts.map(p => p.origin)).toEqual(['enclosing 乚', 'glyph 日'])
   const [frame, inner] = parts
-  expect(inner.box[3] / frame.box[3]).toBeCloseTo(0.668, 2)
-  expect(inner.box[2] / frame.box[2]).toBeLessThan(0.5)
+  expect(inner.box[3] / frame.box[3]).toBeGreaterThan(0.6)
+  expect(inner.box[2] / frame.box[2]).toBeGreaterThan(0.5)
+  const mask = pathMask(frame.d, 256)
+  expect(pathMask(inner.d, 256).some((ink, i) => ink && mask[i])).toBe(false)
+})
+
+it('uses the verified FangSong 儿 stroke before the foreign fallback and preserves its outline', async () => {
+  const src = source('fang', bareHooks.fangsong)
+  await src.ready()
+  await src.load(src.filesOf(['乚', '儿', '日']))
+  const composer = new Composer(src.store(), { fontStyle: 'fangsong' })
+  const native = composer.drawnGlyph('乚')
+  expect(native.strokeSource).toBe('儿')
+  const hook = hookFloor(native, true)
+  expect(hook.part).toBe(native)
+  expect(hook.room[0]).toBeLessThan(hookFloor(native).room[0])
+  // The cache distinguishes the open stem from the compressed multi-stroke body.
+  expect(hookFloor(native, true)).toBe(hook)
+  expect(hookFloor(native).part).not.toBe(native)
+  const frame = composer.hookFrame(['⿺', '乚', '日'], composer.face, false).parts[0]
+  expect(frame.part.contours).toEqual(native.contours)
+  const excludedDonor = new Composer(src.store(), { fontStyle: 'fangsong', exclude: ['儿'] })
+  expect(excludedDonor.drawnGlyph('乚')).toBeNull()
+  expect(excludedDonor.hookFrame(['⿺', '乚', '日'], composer.face, false).parts[0].part.contours)
+    .toEqual(excludedDonor.borrowedGlyph('乚').contours)
+  await expect(compose(src, '⿺乚日', { fontStyle: 'fangsong', exclude: ['乚'] })).rejects.toThrow('乚')
+})
+
+it('fills the bare hook bay and clears its native bend in every face and layout', async () => {
+  for (const [fontStyle, records] of Object.entries(bareHooks)) {
+    const src = source('sans', records)
+    for (const layout of ['composed', 'cells']) {
+      const { parts: [frame, inner] } = await compose(src, '⿺乚日', { fontStyle, layout, separate: true })
+      expect(frame.origin).toBe('enclosing 乚')
+      expect(inner.box[2] / frame.box[2]).toBeGreaterThan(0.4)
+      expect(inner.box[3] / frame.box[3]).toBeGreaterThan(0.5)
+      const mask = pathMask(frame.d, 512), contents = pathMask(inner.d, 512)
+      expect(contents.some((ink, i) => ink && mask[i])).toBe(false)
+      const x = Math.floor((inner.box[0] + inner.box[2] / 2) * 512 / 1000)
+      let floor = 511, base = 511
+      while (floor > 0 && !mask[floor * 512 + x]) floor--
+      while (floor > 0 && mask[floor * 512 + x]) floor--
+      while (base > 0 && !contents[base * 512 + x]) base--
+      expect((floor - base) / (frame.box[3] * 512 / 1000)).toBeLessThan(0.23)
+      expect(floor - base).toBeGreaterThan(0)
+    }
+  }
+})
+
+it('leaves multi-stroke hook frames unchanged by bare-stem seating', async () => {
+  const src = source('sans', bareHooks.sans)
+  for (const outer of ['元', '光', '电']) {
+    const sequence = '⿺' + outer + '日', options = { fontStyle: 'sans', separate: true }
+    await compose(src, sequence, options)
+    const before = new Composer(src.store(), { ...options, disableRules: ['bare-hook-layout', 'middle-canopy'] }).compose(sequence)
+    const after = new Composer(src.store(), options).compose(sequence)
+    expect(svgPath(after)).toBe(svgPath(before))
+  }
+})
+
+const stackedHookRecords = {
+  '⺈': character('⺈', [[100, 600, 900, 900]]),
+  // The tall 852×264 donor aspect that narrows FangSong's middle canopy.
+  '冖': character('冖', [[88, 159, 120, 423], [88, 390, 940, 423], [908, 159, 940, 423]]),
+  '𢑑': character('𢑑', [[100, 0, 900, 70], [100, 300, 900, 370], [100, 600, 900, 670], [830, 0, 900, 670]]),
+}
+
+it('allocates canopy height from its donor aspect without taking space from the head', async () => {
+  const src = source('sans', { ...bareHooks.fangsong, ...stackedHookRecords })
+  await src.ready()
+  await src.load(src.filesOf([...Object.keys(stackedHookRecords), '乚', '儿', '日']))
+  const draw = disabled => {
+    const c = new Composer(src.store(), { fontStyle: 'fangsong', disableRules: disabled ? ['middle-canopy'] : [] })
+    c.host = (op, i, key) => key === '冖' ? { piece: partOf(stackedHookRecords.冖.G), record: { h: '冖', g: 0 } } : null
+    c.ink = key => key === '冖' ? 1000 : key === '⺈' ? 1500 : 20000
+    return { parts: c.shares('⿳', ['⺈', '冖', ['⿰', '𢑑', ['⿺', '乚', '日']]], c.face, true), face: c.face }
+  }
+  const before = draw(true), after = draw(false)
+  const oldRoof = drawnBox(before.parts[1]), roof = drawnBox(after.parts[1])
+  const width = after.face[2] - after.face[0]
+  expect(oldRoof[2] - oldRoof[0]).toBeLessThan(width * 0.5)
+  expect(roof[2] - roof[0]).toBeCloseTo(width, 6)
+  expect((roof[2] - roof[0]) / (roof[3] - roof[1]) / (852 / 264)).toBeCloseTo(2.2, 6)
+  expect(drawnBox(after.parts[0])).toEqual(drawnBox(before.parts[0]))
+  expect(drawnBox(after.parts[3])[1]).toBeCloseTo(drawnBox(before.parts[3])[1], 6)
+})
+
+it('preserves the complete stacked glyph footprint with a nested bare hook', async () => {
+  const sequence = '⿳⺈冖⿰𢑑⿺乚日'
+  for (const [fontStyle, records] of Object.entries(bareHooks)) {
+    const src = source('sans', { ...records, ...stackedHookRecords })
+    await compose(src, sequence, { fontStyle })
+    for (const cells of [false, true]) {
+      const draw = disableRules => {
+        const c = new Composer(src.store(), { fontStyle, separate: true, disableRules })
+        return cells ? c.cellLayout(c.parse(sequence)) : c.compose(sequence)
+      }
+      const before = inkBounds(svgPath(draw(['bare-hook-layout', 'middle-canopy'])))
+      const revised = draw([]), after = inkBounds(svgPath(revised))
+      for (let i = 0; i < 4; i++) expect(Math.abs(after[i] - before[i])).toBeLessThan(0.2)
+      const frame = revised.find(p => p.origin === 'enclosing 乚'), inner = revised.at(-1)
+      const mask = pathMask(svgPath([frame]), 512)
+      expect(pathMask(svgPath([inner]), 512).some((ink, i) => ink && mask[i])).toBe(false)
+    }
+  }
 })

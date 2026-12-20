@@ -14,7 +14,7 @@ import { ratePart, rateParts } from './rate-drawing.js'
 import { containsRateForm, rateRenderChoice, rateFormsFor } from './rate-forms.js'
 import { checkedHook, clearHookContacts, markHook } from './directional-enclosures.js'
 import { hookFloor } from './hook-floor.js'
-import { fitHookDonor, lowerHookSeat, openHookCounters } from './hook-seat.js'
+import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
@@ -3427,7 +3427,7 @@ export class Composer {
     if (!this.partial) this.clearGate(out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
-    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame' || p.sharedFrame === 'yu-stroke-frame'))
+    if (leafIndices && out.some(p => ['hooked-stroke-frame', 'yu-stroke-frame', 'bare-hook-layout', 'middle-canopy'].includes(p.sharedFrame)))
       this.preserveEnclosureInk(tree, tree, out, region)
     return out
   }
@@ -4032,9 +4032,10 @@ export class Composer {
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
     if (this.bySequence(keyOf(node))) return null
-    // A face may borrow its enclosing stroke from a fallback glyph (FangSong's 乚); seat the
-    // enclosed part on that hook as it does on its own.
-    let glyph = explicit ? null : this.glyph(outer) ?? this.borrowedGlyph(outer)
+    // Resolve the face's own stroke cuts before considering a fallback outline.
+    const openStem = outer === '乚' && this.ruleOn('bare-hook-layout')
+    let glyph = explicit ? null : outer === '乚' && !openStem ? this.glyph(outer)
+      : this.drawnGlyph(outer) ?? this.borrowedGlyph(outer)
     let topCount = 0
     if (!glyph) {
       // Some exports omit both the outline and its identity. U+2155A is
@@ -4049,11 +4050,12 @@ export class Composer {
       if (!glyph) return null
       topCount = cap.contours.length
     }
-    const hook = hookFloor(glyph)
+    const hook = hookFloor(glyph, openStem)
     if (!hook) return null
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)
-      return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true }
+      return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true,
+        ...(openStem ? { sharedFrame: 'bare-hook-layout' } : {}) }
     }
     const parts = explicit ? [
       place(derived(hook.part, hook.part.contours.slice(0, topCount)), outer[1]),
@@ -4064,7 +4066,7 @@ export class Composer {
     if (inner) {
       const ink = tightBox(inner), fit = fitted(ink, room, 1.15)
       const seat = [fit[0], room[1], fit[2], room[1] + fit[3] - fit[1]]
-      room = lowerHookSeat(hook.part, glyph.box, inner, ink, seat, region, hook.floor)
+      room = lowerHookSeat(hook.part, glyph.box, inner, ink, seat, region, hook.floor, openStem)
       if (node[2] !== '首' && !this.excluded(node[2])) {
         counterFit = openHookCounters(hook.part, glyph.box, inner, ink, room, region, node[2], this.fontStyle)
       }
@@ -4103,7 +4105,7 @@ export class Composer {
       room = [room[0], room[1], room[2], room[3] + (room[3] - room[1]) * counterFit.factor]
       return { parts, room, previous, counterFit }
     }
-    if (inner && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
+    if (inner && !(openStem && isHookCounter(node[2])) && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
       const baySeat = this.seatInHookBay(parts, hook, glyph.box, node[1], node[2], inner, fullRoom, room, region)
       if (baySeat) return { parts, ...baySeat }
     }
@@ -8138,7 +8140,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay')
+    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -8402,6 +8404,7 @@ export class Composer {
         }
       }
     }
+    let middleCover = null, resizedCover = false
     if (axis === 1 && children.length === 3) {
       const total = weights.reduce((a, b) => a + b, 0)
       // A single component over a cover is the roof of one unit: past its third the bottom takes
@@ -8419,6 +8422,26 @@ export class Composer {
           const other = weights[0] + weights[2]
           weights[0] -= grow * weights[0] / other
           weights[2] -= grow * weights[2] / other
+        }
+      }
+      // A middle canopy must span a compound body within the same aspect limit
+      // as other host cuts. Ink shares alone can give a tall donor too little
+      // height, forcing fitted() to narrow its roof instead.
+      if (children[1] === '冖' && typeof children[0] === 'string' && Array.isArray(children[2]) && this.ruleOn('middle-canopy')) {
+        const height = region[3] - region[1], width = region[2] - region[0]
+        const box = [region[0], region[3] - height * (weights[0] + weights[1]) / total,
+          region[2], region[3] - height * weights[0] / total]
+        middleCover = this.host(op, 1, children[1], [children[0], children[2]], box)
+        if (middleCover) {
+          const [l, b, r, t] = middleCover.piece.box
+          const least = total * width * (t - b) / ((r - l) * Math.max(C.STRETCH, C.CELL_STRETCH) * height)
+          const grow = Math.max(0, least - weights[1])
+          // A pathological donor must not consume most of the compound body.
+          if (Number.isFinite(grow) && grow < weights[2] / 2) {
+            weights[1] += grow
+            weights[2] -= grow
+            resizedCover = grow > 0
+          }
         }
       }
     }
@@ -8477,14 +8500,14 @@ export class Composer {
       }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
-      let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
       if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
       // the width of the cell it belongs in). A dot keeps the size and place its host gives it.
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
+      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
         const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
         if (top) this.closeShortStack(stack, box)
