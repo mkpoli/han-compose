@@ -537,11 +537,13 @@ export function parseTree(sequence, arity, render = false) {
       }
     }
     const tree = [ch, ...Array.from({ length: n }, node)]
-    // R+07C5 groups 儿 with 厶. Both readings draw the same headless 鬼
-    // and visit 田, 儿, 厶 in the same order.
-    if (render && ch === '⿱' && tree[1] === '田' && tree[2][0] === '⿺' &&
-        tree[2][1] === '儿' && tree[2][2] === '厶' && !tree[2].note)
-      return ['⿷', ['⿱', '田', '儿'], '厶']
+    // R+07C5 and UCV 441 鬼 forms group 儿 with 厶 or 丶 under 田/由/甶/𦥓.
+    // Both readings draw the same 鬼 frame and visit head, 儿, tail in the same order.
+    if (render && ch === '⿱' && !note &&
+        (tree[1] === '田' || tree[1] === '由' || tree[1] === '甶' || tree[1] === '𦥓') &&
+        Array.isArray(tree[2]) && tree[2][0] === '⿺' &&
+        tree[2][1] === '儿' && (tree[2][2] === '厶' || tree[2][2] === '丶') && !tree[2].note)
+      return ['⿷', ['⿱', tree[1], '儿'], tree[2][2]]
     if (note) tree.note = note
     return tree
   }
@@ -7403,7 +7405,7 @@ export class Composer {
     const raw = keyOf(child)
     if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
     if (!Array.isArray(child)) return null
-    if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
+    if (usesGhostForm(child, this.fontStyle) && !['鬼', '儿', child[1][1], child[2]].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
     const vessel = qiOperands(qiStack(child), keyOf)
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
