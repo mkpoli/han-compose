@@ -378,6 +378,11 @@ export declare class Composer {
     /** An ideograph of `FOOTLESS` cut from the face's own character, or null where the face draws
      *  the ideograph itself, lacks the character, or the character's foot cannot be found. */
     footless(ch: any): any;
+    /** Bridge the two middle horizontal bars of a 辰 glyph or host cut with an unscaled-width 丨. */
+    bridgeChenTo2e77e(chen: any, gun: any): {
+        contours: any[];
+        box: number[];
+    } | null;
     /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
      *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
     native2e77e(): {
