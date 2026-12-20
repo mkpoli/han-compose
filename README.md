@@ -265,3 +265,15 @@ serif style also uses [Jigmo](https://kamichikoichi.github.io/jigmo/), generated
 GlyphWiki glyph data and released under CC0 1.0, for parts Noto Serif CJK does not draw; the fangsong
 style uses it the same way for ideographs [Zhuque Fangsong](https://github.com/TrionesType/zhuque)
 does not draw. The woodblock style reads [Nôm Na Tống](https://github.com/nomfoundation/font) and no other font.
+
+## Related neural approaches
+
+han-compose takes a component- and rule-based route, cutting outlines from existing fonts and
+placing them by IDS structure. Neural generative models explore the same problem from learned
+representations of IDS strings, components, and reference glyphs:
+
+- **IM-Font** (*IDS-Guided Multi-Stage Diffusion for One-Shot Chinese Font Generation*, Liu et al., *The Visual Computer*): IDS structural embeddings guiding multi-stage diffusion for one-shot font generation ([paper](https://doi.org/10.1007/s00371-026-04694-6), [code](https://github.com/ZhangRan-lucky/IM-Font)).
+- **IF-Font** (*Ideographic Description Sequence-Following Font Generation*, Chen et al., NeurIPS 2024): hierarchical IDS encoding paired with discrete token prediction ([paper](https://proceedings.neurips.cc/paper_files/paper/2024/hash/19ded4cfc36a7feb7fce975393d378fd-Abstract-Conference.html), [code](https://github.com/Stareven233/IF-Font)).
+- **Component-composition vector font generation** (*Efficient and Scalable Chinese Vector Font Generation via Component Composition*, Song et al., 2024): spatial transformer networks predicting affine transformations over reusable Bézier components ([paper](https://arxiv.org/abs/2404.06779)).
+- **FontDiffuser** (*One-Shot Font Generation via Denoising Diffusion with Multi-Scale Content Aggregation and Style Contrastive Learning*, Yang et al., AAAI 2024): denoising diffusion with multi-scale content aggregation and style contrastive refinement ([paper](https://arxiv.org/abs/2312.12142), [code](https://github.com/yeungchenwa/FontDiffuser)).
+- **Diff-Font** (*Diffusion Model for Robust One-Shot Font Generation*, He et al., IJCV): diffusion conditioned on stroke- and component-level attributes ([paper](https://arxiv.org/abs/2212.05895), [code](https://github.com/Hxyz-123/Font-diff)).
