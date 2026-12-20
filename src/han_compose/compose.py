@@ -5668,6 +5668,9 @@ class Composer:
             if found and found[0][0] <= STRETCH:
                 _, char, piece = found[0]
                 return [Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")]
+        pierced = self._jiu_jiong_pierce(children, region) if plain else None
+        if pierced is not None:
+            return pierced
         seated = self._stem_seated(children, region) if plain else None
         if seated is not None:
             return self._node(seated, region)
@@ -5723,6 +5726,36 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _jiu_jiong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Draw ⿻久冂 (and symmetric ⿻冂久, the 肉 variant 𮌇) with 冂 in the lower 87% of
+        `region` and 久 seated in 冂's measured cavity so its first 撇 pierces above 冂's top bar."""
+        if len(children) != 2:
+            return None
+        if children[0] == "久" and children[1] == "冂":
+            jiu_idx = 0
+        elif children[0] == "冂" and children[1] == "久":
+            jiu_idx = 1
+        else:
+            return None
+        jiong_box = mapped((0.00, 0.00, 1.00, 0.87), (0.0, 0.0, 1.0, 1.0), region)
+        outer = self._node("冂", jiong_box)
+        opening = self._room("⿵", outer, jiong_box)
+        if opening is not None:
+            h = jiong_box[3] - jiong_box[1]
+            jiu_box = (opening[0], max(opening[1], jiong_box[1] + 0.11 * h), opening[2], region[3])
+        else:
+            jiu_box = mapped((0.16, 0.11, 0.84, 1.00), (0.0, 0.0, 1.0, 1.0), region)
+        inner = self._node("久", jiu_box)
+        if inner:
+            inner_top = max(p.target[3] for p in inner)
+            if inner_top < region[3] - 1:
+                dy = region[3] - inner_top
+                inner = [
+                    replace(p, target=(p.target[0], p.target[1] + dy, p.target[2], p.target[3] + dy))
+                    for p in inner
+                ]
+        return (inner + outer) if jiu_idx == 0 else (outer + inner)
 
     def _stem_seated(self, children: list[Node], region: Box) -> Node | None:
         """A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled
