@@ -5175,10 +5175,12 @@ export class Composer {
       const [first, middle, last] = children
       const drawings = [this.drawNode(node, region, atRoot, sideBySide, false)]
       for (const tree of [[pair, first, [pair, middle, last]], [pair, [pair, first, middle], last]]) {
-        // Only a pairing that names a character the fonts draw: the three-part layout has rules
-        // of its own (a cover over a middle band) that a pairing of bare parts would lose.
+        // Only a pairing that names a character the fonts draw (or a middle 𠆢 roof paired with the
+        // part under it, as in ⿳儿𠆢口): the three-part layout has rules of its own (a cover over a
+        // middle band) that a pairing of bare parts would lose.
         const named = tree.slice(1).find(Array.isArray)
-        if (!this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
+        const roofBottom = op === '⿳' && middle === '𠆢' && named === tree[2]
+        if (!roofBottom && !this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
         try { drawings.push(this.node(tree, region, atRoot, sideBySide)) } catch (error) { if (!(error instanceof LookupError)) throw error }
       }
       return drawings.reduce((best, drawing) => evenness(drawing) > evenness(best) ? drawing : best)
