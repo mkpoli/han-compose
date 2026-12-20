@@ -3325,14 +3325,26 @@ export class Composer {
           const baseline = inset(hooked.previous)[1] + (hooked.room[1] - hooked.previous[1])
           box[3] += baseline - box[1]
           box[1] = baseline
-          emitCell({ ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true }, node[2])
+          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+          if (hooked.openStem && hooked.parts.length === 1) {
+            const pair = Symbol()
+            hooked.parts[0].hookPair = innerPart.hookPair = pair
+          }
+          emitCell(innerPart, node[2])
           return
         }
         const [x0, y0, x1, y1] = hooked.room
         const firstInner = out.length
         walk(node[2], [(x0 - f[0]) / width, 1 - (y1 - f[1]) / height,
           (x1 - f[0]) / width, 1 - (y0 - f[1]) / height], depth + 1)
-        for (let i = firstInner; i < out.length; i++) out[i].fixed = true
+        for (let i = firstInner; i < out.length; i++) {
+          out[i].fixed = true
+          if (hooked.openStem) out[i].balanceWeight = true
+        }
+        if (hooked.openStem && hooked.parts.length === 1 && out.length - firstInner === 1) {
+          const pair = Symbol()
+          hooked.parts[0].hookPair = out[firstInner].hookPair = pair
+        }
         return
       }
       const op = node[0], kids = node.slice(1)
@@ -3429,6 +3441,7 @@ export class Composer {
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
     if (leafIndices && out.some(p => ['hooked-stroke-frame', 'yu-stroke-frame', 'bare-hook-layout', 'middle-canopy'].includes(p.sharedFrame)))
       this.preserveEnclosureInk(tree, tree, out, region)
+    if (out.some(p => p.sharedFrame === 'bare-hook-layout')) clearHookContacts(this, out)
     return out
   }
 
@@ -4055,7 +4068,7 @@ export class Composer {
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)
       return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true,
-        ...(openStem ? { sharedFrame: 'bare-hook-layout' } : {}) }
+        ...(openStem ? { sharedFrame: 'bare-hook-layout', balanceWeight: true } : {}) }
     }
     const parts = explicit ? [
       place(derived(hook.part, hook.part.contours.slice(0, topCount)), outer[1]),
@@ -4096,20 +4109,20 @@ export class Composer {
             ...c, light: c.light.map((v, i) => v + 0.14 * (c.heavy[i] - v)),
           })))
         }
-        return { parts, room: fittedSeat, previous: room,
+        return { parts, room: fittedSeat, previous: room, openStem,
           counterFit: { part, source: part.box, origin: 'host 馗' } }
       }
     }
     if (counterFit) {
       const previous = room
       room = [room[0], room[1], room[2], room[3] + (room[3] - room[1]) * counterFit.factor]
-      return { parts, room, previous, counterFit }
+      return { parts, room, previous, counterFit, openStem }
     }
     if (inner && !(openStem && isHookCounter(node[2])) && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
       const baySeat = this.seatInHookBay(parts, hook, glyph.box, node[1], node[2], inner, fullRoom, room, region)
-      if (baySeat) return { parts, ...baySeat }
+      if (baySeat) return { parts, ...baySeat, openStem }
     }
-    return { parts, room }
+    return { parts, room, openStem }
   }
 
   /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
@@ -5168,13 +5181,25 @@ export class Composer {
     if (hooked) {
       if (hooked.counterFit) {
         const { part, source, ink } = hooked.counterFit
-        return [...hooked.parts, { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true }]
+        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+        if (hooked.openStem && hooked.parts.length === 1) {
+          const pair = Symbol()
+          hooked.parts[0].hookPair = innerPart.hookPair = pair
+        }
+        return [...hooked.parts, innerPart]
       }
       const inner = this.node(node[2], hooked.room)
       if (hooked.expanded && !this.partial && this.collide(hooked.parts, inner, region, 64) > this.C.COLLIDE) {
         this.fit(hooked.parts, inner, region, this.stem0[0][0], this.C, { room: hooked.room })
       }
-      for (const part of inner) part.fixed = true
+      for (const part of inner) {
+        part.fixed = true
+        if (hooked.openStem) part.balanceWeight = true
+      }
+      if (hooked.openStem && hooked.parts.length === 1 && inner.length === 1) {
+        const pair = Symbol()
+        hooked.parts[0].hookPair = inner[0].hookPair = pair
+      }
       return [...hooked.parts, ...inner]
     }
     const lao = this.laoComposition(op, children, region)
@@ -11398,7 +11423,7 @@ export class Composer {
     })
     this.stroke = aim
     for (const [i, p] of group.entries()) {
-      if (p.empty !== undefined || p.fixed) continue
+      if (p.empty !== undefined || (p.fixed && !p.balanceWeight)) continue
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
         if (!(current > 0) || ratio[axis] <= 0 || (current >= aim[axis] && !thins)) return 0
@@ -11438,7 +11463,7 @@ export class Composer {
     // far a weight of 1 widens it.
     const drawn = [[], []]
     for (const p of group) {
-      if (p.empty !== undefined || p.fixed) continue
+      if (p.empty !== undefined || (p.fixed && !p.balanceWeight)) continue
       const weight = [], target = p.target.slice(), scale = scaleOf(p)
       if (isSealPart(p)) {
         const baked = p.part.contours[0]?.scaled ?? [1, 1]

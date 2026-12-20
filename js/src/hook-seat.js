@@ -57,7 +57,7 @@ function fits(sums, rows, left, top, width, height, leftClearance = 1, clearance
 // Each occupied row of the inner glyph faces a different part of the body.
 // Measure the facing gap at its ink edge. The outermost extent of the hook
 // supplies the opposite edge of the open room above the tip.
-function balanceSides(sums, rows, seat, region) {
+function balanceSides(sums, rows, seat, region, leftClearance = 2, clearance = 1) {
   const [left, bottom, right, high] = mapped(seat, region, [0, 0, grid, grid])
   const width = right - left, height = high - bottom, top = grid - high, stride = grid + 1
   const offsets = []
@@ -76,11 +76,11 @@ function balanceSides(sums, rows, seat, region) {
   offsets.sort((a, b) => a - b)
   const target = Math.round(offsets[Math.floor(offsets.length / 2)])
   for (let shift = Math.min(target, Math.floor(left)); shift > 0; shift -= 0.5) {
-    if (fits(sums, rows, left - shift, top, width, height, 2)) {
+    if (fits(sums, rows, left - shift, top, width, height, leftClearance, clearance)) {
       // When the nearest body stroke limits the move, retain breathing room
       // there even though the broader central gap could accommodate more.
       const eased = shift * 0.8
-      const offset = shift < target && fits(sums, rows, left - eased, top, width, height, 2) ? eased : shift
+      const offset = shift < target && fits(sums, rows, left - eased, top, width, height, leftClearance, clearance) ? eased : shift
       return mapped([left - offset, bottom, right - offset, high], [0, 0, grid, grid], region)
     }
   }
@@ -95,7 +95,9 @@ export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, fl
   const drop = Math.min(openStem ? grid : grid * 0.093, grid * ((seat[1] - floorY) / (region[3] - region[1]) - 0.09))
   const [x, y, right, high] = mapped(seat, region, [0, 0, grid, grid])
   const sums = frameInk(frame, frameBox), rows = innerProfile(inner, innerBox)
-  if (!(drop >= 1)) return balanceSides(sums, rows, seat, region)
+  // Leave room for weight balancing when a bare hook's frame and inner leaf are weighted.
+  const sideGap = openStem ? 4 : 2, gap = openStem ? 5 : 1
+  if (!(drop >= 1)) return balanceSides(sums, rows, seat, region, sideGap, gap)
   let best = seat, bestScore = 0
   for (const scale of [1, 0.965, 0.93]) {
     const width = (right - x) * scale, height = high - y
@@ -106,7 +108,7 @@ export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, fl
         const score = down - 0.18 * shift - grid * (1 - scale) * 0.18
         if (score <= bestScore) break
         const left = centre - shift, bottom = y - down
-        if (fits(sums, rows, left, grid - bottom - height, width, height)) {
+        if (fits(sums, rows, left, grid - bottom - height, width, height, openStem ? sideGap : 1, gap)) {
           best = mapped([left, bottom, left + width, bottom + height], [0, 0, grid, grid], region)
           bestScore = score
           break
@@ -114,7 +116,7 @@ export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, fl
       }
     }
   }
-  return balanceSides(sums, rows, best, region)
+  return balanceSides(sums, rows, best, region, sideGap, gap)
 }
 
 // Optical size and position of 首 alongside 先, 龜 and 亀.

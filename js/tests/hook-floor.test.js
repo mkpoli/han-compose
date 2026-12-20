@@ -501,6 +501,7 @@ it('preserves the complete stacked glyph footprint with a nested bare hook', asy
       const revised = draw([]), after = inkBounds(svgPath(revised))
       for (let i = 0; i < 4; i++) expect(Math.abs(after[i] - before[i])).toBeLessThan(0.2)
       const frame = revised.find(p => p.origin === 'enclosing 乚'), inner = revised.at(-1)
+      expect(inner.weight.some(Boolean)).toBe(true)
       const mask = pathMask(svgPath([frame]), 512)
       expect(pathMask(svgPath([inner]), 512).some((ink, i) => ink && mask[i])).toBe(false)
     }
