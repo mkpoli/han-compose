@@ -3,7 +3,9 @@ import fangsongComponents from './fangsong-components.json' with { type: 'json' 
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
 import { resolveYaoForm } from './yao-forms.js'
-import { alignedYaoGroups, collapseYaoHost, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import { resolveSilkBottomForm } from './silk-forms.js'
+import { silkBottomPart } from './silk-part.js'
+import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -1918,8 +1920,13 @@ export class Composer {
     if (!form || this.excluded(text) || this.excluded('幺')) return null
     return text === '幺󠄀' && this.data.rec(text)?.G ? null : form
   }
+  standaloneSilkBottom(text) {
+    const form = resolveSilkBottomForm(text)
+    if (!form || this.excluded(text)) return null
+    return form
+  }
   surgicalYao(text) {
-    if (!containsYaoVariant(text) || this.yaoChoice(text) || rateRenderChoice(text)) return null
+    if ((!containsYaoVariant(text) && !containsSilkBottomVariant(text)) || this.yaoChoice(text) || rateRenderChoice(text)) return null
     const collapsed = collapseYaoHost(text, k => this.bySequence(k))
     if (!collapsed || collapsed.host === '幺' || this.excluded(collapsed.host)) return null
     const glyph = splitYaoHostContours(this.drawnGlyph(collapsed.host), collapsed.host, this.fontStyle)
@@ -1930,6 +1937,8 @@ export class Composer {
   reviewedMetric(text) {
     const form = this.standaloneYao(text)
     if (form) return this.drawnGlyph('幺') ?? yaoPart('folded')
+    const silkBot = this.standaloneSilkBottom(text)
+    if (silkBot) return silkBottomPart(silkBot.id, this.fontStyle)
     const pair = this.yaoChoice(text)
     if (pair) return u26201Part({})
     const choice = rateRenderChoice(text)
@@ -1963,6 +1972,13 @@ export class Composer {
         : '文津宋體 · 𦈁'
       return [{ ...placed(part, part.box, target, partInk(part), origin), fixed: true }]
     }
+    const silkBot = this.standaloneSilkBottom(text)
+    if (silkBot) {
+      const part = silkBottomPart(silkBot.id, this.fontStyle)
+      const frame = silkBot.id === 'dots' ? [120, 180, 880, 620] : [140, 20, 860, 820]
+      const target = atRoot ? fitted(part.box, mapped(frame, componentConstants.face, region), 0.2) : region
+      return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · 糹（${silkBot.component}）`), fixed: true }]
+    }
     const rate = rateRenderChoice(text)
     if (rate && !this.excluded(rate.host)) return rateParts(text, this.fontStyle, region, atRoot)
     const surgical = this.surgicalYao(text)
@@ -1974,18 +1990,22 @@ export class Composer {
         isPrimary,
         nativeInk: this.ink(surgical.host),
         nativeYao: this.drawnGlyph('幺'),
+        bottomEdits: surgical.bottomEdits,
       })
     }
     return null
   }
   parse = sequence => {
     const tree = parseTree(sequence, this.arity, true)
-    return containsRateForm(sequence) || containsU26201(sequence) || containsYaoVariant(sequence) ? this.reviewedLeaves(tree) : tree
+    return containsRateForm(sequence) || containsU26201(sequence) || containsYaoVariant(sequence) || containsSilkBottomVariant(sequence) ? this.reviewedLeaves(tree) : tree
   }
-  yaoHostRecord(key, needGlyph = true) {
-    if (this.standaloneYao(key)) return this.data.rec('幺', needGlyph)
-    const surgical = this.surgicalYao(key)
-    return surgical ? this.data.rec(surgical.host, needGlyph) : null
+  yaoHostRecord(key) {
+    const host = this.standaloneYao(key) ? '幺' : this.surgicalYao(key)?.host
+    if (!host) return null
+    const rec = this.data.rec(host, false)
+    if (!rec) return null
+    const { G: _g, ...meta } = rec
+    return meta
   }
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
@@ -2856,7 +2876,7 @@ export class Composer {
   crossings(node, axis, seen = new Set()) {
     const text = keyOf(node), reviewed = this.reviewedMetric(text)
     if (reviewed) {
-      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
+      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
       if (!this.crossingCache.has(key)) this.crossingCache.set(key, strokeCrossings(reviewed, axis))
       return this.crossingCache.get(key)
     }
@@ -3270,7 +3290,7 @@ export class Composer {
       return overlay
     }
     const key = keyOf(tree)
-    const numbered = number(containsRateForm(key) || containsU26201(key) || containsYaoVariant(key) ? this.reviewedLeaves(tree) : tree)
+    const numbered = number(containsRateForm(key) || containsU26201(key) || containsYaoVariant(key) || containsSilkBottomVariant(key) ? this.reviewedLeaves(tree) : tree)
     const out = []
     let leaf = 0
     const f = region, width = f[2] - f[0], height = f[3] - f[1]
