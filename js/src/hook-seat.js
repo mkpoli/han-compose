@@ -243,12 +243,15 @@ function sharedCounterGaps(mask, size, count) {
 
 // Open the counters from the baseline upwards. Strokes above the roof,
 // including the upright tip of 由, rise with it.
-export function openHookCounters(frame, frameBox, inner, box, seat, region, char, fontStyle) {
+export function openHookCounters(frame, frameBox, inner, box, seat, region, char, fontStyle, openStem = false) {
   const form = hookCounters.get(char)
   if (!form) return null
   const [x, bottom, right, top] = mapped(seat, region, [0, 0, grid, grid])
   const height = top - bottom
-  const target = form[fontStyle] ?? form.height
+  // A bare stem has no upper body to balance a tall inner box. Keep the
+  // two-counter leaf below its shoulder while retaining the face's proportions.
+  const nativeTarget = form[fontStyle] ?? form.height
+  const target = openStem && char === '日' ? Math.max(0.64, Math.min(0.70, nativeTarget)) : nativeTarget
   const growth = Math.min(grid * target - height, grid * 0.98 - top)
   if (growth < 1) return null
 

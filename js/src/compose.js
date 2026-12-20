@@ -14,6 +14,7 @@ import { ratePart, rateParts } from './rate-drawing.js'
 import { containsRateForm, rateRenderChoice, rateFormsFor } from './rate-forms.js'
 import { checkedHook, clearHookContacts, markHook } from './directional-enclosures.js'
 import { hookFloor } from './hook-floor.js'
+import { balanceHookRows, balancePenCanopy, fitBareHookRow, fitCanopyHead } from './canopy-layout.js'
 import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
@@ -3073,6 +3074,8 @@ export class Composer {
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
       if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
       if (!marks) fitRecordedInk(this, sequence, out)
+      balanceHookRows(this, out)
+      balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
@@ -3846,6 +3849,7 @@ export class Composer {
     if (dotted) markDottedHe(parts, this)
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
+    fitBareHookRow(this, node, parts)
     return parts
   }
 
@@ -4078,10 +4082,16 @@ export class Composer {
     const inner = typeof node[2] === 'string' && !this.forced(node[2]) && this.glyph(node[2])
     if (inner) {
       const ink = tightBox(inner), fit = fitted(ink, room, 1.15)
+      if (openStem && isHookCounter(node[2])) {
+        const width = Math.min(fit[2] - fit[0], (region[2] - region[0]) * 0.60)
+        const cx = (fit[0] + fit[2]) / 2
+        fit[0] = cx - width / 2
+        fit[2] = cx + width / 2
+      }
       const seat = [fit[0], room[1], fit[2], room[1] + fit[3] - fit[1]]
       room = lowerHookSeat(hook.part, glyph.box, inner, ink, seat, region, hook.floor, openStem)
       if (node[2] !== '首' && !this.excluded(node[2])) {
-        counterFit = openHookCounters(hook.part, glyph.box, inner, ink, room, region, node[2], this.fontStyle)
+        counterFit = openHookCounters(hook.part, glyph.box, inner, ink, room, region, node[2], this.fontStyle, openStem)
       }
     }
     if (atRoot && !hasSlot(node)) {
@@ -8165,7 +8175,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy')
+    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -8673,6 +8683,7 @@ export class Composer {
     this.openUnderCover(op, children, groups)
     this.containUnderCover(op, children, groups)
     this.joinUnderCover(op, children, groups)
+    if (op === '⿳') fitCanopyHead(this, children, groups, region)
     // 𭰲 (⿰氵⿵冂并) sets the water at 5–31% and the frame at 33–93% of the face; a described
     // row stretched the frame wider. Keep the reference's shares and the gap between them.
     const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵'

@@ -10,6 +10,8 @@ import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json'
 // Native stroke and 日 records from f7 exports fangsong/regular/woodblock/
 // pen-writing-bb67056 and sans/serif-6290a89. Font sources: docs/licensing.md.
 import bareHooks from './fixtures/bare-hook.json' with { type: 'json' }
+// Head, repeated stack and alternative inner leaves from the same six exports.
+import canopyHooks from './fixtures/canopy-hook.json' with { type: 'json' }
 // Sans export a83fc941166b: Noto Sans CJK JP and its Plangothic extension fallback.
 // Serif export 8156f838798c: Noto Serif CJK JP 2.003.
 // Regular export c14ee5e08798: CNS11643 TW-Kai.
@@ -450,13 +452,70 @@ it('fills the bare hook bay and clears its native bend in every face and layout'
 })
 
 it('leaves multi-stroke hook frames unchanged by bare-stem seating', async () => {
-  const src = source('sans', bareHooks.sans)
-  for (const outer of ['元', '光', '电']) {
-    const sequence = '⿺' + outer + '日', options = { fontStyle: 'sans', separate: true }
+  for (const [face, fontStyle, outer] of [
+    ['sans', 'sans', '元'], ['sans', 'sans', '光'], ['sans', 'sans', '电'],
+    ['pen', 'pen-writing', '見'], ['serif', 'serif', '見'],
+  ]) {
+    const src = source(face, bareHooks[fontStyle])
+    const sequence = '⿺' + outer + '日', options = { fontStyle, separate: true }
     await compose(src, sequence, options)
     const before = new Composer(src.store(), { ...options, disableRules: ['bare-hook-layout', 'middle-canopy'] }).compose(sequence)
     const after = new Composer(src.store(), options).compose(sequence)
     expect(svgPath(after)).toBe(svgPath(before))
+  }
+})
+
+it('keeps alternative bare-hook leaves readable and clear in all six faces', async () => {
+  for (const [fontStyle, records] of Object.entries(bareHooks)) {
+    const src = source('sans', { ...records, ...canopyHooks[fontStyle] })
+    for (const leaf of ['口', '目', '木']) for (const layout of ['composed', 'cells']) {
+      const { parts: [frame, inner] } = await compose(src, '⿺乚' + leaf, { fontStyle, layout, separate: true })
+      expect(inner.box[2] / frame.box[2]).toBeGreaterThan(0.35)
+      expect(inner.box[3] / frame.box[3]).toBeGreaterThan(0.35)
+      const mask = pathMask(frame.d, 512), contents = pathMask(inner.d, 512)
+      expect(contents.some((ink, i) => ink && mask[i])).toBe(false)
+    }
+  }
+})
+
+it('balances repeated columns beside a hook without changing the whole ink footprint', async () => {
+  const sequence = '⿰⿱口口⿺乚日'
+  for (const [fontStyle, records] of Object.entries(bareHooks)) {
+    const src = source('sans', { ...records, ...canopyHooks[fontStyle] })
+    await compose(src, sequence, { fontStyle })
+    const draw = disableRules => new Composer(src.store(), { fontStyle, separate: true, disableRules }).compose(sequence)
+    const after = draw([]), before = draw(['bare-hook-row'])
+    const bounds = inkBounds(svgPath(after)), oldBounds = inkBounds(svgPath(before))
+    for (let i = 0; i < 4; i++) expect(Math.abs(bounds[i] - oldBounds[i])).toBeLessThan(0.2)
+    const left = after.filter(p => p.sharedFrame === 'bare-hook-row')
+    expect(left).toHaveLength(2)
+    expect(left[0].part).toBe(left[1].part)
+    const leftBox = inkBounds(svgPath(left))
+    expect((leftBox[2] - leftBox[0]) / (bounds[2] - bounds[0])).toBeGreaterThan(0.35)
+    expect((leftBox[2] - leftBox[0]) / (bounds[2] - bounds[0])).toBeLessThan(0.41)
+  }
+})
+
+it('keeps the native six-face canopy heads compact and the two 日 counters open', async () => {
+  const sequence = '⿳⺈冖⿰𢑑⿺乚日'
+  for (const [fontStyle, records] of Object.entries(bareHooks)) {
+    const src = source('sans', { ...records, ...canopyHooks[fontStyle] })
+    await compose(src, sequence, { fontStyle })
+    const c = new Composer(src.store(), { fontStyle, separate: true, traceRules: true })
+    const parts = c.compose(sequence), bounds = inkBounds(svgPath(parts))
+    expect(c.ruleTrace.has('canopy-head')).toBe(true)
+    expect(c.ruleTrace.has('bare-hook-row')).toBe(true)
+    expect(c.ruleTrace.has('pen-canopy-weight')).toBe(fontStyle === 'pen-writing')
+    const head = inkBounds(svgPath([parts[0]]))
+    expect((head[2] - head[0]) / (bounds[2] - bounds[0])).toBeLessThan(0.55)
+    expect((head[3] - head[1]) / (bounds[3] - bounds[1])).toBeGreaterThan(0.17)
+    const inner = parts.at(-1), innerBounds = inkBounds(svgPath([inner]))
+    const mask = pathMask(svgPath([inner]), 512), frame = parts.find(p => p.sharedFrame === 'bare-hook-layout')
+    const x = Math.floor((innerBounds[0] + innerBounds[2]) * 0.256)
+    const column = Array.from({ length: 512 }, (_, y) => mask[y * 512 + x]).join('')
+    expect(column).toMatch(/1+0{2,}1+0{2,}1+/)
+    const outer = pathMask(svgPath([frame]), 512)
+    expect(mask.some((ink, i) => ink && outer[i])).toBe(false)
   }
 })
 
