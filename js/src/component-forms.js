@@ -218,7 +218,8 @@ for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
   (styles[style] ??= new Map()).set('⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
 for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
-  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+  // Store as one group so separate-mode editing still decomposes ⿰ into its operands.
+  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf([groups.flat()]), donors: ['門'] })
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
