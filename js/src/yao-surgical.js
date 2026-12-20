@@ -13,6 +13,7 @@ import { yaoDecomposition, yaoOccurrences } from './yao-occurrences.js'
 import { resolveSilkBottomForm, silkBottomForms } from './silk-forms.js'
 import { silkBottomPart } from './silk-part.js'
 import { silkOccurrences } from './silk-occurrences.js'
+import silkYaoEnv from './silk-yao-env.json' with { type: 'json' }
 
 /** @typedef {{ yCut: number, stemX0: number, stemX1: number }} StemCut */
 /** @typedef {{ indices: number[], box: number[], score: number, rawScore: number, stemCut?: StemCut }} YaoGroup */
@@ -659,17 +660,31 @@ function inkDensity(ringList, box) {
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const matchedCache = new Map()
 
-/** Fit `yaoPart(formId, fontStyle)` to `targetBox` and adjust its stroke weight isotropically in
+/** @type {Record<string, Record<string, Record<string, string>>>} */
+const envYaoOutlines = /** @type {any} */ (silkYaoEnv)
+/** @type {Map<string, ReturnType<typeof makePart>>} */
+const envYaoPartCache = new Map()
+
+/** Fit `yaoPart(formId, fontStyle)` (or an environment-specific face-native 幺 outline from
+ * `silk-yao-env.json` when available) to `targetBox` and adjust its stroke weight isotropically in
  * target coordinates to match the ink density of `originalPart`.
  * @param {string} formId @param {{ contours: any[], box: number[] }} originalPart @param {number[]} targetBox
- * @param {string} [fontStyle] */
-export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif') {
+ * @param {string} [fontStyle] @param {string} [env] */
+export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif', env = '') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
-  const faceKey = formId === 'returning' && fontStyle !== 'serif' ? fontStyle : ''
+  const envD = env ? (envYaoOutlines[fontStyle]?.[env]?.[formId] ?? null) : null
+  const faceKey = envD ? `${fontStyle}:${env}` : (formId === 'returning' && fontStyle !== 'serif' ? fontStyle : '')
   const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
-  const base = yaoPart(formId, fontStyle)
+  let base
+  if (envD) {
+    const envKey = `${fontStyle}:${env}:${formId}`
+    base = envYaoPartCache.get(envKey)
+    if (!base) { base = svgPart(envD); envYaoPartCache.set(envKey, base) }
+  } else {
+    base = yaoPart(formId, fontStyle)
+  }
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 10)
   // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
@@ -1265,14 +1280,16 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
 
   const pieces = []
   const kept = [...keep, ...nativeAdditions]
+  const glyphW = Math.max(1, glyph.box[2] - glyph.box[0])
   for (const { group, formId, skipStem } of wholeSwaps) {
     const srcContours = group.indices.map(i => glyph.contours[i])
+    const env = (group.box[2] - group.box[0]) < glyphW * 0.62 ? 'left-radical' : 'standalone'
     let orig
     if (group.stemCut) {
       const origBox = union(srcContours.map(c => pointsBox(c.light)))
       const upperContours = clipContoursToRects(srcContours, [[origBox[0] - 20, group.stemCut.yCut, origBox[2] + 20, origBox[3] + 20]])
       orig = upperContours.length ? makePart(upperContours) : makePart(srcContours)
-      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
+      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle, env)
       if (!skipStem) {
         const joinY = stemJoinY(rep, group.box, group.stemCut)
         const stemCut = group.stemCut
@@ -1291,7 +1308,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
       pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
     } else {
       orig = makePart(srcContours)
-      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle)
+      const rep = matchedYaoForTarget(formId, orig, group.box, fontStyle, env)
       const idx = groups.indexOf(group)
       if (idx >= 0) upperContoursBySite.set(idx, rep.contours)
       pieces.push(placed(rep, rep.box, group.box, partInk(rep), `幺 · ${formId}`))
