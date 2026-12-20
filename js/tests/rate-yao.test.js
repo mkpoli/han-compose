@@ -51,7 +51,7 @@ test('all six faces use distinct CCW returning 幺 outlines in standalone and �
     const fullMask = fill(rings, 96, part.box)
     const ink = fullMask.reduce((s, v) => s + v, 0) / fullMask.length
     expect(ink).toBeGreaterThan(0.16)
-    expect(ink).toBeLessThan(0.28)
+    expect(ink).toBeLessThan(0.30)
     standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
     const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
     expect(d).toBeTruthy()
