@@ -3,7 +3,7 @@ import clipper from 'clipper-lib'
 import constants from './constants.json' with { type: 'json' }
 import decomposeCuts from './yao-decompose-cuts.json' with { type: 'json' }
 import hostsIndex from './yao-hosts.json' with { type: 'json' }
-import { ASCENT, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union, wound } from './geometry.js'
+import { ASCENT, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union, windingOf, wound } from './geometry.js'
 import { prepareWeight } from './mix-contours.js'
 import { tokens } from './tokens.js'
 import { arity, splitToneMarks } from './tree.js'
@@ -602,9 +602,13 @@ export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle =
   if (cached) return cached
   const base = yaoPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
-  const ringPts = pathRings(fittedSvg, 10).map(flat => {
+  const fittedRings = pathRings(fittedSvg, 10)
+  // prepareWeight measures inward normals on counterclockwise outer rings.
+  const flip = windingOf(fittedRings) < 0
+  const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
+    if (flip) pts.reverse()
     return [...pts, pts[0]]
   })
   const wfn = prepareWeight(ringPts)
@@ -647,6 +651,40 @@ export function decomposedYaoGroups(glyph, host, siteCount, fontStyle = 'serif',
 
 /** @type {WeakMap<object, Map<string, YaoGroup[] | null>>} */
 const detectedCache = new WeakMap()
+
+/** @type {WeakMap<object, any>} */
+const splitHosts = new WeakMap()
+
+/** Separate Zhuque Fangsong 0.212's fused 幺–士 junction in 結 along its shared edge.
+ * The complete coordinate signature gates this source-specific cut. Both pieces retain
+ * every native Bezier segment, and together have exactly the original outline.
+ * @param {any} glyph @param {string} host @param {string} fontStyle */
+export function splitYaoHostContours(glyph, host, fontStyle) {
+  if (!glyph || host !== '結' || fontStyle !== 'fangsong' || glyph.contours.length !== 6) return glyph
+  const cached = splitHosts.get(glyph)
+  if (cached) return cached
+  const c = glyph.contours[0]
+  if (c.ops.length !== 90 || c.light.length !== 276) return glyph
+  let signature = 2166136261
+  for (const n of c.light) signature = Math.imul(signature ^ (n * 4), 16777619) >>> 0
+  if (signature !== 359842241) return glyph
+  // SVG junction endpoints (421,372) and (410,382), in font coordinates here.
+  const yao = {
+    ...c,
+    ops: [...c.ops.slice(0, 29), ['L', 1, false], ...c.ops.slice(73)],
+    light: [...c.light.slice(0, 96), ...c.light.slice(226)],
+    heavy: [...c.heavy.slice(0, 96), ...c.heavy.slice(226)],
+  }
+  const shi = {
+    ...c,
+    ops: [['M', 1, false], ...c.ops.slice(29, 73)],
+    light: c.light.slice(94, 228),
+    heavy: c.heavy.slice(94, 228),
+  }
+  const split = derived(glyph, [yao, ...glyph.contours.slice(1), shi], glyph.box)
+  splitHosts.set(glyph, split)
+  return split
+}
 
 /** Cached site-aligned 幺 groups for `glyph`: prefers `han-decompose`'s verified contour cuts on
  * primary Source Han Serif glyphs, falling back to geometric detection on uncatalogued hosts or
@@ -806,45 +844,6 @@ function foldedContoursFromNative(cls) {
   return [bar.c, dot.c, midDiag.c, newTopDiag, upperBar]
 }
 
-/** Construct the returning (&VR-5E7A-03;) form directly from the host's native 5-contour 幺:
- * keeps bar, dot, midDiag, and topDiag untouched, extends shortDot into midDiag, and places a
- * returning cap stroke derived from shortDot into midDiag's upper-right head.
- * @param {NonNullable<ReturnType<typeof classifyDetachedYao5>>} cls */
-function returningContoursFromNative(cls) {
-  const { bar, dot, midDiag, topDiag, shortDot, box } = cls
-  const [x0, y0, x1, y1] = box
-  const w = x1 - x0, h = y1 - y0
-  const sdX0 = shortDot.b[0], sdX1 = shortDot.b[2], sdY0 = shortDot.b[1], sdY1 = shortDot.b[3]
-  const sdw = Math.max(1, sdX1 - sdX0), sdh = Math.max(1, sdY1 - sdY0)
-  const targetCrossY = y0 + h * 0.40
-  const targetCrossX = midXAtY(midDiag, targetCrossY) + w * 0.02
-  const dx = Math.max(0, targetCrossX - sdX1)
-  const dy = Math.min(0, targetCrossY - sdY0)
-  const newShortDot = mapContour(shortDot.c, (x, y) => {
-    const t = Math.max(0, Math.min(1, (x - sdX0) / sdw))
-    const ease = t * t
-    return [x + dx * ease, y + dy * ease]
-  })
-  const midPts = contourPoints(midDiag.c)
-  const midRightCutoff = midDiag.b[0] + (midDiag.b[2] - midDiag.b[0]) * 0.65
-  let headX = midDiag.b[2], headY = midDiag.b[3], best = -Infinity
-  for (const [px, py] of midPts) {
-    if (px < midRightCutoff) continue
-    const s = py * 1.2 + px * 0.4
-    if (s > best) { best = s; headX = px; headY = py }
-  }
-  // Keep the returning cap modest in height and clear of topDiag so narrow 幺 (機/幼) stays crisp.
-  const capX0 = Math.max(x0 + w * 0.50, headX - w * 0.28)
-  const capX1 = Math.max(capX0 + w * 0.12, headX + w * 0.01)
-  const capY1 = Math.min(y1 - h * 0.05, headY + h * 0.085)
-  const capY0 = Math.min(capY1 - h * 0.07, headY - h * 0.045)
-  const cap = mapContour(shortDot.c, (x, y) => [
-    capX0 + (x - sdX0) * ((capX1 - capX0) / sdw),
-    capY0 + (y - sdY0) * ((capY1 - capY0) / sdh),
-  ])
-  return [bar.c, dot.c, midDiag.c, topDiag.c, newShortDot, cap]
-}
-
 const CLIP_SCALE = 64
 /** Intersect `contours` against one or more rectangular clip boxes (in font coordinates), returning
  * polygonal contours matching the original winding sign. An optional `keepOuter(box)` predicate
@@ -936,9 +935,10 @@ function stemJoinY(rep, targetBox, stemCut) {
 
 /** Replace only the edited 幺 occurrence(s) inside `glyph`, keeping every other stroke and layout
  * proportion native to `host`. On 5-contour native detached 幺 glyphs (Noto Serif CJK JP), keeps
- * native strokes untouched for `detached` and edits only the upper turn for `folded`/`returning`;
- * falls back to weight-matched whole-幺 replacement on merged/other glyphs (preserving the lower
- * vertical stem intact on stem-fused 糸/系 contours).
+ * native strokes untouched for `detached` and edits only the upper turn for `folded`; returning
+ * uses the face-native returning outline with CCW weight matching. Other forms use weight-matched
+ * whole-幺 replacement on merged/other glyphs (preserving the lower vertical stem intact on
+ * stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
  * @param {number[][]} paths @param {{ index: number, path: number[], formId: string }[]} edits
  * @param {number[]} region @param {boolean} atRoot
@@ -956,11 +956,10 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     const group = groups[edit.index]
     if (!group) return null
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
-    if (native5) {
+    if (native5 && edit.formId !== 'returning') {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
       if (edit.formId === 'folded') nativeAdditions.push(...foldedContoursFromNative(native5))
-      else if (edit.formId === 'returning') nativeAdditions.push(...returningContoursFromNative(native5))
       else wholeSwaps.push({ group, formId: edit.formId })
     } else {
       group.indices.forEach(i => cut.add(i))

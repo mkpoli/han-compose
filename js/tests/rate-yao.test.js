@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { composerPreview } from '../src/index.js'
-import { fill, pathRings, windingOf } from '../src/geometry.js'
+import { fill, pathRings, placed, svgPath, windingOf } from '../src/geometry.js'
 import { rateDrawing } from '../src/rate-drawing.js'
 import { yaoPart } from '../src/u26201-part.js'
 import penDesign from '../src/yao-pen.json' with { type: 'json' }
@@ -42,7 +42,16 @@ test('all six faces use distinct CCW returning 幺 outlines in standalone and �
   const ratePaths = new Set()
   for (const face of faces) {
     const part = yaoPart('returning', face)
-    expect(part.contours.length).toBeGreaterThan(0)
+    expect(part.contours).toHaveLength(1)
+    const d0 = svgPath([placed(part, part.box, part.box, 0, '')])
+    const rings = pathRings(d0, 12)
+    // Every returning 幺 keeps its upper-right returning cap (>) and balanced stroke weight.
+    const capMask = fill(rings, 48, [580, 600, 750, 710])
+    expect(capMask.reduce((s, v) => s + v, 0) / capMask.length).toBeGreaterThan(0.15)
+    const fullMask = fill(rings, 96, part.box)
+    const ink = fullMask.reduce((s, v) => s + v, 0) / fullMask.length
+    expect(ink).toBeGreaterThan(0.16)
+    expect(ink).toBeLessThan(0.28)
     standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
     const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
     expect(d).toBeTruthy()
