@@ -43,8 +43,11 @@ export declare class Drawing {
     /** @param {number} by */
     widened(by: number): Uint8Array<ArrayBufferLike>;
 }
+/** The narrower stroke width of two drawings: a bolder piece cannot hide a patch by its weight.
+ *  @param {Drawing} piece @param {Drawing} reference */
+export declare function pairWidth(piece: Drawing, reference: Drawing): number;
 /** The largest patch of the reference the piece lacks, and of the piece the reference lacks, in
- *  squared stroke widths of the piece. @param {Drawing} piece @param {Drawing} reference */
+ *  squared stroke widths of the narrower drawing. @param {Drawing} piece @param {Drawing} reference */
 export declare function defects(piece: Drawing, reference: Drawing): number[];
 /** Whether neither drawing holds a stroke the other lacks. @param {Drawing} piece @param {Drawing} reference */
 export declare function agrees(piece: Drawing, reference: Drawing, limit?: number): boolean;
