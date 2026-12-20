@@ -177,22 +177,47 @@ def _extract_subcontour(
     return sub
 
 
+def _merge_vf_compact(
+    light: list[list[Any]],
+    heavy: list[list[Any]],
+) -> list[list[Any]]:
+    if len(light) != len(heavy):
+        raise ValueError(f"VF contour count mismatch: {len(light)} vs {len(heavy)}")
+    merged: list[list[Any]] = []
+    for (ops_l, pts_l), (ops_h, pts_h) in zip(light, heavy):
+        if ops_l != ops_h or len(pts_l) != len(pts_h):
+            raise ValueError(f"VF contour topology mismatch: {ops_l} ({len(pts_l)}) vs {ops_h} ({len(pts_h)})")
+        merged.append([ops_l, pts_l, pts_h])
+    return merged
+
+
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
     fonts_dir = _fonts_dir()
     out: dict[str, dict[str, list[list[list[Any]]]]] = {"{84}": {}, "{13}": {}, "⿱⺊{84}": {}}
     for style, filename in FONT_FILES.items():
         tt = TTFont(fonts_dir / filename)
         upm = float(tt["head"].unitsPerEm)
-        gs = tt.getGlyphSet()
         gn = tt.getBestCmap()[ord("虍")]
+        is_vf = "fvar" in tt
+        gs_light = tt.getGlyphSet(location={"wght": 400}) if is_vf else tt.getGlyphSet()
         rp = RecordingPen()
-        gs[gn].draw(rp)
+        gs_light[gn].draw(rp)
         contours = _split_contours(rp.value)
 
         if style in SEPARATE_CONTOURS:
-            bu = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["⺊"]], style, upm)
-            cliff = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["{84}"]], style, upm)
-            hu = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["{13}"]], style, upm)
+            bu_l = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["⺊"]], style, upm)
+            cliff_l = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["{84}"]], style, upm)
+            hu_l = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["{13}"]], style, upm)
+            if is_vf:
+                gs_heavy = tt.getGlyphSet(location={"wght": 900})
+                rp_h = RecordingPen()
+                gs_heavy[gn].draw(rp_h)
+                contours_h = _split_contours(rp_h.value)
+                bu = _merge_vf_compact(bu_l, _contours_to_compact([contours_h[i] for i in SEPARATE_CONTOURS[style]["⺊"]], style, upm))
+                cliff = _merge_vf_compact(cliff_l, _contours_to_compact([contours_h[i] for i in SEPARATE_CONTOURS[style]["{84}"]], style, upm))
+                hu = _merge_vf_compact(hu_l, _contours_to_compact([contours_h[i] for i in SEPARATE_CONTOURS[style]["{13}"]], style, upm))
+            else:
+                bu, cliff, hu = bu_l, cliff_l, hu_l
             out["{84}"][style] = [cliff]
             out["{13}"][style] = [hu]
             out["⿱⺊{84}"][style] = [bu, cliff]

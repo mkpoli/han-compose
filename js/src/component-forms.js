@@ -40,7 +40,7 @@ const data = {
   replace: mergeByStyle(generated.replace, overrides.replace),
 }
 const formOf = groups => {
-  const parts = groups.map(group => makePart(group.map(([ops, points]) => ({ ops: commands(ops), light: points, heavy: points }))))
+  const parts = groups.map(group => makePart(group.map(([ops, points, heavy]) => ({ ops: commands(ops), light: points, heavy: heavy ?? points }))))
   // A form's groups were cut from one glyph: its outermost contour winds them all alike, and a
   // group that is a counter stays opposite the groups it sits in.
   const back = windingOf(parts.flatMap(part => part.contours.map(c => c.light)))

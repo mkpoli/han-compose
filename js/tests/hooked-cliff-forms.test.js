@@ -23,6 +23,11 @@ it('provides {84}, {13}, and grouped ⿱⺊{84} forms across all six faces', () 
       expect(isGroupedForm(key, style)).toBe(true)
       expect(componentParts(key, style)?.length).toBe(2)
     }
+    if (style === 'sans' || style === 'serif') {
+      const [placed] = componentParts('{84}', style) ?? []
+      const hasHeavyDelta = placed.part.contours.some(c => c.light.some((v, i) => Math.abs(v - c.heavy[i]) > 1))
+      expect(hasHeavyDelta).toBe(true)
+    }
   }
 })
 
