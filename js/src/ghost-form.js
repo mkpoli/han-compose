@@ -115,12 +115,15 @@ export function ghostParts(composer, node, region, atRoot = false) {
     ...placed(pieces[1], pieces[1].box, mapped(pieces[1].box, body.box, whole.target), partInk(pieces[1]), '儿 from 鬼', whole.weight),
     fixed: true,
   }
+  // Alternate heads (由, 甶, 𦥓) have bottom side-stroke overhangs below their bottom bar, so extend
+  // their box slightly past 田's bottom so the bottom horizontal bar seats cleanly onto 儿's stems.
+  const headDrop = Math.round((pieces[0].box[3] - pieces[0].box[1]) * 0.11)
   const headParts = headless
     ? [{
         ...placed(pieces[0], pieces[0].box, mapped(pieces[0].box, body.box, whole.target), partInk(pieces[0]), '田 from 鬼', whole.weight),
         fixed: true,
       }]
-    : composer.node(head, mapped([pieces[0].box[0], pieces[0].box[1], pieces[0].box[2], donor.box[3]], body.box, whole.target))
+    : composer.node(head, mapped([pieces[0].box[0], pieces[0].box[1] - headDrop, pieces[0].box[2], donor.box[3]], body.box, whole.target))
   let tailParts
   if (tail === '厶') {
     tailParts = [{
