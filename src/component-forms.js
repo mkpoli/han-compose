@@ -16,6 +16,7 @@ import numbered from '../data/numbered-forms.json' with { type: 'json' }
 import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
+import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -180,6 +181,17 @@ for (const [style, groups] of Object.entries(muNet)) {
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
 // 业 less its bottom 一, cut from each face's own 业 so ㇯业一 and ⿱㇯业一冖 keep 丶丨丨丶.
 for (const [style, groups] of Object.entries(yeMinusYi)) (styles[style] ??= new Map()).set('㇯业一', { ...formOf(groups), donors: ['业'] })
+// ⿻口丿 (史 less 乀) and ⿸⿻口丿乚 (免 less ⺈), cut from each face's native glyphs.
+for (const [style, groups] of Object.entries(kouPieForms['⿻口丿'])) {
+  const form = { ...formOf(groups), donors: ['史'] }
+  ;(styles[style] ??= new Map()).set('⿻口丿', form)
+  styles[style].set('⿻丿口', form)
+}
+for (const [style, groups] of Object.entries(kouPieForms['⿸⿻口丿乚'])) {
+  const form = { ...formOf(groups), donors: ['免'] }
+  ;(styles[style] ??= new Map()).set('⿸⿻口丿乚', form)
+  styles[style].set('⿸⿻丿口乚', form)
+}
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.

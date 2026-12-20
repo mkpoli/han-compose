@@ -388,7 +388,10 @@ export declare class Composer {
     } | null;
     /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
      *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
-    native2e77e(): any;
+    native2e77e(): {
+        contours: any[];
+        box: number[];
+    } | null;
     /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
      *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
      *  (`pieceOf`) keeps the font's own contours. */
