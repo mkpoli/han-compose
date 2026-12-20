@@ -21,7 +21,8 @@ This same root cause has recurred across multiple `han-compose` fixes:
 
 1. **Start from the face's native font outline**: Extract the closest native glyph from the face's CFF OpenType master (`C` cubics, e.g. `NotoSansCJK-Regular.ttc`, `NotoSerifCJK-Regular.ttc`) or foundry TrueType master (`TW-Kai.ttf`, `Kureedo.ttf`), rather than authoring a fresh `Q` path from scratch.
 2. **Edit only the differing stroke**: Keep all shared native contours verbatim. When joining a new stroke into an existing native cubic curve, compute the exact intersection and split the native cubic with de Casteljau's algorithm so the surviving sub-curve preserves the foundry's exact tangent and curvature.
-3. **Verify at 2× in compound hosts**: Always inspect standalone and horizontally compressed compound renders (`紅`, `幼`, `結`, `絲`, `率`) in both light and dark modes before merging.
+3. **Keep separate per-stroke contours for weighted compound donors**: When `matchedYaoForTarget` runs `prepareWeight` on a single unioned contour, offsetting inward/outward at sharp concave stroke crossings digs rounded indentations (`凹陷`) into every junction. Storing compound donors (`silk-yao-env.json`) as separate foundry-native stroke contours eliminates concave crossing vertices completely.
+4. **Verify at 2× in compound hosts**: Always inspect standalone and horizontally compressed compound renders (`紅`, `幼`, `結`, `絲`, `率`) in both light and dark modes before merging.
 
 ## Acknowledgements (鳴謝)
 
