@@ -672,12 +672,11 @@ export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle =
   const base = yaoPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 10)
-  // prepareWeight measures inward normals on counterclockwise outer rings.
-  const flip = windingOf(fittedRings) < 0
+  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (flip) pts.reverse()
+    if (windingOf([flat]) < 0) pts.reverse()
     return [...pts, pts[0]]
   })
   const wfn = prepareWeight(ringPts)
@@ -1012,12 +1011,11 @@ function matchedSilkBottom(formId, refPart, targetBox, fontStyle = 'serif') {
   const base = silkBottomPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 8)
-  // prepareWeight measures inward normals on counterclockwise outer rings.
-  const flip = windingOf(fittedRings) < 0
+  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (flip) pts.reverse()
+    if (windingOf([flat]) < 0) pts.reverse()
     return [...pts, pts[0]]
   })
   if (!ringPts.length || !targetInk) return base
@@ -1302,9 +1300,9 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     const bw = bx1 - bx0, gh = gy1 - gy0
     let targetBotBox
     if (formId === 'dots') {
-      const gap = Math.max(18, gh * 0.05)
+      const gap = Math.max(26, gh * 0.08)
       const by1 = gy0 - gap
-      const maxH = Math.max(210, bw * 0.62)
+      const maxH = Math.max(265, bw * 0.78)
       const adjY0 = by1 - by0 > maxH ? by1 - maxH : by0
       targetBotBox = [bx0, adjY0, bx1, by1]
     } else {
