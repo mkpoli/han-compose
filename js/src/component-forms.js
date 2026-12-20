@@ -18,6 +18,7 @@ import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
+import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -208,6 +209,16 @@ for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
   const form = { ...formOf(groups), donors: ['虍'] }
   const map = styles[style] ??= new Map()
   for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
+}
+// Gate jambs ⿸厂コ, ⿹𠃌匚, and full 𨳇 (⿰⿸厂コ⿹𠃌匚), cut from each face's native 門.
+for (const [style, groups] of Object.entries(gateJambForms['⿸厂コ'])) {
+  (styles[style] ??= new Map()).set('⿸厂コ', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
+  (styles[style] ??= new Map()).set('⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
+  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
