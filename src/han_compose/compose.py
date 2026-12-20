@@ -1887,6 +1887,13 @@ TYPICAL_EXTRA, TYPICAL_MISSING = 0.10, 0.10
 TYPICAL_AGREE = 2
 TYPICAL_GLYPH = 0.2
 TYPICAL_SHARE = 1 / 3
+#: A cut of 儿 is read from the width of its right stroke's foot, as a share of the region's ink.
+ER_SIZE = 40
+ER_RASTER = 64
+ER_TOP = 0.18
+ER_FOOT = 0.18
+#: How much wider 儿's foot must be than 八's in a face before a cut is read by it.
+ER_GAP = 0.08
 STROKE_EVIDENCE = 4
 #: How much an instance taken whole is ranked down per e-fold its area must grow.
 GROWN = 1.0
@@ -3456,7 +3463,107 @@ class Composer:
 
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
-        return self._memo(self._hosts, (char, key(tree), path, strict), lambda: self._cut_host(char, tree, path, strict))
+        def cut() -> Host | None:
+            found = self._cut_host(char, tree, path, strict)
+            if found is None or not strict:
+                return found
+            here = tree
+            for step in path:
+                here = here[1 + step]
+            if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
+                    _has_top_er(child) and not self._er_agrees(piece, child)
+                    for child, piece in zip(here[1:], found.pieces)):
+                return None
+            return found
+
+        return self._memo(self._hosts, (char, key(tree), path, strict), cut)
+
+    @cached_property
+    def _er_threshold(self) -> float | None:
+        """The foot width between this face's 儿 and 八, or None where it does not tell them apart."""
+        if "儿" in self.exclude or "八" in self.exclude:
+            return None
+        try:
+            er = self.font.glyph("儿")
+            ba = self.font.glyph("八")
+        except LookupError:
+            return None
+        if er is None or ba is None:
+            return None
+        a, b = _er_foot(er, er.box), _er_foot(ba, ba.box)
+        if a is None or b is None or a - b < ER_GAP:
+            return None
+        return (a + b) / 2
+
+    def _er_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
+        a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
+        if not _has_top_er(node):
+            return True
+        threshold = self._er_threshold
+        if threshold is None:
+            return True
+
+        def check(piece: Part, child: Node, box: Box) -> bool:
+            if isinstance(child, str):
+                if child != "儿":
+                    return True
+                width = _er_foot(piece, box)
+                return width is not None and width >= threshold
+            if not isinstance(child, tuple):
+                return True
+            axis = AXIS.get(child[0])
+            if axis is None or len(child) < 2:
+                return True
+            children = child[1:]
+            span = (box[axis + 2] - box[axis]) / len(children)
+            for i, operand in enumerate(children):
+                if i and not isinstance(operand, tuple):
+                    continue
+                sub = list(box)
+                if axis == 1:
+                    sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
+                else:
+                    sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
+                if not check(piece, operand, tuple(sub)):
+                    return False
+            return True
+
+        return check(part, node, part.box)
+
+    def _top_er_hosts(self, op: str, siblings: list[Node], box: Box, placed: bool,
+                      want: float, want_leaves: list[str], aspect: float) -> list[tuple[tuple, Host, int]]:
+        """Compact footed 儿 cuts from glyphs that draw a flat top or middle 儿 (鎫, 沿, 船, 鉛),
+        used when a face has no usable top-slot 儿 host (TW-Kai's 冏 and 詹 draw 八 and merge strokes)."""
+        found_all: list[tuple[tuple, Host, int]] = []
+        sibling_keys = [key(s) for s in siblings]
+        for char, donor_op, donor_siblings, mode in _TOP_ER_DONORS:
+            if char in self.exclude or not self.font.own(char):
+                continue
+            try:
+                glyph = self.font.glyph(char)
+            except LookupError:
+                continue
+            piece = _cut_top_er_donor(glyph, mode)
+            if piece is None or not self._er_agrees(piece, "儿"):
+                continue
+            found = Host(char=char, pieces=[piece], frame=piece.box, gap=0.0, whole=False, op=donor_op)
+            exact = donor_op == op and list(donor_siblings) == sibling_keys and char in self.japanese
+            ratio = abs(math.log(max(sum(self.ink(s) for s in donor_siblings), 1) / max(want, 1)))
+            if not exact and want_leaves:
+                ratio += NEIGHBOUR_UNLIKE * (1 - _shared(want_leaves, [leaf for n in donor_siblings for leaf in _leaves(n)]))
+            pb = piece.box
+            shape = abs(math.log(((pb[2] - pb[0]) / max(pb[3] - pb[1], 1)) / aspect))
+            size = abs(math.log(max(pb[2] - pb[0], 1) * max(pb[3] - pb[1], 1)
+                                / max((box[2] - box[0]) * (box[3] - box[1]), 1)))
+            s = Composer._stretch(pb, box)
+            stretch_pen = 2.0 * math.log(s / STRETCH) if s > STRETCH else 0.0
+            near = PLACED_NESTED if placed else 0.0
+            score = (not exact, ratio + shape + 0.5 * size + stretch_pen + 0.1 + near
+                     + FOREIGN_COST * (not self.font.own(char))
+                     + UNJAPANESE_COST * (char not in self.japanese))
+            found_all.append((score, found, 0))
+        return found_all
 
     @cached_property
     def wrong_cuts(self) -> dict[str, frozenset[str]]:
@@ -3767,6 +3874,8 @@ class Composer:
                 # stands the same way (頁 on the right for 題's lower right).
                 candidates += [(entry, True) for entry in hosts.get((kin, written), [])[:KIN_HOSTS]]
             found_all = weighed(candidates)
+            if not found_all and written == "儿" and place == "T":
+                found_all = self._top_er_hosts(op, siblings, box, placed, want, want_leaves, aspect)
             if facing and found_all and not any(self.font.own(f.char) for _, f, _ in found_all):
                 if strokes_along is not None and strokes_along(written, PLACE_AXIS.get(place)):
                     return []
@@ -4707,6 +4816,9 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
+            if (isinstance(node, tuple) and glyph is not None and tree is not None
+                    and not self._er_agrees(glyph, tree)):
+                glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
             squeezed = glyph is not None and self.hosted and self._stretch(glyph.box, region) > STRETCH
@@ -6929,6 +7041,98 @@ def _crossings(part: Part, axis: int) -> float:
 def _square(part: Part, size: int = TYPICAL_SIZE) -> np.ndarray:
     """A part's ink stretched to fill a size × size square."""
     return fill(_rings(part.contours, [c.light for c in part.contours], steps=2), size, part.box)
+
+
+_TOP_ER_DONORS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    ("鎫", "⿳", ("𠬦", "夊"), "mid"),
+    ("沿", "⿱", ("口",), "top"),
+    ("船", "⿱", ("口",), "top"),
+    ("鉛", "⿱", ("口",), "top"),
+)
+
+
+def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
+    """Cut the two strokes of a compact right-side 儿 from a donor glyph (`top` for ⿰X㕣,
+    `mid` for ⿰釒⿳𠬦儿夊). Returns None when the strokes do not separate into two contours."""
+    if part is None or not part.contours:
+        return None
+    x0, y0, x1, y1 = part.box
+    w, h = x1 - x0, y1 - y0
+    if w <= 0 or h <= 0:
+        return None
+    kept = []
+    for contour in part.contours:
+        pts = contour.light
+        cx = 0.5 * (float(pts[:, 0].min()) + float(pts[:, 0].max()))
+        cy = 0.5 * (float(pts[:, 1].min()) + float(pts[:, 1].max()))
+        if mode == "mid":
+            if cx > x0 + 0.42 * w and y0 + 0.32 * h < cy < y0 + 0.65 * h:
+                kept.append(contour)
+        elif cx > x0 + 0.38 * w and cy > y0 + 0.50 * h:
+            kept.append(contour)
+    return Part(kept) if len(kept) == 2 else None
+
+
+def _has_top_er(node: Node) -> bool:
+    """Whether a linear node holds a 儿 at a split whose box is reliable: its own topmost (or
+    leftmost) path, or the topmost path of a compound operand beside or below it."""
+    if node == "儿":
+        return True
+    if not isinstance(node, tuple) or node[0] not in AXIS or len(node) < 2:
+        return False
+    return _has_top_er(node[1]) or any(
+        isinstance(child, tuple) and _has_top_er(child) for child in node[2:])
+
+
+def _er_foot(part: Part, box: Box) -> float | None:
+    """The width across the foot of the rightmost top stroke in `part`'s `box`, as a share of its
+    ink width. 儿 turns its right stroke into a horizontal foot; 八 and 谷-top 八 taper to a point."""
+    if not part.contours or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    mask = fill(_rings(part.contours, [c.light for c in part.contours], steps=6), ER_RASTER, box).astype(bool)
+    ys, xs = np.nonzero(mask)
+    if not len(ys):
+        return None
+    ink = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    rows, cols = ink.shape
+    if rows < 2 or cols < 2:
+        return None
+    row_at = np.linspace(0, rows - 1, ER_SIZE).astype(int)
+    col_at = np.linspace(0, cols - 1, ER_SIZE).astype(int)
+    grid = ink[np.ix_(row_at, col_at)]
+    seen = np.zeros_like(grid, dtype=bool)
+    components = []
+    for y in range(ER_SIZE):
+        for x in range(ER_SIZE):
+            if not grid[y, x] or seen[y, x]:
+                continue
+            stack = [(y, x)]
+            seen[y, x] = True
+            cells = []
+            while stack:
+                cy, cx = stack.pop()
+                cells.append((cy, cx))
+                for ny, nx in ((cy + 1, cx), (cy - 1, cx), (cy, cx + 1), (cy, cx - 1)):
+                    if 0 <= ny < ER_SIZE and 0 <= nx < ER_SIZE and grid[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+            components.append(cells)
+    if not components:
+        return None
+    top = min(y for cells in components for y, _ in cells)
+    band = max(2, int(ER_TOP * ER_SIZE))
+    top_components = [cells for cells in components if min(y for y, _ in cells) <= top + band]
+    right = max(top_components, key=lambda cells: np.mean([x for _, x in cells]))
+    bottom = max(y for y, _ in right)
+    top_y = min(y for y, _ in right)
+    height = bottom - top_y + 1
+    widths = {}
+    for y, x in right:
+        widths.setdefault(y, []).append(x)
+    n = max(1, round(ER_FOOT * height))
+    foot = np.mean([max(widths[y]) - min(widths[y]) + 1 if y in widths else 0
+                    for y in range(bottom - n + 1, bottom + 1)])
+    return float(foot) / ER_SIZE
 
 
 def _aspect_of(part: Part) -> float:
