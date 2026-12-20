@@ -12,7 +12,7 @@ import returningFaces from './yao-returning-faces.json' with { type: 'json' }
 import { prepareWeight } from './mix-contours.js'
 import { svgPart } from './u26201-part.js'
 import { rateRenderChoice } from './rate-forms.js'
-import { ASCENT, commands, fill, makePart, mapped, partInk, pathRings, placed, pointsBox, svgPath, union, wound } from './geometry.js'
+import { ASCENT, commands, fill, makePart, mapped, partInk, pathRings, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
 import constants from './constants.json' with { type: 'json' }
 
 /** @type {Record<string,{contours:string[][],forms:Record<string,number[][]>}>} */
@@ -20,9 +20,9 @@ const faces = {sans, serif, regular, 'pen-writing':pen, fangsong, woodblock}
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const cache = new Map()
 
-/** @param {number[][]} rings */
-function density(rings) {
-  const mask = fill(rings, 96, union(rings.map(pointsBox)))
+/** @param {number[][]} rings @param {number[]} [box] */
+function density(rings, box) {
+  const mask = fill(rings, 96, box ?? union(rings.map(pointsBox)))
   return mask.reduce((sum, value) => sum + value, 0) / mask.length
 }
 
@@ -31,38 +31,44 @@ const returningSources = {
   ...returningFaces,
   // Kureedo's 率 host keeps its native lower half; this reviewed rate drawing matches it.
   'pen-writing': penDesign.forms.returning.rate,
-  serif: design.forms.returning.right,
+  serif: design.forms.returning.standalone,
 }
-/** @type {Map<string, ReturnType<typeof prepareWeight>>} */
-const weightReturning = new Map()
+/** @type {Map<string, ReturnType<typeof makePart>>} */
+const rateReturningCache = new Map()
 /** @param {ReturnType<typeof makePart>} target @param {string} style */
 function matchedReturning(target, style) {
   const key = style in returningSources ? style : 'serif'
-  let weight = weightReturning.get(key)
-  if (!weight) {
-    const source = returningSources[key]
-    const rings = pathRings(source, 12).map(flat => {
-      const points = []
-      for (let i = 0; i < flat.length; i += 2) points.push([flat[i], flat[i+1]])
-      // prepareWeight measures inward normals on counterclockwise outer rings.
-      return [...points, points[0]]
-    })
-    weight = prepareWeight(rings)
-    weightReturning.set(key, weight)
-  }
-  const targetInk = density(pathRings(svgPath([placed(target, target.box, target.box, 0, '')])))
+  const targetBox = target.box
+  const targetInk = density(pathRings(svgPath([placed(target, targetBox, targetBox, 0, '')])), targetBox)
+  const cacheKey = [key, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
+  const cached = rateReturningCache.get(cacheKey)
+  if (cached) return cached
+  const base = svgPart(returningSources[key])
+  const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
+  const fittedRings = pathRings(fittedSvg, 12)
+  // prepareWeight measures inward normals on counterclockwise outer rings.
+  const flip = windingOf(fittedRings) < 0
+  const sourceRings = fittedRings.map(flat => {
+    const points = []
+    for (let i = 0; i < flat.length; i += 2) points.push([flat[i], flat[i + 1]])
+    if (flip) points.reverse()
+    return [...points, points[0]]
+  })
+  const weight = prepareWeight(sourceRings)
   let low = 0.4, high = 1.9
-  const grows = density(weight(high).map(r => r.flat())) > density(weight(low).map(r => r.flat()))
+  const grows = density(weight(high).map(r => r.flat()), targetBox) > density(weight(low).map(r => r.flat()), targetBox)
   let rings = weight(1)
   for (let i = 0; i < 8; i++) {
     const mid = (low + high) / 2
     rings = weight(mid)
-    if ((density(rings.map(r => r.flat())) < targetInk) === grows) low = mid
+    if ((density(rings.map(r => r.flat()), targetBox) < targetInk) === grows) low = mid
     else high = mid
   }
-  const d = rings.map(r => r.slice(0,-1).map(([x,y],i) =>
-    (i ? 'L' : 'M') + x.toFixed(2) + ' ' + (ASCENT-y).toFixed(2)).join('') + 'Z').join('')
-  return svgPart(d)
+  const d = rings.map(r => r.slice(0, -1).map(([x, y], i) =>
+    (i ? 'L' : 'M') + x.toFixed(2) + ' ' + (ASCENT - y).toFixed(2)).join('') + 'Z').join('')
+  const part = svgPart(d)
+  rateReturningCache.set(cacheKey, part)
+  return part
 }
 
 /** @param {string} text @param {string} style */
