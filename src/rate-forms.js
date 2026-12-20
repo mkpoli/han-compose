@@ -55,7 +55,7 @@ const rendered = new Map()
 const qualifiedRoots = new Set(roots)
 for (const [host, template] of Object.entries(catalogue.hosts)) {
   const forms = rateFormsFor(host)
-  forms.forEach((form, index) => rendered.set(form.text, {host, index, returning: false}))
+  forms.forEach((form, index) => rendered.set(form.text, {host, index, returning: false, returningForm: null}))
   for (const form of u26201Forms) for (const text of [form.text, ...form.aliases]) {
     const spellings = [
       '⿳亠⿴{11}' + text + '十',
@@ -66,14 +66,15 @@ for (const [host, template] of Object.entries(catalogue.hosts)) {
     spellings.forEach((spelling, i) => {
       qualifiedRoots.add(spelling)
       const side = i === 3 ? 1 : 0
+      const returningForm = form.id === 'returning' || form.id === 'folded-returning' ? form.id : null
       rendered.set(template.replace('@', spelling), {
-        host, index: (form.id === 'detached' ? 2 : 0) + side, returning: form.id === 'returning',
+        host, index: (form.id === 'detached' ? 2 : 0) + side, returning: Boolean(returningForm), returningForm,
       })
     })
   }
 }
 
-/** @param {string} text @returns {{host:string,index:number,returning:boolean}|undefined} */
+/** @param {string} text @returns {{host:string,index:number,returning:boolean,returningForm:string|null}|undefined} */
 export const rateRenderChoice = text => rendered.get(text)
 /** Whether an expression contains a qualified 率, including inside another operand. @param {string} text */
 export const containsRateForm = text => {

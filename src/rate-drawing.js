@@ -9,6 +9,7 @@ import slots from './rate-yao-slots.json' with { type: 'json' }
 import design from './yao-serif.json' with { type: 'json' }
 import penDesign from './yao-pen.json' with { type: 'json' }
 import returningFaces from './yao-returning-faces.json' with { type: 'json' }
+import foldedReturningFaces from './yao-folded-returning-faces.json' with { type: 'json' }
 import { prepareWeight } from './mix-contours.js'
 import { svgPart } from './u26201-part.js'
 import { rateRenderChoice } from './rate-forms.js'
@@ -33,17 +34,23 @@ const returningSources = {
   'pen-writing': penDesign.forms.returning.rate,
   serif: design.forms.returning.standalone,
 }
+/** @type {Record<string, string>} */
+const foldedReturningSources = {
+  ...foldedReturningFaces,
+  serif: design.forms['folded-returning'].standalone,
+}
 /** @type {Map<string, ReturnType<typeof makePart>>} */
 const rateReturningCache = new Map()
-/** @param {ReturnType<typeof makePart>} target @param {string} style */
-function matchedReturning(target, style) {
-  const key = style in returningSources ? style : 'serif'
+/** @param {ReturnType<typeof makePart>} target @param {string} style @param {string} [formId] */
+function matchedReturning(target, style, formId = 'returning') {
+  const table = formId === 'folded-returning' ? foldedReturningSources : returningSources
+  const key = style in table ? style : 'serif'
   const targetBox = target.box
   const targetInk = density(pathRings(svgPath([placed(target, targetBox, targetBox, 0, '')])), targetBox)
-  const cacheKey = [key, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
+  const cacheKey = [formId, key, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = rateReturningCache.get(cacheKey)
   if (cached) return cached
-  const base = svgPart(returningSources[key])
+  const base = svgPart(table[key])
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 12)
   // prepareWeight measures inward normals on counterclockwise outer rings.
@@ -76,8 +83,8 @@ export function ratePart(text, style) {
   const choice = rateRenderChoice(text)
   const data = faces[style]
   if (!choice || !data) return null
-  const { host, index, returning } = choice
-  const key = [style, host, index, returning].join(':')
+  const { host, index, returning, returningForm } = choice
+  const key = [style, host, index, returningForm ?? returning].join(':')
   let part = cache.get(key)
   if (!part) {
     // Each entry names a synthetic cell with a separable center. The same
@@ -92,7 +99,7 @@ export function ratePart(text, style) {
     if (returning) {
       const surround = wound(makePart([...contours.slice(0, first), ...contours.slice(end)]))
       const originalCenter = makePart(contours.slice(first, end))
-      const center = matchedReturning(originalCenter, style)
+      const center = matchedReturning(originalCenter, style, returningForm ?? 'returning')
       part = svgPart(svgPath([
         placed(surround, surround.box, surround.box, partInk(surround), host),
         placed(center, center.box, originalCenter.box, partInk(center), '幺'),
