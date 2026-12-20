@@ -2638,12 +2638,8 @@ export class Composer {
     }
     return this.footlessCuts.get(ch)
   }
-  /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
-   *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
-  native2e77e() {
-    if (this.glyphRecord('𮝾') || ['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) return null
-    const chen = this.glyph('辰'), gun = this.glyph('丨')
-    if (!chen || !gun) return null
+  /** Bridge the two middle horizontal bars of a 辰 glyph or host cut with an unscaled-width 丨. */
+  bridgeChenTo2e77e(chen, gun) {
     const [x0, , x1] = chen.box
     const cx = x0 + 0.54 * (x1 - x0)
     const ys = []
@@ -2669,6 +2665,13 @@ export class Composer {
     const xf = pts => pts.map((v, i) => (i % 2 === 0 ? cx + (v - gcx) : yLo + (v - gy0) * ((yHi - yLo) / gh)))
     const stem = gun.contours.map(c => ({ ...c, light: xf(c.light), heavy: xf(c.heavy) }))
     return makePart([...chen.contours, ...stem])
+  }
+  /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
+   *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
+  native2e77e() {
+    if (this.glyphRecord('𮝾') || ['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) return null
+    const chen = this.glyph('辰'), gun = this.glyph('丨')
+    return chen && gun ? this.bridgeChenTo2e77e(chen, gun) : null
   }
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
@@ -6896,6 +6899,16 @@ export class Composer {
         }
         const piece = this.footlessPieces.get(found.piece)
         if (piece) return { record: found.record, piece }
+      }
+      return null
+    }
+    if (node === '𮝾' && !this.glyphRecord('𮝾') && !['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) {
+      const gun = this.glyph('丨')
+      if (gun) {
+        for (const [, found] of this.ranked(op, index, '辰', siblings, box, isPlaced).slice(0, FOOTLESS_HOSTS)) {
+          const piece = this.bridgeChenTo2e77e(found.piece, gun)
+          if (piece) return { record: found.record, piece }
+        }
       }
       return null
     }

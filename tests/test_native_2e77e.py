@@ -29,3 +29,14 @@ def test_native_2e77e_leaves_faces_with_glyph_untouched() -> None:
     c = C.Composer(font, C.drawn_sequences("sans"))
     assert c._native_2e77e() is None
     assert [p.origin for p in c.compose("𮝾")] == ["glyph 𮝾"]
+
+
+def test_embedded_2e77e_bridges_b_slot_chen_host_for_native_proportions() -> None:
+    font = C.Font.of("pen-writing")
+    if font.has("𮝾"):
+        return
+    c = C.Composer(font, C.drawn_sequences("pen-writing"))
+    parts = c.compose("⿱雨⿱曲𮝾")
+    bottom = parts[-1]
+    assert bottom.origin.startswith("host ")
+    assert bottom.target[2] - bottom.target[0] > 700

@@ -3727,6 +3727,16 @@ class Composer:
         draws at its top level close to that very box is preferred: it needs the least scaling."""
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
+            if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
+                gun = self.font.glyph("丨")
+                chen_found = self._host(op, index, "辰", siblings, box, placed) if gun is not None else None
+                if chen_found is not None and gun is not None:
+                    chen_host, chen_i = chen_found
+                    bridged = self._bridge_chen_to_2e77e(chen_host.pieces[chen_i], gun)
+                    if bridged is not None:
+                        pieces = list(chen_host.pieces)
+                        pieces[chen_i] = bridged
+                        return replace(chen_host, pieces=pieces), chen_i
             return None
         if placed and index == 1:
             self._root_ranks = [float(score[1]) for score, _, _ in ranked[:RERANK + 1]]
@@ -4682,14 +4692,9 @@ class Composer:
             return None
         return self._cut_stroke(own) or (self._chain_stroke(own) if char == stroke else None)
 
-    def _native_2e77e(self) -> Part | None:
-        """Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
-        bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph."""
-        if self.font.has("𮝾") or any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
-            return None
-        chen, gun = self.font.glyph("辰"), self.font.glyph("丨")
-        if not (chen and gun):
-            return None
+    @staticmethod
+    def _bridge_chen_to_2e77e(chen: Part, gun: Part) -> Part | None:
+        """Bridge the two middle horizontal bars of a 辰 glyph or host cut with an unscaled-width 丨."""
         x0, _, x1, _ = chen.box
         cx = x0 + 0.54 * (x1 - x0)
         ys = []
@@ -4724,6 +4729,14 @@ class Composer:
 
         stem = [replace(c, light=xf(c.light), heavy=xf(c.heavy)) for c in gun.contours]
         return Part(list(chen.contours) + stem)
+
+    def _native_2e77e(self) -> Part | None:
+        """Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
+        bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph."""
+        if self.font.has("𮝾") or any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
+            return None
+        chen, gun = self.font.glyph("辰"), self.font.glyph("丨")
+        return self._bridge_chen_to_2e77e(chen, gun) if chen and gun else None
 
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
