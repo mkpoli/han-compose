@@ -81,9 +81,20 @@
         ],
         "bridge": 1,
         "stem": [
-          425,
-          498
-        ]
+          428,
+          506
+        ],
+        "stemTop": [
+          436,
+          504
+        ],
+        "smoothCounter": {
+          "index": 2,
+          "from": 18,
+          "to": 20,
+          "xOp": 20,
+          "yOp": 18
+        }
       },
       "digests": {
         "免": "44b7d7ef6024926800afee033289b7b4da52c56acad2644ab6b73d429c226955",
@@ -308,8 +319,15 @@
         "bridge": 2,
         "stem": [
           462,
-          524
-        ]
+          525
+        ],
+        "smoothCounter": {
+          "index": 4,
+          "from": 1,
+          "to": 4,
+          "xOp": 4,
+          "yOp": 1
+        }
       },
       "digests": {
         "免": "b4fe248792ea29e372a8b70c397411990c7051f57e5f4e0c9e63e59b5827524b",

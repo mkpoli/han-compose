@@ -93,6 +93,24 @@ function barHeight(head, x, master) {
   return crossings.length >= 2 ? (crossings.at(-1) + crossings.at(-2)) / 2 : null
 }
 
+/** Smooth an inner brush-entry notch on a 口 counter so the central 撇 reads as one continuous stroke.
+ * @param {any} contour @param {{ from: number, to: number, xOp: number, yOp: number }} smooth */
+function smoothCounterContour(contour, smooth) {
+  const { from, to, xOp, yOp } = smooth
+  const ops = [...contour.ops.slice(0, from), ['L', 1, false], ...contour.ops.slice(to + 1)]
+  const startOff = contour.ops.slice(0, from).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+  const endOff = contour.ops.slice(0, to + 1).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+  /** @type {any} */
+  const out = { ...contour, ops }
+  for (const master of /** @type {const} */ (['light', 'heavy'])) {
+    const cx = endpoint(contour, xOp, master)[0]
+    const cy = endpoint(contour, yOp, master)[1]
+    const pts = contour[master]
+    out[master] = Float64Array.from([...pts.slice(0, startOff), cx, cy, ...pts.slice(endOff)])
+  }
+  return out
+}
+
 /** Build the body at its original scale and seat one connected head relative to 口.
  * @param {any} donor @param {any} arrow @param {any} spec @param {number[][]} headRuns */
 function replaceHead(donor, arrow, spec, headRuns) {
@@ -116,21 +134,28 @@ function replaceHead(donor, arrow, spec, headRuns) {
     for (const master of /** @type {const} */ (['light', 'heavy'])) {
       const points = body[master], a = points.slice(offset - 2, offset), b = points.slice(offset, offset + 2)
       let ax = a[0], nx = spec.neck ? endpoint(donor.contours[spec.neck[0]], spec.neck[1], master)[0] : b[0]
+      let topAx = ax, topNx = nx
       const headPoints = Float64Array.from(points)
       if (spec.stem) {
         ax = spec.stem[0] + (a[0] - lightA[0])
         nx = spec.stem[1] + (b[0] - lightB[0])
+        topAx = (spec.stemTop ? spec.stemTop[0] : spec.stem[0]) + (a[0] - lightA[0])
+        topNx = (spec.stemTop ? spec.stemTop[1] : spec.stem[1]) + (b[0] - lightB[0])
         headPoints[offset - 2] = ax
         headPoints[offset] = nx
       }
-      const y = barHeight(seated, (ax + nx) / 2, master)
+      const y = barHeight(seated, (topAx + topNx) / 2, master)
       if (y === null) return null
-      const bridge = [ax, y, nx, y, ...(spec.neck ? [nx, a[1]] : [])]
+      const bridge = [topAx, y, topNx, y, ...(spec.neck ? [nx, a[1]] : [])]
       body[master] = Float64Array.from([...headPoints.slice(0, offset), ...bridge, ...headPoints.slice(offset)])
     }
     body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
   }
-  return derived(donor, [...seated.contours, body, ...spec.keep.map((/** @type {number} */ i) => donor.contours[i])], donor.box)
+  const kept = spec.keep.map((/** @type {number} */ i) =>
+    spec.smoothCounter && spec.smoothCounter.index === i
+      ? smoothCounterContour(donor.contours[i], spec.smoothCounter)
+      : donor.contours[i])
+  return derived(donor, [...seated.contours, body, ...kept], donor.box)
 }
 
 /** Respect exclusions on every explicitly written subtree before replacing its spelling.

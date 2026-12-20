@@ -144,11 +144,17 @@ for (const [fontStyle, glyphs] of Object.entries(fixture.faces)) {
             expect(contour.light.some((value, i) => value !== contour.heavy[i])).toBe(true)
             expect([...contour.light, ...contour.heavy].every(Number.isFinite)).toBe(true)
           }
-          // Counter and terminal contours are copied whole, with their curves and heavy deltas.
+          // Counter and terminal contours are copied whole (or smoothed at one 口 notch), keeping curves and both masters.
           const donor = partOf(glyphs[base])
+          let smoothedCount = 0
           for (const kept of part.contours.slice(2)) {
-            expect(donor.contours.some(original => JSON.stringify(original) === JSON.stringify(kept))).toBe(true)
+            if (donor.contours.some(original => JSON.stringify(original) === JSON.stringify(kept))) continue
+            smoothedCount++
+            expect(kept.ops.some(([op]) => op === 'Q' || op === 'C')).toBe(true)
+            expect(kept.heavy.length).toBe(kept.light.length)
+            expect(kept.light.some((value, i) => value !== kept.heavy[i])).toBe(true)
           }
+          expect(smoothedCount).toBeLessThanOrEqual(1)
           const bounds = union(groupRings(parts).map(pointsBox))
           expect(bounds[2] - bounds[0]).toBeGreaterThan(700)
           expect(bounds[3] - bounds[1]).toBeGreaterThan(750)
