@@ -64,6 +64,11 @@ export declare function decomposedYaoGroups(glyph: {
     contours: any[];
     box: number[];
 }, host: string, siteCount: number, fontStyle?: string, isPrimary?: boolean): YaoGroup[] | null;
+/** Separate Zhuque Fangsong 0.212's fused 幺–士 junction in 結 along its shared edge.
+ * The complete coordinate signature gates this source-specific cut. Both pieces retain
+ * every native Bezier segment, and together have exactly the original outline.
+ * @param {any} glyph @param {string} host @param {string} fontStyle */
+export declare function splitYaoHostContours(glyph: any, host: string, fontStyle: string): any;
 /** Cached site-aligned 幺 groups for `glyph`: prefers `han-decompose`'s verified contour cuts on
  * primary Source Han Serif glyphs, falling back to geometric detection on uncatalogued hosts or
  * other faces (supporting both separate 幺 contours and stem-fused 糸/系 contours).
@@ -145,9 +150,10 @@ export declare function classifyDetachedYao5(glyph: {
 } | null;
 /** Replace only the edited 幺 occurrence(s) inside `glyph`, keeping every other stroke and layout
  * proportion native to `host`. On 5-contour native detached 幺 glyphs (Noto Serif CJK JP), keeps
- * native strokes untouched for `detached` and edits only the upper turn for `folded`/`returning`;
- * falls back to weight-matched whole-幺 replacement on merged/other glyphs (preserving the lower
- * vertical stem intact on stem-fused 糸/系 contours).
+ * native strokes untouched for `detached` and edits only the upper turn for `folded`; returning
+ * uses the face-native returning outline with CCW weight matching. Other forms use weight-matched
+ * whole-幺 replacement on merged/other glyphs (preserving the lower vertical stem intact on
+ * stem-fused 糸/系 contours).
  * @param {{ contours: any[], box: number[] }} glyph @param {string} host
  * @param {number[][]} paths @param {{ index: number, path: number[], formId: string }[]} edits
  * @param {number[]} region @param {boolean} atRoot

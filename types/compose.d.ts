@@ -154,7 +154,16 @@ export declare class Composer {
         witnesses: string[];
         aliases: string[];
     } | null;
-    surgicalYao(text: any): any;
+    surgicalYao(text: any): {
+        host: string;
+        paths: number[][];
+        edits: {
+            index: number;
+            path: number[];
+            formId: string;
+        }[];
+        glyph: any;
+    } | null;
     reviewedMetric(text: any): any;
     yaoChoice(text: any): {
         left?: string;
