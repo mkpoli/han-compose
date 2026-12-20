@@ -129,10 +129,17 @@ class Drawing:
         return self._grown
 
 
+def pair_width(piece: Drawing, reference: Drawing) -> float:
+    """The narrower stroke width of two drawings: a bolder piece cannot hide a patch by its weight."""
+    if piece.width and reference.width:
+        return min(piece.width, reference.width)
+    return piece.width or reference.width
+
+
 def defects(piece: Drawing, reference: Drawing) -> tuple[float, float]:
     """The largest patch of the reference the piece lacks, and of the piece the reference lacks, in
-    squared stroke widths of the piece."""
-    width = piece.width or reference.width
+    squared stroke widths of the narrower drawing."""
+    width = pair_width(piece, reference)
     by = max(1, round(width / 2))
     return (uncovered(reference.mask, piece.widened(by), width),
             uncovered(piece.mask, reference.widened(by), width))
@@ -140,7 +147,7 @@ def defects(piece: Drawing, reference: Drawing) -> tuple[float, float]:
 
 def agrees(piece: Drawing, reference: Drawing, limit: float = LIMIT) -> bool:
     """Whether neither drawing holds a stroke the other lacks."""
-    width = piece.width or reference.width
+    width = pair_width(piece, reference)
     by = max(1, round(width / 2))
     return (uncovered(reference.mask, piece.widened(by), width, limit) <= limit
             and uncovered(piece.mask, reference.widened(by), width, limit) <= limit)

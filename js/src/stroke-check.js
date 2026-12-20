@@ -166,10 +166,18 @@ export class Drawing {
   }
 }
 
+/** The narrower stroke width of two drawings: a bolder piece cannot hide a patch by its weight.
+ *  @param {Drawing} piece @param {Drawing} reference */
+export function pairWidth(piece, reference) {
+  return piece.width && reference.width
+    ? Math.min(piece.width, reference.width)
+    : piece.width || reference.width
+}
+
 /** The largest patch of the reference the piece lacks, and of the piece the reference lacks, in
- *  squared stroke widths of the piece. @param {Drawing} piece @param {Drawing} reference */
+ *  squared stroke widths of the narrower drawing. @param {Drawing} piece @param {Drawing} reference */
 export function defects(piece, reference) {
-  const width = piece.width || reference.width
+  const width = pairWidth(piece, reference)
   const by = Math.max(1, pyRound(width / 2))
   return [
     uncovered(reference.mask, piece.widened(by), width),
@@ -179,7 +187,7 @@ export function defects(piece, reference) {
 
 /** Whether neither drawing holds a stroke the other lacks. @param {Drawing} piece @param {Drawing} reference */
 export function agrees(piece, reference, limit = LIMIT) {
-  const width = piece.width || reference.width
+  const width = pairWidth(piece, reference)
   const by = Math.max(1, pyRound(width / 2))
   return (
     uncovered(reference.mask, piece.widened(by), width, SIZE, limit) <= limit &&
