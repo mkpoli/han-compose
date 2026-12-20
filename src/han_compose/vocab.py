@@ -1,6 +1,6 @@
 """Where the composer finds its tables and its cache.
 
-The vocab tables are the CJKVI radical variants and BabelStone IDS listings the composer reads to
+The vocab tables are the CJKVI radical variants and `ids-input` IDS listings the composer reads to
 know what a sequence means and where a part stands. `cache/` holds what is built or fetched: the
 fonts, the layout and standalone models, and any guide networks.
 """

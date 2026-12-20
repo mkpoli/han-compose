@@ -1021,8 +1021,8 @@ REGIONS = re.compile(r"^(.*?)\(([A-Z0-9\[\]]+)\)$")
 
 @cache
 def _japanese() -> tuple[dict[str, str], frozenset[str]]:
-    """What `data/vocab/han-ids.tsv` says of Japan, read once for both: each ideograph's sequence as
-    BabelStone gives it for Japan, else its first, and the ideographs it gives one for Japan."""
+    """What `data/vocab/han-ids.tsv` says of Japan, read once for both: each ideograph's sequence for
+    Japan, else its first, and the ideographs with a Japanese IRG source."""
     sequences, characters = {}, set()
     for row in read_rows("han-ids.tsv"):
         char, chosen = row[1], None
@@ -1040,7 +1040,7 @@ def _japanese() -> tuple[dict[str, str], frozenset[str]]:
 
 
 def japanese_characters() -> set[str]:
-    """The ideographs BabelStone gives a sequence for Japan."""
+    """The ideographs with a sequence for Japan in `data/vocab/han-ids.tsv`."""
     return set(_japanese()[1])
 
 
@@ -1069,15 +1069,11 @@ def constructs() -> dict[str, dict]:
 
 
 def japanese_sequences() -> dict[str, str]:
-    """Each ideograph's sequence as BabelStone gives it for Japan, else its first; sequences naming
-    an unencoded component ({n}) or an unnameable one (？) are left out. An Extension J ideograph
-    has the sequence `data/vocab/han-ids-extension-j.tsv` gives it. A sequence in
+    """Each ideograph's sequence for Japan, else its first, from `data/vocab/han-ids.tsv` (built
+    from `ids-input`: `ids-project.tsv` + `zi-tools-rows.tsv.gz` lv0). A sequence in
     `data/vocab/han-ids-drawn.tsv` replaces the source's where its operands are not the shapes the
     glyph draws (㞙 as ⿸尸⿱毛水)."""
     out = dict(_japanese()[0])
-    # BabelStone's table stops at Unicode 16.0: Extension J is described by Yi Bai's.
-    for char, sequence in read_rows("han-ids-extension-j.tsv"):
-        out.setdefault(char, sequence)
     for char, sequence, _source, _note in read_rows("han-ids-drawn.tsv"):
         if sequence == char:
             out.pop(char, None)
@@ -1100,10 +1096,10 @@ ANALYSIS = "X"
 
 
 def regional_sequences() -> dict[str, list[tuple[str, str]]]:
-    """The ideographs BabelStone gives more than one sequence by source region, each distinct
-    sequence with the regions that write it, Japan's first: 侮 → [('⿰亻毎', 'J'), ('⿰亻每', 'GHTKP')].
-    Another analysis of the same shape (tagged `ANALYSIS`) and a sequence naming an unencoded or
-    unnameable component are left out; Japan's is the sequence `japanese_sequences` draws."""
+    """The ideographs `data/vocab/han-ids.tsv` gives more than one sequence by source region, each
+    distinct sequence with the regions that write it, Japan's first: 侮 → [('⿰亻毎', 'J'), ('⿰亻每', 'GHTKP')].
+    Another analysis of the same shape (tagged `ANALYSIS`) is left out; Japan's is the sequence
+    `japanese_sequences` draws."""
     japanese = japanese_sequences()
     out = {}
     for row in read_rows("han-ids.tsv"):
@@ -2531,12 +2527,21 @@ class Composer:
         found: dict[str, str] = {}
         rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
+
+        def rank(ch: str) -> tuple[int, int]:
+            cp = ord(ch)
+            if 0x4E00 <= cp <= 0x9FFF:
+                return (0, cp)
+            if 0x3400 <= cp <= 0x4DBF:
+                return (1, cp)
+            return (2 if cp >= 0x20000 else 3, cp)
+
         for char, seq in self.sequences.items():
             if not self.font.has(char):
                 continue
             if char in ENCLOSED_DEER and "⿱鹿" in seq:
                 rekeyed.append((seq, char))
-            else:
+            elif seq not in found or rank(char) < rank(found[seq]):
                 found[seq] = char
         for seq, char in rekeyed:
             for twin in spelling_twins(seq):

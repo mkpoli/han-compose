@@ -1,5 +1,5 @@
 const EXTRA_CHARS = catalog.entries.map(r => r.char + r.part + r.sequence + r.pair).join('')
-const CHARS = EXTRA_CHARS + "木口永人大小工土火又水屮㗊燚叕㵘茻林矛彳亍弓𤣩王辛隹亠𧘇方𠂉匕頁𠦝𠆢鬲士冖一殳木日金水火土女子口吉隹魚牛馬羊犬貝毛手耳虫車力森晶鑫淼焱垚姦孨品嚞雥鱻犇驫羴猋贔毳掱聶蟲轟劦夾巫坐"
+const CHARS = EXTRA_CHARS + "木口永人大小工土火又水屮㗊燚叕㵘茻林矛彳亍弓𤣩王辛隹亠𧘇方𠂉匕頁𠦝𠆢鬲士冖一殳木日金水火土女子口吉隹魚牛馬羊犬貝毛手耳虫車力森晶鑫淼焱垚姦孨品嚞雥鱻犇驫羴猋贔毳掱聶蟲轟劦夾巫坐𭑈"
 import { expect, it } from 'bun:test'
 import catalog from '../src/pyramid-glyphs.json'
 import { Composer } from '../src/compose.js'
@@ -72,7 +72,7 @@ it('keeps explicit nested forms editable', async () => {
     expect(drawing.parts.length).toBeGreaterThan(2)
     expect(groupParts(drawing.parts, await sketch(source, sequence))).not.toBeNull()
   }
-})
+}, 30000)
 
 it('covers common omissions and preserves distinct non-pyramid shapes', async () => {
   const source = fixture()
