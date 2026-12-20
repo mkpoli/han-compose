@@ -33,6 +33,46 @@ export const RULE_CATEGORIES = Object.freeze([
  */
 export const RULES = Object.freeze([
   {
+    id: 'pen-canopy-weight',
+    category: 'scaling',
+    ops: ['⿳'],
+    witnesses: ['⿳⺈冖⿰𢑑⿺乚日'],
+    retirable: true,
+    description: 'Match the pen strokes of a repeated hook body to its compact head and inner leaf.',
+  },
+  {
+    id: 'canopy-head',
+    category: 'layout',
+    ops: ['⿳'],
+    witnesses: ['⿳⺈冖⿰𢑑⿺乚日', '⿳⺈冖木'],
+    retirable: true,
+    description: 'Keep a knife head compact and centred above a full-width middle canopy.',
+  },
+  {
+    id: 'bare-hook-row',
+    category: 'layout',
+    ops: ['⿰'],
+    witnesses: ['⿰𢑑⿺乚日', '⿰⿱彐彐⿺乚目'],
+    retirable: true,
+    description: 'Balance a repeated vertical stack against the stem and open bay of a bare hook.',
+  },
+  {
+    id: 'bare-hook-layout',
+    category: 'seating',
+    ops: ['⿺'],
+    witnesses: ['⿺乚日', '⿳⺈冖⿰𢑑⿺乚日'],
+    retirable: true,
+    description: 'Seat contents beside the native stem of 乚 and above its returning floor.',
+  },
+  {
+    id: 'middle-canopy',
+    category: 'layout',
+    ops: ['⿳'],
+    witnesses: ['⿳⺈冖⿰𢑑⿺乚日'],
+    retirable: true,
+    description: 'Allocate enough height for a middle 冖 donor to span its compound body.',
+  },
+  {
     id: 'corner-enclosures',
     category: 'seating',
     ops: ['⿸', '⿹', '⿺', '⿽', '⿻'],
