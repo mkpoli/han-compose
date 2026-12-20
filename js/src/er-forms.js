@@ -1,14 +1,55 @@
 // A 儿 turns the foot of its right stroke into a bar, while 八 and the 八 atop 谷 taper to a point.
 // A description writing 儿 is no drawing of a glyph whose topmost right stroke has no foot.
-import { fill, pyRound, rings } from './geometry.js'
+import { fill, pointsBox, pyRound, rings } from './geometry.js'
 
 /** @typedef {{light: ArrayLike<number>, ops: any[]}} Contour */
 /** @typedef {{contours: Contour[]}} Glyph */
+/** @typedef {{ char: string, op: string, ok: string[], mode: 'top' | 'mid', j: number }} TopErDonor */
 
 const SIZE = 40
 const RASTER = 64
 const TOP = 0.18
 const FOOT = 0.18
+
+/**
+ * Compact footed 儿 donors cut from glyphs where the face draws a flat, hookless 儿 in a top or
+ * middle stack (`沿`/`船`/`鉛` draw 㕣 with a top 儿 in Kai; `鎫` draws a flat 儿 between 𠬦 and 夊).
+ * @type {readonly TopErDonor[]}
+ */
+export const TOP_ER_DONORS = [
+  { char: '鎫', op: '⿳', ok: ['𠬦', '夊'], mode: 'mid', j: 0 },
+  { char: '沿', op: '⿱', ok: ['口'], mode: 'top', j: 1 },
+  { char: '船', op: '⿱', ok: ['口'], mode: 'top', j: 1 },
+  { char: '鉛', op: '⿱', ok: ['口'], mode: 'top', j: 1 },
+]
+
+/**
+ * Locate the two contour indices of a compact right-side 儿 inside a donor glyph (`mode === 'top'`
+ * for ⿰X㕣, `mode === 'mid'` for ⿰釒⿳𠬦儿夊). Returns null when the strokes do not separate cleanly.
+ * @param {Glyph | null | undefined} glyph
+ * @param {'top' | 'mid'} mode
+ * @returns {{ indices: number[], box: number[] } | null}
+ */
+export function cutTopErDonor(glyph, mode) {
+  if (!glyph?.contours?.length) return null
+  const boxes = glyph.contours.map((c, i) => ({ i, b: pointsBox(Array.from(c.light)) }))
+  const all = pointsBox(glyph.contours.flatMap(c => Array.from(c.light)))
+  const w = all[2] - all[0], h = all[3] - all[1]
+  if (w <= 0 || h <= 0) return null
+  const kept = mode === 'mid'
+    ? boxes.filter(({ b }) => {
+        const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2
+        return cx > all[0] + 0.42 * w && cy > all[1] + 0.32 * h && cy < all[1] + 0.65 * h
+      })
+    : boxes.filter(({ b }) => {
+        const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2
+        return cx > all[0] + 0.38 * w && cy > all[1] + 0.50 * h
+      })
+  if (kept.length !== 2) return null
+  const indices = kept.map(item => item.i)
+  const box = pointsBox(indices.flatMap(i => Array.from(glyph.contours[i].light)))
+  return { indices, box }
+}
 
 /**
  * The width across the foot of the rightmost top stroke in `glyph`'s `region`, as a share of the

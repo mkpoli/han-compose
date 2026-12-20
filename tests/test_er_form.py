@@ -111,3 +111,40 @@ def test_a_description_still_checks_its_top_er() -> None:
     drawn = composer._node(compose.parse("⿳儿𠆢口"), (0, 0, 1000, 1000))
     assert calls == [compose.parse("⿳儿𠆢口")]
     assert [part.origin for part in drawn] == ["glyph X"]
+
+
+def test_regular_kai_uses_compact_top_er_donors_instead_of_tiger_er() -> None:
+    regular = _composer("regular")
+    top_donors = {char for char, *_ in compose._TOP_ER_DONORS}
+    for seq in ("⿰亻⿳儿𠆢口", "⿳儿𠆢口", "⿰香⿳儿𠆢口"):
+        parts = regular.compose(seq)
+        er_part = parts[1] if seq.startswith("⿰") else parts[0]
+        donor = er_part.origin.split()[-1]
+        assert donor in top_donors, f"{seq} picked {er_part.origin}"
+
+
+def test_cut_top_er_donor_selects_two_right_side_contours() -> None:
+    def rect(x0: float, y0: float, x1: float, y1: float) -> compose.Contour:
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)
+        return compose.Contour(ops=[], light=pts, heavy=pts)
+
+    # ⿰氵㕣-shaped glyph: left radical, lower-right 口, upper-right 儿 (two contours).
+    top_glyph = compose.Part([
+        rect(50, 0, 300, 750),
+        rect(400, 0, 850, 300),
+        rect(420, 420, 560, 720),
+        rect(620, 420, 880, 720),
+    ])
+    cut_top = compose._cut_top_er_donor(top_glyph, "top")
+    assert cut_top is not None and len(cut_top.contours) == 2
+
+    # ⿰釒⿳𠬦儿夊-shaped glyph: left radical, top 𠬦, middle 儿 (two contours), bottom 夊.
+    mid_glyph = compose.Part([
+        rect(50, 0, 400, 750),
+        rect(450, 520, 880, 780),
+        rect(460, 290, 620, 460),
+        rect(650, 300, 880, 460),
+        rect(420, 0, 900, 240),
+    ])
+    cut_mid = compose._cut_top_er_donor(mid_glyph, "mid")
+    assert cut_mid is not None and len(cut_mid.contours) == 2

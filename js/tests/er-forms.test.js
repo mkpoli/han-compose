@@ -1,13 +1,18 @@
 import { expect, it } from 'bun:test'
-import { Composer } from '../src/compose.js'
-import { erFoot } from '../src/er-forms.js'
-import { pointsBox } from '../src/geometry.js'
+import { Composer, designedSources } from '../src/compose.js'
+import { TOP_ER_DONORS, cutTopErDonor, erFoot } from '../src/er-forms.js'
+import { cutContours, pointsBox } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
-// Sans and FangSong records of 儿, 八 and 谷, from exports bdfd736a5724-sans-compose-layout-v4-f7
-// and bc98276861c0-fangsong-compose-layout-v4-fangsong-f7.
+// Sans, FangSong and Regular (TW-Kai) records from exports bdfd736a5724-sans-compose-layout-v4-f7,
+// bc98276861c0-fangsong-compose-layout-v4-fangsong-f7 and regular-bb67056.
 import fixtures from './fixtures/er-forms.json'
 
-const composer = fontStyle => new Composer({ manifest: { constants }, rec: key => fixtures[fontStyle][key] ?? null }, { fontStyle })
+const composer = (fontStyle, options = {}) => new Composer({
+  manifest: { constants },
+  rec: key => fixtures[fontStyle][key] ?? null,
+  hosts: () => [],
+  places: () => [],
+}, { fontStyle, ...options })
 const box = glyph => pointsBox(glyph.contours.flatMap(contour => [...contour.light]))
 const host = (c, ch) => {
   const glyph = c.glyph(ch)
@@ -41,10 +46,28 @@ it('takes 儿 only where its top stroke ends in the foot this face draws 儿 wit
 })
 
 it('passes over a host cut whose 儿 is drawn as 八 and keeps one drawn as 儿', () => {
-  for (const style of ['sans', 'fangsong']) {
+  for (const style of ['sans', 'fangsong', 'regular']) {
     const c = composer(style)
     expect(c.hostErAgrees(host(c, '儿'), c.parse('儿'))).toBe(true)
     expect(c.hostErAgrees(host(c, '八'), c.parse('儿'))).toBe(false)
     expect(c.hostErAgrees(host(c, '谷'), c.parse('⿳儿𠆢口'))).toBe(false)
   }
+})
+
+it('cuts compact footed top 儿 donors in Kai when the export has no T-slot 儿 hosts', () => {
+  const c = composer('regular')
+  for (const donor of TOP_ER_DONORS) {
+    const glyph = c.glyph(donor.char)
+    const cut = cutTopErDonor(glyph, donor.mode)
+    expect(cut).not.toBeNull()
+    expect(cut.indices.length).toBe(2)
+    expect(c.erAgreesIn(cutContours(glyph, cut.indices, cut.box), '儿')).toBe(true)
+  }
+  const hosts = c.hostsOf('儿', 'T')
+  expect(hosts.map(h => h.h)).toEqual(TOP_ER_DONORS.map(d => d.char))
+  const excluded = composer('regular', { exclude: ['沿'] })
+  expect(excluded.hostsOf('儿', 'T').map(h => h.h)).not.toContain('沿')
+  expect(excluded.hostsOf('儿', 'T').map(h => h.h)).toContain('船')
+  const preloaded = designedSources(c.parse('⿰亻⿳儿𠆢口'), 'regular')
+  for (const donor of TOP_ER_DONORS) expect(preloaded).toContain(donor.char)
 })

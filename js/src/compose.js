@@ -61,7 +61,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
-import { erFoot } from './er-forms.js'
+import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1513,6 +1513,10 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     if (!Array.isArray(node)) return
+    if ((node[0] === '⿱' || node[0] === '⿳') && node[1] === '儿') {
+      out.add('八')
+      for (const donor of TOP_ER_DONORS) out.add(donor.char)
+    }
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
@@ -3821,6 +3825,25 @@ export class Composer {
         const missing = TWO_PART.has(h.op) && h.ok?.length === 1 ? full - h.k.length : 0
         Object.defineProperty(h, '_dots', { value: missing > 0 ? { ...dotted, missing } : null, enumerable: false })
       }
+    }
+    // Where a face has no footed top-slot 儿 host (TW-Kai's 冏 and 詹 draw 八 and merge strokes),
+    // cut compact, hookless 儿 pieces from glyphs that draw a flat top or middle 儿 (鎫, 沿, 船, 鉛).
+    if (written === '儿' && place === 'T' && !list.some(h => !this.excluded(h.h) && this.cutOf(h) && this.hostErAgrees(h, '儿'))) {
+      const extra = []
+      for (const donor of TOP_ER_DONORS) {
+        if (this.excluded(donor.char) || !this.own(donor.char)) continue
+        const glyph = this.glyph(donor.char)
+        const cut = cutTopErDonor(glyph, donor.mode)
+        if (!cut) continue
+        const piece = cutContours(glyph, cut.indices, cut.box)
+        if (!this.erAgreesIn(piece, '儿')) continue
+        extra.push({
+          c: true, d: 1, h: donor.char, i: 0, j: donor.j, ok: donor.ok, op: donor.op,
+          r: 0, si: donor.ok.reduce((sum, s) => sum + this.ink(s), 0),
+          v: this.own(donor.char) ? 1 : 0, b: cut.box, k: cut.indices, wh: 0,
+        })
+      }
+      if (extra.length) list = list.concat(extra)
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }

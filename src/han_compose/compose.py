@@ -3489,6 +3489,40 @@ class Composer:
 
         return check(part, node, part.box)
 
+    def _top_er_hosts(self, op: str, siblings: list[Node], box: Box, placed: bool,
+                      want: float, want_leaves: list[str], aspect: float) -> list[tuple[tuple, Host, int]]:
+        """Compact footed 儿 cuts from glyphs that draw a flat top or middle 儿 (鎫, 沿, 船, 鉛),
+        used when a face has no usable top-slot 儿 host (TW-Kai's 冏 and 詹 draw 八 and merge strokes)."""
+        found_all: list[tuple[tuple, Host, int]] = []
+        sibling_keys = [key(s) for s in siblings]
+        for char, donor_op, donor_siblings, mode in _TOP_ER_DONORS:
+            if char in self.exclude or not self.font.own(char):
+                continue
+            try:
+                glyph = self.font.glyph(char)
+            except LookupError:
+                continue
+            piece = _cut_top_er_donor(glyph, mode)
+            if piece is None or not self._er_agrees(piece, "儿"):
+                continue
+            found = Host(char=char, pieces=[piece], frame=piece.box, gap=0.0, whole=False, op=donor_op)
+            exact = donor_op == op and list(donor_siblings) == sibling_keys and char in self.japanese
+            ratio = abs(math.log(max(sum(self.ink(s) for s in donor_siblings), 1) / max(want, 1)))
+            if not exact and want_leaves:
+                ratio += NEIGHBOUR_UNLIKE * (1 - _shared(want_leaves, [leaf for n in donor_siblings for leaf in _leaves(n)]))
+            pb = piece.box
+            shape = abs(math.log(((pb[2] - pb[0]) / max(pb[3] - pb[1], 1)) / aspect))
+            size = abs(math.log(max(pb[2] - pb[0], 1) * max(pb[3] - pb[1], 1)
+                                / max((box[2] - box[0]) * (box[3] - box[1]), 1)))
+            s = Composer._stretch(pb, box)
+            stretch_pen = 2.0 * math.log(s / STRETCH) if s > STRETCH else 0.0
+            near = PLACED_NESTED if placed else 0.0
+            score = (not exact, ratio + shape + 0.5 * size + stretch_pen + 0.1 + near
+                     + FOREIGN_COST * (not self.font.own(char))
+                     + UNJAPANESE_COST * (char not in self.japanese))
+            found_all.append((score, found, 0))
+        return found_all
+
     @cached_property
     def wrong_cuts(self) -> dict[str, frozenset[str]]:
         """host → the nodes `data/vocab/han-wrong-cuts.tsv` lists its cut of as wrong in this style's font."""
@@ -3784,6 +3818,8 @@ class Composer:
                 # stands the same way (頁 on the right for 題's lower right).
                 candidates += [(entry, True) for entry in hosts.get((kin, written), [])[:KIN_HOSTS]]
             found_all = weighed(candidates)
+            if not found_all and written == "儿" and place == "T":
+                found_all = self._top_er_hosts(op, siblings, box, placed, want, want_leaves, aspect)
             if facing and found_all and not any(self.font.own(f.char) for _, f, _ in found_all):
                 if strokes_along is not None and strokes_along(written, PLACE_AXIS.get(place)):
                     return []
@@ -6949,6 +6985,36 @@ def _crossings(part: Part, axis: int) -> float:
 def _square(part: Part, size: int = TYPICAL_SIZE) -> np.ndarray:
     """A part's ink stretched to fill a size × size square."""
     return fill(_rings(part.contours, [c.light for c in part.contours], steps=2), size, part.box)
+
+
+_TOP_ER_DONORS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    ("鎫", "⿳", ("𠬦", "夊"), "mid"),
+    ("沿", "⿱", ("口",), "top"),
+    ("船", "⿱", ("口",), "top"),
+    ("鉛", "⿱", ("口",), "top"),
+)
+
+
+def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
+    """Cut the two strokes of a compact right-side 儿 from a donor glyph (`top` for ⿰X㕣,
+    `mid` for ⿰釒⿳𠬦儿夊). Returns None when the strokes do not separate into two contours."""
+    if part is None or not part.contours:
+        return None
+    x0, y0, x1, y1 = part.box
+    w, h = x1 - x0, y1 - y0
+    if w <= 0 or h <= 0:
+        return None
+    kept = []
+    for contour in part.contours:
+        pts = contour.light
+        cx = 0.5 * (float(pts[:, 0].min()) + float(pts[:, 0].max()))
+        cy = 0.5 * (float(pts[:, 1].min()) + float(pts[:, 1].max()))
+        if mode == "mid":
+            if cx > x0 + 0.42 * w and y0 + 0.32 * h < cy < y0 + 0.65 * h:
+                kept.append(contour)
+        elif cx > x0 + 0.38 * w and cy > y0 + 0.50 * h:
+            kept.append(contour)
+    return Part(kept) if len(kept) == 2 else None
 
 
 def _has_top_er(node: Node) -> bool:
