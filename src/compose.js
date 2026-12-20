@@ -2638,6 +2638,38 @@ export class Composer {
     }
     return this.footlessCuts.get(ch)
   }
+  /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
+   *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
+  native2e77e() {
+    if (this.glyphRecord('𮝾') || ['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) return null
+    const chen = this.glyph('辰'), gun = this.glyph('丨')
+    if (!chen || !gun) return null
+    const [x0, , x1] = chen.box
+    const cx = x0 + 0.54 * (x1 - x0)
+    const ys = []
+    for (const c of chen.contours) {
+      const pts = c.light, n = pts.length / 2
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n
+        const ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[j * 2], by = pts[j * 2 + 1]
+        if ((ax <= cx && cx < bx) || (bx <= cx && cx < ax)) ys.push(ay + (cx - ax) / (bx - ax) * (by - ay))
+      }
+    }
+    ys.sort((a, b) => a - b)
+    const bars = []
+    for (let i = 0; i + 1 < ys.length; i += 2) {
+      if (ys[i + 1] - ys[i] > 10) bars.push([ys[i], ys[i + 1]])
+    }
+    bars.sort((a, b) => b[0] - a[0])
+    if (bars.length < 3) return null
+    const yHi = (bars[1][0] + bars[1][1]) / 2, yLo = (bars[2][0] + bars[2][1]) / 2
+    if (yHi <= yLo) return null
+    const [gx0, gy0, gx1, gy1] = gun.box
+    const gcx = (gx0 + gx1) / 2, gh = Math.max(1e-6, gy1 - gy0)
+    const xf = pts => pts.map((v, i) => (i % 2 === 0 ? cx + (v - gcx) : yLo + (v - gy0) * ((yHi - yLo) / gh)))
+    const stem = gun.contours.map(c => ({ ...c, light: xf(c.light), heavy: xf(c.heavy) }))
+    return makePart([...chen.contours, ...stem])
+  }
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
    *  (`pieceOf`) keeps the font's own contours. */
@@ -2652,6 +2684,10 @@ export class Composer {
     const joined = this.joinedStroke(stroke, record)
     if (joined) return joined
     if (!record) {
+      if (ch === '𮝾') {
+        const native = this.native2e77e()
+        if (native) return native
+      }
       const cut = this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
@@ -2748,6 +2784,10 @@ export class Composer {
     }
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
+    if (key === '𮝾' && !this.excluded(key)) {
+      const native = this.native2e77e()
+      if (native) return partInk(native)
+    }
     if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
       const cut = this.drawnGlyph(key)
       if (cut) return partInk(cut)
@@ -2769,7 +2809,14 @@ export class Composer {
     if (form) return form.o
     if (typeof node === 'string') {
       const key = this.renderKey(node), r = this.rec(key)
-      if (!this.excluded(key)) return r?.G ? r.G.p.length : 0
+      if (!this.excluded(key)) {
+        if (r?.G) return r.G.p.length
+        if (key === '𮝾') {
+          const native = this.native2e77e()
+          if (native) return native.contours.length
+        }
+        return 0
+      }
       if (r?.s && !seen.has(key)) {
         try { return this.outlines(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable */ }
       }
