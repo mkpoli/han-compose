@@ -71,3 +71,24 @@ it('cuts compact footed top 儿 donors in Kai when the export has no T-slot 儿 
   const preloaded = designedSources(c.parse('⿰亻⿳儿𠆢口'), 'regular')
   for (const donor of TOP_ER_DONORS) expect(preloaded).toContain(donor.char)
 })
+
+it('borrows flat footed 穴 儿 peers in T when fewer than TYPICAL_FEW own T hosts exist', () => {
+  const c = composer('sans')
+  const erHost = h => {
+    const g = c.glyph('儿')
+    return { h, v: 1, op: '⿱', ok: ['宀'], k: g.contours.map((_, i) => i), b: box(g) }
+  }
+  const withCave = new Composer({
+    manifest: { constants },
+    rec: key => fixtures.sans[key] ?? null,
+    hosts: (written, place) => {
+      if (written !== '儿') return []
+      if (place === 'T') return [{ ...erHost('冏'), ok: ['口'] }]
+      if (place === 'B') return [erHost('究'), erHost('空'), { ...erHost('兄'), ok: ['口'] }]
+      return []
+    },
+    places: () => ['T', 'B'],
+  }, { fontStyle: 'serif' })
+  const listed = withCave.hostsOf('儿', 'T').map(h => h.h)
+  expect(listed).toEqual(['冏', '究', '空'])
+})

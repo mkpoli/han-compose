@@ -3822,8 +3822,24 @@ class Composer:
                 # stands the same way (頁 on the right for 題's lower right).
                 candidates += [(entry, True) for entry in hosts.get((kin, written), [])[:KIN_HOSTS]]
             found_all = weighed(candidates)
-            if not found_all and written == "儿" and place == "T":
-                found_all = self._top_er_hosts(op, siblings, box, placed, want, want_leaves, aspect)
+            if written == "儿" and place == "T":
+                own_found = [row for row in found_all if self.font.own(row[1].char)]
+                if len(own_found) < TYPICAL_FEW:
+                    have = {row[1].char for row in found_all}
+                    cave = []
+                    for entry in hosts.get(("B", "儿"), []):
+                        char, tree, path, idx = entry
+                        if char in have or not self.font.own(char):
+                            continue
+                        here = tree
+                        for step in path:
+                            here = here[1 + step]
+                        if isinstance(here, tuple) and here[0] == "⿱" and len(here) == 3 and here[1] == "宀":
+                            cave.append((entry, False))
+                    if cave:
+                        found_all = found_all + weighed(cave)
+                if not found_all:
+                    found_all = self._top_er_hosts(op, siblings, box, placed, want, want_leaves, aspect)
             if facing and found_all and not any(self.font.own(f.char) for _, f, _ in found_all):
                 if strokes_along is not None and strokes_along(written, PLACE_AXIS.get(place)):
                     return []

@@ -3826,24 +3826,36 @@ export class Composer {
         Object.defineProperty(h, '_dots', { value: missing > 0 ? { ...dotted, missing } : null, enumerable: false })
       }
     }
-    // Where a face has no footed top-slot 儿 host (TW-Kai's 冏 and 詹 draw 八 and merge strokes),
-    // cut compact, hookless 儿 pieces from glyphs that draw a flat top or middle 儿 (鎫, 沿, 船, 鉛).
-    if (written === '儿' && place === 'T' && !list.some(h => !this.excluded(h.h) && this.cutOf(h) && this.hostErAgrees(h, '儿'))) {
-      const extra = []
-      for (const donor of TOP_ER_DONORS) {
-        if (this.excluded(donor.char) || !this.own(donor.char)) continue
-        const glyph = this.glyph(donor.char)
-        const cut = cutTopErDonor(glyph, donor.mode)
-        if (!cut) continue
-        const piece = cutContours(glyph, cut.indices, cut.box)
-        if (!this.erAgreesIn(piece, '儿')) continue
-        extra.push({
-          c: true, d: 1, h: donor.char, i: 0, j: donor.j, ok: donor.ok, op: donor.op,
-          r: 0, si: donor.ok.reduce((sum, s) => sum + this.ink(s), 0),
-          v: this.own(donor.char) ? 1 : 0, b: cut.box, k: cut.indices, wh: 0,
-        })
+    // Where a face lacks enough footed top-slot 儿 hosts (Noto Serif's 冏 is alone in T and needs
+    // flat-儿 peers from 穴 = ⿱宀儿; TW-Kai's 冏, 詹 and 穴 draw 八), borrow flat footed 儿 cuts
+    // from 穴 first, then compact own-face donors (鎫, 沿, 船, 鉛).
+    if (written === '儿' && place === 'T') {
+      const footedOwn = list.filter(h => h.v === 1 && !this.excluded(h.h) && this.cutOf(h) && this.hostErAgrees(h, '儿'))
+      if (footedOwn.length < (this.C.TYPICAL_FEW ?? 3)) {
+        const have = new Set(list.map(h => h.h))
+        const cave = this.data.hosts('儿', 'B').filter(h =>
+          h.v === 1 && !have.has(h.h) && !this.excluded(h.h) && h.op === '⿱'
+          && (Array.isArray(h.ok) ? h.ok[0] : h.ok) === '宀'
+          && this.cutOf(h) && this.hostErAgrees(h, '儿'))
+        if (cave.length) list = list.concat(cave)
+        if (!footedOwn.length && !cave.length) {
+          const extra = []
+          for (const donor of TOP_ER_DONORS) {
+            if (this.excluded(donor.char) || !this.own(donor.char)) continue
+            const glyph = this.glyph(donor.char)
+            const cut = cutTopErDonor(glyph, donor.mode)
+            if (!cut) continue
+            const piece = cutContours(glyph, cut.indices, cut.box)
+            if (!this.erAgreesIn(piece, '儿')) continue
+            extra.push({
+              c: true, d: 1, h: donor.char, i: 0, j: donor.j, ok: donor.ok, op: donor.op,
+              r: 0, si: donor.ok.reduce((sum, s) => sum + this.ink(s), 0),
+              v: 1, b: cut.box, k: cut.indices, wh: 0,
+            })
+          }
+          if (extra.length) list = list.concat(extra)
+        }
       }
-      if (extra.length) list = list.concat(extra)
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
   }
@@ -5165,7 +5177,8 @@ export class Composer {
     if (!this.separate && !hasRepetition && keyOf(node) !== key && !this.spelled.has(keyOf(node)) && this.bySequence(keyOf(this.joined(node))))
       return this.drawNode(node, region, atRoot, sideBySide, regroup)
     const op = node[0], children = node.slice(1)
-    if (regroup && this.hosted && !this.separate && (op === '⿲' || op === '⿳') && children.length === 3 &&
+    const allowRoofRegroup = op === '⿳' && children.length === 3 && children[1] === '𠆢'
+    if (regroup && this.hosted && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
       // Few characters hold a part in the middle of three, so it often has no host and its whole
       // glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands have hosts
@@ -5180,6 +5193,7 @@ export class Composer {
         // middle band) that a pairing of bare parts would lose.
         const named = tree.slice(1).find(Array.isArray)
         const roofBottom = op === '⿳' && middle === '𠆢' && named === tree[2]
+        if (this.separate && !roofBottom) continue
         if (!roofBottom && !this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
         try { drawings.push(this.node(tree, region, atRoot, sideBySide)) } catch (error) { if (!(error instanceof LookupError)) throw error }
       }
