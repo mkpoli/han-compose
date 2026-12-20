@@ -44,6 +44,13 @@ describe('𭀠 / 𭀣 / ⿻⿸𫡏乚口 native 免/兔 top-replacement (#841)',
       expect(headBox[3]).toBeGreaterThan(bodyBox[3] + 100)
       expect(headBox[1]).toBeGreaterThan(bodyBox[1] + 0.5 * (bodyBox[3] - bodyBox[1]))
       expect(headBox[2] - headBox[0]).toBeGreaterThan(0.55 * (bodyBox[2] - bodyBox[0]))
+      // Weight compensation is baked into the stripped body when compressed in a compound slot.
+      const narrowParts = c.compose('⿰亻⿻⿸𫡏乚口')
+      const narrowBody = narrowParts.find(p => p.origin === 'body from 免')
+      expect(narrowBody).toBeDefined()
+      if (c.weighted) {
+        expect(narrowBody.part.box).not.toEqual(body.part.box)
+      }
     })
   }
 })

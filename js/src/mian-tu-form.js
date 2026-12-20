@@ -136,18 +136,31 @@ function ringToContour(ring) {
   return { ops, light: ring, heavy: ring }
 }
 
-/** Remove the top ⺈ from a native 免 or 兔 part while keeping 口 + 丿 + 乚 (+ 丶) intact.
- * @param {any} donor */
-function stripTopRoof(donor) {
-  const lightRings = rings(donor.contours, donor.contours.map((/** @type {any} */ c) => c.light), 12)
-  const cut = measureMouthCut(lightRings, donor.box)
+/** Interpolate one contour's master coordinates at `weight = [wx, wy]`.
+ * @param {any} contour @param {number[]} weight @returns {Float64Array} */
+function weightedPoints(contour, [wx, wy]) {
+  const { light, heavy } = contour
+  if ((!wx && !wy) || !heavy) return light
+  const out = new Float64Array(light.length)
+  for (let i = 0; i < light.length; i += 2) {
+    out[i] = light[i] + wx * (heavy[i] - light[i])
+    out[i + 1] = light[i + 1] + wy * (heavy[i + 1] - light[i + 1])
+  }
+  return out
+}
+
+/** Remove the top ⺈ from a native 免 or 兔 part at `weight` while keeping 口 + 丿 + 乚 (+ 丶) intact.
+ * @param {any} donor @param {number[]} weight */
+function stripTopRoof(donor, weight) {
+  const weightedRings = rings(donor.contours, donor.contours.map((/** @type {any} */ c) => weightedPoints(c, weight)), 12)
+  const cut = measureMouthCut(weightedRings, donor.box)
   if (!cut) return null
   const [x0, y0, x1, y1] = donor.box, h = y1 - y0
   const rects = [
     [x0 - 50, cut.yCut, x1 + 50, y1 + 50],
     [x0 - 50, cut.yCut - 0.20 * h, cut.mouthLeft - 6, y1 + 50],
   ]
-  const clipped = clipSubtract(lightRings, rects)
+  const clipped = clipSubtract(weightedRings, rects)
   if (!clipped.length) return null
   const contours = clipped.map(ringToContour)
   const boxes = contours.map(c => pointsBox(c.light))
@@ -172,8 +185,6 @@ export function mianTuParts(composer, node, region, atRoot = false) {
   const record = composer.glyphRecord(base)
   if (!record) return null
   const donor = partOf(record)
-  const stripped = stripTopRoof(donor)
-  if (!stripped) return null
   const target = atRoot
     ? fitted(donor.box, region, composer.C.STRETCH)
     : fitted(donor.box, region, Math.max(composer.C.STRETCH, 1.85))
@@ -206,8 +217,10 @@ export function mianTuParts(composer, node, region, atRoot = false) {
       return dir * Math.min(limit, (1 / scale[axis] - 1) / ratio[axis])
     })
   }
+  const stripped = stripTopRoof(donor, whole.weight)
+  if (!stripped) return null
   const bodyPart = {
-    ...placed(stripped.part, stripped.part.box, mapped(stripped.part.box, donor.box, whole.target), partInk(stripped.part), `body from ${base}`, whole.weight),
+    ...placed(stripped.part, stripped.part.box, mapped(stripped.part.box, donor.box, whole.target), partInk(stripped.part), `body from ${base}`, [0, 0]),
     fixed: true,
   }
   const [dx0, dy0, dx1, dy1] = donor.box, dh = dy1 - dy0
