@@ -261,6 +261,7 @@ const BOX_BODY = 0.85
 // Covers whose only ink below the bar is their side strokes. 穴 and 雨 hang a middle stroke too,
 // where a child touching it is drawn as it is.
 const SIDE_COVERS = new Set(['宀', '冖', '&X-00004;', '{4}'])
+const ENCLOSURE_CROWNS = new Set(['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)'])
 // Covers whose upper edge is their bar: below a stack they close on the part above, as 學 and 覺
 // set the 冖 on the 𦥑. 宀 and 穴 carry a dot above the bar, which would meet the part first.
 const CLOSING_COVERS = new Set(['冖', '雨'])
@@ -6666,6 +6667,14 @@ export class Composer {
         const run = [pair, kids[at], kids[at + 1]]
         if (isComponentForm(keyOf(run), this.fontStyle)) return at ? [pair, kids[0], run] : [pair, run, kids[2]]
       }
+    }
+    // A crown stacked over an upper-left enclosure whose outer frame joins it into an explicitly
+    // supported enclosure-crown form (e.g. ⿱⺊⿸{84}X → ⿸⿱⺊{84}X, i.e. 虍's hood {13} over X)
+    // keeps leaf order unchanged without regrouping unrelated prepared crowns like ⿱宀儿.
+    if (op === '⿱' && kids.length === 2 && Array.isArray(kids[1]) && kids[1][0] === '⿸' && kids[1].length === 3 && !node.note && !kids[1].note) {
+      const crown = ['⿱', kids[0], kids[1][1]]
+      const crownKey = keyOf(crown)
+      if (ENCLOSURE_CROWNS.has(crownKey) && isComponentForm(crownKey, this.fontStyle)) return ['⿸', crown, kids[1][2]]
     }
     return Object.assign([op, ...kids], node.note ? { note: node.note } : {})
   }
