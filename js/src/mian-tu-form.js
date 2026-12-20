@@ -112,13 +112,21 @@ function replaceHead(donor, arrow, spec, headRuns) {
     const preceding = /** @type {number[][]} */ (spec.runs.slice(0, spec.bridge))
     const command = preceding.reduce((n, [, start, end]) => n + end - start + 1, 0)
     const offset = body.ops.slice(0, command).reduce((/** @type {number} */ n, /** @type {any} */ op) => n + 2 * op[1], 0)
+    const lightA = body.light.slice(offset - 2, offset), lightB = body.light.slice(offset, offset + 2)
     for (const master of /** @type {const} */ (['light', 'heavy'])) {
       const points = body[master], a = points.slice(offset - 2, offset), b = points.slice(offset, offset + 2)
-      const nx = spec.neck ? endpoint(donor.contours[spec.neck[0]], spec.neck[1], master)[0] : b[0]
-      const y = barHeight(seated, (a[0] + nx) / 2, master)
+      let ax = a[0], nx = spec.neck ? endpoint(donor.contours[spec.neck[0]], spec.neck[1], master)[0] : b[0]
+      const headPoints = Float64Array.from(points)
+      if (spec.stem) {
+        ax = spec.stem[0] + (a[0] - lightA[0])
+        nx = spec.stem[1] + (b[0] - lightB[0])
+        headPoints[offset - 2] = ax
+        headPoints[offset] = nx
+      }
+      const y = barHeight(seated, (ax + nx) / 2, master)
       if (y === null) return null
-      const bridge = [a[0], y, nx, y, ...(spec.neck ? [nx, a[1]] : [])]
-      body[master] = Float64Array.from([...points.slice(0, offset), ...bridge, ...points.slice(offset)])
+      const bridge = [ax, y, nx, y, ...(spec.neck ? [nx, a[1]] : [])]
+      body[master] = Float64Array.from([...headPoints.slice(0, offset), ...bridge, ...headPoints.slice(offset)])
     }
     body.ops.splice(command, 0, ...Array.from({ length: spec.neck ? 3 : 2 }, () => ['L', 1, false]))
   }
