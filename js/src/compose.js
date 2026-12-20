@@ -2152,7 +2152,7 @@ export class Composer {
       if (typeof described === 'string' && ENCLOSED_DEER.has(described)) return { ...found, e: described }
     }
     const alias = Object.hasOwn(sequenceAliases, key) ? sequenceAliases[key] : null
-    if (alias && !this.excluded(alias) && this.glyph(alias)) return { ...(found ?? {}), e: alias }
+    if (alias && !this.excluded(alias) && this.glyph(alias)) return { ...found, e: alias }
     return found
   }
   /** @param {string} key */
@@ -2325,7 +2325,7 @@ export class Composer {
     // ⿰女⿱茲心 names no character, but 嬨, spelled with 兹, draws 茲 in Noto Sans CJK JP.
     if (twins.some(leaf => HEAD_TWINS.has(leaf))) {
       const other = mapLeaves(node, leaf => HEAD_TWINS.get(leaf) ?? leaf)
-      return agrees(this.bySequence(keyOf(other))) ?? agrees(this.bySequence(keyOf(this.joined(other))))
+      return agrees(this.bySequence(keyOf(other))) ?? agrees(this.joinedEncoded(other))
     }
     return null
   }
@@ -2636,18 +2636,29 @@ export class Composer {
   /** The encoded glyph supported by the description's normalization evidence. */
   /** `node` with each operand that spells a drawn character replaced by that character, from the
    *  innermost out: ⿱艹⿰口南 as ⿱艹喃 (`_joined`). */
-  joined(node) {
+  joined(node, foldVariants = true) {
     if (!Array.isArray(node)) {
+      if (!foldVariants) return node
       const base = typeof node === 'string' && Object.hasOwn(atomicVariants, node) ? atomicVariants[node] : null
       return base && !this.excluded(node) && !this.excluded(base) ? base : node
     }
     return mapOperands(node, child => {
-      const operand = this.joined(child)
-      if (!Array.isArray(operand) || this.spelled.has(keyOf(operand))) return operand
-      const named = this.bySequence(keyOf(operand))
-      const name = this.grassGlyph(operand, named)
-      return name && !this.excluded(name) ? name : operand
+      const literal = this.joined(child, false)
+      if (Array.isArray(literal) && !this.spelled.has(keyOf(literal))) {
+        const name = this.grassGlyph(literal, this.bySequence(keyOf(literal)))
+        if (name && !this.excluded(name)) return name
+      }
+      if (!foldVariants) return literal
+      const folded = this.joined(child, true)
+      if (Array.isArray(folded) && !this.spelled.has(keyOf(folded))) {
+        const name = this.grassGlyph(folded, this.bySequence(keyOf(folded)))
+        if (name && !this.excluded(name)) return name
+      }
+      return folded
     })
+  }
+  joinedEncoded(node) {
+    return this.bySequence(keyOf(this.joined(node, false))) ?? this.bySequence(keyOf(this.joined(node, true)))
   }
   bySequence(key) {
     try { return this.resolution(this.parse(key)).encoded } catch { return null }
@@ -2673,7 +2684,7 @@ export class Composer {
     if (typeof node !== 'string') {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
-      const joined = this.bySequence(keyOf(this.joined(node)))
+      const joined = this.spelled.has(keyOf(node)) ? null : this.joinedEncoded(node)
       if (joined && !this.excluded(joined) && !seen.has(joined) && this.rec(joined)?.G) return this.ink(joined, seen)
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
@@ -2708,7 +2719,7 @@ export class Composer {
     }
     const key = this.renderKey(node), record = this.rec(key)
     if (!this.excluded(key) && record?.G) return record.G.p.length
-    const joined = this.bySequence(keyOf(this.joined(node)))
+    const joined = this.spelled.has(keyOf(node)) ? null : this.joinedEncoded(node)
     if (joined && !this.excluded(joined) && !seen.has(joined) && this.rec(joined)?.G) return this.rec(joined).G.p.length
     const counts = node.slice(1).map(n => this.outlines(n, seen))
     return counts.every(Boolean) ? counts.reduce((a, b) => a + b, 0) : 0
@@ -4934,7 +4945,7 @@ export class Composer {
     let encoded = typeof node === 'string' ? node : hasRepetition ? null : this.spelled.has(key) ? null : this.bySequence(key)
     // A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own sequence is
     // ⿱艹喃) is that character (`_joined`).
-    if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.bySequence(keyOf(this.joined(node)))
+    if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.joinedEncoded(node)
     if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
@@ -5075,7 +5086,7 @@ export class Composer {
     node = (written === node ? this.groupedStack(node) : null) ?? written
     // A row regrouped into pairs may now spell a character (⿲氵木目 as ⿰氵⿰木目, which is 湘): it
     // is drawn as that character is.
-    if (!this.separate && !hasRepetition && keyOf(node) !== key && !this.spelled.has(keyOf(node)) && this.bySequence(keyOf(this.joined(node))))
+    if (!this.separate && !hasRepetition && keyOf(node) !== key && !this.spelled.has(keyOf(node)) && this.joinedEncoded(node))
       return this.drawNode(node, region, atRoot, sideBySide, regroup)
     const op = node[0], children = node.slice(1)
     if (regroup && this.hosted && !this.separate && (op === '⿲' || op === '⿳') && children.length === 3 &&
@@ -5091,7 +5102,7 @@ export class Composer {
         // Only a pairing that names a character the fonts draw: the three-part layout has rules
         // of its own (a cover over a middle band) that a pairing of bare parts would lose.
         const named = tree.slice(1).find(Array.isArray)
-        if (!this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
+        if (!this.joinedEncoded(named) && !this.joinedEncoded(tree)) continue
         try { drawings.push(this.node(tree, region, atRoot, sideBySide)) } catch (error) { if (!(error instanceof LookupError)) throw error }
       }
       return drawings.reduce((best, drawing) => evenness(drawing) > evenness(best) ? drawing : best)

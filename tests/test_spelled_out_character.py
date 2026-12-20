@@ -63,3 +63,16 @@ def test_an_aliased_description_takes_the_character_metrics() -> None:
     node = C.parse("⿱亠⿻人⿱从丛")
     assert c.ink(node) == c.ink("爽")
     assert c._outlines(node) == c._outlines("爽")
+
+
+def test_a_literal_operand_identity_is_kept_before_folding_variants() -> None:
+    c = _composer({"吕": "吕", "呂": "呂", "丨": "丨", "心": "心", "串": "⿻吕丨", "患": "⿱串心"})
+    assert C.atomic_variants()["吕"] == "呂"
+    assert c._joined(C.parse("⿱⿻吕丨心")) == ("⿱", "串", "心")
+    assert [p.origin for p in c.compose("⿱⿻吕丨心")] == ["glyph 患"]
+
+
+def test_a_literal_joined_outer_sequence_beats_folding_top_level_variants() -> None:
+    c = _composer({"礻": "礻", "示": "示", "口": "口", "南": "南", "喃": "⿰口南", "𥘉": "⿰礻喃"})
+    assert C.atomic_variants()["礻"] == "示"
+    assert [p.origin for p in c.compose("⿰礻⿰口南")] == ["glyph 𥘉"]

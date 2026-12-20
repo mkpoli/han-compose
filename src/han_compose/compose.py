@@ -2731,9 +2731,7 @@ class Composer:
         if isinstance(node, tuple):
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
-            name = None if key(node) in self.spelled else self.by_sequence.get(key(node))
-            if name is None and key(node) not in self.spelled:
-                name = self.by_sequence.get(key(self._joined(node)))
+            name = None if key(node) in self.spelled else self._joined_encoded(node)
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
@@ -4603,25 +4601,41 @@ class Composer:
                 part.target = mapped(part.target, frame, region)
         return parts
 
-    def _joined(self, node: Node) -> Node:
+    def _joined(self, node: Node, *, fold_variants: bool = True) -> Node:
         """`node` with each operand that spells a drawn character replaced by that character, from
-        the innermost out: ⿱艹⿰口南 as ⿱艹喃; an atomic variant names the character it is
-        written as (𮝾 as 辰, so ⿱雨⿱曲𮝾 as ⿱雨農)."""
+        the innermost out: ⿱艹⿰口南 as ⿱艹喃. When `fold_variants` is set, an operand that does
+        not already name a character also folds atomic variants (𮝾 as 辰, so ⿱雨⿱曲𮝾 as ⿱雨農)."""
         if type(node) is not tuple:
-            if isinstance(node, str):
+            if fold_variants and isinstance(node, str):
                 base = atomic_variants().get(node)
                 if base is not None and node not in self.exclude and base not in self.exclude:
                     return base
             return node
         operands = []
         for operand in node[1:]:
-            operand = self._joined(operand)
-            if type(operand) is tuple and key(operand) not in self.spelled:
-                name = self.by_sequence.get(key(operand))
+            literal = self._joined(operand, fold_variants=False)
+            resolved: Node | None = None
+            if type(literal) is tuple and key(literal) not in self.spelled:
+                name = self.by_sequence.get(key(literal))
                 if name is not None and name not in self.exclude:
-                    operand = name
-            operands.append(operand)
+                    resolved = name
+            if resolved is None and fold_variants:
+                folded = self._joined(operand, fold_variants=True)
+                if type(folded) is tuple and key(folded) not in self.spelled:
+                    name = self.by_sequence.get(key(folded))
+                    if name is not None and name not in self.exclude:
+                        resolved = name
+                if resolved is None:
+                    resolved = folded
+            operands.append(literal if resolved is None else resolved)
         return (node[0], *operands)
+
+    def _joined_encoded(self, node: Node) -> str | None:
+        """The drawn character `node` names: literally, after joining literal operands, or after
+        folding atomic variants."""
+        return (self.by_sequence.get(key(node))
+                or self.by_sequence.get(key(self._joined(node, fold_variants=False)))
+                or self.by_sequence.get(key(self._joined(node, fold_variants=True))))
 
     def _foreign(self, char: str) -> bool:
         """Whether only a fallback font of another design draws `char`."""
@@ -4657,7 +4671,7 @@ class Composer:
         if encoded is None and type(node) is tuple and key(node) not in self.spelled:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
             # sequence is ⿱艹喃) is that character.
-            encoded = self.by_sequence.get(key(self._joined(node)))
+            encoded = self._joined_encoded(node)
         if at_root and not isinstance(node, str):
             # Characters sharing a sequence (申 由 甲 are all ⿻日丨): the one redrawn is the one
             # excluded, never another that happens to have the same sequence.
@@ -5423,9 +5437,7 @@ class Composer:
                 except ValueError:
                     pass
             return 0
-        name = None if key(node) in self.spelled else self.by_sequence.get(key(node))
-        if name is None and key(node) not in self.spelled:
-            name = self.by_sequence.get(key(self._joined(node)))
+        name = None if key(node) in self.spelled else self._joined_encoded(node)
         if name is not None and name not in seen and name not in self.exclude:
             glyph = self.font.glyph(name)
             if glyph is not None:

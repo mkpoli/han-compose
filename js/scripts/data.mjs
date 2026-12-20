@@ -60,7 +60,7 @@ for (const name of ['fallback-characters.json', 'bundled-coverage.json']) {
 }
 // Atomic variants (丄 as 上) and attested alternate descriptions (⿱亠⿻人⿱从丛 as 爽), read by the
 // browser composer from the repository's vocab tables.
-const vocab = name => readFileSync(join(root, '..', 'data', 'vocab', name), 'utf8').split('\n')
+const vocab = name => readFileSync(join(root, '..', 'data', 'vocab', name), 'utf8').split(/\r?\n/)
   .filter(line => line && !line.startsWith('#')).slice(1).map(line => line.split('\t'))
 writeFileSync(join(into, 'atomic-variants.json'), JSON.stringify(Object.fromEntries(
   vocab('han-atomic.tsv').filter(([char, entry]) => char !== entry))))
