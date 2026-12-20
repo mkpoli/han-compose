@@ -673,8 +673,7 @@ const envYaoPartCache = new Map()
 export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif', env = '') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
   const envD = env ? (envYaoOutlines[fontStyle]?.[env]?.[formId] ?? null) : null
-  const isReturning = formId === 'returning' || formId === 'folded-returning'
-  const faceKey = envD ? `${fontStyle}:${env}` : (isReturning && fontStyle !== 'serif' ? fontStyle : '')
+  const faceKey = envD ? `${fontStyle}:${env}` : (fontStyle !== 'serif' ? fontStyle : '')
   const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
