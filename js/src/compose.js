@@ -6667,6 +6667,12 @@ export class Composer {
         if (isComponentForm(keyOf(run), this.fontStyle)) return at ? [pair, kids[0], run] : [pair, run, kids[2]]
       }
     }
+    // A crown stacked over an upper-left enclosure whose outer frame joins it into one prepared
+    // form (e.g. ⿱⺊⿸{84}X → ⿸⿱⺊{84}X, i.e. 虍's hood {13} over X) keeps leaf order unchanged.
+    if (op === '⿱' && kids.length === 2 && Array.isArray(kids[1]) && kids[1][0] === '⿸' && kids[1].length === 3 && !node.note && !kids[1].note) {
+      const crown = ['⿱', kids[0], kids[1][1]]
+      if (isComponentForm(keyOf(crown), this.fontStyle)) return ['⿸', crown, kids[1][2]]
+    }
     return Object.assign([op, ...kids], node.note ? { note: node.note } : {})
   }
 
