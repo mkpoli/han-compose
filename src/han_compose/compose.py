@@ -4682,10 +4682,55 @@ class Composer:
             return None
         return self._cut_stroke(own) or (self._chain_stroke(own) if char == stroke else None)
 
+    def _native_2e77e(self) -> Part | None:
+        """Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
+        bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph."""
+        if self.font.has("𮝾") or any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
+            return None
+        chen, gun = self.font.glyph("辰"), self.font.glyph("丨")
+        if not (chen and gun):
+            return None
+        x0, _, x1, _ = chen.box
+        cx = x0 + 0.54 * (x1 - x0)
+        ys = []
+        for contour in chen.contours:
+            pts = contour.light
+            n = len(pts)
+            for i in range(n):
+                ax, ay = pts[i]
+                bx, by = pts[(i + 1) % n]
+                if (ax <= cx < bx) or (bx <= cx < ax):
+                    ys.append(ay + (cx - ax) / (bx - ax) * (by - ay))
+        ys.sort()
+        bars = sorted(
+            ((ys[i], ys[i + 1]) for i in range(0, len(ys) - 1, 2) if ys[i + 1] - ys[i] > 10),
+            key=lambda b: b[0],
+            reverse=True,
+        )
+        if len(bars) < 3:
+            return None
+        y_hi = (bars[1][0] + bars[1][1]) / 2
+        y_lo = (bars[2][0] + bars[2][1]) / 2
+        if y_hi <= y_lo:
+            return None
+        gx0, gy0, gx1, gy1 = gun.box
+        gcx, gh = (gx0 + gx1) / 2, max(1e-6, gy1 - gy0)
+
+        def xf(arr: np.ndarray) -> np.ndarray:
+            out = arr.copy()
+            out[:, 0] = cx + (out[:, 0] - gcx)
+            out[:, 1] = y_lo + (out[:, 1] - gy0) * ((y_hi - y_lo) / gh)
+            return out
+
+        stem = [replace(c, light=xf(c.light), heavy=xf(c.heavy)) for c in gun.contours]
+        return Part(list(chen.contours) + stem)
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
+        if char == "𮝾" and (native := self._native_2e77e()) is not None:
+            return native
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
         from .stroke_donors import stroke_donor
@@ -5571,7 +5616,7 @@ class Composer:
         self._reference_context()
         if isinstance(node, str):
             if node not in self.exclude:
-                glyph = self.font.glyph(node)
+                glyph = self._leaf_glyph(node) if node == "𮝾" else self.font.glyph(node)
                 return len(glyph.contours) if glyph else 0
             if node in self.sequences and node not in seen:
                 try:
