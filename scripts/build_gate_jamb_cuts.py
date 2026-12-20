@@ -1,9 +1,12 @@
-"""Lift gate-jamb forms `⿸厂コ` (left jamb of 𨳇), `⿹𠃌匚` (right jamb of 𨳇), and
-`⿰⿸厂コ⿹𠃌匚` (full 𨳇 = [left, right]) from each face's native `門` across all six faces.
+"""Lift gate-jamb forms from each face's native `門` across all six faces:
 
-Each face removes only the middle horizontal bar of each jamb from its native `門`,
-keeping outer outlines untouched and preserving `wght=400`/`wght=900` VF masters for
-Noto Sans and Noto Serif.
+1. `⿸厂コ`, `⿹𠃌匚`, and `⿰⿸厂コ⿹𠃌匚` (3-bar gate jambs for 𢛀, 𱨷, etc.):
+   native `門` with only the top half of each jamb's inner vertical stroke removed
+   (between the top horizontal bar and the middle horizontal bar).
+2. `⿾尸` (`#(-𠃌丨b一)`) and `⿰尸⿾尸` (`⿰尸#(-𠃌丨b一)`):
+   native `門` with the middle horizontal bar removed (2-bar variant of 門).
+
+Preserves `wght=400`/`wght=900` VF masters for Noto Sans and Noto Serif.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pathops
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -41,9 +45,17 @@ FONT_FILES = {
 OUT = ROOT / "js/src/gate-jamb-forms.json"
 
 # Noto Sans & Serif already separate the middle bars into their own contours.
-SEPARATE_CONTOURS: dict[str, dict[str, list[int]]] = {
+SEPARATE_2BAR: dict[str, dict[str, list[int]]] = {
     "sans": {"left": [5, 3], "right": [2, 4]},
     "serif": {"left": [0, 3, 5], "right": [1, 2, 7]},
+}
+
+# Cut boxes for removing only the top half of each jamb's inner vertical stroke in the 4 static fonts.
+STATIC_TOP_INNER_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[float, float, float, float]]] = {
+    "woodblock": ((386, 666, 490, 771), (530, 666, 601, 771)),
+    "regular": ((394, 529, 490, 625), (550, 554, 634, 645)),
+    "fangsong": ((388, 603, 480, 684), (535, 590, 624, 672)),
+    "pen-writing": ((375, 593, 445, 687), (530, 596, 599, 685)),
 }
 
 
@@ -78,12 +90,40 @@ def _poly(pts: list[tuple[float, float]]) -> list[tuple[str, tuple[Any, ...]]]:
     return ops
 
 
+def _rect(x0: float, y0: float, x1: float, y1: float) -> list[tuple[str, tuple[Any, ...]]]:
+    return _poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+
+
 def _splice_contour(
     contour: list[tuple[str, tuple[Any, ...]]],
     start_idx: int,
     end_idx: int,
 ) -> list[tuple[str, tuple[Any, ...]]]:
     return contour[: start_idx + 1] + contour[end_idx:]
+
+
+def _subtract_rect(
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+    box: tuple[float, float, float, float],
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    src = pathops.Path()
+    pen = src.getPen()
+    for c in contours:
+        for op, args in c:
+            getattr(pen, op)(*args)
+    cutter = pathops.Path()
+    cpen = cutter.getPen()
+    x0, y0, x1, y1 = box
+    cpen.moveTo((x0, y0))
+    cpen.lineTo((x1, y0))
+    cpen.lineTo((x1, y1))
+    cpen.lineTo((x0, y1))
+    cpen.closePath()
+    diff = pathops.Path()
+    pathops.difference([src], [cutter], diff.getPen())
+    rp = RecordingPen()
+    diff.draw(rp)
+    return _split_contours(rp.value)
 
 
 def _contours_to_compact(
@@ -144,33 +184,110 @@ def _merge_vf_compact(
     return merged
 
 
-def _extract_static_jambs(
+def _extract_vf_open_top_jambs(
+    style: str,
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    """Build ⿸厂コ and ⿹𠃌匚 from Sans/Serif 門 with topology identical across wght=400 and wght=900."""
+    if style == "sans":
+        # c0: left mid bar, c1: right mid bar, c2: right leg, c3: left 3-sided box, c4: right 3-sided box, c5: left leg
+        c0, c1, c2, c3, c4, c5 = contours
+        # Left c3 vertices: [0]=(xL, yTopOut), [1]=(xR, yTopOut), [2]=(xR, yBotOut), [3]=(xL, yBotOut),
+        # [4]=(xL, yBotIn), [5]=(xIn, yBotIn), [6]=(xIn, yTopIn), [7]=(xL, yTopIn)
+        xL, yTopOut = c3[0][1][0]
+        xR = c3[1][1][0][0]
+        yBotOut = c3[2][1][0][1]
+        yBotIn = c3[4][1][0][1]
+        xIn = c3[5][1][0][0]
+        yTopIn = c3[6][1][0][1]
+        yMidTop = c0[0][1][0][1]
+        # Top bar (attaches to c5 = 厂) + lower right vertical + bottom bar (joins c0 = コ)
+        left_top = _poly([(xL, yTopOut), (xR, yTopOut), (xR, yTopIn), (xL, yTopIn)])
+        left_low = _poly([(xIn, yMidTop), (xR, yMidTop), (xR, yBotOut), (xL, yBotOut), (xL, yBotIn), (xIn, yBotIn)])
+        left = [c5, left_top, c0, left_low]
+
+        # Right c4 vertices: [0]=(xR, yTopOut), [1]=(xR, yTopIn), [2]=(xIn, yTopIn), [3]=(xIn, yBotIn),
+        # [4]=(xR, yBotIn), [5]=(xR, yBotOut), [6]=(xL, yBotOut), [7]=(xL, yTopOut)
+        rxR, ryTopOut = c4[0][1][0]
+        ryTopIn = c4[1][1][0][1]
+        rxIn = c4[2][1][0][0]
+        ryBotIn = c4[3][1][0][1]
+        ryBotOut = c4[5][1][0][1]
+        rxL = c4[6][1][0][0]
+        ryMidTop = c1[0][1][0][1]
+        right_top = _poly([(rxR, ryTopOut), (rxR, ryTopIn), (rxL, ryTopIn), (rxL, ryTopOut)])
+        right_low = _poly([(rxIn, ryMidTop), (rxIn, ryBotIn), (rxR, ryBotIn), (rxR, ryBotOut), (rxL, ryBotOut), (rxL, ryMidTop)])
+        right = [c2, right_top, c1, right_low]
+        return left, right
+
+    if style == "serif":
+        # c0: left 厂, c1: right top+left-vertical, c2: right leg+hook, c3: left right-vertical+serif,
+        # c4: left mid bar, c5: left bot bar, c6: right mid bar, c7: right bot bar
+        c0, c1, c2, c3, c4, c5, c6, c7 = contours
+        # Left: shift top corner serif of c3 (ops 0..4) down to sit on c4's top edge!
+        y_c3_bar = c3[0][1][0][1]
+        y_c4_top = c4[0][1][0][1]
+        dy_l = y_c4_top - y_c3_bar
+        c3_short = []
+        for idx, (op, pts) in enumerate(c3):
+            if idx <= 4:
+                c3_short.append((op, tuple((x, y + dy_l) for x, y in pts)))
+            else:
+                c3_short.append((op, pts))
+        left = [c0, c4, c5, c3_short]
+
+        # Right: split c1 into top bar (ops 0..6 closed) and lower left vertical (from y_c6_top down to c1's foot ops 7..9)
+        y_c6_top = c6[0][1][0][1]
+        # c1[0]=(xL, yTop), c1[1..2]=(xL, yCap), c1[3]=(xIn, yTop), c1[4]=(xR, yTop), c1[5]=(xR, yBot), c1[6]=(xIn, yBot)
+        xL = c1[0][1][0][0]
+        xIn = c1[6][1][0][0]
+        c1_top = c1[:7] + [("lineTo", ((xL, c1[6][1][0][1]),)), ("closePath", ())]
+        c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
+        right = [c2, c1_top, c6, c7, c1_low]
+        return left, right
+
+    raise ValueError(f"Unsupported VF style: {style}")
+
+
+def _extract_static_2bar(
     style: str,
     contours: list[list[tuple[str, tuple[Any, ...]]]],
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
     if style == "woodblock":
-        # Merge lower+upper counters (c0+c1 for left, c2+c3 for right) while keeping outer c4/c5 untouched.
         left_hole = _poly([(160, 771), (386, 771), (386, 539), (142, 539), (142, 748)])
         right_hole = _poly([(615, 771), (837, 771), (837, 539), (601, 539), (601, 752)])
         return [contours[4], left_hole], [contours[5], right_hole]
     if style == "regular":
-        # Merge lower+upper counters preserving every curve of the outer walls:
-        # Left: c1[0..6] (bottom edge up right wall) + c2[7..13] (upper right wall around top to left wall)
         left_hole = contours[1][:7] + contours[2][7:14] + [("closePath", ())]
-        # Right: c4[0..8] + c5[8..13]
         right_hole = contours[4][:9] + contours[5][8:14] + [("closePath", ())]
         return [contours[0], left_hole], [contours[3], right_hole]
     if style == "fangsong":
-        # Splice out the inward middle-bar tooth from each counter (c2 for left, c3 for right).
         left_hole = _splice_contour(contours[2], 9, 17)
         right_hole = _splice_contour(contours[3], 6, 12)
         return [contours[1], left_hole], [contours[0], right_hole]
     if style == "pen-writing":
-        # Merge lower+upper quad counters (c3+c5 for left, c2+c4 for right).
         left_hole = _poly([(380, 687), (368, 452), (189, 440), (189, 670)])
         right_hole = _poly([(807, 703), (805, 475), (603, 463), (597, 685)])
         return [contours[1], left_hole], [contours[0], right_hole]
     raise ValueError(f"Unsupported static style: {style}")
+
+
+def _extract_static_open_top(
+    style: str,
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    left_cut, right_cut = STATIC_TOP_INNER_CUTS[style]
+    if style == "woodblock":
+        left_src, right_src = [contours[4], contours[0], contours[1]], [contours[5], contours[2], contours[3]]
+    elif style == "regular":
+        left_src, right_src = [contours[0], contours[1], contours[2]], [contours[3], contours[4], contours[5]]
+    elif style == "fangsong":
+        left_src, right_src = [contours[1], contours[2]], [contours[0], contours[3]]
+    elif style == "pen-writing":
+        left_src, right_src = [contours[1], contours[3], contours[5]], [contours[0], contours[2], contours[4]]
+    else:
+        raise ValueError(f"Unsupported static style: {style}")
+    return _subtract_rect(left_src, left_cut), _subtract_rect(right_src, right_cut)
 
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
@@ -179,6 +296,8 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         "⿸厂コ": {},
         "⿹𠃌匚": {},
         "⿰⿸厂コ⿹𠃌匚": {},
+        "⿾尸": {},
+        "⿰尸⿾尸": {},
     }
     for style, filename in FONT_FILES.items():
         tt = TTFont(fonts_dir / filename)
@@ -190,26 +309,39 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         gs_light[gn].draw(rp)
         contours = _split_contours(rp.value)
 
-        if style in SEPARATE_CONTOURS:
-            left_l = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["left"]], style, upm)
-            right_l = _contours_to_compact([contours[i] for i in SEPARATE_CONTOURS[style]["right"]], style, upm)
+        if style in SEPARATE_2BAR:
+            # 3-bar open-top (⿸厂コ / ⿹𠃌匚)
+            ol_l, or_l = _extract_vf_open_top_jambs(style, contours)
+            open_l_c = _contours_to_compact(ol_l, style, upm)
+            open_r_c = _contours_to_compact(or_l, style, upm)
+            # 2-bar (⿰尸⿾尸)
+            two_l_c = _contours_to_compact([contours[i] for i in SEPARATE_2BAR[style]["left"]], style, upm)
+            two_r_c = _contours_to_compact([contours[i] for i in SEPARATE_2BAR[style]["right"]], style, upm)
             if is_vf:
                 gs_heavy = tt.getGlyphSet(location={"wght": 900})
                 rp_h = RecordingPen()
                 gs_heavy[gn].draw(rp_h)
                 contours_h = _split_contours(rp_h.value)
-                left = _merge_vf_compact(left_l, _contours_to_compact([contours_h[i] for i in SEPARATE_CONTOURS[style]["left"]], style, upm))
-                right = _merge_vf_compact(right_l, _contours_to_compact([contours_h[i] for i in SEPARATE_CONTOURS[style]["right"]], style, upm))
+                ol_h, or_h = _extract_vf_open_top_jambs(style, contours_h)
+                open_l = _merge_vf_compact(open_l_c, _contours_to_compact(ol_h, style, upm))
+                open_r = _merge_vf_compact(open_r_c, _contours_to_compact(or_h, style, upm))
+                two_l = _merge_vf_compact(two_l_c, _contours_to_compact([contours_h[i] for i in SEPARATE_2BAR[style]["left"]], style, upm))
+                two_r = _merge_vf_compact(two_r_c, _contours_to_compact([contours_h[i] for i in SEPARATE_2BAR[style]["right"]], style, upm))
             else:
-                left, right = left_l, right_l
+                open_l, open_r, two_l, two_r = open_l_c, open_r_c, two_l_c, two_r_c
         else:
-            left_c, right_c = _extract_static_jambs(style, contours)
-            left = _contours_to_compact(left_c, style, upm)
-            right = _contours_to_compact(right_c, style, upm)
+            ol_c, or_c = _extract_static_open_top(style, contours)
+            open_l = _contours_to_compact(ol_c, style, upm)
+            open_r = _contours_to_compact(or_c, style, upm)
+            tl_c, tr_c = _extract_static_2bar(style, contours)
+            two_l = _contours_to_compact(tl_c, style, upm)
+            two_r = _contours_to_compact(tr_c, style, upm)
 
-        out["⿸厂コ"][style] = [left]
-        out["⿹𠃌匚"][style] = [right]
-        out["⿰⿸厂コ⿹𠃌匚"][style] = [left, right]
+        out["⿸厂コ"][style] = [open_l]
+        out["⿹𠃌匚"][style] = [open_r]
+        out["⿰⿸厂コ⿹𠃌匚"][style] = [open_l + open_r]
+        out["⿾尸"][style] = [two_r]
+        out["⿰尸⿾尸"][style] = [two_l + two_r]
     return out
 
 

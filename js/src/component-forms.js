@@ -210,7 +210,7 @@ for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
   const map = styles[style] ??= new Map()
   for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
 }
-// Gate jambs ⿸厂コ, ⿹𠃌匚, and full 𨳇 (⿰⿸厂コ⿹𠃌匚), cut from each face's native 門.
+// Gate jambs ⿸厂コ, ⿹𠃌匚, and ⿰⿸厂コ⿹𠃌匚 (open top-inner vertical), plus 2-bar ⿾尸 / ⿰尸⿾尸, from native 門.
 for (const [style, groups] of Object.entries(gateJambForms['⿸厂コ'])) {
   (styles[style] ??= new Map()).set('⿸厂コ', { ...formOf(groups), donors: ['門'] })
 }
@@ -218,8 +218,17 @@ for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
   (styles[style] ??= new Map()).set('⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
 for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
-  // Store as one group so separate-mode editing still decomposes ⿰ into its operands.
-  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf([groups.flat()]), donors: ['門'] })
+  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿾尸', '#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰尸⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿰尸⿾尸', '⿰尸#(-𠃌丨b一)']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
