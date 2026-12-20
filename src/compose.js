@@ -3724,7 +3724,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region))
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -9644,6 +9644,61 @@ export class Composer {
     return this.flatten(groups)
   }
 
+  /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):
+   *  冂 sits in the lower 87% of the region while 久 spans from the top of the region into 冂's
+   *  interior cavity so its first 撇 pierces above 冂's top bar and its ㇇/乀 stay inside 冂. */
+  jiuJiongPierceBoxes(children, region) {
+    if (children.length !== 2) return null
+    const jiuIdx = children[0] === '久' && children[1] === '冂' ? 0
+      : children[0] === '冂' && children[1] === '久' ? 1 : -1
+    if (jiuIdx < 0) return null
+    const jiongBox = mapped([0.00, 0.00, 1.00, 0.87], [0, 0, 1, 1], region)
+    let jiuBox = mapped([0.16, 0.11, 0.84, 1.00], [0, 0, 1, 1], region)
+    if (!this.excluded('冂') && this.glyph('冂')) {
+      const outer = this.node('冂', jiongBox)
+      const opening = this.roomFromInk('⿵', outer, jiongBox)
+      if (opening) {
+        const h = jiongBox[3] - jiongBox[1]
+        jiuBox = [opening[0], Math.max(opening[1], jiongBox[1] + 0.11 * h), opening[2], region[3]]
+      }
+    }
+    if (!this.excluded('久') && this.glyph('久')) {
+      const inner = this.node('久', jiuBox)
+      const innerInk = inkBounds(inner)
+      if (innerInk.every(Number.isFinite)) {
+        const dy = innerInk[3] < region[3] - 1 ? region[3] - innerInk[3] : 0
+        jiuBox = [innerInk[0], innerInk[1] + dy, innerInk[2], innerInk[3] + dy]
+      }
+    }
+    return jiuIdx === 0 ? [jiuBox, jiongBox] : [jiongBox, jiuBox]
+  }
+
+  /** Draws ⿻久冂 (and symmetric ⿻冂久) with 久 seated inside 冂's measured cavity and its first
+   *  撇 piercing upward through 冂's top horizontal bar. */
+  jiuJiongPierce(children, region) {
+    const boxes = this.jiuJiongPierceBoxes(children, region)
+    if (!boxes) return null
+    const jiuIdx = children[0] === '久' ? 0 : 1
+    const jiongBox = boxes[1 - jiuIdx]
+    const outer = this.node('冂', jiongBox)
+    const opening = this.room('⿵', outer, jiongBox)
+    let jiuBox = boxes[jiuIdx]
+    if (opening) {
+      const h = jiongBox[3] - jiongBox[1]
+      jiuBox = [opening[0], Math.max(opening[1], jiongBox[1] + 0.11 * h), opening[2], region[3]]
+    }
+    const inner = this.node('久', jiuBox)
+    const innerInk = inkBounds(inner)
+    if (innerInk.every(Number.isFinite) && innerInk[3] < region[3] - 1) {
+      const dy = region[3] - innerInk[3]
+      for (const part of inner) {
+        const t = part.target
+        part.target = [t[0], t[1] + dy, t[2], t[3] + dy]
+      }
+    }
+    return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -10073,7 +10128,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region))
+    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)

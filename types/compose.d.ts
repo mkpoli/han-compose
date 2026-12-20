@@ -1392,6 +1392,13 @@ export declare class Composer {
     shangPierceBoxes(children: any, region: any): any[][] | null;
     /** Draws ⿻丄𬺣 (and symmetric ⿻𬺣丄 / ⿻丄⿱口一) with 丄 piercing from top to bottom to form 土. */
     shangPierce(children: any, region: any): any;
+    /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):
+     *  冂 sits in the lower 87% of the region while 久 spans from the top of the region into 冂's
+     *  interior cavity so its first 撇 pierces above 冂's top bar and its ㇇/乀 stay inside 冂. */
+    jiuJiongPierceBoxes(children: any, region: any): any[][] | null;
+    /** Draws ⿻久冂 (and symmetric ⿻冂久) with 久 seated inside 冂's measured cavity and its first
+     *  撇 piercing upward through 冂's top horizontal bar. */
+    jiuJiongPierce(children: any, region: any): any;
     /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
      *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
     yinPierceBoxes(children: any, region: any): any[][] | null;
@@ -1524,7 +1531,7 @@ export declare class Composer {
         rooms: (any[] | null)[];
     } | null;
     /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */
-    cells(op: any, outer: any, region: any, inner: any): any[] | null;
+    cells(op: any, outer: any, region: any, inner: any): any;
     /** ⿾ its operand mirrored left to right, ⿿ turned half round, about the region's centre. */
     flipped(op: any, child: any, region: any, atRoot: any): any;
     /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
