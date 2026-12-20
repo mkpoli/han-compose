@@ -8847,9 +8847,9 @@ export class Composer {
   /** An overlay drawn whole in another character, where KanjiVG groups exactly its components and
    *  draws its two operands across each other (`kanjivg_cuts.groups_like`): the top of 脊 in 鶺 for
    *  ⿻人⿰二二, 束 in 整 for ⿻木口. The export lists such groups under `OVERLAY_GROUPS` by their
-   *  components, sorted and joined; a group whose operands do not cross is a stack or a row of
-   *  them (呆 for ⿻木口) and is passed over. The one needing the least stretch is taken, if within
-   *  `STRETCH`. Null where the export lists none.
+   *  components, sorted and joined, with each component's box as KanjiVG draws it (`gb`); a group
+   *  whose operands do not cross is a stack or a row of them (呆 for ⿻木口) and is passed over. The
+   *  one needing the least stretch is taken, if within `STRETCH`. Null where the export lists none.
    *  @param {(string | any[])[]} children @param {number[]} region */
   overlayGroup(children, region) {
     const C = this.C
@@ -8862,14 +8862,19 @@ export class Composer {
     // A group is listed by components of one character each, in code point order.
     if (parts.length < 2 || parts.some(part => [...part].length !== 1)) return null
     const key = parts.sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0)).join('')
-    // An operand's outlines are those holding its components' strokes alone; the two operands
-    // cross where the boxes of their outlines overlap by `OVERLAY_CROSS` of the smaller both ways.
-    // It cannot be told for a component both operands name, or an operand with no outline of its own.
+    // An operand's box is the union of its components' boxes and the two operands cross where those
+    // boxes overlap by `OVERLAY_CROSS` of the smaller both ways. An export before `gb` gives each
+    // outline instead, and an operand holds the outlines carrying its components' strokes alone; a
+    // font may fuse those outlines, so the component boxes are read when the export carries them.
+    // It cannot be told for a component both operands name, or a side with no box of its own.
     const across = h => {
       if (children.length !== 2 || [...sides[0]].some(name => sides[1].has(name))) return true
-      const contours = this.pieceOf(h).contours, boxes = []
+      const componentBoxes = Array.isArray(h.gb) && h.gb.length === h.gn.length
+      const contours = componentBoxes ? null : this.pieceOf(h).contours, boxes = []
       for (const side of sides) {
-        const own = contours.filter((_, k) => h.gc[k].every(n => side.has(h.gn[n]))).map(contour => pointsBox(contour.light))
+        const own = componentBoxes
+          ? h.gn.flatMap((name, i) => side.has(name) ? [h.gb[i]] : [])
+          : contours.filter((_, k) => h.gc[k].every(n => side.has(h.gn[n]))).map(contour => pointsBox(contour.light))
         if (!own.length) return true
         boxes.push(union(own))
       }
