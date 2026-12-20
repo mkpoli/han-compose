@@ -2921,6 +2921,8 @@ class Composer:
                and (key(n) not in self.by_sequence or self.by_sequence[key(n)] in self.exclude)
                for n, reference in zip(node[1:], references)):
             return None
+        top_rain = (self.font.glyph("⻗")
+                    if node[0] in ("⿱", "⿳") and node[1] == "雨" and "⻗" not in self.exclude else None)
         least = [LIKENESS_OVERLAID if OVERLAY in key(n) else LIKENESS for n in node[1:]]
         scores: dict[tuple[int, tuple[int, ...]], float] = {}
         best = None
@@ -2929,9 +2931,14 @@ class Composer:
             for i, (piece, reference) in enumerate(zip(pieces, references)):
                 if reference is None:
                     continue
+                if i == 0 and top_rain is not None and len(piece.contours) < min(5, len(top_rain.contours)):
+                    break
                 group = (i, tuple(id(c) for c in piece.contours))
                 if group not in scores:
-                    scores[group] = self._shape_likeness(piece, reference, AXIS[node[0]], squashed_to)
+                    s = self._shape_likeness(piece, reference, AXIS[node[0]], squashed_to)
+                    if i == 0 and top_rain is not None:
+                        s = max(s, self._shape_likeness(piece, top_rain, AXIS[node[0]], squashed_to))
+                    scores[group] = s
                 score = scores[group]
                 if score < least[i]:
                     break
