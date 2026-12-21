@@ -1,10 +1,14 @@
 """Lift gate-jamb forms from each face's native `門` across all six faces:
 
-1. `⿸厂コ`, `⿹𠃌匚`, and `⿰⿸厂コ⿹𠃌匚` (3-bar gate jambs for 𢛀, 𱨷, etc.):
+1. `⿸厂コ`, `⿹𠃌匚`, and `⿰⿸厂コ⿹𠃌匚` (3-bar open-top gate jambs for 𢛀, 𱨷, etc.):
    native `門` with only the top half of each jamb's inner vertical stroke removed
    (between the top horizontal bar and the middle horizontal bar).
 2. `⿾尸` (`#(-𠃌丨b一)`) and `⿰尸⿾尸` (`⿰尸#(-𠃌丨b一)`):
    native `門` with the middle horizontal bar removed (2-bar variant of 門).
+3. `⿾戸` (`⿱一#(-𠃌丨b一)`, `⿱一⿾尸`) and `⿰戸⿾戸` (`⿰⿱一尸⿱一#(-𠃌丨b一)`, `⿰⿱一尸⿱一⿾尸`,
+   `⿰戸⿱一#(-𠃌丨b一)`, `⿰戸⿱一⿾尸`):
+   native `門` with both top vertical segments (between top bar and middle bar) removed,
+   leaving detached top `一` bars over `尸` and `⿾尸` (𨳇 U+28CC7 variant).
 
 Preserves `wght=400`/`wght=900` VF masters for Noto Sans and Noto Serif.
 """
@@ -55,7 +59,15 @@ STATIC_TOP_INNER_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[
     "woodblock": ((386, 666, 490, 771), (530, 666, 620, 771)),
     "regular": ((390, 518, 490, 625), (550, 554, 636, 645)),
     "fangsong": ((386, 592, 480, 684), (535, 590, 632, 678)),
-    "pen-writing": ((375, 580, 445, 687), (530, 596, 599, 685)),
+    "pen-writing": ((375, 593, 445, 687), (530, 596, 599, 685)),
+}
+
+# Cut polygons/boxes for opening the full horizontal gap between the top bar and the middle bar (⿰戸⿾戸).
+STATIC_DETACHED_TOP_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[float, float, float, float]]] = {
+    "woodblock": ((70, 666, 490, 771), (530, 666, 940, 771)),
+    "regular": ((140, 518, 490, 606), (550, 554, 890, 645)),
+    "fangsong": ((125, 592, 480, 664), (535, 590, 890, 672)),
+    "pen-writing": ((120, 580, 445, 670), (530, 596, 875, 685)),
 }
 
 
@@ -90,10 +102,6 @@ def _poly(pts: list[tuple[float, float]]) -> list[tuple[str, tuple[Any, ...]]]:
     return ops
 
 
-def _rect(x0: float, y0: float, x1: float, y1: float) -> list[tuple[str, tuple[Any, ...]]]:
-    return _poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-
-
 def _splice_contour(
     contour: list[tuple[str, tuple[Any, ...]]],
     start_idx: int,
@@ -102,9 +110,9 @@ def _splice_contour(
     return contour[: start_idx + 1] + contour[end_idx:]
 
 
-def _subtract_rect(
+def _subtract_poly(
     contours: list[list[tuple[str, tuple[Any, ...]]]],
-    box: tuple[float, float, float, float],
+    pts: list[tuple[float, float]],
 ) -> list[list[tuple[str, tuple[Any, ...]]]]:
     src = pathops.Path()
     pen = src.getPen()
@@ -113,17 +121,23 @@ def _subtract_rect(
             getattr(pen, op)(*args)
     cutter = pathops.Path()
     cpen = cutter.getPen()
-    x0, y0, x1, y1 = box
-    cpen.moveTo((x0, y0))
-    cpen.lineTo((x1, y0))
-    cpen.lineTo((x1, y1))
-    cpen.lineTo((x0, y1))
+    cpen.moveTo(pts[0])
+    for p in pts[1:]:
+        cpen.lineTo(p)
     cpen.closePath()
     diff = pathops.Path()
     pathops.difference([src], [cutter], diff.getPen())
     rp = RecordingPen()
     diff.draw(rp)
     return _split_contours(rp.value)
+
+
+def _subtract_rect(
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+    box: tuple[float, float, float, float],
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    x0, y0, x1, y1 = box
+    return _subtract_poly(contours, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
 
 
 def _contours_to_compact(
@@ -190,10 +204,7 @@ def _extract_vf_open_top_jambs(
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
     """Build ⿸厂コ and ⿹𠃌匚 from Sans/Serif 門 with topology identical across wght=400 and wght=900."""
     if style == "sans":
-        # c0: left mid bar, c1: right mid bar, c2: right leg, c3: left 3-sided box, c4: right 3-sided box, c5: left leg
         c0, c1, c2, c3, c4, c5 = contours
-        # Left c3 vertices: [0]=(xL, yTopOut), [1]=(xR, yTopOut), [2]=(xR, yBotOut), [3]=(xL, yBotOut),
-        # [4]=(xL, yBotIn), [5]=(xIn, yBotIn), [6]=(xIn, yTopIn), [7]=(xL, yTopIn)
         xL, yTopOut = c3[0][1][0]
         xR = c3[1][1][0][0]
         yBotOut = c3[2][1][0][1]
@@ -201,13 +212,10 @@ def _extract_vf_open_top_jambs(
         xIn = c3[5][1][0][0]
         yTopIn = c3[6][1][0][1]
         yMidTop = c0[0][1][0][1]
-        # Top bar (attaches to c5 = 厂) + lower right vertical + bottom bar (joins c0 = コ)
         left_top = _poly([(xL, yTopOut), (xR, yTopOut), (xR, yTopIn), (xL, yTopIn)])
         left_low = _poly([(xIn, yMidTop), (xR, yMidTop), (xR, yBotOut), (xL, yBotOut), (xL, yBotIn), (xIn, yBotIn)])
         left = [c5, left_top, c0, left_low]
 
-        # Right c4 vertices: [0]=(xR, yTopOut), [1]=(xR, yTopIn), [2]=(xIn, yTopIn), [3]=(xIn, yBotIn),
-        # [4]=(xR, yBotIn), [5]=(xR, yBotOut), [6]=(xL, yBotOut), [7]=(xL, yTopOut)
         rxR, ryTopOut = c4[0][1][0]
         ryTopIn = c4[1][1][0][1]
         rxIn = c4[2][1][0][0]
@@ -221,29 +229,114 @@ def _extract_vf_open_top_jambs(
         return left, right
 
     if style == "serif":
-        # c0: left 厂, c1: right top+left-vertical, c2: right leg+hook, c3: left right-vertical+serif,
-        # c4: left mid bar, c5: left bot bar, c6: right mid bar, c7: right bot bar
         c0, c1, c2, c3, c4, c5, c6, c7 = contours
-        # Left: shift top corner serif of c3 (ops 0..4) down to sit on c4's top edge!
         y_c3_bar = c3[0][1][0][1]
         y_c4_top = c4[0][1][0][1]
         dy_l = y_c4_top - y_c3_bar
-        c3_short = []
-        for idx, (op, pts) in enumerate(c3):
-            if idx <= 4:
-                c3_short.append((op, tuple((x, y + dy_l) for x, y in pts)))
-            else:
-                c3_short.append((op, pts))
+        c3_short = [
+            (op, tuple((x, y + dy_l) for x, y in pts)) if idx <= 4 else (op, pts)
+            for idx, (op, pts) in enumerate(c3)
+        ]
         left = [c0, c4, c5, c3_short]
 
-        # Right: split c1 into top bar (ops 0..6 closed) and lower left vertical (from y_c6_top down to c1's foot ops 7..9)
         y_c6_top = c6[0][1][0][1]
-        # c1[0]=(xL, yTop), c1[1..2]=(xL, yCap), c1[3]=(xIn, yTop), c1[4]=(xR, yTop), c1[5]=(xR, yBot), c1[6]=(xIn, yBot)
         xL = c1[0][1][0][0]
         xIn = c1[6][1][0][0]
         c1_top = c1[:7] + [("lineTo", ((xL, c1[6][1][0][1]),)), ("closePath", ())]
         c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
         right = [c2, c1_top, c6, c7, c1_low]
+        return left, right
+
+    raise ValueError(f"Unsupported VF style: {style}")
+
+
+def _extract_vf_detached_top_jambs(
+    style: str,
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    """Build 戸-left (⿱一尸) and ⿾戸-right (⿱一⿾尸) from Sans/Serif 門 with topology identical across VF weights."""
+    if style == "sans":
+        c0, c1, c2, c3, c4, c5 = contours
+        # Left: detach top bar (full width from c5 left to c3 right), shorten c5 top to yMidTop
+        lx0 = c5[0][1][0][0]
+        lx1 = c5[1][1][0][0]
+        lyBot = c5[2][1][0][1]
+        yTopOut = c3[0][1][0][1]
+        xR = c3[1][1][0][0]
+        yBotOut = c3[2][1][0][1]
+        xL = c3[3][1][0][0]
+        yBotIn = c3[4][1][0][1]
+        xIn = c3[5][1][0][0]
+        yTopIn = c3[6][1][0][1]
+        yMidTop = c0[0][1][0][1]
+        left_top = _poly([(lx0, yTopOut), (xR, yTopOut), (xR, yTopIn), (lx0, yTopIn)])
+        left_leg = _poly([(lx0, yMidTop), (lx1, yMidTop), (lx1, lyBot), (lx0, lyBot)])
+        left_low = _poly([(xIn, yMidTop), (xR, yMidTop), (xR, yBotOut), (xL, yBotOut), (xL, yBotIn), (xIn, yBotIn)])
+        left = [left_top, left_leg, c0, left_low]
+
+        # Right: detach top bar (from c4 left to c2 right), shorten c2 top to yMidTop
+        rxL = c4[6][1][0][0]
+        rxR = c2[1][1][0][0]
+        ryTopOut = c4[0][1][0][1]
+        ryTopIn = c4[1][1][0][1]
+        rxIn = c4[2][1][0][0]
+        ryBotIn = c4[3][1][0][1]
+        ryBotOut = c4[5][1][0][1]
+        ryMidTop = c1[0][1][0][1]
+        right_top = _poly([(rxR, ryTopOut), (rxR, ryTopIn), (rxL, ryTopIn), (rxL, ryTopOut)])
+        # Shorten c2's top two vertices (ops 0, 1) down to ryMidTop
+        c2_short = [
+            (op, tuple((x, ryMidTop) for x, _ in pts)) if idx <= 1 else (op, pts)
+            for idx, (op, pts) in enumerate(c2)
+        ]
+        right_low = _poly([(rxIn, ryMidTop), (rxIn, ryBotIn), (rxR, ryBotIn), (rxR, ryBotOut), (rxL, ryBotOut), (rxL, ryMidTop)])
+        right = [right_top, c2_short, c1, right_low]
+        return left, right
+
+    if style == "serif":
+        c0, c1, c2, c3, c4, c5, c6, c7 = contours
+        # Left: top bar (c0's top horizontal bar + c3's top-right serif cap), lower leg (c0's vertical from y_c4_top),
+        # plus c4, c5, and c3_short (already shifted to y_c4_top)
+        y_c4_top = c4[0][1][0][1]
+        y_top_hi = c0[4][1][0][1]
+        y_top_lo = c0[5][1][0][1]
+        x0_l = c0[0][1][0][0]
+        x1_l = c0[6][1][0][0]
+        x_bar_r = c3[3][1][0][0]
+        # Detached top bar with Mincho right-end serif triangle
+        left_top = _poly([
+            (x0_l, y_top_lo), (x_bar_r, y_top_lo),
+            (c3[2][1][0][0], c3[2][1][0][1] - 12.0),
+            (c3[1][1][0][0], y_top_hi), (x0_l, y_top_hi),
+        ])
+        # Lower left leg: keep c0's vertical stem + bottom foot (ops 7..9), cap at y_c4_top
+        left_leg = [("moveTo", ((x0_l, y_c4_top),)), ("lineTo", ((x1_l, y_c4_top),))] + c0[7:]
+        dy_l = y_c4_top - c3[0][1][0][1]
+        c3_short = [
+            (op, tuple((x, y + dy_l) for x, y in pts)) if idx <= 4 else (op, pts)
+            for idx, (op, pts) in enumerate(c3)
+        ]
+        left = [left_top, left_leg, c4, c5, c3_short]
+
+        # Right: detached top bar (from c1 left to c2 right with Mincho right-end serif),
+        # c2 shifted top down to y_c6_top, c1_low, c6, c7
+        y_c6_top = c6[0][1][0][1]
+        xL = c1[0][1][0][0]
+        xIn = c1[6][1][0][0]
+        ry_hi = c1[4][1][0][1]
+        ry_lo = c1[5][1][0][1]
+        right_top = _poly([
+            (xL, ry_lo), (c2[3][1][0][0], ry_lo),
+            (c2[2][1][0][0], c2[2][1][0][1] - 12.0),
+            (c2[1][1][0][0], ry_hi), (xL, ry_hi),
+        ])
+        dy_r = y_c6_top - c2[0][1][0][1]
+        c2_short = [
+            (op, tuple((x, y + dy_r) for x, y in pts)) if idx <= 4 else (op, pts)
+            for idx, (op, pts) in enumerate(c2)
+        ]
+        c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
+        right = [right_top, c2_short, c6, c7, c1_low]
         return left, right
 
     raise ValueError(f"Unsupported VF style: {style}")
@@ -304,12 +397,10 @@ def _extract_tong_corner_cap(
     gs[tt.getBestCmap()[ord("同")]].draw(rp)
     c1 = _split_contours(rp.value)[1]
     if style == "regular":
-        # ops 3..14 of 同's 口 outer contour: rising bar -> rounded 右拐彎 -> descending vertical
         dx, dy = -205.0, 195.0
         sub = c1[3:15]
         start_pt = c1[2][1][-1]
         end_pt = sub[-1][1][-1]
-        # Close strictly inside the middle bar + right vertical stem (never entering the inner counter)
         cap: list[tuple[str, tuple[Any, ...]]] = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
         for op, pts in sub:
             cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
@@ -319,7 +410,6 @@ def _extract_tong_corner_cap(
         cap.append(("closePath", ()))
         return [cap]
     if style == "fangsong":
-        # ops 8..14 of 同's 口 outer contour: Fangsong 橫折 shoulder press -> descending vertical
         dx, dy = -212.0, 230.0
         sub = c1[8:15]
         start_pt = c1[7][1][-1]
@@ -332,22 +422,22 @@ def _extract_tong_corner_cap(
         cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 22.0),)))
         cap.append(("closePath", ()))
         return [cap]
-    if style == "pen-writing":
-        # ops 4..8 of 同's 口 (c2) outer contour: rounded Kureedo 橫折 corner
-        c2 = _split_contours(rp.value)[2]
-        dx, dy = -234.0, 198.0
-        sub = c2[4:9]
-        start_pt = c2[3][1][-1]
-        end_pt = sub[-1][1][-1]
-        cap = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
-        for op, pts in sub:
-            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
-        cap.append(("lineTo", ((end_pt[0] + dx, end_pt[1] + dy - 22.0),)))
-        cap.append(("lineTo", ((start_pt[0] + dx - 34.0, end_pt[1] + dy - 22.0),)))
-        cap.append(("lineTo", ((start_pt[0] + dx - 34.0, start_pt[1] + dy),)))
-        cap.append(("closePath", ()))
-        return [cap]
     return []
+
+
+def _static_jamb_sources(
+    style: str,
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    if style == "woodblock":
+        return [contours[4], contours[0], contours[1]], [contours[5], contours[2], contours[3]]
+    if style == "regular":
+        return [contours[0], contours[1], contours[2]], [contours[3], contours[4], contours[5]]
+    if style == "fangsong":
+        return [contours[1], contours[2]], [contours[0], contours[3]]
+    if style == "pen-writing":
+        return [contours[1], contours[3], contours[5]], [contours[0], contours[2], contours[4]]
+    raise ValueError(f"Unsupported static style: {style}")
 
 
 def _extract_static_open_top(
@@ -355,22 +445,46 @@ def _extract_static_open_top(
     contours: list[list[tuple[str, tuple[Any, ...]]]],
     tt: TTFont,
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    left_src, right_src = _static_jamb_sources(style, contours)
     left_cut, right_cut = STATIC_TOP_INNER_CUTS[style]
-    if style == "woodblock":
-        left_src, right_src = [contours[4], contours[0], contours[1]], [contours[5], contours[2], contours[3]]
-    elif style == "regular":
-        left_src, right_src = [contours[0], contours[1], contours[2]], [contours[3], contours[4], contours[5]]
-    elif style == "fangsong":
-        left_src, right_src = [contours[1], contours[2]], [contours[0], contours[3]]
-    elif style == "pen-writing":
-        left_src, right_src = [contours[1], contours[3], contours[5]], [contours[0], contours[2], contours[4]]
-    else:
-        raise ValueError(f"Unsupported static style: {style}")
+    if style == "pen-writing":
+        # Follow Pen 門's exact middle-bar top slope (189,580) -> (375,593) -> (425,596.5) with zero thickening!
+        left_res = _subtract_poly(left_src, [(375, 593), (445, 598), (445, 687), (375, 687)])
+        right_res = _subtract_rect(right_src, right_cut)
+        return left_res, right_res
     left_res = _subtract_rect(left_src, left_cut)
     right_res = _subtract_rect(right_src, right_cut)
-    if style in ("regular", "fangsong", "pen-writing"):
+    if style in ("regular", "fangsong"):
         cap = _extract_tong_corner_cap(tt, style)
         left_res = _union_paths(left_res, cap)
+    return left_res, right_res
+
+
+def _extract_static_detached_top(
+    style: str,
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+    tt: TTFont,
+) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    left_src, right_src = _static_jamb_sources(style, contours)
+    left_cut, right_cut = STATIC_DETACHED_TOP_CUTS[style]
+    if style == "pen-writing":
+        left_res = _subtract_poly(left_src, [(120, 576), (445, 598), (445, 691), (120, 666)])
+        right_res = _subtract_poly(right_src, [(530, 592), (875, 613), (875, 707), (530, 681)])
+        return left_res, right_res
+    if style == "regular":
+        # Follow TW-Kai 門's natural upward bar slope on both jambs so top bars detach cleanly without tips.
+        left_res = _subtract_poly(left_src, [(140, 512), (490, 518), (490, 626), (140, 606)])
+        right_res = _subtract_poly(right_src, [(550, 554), (890, 566), (890, 666), (550, 645)])
+        cap = _extract_tong_corner_cap(tt, style)
+        return _union_paths(left_res, cap), right_res
+    if style == "fangsong":
+        # Follow ZhuqueFangsong 門's natural upward bar slope on both jambs.
+        left_res = _subtract_poly(left_src, [(125, 575), (480, 592), (480, 685), (125, 664)])
+        right_res = _subtract_poly(right_src, [(535, 590), (890, 606), (890, 690), (535, 678)])
+        cap = _extract_tong_corner_cap(tt, style)
+        return _union_paths(left_res, cap), right_res
+    left_res = _subtract_rect(left_src, left_cut)
+    right_res = _subtract_rect(right_src, right_cut)
     return left_res, right_res
 
 
@@ -382,6 +496,8 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         "⿰⿸厂コ⿹𠃌匚": {},
         "⿾尸": {},
         "⿰尸⿾尸": {},
+        "⿾戸": {},
+        "⿰戸⿾戸": {},
     }
     for style, filename in FONT_FILES.items():
         tt = TTFont(fonts_dir / filename)
@@ -394,13 +510,14 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         contours = _split_contours(rp.value)
 
         if style in SEPARATE_2BAR:
-            # 3-bar open-top (⿸厂コ / ⿹𠃌匚)
             ol_l, or_l = _extract_vf_open_top_jambs(style, contours)
             open_l_c = _contours_to_compact(ol_l, style, upm)
             open_r_c = _contours_to_compact(or_l, style, upm)
-            # 2-bar (⿰尸⿾尸)
             two_l_c = _contours_to_compact([contours[i] for i in SEPARATE_2BAR[style]["left"]], style, upm)
             two_r_c = _contours_to_compact([contours[i] for i in SEPARATE_2BAR[style]["right"]], style, upm)
+            dl_l, dr_l = _extract_vf_detached_top_jambs(style, contours)
+            det_l_c = _contours_to_compact(dl_l, style, upm)
+            det_r_c = _contours_to_compact(dr_l, style, upm)
             if is_vf:
                 gs_heavy = tt.getGlyphSet(location={"wght": 900})
                 rp_h = RecordingPen()
@@ -411,8 +528,11 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
                 open_r = _merge_vf_compact(open_r_c, _contours_to_compact(or_h, style, upm))
                 two_l = _merge_vf_compact(two_l_c, _contours_to_compact([contours_h[i] for i in SEPARATE_2BAR[style]["left"]], style, upm))
                 two_r = _merge_vf_compact(two_r_c, _contours_to_compact([contours_h[i] for i in SEPARATE_2BAR[style]["right"]], style, upm))
+                dl_h, dr_h = _extract_vf_detached_top_jambs(style, contours_h)
+                det_l = _merge_vf_compact(det_l_c, _contours_to_compact(dl_h, style, upm))
+                det_r = _merge_vf_compact(det_r_c, _contours_to_compact(dr_h, style, upm))
             else:
-                open_l, open_r, two_l, two_r = open_l_c, open_r_c, two_l_c, two_r_c
+                open_l, open_r, two_l, two_r, det_l, det_r = open_l_c, open_r_c, two_l_c, two_r_c, det_l_c, det_r_c
         else:
             ol_c, or_c = _extract_static_open_top(style, contours, tt)
             open_l = _contours_to_compact(ol_c, style, upm)
@@ -420,12 +540,17 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
             tl_c, tr_c = _extract_static_2bar(style, contours)
             two_l = _contours_to_compact(tl_c, style, upm)
             two_r = _contours_to_compact(tr_c, style, upm)
+            dl_c, dr_c = _extract_static_detached_top(style, contours, tt)
+            det_l = _contours_to_compact(dl_c, style, upm)
+            det_r = _contours_to_compact(dr_c, style, upm)
 
         out["⿸厂コ"][style] = [open_l]
         out["⿹𠃌匚"][style] = [open_r]
         out["⿰⿸厂コ⿹𠃌匚"][style] = [open_l + open_r]
         out["⿾尸"][style] = [two_r]
         out["⿰尸⿾尸"][style] = [two_l + two_r]
+        out["⿾戸"][style] = [det_r]
+        out["⿰戸⿾戸"][style] = [det_l + det_r]
     return out
 
 

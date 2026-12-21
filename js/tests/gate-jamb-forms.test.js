@@ -3,16 +3,20 @@ import { componentDrawing, componentParts, isComponentForm, isGroupedForm } from
 
 const FACES = ['regular', 'pen-writing', 'woodblock', 'serif', 'fangsong', 'sans']
 
-it('provides open-top gate jambs (⿸厂コ, ⿹𠃌匚, ⿰⿸厂コ⿹𠃌匚) and 2-bar variants (⿾尸, ⿰尸⿾尸) across all six faces', () => {
+it('provides open-top (⿸厂コ/⿹𠃌匚), 2-bar (⿾尸/⿰尸⿾尸), and detached-top (⿾戸/⿰戸⿾戸) gate jambs across all six faces', () => {
   for (const style of FACES) {
-    for (const key of ['⿸厂コ', '⿹𠃌匚', '⿰⿸厂コ⿹𠃌匚', '⿾尸', '#(-𠃌丨b一)', '⿰尸⿾尸', '⿰尸#(-𠃌丨b一)']) {
+    for (const key of [
+      '⿸厂コ', '⿹𠃌匚', '⿰⿸厂コ⿹𠃌匚',
+      '⿾尸', '#(-𠃌丨b一)', '⿰尸⿾尸', '⿰尸#(-𠃌丨b一)',
+      '⿾戸', '⿱一⿾尸', '⿱一#(-𠃌丨b一)', '⿰戸⿾戸', '⿰⿱一尸⿱一#(-𠃌丨b一)',
+    ]) {
       expect(isComponentForm(key, style)).toBe(true)
       expect(isGroupedForm(key, style)).toBe(false)
       expect(componentDrawing(key, style)?.d).toMatch(/^M/)
       expect(componentParts(key, undefined, style)?.length).toBe(1)
     }
     if (style === 'sans' || style === 'serif') {
-      for (const key of ['⿸厂コ', '⿹𠃌匚', '⿾尸']) {
+      for (const key of ['⿸厂コ', '⿹𠃌匚', '⿾尸', '⿾戸', '⿰戸⿾戸']) {
         const [placed] = componentParts(key, undefined, style) ?? []
         const hasHeavyDelta = placed.part.contours.some(c => c.light.some((v, i) => Math.abs(v - c.heavy[i]) > 1))
         expect(hasHeavyDelta).toBe(true)
