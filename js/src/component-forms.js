@@ -220,8 +220,8 @@ for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
 for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
   (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
-for (const [style, groups] of Object.entries(gateJambForms['⿰户⿹𠃌匚'])) {
-  (styles[style] ??= new Map()).set('⿰户⿹𠃌匚', { ...formOf(groups), donors: ['門', '户'] })
+for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿹𠃌匚'])) {
+  (styles[style] ??= new Map()).set('⿰戸⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
 for (const [style, groups] of Object.entries(gateJambForms['⿾尸'])) {
   const form = { ...formOf(groups), donors: ['門'] }
