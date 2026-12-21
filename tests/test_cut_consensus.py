@@ -233,6 +233,61 @@ def reference_composer(monkeypatch):
     return compose.Composer(font, {}, weighted=True), glyphs, reads
 
 
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_metric_cache_reuses_reads_and_propagates_exclusion_dependencies(reference_composer, metric):
+    c, _, reads = reference_composer
+    c.sequences["A"] = "⿰BC"
+    measure = getattr(c, metric)
+    first = measure("A")
+    reads.clear()
+    assert measure("A") == first and not reads
+
+    # A cut using an already-cached metric must inherit its dependencies as well.
+    parent = lambda: c._memo(c._templates, ("metric", metric), lambda: measure("A"))
+    assert parent() == first
+    reads.clear()
+    c.exclude.add("unrelated")
+    assert parent() == first and not reads
+    c.exclude.add("A")
+    assert parent() == (176.0 if metric == "ink" else .75)
+    assert "A" not in reads
+    c.exclude.clear()
+    assert parent() == first
+
+
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_metric_cache_distinguishes_recursion_context(reference_composer, metric):
+    c, _, _ = reference_composer
+    c.sequences["A"] = "⿰BC"
+    c.exclude.add("A")
+    measure = getattr(c, metric)
+    assert measure("A") == (176.0 if metric == "ink" else .75)
+    assert measure("A", seen=frozenset({"A"})) == (88.0 if metric == "ink" else 1.0)
+    assert measure("A") == (176.0 if metric == "ink" else .75)
+
+
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_host_memos_do_not_inherit_a_metrics_one_time_initialization_reads(reference_composer, metric):
+    c, glyphs, _ = reference_composer
+    initialized = False
+
+    def glyph(char):
+        nonlocal initialized
+        if not initialized:
+            _ = "initial-reference" in c.exclude
+            initialized = True
+        return glyphs.get(char)
+
+    c.font.glyph = glyph
+    measure = getattr(c, metric)
+    first = measure("A")
+    assert c._memo(c._hosts, "metric", lambda: measure("A")) == first
+    assert "initial-reference" not in c._hosts["metric"][1]
+    c.exclude.add("initial-reference")
+    c._reference_context()
+    assert "metric" in c._hosts
+
+
 def test_operand_references_skip_excluded_scalar(reference_composer):
     c, glyphs, reads = reference_composer
     c.exclude.add("A")

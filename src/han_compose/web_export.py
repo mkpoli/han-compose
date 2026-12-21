@@ -509,7 +509,7 @@ def _clear_host_caches(composer: C.Composer) -> None:
     if composer._frames or composer._expanding:
         raise RuntimeError("Cannot release geometry during composition.")
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
-                 "_faces", "_inks", "_own_counts"):
+                 "_faces", "_inks", "_ink_values", "_aspects", "_own_counts"):
         getattr(composer, name).clear()
     if hasattr(composer, "_export_peer_masks_64"):
         composer._export_peer_masks_64.clear()

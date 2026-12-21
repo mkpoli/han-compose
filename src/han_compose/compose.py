@@ -55,10 +55,12 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 from . import stroke_check
-from .rate_forms import contains_rate_form, rate_part
-
+from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
+from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
+from ._raster import room as _mask_room
+from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
@@ -1013,6 +1015,7 @@ def operator(node: tuple) -> str:
     return f"{node[0]}[{node.note}]" if isinstance(node, Noted) else node[0]
 
 
+@lru_cache(maxsize=1 << 16)
 def key(node: Node) -> str:
     """A node written out again as a sequence."""
     return node if isinstance(node, str) else operator(node) + "".join(key(n) for n in node[1:])
@@ -1468,30 +1471,31 @@ class Font:
     def glyph(self, char: str) -> Part | None:
         """The glyph's outline at weight 400. Its heavy outline, and its stroke width where that is
         measured, are worked out when a contour is first asked for either (`Contour.weigh`)."""
+        if char in self._parts:
+            return self._parts[char]
         if (whole := full_form(char)) is not None:
             return self.glyph(whole)
-        if char not in self._parts:
-            part = None
-            name = self._name(char)
-            if name is None and len(char) == 1:
-                for fallback in self.fallbacks:
-                    if ord(char) in fallback.cmap:
-                        scale = fallback.scale
-                        pen = DecomposingRecordingPen(fallback.glyphs)
-                        fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
-                        self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
-                        part = Part(contours) if contours else None
-                        break
-            if name is not None:
-                light = DecomposingRecordingPen(self.light)
-                self.light[name].draw(light)
-                scale = self.scale
-                contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
-                            for ops, p in _contours(light, quadratic=self.static)]
-                self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
-                part = Part(contours) if contours else None
-            self._parts[char] = part
+        part = None
+        name = self._name(char)
+        if name is None and len(char) == 1:
+            for fallback in self.fallbacks:
+                if ord(char) in fallback.cmap:
+                    scale = fallback.scale
+                    pen = DecomposingRecordingPen(fallback.glyphs)
+                    fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
+                    contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
+                    self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
+                    part = Part(contours) if contours else None
+                    break
+        if name is not None:
+            light = DecomposingRecordingPen(self.light)
+            self.light[name].draw(light)
+            scale = self.scale
+            contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
+                        for ops, p in _contours(light, quadratic=self.static)]
+            self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
+            part = Part(contours) if contours else None
+        self._parts[char] = part
         return self._parts[char]
 
     @staticmethod
@@ -2545,6 +2549,8 @@ class Composer:
     _root_ranks: list[float] = field(default_factory=list, init=False, repr=False)
     _expanding: set[str] = field(default_factory=set, init=False, repr=False)
     _inks: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+    _ink_values: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
+    _aspects: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
     _crossed: dict[tuple[str, int], float] = field(default_factory=dict, init=False, repr=False)
     _own_counts: dict[str, int | None] = field(default_factory=dict, init=False, repr=False)
     #: Entries that depend on the exclusion, each as (value, characters its computation asked about).
@@ -2756,11 +2762,18 @@ class Composer:
     def ink(self, node: Node, part: Part | None = None, seen: frozenset[str] = frozenset()) -> float:
         """Permitted outline length, or an IDS estimate for missing and excluded glyphs. Unknown
         analyses use permitted 永, or one em of nominal outline when it is unavailable."""
-        if part is None:
-            part = self._rate_metric(node)
         if part is not None:
             return sum(c.length for c in part.contours)
-        self._reference_context()
+        # A host memo must observe this call's reference reads. Replaying a metric's earlier
+        # initialization reads can invalidate different cuts when the exclusion changes.
+        if self._frames:
+            self._reference_context()
+            return self._ink(node, seen)
+        return self._memo(self._ink_values, (node, seen), lambda: self._ink(node, seen))
+
+    def _ink(self, node: Node, seen: frozenset[str]) -> float:
+        if (part := self._rate_metric(node)) is not None:
+            return sum(c.length for c in part.contours)
         if isinstance(node, tuple):
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
@@ -2833,9 +2846,14 @@ class Composer:
     def aspect(self, node: Node, seen: frozenset[str] = frozenset()) -> float:
         """An operand's natural width over height: its glyph's, or for a sequence the operands'
         put side by side or stacked; an enclosure takes its enclosing operand's."""
+        if self._frames:
+            self._reference_context()
+            return self._aspect(node, seen)
+        return self._memo(self._aspects, (node, seen), lambda: self._aspect(node, seen))
+
+    def _aspect(self, node: Node, seen: frozenset[str]) -> float:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
-        self._reference_context()
         if isinstance(node, str):
             glyph = self.font.glyph(node) if node not in self.exclude else None
             if glyph is not None:
@@ -3087,6 +3105,8 @@ class Composer:
         entry stays while every character its computation asked about is excluded as it was."""
         if not isinstance(self.exclude, _Exclusion) or self.exclude.frames is not self._frames:
             self.exclude = _Exclusion(set.__iter__(self.exclude) if isinstance(self.exclude, _Exclusion) else self.exclude, self._frames)
+        if not self._reference_exclude and not set.__len__(self.exclude):
+            return
         excluded = frozenset(set.__iter__(self.exclude))
         if excluded:
             grown = excluded.union(*(self.twins.get(c, ()) for c in excluded))
@@ -3095,7 +3115,8 @@ class Composer:
                 excluded = grown
         changed = excluded ^ self._reference_exclude
         if changed:
-            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts):
+            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts,
+                          self._ink_values, self._aspects):
                 for k in [k for k, (_, asked) in store.items() if None in asked or not asked.isdisjoint(changed)]:
                     del store[k]
             self.__dict__.pop("_plain", None)
@@ -4103,6 +4124,9 @@ class Composer:
         aspects = [self.aspect(c) for c in children]
         aspect = (region[2] - region[0]) / max(region[3] - region[1], 1)
         scored = []
+        # Many teachers share operands. Their metrics have the same exclusion context throughout
+        # this scan, and their dependencies have already reached its enclosing memo frame.
+        metrics = {}
         for char, tree, path in templates.get(op, []):
             if char in self.exclude:
                 continue
@@ -4115,8 +4139,12 @@ class Composer:
             if len(children) > 2 and not any(same):
                 # Three operands all unlike the teacher's are better shared as `SHARES` has it.
                 continue
-            gaps = [(abs(math.log(max(self.ink(t), 1) / i)), abs(math.log(self.aspect(t) / a)))
-                    for t, i, a in zip(here[1:], inks, aspects)]
+            gaps = []
+            for t, i, a in zip(here[1:], inks, aspects):
+                if t not in metrics:
+                    metrics[t] = max(self.ink(t), 1), self.aspect(t)
+                ink, natural_aspect = metrics[t]
+                gaps.append((abs(math.log(ink / i)), abs(math.log(natural_aspect / a))))
             if any(not s and max(g) > math.log(UNLIKE) for s, g in zip(same, gaps)):
                 continue
             unlike = sum(0 if s else 1 + g[0] + g[1] for s, g in zip(same, gaps))
@@ -6161,45 +6189,10 @@ class Composer:
         rings = [ring for p in outer for ring in _rings(p.part.contours, p.contours())]
         ink = fill(rings, size, region)
         margin = max(1, round(ROOM_MARGIN * self.font.stem[0][0] / ((region[2] - region[0]) / size)))
-        grown = ink.copy()
-        for _ in range(margin):
-            step = grown.copy()
-            step[1:] |= grown[:-1]
-            step[:-1] |= grown[1:]
-            step[:, 1:] |= grown[:, :-1]
-            step[:, :-1] |= grown[:, 1:]
-            grown = step
-        free = ~grown
-        best_open, best, heights = None, None, np.zeros(size, int)
-        for row in range(size):
-            heights = np.where(free[row], heights + 1, 0)
-            stack: list[int] = []
-            for col in range(size + 1):
-                h = heights[col] if col < size else 0
-                while stack and heights[stack[-1]] >= h:
-                    top = stack.pop()
-                    height, left = heights[top], (stack[-1] + 1 if stack else 0)
-                    width = col - left
-                    if not height or not width:
-                        continue
-                    r0, r1, c0, c1 = row - height + 1, row + 1, left, col
-                    # Each closed side must have ink between the room and the region's edge.
-                    sides = {"L": ink[r0:r1, :c0], "R": ink[r0:r1, c1:], "T": ink[:r0, c0:c1], "B": ink[r1:, c0:c1]}
-                    if all(sides[side].any() for side in ENCLOSE[op]):
-                        area = height * width
-                        if best is None or area > best[0]:
-                            best = (area, r0, r1, c0, c1)
-                        # A lower-right enclosure (⿽) opens above and to the left: prefer a room
-                        # whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
-                        if (op == "⿽" and not sides["T"].any() and not sides["L"].any()
-                                and (best_open is None or area > best_open[0])):
-                            best_open = (area, r0, r1, c0, c1)
-                stack.append(col)
-        if best_open is not None:
-            best = best_open
+        best = _mask_room(ink, margin, ENCLOSE[op], op == "⿽")
         if best is None:
             return None
-        _, r0, r1, c0, c1 = best
+        r0, r1, c0, c1 = best
         w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
         return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
 
@@ -7020,14 +7013,8 @@ def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -
     box = (0.0, ASCENT - EM, EM, ASCENT)
     ma = fill([r for p in a for r in _rings(p.part.contours, p.contours())], size, box)
     mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
-    if axis == 0:
-        ma, mb = ma.T, mb.T
-    gaps = []
-    for line in range(size):
-        ra, rb = np.nonzero(ma[:, line])[0], np.nonzero(mb[:, line])[0]
-        if len(ra) and len(rb):
-            gaps.append(rb.min() - ra.max())
-    return np.array(gaps, dtype=float) * EM / size if len(gaps) >= 5 else None
+    gaps = _mask_gaps(ma, mb, axis)
+    return gaps * EM / size if gaps is not None else None
 
 
 # ------------------------------------------------------------------ output
@@ -7319,18 +7306,6 @@ def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bo
         if all((bar & ~ref).sum() > .25 * bar.sum() for ref in references):
             return True
     return False
-
-
-def _grown_mask(mask: np.ndarray, by: int) -> np.ndarray:
-    """A mask grown by `by` pixels along rows and columns."""
-    for _ in range(by):
-        grown = mask.copy()
-        grown[1:] |= mask[:-1]
-        grown[:-1] |= mask[1:]
-        grown[:, 1:] |= mask[:, :-1]
-        grown[:, :-1] |= mask[:, 1:]
-        mask = grown
-    return mask
 
 
 def _shape(part: Part, size: int = 40) -> np.ndarray:
