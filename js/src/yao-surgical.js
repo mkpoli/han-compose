@@ -1076,8 +1076,14 @@ function withSerifReturningHookOnMidDiag(cls) {
   /** @type {{ X: number, Y: number }[][]} */
   const expanded = []
   offset.Execute(expanded, gap)
-  const tipTopAt = (/** @type {number} */ len) => [shoulder[0] + hx * len, shoulder[1] + hy * len]
-  const tipBotAt = (/** @type {number} */ len) => [shoulder[0] + hx * len + px * tipThick, shoulder[1] + hy * len + py * tipThick]
+  const tipTopAt = (/** @type {number} */ len) => {
+    const tail = Math.max(wCap * 0.55, len - wCap * 0.72)
+    return [L[0] + hx * tail - px * tipThick, L[1] + hy * tail - py * tipThick]
+  }
+  const tipBotAt = (/** @type {number} */ len) => {
+    const tail = Math.max(wCap * 0.55, len - wCap * 0.72)
+    return [L[0] + hx * tail, L[1] + hy * tail]
+  }
   const clear = (/** @type {number} */ len) => {
     const tT = tipTopAt(len), tB = tipBotAt(len)
     const engine = new clipper.Clipper()
