@@ -166,6 +166,29 @@ def draw_json(style: str = STYLE) -> None:
     print(json.dumps(out, ensure_ascii=False))
 
 
+@app.command("draw-stream")
+def draw_stream(style: str = STYLE) -> None:
+    """Read newline-delimited JSON objects `{"sequence", "exclude"}` from stdin and write one JSON
+    line `{"sequence", "svg"}` per input to stdout, keeping one warm Composer alive across the stream."""
+    _collect_less()
+    composer = _composer(style)
+    for raw in sys.stdin:
+        raw = raw.strip()
+        if not raw:
+            continue
+        item = json.loads(raw)
+        seq = item["sequence"]
+        composer.exclude = set(item.get("exclude") or [])
+        try:
+            svg = compose.svg(composer.compose(seq))
+        except (LookupError, ValueError) as error:
+            print(f"{seq}: {error}", file=sys.stderr, flush=True)
+            svg = None
+        sys.stdout.write(json.dumps({"sequence": seq, "svg": svg}, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+    composer.exclude = set()
+
+
 #: Where `variants` writes, and whether its sheet draws a form another form already draws.
 VARIANTS_OUT = typer.Option(..., "--out", help="the folder variants.json and variants.svg go in")
 VARIANTS_ALL = typer.Option(False, "--all", help="draw the forms another form already draws too")
