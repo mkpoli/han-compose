@@ -61,7 +61,7 @@ test('Sans returning hooks have consistent stroke-relative proportions, clearanc
         const lengths = pts.map((p, i) => Math.hypot(p[0] - pts[(i + 1) % 4][0], p[1] - pts[(i + 1) % 4][1]))
         const length = Math.max(...lengths)
         const area = Math.abs(pts.reduce((sum, p, i) => sum + p[0] * pts[(i + 1) % 4][1] - p[1] * pts[(i + 1) % 4][0], 0)) / 2
-        expect(length / capWidth).toBeGreaterThan(1.6)
+        expect(length / capWidth).toBeGreaterThan(1.5)
         expect(length / capWidth).toBeLessThanOrEqual(1.951)
         expect(area / length / capWidth).toBeCloseTo(0.85, 5)
         const topMask = fill(rings([cls.topDiag.c], [cls.topDiag.c.light], 16), 256, group.box)

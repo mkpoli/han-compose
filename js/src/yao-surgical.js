@@ -954,7 +954,7 @@ function returningHookContourFromNative(cls) {
   // underweights shallow turns. Cap width also gives a stable length across hosts.
   const thick = bLen * 0.85 / Math.max(0.5, Math.abs(bx * dy - by * dx))
   const desiredLen = bLen * 1.95
-  const gap = bLen * 0.18
+  const gap = bLen * 0.55
   const obstacle = rings([topDiag.c], [topDiag.c.light], 16).map(flat => {
     const path = []
     for (let i = 0; i < flat.length; i += 2) path.push({ X: flat[i], Y: flat[i + 1] })
