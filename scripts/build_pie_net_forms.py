@@ -181,6 +181,19 @@ def _compact_bbox(group: list[list[Any]]) -> tuple[float, float, float, float]:
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+def _net_top_at_x(group: list[list[Any]], cx: float, half_band: float = 120.0) -> float:
+    """Measure the actual top-bar y of 罒 near `cx` (accounts for sloped brush bars in Fangsong/Regular)."""
+    _, ny0, _, ny1 = _compact_bbox(group)
+    mid_y = (ny0 + ny1) / 2.0
+    ys = [
+        pts[i + 1]
+        for _, pts in group
+        for i in range(0, len(pts), 2)
+        if abs(pts[i] - cx) <= half_band and pts[i + 1] > mid_y
+    ]
+    return max(ys) if ys else ny1
+
+
 def _translate_compact(group: list[list[Any]], dx: float, dy: float) -> list[list[Any]]:
     out: list[list[Any]] = []
     for item in group:
@@ -240,9 +253,11 @@ def build() -> dict[str, list[list[list[Any]]]]:
 
         nx0, ny0, nx1, ny1 = _compact_bbox(net_l)
         px0, py0, px1, py1 = _compact_bbox(pie_l)
-        # Center pie horizontally over 罒 and seat its foot into 罒's top bar.
-        dx_pie = (nx0 + nx1) / 2.0 - (px0 + px1) / 2.0
-        dy_pie = (ny1 - PIE_OVERLAP[style]) - py0
+        # Center pie horizontally over 罒 and seat its foot into 罒's actual top bar at that x.
+        net_cx = (nx0 + nx1) / 2.0
+        top_at_cx = _net_top_at_x(net_l, net_cx)
+        dx_pie = net_cx - (px0 + px1) / 2.0
+        dy_pie = (top_at_cx - PIE_OVERLAP[style]) - py0
         # Shift the combined crown so its top sits cleanly around y=840.
         combined_top = py1 + dy_pie
         dy_all = 840.0 - combined_top
