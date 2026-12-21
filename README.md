@@ -10,8 +10,9 @@ a 1000-unit em, in a sans style from Noto Sans CJK JP, whose ideographs GenZui S
 a serif (明朝) style from Noto Serif CJK JP; a woodblock (刻本明體) style from Nôm Na Tống alone; a fangsong (仿宋) style from Zhuque Fangsong; a regular
 (正楷) style from TW-Kai, the CNS 11643 Kai, whose Extension B and G faces draw what its BMP face
 lacks; or a pen-writing (文楷) style from Kureedo Full, the Klee One design with historical kana and
-LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts Noto lacks, Jigmo
-the serif ones and the ideographs Zhuque lacks, and GenZui Sans the characters Kureedo Full lacks.
+LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts
+Noto lacks, WenJin Mincho (then Jigmo) the serif ones, Jigmo the ideographs Zhuque lacks, and GenZui
+Sans the characters Kureedo Full lacks.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/composed-dark.png">
@@ -26,11 +27,16 @@ so the image is shared under CC BY-SA 3.0.
 han-compose lays out ⿰ ⿱ ⿲ ⿳, the enclosures ⿴ to ⿺ and ⿼ ⿽, the overlay ⿻, the reflection ⿾
 and the half-turn ⿿. The right-hand enclosures ⿼ and ⿽ use the enclosing outline's opening or a
 default box when no opening is found; their placement is approximate and can differ substantially
-from a designed glyph. 〾 draws its operand as it is. ㇯ leaves its second operand out of the
-first: the first's glyph is cut along its sequence, or along KanjiVG's component groups, and the
-outlines of that component are dropped (㇯鹿比); a lone stroke is the one stroke KanjiVG types so,
-where the character has just one (㇯兵丶). Where none of these names it, the second operand is
-drawn where it lies in the first and masked out of it. Marks written after a sequence are drawn
+from a designed glyph. A side-by-side pair overlaid on a part with one stem down its middle
+is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
+〾 draws its operand as it is.
+
+㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
+Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
+the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
+to masking the second operand.
+
+Marks written after a sequence are drawn
 with it: a combining mark over or under the drawing (⿰木口́), a spacing accent, a kana voicing
 mark or a superscript at its upper right (⿰木口¹). A Hangul syllable written as conjoining jamo
 is one component: the syllable itself where a code point spells it, else its letters set as a
@@ -53,14 +59,15 @@ uv run scripts/compose_ids.py draw-many sequences.txt out/
 ```
 
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
-and lists those it cannot draw.
+with CJK compatibility ideographs kept as written (艹 U+FA5E is the split grass head), and lists those
+it cannot draw.
 
 Every command takes `--style sans` (the default), `--style serif`, `--style woodblock`, `--style fangsong`,
 `--style regular` or `--style pen-writing`. Each style has its own fonts and models: a style's model is cached as
 `<name>-<style><ext>` beside the sans one, and `learn --style regular` and `learn-alone --style regular`
-build it. TW-Kai, Kureedo and Zhuque Fangsong are static brush faces, so their styles keep the source
-stroke weights instead of balancing them. Nôm Na Tống is static too; a part drawn smaller
-than its glyph is grown from its one weight by the law `calibrate-parts` measures on the font.
+build it. In every style a part drawn smaller than its glyph takes the stroke width the font gives such
+a part in its own characters, by the law `calibrate-parts` measures on the font. TW-Kai, Kureedo,
+Zhuque Fangsong and Nôm Na Tống are static, and their parts are grown from the one weight they have.
 
 `bench` redraws characters from their own sequences with nothing taken from them, and scores each
 against the font's real glyph: the overlap of their ink (intersection over union, at 96 px), the same
@@ -139,11 +146,24 @@ gains `+kin`.
 when copying the folder out:
 
 ```sh
-uv run scripts/compose_ids.py export-web out/ --parity 500 --held-out 300 --workers 4
+uv run scripts/compose_ids.py export-web out/ --parity 500 --held-out 300
 uv run scripts/compose_ids.py export-web-pack out/
 uv run scripts/compose_ids.py redraw-parity out/ --style pen-writing   # the parity rows again, after a composer change
 rclone copy out/ <remote>:<bucket>/<version>/ --exclude '.work/**'
 ```
+
+`export-web-compare OLD NEW` compares two packed exports of one style key by key, leaving out what
+names the export (its version and commit), and prints what differs as JSON. It exits 0 when every
+record, host list and top-level file reads the same, so the new folder need not be uploaded or pinned:
+
+```sh
+uv run scripts/compose_ids.py export-web-compare published/ out/
+```
+
+In Typst, the package in [`typst/`](typst/README.md) sets a composed character inline as text:
+`#han("⿰亻哥")`. `han-compose-typst` draws the document's sequences from a checkout's Python
+composer when run in one (or with `--python-project`), and from the public exports otherwise;
+`--published` forces the exports.
 
 Fonts download to `cache/fonts/` on first use. `$HAN_COMPOSE_CACHE` points the cache elsewhere.
 `COMPOSE_GUIDE` points at a folder of `guide-*.onnx`.
@@ -223,14 +243,20 @@ uv run ruff check
 ## Sources
 
 `docs/licensing.md` states what the code, the fonts and the tables are under. In short: Noto Sans CJK
-JP and Plangothic (SIL OFL 1.1) supply every sans outline, Noto Serif CJK JP (SIL OFL 1.1) and Jigmo
-(CC0 1.0) every serif one, Nôm Na Tống (MIT) every woodblock one, TW-Kai (Open Government Data License 1.0) every regular one; BabelStone IDS and cjkvi-variants supply the
+JP and Plangothic (SIL OFL 1.1) supply every sans outline, Noto Serif CJK JP, WenJin
+Mincho (SIL OFL 1.1) and Jigmo (CC0 1.0) every serif one, Nôm Na Tống (MIT) every woodblock one, TW-Kai (Open Government Data License 1.0) every regular one; BabelStone IDS and cjkvi-variants supply the
 sequences and the radical forms; editorial sequences replace a BabelStone sequence that draws the
 character wrongly ([`data/vocab/han-ids-drawn.tsv`](data/vocab/han-ids-drawn.tsv));
 hfhchan/ids (MIT) supplies the list of ideographs left
 undecomposed; KanjiVG (CC BY-SA 3.0) supplies component ownership when a host is cut. Glyphs drawn
 from KanjiVG-assisted cuts are shared alike, with its notice kept. The `export-web` manifest carries
 the same notices for the data it writes.
+
+A local [han-decompose v0.1.0 release](https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0)
+supplies accepted contour partitions before KanjiVG and geometry; the CLI reads
+`HAN_DECOMPOSE_RELEASE` or `~/.cache/han-decompose/release/v0.1.0` when present.
+Cuts require the exact font file, variation selector and expanded tree, with the composer's
+variant and host checks; exports include the release's source attributions and licence texts.
 
 [KAGE](https://github.com/kamichikoichi/kage-engine), created by Koichi Kamichi, and the
 [GlyphWiki](https://glyphwiki.org/) contributors developed a system for drawing characters from
@@ -239,3 +265,15 @@ serif style also uses [Jigmo](https://kamichikoichi.github.io/jigmo/), generated
 GlyphWiki glyph data and released under CC0 1.0, for parts Noto Serif CJK does not draw; the fangsong
 style uses it the same way for ideographs [Zhuque Fangsong](https://github.com/TrionesType/zhuque)
 does not draw. The woodblock style reads [Nôm Na Tống](https://github.com/nomfoundation/font) and no other font.
+
+## Related neural approaches
+
+han-compose takes a component- and rule-based route, cutting outlines from existing fonts and
+placing them by IDS structure. Neural generative models explore the same problem from learned
+representations of IDS strings, components, and reference glyphs:
+
+- **IM-Font** (*IDS-Guided Multi-Stage Diffusion for One-Shot Chinese Font Generation*, Liu et al., *The Visual Computer*): IDS structural embeddings guiding multi-stage diffusion for one-shot font generation ([paper](https://doi.org/10.1007/s00371-026-04694-6), [code](https://github.com/ZhangRan-lucky/IM-Font)).
+- **IF-Font** (*Ideographic Description Sequence-Following Font Generation*, Chen et al., NeurIPS 2024): hierarchical IDS encoding paired with discrete token prediction ([paper](https://proceedings.neurips.cc/paper_files/paper/2024/hash/19ded4cfc36a7feb7fce975393d378fd-Abstract-Conference.html), [code](https://github.com/Stareven233/IF-Font)).
+- **Component-composition vector font generation** (*Efficient and Scalable Chinese Vector Font Generation via Component Composition*, Song et al., 2024): spatial transformer networks predicting affine transformations over reusable Bézier components ([paper](https://arxiv.org/abs/2404.06779)).
+- **FontDiffuser** (*One-Shot Font Generation via Denoising Diffusion with Multi-Scale Content Aggregation and Style Contrastive Learning*, Yang et al., AAAI 2024): denoising diffusion with multi-scale content aggregation and style contrastive refinement ([paper](https://arxiv.org/abs/2312.12142), [code](https://github.com/yeungchenwa/FontDiffuser)).
+- **Diff-Font** (*Diffusion Model for Robust One-Shot Font Generation*, He et al., IJCV): diffusion conditioned on stroke- and component-level attributes ([paper](https://arxiv.org/abs/2212.05895), [code](https://github.com/Hxyz-123/Font-diff)).

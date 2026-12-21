@@ -1,4 +1,4 @@
-"""Explicit IDS choices for the Chinese and Japanese centers and dot pairs of 率."""
+"""Explicit IDS choices for the center strokes and flanking strokes of 率."""
 from functools import cache
 import json
 from pathlib import Path
@@ -49,6 +49,6 @@ def _part(style, host, cell):
 
 def rate_part(text, style, exclude, *, metric=False):
     selected = _EXACT.get(text)
-    if selected and selected[0] not in exclude and style in {"sans", "serif", "fangsong", "pen-writing", "regular"}:
+    if selected and selected[0] not in exclude and style in {"sans", "serif", "fangsong", "pen-writing", "regular", "woodblock"}:
         return _part(style, selected[0], 0 if metric else selected[1])
     return None

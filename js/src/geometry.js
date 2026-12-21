@@ -149,14 +149,74 @@ export function contourSections(contours, ...sections) {
       offset += n
     }
   }
-  return { ops, light: Float64Array.from(light), heavy: Float64Array.from(heavy), width: contours[0].width }
+  const { width, scaled, foreign, kindred } = contours[0]
+  return { ops, light: Float64Array.from(light), heavy: Float64Array.from(heavy), width, scaled, foreign, kindred }
 }
 
+
+// A loop no wider than this many units is a slip of the outline, and one whose heavy points stand
+// further apart than the second draws as a spur at any weight but the light master's.
+const KINK = 4, KINK_SPREAD = 12
+
+/** The point where the line through `p` along `u` meets the line through `q` along `v`, or null where
+ *  they run within about 10° of each other. */
+function crossing(p, u, q, v) {
+  const det = u[0] * v[1] - u[1] * v[0]
+  if (Math.abs(det) < 0.17 * Math.hypot(...u) * Math.hypot(...v)) return null
+  const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / det
+  return [p[0] + t * u[0], p[1] + t * u[1]]
+}
+
+/** Gathers each tiny loop a contour makes at a corner onto the corner, in both weight masters. The
+ *  heavy master moves every point along its own normal, and in a loop those point every way: 扣 in
+ *  woodblock turns through 2 units at the top of 口, which are 70 in the heavy master. The points stay
+ *  in place in the list, as cuts name them by number. */
+function closeKinks(ops, light, heavy) {
+  const ends = []
+  let at = 0
+  for (const [op, n] of ops) { at += n; if (n) ends.push([op, at - 1]) }
+  const point = (points, i) => [points[2 * i], points[2 * i + 1]]
+  const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+  const size = light.length / 2
+  for (let a = 0; a < ends.length - 2; a++) {
+    const first = ends[a][1], corner = point(light, first)
+    let e = a
+    while (e + 1 < ends.length && ends[e + 1][0] === 'L' && apart(corner, point(light, ends[e + 1][1])) < KINK) e++
+    while (e > a + 1 && apart(corner, point(light, ends[e][1])) > 1) e--
+    if (e < a + 2) continue
+    const last = ends[e][1], loop = []
+    for (let i = first; i <= last; i++) loop.push(i)
+    // A loop is taken whole or left whole, so the search goes on after it either way.
+    a = e
+    if (!loop.some(i => loop.some(k => apart(point(heavy, i), point(heavy, k)) > KINK_SPREAD))) continue
+    // The edges into and out of the corner run from the nearest points standing off it. A point on the
+    // corner itself, as where the contour closes on its first point, is gathered with the loop.
+    const off = (from, step) => {
+      let i = (from + step + size) % size
+      while (i !== from && !loop.includes(i) && apart(point(light, i), point(light, from)) < 1e-6) { loop.push(i); i = (i + step + size) % size }
+      return i
+    }
+    const before = off(first, -1), after = off(last, 1)
+    if (loop.includes(before) || loop.includes(after)) continue
+    // A loop running through the contour's start is seen here only in part.
+    if ((before > first && apart(point(light, before), corner) < KINK) || (after < last && apart(point(light, after), corner) < KINK)) continue
+    const way = (i, k) => { const p = point(light, i), q = point(light, k); return [q[0] - p[0], q[1] - p[1]] }
+    const met = crossing(point(heavy, before), way(before, first), point(heavy, after), way(last, after))
+    const reach = 2 * Math.max(apart(point(light, before), point(heavy, before)), apart(point(light, after), point(heavy, after)))
+    if (!met || apart(met, corner) > reach) continue
+    for (const i of loop) {
+      light[2 * i] = corner[0]; light[2 * i + 1] = corner[1]
+      heavy[2 * i] = met[0]; heavy[2 * i + 1] = met[1]
+    }
+  }
+}
 
 /** A part record of the export (`b`, `p`, `w`) read as a part, decoded once. */
 export function partOf(record, quant = 4) {
   if (record._part) return record._part
   const width = record.w ?? null
+  // A fallback's glyph: of another design than the style's font (`f`), or of the same (`k`).
+  const from = record.f === 1 ? { foreign: true } : record.k === 1 ? { kindred: true } : null
   const contours = record.p.map(([ops, light, delta]) => {
     const cmds = commands(ops), lo = int16(light), d = int16(delta)
     const l = new Float64Array(lo.length), h = new Float64Array(lo.length)
@@ -166,7 +226,8 @@ export function partOf(record, quant = 4) {
     // One closing on an implied point starts on a control point instead, so it is left alone.
     const n = l.length
     if (n >= 4 && !cmds.at(-1)[2] && l[0] === l[n - 2] && l[1] === l[n - 1]) { h[0] = h[n - 2]; h[1] = h[n - 1] }
-    return { ops: cmds, light: l, heavy: h, width }
+    closeKinks(cmds, l, h)
+    return { ops: cmds, light: l, heavy: h, width, ...from }
   })
   const part = wound(makePart(contours, record.b.slice()))
   if (record.fixed) part.fixed = true
@@ -230,6 +291,9 @@ export function rings(contours, points, steps = 6) {
   return out
 }
 
+let fillDelta = new Int32Array(0)
+let fillActive = new Uint8Array(0)
+
 /**
  * A size × size mask of `box` (y up), row 0 at the top, filled by the nonzero rule at pixel centres
  * (`compose.fill`): a Uint8Array of 0 and 1.
@@ -237,44 +301,52 @@ export function rings(contours, points, steps = 6) {
 export function fill(polys, size, box) {
   const [x0, y0, x1, y1] = box
   const mask = new Uint8Array(size * size)
-  if (!polys.length) return mask
+  if (!polys.length || !(size > 0)) return mask
   const dx = (x1 - x0) / size, dy = (y1 - y0) / size
-  const delta = new Int32Array(size + 1)
-  // Per row, the edges crossing its centre line: each adds its direction to the winding right of it.
-  const edges = []
+  if (!(dx > 0 && dy > 0)) return mask
+  const stride = size + 1
+  if (fillDelta.length < size * stride) fillDelta = new Int32Array(size * stride)
+  if (fillActive.length < size) fillActive = new Uint8Array(size)
+  // Per edge, visit only the scanline centres it crosses; each adds its direction to the winding right of it.
   for (const ring of polys) {
     const n = ring.length / 2
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n
       const ax = ring[2 * i], ay = ring[2 * i + 1], bx = ring[2 * j], by = ring[2 * j + 1]
       if (ay === by) continue
-      edges.push(ax, ay, bx, by)
+      const up = ay < by
+      const ymin = up ? ay : by, ymax = up ? by : ay
+      const r0 = Math.max(0, Math.floor((y1 - ymax) / dy - 0.5))
+      const r1 = Math.min(size - 1, Math.ceil((y1 - ymin) / dy - 0.5))
+      if (r0 > r1) continue
+      const dir = up ? 1 : -1
+      for (let row = r0; row <= r1; row++) {
+        const y = y1 - (row + 0.5) * dy
+        if (up ? !(ay <= y && by > y) : !(ay > y && by <= y)) continue
+        const x = ax + (y - ay) * (bx - ax) / (by - ay)
+        // The pixel centres at or left of x: the first one right of it starts the run.
+        let k = Math.floor((x - x0) / dx - 0.5) + 1
+        if (k < 0) k = 0
+        if (k > size) k = size
+        // Centres exactly on x count as left of it.
+        while (k < size && x0 + (k + 0.5) * dx <= x) k++
+        while (k > 0 && x0 + (k - 0.5) * dx > x) k--
+        fillDelta[row * stride + k] += dir
+        fillActive[row] = 1
+      }
     }
   }
   for (let row = 0; row < size; row++) {
-    const y = y1 - (row + 0.5) * dy
-    delta.fill(0)
-    let any = false
-    for (let e = 0; e < edges.length; e += 4) {
-      const ay = edges[e + 1], by = edges[e + 3]
-      const up = ay <= y && by > y, down = ay > y && by <= y
-      if (!up && !down) continue
-      const ax = edges[e], bx = edges[e + 2]
-      const x = ax + (y - ay) * (bx - ax) / (by - ay)
-      // The pixel centres at or left of x: the first one right of it starts the run.
-      let k = Math.floor((x - x0) / dx - 0.5) + 1
-      if (k < 0) k = 0
-      if (k > size) k = size
-      // Centres exactly on x count as left of it.
-      while (k < size && x0 + (k + 0.5) * dx <= x) k++
-      while (k > 0 && x0 + (k - 0.5) * dx > x) k--
-      delta[k] += up ? 1 : -1
-      any = true
-    }
-    if (!any) continue
+    if (!fillActive[row]) continue
+    fillActive[row] = 0
     let w = 0
-    const base = row * size
-    for (let c = 0; c < size; c++) { w += delta[c]; if (w !== 0) mask[base + c] = 1 }
+    const dbase = row * stride, mbase = row * size
+    for (let c = 0; c < size; c++) {
+      w += fillDelta[dbase + c]
+      fillDelta[dbase + c] = 0
+      if (w !== 0) mask[mbase + c] = 1
+    }
+    fillDelta[dbase + size] = 0
   }
   return mask
 }
@@ -397,9 +469,14 @@ export function targetFor(p, box) {
 
 /** A placed part's contours as drawn: flat [x, y, …] arrays in font units, y up. */
 export function drawnContours(p) {
-  const [sx, sy] = scaleOf(p)
-  const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
-  const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
+  // Deferred leaves carry tight editor boxes. Drawing with the original host transform
+  // keeps the very same rounded curve coordinates along their shared boundaries.
+  const host = p.hostPlacement
+  const hostBox = host && mapped(p.source, host.source, host.target)
+  const frame = hostBox?.every((edge, i) => edge === p.target[i]) ? host : p
+  const [sx, sy] = scaleOf(frame)
+  const cx = (frame.source[0] + frame.source[2]) / 2, cy = (frame.source[1] + frame.source[3]) / 2
+  const gx = (frame.target[0] + frame.target[2]) / 2, gy = (frame.target[1] + frame.target[3]) / 2
   const [wx, wy] = p.weight
   return p.part.contours.map(c => {
     const out = new Float64Array(c.light.length)
@@ -457,6 +534,23 @@ export function backwards(segs) {
     else out.push(['L', [ends[i - 1]]])
   }
   return out
+}
+
+/** Preserve the Bezier outlines of several placed pieces as one editable IDS operand.
+ * @param {any[]} pieces @param {string} origin */
+export function joinedDrawing(pieces, origin) {
+  const contours = []
+  for (const piece of pieces) {
+    const drawn = drawnContours(piece)
+    for (const [i, contour] of piece.part.contours.entries()) {
+      const path = segments(contour.ops, drawn[i])
+      const ordered = runsBack(piece) ? backwards(path) : path
+      const light = Float64Array.from(ordered.flatMap(([, points]) => points.flat()))
+      contours.push({ ops: ordered.map(([kind, points]) => [kind, points.length]), light, heavy: light, width: null })
+    }
+  }
+  const combined = makePart(contours)
+  return { ...placed(combined, combined.box, combined.box, partInk(combined), origin), fixed: true }
 }
 
 /** Placed parts as one SVG path in a 1000 × 1000 box, y down from the em's top (`compose.svg_path`);
