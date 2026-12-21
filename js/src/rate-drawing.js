@@ -54,8 +54,9 @@ function matchedReturning(target, style, formId = 'returning') {
   const base = svgPart(table[key])
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 12)
-  // prepareWeight measures inward normals on counterclockwise outer rings.
-  const flip = windingOf(fittedRings) < 0
+  // pathRings returns font-Y-up points where positive windingOf is opposite to prepareWeight's
+  // outward-normal convention; flip when positive so weight > 1 grows ink monotonically.
+  const flip = windingOf(fittedRings) > 0
   const sourceRings = fittedRings.map(flat => {
     const points = []
     for (let i = 0; i < flat.length; i += 2) points.push([flat[i], flat[i + 1]])
@@ -85,7 +86,7 @@ export function ratePart(text, style) {
   const data = faces[style]
   if (!choice || !data) return null
   const { host, index, returning, returningForm } = choice
-  const surgical = style === 'sans' && host === '率' && containsYaoVariant(text)
+  const surgical = (style === 'sans' || style === 'serif') && host === '率' && containsYaoVariant(text)
   const key = [style, host, index, returningForm ?? returning, surgical].join(':')
   let part = cache.get(key)
   if (!part) {
