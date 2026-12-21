@@ -31,6 +31,33 @@ export function variationSequences(base, { fetch: get = download } = {}) {
   return list
 }
 
+/** @type {Map<string, string[]> | null} */
+let compatibilityByBase = null
+/** The CJK compatibility ideograph a standardized variation sequence stands for: 艹 U+8279 U+FE01 is
+ *  艹 U+FA5E, 勺 U+52FA U+FE01 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
+ *  ideograph its unified ideograph with U+FE00 onward, counted in code point order among the
+ *  compatibility ideographs of that unified ideograph. Null for any other key.
+ *  @param {string} key */
+export function compatibilityIdeograph(key) {
+  const chars = [...key]
+  if (chars.length !== 2) return null
+  const selector = chars[1].codePointAt(0) ?? 0
+  if (selector < 0xFE00 || selector > 0xFE0F) return null
+  if (!compatibilityByBase) {
+    compatibilityByBase = new Map()
+    for (const [first, last] of [[0xF900, 0xFAFF], [0x2F800, 0x2FA1F]]) {
+      for (let point = first; point <= last; point++) {
+        const char = String.fromCodePoint(point), unified = char.normalize('NFC')
+        if (unified === char) continue
+        const list = compatibilityByBase.get(unified) ?? []
+        list.push(char)
+        compatibilityByBase.set(unified, list)
+      }
+    }
+  }
+  return compatibilityByBase.get(chars[0])?.[selector - 0xFE00] ?? null
+}
+
 // Unicode IVD 2026-08-03, U+8279. Adobe-Japan1 CIDs 14197, 14198 and 14199
 // correspond respectively to MJ021481, MJ030293 and MJ030292. FE00 and FE01
 // are the standardized variants for compatibility ideographs FA5D and FA5E.

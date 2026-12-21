@@ -509,7 +509,7 @@ def _clear_host_caches(composer: C.Composer) -> None:
     if composer._frames or composer._expanding:
         raise RuntimeError("Cannot release geometry during composition.")
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
-                 "_faces", "_inks", "_own_counts"):
+                 "_faces", "_inks", "_ink_values", "_aspects", "_own_counts"):
         getattr(composer, name).clear()
     if hasattr(composer, "_export_peer_masks_64"):
         composer._export_peer_masks_64.clear()
@@ -540,8 +540,9 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
     those components drawn whole in another character (`kanjivg_cuts.groups_like`). Each entry: `r`
     its position among the groups of those components, `h` the character, `v` and `j` as a host
     entry has them, `gn` the group's components, `gc` for each outline the piece keeps the
-    components (positions in `gn`) whose strokes it holds, and `c` the piece as a host entry's cut
-    states it: `k` the indices of the character's contours, `b` their box, `kv` 1."""
+    components (positions in `gn`) whose strokes it holds, `gb` the box of each component's KanjiVG
+    strokes on the glyph (positions in `gn`), and `c` the piece as a host entry's cut states it:
+    `k` the indices of the character's contours, `b` their box, `kv` 1."""
     records = []
     for rank, (char, group) in enumerate(K.group_index(composer.kvg).get(tuple(key), [])):
         cut = K.group_cut(composer.kvg, char, group)
@@ -550,6 +551,7 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
         piece = C.Part([composer.font.glyph(char).contours[k] for k in cut[0]])
         records.append({"r": rank, "h": char, "v": int(composer.font.own(char)), "j": int(char in composer.japanese),
                         "gn": [g.element for g in K._named(group)], "gc": cut[1],
+                        "gb": [_r(box) for box in cut[2]],
                         "c": {"b": _r(piece.box), "k": cut[0], "kv": 1}})
     return records
 
@@ -779,12 +781,14 @@ def _write_variants(out: Path, manifest: dict, keys: Iterable[str]) -> None:
 
 
 def own_letters(font: C.Font) -> set[str]:
-    """Every letter the style's main font maps, ideographs included: a character with no usable
-    sequence (帰) is still written, on its own and as an operand."""
+    """Every letter the style's main font maps, ideographs included, and every CJK radical and stroke
+    it draws (㇕, ⼀), which Unicode files as symbols: a character with no usable sequence (帰) is
+    still written, on its own and as an operand."""
     import unicodedata
 
     return {chr(point) for point in font.cmap
-            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"}
+            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"
+            or any(lo <= point <= hi for lo, hi in CJK_BLOCKS)}
 
 
 #: CJK ideograph, radical, stroke and compatibility blocks a style's fallback fonts may supply even
@@ -1129,7 +1133,7 @@ RECORD = {
     "f": "shape features the layout reads (compose_layout.shape): a sequence's are those of the character it describes",
     "u": "layout table 'all' per place: [mean box, spread, count]",
     "hosts": "a host list in a p/ shard: every entry of Composer._index for that place and operand, in its order. Each entry: r its position there (the kin and facing places slice the list to KIN_HOSTS, _instance to INSTANCE_HOSTS), h host, i operand index, op node operator, ok other operands' keys, si their ink, d depth, v 1 when the variable font draws the host, j 1 when Japan writes it, hd the hand (丿 or 一) the hand filter compares when the host has one, and c its cut. c is null when _host_node does not cut the entry cleanly; else {k the indices of the host glyph's contours (the host's G in its record) the piece keeps, b the piece's box, fr the node's frame, wh 1 for the whole character, g the pieces' gap, kv 1 when cut along KanjiVG's groups}, with p (and w) its own outlines in place of k for a piece holding a contour its glyph does not. pc 1 marks a cut only a parity drawing made, under its own exclusion. A port ranks the whole list against the target as _ranked does (exact, alien, sibling-ink ratio, depth), takes its caps (32 of the variable font's and 32 of the fallbacks' for a part placed in the em, 16 each otherwise) before cutting, so an entry with c null still takes a place, and draws a chosen entry's piece from its host's G",
-    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
+    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds, gb for each component in gn the box of its KanjiVG strokes on the glyph. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
     "parity rows":"c character, s sequence, x characters excluded while drawing it (it and its twins), face the em face under that exclusion, d SVG path (y down from ascent) or null with error, origins per part",
 }
 
@@ -1206,10 +1210,10 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                         "pairs": sorted(pairs) if pairs is not None else None,
                         "parity": parity, "held_out": held_out}, ensure_ascii=False, sort_keys=True)
     if dirty or commit == "unknown" or not marker.exists() or marker.read_text(encoding="utf-8") != stamp:
-        for folder in (WORK, "g", "p"):
+        for folder in (WORK, "g", "p", "han-decompose"):
             if (out / folder).exists():
                 shutil.rmtree(out / folder)
-        for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt"):
+        for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"):
             (out / name).unlink(missing_ok=True)
     for name, wanted in (("parity.json", parity), ("parity-held-out.json", held_out)):
         if not wanted:
@@ -1334,6 +1338,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             (out / name).write_text(notices + "\n" + (licence_dir / text).read_text(encoding="utf-8"), encoding="utf-8")
             texts.append(name)
     (out / "MIT-hfhchan-ids.txt").write_text((licence_dir / "hfhchan-ids-MIT.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    (out / "MIT-yi-bai-ids.txt").write_text((licence_dir / "yi-bai-ids-MIT.txt").read_text(encoding="utf-8"), encoding="utf-8")
 
     layout_gz = len(gzip.compress(layout_bytes, 9, mtime=0))
     parity_files = {kind: {"path": name, "rows": len(sets[kind][0]), "hosts_injected": kind == "injected", "stats": stats[kind]}
@@ -1358,7 +1363,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             "hosts": {**_summary(sizes["hosts"]), "entries_cut": sum(len(c) for c in lists.values()),
                       "pieces_with_own_outlines": split},
             **({"parity": parity_files} if parity_files else {}),
-            "licences": [*texts, "MIT-hfhchan-ids.txt"],
+            "licences": [*texts, "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"],
         },
         "licences": {
             "code": {"licence": "MIT", "note": "han-compose's code, and a port of it"},
@@ -1367,8 +1372,10 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             "cuts": {"licence": "CC BY-SA 3.0", "attribution": KANJIVG_NOTICE, "url": "https://creativecommons.org/licenses/by-sa/3.0/",
                      "note": CUTS_NOTE},
             "sources": [
-                {"fields": ["s", "e"], "name": "BabelStone IDS (IDS.TXT, file date 2025-06-27)", "author": "Andrew West (魏安)",
-                 "url": "https://www.babelstone.co.uk/CJK/IDS.TXT", "licence": "public domain: its header states IDS sequences are facts not eligible for copyright and waives any claim to the file's format"},
+                {"fields": ["s", "e"], "name": "ids-input (ids-project.tsv, zi-tools-rows.tsv.gz lv0)",
+                 "attribution": "ids-input; Copyright (c) 2021 Yi Bai (yi-bai/ids)",
+                 "url": "https://github.com/mkpoli/ids-input", "licence": "MIT", "text": "MIT-yi-bai-ids.txt",
+                 "note": "built from ids-input curated descriptions and zi.tools lv0 with Unihan IRG source region tags"},
                 {"fields": ["s", "e", "spelled"], "name": "data/vocab/han-ids-drawn.tsv", "author": "han-compose",
                  "licence": "MIT", "note": "editorial sequences replacing the source's where its operands are not the shapes the glyph draws"},
                 {"fields": ["a"], "name": "CJKVI Variants Database, radical-variants.txt", "author": "川幡太一",
@@ -1381,6 +1388,9 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             ],
         },
     }
+    if (notice := _decompose_notice(composer, out)) is not None:
+        manifest["licences"]["sources"].append(notice)
+        manifest["files"]["licences"].extend(notice["texts"])
     (out / VARIANTS).unlink(missing_ok=True)
     _write_variants(out, manifest, chars & variant_choices(composer.font))
     _write_manifest(out, manifest)
@@ -1407,7 +1417,8 @@ def _inputs(composer: C.Composer) -> dict:
     layout_path = getattr(composer.layout, "path", None) or (cache_root() / "compose" / L.layout_file(style.name))
     return {"layout_sha256": hashlib.sha256(Path(layout_path).read_bytes()).hexdigest() if Path(layout_path).exists() else None,
             "font_sha256": {source.file: source.sha256 for source in (style.font, *style.fallbacks)},
-            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256}}
+            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256},
+            "decompose_stamp": composer.decompose.fingerprint() if getattr(composer, "decompose", None) else None}
 
 
 def add(composer: C.Composer, out: Path, keys: Iterable[str], name: str, root: Path | None = None,
@@ -1562,6 +1573,30 @@ def add_kin(composer: C.Composer, out: Path, root: Path | None = None, dry_run: 
     if not (out / WORK / KIN).exists():
         _replace(out / WORK / KIN, _dump(kin_table(composer, lower, log)))
     return {"kins": len(kins), "probe": len(kins)}
+
+
+def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
+    """Ship the release's own source attributions and licence texts with its cuts."""
+    import re
+    import shutil
+
+    cutter = getattr(composer, "decompose", None)
+    if cutter is None:
+        return None
+    root = cutter.release_dir
+    paths = [root / name for name in ("README.md", "fonts.json", "sources.json")]
+    paths.extend(sorted((root / "LICENSES").glob("*.txt")))
+    texts = []
+    for path in paths:
+        relative = Path("han-decompose") / path.relative_to(root)
+        target = out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        texts.append(relative.as_posix())
+    tag = root.name if re.fullmatch(r"v\d+\.\d+\.\d+", root.name) else "v0.1.0"
+    return {"fields": ["p/ hosts[].c", "parity"], "name": f"han-decompose {tag}",
+            "url": f"https://github.com/mkpoli/han-decompose/releases/tag/{tag}",
+            "sources": "han-decompose/sources.json", "texts": texts}
 
 
 def _write_manifest(out: Path, manifest: dict) -> None:

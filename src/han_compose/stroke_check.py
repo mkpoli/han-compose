@@ -1,0 +1,168 @@
+"""Whether a cut piece has lost a stroke of its operand or taken one of its neighbour's.
+
+A share of all ink misses a lost dot: the foot of 貝 is a few hundredths of 債. A stroke is
+measured on its own scale instead: the largest patch of one drawing that the other, widened by
+half a stroke, leaves uncovered and that stays at least half a stroke thick, in squared stroke
+widths. Both drawings fill a frame of the piece's own proportions, so a part squeezed into a
+narrow column keeps the stroke width it is drawn with.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+
+import numpy as np
+
+from ._raster import grown_mask as grown
+
+#: The side of the frame a piece is measured in, in pixels.
+SIZE = 64
+#: The largest patch, in squared stroke widths, one drawing may hold that the other lacks; a dot is
+#: about two.
+LIMIT = 1.0
+#: The same, against the operand's own glyph when too few other cuts stand beside a piece: the glyph
+#: is drawn for no place, and its strokes run longer or shorter than a placed part's (夫 under 艹).
+GLYPH_LIMIT = 2.0
+#: The most other cuts of a place a piece is compared with.
+PEERS = 12
+
+
+def aspect_key(aspect: float) -> int:
+    """An aspect in steps of 5%, so that the cuts of one place share their references' drawings."""
+    return round(math.log(aspect) * 20)
+
+
+def keyed_aspect(key: int) -> float:
+    """The aspect `aspect_key` names."""
+    return math.exp(key / 20)
+
+
+def framed(rings: list[np.ndarray], box: tuple[float, float, float, float], aspect: float,
+           fill, size: int = SIZE) -> np.ndarray:
+    """The ink of `rings` drawn within `box`, stretched to a frame of `aspect` (width over height)
+    centred in a size × size square."""
+    x0, y0, x1, y1 = box
+    w, h = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # The square's span in the box's units: the frame's long side fills the square.
+    if aspect >= 1:
+        sx, sy = w, h * aspect
+    else:
+        sx, sy = w / aspect, h
+    return fill(rings, size, (cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2)).astype(bool)
+
+
+def shrunk(mask: np.ndarray, by: int) -> np.ndarray:
+    """A mask shrunk by `by` pixels along rows and columns; the border counts as empty."""
+    for _ in range(by):
+        s = mask.copy()
+        s[1:] &= mask[:-1]
+        s[:-1] &= mask[1:]
+        s[:, 1:] &= mask[:, :-1]
+        s[:, :-1] &= mask[:, 1:]
+        s[0, :] = s[-1, :] = s[:, 0] = s[:, -1] = False
+        mask = s
+    return mask
+
+
+def stroke_width(mask: np.ndarray) -> float:
+    """The mean width of a drawing's strokes, in pixels: twice its area over its edge."""
+    edge = int((mask & ~shrunk(mask, 1)).sum())
+    return 2 * float(mask.sum()) / edge if edge else 0.0
+
+
+def largest_patch(mask: np.ndarray) -> int:
+    """The pixel count of the largest 8-connected patch of a mask."""
+    left = {(int(r), int(c)) for r, c in np.argwhere(mask)}
+    best = 0
+    while left:
+        stack = [left.pop()]
+        n = 0
+        while stack:
+            r, c = stack.pop()
+            n += 1
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    q = (r + dr, c + dc)
+                    if q in left:
+                        left.remove(q)
+                        stack.append(q)
+        best = max(best, n)
+    return best
+
+
+def uncovered(a: np.ndarray, b_grown: np.ndarray, width: float, below: float = 0.0) -> float:
+    """The largest patch of `a` outside `b_grown` that stays half a stroke thick, in squared stroke
+    widths; 0 when all of what lies outside is no more than `below` squared stroke widths."""
+    rest = a & ~b_grown
+    if width <= 0 or int(rest.sum()) <= below * width * width:
+        return 0.0
+    by = max(1, int(width / 4))
+    thick = grown(shrunk(rest, by), by) & rest
+    return largest_patch(thick) / (width * width) if thick.any() else 0.0
+
+
+class Drawing:
+    """A piece or reference drawn in a frame, with its stroke width and its widened ink."""
+
+    __slots__ = ("_by", "_grown", "mask", "width")
+
+    def __init__(self, mask: np.ndarray, width: float | None = None) -> None:
+        self.mask = mask
+        self.width = stroke_width(mask) if width is None else width
+        self._grown: np.ndarray | None = None
+        self._by = 0
+
+    def widened(self, by: int) -> np.ndarray:
+        if self._grown is None or self._by != by:
+            self._grown, self._by = grown(self.mask, by), by
+        return self._grown
+
+
+def pair_width(piece: Drawing, reference: Drawing) -> float:
+    """The narrower stroke width of two drawings: a bolder piece cannot hide a patch by its weight."""
+    if piece.width and reference.width:
+        return min(piece.width, reference.width)
+    return piece.width or reference.width
+
+
+def defects(piece: Drawing, reference: Drawing) -> tuple[float, float]:
+    """The largest patch of the reference the piece lacks, and of the piece the reference lacks, in
+    squared stroke widths of the narrower drawing."""
+    width = pair_width(piece, reference)
+    by = max(1, round(width / 2))
+    return (uncovered(reference.mask, piece.widened(by), width),
+            uncovered(piece.mask, reference.widened(by), width))
+
+
+def agrees(piece: Drawing, reference: Drawing, limit: float = LIMIT) -> bool:
+    """Whether neither drawing holds a stroke the other lacks."""
+    width = pair_width(piece, reference)
+    by = max(1, round(width / 2))
+    return (uncovered(reference.mask, piece.widened(by), width, limit) <= limit
+            and uncovered(piece.mask, reference.widened(by), width, limit) <= limit)
+
+
+def kept(piece: object, own: object | None, others: Sequence[object], drawing: Callable[[object, int], Drawing],
+         aspect: float, few: int, agree: int, share: float) -> bool:
+    """Whether a piece holds the strokes of its operand's own glyph `own`, or those of enough of the
+    other cuts of its place (`share` of them and at least `agree`; of fewer than `few`, `agree` or
+    all), so that a positional form its hosts share stands. With no glyph of its own and fewer than
+    `few` other cuts it stays; a lone cut unlike its glyph does not."""
+    key = aspect_key(aspect)
+    me = drawing(piece, key)
+    if own is not None and agrees(me, drawing(own, key), LIMIT if len(others) >= few else GLYPH_LIMIT):
+        return True
+    if own is None and len(others) < few:
+        return True
+    # Fewer cuts than `few` vouch for a piece when `agree` of them agree, or all if there are fewer.
+    need = max(agree, math.ceil(share * len(others))) if len(others) >= few else min(agree, len(others))
+    if need == 0:
+        return False
+    agreeing = 0
+    for other in others:
+        if agreeing >= need:
+            break
+        if agrees(me, drawing(other, key)):
+            agreeing += 1
+    return agreeing >= need

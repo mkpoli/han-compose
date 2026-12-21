@@ -16,6 +16,14 @@ import numbered from '../data/numbered-forms.json' with { type: 'json' }
 import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
+import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
+import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
+import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
+import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
+import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
+import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
+import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -38,7 +46,7 @@ const data = {
   replace: mergeByStyle(generated.replace, overrides.replace),
 }
 const formOf = groups => {
-  const parts = groups.map(group => makePart(group.map(([ops, points]) => ({ ops: commands(ops), light: points, heavy: points }))))
+  const parts = groups.map(group => makePart(group.map(([ops, points, heavy]) => ({ ops: commands(ops), light: points, heavy: heavy ?? points }))))
   // A form's groups were cut from one glyph: its outermost contour winds them all alike, and a
   // group that is a counter stays opposite the groups it sits in.
   const back = windingOf(parts.flatMap(part => part.contours.map(c => c.light)))
@@ -180,6 +188,103 @@ for (const [style, groups] of Object.entries(muNet)) {
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
 // 业 less its bottom 一, cut from each face's own 业 so ㇯业一 and ⿱㇯业一冖 keep 丶丨丨丶.
 for (const [style, groups] of Object.entries(yeMinusYi)) (styles[style] ??= new Map()).set('㇯业一', { ...formOf(groups), donors: ['业'] })
+// ⿻口丿 (史 less 乀) and ⿸⿻口丿乚 (免 less ⺈), cut from each face's native glyphs.
+for (const [style, groups] of Object.entries(kouPieForms['⿻口丿'])) {
+  const form = { ...formOf(groups), donors: ['史'] }
+  ;(styles[style] ??= new Map()).set('⿻口丿', form)
+  styles[style].set('⿻丿口', form)
+}
+for (const [style, groups] of Object.entries(kouPieForms['⿸⿻口丿乚'])) {
+  const form = { ...formOf(groups), donors: ['免'] }
+  ;(styles[style] ??= new Map()).set('⿸⿻口丿乚', form)
+  styles[style].set('⿸⿻丿口乚', form)
+}
+// {84} (厂 with hooked stroke: ㇯㇯虍⺊七) and {13} (outside of 虍: ㇯虍七 / ⿱⺊{84}), cut from each face's 虍.
+for (const [style, groups] of Object.entries(hookedCliffForms['{84}'])) {
+  const form = { ...formOf(groups), donors: ['虍', '皮'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{84}', '&CDP-88E2;', '&X-00083;', '#(-乛丿)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(hookedCliffForms['{13}'])) {
+  const form = { ...formOf(groups), donors: ['虍'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{13}', '&GT-K00880;', '&X-00013;']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
+  const form = { ...formOf(groups), donors: ['虍'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
+}
+// {16} (bottom of 鼠: ⿲𠄌⺀⿲𠄌⺀㇂ / &CDP-8D46; / &X-00016; / ㇯鼠臼), cut from each face's 鼠.
+for (const [style, groups] of Object.entries(shuBottomForms)) {
+  const form = { ...formOf(groups), donors: ['鼠'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{16}', '&CDP-8D46;', '&X-00016;', '⿲𠄌⺀⿲𠄌⺀㇂', '㇯鼠臼']) map.set(key, form)
+}
+// Open-bottom 𦥑 (U+26951) for the four non-Noto faces, avoiding foreign fallbacks and closed-bottom hosts.
+for (const [style, groups] of Object.entries(jiuOpenForms)) {
+  const donors = style === 'woodblock' ? ['鼠'] : style === 'fangsong' ? ['臼'] : ['𦥑']
+  const rootBox = style === 'woodblock' ? [140, -60, 860, 820] : undefined
+  ;(styles[style] ??= new Map()).set('𦥑', { ...formOf(groups), donors, ...(rootBox ? { rootBox } : {}) })
+}
+// 2-part grouped crown ⿱丿罒 / ⿱㇒罒 (top of 衆/𫤘/𤉱/𦭾), built from each face's native 眾 罒 and 自/白 丿.
+for (const [style, groups] of Object.entries(pieNetForms)) {
+  const donors = style === 'sans' || style === 'serif' ? ['眾', '自'] : ['眾', '白']
+  const form = { ...formOf(groups), donors, rootBox: [140, 140, 860, 760] }
+  const map = styles[style] ??= new Map()
+  map.set('⿱丿罒', form)
+  map.set('⿱㇒罒', form)
+}
+// Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
+for (const [style, groups] of Object.entries(u26222Fangsong)) {
+  ;(styles[style] ??= new Map()).set('𦈢', { ...formOf(groups), atomic: true, donors: ['卸'], rootBox: [140, -60, 860, 820] })
+}
+// Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
+const GATE_LEFT_SPECS = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['two_l', ['尸'], ['門']],
+  ['det_l', ['戸', '户', '⿱一尸'], ['門', '言']],
+]
+const GATE_RIGHT_SPECS = [
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+const GATE_STANDALONE_HALVES = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+for (const style of Object.keys(gateJambForms.open_l)) {
+  const map = styles[style] ??= new Map()
+  for (const [slot, keys, donors] of GATE_STANDALONE_HALVES) {
+    const form = { ...formOf(gateJambForms[slot][style]), atomic: true, donors }
+    for (const key of keys) map.set(key, form)
+  }
+  for (const [lSlot, lKeys, lDonors] of GATE_LEFT_SPECS) {
+    for (const [rSlot, rKeys, rDonors] of GATE_RIGHT_SPECS) {
+      const merged = [gateJambForms[lSlot][style][0], gateJambForms[rSlot][style][0]]
+      const donors = [...new Set([...lDonors, ...rDonors])]
+      const form = { ...formOf(merged), donors }
+      for (const lk of lKeys) {
+        for (const rk of rKeys) map.set(`⿰${lk}${rk}`, form)
+      }
+    }
+  }
+}
+// ⿴尸一 (&X-00094; / {95} / &CDP-89CE;) and ⿴尸⿰丨丨 (⿴尸〢) across all six faces.
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸一'])) {
+  const form = { ...formOf(groups), donors: ['尸'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸一', '&X-00094;', '{95}', '&CDP-89CE;']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸⿰丨丨'])) {
+  const donors = style === 'sans' || style === 'serif' ? ['尸', '罒'] : ['尸']
+  const form = { ...formOf(groups), donors }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸⿰丨丨', '⿴尸〢']) map.set(key, form)
+}
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
@@ -410,6 +515,9 @@ export function addCutForms(data) {
     }
   }
 }
+/** Whether `text` is drawn from a cut `addCutForms` registered: a static outline, whose strokes widen
+ *  as far as its cell stretches it. */
+export const isCutForm = (text, style = 'sans') => cutKeys.get(style)?.has(text) ?? false
 /** Remove every form previously registered by `addCutForms`, leaving built-in forms untouched. */
 export function resetCutForms() {
   for (const [style, keys] of cutKeys) {

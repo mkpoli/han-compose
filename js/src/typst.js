@@ -10,12 +10,12 @@ export const TABLE_FORMAT = 1
 
 /** The public export of each style. An export's files never change under its URL. */
 export const PUBLIC_EXPORTS = /** @type {Record<string, string>} */ ({
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/',
-  woodblock: 'https://ids-input-composer.mkpoli.workers.dev/771909314e60-woodblock-compose-layout-v4-woodblock-f7/',
-  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/',
+  sans: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
+  serif: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-serif-compose-layout-v4-serif-f7/',
+  woodblock: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-woodblock-compose-layout-v4-woodblock-f7/',
+  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-fangsong-compose-layout-v4-fangsong-f7/',
+  regular: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-regular-compose-layout-v4-regular-f7/',
+  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-pen-writing-compose-layout-v4-pen-writing-f7/',
 })
 
 export { FONT_STYLES }
@@ -98,25 +98,89 @@ export function glyphRecord(drawing) {
 }
 
 /**
- * The sequences a document asks for that its table does not hold, each once, by style.
- * @param {{ ids: string, style: string }[]} wanted
+ * The record for a drawing that comes as SVG: its outline where the SVG holds plain paths whose
+ * commands are curves, else the SVG itself.
+ * @param {string} svg
+ * @returns {{ path: (string | number)[][] } | { svg: string }}
+ */
+export function svgRecord(svg) {
+  if (!svg || /<(?:mask|defs|image|use|text)\b/i.test(svg)) return { svg }
+  const tags = [...svg.matchAll(/<path\b[^>]*>/g)].map(match => match[0])
+  if (!tags.length || tags.some(tag => /fill-rule\s*=\s*"(?!nonzero")/i.test(tag))) return { svg }
+  const paths = tags.map(tag => tag.match(/\bd="([^"]*)"/)?.[1]).map(d => pathCommands(d ?? ''))
+  if (paths.some(path => path === null)) return { svg }
+  const rest = svg
+    .replace(/<path\b[^>]*>/g, '')
+    .replace(/<\?xml[^>]*\?>/g, '')
+    .replace(/<svg\b[^>]*>/, '')
+    .replace(/<\/svg>/, '')
+    .trim()
+  return rest ? { svg } : { path: paths.flatMap(path => path ?? []) }
+}
+
+/** Code point order, which Typst sorts strings in; `sort()` alone compares UTF-16 units. @param {string} a @param {string} b */
+const byCodePoint = (a, b) => {
+  const [x, y] = [[...a], [...b]]
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = /** @type {number} */ (x[i].codePointAt(0)) - /** @type {number} */ (y[i].codePointAt(0))
+    if (d) return d
+  }
+  return x.length - y.length
+}
+const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' })
+
+/** The characters a drawing may not take: its grapheme clusters, each once, in code point order, as the package writes them. @param {string | undefined} exclude */
+export const excludedChars = exclude => [...new Set([...clusters.segment(String(exclude ?? ''))].map(part => part.segment))].sort(byCodePoint)
+
+/**
+ * A drawing's key in the table: the sequence, then the characters it may not take, after U+001F.
+ * The package's `_key` writes the same.
+ * @param {string} ids @param {string} [exclude]
+ */
+export const tableKey = (ids, exclude) => {
+  const chars = excludedChars(exclude)
+  return chars.length ? `${ids}\u001f${chars.join('')}` : ids
+}
+
+/**
+ * The drawings a document asks for that its table does not hold, each once, by style.
+ * @param {{ ids: string, style: string, exclude?: string }[]} wanted
  * @param {{ glyphs?: Record<string, Record<string, unknown>> }} table
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, { ids: string, exclude: string[], key: string }[]>}
  */
 export function missingSequences(wanted, table) {
-  /** @type {Map<string, Set<string>>} */
+  /** @type {Map<string, Map<string, { ids: string, exclude: string[], key: string }>>} */
   const missing = new Map()
-  for (const { ids, style } of wanted) {
-    if (table.glyphs?.[style]?.[ids]) continue
-    if (!missing.has(style)) missing.set(style, new Set())
-    missing.get(style)?.add(ids)
+  for (const { ids, style, exclude } of wanted) {
+    const key = tableKey(ids, exclude)
+    if (table.glyphs?.[style]?.[key]) continue
+    if (!missing.has(style)) missing.set(style, new Map())
+    missing.get(style)?.set(key, { ids, exclude: excludedChars(exclude), key })
   }
-  return new Map([...missing].map(([style, set]) => [style, [...set]]))
+  return new Map([...missing].map(([style, drawings]) => [style, [...drawings.values()]]))
 }
 
 /** Whether JSON text is a glyph table of the format the package reads. @param {string | null} text */
 export function isTable(text) {
   try { return JSON.parse(text ?? '')?.format === TABLE_FORMAT } catch { return false }
+}
+
+/**
+ * Runs `task` on every item, at most `limit` at once, and resolves once all have run; the first
+ * task that throws stops the rest from starting and rejects with its error. Drawings
+ * from one source share its loads, and a drawing waits on the network far longer than it computes,
+ * so drawing several at once overlaps their waits.
+ * @template T
+ * @param {T[]} items @param {number} limit @param {(item: T) => Promise<void>} task
+ */
+export async function eachLimited(items, limit, task) {
+  let next = 0, stopped = false
+  const worker = async () => {
+    while (!stopped && next < items.length) {
+      try { await task(items[next++]) } catch (error) { stopped = true; throw error }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker))
 }
 
 /**

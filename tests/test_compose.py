@@ -246,9 +246,9 @@ def test_a_character_unicode_lacks_is_drawn_from_its_parts(composer: compose.Com
     assert left[0] + left[2] < right[0] + right[2]  # 亻 stands left of 哥
     assert right[2] - right[0] > 1.5 * (left[2] - left[0])
     assert compose.svg_path(placed).startswith("M")
-    # A sequence that describes an encoded character draws that character whole (⿻木口 is 束); one
+    # A sequence that describes an encoded character draws that character whole (⿻𰀉人 is 束); one
     # that does not, with operands drawn across each other, is not laid out.
-    assert [p.part for p in composer.compose("⿻木口")] == [composer.font.glyph("束")]
+    assert [p.part for p in composer.compose("⿻𰀉人")] == [composer.font.glyph("束")]
     assert "⿻乙口" not in composer.by_sequence
     # Overlaid operands no character draws together are stacked, the first on top.
     # 乙 may come from a character drawing it flat in a stack (㐊 is ⿱士乙).
@@ -287,6 +287,11 @@ def test_a_character_written_differently_by_region_has_each_form_japans_first() 
     assert ("⿰亻每", "GHTKP") in forms["侮"]
     # Another analysis of the same shape is not a form of its own.
     assert "主" not in forms
+
+
+def test_a_drawn_spelling_keeps_naming_its_character_under_the_source_spelling(composer: compose.Composer) -> None:
+    assert composer.by_sequence["⿰⿱⿱士冖王殳"] == "㲄"
+    assert composer.by_sequence["⿸尾水"] == "㞙"
 
 
 def test_the_sequence_table_is_read_once_for_japans_sequences_and_characters(monkeypatch: pytest.MonkeyPatch) -> None:

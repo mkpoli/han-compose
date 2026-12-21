@@ -108,3 +108,12 @@ it('cuts a part from the font’s glyph where the host is drawn as a component f
   const piece = Composer.prototype.pieceOf.call({ glyph: () => null, data: { rec: () => ({ G }) } }, { h: '天', k: [0], b: [0, 700, 900, 780] })
   expect(piece.contours).toHaveLength(1)
 })
+
+it('draws a stroke bundled under its own name that the export has no record of', async () => {
+  const source = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
+  await source.ready()
+  const drawn = (exclude = []) => new Composer(source.store(), { fontStyle: 'sans', exclude }).drawnGlyph('㇍')
+  expect(drawn()?.strokeSource).toBe('㇍')
+  expect(drawn()?.contours).toEqual(nativeStroke('㇍', 'sans').contours)
+  expect(drawn(['㇍'])).toBeNull()
+})

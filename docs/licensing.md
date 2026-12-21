@@ -116,19 +116,16 @@ committed.
   `kIRG_*Source` values and whose `Unihan_OtherMappings.txt` gives `kJoyoKanji` for `bench` and
   `export-web`. Fetched and pinned (`variants.STANDARDIZED`, `variants.UNIHAN`); nothing of them is
   committed. Source record: `data/sources/unicode-ucd.yaml`.
-- `data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`: BabelStone IDS.TXT, whose header
-  states that IDS sequences are facts not eligible for copyright and waives any claim to the file's
-  format, used as public domain and credited; Unicode's EquivalentUnifiedIdeograph.txt (Unicode
-  License v3); cjkvi-variants `radical-variants.txt`, used as public domain like the rest of that
-  database. BabelStone's data descends in part from Kawabata Taichi's IDS, which derives from CHISE;
-  only BabelStone's file is read.
+- `data/vocab/han-ids.tsv`, `js/src/extension-j-ids.json`: built by `scripts/build_han_ids.py` from
+  `ids-input` (`ids-project.tsv` curated descriptions and `zi-tools-rows.tsv.gz` `lv0`, MIT,
+  Copyright (c) 2021 Yi Bai; `data/licences/yi-bai-ids-MIT.txt`), with IRG source region tags from
+  Unicode Unihan `Unihan_IRGSources.txt` (Unicode License v3).
+- `data/vocab/han-component-forms.tsv`: Unicode's EquivalentUnifiedIdeograph.txt (Unicode License
+  v3); cjkvi-variants `radical-variants.txt`, used as public domain like the rest of that database.
 - `data/vocab/han-ids-drawn.tsv`: this project's own sequences (MIT, with the code), written by hand
-  where a BabelStone sequence draws the character wrongly, because an operand is not the shape drawn
+  where a source sequence draws the character wrongly, because an operand is not the shape drawn
   or a single shape is listed stroke by stroke. Each row keeps the sequence it replaces and the
-  reason. `src/han_compose/compose.py` reads it after BabelStone's.
-- `data/vocab/han-ids-extension-j.tsv`, `js/src/extension-j-ids.json`: the sequences of the CJK
-  Extension J ideographs, from `ids_lv2.txt` of yi-bai/ids at `2597437b` (MIT, Copyright (c) 2021 Yi
-  Bai; `data/licences/yi-bai-ids-MIT.txt`), which BabelStone's file of 2025-06-27 does not reach.
+  reason. `src/han_compose/compose.py` reads it after `han-ids.tsv`.
 - `data/vocab/han-atomic.tsv`: hfhchan/ids (MIT, Copyright (c) 2021 Henry Chan), of which only the
   list of characters it leaves undecomposed is used. Source record: `data/sources/hfhchan-ids.yaml`.
   Rebuilt by `scripts/build_han_atomic.py`.
@@ -189,8 +186,9 @@ ships the licence texts beside it.
   `fangsong` exports also ship `CC0.txt` (`data/licences/CC0-1.0.txt`, the Creative Commons legal
   code) for Jigmo. Each style's export
   has its own version (`<commit>-<style>-<layout>-f<format>`).
-- **Sequences** (`s`, `e`): BabelStone IDS (Andrew West), public domain as its header states, with
-  the editorial sequences of `data/vocab/han-ids-drawn.tsv` (MIT, this project).
+- **Sequences** (`s`, `e`): `ids-input` (`ids-project.tsv` and `zi-tools-rows.tsv.gz` `lv0`, MIT,
+  Copyright (c) 2021 Yi Bai; `MIT-yi-bai-ids.txt`), with Unihan IRG source region tags (Unicode-3.0)
+  and the editorial sequences of `data/vocab/han-ids-drawn.tsv` (MIT, this project).
 - **Positional forms** (`a`): cjkvi-variants `radical-variants.txt` (川幡太一), public domain. The
   Unicode rows of `han-component-forms.tsv` do not feed them.
 - **Atomic characters** (`at`): hfhchan/ids (Copyright (c) 2021 Henry Chan), MIT, whose licence
@@ -201,10 +199,20 @@ ships the licence texts beside it.
   https://kanjivg.tagaini.net/". A drawing that uses a `kv` cut carries the same terms.
 - **Code**: the exporter, and a port of the composer written against its format, are **MIT**.
 
+## han-decompose
+
+The optional [han-decompose v0.1.0 release](https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0)
+provides contour partitions labelled from BabelStone IDS (Andrew West, 2025-06-27),
+Yi Bai's IDS (2026-10-20 pin), and CHISE IDS (2026-11-01 pin).
+Exports using it include its verbatim `sources.json`, `fonts.json`, `README.md`, and
+`LICENSES/` under `han-decompose/`, linked from the manifest's sources and licence files.
+The release's README states that its accepted cuts are machine-checked and have not been judged by a person.
+
 ## Consequences
 
 Publishing a glyph drawn with KanjiVG-assisted cuts publishes a CC BY-SA derivative of KanjiVG's
-component data. Glyphs drawn without those cuts carry only the terms of the fonts they come from:
+component data. Release-derived cuts also retain the han-decompose source notices described above.
+The font outlines retain their own terms:
 the SIL OFL 1.1 for Noto Sans CJK, Noto Serif CJK, Plangothic and WenJin Mincho outlines; the MIT License for Nôm Na Tống's, whose copyright and
 permission notice go with them; none for Jigmo's (CC0).
 

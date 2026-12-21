@@ -108,3 +108,31 @@ def test_a_respelled_pair_is_marked_only_as_written_anew(monkeypatch):
     monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append(children) or [])
     c._node(pair, (0, 0, 1000, 1000), regroup=False)
     assert not c._narrow_row(seen[0])
+
+
+def test_corner_and_dot_strokes_keep_proportions_while_axis_strokes_fill_cells():
+    c = composer()
+    part = square()
+    tall_cell = (0, 0, 200, 800)
+    wide_cell = (0, 0, 800, 200)
+    # Bent/corner strokes and dots do not stretch past STRETCH in a narrow column.
+    for stroke in ('𠃊', '𠃎', '」', '丶'):
+        expected = C.fitted(part.box, tall_cell)
+        group = [C.Placed(part, part.box, expected, origin=f'glyph {stroke}')]
+        filled = c._fill_cell(stroke, group, tall_cell, [stroke, '丿'])
+        assert filled[0].target == expected
+    # Vertical strokes fill tall columns; horizontal strokes fill wide bands.
+    pie = [C.Placed(part, part.box, C.fitted(part.box, tall_cell), origin='glyph 丿')]
+    assert c._fill_cell('丿', pie, tall_cell, ['丶', '丿'])[0].target == tall_cell
+    bar = [C.Placed(part, part.box, C.fitted(part.box, wide_cell), origin='glyph 一')]
+    assert c._fill_cell('一', bar, wide_cell, ['一', '木'])[0].target == wide_cell
+    # A sparse beside fallback for a bent stroke still caps at STRETCH, not ROW_STRETCH.
+    c2 = composer({'𠃎': part})
+    children = ['丨', '𠃎']
+    c2._beside_rows[id(children)] = children
+    tiny = square(10)
+    sparse = [C.Placed(tiny, tiny.box, (0, 0, 20, 20), origin='chain #(一-丨)'),
+              C.Placed(tiny, tiny.box, (180, 780, 200, 800), origin='chain #(一-丨)')]
+    filled = c2._fill_cell('𠃎', sparse, tall_cell, children)
+    assert [p.origin for p in filled] == ['glyph 𠃎']
+    assert filled[0].target == C.fitted(part.box, tall_cell, C.STRETCH)

@@ -1,11 +1,27 @@
 import { expect, test } from 'bun:test'
 import { composerPreview } from '../src/index.js'
-import { fill, pathRings, windingOf } from '../src/geometry.js'
-import { rateDrawing } from '../src/rate-drawing.js'
+import { fill, pathRings, placed, svgPath, windingOf } from '../src/geometry.js'
+import { rateDrawing, ratePart } from '../src/rate-drawing.js'
 import { yaoPart } from '../src/u26201-part.js'
 import penDesign from '../src/yao-pen.json' with { type: 'json' }
 import { selectYao, yaoOccurrences } from '../src/yao-occurrences.js'
 import { u26201Forms } from '../src/yao-forms.js'
+import rateCatalogue from '../data/rate-forms/catalogue.json' with { type: 'json' }
+
+test('Sans 率 preserves its surround and lower strokes across all four explicit 幺 forms', () => {
+  for (const template of ['⿳亠⿴{11}幺十', '⿳亠⿴&X-00011;幺十', rateCatalogue.shapes['cn-strokes']]) {
+    const parts = ['folded', 'detached', 'folded-returning', 'returning'].map(id => ratePart(template.replace('幺', u26201Forms.find(form => form.id === id).text), 'sans'))
+    const surround = part => [...part.contours.slice(0, 4), ...part.contours.slice(-4)]
+    const lower = part => fill(pathRings(svgPath([placed(part, part.box, part.box, 0, '')]), 16), 256, [0, -120, 1000, 410])
+    for (const part of parts) {
+      expect(part.box).toEqual(parts[0].box)
+      expect(surround(part)).toEqual(surround(parts[0]))
+      expect(lower(part)).toEqual(lower(parts[0]))
+    }
+    for (const part of parts.slice(2)) expect(part.contours.at(-5).ops.map(op => op[0])).toEqual(['M', 'L', 'L', 'L'])
+    expect(new Set(parts.map(p => svgPath([placed(p, p.box, p.box, 0, '')]))).size).toBe(4)
+  }
+})
 
 test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in every face', async () => {
   const [site] = yaoOccurrences('𳅀')
@@ -19,7 +35,7 @@ test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in ev
       expect((await draw(ids.replace('{11}', '&X-00011;'))).d).toBe(result.d)
       paths.add(result.d)
     }
-    expect(paths.size).toBe(3)
+    expect(paths.size).toBe(4)
   }
 })
 
@@ -38,18 +54,30 @@ test('woodblock returning 幺 preserves the upper vertical stem of 十 in 率', 
 
 test('all six faces use distinct CCW returning 幺 outlines in standalone and 率 hosts', () => {
   const faces = ['serif', 'pen-writing', 'sans', 'fangsong', 'regular', 'woodblock']
-  const standalone = new Set()
-  const ratePaths = new Set()
-  for (const face of faces) {
-    const part = yaoPart('returning', face)
-    expect(part.contours.length).toBeGreaterThan(0)
-    standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
-    const d = rateDrawing('⿳亠⿴{11}&VR-5E7A-03;十', face)
-    expect(d).toBeTruthy()
-    ratePaths.add(d)
+  for (const formId of ['returning', 'folded-returning']) {
+    const standalone = new Set()
+    const ratePaths = new Set()
+    const token = formId === 'returning' ? '&VR-5E7A-03;' : '&VR-5E7A-04;'
+    for (const face of faces) {
+      const part = yaoPart(formId, face)
+      expect(part.contours).toHaveLength(face === 'serif' && formId === 'returning' ? 2 : 1)
+      const d0 = svgPath([placed(part, part.box, part.box, 0, '')])
+      const rings = pathRings(d0, 12)
+      // Every returning 幺 keeps its upper-right returning cap (>) and balanced stroke weight.
+      const capMask = fill(rings, 48, [540, 580, 760, 720])
+      expect(capMask.reduce((s, v) => s + v, 0) / capMask.length).toBeGreaterThan(0.08)
+      const fullMask = fill(rings, 96, part.box)
+      const ink = fullMask.reduce((s, v) => s + v, 0) / fullMask.length
+      expect(ink).toBeGreaterThan(0.16)
+      expect(ink).toBeLessThan(0.30)
+      standalone.add(JSON.stringify(part.contours[0].light.slice(0, 8)))
+      const d = rateDrawing(`⿳亠⿴{11}${token}十`, face)
+      expect(d).toBeTruthy()
+      ratePaths.add(d)
+    }
+    expect(standalone.size).toBe(6)
+    expect(ratePaths.size).toBe(6)
   }
-  expect(standalone.size).toBe(6)
-  expect(ratePaths.size).toBe(6)
 })
 
 test('pen-writing returning 幺 uses a Kureedo pen-kai outline in both standalone and 率 hosts', async () => {

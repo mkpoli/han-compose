@@ -31,6 +31,7 @@ def learned(monkeypatch, *, outer=True, bare=True, nested=False, collision=0, re
         _host=select, _node=node, _room=lambda *args:(25,25,75,75) if refit else None,
         _kin=lambda *args:None, _enclosed_room=lambda *args:None, _stretch=C.Composer._stretch, ink=lambda ch:1)
     c._learned_boxes = lambda *args: C.Composer._learned_boxes(c, *args)
+    c._form_bases = lambda *args: []
     if excluded:
         c.exclude.add('斤')
         font.glyph=lambda ch:pytest.fail('Excluded glyph identity must not be read')
@@ -70,7 +71,7 @@ def fake_composer(placed):
         _cancel_transforms = _normalize_repeated_grids = _standalone_repeated_grid = lambda self, tree: tree
         _standalone_pyramid = _standalone_expanded_overlay = lambda self, tree: tree
         face=(0,0,100,100);by_sequence={'⿷匚斤':'匠'};reuse=True;exclude={'匠'}  # noqa: RUF012 - read-only fixtures on a stand-in class
-        standalone=True;hosted=True;weighted=True;guide=None;rerank=False;_beside=None;_beside_rows={};_columns=[];_spaced=[]  # noqa: RUF012 - cleared by compose, never shared between tests
+        standalone=True;hosted=True;weighted=True;guide=None;rerank=False;_beside=None;_beside_rows={};_columns=[];_spaced=[];_shared_frames=set();_shared_off=False  # noqa: RUF012 - cleared by compose, never shared between tests
         font=NS(own=lambda ch:True)
         def _respelled(self,t):return t
         def _node(self,*a,**kw):return placed
@@ -116,6 +117,7 @@ def real_geometry(opening=(49,49,51,51), predicted=(120,20,140,40)):
          _node=lambda child,box:[C.Placed(inner,inner.box,box,origin='glyph '+child)],
          _room=lambda *args:opening,_stretch=C.Composer._stretch,ink=lambda ch:1)
     c._learned_boxes=lambda *args:C.Composer._learned_boxes(c,*args)
+    c._form_bases=lambda *args:[]
     return c,outer,inner
 
 

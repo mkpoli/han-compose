@@ -3,7 +3,7 @@
 #set page(width: 130mm, height: auto, margin: 8mm)
 #set text(font: "Noto Serif CJK JP", lang: "ja", size: 14pt)
 
-#let han = han-compose(path("han-glyphs.json"))
+#let han = han-compose(glyphs: path("han-glyphs.json"))
 
 = han-compose
 
