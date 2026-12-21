@@ -35,18 +35,18 @@ self.onmessage = async ({ data }) => {
           v + share*(sketches.get(j)?.[i]?.box[k] ?? leaf.box[k]),0))})))
     }
     const results = await Promise.all(data.faces.map(async ({style, base}, index) => {
-      const key = JSON.stringify([data.sequence,base,data.separate,data.loaders,data.preferExport])
+      const key = JSON.stringify([data.sequence,base,data.separate,data.loaders,data.preferExport,data.carSlots])
       const cached = lastFace.get(style)
       if (cached?.key === key) {
         heard(index,cached.leaves)
         return cached
       }
-      let leaves
-      const drawing = await drawFace({...data, base, fontStyle:style}, sketch => {
+      let leaves, heavy
+      const drawing = await drawFace({...data, base, fontStyle:style, captureHeavy: render => { heavy = render }}, sketch => {
         leaves = sketch
         heard(index,leaves)
       })
-      const result = {key,drawing,leaves}
+      const result = {key,drawing,leaves,heavy}
       lastFace.set(style,result)
       return result
     }))
@@ -54,7 +54,7 @@ self.onmessage = async ({ data }) => {
     let drawn = results[0].drawing
     if (results.length > 1 || weight !== 1) {
       const { mixDrawings } = await import('./mix-drawings.js')
-      drawn = mixDrawings(results.map(r => r.drawing), shares, weight, results.map(r => r.leaves))
+      drawn = mixDrawings(results.map(r => r.drawing), shares, weight, results.map(r => r.leaves), results.map(r => r.heavy))
     }
     self.postMessage({ id, drawn })
   } catch (error) {
@@ -62,17 +62,17 @@ self.onmessage = async ({ data }) => {
   }
 }
 
-async function drawFace({ sequence, base, separate, fontStyle, warm, preferExport, loaders, faces }, sendSketch) {
+async function drawFace({ sequence, base, separate, fontStyle, rendition = 'matched', warm, preferExport, loaders, faces, captureHeavy, carSlots }, sendSketch) {
   const traits = !warm ? traitsOf(sequence) : null
   // Whether the sequence draws from bundled outlines is part of the key: `onlyBundled` reads the
   // sequence, which the traits alone do not cover.
   const local = !warm && !preferExport && (traits.empty || onlyBundled(sequence, separate, false, fontStyle, Boolean(base)))
   // Where the bundled files are read from is part of the key: a later `loaders` must reach its source.
-  const key = `${JSON.stringify(loaders ?? {})}:${base}:${warm ? 'warm' : `${local ? 'local' : 'remote'}:${traitKey(traits)}`}:${separate}:${fontStyle}:${preferExport ? 'export' : 'any'}`
+  const key = `${JSON.stringify(loaders ?? {})}:${base}:${warm ? 'warm' : `${local ? 'local' : 'remote'}:${traitKey(traits, fontStyle, rendition)}`}:${separate}:${fontStyle}:${preferExport ? 'export' : 'any'}`
   if (!sources.has(key)) {
     const at = `${JSON.stringify(loaders ?? {})}:${base}`
     if (!local && !exported.has(at)) exported.set(at, exportSource(base, { loaders }))
-    sources.set(key, sourceFor(sequence, { base, fontStyle, separate, traits, loaders, remote: warm || preferExport, exported: exported.get(at) }))
+    sources.set(key, sourceFor(sequence, { base, fontStyle, rendition, separate, traits, loaders, remote: warm || preferExport, exported: exported.get(at) }))
   }
   let source = sources.get(key)
   try {
@@ -90,8 +90,13 @@ async function drawFace({ sequence, base, separate, fontStyle, warm, preferExpor
   if (warm) return
   /** The sketch and then the drawing of the sequence, from one source. */
   const draw = async from => {
-    sendSketch(await sketch(from, sequence, { fontStyle, loaders }))
-    const drawn = await compose(from, sequence, { separate, fontStyle, loaders })
+    const pre = await sketch(from, sequence, { fontStyle, loaders, carSlots })
+    sendSketch(pre)
+    const drawn = await compose(from, sequence, { separate, fontStyle, loaders, carSlots }, captureHeavy)
+    // Composing loads glyph records that `predict()` reads; refresh the sketch so document
+    // coordinates match a warm source and server-side rendering.
+    const post = await sketch(from, sequence, { fontStyle, loaders, carSlots })
+    if (JSON.stringify(post) !== JSON.stringify(pre)) sendSketch(post)
     // The leaves in reading order and the leaf of each slot, so a view can place parts beside the
     // drawing without a tree of its own.
     let leaves = null

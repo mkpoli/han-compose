@@ -74,6 +74,21 @@ test('closed leaves a bar-topped body with a flaring leg alone and closes a peak
   const peak = [{ ...placed(makePart([poly([100, 0, 420, 480, 580, 480, 900, 0])]), [100, 0, 900, 480], [100, 0, 900, 480], 0, 'peak'), gap: -120 }]
   expect(composer.closed(peak, above, 0.45)).toBe(true)
   expect(peak[0].target[3]).toBeGreaterThan(500)
+  // An exact-touch or slightly overlapping peaked foot (as 一–𧘇 in Serif ⿱艹⿱一𧘇) still closes.
+  const touch = [{ ...placed(makePart([poly([100, 0, 420, 500, 580, 500, 900, 0])]), [100, 0, 900, 500], [100, 0, 900, 500], 0, 'touch'), gap: -120 }]
+  expect(composer.closed(touch, above, 0.45)).toBe(true)
+  expect(touch[0].target[3]).toBeGreaterThan(500)
+  const slight = [{ ...placed(makePart([poly([100, 0, 420, 510, 580, 510, 900, 0])]), [100, 0, 900, 510], [100, 0, 900, 510], 0, 'slight'), gap: -120 }]
+  expect(composer.closed(slight, above, 0.45)).toBe(true)
+  expect(slight[0].target[3]).toBeGreaterThan(510)
+  // A peaked foot already overlapping by virtually all of reach is left to space() so clearance runs.
+  const overlapping = [{ ...placed(makePart([poly([100, 0, 420, 520, 580, 520, 900, 0])]), [100, 0, 900, 520], [100, 0, 900, 520], 0, 'overlap'), gap: -20 }]
+  expect(composer.closed(overlapping, above, 1)).toBe(false)
+  expect(overlapping[0].target[3]).toBe(520)
+  const aboveCopy = [placed(makePart([poly([100, 500, 900, 500, 900, 800, 100, 800])]), [100, 500, 900, 800], [100, 500, 900, 800], 0, 'above')]
+  composer.space(1, [aboveCopy, overlapping], false)
+  expect(overlapping[0].target[3]).toBeLessThan(520)
+  expect(aboveCopy[0].target[1]).toBeGreaterThan(500)
 })
 
 test('shares keeps a character’s own piece proportions when every operand comes from that character', () => {
@@ -99,4 +114,9 @@ test('shares keeps a character’s own piece proportions when every operand come
     rec: key => other[key] ?? null, hosts: (w, p) => host[`${w}\t${p}`] ?? [], places: () => [] })
   const [rain2, cloud2] = c2.shares('⿱', ['雨', '云'], [100, 0, 900, 400], false)
   expect(rain2.target[3] - rain2.target[1]).toBeGreaterThan(cloud2.target[3] - cloud2.target[1])
+})
+
+test('alternatives keeps a spelled-out sequence key ahead of its contracted character', () => {
+  expect(composer.alternatives(['⿰', '口', '南'], 'B')).toEqual(['⿰口南', '喃'])
+  expect(composer.alternatives('喃', 'B')).toEqual(['喃'])
 })

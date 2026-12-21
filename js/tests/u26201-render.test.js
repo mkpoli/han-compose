@@ -55,7 +55,7 @@ test('all nine whole characters are visually distinguishable, with native exteri
     expect(Math.abs(ink / nativeInk - 1)).toBeLessThan(0.025)
     silhouettes.add(Buffer.from(bitmap).toString('base64'))
   }
-  expect(silhouettes.size).toBe(9)
+  expect(silhouettes.size).toBe(16)
   expect(() => renderU26201('missing', null)).toThrow(RangeError)
 })
 

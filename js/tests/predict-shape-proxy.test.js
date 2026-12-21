@@ -48,11 +48,11 @@ it('predicts designed compound operands using their donor shape proxy when not e
   expect(designedSources(['⿰', '木', ['⿽', '弋', '十']], 'fangsong')).toContain('𢦏')
 })
 
-it('uses Python default FACING_LEAST (12) in space() and clear() when export omits FACING_LEAST', async () => {
+it('uses style calibrated FACING_LEAST in space() and clear() when export omits FACING_LEAST', async () => {
   const input = { ...files, ...shards('g', Object.entries(records)) }
   const src = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
   await src.ready()
-  const composer = new Composer(src.store(), { fontStyle: 'sans' })
+  const composer = new Composer(src.store(), { fontStyle: 'serif' })
   composer.C.FACING_LEAST = undefined
   const rect = (x0, y0, x1, y1) => ({
     ops: commands('MLLL'),
@@ -68,14 +68,14 @@ it('uses Python default FACING_LEAST (12) in space() and clear() when export omi
   expect(newSpurGap).toBeGreaterThanOrEqual(8)
   expect(newSpurGap).toBeLessThan(28)
 
-  // Narrow positive gap (4px < 12px) with wide median (100px): also opens to ~12px, matching Python.
+  // Narrow positive gap (4px < 12px) with wide median (100px): also opens to ~12px, matching Python serif.
   const leftNear = placed(makePart([rect(100, 0, 400, 800), rect(400, 50, 496, 90)]), [100, 0, 496, 800], [100, 0, 496, 800], 0, 'test')
   const rightNear = placed(makePart([rect(500, 0, 860, 800)]), [500, 0, 860, 800], [500, 0, 860, 800], 0, 'test')
   composer.space(0, [[leftNear], [rightNear]])
   expect(rightNear.target[0] - leftNear.target[2]).toBeGreaterThanOrEqual(8)
 
-  // clear() also applies the default 12-unit floor when weighting closes the gap below 12.
-  const c2 = new Composer(src.store(), { fontStyle: 'sans' })
+  // clear() also applies the style's floor when weighting closes the gap below it.
+  const c2 = new Composer(src.store(), { fontStyle: 'serif' })
   c2.C.FACING_LEAST = undefined
   const wLeft = placed(makePart([rect(100, 0, 400, 800), rect(400, 50, 496, 90)]), [100, 0, 496, 800], [100, 0, 496, 800], 0, 'test', [0.5, 0])
   const wRight = placed(makePart([rect(500, 0, 860, 800)]), [500, 0, 860, 800], [500, 0, 860, 800], 0, 'test')

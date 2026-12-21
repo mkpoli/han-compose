@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { fill, pathRings } from '../src/geometry.js'
 import { files, records, shards } from './fixtures/small-export.js'
-// Noto Sans CJK, Noto Serif CJK, Zhuque FangSong, and Kureedo (SIL OFL), TW-Kai (CNS11643, OGDL 1.0).
+// Noto Sans CJK, Noto Serif CJK, Zhuque FangSong, and Kureedo (SIL OFL), TW-Kai (CNS11643, OGDL 1.0), Nôm Na Tống (MIT).
 import donors from './fixtures/ghost-outlines.json' with { type: 'json' }
 
 const id = '⿷⿱田儿厶'
@@ -28,7 +28,7 @@ for (const [fontStyle, donor] of Object.entries(donors)) {
 }
 
 
-for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
   it(`renders both R+07C5 groupings alike in ${fontStyle}`, async () => {
     const input = { ...files, ...shards('g', Object.entries({
       ...(donors[fontStyle] ? { 鬼: donors[fontStyle] } : {}),
@@ -55,5 +55,18 @@ it('fills the nested region with the headless ink box rather than leaving top-st
     const top = Math.min(...ghostBoxes.map(b => b[1]))
     const bottom = Math.max(...ghostBoxes.map(b => b[1] + b[3]))
     expect(bottom - top).toBeGreaterThan(750)
+  }
+})
+
+it('uses native 鬼 legs and tail for UCV 441 鬼 head and dot variants', async () => {
+  const input = { ...files, ...shards('g', Object.entries({
+    鬼: donors.sans, 田: records.口, 由: records.口, 𦥓: records.口, 儿: records.木, 厶: records.口, 丶: records.口,
+  })) }
+  const src = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  for (const seq of ['⿱田⿺儿丶', '⿱由⿺儿厶', '⿱𦥓⿺儿厶']) {
+    const result = await compose(src, seq, { fontStyle: 'sans', separate: true })
+    expect(result.parts.map(p => p.origin)).toContain('儿 from 鬼')
+    if (seq.endsWith('厶')) expect(result.parts.map(p => p.origin)).toContain('厶 from 鬼')
+    else expect(result.parts.map(p => p.origin)).not.toContain('厶 from 鬼')
   }
 })

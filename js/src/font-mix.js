@@ -32,10 +32,12 @@ export async function composeMixed(sources, sequence, mix, options) {
     faces.map(async ({ style }) => {
       if (!sources[style]) throw new TypeError('Missing source for ' + style)
       const config = { ...options, fontStyle: style }
-      const drawing = await compose(sources[style], sequence, config)
+      /** @type {import('./mix-drawings.js').HeavyRenderer | undefined} */
+      let heavy
+      const drawing = await compose(sources[style], sequence, config, (render) => { heavy = render })
       const leaves =
         faces.length === 1 && (mix.weight ?? 1) === 1 ? null : await sketch(sources[style], sequence, config)
-      return { drawing, leaves }
+      return { drawing, leaves, heavy }
     })
   )
   if (faces.length === 1 && (mix.weight ?? 1) === 1) return results[0].drawing
@@ -44,6 +46,7 @@ export async function composeMixed(sources, sequence, mix, options) {
     results.map((r) => r.drawing),
     faces.map((face) => face.share),
     mix.weight ?? 1,
-    results.map((r) => r.leaves)
+    results.map((r) => r.leaves),
+    results.map((r) => r.heavy)
   )
 }
