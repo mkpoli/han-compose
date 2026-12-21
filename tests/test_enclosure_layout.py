@@ -734,3 +734,44 @@ def test_wheat_face_cuts_from_native_fonts(style, sweep):
     assert pieces[2].target[3] - pieces[2].target[1] > 700
     composer.exclude.add("榛")
     assert composer._wheat_face(region) == []
+
+
+def test_single_closed_cavity_places_surround_inside_sole_box():
+    shi = compose.Part([
+        rectangle((140, 40, 210, 820)),
+        rectangle((140, 760, 880, 820)),
+        rectangle((820, 520, 880, 820)),
+        rectangle((140, 520, 880, 580)),
+    ])
+    ri = compose.Part([
+        rectangle((160, 80, 220, 820)),
+        rectangle((780, 80, 840, 820)),
+        rectangle((160, 760, 840, 820)),
+        rectangle((160, 420, 840, 480)),
+        rectangle((160, 80, 840, 140)),
+    ])
+    chang = compose.Part([
+        rectangle((140, 40, 210, 820)),
+        rectangle((140, 760, 880, 820)),
+    ])
+    yi = compose.Part([rectangle((120, 400, 880, 470))])
+    glyphs = {"尸": shi, "日": ri, "厂": chang, "一": yi}
+    font = SimpleNamespace(
+        glyph=glyphs.get,
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((60.0, 60.0), (60.0, 60.0)),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    region = (0.0, 0.0, 1000.0, 1000.0)
+    cavity = c._single_closed_cavity(c._node("尸", region), region)
+    assert cavity is not None
+    assert cavity[1] > 650 and cavity[3] < 950
+    assert c._single_closed_cavity(c._node("日", region), region) is None
+    assert c._single_closed_cavity(c._node("厂", region), region) is None
+
+    placed = c._node(compose.parse("⿴尸一"), region)
+    inner = placed[-1]
+    assert inner.target[1] > 650 and inner.target[3] < 950

@@ -7786,6 +7786,13 @@ export class Composer {
       if (seated) { groups.push(seated); continue }
       // A repeated glyph takes one cell per operand, whichever path draws it.
       let box = even ? even[i] : boxes[i]
+      // A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
+      // interior box: placing the inner operand outside belongs to ⿸.
+      const singleCavity = i === 1 && op === '⿴' && !this.keptRoom(op, children[0], groups[0], box)
+        ? this.singleClosedCavity(groups[0], frameOf)
+        : null
+      const useSingleCavity = Boolean(singleCavity && within(box, singleCavity) < C.ROOM_TRUST)
+      if (useSingleCavity) box = singleCavity
       if (wangLeft && i === 0) {
         const glyph = this.glyph('𤣩')
         if (glyph) { groups.push([this.place(glyph, box, this.ink('𤣩'), 'glyph 𤣩')]); continue }
@@ -7814,7 +7821,7 @@ export class Composer {
       }
       // A grid whose whole glyph overflows the opening keeps its rows equal only when its
       // description is drawn: the glyph and a host cut both carry the font's smaller row.
-      const opening = op in this.ENCLOSE && i === 1 ? this.room(op, groups[0], frameOf) : null
+      const opening = op in this.ENCLOSE && i === 1 ? (useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)) : null
       const tightGrid = opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST ? this.gridTree(child) : null
       if (tightGrid) {
         groups.push(this.cellLayout(tightGrid, opening, { leafIndices: false }))
@@ -7880,6 +7887,8 @@ export class Composer {
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
+          } else if (useSingleCavity) {
+            this.fit(groups[0], group, frameOf, stem, C, { room: singleCavity, anchor: centre(singleCavity), bounds: singleCavity })
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
             && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
@@ -7906,7 +7915,7 @@ export class Composer {
           // An inner the opening cannot hold is drawn into the opening itself, so it cannot
           // overflow the frame. A grid drawn whole can still have one row smaller than the other
           // (㸚 in 冂); its description gives every row its own equal cell.
-          const opening = this.room(op, groups[0], frameOf)
+          const opening = useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)
           // An opening that overlaps little of the layout's box is a pocket beside the part. 𦉪's
           // own hook splits off a small box below it; 丅 belongs in the frame's wide opening under
           // the roof.
@@ -7916,12 +7925,13 @@ export class Composer {
           const kept = this.keptRoom(op, children[0], groups[0], box)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
-          const inner = kept ?? (tight ? opening : box)
+          const inner = useSingleCavity ? singleCavity : (kept ?? (tight ? opening : box))
           // A part centred in a room alone would sit away from a short arm: open the room out over
           // the sides the enclosure closes.
-          const anchor = !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
+          const anchor = useSingleCavity ? centre(singleCavity)
+            : !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
           groups.push(grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner))
-          this.fit(groups[0], groups[1], frameOf, stem, C, { room: inner, anchor })
+          this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room: singleCavity, anchor, bounds: singleCavity } : { room: inner, anchor })
           if (op === '⿺' && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
             this.descendEnclosureStem(groups[0], groups[1], frameOf, stem)
           }
@@ -7968,20 +7978,24 @@ export class Composer {
         }
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
-        groups.push([placed(source, source.box, fitted(source.box, box, C.STRETCH), this.ink(drawn.h), `learned ${drawn.h}`)])
-        this.fit(groups[0], groups[1], frameOf, stem, C, { room: box })
+        if (useSingleCavity && stretchOf(source.box, box) > C.STRETCH) {
+          groups.push(this.node(child, box))
+        } else {
+          groups.push([placed(source, source.box, fitted(source.box, box, C.STRETCH), this.ink(drawn.h), `learned ${drawn.h}`)])
+        }
+        this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room: box, anchor: centre(box), bounds: box } : { room: box })
         continue
       }
       if (op in this.ENCLOSE && i === 1) {
-        let room = this.room(op, groups[0], frameOf)
-        room = room && shrunk(room, C.OPENING_SHARE)
-        if (room && (within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
+        let room = useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)
+        room = useSingleCavity ? room : room && shrunk(room, C.OPENING_SHARE)
+        if (room && (useSingleCavity || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
           if (stretchOf(source.box, room) > C.STRETCH) {
             groups.push(this.node(child, room))
           } else groups.push([this.place(source, room, this.ink(drawn.h), `learned ${drawn.h}`)])
-          this.fit(groups[0], groups[1], frameOf, stem, C, { room, anchor: centre(this.held(room, op, frameOf)) })
+          this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room, anchor: centre(room), bounds: room } : { room, anchor: centre(this.held(room, op, frameOf)) })
           continue
         }
       }
@@ -8485,7 +8499,8 @@ export class Composer {
       const under = op === '⿺' ? this.sweptUnder(children, outer, region) : null
       if (under) outer = under.swept
       const held = under?.held ?? null
-      let room = this.room(op, outer, region)
+      const singleCavity = op === '⿴' ? this.singleClosedCavity(outer, region) : null
+      let room = singleCavity ?? this.room(op, outer, region)
       // Over a swept foot the part stands where the layout puts it, inside the opening.
       if (held) {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
@@ -8548,7 +8563,9 @@ export class Composer {
         inner = this.node(children[1], hu ? huRoom : room)
       }
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        op === '⿽' ? { room, bounds: fitBounds } : undefined)
+        op === '⿽' ? { room, bounds: fitBounds }
+          : singleCavity ? { room: singleCavity, anchor: centre(singleCavity), bounds: singleCavity }
+          : undefined)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
         const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
@@ -10796,6 +10813,83 @@ export class Composer {
     for (const part of inner) part.target = targetFor(part, mapped(drawnBox(part), source, target))
     for (const part of [...outer, ...inner]) part.fixed = true
     return [...outer, ...inner]
+  }
+
+  /** The largest inscribed rectangle inside the sole closed counter of `outer`, clear of its ink.
+   *  Returns null when `outer` has zero or multiple closed counters (ambiguous for ⿴). */
+  singleClosedCavity(outer, region, size = 96) {
+    if (this.partial) return null
+    const ink = fill(groupRings(outer), size, region)
+    const total = size * size
+    const visited = new Uint8Array(total)
+    const queue = new Int32Array(total)
+    let head = 0, tail = 0
+    for (let i = 0; i < size; i++) {
+      for (const idx of [i, (size - 1) * size + i, i * size, i * size + size - 1]) {
+        if (!ink[idx] && !visited[idx]) { visited[idx] = 1; queue[tail++] = idx }
+      }
+    }
+    while (head < tail) {
+      const idx = queue[head++], r = (idx / size) | 0, c = idx % size
+      if (r > 0) { const ni = idx - size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (r + 1 < size) { const ni = idx + size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (c > 0) { const ni = idx - 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (c + 1 < size) { const ni = idx + 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+    }
+    const minPixels = Math.max(12, Math.round(total * 0.0018))
+    let holeCount = 0, soleHole = null
+    for (let i = 0; i < total; i++) {
+      if (ink[i] || visited[i]) continue
+      let hHead = 0, hTail = 0
+      const comp = []
+      visited[i] = 1
+      comp.push(i); hTail++
+      while (hHead < hTail) {
+        const idx = comp[hHead++], r = (idx / size) | 0, c = idx % size
+        if (r > 0) { const ni = idx - size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (r + 1 < size) { const ni = idx + size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (c > 0) { const ni = idx - 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (c + 1 < size) { const ni = idx + 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+      }
+      if (comp.length >= minPixels) {
+        holeCount++
+        if (holeCount > 1) return null
+        soleHole = comp
+      }
+    }
+    if (!soleHole) return null
+    const hole = new Uint8Array(total)
+    for (let i = 0; i < soleHole.length; i++) hole[soleHole[i]] = 1
+    let best = null
+    const heights = new Int32Array(size)
+    for (let row = 0; row < size; row++) {
+      for (let c = 0; c < size; c++) heights[c] = hole[row * size + c] ? heights[c] + 1 : 0
+      const stack = []
+      for (let col = 0; col <= size; col++) {
+        const h = col < size ? heights[col] : 0
+        while (stack.length && heights[stack.at(-1)] >= h) {
+          const top = stack.pop()
+          const height = heights[top], left = stack.length ? stack.at(-1) + 1 : 0, width = col - left
+          if (!height || !width) continue
+          const areaPx = height * width
+          if (!best || areaPx > best[0]) best = [areaPx, row - height + 1, row + 1, left, col]
+        }
+        stack.push(col)
+      }
+    }
+    if (!best) return null
+    const [, r0, r1, c0, c1] = best
+    const w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
+    const marginX = this.C.ROOM_MARGIN * this.stem0[0][0] / Math.max(w, 1e-6)
+    const marginY = this.C.ROOM_MARGIN * this.stem0[0][0] / Math.max(h, 1e-6)
+    const padX = Math.min(marginX, (c1 - c0) * 0.2)
+    const padY = Math.min(marginY, (r1 - r0) * 0.2)
+    return [
+      region[0] + (c0 + padX) * w,
+      region[3] - (r1 - padY) * h,
+      region[0] + (c1 - padX) * w,
+      region[3] - (r0 + padY) * h,
+    ]
   }
 
   /** The largest empty box inside `region` the placed enclosing part closes on its closed sides,
