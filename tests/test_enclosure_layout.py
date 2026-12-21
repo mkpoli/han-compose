@@ -673,8 +673,12 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
     def node(tree, box):
         if tree == "日":
             return [compose.Placed(compose.Part([rectangle(box)]), box, box, origin="glyph 日")]
+        if tree == "丶":
+            return [compose.Placed(compose.Part([rectangle(box)]), box, box, origin="glyph 丶")]
         # Upper diagonal reaches x=700 at the top; bottom foot sweeps to box[2].
         foot = compose.Part([rectangle((620, 180, 700, box[3])), rectangle((box[0], box[1], box[2], box[1] + 50))])
+        if tree == "𬼂":
+            return [compose.Placed(foot, foot.box, foot.box, origin="glyph 𬼂")]
         dot = compose.Part([rectangle((box[0] + 40, 160, 320, box[3] - 10))])
         return [
             compose.Placed(foot, foot.box, foot.box, origin="glyph 𬼂"),

@@ -3191,15 +3191,17 @@ class Composer:
                 best = (count, other, tree)
         return None if best is None else (best[1], best[2], own)
 
-    def _tuck_sweep_upper(self, below: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed]:
-        """Pull the upper ink of a described lower-left foot leftward into `[low[0], limit]` when its
-        upper stroke leans past `inner_left` (serif/regular 𬼂), keeping the bottom sweep intact."""
+    def _tuck_sweep_upper(self, parts: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed] | None:
+        """Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
+        linearly compresses `[left_ink, top_max_x]` into `[left_ink, limit]` and stretches the bottom
+        tail `[top_max_x, right_ink]` across `[limit, right_ink]` so straight strokes stay straight and
+        brush curves keep their form. Returns None when no tuck is needed."""
         x0, y0, _, y1 = low
         if limit <= x0 or y1 <= y0:
-            return below
+            return None
         mid_y = y0 + (y1 - y0) * 0.45
-        top_max_x, foot_y, found = x0, y0, False
-        for p in below:
+        top_max_x, r_max, l_min, found = x0, x0, float("inf"), False
+        for p in parts:
             if p.target[0] >= inner_left or p.target[2] <= inner_left:
                 continue
             rings = _rings(p.part.contours, p.contours())
@@ -3209,33 +3211,29 @@ class Composer:
             if not len(pts):
                 continue
             rx = float(pts[:, 0].max())
-            fy = float(pts[pts[:, 0] == rx, 1].max())
+            lx = float(pts[:, 0].min())
             upper = pts[pts[:, 1] >= mid_y]
             tx = float(upper[:, 0].max()) if len(upper) else x0
             # Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
             if rx > inner_left and tx < rx - (rx - x0) * 0.1 and tx > top_max_x:
-                top_max_x, foot_y, found = tx, fy, True
-        if not found or top_max_x <= limit:
-            return below
-        base_y = max(y0, min(mid_y, foot_y + (y1 - y0) * 0.25))
-        span_y = max(1.0, y1 - base_y)
-        scale = (limit - x0) / (top_max_x - x0)
+                top_max_x, r_max, l_min, found = tx, rx, lx, True
+        if not found or top_max_x <= limit or r_max <= top_max_x or limit <= l_min:
+            return None
+        s_left = (limit - l_min) / max(1.0, top_max_x - l_min)
+        s_right = (r_max - limit) / max(1.0, r_max - top_max_x)
 
         def warp(arr: np.ndarray, src: Box, tgt: Box) -> np.ndarray:
             sx = (tgt[2] - tgt[0]) / max(1.0, src[2] - src[0])
-            sy = (tgt[3] - tgt[1]) / max(1.0, src[3] - src[1])
-            if sx <= 0 or sy <= 0:
+            if sx <= 0:
                 return arr
             tx = tgt[0] + (arr[:, 0] - src[0]) * sx
-            ty = tgt[1] + (arr[:, 1] - src[1]) * sy
-            t = np.clip((ty - base_y) / span_y, 0.0, 1.0)
-            ntx = x0 + (tx - x0) * (1.0 - (1.0 - scale) * t)
+            ntx = np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left, limit + (tx - top_max_x) * s_right)
             out = arr.copy()
             out[:, 0] = src[0] + (ntx - tgt[0]) / sx
             return out
 
         out_parts: list[Placed] = []
-        for p in below:
+        for p in parts:
             if p.target[0] >= inner_left:
                 out_parts.append(p)
                 continue
@@ -3275,7 +3273,24 @@ class Composer:
         # Keep the foot clear of the upper part's underside when the learned stack overlaps them.
         low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
         low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
-        below = self._tuck_sweep_upper(self._node(outer[2], low), low, inner_box[0], right)
+        foot_node = outer[2]
+        raw_below = self._node(foot_node, low)
+        tucked = self._tuck_sweep_upper(raw_below, low, inner_box[0], right)
+        below = tucked if tucked is not None else raw_below
+        # For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
+        if tucked is not None and isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿽":
+            tucked_sweep = self._tuck_sweep_upper(self._node(foot_node[1], low), low, inner_box[0], right)
+            if tucked_sweep is not None:
+                dot_room = self._room("⿽", tucked_sweep, (low[0], low[1], right, low[3]))
+                dot_box = dot_room or (low[0], low[1] + (low[3] - low[1]) * 0.35,
+                                       min(right, low[0] + (right - low[0]) * 0.55), low[3])
+                max_w, max_h = (right - low[0]) * 0.45, (low[3] - low[1]) * 0.48
+                dw, dh = dot_box[2] - dot_box[0], dot_box[3] - dot_box[1]
+                if dw > max_w or dh > max_h:
+                    nw, nh = min(dw, max_w), min(dh, max_h)
+                    cx, cy = (dot_box[0] + dot_box[2]) / 2, (dot_box[1] + dot_box[3]) / 2
+                    dot_box = (cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2)
+                below = tucked_sweep + self._node(foot_node[2], dot_box)
         parts = below + self._node(outer[1], (box[0], top[1], right, top[3]))
         # A lower part rising at the right leaves the enclosed part only the room above it.
         room = self._room(op, parts, region)
