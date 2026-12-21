@@ -21,6 +21,7 @@ import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
+import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -263,6 +264,18 @@ for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾尸'])) {
   const form = { ...formOf(groups), donors: ['門'] }
   const map = styles[style] ??= new Map()
   for (const key of ['⿰戸⿾尸', '⿰戸#(-𠃌丨b一)', '⿰⿱一尸⿾尸', '⿰⿱一尸#(-𠃌丨b一)']) map.set(key, form)
+}
+// ⿴尸一 (&X-00094; / {95} / &CDP-89CE;) and ⿴尸⿰丨丨 (⿴尸〢) across all six faces.
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸一'])) {
+  const form = { ...formOf(groups), donors: ['尸'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸一', '&X-00094;', '{95}', '&CDP-89CE;']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸⿰丨丨'])) {
+  const donors = style === 'sans' || style === 'serif' ? ['尸', '罒'] : ['尸']
+  const form = { ...formOf(groups), donors }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸⿰丨丨', '⿴尸〢']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from

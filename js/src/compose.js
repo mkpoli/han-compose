@@ -5373,11 +5373,13 @@ export class Composer {
     }
     const chained = op in this.ENCLOSE ? this.chainEnclosure(node, region) : null
     if (chained) return chained.parts
-    // A cut form round a part (a stroke chain such as the frame of 马) has no character that places
-    // what it holds, so the part fills the room the form's own ink leaves, as a surround construct's does.
-    const cutFrame = this.separate || !(op in this.ENCLOSE) || typeof children[0] !== 'string' ? null
-      : isComponentForm(children[0], this.fontStyle) && !this.data.rec(children[0])?.G
-        ? this.declaredParts(children[0], region) : null
+    // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
+    // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
+    // own ink leaves, as a surround construct's does.
+    const outerKey = keyOf(children[0])
+    const cutFrame = this.separate || !(op in this.ENCLOSE) ? null
+      : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
+        ? this.declaredParts(outerKey, region) : null
     if (cutFrame) {
       const [x0, y0, x1, y1] = this.INSIDE[op]
       const w = region[2] - region[0], h = region[3] - region[1]
@@ -10703,6 +10705,7 @@ export class Composer {
   /** Measure every opening against the bare frame before drawing any contents.
    * Otherwise the counter of a placed 口 can become the next operand's room. */
   sharedRooms(node, region) {
+    if (!this.separate && Array.isArray(node) && isComponentForm(keyOf(node[1]), this.fontStyle)) return null
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
     const lower = yuLowerCorner(run)
