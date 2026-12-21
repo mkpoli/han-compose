@@ -1,7 +1,7 @@
 export type SilkOccurrence = {
     path: number[];
     text: string;
-    defaultBottom: '{86}' | '小';
+    defaultBottom: '⿲丶丶丶' | '{86}' | '小';
     form: string | null;
 };
 export type Span = {

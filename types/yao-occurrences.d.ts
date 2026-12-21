@@ -6,37 +6,26 @@ export declare function yaoDecomposition(host: string): {
     ids: string;
     regions: string;
     source: {
-        author: string;
-        title: string;
-        date: string;
-        url: string;
-        sha256: string;
-        file?: undefined;
-        licence?: undefined;
-    } | {
-        author: string;
-        title: string;
-        date: string;
-        url: string;
-        file?: undefined;
-        licence?: undefined;
-        sha256?: undefined;
-    } | {
-        date?: undefined;
-        title: string;
-        file: string;
-        author?: undefined;
-        licence?: undefined;
-        url?: undefined;
-        sha256?: undefined;
-    } | {
-        date?: undefined;
-        file?: undefined;
-        author: string;
         title: string;
         licence: string;
         url: string;
         sha256: string;
+        author?: undefined;
+        file?: undefined;
+    } | {
+        licence?: undefined;
+        sha256?: undefined;
+        author: string;
+        title: string;
+        url: string;
+        file?: undefined;
+    } | {
+        licence?: undefined;
+        sha256?: undefined;
+        author?: undefined;
+        url?: undefined;
+        title: string;
+        file: string;
     };
 } | null;
 export type YaoOccurrence = {
