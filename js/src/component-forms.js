@@ -244,12 +244,12 @@ const GATE_STANDALONE_HALVES = [
 for (const style of Object.keys(gateJambForms.open_l)) {
   const map = styles[style] ??= new Map()
   for (const [slot, keys, donors] of GATE_STANDALONE_HALVES) {
-    const form = { ...formOf(gateJambForms[slot][style]), donors }
+    const form = { ...formOf(gateJambForms[slot][style]), atomic: true, donors }
     for (const key of keys) map.set(key, form)
   }
   for (const [lSlot, lKeys, lDonors] of GATE_LEFT_SPECS) {
     for (const [rSlot, rKeys, rDonors] of GATE_RIGHT_SPECS) {
-      const merged = [[...gateJambForms[lSlot][style][0], ...gateJambForms[rSlot][style][0]]]
+      const merged = [gateJambForms[lSlot][style][0], gateJambForms[rSlot][style][0]]
       const donors = [...new Set([...lDonors, ...rDonors])]
       const form = { ...formOf(merged), donors }
       for (const lk of lKeys) {

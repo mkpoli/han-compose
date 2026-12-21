@@ -5,6 +5,7 @@ const FACES = ['regular', 'pen-writing', 'woodblock', 'serif', 'fangsong', 'sans
 
 it('provides open-top (⿸厂コ/⿹𠃌匚), 2-bar (⿾尸/⿰尸⿾尸), and detached-top (⿾戸/⿰戸⿾戸) gate jambs across all six faces', () => {
   for (const style of FACES) {
+    const halves = new Set(['⿸厂コ', '⿹𠃌匚', '⿾尸', '#(-𠃌丨b一)', '⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'])
     for (const key of [
       '⿸厂コ', '⿹𠃌匚', '⿾尸', '#(-𠃌丨b一)', '⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)',
       '⿰⿸厂コ⿹𠃌匚', '⿰⿸厂コ⿾尸', '⿰⿸厂コ#(-𠃌丨b一)', '⿰⿸厂コ⿾戸', '⿰⿸厂コ⿱一⿾尸',
@@ -14,9 +15,9 @@ it('provides open-top (⿸厂コ/⿹𠃌匚), 2-bar (⿾尸/⿰尸⿾尸), and d
       '⿰戸⿾戸', '⿰户⿾戸', '⿰戸⿾户', '⿰戸⿱一⿾尸', '⿰⿱一尸⿱一#(-𠃌丨b一)',
     ]) {
       expect(isComponentForm(key, style)).toBe(true)
-      expect(isGroupedForm(key, style)).toBe(false)
+      expect(isGroupedForm(key, style)).toBe(!halves.has(key))
       expect(componentDrawing(key, style)?.d).toMatch(/^M/)
-      expect(componentParts(key, undefined, style)?.length).toBe(1)
+      expect(componentParts(key, undefined, style)?.length).toBe(halves.has(key) ? 1 : 2)
     }
     if (style === 'sans' || style === 'serif') {
       for (const key of ['⿸厂コ', '⿹𠃌匚', '⿰尸⿹𠃌匚', '⿰⿸厂コ⿾尸', '⿰⿸厂コ⿾戸', '⿰尸⿾戸', '⿰戸⿹𠃌匚', '⿾尸', '⿾戸', '⿰戸⿾戸']) {
