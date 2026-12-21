@@ -5226,7 +5226,7 @@ export class Composer {
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       this.expanding.add(encoded)
       try {
-        const parts = this.node(tree, region, atRoot)
+        const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
         // An enclosing part no character of the face holds is its bare glyph around a small
         // inside (⿺乙母): the whole glyph stays.
         const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ')) ? this.borrowedGlyph(encoded, !atRoot) : null
@@ -6677,7 +6677,7 @@ export class Composer {
   normalizeFormRuns(node) {
     if (!Array.isArray(node)) return node
     const key = keyOf(node), char = this.bySequence(key)
-    if (isComponentForm(key, this.fontStyle) || (char && !this.excluded(char))) return node
+    if (isComponentForm(key, this.fontStyle) || (char && !this.excluded(char) && !this.expanding.has(char) && this.own(char))) return node
     const op = node[0], kids = node.slice(1).map(child => this.normalizeFormRuns(child))
     if ((op === '⿳' || op === '⿲') && kids.length === 3) {
       const pair = op === '⿳' ? '⿱' : '⿰'

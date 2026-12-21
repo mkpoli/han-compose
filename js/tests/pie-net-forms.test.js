@@ -57,3 +57,24 @@ it.if(existsSync(join(sansExport, 'manifest.json')))('renders ⿳丿罒X, ⿳㇒
   expect(c.d).toBe(a.d)
   expect(d.d).toBe(b.d)
 })
+
+const fangsongExport = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/fangsong-bb67056')
+
+it.if(existsSync(join(fangsongExport, 'manifest.json')))('normalizes expanded foreign characters 𡿻 and 𫤘 into native Fangsong ⿱㇒罒 crown', async () => {
+  const fetchFile = async url => {
+    const text = decodeURIComponent(String(url))
+    const name = text.startsWith(`${fangsongExport}/`)
+      ? text.slice(fangsongExport.length + 1)
+      : text.slice(text.indexOf('/data/') + '/data/'.length)
+    const file = text.startsWith(`${fangsongExport}/`) ? join(fangsongExport, name) : join(DATA, name)
+    if (!existsSync(file)) return new Response('{}', { status: 404 })
+    return new Response(readFileSync(file))
+  }
+  const src = fromUrl(`${fangsongExport}/`, { fetch: fetchFile })
+  await src.ready()
+  for (const ch of ['𡿻', '𫤘']) {
+    const res = await compose(src, ch, { fontStyle: 'fangsong', debug: true })
+    expect(res.parts[0].origin).toContain('⿱㇒罒')
+    expect(res.parts[1].origin).toContain('⿱㇒罒')
+  }
+})
