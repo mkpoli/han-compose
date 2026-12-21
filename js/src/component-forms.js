@@ -221,7 +221,9 @@ for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌�
   (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
 }
 for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿹𠃌匚'])) {
-  (styles[style] ??= new Map()).set('⿰戸⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+  const map = styles[style] ??= new Map()
+  const form = { ...formOf(groups), donors: ['門', '司', '言'] }
+  for (const key of ['⿰戸⿹𠃌匚', '⿰户⿹𠃌匚']) map.set(key, form)
 }
 for (const [style, groups] of Object.entries(gateJambForms['⿾尸'])) {
   const form = { ...formOf(groups), donors: ['門'] }

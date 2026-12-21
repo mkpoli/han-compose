@@ -25,3 +25,21 @@ it('provides open-top (⿸厂コ/⿹𠃌匚), 2-bar (⿾尸/⿰尸⿾尸), and d
     }
   }
 })
+
+it('uses a horizontal top in the contextual 户 gate spelling', () => {
+  for (const style of FACES) {
+    expect(componentDrawing('⿰户⿹𠃌匚', style)?.d).toBe(componentDrawing('⿰戸⿹𠃌匚', style)?.d)
+    expect(isComponentForm('户', style)).toBe(false)
+  }
+})
+
+it('retains full descenders on both open jambs', () => {
+  for (const style of FACES) {
+    for (const key of ['⿸厂コ', '⿹𠃌匚']) {
+      const [placed] = componentParts(key, undefined, style) ?? []
+      const [, bottom, , top] = placed.part.box
+      expect(top - bottom).toBeGreaterThan(600)
+      expect(bottom).toBeLessThan(50)
+    }
+  }
+})

@@ -1,16 +1,8 @@
-"""Lift gate-jamb forms from each face's native `門` across all six faces:
+"""Build gate jambs from native 門 contours in six faces.
 
-1. `⿸厂コ`, `⿹𠃌匚`, and `⿰⿸厂コ⿹𠃌匚` (3-bar open-top gate jambs for 𢛀, 𱨷, etc.):
-   native `門` with only the top half of each jamb's inner vertical stroke removed
-   (between the top horizontal bar and the middle horizontal bar).
-2. `⿾尸` (`#(-𠃌丨b一)`) and `⿰尸⿾尸` (`⿰尸#(-𠃌丨b一)`):
-   native `門` with the middle horizontal bar removed (2-bar variant of 門).
-3. `⿾戸` (`⿱一#(-𠃌丨b一)`, `⿱一⿾尸`) and `⿰戸⿾戸` (`⿰⿱一尸⿱一#(-𠃌丨b一)`, `⿰⿱一尸⿱一⿾尸`,
-   `⿰戸⿱一#(-𠃌丨b一)`, `⿰戸⿱一⿾尸`):
-   native `門` with both top vertical segments (between top bar and middle bar) removed,
-   leaving detached top `一` bars over `尸` and `⿾尸` (𨳇 U+28CC7 variant).
-
-Preserves `wght=400`/`wght=900` VF masters for Noto Sans and Noto Serif.
+Open jambs use the native gate stems and boxes, 言 bars, and complete 司 hooks.
+Detached tops translate whole brush turns above the native lower bodies.
+Sans and Serif use corresponding contour operations at wght=400 and wght=900.
 """
 
 from __future__ import annotations
@@ -21,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pathops
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -53,23 +46,6 @@ SEPARATE_2BAR: dict[str, dict[str, list[int]]] = {
     "sans": {"left": [5, 3], "right": [2, 4]},
     "serif": {"left": [0, 3, 5], "right": [1, 2, 7]},
 }
-
-# Cut boxes for removing only the top half of each jamb's inner vertical stroke in the 4 static fonts.
-STATIC_TOP_INNER_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[float, float, float, float]]] = {
-    "woodblock": ((386, 666, 490, 771), (530, 666, 620, 771)),
-    "regular": ((390, 518, 490, 625), (550, 554, 636, 645)),
-    "fangsong": ((386, 592, 480, 684), (535, 590, 632, 678)),
-    "pen-writing": ((375, 593, 445, 687), (530, 596, 599, 685)),
-}
-
-# Cut polygons/boxes for opening the full horizontal gap between the top bar and the middle bar (⿰戸⿾戸).
-STATIC_DETACHED_TOP_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[float, float, float, float]]] = {
-    "woodblock": ((70, 666, 490, 771), (530, 666, 940, 771)),
-    "regular": ((140, 518, 490, 606), (550, 554, 890, 645)),
-    "fangsong": ((125, 592, 480, 664), (535, 590, 890, 672)),
-    "pen-writing": ((120, 580, 445, 670), (530, 596, 875, 685)),
-}
-
 
 def _y_offset(style: str, upm: float) -> float:
     if style == "regular":
@@ -258,7 +234,7 @@ def _extract_vf_open_top_jambs(
         ry_lo = c1[5][1][0][1]
         rx_r = c1[4][1][0][0]
         c1_top = _poly([(xL, ry_hi), (rx_r, ry_hi), (rx_r, ry_lo), (xL, ry_lo)])
-        c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
+        c1_low = _move_spans(c1, [(0, 7)], y_c6_top - c1[0][1][0][1])
         right = [c2, c1_top, c6, c7, c1_low]
         return left, right
 
@@ -325,7 +301,7 @@ def _extract_vf_detached_top_jambs(
             (x_bar_r, y_top_lo), (x0_l, y_top_lo),
         ])
         # Lower left leg: keep c0's vertical stem + bottom foot (ops 7..9), cap at y_c4_top
-        left_leg = [("moveTo", ((x0_l, y_c4_top),)), ("lineTo", ((x1_l, y_c4_top),))] + c0[7:]
+        left_leg = _move_spans(c0, [(0, 7)], y_c4_top - c0[0][1][0][1])
         dy_l = y_c4_top - c3[0][1][0][1]
         c3_short = [
             (op, tuple((x, y + dy_l) for x, y in pts)) if idx <= 4 else (op, pts)
@@ -350,7 +326,7 @@ def _extract_vf_detached_top_jambs(
             (op, tuple((x, y + dy_r) for x, y in pts)) if idx <= 4 else (op, pts)
             for idx, (op, pts) in enumerate(c2)
         ]
-        c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
+        c1_low = _move_spans(c1, [(0, 7)], y_c6_top - c1[0][1][0][1])
         right = [right_top, c2_short, c6, c7, c1_low]
         return left, right
 
@@ -366,8 +342,8 @@ def _extract_static_2bar(
         right_hole = _poly([(615, 771), (837, 771), (837, 539), (601, 539), (601, 752)])
         return [contours[4], left_hole], [contours[5], right_hole]
     if style == "regular":
-        left_hole = contours[1][:7] + contours[2][7:14] + [("closePath", ())]
-        right_hole = contours[4][:9] + contours[5][8:14] + [("closePath", ())]
+        left_hole = contours[1][:6] + contours[2][7:14] + [("closePath", ())]
+        right_hole = contours[4][:8] + contours[5][8:14] + [("closePath", ())]
         return [contours[0], left_hole], [contours[3], right_hole]
     if style == "fangsong":
         left_hole = _splice_contour(contours[2], 9, 17)
@@ -401,47 +377,6 @@ def _union_paths(
     return _split_contours(rp.value)
 
 
-def _extract_tong_corner_cap(
-    tt: TTFont,
-    style: str,
-) -> list[list[tuple[str, tuple[Any, ...]]]]:
-    """Extract the native top-right 橫折 (右拐彎) corner from 同's 口 and translate it
-    to sit cleanly on the cut top-right corner of 門's left-jamb コ."""
-    gs = tt.getGlyphSet()
-    rp = RecordingPen()
-    gs[tt.getBestCmap()[ord("同")]].draw(rp)
-    c1 = _split_contours(rp.value)[1]
-    if style == "regular":
-        # Continuous top bar + rounded 右拐彎 + upper right vertical (ops 1..14),
-        # starting at x=234 inside 門's left vertical stem (x=205..256) so left outer wall stays untouched.
-        dx, dy = -205.0, 195.0
-        start_pt = c1[1][1][-1]
-        sub = c1[2:15]
-        end_pt = sub[-1][1][-1]
-        cap: list[tuple[str, tuple[Any, ...]]] = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
-        for op, pts in sub:
-            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
-        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, end_pt[1] + dy),)))
-        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, start_pt[1] + dy - 16.0),)))
-        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 16.0),)))
-        cap.append(("closePath", ()))
-        return [cap]
-    if style == "fangsong":
-        dx, dy = -212.0, 230.0
-        sub = c1[8:15]
-        start_pt = c1[7][1][-1]
-        end_pt = sub[-1][1][-1]
-        cap = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
-        for op, pts in sub:
-            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
-        cap.append(("lineTo", ((end_pt[0] + dx - 34.0, end_pt[1] + dy),)))
-        cap.append(("lineTo", ((end_pt[0] + dx - 34.0, start_pt[1] + dy - 22.0),)))
-        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 22.0),)))
-        cap.append(("closePath", ()))
-        return [cap]
-    return []
-
-
 def _extract_short_yi(
     tt: TTFont,
     style: str,
@@ -449,9 +384,7 @@ def _extract_short_yi(
     target_x1: float,
     target_y_mid: float,
 ) -> list[tuple[str, tuple[Any, ...]]]:
-    """Lift a native short horizontal `一` from `言`, shorten only its central shaft
-    (preserving both terminals and exact vertical stroke thickness), and place it at
-    [target_x0..target_x1] centered vertically at target_y_mid."""
+    """Fit a native 言 bar horizontally, retaining its vertical stroke thickness."""
     gs = tt.getGlyphSet()
     rp = RecordingPen()
     gs[tt.getBestCmap()[ord("言")]].draw(rp)
@@ -492,130 +425,102 @@ def _static_jamb_sources(
     raise ValueError(f"Unsupported static style: {style}")
 
 
-def _shift_upper(
-    contours: list[list[tuple[str, tuple[Any, ...]]]],
-    y_split: float,
-    dy: float,
-) -> list[list[tuple[str, tuple[Any, ...]]]]:
-    """Shift vertices above y_split downward by dy (compressing only straight vertical
-    stems while preserving native brush entries and 橫折 corners intact)."""
-    out: list[list[tuple[str, tuple[Any, ...]]]] = []
-    for c in contours:
-        nc: list[tuple[str, tuple[Any, ...]]] = []
-        for op, pts in c:
-            if op == "closePath":
-                nc.append((op, pts))
-            else:
-                nc.append((op, tuple((x, y + dy if y > y_split else y) for x, y in pts)))
-        out.append(nc)
-    return out
+def _move_spans(contour, spans, dy):
+    """Translate whole native turns; stretch only the intervening straight edges."""
+    return [(op, tuple((x, y + dy) for x, y in pts)
+             if any(lo <= i < hi for lo, hi in spans) else pts)
+            for i, (op, pts) in enumerate(contour)]
 
 
-def _extract_si_left_tip(
-    tt: TTFont,
-    style: str,
-    clip_x_max: float,
-    dx: float,
-    dy: float,
-) -> list[list[tuple[str, tuple[Any, ...]]]]:
-    """Extract the native left horizontal entry of `司`'s 𠃌 (橫折鉤) and translate it
-    to give 門's right jamb a 100% native 𠃌 left entry without any razor-cut edge."""
-    gs = tt.getGlyphSet()
-    idx = {"regular": 3, "fangsong": 0, "pen-writing": 0}[style]
-    rp = RecordingPen()
-    gs[tt.getBestCmap()[ord("司")]].draw(rp)
-    src = _split_contours(rp.value)[idx]
-    # Clip to left end (x <= clip_x_max) and upper bar (y >= 580)
-    clipped = _subtract_rect([src], (clip_x_max, -300, 1200, 1200))
-    clipped = _subtract_rect(clipped, (-200, -300, 1200, 580))
-    return [[(op, tuple((x + dx, y + dy) for x, y in pts)) if op != "closePath" else (op, pts) for op, pts in c] for c in clipped]
-
-
-def _extract_static_open_top(
-    style: str,
-    contours: list[list[tuple[str, tuple[Any, ...]]]],
-    tt: TTFont,
-) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
-    """Build ⿸厂コ and ⿹𠃌匚 keeping each face's native outer 厂 and 𠃌 (straight 橫折鉤)
-    intact, with native stroke terminals on cut ends and zero artifacts."""
-    left_src, right_src = _static_jamb_sources(style, contours)
-    two_l, _ = _extract_static_2bar(style, contours)
-    if style == "woodblock":
-        # Left: keep native c4 left leg + top bar + right Mincho serif, cut only inner vertical (386..490, 666..771)
-        left_res = _subtract_rect(left_src, (386, 666, 490, 771))
-        # Right: keep native c5 𠃌 (top bar + top-right serif + right leg), cut inner vertical + left top horn
-        right_res = _subtract_rect(right_src, (530, 666, 615, 771))
-        right_res = _subtract_rect(right_res, (535, 795, 629, 835))
-        return left_res, right_res
-    if style == "pen-writing":
-        # Left: keep native c1 left leg + top bar, cut only upper inner vertical along middle/top bar slope
-        left_res = _subtract_poly(left_src, [(370, 593), (445, 598), (445, 692), (370, 686)])
-        # Right: keep native c0 𠃌 right corner + right leg + untouched 匚, replace cut left end of 𠃌
-        # with native `司` 𠃌 rounded pen left entry.
-        right_res = _subtract_poly(right_src, [(525, 591), (610, 597), (610, 686), (525, 680)])
-        right_res = _subtract_poly(right_res, [(525, 678), (660, 688), (660, 765), (525, 765)])
-        si_tip = _extract_si_left_tip(tt, style, 300.0, 412.0, 22.0)
-        right_res = _union_paths(right_res, si_tip)
-        return left_res, right_res
-    if style == "regular":
-        # Left: build from clean lowered 2-bar 尸 (100% native コ, zero cap seam) + native 門 left vertical
-        # stem + native `言` short-一 top bar (100% native 厂 right finial, zero chopped 橫折).
-        shi_l = _shift_upper(two_l, 510.0, -112.0)
-        # Trim the lowered 尸 top-left brush ear so 厂's continuous left vertical stem stays smooth.
-        shi_l_clean = _subtract_rect(shi_l, (100, 480, 208, 620))
-        left_stem = _subtract_rect(left_src, (258, -200, 600, 800))
-        left_stem = _subtract_rect(left_stem, (100, 636, 300, 800))
-        bar_l = _extract_short_yi(tt, style, 195, 475, 642)
-        left_res = _union_paths(_union_paths(shi_l_clean, left_stem), [bar_l])
-        # Right: keep native c3 𠃌 (top bar + 橫折 + right leg) and untouched c5 middle bar (rises to y=576);
-        # cut strictly x<=635 so 匚's arched top bar is untouched, and trim only the tiny top-left horn.
-        right_res = _subtract_poly(right_src, [(545, 556), (635, 554), (635, 645), (545, 632)])
-        right_res = _subtract_poly(right_res, [(545, 665), (622, 675), (622, 700), (545, 700)])
-        return left_res, right_res
-    if style == "fangsong":
-        # Left: build from clean lowered 2-bar 尸 (100% native コ, zero cap seam) + native 門 left vertical
-        # stem (including top-left brush entry) + native `言` short-一 right shaft/finial.
-        shi_l = _shift_upper(two_l, 560.0, -120.0)
-        # Trim the lowered 尸 top-left brush ear so 厂's continuous left vertical stem stays smooth.
-        shi_l_clean = _subtract_rect(shi_l, (80, 560, 171, 690))
-        left_stem = _subtract_rect(left_src, (226, -200, 600, 850))
-        bar_l = _extract_short_yi(tt, style, 175, 468, 708)
-        bar_l_clipped = _subtract_rect([bar_l], (0, 0, 210, 900))
-        left_res = _union_paths(_union_paths(shi_l_clean, left_stem), bar_l_clipped)
-        # Right: keep native c0 𠃌 right corner + right leg + untouched c3 middle bar, replace cut left end
-        # of 𠃌 with native `司` 𠃌 left entry (zero spike or cut artifact).
-        right_res = _subtract_poly(right_src, [(535, 576), (628, 590), (628, 678), (535, 668)])
-        right_res = _subtract_poly(right_res, [(535, 666), (670, 678), (670, 780), (535, 780)])
-        si_tip = _extract_si_left_tip(tt, style, 300.0, 448.0, 34.0)
-        right_res = _union_paths(right_res, si_tip)
-        return left_res, right_res
-    raise ValueError(f"Unsupported static style: {style}")
-
-
-def _extract_static_detached_top(
-    style: str,
-    contours: list[list[tuple[str, tuple[Any, ...]]]],
-    tt: TTFont,
-) -> tuple[
-    list[list[tuple[str, tuple[Any, ...]]]],
-    list[list[tuple[str, tuple[Any, ...]]]],
-]:
-    """Build 戸 (left) and ⿾戸 (right) from each face's clean 2-bar 尸 / ⿾尸 by lowering
-    only the upper horizontal bar (preserving 100% native brush entries and 橫折 corners with
-    zero cuts) and placing a native `言` short `一` above each jamb."""
-    two_l, two_r = _extract_static_2bar(style, contours)
+def _lower_bodies(style, contours):
+    left, right = _extract_static_2bar(style, contours)
+    # Each span ends on a native stem edge. No control-point threshold cuts
+    # through a brush turn or changes the curvature of a horizontal stroke.
     cfg = {
-        "woodblock": (600.0, -127.0, 600.0, -127.0, (85, 465, 795), (545, 925, 795)),
-        "pen-writing": (550.0, -128.0, 565.0, -128.0, (130, 435, 700), (540, 860, 710)),
-        "regular": (510.0, -112.0, 550.0, -112.0, (165, 475, 642), (565, 875, 676)),
-        "fangsong": (560.0, -120.0, 570.0, -120.0, (145, 468, 715), (548, 872, 718)),
+        "regular": (-112, [(19, 44)], [(6, 13)], [(14, 41)], [(8, 14)]),
+        "pen-writing": (-128, [(8, 17)], [(0, 1), (3, 4)], [(8, 17)], [(0, 1), (3, 4)]),
+        "fangsong": (-120, [(7, 21)], [(5, 10)], [(20, 36)], [(0, 7)]),
+        "woodblock": (-127, [(2, 8)], [(0, 2), (4, 5)], [(0, 7)], [(0, 2), (4, 5)]),
     }[style]
-    yl_split, dyl, yr_split, dyr, (lx0, lx1, ly_mid), (rx0, rx1, ry_mid) = cfg
-    shi_l = _shift_upper(two_l, yl_split, dyl)
-    shi_r = _shift_upper(two_r, yr_split, dyr)
-    bar_l = _extract_short_yi(tt, style, lx0, lx1, ly_mid)
-    bar_r = _extract_short_yi(tt, style, rx0, rx1, ry_mid)
-    return shi_l + [bar_l], shi_r + [bar_r]
+    dy, lo, li, ro, ri = cfg
+    left = [_move_spans(left[0], lo, dy), _move_spans(left[1], li, dy)]
+    right = [_move_spans(right[0], ro, dy), _move_spans(right[1], ri, dy)]
+    if style == "regular":
+        del right[0][12:14]  # redundant intermediate vertices on the shortened stem
+    if style == "fangsong":
+        del left[0][6]  # intermediate vertex above the translated curve endpoint
+        del right[0][35:37]  # the shortened straight outer stem
+    return left, right
+
+
+def _extract_static_detached_top(style, contours, tt):
+    left, right = _lower_bodies(style, contours)
+    bars = {
+        "woodblock": ((85, 476, 795), (545, 929, 795)),
+        "pen-writing": ((127, 433, 708), (537, 862, 723)),
+        "regular": ((183, 480, 643), (562, 877, 689)),
+        "fangsong": ((138, 471, 725), (543, 876, 722)),
+    }[style]
+    return left + [_extract_short_yi(tt, style, *bars[0])], right + [_extract_short_yi(tt, style, *bars[1])]
+
+
+def _extract_static_open_top(style, contours, tt):
+    left, right = _lower_bodies(style, contours)
+    # Extend the outer jamb to the original height. The lower box keeps its
+    # complete native turn; overlap lies inside the stem, never at an exposed cut.
+    src_l, src_r = _static_jamb_sources(style, contours)
+    if style == "regular":
+        stem = src_l[0][:31] + [("lineTo", ((261, 606),)),
+                               ("lineTo", ((251, 356),)), ("closePath", ())]
+        bar = _extract_short_yi(tt, style, 209, 480, 643)
+    elif style == "pen-writing":
+        stem = src_l[0][:5] + [("lineTo", ((189, 670),))] + src_l[0][12:]
+        bar = _extract_short_yi(tt, style, 155, 433, 708)
+    elif style == "fangsong":
+        stem = src_l[0][:13] + [("lineTo", ((229, 664),)),
+                               ("lineTo", ((213, -86),))] + src_l[0][30:]
+        bar = _extract_short_yi(tt, style, 190, 471, 725)
+    else:
+        stem = [("moveTo", ((85, 832),)), ("lineTo", ((85, -153),)),
+                contours[4][9], ("lineTo", ((142, 771),)),
+                ("lineTo", ((158, 794),)), ("closePath", ())]
+        bar = _extract_short_yi(tt, style, 85, 476, 795)
+    overlap_x = {"regular": 240, "pen-writing": 170,
+                 "fangsong": 215, "woodblock": 120}[style]
+    left = _subtract_rect(left, (-200, -300, overlap_x, 1000))
+    left = _subtract_rect(left, (-200, -300, 1200, 300))
+    left = _union_paths(_union_paths(left, [stem]), [bar])
+
+    # The complete native 司 hook supplies a continuous top turn and stem.
+    # Shorten its horizontal shaft while retaining the terminal and hook width.
+    rp = RecordingPen()
+    tt.getGlyphSet()[tt.getBestCmap()[ord("司")]].draw(rp)
+    idx = {"regular": 3, "pen-writing": 0, "fangsong": 0, "woodblock": 2}[style]
+    hook = _split_contours(rp.value)[idx]
+    def bounds(cs):
+        pen = BoundsPen(None)
+        for c in cs:
+            for op, args in c:
+                getattr(pen, op)(*args)
+        return pen.bounds
+    sx0, sy0, sx1, sy1 = bounds([hook])
+    tx0, ty0, tx1, ty1 = bounds(src_r)
+    # Preserve the outer 130 units, including the full hook and brush turn.
+    anchor = sx1 - 130
+    target_anchor = tx1 - 130
+    def move(x, y):
+        nx = (tx0 + (x - sx0) * (target_anchor - tx0) / (anchor - sx0)
+              if x < anchor and y > 300 else x + tx1 - sx1)
+        if style == "fangsong" and y > 600:
+            y += (sx1 - x) * 0.065
+        return nx, ty0 + (y - sy0) * (ty1 - ty0) / (sy1 - sy0)
+    hook = [(op, tuple(move(x, y) for x, y in pts)) for op, pts in hook]
+    # Keep the lower 匚 and discard the duplicate right stem inside the overlap.
+    inner_x = {"regular": 795, "pen-writing": 805, "fangsong": 793, "woodblock": 837}[style]
+    lower = _subtract_rect(right, (inner_x, -300, 1200, 1000))
+    lower = _subtract_rect(lower, (-200, -300, 1200, 300))
+    right = _union_paths(lower, [hook])
+    return left, right
 
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
@@ -691,7 +596,7 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
 def main() -> None:
     data = build()
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"Wrote {OUT} ({OUT.stat().st_size} bytes)")
+    print(f"Wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
