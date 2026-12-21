@@ -492,57 +492,96 @@ def _static_jamb_sources(
     raise ValueError(f"Unsupported static style: {style}")
 
 
+def _shift_upper(
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+    y_split: float,
+    dy: float,
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    """Shift vertices above y_split downward by dy (compressing only straight vertical
+    stems while preserving native brush entries and 橫折 corners intact)."""
+    out: list[list[tuple[str, tuple[Any, ...]]]] = []
+    for c in contours:
+        nc: list[tuple[str, tuple[Any, ...]]] = []
+        for op, pts in c:
+            if op == "closePath":
+                nc.append((op, pts))
+            else:
+                nc.append((op, tuple((x, y + dy if y > y_split else y) for x, y in pts)))
+        out.append(nc)
+    return out
+
+
+def _extract_hu_dot(
+    tt: TTFont,
+    style: str,
+    target_cx: float,
+    target_y_bottom: float,
+    location: dict[str, float] | None = None,
+) -> list[tuple[str, tuple[Any, ...]]]:
+    """Lift each face's native top dot from `户` (or `主` in Woodblock where `户` has no
+    separate dot contour) and position it centered at target_cx above target_y_bottom."""
+    gs = tt.getGlyphSet(location=location) if location else tt.getGlyphSet()
+    ch, idx = {
+        "sans": ("户", 1),
+        "serif": ("户", 0),
+        "regular": ("户", 0),
+        "fangsong": ("户", 0),
+        "pen-writing": ("户", 2),
+        "woodblock": ("主", 1),
+    }[style]
+    rp = RecordingPen()
+    gs[tt.getBestCmap()[ord(ch)]].draw(rp)
+    src = _split_contours(rp.value)[idx]
+    xs = [p[0] for _, pts in src for p in pts]
+    ys = [p[1] for _, pts in src for p in pts]
+    dx = target_cx - (min(xs) + max(xs)) / 2.0
+    dy = target_y_bottom - min(ys)
+    return [(op, tuple((x + dx, y + dy) for x, y in pts)) for op, pts in src]
+
+
 def _extract_static_open_top(
     style: str,
     contours: list[list[tuple[str, tuple[Any, ...]]]],
     tt: TTFont,
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
-    """Build ⿸厂コ and ⿹𠃌匚 with clean plain-厂 / plain-𠃌 top bars (native 言 short `一`
-    joined into the outer vertical stems) instead of chopped 門 corner stubs or left finials."""
+    """Build ⿸厂コ and ⿹𠃌匚 keeping each face's native outer 厂 and 𠃌 (straight 橫折鉤)
+    intact, removing only the upper half of each jamb's inner vertical stroke."""
     left_src, right_src = _static_jamb_sources(style, contours)
     if style == "woodblock":
-        # Left: keep outer left leg up to y=795, remove old top bar right of x=142, union clean 言 short-一
-        left_body = _subtract_rect(left_src, (142, 666, 495, 860))
-        bar_l = _extract_short_yi(tt, style, 110, 470, 795)
-        left_res = _union_paths(left_body, [bar_l])
-        # Right: remove old left vertical horn + top bar left of x=837, union clean 言 short-一 into right leg
-        right_body = _subtract_rect(right_src, (525, 666, 837, 860))
-        bar_r = _extract_short_yi(tt, style, 545, 880, 795)
-        right_res = _union_paths(right_body, [bar_r])
+        # Left: keep native c4 left leg + top bar + right Mincho serif, cut only inner vertical (386..490, 666..771)
+        left_res = _subtract_rect(left_src, (386, 666, 490, 771))
+        # Right: keep native c5 𠃌 (top bar + top-right serif + right leg), cut inner vertical + left top horn
+        right_res = _subtract_rect(right_src, (530, 666, 615, 771))
+        right_res = _subtract_rect(right_res, (535, 795, 629, 835))
         return left_res, right_res
     if style == "pen-writing":
-        # Left: keep left leg up to y=715, remove old top bar right of x=189 + inner vertical along middle-bar slope
-        left_body = _subtract_poly(left_src, [(189, 580), (445, 598), (445, 760), (189, 760)])
-        bar_l = _extract_short_yi(tt, style, 150, 440, 700)
-        left_res = _union_paths(left_body, [bar_l])
-        # Right: remove old left horn + top bar left of x=805, union clean 言 short-一 into right leg
-        right_body = _subtract_poly(right_src, [(525, 592), (805, 608), (805, 770), (525, 770)])
-        bar_r = _extract_short_yi(tt, style, 540, 845, 712)
-        right_res = _union_paths(right_body, [bar_r])
+        # Left: keep native c1 left leg + top bar, cut only upper inner vertical along middle/top bar slope
+        left_res = _subtract_poly(left_src, [(370, 593), (445, 598), (445, 692), (370, 686)])
+        # Right: keep native c0 𠃌 (top bar + rounded corner + right leg), cut inner vertical + tiny left horn
+        right_res = _subtract_poly(right_src, [(525, 591), (610, 597), (610, 686), (525, 680)])
+        right_res = _subtract_poly(right_res, [(525, 724), (596, 730), (596, 760), (525, 760)])
         return left_res, right_res
     if style == "regular":
-        # Left: remove old top bar right of x=255 + old middle-bar top, union 同-口 cap and clean 言 short-一
-        left_body = _subtract_poly(left_src, [(255, 504), (495, 520), (495, 730), (255, 730)])
+        # Left: keep native c0 left leg + top bar and c2 middle bar (rises to y=537 at x=355);
+        # cut only upper inner vertical (x=390..490, y=528..628), then union 同-口 右拐彎 cap onto コ.
+        left_res = _subtract_poly(left_src, [(390, 528), (490, 535), (490, 628), (390, 622)])
         cap = _extract_tong_corner_cap(tt, style)
-        left_body = _union_paths(left_body, cap)
-        bar_l = _extract_short_yi(tt, style, 195, 480, 640)
-        left_res = _union_paths(left_body, [bar_l])
-        # Right: remove old left vertical horn + top bar left of x=790, union clean 言 short-一 into right leg
-        right_body = _subtract_poly(right_src, [(545, 550), (790, 565), (790, 760), (545, 760)])
-        bar_r = _extract_short_yi(tt, style, 560, 845, 672)
-        right_res = _union_paths(right_body, [bar_r])
+        left_res = _union_paths(left_res, cap)
+        # Right: keep native c3 𠃌 (top bar + 橫折 + right leg) and c5 middle bar (rises to y=576 at x=748);
+        # cut strictly x<=635 so 匚's arched top bar is untouched, and trim only the tiny top-left horn.
+        right_res = _subtract_poly(right_src, [(545, 556), (635, 554), (635, 645), (545, 632)])
+        right_res = _subtract_poly(right_res, [(545, 665), (622, 675), (622, 700), (545, 700)])
         return left_res, right_res
     if style == "fangsong":
-        # Left: keep left leg, remove old top bar right of x=228 + inner vertical, union 同-口 cap + clean 言 short-一
-        left_body = _subtract_poly(left_src, [(228, 568), (485, 610), (485, 790), (228, 790)])
+        # Left: keep native c1 left leg + top bar and c2 middle bar (rises to y=603 at x=353);
+        # cut only upper inner vertical (x=384..485, y=585..684) and union 同-口 右拐彎 cap onto コ.
+        left_res = _subtract_poly(left_src, [(384, 585), (485, 595), (485, 684), (384, 678)])
         cap = _extract_tong_corner_cap(tt, style)
-        left_body = _union_paths(left_body, cap)
-        bar_l = _extract_short_yi(tt, style, 170, 470, 705)
-        left_res = _union_paths(left_body, [bar_l])
-        # Right: remove old left horn + top bar left of x=790, union clean 言 short-一 into right leg
-        right_body = _subtract_poly(right_src, [(530, 574), (790, 615), (790, 790), (530, 790)])
-        bar_r = _extract_short_yi(tt, style, 545, 845, 708)
-        right_res = _union_paths(right_body, [bar_r])
+        left_res = _union_paths(left_res, cap)
+        # Right: keep native c0 𠃌 (top bar + 橫折 + right leg) and c3 middle bar (rises to y=616 at x=748);
+        # cut strictly x<=628 so 匚's middle bar is untouched, and trim only the sharp top-left spike.
+        right_res = _subtract_poly(right_src, [(535, 576), (628, 590), (628, 678), (535, 668)])
+        right_res = _subtract_poly(right_res, [(535, 706), (623, 713), (623, 775), (535, 775)])
         return left_res, right_res
     raise ValueError(f"Unsupported static style: {style}")
 
@@ -551,40 +590,28 @@ def _extract_static_detached_top(
     style: str,
     contours: list[list[tuple[str, tuple[Any, ...]]]],
     tt: TTFont,
-) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
-    """Build 戸 (left) and ⿾戸 (right) by cleanly trimming 門 above its middle bar
-    and placing a native short `一` (lifted from `言`) above each jamb — no sharp
-    vertical finials or cut artifacts."""
-    left_src, right_src = _static_jamb_sources(style, contours)
-    if style == "woodblock":
-        left_body = _subtract_rect(left_src, (60, 666, 495, 860))
-        right_body = _subtract_rect(right_src, (525, 666, 950, 860))
-        bar_l = _extract_short_yi(tt, style, 85, 465, 795)
-        bar_r = _extract_short_yi(tt, style, 545, 925, 795)
-        return left_body + [bar_l], right_body + [bar_r]
-    if style == "pen-writing":
-        left_body = _subtract_poly(left_src, [(115, 576), (445, 598), (445, 760), (115, 760)])
-        right_body = _subtract_poly(right_src, [(525, 592), (880, 613), (880, 770), (525, 770)])
-        bar_l = _extract_short_yi(tt, style, 130, 435, 695)
-        bar_r = _extract_short_yi(tt, style, 540, 860, 705)
-        return left_body + [bar_l], right_body + [bar_r]
-    if style == "regular":
-        left_body = _subtract_poly(left_src, [(140, 504), (495, 520), (495, 730), (140, 730)])
-        right_body = _subtract_poly(right_src, [(545, 548), (895, 570), (895, 760), (545, 760)])
-        cap = _extract_tong_corner_cap(tt, style)
-        left_body = _union_paths(left_body, cap)
-        bar_l = _extract_short_yi(tt, style, 165, 475, 635)
-        bar_r = _extract_short_yi(tt, style, 565, 875, 665)
-        return left_body + [bar_l], right_body + [bar_r]
-    if style == "fangsong":
-        left_body = _subtract_poly(left_src, [(125, 558), (485, 610), (485, 790), (125, 790)])
-        right_body = _subtract_poly(right_src, [(530, 574), (895, 622), (895, 790), (530, 790)])
-        cap = _extract_tong_corner_cap(tt, style)
-        left_body = _union_paths(left_body, cap)
-        bar_l = _extract_short_yi(tt, style, 145, 468, 705)
-        bar_r = _extract_short_yi(tt, style, 548, 872, 705)
-        return left_body + [bar_l], right_body + [bar_r]
-    raise ValueError(f"Unsupported static style: {style}")
+) -> tuple[
+    list[list[tuple[str, tuple[Any, ...]]]],
+    list[list[tuple[str, tuple[Any, ...]]]],
+    list[list[tuple[str, tuple[Any, ...]]]],
+]:
+    """Build 戸 (left), ⿾戸 (right), and 户-left (dot + 尸) from each face's clean 2-bar
+    尸 / ⿾尸 by lowering only the upper horizontal bar (preserving 100% native brush entries
+    and 橫折 corners with zero cuts) and placing a native `言` short `一` or `户` dot above."""
+    two_l, two_r = _extract_static_2bar(style, contours)
+    cfg = {
+        "woodblock": (600.0, -127.0, 600.0, -127.0, (85, 465, 795), (545, 925, 795), (275, 720)),
+        "pen-writing": (550.0, -128.0, 565.0, -128.0, (130, 435, 700), (540, 860, 710), (285, 630)),
+        "regular": (510.0, -112.0, 550.0, -112.0, (165, 475, 642), (565, 875, 676), (310, 585)),
+        "fangsong": (560.0, -120.0, 570.0, -120.0, (145, 468, 715), (548, 872, 718), (305, 650)),
+    }[style]
+    yl_split, dyl, yr_split, dyr, (lx0, lx1, ly_mid), (rx0, rx1, ry_mid), (dot_cx, dot_yb) = cfg
+    shi_l = _shift_upper(two_l, yl_split, dyl)
+    shi_r = _shift_upper(two_r, yr_split, dyr)
+    bar_l = _extract_short_yi(tt, style, lx0, lx1, ly_mid)
+    bar_r = _extract_short_yi(tt, style, rx0, rx1, ry_mid)
+    dot_l = _extract_hu_dot(tt, style, dot_cx, dot_yb)
+    return shi_l + [bar_l], shi_r + [bar_r], shi_l + [dot_l]
 
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
@@ -593,6 +620,7 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         "⿸厂コ": {},
         "⿹𠃌匚": {},
         "⿰⿸厂コ⿹𠃌匚": {},
+        "⿰户⿹𠃌匚": {},
         "⿾尸": {},
         "⿰尸⿾尸": {},
         "⿾戸": {},
@@ -618,6 +646,8 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
             dl_l, dr_l = _extract_vf_detached_top_jambs(style, contours)
             det_l_c = _contours_to_compact(dl_l, style, upm)
             det_r_c = _contours_to_compact(dr_l, style, upm)
+            hu_dot_l = _extract_hu_dot(tt, style, 275.0, 675.0 if style == "sans" else 670.0, location={"wght": 400})
+            hu_l_c = _contours_to_compact([hu_dot_l] + dl_l[1:], style, upm)
             if is_vf:
                 gs_heavy = tt.getGlyphSet(location={"wght": 900})
                 rp_h = RecordingPen()
@@ -631,8 +661,10 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
                 dl_h, dr_h = _extract_vf_detached_top_jambs(style, contours_h)
                 det_l = _merge_vf_compact(det_l_c, _contours_to_compact(dl_h, style, upm))
                 det_r = _merge_vf_compact(det_r_c, _contours_to_compact(dr_h, style, upm))
+                hu_dot_h = _extract_hu_dot(tt, style, 275.0, 675.0 if style == "sans" else 670.0, location={"wght": 900})
+                hu_l = _merge_vf_compact(hu_l_c, _contours_to_compact([hu_dot_h] + dl_h[1:], style, upm))
             else:
-                open_l, open_r, two_l, two_r, det_l, det_r = open_l_c, open_r_c, two_l_c, two_r_c, det_l_c, det_r_c
+                open_l, open_r, two_l, two_r, det_l, det_r, hu_l = open_l_c, open_r_c, two_l_c, two_r_c, det_l_c, det_r_c, hu_l_c
         else:
             ol_c, or_c = _extract_static_open_top(style, contours, tt)
             open_l = _contours_to_compact(ol_c, style, upm)
@@ -640,13 +672,15 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
             tl_c, tr_c = _extract_static_2bar(style, contours)
             two_l = _contours_to_compact(tl_c, style, upm)
             two_r = _contours_to_compact(tr_c, style, upm)
-            dl_c, dr_c = _extract_static_detached_top(style, contours, tt)
+            dl_c, dr_c, hl_c = _extract_static_detached_top(style, contours, tt)
             det_l = _contours_to_compact(dl_c, style, upm)
             det_r = _contours_to_compact(dr_c, style, upm)
+            hu_l = _contours_to_compact(hl_c, style, upm)
 
         out["⿸厂コ"][style] = [open_l]
         out["⿹𠃌匚"][style] = [open_r]
         out["⿰⿸厂コ⿹𠃌匚"][style] = [open_l + open_r]
+        out["⿰户⿹𠃌匚"][style] = [hu_l + open_r]
         out["⿾尸"][style] = [two_r]
         out["⿰尸⿾尸"][style] = [two_l + two_r]
         out["⿾戸"][style] = [det_r]
