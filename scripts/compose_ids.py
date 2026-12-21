@@ -26,6 +26,7 @@ import json
 import multiprocessing as mp
 import os
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ from han_compose import (
     compose,
     compose_layout,
     compose_standalone,
+    decompose_cuts,
     kanjivg_cuts,
     web_export,
 )
@@ -47,6 +49,9 @@ app = typer.Typer(add_completion=False)
 
 #: The design drawn in, from `compose.STYLES`.
 STYLE = typer.Option(compose.DEFAULT_STYLE, "--style", help=", ".join(compose.STYLES))
+#: `export-web` workers. They fork from one frozen heap and share the fonts and the layout: an
+#: export with three peaked at 2.1 GB, and three kept about 2.4 of 16 cores busy.
+EXPORT_WORKERS = min(8, os.cpu_count() or 1)
 
 
 def _style(style: str) -> str:
@@ -74,12 +79,13 @@ def _require_layout(composer: compose.Composer, style: str) -> None:
 
 
 def _composer(style: str = compose.DEFAULT_STYLE, **options) -> compose.Composer:
-    """The composer in `style`, cutting hosts along KanjiVG's groups, with the learned layout and
-    standalone model when `learn` and `learn-alone` have made them."""
+    """The composer in `style`, with local release cuts, KanjiVG and cached layout models."""
     composer = compose.Composer(compose.Font.of(_style(style)), compose.drawn_sequences(style), **options)
     if _layout_path(style).exists():
         composer.layout = compose_layout.LayoutModel.load(_layout_path(style))
     composer.kvg = kanjivg_cuts.Cutter(composer)
+    if "decompose" not in options:
+        composer.decompose = decompose_cuts.DecomposeCutter.of(composer.font)
     if os.environ.get("COMPOSE_GUIDE"):
         # A folder of guide networks (`compose_guide`): the last pass nudges strokes toward their ink.
         from han_compose import compose_guide
@@ -106,18 +112,30 @@ def draw(sequence: str, style: str = STYLE) -> None:
     print(compose.svg(_composer(style).compose(sequence)))
 
 
+# CJK compatibility ideographs, which NFC maps to their unified twins.
+_COMPATIBILITY_RUNS = re.compile("[^\uF900-\uFAFF\U0002F800-\U0002FA1F]+")
+
+
+def drawing_key(sequence: str) -> str:
+    """`sequence` in NFC with its CJK compatibility ideographs kept as written: in a description 艹
+    U+FA5E is the grass head split into 十十 and 艹 U+8279 the joined one, and NFC would make them one."""
+    import unicodedata
+
+    return _COMPATIBILITY_RUNS.sub(lambda run: unicodedata.normalize("NFC", run.group()), sequence)
+
+
 @app.command("draw-many")
 def draw_many(sequences: Path, out: Path, style: str = STYLE) -> None:
-    """Draw every sequence in a file (one a line) into `out` as `<sha256 of its NFC form>.svg`, the
-    name a site stores a drawing under. A sequence that cannot be drawn is listed and skipped."""
+    """Draw every sequence in a file (one a line) into `out` as `<sha256 of its composed form>.svg`,
+    the name a site stores a drawing under (`drawing_key`). A sequence that cannot be drawn is listed
+    and skipped."""
     import hashlib
-    import unicodedata
 
     _collect_less()
     composer = _composer(style)
     out.mkdir(parents=True, exist_ok=True)
     for line in sequences.read_text(encoding="utf-8").splitlines():
-        sequence = unicodedata.normalize("NFC", line.strip())
+        sequence = drawing_key(line.strip())
         if not sequence:
             continue
         try:
@@ -128,6 +146,24 @@ def draw_many(sequences: Path, out: Path, style: str = STYLE) -> None:
         name = hashlib.sha256(sequence.encode()).hexdigest() + ".svg"
         (out / name).write_text(drawing, encoding="utf-8")
         print(f"{sequence}\t{name}")
+
+
+@app.command("draw-json")
+def draw_json(style: str = STYLE) -> None:
+    """Draw each `{"sequence", "exclude"}` of a JSON array read from stdin, without the glyphs of the
+    characters in `exclude`, and print a JSON array of their SVGs, null for one that cannot be drawn."""
+    _collect_less()
+    composer = _composer(style)
+    out = []
+    for item in json.load(sys.stdin):
+        composer.exclude = set(item.get("exclude") or [])
+        try:
+            out.append(compose.svg(composer.compose(item["sequence"])))
+        except (LookupError, ValueError) as error:
+            print(f"{item['sequence']}: {error}", file=sys.stderr)
+            out.append(None)
+    composer.exclude = set()
+    print(json.dumps(out, ensure_ascii=False))
 
 
 #: Where `variants` writes, and whether its sheet draws a form another form already draws.
@@ -353,7 +389,7 @@ def learn_alone(records: str = "", workers: int = 3, style: str = STYLE) -> None
 
 
 @app.command("export-web")
-def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = 1, style: str = STYLE,
+def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXPORT_WORKERS, style: str = STYLE,
                add: str = "", dry_run: bool = False) -> None:
     """Write what a browser port of the composer needs into `out` (`han_compose.web_export`):
     manifest, layout, and the records and host lists packed into shards by hash. `--parity N` also draws N compound jōyō
@@ -401,6 +437,22 @@ def redraw_parity(out: Path, style: str = STYLE) -> None:
     if composer.layout is None:
         raise typer.BadParameter(f"{_layout_path(style)} is missing: `learn --style {style}` builds it.")
     print(json.dumps(web_export.redraw_parity(composer, out, log=lambda line: print(line, flush=True))))
+
+
+@app.command("export-web-compare")
+def export_web_compare(old: Path, new: Path) -> None:
+    """Compare two packed exports of one style (`han_compose.web_export.compare`): print what differs
+    as JSON, and exit 1 when anything a port reads does, so an export that draws what the published
+    one does need not be uploaded or pinned."""
+    from han_compose import web_export
+
+    for out in (old, new):
+        if not (out / "manifest.json").exists():
+            raise typer.BadParameter(f"{out} has no manifest.json.")
+    report = web_export.compare(old, new)
+    print(json.dumps(report, ensure_ascii=False))
+    if not report["same"]:
+        raise typer.Exit(1)
 
 
 @app.command("export-web-pack")

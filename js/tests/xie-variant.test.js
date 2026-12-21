@@ -3,7 +3,7 @@ import { bundledSource } from '../src/bundled.js'
 import { componentDrawing, componentParts } from '../src/component-forms.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { onlyBundled } from '../src/local.js'
-import { raster } from '../src/geometry.js'
+import { pathRings, pointsBox, raster, union } from '../src/geometry.js'
 import { groupParts } from '../src/group-parts.js'
 import { files } from './fixtures/small-export.js'
 
@@ -35,7 +35,7 @@ function components(mask, size) {
   return count
 }
 
-for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
   it(`draws JYN00003 and its connected body offline in ${fontStyle}`, async () => {
     for (const [text, leaves] of [[full, 7], [binary, 7], [body, 6]]) {
       expect(onlyBundled(text, false, false, fontStyle)).toBe(true)
@@ -66,7 +66,7 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     for (const x of [580, 600, 620]) {
       let runs = 0, previous = 0, gap = 0
       const openings = []
-      for (let row = Math.floor((880 - 680) * .512); row < (880 - 180) * .512; row++) {
+      for (let row = 0; row < (880 - dots.source[3]) * .512; row++) {
         const ink = frame[row * 512 + Math.floor(x * .512)]
         if (ink && !previous) {
           if (runs) openings.push(gap)
@@ -86,7 +86,12 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     const [stem, enclosure, baseline, middleBar, hook] = parts
     expect(enclosure.source[2] - stem.source[0]).toBeGreaterThan(440)
     if (fontStyle === 'pen-writing') expect(components(raster([stem, hook], 512), 512)).toBe(1) // foot joins the hook
-    expect(stem.source[2] - stem.source[0]).toBeLessThan(55)
+    // Measure the upright halfway down its shaft, clear of its brush cap and fold.
+    const stemMask = raster([stem], 1000)
+    const middleRow = Math.floor(880 - (stem.source[1] + stem.source[3]) / 2)
+    const strokeWidth = stemMask.slice(middleRow * 1000, (middleRow + 1) * 1000).reduce((sum, ink) => sum + ink, 0)
+    expect(strokeWidth).toBeGreaterThan(0)
+    expect(strokeWidth).toBeLessThan(fontStyle === 'sans' ? 75 : 55)
     expect(baseline.source[3]).toBeLessThan(middleBar.source[1])
     expect(baseline.source[0]).toBeGreaterThan(stem.source[2]) // no bar across the left gap
     const lowerHookX = hook.part.contours.flatMap(contour => {
@@ -109,6 +114,80 @@ for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'])
     }
   })
 }
+
+it.each(['regular', 'fangsong'])('seats both 日 feet within the rising 鳥 crossbar in %s', fontStyle => {
+  const [upright, frame, , , hook] = componentParts(body, undefined, fontStyle)
+  expect(components(raster([upright, hook], 512), 512)).toBe(1)
+  const feet = raster([frame], 1000), bar = raster([hook], 1000)
+  // At each rail, the bottom of 日 must fall inside the ink of the crossbar.
+  let feetAcrossBar = 0, inFoot = false
+  for (let x = Math.ceil(frame.source[0]); x <= Math.floor(frame.source[2]); x++) {
+    let footBottom = -1, barTop = -1
+    for (let row = 880 - 320; row <= 880 - 150; row++) {
+      const i = row * 1000 + x
+      if (feet[i]) footBottom = row
+      if (bar[i] && barTop < 0) barTop = row
+    }
+    const reachesBar = barTop >= 0 && footBottom >= barTop
+    if (reachesBar) expect(bar[footBottom * 1000 + x]).toBe(1)
+    if (reachesBar && !inFoot) feetAcrossBar++
+    inFoot = reachesBar
+  }
+  expect(feetAcrossBar).toBe(2)
+})
+
+it('keeps both FangSong crossbars inside the outer edges of 日', () => {
+  const [, frame, lower, upper] = componentParts(body, undefined, 'fangsong')
+  const rails = raster([frame], 1000), bars = raster([lower, upper], 1000)
+  for (let y = Math.floor(lower.source[1]); y <= Math.ceil(upper.source[3]); y++) {
+    const row = (880 - y) * 1000
+    const barInk = bars.subarray(row, row + 1000), railInk = rails.subarray(row, row + 1000)
+    if (!barInk.includes(1)) continue
+    expect(barInk.indexOf(1)).toBeGreaterThanOrEqual(railInk.indexOf(1))
+    expect(barInk.lastIndexOf(1)).toBeLessThanOrEqual(railInk.lastIndexOf(1))
+  }
+})
+
+it('fits the Sans upright and 日 rails to the native fold', () => {
+  const [stem, frame, , , hook] = componentParts(body, undefined, 'sans')
+  const size = 1000, row = (880 - 510) * size
+  const shaft = raster([stem], size).subarray(row, row + size)
+  const rails = raster([frame], size).subarray(row, row + size)
+  const slit = rails.indexOf(1) - shaft.lastIndexOf(1) - 1
+  // Noto Sans CJK JP 寫's 68–70 unit stems provide the contextual weight.
+  const leftRail = rails.indexOf(0, rails.indexOf(1)) - rails.indexOf(1)
+  const rightRail = rails.lastIndexOf(1) - rails.lastIndexOf(0, rails.lastIndexOf(1))
+  for (const width of [shaft.lastIndexOf(1) - shaft.indexOf(1) + 1, leftRail, rightRail]) {
+    expect(width).toBeGreaterThanOrEqual(65)
+    expect(width).toBeLessThanOrEqual(74)
+  }
+  expect(Math.abs(slit - leftRail)).toBeLessThanOrEqual(5)
+  // Separately painted leaves need positive overlap to avoid a hairline seam.
+  const bottom = raster([hook], size), middle = raster([stem, frame], size)
+  for (const x of [shaft.indexOf(1) + 15, rails.indexOf(1) + 15, rails.lastIndexOf(1) - 15]) {
+    let overlap = 0
+    for (let y = 180; y < 260; y++) {
+      const i = (880 - y) * size + x
+      if (bottom[i] && middle[i]) overlap++
+    }
+    expect(overlap).toBeGreaterThanOrEqual(15)
+  }
+})
+
+it('fits the Woodblock export at the visible dimensions of the main specimens', async () => {
+  const face = [49, -120, 948, 878.5] // Nôm Na Tống 5.20 export face
+  for (const [text, expected] of [
+    [full, [51, -120, 979, 875]],
+    [binary, [51, -120, 979, 875]],
+    [body, [65, -120, 877, 876]],
+  ]) {
+    const drawn = await compose(local(), text, { fontStyle: 'woodblock', face })
+    const bounds = union(pathRings(drawn.d).map(pointsBox))
+    for (const [i, coordinate] of bounds.entries()) {
+      expect(Math.abs(coordinate - expected[i])).toBeLessThan(1)
+    }
+  }
+})
 
 it('matches native Kaisho upright weight and a restrained frame slant', () => {
   const [upright, frame, lower, upper] = componentParts(body, undefined, 'pen-writing')
@@ -144,6 +223,24 @@ it('matches native Kaisho upright weight and a restrained frame slant', () => {
   }
 })
 
+it('leaves room between the Kaisho roof and the tallest stroke below it', () => {
+  const [roof, upright, frame] = componentParts(full, undefined, 'pen-writing')
+  expect(roof.source[3]).toBe(816) // crown height in the original Pen face
+  const roofInk = raster([roof], 1000), bodyInk = raster([upright, frame], 1000)
+  let narrowest = Infinity
+  for (let x = 0; x < 1000; x++) {
+    let roofBottom = -1, bodyTop = 1000
+    for (let y = 0; y < 1000; y++) {
+      const pixel = y * 1000 + x
+      if (roofInk[pixel]) roofBottom = y
+      if (bodyInk[pixel] && y < bodyTop) bodyTop = y
+    }
+    if (roofBottom >= 0 && bodyTop < 1000) narrowest = Math.min(narrowest, bodyTop - roofBottom - 1)
+  }
+  expect(Number.isFinite(narrowest)).toBe(true)
+  expect(narrowest).toBeGreaterThanOrEqual(70)
+})
+
 it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () => {
   const [stem, frame, , , hook, dots] = componentParts(body, undefined, 'pen-writing')
   const runsAt = (part, x) => {
@@ -161,9 +258,6 @@ it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () =>
     expect(foot[1]).toBeGreaterThanOrEqual(bar[1] - 2)
     expect(foot[1]).toBeLessThanOrEqual(bar[0] + 2)
   }
-  const roof = componentParts(full, undefined, 'pen-writing')[0]
-  const roofBottom = runsAt(roof, 290)[0][1]
-  expect(runsAt(stem, 290)[0][0]).toBeLessThanOrEqual(roofBottom - 10)
   expect(hook.source[1]).toBeLessThan(-60) // native 寫 depth, not the high cut
   const boxes = dots.part.contours.map(contour => {
     const xs = [], ys = []
@@ -180,5 +274,5 @@ it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () =>
 })
 
 it('uses distinct font-derived faces', async () => {
-  expect(new Set(['sans', 'serif', 'fangsong', 'regular', 'pen-writing'].map(style => componentDrawing(full, style).d)).size).toBe(5)
+  expect(new Set(['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'].map(style => componentDrawing(full, style).d)).size).toBe(6)
 })

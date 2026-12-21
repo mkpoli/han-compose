@@ -31,19 +31,18 @@ function makeSource({ includeDo = true, hostList = [hostCut('國', 0), hostCut('
   return createSource(async name => input[name] === undefined ? null : Uint8Array.from(Buffer.from(input[name])).buffer)
 }
 
-it('preloads 囗 enclosure donors for ⿴口도 and ⿴囗도 in all five faces', () => {
+it('preloads 囗 enclosure donors for ⿴口도 and ⿴囗도 in all six faces', () => {
   for (const seq of [['⿴', '口', '도'], ['⿴', '囗', '도']]) {
-    for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+    for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
       const donors = designedSources(seq, style)
       expect(donors).toEqual(expect.arrayContaining(['囗', '國', '圖', '園']))
     }
-    expect(designedSources(seq, 'woodblock')).toEqual([])
   }
 })
 
-it('uses a proper 囗 host cut instead of standalone 口 across all five faces and keeps normal === separate', async () => {
-  for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
-    const src = makeSource({ includeDo: style !== 'regular' })
+it('uses a proper 囗 host cut instead of standalone 口 across all six faces and keeps normal === separate', async () => {
+  for (const style of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing', 'woodblock']) {
+    const src = makeSource({ includeDo: style !== 'regular' && style !== 'woodblock' })
     const expectedInner = style === 'sans' || style === 'serif' ? 'glyph 도' : 'Gowun Batang 도'
     for (const seq of ['⿴口도', '⿴囗도']) {
       const normal = await compose(src, seq, { fontStyle: style })

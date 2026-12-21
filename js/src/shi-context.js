@@ -1,7 +1,7 @@
 import { derived, partOf } from './geometry.js'
 import { partitionChainHost } from './host-chain.js'
 import { reconnectStroke } from './stroke-donors.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { drawingChain } from './chain-corrections.js'
 import { parseChain } from './stroke-chain.js'
 
@@ -22,16 +22,19 @@ const spellings = new Map(['#(丿𠄌)', '#(丿𠃊)', '#(丿𠄌>)', '#(丿𠃊
 // boundary and counter, then closing each cut, preserves the original joints.
 /** @type {Record<string, {hash: string, contours: number[][]} | {hash: string, runs: number[][][]}>} */
 const cuts = {
-  sans: { hash: 'dc0766112becba54514b928b0992636a2dcbc95c73b46c7baaacf5a33841611c', contours: [[2, 3, 4], [0, 1]] },
-  serif: { hash: '6d592b294fab823b193e10c7bc4af94278de3173cb7e4cb38f65b7fbdf40b896', contours: [[0, 1, 3], [2, 4]] },
-  regular: { hash: 'bfb4ccce0487d7694adaa04507cf07ae9a76802850b6522c291222d05132ee9c', runs: [
+  sans: { hash: 'fb9d170962bc2bc86f1d7ecaca5c41c008b3b1160a0933d8209f2fc4b060c73d', contours: [[2, 3, 4], [0, 1]] },
+  serif: { hash: '6287432ed9af11fb2f3241889e4eaeae6de532452aacbb254f3d07226dca3b1b', contours: [[0, 1, 3], [2, 4]] },
+  regular: { hash: 'bb673c944ce866504275a6aff3728e6d19830caf9d65bea47ac6dfc095ba56ed', runs: [
     [[0, 54, 112], [0, 0, 0], [1, 7, 10], [1, 0, 0]], [[0, 0, 54], [1, 0, 7]],
   ] },
-  fangsong: { hash: '01d389c42d957ddea51617cc4cf7e5b7a57654a23d30313f22aec5dc3672503c', runs: [
+  fangsong: { hash: '55e3a28163bbaff518c5c613f4c35455ab587d5b9f6752705cd2622dfb8473ad', runs: [
     [[0, 14, 53]], [[0, 53, 85], [0, 0, 14]],
   ] },
-  'pen-writing': { hash: '289f5f4603a95908a133299cf0d1d05881a5b57f7287e6e0ce03a3ed65eb90f6', runs: [
+  'pen-writing': { hash: '445a51a633090a630f9ef5ba3f254afd7acfef9e4fb8062f6ab48198971049b9', runs: [
     [[0, 10, 55], [1, 1, 4]], [[0, 55, 79], [0, 0, 10], [1, 4, 6], [1, 0, 1]],
+  ] },
+  woodblock: { hash: 'ff9a01680290ab886b1e1aa81f44dbee1b1620c377650ea491db5761ac1e3cbf', runs: [
+    [[0, 28, 46], [1, 6, 6], [1, 0, 3]], [[0, 46, 53], [0, 0, 28], [1, 3, 6]],
   ] },
 }
 
@@ -46,7 +49,7 @@ export function shiContextParts(composer, key, region) {
   const context = spellings.get(key), cut = cuts[composer.fontStyle]
   if (!context || !cut || excludedShiContext(composer, key)) return null
   const record = composer.glyphRecord('氏')
-  if (record?.v !== 1 || hexOf(JSON.stringify(record.p)) !== cut.hash) return null
+  if (record?.v !== 1 || outlineDigest(record.p) !== cut.hash) return null
   const leaves = [context.written, '𫠠']
   const groups = 'contours' in cut ? cut.contours : (/** @type {any} */ final) => cut.runs.map(operand =>
     derived(final, [reconnectStroke(final.contours, operand)]))

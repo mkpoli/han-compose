@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { cutContours, derived, mapped, partInk, partOf, placed } from './geometry.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 
 // Zhuque Fangsong 0.212 (TrionesType, OFL 1.1) has the operands but lacks the
 // five measure characters. Encoded Beijing ZhongYi FangSong glyphs guide
@@ -12,11 +12,11 @@ import { hexOf } from './sha256.js'
 // forms separated by KanjiVG (CC BY-SA 3.0) contour labels in G.ls.
 const frameBox = [-8.14, -103.52, 1000.56, 744]
 const forms = {
-  千: { host: '仟', left: '亻', digest: 'b958da119a3e9e7fcf17124e7773a77c603484d77ba8a6559def5f56e1719746', inner: [417, 30, 933, 790] },
-  厘: { host: '糎', left: '米', digest: 'c076d4bcfcb76681a0ed4c049e63ca9411a95d2f2b532e586414b884f4929852', inner: [380, 48, 929, 784] },
-  十: { host: '什', left: '亻', digest: '2cfc9914bb8c851dcaa9f1f509db77716cc8d30c37ace0743df8b24797f90a45', inner: [412, 30, 918, 790] },
-  屯: { host: '沌', left: '氵', digest: '410d0ab6fdfe861cccf7c0084d2910dd7976c8a6b9b94333fb9bb51864ffe339', inner: [384, 36, 924, 807] },
-  百: { host: '栢', left: '木', digest: 'd2f60e1ad8e65a55fda2a2fb006355503047755c40b7f4fb535ccd7aee905556', inner: [450, 43, 969, 789] },
+  千: { host: '仟', left: '亻', digest: '9117dd9fe17f7e0411b61bbf615d09a2e1808fae0bbc71089e21565b02252cae', inner: [417, 30, 933, 790] },
+  厘: { host: '糎', left: '米', digest: '4f2f84dc5dc2b3d7dcef9c31ca980ab678372006f330467d956f28a2f8004f51', inner: [380, 48, 929, 784] },
+  十: { host: '什', left: '亻', digest: '0274742c035c1ffc7c626cae9b0226fd06b2b326168d77b60c0c926d0a490785', inner: [412, 30, 918, 790] },
+  屯: { host: '沌', left: '氵', digest: 'bb4bfef64ab80a36c60a088d7e634912d9148379e6f0eb2d36bbfc4b2cf718a2', inner: [384, 36, 924, 807] },
+  百: { host: '栢', left: '木', digest: '16c50951364d3331db3f9973c845232d7424e18db027cdb1027f675b14cad65e', inner: [450, 43, 969, 789] },
 }
 
 export function tileHost(inner) {
@@ -24,7 +24,7 @@ export function tileHost(inner) {
 }
 
 const em = [0, -120, 1000, 880]
-const tileOutline = '16791b5addd333e64387ae6f95168245dd222cdad74afb50200f9dc006e285c8'
+const tileOutline = 'd4ccaf221bbb71efa9addb8324f685dd92bbabe3b140caadfce65f238bd822bb'
 
 function tileForm(node, style) {
   return style === 'fangsong' && Array.isArray(node) && !node.note && node[0] === '⿺' &&
@@ -70,7 +70,7 @@ function framePart(glyph) {
 function contextualFilling(composer, form, inner) {
   if ([form.host, form.left].some(ch => composer.excluded(ch) || composer.forced?.(ch))) return null
   const host = composer.glyphRecord(form.host)
-  if (host?.v !== 1 || host.f || host.k || hexOf(JSON.stringify(host.p)) !== form.digest) return null
+  if (host?.v !== 1 || host.f || host.k || outlineDigest(host.p) !== form.digest) return null
   const right = host.ls?.[inner], left = host.ls?.[form.left]
   if (!Array.isArray(right) || !Array.isArray(left) || !right.length || !left.length) return null
   const indices = [...left, ...right]
@@ -87,7 +87,7 @@ export function tileParts(composer, node, region) {
   const [, outer, inner] = node
   if (composer.excluded(outer) || composer.excluded(inner)) return null
   const frame = composer.glyphRecord(outer), filling = composer.glyphRecord(inner)
-  if (frame?.v !== 1 || filling?.v !== 1 || hexOf(JSON.stringify(frame.p)) !== tileOutline) return null
+  if (frame?.v !== 1 || filling?.v !== 1 || outlineDigest(frame.p) !== tileOutline) return null
   const place = (part, box, origin) => ({
     ...placed(part, part.box, mapped(box, em, region), partInk(part), origin), fixed: true,
   })

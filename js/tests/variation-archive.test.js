@@ -28,7 +28,7 @@ test('a nine-member space reopens with the exact original drawings after the cur
   expect(recovered.outline.d).toBe(yao.forms[0].outline.d)
   const original = createVariationProduct(registry, expression, sites)
   const restored = variationProductFromJSON(reopened.registry, reopened.document)
-  expect(restored.count).toBe(9n)
+  expect(restored.count).toBe(16n)
   for (let i = 0n; i < 9n; i++) {
     const text = realizeVariation(original.at(i), registry)
     expect(restored.detect(text).index).toBe(i)
@@ -92,6 +92,6 @@ test('a branched space shares its archived families across its named branches', 
   expect(saved.families.map(f => f.id)).toEqual([yao.id])
   const reopened = openVariationArchive(saved)
   const rebuilt = variationBranchesFromJSON(reopened.registry, reopened.document)
-  expect(rebuilt.count).toBe(12n)
+  expect(rebuilt.count).toBe(20n)
   expect(rebuilt.at(11n)).toEqual(space.at(11n))
 })

@@ -159,8 +159,13 @@ with every text in `data/licences/`.
 | Small Seal, the 48 sequences that spell a character | CHISE-IDS `IDS-SW-JIGUGE.txt` (MORIOKA Tomohiko and contributors) | GPL-2.0-or-later | `GPL-2.0-CHISE-IDS.txt` |
 | New Korean Orthography letters | Four drawings by Nanuun-saram on Wikimedia Commons, 2016-02-08 | CC BY-SA 4.0 | `CC-BY-SA-4.0-NewKorean.txt` |
 | Shuishu | The chart font of ISO/IEC 10646 Amendment 2.2 (WG2 N4922) | none stated | `NOTICE-Shuishu.txt` |
+| Regular Kai Latin | Yuji Syuku 3.002 (The Yuji Project Authors / Kinuta Font Factory) | SIL OFL 1.1 | `OFL-YujiSyuku.txt` |
+| Woodblock Katakana | Noto Serif CJK JP 2.003 (Adobe and Google) | SIL OFL 1.1 | `OFL-NotoSerifCJK.txt` |
 | Palette fallback | Plangothic, Noto Sans CJK, BabelStone Han PUA | SIL OFL 1.1; Arphic Public License | `OFL-Plangothic.txt`, `OFL-NotoSansCJK.txt`, `Arphic-Public-License.txt` |
 | Unicode fallback | The Noto fonts, Jigmo, Noto Emoji, GNU Unifont, Iosevka, UniHieroglyphica | per source, with its copyright line, in `data/unicode/outlines.json` | `OFL-1.1.txt`, `CC0-1.0.txt` |
+
+The Unicode fallback's variation sequences (`data/unicode/outlines/v*.json.gz`) are Jigmo's alone,
+under CC0 1.0.
 
 The chart font the Shuishu outlines come from states no redistribution terms. `data/README.md`
 records each set's files, digests and rebuild.
@@ -196,10 +201,20 @@ ships the licence texts beside it.
   https://kanjivg.tagaini.net/". A drawing that uses a `kv` cut carries the same terms.
 - **Code**: the exporter, and a port of the composer written against its format, are **MIT**.
 
+## han-decompose
+
+The optional [han-decompose v0.1.0 release](https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0)
+provides contour partitions labelled from BabelStone IDS (Andrew West, 2025-06-27),
+Yi Bai's IDS (2026-10-20 pin), and CHISE IDS (2026-11-01 pin).
+Exports using it include its verbatim `sources.json`, `fonts.json`, `README.md`, and
+`LICENSES/` under `han-decompose/`, linked from the manifest's sources and licence files.
+The release's README states that its accepted cuts are machine-checked and have not been judged by a person.
+
 ## Consequences
 
 Publishing a glyph drawn with KanjiVG-assisted cuts publishes a CC BY-SA derivative of KanjiVG's
-component data. Glyphs drawn without those cuts carry only the terms of the fonts they come from:
+component data. Release-derived cuts also retain the han-decompose source notices described above.
+The font outlines retain their own terms:
 the SIL OFL 1.1 for Noto Sans CJK, Noto Serif CJK, Plangothic and WenJin Mincho outlines; the MIT License for Nôm Na Tống's, whose copyright and
 permission notice go with them; none for Jigmo's (CC0).
 

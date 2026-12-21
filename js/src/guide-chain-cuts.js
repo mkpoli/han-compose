@@ -2,7 +2,7 @@ import { derived, mapped, partInk, partOf, placed } from './geometry.js'
 import { drawingChain } from './chain-corrections.js'
 import { partitionChainHost } from './host-chain.js'
 import { parseChain } from './stroke-chain.js'
-import { hexOf } from './sha256.js'
+import { outlineDigest } from './sha256.js'
 import { reconnectStroke } from './stroke-donors.js'
 
 // Bai IDS guide §5.1, examples E009 and E00C (NightFurySL2001).
@@ -16,11 +16,12 @@ const sources = new Map([
   [crossed, { char: '母', strokes: ['𠃌', '𠃊'] }],
 ])
 const angleCuts = new Map([
-  ['766d4a1d9e457e41ba58231752f7382e764aec9149f8a09e45d58d68462429dd', [0, 2, 4]],
-  ['29cc69b308e450249c83acfdabdb6d9feb968e599724511beb37080b1667f805', [2, 4, 5]],
-  ['6395c859ef7228eca12bb693f54910d54db9109b009350cd77737161099c76ab', [0]],
-  ['997c594d8172ffe7c1c8a05e48acf0f5e16575626d274198f6bbbac9545287a2', [1]],
-  ['86c5c1cfd14b5f45f9b9d46471fa8cbb5691731831b38501e5af1b33c7ed3458', [0]],
+  ['88a9e49d4ab99a96ccc0276c6e6c067f0356968ed9b6eb36e9ce45556390c430', [0, 2, 4]],
+  ['fd9e7cfbf40f59acad5e87da71dfb3f7886d0020f84fb77a33398c3bc5909df9', [2, 4, 5]],
+  ['e24e746f7661e174a6104c9084deac94ab8819967052b4f70184c42e4366cf92', [0]],
+  ['0cce4d1a40ae016e6c57146983ee850d9a1ccb068ca0ce9add6a1c73a58e6a07', [1]],
+  ['0bd29a684cf61b0790f1693a186c315410671a4d763c77e62ba51395bfbadc22', [0]],
+  ['c1f43acdab5cee26a35ea81c2ca6c4717c9476c25a0984e91fd2d21fb3e3dce3', [0]],
 ])
 // Yi Bai lv0 writes ⿰#(丿𠄌)卩 for 卬; lv2 uses #(丿𠃊) in the same slot.
 // Both levels give ⿰亻卬 for 仰. These complete contexts share the native
@@ -44,11 +45,12 @@ for (const left of [angled, '#(丿𠃊)', '#(丿𠄌>)', '#(丿𠃊>)']) {
 
 // 亻, the rising frame and 卩 in reading order, from the six annotated strokes of 仰.
 const yangCuts = new Map([
-  ['e19c50c689df43c68fa960eefabfbc244ca24fa482ebb8401190bc39cdd1bab0', [[5, 6], [0, 1, 2], [3, 4]]],
-  ['7fe385b62a7a1d43b6107f813555d3f96ed769d91784f5be8adb2a92fcb9d3ac', [[5, 6], [2, 4, 7], [0, 1, 3]]],
-  ['bdd15a4b889cd35c631f13cb17a7a5566af3634b2c3549696ebc3a5515dac23e', [[1], [0], [2]]],
-  ['61a3be49b7c6bcf14572032b138e96433f4591ae80907984d0c30b93a1c76a23', [[0], [1], [2]]],
-  ['005679922c8e23ee0d39bef4c48c303794895c46fd5cb23a0d89bcfe9e24e918', [[0], [1], [2]]],
+  ['b6ec3a71fa77bca9cd43235b7811210abf3c52228e62dec72a7471e68d8740cc', [[5, 6], [0, 1, 2], [3, 4]]],
+  ['0de73d9cacf7b6f724fc74f87f3c87c3817b5170139b682089ed682713be2896', [[5, 6], [2, 4, 7], [0, 1, 3]]],
+  ['4109ab767de55366cd61e06d0ab087fd949eb7104672d2d2b31df3d8bf1c44b7', [[1], [0], [2]]],
+  ['127cb190976f0e0bac36e591bbba311be69c44f347f974ecd8df91329f1860ed', [[0], [1], [2]]],
+  ['76f07d183406f8554fe61cd328c9670b908897a8641f771250a5dd75b8187651', [[0], [1], [2]]],
+  ['f708ecf450f46c52fc48172b595ec52f5c01c7f1371433668fb8a61fe6e651c0', [[0], [1], [2]]],
 ])
 
 /** @param {string} key */
@@ -65,7 +67,7 @@ export function angContextParts(composer, key, region) {
   if ([host, key, ...inputs].some(input => composer.excluded(input))) return null
   const record = composer.glyphRecord(host)
   if (record?.v !== 1) return null
-  const digest = hexOf(JSON.stringify(record.p)), glyph = partOf(record)
+  const digest = outlineDigest(record.p), glyph = partOf(record)
   let groups
   if (host === '卬') {
     const frame = angleCuts.get(digest)
@@ -81,24 +83,28 @@ export function angContextParts(composer, key, region) {
 }
 
 const mother = new Map([
-  ['cd5175c00bb55c4f932869d683312df979fcf09d7196600c7bf26e600d1727f9', [0, 1, 3, 4]],
-  ['9fe924a9f84d5fa862e61a639b8f6c18562a42de23464e491342cf48c9b4b940', [2, 4, 5, 6]],
+  ['09eda71e347b78b34128e9af4346fb864d661687b863179ff03d5e1ccab48653', [0, 1, 3, 4]],
+  ['22ae3aaad8574db062966f29eb9d750dbd4a9162dac15479a21912be0da737fc', [2, 4, 5, 6]],
 ])
 
 // Each run is [contour, first endpoint, last endpoint] through explicit
 // pen segments. Keep the wall ends and reconnect across the omitted bar.
 const joined = new Map([
-  ['197b1ca06dae39d189ca6374f7525b1d8d2512c74ac643f8aa9e68fb97e7831d', [
+  ['7b0eae960780a558bd70c1cfddf6b889614ef8d3ff6562da2fe9f01e31666ebd', [
     [[2, 18, 83], [2, 99, 126], [2, 0, 0]],
     [[3, 5, 15], [3, 0, 3], [4, 1, 12], [4, 0, 0]],
   ]],
-  ['7c4f06fd121cb502ab303b66e70a04d3077585e935a696207657b3a4999ebe4b', [
+  ['f56aa2d53b8545b2c1d33b5c57f23c0cf12ac4ae9545acc55cb216f7c18f6a03', [
     [[0, 61, 76], [0, 0, 19], [0, 29, 48]],
     [[1, 2, 6], [3, 0, 3]],
   ]],
-  ['fa6a177837fe28f3f4f1d02c2645c6e20b5e2544de9cf75b07ca93750f4890ee', [
+  ['3dc80c92d6e9bec2bc3111a93d6aa20fde11cba7a2cc1e5ec8196ba8e76c5461', [
     [[0, 19, 36], [0, 49, 73], [0, 0, 9]],
     [[1, 4, 6], [1, 0, 3], [3, 1, 6]],
+  ]],
+  ['e13b44a02d34738568290c3035cd20eda239be34719f9b4e8525b698b13023db', [
+    [[3, 0, 10], [3, 14, 21], [3, 27, 43]],
+    [[1, 0, 1], [0, 0, 3], [1, 2, 3]],
   ]],
 ])
 
@@ -111,7 +117,7 @@ export function guideChainParts(composer, key, region, atRoot = false) {
   if (!source || [key, source.char, ...source.strokes].some(stroke => composer.excluded(stroke))) return null
   const record = composer.glyphRecord(source.char)
   if (record?.v !== 1) return null
-  const digest = hexOf(JSON.stringify(record.p))
+  const digest = outlineDigest(record.p)
   const indices = (key === angled ? angleCuts : mother).get(digest)
   const reconnects = key === crossed ? joined.get(digest) : null
   if (!indices && !reconnects) return null

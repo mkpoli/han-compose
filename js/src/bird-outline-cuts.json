@@ -1,27 +1,32 @@
 {
   "sans": {
-    "鸡": {"frameUnderside": 279, "digest": "4b89e00e51e809a8a452af3a3c7060201be69f123791c435571350fc1f601dba", "left": [1, 2, 3], "crest": 5, "frame": [4, 6, 8], "eye": 7, "bar": 0},
-    "鸟": {"frameUnderside": 305, "digest": "dabffaa105305bce44cb2ddd787b298d9e0b9d6f2031f7ec8f0a0330aecbe17b", "left": [], "crest": 2, "frame": [0, 1, 5], "eye": 3, "bar": 4},
-    "鳮": {"frameUnderside": 227, "digest": "725003fef5074447b071fbc9c23654505e85765039ebbdfa4bcad6c9492cb5b1", "dots": [6, 8, 9, 10]}
+    "鸡": {"frameUnderside": 279, "digest": "979518412f59c09283a26e9ea8e0ce87802c7ce04fad0dce5bdebc4ef6663669", "left": [1, 2, 3], "crest": 5, "frame": [4, 6, 8], "eye": 7, "bar": 0},
+    "鸟": {"frameUnderside": 305, "digest": "45e51bfb233ea0c6436a997cf21bd0f8d62038c736ceee0077325e4621ba76cb", "left": [], "crest": 2, "frame": [0, 1, 5], "eye": 3, "bar": 4},
+    "鳮": {"frameUnderside": 227, "digest": "3eed847e0cab54bf3a1bfe7e16420c547370fc18b6dd8deb6e8fa2057da905b7", "dots": [6, 8, 9, 10]}
   },
   "serif": {
-    "鸡": {"frameUnderside": 290, "digest": "55c3f4adfb1e4b466607289d79838c03878b487fe99c43617cd0953c4f9837d7", "left": [2, 3, 4], "crest": 7, "frame": [5, 6, 8, 9, 10, 11], "eye": 0, "bar": 1},
-    "鸟": {"frameUnderside": 303, "digest": "b5b8b0f5c6f2e4815a3da6cee70a2ee0625221cdd11efb9d3827db900d0c195c", "left": [], "crest": 4, "frame": [2, 3, 5, 6, 7, 8], "eye": 1, "bar": 0},
-    "鳮": {"frameUnderside": 246, "digest": "af9ee2ea33fb5a40d48a07b711463f867ab745d4319fafb3513cc77cb684441a", "dots": [0, 3, 4, 5]}
+    "鸡": {"frameUnderside": 290, "digest": "c6ce39e48f11153f7cc88a949a82f24f242c172065d3011e0125effb2caaa814", "left": [2, 3, 4], "crest": 7, "frame": [5, 6, 8, 9, 10, 11], "eye": 0, "bar": 1},
+    "鸟": {"frameUnderside": 303, "digest": "7895fad817b6371ce9c40dea46e9ed36debac4e60c71a3930d2ade6d44518b46", "left": [], "crest": 4, "frame": [2, 3, 5, 6, 7, 8], "eye": 1, "bar": 0},
+    "鳮": {"frameUnderside": 246, "digest": "4982b4118ddf7278d6856207caea39690cc00cce5d65a6faf18d00ad08071c94", "dots": [0, 3, 4, 5]}
   },
   "regular": {
-    "鸡": {"frameUnderside": 284, "digest": "bdda59db95dc9783a81c73b67bc6bcca4d2c46fe534a22d99bd5c6b967844705", "left": [0], "crest": null, "frame": [1], "eye": 3, "bar": 2},
-    "鸟": {"frameUnderside": 276, "digest": "1c3c9538c4c3670fb304113daeb3cd5b95af5bd46ad61751c1b9c51da1f53c7c", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
-    "鳮": {"frameUnderside": 268, "digest": "fa0f6f124eb027fca76b69fe9f72ec029db6ed32bad4307761cc297c50c6ab84", "dots": [5, 6, 7, 8]}
+    "鸡": {"frameUnderside": 284, "digest": "97433472b83abd83c1520b4b1d99b2d7c5e83d43084cbeed94fb18a26979c9ac", "left": [0], "crest": null, "frame": [1], "eye": 3, "bar": 2},
+    "鸟": {"frameUnderside": 276, "digest": "039d0c467a20ea26d8c55edd8b0dd827d776fcbbe79a366a9da57ea6435a1d34", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
+    "鳮": {"frameUnderside": 268, "digest": "e65ee80dc12d4e554e4d2f4156f76d2a90fb9b4c3b181312ede98f2636b5ff65", "dots": [5, 6, 7, 8]}
   },
   "fangsong": {
-    "鸡": {"digest": "450dee72c1f7ecf7698a49b3ab71656aa59cf2c8049aa3c62b02f39ef7a31c7d", "left": [3], "crest": null, "frame": [0], "eye": 2, "bar": 1},
-    "鸟": {"digest": "d7467505cd9b071f74e85f1d97164830eeaa1c867b81efcf38e55c1e4a19ac26", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
-    "鴨": {"digest": "ac44c3b656a2bfd86c334ee5b1bf71dcacc802f4664ef5a392f5f49ebbefb965", "dots": [1, 5, 6, 8]}
+    "鸡": {"digest": "bdde7d0ac2fbb6e56a16ffb15ca79e0757bbd4511768c7b56eaf8cebd6f2b1dd", "left": [3], "crest": null, "frame": [0], "eye": 2, "bar": 1},
+    "鸟": {"digest": "c00bea9bff374d420ac43b7515fa04b9f9a2f27492832b968bfd6f7303ad51a4", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
+    "鴨": {"digest": "0ddb82e73362b7a1c48e7b8c90a777bc139aba3c1b5c03fe76d7aacbebd64a58", "dots": [1, 5, 6, 8]}
   },
   "pen-writing": {
-    "鸡": {"frameUnderside": 274, "digest": "3a75de435c8234d172e3f93c0ac2d67e7f5a914238c1971bc55d87d268c031ee", "left": [1], "crest": null, "frame": [0], "eye": 3, "bar": 2},
-    "鸟": {"frameUnderside": 271, "digest": "6fba1ca5558198202c9555487bf39c3be6028c0d570835038d903f4ccc308316", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
-    "鳮": {"frameUnderside": 235, "digest": "30e6dc1d8efb0234dc20cab849acdd8bda308f70322e9200eaabac97e1965fee", "dots": [3, 4, 5, 6]}
+    "鸡": {"frameUnderside": 274, "digest": "ada48feeb1667fc1c785192c98e1e3da3841d2548c793d8a8a00615ed5bb41bc", "left": [1], "crest": null, "frame": [0], "eye": 3, "bar": 2},
+    "鸟": {"frameUnderside": 271, "digest": "cfed5a5840eb9d42c3cfe9820b842e99f70d85805fa393a1d6cc4c6041b1e62c", "left": [], "crest": null, "frame": [0], "eye": 2, "bar": 1},
+    "鳮": {"frameUnderside": 235, "digest": "4b5f8717a14d50ce0a715947c0d35e8bce3c0c1c31634b2941502128455e9d2b", "dots": [3, 4, 5, 6]}
+  },
+  "woodblock": {
+    "鸡": {"frameUnderside": 298, "digest": "ab5502ff9a2dd7a8eb5850138e1ed20e00616e4f7564cfa78738a8d500ce0c9c", "left": [0], "leftCut": [9, 19], "crest": null, "frame": [1], "eye": 2, "bar": 0},
+    "鸟": {"frameUnderside": 298, "digest": "6e21362f52ae3a5d4cec91cd06e5be6828c48bac60bbf48e2c037560035ee366", "left": [], "crest": null, "frame": [2], "eye": 1, "bar": 0},
+    "鳮": {"frameUnderside": 263, "digest": "d142994ada87ff210d0d8b69254f563a079e07f558284cb0ae54cf6dfc09def3", "dots": [2, 3, 4, 5]}
   }
 }
