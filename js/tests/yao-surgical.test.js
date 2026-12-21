@@ -7,6 +7,81 @@ import { Composer } from '../src/compose.js'
 import { fill, fitted, placed, pointsBox, rings, svgPath } from '../src/geometry.js'
 import { yaoPart } from '../src/u26201-part.js'
 import { constants, records } from './fixtures/small-export.js'
+import sansHosts from './fixtures/sans-yao-hosts.json' with { type: 'json' }
+
+test('Sans native folds bury the upper bar end inside the middle diagonal in every host', () => {
+  for (const [host, source] of Object.entries(sansHosts.glyphs)) {
+    const glyph = { ...source, contours: source.contours.map(c => ({ ...c, heavy: c.light })) }
+    const paths = yaoOccurrences(host).map(s => s.path)
+    const groups = alignedYaoGroups(glyph, host, paths.length, 'sans')
+    expect(groups).not.toBeNull()
+    for (const [index, group] of groups.entries()) {
+      const cls = classifyDetachedYao5(glyph, group.indices, group.box)
+      expect(cls).not.toBeNull()
+      const mid = rings([cls.midDiag.c], [cls.midDiag.c.light], 32)[0]
+      for (const formId of ['folded', 'folded-returning']) {
+        const result = replaceYaoInPart(glyph, host, paths, [{ index, path: paths[index], formId }], glyph.box, false, { fontStyle: 'sans' })
+        const contours = result[0].part.contours
+        const upperBar = contours.at(formId === 'folded' ? -1 : -2)
+        const flat = rings([upperBar], [upperBar.light], 32)[0]
+        // At every sampled height, the copied bar must end within the diagonal.
+        for (let i = 0; i < flat.length; i += 2) {
+          const x = flat[i], y = flat[i + 1]
+          const hits = []
+          for (let j = 0; j < mid.length; j += 2) {
+            const k = (j + 2) % mid.length
+            if ((mid[j + 1] > y) === (mid[k + 1] > y)) continue
+            hits.push(mid[j] + (y - mid[j + 1]) / (mid[k + 1] - mid[j + 1]) * (mid[k] - mid[j]))
+          }
+          expect(hits.length).toBeGreaterThanOrEqual(2)
+          expect(x).toBeLessThanOrEqual(Math.max(...hits) - 1)
+        }
+      }
+    }
+  }
+})
+
+test('Sans returning hooks have consistent stroke-relative proportions, clearance and native bounds', () => {
+  for (const [host, source] of Object.entries(sansHosts.glyphs)) {
+    const glyph = { ...source, contours: source.contours.map(c => ({ ...c, heavy: c.light })) }
+    const paths = yaoOccurrences(host).map(s => s.path)
+    const groups = alignedYaoGroups(glyph, host, paths.length, 'sans')
+    for (const [index, group] of groups.entries()) {
+      const cls = classifyDetachedYao5(glyph, group.indices, group.box)
+      const cap = cls.midDiag.c.light.slice(0, 4)
+      const capWidth = Math.hypot(cap[2] - cap[0], cap[3] - cap[1])
+      for (const formId of ['returning', 'folded-returning']) {
+        const result = replaceYaoInPart(glyph, host, paths, [{ index, path: paths[index], formId }], glyph.box, false, { fontStyle: 'sans' })
+        const contours = result[0].part.contours
+        const hook = contours.at(-1)
+        expect(hook.ops.map(op => op[0])).toEqual(['M', 'L', 'L', 'L'])
+        const pts = Array.from({ length: 4 }, (_, i) => hook.light.slice(i * 2, i * 2 + 2))
+        expect(pts).toContainEqual(cap.slice(2))
+        expect(Math.max(...pts.map(p => p[0]))).toBe(cap[2])
+        const lengths = pts.map((p, i) => Math.hypot(p[0] - pts[(i + 1) % 4][0], p[1] - pts[(i + 1) % 4][1]))
+        const length = Math.max(...lengths)
+        const area = Math.abs(pts.reduce((sum, p, i) => sum + p[0] * pts[(i + 1) % 4][1] - p[1] * pts[(i + 1) % 4][0], 0)) / 2
+        expect(length / capWidth).toBeGreaterThan(1.6)
+        expect(length / capWidth).toBeLessThanOrEqual(1.951)
+        expect(area / length / capWidth).toBeCloseTo(0.85, 5)
+        const topMask = fill(rings([cls.topDiag.c], [cls.topDiag.c.light], 16), 256, group.box)
+        const hookMask = fill(rings([hook], [hook.light], 16), 256, group.box)
+        expect(topMask.some((v, i) => v && hookMask[i])).toBe(false)
+        // The export may contain native TrueType quadratics; only the new hook
+        // is polygonal, and no extra quadratic segments may be introduced.
+        const quadratics = cs => cs.reduce((n, c) => n + c.ops.filter(op => op[0] === 'Q').length, 0)
+        expect(quadratics(contours)).toBeLessThanOrEqual(quadratics(glyph.contours))
+        const bounds = cs => {
+          const boxes = cs.map(c => pointsBox(c.light))
+          return [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))]
+        }
+        expect(bounds(contours)).toEqual(bounds(glyph.contours))
+        const kept = glyph.contours.filter((_, i) => !group.indices.includes(i))
+        for (const c of [...kept, cls.bar.c, cls.dot.c, cls.midDiag.c]) expect(contours).toContain(c)
+      }
+    }
+  }
+})
 
 test('collapseYaoHost recovers single-site, multi-site, and numbered-ancestor hosts', () => {
   for (const ch of ['紅', '幼', '玄', '繁', '絲', '幽', '機', '慈', '樂', '繼', '斷', '牽', '後']) {

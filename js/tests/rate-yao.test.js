@@ -1,11 +1,27 @@
 import { expect, test } from 'bun:test'
 import { composerPreview } from '../src/index.js'
 import { fill, pathRings, placed, svgPath, windingOf } from '../src/geometry.js'
-import { rateDrawing } from '../src/rate-drawing.js'
+import { rateDrawing, ratePart } from '../src/rate-drawing.js'
 import { yaoPart } from '../src/u26201-part.js'
 import penDesign from '../src/yao-pen.json' with { type: 'json' }
 import { selectYao, yaoOccurrences } from '../src/yao-occurrences.js'
 import { u26201Forms } from '../src/yao-forms.js'
+import rateCatalogue from '../data/rate-forms/catalogue.json' with { type: 'json' }
+
+test('Sans 率 preserves its surround and lower strokes across all four explicit 幺 forms', () => {
+  for (const template of ['⿳亠⿴{11}幺十', '⿳亠⿴&X-00011;幺十', rateCatalogue.shapes['cn-strokes']]) {
+    const parts = ['folded', 'detached', 'folded-returning', 'returning'].map(id => ratePart(template.replace('幺', u26201Forms.find(form => form.id === id).text), 'sans'))
+    const surround = part => [...part.contours.slice(0, 4), ...part.contours.slice(-4)]
+    const lower = part => fill(pathRings(svgPath([placed(part, part.box, part.box, 0, '')]), 16), 256, [0, -120, 1000, 410])
+    for (const part of parts) {
+      expect(part.box).toEqual(parts[0].box)
+      expect(surround(part)).toEqual(surround(parts[0]))
+      expect(lower(part)).toEqual(lower(parts[0]))
+    }
+    for (const part of parts.slice(2)) expect(part.contours.at(-5).ops.map(op => op[0])).toEqual(['M', 'L', 'L', 'L'])
+    expect(new Set(parts.map(p => svgPath([placed(p, p.box, p.box, 0, '')]))).size).toBe(4)
+  }
+})
 
 test('𳅀 keeps its whole-glyph 率 drawing under both numbered spellings in every face', async () => {
   const [site] = yaoOccurrences('𳅀')
