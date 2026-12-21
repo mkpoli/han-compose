@@ -42,6 +42,10 @@ def test_format_row_entries_merges_unihan_regions_and_curated_overrides() -> Non
     assert build.format_row_entries("承", "⿻了.⿲㇇三⿺乀.丿(.);⿻了.⿲㇇三⿺丶.丿(d)", "GHTJKPV", None) == [
         "⿻了⿲㇇三⿺乀丿(GHTJKPV)",
     ]
+    # Trailing stroke chains without a region tag stay intact.
+    assert build.format_row_entries("卍", "⿻㇅#(丨-一丨)", "GHTJKV", None) == [
+        "⿻㇅#(丨-一丨)(GHTJKV)",
+    ]
     # Curated ids-project.tsv reading takes precedence.
     assert build.format_row_entries("𣲍", "⿰水兀", "V", "⿰氵兀")[0] == "⿰氵兀(V)"
 

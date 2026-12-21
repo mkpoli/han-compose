@@ -49,7 +49,7 @@ OPERATORS = {**dict.fromkeys(BINARY, 2), **dict.fromkeys(TERNARY, 3), **dict.fro
 PLACES = {"⿰": ("L", "R"), "⿲": ("L", None, "R"), "⿱": ("T", "B"), "⿳": ("T", None, "B")}
 
 PREFIX_RE = re.compile(r"^\{[^}]+\}")
-TRAIL_RE = re.compile(r"\(([^()]*)\)$")
+TRAIL_RE = re.compile(r"(?<!#)\(([^()]*)\)$")
 
 #: Explicit zi.tools lv0 component-variant spellings for positional left-side radicals.
 LV0_POSITIONAL = {
