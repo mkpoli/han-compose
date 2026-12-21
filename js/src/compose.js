@@ -6094,6 +6094,103 @@ export class Composer {
     if (targets.every((target, k) => stretchOf(upper[k].source, target) <= this.C.STRETCH)) upper.forEach((p, k) => { p.target = targets[k] })
   }
 
+  /** Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
+   *  linearly compresses `[leftInk, topMaxX]` into `[leftInk, limit]` and stretches the bottom
+   *  tail `[topMaxX, rightInk]` across `[limit, rightInk]` so straight strokes stay straight and
+   *  brush curves keep their form. Returns null when no tuck is needed. */
+  tuckSweepUpper(parts, low, innerLeft, limit) {
+    const [x0, y0, , y1] = low
+    if (limit <= x0 || y1 <= y0) return null
+    const midY = y0 + (y1 - y0) * 0.45
+    let topMaxX = x0, rMax = x0, lMin = Infinity, found = false
+    for (const p of parts) {
+      if (p.target[0] >= innerLeft || p.target[2] <= innerLeft) continue
+      const rings = groupRings([p])
+      let rX = x0, lX = Infinity, tX = x0
+      for (const r of rings) {
+        for (let i = 0; i < r.length; i += 2) {
+          if (r[i] > rX) rX = r[i]
+          if (r[i] < lX) lX = r[i]
+          if (r[i + 1] >= midY && r[i] > tX) tX = r[i]
+        }
+      }
+      // Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
+      if (rX > innerLeft && tX < rX - (rX - x0) * 0.1 && tX > topMaxX) {
+        topMaxX = tX; rMax = rX; lMin = lX; found = true
+      }
+    }
+    if (!found || topMaxX <= limit || rMax <= topMaxX || limit <= lMin) return null
+    const sLeft = (limit - lMin) / Math.max(1, topMaxX - lMin)
+    const sRight = (rMax - limit) / Math.max(1, rMax - topMaxX)
+    const warp = (pts, src, tgt) => {
+      const sx = (tgt[2] - tgt[0]) / Math.max(1, src[2] - src[0])
+      if (sx <= 0) return pts
+      const out = new Float32Array(pts.length)
+      for (let i = 0; i < pts.length; i += 2) {
+        const tx = tgt[0] + (pts[i] - src[0]) * sx
+        const ntx = tx <= topMaxX ? lMin + (tx - lMin) * sLeft : tx <= rMax ? limit + (tx - topMaxX) * sRight : tx
+        out[i] = src[0] + (ntx - tgt[0]) / sx
+        out[i + 1] = pts[i + 1]
+      }
+      return out
+    }
+    return parts.map(p => {
+      if (p.target[0] >= innerLeft) return p
+      const contours = p.part.contours.map(c => {
+        const light = warp(c.light, p.source, p.target)
+        return { ...c, light, heavy: c.heavy === c.light ? light : warp(c.heavy, p.source, p.target) }
+      })
+      const part = derived(p.part, contours)
+      const nb = part.box
+      return { ...p, part, source: nb, target: mapped(nb, p.source, p.target) }
+    })
+  }
+
+  /** A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in the
+   *  column left of the enclosed part's box, its lower part along the foot where the stack sets it,
+   *  so the enclosed part stands beside the upper part over the foot: the parts, and the enclosed
+   *  part's box cut to the room they leave it. Null for any other outer. */
+  describedSweep(op, outer, box, innerBox, region) {
+    // A hook frame (⿱日乚) measures the ink it restores against the plain stack.
+    if (op !== '⿺' || this.partial || this.measuringHookInk || !Array.isArray(outer) || outer.note || outer[0] !== '⿱' || outer.length !== 3) return null
+    const stack = this.learnedBoxes('⿱', outer.slice(1), box)
+    if (!stack) return null
+    const [top, rawLow] = stack
+    const right = Math.min(top[2], innerBox[0] - this.C.FACING[0])
+    if (right - box[0] < (box[2] - box[0]) / 4) return null
+    // Keep the foot clear of the upper part's underside when the learned stack overlaps them.
+    const lowTop = Math.min(rawLow[3], top[1] - this.C.FACING[1] * 0.5)
+    const low = lowTop > rawLow[1] ? [rawLow[0], rawLow[1], rawLow[2], lowTop] : rawLow
+    const above = this.node(outer[1], [box[0], top[1], right, top[3]])
+    const footNode = outer[2]
+    const rawBelow = this.node(footNode, low)
+    let below = this.tuckSweepUpper(rawBelow, low, innerBox[0], right) ?? rawBelow
+    // For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
+    if (below !== rawBelow && Array.isArray(footNode) && !footNode.note && footNode[0] === '⿽' && footNode.length === 3) {
+      const tuckedSweep = this.tuckSweepUpper(this.node(footNode[1], low), low, innerBox[0], right)
+      if (tuckedSweep) {
+        const sweepY0 = Math.min(...tuckedSweep.map(p => p.target[1]))
+        const sweepY1 = Math.max(...tuckedSweep.map(p => p.target[3]))
+        const dotRoom = this.room('⿽', tuckedSweep, [low[0], Math.max(low[1], sweepY0), right, Math.min(low[3], sweepY1)])
+        let dotBox = dotRoom || [low[0], low[1] + (low[3] - low[1]) * 0.35, Math.min(right, low[0] + (right - low[0]) * 0.55), low[3]]
+        const maxW = (right - low[0]) * 0.45, maxH = (low[3] - low[1]) * 0.48
+        const dw = dotBox[2] - dotBox[0], dh = dotBox[3] - dotBox[1]
+        if (dw > maxW || dh > maxH) {
+          const nw = Math.min(dw, maxW), nh = Math.min(dh, maxH)
+          const cx = (dotBox[0] + dotBox[2]) / 2, cy = (dotBox[1] + dotBox[3]) / 2
+          dotBox = [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
+        }
+        below = [...tuckedSweep, ...this.node(footNode[2], dotBox)]
+      }
+    }
+    // A separated drawing keeps reading order, the upper operand first.
+    const parts = this.separate ? [...above, ...below] : [...below, ...above]
+    // A lower part rising at the right leaves the enclosed part only the room above it.
+    const room = this.room(op, parts, region)
+    const cut = room && [Math.max(room[0], innerBox[0]), Math.max(room[1], innerBox[1]), Math.min(room[2], innerBox[2]), Math.min(room[3], innerBox[3])]
+    return { parts, held: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : innerBox }
+  }
+
   /** The upper part of an enclosing character written over a lower part (`_upper`), as the first
    *  character holding it on the left draws it, narrow as it stands over a sweep (⻊'s 口), cut along
    *  KanjiVG: `{ part, source }`, or null. */
@@ -7857,6 +7954,10 @@ export class Composer {
           const asKin = this.learnedBoxes(op, [kin.char, children[1]], region)
           drawn = asKin && this.kinOuter(op, child, kin, children[1], asKin[0], asKin[1])
           if (drawn) boxes = asKin
+        }
+        if (!drawn) {
+          const swept = this.describedSweep(op, child, box, boxes[1], frameOf)
+          if (swept) { drawn = swept.parts; boxes = [boxes[0], swept.held] }
         }
         if (drawn) {
           groups.push(drawn)
