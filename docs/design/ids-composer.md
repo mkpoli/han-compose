@@ -52,8 +52,9 @@ editor can put its placeholder in the box the layout gave it.
 - A cut piece keeps every stroke of its operand and takes none of its neighbour's. Each piece is
   drawn at 64 px in a frame of its own proportions beside its operand's own glyph and the operand's
   other pieces in that place; the largest patch one holds that the other lacks, half a stroke
-  thick or more, must stay within one squared stroke width, or two against the glyph when fewer
-  than four other pieces stand beside it (`stroke_check`). A share of all ink
+  thick or more, measured at the narrower of their two stroke widths, must stay within one squared
+  stroke width, or two against the glyph when fewer than four other pieces stand beside it
+  (`stroke_check`). A share of all ink
   missed these: the foot of 貝 is a few hundredths of 債. A piece passes against the glyph, or
   against a third of the other pieces, so a positional form most hosts share (雨 on top) stands.
 - A host is cut along its outlines: a counter goes with the outline around it, while a stroke
