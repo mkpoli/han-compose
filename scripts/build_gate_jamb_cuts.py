@@ -338,8 +338,8 @@ def _extract_static_2bar(
     contours: list[list[tuple[str, tuple[Any, ...]]]],
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
     if style == "woodblock":
-        left_hole = _poly([(160, 771), (386, 771), (386, 539), (142, 539), (142, 748)])
-        right_hole = _poly([(615, 771), (837, 771), (837, 539), (601, 539), (601, 752)])
+        left_hole = _poly([(142, 771), (386, 771), (386, 539), (142, 539)])
+        right_hole = _poly([(601, 771), (837, 771), (837, 539), (601, 539)])
         return [contours[4], left_hole], [contours[5], right_hole]
     if style == "regular":
         left_hole = contours[1][:6] + contours[2][7:14] + [("closePath", ())]
@@ -488,6 +488,19 @@ def _lower_bodies(style, contours):
     right = [_move_spans(right[0], ro, dy), _move_spans(right[1], ri, dy)]
     if style == "regular":
         del right[0][12:14]  # redundant intermediate vertices on the shortened stem
+        # Regular 門's right-of-コ vertical leans left as y drops (dx/dy ≈ 0.215); shift the
+        # lowered top-right turn left along that slope so c0[43]->c0[44] stays collinear (no kink).
+        left[0] = [
+            (op, tuple((x - 22.0, y) for x, y in pts)) if 36 <= i < 44
+            else (op, tuple((x - 11.0, y) for x, y in pts)) if 32 <= i < 36
+            else (op, pts)
+            for i, (op, pts) in enumerate(left[0])
+        ]
+        left[1] = [
+            (op, tuple((x - 16.0, y) for x, y in pts)) if 6 <= i < 12
+            else (op, pts)
+            for i, (op, pts) in enumerate(left[1])
+        ]
     if style == "fangsong":
         del left[0][6]  # intermediate vertex above the translated curve endpoint
         del right[0][35:37]  # the shortened straight outer stem
@@ -559,7 +572,7 @@ def _extract_static_open_top(style, contours, tt):
     target_anchor = tx1 - 130
     y_scale = (ty1 - ty0) / (sy1 - sy0)
     si_slope = SI_TOP_SLOPES[style]
-    top_lift = {"woodblock": 16.0, "fangsong": 12.0}.get(style, 0.0)
+    top_lift = {"woodblock": 4.0, "fangsong": 12.0}.get(style, 0.0)
     def move(x, y):
         if x < anchor and y > 300:
             nx = tx0 + (x - sx0) * (target_anchor - tx0) / (anchor - sx0)
@@ -576,8 +589,9 @@ def _extract_static_open_top(style, contours, tt):
     lower = _subtract_rect(right, (inner_x, -300, 1200, 1000))
     lower = _subtract_rect(lower, (-200, -300, 1200, 300))
     if style == "woodblock":
-        # Remove the lowered c5[6] diagonal horn at 匚's top-left so 匚's top bar is crisp like Serif.
+        # Remove the lowered c5[6] top-left horn and c5[3] top-right fillet so 匚 meets the stem cleanly like Serif.
         lower = _subtract_rect(lower, (540, 667, 635, 725))
+        lower = _subtract_rect(lower, (815, 667, 880, 725))
     right = _union_paths(lower, [hook])
     return left, right
 
