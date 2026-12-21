@@ -21,6 +21,7 @@ import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
@@ -233,6 +234,10 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   const map = styles[style] ??= new Map()
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
+}
+// Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
+for (const [style, groups] of Object.entries(u26222Fangsong)) {
+  ;(styles[style] ??= new Map()).set('𦈢', { ...formOf(groups), atomic: true, donors: ['卸'], rootBox: [140, -60, 860, 820] })
 }
 // Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
 const GATE_LEFT_SPECS = [
