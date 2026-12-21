@@ -1003,6 +1003,97 @@ function returningHookContourFromNative(cls) {
   return { ops, light, heavy: light }
 }
 
+/** Construct a Songti returning-hook contour attached to the top of `cls.midDiag` in native host
+ * coordinates (pure cubic CFF + lines, zero Q curves) so Serif `returning` and `folded-returning`
+ * keep every non-hook stroke 100% verbatim from the host glyph, matching Sans's native5 behavior.
+ * @param {NonNullable<ReturnType<typeof classifyDetachedYao5>>} cls */
+function serifReturningHookContourFromNative(cls) {
+  const { midDiag, topDiag } = cls
+  const [mx0, my0, mx1, my1] = midDiag.b
+  const mh = Math.max(1, my1 - my0)
+  const flat = rings([midDiag.c], [midDiag.c.light], 12)[0]
+  if (!flat || flat.length < 6) return null
+  // Locate top-right outer shoulder `R` and top-left inner cap corner `L` of `midDiag` (Y-up coords).
+  let rx = -Infinity, ry = -Infinity, lx = Infinity, ly = -Infinity
+  let bestR = -Infinity, bestL = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const x = flat[i], y = flat[i + 1]
+    if (y < my1 - mh * 0.32) continue
+    const rScore = x + y * 0.35
+    if (rScore > bestR) { bestR = rScore; rx = x; ry = y }
+    const lScore = y - x * 0.45
+    if (lScore > bestL) { bestL = lScore; lx = x; ly = y }
+  }
+  if (!Number.isFinite(rx) || !Number.isFinite(lx)) return null
+  // Bevel vector from R up-left toward L; clamp to an authentic Songti returning hook angle.
+  let bx = lx - rx, by = ly - ry
+  const bLen = Math.hypot(bx, by)
+  if (bLen < 4) return null
+  bx /= bLen; by /= bLen
+  if (bx > -0.60 || by < 0.30) { bx = -0.82; by = 0.57 }
+  // Direction down-left along midDiag's outer edge (from R toward bottom-left of midDiag).
+  let dx = (mx0 + (mx1 - mx0) * 0.15) - rx, dy = my0 - ry
+  const dLen = Math.hypot(dx, dy)
+  if (dLen < 4) return null
+  dx /= dLen; dy /= dLen
+  // Anchor the outer corner slightly inside R along the bevel so it never juts right of midDiag.
+  const sx = rx + bx * (bLen * 0.06), sy = ry + by * (bLen * 0.06)
+  // Songti hook: tapered thin entry tip (`tipThick`), swelling smoothly into `midDiag`'s top cap.
+  const capThick = bLen * 0.72 / Math.max(0.5, Math.abs(bx * dy - by * dx))
+  const tipThick = Math.max(4, bLen * 0.16)
+  const desiredLen = bLen * 1.95
+  const gap = bLen * 0.42
+  const obstacle = rings([topDiag.c], [topDiag.c.light], 16).map(f => {
+    const path = []
+    for (let i = 0; i < f.length; i += 2) path.push({ X: f[i], Y: f[i + 1] })
+    return path
+  })
+  const offset = new clipper.ClipperOffset()
+  offset.AddPaths(obstacle, clipper.JoinType.jtRound, clipper.EndType.etClosedPolygon)
+  /** @type {{ X: number, Y: number }[][]} */
+  const expanded = []
+  offset.Execute(expanded, gap)
+  const clear = (/** @type {number} */ len) => {
+    const engine = new clipper.Clipper()
+    engine.AddPath([
+      { X: sx, Y: sy },
+      { X: sx + bx * len, Y: sy + by * len },
+      { X: sx + bx * len + dx * tipThick, Y: sy + by * len + dy * tipThick },
+      { X: lx + dx * (capThick * 0.35), Y: ly + dy * (capThick * 0.35) },
+      { X: sx + dx * capThick, Y: sy + dy * capThick },
+    ], clipper.PolyType.ptSubject, true)
+    engine.AddPaths(expanded, clipper.PolyType.ptClip, true)
+    /** @type {{ X: number, Y: number }[][]} */
+    const overlap = []
+    engine.Execute(clipper.ClipType.ctIntersection, overlap, clipper.PolyFillType.pftNonZero, clipper.PolyFillType.pftNonZero)
+    return !overlap.length
+  }
+  let hookLen = desiredLen
+  if (!clear(hookLen)) {
+    let low = 0, high = hookLen
+    for (let i = 0; i < 12; i++) {
+      const mid = (low + high) / 2
+      if (clear(mid)) low = mid
+      else high = mid
+    }
+    hookLen = low
+  }
+  if (hookLen <= bLen * 1.05) return null
+  // Build Songti tapered hook polygon (subtle convex top + concave inner sweep, pure M/L segments).
+  const t0 = [sx, sy]
+  const tMid = [sx + bx * (hookLen * 0.52) - dx * (bLen * 0.06), sy + by * (hookLen * 0.52) - dy * (bLen * 0.06)]
+  const t1 = [sx + bx * hookLen, sy + by * hookLen]
+  const b1 = [t1[0] + dx * tipThick, t1[1] + dy * tipThick]
+  const bMid = [sx + bx * (hookLen * 0.56) + dx * (capThick * 0.36), sy + by * (hookLen * 0.56) + dy * (capThick * 0.36)]
+  const b0 = [sx + dx * capThick, sy + dy * capThick]
+  const pts = [t0, tMid, t1, b1, bMid, b0]
+  const origSign = Math.sign(signedArea(flat)) || 1
+  if (Math.sign(signedArea(pts.flat())) !== origSign) pts.reverse()
+  const light = pts.flat()
+  const ops = pts.map((_, idx) => [idx ? 'L' : 'M', 1, false])
+  return { ops, light, heavy: light }
+}
+
 const CLIP_SCALE = 64
 /** Intersect `contours` against one or more rectangular clip boxes (in font coordinates), returning
  * polygonal contours matching the original winding sign. An optional `keepOuter(box)` predicate
@@ -1285,7 +1376,7 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     if (!group) return null
     const hasBottomEdit = botByIdx.has(edit.index)
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
-    if (native5 && (edit.formId === 'detached' || edit.formId === 'folded' || fontStyle === 'sans')) {
+    if (native5 && (edit.formId === 'detached' || edit.formId === 'folded' || fontStyle === 'sans' || fontStyle === 'serif')) {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
       if (edit.formId === 'folded') {
@@ -1293,7 +1384,9 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
         nativeAdditions.push(...added)
         upperContoursBySite.set(edit.index, added)
       } else if (edit.formId === 'returning' || edit.formId === 'folded-returning') {
-        const hook = returningHookContourFromNative(native5)
+        const hook = fontStyle === 'serif'
+          ? serifReturningHookContourFromNative(native5)
+          : returningHookContourFromNative(native5)
         if (hook) {
           const baseContours = edit.formId === 'folded-returning'
             ? foldedContoursFromNative(native5)
