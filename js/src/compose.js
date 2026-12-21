@@ -3815,7 +3815,7 @@ export class Composer {
       } else if (this.splitsFrame(op, kids)) {
         // The room between the halves, as `splitFrame` draws it.
         walk(kids[0], region, false)
-        walk(kids[1], this.frameHalves(this.glyph(kids[0]), kids[0], region).room, false)
+        walk(kids[1], this.frameHalves(this.splitFrameGlyph(kids[0]), kids[0], region).room, false)
       } else if (this.INSIDE[op]) {
         walk(kids[0], region, false)
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
@@ -5390,7 +5390,8 @@ export class Composer {
     const outerKey = keyOf(children[0])
     const outerIsCutCandidate = typeof children[0] === 'string'
       || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
-    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate ? null
+    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate
+      || (op === '⿴' && SPLIT_FRAMES.has(outerKey)) ? null
       : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
         ? this.declaredParts(outerKey, region) : null
     if (cutFrame) {
@@ -7824,17 +7825,23 @@ export class Composer {
     }
   }
 
+  /** The outline `frameHalves` splits: a declared open-bottom form (such as non-Noto 𦥑) when
+   *  available, otherwise the face's own glyph. */
+  splitFrameGlyph(char) {
+    return this.declaredParts(char, this.face)?.[0]?.part ?? this.glyph(char)
+  }
+
   /** A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 reads as ⿲), or
    *  null for any other enclosure. */
   splitFrame(op, children, region) {
-    const frame = this.splitsFrame(op, children) ? this.frameHalves(this.glyph(children[0]), children[0], region) : null
+    const frame = this.splitsFrame(op, children) ? this.frameHalves(this.splitFrameGlyph(children[0]), children[0], region) : null
     return frame ? [...frame.sides, ...this.node(children[1], frame.room)] : null
   }
 
   /** Whether `op` over `children` is a frame `splitFrame` draws as two halves. */
   splitsFrame(op, children) {
     return op === '⿴' && typeof children[0] === 'string' && SPLIT_FRAMES.has(children[0])
-      && this.frameHalves(this.glyph(children[0]), children[0], this.face) !== null
+      && this.frameHalves(this.splitFrameGlyph(children[0]), children[0], this.face) !== null
   }
 
   /** The boxes the learned layout gives a node's operands (`_learned_boxes`), carried into `region`

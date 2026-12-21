@@ -406,6 +406,9 @@ TEMPLATE_GROW = 1
 TEMPLATE_ON = 0.6
 #: Enclosures whose enclosing part's box holds the enclosed part's (`covering`).
 COVERING = frozenset("⿴⿵⿶⿷")
+#: Frames a font sets as a left half and a right half: the halves stand at the sides of the cell
+#: and the enclosed part sits between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻, read as ⿲).
+SPLIT_FRAMES = frozenset({"𦥑"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 
@@ -5342,6 +5345,47 @@ class Composer:
             return None
         return boxes
 
+    def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
+        """A frame the font draws as a left half and a right half cut down the middle: each half
+        takes a side of the cell and the enclosed part takes the space between them."""
+        if glyph is None or len(glyph.contours) < 2:
+            return None
+        middle = (glyph.box[0] + glyph.box[2]) / 2.0
+        left, right = [], []
+        for c in glyph.contours:
+            b = Part([c]).box
+            (left if (b[0] + b[2]) / 2.0 < middle else right).append(c)
+        if not left or not right:
+            return None
+        w, h = region[2] - region[0], region[3] - region[1]
+        share, left_gap, right_gap = 0.25, 0.002, 0.032
+
+        def side(contours: list[Contour], box: Box) -> Placed:
+            part = Part(contours)
+            return Placed(part, part.box, fitted(part.box, box), native=self.ink(char), origin=f"glyph {char} half")
+
+        room = (
+            region[0] + w * (share + left_gap),
+            region[1] + h * 0.05,
+            region[2] - w * (share + right_gap),
+            region[3] - h * 0.05,
+        )
+        sides = [
+            side(left, (region[0], region[1], region[0] + w * share, region[3])),
+            side(right, (region[2] - w * share, region[1], region[2], region[3])),
+        ]
+        return sides, room
+
+    def _split_frame(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
+        """A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻)."""
+        if op != "⿴" or not isinstance(children[0], str) or children[0] not in SPLIT_FRAMES:
+            return None
+        found = self._frame_halves(self.font.glyph(children[0]), children[0], region)
+        if found is None:
+            return None
+        sides, room = found
+        return sides + self._node(children[1], room)
+
     def _learned(self, op: str, children: list[Node], region: Box | None = None) -> list[Placed] | None:
         """Two operands in the boxes the learned layout gives them, each cut from the host that fits
         its box best, or drawn into it. A whole character's boxes stand in the em; a nested node's
@@ -5351,6 +5395,9 @@ class Composer:
         its enclosing part leaves and fitted there, since nothing placed it beside that part.
         None when a linear layout would deform a hosted operand beyond STRETCH, or when the network
         gives an operand no extent (a thin 丨 beside a tall ⿳工臣口 came out −5 units wide)."""
+        split = self._split_frame(op, children, region or self.face)
+        if split is not None:
+            return split
         boxes = self._learned_boxes(op, [key(c) for c in children], region)
         if boxes is None:
             return None
@@ -6558,6 +6605,9 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
+            split = self._split_frame(op, children, region)
+            if split is not None:
+                return split
             if op == "⿽":
                 outer_tree = children[0]
                 if isinstance(outer_tree, str) and (seq := self.sequences.get(outer_tree)):
