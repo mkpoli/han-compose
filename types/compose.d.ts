@@ -950,6 +950,19 @@ export declare class Composer {
      *  neighbours is not lowered into the sweep by their median. Its proportions stay within `STRETCH`.
      *  The parts move in place, so a joint or sweep recorded on them follows. */
     settle(upper: any, kinTop: any, lower: any): void;
+    /** Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
+     *  linearly compresses `[leftInk, topMaxX]` into `[leftInk, limit]` and stretches the bottom
+     *  tail `[topMaxX, rightInk]` across `[limit, rightInk]` so straight strokes stay straight and
+     *  brush curves keep their form. Returns null when no tuck is needed. */
+    tuckSweepUpper(parts: any, low: any, innerLeft: any, limit: any): any;
+    /** A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in the
+     *  column left of the enclosed part's box, its lower part along the foot where the stack sets it,
+     *  so the enclosed part stands beside the upper part over the foot: the parts, and the enclosed
+     *  part's box cut to the room they leave it. Null for any other outer. */
+    describedSweep(op: any, outer: any, box: any, innerBox: any, region: any): {
+        parts: any[];
+        held: any;
+    } | null;
     /** The upper part of an enclosing character written over a lower part (`_upper`), as the first
      *  character holding it on the left draws it, narrow as it stands over a sweep (⻊'s 口), cut along
      *  KanjiVG: `{ part, source }`, or null. */
@@ -1649,6 +1662,9 @@ export declare class Composer {
      * Enclosure teachers and swept feet describe frames; two crossing bars use their actual opening.
      */
     quadrantSurround(op: any, children: any, region: any): any[] | null;
+    /** The largest inscribed rectangle inside the sole closed counter of `outer`, clear of its ink.
+     *  Returns null when `outer` has zero or multiple closed counters (ambiguous for ⿴). */
+    singleClosedCavity(outer: any, region: any, size?: number): any[] | null;
     /** The largest empty box inside `region` the placed enclosing part closes on its closed sides,
      *  `ROOM_MARGIN` stroke widths clear of its ink (`_room`). On an open side the box stops at the
      *  part's own ink, so an enclosed part sits between the arms (凵, 門) rather than over their tips. */

@@ -5373,11 +5373,15 @@ export class Composer {
     }
     const chained = op in this.ENCLOSE ? this.chainEnclosure(node, region) : null
     if (chained) return chained.parts
-    // A cut form round a part (a stroke chain such as the frame of 马) has no character that places
-    // what it holds, so the part fills the room the form's own ink leaves, as a surround construct's does.
-    const cutFrame = this.separate || !(op in this.ENCLOSE) || typeof children[0] !== 'string' ? null
-      : isComponentForm(children[0], this.fontStyle) && !this.data.rec(children[0])?.G
-        ? this.declaredParts(children[0], region) : null
+    // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
+    // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
+    // own ink leaves, as a surround construct's does.
+    const outerKey = keyOf(children[0])
+    const outerIsCutCandidate = typeof children[0] === 'string'
+      || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
+    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate ? null
+      : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
+        ? this.declaredParts(outerKey, region) : null
     if (cutFrame) {
       const [x0, y0, x1, y1] = this.INSIDE[op]
       const w = region[2] - region[0], h = region[3] - region[1]
@@ -6090,6 +6094,103 @@ export class Composer {
     const lowered = [frame[0], frame[1] - (Math.min(...gaps) - kin.median), frame[2], frame[3]]
     const targets = upper.map(p => mapped(p.target, frame, lowered))
     if (targets.every((target, k) => stretchOf(upper[k].source, target) <= this.C.STRETCH)) upper.forEach((p, k) => { p.target = targets[k] })
+  }
+
+  /** Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
+   *  linearly compresses `[leftInk, topMaxX]` into `[leftInk, limit]` and stretches the bottom
+   *  tail `[topMaxX, rightInk]` across `[limit, rightInk]` so straight strokes stay straight and
+   *  brush curves keep their form. Returns null when no tuck is needed. */
+  tuckSweepUpper(parts, low, innerLeft, limit) {
+    const [x0, y0, , y1] = low
+    if (limit <= x0 || y1 <= y0) return null
+    const midY = y0 + (y1 - y0) * 0.45
+    let topMaxX = x0, rMax = x0, lMin = Infinity, found = false
+    for (const p of parts) {
+      if (p.target[0] >= innerLeft || p.target[2] <= innerLeft) continue
+      const rings = groupRings([p])
+      let rX = x0, lX = Infinity, tX = x0
+      for (const r of rings) {
+        for (let i = 0; i < r.length; i += 2) {
+          if (r[i] > rX) rX = r[i]
+          if (r[i] < lX) lX = r[i]
+          if (r[i + 1] >= midY && r[i] > tX) tX = r[i]
+        }
+      }
+      // Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
+      if (rX > innerLeft && tX < rX - (rX - x0) * 0.1 && tX > topMaxX) {
+        topMaxX = tX; rMax = rX; lMin = lX; found = true
+      }
+    }
+    if (!found || topMaxX <= limit || rMax <= topMaxX || limit <= lMin) return null
+    const sLeft = (limit - lMin) / Math.max(1, topMaxX - lMin)
+    const sRight = (rMax - limit) / Math.max(1, rMax - topMaxX)
+    const warp = (pts, src, tgt) => {
+      const sx = (tgt[2] - tgt[0]) / Math.max(1, src[2] - src[0])
+      if (sx <= 0) return pts
+      const out = new Float32Array(pts.length)
+      for (let i = 0; i < pts.length; i += 2) {
+        const tx = tgt[0] + (pts[i] - src[0]) * sx
+        const ntx = tx <= topMaxX ? lMin + (tx - lMin) * sLeft : tx <= rMax ? limit + (tx - topMaxX) * sRight : tx
+        out[i] = src[0] + (ntx - tgt[0]) / sx
+        out[i + 1] = pts[i + 1]
+      }
+      return out
+    }
+    return parts.map(p => {
+      if (p.target[0] >= innerLeft) return p
+      const contours = p.part.contours.map(c => {
+        const light = warp(c.light, p.source, p.target)
+        return { ...c, light, heavy: c.heavy === c.light ? light : warp(c.heavy, p.source, p.target) }
+      })
+      const part = derived(p.part, contours)
+      const nb = part.box
+      return { ...p, part, source: nb, target: mapped(nb, p.source, p.target) }
+    })
+  }
+
+  /** A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in the
+   *  column left of the enclosed part's box, its lower part along the foot where the stack sets it,
+   *  so the enclosed part stands beside the upper part over the foot: the parts, and the enclosed
+   *  part's box cut to the room they leave it. Null for any other outer. */
+  describedSweep(op, outer, box, innerBox, region) {
+    // A hook frame (⿱日乚) measures the ink it restores against the plain stack.
+    if (op !== '⿺' || this.partial || this.measuringHookInk || !Array.isArray(outer) || outer.note || outer[0] !== '⿱' || outer.length !== 3) return null
+    const stack = this.learnedBoxes('⿱', outer.slice(1), box)
+    if (!stack) return null
+    const [top, rawLow] = stack
+    const right = Math.min(top[2], innerBox[0] - this.C.FACING[0])
+    if (right - box[0] < (box[2] - box[0]) / 4) return null
+    // Keep the foot clear of the upper part's underside when the learned stack overlaps them.
+    const lowTop = Math.min(rawLow[3], top[1] - this.C.FACING[1] * 0.5)
+    const low = lowTop > rawLow[1] ? [rawLow[0], rawLow[1], rawLow[2], lowTop] : rawLow
+    const above = this.node(outer[1], [box[0], top[1], right, top[3]])
+    const footNode = outer[2]
+    const rawBelow = this.node(footNode, low)
+    let below = this.tuckSweepUpper(rawBelow, low, innerBox[0], right) ?? rawBelow
+    // For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
+    if (below !== rawBelow && Array.isArray(footNode) && !footNode.note && footNode[0] === '⿽' && footNode.length === 3) {
+      const tuckedSweep = this.tuckSweepUpper(this.node(footNode[1], low), low, innerBox[0], right)
+      if (tuckedSweep) {
+        const sweepY0 = Math.min(...tuckedSweep.map(p => p.target[1]))
+        const sweepY1 = Math.max(...tuckedSweep.map(p => p.target[3]))
+        const dotRoom = this.room('⿽', tuckedSweep, [low[0], Math.max(low[1], sweepY0), right, Math.min(low[3], sweepY1)])
+        let dotBox = dotRoom || [low[0], low[1] + (low[3] - low[1]) * 0.35, Math.min(right, low[0] + (right - low[0]) * 0.55), low[3]]
+        const maxW = (right - low[0]) * 0.45, maxH = (low[3] - low[1]) * 0.48
+        const dw = dotBox[2] - dotBox[0], dh = dotBox[3] - dotBox[1]
+        if (dw > maxW || dh > maxH) {
+          const nw = Math.min(dw, maxW), nh = Math.min(dh, maxH)
+          const cx = (dotBox[0] + dotBox[2]) / 2, cy = (dotBox[1] + dotBox[3]) / 2
+          dotBox = [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
+        }
+        below = [...tuckedSweep, ...this.node(footNode[2], dotBox)]
+      }
+    }
+    // A separated drawing keeps reading order, the upper operand first.
+    const parts = this.separate ? [...above, ...below] : [...below, ...above]
+    // A lower part rising at the right leaves the enclosed part only the room above it.
+    const room = this.room(op, parts, region)
+    const cut = room && [Math.max(room[0], innerBox[0]), Math.max(room[1], innerBox[1]), Math.min(room[2], innerBox[2]), Math.min(room[3], innerBox[3])]
+    return { parts, held: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : innerBox }
   }
 
   /** The upper part of an enclosing character written over a lower part (`_upper`), as the first
@@ -7786,6 +7887,13 @@ export class Composer {
       if (seated) { groups.push(seated); continue }
       // A repeated glyph takes one cell per operand, whichever path draws it.
       let box = even ? even[i] : boxes[i]
+      // A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
+      // interior box: placing the inner operand outside belongs to ⿸.
+      const singleCavity = i === 1 && op === '⿴' && !this.keptRoom(op, children[0], groups[0], box)
+        ? this.singleClosedCavity(groups[0], frameOf)
+        : null
+      const useSingleCavity = Boolean(singleCavity && within(box, singleCavity) < C.ROOM_TRUST)
+      if (useSingleCavity) box = singleCavity
       if (wangLeft && i === 0) {
         const glyph = this.glyph('𤣩')
         if (glyph) { groups.push([this.place(glyph, box, this.ink('𤣩'), 'glyph 𤣩')]); continue }
@@ -7814,7 +7922,7 @@ export class Composer {
       }
       // A grid whose whole glyph overflows the opening keeps its rows equal only when its
       // description is drawn: the glyph and a host cut both carry the font's smaller row.
-      const opening = op in this.ENCLOSE && i === 1 ? this.room(op, groups[0], frameOf) : null
+      const opening = op in this.ENCLOSE && i === 1 ? (useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)) : null
       const tightGrid = opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST ? this.gridTree(child) : null
       if (tightGrid) {
         groups.push(this.cellLayout(tightGrid, opening, { leafIndices: false }))
@@ -7849,6 +7957,10 @@ export class Composer {
           drawn = asKin && this.kinOuter(op, child, kin, children[1], asKin[0], asKin[1])
           if (drawn) boxes = asKin
         }
+        if (!drawn) {
+          const swept = this.describedSweep(op, child, box, boxes[1], frameOf)
+          if (swept) { drawn = swept.parts; boxes = [boxes[0], swept.held] }
+        }
         if (drawn) {
           groups.push(drawn)
           kinned = true
@@ -7880,6 +7992,8 @@ export class Composer {
           // glyph in an enclosure still need collision clearance against the outer frame (e.g. ⿵戊占, ⿹甲乙).
           if (i === 1 && op === '⿶' && children[0] === 'む') {
             this.fit(groups[0], group, frameOf, stem, C, { room: box, anchor: centre(opening ?? box) })
+          } else if (useSingleCavity) {
+            this.fit(groups[0], group, frameOf, stem, C, { room: singleCavity, anchor: centre(singleCavity), bounds: singleCavity })
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
             && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
@@ -7906,7 +8020,7 @@ export class Composer {
           // An inner the opening cannot hold is drawn into the opening itself, so it cannot
           // overflow the frame. A grid drawn whole can still have one row smaller than the other
           // (㸚 in 冂); its description gives every row its own equal cell.
-          const opening = this.room(op, groups[0], frameOf)
+          const opening = useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)
           // An opening that overlaps little of the layout's box is a pocket beside the part. 𦉪's
           // own hook splits off a small box below it; 丅 belongs in the frame's wide opening under
           // the roof.
@@ -7916,12 +8030,13 @@ export class Composer {
           const kept = this.keptRoom(op, children[0], groups[0], box)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
-          const inner = kept ?? (tight ? opening : box)
+          const inner = useSingleCavity ? singleCavity : (kept ?? (tight ? opening : box))
           // A part centred in a room alone would sit away from a short arm: open the room out over
           // the sides the enclosure closes.
-          const anchor = !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
+          const anchor = useSingleCavity ? centre(singleCavity)
+            : !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
           groups.push(grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner))
-          this.fit(groups[0], groups[1], frameOf, stem, C, { room: inner, anchor })
+          this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room: singleCavity, anchor, bounds: singleCavity } : { room: inner, anchor })
           if (op === '⿺' && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
             this.descendEnclosureStem(groups[0], groups[1], frameOf, stem)
           }
@@ -7968,20 +8083,24 @@ export class Composer {
         }
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
-        groups.push([placed(source, source.box, fitted(source.box, box, C.STRETCH), this.ink(drawn.h), `learned ${drawn.h}`)])
-        this.fit(groups[0], groups[1], frameOf, stem, C, { room: box })
+        if (useSingleCavity && stretchOf(source.box, box) > C.STRETCH) {
+          groups.push(this.node(child, box))
+        } else {
+          groups.push([placed(source, source.box, fitted(source.box, box, C.STRETCH), this.ink(drawn.h), `learned ${drawn.h}`)])
+        }
+        this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room: box, anchor: centre(box), bounds: box } : { room: box })
         continue
       }
       if (op in this.ENCLOSE && i === 1) {
-        let room = this.room(op, groups[0], frameOf)
-        room = room && shrunk(room, C.OPENING_SHARE)
-        if (room && (within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
+        let room = useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)
+        room = useSingleCavity ? room : room && shrunk(room, C.OPENING_SHARE)
+        if (room && (useSingleCavity || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
           if (stretchOf(source.box, room) > C.STRETCH) {
             groups.push(this.node(child, room))
           } else groups.push([this.place(source, room, this.ink(drawn.h), `learned ${drawn.h}`)])
-          this.fit(groups[0], groups[1], frameOf, stem, C, { room, anchor: centre(this.held(room, op, frameOf)) })
+          this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room, anchor: centre(room), bounds: room } : { room, anchor: centre(this.held(room, op, frameOf)) })
           continue
         }
       }
@@ -8485,7 +8604,8 @@ export class Composer {
       const under = op === '⿺' ? this.sweptUnder(children, outer, region) : null
       if (under) outer = under.swept
       const held = under?.held ?? null
-      let room = this.room(op, outer, region)
+      const singleCavity = op === '⿴' ? this.singleClosedCavity(outer, region) : null
+      let room = singleCavity ?? this.room(op, outer, region)
       // Over a swept foot the part stands where the layout puts it, inside the opening.
       if (held) {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
@@ -8548,7 +8668,9 @@ export class Composer {
         inner = this.node(children[1], hu ? huRoom : room)
       }
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
-        op === '⿽' ? { room, bounds: fitBounds } : undefined)
+        op === '⿽' ? { room, bounds: fitBounds }
+          : singleCavity ? { room: singleCavity, anchor: centre(singleCavity), bounds: singleCavity }
+          : undefined)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
         const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
@@ -10703,6 +10825,7 @@ export class Composer {
   /** Measure every opening against the bare frame before drawing any contents.
    * Otherwise the counter of a placed 口 can become the next operand's room. */
   sharedRooms(node, region) {
+    if (!this.separate && Array.isArray(node) && isComponentForm(keyOf(node[1]), this.fontStyle)) return null
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
     const lower = yuLowerCorner(run)
@@ -10796,6 +10919,83 @@ export class Composer {
     for (const part of inner) part.target = targetFor(part, mapped(drawnBox(part), source, target))
     for (const part of [...outer, ...inner]) part.fixed = true
     return [...outer, ...inner]
+  }
+
+  /** The largest inscribed rectangle inside the sole closed counter of `outer`, clear of its ink.
+   *  Returns null when `outer` has zero or multiple closed counters (ambiguous for ⿴). */
+  singleClosedCavity(outer, region, size = 96) {
+    if (this.partial) return null
+    const ink = fill(groupRings(outer), size, region)
+    const total = size * size
+    const visited = new Uint8Array(total)
+    const queue = new Int32Array(total)
+    let head = 0, tail = 0
+    for (let i = 0; i < size; i++) {
+      for (const idx of [i, (size - 1) * size + i, i * size, i * size + size - 1]) {
+        if (!ink[idx] && !visited[idx]) { visited[idx] = 1; queue[tail++] = idx }
+      }
+    }
+    while (head < tail) {
+      const idx = queue[head++], r = (idx / size) | 0, c = idx % size
+      if (r > 0) { const ni = idx - size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (r + 1 < size) { const ni = idx + size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (c > 0) { const ni = idx - 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+      if (c + 1 < size) { const ni = idx + 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; queue[tail++] = ni } }
+    }
+    const minPixels = Math.max(12, Math.round(total * 0.0018))
+    let holeCount = 0, soleHole = null
+    for (let i = 0; i < total; i++) {
+      if (ink[i] || visited[i]) continue
+      let hHead = 0, hTail = 0
+      const comp = []
+      visited[i] = 1
+      comp.push(i); hTail++
+      while (hHead < hTail) {
+        const idx = comp[hHead++], r = (idx / size) | 0, c = idx % size
+        if (r > 0) { const ni = idx - size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (r + 1 < size) { const ni = idx + size; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (c > 0) { const ni = idx - 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+        if (c + 1 < size) { const ni = idx + 1; if (!ink[ni] && !visited[ni]) { visited[ni] = 1; comp.push(ni); hTail++ } }
+      }
+      if (comp.length >= minPixels) {
+        holeCount++
+        if (holeCount > 1) return null
+        soleHole = comp
+      }
+    }
+    if (!soleHole) return null
+    const hole = new Uint8Array(total)
+    for (let i = 0; i < soleHole.length; i++) hole[soleHole[i]] = 1
+    let best = null
+    const heights = new Int32Array(size)
+    for (let row = 0; row < size; row++) {
+      for (let c = 0; c < size; c++) heights[c] = hole[row * size + c] ? heights[c] + 1 : 0
+      const stack = []
+      for (let col = 0; col <= size; col++) {
+        const h = col < size ? heights[col] : 0
+        while (stack.length && heights[stack.at(-1)] >= h) {
+          const top = stack.pop()
+          const height = heights[top], left = stack.length ? stack.at(-1) + 1 : 0, width = col - left
+          if (!height || !width) continue
+          const areaPx = height * width
+          if (!best || areaPx > best[0]) best = [areaPx, row - height + 1, row + 1, left, col]
+        }
+        stack.push(col)
+      }
+    }
+    if (!best) return null
+    const [, r0, r1, c0, c1] = best
+    const w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
+    const marginX = this.C.ROOM_MARGIN * this.stem0[0][0] / Math.max(w, 1e-6)
+    const marginY = this.C.ROOM_MARGIN * this.stem0[0][0] / Math.max(h, 1e-6)
+    const padX = Math.min(marginX, (c1 - c0) * 0.2)
+    const padY = Math.min(marginY, (r1 - r0) * 0.2)
+    return [
+      region[0] + (c0 + padX) * w,
+      region[3] - (r1 - padY) * h,
+      region[0] + (c1 - padX) * w,
+      region[3] - (r0 + padY) * h,
+    ]
   }
 
   /** The largest empty box inside `region` the placed enclosing part closes on its closed sides,
