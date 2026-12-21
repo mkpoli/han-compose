@@ -377,27 +377,60 @@ def _union_paths(
     return _split_contours(rp.value)
 
 
+MEN_SLOPES: dict[str, tuple[float, float]] = {
+    "woodblock": (0.0, 0.0),
+    "pen-writing": (0.079, 0.074),
+    "regular": (0.150, 0.148),
+    "fangsong": (0.123, 0.105),
+}
+SI_TOP_SLOPES: dict[str, float] = {
+    "woodblock": 0.0,
+    "pen-writing": 0.063,
+    "regular": 0.112,
+    "fangsong": 0.075,
+}
+
+
+def _bar_slope(pts: list[tuple[float, float]]) -> float:
+    xs = [p[0] for p in pts]
+    x0, x1 = min(xs), max(xs)
+    w = x1 - x0
+    if w < 1.0:
+        return 0.0
+    left = [p for p in pts if p[0] <= x0 + 0.25 * w]
+    right = [p for p in pts if p[0] >= x1 - 0.25 * w]
+    lx = sum(p[0] for p in left) / len(left)
+    ly = (min(p[1] for p in left) + max(p[1] for p in left)) / 2.0
+    rx = sum(p[0] for p in right) / len(right)
+    ry = (min(p[1] for p in right) + max(p[1] for p in right)) / 2.0
+    return (ry - ly) / max(1.0, rx - lx)
+
+
 def _extract_short_yi(
     tt: TTFont,
     style: str,
     target_x0: float,
     target_x1: float,
     target_y_mid: float,
+    target_slope: float,
 ) -> list[tuple[str, tuple[Any, ...]]]:
-    """Fit a native 言 bar horizontally, retaining its vertical stroke thickness."""
+    """Fit a native 言 bar horizontally, retaining its vertical stroke thickness and
+    shearing cleanly to match the target 門 jamb's exact bar slope (preserving parallelity)."""
     gs = tt.getGlyphSet()
     rp = RecordingPen()
     gs[tt.getBestCmap()[ord("言")]].draw(rp)
     contours = _split_contours(rp.value)
     idx = {"regular": 4, "woodblock": 2, "fangsong": 2, "pen-writing": 2}[style]
     src = contours[idx]
-    xs = [p[0] for _, pts in src for p in pts]
-    ys = [p[1] for _, pts in src for p in pts]
+    all_pts = [p for _, pts in src for p in pts]
+    xs = [p[0] for p in all_pts]
+    ys = [p[1] for p in all_pts]
     sx0, sx1 = min(xs), max(xs)
     sy0, sy1 = min(ys), max(ys)
     smid_x = (sx0 + sx1) / 2.0
     smid_y = (sy0 + sy1) / 2.0
     src_w = sx1 - sx0
+    src_slope = 0.0 if style == "woodblock" else _bar_slope(all_pts)
     tgt_w = target_x1 - target_x0
     sx = min(1.0, tgt_w / max(1.0, src_w))
     tmid_x = (target_x0 + target_x1) / 2.0
@@ -405,7 +438,9 @@ def _extract_short_yi(
 
     def move_pt(pt: tuple[float, float]) -> tuple[float, float]:
         x, y = pt
-        return (tmid_x + (x - smid_x) * sx, y + dy)
+        nx = tmid_x + (x - smid_x) * sx
+        ny = (y - src_slope * (x - smid_x)) + target_slope * (nx - tmid_x) + dy
+        return (nx, ny)
 
     return [(op, tuple(move_pt(p) for p in pts)) for op, pts in src]
 
@@ -455,36 +490,41 @@ def _lower_bodies(style, contours):
 
 def _extract_static_detached_top(style, contours, tt):
     left, right = _lower_bodies(style, contours)
+    slope_l, slope_r = MEN_SLOPES[style]
     bars = {
         "woodblock": ((85, 476, 795), (545, 929, 795)),
         "pen-writing": ((127, 433, 708), (537, 862, 723)),
         "regular": ((183, 480, 643), (562, 877, 689)),
         "fangsong": ((138, 471, 725), (543, 876, 722)),
     }[style]
-    return left + [_extract_short_yi(tt, style, *bars[0])], right + [_extract_short_yi(tt, style, *bars[1])]
+    return (
+        left + [_extract_short_yi(tt, style, *bars[0], slope_l)],
+        right + [_extract_short_yi(tt, style, *bars[1], slope_r)],
+    )
 
 
 def _extract_static_open_top(style, contours, tt):
     left, right = _lower_bodies(style, contours)
+    slope_l, slope_r = MEN_SLOPES[style]
     # Extend the outer jamb to the original height. The lower box keeps its
     # complete native turn; overlap lies inside the stem, never at an exposed cut.
     src_l, src_r = _static_jamb_sources(style, contours)
     if style == "regular":
         stem = src_l[0][:31] + [("lineTo", ((261, 606),)),
                                ("lineTo", ((251, 356),)), ("closePath", ())]
-        bar = _extract_short_yi(tt, style, 209, 480, 643)
+        bar = _extract_short_yi(tt, style, 209, 480, 643, slope_l)
     elif style == "pen-writing":
         stem = src_l[0][:5] + [("lineTo", ((189, 670),))] + src_l[0][12:]
-        bar = _extract_short_yi(tt, style, 155, 433, 708)
+        bar = _extract_short_yi(tt, style, 155, 433, 708, slope_l)
     elif style == "fangsong":
         stem = src_l[0][:13] + [("lineTo", ((229, 664),)),
                                ("lineTo", ((213, -86),))] + src_l[0][30:]
-        bar = _extract_short_yi(tt, style, 190, 471, 725)
+        bar = _extract_short_yi(tt, style, 190, 471, 725, slope_l)
     else:
         stem = [("moveTo", ((85, 832),)), ("lineTo", ((85, -153),)),
                 contours[4][9], ("lineTo", ((142, 771),)),
                 ("lineTo", ((158, 794),)), ("closePath", ())]
-        bar = _extract_short_yi(tt, style, 85, 476, 795)
+        bar = _extract_short_yi(tt, style, 85, 476, 795, slope_l)
     overlap_x = {"regular": 240, "pen-writing": 170,
                  "fangsong": 215, "woodblock": 120}[style]
     left = _subtract_rect(left, (-200, -300, overlap_x, 1000))
@@ -492,7 +532,7 @@ def _extract_static_open_top(style, contours, tt):
     left = _union_paths(_union_paths(left, [stem]), [bar])
 
     # The complete native 司 hook supplies a continuous top turn and stem.
-    # Shorten its horizontal shaft while retaining the terminal and hook width.
+    # Shorten its horizontal shaft while preserving its terminal, hook width, and exact 門 bar slope.
     rp = RecordingPen()
     tt.getGlyphSet()[tt.getBestCmap()[ord("司")]].draw(rp)
     idx = {"regular": 3, "pen-writing": 0, "fangsong": 0, "woodblock": 2}[style]
@@ -508,12 +548,15 @@ def _extract_static_open_top(style, contours, tt):
     # Preserve the outer 130 units, including the full hook and brush turn.
     anchor = sx1 - 130
     target_anchor = tx1 - 130
+    y_scale = (ty1 - ty0) / (sy1 - sy0)
+    si_slope = SI_TOP_SLOPES[style]
     def move(x, y):
-        nx = (tx0 + (x - sx0) * (target_anchor - tx0) / (anchor - sx0)
-              if x < anchor and y > 300 else x + tx1 - sx1)
-        if style == "fangsong" and y > 600:
-            y += (sx1 - x) * 0.065
-        return nx, ty0 + (y - sy0) * (ty1 - ty0) / (sy1 - sy0)
+        if x < anchor and y > 300:
+            nx = tx0 + (x - sx0) * (target_anchor - tx0) / (anchor - sx0)
+            y = y - si_slope * (x - anchor) + (slope_r / y_scale) * (nx - target_anchor)
+        else:
+            nx = x + tx1 - sx1
+        return nx, ty0 + (y - sy0) * y_scale
     hook = [(op, tuple(move(x, y) for x, y in pts)) for op, pts in hook]
     # Keep the lower 匚 and discard the duplicate right stem inside the overlap.
     inner_x = {"regular": 795, "pen-writing": 805, "fangsong": 793, "woodblock": 837}[style]
