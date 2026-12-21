@@ -6105,7 +6105,7 @@ export class Composer {
       let rX = x0, fY = y0, tX = x0
       for (const r of rings) {
         for (let i = 0; i < r.length; i += 2) {
-          if (r[i] > rX) { rX = r[i]; fY = r[i + 1] }
+          if (r[i] > rX || (r[i] === rX && r[i + 1] > fY)) { rX = r[i]; fY = r[i + 1] }
           if (r[i + 1] >= midY && r[i] > tX) tX = r[i]
         }
       }

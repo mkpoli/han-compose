@@ -3208,8 +3208,8 @@ class Composer:
             pts = np.vstack(rings)
             if not len(pts):
                 continue
-            right_idx = int(np.argmax(pts[:, 0]))
-            rx, fy = float(pts[right_idx, 0]), float(pts[right_idx, 1])
+            rx = float(pts[:, 0].max())
+            fy = float(pts[pts[:, 0] == rx, 1].max())
             upper = pts[pts[:, 1] >= mid_y]
             tx = float(upper[:, 0].max()) if len(upper) else x0
             # Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
