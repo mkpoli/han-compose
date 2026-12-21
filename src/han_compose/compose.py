@@ -5220,6 +5220,15 @@ class Composer:
         inner_fitted = False
         for i, child in enumerate(children):
             box = boxes[i]
+            # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
+            # interior box: placing the inner operand outside belongs to ⿸.
+            single_cavity = (
+                self._single_closed_cavity(groups[0], region or self.face)
+                if op == "⿴" and i == 1 and not outer_hosted else None
+            )
+            use_single_cavity = single_cavity is not None and _within(box, single_cavity) < ROOM_TRUST
+            if use_single_cavity:
+                box = single_cavity
             # Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can
             # meet the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
             if (i == 1 and op == "⿱" and isinstance(children[0], str) and children[0] in COVER_ROOTS
@@ -5248,13 +5257,17 @@ class Composer:
                     # beside 麦's sweep in 麺), growing up to the opening where that is larger
                     # (目 fills the room under 龵 in 看).
                     groups.append(self._node(child, box))
-                    opening = self._room(op, groups[0], region or self.face)
+                    opening = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
                     # The opening already includes stroke clearance from _room.
-                    limit = box if opening is None or _area(opening) <= _area(box) else opening
+                    limit = box if use_single_cavity or opening is None or _area(opening) <= _area(box) else opening
                     if outer_hosted and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
-                    feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+                    fit_anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2) if use_single_cavity else None
+                    feasible = _fit_inside(
+                        groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                        room=limit, anchor=fit_anchor, bounds=single_cavity if use_single_cavity else None,
+                    )
                     if op == "⿺" and outer_hosted:
                         self._descend_enclosure_stem(groups[0], groups[1], region or self.face)
                     inner_fitted = (feasible and region is None and outer_hosted and self.reuse and self.standalone is not None
@@ -5296,30 +5309,40 @@ class Composer:
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
                 # part keeps its learned box, kept clear of those strokes.
-                groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
-                _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=box)
+                if use_single_cavity and self._stretch(source.box, box) > STRETCH:
+                    groups.append(self._node(child, box))
+                else:
+                    groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
+                fit_anchor = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) if use_single_cavity else None
+                _fit_inside(
+                    groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                    room=box, anchor=fit_anchor, bounds=box if use_single_cavity else None,
+                )
                 continue
             if op in ENCLOSE and i == 1:
-                room = self._room(op, groups[0], region or self.face)
-                room = room and _shrunk(room, OPENING_SHARE)
-                if room is not None and (_within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
+                room = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
+                room = room if use_single_cavity else (room and _shrunk(room, OPENING_SHARE))
+                if room is not None and (use_single_cavity or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
                     # opening, from the host that best fits the opening, its proportions kept
                     # within `STRETCH`.
                     drawn, k = self._host(op, i, child, children[:1], room) or (drawn, k)
                     source = drawn.pieces[k]
-                    anchor = None
+                    anchor = ((room[0] + room[2]) / 2, (room[1] + room[3]) / 2) if use_single_cavity else None
                     if self._stretch(source.box, room) > STRETCH:
                         # No host draws it in a shape the opening takes (a flat 口 for 回's square one).
                         groups.append(self._node(child, room))
                         inner_fitted = (region is None and outer_hosted and self.reuse and self.standalone is not None
                                         and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
                                         and groups[1][0].part is self.font.glyph(child))
-                        anchor = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+                        anchor = anchor or ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
                     else:
                         groups.append([self._place(source, room, self.ink(drawn.char), f"learned {drawn.char}")])
-                    feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=room, anchor=anchor)
+                    feasible = _fit_inside(
+                        groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                        room=room, anchor=anchor, bounds=room if use_single_cavity else None,
+                    )
                     inner_fitted = inner_fitted and feasible
                     continue
             host_op = getattr(drawn, "op", "")
@@ -6155,6 +6178,87 @@ class Composer:
             part.fixed = True
         return outer + inner
 
+    def _single_closed_cavity(self, outer: list[Placed], region: Box, size: int = 96) -> Box | None:
+        """The largest inscribed rectangle inside the sole closed counter of `outer`, clear of its
+        ink. Returns None when `outer` has zero or multiple closed counters (ambiguous for ⿴)."""
+        rings = [ring for p in outer for ring in _rings(p.part.contours, p.contours())]
+        ink = fill(rings, size, region)
+        visited = np.zeros((size, size), dtype=bool)
+        queue: list[tuple[int, int]] = []
+        for i in range(size):
+            for r, c in ((0, i), (size - 1, i), (i, 0), (i, size - 1)):
+                if not ink[r, c] and not visited[r, c]:
+                    visited[r, c] = True
+                    queue.append((r, c))
+        head = 0
+        while head < len(queue):
+            r, c = queue[head]
+            head += 1
+            for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                if 0 <= nr < size and 0 <= nc < size and not ink[nr, nc] and not visited[nr, nc]:
+                    visited[nr, nc] = True
+                    queue.append((nr, nc))
+        min_pixels = max(12, round(size * size * 0.0018))
+        hole_count = 0
+        sole_hole: list[tuple[int, int]] | None = None
+        for r0 in range(size):
+            for c0 in range(size):
+                if ink[r0, c0] or visited[r0, c0]:
+                    continue
+                comp: list[tuple[int, int]] = [(r0, c0)]
+                visited[r0, c0] = True
+                h = 0
+                while h < len(comp):
+                    r, c = comp[h]
+                    h += 1
+                    for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                        if 0 <= nr < size and 0 <= nc < size and not ink[nr, nc] and not visited[nr, nc]:
+                            visited[nr, nc] = True
+                            comp.append((nr, nc))
+                if len(comp) >= min_pixels:
+                    hole_count += 1
+                    if hole_count > 1:
+                        return None
+                    sole_hole = comp
+        if sole_hole is None:
+            return None
+        hole = np.zeros((size, size), dtype=bool)
+        for r, c in sole_hole:
+            hole[r, c] = True
+        best = None
+        heights = np.zeros(size, int)
+        for row in range(size):
+            heights = np.where(hole[row], heights + 1, 0)
+            stack: list[int] = []
+            for col in range(size + 1):
+                h = int(heights[col]) if col < size else 0
+                while stack and heights[stack[-1]] >= h:
+                    top = stack.pop()
+                    height = int(heights[top])
+                    left = stack[-1] + 1 if stack else 0
+                    width = col - left
+                    if not height or not width:
+                        continue
+                    area_px = height * width
+                    if best is None or area_px > best[0]:
+                        best = (area_px, row - height + 1, row + 1, left, col)
+                stack.append(col)
+        if best is None:
+            return None
+        _, r0, r1, c0, c1 = best
+        w = (region[2] - region[0]) / size
+        h = (region[3] - region[1]) / size
+        margin_x = ROOM_MARGIN * self.font.stem[0][0] / max(w, 1e-6)
+        margin_y = ROOM_MARGIN * self.font.stem[0][0] / max(h, 1e-6)
+        pad_x = min(margin_x, (c1 - c0) * 0.2)
+        pad_y = min(margin_y, (r1 - r0) * 0.2)
+        return (
+            region[0] + (c0 + pad_x) * w,
+            region[3] - (r1 - pad_y) * h,
+            region[0] + (c1 - pad_x) * w,
+            region[3] - (r0 + pad_y) * h,
+        )
+
     def _room(self, op: str, outer: list[Placed], region: Box, size: int = 48) -> Box | None:
         """The largest empty box inside `region` that the placed enclosing part closes on its
         closed sides (`ENCLOSE`), at least `ROOM_MARGIN` stroke widths clear of its ink."""
@@ -6363,7 +6467,8 @@ class Composer:
                     ten_target = mapped(ten.box, donor.box, region)
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             outer = designed or self._node(children[0], region)
-            room = self._room(op, outer, region)
+            single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
+            room = single_cavity or self._room(op, outer, region)
             fit_bounds = room
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
@@ -6399,6 +6504,9 @@ class Composer:
                 inner = self._node(children[1], room)
             if op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
+            elif single_cavity is not None:
+                anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2)
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
