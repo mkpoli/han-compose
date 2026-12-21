@@ -598,16 +598,15 @@ def _extract_static_open_top(style, contours, tt):
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
     fonts_dir = _fonts_dir()
+    # Store only the six atomic half-jambs (3 left × 3 right); component-forms.js combines
+    # all 9 free ⿰<left><right> pairs at load time without duplicating contour data.
     out: dict[str, dict[str, list[list[list[Any]]]]] = {
-        "⿸厂コ": {},
-        "⿹𠃌匚": {},
-        "⿰⿸厂コ⿹𠃌匚": {},
-        "⿰戸⿹𠃌匚": {},
-        "⿾尸": {},
-        "⿰尸⿾尸": {},
-        "⿾戸": {},
-        "⿰戸⿾戸": {},
-        "⿰戸⿾尸": {},
+        "open_l": {},
+        "two_l": {},
+        "det_l": {},
+        "open_r": {},
+        "two_r": {},
+        "det_r": {},
     }
     for style, filename in FONT_FILES.items():
         tt = TTFont(fonts_dir / filename)
@@ -654,15 +653,12 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
             det_l = _contours_to_compact(dl_c, style, upm)
             det_r = _contours_to_compact(dr_c, style, upm)
 
-        out["⿸厂コ"][style] = [open_l]
-        out["⿹𠃌匚"][style] = [open_r]
-        out["⿰⿸厂コ⿹𠃌匚"][style] = [open_l + open_r]
-        out["⿰戸⿹𠃌匚"][style] = [det_l + open_r]
-        out["⿾尸"][style] = [two_r]
-        out["⿰尸⿾尸"][style] = [two_l + two_r]
-        out["⿾戸"][style] = [det_r]
-        out["⿰戸⿾戸"][style] = [det_l + det_r]
-        out["⿰戸⿾尸"][style] = [det_l + two_r]
+        out["open_l"][style] = [open_l]
+        out["two_l"][style] = [two_l]
+        out["det_l"][style] = [det_l]
+        out["open_r"][style] = [open_r]
+        out["two_r"][style] = [two_r]
+        out["det_r"][style] = [det_r]
     return out
 
 

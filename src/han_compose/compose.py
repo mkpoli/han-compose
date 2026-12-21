@@ -55,10 +55,12 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
 from . import stroke_check
-from .rate_forms import contains_rate_form, rate_part
-
+from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
+from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
+from ._raster import room as _mask_room
+from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
@@ -1013,6 +1015,7 @@ def operator(node: tuple) -> str:
     return f"{node[0]}[{node.note}]" if isinstance(node, Noted) else node[0]
 
 
+@lru_cache(maxsize=1 << 16)
 def key(node: Node) -> str:
     """A node written out again as a sequence."""
     return node if isinstance(node, str) else operator(node) + "".join(key(n) for n in node[1:])
@@ -1468,30 +1471,31 @@ class Font:
     def glyph(self, char: str) -> Part | None:
         """The glyph's outline at weight 400. Its heavy outline, and its stroke width where that is
         measured, are worked out when a contour is first asked for either (`Contour.weigh`)."""
+        if char in self._parts:
+            return self._parts[char]
         if (whole := full_form(char)) is not None:
             return self.glyph(whole)
-        if char not in self._parts:
-            part = None
-            name = self._name(char)
-            if name is None and len(char) == 1:
-                for fallback in self.fallbacks:
-                    if ord(char) in fallback.cmap:
-                        scale = fallback.scale
-                        pen = DecomposingRecordingPen(fallback.glyphs)
-                        fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                        contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
-                        self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
-                        part = Part(contours) if contours else None
-                        break
-            if name is not None:
-                light = DecomposingRecordingPen(self.light)
-                self.light[name].draw(light)
-                scale = self.scale
-                contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
-                            for ops, p in _contours(light, quadratic=self.static)]
-                self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
-                part = Part(contours) if contours else None
-            self._parts[char] = part
+        part = None
+        name = self._name(char)
+        if name is None and len(char) == 1:
+            for fallback in self.fallbacks:
+                if ord(char) in fallback.cmap:
+                    scale = fallback.scale
+                    pen = DecomposingRecordingPen(fallback.glyphs)
+                    fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
+                    contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
+                    self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
+                    part = Part(contours) if contours else None
+                    break
+        if name is not None:
+            light = DecomposingRecordingPen(self.light)
+            self.light[name].draw(light)
+            scale = self.scale
+            contours = [Contour(ops, p * scale + self.shift, LATER, LATER if self.static else None)
+                        for ops, p in _contours(light, quadratic=self.static)]
+            self._later(contours, lambda contours=contours: self._own_heavy(name, contours))
+            part = Part(contours) if contours else None
+        self._parts[char] = part
         return self._parts[char]
 
     @staticmethod
@@ -2545,6 +2549,8 @@ class Composer:
     _root_ranks: list[float] = field(default_factory=list, init=False, repr=False)
     _expanding: set[str] = field(default_factory=set, init=False, repr=False)
     _inks: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+    _ink_values: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
+    _aspects: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
     _crossed: dict[tuple[str, int], float] = field(default_factory=dict, init=False, repr=False)
     _own_counts: dict[str, int | None] = field(default_factory=dict, init=False, repr=False)
     #: Entries that depend on the exclusion, each as (value, characters its computation asked about).
@@ -2756,11 +2762,18 @@ class Composer:
     def ink(self, node: Node, part: Part | None = None, seen: frozenset[str] = frozenset()) -> float:
         """Permitted outline length, or an IDS estimate for missing and excluded glyphs. Unknown
         analyses use permitted 永, or one em of nominal outline when it is unavailable."""
-        if part is None:
-            part = self._rate_metric(node)
         if part is not None:
             return sum(c.length for c in part.contours)
-        self._reference_context()
+        # A host memo must observe this call's reference reads. Replaying a metric's earlier
+        # initialization reads can invalidate different cuts when the exclusion changes.
+        if self._frames:
+            self._reference_context()
+            return self._ink(node, seen)
+        return self._memo(self._ink_values, (node, seen), lambda: self._ink(node, seen))
+
+    def _ink(self, node: Node, seen: frozenset[str]) -> float:
+        if (part := self._rate_metric(node)) is not None:
+            return sum(c.length for c in part.contours)
         if isinstance(node, tuple):
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
@@ -2833,9 +2846,14 @@ class Composer:
     def aspect(self, node: Node, seen: frozenset[str] = frozenset()) -> float:
         """An operand's natural width over height: its glyph's, or for a sequence the operands'
         put side by side or stacked; an enclosure takes its enclosing operand's."""
+        if self._frames:
+            self._reference_context()
+            return self._aspect(node, seen)
+        return self._memo(self._aspects, (node, seen), lambda: self._aspect(node, seen))
+
+    def _aspect(self, node: Node, seen: frozenset[str]) -> float:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
-        self._reference_context()
         if isinstance(node, str):
             glyph = self.font.glyph(node) if node not in self.exclude else None
             if glyph is not None:
@@ -3087,6 +3105,8 @@ class Composer:
         entry stays while every character its computation asked about is excluded as it was."""
         if not isinstance(self.exclude, _Exclusion) or self.exclude.frames is not self._frames:
             self.exclude = _Exclusion(set.__iter__(self.exclude) if isinstance(self.exclude, _Exclusion) else self.exclude, self._frames)
+        if not self._reference_exclude and not set.__len__(self.exclude):
+            return
         excluded = frozenset(set.__iter__(self.exclude))
         if excluded:
             grown = excluded.union(*(self.twins.get(c, ()) for c in excluded))
@@ -3095,7 +3115,8 @@ class Composer:
                 excluded = grown
         changed = excluded ^ self._reference_exclude
         if changed:
-            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts):
+            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts,
+                          self._ink_values, self._aspects):
                 for k in [k for k, (_, asked) in store.items() if None in asked or not asked.isdisjoint(changed)]:
                     del store[k]
             self.__dict__.pop("_plain", None)
@@ -3210,6 +3231,118 @@ class Composer:
             if other != outer and count >= KIN_OUTER_HOSTS and (best is None or count > best[0]):
                 best = (count, other, tree)
         return None if best is None else (best[1], best[2], own)
+
+    def _tuck_sweep_upper(self, parts: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed] | None:
+        """Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
+        linearly compresses `[left_ink, top_max_x]` into `[left_ink, limit]` and stretches the bottom
+        tail `[top_max_x, right_ink]` across `[limit, right_ink]` so straight strokes stay straight and
+        brush curves keep their form. Returns None when no tuck is needed."""
+        x0, y0, _, y1 = low
+        if limit <= x0 or y1 <= y0:
+            return None
+        mid_y = y0 + (y1 - y0) * 0.45
+        top_max_x, r_max, l_min, found = x0, x0, float("inf"), False
+        for p in parts:
+            if p.target[0] >= inner_left or p.target[2] <= inner_left:
+                continue
+            rings = _rings(p.part.contours, p.contours())
+            if not rings:
+                continue
+            pts = np.vstack(rings)
+            if not len(pts):
+                continue
+            rx = float(pts[:, 0].max())
+            lx = float(pts[:, 0].min())
+            upper = pts[pts[:, 1] >= mid_y]
+            tx = float(upper[:, 0].max()) if len(upper) else x0
+            # Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
+            if rx > inner_left and tx < rx - (rx - x0) * 0.1 and tx > top_max_x:
+                top_max_x, r_max, l_min, found = tx, rx, lx, True
+        if not found or top_max_x <= limit or r_max <= top_max_x or limit <= l_min:
+            return None
+        s_left = (limit - l_min) / max(1.0, top_max_x - l_min)
+        s_right = (r_max - limit) / max(1.0, r_max - top_max_x)
+
+        def warp(arr: np.ndarray, src: Box, tgt: Box) -> np.ndarray:
+            sx = (tgt[2] - tgt[0]) / max(1.0, src[2] - src[0])
+            if sx <= 0:
+                return arr
+            tx = tgt[0] + (arr[:, 0] - src[0]) * sx
+            ntx = np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left,
+                           np.where(tx <= r_max, limit + (tx - top_max_x) * s_right, tx))
+            out = arr.copy()
+            out[:, 0] = src[0] + (ntx - tgt[0]) / sx
+            return out
+
+        out_parts: list[Placed] = []
+        for p in parts:
+            if p.target[0] >= inner_left:
+                out_parts.append(p)
+                continue
+            contours = [
+                Contour(c.ops, warp(c.light, p.source, p.target), warp(c.heavy, p.source, p.target),
+                        width=c.width, foreign=c.foreign, scaled=c.scaled, kindred=c.kindred)
+                for c in p.part.contours
+            ]
+            part = Part(contours)
+            nb = part.box
+            sx = (p.target[2] - p.target[0]) / max(1.0, p.source[2] - p.source[0])
+            sy = (p.target[3] - p.target[1]) / max(1.0, p.source[3] - p.source[1])
+            new_target = (
+                p.target[0] + (nb[0] - p.source[0]) * sx,
+                p.target[1] + (nb[1] - p.source[1]) * sy,
+                p.target[0] + (nb[2] - p.source[0]) * sx,
+                p.target[1] + (nb[3] - p.source[1]) * sy,
+            )
+            out_parts.append(Placed(part, nb, new_target, p.weight, p.native, p.origin, p.cut, p.fixed, p.spans))
+        return out_parts
+
+    def _described_sweep(self, op: str, outer: Node, box: Box, inner_box: Box,
+                         region: Box) -> tuple[list[Placed], Box] | None:
+        """A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in
+        the column left of the enclosed part's box, its lower part along the foot where the stack
+        sets it, so the enclosed part stands beside the upper part over the foot: the parts, and
+        the enclosed part's box cut to the room they leave it. None for any other outer."""
+        if op != "⿺" or not (isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿱"):
+            return None
+        stack = self._learned_boxes("⿱", [key(outer[1]), key(outer[2])], box)
+        if not stack:
+            return None
+        top, raw_low = stack
+        right = min(top[2], inner_box[0] - FACING[0])
+        if right - box[0] < (box[2] - box[0]) / 4:
+            return None
+        # Keep the foot clear of the upper part's underside when the learned stack overlaps them.
+        low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
+        low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
+        foot_node = outer[2]
+        raw_below = self._node(foot_node, low)
+        tucked = self._tuck_sweep_upper(raw_below, low, inner_box[0], right)
+        below = tucked if tucked is not None else raw_below
+        # For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
+        if tucked is not None and isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿽":
+            tucked_sweep = self._tuck_sweep_upper(self._node(foot_node[1], low), low, inner_box[0], right)
+            if tucked_sweep is not None:
+                sweep_y0 = min(p.target[1] for p in tucked_sweep)
+                sweep_y1 = max(p.target[3] for p in tucked_sweep)
+                dot_room = self._room("⿽", tucked_sweep, (low[0], max(low[1], sweep_y0), right, min(low[3], sweep_y1)))
+                dot_box = dot_room or (low[0], low[1] + (low[3] - low[1]) * 0.35,
+                                       min(right, low[0] + (right - low[0]) * 0.55), low[3])
+                max_w, max_h = (right - low[0]) * 0.45, (low[3] - low[1]) * 0.48
+                dw, dh = dot_box[2] - dot_box[0], dot_box[3] - dot_box[1]
+                if dw > max_w or dh > max_h:
+                    nw, nh = min(dw, max_w), min(dh, max_h)
+                    cx, cy = (dot_box[0] + dot_box[2]) / 2, (dot_box[1] + dot_box[3]) / 2
+                    dot_box = (cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2)
+                below = tucked_sweep + self._node(foot_node[2], dot_box)
+        parts = below + self._node(outer[1], (box[0], top[1], right, top[3]))
+        # A lower part rising at the right leaves the enclosed part only the room above it.
+        room = self._room(op, parts, region)
+        if room is None:
+            return parts, inner_box
+        cut = (max(room[0], inner_box[0]), max(room[1], inner_box[1]),
+               min(room[2], inner_box[2]), min(room[3], inner_box[3]))
+        return parts, cut if cut[0] < cut[2] and cut[1] < cut[3] else inner_box
 
     def _kin_outer(self, op: str, outer: Node, kin: tuple[str, tuple, tuple], inner: Node, box: Box,
                    inner_box: Box) -> list[Placed] | None:
@@ -4103,6 +4236,9 @@ class Composer:
         aspects = [self.aspect(c) for c in children]
         aspect = (region[2] - region[0]) / max(region[3] - region[1], 1)
         scored = []
+        # Many teachers share operands. Their metrics have the same exclusion context throughout
+        # this scan, and their dependencies have already reached its enclosing memo frame.
+        metrics = {}
         for char, tree, path in templates.get(op, []):
             if char in self.exclude:
                 continue
@@ -4115,8 +4251,12 @@ class Composer:
             if len(children) > 2 and not any(same):
                 # Three operands all unlike the teacher's are better shared as `SHARES` has it.
                 continue
-            gaps = [(abs(math.log(max(self.ink(t), 1) / i)), abs(math.log(self.aspect(t) / a)))
-                    for t, i, a in zip(here[1:], inks, aspects)]
+            gaps = []
+            for t, i, a in zip(here[1:], inks, aspects):
+                if t not in metrics:
+                    metrics[t] = max(self.ink(t), 1), self.aspect(t)
+                ink, natural_aspect = metrics[t]
+                gaps.append((abs(math.log(ink / i)), abs(math.log(natural_aspect / a))))
             if any(not s and max(g) > math.log(UNLIKE) for s, g in zip(same, gaps)):
                 continue
             unlike = sum(0 if s else 1 + g[0] + g[1] for s, g in zip(same, gaps))
@@ -5220,6 +5360,16 @@ class Composer:
         inner_fitted = False
         for i, child in enumerate(children):
             box = boxes[i]
+            # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
+            # interior box: placing the inner operand outside belongs to ⿸.
+            has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
+            single_cavity = (
+                self._single_closed_cavity(groups[0], region or self.face)
+                if op == "⿴" and i == 1 and not has_kept_room else None
+            )
+            use_single_cavity = single_cavity is not None and _within(box, single_cavity) < ROOM_TRUST
+            if use_single_cavity:
+                box = single_cavity
             # Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can
             # meet the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
             if (i == 1 and op == "⿱" and isinstance(children[0], str) and children[0] in COVER_ROOTS
@@ -5248,13 +5398,17 @@ class Composer:
                     # beside 麦's sweep in 麺), growing up to the opening where that is larger
                     # (目 fills the room under 龵 in 看).
                     groups.append(self._node(child, box))
-                    opening = self._room(op, groups[0], region or self.face)
+                    opening = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
                     # The opening already includes stroke clearance from _room.
-                    limit = box if opening is None or _area(opening) <= _area(box) else opening
+                    limit = box if use_single_cavity or opening is None or _area(opening) <= _area(box) else opening
                     if outer_hosted and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
-                    feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+                    fit_anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2) if use_single_cavity else None
+                    feasible = _fit_inside(
+                        groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                        room=limit, anchor=fit_anchor, bounds=single_cavity if use_single_cavity else None,
+                    )
                     if op == "⿺" and outer_hosted:
                         self._descend_enclosure_stem(groups[0], groups[1], region or self.face)
                     inner_fitted = (feasible and region is None and outer_hosted and self.reuse and self.standalone is not None
@@ -5272,6 +5426,12 @@ class Composer:
                         placed = as_kin and self._kin_outer(op, child, kin, children[1], as_kin[0], as_kin[1])
                         if placed:
                             boxes = as_kin
+                    if (not placed and op == "⿺" and isinstance(child, tuple)
+                            and len(child) == 3 and child[0] == "⿱"):
+                        swept = self._described_sweep(op, child, box, boxes[1], region or self.face)
+                        if swept is not None:
+                            placed, held = swept
+                            boxes = [boxes[0], held]
                     groups.append(placed or self._node(child, box))
                 continue
             drawn, k = part
@@ -5296,30 +5456,40 @@ class Composer:
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
                 # part keeps its learned box, kept clear of those strokes.
-                groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
-                _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=box)
+                if use_single_cavity and self._stretch(source.box, box) > STRETCH:
+                    groups.append(self._node(child, box))
+                else:
+                    groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
+                fit_anchor = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) if use_single_cavity else None
+                _fit_inside(
+                    groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                    room=box, anchor=fit_anchor, bounds=box if use_single_cavity else None,
+                )
                 continue
             if op in ENCLOSE and i == 1:
-                room = self._room(op, groups[0], region or self.face)
-                room = room and _shrunk(room, OPENING_SHARE)
-                if room is not None and (_within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
+                room = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
+                room = room if use_single_cavity else (room and _shrunk(room, OPENING_SHARE))
+                if room is not None and (use_single_cavity or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
                     # opening, from the host that best fits the opening, its proportions kept
                     # within `STRETCH`.
                     drawn, k = self._host(op, i, child, children[:1], room) or (drawn, k)
                     source = drawn.pieces[k]
-                    anchor = None
+                    anchor = ((room[0] + room[2]) / 2, (room[1] + room[3]) / 2) if use_single_cavity else None
                     if self._stretch(source.box, room) > STRETCH:
                         # No host draws it in a shape the opening takes (a flat 口 for 回's square one).
                         groups.append(self._node(child, room))
                         inner_fitted = (region is None and outer_hosted and self.reuse and self.standalone is not None
                                         and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
                                         and groups[1][0].part is self.font.glyph(child))
-                        anchor = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+                        anchor = anchor or ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
                     else:
                         groups.append([self._place(source, room, self.ink(drawn.char), f"learned {drawn.char}")])
-                    feasible = _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=room, anchor=anchor)
+                    feasible = _fit_inside(
+                        groups[0], groups[1], region or self.face, self.font.stem[0][0],
+                        room=room, anchor=anchor, bounds=room if use_single_cavity else None,
+                    )
                     inner_fitted = inner_fitted and feasible
                     continue
             host_op = getattr(drawn, "op", "")
@@ -6155,51 +6325,97 @@ class Composer:
             part.fixed = True
         return outer + inner
 
+    def _single_closed_cavity(self, outer: list[Placed], region: Box, size: int = 96) -> Box | None:
+        """The largest inscribed rectangle inside the sole closed counter of `outer`, clear of its
+        ink. Returns None when `outer` has zero or multiple closed counters (ambiguous for ⿴)."""
+        rings = [ring for p in outer for ring in _rings(p.part.contours, p.contours())]
+        ink = fill(rings, size, region)
+        visited = np.zeros((size, size), dtype=bool)
+        queue: list[tuple[int, int]] = []
+        for i in range(size):
+            for r, c in ((0, i), (size - 1, i), (i, 0), (i, size - 1)):
+                if not ink[r, c] and not visited[r, c]:
+                    visited[r, c] = True
+                    queue.append((r, c))
+        head = 0
+        while head < len(queue):
+            r, c = queue[head]
+            head += 1
+            for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                if 0 <= nr < size and 0 <= nc < size and not ink[nr, nc] and not visited[nr, nc]:
+                    visited[nr, nc] = True
+                    queue.append((nr, nc))
+        min_pixels = max(12, round(size * size * 0.0018))
+        hole_count = 0
+        sole_hole: list[tuple[int, int]] | None = None
+        for r0 in range(size):
+            for c0 in range(size):
+                if ink[r0, c0] or visited[r0, c0]:
+                    continue
+                comp: list[tuple[int, int]] = [(r0, c0)]
+                visited[r0, c0] = True
+                h = 0
+                while h < len(comp):
+                    r, c = comp[h]
+                    h += 1
+                    for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                        if 0 <= nr < size and 0 <= nc < size and not ink[nr, nc] and not visited[nr, nc]:
+                            visited[nr, nc] = True
+                            comp.append((nr, nc))
+                if len(comp) >= min_pixels:
+                    hole_count += 1
+                    if hole_count > 1:
+                        return None
+                    sole_hole = comp
+        if sole_hole is None:
+            return None
+        hole = np.zeros((size, size), dtype=bool)
+        for r, c in sole_hole:
+            hole[r, c] = True
+        best = None
+        heights = np.zeros(size, int)
+        for row in range(size):
+            heights = np.where(hole[row], heights + 1, 0)
+            stack: list[int] = []
+            for col in range(size + 1):
+                h = int(heights[col]) if col < size else 0
+                while stack and heights[stack[-1]] >= h:
+                    top = stack.pop()
+                    height = int(heights[top])
+                    left = stack[-1] + 1 if stack else 0
+                    width = col - left
+                    if not height or not width:
+                        continue
+                    area_px = height * width
+                    if best is None or area_px > best[0]:
+                        best = (area_px, row - height + 1, row + 1, left, col)
+                stack.append(col)
+        if best is None:
+            return None
+        _, r0, r1, c0, c1 = best
+        w = (region[2] - region[0]) / size
+        h = (region[3] - region[1]) / size
+        margin_x = ROOM_MARGIN * self.font.stem[0][0] / max(w, 1e-6)
+        margin_y = ROOM_MARGIN * self.font.stem[0][0] / max(h, 1e-6)
+        pad_x = min(margin_x, (c1 - c0) * 0.2)
+        pad_y = min(margin_y, (r1 - r0) * 0.2)
+        return (
+            region[0] + (c0 + pad_x) * w,
+            region[3] - (r1 - pad_y) * h,
+            region[0] + (c1 - pad_x) * w,
+            region[3] - (r0 + pad_y) * h,
+        )
+
     def _room(self, op: str, outer: list[Placed], region: Box, size: int = 48) -> Box | None:
         """The largest empty box inside `region` that the placed enclosing part closes on its
         closed sides (`ENCLOSE`), at least `ROOM_MARGIN` stroke widths clear of its ink."""
         rings = [ring for p in outer for ring in _rings(p.part.contours, p.contours())]
         ink = fill(rings, size, region)
         margin = max(1, round(ROOM_MARGIN * self.font.stem[0][0] / ((region[2] - region[0]) / size)))
-        grown = ink.copy()
-        for _ in range(margin):
-            step = grown.copy()
-            step[1:] |= grown[:-1]
-            step[:-1] |= grown[1:]
-            step[:, 1:] |= grown[:, :-1]
-            step[:, :-1] |= grown[:, 1:]
-            grown = step
-        free = ~grown
-        best_open, best, heights = None, None, np.zeros(size, int)
-        for row in range(size):
-            heights = np.where(free[row], heights + 1, 0)
-            stack: list[int] = []
-            for col in range(size + 1):
-                h = heights[col] if col < size else 0
-                while stack and heights[stack[-1]] >= h:
-                    top = stack.pop()
-                    height, left = heights[top], (stack[-1] + 1 if stack else 0)
-                    width = col - left
-                    if not height or not width:
-                        continue
-                    r0, r1, c0, c1 = row - height + 1, row + 1, left, col
-                    # Each closed side must have ink between the room and the region's edge.
-                    sides = {"L": ink[r0:r1, :c0], "R": ink[r0:r1, c1:], "T": ink[:r0, c0:c1], "B": ink[r1:, c0:c1]}
-                    if all(sides[side].any() for side in ENCLOSE[op]):
-                        area = height * width
-                        if best is None or area > best[0]:
-                            best = (area, r0, r1, c0, c1)
-                        # A lower-right enclosure (⿽) opens above and to the left: prefer a room
-                        # whose open sides have no enclosing ink (above 弋/戈's bar, not under it).
-                        if (op == "⿽" and not sides["T"].any() and not sides["L"].any()
-                                and (best_open is None or area > best_open[0])):
-                            best_open = (area, r0, r1, c0, c1)
-                stack.append(col)
-        if best_open is not None:
-            best = best_open
+        best = _mask_room(ink, margin, ENCLOSE[op], op == "⿽")
         if best is None:
             return None
-        _, r0, r1, c0, c1 = best
+        r0, r1, c0, c1 = best
         w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
         return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
 
@@ -6363,7 +6579,8 @@ class Composer:
                     ten_target = mapped(ten.box, donor.box, region)
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             outer = designed or self._node(children[0], region)
-            room = self._room(op, outer, region)
+            single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
+            room = single_cavity or self._room(op, outer, region)
             fit_bounds = room
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
@@ -6399,6 +6616,9 @@ class Composer:
                 inner = self._node(children[1], room)
             if op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
+            elif single_cavity is not None:
+                anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2)
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -7020,14 +7240,8 @@ def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -
     box = (0.0, ASCENT - EM, EM, ASCENT)
     ma = fill([r for p in a for r in _rings(p.part.contours, p.contours())], size, box)
     mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
-    if axis == 0:
-        ma, mb = ma.T, mb.T
-    gaps = []
-    for line in range(size):
-        ra, rb = np.nonzero(ma[:, line])[0], np.nonzero(mb[:, line])[0]
-        if len(ra) and len(rb):
-            gaps.append(rb.min() - ra.max())
-    return np.array(gaps, dtype=float) * EM / size if len(gaps) >= 5 else None
+    gaps = _mask_gaps(ma, mb, axis)
+    return gaps * EM / size if gaps is not None else None
 
 
 # ------------------------------------------------------------------ output
@@ -7319,18 +7533,6 @@ def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bo
         if all((bar & ~ref).sum() > .25 * bar.sum() for ref in references):
             return True
     return False
-
-
-def _grown_mask(mask: np.ndarray, by: int) -> np.ndarray:
-    """A mask grown by `by` pixels along rows and columns."""
-    for _ in range(by):
-        grown = mask.copy()
-        grown[1:] |= mask[:-1]
-        grown[:-1] |= mask[1:]
-        grown[:, 1:] |= mask[:, :-1]
-        grown[:, :-1] |= mask[:, 1:]
-        mask = grown
-    return mask
 
 
 def _shape(part: Part, size: int = 40) -> np.ndarray:

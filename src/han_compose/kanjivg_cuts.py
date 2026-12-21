@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from . import compose as C
+from ._raster import nearest_distances
 
 KVG = "{http://kanjivg.tagaini.net}"
 KANJIVG_URL = "https://github.com/KanjiVG/kanjivg/releases/download/r20260714/kanjivg-20260714.xml.gz"
@@ -213,11 +214,7 @@ class Cutter:
             units = C._units(glyph.contours)
             for unit in units:
                 m = C.fill(C._rings(unit, [c.light for c in unit]), SIZE, glyph.box)
-                for _ in range(GROW):
-                    g = m.copy()
-                    g[1:] |= m[:-1]; g[:-1] |= m[1:]; g[:, 1:] |= m[:, :-1]; g[:, :-1] |= m[:, 1:]
-                    m = g
-                masks.append(m)
+                masks.append(C._grown_mask(m, GROW))
             owners = [set() for _ in units]
             # Each outline's ink as points, to measure how far a centreline runs from it.
             inks = []
@@ -227,8 +224,7 @@ class Cutter:
             def gap(points, ink):
                 if not len(ink) or not len(points):
                     return 1e9
-                d = np.sqrt(((points[:, None, :] - ink[None, :, :]) ** 2).sum(-1))
-                return float(d.min(axis=1).mean())
+                return float(nearest_distances(points, ink).mean())
             far = 0.0
             limit = 1.5 * self.c.font.stem[0][0] * 1.5
             unmatched: list[int] = []

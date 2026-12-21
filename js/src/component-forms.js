@@ -22,6 +22,7 @@ import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
+import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -233,45 +234,51 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
 }
-// Gate jambs ⿸厂コ, ⿹𠃌匚, and ⿰⿸厂コ⿹𠃌匚 (open top-inner vertical), plus 2-bar ⿾尸 / ⿰尸⿾尸, from native 門.
-for (const [style, groups] of Object.entries(gateJambForms['⿸厂コ'])) {
-  (styles[style] ??= new Map()).set('⿸厂コ', { ...formOf(groups), donors: ['門'] })
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
-  (styles[style] ??= new Map()).set('⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
-  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿹𠃌匚'])) {
+// Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
+const GATE_LEFT_SPECS = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['two_l', ['尸'], ['門']],
+  ['det_l', ['戸', '户', '⿱一尸'], ['門', '言']],
+]
+const GATE_RIGHT_SPECS = [
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+const GATE_STANDALONE_HALVES = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+for (const style of Object.keys(gateJambForms.open_l)) {
   const map = styles[style] ??= new Map()
-  const form = { ...formOf(groups), donors: ['門', '司', '言'] }
-  for (const key of ['⿰戸⿹𠃌匚', '⿰户⿹𠃌匚']) map.set(key, form)
+  for (const [slot, keys, donors] of GATE_STANDALONE_HALVES) {
+    const form = { ...formOf(gateJambForms[slot][style]), atomic: true, donors }
+    for (const key of keys) map.set(key, form)
+  }
+  for (const [lSlot, lKeys, lDonors] of GATE_LEFT_SPECS) {
+    for (const [rSlot, rKeys, rDonors] of GATE_RIGHT_SPECS) {
+      const merged = [gateJambForms[lSlot][style][0], gateJambForms[rSlot][style][0]]
+      const donors = [...new Set([...lDonors, ...rDonors])]
+      const form = { ...formOf(merged), donors }
+      for (const lk of lKeys) {
+        for (const rk of rKeys) map.set(`⿰${lk}${rk}`, form)
+      }
+    }
+  }
 }
-for (const [style, groups] of Object.entries(gateJambForms['⿾尸'])) {
-  const form = { ...formOf(groups), donors: ['門'] }
+// ⿴尸一 (&X-00094; / {95} / &CDP-89CE;) and ⿴尸⿰丨丨 (⿴尸〢) across all six faces.
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸一'])) {
+  const form = { ...formOf(groups), donors: ['尸'] }
   const map = styles[style] ??= new Map()
-  for (const key of ['⿾尸', '#(-𠃌丨b一)']) map.set(key, form)
+  for (const key of ['⿴尸一', '&X-00094;', '{95}', '&CDP-89CE;']) map.set(key, form)
 }
-for (const [style, groups] of Object.entries(gateJambForms['⿰尸⿾尸'])) {
-  const form = { ...formOf(groups), donors: ['門'] }
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸⿰丨丨'])) {
+  const donors = style === 'sans' || style === 'serif' ? ['尸', '罒'] : ['尸']
+  const form = { ...formOf(groups), donors }
   const map = styles[style] ??= new Map()
-  for (const key of ['⿰尸⿾尸', '⿰尸#(-𠃌丨b一)']) map.set(key, form)
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿾戸'])) {
-  const form = { ...formOf(groups), donors: ['門'] }
-  const map = styles[style] ??= new Map()
-  for (const key of ['⿾戸', '⿱一⿾尸', '⿱一#(-𠃌丨b一)']) map.set(key, form)
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾戸'])) {
-  const form = { ...formOf(groups), donors: ['門'] }
-  const map = styles[style] ??= new Map()
-  for (const key of ['⿰戸⿾戸', '⿰戸⿱一⿾尸', '⿰戸⿱一#(-𠃌丨b一)', '⿰⿱一尸⿱一⿾尸', '⿰⿱一尸⿱一#(-𠃌丨b一)']) map.set(key, form)
-}
-for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾尸'])) {
-  const form = { ...formOf(groups), donors: ['門'] }
-  const map = styles[style] ??= new Map()
-  for (const key of ['⿰戸⿾尸', '⿰戸#(-𠃌丨b一)', '⿰⿱一尸⿾尸', '⿰⿱一尸#(-𠃌丨b一)']) map.set(key, form)
+  for (const key of ['⿴尸⿰丨丨', '⿴尸〢']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
