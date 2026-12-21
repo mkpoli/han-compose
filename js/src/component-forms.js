@@ -18,6 +18,9 @@ import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
+import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
+import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
+import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -208,6 +211,58 @@ for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
   const form = { ...formOf(groups), donors: ['虍'] }
   const map = styles[style] ??= new Map()
   for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
+}
+// {16} (bottom of 鼠: ⿲𠄌⺀⿲𠄌⺀㇂ / &CDP-8D46; / &X-00016; / ㇯鼠臼), cut from each face's 鼠.
+for (const [style, groups] of Object.entries(shuBottomForms)) {
+  const form = { ...formOf(groups), donors: ['鼠'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{16}', '&CDP-8D46;', '&X-00016;', '⿲𠄌⺀⿲𠄌⺀㇂', '㇯鼠臼']) map.set(key, form)
+}
+// Open-bottom 𦥑 (U+26951) for the four non-Noto faces, avoiding foreign fallbacks and closed-bottom hosts.
+for (const [style, groups] of Object.entries(jiuOpenForms)) {
+  const donors = style === 'woodblock' ? ['鼠'] : style === 'fangsong' ? ['臼'] : ['𦥑']
+  const rootBox = style === 'woodblock' ? [140, -60, 860, 820] : undefined
+  ;(styles[style] ??= new Map()).set('𦥑', { ...formOf(groups), donors, ...(rootBox ? { rootBox } : {}) })
+}
+// Gate jambs ⿸厂コ, ⿹𠃌匚, and ⿰⿸厂コ⿹𠃌匚 (open top-inner vertical), plus 2-bar ⿾尸 / ⿰尸⿾尸, from native 門.
+for (const [style, groups] of Object.entries(gateJambForms['⿸厂コ'])) {
+  (styles[style] ??= new Map()).set('⿸厂コ', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿹𠃌匚'])) {
+  (styles[style] ??= new Map()).set('⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰⿸厂コ⿹𠃌匚'])) {
+  (styles[style] ??= new Map()).set('⿰⿸厂コ⿹𠃌匚', { ...formOf(groups), donors: ['門'] })
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿹𠃌匚'])) {
+  const map = styles[style] ??= new Map()
+  const form = { ...formOf(groups), donors: ['門', '司', '言'] }
+  for (const key of ['⿰戸⿹𠃌匚', '⿰户⿹𠃌匚']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿾尸', '#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰尸⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿰尸⿾尸', '⿰尸#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿾戸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿾戸', '⿱一⿾尸', '⿱一#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾戸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿰戸⿾戸', '⿰戸⿱一⿾尸', '⿰戸⿱一#(-𠃌丨b一)', '⿰⿱一尸⿱一⿾尸', '⿰⿱一尸⿱一#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿰戸⿾尸', '⿰戸#(-𠃌丨b一)', '⿰⿱一尸⿾尸', '⿰⿱一尸#(-𠃌丨b一)']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from

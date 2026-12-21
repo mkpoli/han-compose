@@ -386,6 +386,18 @@ SEARCHED = 1.0
 #: An enclosure cut by its enclosing operand's template (`Composer._guided`): how many KanjiVG cuts
 #: make the template, at what size, grown by how many pixels, and how much of an outline must lie on
 #: it to go with the enclosing part.
+#: Enclosing frames whose KanjiVG hosts use a regional/simplified twin with the same silhouette
+#: (`_enclosing_ink`): KanjiVG labels 房/扉/雇/扇 with 戸, so 戶 and 户 borrow 戸's mask to guide
+#: cutting their own native hosts (戾, 扃, 扆, 戽, 扅, 扊) without substituting contours.
+ENCLOSING_TEMPLATE_PEERS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("⿸", "戶"): ("戸",),
+    ("⿸", "户"): ("戸",),
+    ("⿵", "门"): ("門",),
+    ("⿵", "风"): ("風",),
+    ("⿺", "风"): ("風",),
+    ("⿺", "麥"): ("麦",),
+}
+
 TEMPLATES = 5
 TEMPLATE_SIZE = 48
 TEMPLATE_GROW = 1
@@ -3119,16 +3131,19 @@ class Composer:
         def mean() -> np.ndarray | None:
             hosts, _ = self._index
             masks = []
-            for char, tree, path, i in hosts.get((slot(op, 0), operand), []) if self.kvg is not None else []:
-                if len(masks) >= TEMPLATES:
+            for peer in (operand, *ENCLOSING_TEMPLATE_PEERS.get((op, operand), ())):
+                if len(masks) >= 3:
                     break
-                if char in self.exclude:
-                    continue
-                found = self.kvg.host_node(char, tree, path)
-                if found is not None and len(found.pieces) == 2:
-                    piece = found.pieces[i]
-                    frame = Part([c for p in found.pieces for c in p.contours]).box
-                    masks.append(fill(_rings(piece.contours, [c.light for c in piece.contours], steps=2), TEMPLATE_SIZE, frame))
+                for char, tree, path, i in hosts.get((slot(op, 0), peer), []) if self.kvg is not None else []:
+                    if len(masks) >= TEMPLATES:
+                        break
+                    if char in self.exclude:
+                        continue
+                    found = self.kvg.host_node(char, tree, path)
+                    if found is not None and len(found.pieces) == 2:
+                        piece = found.pieces[i]
+                        frame = Part([c for p in found.pieces for c in p.contours]).box
+                        masks.append(fill(_rings(piece.contours, [c.light for c in piece.contours], steps=2), TEMPLATE_SIZE, frame))
             return np.mean(masks, axis=0) if len(masks) >= 3 else None
         return self._memo(self._templates, (op, operand), mean)
 

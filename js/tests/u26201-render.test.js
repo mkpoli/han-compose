@@ -59,8 +59,8 @@ test('all nine whole characters are visually distinguishable, with native exteri
   expect(() => renderU26201('missing', null)).toThrow(RangeError)
 })
 
-test('the short stroke is detached in the first drawing and both joined turns have solid junctions', () => {
-  for (const [id, rings] of [['detached', 2], ['folded', 1], ['returning', 1]]) {
+test('detached forms keep two rings and folded turns have solid single-ring junctions', () => {
+  for (const [id, rings] of [['detached', 2], ['folded', 1], ['returning', 2], ['folded-returning', 1]]) {
     expect(pathRings(yaoOutline(id).d, 16)).toHaveLength(rings)
   }
 })

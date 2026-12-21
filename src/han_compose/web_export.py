@@ -1577,6 +1577,7 @@ def add_kin(composer: C.Composer, out: Path, root: Path | None = None, dry_run: 
 
 def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
     """Ship the release's own source attributions and licence texts with its cuts."""
+    import re
     import shutil
 
     cutter = getattr(composer, "decompose", None)
@@ -1592,8 +1593,9 @@ def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
         texts.append(relative.as_posix())
-    return {"fields": ["p/ hosts[].c", "parity"], "name": "han-decompose v0.1.0",
-            "url": "https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0",
+    tag = root.name if re.fullmatch(r"v\d+\.\d+\.\d+", root.name) else "v0.1.0"
+    return {"fields": ["p/ hosts[].c", "parity"], "name": f"han-decompose {tag}",
+            "url": f"https://github.com/mkpoli/han-decompose/releases/tag/{tag}",
             "sources": "han-decompose/sources.json", "texts": texts}
 
 

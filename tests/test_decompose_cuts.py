@@ -354,3 +354,100 @@ def test_separate_stroke_rescue_needs_enough_evidence(monkeypatch):
     assert not c._counted(piece, "⿶", 0, "凵")
     monkeypatch.setattr(c, "strokes", lambda *args, stroke_grain=False: {3: 20, 2: 1} if stroke_grain else {3: 20, 2: 10})
     assert c._counted(piece, "⿷", 0, "匚")
+
+
+def test_format_2_piece_and_subpiece_outline_cuts(tmp_path):
+    """Format 2.0 shards supply both contour-index piece cuts and reconstructed subpiece outlines."""
+    rel = tmp_path / "run"
+    (rel / "cuts" / "wenjin@2").mkdir(parents=True)
+    (rel / "outlines" / "wenjin@2").mkdir(parents=True)
+    (rel / "fonts.json").write_text(json.dumps({
+        "format": "han-decompose/fonts@2.0",
+        "fonts": [{"id": "wenjin@2", "sha256": "wenjin-sha", "grain": "piece"}],
+    }), encoding="utf-8")
+
+    # Contour-based piece cut for 明 (U+660E) + subpiece reconstructed outline cut for 林 (U+6797).
+    outline_a = [["MLLL", [0, 0, 40000, 0, 40000, 80000, 0, 80000]]]
+    outline_b = [["MLLL", [50000, 0, 90000, 0, 90000, 80000, 50000, 80000]]]
+    for block, glyph_entries, readings in (
+        (
+            "066",
+            {"U+660E": {"contours": [[], []], "pieces": [[0], [1]]}},
+            [{
+                "complete": True,
+                "glyph": "wenjin@2/U+660E",
+                "layer": [],
+                "method": {"grain": "piece"},
+                "text": "⿰日月",
+                "tree": "⿰日月",
+                "cuts": [
+                    {"path": [0], "contours": [0], "status": "accepted", "evidence": {"fit": 0.85}},
+                    {"path": [1], "contours": [1], "status": "accepted", "evidence": {"fit": 0.82}},
+                ],
+            }],
+        ),
+        (
+            "067",
+            {"U+6797": {"contours": [[]], "pieces": [[0]]}},
+            [{
+                "complete": True,
+                "glyph": "wenjin@2/U+6797",
+                "layer": [],
+                "method": {"grain": "subpiece"},
+                "text": "⿰木木",
+                "tree": "⿰木木",
+                "cuts": [
+                    {"path": [0], "contours": [0], "outline": outline_a, "status": "accepted", "evidence": {"fit": 0.80}},
+                    {"path": [1], "contours": [0], "outline": outline_b, "status": "accepted", "evidence": {"fit": 0.78}},
+                ],
+            }],
+        ),
+    ):
+        (rel / "outlines" / "wenjin@2" / f"{block}.json.gz").write_bytes(gzip.compress(json.dumps({
+            "format": "han-decompose/outlines@2.0",
+            "glyphs": glyph_entries,
+        }).encode()))
+        (rel / "cuts" / "wenjin@2" / f"{block}.json.gz").write_bytes(gzip.compress(json.dumps({
+            "format": "han-decompose/cuts@2.0",
+            "font": "wenjin@2",
+            "readings": readings,
+        }).encode()))
+
+    c0 = C.Contour([("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)],
+                   np.array([[0.0, 0.0], [400.0, 0.0], [400.0, 800.0], [0.0, 800.0]]),
+                   np.array([[0.0, 0.0], [400.0, 0.0], [400.0, 800.0], [0.0, 800.0]]), None)
+    c1 = C.Contour([("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)],
+                   np.array([[500.0, 0.0], [900.0, 0.0], [900.0, 800.0], [500.0, 800.0]]),
+                   np.array([[500.0, 0.0], [900.0, 0.0], [900.0, 800.0], [500.0, 800.0]]), None)
+    glyphs = {"明": C.Part([c0, c1]), "林": C.Part([c0])}
+    font = SimpleNamespace(
+        sha256="main-sha",
+        static=False,
+        shift=np.array([0.0, 0.0]),
+        fallbacks=[SimpleNamespace(sha256="wenjin-sha")],
+        source_sha256=lambda ch: "wenjin-sha" if ch in glyphs else None,
+        own=lambda ch: False,
+        glyph=lambda ch: glyphs.get(ch),
+    )
+
+    cutter = D.DecomposeCutter.of(font, release_dir=rel)
+    assert cutter is not None
+
+    h_piece = cutter.host_node("明", C.parse("⿰日月"), ())
+    assert h_piece is not None and len(h_piece.pieces) == 2
+    assert h_piece.pieces[0].contours == [c0] and h_piece.pieces[1].contours == [c1]
+
+    h_sub = cutter.host_node("林", C.parse("⿰木木"), ())
+    assert h_sub is not None and len(h_sub.pieces) == 2
+    assert h_sub.pieces[0].box == (0.0, 0.0, 400.0, 800.0)
+    assert h_sub.pieces[1].box == (500.0, 0.0, 900.0, 800.0)
+
+
+def test_default_release_picks_highest_semver(tmp_path, monkeypatch):
+    monkeypatch.setattr(D, "RELEASE_ROOT", tmp_path)
+    monkeypatch.setattr(D, "DEFAULT_RELEASE", tmp_path / "v0.1.0")
+    for ver in ("v0.1.0", "v0.2.0", "v0.10.0"):
+        d = tmp_path / ver
+        d.mkdir()
+        (d / "fonts.json").write_text("{}")
+    assert D.default_release() == tmp_path / "v0.10.0"
