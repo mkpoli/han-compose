@@ -1210,7 +1210,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                         "pairs": sorted(pairs) if pairs is not None else None,
                         "parity": parity, "held_out": held_out}, ensure_ascii=False, sort_keys=True)
     if dirty or commit == "unknown" or not marker.exists() or marker.read_text(encoding="utf-8") != stamp:
-        for folder in (WORK, "g", "p"):
+        for folder in (WORK, "g", "p", "han-decompose"):
             if (out / folder).exists():
                 shutil.rmtree(out / folder)
         for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"):
@@ -1388,6 +1388,9 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             ],
         },
     }
+    if (notice := _decompose_notice(composer, out)) is not None:
+        manifest["licences"]["sources"].append(notice)
+        manifest["files"]["licences"].extend(notice["texts"])
     (out / VARIANTS).unlink(missing_ok=True)
     _write_variants(out, manifest, chars & variant_choices(composer.font))
     _write_manifest(out, manifest)
@@ -1414,7 +1417,8 @@ def _inputs(composer: C.Composer) -> dict:
     layout_path = getattr(composer.layout, "path", None) or (cache_root() / "compose" / L.layout_file(style.name))
     return {"layout_sha256": hashlib.sha256(Path(layout_path).read_bytes()).hexdigest() if Path(layout_path).exists() else None,
             "font_sha256": {source.file: source.sha256 for source in (style.font, *style.fallbacks)},
-            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256}}
+            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256},
+            "decompose_stamp": composer.decompose.fingerprint() if getattr(composer, "decompose", None) else None}
 
 
 def add(composer: C.Composer, out: Path, keys: Iterable[str], name: str, root: Path | None = None,
@@ -1569,6 +1573,28 @@ def add_kin(composer: C.Composer, out: Path, root: Path | None = None, dry_run: 
     if not (out / WORK / KIN).exists():
         _replace(out / WORK / KIN, _dump(kin_table(composer, lower, log)))
     return {"kins": len(kins), "probe": len(kins)}
+
+
+def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
+    """Ship the release's own source attributions and licence texts with its cuts."""
+    import shutil
+
+    cutter = getattr(composer, "decompose", None)
+    if cutter is None:
+        return None
+    root = cutter.release_dir
+    paths = [root / name for name in ("README.md", "fonts.json", "sources.json")]
+    paths.extend(sorted((root / "LICENSES").glob("*.txt")))
+    texts = []
+    for path in paths:
+        relative = Path("han-decompose") / path.relative_to(root)
+        target = out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        texts.append(relative.as_posix())
+    return {"fields": ["p/ hosts[].c", "parity"], "name": "han-decompose v0.1.0",
+            "url": "https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0",
+            "sources": "han-decompose/sources.json", "texts": texts}
 
 
 def _write_manifest(out: Path, manifest: dict) -> None:

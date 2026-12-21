@@ -190,3 +190,29 @@ A drawing reports the widths it was brought to as `stroke`.
   cell and return parts at scale 1) scales the `width` they carry by the same factors. Left at the
   glyph's own width, a foot swept in a half-size cell was read as already thick enough and came out
   lighter than the strokes beside it.
+
+### Never non-uniformly scale multi-axis glyphs directly
+
+Synthesizing a missing glyph by affinely mapping a multi-axis donor glyph (such as `丅` or `工`)
+into a box of a different aspect ratio (`sx != sy`) distorts its strokes: strokes perpendicular to
+the compressed axis thin out by the smaller scale factor while strokes parallel to it stay thick,
+and brush terminals or serifs squash unevenly. Because the rewritten contours bypass `_balance`,
+the composer cannot compensate for the mismatched stem widths.
+
+**Root cause:** Raw bounding-box scaling treats outlines as elastic rubber sheets instead of
+strokes with fixed typographic stem weights. Compressing a square glyph into a 2:1 horizontal band
+halves its horizontal stem weight while leaving its vertical stem weight nearly untouched.
+
+**Rule for face-native synthesis:**
+
+1. **Start from the closest native host glyph unmodified.** Keep its contours, light/heavy masters,
+   and stem widths at 1:1 scale so every shared stroke matches the face natively.
+2. **Add or edit only the single-axis differing stroke(s) at 1:1 transverse scale.** Measure the
+   exact anchor coordinates directly on the host's contours, and place the single-axis stroke (`丨`
+   for a vertical bridge, `一` for a horizontal bar) with its transverse axis unscaled (`scale_x = 1`
+   for `丨`, `scale_y = 1` for `一`), scaling only along its longitudinal axis to span the anchors.
+   For example, `_native_2e77e` / `native2e77e` builds `𮝾` (`⿸厂⿱工{25}`) from the face's own
+   `辰` plus an unscaled-width `丨` bridging `辰`'s two middle horizontal bars.
+3. **If a multi-axis component must change aspect ratio**, route it through the composer's
+   `Placed` + `_balance` weight-compensation pipeline (or cut a native host already drawn at that
+   aspect ratio), never direct affine coordinate scaling.
