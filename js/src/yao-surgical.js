@@ -1003,46 +1003,69 @@ function returningHookContourFromNative(cls) {
   return { ops, light, heavy: light }
 }
 
-/** Construct a Songti returning-hook contour attached to the top of `cls.midDiag` in native host
- * coordinates (pure cubic CFF + lines, zero Q curves) so Serif `returning` and `folded-returning`
- * keep every non-hook stroke 100% verbatim from the host glyph, matching Sans's native5 behavior.
+/** Replace the top serif-ear cap (`[1]..[neckIdx]`) of `cls.midDiag.c` with a smooth, G1-continuous
+ * pure-CFF cubic Songti returning hook (zero Q curves added, zero double-ear bump), keeping every
+ * other stroke of the host's native 5-contour 幺 100% verbatim. Returns the modified `midDiag`
+ * contour, or null if the cap layout does not match the Noto Serif CJK `M L → L R → ear → N` shape.
  * @param {NonNullable<ReturnType<typeof classifyDetachedYao5>>} cls */
-function serifReturningHookContourFromNative(cls) {
+function withSerifReturningHookOnMidDiag(cls) {
   const { midDiag, topDiag } = cls
-  const [mx0, my0, mx1, my1] = midDiag.b
-  const mh = Math.max(1, my1 - my0)
-  const flat = rings([midDiag.c], [midDiag.c.light], 12)[0]
-  if (!flat || flat.length < 6) return null
-  // Locate top-right outer shoulder `R` and top-left inner cap corner `L` of `midDiag` (Y-up coords).
-  let rx = -Infinity, ry = -Infinity, lx = Infinity, ly = -Infinity
-  let bestR = -Infinity, bestL = -Infinity
-  for (let i = 0; i < flat.length; i += 2) {
-    const x = flat[i], y = flat[i + 1]
-    if (y < my1 - mh * 0.32) continue
-    const rScore = x + y * 0.35
-    if (rScore > bestR) { bestR = rScore; rx = x; ry = y }
-    const lScore = y - x * 0.45
-    if (lScore > bestL) { bestL = lScore; lx = x; ly = y }
+  const c = midDiag.c
+  if (!c?.ops?.length || c.ops.length < 6) return null
+  // Unpack segments of midDiag.c: { op, pts: [x,y][] }
+  /** @type {{ op: string, pts: number[][] }[]} */
+  const segs = []
+  let k = 0
+  for (const [op, n] of c.ops) {
+    const pts = []
+    for (let j = 0; j < n; j++) { pts.push([c.light[k], c.light[k + 1]]); k += 2 }
+    segs.push({ op, pts })
   }
-  if (!Number.isFinite(rx) || !Number.isFinite(lx)) return null
-  // Bevel vector from R up-left toward L; clamp to an authentic Songti returning hook angle.
-  let bx = lx - rx, by = ly - ry
-  const bLen = Math.hypot(bx, by)
-  if (bLen < 4) return null
-  bx /= bLen; by /= bLen
-  if (bx > -0.60 || by < 0.30) { bx = -0.82; by = 0.57 }
-  // Direction down-left along midDiag's outer edge (from R toward bottom-left of midDiag).
-  let dx = (mx0 + (mx1 - mx0) * 0.15) - rx, dy = my0 - ry
-  const dLen = Math.hypot(dx, dy)
-  if (dLen < 4) return null
-  dx /= dLen; dy /= dLen
-  // Anchor the outer corner slightly inside R along the bevel so it never juts right of midDiag.
-  const sx = rx + bx * (bLen * 0.06), sy = ry + by * (bLen * 0.06)
-  // Songti hook: tapered thin entry tip (`tipThick`), swelling smoothly into `midDiag`'s top cap.
-  const capThick = bLen * 0.72 / Math.max(0.5, Math.abs(bx * dy - by * dx))
-  const tipThick = Math.max(4, bLen * 0.16)
-  const desiredLen = bLen * 1.95
-  const gap = bLen * 0.42
+  if (segs[0].op !== 'M' || segs[1].op !== 'L') return null
+  const L = segs[0].pts[0]
+  const R = segs[1].pts[0]
+  // Confirm [0]->[1] is the top bevel (R to the right of and slightly below L in Y-up coords).
+  if (R[0] <= L[0] + 10 || R[1] >= L[1]) return null
+  // Walk past the small serif-ear segments immediately after R until the outer-right edge starts
+  // descending steadily down-left (dx < -12 && dy < -12).
+  let neckIdx = 1
+  for (let i = 2; i < Math.min(segs.length - 2, 6); i++) {
+    const prev = segs[i - 1].pts.at(-1)
+    const end = segs[i].pts.at(-1)
+    if (!prev || !end) break
+    if (end[0] - prev[0] < -12 && end[1] - prev[1] < -12) break
+    neckIdx = i
+  }
+  if (neckIdx < 2 || neckIdx + 1 >= segs.length) return null
+  const N = segs[neckIdx].pts.at(-1)
+  const nextFirst = segs[neckIdx + 1].pts[0]
+  if (!N || !nextFirst) return null
+  // Unit tangent going UP-RIGHT out of N (exact G1 continuation of midDiag's outer-right edge).
+  let ux = N[0] - nextFirst[0], uy = N[1] - nextFirst[1]
+  const uLen = Math.hypot(ux, uy)
+  if (uLen < 2) return null
+  ux /= uLen; uy /= uLen
+  // Cap width between L and N (true stroke thickness at the top of midDiag, excluding serif ear).
+  const wCap = Math.hypot(N[0] - L[0], N[1] - L[1])
+  if (wCap < 10) return null
+  // Unit direction going UP-LEFT along the returning hook (matching standalone Serif 幺's graceful angle).
+  let hx = L[0] - R[0], hy = L[1] - R[1]
+  const hLen0 = Math.hypot(hx, hy)
+  if (hLen0 < 4) return null
+  hx /= hLen0; hy /= hLen0
+  // Blend toward classic Songti returning-hook angle (-0.82, +0.57) so narrow hosts stay graceful.
+  hx = hx * 0.45 + -0.82 * 0.55
+  hy = hy * 0.45 + 0.57 * 0.55
+  const hNorm = Math.hypot(hx, hy)
+  hx /= hNorm; hy /= hNorm
+  // Perpendicular pointing down-left from the hook top edge into the hook interior.
+  const px = -hy, py = hx
+  // Compute clearance against topDiag using clipper so the hook never crowds or collides with topDiag.
+  const shoulderDist = wCap * 0.62
+  const shoulder = [N[0] + ux * shoulderDist, N[1] + uy * shoulderDist]
+  const tipThick = Math.max(4, wCap * 0.14)
+  const desiredLen = wCap * 1.85
+  const gap = wCap * 0.48
   const obstacle = rings([topDiag.c], [topDiag.c.light], 16).map(f => {
     const path = []
     for (let i = 0; i < f.length; i += 2) path.push({ X: f[i], Y: f[i + 1] })
@@ -1053,14 +1076,14 @@ function serifReturningHookContourFromNative(cls) {
   /** @type {{ X: number, Y: number }[][]} */
   const expanded = []
   offset.Execute(expanded, gap)
+  const tipTopAt = (/** @type {number} */ len) => [shoulder[0] + hx * len, shoulder[1] + hy * len]
+  const tipBotAt = (/** @type {number} */ len) => [shoulder[0] + hx * len + px * tipThick, shoulder[1] + hy * len + py * tipThick]
   const clear = (/** @type {number} */ len) => {
+    const tT = tipTopAt(len), tB = tipBotAt(len)
     const engine = new clipper.Clipper()
     engine.AddPath([
-      { X: sx, Y: sy },
-      { X: sx + bx * len, Y: sy + by * len },
-      { X: sx + bx * len + dx * tipThick, Y: sy + by * len + dy * tipThick },
-      { X: lx + dx * (capThick * 0.35), Y: ly + dy * (capThick * 0.35) },
-      { X: sx + dx * capThick, Y: sy + dy * capThick },
+      { X: N[0], Y: N[1] }, { X: shoulder[0], Y: shoulder[1] },
+      { X: tT[0], Y: tT[1] }, { X: tB[0], Y: tB[1] }, { X: L[0], Y: L[1] },
     ], clipper.PolyType.ptSubject, true)
     engine.AddPaths(expanded, clipper.PolyType.ptClip, true)
     /** @type {{ X: number, Y: number }[][]} */
@@ -1078,19 +1101,34 @@ function serifReturningHookContourFromNative(cls) {
     }
     hookLen = low
   }
-  if (hookLen <= bLen * 1.05) return null
-  // Build Songti tapered hook polygon (subtle convex top + concave inner sweep, pure M/L segments).
-  const t0 = [sx, sy]
-  const tMid = [sx + bx * (hookLen * 0.52) - dx * (bLen * 0.06), sy + by * (hookLen * 0.52) - dy * (bLen * 0.06)]
-  const t1 = [sx + bx * hookLen, sy + by * hookLen]
-  const b1 = [t1[0] + dx * tipThick, t1[1] + dy * tipThick]
-  const bMid = [sx + bx * (hookLen * 0.56) + dx * (capThick * 0.36), sy + by * (hookLen * 0.56) + dy * (capThick * 0.36)]
-  const b0 = [sx + dx * capThick, sy + dy * capThick]
-  const pts = [t0, tMid, t1, b1, bMid, b0]
-  const origSign = Math.sign(signedArea(flat)) || 1
-  if (Math.sign(signedArea(pts.flat())) !== origSign) pts.reverse()
-  const light = pts.flat()
-  const ops = pts.map((_, idx) => [idx ? 'L' : 'M', 1, false])
+  if (hookLen < wCap * 0.85) return null
+  const tipTop = tipTopAt(hookLen)
+  const tipBot = tipBotAt(hookLen)
+  // Rounded Songti outer shoulder apex slightly past shoulder along uOut, then turning into hook top.
+  const apex = [N[0] + ux * (shoulderDist * 1.12) + hx * (wCap * 0.08), N[1] + uy * (shoulderDist * 1.12) + hy * (wCap * 0.08)]
+  const turnStart = [apex[0] + hx * (wCap * 0.24), apex[1] + hy * (wCap * 0.24)]
+  // Pure CFF cubic hook segments replacing [1]..[neckIdx]: L -> tipBot -> tipTop -> turnStart -> N
+  const innerC1 = [L[0] + hx * (hookLen * 0.24) + ux * (wCap * 0.08), L[1] + hy * (hookLen * 0.24) + uy * (wCap * 0.08)]
+  const innerC2 = [tipBot[0] - hx * (hookLen * 0.32) + px * (wCap * 0.04), tipBot[1] - hy * (hookLen * 0.32) + py * (wCap * 0.04)]
+  const topC1 = [tipTop[0] - hx * (hookLen * 0.30) - px * (wCap * 0.06), tipTop[1] - hy * (hookLen * 0.30) - py * (wCap * 0.06)]
+  const topC2 = [turnStart[0] + hx * (hookLen * 0.26) - px * (wCap * 0.04), turnStart[1] + hy * (hookLen * 0.26) - py * (wCap * 0.04)]
+  const shC1 = [apex[0] + hx * (wCap * 0.05) + ux * (wCap * 0.06), apex[1] + hy * (wCap * 0.05) + uy * (wCap * 0.06)]
+  const shC2 = [N[0] + ux * (shoulderDist * 0.45), N[1] + uy * (shoulderDist * 0.45)]
+  /** @type {{ op: string, pts: number[][] }[]} */
+  const newSegs = [
+    { op: 'M', pts: [L] },
+    { op: 'C', pts: [innerC1, innerC2, tipBot] },
+    { op: 'L', pts: [tipTop] },
+    { op: 'C', pts: [topC1, topC2, turnStart] },
+    { op: 'C', pts: [shC1, shC2, N] },
+    ...segs.slice(neckIdx + 1),
+  ]
+  const ops = []
+  const light = []
+  for (const s of newSegs) {
+    ops.push([s.op, s.pts.length, false])
+    for (const [x, y] of s.pts) light.push(x, y)
+  }
   return { ops, light, heavy: light }
 }
 
@@ -1384,18 +1422,29 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
         nativeAdditions.push(...added)
         upperContoursBySite.set(edit.index, added)
       } else if (edit.formId === 'returning' || edit.formId === 'folded-returning') {
-        const hook = fontStyle === 'serif'
-          ? serifReturningHookContourFromNative(native5)
-          : returningHookContourFromNative(native5)
-        if (hook) {
-          const baseContours = edit.formId === 'folded-returning'
-            ? foldedContoursFromNative(native5)
-            : [native5.bar.c, native5.dot.c, native5.midDiag.c, native5.topDiag.c, native5.shortDot.c]
-          const added = [...baseContours, hook]
-          nativeAdditions.push(...added)
-          upperContoursBySite.set(edit.index, added)
+        if (fontStyle === 'serif') {
+          const hookedMid = withSerifReturningHookOnMidDiag(native5)
+          if (hookedMid) {
+            const baseContours = edit.formId === 'folded-returning'
+              ? foldedContoursFromNative(native5).map(ct => ct === native5.midDiag.c ? hookedMid : ct)
+              : [native5.bar.c, native5.dot.c, hookedMid, native5.topDiag.c, native5.shortDot.c]
+            nativeAdditions.push(...baseContours)
+            upperContoursBySite.set(edit.index, baseContours)
+          } else {
+            wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+          }
         } else {
-          wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+          const hook = returningHookContourFromNative(native5)
+          if (hook) {
+            const baseContours = edit.formId === 'folded-returning'
+              ? foldedContoursFromNative(native5)
+              : [native5.bar.c, native5.dot.c, native5.midDiag.c, native5.topDiag.c, native5.shortDot.c]
+            const added = [...baseContours, hook]
+            nativeAdditions.push(...added)
+            upperContoursBySite.set(edit.index, added)
+          } else {
+            wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+          }
         }
       } else {
         wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
