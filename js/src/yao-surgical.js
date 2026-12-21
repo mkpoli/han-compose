@@ -688,11 +688,12 @@ export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle =
   }
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 10)
-  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
+  // pathRings returns font-Y-up points where positive windingOf is opposite to prepareWeight's
+  // outward-normal convention; orient each ring with negative windingOf so weight > 1 grows ink.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (windingOf([flat]) < 0) pts.reverse()
+    if (windingOf([flat]) > 0) pts.reverse()
     return [...pts, pts[0]]
   })
   const wfn = prepareWeight(ringPts)
@@ -1027,11 +1028,12 @@ function matchedSilkBottom(formId, refPart, targetBox, fontStyle = 'serif') {
   const base = silkBottomPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 8)
-  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
+  // pathRings returns font-Y-up points where positive windingOf is opposite to prepareWeight's
+  // outward-normal convention; orient each ring with negative windingOf so weight > 1 grows ink.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (windingOf([flat]) < 0) pts.reverse()
+    if (windingOf([flat]) > 0) pts.reverse()
     return [...pts, pts[0]]
   })
   if (!ringPts.length || !targetInk) return base
