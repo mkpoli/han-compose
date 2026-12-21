@@ -381,7 +381,7 @@ MEN_SLOPES: dict[str, tuple[float, float]] = {
     "woodblock": (0.0, 0.0),
     "pen-writing": (0.079, 0.074),
     "regular": (0.150, 0.148),
-    "fangsong": (0.123, 0.105),
+    "fangsong": (0.112, 0.112),
 }
 SI_TOP_SLOPES: dict[str, float] = {
     "woodblock": 0.0,
@@ -413,14 +413,20 @@ def _extract_short_yi(
     target_x1: float,
     target_y_mid: float,
     target_slope: float,
+    donor: tuple[str, int] | None = None,
 ) -> list[tuple[str, tuple[Any, ...]]]:
-    """Fit a native 言 bar horizontally, retaining its vertical stroke thickness and
+    """Fit a native horizontal bar horizontally, retaining its vertical stroke thickness and
     shearing cleanly to match the target 門 jamb's exact bar slope (preserving parallelity)."""
     gs = tt.getGlyphSet()
+    ch, idx = donor if donor is not None else {
+        "regular": ("言", 4),
+        "woodblock": ("言", 2),
+        "fangsong": ("言", 2),
+        "pen-writing": ("言", 2),
+    }[style]
     rp = RecordingPen()
-    gs[tt.getBestCmap()[ord("言")]].draw(rp)
+    gs[tt.getBestCmap()[ord(ch)]].draw(rp)
     contours = _split_contours(rp.value)
-    idx = {"regular": 4, "woodblock": 2, "fangsong": 2, "pen-writing": 2}[style]
     src = contours[idx]
     all_pts = [p for _, pts in src for p in pts]
     xs = [p[0] for p in all_pts]
@@ -495,7 +501,7 @@ def _extract_static_detached_top(style, contours, tt):
         "woodblock": ((85, 476, 795), (545, 929, 795)),
         "pen-writing": ((127, 433, 708), (537, 862, 723)),
         "regular": ((183, 480, 643), (562, 877, 689)),
-        "fangsong": ((138, 471, 725), (543, 876, 722)),
+        "fangsong": ((138, 471, 725), (543, 876, 731)),
     }[style]
     return (
         left + [_extract_short_yi(tt, style, *bars[0], slope_l)],
@@ -512,7 +518,7 @@ def _extract_static_open_top(style, contours, tt):
     if style == "regular":
         stem = src_l[0][:31] + [("lineTo", ((261, 606),)),
                                ("lineTo", ((251, 356),)), ("closePath", ())]
-        bar = _extract_short_yi(tt, style, 209, 480, 643, slope_l)
+        bar = _extract_short_yi(tt, style, 200, 466, 643, slope_l, donor=("三", 2))
     elif style == "pen-writing":
         stem = src_l[0][:5] + [("lineTo", ((189, 670),))] + src_l[0][12:]
         bar = _extract_short_yi(tt, style, 155, 433, 708, slope_l)
@@ -529,6 +535,9 @@ def _extract_static_open_top(style, contours, tt):
                  "fangsong": 215, "woodblock": 120}[style]
     left = _subtract_rect(left, (-200, -300, overlap_x, 1000))
     left = _subtract_rect(left, (-200, -300, 1200, 300))
+    if style == "woodblock":
+        # Remove the lowered c4[7] diagonal triangle sticking up at コ's top-left corner.
+        left = _subtract_rect(left, (115, 667, 175, 725))
     left = _union_paths(_union_paths(left, [stem]), [bar])
 
     # The complete native 司 hook supplies a continuous top turn and stem.
@@ -550,18 +559,25 @@ def _extract_static_open_top(style, contours, tt):
     target_anchor = tx1 - 130
     y_scale = (ty1 - ty0) / (sy1 - sy0)
     si_slope = SI_TOP_SLOPES[style]
+    top_lift = {"woodblock": 16.0, "fangsong": 12.0}.get(style, 0.0)
     def move(x, y):
         if x < anchor and y > 300:
             nx = tx0 + (x - sx0) * (target_anchor - tx0) / (anchor - sx0)
             y = y - si_slope * (x - anchor) + (slope_r / y_scale) * (nx - target_anchor)
         else:
             nx = x + tx1 - sx1
-        return nx, ty0 + (y - sy0) * y_scale
+        ny = ty0 + (y - sy0) * y_scale
+        if top_lift and y > 600:
+            ny += top_lift
+        return nx, ny
     hook = [(op, tuple(move(x, y) for x, y in pts)) for op, pts in hook]
     # Keep the lower 匚 and discard the duplicate right stem inside the overlap.
-    inner_x = {"regular": 795, "pen-writing": 805, "fangsong": 793, "woodblock": 837}[style]
+    inner_x = {"regular": 795, "pen-writing": 805, "fangsong": 793, "woodblock": 870}[style]
     lower = _subtract_rect(right, (inner_x, -300, 1200, 1000))
     lower = _subtract_rect(lower, (-200, -300, 1200, 300))
+    if style == "woodblock":
+        # Remove the lowered c5[6] diagonal horn at 匚's top-left so 匚's top bar is crisp like Serif.
+        lower = _subtract_rect(lower, (540, 667, 635, 725))
     right = _union_paths(lower, [hook])
     return left, right
 
