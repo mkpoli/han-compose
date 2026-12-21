@@ -21,6 +21,7 @@ import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import describedSweepForms from './described-sweep-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
@@ -234,6 +235,12 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   const map = styles[style] ??= new Map()
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
+}
+// 2-part grouped lower-left sweep foot ⿽𬼂丶 (bottom of R+1C14 ⿺⿱日⿽𬼂丶頁), built from native strokes across all six faces.
+for (const [style, groups] of Object.entries(describedSweepForms)) {
+  const donors = style === 'sans' || style === 'serif' ? ['走', '之', '丶'] : ['丿', '辶', '丶']
+  const form = { ...formOf(groups), donors }
+  ;(styles[style] ??= new Map()).set('⿽𬼂丶', form)
 }
 // Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
 for (const [style, groups] of Object.entries(u26222Fangsong)) {

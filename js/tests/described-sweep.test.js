@@ -2,6 +2,7 @@
 // its upper part stands left of the enclosed part, which stands over the foot.
 import { describe, expect, it } from 'bun:test'
 import { compose } from '../src/loader.js'
+import { componentParts } from '../src/component-forms.js'
 import { character, files, layout, ops, records, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 
@@ -42,7 +43,7 @@ const right = box => box[0] + box[2], bottom = box => box[1] + box[3]
 
 describe('a described lower-left enclosure with no kin', () => {
   it('sets the enclosed part beside the upper part, over the foot', async () => {
-    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
+    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['走'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -75,7 +76,7 @@ describe('a described lower-left enclosure with no kin', () => {
       'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), files: { ...JSON.parse(files['manifest.json']).files, hosts: { bytes: 1 } } }),
       ...shards('g', Object.entries(leaningGlyphs)),
     })
-    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true })
+    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['走'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -85,5 +86,25 @@ describe('a described lower-left enclosure with no kin', () => {
     // The foot stays below 日's underside and still sweeps under 頁.
     expect(sweep[1]).toBeGreaterThan(bottom(sun))
     expect(right(sweep)).toBeGreaterThan(page[0] + page[2] * 0.5)
+  })
+
+  it('uses the native 2-part stroke-assembled ⿽𬼂丶 form across all six faces', async () => {
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      const parts = componentParts('⿽𬼂丶', [40, -80, 960, 420], style)
+      expect(parts).toBeDefined()
+      expect(parts?.length).toBe(2)
+      // Group 0 holds separate pie + sweep contours; group 1 holds the native dot.
+      expect(parts?.[0].part.contours.length).toBe(2)
+      expect(parts?.[1].part.contours.length).toBe(1)
+    }
+    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
+    const footParts = parts.filter(p => p.origin.includes('⿽𬼂丶'))
+    const sun = parts.find(p => p.origin.endsWith(' 日'))?.box
+    const page = parts.find(p => p.origin.endsWith(' 頁'))?.box
+    expect(footParts.length).toBe(2)
+    expect(sun).toBeDefined()
+    expect(page).toBeDefined()
+    expect(page[0]).toBeGreaterThan(right(sun))
+    expect(page[3]).toBeGreaterThan(600)
   })
 })
