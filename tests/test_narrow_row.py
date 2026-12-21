@@ -115,10 +115,11 @@ def test_corner_and_dot_strokes_keep_proportions_while_axis_strokes_fill_cells()
     part = square()
     tall_cell = (0, 0, 200, 800)
     wide_cell = (0, 0, 800, 200)
-    # Bent/corner strokes and dots do not stretch past STRETCH in a narrow column.
-    for stroke in ('𠃊', '𠃎', '」', '丶'):
+    # Bent/corner strokes and dots (including variant-wrapped) do not stretch past STRETCH.
+    for stroke in ('𠃊', '𠃎', '」', '丶', ('〾', '丶')):
+        label = stroke[1] if isinstance(stroke, tuple) else stroke
         expected = C.fitted(part.box, tall_cell)
-        group = [C.Placed(part, part.box, expected, origin=f'glyph {stroke}')]
+        group = [C.Placed(part, part.box, expected, origin=f'glyph {label}')]
         filled = c._fill_cell(stroke, group, tall_cell, [stroke, '丿'])
         assert filled[0].target == expected
     # Vertical strokes fill tall columns; horizontal strokes fill wide bands.

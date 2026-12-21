@@ -360,6 +360,7 @@ const isStroke = node => typeof node === 'string' && (/^[\u31C0-\u31EF]/.test(no
  *  and horizontal strokes fill wide bands, while dots and corner/bent strokes keep their proportions.
  *  @param {any} node @param {number[]} box */
 const canFillStroke = (node, box) => {
+  while (Array.isArray(node) && node.length === 2 && node[0] === VARIANT) node = node[1]
   if (!isStroke(node)) return true
   const bw = box[2] - box[0], bh = box[3] - box[1]
   if (VERTICAL_STROKES.has(node)) return bh >= bw
@@ -5338,7 +5339,10 @@ export class Composer {
     // A pair aligned along the axis of the row it is an operand of stands beside that row's other
     // parts: its operand list is marked for `narrowRow`, and so are such pairs among its operands.
     if (this.beside.has(node)) this.beside.add(children)
-    if (op in this.AXIS) for (const child of children) if (Array.isArray(child) && child.length === 3 && this.AXIS[child[0]] === this.AXIS[op]) this.beside.add(child)
+    if (op in this.AXIS) for (let child of children) {
+      while (Array.isArray(child) && child.length === 2 && child[0] === VARIANT) child = child[1]
+      if (Array.isArray(child) && child.length === 3 && this.AXIS[child[0]] === this.AXIS[op]) this.beside.add(child)
+    }
     const pairOfTian = tianPair(op, children, region, this.fontStyle, this.exclude)
     if (pairOfTian) return this.flatten(pairOfTian)
     // Two syllables in one block close up as the manuscript sets them; an ideograph's two operands

@@ -32,10 +32,18 @@ it('keeps corner strokes compact in beside columns while allowing vertical strok
 })
 
 it('keeps dots compact beside a vertical stroke in a narrow middle column', async () => {
-  const out = await compose(sourceOf(exportFiles), '⿲丨⿰丶丿丨', { separate: true })
-  const dot = out.parts.find(p => p.origin === 'glyph 丶')
-  const pie = out.parts.find(p => p.origin === 'glyph 丿')
-  expect(dot).toBeDefined()
-  expect(pie).toBeDefined()
-  expect(pie.box[3]).toBeGreaterThan(dot.box[3] * 1.4)
+  for (const seq of ['⿲丨⿰丶丿丨', '⿲丨〾丶丨']) {
+    const out = await compose(sourceOf(exportFiles), seq, { separate: true })
+    const dot = out.parts.find(p => p.origin === 'glyph 丶')
+    const tall = out.parts.find(p => p.origin === 'glyph 丿' || p.origin === 'glyph 丨')
+    expect(dot).toBeDefined()
+    expect(tall).toBeDefined()
+    expect(tall.box[3]).toBeGreaterThan(dot.box[3] * 1.4)
+  }
+})
+
+it('marks variant-wrapped beside pairs the same as bare pairs', async () => {
+  const bare = await compose(sourceOf(exportFiles), '⿰⿰口木⿰木口', { separate: true })
+  const wrapped = await compose(sourceOf(exportFiles), '⿰〾⿰口木⿰木口', { separate: true })
+  expect(wrapped.parts.map(p => Math.round(p.box[3]))).toEqual(bare.parts.map(p => Math.round(p.box[3])))
 })

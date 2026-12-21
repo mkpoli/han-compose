@@ -1839,6 +1839,8 @@ def _can_fill_stroke(node: Node, box: Box) -> bool:
     """Whether `node` may stretch to fill a narrow-row cell `box`: vertical strokes fill tall
     columns and horizontal strokes fill wide bands, while dots and corner/bent strokes keep their
     own proportions."""
+    while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
+        node = node[1]
     if not _is_stroke(node):
         return True
     bw, bh = box[2] - box[0], box[3] - box[1]
