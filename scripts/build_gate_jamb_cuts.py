@@ -472,15 +472,19 @@ def _extract_static_detached_top(
         right_res = _subtract_poly(right_src, [(530, 592), (875, 613), (875, 707), (530, 681)])
         return left_res, right_res
     if style == "regular":
-        # Follow TW-Kai 門's natural upward bar slope on both jambs so top bars detach cleanly without tips.
-        left_res = _subtract_poly(left_src, [(140, 512), (490, 518), (490, 626), (140, 606)])
-        right_res = _subtract_poly(right_src, [(550, 554), (890, 566), (890, 666), (550, 645)])
+        # Extrapolate TW-Kai 門's exact slanted counter edges (~6°–8° upward left-to-right):
+        # Left c2 top (261,606)->(394,625), bot (257,515)->(394,529);
+        # Right c5 top (632,645)->(774,664), bot (634,554)->(793,564).
+        left_res = _subtract_poly(left_src, [(140, 503.0), (490, 538.8), (490, 638.7), (140, 588.7)])
+        right_res = _subtract_poly(right_src, [(550, 548.7), (890, 570.1), (890, 679.5), (550, 634.0)])
         cap = _extract_tong_corner_cap(tt, style)
         return _union_paths(left_res, cap), right_res
     if style == "fangsong":
-        # Follow ZhuqueFangsong 門's natural upward bar slope on both jambs.
-        left_res = _subtract_poly(left_src, [(125, 575), (480, 592), (480, 685), (125, 664)])
-        right_res = _subtract_poly(right_src, [(535, 590), (890, 606), (890, 690), (535, 678)])
+        # Extrapolate ZhuqueFangsong 門's exact slanted counter edges (~6°–12° upward left-to-right):
+        # Left c2 top (229,664)->(392,684), mid-top (225,575)->(353,603);
+        # Right c3 top (640,672)->(793,688), mid-top (624,590)->(748,616).
+        left_res = _subtract_poly(left_src, [(125, 553.1), (480, 610.0), (480, 694.8), (125, 651.2)])
+        right_res = _subtract_poly(right_src, [(535, 571.3), (890, 622.0), (890, 698.1), (535, 661.0)])
         cap = _extract_tong_corner_cap(tt, style)
         return _union_paths(left_res, cap), right_res
     left_res = _subtract_rect(left_src, left_cut)
