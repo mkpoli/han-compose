@@ -20,6 +20,7 @@ import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
+import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
@@ -223,6 +224,14 @@ for (const [style, groups] of Object.entries(jiuOpenForms)) {
   const donors = style === 'woodblock' ? ['鼠'] : style === 'fangsong' ? ['臼'] : ['𦥑']
   const rootBox = style === 'woodblock' ? [140, -60, 860, 820] : undefined
   ;(styles[style] ??= new Map()).set('𦥑', { ...formOf(groups), donors, ...(rootBox ? { rootBox } : {}) })
+}
+// 2-part grouped crown ⿱丿罒 / ⿱㇒罒 (top of 衆/𫤘/𤉱/𦭾), built from each face's native 眾 罒 and 自/白 丿.
+for (const [style, groups] of Object.entries(pieNetForms)) {
+  const donors = style === 'sans' || style === 'serif' ? ['眾', '自'] : ['眾', '白']
+  const form = { ...formOf(groups), donors, rootBox: [140, 140, 860, 760] }
+  const map = styles[style] ??= new Map()
+  map.set('⿱丿罒', form)
+  map.set('⿱㇒罒', form)
 }
 // Gate jambs ⿸厂コ, ⿹𠃌匚, and ⿰⿸厂コ⿹𠃌匚 (open top-inner vertical), plus 2-bar ⿾尸 / ⿰尸⿾尸, from native 門.
 for (const [style, groups] of Object.entries(gateJambForms['⿸厂コ'])) {

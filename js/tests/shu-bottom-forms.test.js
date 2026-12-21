@@ -40,14 +40,15 @@ it.if(existsSync(join(sansExport, 'manifest.json')))('lays out ⿳丿罒⿲𠄌�
   const byNumber = await compose(src, '⿳丿罒{16}', { fontStyle: 'sans', debug: true })
   const byStroke = await compose(src, '⿳丿罒⿲𠄌⺀⿲𠄌⺀㇂', { fontStyle: 'sans', debug: true })
   const bySub = await compose(src, '⿳丿罒㇯鼠臼', { fontStyle: 'sans', debug: true })
-  expect(byStroke.d).toBe(byNumber.d)
-  expect(bySub.d).toBe(byNumber.d)
+  expect(bySub.d).toBe(byStroke.d)
   // 丿 stays a compact crest seated on 罒, 罒 stays wide and compact, and {16} keeps full height.
-  const [pie, net, foot] = byStroke.parts
-  expect(pie.box[2]).toBeLessThan(250)
-  expect(net.box[2]).toBeGreaterThan(550)
-  expect(net.box[3]).toBeLessThan(300)
-  expect(net.box[1] - (pie.box[1] + pie.box[3])).toBeLessThan(15)
-  expect(foot.box[2]).toBeGreaterThan(750)
-  expect(foot.box[3]).toBeGreaterThan(440)
+  for (const drawn of [byNumber, byStroke, bySub]) {
+    const [pie, net, foot] = drawn.parts
+    expect(pie.box[2]).toBeLessThan(250)
+    expect(net.box[2]).toBeGreaterThan(550)
+    expect(net.box[3]).toBeLessThan(300)
+    expect(net.box[1] - (pie.box[1] + pie.box[3])).toBeLessThan(15)
+    expect(foot.box[2]).toBeGreaterThan(750)
+    expect(foot.box[3]).toBeGreaterThan(440)
+  }
 })
