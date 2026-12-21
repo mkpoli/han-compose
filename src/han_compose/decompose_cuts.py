@@ -24,12 +24,30 @@ import numpy as np
 
 from . import compose as C
 
-DEFAULT_RELEASE = Path.home() / ".cache" / "han-decompose" / "release" / "v0.1.0"
+RELEASE_ROOT = Path.home() / ".cache" / "han-decompose" / "release"
+DEFAULT_RELEASE = RELEASE_ROOT / "v0.1.0"
 DEFAULT_RUNS = Path.home() / ".cache" / "han-decompose" / "runs"
 CUT_TABLES = ("cuts.babelstone.tsv.gz", "cuts.zi-tools.tsv.gz", "cuts.chise.tsv.gz")
+_SEMVER_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _OP_RE = re.compile(r"([MLQC])(\d*)")
 _OP_NAMES = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
 _OP_ARITY = {"M": 1, "L": 1, "Q": 2, "C": 3}
+
+
+def default_release() -> Path:
+    """Return the highest semver local release containing `fonts.json`, or `DEFAULT_RELEASE`."""
+    if RELEASE_ROOT.is_dir():
+        found: list[tuple[tuple[int, int, int], Path]] = []
+        for entry in RELEASE_ROOT.iterdir():
+            if not entry.is_dir() or not (entry / "fonts.json").is_file():
+                continue
+            match = _SEMVER_RE.fullmatch(entry.name)
+            if match:
+                found.append((tuple(int(g) for g in match.groups()), entry))  # type: ignore[arg-type]
+        if found:
+            found.sort(key=lambda item: item[0], reverse=True)
+            return found[0][1]
+    return DEFAULT_RELEASE
 
 
 def _selector_char(glyph_sel: str, char_col: str) -> str | None:
@@ -324,7 +342,8 @@ class DecomposeCutter:
         """Load local release and/or Format 2.0 run cuts for `font`; never download."""
         explicit_release = release_dir is not None
         if release_dir is None:
-            release_dir = Path(os.environ.get("HAN_DECOMPOSE_RELEASE") or DEFAULT_RELEASE)
+            env_dir = os.environ.get("HAN_DECOMPOSE_RELEASE")
+            release_dir = Path(env_dir) if env_dir else default_release()
         release_dir = Path(release_dir).expanduser().resolve()
 
         extra_runs: list[Path] = []

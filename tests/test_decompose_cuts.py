@@ -441,3 +441,13 @@ def test_format_2_piece_and_subpiece_outline_cuts(tmp_path):
     assert h_sub is not None and len(h_sub.pieces) == 2
     assert h_sub.pieces[0].box == (0.0, 0.0, 400.0, 800.0)
     assert h_sub.pieces[1].box == (500.0, 0.0, 900.0, 800.0)
+
+
+def test_default_release_picks_highest_semver(tmp_path, monkeypatch):
+    monkeypatch.setattr(D, "RELEASE_ROOT", tmp_path)
+    monkeypatch.setattr(D, "DEFAULT_RELEASE", tmp_path / "v0.1.0")
+    for ver in ("v0.1.0", "v0.2.0", "v0.10.0"):
+        d = tmp_path / ver
+        d.mkdir()
+        (d / "fonts.json").write_text("{}")
+    assert D.default_release() == tmp_path / "v0.10.0"

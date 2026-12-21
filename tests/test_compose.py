@@ -246,9 +246,9 @@ def test_a_character_unicode_lacks_is_drawn_from_its_parts(composer: compose.Com
     assert left[0] + left[2] < right[0] + right[2]  # 亻 stands left of 哥
     assert right[2] - right[0] > 1.5 * (left[2] - left[0])
     assert compose.svg_path(placed).startswith("M")
-    # A sequence that describes an encoded character draws that character whole (⿻木口 is 束); one
+    # A sequence that describes an encoded character draws that character whole (⿻𰀉人 is 束); one
     # that does not, with operands drawn across each other, is not laid out.
-    assert [p.part for p in composer.compose("⿻木口")] == [composer.font.glyph("束")]
+    assert [p.part for p in composer.compose("⿻𰀉人")] == [composer.font.glyph("束")]
     assert "⿻乙口" not in composer.by_sequence
     # Overlaid operands no character draws together are stacked, the first on top.
     # 乙 may come from a character drawing it flat in a stack (㐊 is ⿱士乙).
