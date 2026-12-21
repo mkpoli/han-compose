@@ -8671,6 +8671,14 @@ export class Composer {
     let middleCover = null, resizedCover = false
     if (axis === 1 && children.length === 3) {
       const total = weights.reduce((a, b) => a + b, 0)
+      const pieNetCrown = children[0] === '丿' && children[1] === '罒' && !this.partial
+      if (pieNetCrown) {
+        // Like native 衆/血, 丿 sits directly atop a compact wide 罒 (~40% combined height),
+        // leaving ~55% for the lower body (e.g. 鼠 bottom {16} or 乑).
+        weights[0] = 0.14 * total
+        weights[1] = 0.275 * total
+        weights[2] = 0.585 * total
+      }
       // A single component over a cover is the roof of one unit: past its third the bottom takes
       // whatever height the top gives up (𰀉 over 冖, the top of 橐).
       if (typeof children[0] === 'string' && COVERS.has(children[1]) && weights[0] > TOP_BAND * total) {
@@ -8678,7 +8686,7 @@ export class Composer {
         weights[0] = TOP_BAND * total
       }
       // An enclosed middle band keeps its height: the bands above and below give way to it.
-      if (ENCLOSED_MIDDLE.has(children[1])) {
+      if (!pieNetCrown && ENCLOSED_MIDDLE.has(children[1])) {
         const least = MIDDLE_BAND * total
         if (weights[1] < least) {
           const grow = least - weights[1]
@@ -8903,8 +8911,27 @@ export class Composer {
         }
       }
     } else if (!compactYan) {
-      if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
+      const pieNetCrown = axis === 1 && children.length === 3 && children[0] === '丿' && children[1] === '罒' && !this.partial
+      if (axis === 1 && children.length === 3 && !pieNetCrown) narrowMiddleBand(children[1], groups, region)
       this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]), children)
+      if (pieNetCrown && groups.every(g => g?.length)) {
+        const regH = region[3] - region[1], regW = region[2] - region[0]
+        const topBox = bounds(groups[0]), midBox = bounds(groups[1]), botBox = bounds(groups[2])
+        const midW = midBox[2] - midBox[0], midH = midBox[3] - midBox[1]
+        const wantW = Math.min(midW, regW * 0.78)
+        const midCx = (region[0] + region[2]) / 2
+        // Seat 罒 directly under 丿 (overlapping into 罒's top bar like native 衆/血).
+        const newMidTop = topBox[1] + regH * 0.032
+        const newMidBot = newMidTop - midH
+        const newMidBox = [midCx - wantW / 2, newMidBot, midCx + wantW / 2, newMidTop]
+        for (const part of groups[1]) part.target = targetFor(part, mapped(drawnBox(part), midBox, newMidBox))
+        // Let the lower component grow up to a clean gap below 罒 so it keeps native height.
+        const wantBotTop = newMidBot - regH * 0.04
+        if (wantBotTop > botBox[3] && botBox[3] > botBox[1]) {
+          const newBotBox = [botBox[0], botBox[1], botBox[2], wantBotTop]
+          for (const part of groups[2]) part.target = targetFor(part, mapped(drawnBox(part), botBox, newBotBox))
+        }
+      }
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups, region)
