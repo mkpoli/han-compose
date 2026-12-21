@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
+from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
@@ -51,14 +52,14 @@ BAI_PIE_RANGE: dict[str, tuple[int, int]] = {
     "pen-writing": (8, 13),
 }
 
-# Overlap of crest 丿 into 罒's top bar (in 1000-upm space), matching native 衆/血.
+# Overlap of crest 丿 into 罒's top bar (in 1000-upm space): enough to weld cleanly without burying 丿.
 PIE_OVERLAP: dict[str, float] = {
-    "sans": 28.0,
-    "serif": 36.0,
-    "woodblock": 34.0,
-    "fangsong": 44.0,
-    "regular": 36.0,
-    "pen-writing": 32.0,
+    "sans": 14.0,
+    "serif": 16.0,
+    "woodblock": 14.0,
+    "fangsong": 18.0,
+    "regular": 16.0,
+    "pen-writing": 14.0,
 }
 
 
@@ -153,6 +154,27 @@ def _contours_to_compact(
     return result
 
 
+def _signed_area(pts: list[float]) -> float:
+    n = len(pts) // 2
+    area = 0.0
+    for i in range(n):
+        x0, y0 = pts[2 * i], pts[2 * i + 1]
+        x1, y1 = pts[2 * ((i + 1) % n)], pts[2 * ((i + 1) % n) + 1]
+        area += x0 * y1 - x1 * y0
+    return area / 2.0
+
+
+def _reverse_contours(
+    contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    rec = RecordingPen()
+    rpen = ReverseContourPen(rec)
+    for contour in contours:
+        for op, args in contour:
+            getattr(rpen, op)(*args)
+    return _split_contours(rec.value)
+
+
 def _compact_bbox(group: list[list[Any]]) -> tuple[float, float, float, float]:
     xs = [pts[i] for _, pts in group for i in range(0, len(pts), 2)]
     ys = [pts[i + 1] for _, pts in group for i in range(0, len(pts), 2)]
@@ -201,12 +223,20 @@ def build() -> dict[str, list[list[list[Any]]]]:
             rp_pie = RecordingPen()
             gs_l[cmap[ord("自")]].draw(rp_pie)
             pie_cs = _split_contours(rp_pie.value)
-            pie_l = _contours_to_compact([pie_cs[i] for i in VF_PIE_CONTOURS[style]], style, upm)
+            pie_src = [pie_cs[i] for i in VF_PIE_CONTOURS[style]]
         else:
             rp_bai = RecordingPen()
             gs_l[cmap[ord("白")]].draw(rp_bai)
             bai_c0 = _split_contours(rp_bai.value)[0]
-            pie_l = _contours_to_compact([_extract_subcontour(bai_c0, *BAI_PIE_RANGE[style])], style, upm)
+            pie_src = [_extract_subcontour(bai_c0, *BAI_PIE_RANGE[style])]
+
+        pie_l = _contours_to_compact(pie_src, style, upm)
+        # Ensure pie shares the exact outer winding direction of net so overlapping ink merges
+        # cleanly instead of cancelling out (反白) under nonzero fill.
+        net_outer = max(net_l, key=lambda c: abs(_signed_area(c[1])))
+        flip_pie = (_signed_area(pie_l[0][1]) > 0) != (_signed_area(net_outer[1]) > 0)
+        if flip_pie:
+            pie_l = _contours_to_compact(_reverse_contours(pie_src), style, upm)
 
         nx0, ny0, nx1, ny1 = _compact_bbox(net_l)
         px0, py0, px1, py1 = _compact_bbox(pie_l)
@@ -227,7 +257,10 @@ def build() -> dict[str, list[list[list[Any]]]]:
             rp_pie_h = RecordingPen()
             gs_h[cmap[ord("自")]].draw(rp_pie_h)
             pie_cs_h = _split_contours(rp_pie_h.value)
-            pie_h = _contours_to_compact([pie_cs_h[i] for i in VF_PIE_CONTOURS[style]], style, upm)
+            pie_src_h = [pie_cs_h[i] for i in VF_PIE_CONTOURS[style]]
+            if flip_pie:
+                pie_src_h = _reverse_contours(pie_src_h)
+            pie_h = _contours_to_compact(pie_src_h, style, upm)
 
             net = _translate_compact(_merge_vf_compact(net_l, net_h), 0.0, dy_all)
             pie = _translate_compact(_merge_vf_compact(pie_l, pie_h), dx_pie, dy_pie + dy_all)

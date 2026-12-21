@@ -6,7 +6,16 @@ import { compose, fromUrl } from '../src/loader.js'
 
 const FACES = ['regular', 'pen-writing', 'woodblock', 'serif', 'fangsong', 'sans']
 
-it('provides 2-part grouped ⿱丿罒 and ⿱㇒罒 forms across all six faces', () => {
+const signedArea = pts => {
+  let a = 0
+  for (let i = 0, n = pts.length / 2; i < n; i++) {
+    const j = (i + 1) % n
+    a += pts[2 * i] * pts[2 * j + 1] - pts[2 * j] * pts[2 * i + 1]
+  }
+  return a / 2
+}
+
+it('provides 2-part grouped ⿱丿罒 and ⿱㇒罒 forms with matching outer winding across all six faces', () => {
   for (const style of FACES) {
     for (const key of ['⿱丿罒', '⿱㇒罒']) {
       expect(isComponentForm(key, style)).toBe(true)
@@ -14,9 +23,13 @@ it('provides 2-part grouped ⿱丿罒 and ⿱㇒罒 forms across all six faces',
       expect(componentDrawing(key, style)?.d).toMatch(/^M/)
       expect(componentParts(key, style)?.length).toBe(2)
     }
+    const [pie, net] = componentParts('⿱丿罒', undefined, style) ?? []
+    const pieArea = signedArea(pie.part.contours[0].light)
+    const netOuter = net.part.contours.reduce((best, c) =>
+      Math.abs(signedArea(c.light)) > Math.abs(signedArea(best.light)) ? c : best)
+    expect(Math.sign(pieArea)).toBe(Math.sign(signedArea(netOuter.light)))
     if (style === 'sans' || style === 'serif') {
-      const parts = componentParts('⿱丿罒', undefined, style) ?? []
-      const hasHeavyDelta = parts.every(p => p.part.contours.some(c => c.light.some((v, i) => Math.abs(v - c.heavy[i]) > 1)))
+      const hasHeavyDelta = [pie, net].every(p => p.part.contours.some(c => c.light.some((v, i) => Math.abs(v - c.heavy[i]) > 1)))
       expect(hasHeavyDelta).toBe(true)
     }
   }
