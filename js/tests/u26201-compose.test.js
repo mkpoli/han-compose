@@ -17,9 +17,10 @@ const spelling = index => realizeVariation(product.at(BigInt(index)), registry)
 test('the public preview draws 𦈁 and all nine saved choices without an export', async () => {
   const draw = composerPreview({ base: '', separate: true })
   const paths = new Set()
-  for (const [index, text] of ['𦈁', ...Array.from({length: 9}, (_, i) => spelling(i))].entries()) {
+  const count = family.forms.length
+  for (const [index, text] of ['𦈁', ...Array.from({length: count * count}, (_, i) => spelling(i))].entries()) {
     const expected = index === 0 ? renderU26201() : renderU26201(
-      family.forms[Math.floor((index - 1) / 3)], family.forms[(index - 1) % 3])
+      family.forms[Math.floor((index - 1) / count)], family.forms[(index - 1) % count])
     expect(onlyBundled(text)).toBe(true)
     const result = await draw(text)
     expect(result.parts).toHaveLength(1)
@@ -29,7 +30,7 @@ test('the public preview draws 𦈁 and all nine saved choices without an export
     expect(pathMask(result.d, 160)).toEqual(pathMask(rounded, 160))
     paths.add(result.d)
   }
-  expect(paths.size).toBe(9)
+  expect(paths.size).toBe(count * count)
 })
 
 test('a saved occurrence draws as one leaf and leaves the adjacent glyph in place', async () => {

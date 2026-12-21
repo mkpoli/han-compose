@@ -31,7 +31,6 @@ def _missed(reason: str):
     return pytest.mark.xfail(reason=reason, strict=True)
 
 
-LONE = "fewer than four other cuts: held to the glyph within two squared strokes"
 FALSE_ALARM = "a fine cut the check rejects"
 
 
@@ -46,8 +45,8 @@ FALSE_ALARM = "a fine cut the check rejects"
     ("T", "亦", "𣷖"),  # cut as 夾
     ("⿸1", "益", "𤸸"),  # lost its head
     ("⿸1", "過", "𤻌"),
-    pytest.param("B", "叅", "𩯑", marks=_missed(LONE)),
-    pytest.param("B", "夆", "𪔞", marks=_missed(LONE)),
+    ("B", "叅", "𩯑"),
+    ("B", "夆", "𪔞"),
 ])
 def test_a_broken_cut_is_left_out(place, operand, host):
     assert not _kept(place, operand, host)

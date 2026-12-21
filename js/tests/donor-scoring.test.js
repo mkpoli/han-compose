@@ -81,3 +81,33 @@ it('ranks wide consensus cuts ahead of a short outlier in ranked() and falls bac
   cOnlyShort.hostsOf = (written, place) => written === '一' && place === 'T' ? hostEntries : []
   expect(cOnlyShort.host('⿱', 0, '一', ['冂'], target, false)).toBeNull()
 })
+
+it('ranks a donor whose neighbours overlap the part’s neighbours ahead and reads a lone neighbour string', async () => {
+  const a = character('甲', [[100, 0, 900, 100]])
+  const b = character('乙', [[100, 0, 900, 100]])
+  const input = { ...files, ...shards('g', Object.entries({ ...records, 甲: a, 乙: b })) }
+  const src = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  await compose(src, '甲', { fontStyle: 'regular' })
+  await compose(src, '乙', { fontStyle: 'regular' })
+  await compose(src, '木', { fontStyle: 'regular' })
+
+  const hostEntries = [
+    { h: '乙', k: [0], b: [120, 620, 880, 705], op: '⿱', s: ['儿'], ok: '儿', si: 400, d: 0, j: 1, v: 1, wh: 1 },
+    { h: '甲', k: [0], b: [120, 620, 880, 705], op: '⿱', s: ['儿'], ok: ['木', '儿'], si: 400, d: 0, j: 1, v: 1, wh: 1 },
+  ]
+  const c = new Composer(src.store(), { fontStyle: 'regular' })
+  c.hostsOf = (written, place) => written === '一' && place === 'T' ? hostEntries : []
+  const ranked = c.ranked('⿱', 0, '一', ['木'], [120, 330, 880, 415], false)
+  expect(ranked.length).toBeGreaterThanOrEqual(2)
+  expect(ranked[0][1].record.h).toBe('甲')
+
+  // An exact neighbour spelling outranks a better-fitting cut that only shares some neighbours,
+  // and an empty sibling list leaves the ranking without a neighbour term.
+  const exactHosts = [
+    { h: '乙', k: [0], b: [120, 620, 880, 705], op: '⿱', s: ['儿'], ok: ['儿'], si: 4000, d: 0, j: 1, v: 1, wh: 1 },
+    { h: '甲', k: [0], b: [120, 620, 880, 705], op: '⿱', s: ['木'], ok: '木', si: 1000, d: 0, j: 1, v: 1, wh: 1 },
+  ]
+  c.hostsOf = (written, place) => written === '一' && place === 'T' ? exactHosts : []
+  expect(c.ranked('⿱', 0, '一', ['木'], [120, 330, 880, 415], false)[0][1].record.h).toBe('甲')
+  expect(Array.isArray(c.ranked('⿱', 0, '一', [], [120, 330, 880, 415], false))).toBe(true)
+})

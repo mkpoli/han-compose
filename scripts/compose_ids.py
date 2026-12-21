@@ -38,6 +38,7 @@ from han_compose import (
     compose,
     compose_layout,
     compose_standalone,
+    decompose_cuts,
     kanjivg_cuts,
     web_export,
 )
@@ -48,6 +49,9 @@ app = typer.Typer(add_completion=False)
 
 #: The design drawn in, from `compose.STYLES`.
 STYLE = typer.Option(compose.DEFAULT_STYLE, "--style", help=", ".join(compose.STYLES))
+#: `export-web` workers. They fork from one frozen heap and share the fonts and the layout: an
+#: export with three peaked at 2.1 GB, and three kept about 2.4 of 16 cores busy.
+EXPORT_WORKERS = min(8, os.cpu_count() or 1)
 
 
 def _style(style: str) -> str:
@@ -75,12 +79,13 @@ def _require_layout(composer: compose.Composer, style: str) -> None:
 
 
 def _composer(style: str = compose.DEFAULT_STYLE, **options) -> compose.Composer:
-    """The composer in `style`, cutting hosts along KanjiVG's groups, with the learned layout and
-    standalone model when `learn` and `learn-alone` have made them."""
+    """The composer in `style`, with local release cuts, KanjiVG and cached layout models."""
     composer = compose.Composer(compose.Font.of(_style(style)), compose.drawn_sequences(style), **options)
     if _layout_path(style).exists():
         composer.layout = compose_layout.LayoutModel.load(_layout_path(style))
     composer.kvg = kanjivg_cuts.Cutter(composer)
+    if "decompose" not in options:
+        composer.decompose = decompose_cuts.DecomposeCutter.of(composer.font)
     if os.environ.get("COMPOSE_GUIDE"):
         # A folder of guide networks (`compose_guide`): the last pass nudges strokes toward their ink.
         from han_compose import compose_guide
@@ -384,7 +389,7 @@ def learn_alone(records: str = "", workers: int = 3, style: str = STYLE) -> None
 
 
 @app.command("export-web")
-def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = 1, style: str = STYLE,
+def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXPORT_WORKERS, style: str = STYLE,
                add: str = "", dry_run: bool = False) -> None:
     """Write what a browser port of the composer needs into `out` (`han_compose.web_export`):
     manifest, layout, and the records and host lists packed into shards by hash. `--parity N` also draws N compound jōyō

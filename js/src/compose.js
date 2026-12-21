@@ -3,7 +3,9 @@ import fangsongComponents from './fangsong-components.json' with { type: 'json' 
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
 import { resolveYaoForm } from './yao-forms.js'
-import { alignedYaoGroups, collapseYaoHost, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart } from './yao-surgical.js'
+import { resolveSilkBottomForm } from './silk-forms.js'
+import { silkBottomPart } from './silk-part.js'
+import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -14,7 +16,8 @@ import { ratePart, rateParts } from './rate-drawing.js'
 import { containsRateForm, rateRenderChoice, rateFormsFor } from './rate-forms.js'
 import { checkedHook, clearHookContacts, markHook } from './directional-enclosures.js'
 import { hookFloor } from './hook-floor.js'
-import { fitHookDonor, lowerHookSeat, openHookCounters } from './hook-seat.js'
+import { balanceHookRows, balancePenCanopy, fitBareHookRow, fitCanopyHead } from './canopy-layout.js'
+import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
@@ -24,6 +27,7 @@ import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from
 import { qiStack, qiOperands, qiFamilyDonors, qiFamilyParts } from './qi-family.js'
 import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
+import { mianTuBase, mianTuCanonical, mianTuParts } from './mian-tu-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
 import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
 import { compatibilityIdeograph, grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
@@ -32,7 +36,7 @@ import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStr
 import { blendByUncertainty, shapeFeaturesFromParts } from './subtree-features.js'
 import { applyStemPreservingStretch } from './stem-stretch.js'
 import { yieldFacingProtrusions } from './contextual-yield.js'
-import { balanceUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
+import { archOver, balanceUnderArch, cutsWall, drawsInJoined, fitUnderArch, inkOverlap, isInterlockedVerticalPair, resolveInterlockCollision, trimFirstStroke } from './interlock-space.js'
 import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic-row.js'
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
@@ -61,7 +65,8 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -110,6 +115,9 @@ import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
 
+/** A form laid out as the character whose footprint it shares, where the layout has no usual box for
+ *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
+const LAYOUT_ALIASES = Object.freeze({ '𤣩': '王' })
 /** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 const FORM_PLACES = new Map()
 for (const [where, base, form] of POSITIONAL_FORMS) {
@@ -253,6 +261,7 @@ const BOX_BODY = 0.85
 // Covers whose only ink below the bar is their side strokes. 穴 and 雨 hang a middle stroke too,
 // where a child touching it is drawn as it is.
 const SIDE_COVERS = new Set(['宀', '冖', '&X-00004;', '{4}'])
+const ENCLOSURE_CROWNS = new Set(['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)'])
 // Covers whose upper edge is their bar: below a stack they close on the part above, as 學 and 覺
 // set the 冖 on the 𦥑. 宀 and 穴 carry a dot above the bar, which would meet the part first.
 const CLOSING_COVERS = new Set(['冖', '雨'])
@@ -296,6 +305,9 @@ const CELL_INSET = 0.018
 /** A single top part takes this share of a stacked description's height; the reference design for
  *  the 108-stroke 「ぼんのう」 gives 苦 about a quarter above a much taller bottom. */
 const CELL_TOP = 0.28
+/** A cut form changes its proportions by at most this much in a cell: its strokes have no masters to
+ *  keep their weight (`cutInCell`). */
+const CUT_STRETCH = 1.1
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
@@ -420,6 +432,9 @@ const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
  *  sweep as of the other (拳, 奏, 豢, 春, 癸); under a roof (人, 大, 八) it follows the roof's peak instead. */
 const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶'])
+/** The arches the fonts draw shorter over a wide part, as Pen draws 𡗗 over 臼 in 舂, where under 龹 and 𠔉
+ *  they tuck the part in with its top drawn in, as in 券, 豢 and 桊. */
+const RAISED_ARCHES = new Set(['𡗗'])
 /** The farthest what such an arch holds slides to stand between the sweeps, as a share of the arch's width. */
 const ARCH_BALANCE_MOST = 0.12
 /** A part ends in a bar for `closed` where its lowest ink runs across it this thin, and this close to
@@ -527,11 +542,13 @@ export function parseTree(sequence, arity, render = false) {
       }
     }
     const tree = [ch, ...Array.from({ length: n }, node)]
-    // R+07C5 groups 儿 with 厶. Both readings draw the same headless 鬼
-    // and visit 田, 儿, 厶 in the same order.
-    if (render && ch === '⿱' && tree[1] === '田' && tree[2][0] === '⿺' &&
-        tree[2][1] === '儿' && tree[2][2] === '厶' && !tree[2].note)
-      return ['⿷', ['⿱', '田', '儿'], '厶']
+    // R+07C5 and UCV 441 鬼 forms group 儿 with 厶 or 丶 under 田/由/甶/𦥓.
+    // Both readings draw the same 鬼 frame and visit head, 儿, tail in the same order.
+    if (render && ch === '⿱' && !note &&
+        (tree[1] === '田' || tree[1] === '由' || tree[1] === '甶' || tree[1] === '𦥓') &&
+        Array.isArray(tree[2]) && tree[2][0] === '⿺' &&
+        tree[2][1] === '儿' && (tree[2][2] === '厶' || tree[2][2] === '丶') && !tree[2].note)
+      return ['⿷', ['⿱', tree[1], '儿'], tree[2][2]]
     if (note) tree.note = note
     return tree
   }
@@ -561,10 +578,16 @@ export function leafTexts(node) {
   return out
 }
 
+/** The crown `coverHolds` moved above a cover, carried on the held stack so its host ranking sees it. */
+const CROWN = Symbol('crown')
 /** A node written out again as a sequence, including crossing constraints. */
 export const keyOf = node => typeof node === 'string' ? node : node[0] + (node.note ? `[${node.note}]` : '') + node.slice(1).map(keyOf).join('')
-/** Rebuild operands without losing their operator's crossing constraint. */
-export const mapOperands = (node, visit) => Object.assign([node[0], ...node.slice(1).map(visit)], node.note ? { note: node.note } : {})
+/** Rebuild operands without losing their operator's crossing constraint or cover crown. */
+export const mapOperands = (node, visit) => {
+  const copy = Object.assign([node[0], ...node.slice(1).map(visit)], node.note ? { note: node.note } : {})
+  if (node[CROWN] !== undefined) Object.defineProperty(copy, CROWN, { value: node[CROWN] })
+  return copy
+}
 
 /** An empty slot, as the editor writes it (EMPTY in ids-input's core). The composer lays a tree with empty
  *  slots out as it would a whole one, each empty slot an operand it knows nothing of (the layout
@@ -1496,7 +1519,13 @@ export const designedSources = (tree, style = 'sans') => {
         if (keyOf(node).endsWith('𤿁')) out.add('𤿁')
       }
     }
+    const mianTu = mianTuBase(node)
+    if (mianTu) { out.add(mianTu); out.add(mianTu === '免' ? '𭀠' : '𭀣'); out.add('𠂉'); out.add('矢') }
     if (!Array.isArray(node)) return
+    if ((node[0] === '⿱' || node[0] === '⿳') && node[1] === '儿') {
+      out.add('八')
+      for (const donor of TOP_ER_DONORS) out.add(donor.char)
+    }
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
@@ -1790,9 +1819,10 @@ export class Composer {
    * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
    * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
    * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
-   * so a view that changes one part can address its leaf.
+   * so a view that changes one part can address its leaf; `plain`: draw every part at its own
+   * weight, with no correction of its stroke.
    */
-  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false } = {}) {
+  constructor(data, { exclude = [], face = null, separate = false, fontStyle = 'sans', keepBars = false, carSlots = [], disableRules = null, traceRules = false, plain = false } = {}) {
     this.data = data
     const m = data.manifest, c = m.constants
     this.C = c
@@ -1808,8 +1838,12 @@ export class Composer {
     this._splitGrass = undefined
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     this._hostGrass = new WeakMap()
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
+    this._hostEr = new WeakMap()
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     this._headScale = undefined
+    /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
+    this._erScale = undefined
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     this._heads = new Map()
     this.spelled = new Set(m.spelled)
@@ -1832,12 +1866,15 @@ export class Composer {
     // A static face keeps its own stroke weights; a variable export weights its parts. Its export
     // grows a heavy master on every side (`STATIC_GROW`), which can lift a thin part to the weight
     // of the parts drawn at their own size.
-    this.weighted = m.weighted ?? m.heavy !== 400
-    this.staticFace = m.weighted === false
+    this.weighted = !plain && (m.weighted ?? m.heavy !== 400)
+    // An export older than the flag that draws at one weight (Pen's, heavy 400) is a static face too.
+    this.staticFace = !plain && (m.weighted === false || (m.weighted == null && m.heavy === 400))
     this.stem0 = c.stem
     this.arities = new Map([...c.BINARY.map(op => [op, 2]), ...c.TERNARY.map(op => [op, 3]), ...c.UNARY.map(op => [op, 1])])
     this.crossingCache = new Map()
     this.subtreeFeatures = new Map()
+    /** Boxes `predict` read from the cuts of a part rather than from the network. @type {WeakSet<number[]>} */
+    this.fromCuts = new WeakSet()
     /** Each cut's verdict from `strokesKept`, by operand, place and the cuts weighed with it. */
     this.strokeVerdicts = new Map()
     this._probingSubtrees = new Set()
@@ -1887,11 +1924,16 @@ export class Composer {
     if (!form || this.excluded(text) || this.excluded('幺')) return null
     return text === '幺󠄀' && this.data.rec(text)?.G ? null : form
   }
+  standaloneSilkBottom(text) {
+    const form = resolveSilkBottomForm(text)
+    if (!form || this.excluded(text)) return null
+    return form
+  }
   surgicalYao(text) {
-    if (!containsYaoVariant(text) || this.yaoChoice(text) || rateRenderChoice(text)) return null
+    if ((!containsYaoVariant(text) && !containsSilkBottomVariant(text)) || this.yaoChoice(text) || rateRenderChoice(text)) return null
     const collapsed = collapseYaoHost(text, k => this.bySequence(k))
     if (!collapsed || collapsed.host === '幺' || this.excluded(collapsed.host)) return null
-    const glyph = this.drawnGlyph(collapsed.host)
+    const glyph = splitYaoHostContours(this.drawnGlyph(collapsed.host), collapsed.host, this.fontStyle)
     const isPrimary = this.glyphRecord(collapsed.host)?.v === 1
     if (!glyph || !alignedYaoGroups(glyph, collapsed.host, collapsed.paths.length, this.fontStyle, isPrimary, this.drawnGlyph('幺'))) return null
     return { ...collapsed, glyph }
@@ -1899,6 +1941,8 @@ export class Composer {
   reviewedMetric(text) {
     const form = this.standaloneYao(text)
     if (form) return this.drawnGlyph('幺') ?? yaoPart('folded')
+    const silkBot = this.standaloneSilkBottom(text)
+    if (silkBot) return silkBottomPart(silkBot.id, this.fontStyle)
     const pair = this.yaoChoice(text)
     if (pair) return u26201Part({})
     const choice = rateRenderChoice(text)
@@ -1920,41 +1964,59 @@ export class Composer {
     const pair = this.yaoChoice(text)
     const form = this.standaloneYao(text)
     if (pair || form) {
-      let part = form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair)
-      if (form && (!atRoot || (this.fontStyle !== 'serif' && form.id === 'returning'))) {
+      const nativeFormByFace = { woodblock: 'folded', regular: 'folded', fangsong: 'folded', 'pen-writing': 'detached' }
+      const useNativeYao = form && atRoot && nativeFormByFace[/** @type {keyof typeof nativeFormByFace} */ (this.fontStyle)] === form.id ? this.drawnGlyph('幺') : null
+      let part = useNativeYao ?? (form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair))
+      if (form && !atRoot) {
         const nativeYao = this.drawnGlyph('幺')
-        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, atRoot ? nativeYao.box : region, this.fontStyle)
+        if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, region, this.fontStyle)
       }
       const target = atRoot ? mapped(part.box, componentConstants.face, region) : region
       const faceNames = { 'pen-writing': 'Kureedo', sans: 'Noto Sans CJK', fangsong: '朱雀仿宋', regular: 'TW-Kai', woodblock: 'Nôm Na Tống' }
+      const faceCustom = form && (
+        useNativeYao
+        || (this.fontStyle === 'sans' && (form.id === 'folded' || form.id === 'detached'))
+        || ((form.id === 'returning' || form.id === 'folded-returning') && this.fontStyle in faceNames)
+      )
       const origin = form
-        ? (form.id === 'returning' && this.fontStyle in faceNames ? `${faceNames[/** @type {keyof typeof faceNames} */ (this.fontStyle)]} · 幺（重繪）` : 'Noto Serif CJK · 幺（重繪）')
+        ? (faceCustom && this.fontStyle in faceNames ? `${faceNames[/** @type {keyof typeof faceNames} */ (this.fontStyle)]} · 幺${useNativeYao ? '' : '（重繪）'}` : 'Noto Serif CJK · 幺（重繪）')
         : '文津宋體 · 𦈁'
       return [{ ...placed(part, part.box, target, partInk(part), origin), fixed: true }]
+    }
+    const silkBot = this.standaloneSilkBottom(text)
+    if (silkBot) {
+      const part = silkBottomPart(silkBot.id, this.fontStyle)
+      const frame = silkBot.id === 'dots' ? [120, 180, 880, 620] : [140, 20, 860, 820]
+      const target = atRoot ? fitted(part.box, mapped(frame, componentConstants.face, region), 0.2) : region
+      return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · 糹（${silkBot.component}）`), fixed: true }]
     }
     const rate = rateRenderChoice(text)
     if (rate && !this.excluded(rate.host)) return rateParts(text, this.fontStyle, region, atRoot)
     const surgical = this.surgicalYao(text)
     if (surgical) {
-      const glyph = atRoot ? surgical.glyph : (this.drawnGlyph(surgical.host, true) ?? surgical.glyph)
+      const glyph = atRoot ? surgical.glyph : splitYaoHostContours(this.drawnGlyph(surgical.host, true) ?? surgical.glyph, surgical.host, this.fontStyle)
       const isPrimary = this.glyphRecord(surgical.host)?.v === 1
       return replaceYaoInPart(glyph, surgical.host, surgical.paths, surgical.edits, region, atRoot, {
         fontStyle: this.fontStyle,
         isPrimary,
         nativeInk: this.ink(surgical.host),
         nativeYao: this.drawnGlyph('幺'),
+        bottomEdits: surgical.bottomEdits,
       })
     }
     return null
   }
   parse = sequence => {
     const tree = parseTree(sequence, this.arity, true)
-    return containsRateForm(sequence) || containsU26201(sequence) || containsYaoVariant(sequence) ? this.reviewedLeaves(tree) : tree
+    return containsRateForm(sequence) || containsU26201(sequence) || containsYaoVariant(sequence) || containsSilkBottomVariant(sequence) ? this.reviewedLeaves(tree) : tree
   }
-  yaoHostRecord(key, needGlyph = true) {
-    if (this.standaloneYao(key)) return this.data.rec('幺', needGlyph)
-    const surgical = this.surgicalYao(key)
-    return surgical ? this.data.rec(surgical.host, needGlyph) : null
+  yaoHostRecord(key) {
+    const host = this.standaloneYao(key) ? '幺' : this.surgicalYao(key)?.host
+    if (!host) return null
+    const rec = this.data.rec(host, false)
+    if (!rec) return null
+    const { G: _g, ...meta } = rec
+    return meta
   }
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
@@ -2377,6 +2439,75 @@ export class Composer {
     }
     return known.get(key)
   }
+  /** The foot width between this face's 儿 and 八, or null where it does not tell them apart. */
+  erScale() {
+    if (this._erScale !== undefined) return this._erScale
+    const er = this.glyph('儿'), ba = this.glyph('八')
+    if (!er || !ba) return this._erScale = null
+    const a = erFoot(er, tightBox(er)), b = erFoot(ba, tightBox(ba))
+    this._erScale = a !== null && b !== null && a - b >= ER_GAP ? { mid: (a + b) / 2 } : null
+    return this._erScale
+  }
+  /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
+   *  or the topmost path of a compound operand beside or below it. @param {any} node */
+  hasTopEr(node) {
+    if (typeof node === 'string') return node === '儿'
+    return Array.isArray(node) && this.AXIS[node[0]] !== undefined && node.length > 1
+      && (this.hasTopEr(node[1]) || node.slice(2).some(child => Array.isArray(child) && this.hasTopEr(child)))
+  }
+  /** Whether `glyph`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with: a
+   *  谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿. @param {any} glyph @param {any} node */
+  erAgreesIn(glyph, node) {
+    const scale = this.erScale()
+    if (!scale || !this.hasTopEr(node)) return true
+    const check = (part, box) => {
+      if (typeof part === 'string') {
+        if (part !== '儿') return true
+        const foot = erFoot(glyph, box)
+        return foot !== null && foot >= scale.mid
+      }
+      if (!Array.isArray(part)) return true
+      const axis = this.AXIS[part[0]], count = part.length - 1
+      if (axis === undefined || count < 1) return true
+      const span = (box[axis + 2] - box[axis]) / count
+      for (let i = 1; i < part.length; i++) {
+        const operand = part[i]
+        if (i > 1 && !Array.isArray(operand)) continue
+        const child = box.slice()
+        if (axis === 1) {
+          child[axis] = box[axis + 2] - span * i
+          child[axis + 2] = box[axis + 2] - span * (i - 1)
+        } else {
+          child[axis] = box[axis] + span * (i - 1)
+          child[axis + 2] = box[axis] + span * i
+        }
+        if (!check(operand, child)) return false
+      }
+      return true
+    }
+    return check(node, tightBox(glyph))
+  }
+  /** `encoded` when its glyph gives the topmost 儿 `node` names the face's foot, else null.
+   *  @param {any} node @param {string | null} encoded */
+  erGlyph(node, encoded) {
+    if (!encoded || !this.hasTopEr(node) || this.excluded(encoded)) return encoded
+    const glyph = this.glyph(encoded)
+    return !glyph || this.erAgreesIn(glyph, node) ? encoded : null
+  }
+  /** Whether a host's cut, drawn for `node`, gives its topmost 儿 the face's foot (`erAgreesIn`).
+   *  @param {any} h @param {any} node */
+  hostErAgrees(h, node) {
+    if (!this.hasTopEr(node)) return true
+    let known = this._hostEr.get(h)
+    if (!known) this._hostEr.set(h, known = new Map())
+    const key = keyOf(node)
+    if (!known.has(key)) {
+      let piece = null
+      try { piece = this.pieceOf(h) } catch { piece = null }
+      known.set(key, !piece?.contours?.length || this.erAgreesIn(piece, node))
+    }
+    return known.get(key)
+  }
   /**
    * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
    * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
@@ -2541,6 +2672,41 @@ export class Composer {
     }
     return this.footlessCuts.get(ch)
   }
+  /** Bridge the two middle horizontal bars of a 辰 glyph or host cut with an unscaled-width 丨. */
+  bridgeChenTo2e77e(chen, gun) {
+    const [x0, , x1] = chen.box
+    const cx = x0 + 0.54 * (x1 - x0)
+    const ys = []
+    for (const c of chen.contours) {
+      const pts = c.light, n = pts.length / 2
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n
+        const ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[j * 2], by = pts[j * 2 + 1]
+        if ((ax <= cx && cx < bx) || (bx <= cx && cx < ax)) ys.push(ay + (cx - ax) / (bx - ax) * (by - ay))
+      }
+    }
+    ys.sort((a, b) => a - b)
+    const bars = []
+    for (let i = 0; i + 1 < ys.length; i += 2) {
+      if (ys[i + 1] - ys[i] > 10) bars.push([ys[i], ys[i + 1]])
+    }
+    bars.sort((a, b) => b[0] - a[0])
+    if (bars.length < 3) return null
+    const yHi = (bars[1][0] + bars[1][1]) / 2, yLo = (bars[2][0] + bars[2][1]) / 2
+    if (yHi <= yLo) return null
+    const [gx0, gy0, gx1, gy1] = gun.box
+    const gcx = (gx0 + gx1) / 2, gh = Math.max(1e-6, gy1 - gy0)
+    const xf = pts => pts.map((v, i) => (i % 2 === 0 ? cx + (v - gcx) : yLo + (v - gy0) * ((yHi - yLo) / gh)))
+    const stem = gun.contours.map(c => ({ ...c, light: xf(c.light), heavy: xf(c.heavy) }))
+    return makePart([...chen.contours, ...stem])
+  }
+  /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
+   *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
+  native2e77e() {
+    if (this.glyphRecord('𮝾') || ['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) return null
+    const chen = this.glyph('辰'), gun = this.glyph('丨')
+    return chen && gun ? this.bridgeChenTo2e77e(chen, gun) : null
+  }
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
    *  (`pieceOf`) keeps the font's own contours. */
@@ -2555,6 +2721,10 @@ export class Composer {
     const joined = this.joinedStroke(stroke, record)
     if (joined) return joined
     if (!record) {
+      if (ch === '𮝾') {
+        const native = this.native2e77e()
+        if (native) return native
+      }
       const cut = this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
@@ -2651,6 +2821,10 @@ export class Composer {
     }
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
+    if (key === '𮝾' && !this.excluded(key)) {
+      const native = this.native2e77e()
+      if (native) return partInk(native)
+    }
     if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
       const cut = this.drawnGlyph(key)
       if (cut) return partInk(cut)
@@ -2672,7 +2846,14 @@ export class Composer {
     if (form) return form.o
     if (typeof node === 'string') {
       const key = this.renderKey(node), r = this.rec(key)
-      if (!this.excluded(key)) return r?.G ? r.G.p.length : 0
+      if (!this.excluded(key)) {
+        if (r?.G) return r.G.p.length
+        if (key === '𮝾') {
+          const native = this.native2e77e()
+          if (native) return native.contours.length
+        }
+        return 0
+      }
       if (r?.s && !seen.has(key)) {
         try { return this.outlines(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable */ }
       }
@@ -2706,7 +2887,7 @@ export class Composer {
   crossings(node, axis, seen = new Set()) {
     const text = keyOf(node), reviewed = this.reviewedMetric(text)
     if (reviewed) {
-      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
+      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
       if (!this.crossingCache.has(key)) this.crossingCache.set(key, strokeCrossings(reviewed, axis))
       return this.crossingCache.get(key)
     }
@@ -2812,6 +2993,43 @@ export class Composer {
     if (weighted) return weighted
     return allowBundled ? componentParts(formKey, region, this.fontStyle, atRoot, this.exclude) : null
   }
+  /** A cut form drawn in the cell `box` of a row or stack, at `at` of `count`. A cut is a static
+   *  outline, its strokes widened as far as the cell stretches it (リ of ⿰リ巾 cut from 𲃀): it keeps
+   *  its proportions within `CUT_STRETCH`. Stretched along the row or stack, it gives up the room on
+   *  the side away from its neighbour; stretched across it while the row keeps its size, it stands
+   *  where its hosts write it. */
+  cutInCell(key, parts, box, op, at, count) {
+    if (!isCutForm(key, this.fontStyle) && !isCutForm(partKey(key), this.fontStyle)) return parts
+    const source = union(parts.map(p => p.source)), target = union(parts.map(p => p.target))
+    if (stretchOf(source, target) <= CUT_STRETCH) return parts
+    const sx = (target[2] - target[0]) / Math.max(source[2] - source[0], 1)
+    const sy = (target[3] - target[1]) / Math.max(source[3] - source[1], 1)
+    const d = sx > sy ? 0 : 1
+    const axis = this.AXIS[op], cell = box.slice()
+    if (axis === d && count >= 2) {
+      const size = (box[d + 2] - box[d]) * (d === 0 ? sy / sx : sx / sy) * CUT_STRETCH
+      // The first operand's neighbour is on its right, or below it, where y runs up.
+      const high = d === 0 ? at === 0 : at === count - 1
+      const low = d === 0 ? at === count - 1 : at === 0
+      if (high) cell[d] = box[d + 2] - size
+      else if (low) cell[d + 2] = box[d] + size
+      else { const middle = (box[d] + box[d + 2]) / 2; cell[d] = middle - size / 2; cell[d + 2] = middle + size / 2 }
+    } else {
+      // Across the row or stack it keeps its proportions while the cell does not squeeze it along
+      // the row or stack, and takes the place its hosts give it.
+      const scale = axis === 0 ? sx : sy
+      if ((axis !== 0 && axis !== 1) || scale < 1) return parts
+      const size = (box[d + 2] - box[d]) * (scale / (d === 0 ? sx : sy)) * CUT_STRETCH
+      const record = componentRecord(key, this.fontStyle) ?? componentRecord(partKey(key), this.fontStyle)
+      const written = record?.u?.[this.slot(op, at)]?.[0]
+      const em = d === 0 ? (EM_BOX[0] + EM_BOX[2]) / 2 : (EM_BOX[1] + EM_BOX[3]) / 2
+      const emSpan = d === 0 ? EM_BOX[2] - EM_BOX[0] : EM_BOX[3] - EM_BOX[1]
+      const middle = (box[d] + box[d + 2]) / 2 + (written ? ((written[d] + written[d + 2]) / 2 - em) / emSpan * (box[d + 2] - box[d]) : 0)
+      cell[d] = Math.max(box[d], Math.min(middle - size / 2, box[d + 2] - size))
+      cell[d + 2] = cell[d] + size
+    }
+    return this.declaredParts(key, cell) ?? parts
+  }
   /** The face's own 天 set into `region` as a component, its first stroke the length `key` asks for. Its
    *  two masters let the strokes keep their weight when the region is small. */
   weightedTian(key, region) {
@@ -2910,7 +3128,10 @@ export class Composer {
     this.resetDrawing()
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))
+    const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
+    // `coverHolds` may regroup the tree; remember what the written description names so the glyph
+    // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
+    this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
     const rendered = this.coverHolds(this.variationLeaves(this.normalizeFormRuns(this.normalizeRequestedEnclosures(tree))))
     // A mark that sits beside the drawing takes a margin: the character shrinks toward the opposite
     // corner, so the mark stands outside its strokes instead of over them.
@@ -3014,6 +3235,8 @@ export class Composer {
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
       if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
       if (!marks) fitRecordedInk(this, sequence, out)
+      balanceHookRows(this, out)
+      balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
@@ -3067,6 +3290,7 @@ export class Composer {
    *  `region` is the box the grid fills (the frame's opening for an inner grid); a grid drawn as
    *  part of a larger drawing passes `leafIndices: false`, since its leaves are not its own. */
   cellLayout(tree, region = this.face, { leafIndices = true } = {}) {
+    tree = this.normalizeMianTu(tree)
     // Size the parent cells with the same operands as composed layout.
     // The editor still numbers the leaves of the source spelling.
     let slots = 0, expanded = false
@@ -3078,7 +3302,7 @@ export class Composer {
       return overlay
     }
     const key = keyOf(tree)
-    const numbered = number(containsRateForm(key) || containsU26201(key) || containsYaoVariant(key) ? this.reviewedLeaves(tree) : tree)
+    const numbered = number(containsRateForm(key) || containsU26201(key) || containsYaoVariant(key) || containsSilkBottomVariant(key) ? this.reviewedLeaves(tree) : tree)
     const out = []
     let leaf = 0
     const f = region, width = f[2] - f[0], height = f[3] - f[1]
@@ -3246,7 +3470,7 @@ export class Composer {
           return
         }
       }
-      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? rouOverlayParts(this, node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
+      const parts = water ?? recorded ?? shrineJadeParts(this, node, cell) ?? this.koreanPair(node, cell, depth === 0) ?? this.doubleTurnParts(node, cell) ?? brushSweepParts(this, node, cell, depth > 0) ?? this.thornRowParts(node, cell) ?? rouOverlayParts(this, node, cell) ?? yiCrossParts(this, node, cell) ?? ghostParts(this, node, cell, depth === 0) ?? mianTuParts(this, node, cell, depth === 0) ?? this.qiParts(node, cell)
       if (parts) {
         for (const part of parts) {
           if (leafIndices) part.leaf = leaf++
@@ -3266,14 +3490,26 @@ export class Composer {
           const baseline = inset(hooked.previous)[1] + (hooked.room[1] - hooked.previous[1])
           box[3] += baseline - box[1]
           box[1] = baseline
-          emitCell({ ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true }, node[2])
+          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+          if (hooked.openStem && hooked.parts.length === 1) {
+            const pair = Symbol()
+            hooked.parts[0].hookPair = innerPart.hookPair = pair
+          }
+          emitCell(innerPart, node[2])
           return
         }
         const [x0, y0, x1, y1] = hooked.room
         const firstInner = out.length
         walk(node[2], [(x0 - f[0]) / width, 1 - (y1 - f[1]) / height,
           (x1 - f[0]) / width, 1 - (y0 - f[1]) / height], depth + 1)
-        for (let i = firstInner; i < out.length; i++) out[i].fixed = true
+        for (let i = firstInner; i < out.length; i++) {
+          out[i].fixed = true
+          if (hooked.openStem) out[i].balanceWeight = true
+        }
+        if (hooked.openStem && hooked.parts.length === 1 && out.length - firstInner === 1) {
+          const pair = Symbol()
+          hooked.parts[0].hookPair = out[firstInner].hookPair = pair
+        }
         return
       }
       const op = node[0], kids = node.slice(1)
@@ -3368,8 +3604,9 @@ export class Composer {
     if (!this.partial) this.clearGate(out)
     if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
     if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
-    if (leafIndices && out.some(p => p.sharedFrame === 'hooked-stroke-frame' || p.sharedFrame === 'yu-stroke-frame'))
+    if (leafIndices && out.some(p => ['hooked-stroke-frame', 'yu-stroke-frame', 'bare-hook-layout', 'middle-canopy'].includes(p.sharedFrame)))
       this.preserveEnclosureInk(tree, tree, out, region)
+    if (out.some(p => p.sharedFrame === 'bare-hook-layout')) clearHookContacts(this, out)
     return out
   }
 
@@ -3456,7 +3693,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         if (boxes) {
@@ -3535,7 +3772,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region))
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -3584,7 +3821,7 @@ export class Composer {
     }
     let index = 0
     const numberSlots = node => node === EMPTY ? `${EMPTY}${index++}` : Array.isArray(node) ? mapOperands(node, numberSlots) : node
-    const tree = this.parse(sequence)
+    const tree = this.normalizeMianTu(this.parse(sequence))
     walk(this.normalizeYan(this.cancelTransforms(this.carSlots.length ? numberSlots(tree) : tree)), this.face.slice(), true)
     return out
   }
@@ -3617,8 +3854,9 @@ export class Composer {
   }
 
   /** The host pieces of `written` in `place`; with `uncut`, also the entries the export lists without
-   *  a piece, which the composer weighs before finding it cannot cut them. */
-  hostsOf(written, place, uncut = false) {
+   *  a piece, which the composer weighs before finding it cannot cut them; with `borrowed` false, no
+   *  other place's cuts. */
+  hostsOf(written, place, uncut = false, borrowed = true) {
     if (written.includes(EMPTY)) return []
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
@@ -3629,7 +3867,7 @@ export class Composer {
     // A face that cannot draw the component itself takes one of its other places' cuts before any
     // fallback glyph: Zhuque Fangsong's 善 holds 䒑 in its middle but the export cannot cut it clean,
     // while its 立 holds one at the bottom that it can.
-    if (ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
+    if (borrowed && ownFormsOnly(this.fontStyle) && !this.own(written) && !list.some(h => this.cutOf(h))) {
       const axis = PLACE_AXIS[place]
       for (const other of this.data.places(written)) {
         if (other !== place && PLACE_AXIS[other] === axis) list = list.concat(ownForm(this.data.hosts(written, other)))
@@ -3686,6 +3924,37 @@ export class Composer {
         // Only in a host of two parts, where the one neighbour gives the dot up (`dottedBeside`).
         const missing = TWO_PART.has(h.op) && h.ok?.length === 1 ? full - h.k.length : 0
         Object.defineProperty(h, '_dots', { value: missing > 0 ? { ...dotted, missing } : null, enumerable: false })
+      }
+    }
+    // Where a face lacks enough footed top-slot 儿 hosts (Noto Serif's 冏 is alone in T and needs
+    // flat-儿 peers from 穴 = ⿱宀儿; TW-Kai's 冏, 詹 and 穴 draw 八), borrow flat footed 儿 cuts
+    // from 穴 first, then compact own-face donors (鎫, 沿, 船, 鉛).
+    if (written === '儿' && place === 'T') {
+      const footedOwn = list.filter(h => h.v === 1 && !this.excluded(h.h) && this.cutOf(h) && this.hostErAgrees(h, '儿'))
+      if (footedOwn.length < (this.C.TYPICAL_FEW ?? 3)) {
+        const have = new Set(list.map(h => h.h))
+        const cave = this.data.hosts('儿', 'B').filter(h =>
+          h.v === 1 && !have.has(h.h) && !this.excluded(h.h) && h.op === '⿱'
+          && (Array.isArray(h.ok) ? h.ok[0] : h.ok) === '宀'
+          && this.cutOf(h) && this.hostErAgrees(h, '儿'))
+        if (cave.length) list = list.concat(cave)
+        if (!footedOwn.length && !cave.length) {
+          const extra = []
+          for (const donor of TOP_ER_DONORS) {
+            if (this.excluded(donor.char) || !this.own(donor.char)) continue
+            const glyph = this.glyph(donor.char)
+            const cut = cutTopErDonor(glyph, donor.mode)
+            if (!cut) continue
+            const piece = cutContours(glyph, cut.indices, cut.box)
+            if (!this.erAgreesIn(piece, '儿')) continue
+            extra.push({
+              c: true, d: 1, h: donor.char, i: 0, j: donor.j, ok: donor.ok, op: donor.op,
+              r: 0, si: donor.ok.reduce((sum, s) => sum + this.ink(s), 0),
+              v: 1, b: cut.box, k: cut.indices, wh: 0,
+            })
+          }
+          if (extra.length) list = list.concat(extra)
+        }
       }
     }
     return uncut ? list : list.filter(h => this.cutOf(h))
@@ -3773,6 +4042,7 @@ export class Composer {
     if (dotted) markDottedHe(parts, this)
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
+    fitBareHookRow(this, node, parts)
     return parts
   }
 
@@ -3972,7 +4242,10 @@ export class Composer {
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
     if (this.bySequence(keyOf(node))) return null
-    let glyph = explicit ? null : this.glyph(outer)
+    // Resolve the face's own stroke cuts before considering a fallback outline.
+    const openStem = outer === '乚' && this.ruleOn('bare-hook-layout')
+    let glyph = explicit ? null : outer === '乚' && !openStem ? this.glyph(outer)
+      : this.drawnGlyph(outer) ?? this.borrowedGlyph(outer)
     let topCount = 0
     if (!glyph) {
       // Some exports omit both the outline and its identity. U+2155A is
@@ -3987,11 +4260,12 @@ export class Composer {
       if (!glyph) return null
       topCount = cap.contours.length
     }
-    const hook = hookFloor(glyph)
+    const hook = hookFloor(glyph, openStem)
     if (!hook) return null
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)
-      return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true }
+      return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true,
+        ...(openStem ? { sharedFrame: 'bare-hook-layout', balanceWeight: true } : {}) }
     }
     const parts = explicit ? [
       place(derived(hook.part, hook.part.contours.slice(0, topCount)), outer[1]),
@@ -4001,10 +4275,16 @@ export class Composer {
     const inner = typeof node[2] === 'string' && !this.forced(node[2]) && this.glyph(node[2])
     if (inner) {
       const ink = tightBox(inner), fit = fitted(ink, room, 1.15)
+      if (openStem && isHookCounter(node[2])) {
+        const width = Math.min(fit[2] - fit[0], (region[2] - region[0]) * 0.60)
+        const cx = (fit[0] + fit[2]) / 2
+        fit[0] = cx - width / 2
+        fit[2] = cx + width / 2
+      }
       const seat = [fit[0], room[1], fit[2], room[1] + fit[3] - fit[1]]
-      room = lowerHookSeat(hook.part, glyph.box, inner, ink, seat, region, hook.floor)
+      room = lowerHookSeat(hook.part, glyph.box, inner, ink, seat, region, hook.floor, openStem)
       if (node[2] !== '首' && !this.excluded(node[2])) {
-        counterFit = openHookCounters(hook.part, glyph.box, inner, ink, room, region, node[2], this.fontStyle)
+        counterFit = openHookCounters(hook.part, glyph.box, inner, ink, room, region, node[2], this.fontStyle, openStem)
       }
     }
     if (atRoot && !hasSlot(node)) {
@@ -4032,20 +4312,20 @@ export class Composer {
             ...c, light: c.light.map((v, i) => v + 0.14 * (c.heavy[i] - v)),
           })))
         }
-        return { parts, room: fittedSeat, previous: room,
+        return { parts, room: fittedSeat, previous: room, openStem,
           counterFit: { part, source: part.box, origin: 'host 馗' } }
       }
     }
     if (counterFit) {
       const previous = room
       room = [room[0], room[1], room[2], room[3] + (room[3] - room[1]) * counterFit.factor]
-      return { parts, room, previous, counterFit }
+      return { parts, room, previous, counterFit, openStem }
     }
-    if (inner && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
+    if (inner && !(openStem && isHookCounter(node[2])) && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
       const baySeat = this.seatInHookBay(parts, hook, glyph.box, node[1], node[2], inner, fullRoom, room, region)
-      if (baySeat) return { parts, ...baySeat }
+      if (baySeat) return { parts, ...baySeat, openStem }
     }
-    return { parts, room }
+    return { parts, room, openStem }
   }
 
   /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
@@ -4762,6 +5042,7 @@ export class Composer {
   }
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
+    const crown = Array.isArray(node) ? node[CROWN] : undefined
     const shrine = shrineJadeParts(this, node, region)
     if (shrine) return shrine
     const auspicious = this.auspiciousInscription(node, region)
@@ -4805,6 +5086,8 @@ export class Composer {
     if (qi) return qi
     const ghost = ghostParts(this, node, region, atRoot)
     if (ghost) return ghost
+    const mianTu = mianTuParts(this, node, region, atRoot)
+    if (mianTu) return mianTu
     const specimen = specimenParts(this, node, region, keyOf)
     if (specimen) return specimen
     const reference = this.referenceParts(node, region)
@@ -4863,6 +5146,7 @@ export class Composer {
     // A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own sequence is
     // ⿱艹喃) is that character (`_joined`).
     if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.bySequence(keyOf(this.joined(node)))
+    if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
       if (redrawn) encoded = redrawn
@@ -4870,6 +5154,7 @@ export class Composer {
     // A description names the shape of each grass head, and a character's glyph draws one: 菄's Sans
     // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
     if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
+    if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -5005,7 +5290,8 @@ export class Composer {
     if (!this.separate && !hasRepetition && keyOf(node) !== key && !this.spelled.has(keyOf(node)) && this.bySequence(keyOf(this.joined(node))))
       return this.drawNode(node, region, atRoot, sideBySide, regroup)
     const op = node[0], children = node.slice(1)
-    if (regroup && this.hosted && !this.separate && (op === '⿲' || op === '⿳') && children.length === 3 &&
+    const allowRoofRegroup = op === '⿳' && children.length === 3 && children[1] === '𠆢'
+    if (regroup && this.hosted && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
       // Few characters hold a part in the middle of three, so it often has no host and its whole
       // glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands have hosts
@@ -5015,10 +5301,13 @@ export class Composer {
       const [first, middle, last] = children
       const drawings = [this.drawNode(node, region, atRoot, sideBySide, false)]
       for (const tree of [[pair, first, [pair, middle, last]], [pair, [pair, first, middle], last]]) {
-        // Only a pairing that names a character the fonts draw: the three-part layout has rules
-        // of its own (a cover over a middle band) that a pairing of bare parts would lose.
+        // Only a pairing that names a character the fonts draw (or a middle 𠆢 roof paired with the
+        // part under it, as in ⿳儿𠆢口): the three-part layout has rules of its own (a cover over a
+        // middle band) that a pairing of bare parts would lose.
         const named = tree.slice(1).find(Array.isArray)
-        if (!this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
+        const roofBottom = op === '⿳' && middle === '𠆢' && named === tree[2]
+        if (this.separate && !roofBottom) continue
+        if (!roofBottom && !this.bySequence(keyOf(this.joined(named))) && !this.bySequence(keyOf(this.joined(tree)))) continue
         try { drawings.push(this.node(tree, region, atRoot, sideBySide)) } catch (error) { if (!(error instanceof LookupError)) throw error }
       }
       return drawings.reduce((best, drawing) => evenness(drawing) > evenness(best) ? drawing : best)
@@ -5054,7 +5343,7 @@ export class Composer {
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
-    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot)
+    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
@@ -5102,13 +5391,25 @@ export class Composer {
     if (hooked) {
       if (hooked.counterFit) {
         const { part, source, ink } = hooked.counterFit
-        return [...hooked.parts, { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true }]
+        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+        if (hooked.openStem && hooked.parts.length === 1) {
+          const pair = Symbol()
+          hooked.parts[0].hookPair = innerPart.hookPair = pair
+        }
+        return [...hooked.parts, innerPart]
       }
       const inner = this.node(node[2], hooked.room)
       if (hooked.expanded && !this.partial && this.collide(hooked.parts, inner, region, 64) > this.C.COLLIDE) {
         this.fit(hooked.parts, inner, region, this.stem0[0][0], this.C, { room: hooked.room })
       }
-      for (const part of inner) part.fixed = true
+      for (const part of inner) {
+        part.fixed = true
+        if (hooked.openStem) part.balanceWeight = true
+      }
+      if (hooked.openStem && hooked.parts.length === 1 && inner.length === 1) {
+        const pair = Symbol()
+        hooked.parts[0].hookPair = inner[0].hookPair = pair
+      }
       return [...hooked.parts, ...inner]
     }
     const lao = this.laoComposition(op, children, region)
@@ -5122,7 +5423,7 @@ export class Composer {
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true)?.flat()
+      const gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
         const whole = union(gate.map(p => p.target))
         return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
@@ -5131,14 +5432,14 @@ export class Composer {
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
-      const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)))
+      const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)), crown)
       if (learned) return learned
     }
     if (!binaryGaoMouth && !this.separate && !hasRepetition && atRoot && op in this.AXIS && !this.rowHoldsEnclosure(node) && !this.forced(node)) {
       const moved = this.transplant(op, children)
       if (moved) return moved
     }
-    return this.shares(op, children, region, atRoot)
+    return this.shares(op, children, region, atRoot, crown)
   }
 
   /** The letters of one Bopomofo syllable stacked in the block, centered and separated by a small
@@ -6309,6 +6610,13 @@ export class Composer {
     return grid ? grid.tree : mapOperands(node, child => this.normalizeRepeatedGrids(child))
   }
 
+  /** The 𭀠/𭀣 family shares one operand identity across layout, hosts and editor previews. */
+  normalizeMianTu(node) {
+    if (!Array.isArray(node) || node.note) return node
+    const canonical = mianTuCanonical(this, node)
+    return canonical ?? mapOperands(node, child => this.normalizeMianTu(child))
+  }
+
   repeatedGrid(node) {
     for (const part of ['口', '火', '又', '水', '屮']) {
       if (keyOf(node) === `⿰⿱${part}${part}⿱${part}${part}`)
@@ -6357,7 +6665,9 @@ export class Composer {
     // A stack that is a character draws as that character (壸 for ⿱⿱士冖亚 while 壸 is drawable).
     const char = this.bySequence(keyOf(held))
     if (char && !this.excluded(char)) return held
-    return Object.assign(['⿱', top[1], ['⿱', top[2], below]], held.note ? { note: held.note } : {})
+    const inner = ['⿱', top[2], below]
+    Object.defineProperty(inner, CROWN, { value: top[1] })
+    return Object.assign(['⿱', top[1], inner], held.note ? { note: held.note } : {})
   }
 
   /** A description the font draws as a variation sequence (`IVD_FORMS`) is that sequence's glyph,
@@ -6386,6 +6696,14 @@ export class Composer {
         const run = [pair, kids[at], kids[at + 1]]
         if (isComponentForm(keyOf(run), this.fontStyle)) return at ? [pair, kids[0], run] : [pair, run, kids[2]]
       }
+    }
+    // A crown stacked over an upper-left enclosure whose outer frame joins it into an explicitly
+    // supported enclosure-crown form (e.g. ⿱⺊⿸{84}X → ⿸⿱⺊{84}X, i.e. 虍's hood {13} over X)
+    // keeps leaf order unchanged without regrouping unrelated prepared crowns like ⿱宀儿.
+    if (op === '⿱' && kids.length === 2 && Array.isArray(kids[1]) && kids[1][0] === '⿸' && kids[1].length === 3 && !node.note && !kids[1].note) {
+      const crown = ['⿱', kids[0], kids[1][1]]
+      const crownKey = keyOf(crown)
+      if (ENCLOSURE_CROWNS.has(crownKey) && isComponentForm(crownKey, this.fontStyle)) return ['⿸', crown, kids[1][2]]
     }
     return Object.assign([op, ...kids], node.note ? { note: node.note } : {})
   }
@@ -6696,6 +7014,16 @@ export class Composer {
       }
       return null
     }
+    if (node === '𮝾' && !this.glyphRecord('𮝾') && !['𮝾', '辰', '丨'].some(ch => this.excluded(ch))) {
+      const gun = this.glyph('丨')
+      if (gun) {
+        for (const [, found] of this.ranked(op, index, '辰', siblings, box, isPlaced).slice(0, FOOTLESS_HOSTS)) {
+          const piece = this.bridgeChenTo2e77e(found.piece, gun)
+          if (piece) return { record: found.record, piece }
+        }
+      }
+      return null
+    }
     // The 齒-family cuts filed as 丛 put 一 above 从. Use the native 丛
     // in this stack so its baseline stays below both people.
     if (op === '⿱' && index === 1 && node === '丛' && siblings[0] === '一'
@@ -6903,8 +7231,24 @@ export class Composer {
     const want = siblings.reduce((s, n) => s + this.ink(n), 0)
     const aspect = (box[2] - box[0]) / Math.max(box[3] - box[1], 1)
     const siblingKeys = siblings.map(child => this.renderKey(child))
+    // The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
+    const wantLeaves = siblings.flatMap(child => leafTexts(child))
+    const shared = (want, leaves) => {
+      const left = [...leaves]
+      let n = 0
+      for (const ch of want) { const at = left.indexOf(ch); if (at >= 0) { n++; left.splice(at, 1) } }
+      return n / want.length
+    }
     const siblingKey = written => {
       try { return this.renderKey(this.parse(written)) } catch { return written }
+    }
+    const keysLeaves = new Map()
+    const leavesOf = key => {
+      let leaves = keysLeaves.get(key)
+      if (leaves) return leaves
+      try { leaves = leafTexts(this.parse(key)) } catch { leaves = [key] }
+      keysLeaves.set(key, leaves)
+      return leaves
     }
     // ⿰身X draws its 身 as 射, 躬 and 躭 do: the first stroke shortens and the foot lifts for the
     // narrow column. A cut from a dense neighbour (𨊂, 軀, 軆) keeps the standalone width.
@@ -6932,9 +7276,11 @@ export class Composer {
           // The hand an entry's node writes (`hd`).
           if (h.hd !== hand) continue
         }
-        const exact = h.j === 1 && h.op === op && h.ok.length === siblingKeys.length
-          && h.ok.every((key, j) => siblingKey(key) === siblingKeys[j])
+        const okKeys = (h.ok == null ? [] : [h.ok].flat()).map(siblingKey)
+        const exact = h.j === 1 && h.op === op && okKeys.length === siblingKeys.length
+          && okKeys.every((key, j) => key === siblingKeys[j])
         const ratio = Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1)))
+          + (exact || !wantLeaves.length ? 0 : (C.NEIGHBOUR_UNLIKE ?? 0.1) * (1 - shared(wantLeaves, okKeys.flatMap(leavesOf))))
         scored.push([!exact, alien, ratio, h.d, h])
       }
       const cmp4 = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]) || (a[3] - b[3])
@@ -6948,7 +7294,7 @@ export class Composer {
         return count => {
           while (kept.length < count && next < rows.length) {
             const row = rows[next++]
-            if (this.hostGrassAgrees(row[4], node)) kept.push(row)
+            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node)) kept.push(row)
           }
           return kept.slice(0, count)
         }
@@ -7181,8 +7527,10 @@ export class Composer {
   shapeProxy(child) {
     const raw = keyOf(child)
     if (this.constructed(child, this.face) && CONSTRUCTS[raw].like) return this.ruleOn('shape-proxy') ? CONSTRUCTS[raw].like : null
+    const mianTu = mianTuBase(child)
+    if (mianTu && ![raw, mianTu, '𠂉'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? mianTu : null
     if (!Array.isArray(child)) return null
-    if (usesGhostForm(child, this.fontStyle) && !['鬼', '田', '儿', '厶'].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
+    if (usesGhostForm(child, this.fontStyle) && !['鬼', '儿', child[1][1], child[2]].some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? '鬼' : null
     const vessel = qiOperands(qiStack(child), keyOf)
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
@@ -7234,6 +7582,29 @@ export class Composer {
     return measured ? { ...baseRec, ...measured } : baseRec
   }
 
+  /**
+   * A component's record with its usual box in `place`. An export can hold the cuts of a component in a
+   * place without the mean of their boxes (Pen's 𡗗 is cut from 奉, 奏 and 秦 and has no usual box as a
+   * top), and the layout then reads the default box of the place, which is no taller than a roof. The
+   * mean, spread and count of the cuts' own boxes stand in.
+   * @param {string} key @param {string} place @param {any} record @returns {any}
+   */
+  withUsual(key, place, record) {
+    if (!record || record.u?.[place] || this.partial) return record
+    const boxes = this.cutHosts(key, place).map(h => this.cutOf(h).box)
+    if (!boxes.length) return record
+    const mean = [0, 1, 2, 3].map(k => boxes.reduce((sum, box) => sum + box[k], 0) / boxes.length)
+    const spread = [0, 1, 2, 3].map(k => Math.sqrt(boxes.reduce((sum, box) => sum + (box[k] - mean[k]) ** 2, 0) / boxes.length))
+    return { ...record, u: { ...record.u, [place]: [mean, spread, boxes.length] } }
+  }
+
+  /** The whole-character hosts of `key` in `place` the drawing may cut from; a nested host's box and foot
+   *  belong to its own parent, and another place's cut is not measured in this place.
+   *  @param {string} key @param {string} place */
+  cutHosts(key, place) {
+    return this.hostsOf(key, place, false, false).filter(h => !this.excluded(h.h) && h.wh && !h.d && this.cutOf(h))
+  }
+
   /** Geometric ink-share fallback boxes along `axis` in `this.face` for uncertainty blending. */
   inkShareBoxes(axis, children) {
     const w0 = Math.sqrt(Math.max(this.ink(children[0]), 1))
@@ -7260,6 +7631,14 @@ export class Composer {
     return this.excluded(ideograph) ? null : ideograph
   }
 
+  /** The character a form is laid out as in `place` where the layout has no usual box for the form
+   *  itself (`LAYOUT_ALIASES`: 𤣩 below as 王), or null. */
+  layoutAlias(child, place) {
+    if (typeof child !== 'string' || !Object.hasOwn(LAYOUT_ALIASES, child) || this.rec(child, false)?.u?.[place]) return null
+    const like = LAYOUT_ALIASES[child]
+    return this.excluded(like) ? null : like
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
@@ -7268,7 +7647,7 @@ export class Composer {
       const place = places[i], raw = keyOf(child)
       // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
       // the boxes of ⿱X木.
-      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place)
+      const like = this.shapeProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
       const resolved = like || this.renderKey(child)
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
@@ -7276,10 +7655,29 @@ export class Composer {
       const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
-    const records = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
+    const records = given.map((record, i) => this.withUsual(keys[i], places[i], record))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
+    // The network never saw a part whose usual box is read from its cuts, and draws it as it draws the
+    // parts it knows in that place. Such a top keeps the box of its cuts. The part under it stands on the
+    // foot of those cuts' hosts and reaches halfway from the network's top to where the hosts' lower
+    // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
+    // proportions the network gave it where that narrows it.
+    if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
+      const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
+      if (!hosts.length) return boxes
+      boxes[0] = records[0].u[places[0]][0].slice()
+      this.fromCuts.add(boxes[0])
+      const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
+      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
+      if (!(top > bottom)) return boxes
+      const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
+      boxes[1] = [middle - half, bottom, middle + half, top]
+      this.fromCuts.add(boxes[1])
+      return boxes
+    }
     if (op in this.AXIS && children.length === 2 && spread > 55
-      && (!records[0]?.u?.[places[0]] || !records[1]?.u?.[places[1]])) {
+      && (!given[0]?.u?.[places[0]] || !given[1]?.u?.[places[1]])) {
       return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
     }
     return boxes
@@ -7360,7 +7758,9 @@ export class Composer {
     return boxes.some(b => b[2] <= b[0] || b[3] <= b[1]) ? null : boxes
   }
 
-  learned(op, children, region, ownParts = false) {
+  /** `crown` is what stands above a cover that holds the part below it (`coverHolds`): the part's
+   *  donors are weighed against the crown and cover together, as the part stood when written. */
+  learned(op, children, region, ownParts = false, crown = undefined) {
     const split = this.splitFrame(op, children, region ?? this.face)
     if (split) return split
     const C = this.C, stem = this.stem0[0][0], frameOf = region ?? this.face
@@ -7420,7 +7820,7 @@ export class Composer {
       const declared = typeof child === 'string' && !tianLength(child)
         ? this.declaredParts(child, box)
         : null
-      if (declared) { groups.push(declared); continue }
+      if (declared) { groups.push(this.cutInCell(child, declared, box, op, i, children.length)); continue }
       if (typeof child === 'string' && child !== '艹' && this.forced(child)) { groups.push(this.node(child, box)); continue }
       // Under a cover, a child whose own glyph fits the box is drawn from it: a host cut can meet
       // the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
@@ -7444,7 +7844,7 @@ export class Composer {
         continue
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
-      let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
       // size and weight of the strokes beside it.
       if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {
@@ -7566,7 +7966,7 @@ export class Composer {
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
       // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
       if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
-        && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
+        && !this.fromCuts.has(box) && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
           const low = box[3] - natural
@@ -7613,7 +8013,8 @@ export class Composer {
       }
       const sameAxis = !drawn.op || this.AXIS[drawn.op] === this.AXIS[op]
       const sameSlot = sameAxis && (!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i))
-      if (!region && op in this.AXIS && drawn.wh && sameSlot) {
+      // A box read from cuts already holds the extent the font gives the part there.
+      if (!region && op in this.AXIS && drawn.wh && sameSlot && !this.fromCuts.has(box)) {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
@@ -7846,7 +8247,8 @@ export class Composer {
         const entries = []
         for (const [i, operand] of swapped.slice(1).entries()) {
           const h = this.hostsOf(keyOf(operand), this.slot(op, i))
-            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr)))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr))
+              && this.hostErAgrees(h, swapped[i + 1]))
           if (!h) break
           entries.push(h)
         }
@@ -7879,7 +8281,8 @@ export class Composer {
       const found = []
       for (const written of this.alternatives(children[i], this.slot(op, i)))
         for (const h of upTo(this.hostsOf(written, this.slot(op, i)), C.TRANSPLANT_HOSTS)) {
-          if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1) continue
+          if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1
+              || !this.hostErAgrees(h, children[i])) continue
           found.push([Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1))), h])
         }
       found.sort((a, b) => a[0] - b[0])
@@ -8027,7 +8430,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay')
+    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -8057,7 +8460,7 @@ export class Composer {
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
    *  enclosing part leaves. */
-  shares(op, children, region, atRoot = false) {
+  shares(op, children, region, atRoot = false, crown = undefined) {
     const C = this.C
     if (op in this.ENCLOSE) {
       // Inside a larger description the halves stand apart as they do at the root.
@@ -8191,7 +8594,7 @@ export class Composer {
     // A stack the layout can place takes its learned boxes even where a component form kept `learned`
     // from running: sharing ink would leave an arbitrary band gap (the 冖 under ⿴𦥑同).
     if (!binaryGaoMouth && axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
-      const learned = this.learned(op, children, atRoot ? null : region)
+      const learned = this.learned(op, children, atRoot ? null : region, false, crown)
       if (learned) return learned
     }
     // Without a host cut a whole glyph stands in for a component. Equal halves make a left 木 as
@@ -8291,6 +8694,7 @@ export class Composer {
         }
       }
     }
+    let middleCover = null, resizedCover = false
     if (axis === 1 && children.length === 3) {
       const total = weights.reduce((a, b) => a + b, 0)
       // A single component over a cover is the roof of one unit: past its third the bottom takes
@@ -8308,6 +8712,26 @@ export class Composer {
           const other = weights[0] + weights[2]
           weights[0] -= grow * weights[0] / other
           weights[2] -= grow * weights[2] / other
+        }
+      }
+      // A middle canopy must span a compound body within the same aspect limit
+      // as other host cuts. Ink shares alone can give a tall donor too little
+      // height, forcing fitted() to narrow its roof instead.
+      if (children[1] === '冖' && typeof children[0] === 'string' && Array.isArray(children[2]) && this.ruleOn('middle-canopy')) {
+        const height = region[3] - region[1], width = region[2] - region[0]
+        const box = [region[0], region[3] - height * (weights[0] + weights[1]) / total,
+          region[2], region[3] - height * weights[0] / total]
+        middleCover = this.host(op, 1, children[1], [children[0], children[2]], box)
+        if (middleCover) {
+          const [l, b, r, t] = middleCover.piece.box
+          const least = total * width * (t - b) / ((r - l) * Math.max(C.STRETCH, C.CELL_STRETCH) * height)
+          const grow = Math.max(0, least - weights[1])
+          // A pathological donor must not consume most of the compound body.
+          if (Number.isFinite(grow) && grow < weights[2] / 2) {
+            weights[1] += grow
+            weights[2] -= grow
+            resizedCover = grow > 0
+          }
         }
       }
     }
@@ -8365,15 +8789,15 @@ export class Composer {
         if (kin) { groups.push([kin]); return }
       }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
-      if (declared) { groups.push(declared); return }
-      let part = contextualFive ? null : this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
+      let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
       if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
       // the width of the cell it belongs in). A dot keeps the size and place its host gives it.
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}) }])
+      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
         const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
         if (top) this.closeShortStack(stack, box)
@@ -8514,6 +8938,7 @@ export class Composer {
     this.openUnderCover(op, children, groups)
     this.containUnderCover(op, children, groups)
     this.joinUnderCover(op, children, groups)
+    if (op === '⿳') fitCanopyHead(this, children, groups, region)
     // 𭰲 (⿰氵⿵冂并) sets the water at 5–31% and the frame at 33–93% of the face; a described
     // row stretched the frame wider. Keep the reference's shares and the gap between them.
     const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵'
@@ -8705,7 +9130,7 @@ export class Composer {
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           // Read last: a host's grass heads load its record (`hostGrassAgrees`).
-          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node)) best = [s, h]
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node)) best = [s, h]
         }
       }
     }
@@ -8736,9 +9161,9 @@ export class Composer {
   /** An overlay drawn whole in another character, where KanjiVG groups exactly its components and
    *  draws its two operands across each other (`kanjivg_cuts.groups_like`): the top of 脊 in 鶺 for
    *  ⿻人⿰二二, 束 in 整 for ⿻木口. The export lists such groups under `OVERLAY_GROUPS` by their
-   *  components, sorted and joined; a group whose operands do not cross is a stack or a row of
-   *  them (呆 for ⿻木口) and is passed over. The one needing the least stretch is taken, if within
-   *  `STRETCH`. Null where the export lists none.
+   *  components, sorted and joined, with each component's box as KanjiVG draws it (`gb`); a group
+   *  whose operands do not cross is a stack or a row of them (呆 for ⿻木口) and is passed over. The
+   *  one needing the least stretch is taken, if within `STRETCH`. Null where the export lists none.
    *  @param {(string | any[])[]} children @param {number[]} region */
   overlayGroup(children, region) {
     const C = this.C
@@ -8751,14 +9176,19 @@ export class Composer {
     // A group is listed by components of one character each, in code point order.
     if (parts.length < 2 || parts.some(part => [...part].length !== 1)) return null
     const key = parts.sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0)).join('')
-    // An operand's outlines are those holding its components' strokes alone; the two operands
-    // cross where the boxes of their outlines overlap by `OVERLAY_CROSS` of the smaller both ways.
-    // It cannot be told for a component both operands name, or an operand with no outline of its own.
+    // An operand's box is the union of its components' boxes and the two operands cross where those
+    // boxes overlap by `OVERLAY_CROSS` of the smaller both ways. An export before `gb` gives each
+    // outline instead, and an operand holds the outlines carrying its components' strokes alone; a
+    // font may fuse those outlines, so the component boxes are read when the export carries them.
+    // It cannot be told for a component both operands name, or a side with no box of its own.
     const across = h => {
       if (children.length !== 2 || [...sides[0]].some(name => sides[1].has(name))) return true
-      const contours = this.pieceOf(h).contours, boxes = []
+      const componentBoxes = Array.isArray(h.gb) && h.gb.length === h.gn.length
+      const contours = componentBoxes ? null : this.pieceOf(h).contours, boxes = []
       for (const side of sides) {
-        const own = contours.filter((_, k) => h.gc[k].every(n => side.has(h.gn[n]))).map(contour => pointsBox(contour.light))
+        const own = componentBoxes
+          ? h.gn.flatMap((name, i) => side.has(name) ? [h.gb[i]] : [])
+          : contours.filter((_, k) => h.gc[k].every(n => side.has(h.gn[n]))).map(contour => pointsBox(contour.light))
         if (!own.length) return true
         boxes.push(union(own))
       }
@@ -9352,6 +9782,61 @@ export class Composer {
     return this.flatten(groups)
   }
 
+  /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):
+   *  冂 sits in the lower 87% of the region while 久 spans from the top of the region into 冂's
+   *  interior cavity so its first 撇 pierces above 冂's top bar and its ㇇/乀 stay inside 冂. */
+  jiuJiongPierceBoxes(children, region) {
+    if (children.length !== 2) return null
+    const jiuIdx = children[0] === '久' && children[1] === '冂' ? 0
+      : children[0] === '冂' && children[1] === '久' ? 1 : -1
+    if (jiuIdx < 0) return null
+    const jiongBox = mapped([0.00, 0.00, 1.00, 0.87], [0, 0, 1, 1], region)
+    let jiuBox = mapped([0.16, 0.11, 0.84, 1.00], [0, 0, 1, 1], region)
+    if (!this.excluded('冂') && this.glyph('冂')) {
+      const outer = this.node('冂', jiongBox)
+      const opening = this.roomFromInk('⿵', outer, jiongBox)
+      if (opening) {
+        const h = jiongBox[3] - jiongBox[1]
+        jiuBox = [opening[0], Math.max(opening[1], jiongBox[1] + 0.11 * h), opening[2], region[3]]
+      }
+    }
+    if (!this.excluded('久') && this.glyph('久')) {
+      const inner = this.node('久', jiuBox)
+      const innerInk = inkBounds(inner)
+      if (innerInk.every(Number.isFinite)) {
+        const dy = innerInk[3] < region[3] - 1 ? region[3] - innerInk[3] : 0
+        jiuBox = [innerInk[0], innerInk[1] + dy, innerInk[2], innerInk[3] + dy]
+      }
+    }
+    return jiuIdx === 0 ? [jiuBox, jiongBox] : [jiongBox, jiuBox]
+  }
+
+  /** Draws ⿻久冂 (and symmetric ⿻冂久) with 久 seated inside 冂's measured cavity and its first
+   *  撇 piercing upward through 冂's top horizontal bar. */
+  jiuJiongPierce(children, region) {
+    const boxes = this.jiuJiongPierceBoxes(children, region)
+    if (!boxes) return null
+    const jiuIdx = children[0] === '久' ? 0 : 1
+    const jiongBox = boxes[1 - jiuIdx]
+    const outer = this.node('冂', jiongBox)
+    const opening = this.room('⿵', outer, jiongBox)
+    let jiuBox = boxes[jiuIdx]
+    if (opening) {
+      const h = jiongBox[3] - jiongBox[1]
+      jiuBox = [opening[0], Math.max(opening[1], jiongBox[1] + 0.11 * h), opening[2], region[3]]
+    }
+    const inner = this.node('久', jiuBox)
+    const innerInk = inkBounds(inner)
+    if (innerInk.every(Number.isFinite) && innerInk[3] < region[3] - 1) {
+      const dy = region[3] - innerInk[3]
+      for (const part of inner) {
+        const t = part.target
+        part.target = [t[0], t[1] + dy, t[2], t[3] + dy]
+      }
+    }
+    return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -9781,7 +10266,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region))
+    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
@@ -10088,7 +10573,7 @@ export class Composer {
       let whole = at
       while (Array.isArray(whole) && whole[0] === SUBTRACT) whole = whole[1]
       const entry = this.hostsOf(keyOf(whole), this.slot(op, index), true).filter(h => h.h === base)[order.get(path)]
-      if (!entry || !this.cutOf(entry)) return false
+      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at)) return false
       const piece = this.pieceOf(entry), target = mapped(piece.box, glyph.box, frame)
       if (!inner) { out.push(placed(piece, piece.box, target, this.ink(base), `host ${base}`)); return true }
       const rest = this.remainder(at, target)
@@ -10504,7 +10989,23 @@ export class Composer {
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
         const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
-        resolveInterlockCollision(a, b, { stem, centred: held })
+        // What an arch holds whose top could only be drawn in by bending a stroke it runs on into, or, in a
+        // face that weights its parts, by cutting a bar back past the wall it caps, stands whole where the
+        // arch can be drawn shorter over it, as Pen and Sans keep the bar of 石 whole under 殳 in 磬; the
+        // pair is then kept apart as it stands.
+        const raised = k === 0 && children.length === 2 && RAISED_ARCHES.has(children[0])
+        // A face that weights its parts draws in every bar end; the arch is only raised where the bar reaches
+        // a stem past what lies below it, not for the short serif end of a box such as 日 in 春.
+        const joined = raised && (held ? drawsInJoined(a, b) : drawsInJoined(a, b, { reach: stem }))
+        if (raised && (joined || (!held && cutsWall(a, b, stem)))) {
+          const fit = archOver(a, b, stem)
+          if (fit) {
+            this.interlocked.push([a, b, 0, false])
+            continue
+          }
+        }
+        if (held) fitUnderArch(a, b, { stem })
+        else resolveInterlockCollision(a, b, { stem })
         let overlap = inkOverlap(a, b)
         if (overlap > INTERLOCK_WELD) {
           const fitted = b.map(p => [p.part, p.target])
@@ -11213,7 +11714,7 @@ export class Composer {
     })
     // A face whose contours wind the other way grows its synthetic heavy master inward; a negative
     // weight then takes the part outward, past the light master.
-    const directions = group.map(p => {
+    const growth = group.map(p => {
       const ink = w => {
         const was = p.weight
         p.weight = [w, w]
@@ -11221,24 +11722,44 @@ export class Composer {
         p.weight = was
         return mask.reduce((sum, value) => sum + value, 0)
       }
-      return ink(1) >= ink(0) ? 1 : -1
+      return ink(1) - ink(0)
     })
+    // A part too small for the raster to see its master move grows as the rest of the drawing does.
+    const overall = growth.reduce((sum, value) => sum + value, 0)
+    const directions = growth.map(value => (value || overall) >= 0 ? 1 : -1)
+    // A face whose heavy master grows inward thins a part by moving toward it, which keeps its outline
+    // whole: every part there is brought to the stroke the parts draw in their own glyphs, as their
+    // ink weighs it.
+    const thins = directions.every(direction => direction < 0)
+    const inks = group.map(p => { const [sx, sy] = scaleOf(p); return (p.inkLength ?? partInk(p.part)) * (sx + sy) / 2 })
+    const own = group.map(p => p.part.contours[0]?.width ?? null)
     const aim = [0, 1].map(axis => {
+      if (thins) {
+        const kept = own.map((w, i) => [w?.[axis] ?? 0, inks[i]]).filter(([w, ink]) => w > 0 && ink > 0)
+        const total = kept.reduce((sum, [, ink]) => sum + ink, 0)
+        if (total > 0) return Math.exp(kept.reduce((sum, [w, ink]) => sum + ink * Math.log(w), 0) / total)
+      }
       const values = widths.map(w => w[axis]).sort((a, b) => a - b)
       return values[Math.round((values.length - 1) * 0.75)] ?? 0
     })
     this.stroke = aim
     for (const [i, p] of group.entries()) {
-      if (p.empty !== undefined || p.fixed) continue
+      if (p.empty !== undefined || (p.fixed && !p.balanceWeight)) continue
       p.weight = [0, 1].map(axis => {
         const current = widths[i][axis]
-        if (!(current > 0) || current >= aim[axis] || ratio[axis] <= 0) return 0
+        if (!(current > 0) || ratio[axis] <= 0 || (current >= aim[axis] && !thins)) return 0
         const contour = p.part.contours[0]
         const grownBy = contour?.width && !contour.kindred && !contour.foreign
           ? (stem[axis][1] - stem[axis][0]) * (contour.scaled?.[axis] ?? 1) / contour.width[axis]
           : ratio[axis]
-        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : STATIC_WEIGHT / 2)
-        const lift = Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (aim[axis] / current - 1) / grownBy)
+        // A face grown inward draws a part out past its light master by as much as the master grows.
+        const limit = p.weightReach ?? (directions[i] > 0 ? STATIC_WEIGHT : thins ? 1 : STATIC_WEIGHT / 2)
+        // There a part drawn thinner than the stroke is lifted no further than its own glyph draws it,
+        // as Pen draws 馬 in 駦 lighter than the 龹 over it.
+        const own = contour?.width?.[axis]
+        const goal = thins && current < aim[axis] && own > 0 ? Math.min(aim[axis], Math.max(current, own)) : aim[axis]
+        // Thinning moves toward the heavy master, as far as the master goes.
+        const lift = Math.max(-1, Math.min(limit, p.weightLimit?.[axis] ?? Math.max(1, limit), (goal / current - 1) / grownBy))
         return directions[i] * lift
       })
     }
@@ -11263,7 +11784,7 @@ export class Composer {
     // far a weight of 1 widens it.
     const drawn = [[], []]
     for (const p of group) {
-      if (p.empty !== undefined || p.fixed) continue
+      if (p.empty !== undefined || (p.fixed && !p.balanceWeight)) continue
       const weight = [], target = p.target.slice(), scale = scaleOf(p)
       if (isSealPart(p)) {
         const baked = p.part.contours[0]?.scaled ?? [1, 1]
@@ -12029,6 +12550,8 @@ const GRASS_TOP = 0.2
 const HEAD_TWINS = new Map([['兹', '茲'], ['茲', '兹']])
 /** The least difference of lean a face's 兹 and 茲 heads must show for its heads to be read (`headScale`). */
 const HEAD_GAP = 0.2
+/** How much wider a face's 儿 foot must be than its 八 foot before a cut is read by it (`erScale`). */
+const ER_GAP = 0.08
 const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node] : [])
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
