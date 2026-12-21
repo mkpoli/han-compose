@@ -238,7 +238,12 @@ for (const [style, groups] of Object.entries(gateJambForms['⿾戸'])) {
 for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾戸'])) {
   const form = { ...formOf(groups), donors: ['門'] }
   const map = styles[style] ??= new Map()
-  for (const key of ['⿰戸⿾戸', '⿰戸⿱一⿾尸', '⿰戸⿱一#(-𠃌丨b一)', '⿰⿱一尸⿱一⿾尸', '⿰⿱一尸⿱一#(-𠃌丨b一)', '⿰戶\u{E0100}⿾戸', '⿰戶\u{E0100}⿱一#(-𠃌丨b一)']) map.set(key, form)
+  for (const key of ['⿰戸⿾戸', '⿰戸⿱一⿾尸', '⿰戸⿱一#(-𠃌丨b一)', '⿰⿱一尸⿱一⿾尸', '⿰⿱一尸⿱一#(-𠃌丨b一)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(gateJambForms['⿰戸⿾尸'])) {
+  const form = { ...formOf(groups), donors: ['門'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿰戸⿾尸', '⿰戸#(-𠃌丨b一)', '⿰⿱一尸⿾尸', '⿰⿱一尸#(-𠃌丨b一)']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from

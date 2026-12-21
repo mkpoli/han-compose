@@ -502,6 +502,7 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         "⿰尸⿾尸": {},
         "⿾戸": {},
         "⿰戸⿾戸": {},
+        "⿰戸⿾尸": {},
     }
     for style, filename in FONT_FILES.items():
         tt = TTFont(fonts_dir / filename)
@@ -555,6 +556,7 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
         out["⿰尸⿾尸"][style] = [two_l + two_r]
         out["⿾戸"][style] = [det_r]
         out["⿰戸⿾戸"][style] = [det_l + det_r]
+        out["⿰戸⿾尸"][style] = [det_l + two_r]
     return out
 
 

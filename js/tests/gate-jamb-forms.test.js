@@ -9,6 +9,7 @@ it('provides open-top (⿸厂コ/⿹𠃌匚), 2-bar (⿾尸/⿰尸⿾尸), and d
       '⿸厂コ', '⿹𠃌匚', '⿰⿸厂コ⿹𠃌匚',
       '⿾尸', '#(-𠃌丨b一)', '⿰尸⿾尸', '⿰尸#(-𠃌丨b一)',
       '⿾戸', '⿱一⿾尸', '⿱一#(-𠃌丨b一)', '⿰戸⿾戸', '⿰⿱一尸⿱一#(-𠃌丨b一)',
+      '⿰戸⿾尸', '⿰戸#(-𠃌丨b一)', '⿰⿱一尸⿾尸', '⿰⿱一尸#(-𠃌丨b一)',
     ]) {
       expect(isComponentForm(key, style)).toBe(true)
       expect(isGroupedForm(key, style)).toBe(false)
