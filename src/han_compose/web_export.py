@@ -54,6 +54,7 @@ import numpy as np
 
 from . import compose as C
 from . import compose_layout as L
+from .variant_witness import cut_completeness_ok, variant_witness_ok
 from . import kanjivg_cuts as K
 
 #: The export's own format; a change to any file's shape makes a new one. 4 is the style-aware
@@ -161,7 +162,7 @@ def _r(values: Iterable[float], digits: int = 2) -> list[float]:
 def part_record(part: C.Part) -> dict:
     """A part's outlines: its box, and per contour its pen commands, its points at weight 400 and
     their move to the heavy weight (`HEAVY` in the constants), int16 in 1 / `QUANT` units, little-endian, x and y interleaved (an
-    outline outside int16's range is refused). A part a fallback font draws carries the stroke width measured on its glyph (`Contour.width`)."""
+    outline outside int16's range is refused). A part a fallback font or a static face draws carries the stroke width measured on its glyph (`Contour.width`), and one a fallback draws is marked `f` (another design than the style's font) or `k` (the same design)."""
     contours = []
     for c in part.contours:
         light, heavy = np.round(c.light * QUANT), np.round(c.heavy * QUANT)
@@ -172,7 +173,19 @@ def part_record(part: C.Part) -> dict:
     out = {"b": _r(part.box), "p": contours}
     if part.contours and part.contours[0].width is not None:
         out["w"] = _r(part.contours[0].width)
+    if part.contours and part.contours[0].foreign:
+        out["f"] = 1
+    if part.contours and part.contours[0].kindred:
+        out["k"] = 1
     return out
+
+
+def outline_digest(contours: list) -> str:
+    """The SHA-256 of a part record's pen commands and weight-400 points (`part_record(...)["p"]`
+    without the heavy deltas), as compact JSON: names a glyph by the font's own outline, whatever
+    the heavy weight grown from it."""
+    light = [[ops, points] for ops, points, *_ in contours]
+    return hashlib.sha256(json.dumps(light, separators=(",", ":")).encode()).hexdigest()
 
 
 def decode_part(record: dict) -> list[tuple[str, np.ndarray, np.ndarray]]:
@@ -217,6 +230,18 @@ def _font_notice(path: Path, licence: str) -> dict:
             "licence": licence, "licence_url": LICENCE_URLS[licence], "file": path.name}
 
 
+def rooms(composer: C.Composer) -> dict[str, list[float]]:
+    """Operator TAB enclosing part → the room that part's own characters give what they enclose, as
+    shares of the enclosing part's box (`Composer._enclosed_share`): what a port moves an enclosed
+    part with no host into. Only the parts enough characters are written round."""
+    out = {}
+    for op, outer in sorted(composer._written_round):
+        share = composer._enclosed_share(op, outer)
+        if share is not None:
+            out[f"{op}\t{outer}"] = [round(v, 4) for v in share]
+    return out
+
+
 def constants(composer: C.Composer) -> dict:
     """Every module constant of `compose` the composer draws with, by name, the style's (`STEM_CURVE`,
     `HEAVY`, `GROW_Y`), and the font's stems and face: (width at 400, width at heavy) of 丨 across x
@@ -238,7 +263,13 @@ def constants(composer: C.Composer) -> dict:
         out[name] = value
     style = composer.font.style
     out["STEM_CURVE"] = [list(v) for v in style.stem_curve]
+    out["FACING_LEAST"] = list(style.facing_least)
     out["HEAVY"] = style.heavy
+    if style.part_stems is not None:
+        out["PART_STEMS"] = list(style.part_stems)
+    if style.part_spread is not None:
+        out["PART_SPREAD"] = list(style.part_spread)
+    out["STATIC"] = bool(composer.font.static)
     out["GROW_Y"] = round(composer.font.grow_y, 3)
     out["stem"] = [_r(s, 3) for s in composer.font.stem]
     out["face"] = _r(composer.face)
@@ -351,6 +382,48 @@ def _sibling_ink(composer: C.Composer, entry: tuple) -> float:
     return sum(composer.ink(n) for k, n in enumerate(here[1:]) if k != i)
 
 
+PEER_MASK_ATTEMPT_LIMIT = 3 * C.TYPICAL_HOSTS
+
+
+def _native_peer_masks_64(composer: C.Composer, place: str, operand: str, exclude_char: str) -> list:
+    """Up to `TYPICAL_HOSTS` 64x64 masks of other native hosts for `(place, operand)`,
+    cached per `(place, operand)` on `composer` and bounded in host attempts."""
+    cache = getattr(composer, "_export_peer_masks_64", None)
+    if cache is None:
+        cache = {}
+        try:
+            composer._export_peer_masks_64 = cache
+        except AttributeError:
+            cache = None
+    bucket_key = (place, operand)
+    if cache is not None and bucket_key in cache:
+        return [m for ch, m in cache[bucket_key] if ch != exclude_char]
+
+    index, _ = composer._index
+    entries = index.get(bucket_key, [])
+    collected: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    attempts = 0
+    for ch, tree, path, idx in entries:
+        if ch in seen or not composer.font.own(ch):
+            continue
+        if attempts >= PEER_MASK_ATTEMPT_LIMIT:
+            break
+        attempts += 1
+        found = composer._host_node(ch, tree, path, strict=True)
+        if found is None:
+            continue
+        m = C._square(found.pieces[idx], 64)
+        if m.any():
+            seen.add(ch)
+            collected.append((ch, m))
+            if len(collected) >= C.TYPICAL_HOSTS + 1:
+                break
+    if cache is not None:
+        cache[bucket_key] = collected
+    return [m for ch, m in collected if ch != exclude_char]
+
+
 def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict | None:
     """An entry's cut: None when `_host_node` does not cut it cleanly; else the piece as the indices
     `k` of the host glyph's contours it keeps (its outlines `p` instead, should a piece hold a
@@ -359,7 +432,28 @@ def cut_record(composer: C.Composer, entry: tuple, host: C.Host | None) -> dict 
     if host is None:
         return None
     char, tree, path, i = entry
+    here = _here(tree, path)
+    operand = here[1 + i]
     piece = host.pieces[i]
+    if isinstance(operand, str) and not variant_witness_ok(
+        piece, operand, lambda ch: composer.font.glyph(ch), C._square
+    ):
+        return None
+    if isinstance(operand, str) and len(operand) == 1 and composer.font.own(operand):
+        place = C.slot(here[0], i)
+        if not cut_completeness_ok(
+            piece,
+            operand,
+            place,
+            lambda ch: composer.font.glyph(ch),
+            lambda p: C._square(p, 64),
+            C._grown_mask,
+            lambda: _native_peer_masks_64(composer, place, operand, char),
+            missing_limit=C.TYPICAL_GLYPH,
+            skip_places=C.COMBINING_PLACES | C.ENCLOSING_PLACES,
+            overlay=C.OVERLAY,
+        ):
+            return None
     at = {id(c): k for k, c in enumerate(composer.font.glyph(char).contours)}
     out = {"b": _r(piece.box), "fr": _r(host.frame), "wh": int(host.whole), "g": round(float(host.gap), 2)}
     indices = [at.get(id(c)) for c in piece.contours]
@@ -417,6 +511,8 @@ def _clear_host_caches(composer: C.Composer) -> None:
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_own_counts"):
         getattr(composer, name).clear()
+    if hasattr(composer, "_export_peer_masks_64"):
+        composer._export_peer_masks_64.clear()
     composer.__dict__.pop("_plain", None)
     gc.collect()
 
@@ -444,8 +540,9 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
     those components drawn whole in another character (`kanjivg_cuts.groups_like`). Each entry: `r`
     its position among the groups of those components, `h` the character, `v` and `j` as a host
     entry has them, `gn` the group's components, `gc` for each outline the piece keeps the
-    components (positions in `gn`) whose strokes it holds, and `c` the piece as a host entry's cut
-    states it: `k` the indices of the character's contours, `b` their box, `kv` 1."""
+    components (positions in `gn`) whose strokes it holds, `gb` the box of each component's KanjiVG
+    strokes on the glyph (positions in `gn`), and `c` the piece as a host entry's cut states it:
+    `k` the indices of the character's contours, `b` their box, `kv` 1."""
     records = []
     for rank, (char, group) in enumerate(K.group_index(composer.kvg).get(tuple(key), [])):
         cut = K.group_cut(composer.kvg, char, group)
@@ -454,6 +551,7 @@ def groups_for(composer: C.Composer, key: str) -> list[dict]:
         piece = C.Part([composer.font.glyph(char).contours[k] for k in cut[0]])
         records.append({"r": rank, "h": char, "v": int(composer.font.own(char)), "j": int(char in composer.japanese),
                         "gn": [g.element for g in K._named(group)], "gc": cut[1],
+                        "gb": [_r(box) for box in cut[2]],
                         "c": {"b": _r(piece.box), "k": cut[0], "kv": 1}})
     return records
 
@@ -567,11 +665,28 @@ def char_record(composer: C.Composer, char: str, places: list[str], table: L.Tab
         groups = composer.kvg.groups(char) if composer.kvg is not None else None
         if groups:
             out["G"]["sg"] = groups
-        # ㇯ takes KanjiVG's word only for a glyph of the variable font (`Composer._without`).
+        # ㇯ takes KanjiVG's word for contour-grain cuts on the style's own font, and precomputed
+        # overlapping-stroke cuts (`lo`) where contours are shared or an occurrence index is given.
         gone = (composer.kvg.taken(char) if composer.kvg is not None and composer.font.own(char)
                 and not composer.wrong_cut(char) else None)
         if gone:
             out["G"]["ls"] = gone
+        if composer.kvg is not None and not composer.wrong_cut(char):
+            overlap = composer.kvg.taken_overlap(char, already=set(gone) if gone else None)
+            if overlap:
+                encoded: dict[str, dict | str] = {}
+                for name, value in overlap.items():
+                    if isinstance(value, str):
+                        encoded[name] = value
+                    else:
+                        untouched, cut = value
+                        entry: dict = {}
+                        if untouched:
+                            entry["u"] = untouched
+                        if cut:
+                            entry.update(part_record(C.Part(cut)))
+                        encoded[name] = entry
+                out["G"]["lo"] = encoded
     if char in composer.sequences:
         out["s"] = composer.sequences[char]
     if char in composer.atomic:
@@ -666,11 +781,31 @@ def _write_variants(out: Path, manifest: dict, keys: Iterable[str]) -> None:
 
 
 def own_letters(font: C.Font) -> set[str]:
-    """Every letter the style's main font maps, ideographs included: a character with no usable
-    sequence (帰) is still written, on its own and as an operand."""
+    """Every letter the style's main font maps, ideographs included, and every CJK radical and stroke
+    it draws (㇕, ⼀), which Unicode files as symbols: a character with no usable sequence (帰) is
+    still written, on its own and as an operand."""
     import unicodedata
 
-    return {chr(point) for point in font.cmap if unicodedata.category(chr(point))[0] == "L"}
+    return {chr(point) for point in font.cmap
+            if point == 0x3007 or unicodedata.category(chr(point))[0] == "L"
+            or any(lo <= point <= hi for lo, hi in CJK_BLOCKS)}
+
+
+#: CJK ideograph, radical, stroke and compatibility blocks a style's fallback fonts may supply even
+#: when a character has no usable sequence in `han-ids.tsv` (𠉀, 𬺢, Extension J).
+CJK_BLOCKS = ((0x2E80, 0x2FDF), (0x31C0, 0x31EF), (0x3400, 0x4DBF), (0x4E00, 0x9FFF),
+              (0xF900, 0xFAFF), (0x20000, 0x3347F), (0x2F800, 0x2FA1F))
+
+
+def fallback_cjk(font: C.Font) -> set[str]:
+    """Every CJK ideograph, radical, stroke or compatibility character a style's fallback fonts
+    draw, including extensions newer than Python's `unicodedata` table (𬺢, Extension J)."""
+    out = set()
+    for fallback in font.fallbacks:
+        for point in fallback.cmap:
+            if any(lo <= point <= hi for lo, hi in CJK_BLOCKS):
+                out.add(chr(point))
+    return out
 
 
 def _leaf(key: str) -> bool:
@@ -987,6 +1122,7 @@ RECORD = {
     "G": "the key's own glyph: v 1 when the variable font draws it (its strokes can be weighted), else a fallback's, with w its measured stroke widths; every character a sequence describes has one",
     "b": "box (x0, y0, x1, y1), font units, y up",
     "ls": "in G: what ㇯ takes out of the character by KanjiVG (kanjivg_cuts.Cutter.taken): {name: the indices of the contours that go}, a name being a component KanjiVG groups in it (or a form or base of that component) or a stroke it has just one of, by its type or the character written for it. A port draws ㇯ of the character and that name as the glyph without those contours, fitted to the region",
+    "lo": "in G: precomputed overlapping-stroke ㇯ cuts (kanjivg_cuts.Cutter.taken_overlap) for shared contours and 1-based indexed occurrences (`name@k`): {key: {u?: untouched glyph contour indices, b?, p?, w?: part_record of cut contours} | alias_key}, drawn inside the host glyph's own box",
     "p": "contours: [commands, light points, move to constants.HEAVY], points int16 little-endian base64, x y interleaved, in 1/quant units",
     "commands": "M one point, L one point, Q<n> n points of a TrueType quadratic run (implied on-curve points between off-curve ones), Q<n>* when the contour closes on an implied point: it starts midway between the last and first",
     "s": "the character's sequence", "e": "the character a sequence describes (its own record holds G, a, s)", "at": "atomic: drawn whole",
@@ -997,7 +1133,7 @@ RECORD = {
     "f": "shape features the layout reads (compose_layout.shape): a sequence's are those of the character it describes",
     "u": "layout table 'all' per place: [mean box, spread, count]",
     "hosts": "a host list in a p/ shard: every entry of Composer._index for that place and operand, in its order. Each entry: r its position there (the kin and facing places slice the list to KIN_HOSTS, _instance to INSTANCE_HOSTS), h host, i operand index, op node operator, ok other operands' keys, si their ink, d depth, v 1 when the variable font draws the host, j 1 when Japan writes it, hd the hand (丿 or 一) the hand filter compares when the host has one, and c its cut. c is null when _host_node does not cut the entry cleanly; else {k the indices of the host glyph's contours (the host's G in its record) the piece keeps, b the piece's box, fr the node's frame, wh 1 for the whole character, g the pieces' gap, kv 1 when cut along KanjiVG's groups}, with p (and w) its own outlines in place of k for a piece holding a contour its glyph does not. pc 1 marks a cut only a parity drawing made, under its own exclusion. A port ranks the whole list against the target as _ranked does (exact, alien, sibling-ink ratio, depth), takes its caps (32 of the variable font's and 32 of the fallbacks' for a part placed in the em, 16 each otherwise) before cutting, so an entry with c null still takes a place, and draws a chosen entry's piece from its host's G",
-    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
+    "groups": "a list in a p/ shard under the place constants.OVERLAY_GROUPS and an operand that is the components of an overlay, each one character, sorted by code point and joined: the KanjiVG groups made of exactly those components, for an overlay drawn whole from another character (kanjivg_cuts.groups_like). Each entry: r its position, h the character, v and j as in a host entry, c its cut (k, b, kv), gn the group's components in its own order, gc for each contour of k the positions in gn of the components whose strokes it holds, gb for each component in gn the box of its KanjiVG strokes on the glyph. A port keeps an entry only where its two operands cross (kanjivg_cuts.across, constants.OVERLAY_CROSS) and takes the one needing the least stretch, if within STRETCH",
     "parity rows":"c character, s sequence, x characters excluded while drawing it (it and its twins), face the em face under that exclusion, d SVG path (y down from ascent) or null with error, origins per part",
 }
 
@@ -1019,9 +1155,9 @@ PATHS = {
 #: What the outline data of each style's export is under.
 OUTLINE_NOTES = {
     "sans": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt. Noto Sans CJK JP reserves the font name 'Source'; Plangothic declares no Reserved Font Name.",
-    "serif": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Noto Serif CJK JP's are under the SIL Open Font License 1.1, whose full text with its copyright line is OFL.txt; its copyright line names no Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
+    "serif": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Noto Serif CJK JP's and WenJin Mincho's are under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt; Noto Serif CJK JP's copyright line names no Reserved Font Name and WenJin Mincho reserves 'WenJin Mincho', '文津宋体', '文津宋體', '文津明朝', '문진(文津) 명조' (carrying upstream Source Han Serif 'Source' notices). Jigmo's are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
     "woodblock": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Nôm Na Tống's are under the MIT License, whose full text with its copyright lines is MIT.txt.",
-    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
+    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, and Jujak Batang's Hangul companion outlines are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
     "regular": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. TW-Kai's, from 數位發展部's CNS11643中文標準交換碼全字庫 (fonts version 11510.1, https://www.cns11643.gov.tw), are under the Open Government Data License 1.0, whose full text is OGL.txt.",
     "pen-writing": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Kureedo Full's, including the LXGW WenKai Light outlines it carries for code points Klee One lacks, and GenZui Sans's are under the SIL Open Font License 1.1, whose full text with each font's copyright line and reserved names is OFL.txt. GenZui Sans declares no Reserved Font Name.",
 }
@@ -1074,7 +1210,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                         "pairs": sorted(pairs) if pairs is not None else None,
                         "parity": parity, "held_out": held_out}, ensure_ascii=False, sort_keys=True)
     if dirty or commit == "unknown" or not marker.exists() or marker.read_text(encoding="utf-8") != stamp:
-        for folder in (WORK, "g", "p"):
+        for folder in (WORK, "g", "p", "han-decompose"):
             if (out / folder).exists():
                 shutil.rmtree(out / folder)
         for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt"):
@@ -1139,11 +1275,14 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         _replace(out / WORK / KIN, _dump(kin_table(composer, kin_lower(composer, lambda place, operand: (place, operand) in lists), log)))
 
     # Records: every operand the index holds, every character a sequence describes, every
-    # positional form, the parity drawings' leaves, every sequence the font draws, every variation
-    # sequence the main font draws with a glyph of its own (`variants`), every operand of
-    # the layout table, every operand with a host list, every letter the fonts draw (`letters`), and
-    # every letter the main font maps (`own_letters`).
-    chars = {w for _, w in composer.operands if _leaf(w)} | set(composer.by_sequence.values()) | letters(composer.font) | own_letters(composer.font)
+    # character with a known IDS sequence (so styles without fallback fonts can still compose
+    # unmapped characters like 実 or 𤍾 from their parts), every positional form, the parity
+    # drawings' leaves, every sequence the font draws, every variation sequence the main font
+    # draws with a glyph of its own (`variants`), every operand of the layout table, every operand
+    # with a host list, every letter the fonts draw (`letters`), every letter the main font maps
+    # (`own_letters`), and every CJK character a fallback font draws (`fallback_cjk`).
+    chars = ({w for _, w in composer.operands if _leaf(w)} | set(composer.sequences)
+             | letters(composer.font) | own_letters(composer.font) | fallback_cjk(composer.font))
     chars |= variants(composer.font)
     chars |= {form for forms in composer.forms.values() for form, _ in forms}
     chars |= {written for _, written in _INJECT if _leaf(written)}
@@ -1209,10 +1348,11 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         "composer": {"repository": "https://github.com/mkpoli/han-compose", "commit": commit, "dirty": dirty,
                      "style": style.name, "layout_file": layout_file, **inputs},
         "style": style.name,
-        "em": C.EM, "ascent": C.ASCENT, "heavy": style.heavy, "weighted": style.weighted, "quant": QUANT,
+        "em": C.EM, "ascent": C.ASCENT, "heavy": style.heavy, "weighted": bool(composer.weighted), "quant": QUANT,
         "constants": constants(composer),
         "constants_note": "tuple keys are joined with a comma: SHARES[('⿳', 3)] is SHARES['⿳,3']",
         "spelled": sorted(composer.spelled),
+        "rooms": rooms(composer),
         "not_exported": NOT_EXPORTED,
         "paths": PATHS,
         "record": RECORD,
@@ -1241,10 +1381,13 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
                 {"fields": ["at"], "name": "hfhchan/ids v1.0.2 (ids-20240112.txt)", "attribution": "Copyright (c) 2021 Henry Chan, hfhchan/ids",
                  "url": "https://github.com/hfhchan/ids", "licence": "MIT", "text": "MIT-hfhchan-ids.txt",
                  "note": "only the list of characters it leaves undecomposed"},
-                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
+                {"fields": ["p/ hosts[].c.kv", "hand", "p/ hosts[].hd", "G.ls", "G.lo"], "name": "KanjiVG r20260714", "attribution": KANJIVG_NOTICE, "licence": "CC BY-SA 3.0"},
             ],
         },
     }
+    if (notice := _decompose_notice(composer, out)) is not None:
+        manifest["licences"]["sources"].append(notice)
+        manifest["files"]["licences"].extend(notice["texts"])
     (out / VARIANTS).unlink(missing_ok=True)
     _write_variants(out, manifest, chars & variant_choices(composer.font))
     _write_manifest(out, manifest)
@@ -1271,7 +1414,8 @@ def _inputs(composer: C.Composer) -> dict:
     layout_path = getattr(composer.layout, "path", None) or (cache_root() / "compose" / L.layout_file(style.name))
     return {"layout_sha256": hashlib.sha256(Path(layout_path).read_bytes()).hexdigest() if Path(layout_path).exists() else None,
             "font_sha256": {source.file: source.sha256 for source in (style.font, *style.fallbacks)},
-            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256}}
+            "kanjivg_sha256": {kanjivg_cuts.KANJIVG_FILE: kanjivg_cuts.KANJIVG_SHA256},
+            "decompose_stamp": composer.decompose.fingerprint() if getattr(composer, "decompose", None) else None}
 
 
 def add(composer: C.Composer, out: Path, keys: Iterable[str], name: str, root: Path | None = None,
@@ -1428,6 +1572,28 @@ def add_kin(composer: C.Composer, out: Path, root: Path | None = None, dry_run: 
     return {"kins": len(kins), "probe": len(kins)}
 
 
+def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
+    """Ship the release's own source attributions and licence texts with its cuts."""
+    import shutil
+
+    cutter = getattr(composer, "decompose", None)
+    if cutter is None:
+        return None
+    root = cutter.release_dir
+    paths = [root / name for name in ("README.md", "fonts.json", "sources.json")]
+    paths.extend(sorted((root / "LICENSES").glob("*.txt")))
+    texts = []
+    for path in paths:
+        relative = Path("han-decompose") / path.relative_to(root)
+        target = out / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        texts.append(relative.as_posix())
+    return {"fields": ["p/ hosts[].c", "parity"], "name": "han-decompose v0.1.0",
+            "url": "https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0",
+            "sources": "han-decompose/sources.json", "texts": texts}
+
+
 def _write_manifest(out: Path, manifest: dict) -> None:
     _replace(out / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True).encode("utf-8"))
 
@@ -1576,21 +1742,28 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last character listed with it; `e` holds only what differs from that, a
-    sequence's own character or null for none."""
+    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
+    none."""
     characters = sorted(sequences)
-    implied = {sequences[character]: character for character in characters}
+    undrawn = [c for c in characters if sequences[c] not in described]
+    undrawn_set = set(undrawn)
+    implied = {sequences[character]: character for character in characters if character not in undrawn_set}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
                if implied.get(sequence) != described.get(sequence)}
-    return {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
-            "plain": "\n".join(sorted(plain))}
+    out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
+           "plain": "\n".join(sorted(plain))}
+    if undrawn:
+        out["undrawn"] = "\n".join(undrawn)
+    return out
 
 
 def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]]:
     """`identity` read back: (sequences, described, plain)."""
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
-    described = {sequence: character for character, sequence in sequences.items()}
+    undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
+    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)
@@ -1684,3 +1857,71 @@ def _pack_pending(out: Path, manifest: dict, log, changed: list[str]) -> dict:
     _sync_dir(out)
     log(f"{len(changed)} of {len(pending['shards'])} shards changed")
     return manifest
+
+
+#: What names the export that wrote a folder rather than what it draws: left out when two folders are compared.
+_NAMING = {"version", "pack"}
+#: The browser engine's table of ink boxes by export commit (`js/src/chain-ink.js`): the one place a
+#: port draws by the commit an export names.
+COMMIT_KEYED = "js/src/chain-ink-metrics.json"
+
+
+def _commit_keyed() -> dict:
+    from .vocab import ROOT
+
+    path = ROOT / COMMIT_KEYED
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+#: The keys `compare` lists of each kind, at most.
+COMPARE_SAMPLE = 20
+
+
+def _drawn(name: str, data: bytes):
+    """A top-level file as it bears on drawing: JSON without what names its export, text as bytes."""
+    if not name.endswith(".json"):
+        return data
+    value = json.loads(data)
+    if isinstance(value, dict):
+        value = {k: v for k, v in value.items() if k not in _NAMING}
+        if name == "manifest.json":
+            # The commit stands in for what the browser engine keys by it.
+            composer = value.get("composer", {})
+            value["composer"] = {k: v for k, v in composer.items() if k not in ("commit", "dirty")}
+            value["composer"]["keyed"] = _commit_keyed().get(composer.get("commit"))
+    return value
+
+
+def compare(old: Path, new: Path) -> dict:
+    """What differs between two packed exports of one style: the top-level files read as drawing data
+    (the version and the commit left out, but what `COMMIT_KEYED` holds for the commit kept), and
+    every record and host list by key. A shard whose bytes are the same in both is not decoded.
+    `same` is true when nothing a port reads differs, so `new` need not be published in place of
+    `old`."""
+    files = sorted({p.name for folder in (old, new) for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")})
+    differ = []
+    for name in files:
+        a, b = old / name, new / name
+        if not a.exists() or not b.exists() or _drawn(name, a.read_bytes()) != _drawn(name, b.read_bytes()):
+            differ.append(name)
+    report: dict = {"files": differ}
+    manifest = json.loads((new / "manifest.json").read_text(encoding="utf-8"))["files"]
+    for folder, kind in (("g", "records"), ("p", "hosts")):
+        counts = {"same": 0, "changed": 0, "added": 0, "removed": 0}
+        keys: dict[str, list[str]] = {"changed": [], "added": [], "removed": []}
+        shards = sorted({str(p.relative_to(root)) for root in (old, new) for p in (root / folder).rglob("*.json")})
+        for shard in shards:
+            a, b = old / shard, new / shard
+            raw = (a.read_bytes() if a.exists() else None, b.read_bytes() if b.exists() else None)
+            if raw[0] == raw[1]:
+                continue
+            before, after = (json.loads(gzip.decompress(r)) if r is not None else {} for r in raw)
+            for key in sorted(before.keys() | after.keys()):
+                kind_ = "added" if key not in before else "removed" if key not in after else None if before[key] == after[key] else "changed"
+                if kind_ is not None:
+                    counts[kind_] += 1
+                    if len(keys[kind_]) < COMPARE_SAMPLE:
+                        keys[kind_].append(key)
+        # Every key of the new export that is neither changed nor added is the same, decoded or not.
+        counts["same"] = manifest[kind]["entries"] - counts["changed"] - counts["added"]
+        report[kind] = {**counts, **{f"{k}_keys": v for k, v in keys.items() if v}}
+    report["same"] = not differ and all(report[k][c] == 0 for k in ("records", "hosts") for c in ("changed", "added", "removed"))
+    return report

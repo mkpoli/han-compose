@@ -35,6 +35,7 @@ it('does not claim missing Tangut, Small Seal or variation sequences work offlin
   for (const sequence of [String.fromCodePoint(0x18D09), String.fromCodePoint(0x18D80), String.fromCodePoint(0x3FC3F), String.fromCodePoint(0x1B4E6), '𗀀\u{E0100}']) {
     expect(onlyBundled(sequence)).toBe(false)
   }
+  expect(onlyBundled(String.fromCodePoint(0x3FC3F), false, true)).toBe(true)
   expect(onlyBundled('⿰𗀀𗀁')).toBe(true)
 })
 

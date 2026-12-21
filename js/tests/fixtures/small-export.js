@@ -80,3 +80,16 @@ export const files = {
   'layout.json': JSON.stringify(layout),
   ...shards('g', Object.entries(records)),
 }
+
+// A vertical with a native heavier stem and a bar with synthetic y growth.
+export function serifFiles() {
+  const wood = character('木', [[100, 360, 900, 390], [470, -80, 530, 820]])
+  wood.G.p[0][2] = int16([0, -60, 0, -60, 0, 60, 0, 60])
+  wood.G.p[1][2] = int16([-120, 0, 120, 0, 120, 0, -120, 0])
+  return {
+    ...files,
+    'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), weighted: true,
+      constants: { ...constants, stem: [[60, 120], [30, 60]], GROW_Y: 15 } }),
+    ...shards('g', Object.entries({ ...records, 木: wood }))
+  }
+}

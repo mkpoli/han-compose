@@ -81,3 +81,26 @@ it('draws a chain alone and inside a description', async () => {
   // 丶 in the upper counter, 灬 under the bar.
   expect(dy + dh).toBeLessThan(fy)
 })
+
+it('extends a leading reversed 丿 to the bottom baseline', () => {
+  const zhe = solveChain('#(-丿𠃍乙)')
+  expect(zhe?.broken).toBe(0)
+  expect(along(zhe, 0, 'y')).toEqual([0, 1])
+  expect(along(zhe, 0, 'x')[0]).toBeLessThan(0.25)
+  expect(along(zhe, 1, 'y')[2]).toBeGreaterThanOrEqual(0.35)
+
+  const pie = solveChain('#(-丿㇇乙)')
+  expect(pie?.broken).toBe(0)
+  expect(along(pie, 0, 'y')).toEqual([0, 1])
+  expect(along(pie, 1, 'x')[2]).toBeGreaterThan(along(pie, 0, 'x')[0])
+})
+
+it('reads CJK Strokes block aliases identically to their canonical Han strokes', () => {
+  expect(parseChain('#(-㇒㇕㇠)')).toEqual(parseChain('#(-丿𠃍乙)'))
+  expect(parseChain('#(-丿㇕乙)')).toEqual(parseChain('#(-丿𠃍乙)'))
+  expect(parseChain('#(-㇆㇉)')).toEqual(parseChain('#(-𠃌㇉)'))
+  expect(parseChain('#(-㇑㇕-㇐z)')).toEqual(parseChain('#(-丨𠃍-一z)'))
+  const solved = solveChain('#(-㇒㇕㇠)')
+  expect(solved?.broken).toBe(0)
+  expect(along(solved, 0, 'y')).toEqual([0, 1])
+})

@@ -26,6 +26,7 @@ import json
 import multiprocessing as mp
 import os
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ from han_compose import (
     compose,
     compose_layout,
     compose_standalone,
+    decompose_cuts,
     kanjivg_cuts,
     web_export,
 )
@@ -47,6 +49,9 @@ app = typer.Typer(add_completion=False)
 
 #: The design drawn in, from `compose.STYLES`.
 STYLE = typer.Option(compose.DEFAULT_STYLE, "--style", help=", ".join(compose.STYLES))
+#: `export-web` workers. They fork from one frozen heap and share the fonts and the layout: an
+#: export with three peaked at 2.1 GB, and three kept about 2.4 of 16 cores busy.
+EXPORT_WORKERS = min(8, os.cpu_count() or 1)
 
 
 def _style(style: str) -> str:
@@ -74,13 +79,13 @@ def _require_layout(composer: compose.Composer, style: str) -> None:
 
 
 def _composer(style: str = compose.DEFAULT_STYLE, **options) -> compose.Composer:
-    """The composer in `style`, cutting hosts along KanjiVG's groups, with the learned layout and
-    standalone model when `learn` and `learn-alone` have made them."""
-    composer = compose.Composer(compose.Font.of(_style(style)), compose.drawn_sequences(style),
-                                weighted=compose.STYLES[style].weighted, **options)
+    """The composer in `style`, with local release cuts, KanjiVG and cached layout models."""
+    composer = compose.Composer(compose.Font.of(_style(style)), compose.drawn_sequences(style), **options)
     if _layout_path(style).exists():
         composer.layout = compose_layout.LayoutModel.load(_layout_path(style))
     composer.kvg = kanjivg_cuts.Cutter(composer)
+    if "decompose" not in options:
+        composer.decompose = decompose_cuts.DecomposeCutter.of(composer.font)
     if os.environ.get("COMPOSE_GUIDE"):
         # A folder of guide networks (`compose_guide`): the last pass nudges strokes toward their ink.
         from han_compose import compose_guide
@@ -107,18 +112,30 @@ def draw(sequence: str, style: str = STYLE) -> None:
     print(compose.svg(_composer(style).compose(sequence)))
 
 
+# CJK compatibility ideographs, which NFC maps to their unified twins.
+_COMPATIBILITY_RUNS = re.compile("[^\uF900-\uFAFF\U0002F800-\U0002FA1F]+")
+
+
+def drawing_key(sequence: str) -> str:
+    """`sequence` in NFC with its CJK compatibility ideographs kept as written: in a description 艹
+    U+FA5E is the grass head split into 十十 and 艹 U+8279 the joined one, and NFC would make them one."""
+    import unicodedata
+
+    return _COMPATIBILITY_RUNS.sub(lambda run: unicodedata.normalize("NFC", run.group()), sequence)
+
+
 @app.command("draw-many")
 def draw_many(sequences: Path, out: Path, style: str = STYLE) -> None:
-    """Draw every sequence in a file (one a line) into `out` as `<sha256 of its NFC form>.svg`, the
-    name a site stores a drawing under. A sequence that cannot be drawn is listed and skipped."""
+    """Draw every sequence in a file (one a line) into `out` as `<sha256 of its composed form>.svg`,
+    the name a site stores a drawing under (`drawing_key`). A sequence that cannot be drawn is listed
+    and skipped."""
     import hashlib
-    import unicodedata
 
     _collect_less()
     composer = _composer(style)
     out.mkdir(parents=True, exist_ok=True)
     for line in sequences.read_text(encoding="utf-8").splitlines():
-        sequence = unicodedata.normalize("NFC", line.strip())
+        sequence = drawing_key(line.strip())
         if not sequence:
             continue
         try:
@@ -129,6 +146,24 @@ def draw_many(sequences: Path, out: Path, style: str = STYLE) -> None:
         name = hashlib.sha256(sequence.encode()).hexdigest() + ".svg"
         (out / name).write_text(drawing, encoding="utf-8")
         print(f"{sequence}\t{name}")
+
+
+@app.command("draw-json")
+def draw_json(style: str = STYLE) -> None:
+    """Draw each `{"sequence", "exclude"}` of a JSON array read from stdin, without the glyphs of the
+    characters in `exclude`, and print a JSON array of their SVGs, null for one that cannot be drawn."""
+    _collect_less()
+    composer = _composer(style)
+    out = []
+    for item in json.load(sys.stdin):
+        composer.exclude = set(item.get("exclude") or [])
+        try:
+            out.append(compose.svg(composer.compose(item["sequence"])))
+        except (LookupError, ValueError) as error:
+            print(f"{item['sequence']}: {error}", file=sys.stderr)
+            out.append(None)
+    composer.exclude = set()
+    print(json.dumps(out, ensure_ascii=False))
 
 
 #: Where `variants` writes, and whether its sheet draws a form another form already draws.
@@ -354,7 +389,7 @@ def learn_alone(records: str = "", workers: int = 3, style: str = STYLE) -> None
 
 
 @app.command("export-web")
-def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = 1, style: str = STYLE,
+def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXPORT_WORKERS, style: str = STYLE,
                add: str = "", dry_run: bool = False) -> None:
     """Write what a browser port of the composer needs into `out` (`han_compose.web_export`):
     manifest, layout, and the records and host lists packed into shards by hash. `--parity N` also draws N compound jōyō
@@ -402,6 +437,22 @@ def redraw_parity(out: Path, style: str = STYLE) -> None:
     if composer.layout is None:
         raise typer.BadParameter(f"{_layout_path(style)} is missing: `learn --style {style}` builds it.")
     print(json.dumps(web_export.redraw_parity(composer, out, log=lambda line: print(line, flush=True))))
+
+
+@app.command("export-web-compare")
+def export_web_compare(old: Path, new: Path) -> None:
+    """Compare two packed exports of one style (`han_compose.web_export.compare`): print what differs
+    as JSON, and exit 1 when anything a port reads does, so an export that draws what the published
+    one does need not be uploaded or pinned."""
+    from han_compose import web_export
+
+    for out in (old, new):
+        if not (out / "manifest.json").exists():
+            raise typer.BadParameter(f"{out} has no manifest.json.")
+    report = web_export.compare(old, new)
+    print(json.dumps(report, ensure_ascii=False))
+    if not report["same"]:
+        raise typer.Exit(1)
 
 
 @app.command("export-web-pack")
@@ -469,15 +520,29 @@ def calibrate_columns(sample: int = 180, seed: int = 73, style: str = STYLE) -> 
 
 @app.command("calibrate-parts")
 def calibrate_parts(sample: int = 700, seed: int = 11, style: str = STYLE) -> None:
-    """Fit the powers of a part's scale its stroke width follows in the font's own characters, for a
-    static style's `part_stems`: each part of a character cut cleanly in two against its own glyph."""
+    """Fit the powers of a part's scale its stroke width follows in the font's own characters, for the
+    style's `part_stems`: each part of a character cut cleanly in two against its own glyph.
+
+    The stroke widths of a character's two parts, side by side or stacked, give the style's
+    `part_spread`: how far apart they are in four of five characters.
+
+    The stroke widths give the two powers. Growing an outline also thickens its dots, ends and
+    diagonals, so the glyph set into the part's box and weighted by those powers holds more ink than
+    the part: the powers are then brought toward 1 (plain scaling) by the strength at which the ink
+    of the weighted glyphs is closest to the ink of the parts themselves."""
+    from dataclasses import replace
+
     composer = _composer(style)
+    held = composer.font.style
 
     def stem(part: compose.Part) -> tuple[float, float] | None:
         widths = compose.stems(compose.raster([compose.Placed(part, part.box, part.box)], 400), compose.EM / 400)
         return widths if all(np.isfinite(widths)) else None
 
-    rows = []
+    def ink(placed: compose.Placed) -> float:
+        return float(compose.raster([placed], 200).sum())
+
+    rows, pairs, apart = [], [], []
     for ops, places in ((tuple(compose.ENCLOSE), (1,)), (("⿰", "⿱"), (0, 1))):
         chars = sorted(ch for ch, s in composer.sequences.items() if s[0] in ops and composer.font.own(ch))
         random.Random(seed).shuffle(chars)
@@ -493,6 +558,10 @@ def calibrate_parts(sample: int = 700, seed: int = 11, style: str = STYLE) -> No
             if host is None or len(host.pieces) != 2:
                 continue
             cut += 1
+            if len(places) == 2:
+                both = [stem(piece) for piece in host.pieces]
+                if all(both):
+                    apart.append([max(both[0][axis], both[1][axis]) / min(both[0][axis], both[1][axis]) for axis in (0, 1)])
             for place in places:
                 piece, operand = host.pieces[place], tree[1 + place]
                 if not isinstance(operand, str) or not composer.font.own(operand):
@@ -503,14 +572,64 @@ def calibrate_parts(sample: int = 700, seed: int = 11, style: str = STYLE) -> No
                     continue
                 rows.append([((piece.box[axis + 2] - piece.box[axis]) / max(own.box[axis + 2] - own.box[axis], 1),
                               widths[axis] / natural[axis]) for axis in (0, 1)])
-    powers = []
+                pairs.append((own, piece))
+    fitted = []
     for axis in (0, 1):
         data = np.array([row[axis] for row in rows])
-        data = data[(data[:, 0] > 0.2) & (data[:, 0] < 1.2) & (data[:, 1] > 0)]
+        data = data[(data[:, 0] > compose.PART_SCALE_LEAST) & (data[:, 0] < 1.2) & (data[:, 1] > 0)]
         x, y = np.log(data[:, 0]), np.log(data[:, 1])
         # Through the origin: a part at its glyph's size keeps its glyph's stem.
-        powers.append(round(float((x * y).sum() / (x * x).sum()), 3))
-    print(json.dumps({"style": style, "parts": len(rows), "part_stems": powers}))
+        fitted.append(float((x * y).sum() / (x * x).sum()))
+    truth = np.array([ink(compose.Placed(piece, piece.box, piece.box)) for _, piece in pairs])
+    native = [composer.ink("", own) for own, _ in pairs]
+    best = None
+    for strength in np.arange(0.5, 1.001, 0.05):
+        powers = tuple(1 - strength * (1 - power) for power in fitted)
+        composer.font.style = replace(held, part_stems=powers)
+        try:
+            drawn = []
+            for (own, piece), length in zip(pairs, native):
+                placed = compose.Placed(own, own.box, piece.box, native=length)
+                composer._balance([placed])
+                drawn.append(ink(placed))
+        finally:
+            composer.font.style = held
+        ratio = np.array(drawn) / truth
+        ratio = ratio[np.isfinite(ratio) & (ratio > 0)]
+        error = float(np.abs(np.log(ratio)).mean())
+        if best is None or error < best[0]:
+            best = (error, float(strength), powers, float(np.median(ratio)))
+    error, strength, powers, median = best
+    print(json.dumps({"style": style, "parts": len(rows), "stem_powers": [round(power, 3) for power in fitted],
+                      "strength": round(strength, 2), "part_stems": [round(power, 3) for power in powers],
+                      "ink_error": round(error, 3), "ink_median": round(median, 3),
+                      # The wider stroke width of a character's two parts over the narrower, in four of five.
+                      "part_spread": [round(float(np.quantile([row[axis] for row in apart], 0.8)), 2) for axis in (0, 1)],
+                      "characters_cut_in_two": len(apart)}))
+
+
+@app.command("calibrate-gaps")
+def calibrate_gaps(sample: int = 900, seed: int = 5, style: str = STYLE) -> None:
+    """Measure the gap the font's own characters keep at the closest strokes of their two parts,
+    side by side and stacked, for the style's `facing_least`: the gap three in four keep."""
+    composer = _composer(style)
+    least = []
+    for op, axis in (("⿰", 0), ("⿱", 1)):
+        chars = sorted(ch for ch, s in composer.sequences.items() if s[0] == op and composer.font.own(ch))
+        closest = []
+        for char in random.Random(seed).sample(chars, min(sample, len(chars))):
+            try:
+                host = composer._host_node(char, compose.parse(composer.sequences[char]), ())
+            except (ValueError, LookupError):
+                continue
+            if host is None or len(host.pieces) != 2:
+                continue
+            first, second = (compose.Placed(piece, piece.box, piece.box) for piece in host.pieces)
+            gaps = compose._facing_gaps([first], [second], axis)
+            if gaps is not None:
+                closest.append(float(gaps.min()))
+        least.append(float(np.percentile(closest, 25)))
+    print(json.dumps({"style": style, "facing_least": least}))
 
 
 if __name__ == "__main__":
