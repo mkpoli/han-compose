@@ -16,6 +16,8 @@ import numbered from '../data/numbered-forms.json' with { type: 'json' }
 import { joinedComponentForm } from './constructs.js'
 import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
+import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
+import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -38,7 +40,7 @@ const data = {
   replace: mergeByStyle(generated.replace, overrides.replace),
 }
 const formOf = groups => {
-  const parts = groups.map(group => makePart(group.map(([ops, points]) => ({ ops: commands(ops), light: points, heavy: points }))))
+  const parts = groups.map(group => makePart(group.map(([ops, points, heavy]) => ({ ops: commands(ops), light: points, heavy: heavy ?? points }))))
   // A form's groups were cut from one glyph: its outermost contour winds them all alike, and a
   // group that is a counter stays opposite the groups it sits in.
   const back = windingOf(parts.flatMap(part => part.contours.map(c => c.light)))
@@ -180,6 +182,33 @@ for (const [style, groups] of Object.entries(muNet)) {
 for (const [style, groups] of Object.entries(waterEnclosure)) (styles[style] ??= new Map()).set('⿺水巜', { ...formOf(groups), donors: ['水', style === 'fangsong' ? '巛' : '巜'] })
 // 业 less its bottom 一, cut from each face's own 业 so ㇯业一 and ⿱㇯业一冖 keep 丶丨丨丶.
 for (const [style, groups] of Object.entries(yeMinusYi)) (styles[style] ??= new Map()).set('㇯业一', { ...formOf(groups), donors: ['业'] })
+// ⿻口丿 (史 less 乀) and ⿸⿻口丿乚 (免 less ⺈), cut from each face's native glyphs.
+for (const [style, groups] of Object.entries(kouPieForms['⿻口丿'])) {
+  const form = { ...formOf(groups), donors: ['史'] }
+  ;(styles[style] ??= new Map()).set('⿻口丿', form)
+  styles[style].set('⿻丿口', form)
+}
+for (const [style, groups] of Object.entries(kouPieForms['⿸⿻口丿乚'])) {
+  const form = { ...formOf(groups), donors: ['免'] }
+  ;(styles[style] ??= new Map()).set('⿸⿻口丿乚', form)
+  styles[style].set('⿸⿻丿口乚', form)
+}
+// {84} (厂 with hooked stroke: ㇯㇯虍⺊七) and {13} (outside of 虍: ㇯虍七 / ⿱⺊{84}), cut from each face's 虍.
+for (const [style, groups] of Object.entries(hookedCliffForms['{84}'])) {
+  const form = { ...formOf(groups), donors: ['虍', '皮'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{84}', '&CDP-88E2;', '&X-00083;', '#(-乛丿)']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(hookedCliffForms['{13}'])) {
+  const form = { ...formOf(groups), donors: ['虍'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{13}', '&GT-K00880;', '&X-00013;']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
+  const form = { ...formOf(groups), donors: ['虍'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
+}
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.

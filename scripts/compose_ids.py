@@ -38,6 +38,7 @@ from han_compose import (
     compose,
     compose_layout,
     compose_standalone,
+    decompose_cuts,
     kanjivg_cuts,
     web_export,
 )
@@ -78,12 +79,13 @@ def _require_layout(composer: compose.Composer, style: str) -> None:
 
 
 def _composer(style: str = compose.DEFAULT_STYLE, **options) -> compose.Composer:
-    """The composer in `style`, cutting hosts along KanjiVG's groups, with the learned layout and
-    standalone model when `learn` and `learn-alone` have made them."""
+    """The composer in `style`, with local release cuts, KanjiVG and cached layout models."""
     composer = compose.Composer(compose.Font.of(_style(style)), compose.drawn_sequences(style), **options)
     if _layout_path(style).exists():
         composer.layout = compose_layout.LayoutModel.load(_layout_path(style))
     composer.kvg = kanjivg_cuts.Cutter(composer)
+    if "decompose" not in options:
+        composer.decompose = decompose_cuts.DecomposeCutter.of(composer.font)
     if os.environ.get("COMPOSE_GUIDE"):
         # A folder of guide networks (`compose_guide`): the last pass nudges strokes toward their ink.
         from han_compose import compose_guide

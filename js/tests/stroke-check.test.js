@@ -8,10 +8,12 @@ import {
   defects,
   Drawing,
   framed,
+  agrees,
   GLYPH_LIMIT,
   keyedAspect,
   kept,
-  LIMIT
+  LIMIT,
+  pairWidth
 } from '../src/stroke-check.js'
 
 // A piece that lost a stroke, or took one, told from one drawn whole on a stroke's own scale
@@ -91,6 +93,16 @@ describe('the stroke check', () => {
     expect(extra).toBeLessThanOrEqual(GLYPH_LIMIT)
     expect(kept(whole, short, [], drawing, aspectOf(whole), rule)).toBe(true)
     expect(kept(whole, short, [short, short, short, short], drawing, aspectOf(whole), rule)).toBe(false)
+  })
+  it('measures a bolder piece at the narrower stroke', () => {
+    const whole = makePart([...shell(), ...feet()]),
+      short = makePart([...shell().slice(0, 5), rect(160, 700, 260, 760), ...feet()])
+    const key = aspectKey(aspectOf(whole))
+    const bold = new Drawing(framed(whole, keyedAspect(key)), 40),
+      fine = new Drawing(framed(short, keyedAspect(key)), 4)
+    expect(pairWidth(bold, fine)).toBe(4)
+    expect(defects(bold, fine)[1]).toBeGreaterThan(GLYPH_LIMIT)
+    expect(agrees(bold, fine, GLYPH_LIMIT)).toBe(false)
   })
 })
 
