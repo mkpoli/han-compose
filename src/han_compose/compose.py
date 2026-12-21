@@ -344,6 +344,8 @@ AXIS = {"⿰": 0, "⿲": 0, "⿱": 1, "⿳": 1}
 #: Covers the region cut can take as one stroke. `covers()` holds every cover the bar fitter knows;
 #: a region cut can only produce 冖, whose bar is one outline.
 _STACK_COVERS = frozenset({"冖"})
+#: Interior spellings of 𰻞 (everything inside 辶), reused as one body when 𰻞 encloses another part.
+_BIANG_INTERIORS = frozenset({"⿳穴⿲月⿱𮘎⿰長𮪉刂心", "⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心"})
 #: The sides an enclosing operand closes, y up: ⿸ 厂 closes the left and the top.
 ENCLOSE = {"⿴": "LRBT", "⿵": "LRT", "⿶": "LRB", "⿷": "LBT", "⿸": "LT", "⿹": "RT", "⿺": "LB",
            "⿼": "RBT", "⿽": "RB"}
@@ -2771,10 +2773,40 @@ class Composer:
             return self._ink(node, seen)
         return self._memo(self._ink_values, (node, seen), lambda: self._ink(node, seen))
 
+    def _biang_interior_cut(self) -> Part | None:
+        """Native interior of 𰻞 (everything inside 辶) cut from the face's own 𰻞 glyph."""
+        if not self.hosted or "𰻞" in self.exclude or not self.font.own("𰻞"):
+            return None
+        if hasattr(self, "_biang_interior_cached"):
+            return self._biang_interior_cached
+        seq = self.sequences.get("𰻞")
+        if not seq:
+            self._biang_interior_cached = None
+            return None
+        try:
+            tree = parse(seq)
+        except ValueError:
+            self._biang_interior_cached = None
+            return None
+        cut = self._cut_host("𰻞", tree, (), False)
+        piece = cut.pieces[1] if cut is not None and len(cut.pieces) == 2 else None
+        self._biang_interior_cached = piece
+        return piece
+
+    def _biang_interior(self, region: Box) -> list[Placed] | None:
+        piece = self._biang_interior_cut()
+        if piece is None:
+            return None
+        return [Placed(piece, piece.box, region, 0.0, self.ink("𰻞", piece), "host 𰻞", fixed=True)]
+
     def _ink(self, node: Node, seen: frozenset[str]) -> float:
         if (part := self._rate_metric(node)) is not None:
             return sum(c.length for c in part.contours)
         if isinstance(node, tuple):
+            if key(node) in _BIANG_INTERIORS and "𰻞" not in self.exclude:
+                if (piece := self._biang_interior_cut()) is not None:
+                    return self.ink("𰻞", piece)
+                return min(sum(self.ink(n, seen=seen) for n in node[1:]), 24000.0)
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
             name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
@@ -4422,6 +4454,10 @@ class Composer:
             return ("⿰", ("⿱", first, inner), second)
         if (op, head) == ("⿷", "⿸"):
             return ("⿸", first, ("⿱", inner, second))
+        if (op, head) == ("⿺", "⿺"):
+            if isinstance(first, str) and self.sequences.get(first, "").startswith("⿺"):
+                return node
+            return ("⿺", first, ("⿰", second, inner))
         return node
 
     def _draws(self, node: Node) -> bool:
@@ -5029,6 +5065,8 @@ class Composer:
             return drawn
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
+        if isinstance(node, tuple) and key(node) in _BIANG_INTERIORS and (parts := self._biang_interior(region)):
+            return parts
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
@@ -5181,8 +5219,12 @@ class Composer:
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
-        # An unreadable row can expand far beyond a single glyph's horizontal footprint.
-        unknown = not at_root and op == "⿰" and any(self._unknown_aligned(c, 0) for c in children)
+        # An unreadable row (or an unreadable stack holding one) can expand far beyond a single glyph's horizontal footprint.
+        def _expands_row(n: Node) -> bool:
+            return self._unknown_aligned(n, 0) or (
+                self._unknown_aligned(n, 1) and any(_expands_row(k) for k in n[1:])
+            )
+        unknown = not at_root and op == "⿰" and any(_expands_row(c) for c in children)
         sibling = self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
@@ -5195,7 +5237,7 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
-        found = None if self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
+        found = None if unknown or self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
         host, same = found

@@ -89,3 +89,41 @@ it('emboldens interior FangSong and Regular biang components and thins 辶 with 
     })
   }
 })
+
+it('reuses biang interior as one fixed body for sans, serif, fangsong, and regular', () => {
+  const keyOf = node => Array.isArray(node) ? node.map(keyOf).join('') : node
+  const interiorA = ['⿳', '穴', ['⿲', '月', ['⿱', '𮘎', ['⿰', '長', '𮪉']], '刂'], '心']
+  const interiorB = ['⿳', '穴', ['⿰', '月', ['⿰', ['⿲', ['⿱', '幺', '長'], ['⿱', '言', '馬'], ['⿱', '幺', '長']], '刂']], '心']
+  const region = [280, 40, 700, 840]
+  const samplePart = makePart([{
+    ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+    light: Float64Array.from([200, 200, 800, 200, 800, 800, 200, 800]),
+    heavy: Float64Array.from([140, 140, 860, 140, 860, 860, 140, 860]),
+  }], [0, 0, 1000, 1000])
+
+  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular']) {
+    for (const tree of [interiorA, interiorB]) {
+      const parts = specimenParts({
+        fontStyle,
+        exclude: new Set(),
+        excluded: () => false,
+        glyph: () => samplePart,
+        glyphRecord: () => null,
+      }, tree, region, keyOf)
+      expect(parts).toHaveLength(1)
+      expect(parts[0].fixed).toBe(true)
+      expect(parts[0].target[0]).toBeGreaterThanOrEqual(region[0] - 25)
+      expect(parts[0].target[2]).toBeLessThanOrEqual(region[2] + 25)
+      expect(parts[0].target[2] - parts[0].target[0]).toBeGreaterThan((region[2] - region[0]) * 0.9)
+      expect(parts[0].target[3] - parts[0].target[1]).toBeGreaterThan((region[3] - region[1]) * 0.9)
+    }
+    const excluded = specimenParts({
+      fontStyle,
+      exclude: new Set(['𰻞']),
+      excluded: ch => ch === '𰻞',
+      glyph: () => samplePart,
+      glyphRecord: () => null,
+    }, interiorA, region, keyOf)
+    expect(excluded).toBeNull()
+  }
+})

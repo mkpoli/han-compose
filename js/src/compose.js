@@ -74,7 +74,7 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { BIANG_INTERIOR_IDS, biangInteriorParts, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
@@ -1533,6 +1533,12 @@ export const designedSources = (tree, style = 'sans') => {
       if (donor) out.add(donor.host)
     }
     if (op === '⿺' && keyOf(node) === '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心' && style === 'pen-writing') out.add('𰻞')
+    if (BIANG_INTERIOR_IDS.has(keyOf(node))) {
+      if (style === 'pen-writing') out.add('𰻞')
+      if (style === 'fangsong' || style === 'regular' || style === 'pen-writing') {
+        for (const ch of '穴月幺長言馬刂心') out.add(ch)
+      }
+    }
     if (isShrineJade(node)) shrineJadeSources(style).forEach(ch => out.add(ch))
     if (op === '⿳' && keyOf(node) === '⿳士⿲女口意祥') {
       for (const char of '士女口意祥吉如') out.add(char)
@@ -2817,6 +2823,11 @@ export class Composer {
     if (typeof node !== 'string') {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
+      if (BIANG_INTERIOR_IDS.has(key) && !this.excluded('𰻞')) {
+        const biang = this.rec('𰻞')
+        if (biang?.G) return biang.ink * 0.85
+        return Math.min(node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0), 24000)
+      }
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
@@ -5431,7 +5442,9 @@ export class Composer {
     if (lao) return lao
     const sibling = this.formSibling(op, children, region, atRoot)
     if (sibling) return sibling
-    const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
+    const expandsRow = n => this.unknownAligned(n, 0)
+      || (this.unknownAligned(n, 1) && n.slice(1).some(expandsRow))
+    const unreadableRow = !atRoot && op === '⿰' && children.some(expandsRow)
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
@@ -6615,7 +6628,10 @@ export class Composer {
         const sourceInner = count(node[2])
         const outside = outer.length === 1 ? Array(count(enclosure.tree) - sourceInner).fill(outer[0]) : outer
         // A split frame among the layout's own leaves is drawn as two parts of its leaf.
-        const drawn = n => !Array.isArray(n) ? [1] : this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
+        const drawn = n => !Array.isArray(n) ? [1]
+          : BIANG_INTERIOR_IDS.has(keyOf(n)) && biangInteriorParts(this, this.face)
+            ? [1, ...Array(count(n) - 1).fill(0)]
+          : this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
         const pieces = drawn(enclosure.tree)
         pieces.splice(enclosure.innerIndex, sourceInner)
         const owned = outside.map((owner, i) => Array(pieces[i] ?? 1).fill(owner))
@@ -6885,6 +6901,10 @@ export class Composer {
     if (form === '⿸⿱') return { tree: ['⿱', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
     if (form === '⿹⿰') return { tree: ['⿰', ['⿱', first, inner], second], innerIndex: leaves(first) }
     if (form === '⿷⿸') return { tree: ['⿸', first, ['⿱', inner, second]], innerIndex: leaves(first) }
+    if (form === '⿺⿺') {
+      if (typeof first === 'string' && (this.sequenceOf(first) ?? '').startsWith('⿺')) return null
+      return { tree: ['⿺', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
+    }
     return null
   }
 
