@@ -91,7 +91,7 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
     const middleRow = Math.floor(880 - (stem.source[1] + stem.source[3]) / 2)
     const strokeWidth = stemMask.slice(middleRow * 1000, (middleRow + 1) * 1000).reduce((sum, ink) => sum + ink, 0)
     expect(strokeWidth).toBeGreaterThan(0)
-    expect(strokeWidth).toBeLessThan(55)
+    expect(strokeWidth).toBeLessThan(fontStyle === 'sans' ? 75 : 55)
     expect(baseline.source[3]).toBeLessThan(middleBar.source[1])
     expect(baseline.source[0]).toBeGreaterThan(stem.source[2]) // no bar across the left gap
     const lowerHookX = hook.part.contours.flatMap(contour => {
@@ -115,8 +115,8 @@ for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'p
   })
 }
 
-it('seats both TW-Kai 日 feet within the rising 鳥 crossbar', () => {
-  const [upright, frame, , , hook] = componentParts(body, undefined, 'regular')
+it.each(['regular', 'fangsong'])('seats both 日 feet within the rising 鳥 crossbar in %s', fontStyle => {
+  const [upright, frame, , , hook] = componentParts(body, undefined, fontStyle)
   expect(components(raster([upright, hook], 512), 512)).toBe(1)
   const feet = raster([frame], 1000), bar = raster([hook], 1000)
   // At each rail, the bottom of 日 must fall inside the ink of the crossbar.
@@ -134,6 +134,44 @@ it('seats both TW-Kai 日 feet within the rising 鳥 crossbar', () => {
     inFoot = reachesBar
   }
   expect(feetAcrossBar).toBe(2)
+})
+
+it('keeps both FangSong crossbars inside the outer edges of 日', () => {
+  const [, frame, lower, upper] = componentParts(body, undefined, 'fangsong')
+  const rails = raster([frame], 1000), bars = raster([lower, upper], 1000)
+  for (let y = Math.floor(lower.source[1]); y <= Math.ceil(upper.source[3]); y++) {
+    const row = (880 - y) * 1000
+    const barInk = bars.subarray(row, row + 1000), railInk = rails.subarray(row, row + 1000)
+    if (!barInk.includes(1)) continue
+    expect(barInk.indexOf(1)).toBeGreaterThanOrEqual(railInk.indexOf(1))
+    expect(barInk.lastIndexOf(1)).toBeLessThanOrEqual(railInk.lastIndexOf(1))
+  }
+})
+
+it('fits the Sans upright and 日 rails to the native fold', () => {
+  const [stem, frame, , , hook] = componentParts(body, undefined, 'sans')
+  const size = 1000, row = (880 - 510) * size
+  const shaft = raster([stem], size).subarray(row, row + size)
+  const rails = raster([frame], size).subarray(row, row + size)
+  const slit = rails.indexOf(1) - shaft.lastIndexOf(1) - 1
+  // Noto Sans CJK JP 寫's 68–70 unit stems provide the contextual weight.
+  const leftRail = rails.indexOf(0, rails.indexOf(1)) - rails.indexOf(1)
+  const rightRail = rails.lastIndexOf(1) - rails.lastIndexOf(0, rails.lastIndexOf(1))
+  for (const width of [shaft.lastIndexOf(1) - shaft.indexOf(1) + 1, leftRail, rightRail]) {
+    expect(width).toBeGreaterThanOrEqual(65)
+    expect(width).toBeLessThanOrEqual(74)
+  }
+  expect(Math.abs(slit - leftRail)).toBeLessThanOrEqual(5)
+  // Separately painted leaves need positive overlap to avoid a hairline seam.
+  const bottom = raster([hook], size), middle = raster([stem, frame], size)
+  for (const x of [shaft.indexOf(1) + 15, rails.indexOf(1) + 15, rails.lastIndexOf(1) - 15]) {
+    let overlap = 0
+    for (let y = 180; y < 260; y++) {
+      const i = (880 - y) * size + x
+      if (bottom[i] && middle[i]) overlap++
+    }
+    expect(overlap).toBeGreaterThanOrEqual(15)
+  }
 })
 
 it('fits the Woodblock export at the visible dimensions of the main specimens', async () => {
@@ -185,6 +223,24 @@ it('matches native Kaisho upright weight and a restrained frame slant', () => {
   }
 })
 
+it('leaves room between the Kaisho roof and the tallest stroke below it', () => {
+  const [roof, upright, frame] = componentParts(full, undefined, 'pen-writing')
+  expect(roof.source[3]).toBe(816) // crown height in the original Pen face
+  const roofInk = raster([roof], 1000), bodyInk = raster([upright, frame], 1000)
+  let narrowest = Infinity
+  for (let x = 0; x < 1000; x++) {
+    let roofBottom = -1, bodyTop = 1000
+    for (let y = 0; y < 1000; y++) {
+      const pixel = y * 1000 + x
+      if (roofInk[pixel]) roofBottom = y
+      if (bodyInk[pixel] && y < bodyTop) bodyTop = y
+    }
+    if (roofBottom >= 0 && bodyTop < 1000) narrowest = Math.min(narrowest, bodyTop - roofBottom - 1)
+  }
+  expect(Number.isFinite(narrowest)).toBe(true)
+  expect(narrowest).toBeGreaterThanOrEqual(70)
+})
+
 it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () => {
   const [stem, frame, , , hook, dots] = componentParts(body, undefined, 'pen-writing')
   const runsAt = (part, x) => {
@@ -202,9 +258,6 @@ it('seats the Kaisho feet inside the hook bar and keeps native dot scale', () =>
     expect(foot[1]).toBeGreaterThanOrEqual(bar[1] - 2)
     expect(foot[1]).toBeLessThanOrEqual(bar[0] + 2)
   }
-  const roof = componentParts(full, undefined, 'pen-writing')[0]
-  const roofBottom = runsAt(roof, 290)[0][1]
-  expect(runsAt(stem, 290)[0][0]).toBeLessThanOrEqual(roofBottom - 10)
   expect(hook.source[1]).toBeLessThan(-60) // native 寫 depth, not the high cut
   const boxes = dots.part.contours.map(contour => {
     const xs = [], ys = []

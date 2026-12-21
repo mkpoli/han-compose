@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from han_compose import compose
+from han_compose import compose, web_export
 
 
 def test_fangsong_hangul_uses_jujak_batang() -> None:
@@ -13,6 +13,9 @@ def test_fangsong_hangul_uses_jujak_batang() -> None:
         assert ord(ch) in font.fallbacks[0].cmap
         glyph = font.glyph(ch)
         assert glyph is not None and len(glyph.contours) > 0
+        record = web_export.part_record(glyph)
+        assert record["p"]
+        assert all("Q" in ops or "L" in ops for ops, _, _ in record["p"])
 
 
 def test_fangsong_enclosure_with_hangul() -> None:

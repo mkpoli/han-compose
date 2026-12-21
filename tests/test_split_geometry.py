@@ -64,7 +64,7 @@ def test_linear_group_scores_are_memoised_per_call(monkeypatch):
     c = composer(references)
     calls = []
 
-    def likeness(part, reference):
+    def likeness(part, reference, *_):
         calls.append((id(reference), tuple(map(id, part.contours))))
         return 1.0
 
@@ -117,7 +117,7 @@ def test_peer_validation_cannot_select_a_worse_boundary(monkeypatch):
     expected = [compose.Part([bars[2]]), compose.Part(bars[:2])]
     c = composer(dict(zip("AB", expected)))
     # A bad peer population accepts only the truncated bottom part.
-    monkeypatch.setattr(c, "_counted", lambda piece, op, index, node: index == 0 or len(piece.contours) == 1)
+    monkeypatch.setattr(c, "_counted", lambda piece, op, index, node, host=None: index == 0 or len(piece.contours) == 1)
     whole = compose.Part(bars)
     assert identities(c._cut(whole, ("⿱", "A", "B"), strict=False)[0]) == identities(expected)
     assert c._cut(whole, ("⿱", "A", "B"), strict=True) is None
@@ -212,8 +212,38 @@ def test_linear_prefers_total_likeness_over_minimax_stroke_stealing(monkeypatch)
     monkeypatch.setattr(
         c,
         "_shape_likeness",
-        lambda part, ref: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
+        lambda part, ref, *_: scores[(id(ref), tuple(id(ct) for ct in part.contours))],
     )
     pieces = c._linear(whole, ("⿱", "A", "B"))
     assert pieces is not None
     assert identities(pieces) == identities([compose.Part([top_bar]), compose.Part([stolen_bar, bottom_body])])
+
+
+def test_a_stacked_piece_may_be_squashed_along_its_axis_further_than_across_it():
+    # Modeled on 嵩 (⿱山高): its 山 is 4.8 times as flat as 山 drawn alone.
+    c = composer({})
+    own = compose.Part([rectangle(0, 0, 100, 100)])
+    flat = compose.Part([rectangle(0, 0, 100, 21)])
+    thin = compose.Part([rectangle(0, 0, 21, 100)])
+    assert c._shape_likeness(flat, own) == 0.0
+    assert c._shape_likeness(flat, own, 0) == 0.0
+    assert c._shape_likeness(flat, own, 1) > 0.9
+    assert c._shape_likeness(thin, own, 0) > 0.9
+    assert c._shape_likeness(thin, own, 1) == 0.0
+    # Past `ASPECT_STACKED` no axis makes a sliver its operand.
+    assert c._shape_likeness(compose.Part([rectangle(0, 0, 100, 15)]), own, 1) == 0.0
+
+
+def test_a_rejected_cut_with_a_squashed_piece_leaves_the_cut_without_one(monkeypatch):
+    # Modeled on 𠵯 (⿰口刮) in Noto Serif: 口 short of a stroke is narrow enough to pass only as a
+    # squashed piece, and the stroke count then rejects it.
+    c = composer({})
+    squashed, upright = [compose.Part([rectangle(0, 0, 9, 9)])] * 2, [compose.Part([rectangle(0, 0, 20, 20)])] * 2
+    monkeypatch.setattr(c, "_linear", lambda part, node, squashed_to=compose.ASPECT_STACKED:
+                        squashed if squashed_to > compose.ASPECT else upright)
+    monkeypatch.setattr(c, "_counted", lambda piece, *_: piece is upright[0])
+    whole, node = compose.Part([rectangle(0, 0, 100, 100)]), ("⿰", "A", "B")
+    assert c._cut(whole, node, strict=True)[0] is upright
+    assert c._cut(whole, node, strict=False)[0] is squashed
+    monkeypatch.setattr(c, "_counted", lambda *_: False)
+    assert c._cut(whole, node, strict=True) is None

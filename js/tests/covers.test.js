@@ -110,7 +110,7 @@ describe('a cover', () => {
     const c2 = contour(649, 368, 820, 431)
     const body = contour(42, -79, 958, 320)
     const lower = [at(part(c2, c1, c0, outer, body), [42, -79, 958, 467])]
-    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    c.fitUnderCover('⿱', ['冖', '羅'], [cover, lower])
     const boxes = lower[0].part.contours.map(ct => {
       const xs = ct.light.filter((_, i) => i % 2 === 0)
       return [Math.min(...xs), Math.max(...xs)]
@@ -125,12 +125,111 @@ describe('a cover', () => {
     expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * (924 - 76), 1)
   })
 
+  it('keeps upper body strokes below a hollow box head with the body, not the head', () => {
+    const c = lonely()
+    c.sequenceOf = ch => ch === '羅' ? '⿱罒維' : null
+    c.parse = text => text === '⿱罒維' ? ['⿱', '罒', '維'] : text
+    const cover = [at(part(contour(100, 820, 900, 960)), [100, 820, 900, 960])]
+    // 罒 frame (y = 585..800) with a counter, plus upper 糹 stroke (y = 409..592, cy = 500.5 > 45% split 404)
+    // and lower 維 body (y = -81..451). Upper 糹 must share the body map (0.85), not the head map (0.72).
+    const outer = contour(107, 585, 895, 800)
+    const counter = contour(179, 642, 342, 743)
+    const upperSilk = contour(125, 409, 291, 592)
+    const lowerBody = contour(40, -81, 960, 451)
+    const lower = [at(part(outer, counter, upperSilk, lowerBody), [40, -81, 960, 800])]
+    c.fitUnderCover('⿱', ['宀', '羅'], [cover, lower])
+    const span = ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    }
+    const [bOuter, , bSilk, bBody] = lower[0].part.contours.map(span)
+    expect(bOuter[1] - bOuter[0]).toBeCloseTo(0.72 * 800, 1)
+    expect(bBody[1] - bBody[0]).toBeCloseTo(0.85 * 800, 1)
+    // Upper 糹 scales by the exact same bodyFactor (0.85 * 800 / 920) as lowerBody.
+    const bodyFactor = (0.85 * 800) / (960 - 40)
+    expect(bSilk[1] - bSilk[0]).toBeCloseTo((291 - 125) * bodyFactor, 1)
+  })
+
+  it('falls back to the height split when an open brush bracket has a sibling stroke beside it', () => {
+    const c = lonely()
+    c.sequenceOf = ch => ch === '昗' ? '⿱日六' : null
+    c.parse = text => text === '⿱日六' ? ['⿱', '日', '六'] : text
+    const cover = [at(part(contour(100, 600, 900, 800)), [100, 600, 900, 800])]
+    // Open brush 日: separate left vertical beside a 𠃍 bracket whose bbox encloses the inner bar.
+    const left = contour(100, 320, 150, 580)
+    const bracket = contour(160, 320, 900, 580)
+    const inner = contour(220, 430, 840, 470)
+    const legs = contour(100, 0, 900, 200)
+    const lower = [at(part(left, bracket, inner, legs), [100, 0, 900, 580])]
+    c.fitUnderCover('⿱', ['冖', '昗'], [cover, lower])
+    const span = ct => {
+      const xs = ct.light.filter((_, i) => i % 2 === 0)
+      return [Math.min(...xs), Math.max(...xs)]
+    }
+    const [bLeft, bBracket] = lower[0].part.contours.map(span)
+    // Both left stroke and bracket stay together on the head map (total width 0.72 * 800).
+    expect(bBracket[1] - bLeft[0]).toBeCloseTo(0.72 * 800, 1)
+  })
+
+  it('leaves a box-headed lower part full width under 雨 and derived 雨 covers', () => {
+    for (const top of ['雨', 'X']) {
+      const c = lonely()
+      c.sequenceOf = ch => ch === 'X' ? '⿱木雨' : ch === '羅' ? '⿱罒維' : null
+      c.parse = text => text === '⿱木雨' ? ['⿱', '木', '雨'] : text === '⿱罒維' ? ['⿱', '罒', '維'] : text
+      const cover = [at(part(contour(76, 500, 924, 807)), [76, 500, 924, 807])]
+      const outer = contour(107, 333, 895, 467)
+      const c0 = contour(179, 368, 342, 431)
+      const c1 = contour(411, 368, 580, 431)
+      const c2 = contour(649, 368, 820, 431)
+      const body = contour(42, -79, 958, 320)
+      const lower = [at(part(c2, c1, c0, outer, body), [42, -79, 958, 467])]
+      c.fitUnderCover('⿱', [top, '羅'], [cover, lower])
+      const boxes = lower[0].part.contours.map(ct => {
+        const xs = ct.light.filter((_, i) => i % 2 === 0)
+        return [Math.min(...xs), Math.max(...xs)]
+      })
+      const [b2, b1, b0, bOuter, bBody] = boxes
+      for (const [cx0, cx1] of [b0, b1, b2]) {
+        expect(cx0).toBeGreaterThan(bOuter[0])
+        expect(cx1).toBeLessThan(bOuter[1])
+      }
+      expect(bOuter[1] - bOuter[0]).toBeCloseTo(895 - 107, 1)
+      expect(bBody[1] - bBody[0]).toBeCloseTo(958 - 42, 1)
+    }
+  })
+
+  it('leaves a top horizontal bar full width under 雨 and derived 雨 covers', () => {
+    for (const top of ['雨', 'X']) {
+      const c = lonely()
+      c.sequenceOf = ch => ch === 'X' ? '⿱木雨' : null
+      c.parse = text => text === '⿱木雨' ? ['⿱', '木', '雨'] : text
+      const cover = [at(part(contour(76, 500, 924, 807)), [76, 500, 924, 807])]
+      const bar = contour(50, 400, 950, 460)
+      const body = contour(50, 0, 950, 380)
+      const lower = [at(part(bar, body), [50, 0, 950, 460])]
+      c.fitUnderCover('⿱', [top, '亞'], [cover, lower])
+      const xs = lower[0].part.contours[0].light.filter((_, i) => i % 2 === 0)
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(900, 1)
+    }
+  })
+
+  it('leaves a three-band stack under 雨 unoverlapped and full width', () => {
+    const c = lonely()
+    c.face = [0, -100, 1000, 900]
+    const cover = [at(part(contour(76, 600, 924, 880)), [76, 600, 924, 880])]
+    const middle = [at(part(contour(60, 280, 940, 560)), [60, 280, 940, 560])]
+    const bottom = [at(part(contour(50, -80, 950, 240)), [50, -80, 950, 240])]
+    c.fitUnderCover('⿳', ['雨', '木', '木'], [cover, middle, bottom])
+    expect(middle[0].target[3]).toBe(560)
+    expect(bottom[0].target[2] - bottom[0].target[0]).toBe(900)
+  })
+
   it('never narrows a wide counter of a hollow box head as the bar', () => {
     const c = lonely()
     const cover = [at(part(contour(100, 500, 900, 700)), [100, 500, 900, 700])]
     const outer = contour(50, 400, 950, 480), counter = contour(100, 410, 900, 470), body = contour(50, 0, 950, 300)
     const lower = [at(part(outer, counter, body), [50, 0, 950, 480])]
-    c.fitUnderCover('⿱', ['雨', '羅'], [cover, lower])
+    c.fitUnderCover('⿱', ['冖', '羅'], [cover, lower])
     const span = ct => {
       const xs = ct.light.filter((_, i) => i % 2 === 0)
       return [Math.min(...xs), Math.max(...xs)]

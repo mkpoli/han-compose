@@ -1,0 +1,31 @@
+{
+ "sans": [
+  "Noto Sans CJK JP",
+  "Plangothic P1",
+  "Plangothic P2"
+ ],
+ "serif": [
+  "Noto Serif CJK JP",
+  "Jigmo",
+  "Jigmo2",
+  "Jigmo3"
+ ],
+ "woodblock": [
+  "Nom Na Tong"
+ ],
+ "fangsong": [
+  "Zhuque Fangsong (technical preview)",
+  "Jigmo",
+  "Jigmo2",
+  "Jigmo3"
+ ],
+ "regular": [
+  "TW-Kai",
+  "TW-Kai-Ext-B",
+  "TW-Kai-Ext-G"
+ ],
+ "pen-writing": [
+  "Kureedo Full",
+  "GenZui Sans"
+ ]
+}

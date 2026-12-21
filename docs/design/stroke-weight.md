@@ -80,7 +80,7 @@ weight` before it is scaled into place. A stroke of width `own` at weight `w` is
 ratio)` wide, and the formula solves that for `own × s ^ part_stems` on a part drawn at `s`. A part
 at its source's size keeps its weight, so a frame is left as drawn.
 
-A static face's heavy master is its outline grown by one amount on every side, whatever the stroke.
+A static face's heavy master grows paired stem interiors outward (`grow_spine_aware` in `spine_weight.py`) while attenuating stroke ends, serifs, tapered tips, and dots, capped by local counter clearance.
 The ratio is then counted against the stroke width measured on the part's glyph (`Contour.width`):
 a thin part borrowed from a crowded host moves less far for the same change. Noto Serif's
 horizontals are grown by one amount too (`synthetic_y`), and are counted against `width(native)`.
@@ -142,7 +142,7 @@ A frame and what it encloses differ about as much in the font's own characters (
 | A fallback in the variable font's design (`kindred`: Plangothic for Sans) | The stroke width is measured on each glyph (`Font._measured`). The heavy outline is the light one grown outward (`_grown`) by as much as the main font's stems of that width grow at heavy. |
 | A fallback of another design (WenJin Mincho or Jigmo for Serif, Jigmo for Fangsong) | The width is that fallback family's ratio to the main font, measured once on its 丨 and 一 (`Font._family_ratio`), times the main font's `width(density)`. A Mincho's thin horizontals are lost among the short runs between them, so measuring each glyph misreads them. The heavy outline is grown as above. |
 | A variable font whose horizontals do not grow (`synthetic_y`: Noto Serif CJK keeps them about 30 units from 200 to 900) | The heavy master's y coordinates are the light ones grown in the proportion the verticals grow in. |
-| A static font as the style's own (TW-Kai, Kureedo, Zhuque Fangsong, Nôm Na Tống) | The heavy outline is the light one grown by `STATIC_GROW` (20 units a side), outward whichever way the face winds its contours (`_ink_on_left`), and the width is measured. A part's weight is counted against its own measured stem. |
+| A static font as the style's own (TW-Kai, Kureedo, Zhuque Fangsong, Nôm Na Tống) | The heavy outline is grown outward from the light one by `STATIC_GROW` (20 units a side) along paired stem walls (`grow_spine_aware`), attenuating stroke ends, serifs, tapered tips, and dots and capping by counter clearance, whichever way the face winds its contours (`_ink_on_left`), and the width is measured. A part's weight is counted against its own measured stem. |
 
 A part with a measured width carries it on its contours (`Contour.width`), and `_balance` reads it
 in place of the curve.
@@ -190,3 +190,29 @@ A drawing reports the widths it was brought to as `stroke`.
   cell and return parts at scale 1) scales the `width` they carry by the same factors. Left at the
   glyph's own width, a foot swept in a half-size cell was read as already thick enough and came out
   lighter than the strokes beside it.
+
+### Never non-uniformly scale multi-axis glyphs directly
+
+Synthesizing a missing glyph by affinely mapping a multi-axis donor glyph (such as `丅` or `工`)
+into a box of a different aspect ratio (`sx != sy`) distorts its strokes: strokes perpendicular to
+the compressed axis thin out by the smaller scale factor while strokes parallel to it stay thick,
+and brush terminals or serifs squash unevenly. Because the rewritten contours bypass `_balance`,
+the composer cannot compensate for the mismatched stem widths.
+
+**Root cause:** Raw bounding-box scaling treats outlines as elastic rubber sheets instead of
+strokes with fixed typographic stem weights. Compressing a square glyph into a 2:1 horizontal band
+halves its horizontal stem weight while leaving its vertical stem weight nearly untouched.
+
+**Rule for face-native synthesis:**
+
+1. **Start from the closest native host glyph unmodified.** Keep its contours, light/heavy masters,
+   and stem widths at 1:1 scale so every shared stroke matches the face natively.
+2. **Add or edit only the single-axis differing stroke(s) at 1:1 transverse scale.** Measure the
+   exact anchor coordinates directly on the host's contours, and place the single-axis stroke (`丨`
+   for a vertical bridge, `一` for a horizontal bar) with its transverse axis unscaled (`scale_x = 1`
+   for `丨`, `scale_y = 1` for `一`), scaling only along its longitudinal axis to span the anchors.
+   For example, `_native_2e77e` / `native2e77e` builds `𮝾` (`⿸厂⿱工{25}`) from the face's own
+   `辰` plus an unscaled-width `丨` bridging `辰`'s two middle horizontal bars.
+3. **If a multi-axis component must change aspect ratio**, route it through the composer's
+   `Placed` + `_balance` weight-compensation pipeline (or cut a native host already drawn at that
+   aspect ratio), never direct affine coordinate scaling.
