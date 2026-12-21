@@ -52,9 +52,9 @@ SEPARATE_2BAR: dict[str, dict[str, list[int]]] = {
 
 # Cut boxes for removing only the top half of each jamb's inner vertical stroke in the 4 static fonts.
 STATIC_TOP_INNER_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[float, float, float, float]]] = {
-    "woodblock": ((386, 666, 490, 771), (530, 666, 601, 771)),
-    "regular": ((394, 529, 490, 625), (550, 554, 634, 645)),
-    "fangsong": ((388, 603, 480, 684), (535, 590, 624, 672)),
+    "woodblock": ((386, 666, 490, 771), (530, 666, 620, 771)),
+    "regular": ((390, 518, 490, 625), (550, 554, 636, 645)),
+    "fangsong": ((386, 592, 480, 684), (535, 590, 632, 678)),
     "pen-writing": ((375, 593, 445, 687), (530, 596, 599, 685)),
 }
 
@@ -272,9 +272,73 @@ def _extract_static_2bar(
     raise ValueError(f"Unsupported static style: {style}")
 
 
+def _union_paths(
+    a_contours: list[list[tuple[str, tuple[Any, ...]]]],
+    b_contours: list[list[tuple[str, tuple[Any, ...]]]],
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    pa, pb = pathops.Path(), pathops.Path()
+    pen_a, pen_b = pa.getPen(), pb.getPen()
+    for c in a_contours:
+        for op, args in c:
+            getattr(pen_a, op)(*args)
+    for c in b_contours:
+        for op, args in c:
+            getattr(pen_b, op)(*args)
+    pa.simplify(fix_winding=True)
+    pb.simplify(fix_winding=True)
+    out = pathops.Path()
+    pathops.union([pa, pb], out.getPen())
+    rp = RecordingPen()
+    out.draw(rp)
+    return _split_contours(rp.value)
+
+
+def _extract_tong_corner_cap(
+    tt: TTFont,
+    style: str,
+) -> list[list[tuple[str, tuple[Any, ...]]]]:
+    """Extract the native top-right 橫折 (右拐彎) corner from 同's 口 and translate it
+    to sit cleanly on the cut top-right corner of 門's left-jamb コ."""
+    gs = tt.getGlyphSet()
+    rp = RecordingPen()
+    gs[tt.getBestCmap()[ord("同")]].draw(rp)
+    c1 = _split_contours(rp.value)[1]
+    if style == "regular":
+        # ops 3..14 of 同's 口 outer contour: rising bar -> rounded 右拐彎 -> descending vertical
+        dx, dy = -205.0, 195.0
+        sub = c1[3:15]
+        start_pt = c1[2][1][-1]
+        end_pt = sub[-1][1][-1]
+        # Close strictly inside the middle bar + right vertical stem (never entering the inner counter)
+        cap: list[tuple[str, tuple[Any, ...]]] = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
+        for op, pts in sub:
+            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
+        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, end_pt[1] + dy),)))
+        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, start_pt[1] + dy - 18.0),)))
+        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 18.0),)))
+        cap.append(("closePath", ()))
+        return [cap]
+    if style == "fangsong":
+        # ops 8..14 of 同's 口 outer contour: Fangsong 橫折 shoulder press -> descending vertical
+        dx, dy = -212.0, 230.0
+        sub = c1[8:15]
+        start_pt = c1[7][1][-1]
+        end_pt = sub[-1][1][-1]
+        cap = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
+        for op, pts in sub:
+            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
+        cap.append(("lineTo", ((end_pt[0] + dx - 34.0, end_pt[1] + dy),)))
+        cap.append(("lineTo", ((end_pt[0] + dx - 34.0, start_pt[1] + dy - 22.0),)))
+        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 22.0),)))
+        cap.append(("closePath", ()))
+        return [cap]
+    return []
+
+
 def _extract_static_open_top(
     style: str,
     contours: list[list[tuple[str, tuple[Any, ...]]]],
+    tt: TTFont,
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
     left_cut, right_cut = STATIC_TOP_INNER_CUTS[style]
     if style == "woodblock":
@@ -287,7 +351,12 @@ def _extract_static_open_top(
         left_src, right_src = [contours[1], contours[3], contours[5]], [contours[0], contours[2], contours[4]]
     else:
         raise ValueError(f"Unsupported static style: {style}")
-    return _subtract_rect(left_src, left_cut), _subtract_rect(right_src, right_cut)
+    left_res = _subtract_rect(left_src, left_cut)
+    right_res = _subtract_rect(right_src, right_cut)
+    if style in ("regular", "fangsong"):
+        cap = _extract_tong_corner_cap(tt, style)
+        left_res = _union_paths(left_res, cap)
+    return left_res, right_res
 
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
@@ -330,7 +399,7 @@ def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
             else:
                 open_l, open_r, two_l, two_r = open_l_c, open_r_c, two_l_c, two_r_c
         else:
-            ol_c, or_c = _extract_static_open_top(style, contours)
+            ol_c, or_c = _extract_static_open_top(style, contours, tt)
             open_l = _contours_to_compact(ol_c, style, upm)
             open_r = _contours_to_compact(or_c, style, upm)
             tl_c, tr_c = _extract_static_2bar(style, contours)
