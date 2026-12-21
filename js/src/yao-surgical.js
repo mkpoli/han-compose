@@ -928,6 +928,63 @@ function foldedContoursFromNative(cls) {
   return [bar.c, dot.c, midDiag.c, newTopDiag, upperBar]
 }
 
+/** Construct a flush Sans returning-hook contour attached to the top of `cls.midDiag` in native host
+ * coordinates so non-hook strokes stay 100% verbatim and the hook matches the host's stroke weight
+ * without protruding past the right edge of `midDiag` or colliding with `topDiag`.
+ * @param {NonNullable<ReturnType<typeof classifyDetachedYao5>>} cls */
+function returningHookContourFromNative(cls) {
+  const { midDiag, topDiag, bar, box } = cls
+  const [x0, , x1] = box
+  const w = Math.max(1, x1 - x0)
+  const [mx0, my0, mx1, my1] = midDiag.b
+  const mh = Math.max(1, my1 - my0)
+  const flat = rings([midDiag.c], [midDiag.c.light], 8)[0]
+  if (!flat || flat.length < 6) return null
+  // Locate the top-right outer corner `R` and top-left bevel corner `L` of `midDiag` (Y-up coords).
+  let rx = -Infinity, ry = -Infinity, lx = Infinity, ly = -Infinity
+  let bestR = -Infinity, bestL = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const x = flat[i], y = flat[i + 1]
+    if (y < my1 - mh * 0.35) continue
+    const rScore = x + y * 0.45
+    if (rScore > bestR) { bestR = rScore; rx = x; ry = y }
+    const lScore = y - x * 0.45
+    if (lScore > bestL) { bestL = lScore; lx = x; ly = y }
+  }
+  if (!Number.isFinite(rx) || !Number.isFinite(lx)) return null
+  // Bevel direction going up-left from R toward L; clamp slope to a clean Sans returning angle.
+  let bx = lx - rx, by = ly - ry
+  const bLen = Math.hypot(bx, by)
+  if (bLen < 4) return null
+  bx /= bLen; by /= bLen
+  if (bx > -0.65 || by < 0.25) { bx = -0.84; by = 0.54 }
+  // Direction down-left along midDiag's outer edge (from R toward bottom-left of midDiag).
+  let dx = (mx0 + (mx1 - mx0) * 0.15) - rx, dy = my0 - ry
+  const dLen = Math.hypot(dx, dy)
+  if (dLen < 4) return null
+  dx /= dLen; dy /= dLen
+  // Match host stroke thickness (from bevel length and horizontal bar height).
+  const bh = Math.max(1, bar.b[3] - bar.b[1])
+  const thick = Math.max(bLen * 0.78, Math.min(bLen * 0.96, bh * 0.95))
+  // Hook length along bevel: long enough to read clearly, clamped to leave a clean gap from topDiag.
+  const desiredLen = Math.max(bLen * 1.65, w * 0.28)
+  const topRight = topDiag.b[2]
+  const maxByGap = Math.max(bLen * 1.15, (rx - (topRight + w * 0.05)) / Math.max(0.25, -bx))
+  const hookLen = Math.min(desiredLen, maxByGap)
+  // 4 corners in font Y-up coordinates, flush with R and midDiag's outer-right edge.
+  const p0 = [rx, ry]
+  const p1 = [rx + bx * hookLen, ry + by * hookLen]
+  const p2 = [p1[0] + dx * thick, p1[1] + dy * thick]
+  const p3 = [rx + dx * thick, ry + dy * thick]
+  const pts = [p0, p1, p2, p3]
+  const origSign = Math.sign(signedArea(flat)) || 1
+  const hookFlat = pts.flat()
+  if (Math.sign(signedArea(hookFlat)) !== origSign) pts.reverse()
+  const light = pts.flat()
+  const ops = pts.map((_, idx) => [idx ? 'L' : 'M', 1, false])
+  return { ops, light, heavy: light }
+}
+
 const CLIP_SCALE = 64
 /** Intersect `contours` against one or more rectangular clip boxes (in font coordinates), returning
  * polygonal contours matching the original winding sign. An optional `keepOuter(box)` predicate
@@ -1210,13 +1267,25 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     if (!group) return null
     const hasBottomEdit = botByIdx.has(edit.index)
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
-    if (native5 && edit.formId !== 'returning' && edit.formId !== 'folded-returning') {
+    if (native5 && (edit.formId === 'detached' || edit.formId === 'folded' || fontStyle === 'sans')) {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
       if (edit.formId === 'folded') {
         const added = foldedContoursFromNative(native5)
         nativeAdditions.push(...added)
         upperContoursBySite.set(edit.index, added)
+      } else if (edit.formId === 'returning' || edit.formId === 'folded-returning') {
+        const hook = returningHookContourFromNative(native5)
+        if (hook) {
+          const baseContours = edit.formId === 'folded-returning'
+            ? foldedContoursFromNative(native5)
+            : [native5.bar.c, native5.dot.c, native5.midDiag.c, native5.topDiag.c, native5.shortDot.c]
+          const added = [...baseContours, hook]
+          nativeAdditions.push(...added)
+          upperContoursBySite.set(edit.index, added)
+        } else {
+          wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+        }
       } else {
         wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
       }
