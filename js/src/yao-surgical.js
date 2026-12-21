@@ -673,8 +673,7 @@ const envYaoPartCache = new Map()
 export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle = 'serif', env = '') {
   const targetInk = inkDensity(pathRings(svgPath([placed(originalPart, originalPart.box, targetBox, 0, '')]), 8), targetBox)
   const envD = env ? (envYaoOutlines[fontStyle]?.[env]?.[formId] ?? null) : null
-  const isReturning = formId === 'returning' || formId === 'folded-returning'
-  const faceKey = envD ? `${fontStyle}:${env}` : (isReturning && fontStyle !== 'serif' ? fontStyle : '')
+  const faceKey = envD ? `${fontStyle}:${env}` : (fontStyle !== 'serif' ? fontStyle : '')
   const key = [faceKey, formId, ...targetBox.map(Math.round), Math.round(targetInk * 1000)].join(':')
   const cached = matchedCache.get(key)
   if (cached) return cached
@@ -688,11 +687,12 @@ export function matchedYaoForTarget(formId, originalPart, targetBox, fontStyle =
   }
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 10)
-  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
+  // pathRings returns font-Y-up points where positive windingOf is opposite to prepareWeight's
+  // outward-normal convention; orient each ring with negative windingOf so weight > 1 grows ink.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (windingOf([flat]) < 0) pts.reverse()
+    if (windingOf([flat]) > 0) pts.reverse()
     return [...pts, pts[0]]
   })
   const wfn = prepareWeight(ringPts)
@@ -837,16 +837,8 @@ function mapContour(contour, fn) {
 /** Centerline x of the middle diagonal stroke at height `y`.
  * @param {{ c: { light: ArrayLike<number> }, b: number[] }} midDiag @param {number} y */
 function midXAtY(midDiag, y) {
-  const pts = contourPoints(midDiag.c)
-  const band = (midDiag.b[3] - midDiag.b[1]) * 0.14
-  let minX = Infinity, maxX = -Infinity
-  for (const [px, py] of pts) {
-    if (Math.abs(py - y) <= band) {
-      if (px < minX) minX = px
-      if (px > maxX) maxX = px
-    }
-  }
-  if (minX <= maxX) return (minX + maxX) / 2
+  const span = scanlineXRange(rings([midDiag.c], [midDiag.c.light], 16), y, midDiag.b[0], midDiag.b[2])
+  if (span) return (span[0] + span[1]) / 2
   const t = Math.max(0, Math.min(1, (y - midDiag.b[1]) / Math.max(1, midDiag.b[3] - midDiag.b[1])))
   return midDiag.b[0] + t * (midDiag.b[2] - midDiag.b[0])
 }
@@ -912,20 +904,103 @@ function foldedContoursFromNative(cls) {
     const ease = t * t
     return [x + dxCorner * ease, y + dyCorner * ease]
   })
-  const endY = cornerY + bh * 0.48
-  const midX = midXAtY(midDiag, endY)
-  const targetBar = [
-    cornerX - w * 0.025,
-    cornerY - bh * 0.30,
-    midX + w * 0.025,
-    endY + bh * 0.28,
-  ]
-  const tbw = targetBar[2] - targetBar[0], tbh = targetBar[3] - targetBar[1]
-  const upperBar = mapContour(bar.c, (x, y) => [
-    targetBar[0] + (x - bar.b[0]) * (tbw / bw),
-    targetBar[1] + (y - bar.b[1]) * (tbh / bh),
-  ])
+  const barLeft = cornerX - w * 0.025
+  const barBottom = cornerY - bh * 0.30
+  const barTop = cornerY + bh * 0.76
+  const upperBar = mapContour(bar.c, (x, y) => {
+    const ny = barBottom + (y - bar.b[1]) / bh * (barTop - barBottom)
+    // Bury the entire end cap inside the diagonal, including its lower corner.
+    // A vertical cap at one sampled height leaves a triangular spur below it.
+    const right = midXAtY(midDiag, ny)
+    return [barLeft + (x - bar.b[0]) / bw * (right - barLeft), ny]
+  })
   return [bar.c, dot.c, midDiag.c, newTopDiag, upperBar]
+}
+
+/** Construct a flush Sans returning-hook contour attached to the top of `cls.midDiag` in native host
+ * coordinates so non-hook strokes stay 100% verbatim and the hook matches the host's stroke weight
+ * without protruding past the right edge of `midDiag` or colliding with `topDiag`.
+ * @param {NonNullable<ReturnType<typeof classifyDetachedYao5>>} cls */
+function returningHookContourFromNative(cls) {
+  const { midDiag, topDiag } = cls
+  const [mx0, my0, mx1, my1] = midDiag.b
+  const mh = Math.max(1, my1 - my0)
+  const flat = rings([midDiag.c], [midDiag.c.light], 8)[0]
+  if (!flat || flat.length < 6) return null
+  // Locate the top-right outer corner `R` and top-left bevel corner `L` of `midDiag` (Y-up coords).
+  let rx = -Infinity, ry = -Infinity, lx = Infinity, ly = -Infinity
+  let bestR = -Infinity, bestL = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const x = flat[i], y = flat[i + 1]
+    if (y < my1 - mh * 0.35) continue
+    const rScore = x + y * 0.45
+    if (rScore > bestR) { bestR = rScore; rx = x; ry = y }
+    const lScore = y - x * 0.45
+    if (lScore > bestL) { bestL = lScore; lx = x; ly = y }
+  }
+  if (!Number.isFinite(rx) || !Number.isFinite(lx)) return null
+  // Bevel direction going up-left from R toward L; clamp slope to a clean Sans returning angle.
+  let bx = lx - rx, by = ly - ry
+  const bLen = Math.hypot(bx, by)
+  if (bLen < 4) return null
+  bx /= bLen; by /= bLen
+  if (bx > -0.65 || by < 0.25) { bx = -0.84; by = 0.54 }
+  // Direction down-left along midDiag's outer edge (from R toward bottom-left of midDiag).
+  let dx = (mx0 + (mx1 - mx0) * 0.15) - rx, dy = my0 - ry
+  const dLen = Math.hypot(dx, dy)
+  if (dLen < 4) return null
+  dx /= dLen; dy /= dLen
+  // Measure thickness perpendicular to the hook; moving along the diagonal alone
+  // underweights shallow turns. Cap width also gives a stable length across hosts.
+  const thick = bLen * 0.85 / Math.max(0.5, Math.abs(bx * dy - by * dx))
+  const desiredLen = bLen * 1.95
+  const gap = bLen * 0.55
+  const obstacle = rings([topDiag.c], [topDiag.c.light], 16).map(flat => {
+    const path = []
+    for (let i = 0; i < flat.length; i += 2) path.push({ X: flat[i], Y: flat[i + 1] })
+    return path
+  })
+  const offset = new clipper.ClipperOffset()
+  offset.AddPaths(obstacle, clipper.JoinType.jtRound, clipper.EndType.etClosedPolygon)
+  /** @type {{ X: number, Y: number }[][]} */
+  const expanded = []
+  offset.Execute(expanded, gap)
+  const clear = (/** @type {number} */ len) => {
+    const engine = new clipper.Clipper()
+    engine.AddPath([
+      { X: rx, Y: ry }, { X: rx + bx * len, Y: ry + by * len },
+      { X: rx + bx * len + dx * thick, Y: ry + by * len + dy * thick },
+      { X: rx + dx * thick, Y: ry + dy * thick },
+    ], clipper.PolyType.ptSubject, true)
+    engine.AddPaths(expanded, clipper.PolyType.ptClip, true)
+    /** @type {{ X: number, Y: number }[][]} */
+    const overlap = []
+    engine.Execute(clipper.ClipType.ctIntersection, overlap, clipper.PolyFillType.pftNonZero, clipper.PolyFillType.pftNonZero)
+    return !overlap.length
+  }
+  let hookLen = desiredLen
+  if (!clear(hookLen)) {
+    let low = 0, high = hookLen
+    for (let i = 0; i < 12; i++) {
+      const mid = (low + high) / 2
+      if (clear(mid)) low = mid
+      else high = mid
+    }
+    hookLen = low
+  }
+  if (hookLen <= bLen) return null
+  // 4 corners in font Y-up coordinates, flush with R and midDiag's outer-right edge.
+  const p0 = [rx, ry]
+  const p1 = [rx + bx * hookLen, ry + by * hookLen]
+  const p2 = [p1[0] + dx * thick, p1[1] + dy * thick]
+  const p3 = [rx + dx * thick, ry + dy * thick]
+  const pts = [p0, p1, p2, p3]
+  const origSign = Math.sign(signedArea(flat)) || 1
+  const hookFlat = pts.flat()
+  if (Math.sign(signedArea(hookFlat)) !== origSign) pts.reverse()
+  const light = pts.flat()
+  const ops = pts.map((_, idx) => [idx ? 'L' : 'M', 1, false])
+  return { ops, light, heavy: light }
 }
 
 const CLIP_SCALE = 64
@@ -1027,11 +1102,12 @@ function matchedSilkBottom(formId, refPart, targetBox, fontStyle = 'serif') {
   const base = silkBottomPart(formId, fontStyle)
   const fittedSvg = svgPath([placed(base, base.box, targetBox, 0, '')])
   const fittedRings = pathRings(fittedSvg, 8)
-  // prepareWeight measures inward normals on counterclockwise outer rings; orient each ring CCW.
+  // pathRings returns font-Y-up points where positive windingOf is opposite to prepareWeight's
+  // outward-normal convention; orient each ring with negative windingOf so weight > 1 grows ink.
   const ringPts = fittedRings.map(flat => {
     const pts = []
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]])
-    if (windingOf([flat]) < 0) pts.reverse()
+    if (windingOf([flat]) > 0) pts.reverse()
     return [...pts, pts[0]]
   })
   if (!ringPts.length || !targetInk) return base
@@ -1209,13 +1285,25 @@ export function replaceYaoInPart(glyph, host, paths, edits, region, atRoot, opts
     if (!group) return null
     const hasBottomEdit = botByIdx.has(edit.index)
     const native5 = !group.stemCut ? classifyDetachedYao5(glyph, group.indices, group.box) : null
-    if (native5 && edit.formId !== 'returning' && edit.formId !== 'folded-returning') {
+    if (native5 && (edit.formId === 'detached' || edit.formId === 'folded' || fontStyle === 'sans')) {
       if (edit.formId === 'detached') continue // Native strokes are already detached; preserve verbatim.
       group.indices.forEach(i => cut.add(i))
       if (edit.formId === 'folded') {
         const added = foldedContoursFromNative(native5)
         nativeAdditions.push(...added)
         upperContoursBySite.set(edit.index, added)
+      } else if (edit.formId === 'returning' || edit.formId === 'folded-returning') {
+        const hook = returningHookContourFromNative(native5)
+        if (hook) {
+          const baseContours = edit.formId === 'folded-returning'
+            ? foldedContoursFromNative(native5)
+            : [native5.bar.c, native5.dot.c, native5.midDiag.c, native5.topDiag.c, native5.shortDot.c]
+          const added = [...baseContours, hook]
+          nativeAdditions.push(...added)
+          upperContoursBySite.set(edit.index, added)
+        } else {
+          wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
+        }
       } else {
         wholeSwaps.push({ group, formId: edit.formId, skipStem: hasBottomEdit })
       }
