@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { derived, segments } from './geometry.js'
 
-const cache = new WeakMap()
+const caches = [new WeakMap(), new WeakMap()]
 
 // Subdivide both masters at the same parameter on the light master's curve.
 function split(points, t) {
@@ -62,14 +62,14 @@ function monotoneEdges(contour) {
   return edges
 }
 
-function crossing(edge, x) {
-  const points = edge.light, start = points[0][0], end = points.at(-1)[0]
+function crossing(edge, x, axis = 0) {
+  const points = edge.light, start = points[0][axis], end = points.at(-1)[axis]
   if (!(Math.min(start, end) < x && x < Math.max(start, end))) return null
   if (points.length === 2) return (x - start) / (end - start)
   let a = 0, b = 1
   for (let i = 0; i < 32; i++) {
     const t = (a + b) / 2
-    const at = split(points, t)[0].at(-1)[0]
+    const at = split(points, t)[0].at(-1)[axis]
     if ((at < x) === (start < end)) a = t
     else b = t
   }
@@ -155,7 +155,27 @@ function fitHook(glyph, tip, [left, bottom, right, top]) {
   ] }
 }
 
-export function hookFloor(glyph) {
+// A bare 乚 already has an open bay. Preserve its stem and bend instead of
+// compressing a multi-stroke body into the left half of the frame.
+function stemHook(glyph, outlines, tip, [left, bottom, right, top]) {
+  const width = right - left, height = top - bottom
+  const base = tip.high + 0.025 * height
+  const stem = outlines.flatMap(({ edges }) => edges.flatMap(edge => {
+    const t = crossing(edge, base, 1)
+    const points = [edge.light[0], edge.light.at(-1)]
+    const xs = points.filter(p => p[1] >= base).map(p => p[0])
+    if (t !== null) xs.push(split(edge.light, t)[0].at(-1)[0])
+    return xs
+  }))
+  const edge = Math.max(left, ...stem)
+  if (edge + 0.06 * width >= right || base >= top - 0.035 * height) return null
+  return { part: glyph, floor: tip.floor, room: [
+    edge + 0.035 * width, base, right - 0.025 * width, top - 0.035 * height,
+  ] }
+}
+
+export function hookFloor(glyph, stemOnly = false) {
+  const cache = caches[Number(stemOnly)]
   if (cache.has(glyph)) return cache.get(glyph)
   const outlines = glyph.contours.map(contour => ({ contour, edges: monotoneEdges(contour) }))
   const extrema = outlines.flatMap(({ edges }) => edges.map(edge => edge.light[0]))
@@ -170,7 +190,7 @@ export function hookFloor(glyph) {
     outline.level = Math.abs(y0 - y1) <= 0.028 * (top - bottom)
   }
   const tip = floorTerminal(outlines, box)
-  const result = tip && fitHook(glyph, tip, box)
+  const result = tip && (stemOnly ? stemHook(glyph, outlines, tip, box) : fitHook(glyph, tip, box))
   cache.set(glyph, result)
   return result
 }

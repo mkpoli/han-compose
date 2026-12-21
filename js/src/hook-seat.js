@@ -57,7 +57,7 @@ function fits(sums, rows, left, top, width, height, leftClearance = 1, clearance
 // Each occupied row of the inner glyph faces a different part of the body.
 // Measure the facing gap at its ink edge. The outermost extent of the hook
 // supplies the opposite edge of the open room above the tip.
-function balanceSides(sums, rows, seat, region) {
+function balanceSides(sums, rows, seat, region, leftClearance = 2, clearance = 1) {
   const [left, bottom, right, high] = mapped(seat, region, [0, 0, grid, grid])
   const width = right - left, height = high - bottom, top = grid - high, stride = grid + 1
   const offsets = []
@@ -76,11 +76,11 @@ function balanceSides(sums, rows, seat, region) {
   offsets.sort((a, b) => a - b)
   const target = Math.round(offsets[Math.floor(offsets.length / 2)])
   for (let shift = Math.min(target, Math.floor(left)); shift > 0; shift -= 0.5) {
-    if (fits(sums, rows, left - shift, top, width, height, 2)) {
+    if (fits(sums, rows, left - shift, top, width, height, leftClearance, clearance)) {
       // When the nearest body stroke limits the move, retain breathing room
       // there even though the broader central gap could accommodate more.
       const eased = shift * 0.8
-      const offset = shift < target && fits(sums, rows, left - eased, top, width, height, 2) ? eased : shift
+      const offset = shift < target && fits(sums, rows, left - eased, top, width, height, leftClearance, clearance) ? eased : shift
       return mapped([left - offset, bottom, right - offset, high], [0, 0, grid, grid], region)
     }
   }
@@ -88,23 +88,27 @@ function balanceSides(sums, rows, seat, region) {
 }
 
 /** Lower a fitted leaf toward the hook floor while keeping its strokes clear of the bend and tip. */
-export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, floor) {
+export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, floor, openStem = false) {
   const floorY = region[1] + (floor - frameBox[1]) * (region[3] - region[1]) / (frameBox[3] - frameBox[1])
-  const drop = Math.min(grid * 0.093, grid * ((seat[1] - floorY) / (region[3] - region[1]) - 0.09))
+  // A bare stem has no body beside the leaf. Search down to the floor and
+  // across the bay; the silhouette still limits every candidate placement.
+  const drop = Math.min(openStem ? grid : grid * 0.093, grid * ((seat[1] - floorY) / (region[3] - region[1]) - 0.09))
   const [x, y, right, high] = mapped(seat, region, [0, 0, grid, grid])
   const sums = frameInk(frame, frameBox), rows = innerProfile(inner, innerBox)
-  if (!(drop >= 1)) return balanceSides(sums, rows, seat, region)
+  // Leave room for weight balancing when a bare hook's frame and inner leaf are weighted.
+  const sideGap = openStem ? 4 : 2, gap = openStem ? 5 : 1
+  if (!(drop >= 1)) return balanceSides(sums, rows, seat, region, sideGap, gap)
   let best = seat, bestScore = 0
   for (const scale of [1, 0.965, 0.93]) {
     const width = (right - x) * scale, height = high - y
     const centre = (x + right - width) / 2
     for (let down = drop; down > 0; down--) {
-      for (let shift = 0; shift <= 14; shift++) {
+      for (let shift = 0; shift <= (openStem ? Math.floor(centre) : 14); shift++) {
         // Prefer the original size and alignment when two seats lower the glyph comparably.
         const score = down - 0.18 * shift - grid * (1 - scale) * 0.18
         if (score <= bestScore) break
         const left = centre - shift, bottom = y - down
-        if (fits(sums, rows, left, grid - bottom - height, width, height)) {
+        if (fits(sums, rows, left, grid - bottom - height, width, height, openStem ? sideGap : 1, gap)) {
           best = mapped([left, bottom, left + width, bottom + height], [0, 0, grid, grid], region)
           bestScore = score
           break
@@ -112,7 +116,7 @@ export function lowerHookSeat(frame, frameBox, inner, innerBox, seat, region, fl
       }
     }
   }
-  return balanceSides(sums, rows, best, region)
+  return balanceSides(sums, rows, best, region, sideGap, gap)
 }
 
 // Optical size and position of 首 alongside 先, 龜 and 亀.
@@ -212,6 +216,8 @@ const hookCounters = new Map([
   ['自', { count: 3, height: 0.804 }],
 ])
 
+export const isHookCounter = char => hookCounters.has(char)
+
 function columnGaps(mask, size, fraction) {
   const column = Math.floor(size * fraction), gaps = []
   let start = -1, entered = false
@@ -237,12 +243,15 @@ function sharedCounterGaps(mask, size, count) {
 
 // Open the counters from the baseline upwards. Strokes above the roof,
 // including the upright tip of 由, rise with it.
-export function openHookCounters(frame, frameBox, inner, box, seat, region, char, fontStyle) {
+export function openHookCounters(frame, frameBox, inner, box, seat, region, char, fontStyle, openStem = false) {
   const form = hookCounters.get(char)
   if (!form) return null
   const [x, bottom, right, top] = mapped(seat, region, [0, 0, grid, grid])
   const height = top - bottom
-  const target = form[fontStyle] ?? form.height
+  // A bare stem has no upper body to balance a tall inner box. Keep the
+  // two-counter leaf below its shoulder while retaining the face's proportions.
+  const nativeTarget = form[fontStyle] ?? form.height
+  const target = openStem && char === '日' ? Math.max(0.64, Math.min(0.70, nativeTarget)) : nativeTarget
   const growth = Math.min(grid * target - height, grid * 0.98 - top)
   if (growth < 1) return null
 

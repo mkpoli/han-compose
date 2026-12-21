@@ -10,15 +10,16 @@ import { onlyBundled } from '../src/local.js'
 import { compose, createSource } from '../src/loader.js'
 import { character, constants, files, records, shards } from './fixtures/small-export.js'
 
-it('keeps the 柬 cuts in older Zhuque exports out of ⿰山東', () => {
+it('takes a 東 or 柬 cut only from a host whose glyph draws that form', () => {
+  // Zhuque Fangsong draws 練 and 煉 with 柬 and 棟 with 東; Noto Sans CJK JP draws 練 with 東.
   const cuts = ['練', '煉', '棟'].map(h => ({ h, k: [1], b: [400, 0, 900, 900] }))
   const data = { manifest: { constants, spelled: [] }, rec: () => ({ G: { v: 1 } }), hosts: () => cuts }
   const fangsong = new Composer(data, { fontStyle: 'fangsong' })
   const sans = new Composer(data)
   for (const uncut of [false, true]) {
     expect(fangsong.hostsOf('東', 'R', uncut)).toEqual([cuts[2]])
-    expect(fangsong.hostsOf('柬', 'R', uncut)).toEqual(cuts)
-    expect(sans.hostsOf('東', 'R', uncut)).toEqual(cuts)
+    expect(fangsong.hostsOf('柬', 'R', uncut)).toEqual([cuts[0], cuts[1]])
+    expect(sans.hostsOf('東', 'R', uncut)).toEqual([cuts[0], cuts[2]])
   }
 })
 
