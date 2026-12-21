@@ -230,6 +230,7 @@ def _extract_vf_open_top_jambs(
 
     if style == "serif":
         c0, c1, c2, c3, c4, c5, c6, c7 = contours
+        # Left: keep c0's left leg + top bar, add plain-厂 right-end Mincho serif triangle (same topology at 400 & 900)
         y_c3_bar = c3[0][1][0][1]
         y_c4_top = c4[0][1][0][1]
         dy_l = y_c4_top - y_c3_bar
@@ -237,12 +238,26 @@ def _extract_vf_open_top_jambs(
             (op, tuple((x, y + dy_l) for x, y in pts)) if idx <= 4 else (op, pts)
             for idx, (op, pts) in enumerate(c3)
         ]
-        left = [c0, c4, c5, c3_short]
+        # Plain-厂 right-end Mincho serif triangle (clockwise winding matching Noto Serif c0)
+        y_top_hi = c0[4][1][0][1]
+        y_top_lo = c0[5][1][0][1]
+        x0_l = c0[0][1][0][0]
+        x_bar_r = c3[3][1][0][0]
+        left_top = _poly([
+            (x0_l, y_top_hi), (c3[1][1][0][0], y_top_hi),
+            (c3[2][1][0][0], c3[2][1][0][1] - 12.0),
+            (x_bar_r, y_top_lo), (x0_l, y_top_lo),
+        ])
+        left = [c0, left_top, c4, c5, c3_short]
 
+        # Right: plain-𠃌 flat left entry on top bar (clockwise winding matching Noto Serif c2)
         y_c6_top = c6[0][1][0][1]
         xL = c1[0][1][0][0]
         xIn = c1[6][1][0][0]
-        c1_top = c1[:7] + [("lineTo", ((xL, c1[6][1][0][1]),)), ("closePath", ())]
+        ry_hi = c1[4][1][0][1]
+        ry_lo = c1[5][1][0][1]
+        rx_r = c1[4][1][0][0]
+        c1_top = _poly([(xL, ry_hi), (rx_r, ry_hi), (rx_r, ry_lo), (xL, ry_lo)])
         c1_low = [("moveTo", ((xL, y_c6_top),)), ("lineTo", ((xIn, y_c6_top),))] + c1[7:]
         right = [c2, c1_top, c6, c7, c1_low]
         return left, right
@@ -303,11 +318,11 @@ def _extract_vf_detached_top_jambs(
         x0_l = c0[0][1][0][0]
         x1_l = c0[6][1][0][0]
         x_bar_r = c3[3][1][0][0]
-        # Detached top bar with Mincho right-end serif triangle
+        # Detached top bar with Mincho right-end serif triangle (clockwise winding matching Noto Serif)
         left_top = _poly([
-            (x0_l, y_top_lo), (x_bar_r, y_top_lo),
+            (x0_l, y_top_hi), (c3[1][1][0][0], y_top_hi),
             (c3[2][1][0][0], c3[2][1][0][1] - 12.0),
-            (c3[1][1][0][0], y_top_hi), (x0_l, y_top_hi),
+            (x_bar_r, y_top_lo), (x0_l, y_top_lo),
         ])
         # Lower left leg: keep c0's vertical stem + bottom foot (ops 7..9), cap at y_c4_top
         left_leg = [("moveTo", ((x0_l, y_c4_top),)), ("lineTo", ((x1_l, y_c4_top),))] + c0[7:]
@@ -326,9 +341,9 @@ def _extract_vf_detached_top_jambs(
         ry_hi = c1[4][1][0][1]
         ry_lo = c1[5][1][0][1]
         right_top = _poly([
-            (xL, ry_lo), (c2[3][1][0][0], ry_lo),
+            (xL, ry_hi), (c2[1][1][0][0], ry_hi),
             (c2[2][1][0][0], c2[2][1][0][1] - 12.0),
-            (c2[1][1][0][0], ry_hi), (xL, ry_hi),
+            (c2[3][1][0][0], ry_lo), (xL, ry_lo),
         ])
         dy_r = y_c6_top - c2[0][1][0][1]
         c2_short = [
@@ -482,25 +497,54 @@ def _extract_static_open_top(
     contours: list[list[tuple[str, tuple[Any, ...]]]],
     tt: TTFont,
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    """Build ⿸厂コ and ⿹𠃌匚 with clean plain-厂 / plain-𠃌 top bars (native 言 short `一`
+    joined into the outer vertical stems) instead of chopped 門 corner stubs or left finials."""
     left_src, right_src = _static_jamb_sources(style, contours)
-    left_cut, right_cut = STATIC_TOP_INNER_CUTS[style]
+    if style == "woodblock":
+        # Left: keep outer left leg up to y=795, remove old top bar right of x=142, union clean 言 short-一
+        left_body = _subtract_rect(left_src, (142, 666, 495, 860))
+        bar_l = _extract_short_yi(tt, style, 110, 470, 795)
+        left_res = _union_paths(left_body, [bar_l])
+        # Right: remove old left vertical horn + top bar left of x=837, union clean 言 short-一 into right leg
+        right_body = _subtract_rect(right_src, (525, 666, 837, 860))
+        bar_r = _extract_short_yi(tt, style, 545, 880, 795)
+        right_res = _union_paths(right_body, [bar_r])
+        return left_res, right_res
     if style == "pen-writing":
-        # Follow Pen 門's exact middle-bar top slope (189,580) -> (375,593) -> (425,596.5) with zero thickening!
-        left_res = _subtract_poly(left_src, [(375, 593), (445, 598), (445, 687), (375, 687)])
-        right_res = _subtract_rect(right_src, right_cut)
+        # Left: keep left leg up to y=715, remove old top bar right of x=189 + inner vertical along middle-bar slope
+        left_body = _subtract_poly(left_src, [(189, 580), (445, 598), (445, 760), (189, 760)])
+        bar_l = _extract_short_yi(tt, style, 150, 440, 700)
+        left_res = _union_paths(left_body, [bar_l])
+        # Right: remove old left horn + top bar left of x=805, union clean 言 short-一 into right leg
+        right_body = _subtract_poly(right_src, [(525, 592), (805, 608), (805, 770), (525, 770)])
+        bar_r = _extract_short_yi(tt, style, 540, 845, 712)
+        right_res = _union_paths(right_body, [bar_r])
         return left_res, right_res
     if style == "regular":
-        # Remove old middle-bar top + top-inner vertical cleanly beneath the full continuous 同-口 cap
-        left_res = _subtract_poly(left_src, [(250, 504), (490, 520), (490, 625), (250, 606)])
-        right_res = _subtract_rect(right_src, right_cut)
+        # Left: remove old top bar right of x=255 + old middle-bar top, union 同-口 cap and clean 言 short-一
+        left_body = _subtract_poly(left_src, [(255, 504), (495, 520), (495, 730), (255, 730)])
         cap = _extract_tong_corner_cap(tt, style)
-        return _union_paths(left_res, cap), right_res
-    left_res = _subtract_rect(left_src, left_cut)
-    right_res = _subtract_rect(right_src, right_cut)
+        left_body = _union_paths(left_body, cap)
+        bar_l = _extract_short_yi(tt, style, 195, 480, 640)
+        left_res = _union_paths(left_body, [bar_l])
+        # Right: remove old left vertical horn + top bar left of x=790, union clean 言 short-一 into right leg
+        right_body = _subtract_poly(right_src, [(545, 550), (790, 565), (790, 760), (545, 760)])
+        bar_r = _extract_short_yi(tt, style, 560, 845, 672)
+        right_res = _union_paths(right_body, [bar_r])
+        return left_res, right_res
     if style == "fangsong":
+        # Left: keep left leg, remove old top bar right of x=228 + inner vertical, union 同-口 cap + clean 言 short-一
+        left_body = _subtract_poly(left_src, [(228, 568), (485, 610), (485, 790), (228, 790)])
         cap = _extract_tong_corner_cap(tt, style)
-        left_res = _union_paths(left_res, cap)
-    return left_res, right_res
+        left_body = _union_paths(left_body, cap)
+        bar_l = _extract_short_yi(tt, style, 170, 470, 705)
+        left_res = _union_paths(left_body, [bar_l])
+        # Right: remove old left horn + top bar left of x=790, union clean 言 short-一 into right leg
+        right_body = _subtract_poly(right_src, [(530, 574), (790, 615), (790, 790), (530, 790)])
+        bar_r = _extract_short_yi(tt, style, 545, 845, 708)
+        right_res = _union_paths(right_body, [bar_r])
+        return left_res, right_res
+    raise ValueError(f"Unsupported static style: {style}")
 
 
 def _extract_static_detached_top(
