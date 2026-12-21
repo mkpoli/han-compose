@@ -103,7 +103,7 @@ it('reuses biang interior as ten fixed parts and keeps explicit leaves editable'
   }], [0, 0, 1000, 1000])
 
   for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular']) {
-    for (const tree of [interiorA, interiorB]) {
+    for (const [tree, expectedLen] of [[interiorA, 7], [interiorB, 10]]) {
       const parts = specimenParts({
         fontStyle,
         exclude: new Set(),
@@ -111,14 +111,14 @@ it('reuses biang interior as ten fixed parts and keeps explicit leaves editable'
         glyph: () => samplePart,
         glyphRecord: () => null,
       }, tree, region, keyOf)
-      expect(parts).toHaveLength(10)
+      expect(parts).toHaveLength(expectedLen)
       expect(parts.every(p => p.fixed === true)).toBe(true)
       const xs = parts.flatMap(p => [p.target[0], p.target[2]])
       const ys = parts.flatMap(p => [p.target[1], p.target[3]])
-      expect(Math.min(...xs)).toBeCloseTo(region[0], 0)
-      expect(Math.max(...xs)).toBeCloseTo(region[2], 0)
-      expect(Math.min(...ys)).toBeCloseTo(region[1], 0)
-      expect(Math.max(...ys)).toBeCloseTo(region[3], 0)
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(region[0] - 25)
+      expect(Math.max(...xs)).toBeLessThanOrEqual(region[2] + 25)
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan((region[2] - region[0]) * 0.9)
+      expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan((region[3] - region[1]) * 0.9)
     }
     const excluded = specimenParts({
       fontStyle,

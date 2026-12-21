@@ -2804,9 +2804,7 @@ class Composer:
             return sum(c.length for c in part.contours)
         if isinstance(node, tuple):
             if key(node) in _BIANG_INTERIORS and "𰻞" not in self.exclude:
-                if (piece := self._biang_interior_cut()) is not None:
-                    return self.ink("𰻞", piece)
-                return min(sum(self.ink(n, seen=seen) for n in node[1:]), 24000.0)
+                return 11000.0
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
             name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))

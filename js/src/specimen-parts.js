@@ -321,26 +321,28 @@ function biangBrushParts(composer, region) {
   return parts
 }
 
-export function biangInteriorParts(composer, region) {
+const BIANG_INTERIOR_COMPACT = '⿳穴⿲月⿱𮘎⿰長𮪉刂心'
+
+export function biangInteriorParts(composer, region, compact = false) {
   if (composer.excluded('𰻞')) return null
   const style = composer.fontStyle
+  let ten = null
   if (style === 'sans' || style === 'serif') {
     const parts = componentParts(BIANG_IDS, undefined, style, false, composer.exclude)
     if (!parts || parts.length < 2) return null
     const interior = parts.slice(1)
     const srcBox = union(interior.map(p => p.target))
-    return interior.map(p => ({ ...p, target: mapped(p.target, srcBox, region), fixed: true }))
-  }
-  if (style === 'pen-writing') {
+    ten = interior.map(p => ({ ...p, target: mapped(p.target, srcBox, region), fixed: true }))
+  } else if (style === 'pen-writing') {
     const native = composer.glyphRecord('𰻞')
     if (native && outlineDigest(native.p) === PEN_BIANG_DIGEST) {
       const glyph = partOf(native)
       const cuts = PEN_BIANG_CUTS.slice(1).map(indices => derived(glyph, indices.map(i => glyph.contours[i])))
       const srcBox = union(cuts.map(c => c.box))
-      return cuts.map(cut => ({ ...placed(cut, cut.box, mapped(cut.box, srcBox, region), partInk(cut), 'host 𰻞'), fixed: true }))
+      ten = cuts.map(cut => ({ ...placed(cut, cut.box, mapped(cut.box, srcBox, region), partInk(cut), 'host 𰻞'), fixed: true }))
     }
   }
-  if (style === 'fangsong' || style === 'regular' || style === 'pen-writing') {
+  if (!ten && (style === 'fangsong' || style === 'regular' || style === 'pen-writing')) {
     const spec = BIANG_BRUSH_SPECS[style] ?? BIANG_BRUSH_SPECS.regular
     const interiorCells = spec.cells.slice(1)
     const srcBox = union(interiorCells.map(([, box]) => box))
@@ -355,14 +357,25 @@ export function biangInteriorParts(composer, region) {
       const [wx, wy] = spec.weights[i + 1]
       parts.push({ ...base, weight: [dir * wx, dir * wy], fixed: true })
     }
-    return parts
+    ten = parts
   }
-  return null
+  if (!ten) return null
+  if (!compact) return ten
+  // Compact 7-leaf order: 穴, 月, 𮘎 (幺+言+幺), 長, 𮪉 (馬+長), 刂, 心.
+  return [
+    ten[0],
+    ten[1],
+    joinedDrawing([ten[2], ten[4], ten[6]], 'components 幺言幺'),
+    ten[3],
+    joinedDrawing([ten[5], ten[7]], 'components 馬長'),
+    ten[8],
+    ten[9],
+  ]
 }
 
 export function specimenParts(composer, node, region, keyOf) {
   if (Array.isArray(node) && BIANG_INTERIOR_IDS.has(keyOf(node))) {
-    return biangInteriorParts(composer, region)
+    return biangInteriorParts(composer, region, keyOf(node) === BIANG_INTERIOR_COMPACT)
   }
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null

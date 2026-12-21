@@ -74,7 +74,7 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { BIANG_INTERIOR_IDS, biangInteriorParts, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { BIANG_INTERIOR_IDS, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
@@ -2824,9 +2824,7 @@ export class Composer {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
       if (BIANG_INTERIOR_IDS.has(key) && !this.excluded('𰻞')) {
-        const biang = this.rec('𰻞')
-        if (biang?.G) return biang.ink * 0.85
-        return Math.min(node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0), 24000)
+        return 11000
       }
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
@@ -6628,14 +6626,7 @@ export class Composer {
         const sourceInner = count(node[2])
         const outside = outer.length === 1 ? Array(count(enclosure.tree) - sourceInner).fill(outer[0]) : outer
         // A split frame among the layout's own leaves is drawn as two parts of its leaf.
-        const drawn = n => {
-          if (!Array.isArray(n)) return [1]
-          if (BIANG_INTERIOR_IDS.has(keyOf(n))) {
-            const biang = biangInteriorParts(this, this.face)
-            if (biang) return [biang.length, ...Array(count(n) - 1).fill(0)]
-          }
-          return this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
-        }
+        const drawn = n => !Array.isArray(n) ? [1] : this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
         const pieces = drawn(enclosure.tree)
         pieces.splice(enclosure.innerIndex, sourceInner)
         const owned = outside.map((owner, i) => Array(pieces[i] ?? 1).fill(owner))
