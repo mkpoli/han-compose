@@ -57,4 +57,33 @@ describe('a described lower-left enclosure with no kin', () => {
     // The sweeping foot sits under the enclosed part.
     expect(sweep[1]).toBeGreaterThanOrEqual(bottom(page))
   })
+
+  it('tucks a right-leaning sweep upper stroke into the left column and clears an overlapping stack', async () => {
+    const leaningGlyphs = {
+      ...glyphs,
+      // Upper stroke leans right to 720 at the top (as in serif/regular 𬼂), tapering left down to the sweeping foot.
+      𬼂: character('𬼂', [[640, 650, 720, 800], [320, 320, 420, 650], [100, 0, 920, 80]]),
+    }
+    const leaningSource = sourceOver({
+      ...files,
+      'layout.json': JSON.stringify(seats({
+        '⿽': [40, -80, 960, 840, 80, 300, 380, 800],
+        // Learned stack overlaps vertically (low top 460 > top bottom 420).
+        '⿱': [40, 420, 960, 840, 40, -80, 960, 460],
+        '⿺': [40, -80, 960, 840, 450, 40, 960, 840],
+      })),
+      'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), files: { ...JSON.parse(files['manifest.json']).files, hosts: { bytes: 1 } } }),
+      ...shards('g', Object.entries(leaningGlyphs)),
+    })
+    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true })
+    const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
+    const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
+    for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
+    // 頁 keeps full height beside 日 instead of being squashed above the foot.
+    expect(page[3]).toBeGreaterThan(600)
+    expect(page[0]).toBeGreaterThan(right(sun))
+    // The foot stays below 日's underside and still sweeps under 頁.
+    expect(sweep[1]).toBeGreaterThan(bottom(sun))
+    expect(right(sweep)).toBeGreaterThan(page[0] + page[2] * 0.5)
+  })
 })

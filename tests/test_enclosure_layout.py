@@ -664,6 +664,37 @@ def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_i
     assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, inner, box) is None
 
 
+def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_overlapping_stack():
+    # Serif/regular 𬼂 leans its upper stroke past inner_box[0], while its foot sweeps to the right.
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    stack = [(40, 420, 960, 840), (40, -80, 960, 460)]
+    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+
+    def node(tree, box):
+        if tree == "日":
+            return [compose.Placed(compose.Part([rectangle(box)]), box, box, origin="glyph 日")]
+        # Upper diagonal reaches x=700 at the top; bottom foot sweeps to box[2].
+        foot = compose.Part([rectangle((620, 180, 700, box[3])), rectangle((box[0], box[1], box[2], box[1] + 50))])
+        dot = compose.Part([rectangle((box[0] + 40, 160, 320, box[3] - 10))])
+        return [
+            compose.Placed(foot, foot.box, foot.box, origin="glyph 𬼂"),
+            compose.Placed(dot, dot.box, dot.box, origin="glyph 丶"),
+        ]
+
+    c._node = node
+    outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (450, 40, 960, 840)
+    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+
+    sun = next(p for p in parts if p.origin == "glyph 日")
+    sweep = next(p for p in parts if p.origin == "glyph 𬼂")
+    # Foot stays clear below 日's underside despite the overlapping stack.
+    assert sweep.target[3] < sun.target[1]
+    # Foot still reaches across the bottom under 頁, while 頁 keeps full height instead of squashing above the foot.
+    assert sweep.target[2] >= 900
+    assert held[3] - held[1] > 600
+    assert held[1] < 120
+
+
 def test_an_upper_part_in_a_kin_room_is_lowered_to_stand_as_close_as_the_kin_upper():
     # 𡗗's 人 ends 100 units above the sweep where 來's legs come within 50 of it in 麥.
     c = compose.Composer(SimpleNamespace(own=lambda _: True), {})

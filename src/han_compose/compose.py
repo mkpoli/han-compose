@@ -3191,6 +3191,72 @@ class Composer:
                 best = (count, other, tree)
         return None if best is None else (best[1], best[2], own)
 
+    def _tuck_sweep_upper(self, below: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed]:
+        """Pull the upper ink of a described lower-left foot leftward into `[low[0], limit]` when its
+        upper stroke leans past `inner_left` (serif/regular 𬼂), keeping the bottom sweep intact."""
+        x0, y0, _, y1 = low
+        if limit <= x0 or y1 <= y0:
+            return below
+        mid_y = y0 + (y1 - y0) * 0.45
+        top_max_x, foot_y, found = x0, y0, False
+        for p in below:
+            if p.target[0] >= inner_left or p.target[2] <= inner_left:
+                continue
+            rings = _rings(p.part.contours, p.contours())
+            if not rings:
+                continue
+            pts = np.vstack(rings)
+            if not len(pts):
+                continue
+            right_idx = int(np.argmax(pts[:, 0]))
+            rx, fy = float(pts[right_idx, 0]), float(pts[right_idx, 1])
+            upper = pts[pts[:, 1] >= mid_y]
+            tx = float(upper[:, 0].max()) if len(upper) else x0
+            # Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
+            if rx > inner_left and tx < rx - (rx - x0) * 0.1 and tx > top_max_x:
+                top_max_x, foot_y, found = tx, fy, True
+        if not found or top_max_x <= limit:
+            return below
+        base_y = max(y0, min(mid_y, foot_y + (y1 - y0) * 0.25))
+        span_y = max(1.0, y1 - base_y)
+        scale = (limit - x0) / (top_max_x - x0)
+
+        def warp(arr: np.ndarray, src: Box, tgt: Box) -> np.ndarray:
+            sx = (tgt[2] - tgt[0]) / max(1.0, src[2] - src[0])
+            sy = (tgt[3] - tgt[1]) / max(1.0, src[3] - src[1])
+            if sx <= 0 or sy <= 0:
+                return arr
+            tx = tgt[0] + (arr[:, 0] - src[0]) * sx
+            ty = tgt[1] + (arr[:, 1] - src[1]) * sy
+            t = np.clip((ty - base_y) / span_y, 0.0, 1.0)
+            ntx = x0 + (tx - x0) * (1.0 - (1.0 - scale) * t)
+            out = arr.copy()
+            out[:, 0] = src[0] + (ntx - tgt[0]) / sx
+            return out
+
+        out_parts: list[Placed] = []
+        for p in below:
+            if p.target[0] >= inner_left:
+                out_parts.append(p)
+                continue
+            contours = [
+                Contour(c.ops, warp(c.light, p.source, p.target), warp(c.heavy, p.source, p.target),
+                        width=c.width, foreign=c.foreign, scaled=c.scaled, kindred=c.kindred)
+                for c in p.part.contours
+            ]
+            part = Part(contours)
+            nb = part.box
+            sx = (p.target[2] - p.target[0]) / max(1.0, p.source[2] - p.source[0])
+            sy = (p.target[3] - p.target[1]) / max(1.0, p.source[3] - p.source[1])
+            new_target = (
+                p.target[0] + (nb[0] - p.source[0]) * sx,
+                p.target[1] + (nb[1] - p.source[1]) * sy,
+                p.target[0] + (nb[2] - p.source[0]) * sx,
+                p.target[1] + (nb[3] - p.source[1]) * sy,
+            )
+            out_parts.append(Placed(part, nb, new_target, p.weight, p.native, p.origin, p.cut, p.fixed, p.spans))
+        return out_parts
+
     def _described_sweep(self, op: str, outer: Node, box: Box, inner_box: Box,
                          region: Box) -> tuple[list[Placed], Box] | None:
         """A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in
@@ -3202,12 +3268,16 @@ class Composer:
         stack = self._learned_boxes("⿱", [key(outer[1]), key(outer[2])], box)
         if not stack:
             return None
-        top, low = stack
+        top, raw_low = stack
         right = min(top[2], inner_box[0] - FACING[0])
         if right - box[0] < (box[2] - box[0]) / 4:
             return None
-        parts = self._node(outer[2], low) + self._node(outer[1], (box[0], top[1], right, top[3]))
-        # A lower part rising at the right (⿽𬼂丶's dot) leaves the enclosed part only the room above it.
+        # Keep the foot clear of the upper part's underside when the learned stack overlaps them.
+        low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
+        low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
+        below = self._tuck_sweep_upper(self._node(outer[2], low), low, inner_box[0], right)
+        parts = below + self._node(outer[1], (box[0], top[1], right, top[3]))
+        # A lower part rising at the right leaves the enclosed part only the room above it.
         room = self._room(op, parts, region)
         if room is None:
             return parts, inner_box

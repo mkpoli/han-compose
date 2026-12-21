@@ -6092,6 +6092,59 @@ export class Composer {
     if (targets.every((target, k) => stretchOf(upper[k].source, target) <= this.C.STRETCH)) upper.forEach((p, k) => { p.target = targets[k] })
   }
 
+  /** Pull the upper ink of a described lower-left foot leftward into `[low[0], limit]` when its
+   *  upper stroke leans past `innerLeft` (serif/regular 𬼂), keeping the bottom sweep intact. */
+  tuckSweepUpper(below, low, innerLeft, limit) {
+    const [x0, y0, , y1] = low
+    if (limit <= x0 || y1 <= y0) return below
+    const midY = y0 + (y1 - y0) * 0.45
+    let topMaxX = x0, footY = y0, found = false
+    for (const p of below) {
+      if (p.target[0] >= innerLeft || p.target[2] <= innerLeft) continue
+      const rings = groupRings([p])
+      let rX = x0, fY = y0, tX = x0
+      for (const r of rings) {
+        for (let i = 0; i < r.length; i += 2) {
+          if (r[i] > rX) { rX = r[i]; fY = r[i + 1] }
+          if (r[i + 1] >= midY && r[i] > tX) tX = r[i]
+        }
+      }
+      // Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
+      if (rX > innerLeft && tX < rX - (rX - x0) * 0.1 && tX > topMaxX) {
+        topMaxX = tX; footY = fY; found = true
+      }
+    }
+    if (!found || topMaxX <= limit) return below
+    const baseY = Math.max(y0, Math.min(midY, footY + (y1 - y0) * 0.25))
+    const spanY = Math.max(1, y1 - baseY)
+    const scale = (limit - x0) / (topMaxX - x0)
+    const warp = (pts, src, tgt) => {
+      const sx = (tgt[2] - tgt[0]) / Math.max(1, src[2] - src[0])
+      const sy = (tgt[3] - tgt[1]) / Math.max(1, src[3] - src[1])
+      if (sx <= 0 || sy <= 0) return pts
+      const out = new Float32Array(pts.length)
+      for (let i = 0; i < pts.length; i += 2) {
+        const tx = tgt[0] + (pts[i] - src[0]) * sx
+        const ty = tgt[1] + (pts[i + 1] - src[1]) * sy
+        const t = Math.max(0, Math.min(1, (ty - baseY) / spanY))
+        const ntx = x0 + (tx - x0) * (1 - (1 - scale) * t)
+        out[i] = src[0] + (ntx - tgt[0]) / sx
+        out[i + 1] = pts[i + 1]
+      }
+      return out
+    }
+    return below.map(p => {
+      if (p.target[0] >= innerLeft) return p
+      const contours = p.part.contours.map(c => {
+        const light = warp(c.light, p.source, p.target)
+        return { ...c, light, heavy: c.heavy === c.light ? light : warp(c.heavy, p.source, p.target) }
+      })
+      const part = derived(p.part, contours)
+      const nb = part.box
+      return { ...p, part, source: nb, target: mapped(nb, p.source, p.target) }
+    })
+  }
+
   /** A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in the
    *  column left of the enclosed part's box, its lower part along the foot where the stack sets it,
    *  so the enclosed part stands beside the upper part over the foot: the parts, and the enclosed
@@ -6101,14 +6154,17 @@ export class Composer {
     if (op !== '⿺' || this.partial || this.measuringHookInk || !Array.isArray(outer) || outer.note || outer[0] !== '⿱' || outer.length !== 3) return null
     const stack = this.learnedBoxes('⿱', outer.slice(1), box)
     if (!stack) return null
-    const [top, low] = stack
+    const [top, rawLow] = stack
     const right = Math.min(top[2], innerBox[0] - this.C.FACING[0])
     if (right - box[0] < (box[2] - box[0]) / 4) return null
+    // Keep the foot clear of the upper part's underside when the learned stack overlaps them.
+    const lowTop = Math.min(rawLow[3], top[1] - this.C.FACING[1] * 0.5)
+    const low = lowTop > rawLow[1] ? [rawLow[0], rawLow[1], rawLow[2], lowTop] : rawLow
     const above = this.node(outer[1], [box[0], top[1], right, top[3]])
-    const below = this.node(outer[2], low)
+    const below = this.tuckSweepUpper(this.node(outer[2], low), low, innerBox[0], right)
     // A separated drawing keeps reading order, the upper operand first.
     const parts = this.separate ? [...above, ...below] : [...below, ...above]
-    // A lower part rising at the right (⿽𬼂丶's dot) leaves the enclosed part only the room above it.
+    // A lower part rising at the right leaves the enclosed part only the room above it.
     const room = this.room(op, parts, region)
     const cut = room && [Math.max(room[0], innerBox[0]), Math.max(room[1], innerBox[1]), Math.min(room[2], innerBox[2]), Math.min(room[3], innerBox[3])]
     return { parts, held: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : innerBox }
