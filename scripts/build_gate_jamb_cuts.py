@@ -397,16 +397,18 @@ def _extract_tong_corner_cap(
     gs[tt.getBestCmap()[ord("同")]].draw(rp)
     c1 = _split_contours(rp.value)[1]
     if style == "regular":
+        # Continuous top bar + rounded 右拐彎 + upper right vertical (ops 1..14),
+        # starting at x=234 inside 門's left vertical stem (x=205..256) so left outer wall stays untouched.
         dx, dy = -205.0, 195.0
-        sub = c1[3:15]
-        start_pt = c1[2][1][-1]
+        start_pt = c1[1][1][-1]
+        sub = c1[2:15]
         end_pt = sub[-1][1][-1]
         cap: list[tuple[str, tuple[Any, ...]]] = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
         for op, pts in sub:
             cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
         cap.append(("lineTo", ((end_pt[0] + dx - 30.0, end_pt[1] + dy),)))
-        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, start_pt[1] + dy - 18.0),)))
-        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 18.0),)))
+        cap.append(("lineTo", ((end_pt[0] + dx - 30.0, start_pt[1] + dy - 16.0),)))
+        cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 16.0),)))
         cap.append(("closePath", ()))
         return [cap]
     if style == "fangsong":
@@ -423,6 +425,41 @@ def _extract_tong_corner_cap(
         cap.append(("closePath", ()))
         return [cap]
     return []
+
+
+def _extract_short_yi(
+    tt: TTFont,
+    style: str,
+    target_x0: float,
+    target_x1: float,
+    target_y_mid: float,
+) -> list[tuple[str, tuple[Any, ...]]]:
+    """Lift a native short horizontal `一` from `言`, shorten only its central shaft
+    (preserving both terminals and exact vertical stroke thickness), and place it at
+    [target_x0..target_x1] centered vertically at target_y_mid."""
+    gs = tt.getGlyphSet()
+    rp = RecordingPen()
+    gs[tt.getBestCmap()[ord("言")]].draw(rp)
+    contours = _split_contours(rp.value)
+    idx = {"regular": 4, "woodblock": 2, "fangsong": 2, "pen-writing": 2}[style]
+    src = contours[idx]
+    xs = [p[0] for _, pts in src for p in pts]
+    ys = [p[1] for _, pts in src for p in pts]
+    sx0, sx1 = min(xs), max(xs)
+    sy0, sy1 = min(ys), max(ys)
+    smid_x = (sx0 + sx1) / 2.0
+    smid_y = (sy0 + sy1) / 2.0
+    src_w = sx1 - sx0
+    tgt_w = target_x1 - target_x0
+    sx = min(1.0, tgt_w / max(1.0, src_w))
+    tmid_x = (target_x0 + target_x1) / 2.0
+    dy = target_y_mid - smid_y
+
+    def move_pt(pt: tuple[float, float]) -> tuple[float, float]:
+        x, y = pt
+        return (tmid_x + (x - smid_x) * sx, y + dy)
+
+    return [(op, tuple(move_pt(p) for p in pts)) for op, pts in src]
 
 
 def _static_jamb_sources(
@@ -452,9 +489,15 @@ def _extract_static_open_top(
         left_res = _subtract_poly(left_src, [(375, 593), (445, 598), (445, 687), (375, 687)])
         right_res = _subtract_rect(right_src, right_cut)
         return left_res, right_res
+    if style == "regular":
+        # Remove old middle-bar top + top-inner vertical cleanly beneath the full continuous 同-口 cap
+        left_res = _subtract_poly(left_src, [(250, 504), (490, 520), (490, 625), (250, 606)])
+        right_res = _subtract_rect(right_src, right_cut)
+        cap = _extract_tong_corner_cap(tt, style)
+        return _union_paths(left_res, cap), right_res
     left_res = _subtract_rect(left_src, left_cut)
     right_res = _subtract_rect(right_src, right_cut)
-    if style in ("regular", "fangsong"):
+    if style == "fangsong":
         cap = _extract_tong_corner_cap(tt, style)
         left_res = _union_paths(left_res, cap)
     return left_res, right_res
@@ -465,31 +508,39 @@ def _extract_static_detached_top(
     contours: list[list[tuple[str, tuple[Any, ...]]]],
     tt: TTFont,
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
+    """Build 戸 (left) and ⿾戸 (right) by cleanly trimming 門 above its middle bar
+    and placing a native short `一` (lifted from `言`) above each jamb — no sharp
+    vertical finials or cut artifacts."""
     left_src, right_src = _static_jamb_sources(style, contours)
-    left_cut, right_cut = STATIC_DETACHED_TOP_CUTS[style]
+    if style == "woodblock":
+        left_body = _subtract_rect(left_src, (60, 666, 495, 860))
+        right_body = _subtract_rect(right_src, (525, 666, 950, 860))
+        bar_l = _extract_short_yi(tt, style, 85, 465, 795)
+        bar_r = _extract_short_yi(tt, style, 545, 925, 795)
+        return left_body + [bar_l], right_body + [bar_r]
     if style == "pen-writing":
-        left_res = _subtract_poly(left_src, [(120, 576), (445, 598), (445, 691), (120, 666)])
-        right_res = _subtract_poly(right_src, [(530, 592), (875, 613), (875, 707), (530, 681)])
-        return left_res, right_res
+        left_body = _subtract_poly(left_src, [(115, 576), (445, 598), (445, 760), (115, 760)])
+        right_body = _subtract_poly(right_src, [(525, 592), (880, 613), (880, 770), (525, 770)])
+        bar_l = _extract_short_yi(tt, style, 130, 435, 695)
+        bar_r = _extract_short_yi(tt, style, 540, 860, 705)
+        return left_body + [bar_l], right_body + [bar_r]
     if style == "regular":
-        # Extrapolate TW-Kai 門's exact slanted counter edges (~6°–8° upward left-to-right):
-        # Left c2 top (261,606)->(394,625), bot (257,515)->(394,529);
-        # Right c5 top (632,645)->(774,664), bot (634,554)->(793,564).
-        left_res = _subtract_poly(left_src, [(140, 503.0), (490, 538.8), (490, 638.7), (140, 588.7)])
-        right_res = _subtract_poly(right_src, [(550, 548.7), (890, 570.1), (890, 679.5), (550, 634.0)])
+        left_body = _subtract_poly(left_src, [(140, 504), (495, 520), (495, 730), (140, 730)])
+        right_body = _subtract_poly(right_src, [(545, 548), (895, 570), (895, 760), (545, 760)])
         cap = _extract_tong_corner_cap(tt, style)
-        return _union_paths(left_res, cap), right_res
+        left_body = _union_paths(left_body, cap)
+        bar_l = _extract_short_yi(tt, style, 165, 475, 635)
+        bar_r = _extract_short_yi(tt, style, 565, 875, 665)
+        return left_body + [bar_l], right_body + [bar_r]
     if style == "fangsong":
-        # Extrapolate ZhuqueFangsong 門's exact slanted counter edges (~6°–12° upward left-to-right):
-        # Left c2 top (229,664)->(392,684), mid-top (225,575)->(353,603);
-        # Right c3 top (640,672)->(793,688), mid-top (624,590)->(748,616).
-        left_res = _subtract_poly(left_src, [(125, 553.1), (480, 610.0), (480, 694.8), (125, 651.2)])
-        right_res = _subtract_poly(right_src, [(535, 571.3), (890, 622.0), (890, 698.1), (535, 661.0)])
+        left_body = _subtract_poly(left_src, [(125, 558), (485, 610), (485, 790), (125, 790)])
+        right_body = _subtract_poly(right_src, [(530, 574), (895, 622), (895, 790), (530, 790)])
         cap = _extract_tong_corner_cap(tt, style)
-        return _union_paths(left_res, cap), right_res
-    left_res = _subtract_rect(left_src, left_cut)
-    right_res = _subtract_rect(right_src, right_cut)
-    return left_res, right_res
+        left_body = _union_paths(left_body, cap)
+        bar_l = _extract_short_yi(tt, style, 145, 468, 705)
+        bar_r = _extract_short_yi(tt, style, 548, 872, 705)
+        return left_body + [bar_l], right_body + [bar_r]
+    raise ValueError(f"Unsupported static style: {style}")
 
 
 def build() -> dict[str, dict[str, list[list[list[Any]]]]]:
