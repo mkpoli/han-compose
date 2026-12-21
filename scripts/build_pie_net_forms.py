@@ -57,9 +57,9 @@ PIE_OVERLAP: dict[str, float] = {
     "sans": 14.0,
     "serif": 16.0,
     "woodblock": 14.0,
-    "fangsong": 18.0,
-    "regular": 16.0,
-    "pen-writing": 14.0,
+    "fangsong": 22.0,
+    "regular": 44.0,
+    "pen-writing": 16.0,
 }
 
 
@@ -181,7 +181,7 @@ def _compact_bbox(group: list[list[Any]]) -> tuple[float, float, float, float]:
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def _net_top_at_x(group: list[list[Any]], cx: float, half_band: float = 120.0) -> float:
+def _net_top_at_x(group: list[list[Any]], cx: float, half_band: float = 60.0) -> float:
     """Measure the actual top-bar y of 罒 near `cx` (accounts for sloped brush bars in Fangsong/Regular)."""
     _, ny0, _, ny1 = _compact_bbox(group)
     mid_y = (ny0 + ny1) / 2.0
