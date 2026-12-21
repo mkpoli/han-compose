@@ -5222,9 +5222,10 @@ class Composer:
             box = boxes[i]
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
+            has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
             single_cavity = (
                 self._single_closed_cavity(groups[0], region or self.face)
-                if op == "⿴" and i == 1 and not outer_hosted else None
+                if op == "⿴" and i == 1 and not has_kept_room else None
             )
             use_single_cavity = single_cavity is not None and _within(box, single_cavity) < ROOM_TRUST
             if use_single_cavity:
