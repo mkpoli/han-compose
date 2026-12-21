@@ -18,6 +18,7 @@ import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
+import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -208,6 +209,12 @@ for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
   const form = { ...formOf(groups), donors: ['虍'] }
   const map = styles[style] ??= new Map()
   for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
+}
+// {16} (bottom of 鼠: ⿲𠄌⺀⿲𠄌⺀㇂ / &CDP-8D46; / &X-00016; / ㇯鼠臼), cut from each face's 鼠.
+for (const [style, groups] of Object.entries(shuBottomForms)) {
+  const form = { ...formOf(groups), donors: ['鼠'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{16}', '&CDP-8D46;', '&X-00016;', '⿲𠄌⺀⿲𠄌⺀㇂', '㇯鼠臼']) map.set(key, form)
 }
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
