@@ -1,5 +1,6 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
 import { resolveYaoForm } from './yao-forms.js'
+import { resolveSilkBottomForm } from './silk-forms.js'
 import { collectYaoHosts } from './yao-surgical.js'
 // The composer in the browser: han-compose's export (manifest, layout and the drawing data of each
 // key) loaded as a sequence needs it, and the sequence drawn from it as an SVG path. A file is
@@ -8,9 +9,11 @@ import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
+import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
 import { gongReference, qiReference } from './qi-family.js'
 import { splitDescription } from './tree.js'
+import { spellKanaComponents } from './custom-forms.js'
 import { hangulOfIds } from './hangul-ids.js'
 import { composeJamo } from './hangul.js'
 import { withoutMarks } from './tree.js'
@@ -194,6 +197,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
         // The learned layout, asked for when a node is first laid out by it.
         get layout() { if (!layout) missing.add(model().layout.path); return layout },
         rec: key => held(file(recordFile(key)), key),
+        // Whether a key's record shard is still to load, as against a key with no record.
+        pending: key => missing.has(recordFile(key)),
         // A host list in the order of the composer's index (`r`).
         hosts: (key, place) => {
           const f = file(hostsFile(key, place)), id = hostsKey(key, place)
@@ -281,6 +286,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     if (pyramid) {
       const cell = keyOf(pyramid.cell)
       if (!cell.includes(EMPTY)) out.push(cell)
+      if (Object.hasOwn(IVD_FORMS, cell)) out.push(IVD_FORMS[cell].sequence)
       if (Array.isArray(pyramid.cell)) pyramid.cell.slice(1).forEach(n => keysOf(n, out, separate, fontStyle, false))
       return out
     }
@@ -289,6 +295,9 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     for (const host of collectYaoHosts(keyOf(tree))) out.push(host)
   }
   if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
+  // A description the font draws as a variation sequence is drawn from that sequence's record.
+  if (Object.hasOwn(IVD_FORMS, keyOf(tree))) out.push(IVD_FORMS[keyOf(tree)].sequence)
+  if (resolveSilkBottomForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
   const designed = leafCutChar(keyOf(tree))
@@ -374,7 +383,8 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   // Loose marks hang off the drawing; they are not leaves of it.
-  const { base, marks } = splitDescription(work)
+  const { base: written, marks } = splitDescription(work)
+  const base = spellKanaComponents(written, fontStyle)
   const arity = ch => { const c = source.manifest.constants; return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0 }
   const description = normaliseHangul(hangulOfIds(base) ?? base, arity)
   // A partitioned glyph lays its leaves out from its own outlines, so its record loads before the layout.
@@ -406,7 +416,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
     catch (error) {
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
-    const missing = measured ? [...store.missing] : source.modelFiles().filter(name => store.missing.has(name))
+    const files = source.modelFiles().filter(name => store.missing.has(name))
+    // A cut-derived usual box reads its host list; a sketch that reached that layout needs the shard too.
+    const hosts = [...store.missing].filter(name => name.startsWith('p/'))
+    const missing = measured ? [...store.missing] : [...new Set([...files, ...hosts])]
     if (!missing.length || (!measured && round > 0)) {
       const mapped = leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
       return prepared.emoji.length ? withEmoji({ d: '' }, prepared.emoji, mapped).sketch ?? mapped : mapped
@@ -430,10 +443,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * `layout` is `'composed'`, `'cells'`, or `'auto'`: cells lays each leaf out in its own cell and
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
- * `cells: true` and its parts' `origin` reads `cells <char>`.
+ * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {},
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false } = {},
   captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
@@ -442,7 +455,8 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const c = source.manifest.constants
     return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0
   }
-  const { base, marks } = splitDescription(work)
+  const { base: written, marks } = splitDescription(work)
+  const base = spellKanaComponents(written, fontStyle)
   if (layout === 'cells' && marks) throw new LookupError('Cells layout does not draw loose marks.')
   // A Hangul syllable described letter by letter draws as the syllable: ⿰ㄱㅏ is 가.
   const syllable = hangulOfIds(base)
@@ -459,7 +473,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -467,7 +481,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing

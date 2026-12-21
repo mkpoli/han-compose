@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { compose } from '../src/loader.js'
-import { UNICODE_COVERAGE, unicodeSource, hasUnicodeGlyph } from '../src/unicode.js'
+import { UNICODE_COVERAGE, unicodeSource, hasUnicodeGlyph, mayHaveVariationGlyph } from '../src/unicode.js'
 import { onlyBundled } from '../src/local.js'
 import { hasJurchen } from '../src/jurchen.js'
 import metadata from '../data/unicode/outlines.json'
@@ -79,20 +79,69 @@ describe('Unicode fallback outlines', () => {
   })
   it('ships every advertised outline with reproducible hashes and valid geometry', () => {
     expect(UNICODE_COVERAGE).toEqual(metadata.ranges)
-    let count = 0
+    let count = 0, sequences = 0
     for (const [name, info] of Object.entries(metadata.shards)) {
       const bytes = readFileSync(new URL(`../data/unicode/outlines/${name}.json.gz`, import.meta.url))
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(info.sha256)
       const records = JSON.parse(gunzipSync(bytes))
       expect(Object.keys(records)).toHaveLength(info.count)
       for (const [key, record] of Object.entries(records)) {
-        expect(hasUnicodeGlyph(key)).toBe(true)
+        // A shard named v… holds variation sequences, each a character and its selector.
+        if (name.startsWith('v')) { expect(mayHaveVariationGlyph(key)).toBe(true); expect(record.k).toBe(key); sequences++ }
+        else { expect(hasUnicodeGlyph(key)).toBe(true); count++ }
         expect(record.G.b.every(Number.isFinite)).toBe(true)
         expect(record.G.p.length).toBeGreaterThan(0)
-        count++
       }
     }
     expect(count).toBe(metadata.count)
+    expect(sequences).toBe(metadata.variationSequences)
+  })
+  it('answers a variation sequence the export lacks from the fallback font, only where asked to', async () => {
+    const key = '鄕\u{E0102}', same = '鄕\u{E0101}'
+    expect(hasUnicodeGlyph(key)).toBe(false)
+    expect(mayHaveVariationGlyph(key)).toBe(true)
+    expect(mayHaveVariationGlyph('鄕')).toBe(false)
+    expect(mayHaveVariationGlyph('鄕\uFE00')).toBe(false)
+    const asked = []
+    const load = async name => { asked.push(name); return data(name) }
+    const plain = unicodeSource({ load })
+    await plain.ready()
+    expect(plain.store().rec(key)).toBeNull()
+    expect(asked).toEqual([])
+    const varied = unicodeSource({ load, variation: true })
+    await varied.ready()
+    const first = varied.store()
+    expect(first.rec(key)).toBeNull()
+    expect([...first.missing]).toEqual(['unicode/v091'])
+    await varied.load(first.missing)
+    expect(varied.store().rec(key)).toMatchObject({ k: key, G: { v: 0 } })
+    // The fallback font draws this one with the character's own glyph: the shard has no record.
+    expect(varied.store().rec(same)).toBeNull()
+    // An export's own record is kept.
+    const remote = unicodeSource({ load })
+    remote.store = () => ({ missing: new Set(), rec: k => ({ k, G: { v: 1, b: [0, 0, 1, 1], p: [] } }), hosts: () => [], places: () => [] })
+    remote.filesOf = () => new Set()
+    const over = unicodeSource({ fallback: remote, load, variation: true })
+    await over.ready()
+    expect(over.store().rec(key).G.v).toBe(1)
+  })
+  it('leaves the characters to the layer beneath when it answers sequences only', async () => {
+    const key = '鄕\u{E0102}', asked = []
+    const load = async name => { asked.push(name); return data(name) }
+    const inner = unicodeSource({ load })
+    const outer = unicodeSource({ fallback: inner, load, variation: 'only' })
+    await outer.ready()
+    for (let round = 0; round < 3; round++) {
+      const store = outer.store()
+      store.rec(key); store.rec('〇')
+      if (!store.missing.size) break
+      await outer.load(store.missing)
+    }
+    const store = outer.store()
+    expect(store.rec(key)).toMatchObject({ k: key, G: { v: 0 } })
+    expect(store.rec('〇')).toMatchObject({ G: { v: 0 } })
+    expect(store.missing.size).toBe(0)
+    expect(asked.sort()).toEqual(['unicode/030', 'unicode/v091'])
   })
 })
 

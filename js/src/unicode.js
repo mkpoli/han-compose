@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Font-derived fallback glyphs. Each 256-code-point shard loads only when a missing glyph needs it.
 import coverage from '../data/unicode/coverage.json' with { type: 'json' }
+import variation from '../data/unicode/variation.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { unpack } from './loader.js'
 
@@ -8,7 +9,8 @@ import { unpack } from './loader.js'
  *  needs every character the fallback can draw. */
 export const UNICODE_COVERAGE = /** @type {[number, number][]} */ (coverage)
 
-/** Whether this exact component has a bundled outline. Selectors require an explicit export glyph. */
+/** Whether this exact character has a bundled outline. A variation sequence is asked of
+ *  `mayHaveVariationGlyph`. */
 export function hasUnicodeGlyph(key) {
   if ([...key].length !== 1) return false
   const cp = key.codePointAt(0)
@@ -22,7 +24,16 @@ export function hasUnicodeGlyph(key) {
   return false
 }
 
-const fileOf = key => `unicode/${(key.codePointAt(0) >> 8).toString(16).padStart(3, '0')}`
+const shardOf = key => (key.codePointAt(0) >> 8).toString(16).padStart(3, '0')
+const variationShards = new Set(variation)
+/** Whether `key` is one character and an ideographic variation selector whose shard of fallback
+ *  outlines exists. The shard holds a record only where the fallback font draws the sequence with a
+ *  glyph of its own, so a listed shard may still answer nothing for the key. @param {string} key */
+export function mayHaveVariationGlyph(key) {
+  const points = [...key]
+  return points.length === 2 && /^[\u{E0100}-\u{E01EF}]$/u.test(points[1]) && variationShards.has(shardOf(key))
+}
+const fileOf = key => `unicode/${mayHaveVariationGlyph(key) ? 'v' : ''}${shardOf(key)}`
 /** The package's `data/` folder, from this module's own address. Kept as a string: a bundler only
  *  rewrites `new URL(…, import.meta.url)` written out in full. */
 const DATA_ROOT = String(import.meta.url).replace(/[^/]*$/, '../data/')
@@ -51,8 +62,14 @@ export const fetchBundled = url => fetch(url).catch(async error => {
 const readShard = name => pageLoader(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`)
 
 /** Add missing glyphs to an export, or draw bundled glyphs alone with geometric layout. `load`
- *  answers a bundled file's parsed JSON by its path under `data/`. */
-export function unicodeSource({ fallback = null, load = readShard } = {}) {
+ *  answers a bundled file's parsed JSON by its path under `data/`. `variation` also answers a
+ *  variation sequence the export has no record for, where the fallback font draws one; `'only'`
+ *  answers nothing else, for a layer above a source that reads the characters' shards itself. */
+export function unicodeSource({ fallback = null, load = readShard, variation: sequences = false } = {}) {
+  /** Whether a bundled shard may hold `key`: a character, or with `variation` a variation sequence. */
+  const bundledKey = key => (sequences !== 'only' && hasUnicodeGlyph(key)) || (sequences && mayHaveVariationGlyph(key))
+  /** Whether this source reads the file `name`: with `only`, a layer beneath reads the characters' shards. */
+  const own = name => name.startsWith(sequences === 'only' ? 'unicode/v' : 'unicode/')
   const files = new Map(), loading = new Map()
   let ready = null
   const source = {
@@ -66,7 +83,7 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
     modelFiles: options => fallback?.modelFiles(options) ?? [],
     async load(names) {
       const remote = [], local = []
-      for (const name of names) (name.startsWith('unicode/') ? local : remote).push(name)
+      for (const name of names) (own(name) ? local : remote).push(name)
       await Promise.all([
         fallback?.load(remote),
         ...local.map(name => {
@@ -81,7 +98,7 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
     filesOf(keys, exclude = []) {
       if (fallback) return fallback.filesOf(keys, exclude)
       const skip = exclude.length ? new Set(exclude) : null
-      return new Set(keys.filter(k => (!skip || !skip.has(k)) && hasUnicodeGlyph(k)).map(fileOf))
+      return new Set(keys.filter(k => (!skip || !skip.has(k)) && bundledKey(k)).map(fileOf))
     },
     store() {
       const remote = fallback?.store(), missing = remote?.missing ?? new Set()
@@ -92,7 +109,7 @@ export function unicodeSource({ fallback = null, load = readShard } = {}) {
         rec(key, needGlyph = true) {
           const record = remote?.rec(key, needGlyph)
           // If a remote record is still loading, finish that round before fetching a fallback.
-          if (!needGlyph || record?.G || !hasUnicodeGlyph(key) || [...missing].some(name => !name.startsWith('unicode/'))) return record ?? null
+          if (!needGlyph || record?.G || !bundledKey(key) || [...missing].some(name => !name.startsWith('unicode/'))) return record ?? null
           const name = fileOf(key)
           if (!files.has(name)) { missing.add(name); return record ?? null }
           const glyph = files.get(name)[key]

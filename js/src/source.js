@@ -132,7 +132,11 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   // A sequence the face's font draws with its plain glyph has no record of its own in the export.
   if (source && hasPlainVariants(fontStyle) && traits.variation) source = plainVariantSource({ fallback: source, style: fontStyle })
   // Bundled alone, a leaf may be one only the Unicode outlines hold; they load only what is asked for.
-  if (local && (traits.loose || bundled)) source = overlay(unicodeSource, source, UNICODE)
+  if (local && (traits.loose || bundled)) source = overlay(unicodeSource, source, UNICODE, { variation: true })
+  // A variation sequence neither the export nor the face's plain glyphs answer draws from the
+  // fallback font's outline of it, a Mincho: in Sans and Serif, which every other face falls back to.
+  // The layer goes by the trait alone, as a source kept for one set of traits draws every such sequence.
+  else if (source && traits.variation && (fontStyle === 'sans' || fontStyle === 'serif')) source = overlay(unicodeSource, source, UNICODE, { variation: 'only' })
   if (traits.tangut) source = overlay(tangutSource, source, 'sources/tangut/outlines.json.gz')
   if (traits.bopomofo) source = overlay(bopomofoSource, source, 'sources/bopomofo/outlines.json.gz', { style: fontStyle })
   if (traits.seal) source = overlay(smallSealSource, source, 'sources/small-seal/outlines.json.gz')

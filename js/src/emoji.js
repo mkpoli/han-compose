@@ -90,7 +90,7 @@ export function withEmoji(drawn, emoji, sketch) {
   const pieces = drawn.parts ?? []
   const oldLeaves = sketch?.map(leaf => ({ ...leaf, empty: emoji.some(item => item.leaf === leaf.index) || leaf.empty })) ?? null
   const groups = pieces.length ? groupParts(pieces, oldLeaves ?? []) : null
-  if (pieces.length && !groups && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
+  if (pieces.length && !groups && !pieces.every(piece => Number.isInteger(piece.leaf)) && items.some((_, index) => emoji[index]?.overlay)) throw new Error('Cannot determine emoji stacking order for this overlay.')
   const parts = pieces.map(piece => ({ ...piece }))
   for (const group of groups ?? []) for (const index of group.parts) parts[index] = { ...parts[index], leaf: group.index }
   // An Emoji has a part even in a drawing with no other: a document reads its geometry from them.

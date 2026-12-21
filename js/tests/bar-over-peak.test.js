@@ -54,12 +54,56 @@ describe('a part raised to a flat bar above it', () => {
       expect(below.top).toBeGreaterThan(above.foot - (above.foot - above.top) / 4)
     })
 
-  it('leaves the join under a last stroke that slants, as 彡 ends', async () => {
-    const [above, below] = await bands('sans', '⿱彡金')
-    expect(below.top).toBeLessThan(above.foot)
-  })
+  for (const [style, sequence, share] of [
+    ['fangsong', '⿱士大', 0.2],
+    ['woodblock', '⿱士大', 0.1],
+    ['sans', '⿱士金', 0.2],
+    ['pen-writing', '⿱士火', 0.2],
+    ['sans', '⿱志金', 0.1],
+    ['fangsong', '⿱吉金', 0.1],
+    ['regular', '⿱志金', 0.1],
+    ['regular', '⿱吉金', 0.1],
+    ['regular', '⿱心金', 0.25],
+    ['regular', '⿱日金', 0.25],
+    ['pen-writing', '⿱志金', 0.1]
+  ])
+    it(`ends at a last stroke shorter than the ones above it, or curved: ${sequence} in ${style}`, async () => {
+      const [above, below] = await bands(style, sequence)
+      expect(below.top).toBeGreaterThan(above.foot - share * (above.foot - above.top))
+    })
 
-  it('stops at the lower of two thin strokes', () => {
+  for (const [style, sequence] of [
+    ['sans', '⿱彡金'],
+    ['sans', '⿱彡心'],
+    ['sans', '⿱彡人'],
+    ['regular', '⿱彡金'],
+    ['pen-writing', '⿱彡金'],
+    ['pen-writing', '⿱彡合']
+  ])
+    it(`ends under a last stroke that slants: ${sequence} in ${style}`, async () => {
+      const source = sourceFor(sequence, { base: exports[style], fontStyle: style })
+      await source.ready()
+      const [above, below] = (await compose(source, sequence, { fontStyle: style })).parts.map(({ d }) =>
+        d
+          .split('Z')
+          .map((contour) =>
+            [...contour.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((match) => [
+              Number(match[1]),
+              Number(match[2])
+            ])
+          )
+      )
+      const [x, top] = below.flat().reduce((peak, point) => (point[1] < peak[1] ? point : peak))
+      const crossings = above.flatMap((points) =>
+        points.flatMap(([x0, y0], i) => {
+          const [x1, y1] = points[(i + 1) % points.length]
+          return x0 <= x !== x1 <= x ? [y0 + ((x - x0) / (x1 - x0)) * (y1 - y0)] : []
+        })
+      )
+      expect(top).toBeGreaterThan(Math.max(...crossings) - 5)
+    })
+
+  describe('read from bare outlines', () => {
     const cut = (box, points, gap) => ({
       origin: 'learned 大',
       gap,
@@ -71,17 +115,31 @@ describe('a part raised to a flat bar above it', () => {
         contours: points.map((p) => ({ ops: [], light: Float64Array.from(p), heavy: Float64Array.from(p) }))
       }
     })
-    const above = cut(
-      [0, 105, 200, 135],
-      [
-        [0, 105, 200, 105, 200, 115, 0, 115],
-        [0, 125, 200, 125, 200, 135, 0, 135]
+    /** How high a peak of 100 is raised under `above`, by a donor that drew the two 50 into each other. */
+    const raised = (...above) => {
+      const below = cut([0, 0, 200, 100], [[0, 0, 200, 0, 100, 100]], -50)
+      const composer = Object.assign(Object.create(Composer.prototype), { C: { STRETCH: 2 } })
+      expect(composer.closed([below], above)).toBe(true)
+      return below.target[3]
+    }
+    const rect = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1]
+
+    it('stops at the lower of two thin strokes', () => {
+      expect(raised(cut([0, 105, 200, 135], [rect(0, 105, 200, 115), rect(0, 125, 200, 135)]))).toBeCloseTo(
+        110
+      )
+    })
+
+    it('reads a stem drawn as overlapping outlines as one stem', () => {
+      const pieces = [rect(90, 105, 110, 180), rect(90, 115, 110, 205), rect(0, 190, 200, 200)]
+      expect(raised(cut([0, 105, 200, 205], pieces))).toBeCloseTo(155)
+      const boxes = [
+        [90, 105, 110, 180],
+        [90, 115, 110, 205],
+        [0, 190, 200, 200]
       ]
-    )
-    const below = cut([0, 0, 200, 100], [[0, 0, 200, 0, 100, 100]], -50)
-    const composer = Object.assign(Object.create(Composer.prototype), { C: { STRETCH: 2 } })
-    expect(composer.closed([below], [above])).toBe(true)
-    expect(below.target[3]).toBeCloseTo(110)
+      expect(raised(...boxes.map((box, i) => cut(box, [pieces[i]])))).toBeCloseTo(155)
+    })
   })
 
   it('still joins a peak the donor drew into its bar', async () => {

@@ -11,9 +11,12 @@ const shapes = {
   woodblock: 'f6fc1b19884c2bb14510cb7d2fe398cba6761e3030791394f639f2c94361bbcf',
 }
 
+const GHOST_HEADS = new Set(['田', '由', '甶', '𦥓'])
+const GHOST_TAILS = new Set(['厶', '丶'])
+
 export const usesGhostForm = (node, style) => Object.hasOwn(shapes, style) &&
-  node[0] === '⿷' && node[1]?.[0] === '⿱' && node[1][1] === '田' &&
-  node[1][2] === '儿' && node[2] === '厶' && !node.note && !node[1].note
+  node[0] === '⿷' && node[1]?.[0] === '⿱' && GHOST_HEADS.has(node[1][1]) &&
+  node[1][2] === '儿' && GHOST_TAILS.has(node[2]) && !node.note && !node[1].note
 
 function operandContours(c, style) {
   if (style === 'sans') {
@@ -63,15 +66,17 @@ const STATIC_WEIGHT = 0.75
 
 export function ghostParts(composer, node, region, atRoot = false) {
   const style = composer.fontStyle
-  if (!usesGhostForm(node, style) || ['鬼', '田', '儿', '厶'].some(ch => composer.excluded(ch))) return null
+  if (!usesGhostForm(node, style)) return null
+  const head = node[1][1], tail = node[2]
+  if (['鬼', '儿', head, tail].some(ch => composer.excluded(ch))) return null
   const record = composer.glyphRecord('鬼')
   if (!record || outlineDigest(record.p) !== shapes[style]) return null
   const donor = partOf(record)
   const pieces = operandContours(donor.contours, style).map(contours => derived(donor, contours))
-  // Standalone keeps donor's full frame (removing only the top stroke). Nested inside a compound,
-  // fit the headless body's actual ink box so the deleted top stroke leaves no empty gap and does
-  // not shrink the component.
-  const body = atRoot ? donor : derived(donor, pieces.flatMap(p => p.contours))
+  const headless = head === '田'
+  // Standalone keeps donor's full frame (removing only the top stroke for headless 田). Nested inside
+  // a compound, fit the headless body's actual ink box so the deleted top stroke leaves no empty gap.
+  const body = (!headless || atRoot) ? donor : derived(donor, pieces.flatMap(p => p.contours))
   const target = atRoot
     ? fitted(body.box, region, composer.C.STRETCH)
     : fitted(body.box, region, Math.max(composer.C.STRETCH, 1.85))
@@ -106,8 +111,31 @@ export function ghostParts(composer, node, region, atRoot = false) {
       return dir * Math.min(limit, (1 / scale[axis] - 1) / ratio[axis])
     })
   }
-  return pieces.map((part, i) => ({
-    ...placed(part, part.box, mapped(part.box, body.box, whole.target), partInk(part), '田儿厶'[i] + ' from 鬼', whole.weight),
+  const legs = {
+    ...placed(pieces[1], pieces[1].box, mapped(pieces[1].box, body.box, whole.target), partInk(pieces[1]), '儿 from 鬼', whole.weight),
     fixed: true,
-  }))
+  }
+  // Alternate heads (由, 甶, 𦥓) have bottom side-stroke overhangs below their bottom bar, so extend
+  // their box slightly past 田's bottom so the bottom horizontal bar seats cleanly onto 儿's stems.
+  const headDrop = Math.round((pieces[0].box[3] - pieces[0].box[1]) * 0.11)
+  const headParts = headless
+    ? [{
+        ...placed(pieces[0], pieces[0].box, mapped(pieces[0].box, body.box, whole.target), partInk(pieces[0]), '田 from 鬼', whole.weight),
+        fixed: true,
+      }]
+    : composer.node(head, mapped([pieces[0].box[0], pieces[0].box[1] - headDrop, pieces[0].box[2], donor.box[3]], body.box, whole.target))
+  let tailParts
+  if (tail === '厶') {
+    tailParts = [{
+      ...placed(pieces[2], pieces[2].box, mapped(pieces[2].box, body.box, whole.target), partInk(pieces[2]), '厶 from 鬼', whole.weight),
+      fixed: true,
+    }]
+  } else {
+    // Dot (丶) inside 鬼's 厶 cavity: keep a compact dot proportion so it does not bloat to fill 厶's box.
+    const [x0, y0, x1, y1] = pieces[2].box
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+    const dw = (x1 - x0) * 0.45, dh = (y1 - y0) * 0.55
+    tailParts = composer.node(tail, mapped([cx - dw / 2, cy - dh / 2, cx + dw / 2, cy + dh / 2], body.box, whole.target))
+  }
+  return [...headParts, legs, ...tailParts]
 }

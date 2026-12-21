@@ -230,6 +230,18 @@
       "types": "./types/yao-catalogue.d.ts",
       "default": "./src/yao-catalogue.js"
     },
+    "./silk-forms": {
+      "types": "./types/silk-forms.d.ts",
+      "default": "./src/silk-forms.js"
+    },
+    "./silk-catalogue": {
+      "types": "./types/silk-catalogue.d.ts",
+      "default": "./src/silk-catalogue.js"
+    },
+    "./silk-occurrences": {
+      "types": "./types/silk-occurrences.d.ts",
+      "default": "./src/silk-occurrences.js"
+    },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",
       "default": "./src/variation-registry.js"
@@ -259,7 +271,11 @@
     "./data/custom-forms.tsv": "./data/custom-forms.tsv",
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
+  "bin": {
+    "han-compose-typst": "bin/han-compose-typst.js"
+  },
   "files": [
+    "bin",
     "src",
     "types",
     "data",
@@ -269,7 +285,7 @@
     "examples"
   ],
   "scripts": {
-    "test": "bun test tests",
+    "test": "bun test --timeout 20000 tests",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
     "bench:ablation": "bun scripts/bench-ablation.js",

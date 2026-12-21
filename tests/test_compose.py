@@ -289,6 +289,11 @@ def test_a_character_written_differently_by_region_has_each_form_japans_first() 
     assert "主" not in forms
 
 
+def test_a_drawn_spelling_keeps_naming_its_character_under_the_source_spelling(composer: compose.Composer) -> None:
+    assert composer.by_sequence["⿰⿱⿱士冖王殳"] == "㲄"
+    assert composer.by_sequence["⿸尾水"] == "㞙"
+
+
 def test_the_sequence_table_is_read_once_for_japans_sequences_and_characters(monkeypatch: pytest.MonkeyPatch) -> None:
     read = []
 
