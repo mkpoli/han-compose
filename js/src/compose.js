@@ -6126,7 +6126,7 @@ export class Composer {
       const out = new Float32Array(pts.length)
       for (let i = 0; i < pts.length; i += 2) {
         const tx = tgt[0] + (pts[i] - src[0]) * sx
-        const ntx = tx <= topMaxX ? lMin + (tx - lMin) * sLeft : limit + (tx - topMaxX) * sRight
+        const ntx = tx <= topMaxX ? lMin + (tx - lMin) * sLeft : tx <= rMax ? limit + (tx - topMaxX) * sRight : tx
         out[i] = src[0] + (ntx - tgt[0]) / sx
         out[i + 1] = pts[i + 1]
       }
@@ -6167,7 +6167,9 @@ export class Composer {
     if (below !== rawBelow && Array.isArray(footNode) && !footNode.note && footNode[0] === '⿽' && footNode.length === 3) {
       const tuckedSweep = this.tuckSweepUpper(this.node(footNode[1], low), low, innerBox[0], right)
       if (tuckedSweep) {
-        const dotRoom = this.room('⿽', tuckedSweep, [low[0], low[1], right, low[3]])
+        const sweepY0 = Math.min(...tuckedSweep.map(p => p.target[1]))
+        const sweepY1 = Math.max(...tuckedSweep.map(p => p.target[3]))
+        const dotRoom = this.room('⿽', tuckedSweep, [low[0], Math.max(low[1], sweepY0), right, Math.min(low[3], sweepY1)])
         let dotBox = dotRoom || [low[0], low[1] + (low[3] - low[1]) * 0.35, Math.min(right, low[0] + (right - low[0]) * 0.55), low[3]]
         const maxW = (right - low[0]) * 0.45, maxH = (low[3] - low[1]) * 0.48
         const dw = dotBox[2] - dotBox[0], dh = dotBox[3] - dotBox[1]

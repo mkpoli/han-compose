@@ -3227,7 +3227,8 @@ class Composer:
             if sx <= 0:
                 return arr
             tx = tgt[0] + (arr[:, 0] - src[0]) * sx
-            ntx = np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left, limit + (tx - top_max_x) * s_right)
+            ntx = np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left,
+                           np.where(tx <= r_max, limit + (tx - top_max_x) * s_right, tx))
             out = arr.copy()
             out[:, 0] = src[0] + (ntx - tgt[0]) / sx
             return out
@@ -3281,7 +3282,9 @@ class Composer:
         if tucked is not None and isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿽":
             tucked_sweep = self._tuck_sweep_upper(self._node(foot_node[1], low), low, inner_box[0], right)
             if tucked_sweep is not None:
-                dot_room = self._room("⿽", tucked_sweep, (low[0], low[1], right, low[3]))
+                sweep_y0 = min(p.target[1] for p in tucked_sweep)
+                sweep_y1 = max(p.target[3] for p in tucked_sweep)
+                dot_room = self._room("⿽", tucked_sweep, (low[0], max(low[1], sweep_y0), right, min(low[3], sweep_y1)))
                 dot_box = dot_room or (low[0], low[1] + (low[3] - low[1]) * 0.35,
                                        min(right, low[0] + (right - low[0]) * 0.55), low[3])
                 max_w, max_h = (right - low[0]) * 0.45, (low[3] - low[1]) * 0.48
