@@ -8678,9 +8678,14 @@ export class Composer {
       } else {
         inner = this.node(children[1], hu ? huRoom : room)
       }
+      const bottomBounds = op === '⿶' && outer.length ? (() => {
+        const ob = union(outer.map(p => p.target))
+        return [ob[0], Math.max(region[1], ob[1]), ob[2], region[3]]
+      })() : null
       if (!hu) this.fit(outer, inner, region, this.stem0[0][0], C,
         op === '⿽' ? { room, bounds: fitBounds }
           : singleCavity ? { room: singleCavity, anchor: centre(singleCavity), bounds: singleCavity }
+          : bottomBounds ? { room, anchor: centre(room), bounds: bottomBounds }
           : undefined)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
