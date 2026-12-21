@@ -155,10 +155,14 @@ class LayoutModel:
     #: The operators it lays out.
     ops: tuple[str, ...] = OPS
 
+    def table_for(self, char: str | None = None) -> str:
+        """The table the model that never saw `char` reads, "all" for any other character."""
+        return str(self.fold_of[char]) if char in self.fold_of else "all"
+
     def predict(self, composer: C.Composer, op: str, kids: list[str], char: str | None = None) -> list[tuple]:
         """Both operands' boxes in the em; `char`, being redrawn to test, is laid out by the model
         that never saw it."""
-        name = str(self.fold_of[char]) if char in self.fold_of else "all"
+        name = self.table_for(char)
         if self._shapes is None:
             self._shapes = {}
         x = np.array(features(composer, op, kids, self.tables[name], self._shapes))

@@ -16,6 +16,22 @@ const DOWN_SHIFTS = [0, -10, -20, -30, -45, -60]
 const NARROW_SCALES = [1.0, 0.95, 0.90]
 const ONE_SIDED_SCALES = [1.0, 0.95]
 const ONE_SIDED_SHIFTS = [0, -10, -20]
+// A part kept centred between two sweeps narrows further before it is lowered, as 豕 does in 豢.
+const CENTRED_SCALES = [1.0, 0.95, 0.90, 0.85, 0.80]
+const CENTRED_ONE_SIDED_SCALES = [1.0, 0.95, 0.90]
+/** How far what an arch holds may stray from its own proportions, either way: it is narrowed until it is
+ *  `HELD_ASPECT` as wide for its height as its own outline, and, as Pen draws 馬 in 騫 and 日 in 春,
+ *  lowered onto its foot until it is `1 / HELD_ASPECT` as wide. */
+const HELD_ASPECT = 0.8
+/** The shares of its height what an arch holds is lowered by, onto its foot, where it cannot narrow. */
+const HELD_LOWERINGS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]
+/** What narrowing what an arch holds costs against lowering it by a share of its height. */
+const HELD_NARROWING = 4
+/** The heights, as shares of its own, an arch is drawn at to raise its feet over what it holds, as Pen
+ *  draws 𡗗 over 臼 in 舂 and 龹 over 馬 in 駦; and what each share it gives up costs against a share
+ *  of lowering. */
+const ARCH_HEIGHTS = [0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
+const ARCH_SHORTENING = 0.5
 
 /**
  * Whether a placed part can safely undergo rigid target-box repositioning. A `fixed` part can: the
@@ -101,6 +117,284 @@ export function inkOverlap(a, b) {
   let both = 0, total = 0
   for (let i = 0; i < maskB.length; i++) if (maskB[i]) { total++; both += maskA[i] }
   return both / Math.max(total, 1)
+}
+
+/** The top of a held part whose free ends are drawn in, as a share of the part's height. */
+const TAPER_TOP = 0.3
+/** How much of its reach past the body a held part's top keeps, how much at least where the sweeps still
+ *  touch it, and in what steps it gives it up; and the least reach, as a share of the part's width, it
+ *  draws in at all. */
+const TAPER_KEEP = 0.5, TAPER_LEAST = 0.3, TAPER_STEP = 0.1, TAPER_REACH = 0.04
+
+/**
+ * Draw in the free ends of the top of a part an arch holds, as a font shortens the bar of 天 in 奏: the
+ * bar of 石 under 𡗗 runs out past its 丿 and 口 toward the sweeps. Points in the part's top `TAPER_TOP` that
+ * lie outside the span of the outline in the band as tall below it keep `TAPER_KEEP` of their reach past
+ * it, or less down to `TAPER_LEAST` where that clears the sweeps. Only an end that reaches out further
+ * than it stands tall is a bar's: a top no wider than its body, or a corner a stroke runs down from, as of
+ * 口 or 刀, keeps its outline. Both masters move alike.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ size?: number, tol?: number, reach?: number }} [options] `reach` demands a bar end reaching at least
+ *   that far past the body.
+ * @returns {boolean} Whether the top was drawn in.
+ */
+export function taperTopUnderArch(a, b, { size = GRID_SIZE, tol = 0.004, reach: leastReach = 0 } = {}) {
+  if (b.length !== 1 || !isMovablePart(b[0])) return false
+  const [part] = b, drawn = part.part, [x0, y0, x1, y1] = part.source
+  if (!(x1 > x0 && y1 > y0)) return false
+  const maskA = fill(groupRings(a), size, EM_BOX), clearMaskA = dilateMask(maskA, size, 1)
+  // A stroke that sweeps out lower down, as the 丿 of 石, leaves the bar's end above it free.
+  const top = y1 - TAPER_TOP * (y1 - y0), below = top - TAPER_TOP * (y1 - y0)
+  // The span is read off the outline's edges where they cross the band, a long straight edge included.
+  let lo = Infinity, hi = -Infinity
+  for (const { light } of drawn.contours) {
+    for (let i = 0; i < light.length; i += 2) {
+      const j = (i + 2) % light.length, [ax, ay, bx, by] = [light[i], light[i + 1], light[j], light[j + 1]]
+      const from = Math.max(below, Math.min(ay, by)), to = Math.min(top, Math.max(ay, by))
+      if (from > to) continue
+      for (const y of [from, to]) {
+        const x = ay === by ? (y === ay ? ax : NaN) : ax + (bx - ax) * (y - ay) / (by - ay)
+        for (const v of ay === by ? [ax, bx] : [x]) if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+      }
+    }
+  }
+  if (!(hi > lo)) return false
+  // How far each side of the top reaches past the body, and how tall what reaches past it stands.
+  const reach = [0, 0], low = [Infinity, Infinity], high = [-Infinity, -Infinity]
+  for (const { light } of drawn.contours) {
+    for (let i = 0; i < light.length; i += 2) {
+      const side = light[i + 1] < top ? -1 : light[i] > hi ? 1 : light[i] < lo ? 0 : -1
+      if (side < 0) continue
+      reach[side] = Math.max(reach[side], side ? light[i] - hi : lo - light[i])
+      low[side] = Math.min(low[side], light[i + 1]); high[side] = Math.max(high[side], light[i + 1])
+    }
+  }
+  const free = [0, 1].map(side => reach[side] >= TAPER_REACH * (x1 - x0) && reach[side] > high[side] - low[side])
+  if (!free[0] && !free[1] || Math.max(reach[0], reach[1]) < leastReach) return false
+  // A free end slides in whole, its cap's outline kept, as a pen stops the bar sooner; where that would
+  // carry a point past the next one along its outline that stays, as where the end turns down into a
+  // stroke, the end is drawn in toward the body instead.
+  const slid = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? x + (1 - by) * reach[0]
+    : x > hi && free[1] ? x - (1 - by) * reach[1] : x
+  const drawnInto = (/** @type {number} */ x, /** @type {number} */ by) => x < lo && free[0] ? lo - (lo - x) * by
+    : x > hi && free[1] ? hi + (x - hi) * by : x
+  const drawnIn = (/** @type {number} */ share) => {
+    const contours = drawn.contours.map((/** @type {any} */ contour) => {
+      // Each master's own points stand at its own height; the light master says which are the top's.
+      const moves = (/** @type {number} */ i) => contour.light[i + 1] >= top && slid(contour.light[i], share) !== contour.light[i]
+      const move = (/** @type {Float64Array} */ points, /** @type {typeof slid} */ inward) => points.map((v, i) => i % 2 || contour.light[i + 1] < top ? v : inward(v, share))
+      const sliding = move(contour.light, slid), n = sliding.length
+      const folds = Array.from({ length: n / 2 }, (_, k) => 2 * k).some(i => moves(i) && [i - 2, i + 2].some(j => {
+        const k = (j + n) % n
+        if (moves(k)) return false
+        const before = contour.light[i] - contour.light[k], after = sliding[i] - contour.light[k]
+        return before !== 0 && Math.sign(after) !== Math.sign(before)
+      }))
+      const inward = folds ? drawnInto : slid
+      return { ...contour, light: move(contour.light, inward), heavy: move(contour.heavy, inward) }
+    })
+    // The part keeps its own fields (strokes, fixed, kv), not only the drawn contours.
+    const out = { ...drawn, contours, box: drawn.box }
+    if (drawn.kv) Object.defineProperty(out, 'kv', { value: true, enumerable: false })
+    return out
+  }
+  const clear = () => overlapMetrics(maskA, clearMaskA, b, (part.target[0] + part.target[2]) / 2, size).clear
+  part.part = drawnIn(TAPER_KEEP)
+  let best = clear(), kept = TAPER_KEEP
+  for (let share = TAPER_KEEP - TAPER_STEP; share >= TAPER_LEAST - 1e-9 && best > tol; share -= TAPER_STEP) {
+    part.part = drawnIn(share)
+    const now = clear()
+    if (now <= tol) { kept = share; break }
+    if (now < best - 1e-6) { best = now; kept = share }
+  }
+  part.part = drawnIn(kept)
+  return true
+}
+
+/**
+ * Fit what an arch holds with its top drawn in before it is narrowed or lowered.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ stem?: number }} [options]
+ * @returns {boolean} Whether `b` was adjusted.
+ */
+export function fitUnderArch(a, b, { stem = 80 } = {}) {
+  const tapered = taperTopUnderArch(a, b)
+  return resolveInterlockCollision(a, b, { stem, centred: true }) || tapered
+}
+
+/** How tall, as a share of what an arch holds, an outline stands for drawing its top in to bend more than a bar. */
+const JOINED_BAR = 0.6
+
+/**
+ * Whether drawing in the top of what an arch holds would bend an outline that runs on down the part, as
+ * the bar of 石 runs on into its 丿: drawn in, such a bar slants off its stroke.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {{ reach?: number }} [options] passed to `taperTopUnderArch`
+ */
+export function drawsInJoined(a, b, { reach = 0 } = {}) {
+  const laid = b.map(p => p.part)
+  if (!taperTopUnderArch(a, b, { reach })) return false
+  const joined = b.some((p, k) => {
+    const [, y0, , y1] = p.source
+    return laid[k].contours.some((/** @type {any} */ c, /** @type {number} */ i) => {
+      const [, cy0, , cy1] = pointsBox(c.light)
+      return c.light.some((/** @type {number} */ v, /** @type {number} */ j) => v !== p.part.contours[i].light[j]) && cy1 - cy0 >= JOINED_BAR * (y1 - y0)
+    })
+  })
+  b.forEach((p, k) => { p.part = laid[k] })
+  return joined
+}
+
+/** The grid a held part's clearance under a shortened arch is read on, and the gap, as a share of the
+ *  stem, it keeps from the sweeps: a hairline, so the arch stays as tall and close as it can. */
+const WHOLE_GRID = 256, WHOLE_GAP = 0.1
+/** The heights, as shares of its own, an arch is drawn at to stand over what it holds whole, from 0.975
+ *  down to 0.6. */
+const WHOLE_HEIGHTS = Array.from({ length: 16 }, (_, i) => 0.975 - 0.025 * i)
+
+/** The share of what an arch holds an upright under the end of its top bar runs down, to be a wall the
+ *  bar caps (the sides of 口 in 石); and the share of its overhang past it the bar keeps. */
+const WALL_RUN = 0.3, WALL_KEEP = 0.5
+
+/**
+ * Whether drawing in the top bar of what an arch holds would end it inside a wall it caps, as cutting the
+ * bar of 石 back past the side of its 口. A bar over a wider stroke or a slant, as the top of 天 or 禾, is
+ * drawn in as the fonts draw it.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {boolean}
+ */
+export function cutsWall(a, b, stem) {
+  if (!b.length || !b.every(isMovablePart)) return false
+  const copies = b.map(p => ({ ...p, target: p.target.slice() }))
+  if (!shrinkTopBarUnderArch(fill(groupRings(a), GRID_SIZE, EM_BOX), copies, { stem })) return false
+  const unit = (EM_BOX[2] - EM_BOX[0]) / GRID_SIZE, [, by0, , by1] = union(b.map(p => p.target))
+  return b.some((p, i) => {
+    const drawn = copies[i].part
+    if (drawn === p.part) return false
+    const [sx0, sy0, sx1, sy1] = p.source, [tx0, ty0, tx1, ty1] = p.target
+    const toX = (/** @type {number} */ x) => tx0 + (x - sx0) * (tx1 - tx0) / (sx1 - sx0)
+    const toY = (/** @type {number} */ y) => ty0 + (y - sy0) * (ty1 - ty0) / (sy1 - sy0)
+    return p.part.contours.some((/** @type {any} */ c, /** @type {number} */ k) => {
+      if (drawn.contours[k] === c) return false
+      const [x0, y0, x1] = pointsBox(c.light), [n0, , n1] = pointsBox(drawn.contours[k].light)
+      const [X0, X1, N0, N1] = [x0, x1, n0, n1].map(toX)
+      const rest = fill(groupRings(b.map(q => (q === p
+        ? { ...p, part: { ...p.part, contours: p.part.contours.filter((/** @type {any} */ _, /** @type {number} */ j) => j !== k) } }
+        : q))), GRID_SIZE, EM_BOX)
+      const r0 = Math.max(0, Math.ceil((EM_BOX[3] - toY(y0)) / unit))
+      // The walls under the bar: columns inked down a run of `WALL_RUN` of the part. Ink that sweeps
+      // past the bar's span is not a wall it caps.
+      const run = Math.ceil(WALL_RUN * (by1 - by0) / unit)
+      const walled = new Array(GRID_SIZE).fill(false)
+      for (let col = 0; col < GRID_SIZE; col++) {
+        let length = 0
+        for (let r = r0; r < GRID_SIZE; r++) {
+          length = rest[r * GRID_SIZE + col] ? length + 1 : 0
+          if (length >= run) { walled[col] = true; break }
+        }
+      }
+      const first = Math.max(0, Math.floor((X0 - EM_BOX[0]) / unit)), last = Math.min(GRID_SIZE - 1, Math.ceil((X1 - EM_BOX[0]) / unit) - 1)
+      // A wall the bar caps stands under its overhang, in the outer 30% of the bar's span on either side;
+      // a vertical run nearer the middle, as a slant crossing under the bar of 天, is not a wall it caps.
+      const band = Math.max(1, Math.round((last - first + 1) * 0.3))
+      let c0 = -1, c1 = -1
+      for (let col = first; col <= Math.min(last, first + band - 1); col++) if (walled[col]) { c0 = col; break }
+      for (let col = last; col >= Math.max(first, last - band + 1); col--) if (walled[col]) { c1 = col; break }
+      if (c0 < 0 && c1 < 0) return false
+      const u0 = EM_BOX[0] + c0 * unit, u1 = EM_BOX[0] + (c1 + 1) * unit
+      const right = c1 >= 0 && N1 < X1 - 1 && N1 < Math.min(X1, u1 + WALL_KEEP * Math.max(0, X1 - u1))
+      const left = c0 >= 0 && N0 > X0 + 1 && N0 > Math.max(X0, u0 - WALL_KEEP * Math.max(0, u0 - X0))
+      return right || left
+    })
+  })
+}
+
+/**
+ * Draw an arch cut as one piece at the tallest of `WHOLE_HEIGHTS`, its top kept, that leaves what it
+ * holds clear of it by `WHOLE_GAP` of a stem where neither is moved otherwise. Leaves both as they were
+ * where none does.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} stem
+ * @returns {'clear' | 'shortened' | null} `'clear'` where it already clears, `'shortened'` where the arch
+ *   was drawn shorter, null where it fails to or is not one piece.
+ */
+export function archOver(a, b, stem) {
+  if (a.length !== 1 || !b.length || !b.every(isMovablePart)) return null
+  const [arch] = a, laid = arch.target.slice()
+  if (!(laid[3] > union(b.map(p => p.target))[3])) return null
+  const maskB = fill(groupRings(b), WHOLE_GRID, EM_BOX)
+  const cells = Math.ceil(WHOLE_GAP * stem / ((EM_BOX[3] - EM_BOX[1]) / WHOLE_GRID))
+  const clear = () => {
+    const near = dilateMask(fill(groupRings(a), WHOLE_GRID, EM_BOX), WHOLE_GRID, cells)
+    return !maskB.some((v, i) => v && near[i])
+  }
+  if (clear()) return 'clear'
+  for (const height of WHOLE_HEIGHTS) {
+    arch.target = [laid[0], laid[3] - (laid[3] - laid[1]) * height, laid[2], laid[3]]
+    if (clear()) return 'shortened'
+  }
+  arch.target = laid
+  return null
+}
+
+/** Clearance is read on a grid this fine, from the rows this share of the way up from the closest. */
+const BALANCE_GRID = 256, BALANCE_ROWS = 0.1
+/** The faces' own characters differ by about this much between the two sides (拳 56 and 54, 秦 50 and 58,
+ *  Fangsong 泰 56 and 32), so a part within it stays where the layout put it. */
+const BALANCE_SPREAD = 12
+
+/**
+ * The sideways clearance from what an arch holds to the sweep on each side of it, in em units: over the
+ * rows where a sweep faces the held part, the one a tenth of the way up from the closest. Null on a side
+ * no sweep faces.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @returns {[number | null, number | null]}
+ */
+export function sideClearance(a, b) {
+  const size = BALANCE_GRID, maskA = fill(groupRings(a), size, EM_BOX), maskB = fill(groupRings(b), size, EM_BOX)
+  /** @type {number[][]} */
+  const found = [[], []]
+  for (let y = 0; y < size; y++) {
+    let first = -1, last = -1
+    for (let x = 0; x < size; x++) if (maskB[y * size + x]) { if (first < 0) first = x; last = x }
+    if (first < 0) continue
+    for (let x = first - 1; x >= 0; x--) if (maskA[y * size + x]) { found[0].push(first - x - 1); break }
+    for (let x = last + 1; x < size; x++) if (maskA[y * size + x]) { found[1].push(x - last - 1); break }
+  }
+  const unit = (EM_BOX[2] - EM_BOX[0]) / size
+  return /** @type {[number | null, number | null]} */ (found.map(gaps =>
+    gaps.length ? gaps.sort((p, q) => p - q)[Math.floor(BALANCE_ROWS * gaps.length)] * unit : null))
+}
+
+/**
+ * Slide what an arch holds until it stands about as clear of one sweep as of the other, which is where
+ * the faces draw it (拳, 奏, 豢, 春). It moves by no more than `most`, and stays where a sweep faces it on
+ * one side only.
+ * @param {any[]} a
+ * @param {any[]} b
+ * @param {number} most
+ * @returns {boolean} Whether `b` was moved.
+ */
+export function balanceUnderArch(a, b, most) {
+  if (!a.length || !b.length || !b.every(isMovablePart)) return false
+  let moved = 0
+  for (let pass = 0; pass < 3; pass++) {
+    const [left, right] = sideClearance(a, b)
+    if (left === null || right === null) break
+    const lean = right - left, excess = Math.sign(lean) * Math.max(0, Math.abs(lean) - BALANCE_SPREAD) / 2
+    const move = Math.max(-most - moved, Math.min(most - moved, excess))
+    if (Math.abs(move) < 2) break
+    for (const p of b) p.target = [p.target[0] + move, p.target[1], p.target[2] + move, p.target[3]]
+    moved += move
+  }
+  return moved !== 0
 }
 
 /**
@@ -678,12 +972,16 @@ export function trimFirstStroke(a, b, { size = GRID_SIZE } = {}) {
  *    apply the cheapest bottom-anchored lowering or narrowing (`sx >= 0.90`) to `b`, with tighter
  *    bounds when only one side touches. One-sided narrowing holds the uncrowded edge fixed if
  *    this clears the contact; unresolved contacts and two-sided squeezes keep `b` centred.
- * Never mutates `a`. Returns `true` if `b` was adjusted.
+ * Moves `a` only to draw an arch cut as one piece shorter over what it holds. Returns `true` if `b`
+ * was adjusted.
  * @param {any[]} a
  * @param {any[]} b
- * @param {{ tol?: number, stem?: number, size?: number }} [options]
+ * @param {{ tol?: number, stem?: number, size?: number, centred?: boolean }} [options] `centred` keeps
+ *   `b`'s centre where it is however it is narrowed, lets it narrow to 0.80 before it is lowered, and holds
+ *   it within `HELD_ASPECT` of its own proportions, lowering it onto its foot where it cannot narrow or
+ *   drawing a one-piece arch shorter over it where that costs less.
  */
-export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE } = {}) {
+export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem = 80, size = GRID_SIZE, centred = false } = {}) {
   if (!a?.length || !b?.length || !b.every(isMovablePart)) return false
   const ringsA = groupRings(a)
   if (!ringsA.length) return false
@@ -708,14 +1006,21 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   const minSide = Math.min(base.left, base.right)
   const twoSidedSqueeze = maxSide > 0 && minSide >= 0.25 * maxSide
   // A single crowded edge can retract without pulling the clear edge away from its learned position.
-  let anchorX = twoSidedSqueeze ? bCx : base.left > base.right ? boxB[2] : boxB[0]
-  const scales = twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
+  let anchorX = twoSidedSqueeze || centred ? bCx : base.left > base.right ? boxB[2] : boxB[0]
+  const scales = centred ? (twoSidedSqueeze ? CENTRED_SCALES : CENTRED_ONE_SIDED_SCALES)
+    : twoSidedSqueeze ? NARROW_SCALES : ONE_SIDED_SCALES
   const shifts = twoSidedSqueeze ? DOWN_SHIFTS : ONE_SIDED_SHIFTS
 
-  /** @param {number} sx @param {number} dy */
-  const applyCandidate = (sx, dy) => {
-    // Anchor b's bottom when lowering its top so b never drops below the em-box floor.
-    const sy = Math.max(0.82, (bH + dy) / bH)
+  // How much narrower than tall what an arch holds is drawn, against its own outline.
+  const source = union(b.map(p => p.source))
+  const aspect = ((boxB[2] - boxB[0]) / Math.max(source[2] - source[0], 1)) / (bH / Math.max(source[3] - source[1], 1))
+  // What an arch holds narrows no thinner than `HELD_ASPECT` of its own proportions.
+  const narrowest = centred ? HELD_ASPECT / aspect : 0
+  /** @param {number} sx @param {number} dy @param {boolean} [deep] */
+  const applyCandidate = (sx, dy, deep = false) => {
+    // Anchor b's bottom when lowering its top so b never drops below the em-box floor; lowered deeper
+    // than that, what an arch holds still stands no flatter than `1 / HELD_ASPECT` of its own proportions.
+    const sy = deep ? Math.max((bH + dy) / bH, sx * aspect * HELD_ASPECT) : Math.max(0.82, (bH + dy) / bH)
     for (let i = 0; i < b.length; i++) {
       const [x0, y0, x1, y1] = origTargets[i]
       b[i].target = [
@@ -728,35 +1033,64 @@ export function resolveInterlockCollision(a, b, { tol = CLEAR_OVERLAP_TOL, stem 
   }
 
   const baseScore = 3 * base.raw + base.clear
-  const search = () => {
-    let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false }
+  const allowed = scales.filter(sx => sx === 1.0 || sx >= narrowest)
+  const search = (deep = false) => {
+    let best = { sx: 1.0, dy: 0, score: baseScore, cost: Infinity, clears: false, deep }
 
-    for (const sx of scales) {
-      for (const dy of shifts) {
+    for (const sx of allowed) {
+      for (const dy of deep ? HELD_LOWERINGS.map(share => -share * bH) : shifts) {
         if (sx === 1.0 && dy === 0) continue
-        if (sx < 1.0 && dy < -45) continue
-        applyCandidate(sx, dy)
+        if (!deep && sx < 1.0 && dy < -45) continue
+        applyCandidate(sx, dy, deep)
         const ov = overlapMetrics(maskA, clearMaskA, b, bCx, size)
         const score = 3 * ov.raw + ov.clear
         const clears = ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol
-        const cost = Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
+        const cost = deep ? -dy / bH + HELD_NARROWING * (1 - sx)
+          : Math.abs(dy) + (twoSidedSqueeze ? 320 : 450) * (1 - sx)
         const better = (clears && !best.clears)
           || (clears && best.clears && cost < best.cost)
           || (!clears && !best.clears && score < best.score - 0.005)
-        if (better) best = { sx, dy, score, cost, clears }
+        if (better) best = { sx, dy, score, cost, clears, deep }
       }
     }
     return best
   }
   let best = search()
   // Keep the learned centre when moving it cannot produce a clearing placement within the limits.
-  if (!twoSidedSqueeze && !best.clears) {
+  if (anchorX !== bCx && !best.clears) {
     anchorX = bCx
     best = search()
   }
+  // What its own proportions keep from narrowing far enough is lowered further instead.
+  if (!best.clears && allowed.length < scales.length) {
+    const lowered = search(true)
+    if (lowered.clears || lowered.score < best.score - 0.005) best = lowered
+    // What the layout already drew as narrow as its proportions allow, under an arch drawn as one cut,
+    // is given room by drawing the arch shorter, its top kept, where that costs less than lowering it.
+    if (allowed.length === 1 && a.length === 1 && a[0].target[3] > boxB[3]) {
+      const [arch] = a, laid = arch.target.slice(), lowest = best.clears ? -best.dy / bH : Infinity
+      const shorten = (/** @type {number} */ height) => { arch.target = [laid[0], laid[3] - (laid[3] - laid[1]) * height, laid[2], laid[3]] }
+      let shortest = null
+      for (const height of ARCH_HEIGHTS) {
+        shorten(height)
+        const mask = fill(groupRings(a), size, EM_BOX), clearMask = dilateMask(mask, size, 1)
+        for (const share of [0, ...HELD_LOWERINGS]) {
+          const cost = share + ARCH_SHORTENING * (1 - height)
+          if (cost >= Math.min(lowest, shortest?.cost ?? Infinity)) break
+          applyCandidate(1, -share * bH, true)
+          const ov = overlapMetrics(mask, clearMask, b, bCx, size)
+          if (ov.raw <= RAW_OVERLAP_TOL && ov.clear <= tol) { shortest = { height, share, cost }; break }
+        }
+      }
+      if (shortest) {
+        shorten(shortest.height)
+        best = { sx: 1, dy: -shortest.share * bH, score: 0, cost: shortest.cost, clears: true, deep: true }
+      } else arch.target = laid
+    }
+  }
 
   if (best.clears || best.score < baseScore - 0.005) {
-    applyCandidate(best.sx, best.dy)
+    applyCandidate(best.sx, best.dy, best.deep)
     return true
   }
 

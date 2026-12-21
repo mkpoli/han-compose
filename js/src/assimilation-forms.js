@@ -13,6 +13,8 @@ const ISSUE_2602 = 'https://github.com/mkpoli/glyph-atlas/issues/2602'
 const ISSUE_2616 = 'https://github.com/mkpoli/glyph-atlas/issues/2616'
 const ISSUE_2664 = 'https://github.com/mkpoli/glyph-atlas/issues/2664'
 const ISSUE_2674 = 'https://github.com/mkpoli/glyph-atlas/issues/2674'
+const ISSUE_779 = 'https://github.com/mkpoli/han-compose/issues/779'
+const UCD = 'https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt'
 
 /** @type {readonly { id: string, reference: string, forms: { text: string, script: string, tier: EvidenceTier }[], sources: string[] }[]} */
 const ENTRIES = [
@@ -221,8 +223,9 @@ const ENTRIES = [
       { text: '㐅', script: 'han', tier: 'attested' },
       { text: 'ㄨ', script: 'bopomofo', tier: 'attested' },
       { text: 'X', script: 'latin', tier: 'editorial' },
+      { text: '〤', script: 'suzhou', tier: 'editorial' },
     ],
-    sources: [ISSUE_2576],
+    sources: [ISSUE_2576, ISSUE_779],
   },
   {
     id: '乜',
@@ -309,7 +312,6 @@ const ENTRIES = [
     ['从', ['ㅆ', '\u110A', '\u11BB']],
     ['𰀄', ['ㅌ', '\u1110', '\u11C0']],
     ['𮯰', ['ㅍ', '\u1111', '\u11C1']],
-    ['丨', ['ㅣ', '\u1175']],
   ].map(([han, jamos]) => ({
     id: /** @type {string} */ (han),
     reference: /** @type {string} */ (han),
@@ -318,6 +320,45 @@ const ENTRIES = [
       .../** @type {string[]} */ (jamos).map(text => ({ text, script: 'hangul', tier: /** @type {EvidenceTier} */ ('editorial') })),
     ],
     sources: [ISSUE_2664],
+  })),
+  // Hangul + Suzhou numeral ↔ Han family (glyph-atlas #2664, han-compose #779).
+  {
+    id: '丨',
+    reference: '丨',
+    forms: [
+      { text: '丨', script: 'han', tier: 'attested' },
+      { text: 'ㅣ', script: 'hangul', tier: 'editorial' },
+      { text: '\u1175', script: 'hangul', tier: 'editorial' },
+      { text: '〡', script: 'suzhou', tier: 'editorial' },
+    ],
+    sources: [ISSUE_2664, ISSUE_779],
+  },
+  // Suzhou numerals (蘇州碼子) that Unicode gives a compatibility decomposition to one ideograph.
+  ...[
+    ['十', '〸'],
+    ['卄', '〹'],
+    ['卅', '〺'],
+  ].map(([han, numeral]) => ({
+    id: han,
+    reference: han,
+    forms: [
+      { text: han, script: 'han', tier: /** @type {EvidenceTier} */ ('attested') },
+      { text: numeral, script: 'suzhou', tier: /** @type {EvidenceTier} */ ('attested') },
+    ],
+    sources: [UCD, ISSUE_779],
+  })),
+  // Suzhou numerals drawn like one Han component. 〢 〥 〧 〨 〩 look like no single one.
+  ...[
+    ['川', '〣'],
+    ['亠', '〦'],
+  ].map(([han, numeral]) => ({
+    id: han,
+    reference: han,
+    forms: [
+      { text: han, script: 'han', tier: /** @type {EvidenceTier} */ ('attested') },
+      { text: numeral, script: 'suzhou', tier: /** @type {EvidenceTier} */ ('editorial') },
+    ],
+    sources: [ISSUE_779],
   })),
 ]
 

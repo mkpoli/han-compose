@@ -4,7 +4,7 @@
 // description it corrects, the SHA-256 outlines of the glyphs it was read against, and the parts it
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
-import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, targetFor, union } from './geometry.js'
+import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, rings, targetFor, union } from './geometry.js'
 import { outlineDigest } from './sha256.js'
 import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
@@ -213,6 +213,21 @@ function shifted(part, move) {
     return { ...contour, light, heavy }
   })
   return revised(part, contours)
+}
+
+/** The underside of 屮's base bar in the part's own units, read halfway between the stem and the
+ *  left arm and halfway to the right one. Null where either side has no ink. */
+function sproutBase(part, size = 512) {
+  const contours = part.part.contours, mask = fill(rings(contours, contours.map(c => c.light)), size, part.source)
+  const unders = [0.3, 0.7].map(across => {
+    const col = Math.round(across * size)
+    let row = 0
+    while (row < size && !mask[row * size + col]) row++
+    if (row === size) return null
+    while (row < size && mask[row * size + col]) row++
+    return part.source[3] - row / size * heightOf(part.source)
+  })
+  return unders.includes(null) ? null : unders
 }
 
 /** A part with some contours replaced; the part's flags stay, and its box unless `box` is given. */
@@ -2286,6 +2301,30 @@ export const COMPONENT_FIXES = {
         return 0
       })
       return parts.map(part => part === stop ? body : part === bar ? line : part)
+    },
+  },
+  // ⿻屮一 as 𦫹 and 𮡩 draw it: the 一 crosses the stem below 屮's base, 38% of the way from the
+  // base down to the foot (32% to 43% in Noto Sans CJK, Noto Serif CJK and TW-Kai), and runs a little
+  // wider than the arms. At the height it has on its own it would lie along the base and not be seen.
+  // The arms of 屮 alone stand on feet that reach the 一; 𦫹 has none in Sans and short ones elsewhere.
+  '⿻屮一': {
+    glyphs: {},
+    apply(parts, composer) {
+      const sprout = partFrom(parts, 'glyph 屮'), bar = parts.find(part => part !== sprout)
+      if (!sprout || !bar || parts.length !== 2) return parts
+      const unders = sproutBase(sprout), line = boxOf(bar)
+      if (!unders || heightOf(line) > 0.3 * widthOf(line)) return parts
+      const [x0, y0, x1] = sprout.source, width = x1 - x0, kept = composer?.fontStyle === 'sans' ? 0 : 0.35
+      // The sweeping foot of the stem lies lower than the arms' feet, past half the way down.
+      const body = shifted(sprout, (x, y) => {
+        const under = x < x0 + 0.2 * width ? unders[0] : x > x1 - 0.2 * width ? unders[1] : null
+        return under === null || y >= under || y < (under + y0) / 2 ? 0 : (under - y) * (1 - kept)
+      })
+      const [left, foot, right] = boxOf(body), [, sy] = scaleOf(sprout)
+      const base = sprout.target[1] + ((unders[0] + unders[1]) / 2 - y0) * sy
+      const middle = base - 0.38 * (base - foot), half = heightOf(line) / 2, over = 0.04 * (right - left)
+      return parts.map(part => part === sprout ? body
+        : { ...bar, target: mapped(bar.target, line, [left - over, middle - half, right + over, middle + half]) })
     },
   },
   // ⿱𠂉一: the cut of 監's right side leaves the 一 short; as the component's lower line it runs

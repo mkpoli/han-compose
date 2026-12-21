@@ -27,7 +27,9 @@ so the image is shared under CC BY-SA 3.0.
 han-compose lays out ⿰ ⿱ ⿲ ⿳, the enclosures ⿴ to ⿺ and ⿼ ⿽, the overlay ⿻, the reflection ⿾
 and the half-turn ⿿. The right-hand enclosures ⿼ and ⿽ use the enclosing outline's opening or a
 default box when no opening is found; their placement is approximate and can differ substantially
-from a designed glyph. 〾 draws its operand as it is.
+from a designed glyph. A side-by-side pair overlaid on a part with one stem down its middle
+is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
+〾 draws its operand as it is.
 
 ㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
 Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
@@ -57,7 +59,8 @@ uv run scripts/compose_ids.py draw-many sequences.txt out/
 ```
 
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
-and lists those it cannot draw.
+with CJK compatibility ideographs kept as written (艹 U+FA5E is the split grass head), and lists those
+it cannot draw.
 
 Every command takes `--style sans` (the default), `--style serif`, `--style woodblock`, `--style fangsong`,
 `--style regular` or `--style pen-writing`. Each style has its own fonts and models: a style's model is cached as
@@ -143,11 +146,24 @@ gains `+kin`.
 when copying the folder out:
 
 ```sh
-uv run scripts/compose_ids.py export-web out/ --parity 500 --held-out 300 --workers 4
+uv run scripts/compose_ids.py export-web out/ --parity 500 --held-out 300
 uv run scripts/compose_ids.py export-web-pack out/
 uv run scripts/compose_ids.py redraw-parity out/ --style pen-writing   # the parity rows again, after a composer change
 rclone copy out/ <remote>:<bucket>/<version>/ --exclude '.work/**'
 ```
+
+`export-web-compare OLD NEW` compares two packed exports of one style key by key, leaving out what
+names the export (its version and commit), and prints what differs as JSON. It exits 0 when every
+record, host list and top-level file reads the same, so the new folder need not be uploaded or pinned:
+
+```sh
+uv run scripts/compose_ids.py export-web-compare published/ out/
+```
+
+In Typst, the package in [`typst/`](typst/README.md) sets a composed character inline as text:
+`#han("⿰亻哥")`. `han-compose-typst` draws the document's sequences from a checkout's Python
+composer when run in one (or with `--python-project`), and from the public exports otherwise;
+`--published` forces the exports.
 
 Fonts download to `cache/fonts/` on first use. `$HAN_COMPOSE_CACHE` points the cache elsewhere.
 `COMPOSE_GUIDE` points at a folder of `guide-*.onnx`.
@@ -236,6 +252,12 @@ undecomposed; KanjiVG (CC BY-SA 3.0) supplies component ownership when a host is
 from KanjiVG-assisted cuts are shared alike, with its notice kept. The `export-web` manifest carries
 the same notices for the data it writes.
 
+A local [han-decompose v0.1.0 release](https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0)
+supplies accepted contour partitions before KanjiVG and geometry; the CLI reads
+`HAN_DECOMPOSE_RELEASE` or `~/.cache/han-decompose/release/v0.1.0` when present.
+Cuts require the exact font file, variation selector and expanded tree, with the composer's
+variant and host checks; exports include the release's source attributions and licence texts.
+
 [KAGE](https://github.com/kamichikoichi/kage-engine), created by Koichi Kamichi, and the
 [GlyphWiki](https://glyphwiki.org/) contributors developed a system for drawing characters from
 reusable strokes and components. Their work is a predecessor to character composition here. The
@@ -243,3 +265,15 @@ serif style also uses [Jigmo](https://kamichikoichi.github.io/jigmo/), generated
 GlyphWiki glyph data and released under CC0 1.0, for parts Noto Serif CJK does not draw; the fangsong
 style uses it the same way for ideographs [Zhuque Fangsong](https://github.com/TrionesType/zhuque)
 does not draw. The woodblock style reads [Nôm Na Tống](https://github.com/nomfoundation/font) and no other font.
+
+## Related neural approaches
+
+han-compose takes a component- and rule-based route, cutting outlines from existing fonts and
+placing them by IDS structure. Neural generative models explore the same problem from learned
+representations of IDS strings, components, and reference glyphs:
+
+- **IM-Font** (*IDS-Guided Multi-Stage Diffusion for One-Shot Chinese Font Generation*, Liu et al., *The Visual Computer*): IDS structural embeddings guiding multi-stage diffusion for one-shot font generation ([paper](https://doi.org/10.1007/s00371-026-04694-6), [code](https://github.com/ZhangRan-lucky/IM-Font)).
+- **IF-Font** (*Ideographic Description Sequence-Following Font Generation*, Chen et al., NeurIPS 2024): hierarchical IDS encoding paired with discrete token prediction ([paper](https://proceedings.neurips.cc/paper_files/paper/2024/hash/19ded4cfc36a7feb7fce975393d378fd-Abstract-Conference.html), [code](https://github.com/Stareven233/IF-Font)).
+- **Component-composition vector font generation** (*Efficient and Scalable Chinese Vector Font Generation via Component Composition*, Song et al., 2024): spatial transformer networks predicting affine transformations over reusable Bézier components ([paper](https://arxiv.org/abs/2404.06779)).
+- **FontDiffuser** (*One-Shot Font Generation via Denoising Diffusion with Multi-Scale Content Aggregation and Style Contrastive Learning*, Yang et al., AAAI 2024): denoising diffusion with multi-scale content aggregation and style contrastive refinement ([paper](https://arxiv.org/abs/2312.12142), [code](https://github.com/yeungchenwa/FontDiffuser)).
+- **Diff-Font** (*Diffusion Model for Robust One-Shot Font Generation*, He et al., IJCV): diffusion conditioned on stroke- and component-level attributes ([paper](https://arxiv.org/abs/2212.05895), [code](https://github.com/Hxyz-123/Font-diff)).

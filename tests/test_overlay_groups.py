@@ -18,6 +18,10 @@ def cutter(characters):
     made.c = SimpleNamespace(font=SimpleNamespace(glyph=glyphs.get), bases={})
     made._bases_of = {}
     made.entries = {char: K.Entry(root, ["M0 0"] * len(outlines)) for char, (root, outlines) in characters.items()}
+    # Each KanjiVG stroke runs across its outline's box.
+    strokes = {id(made.entries[char]): [np.array([[c.box[0], c.box[1]], [c.box[2], c.box[3]]]) for c in outlines]
+               for char, (_, outlines) in characters.items()}
+    made._strokes_em = lambda entry, box: strokes[id(entry)]
     made._owners = {char: [{k} for k in range(len(outlines))] for char, (_, outlines) in characters.items()}
     return made, glyphs
 
@@ -40,6 +44,20 @@ def test_a_stack_or_a_row_of_the_same_components_is_no_overlay():
         "褒": (K.Group("褒", None, [], [K.Group("呆", None, [], [K.Group("口", "top", [0]), K.Group("木", "bottom", [1, 2])])]), STACKED),
         "杏": (K.Group("杏", None, [], [K.Group(None, None, [], [K.Group("木", "left", [0]), K.Group("口", "right", [1])])]), BESIDE)})
     assert K.groups_like(made, ("⿻", "木", "口"), set()) == []
+
+
+def test_a_fused_outline_still_tells_a_stack_from_a_crossing():
+    # A static font may draw 口 and 木 as one outline; the group's component boxes are those of the
+    # strokes KanjiVG maps onto the glyph, not of the outlines its contours keep.
+    stacked, _ = cutter({
+        "褒": (K.Group("褒", None, [], [K.Group("呆", None, [], [K.Group("口", "top", [0]), K.Group("木", "bottom", [1, 2])])]), STACKED)})
+    stacked._owners["褒"] = [set(range(3))] * 3
+    assert K.group_cut(stacked, "褒", stacked.entries["褒"].root.groups[0])[1] == [[0, 1], [0, 1], [0, 1]]
+    assert K.groups_like(stacked, ("⿻", "木", "口"), set()) == []
+    through, _ = cutter({
+        "速": (K.Group("速", None, [], [K.Group("束", None, [], [K.Group("木", None, [0, 1]), K.Group("口", None, [2])])]), THROUGH)})
+    through._owners["速"] = [set(range(3))] * 3
+    assert [char for char, _ in K.groups_like(through, ("⿻", "木", "口"), set())] == ["速"]
 
 
 def test_operands_that_only_touch_do_not_cross():
@@ -112,8 +130,10 @@ def test_the_export_lists_a_group_by_its_components_with_what_the_crossing_test_
         "褒": (K.Group("褒", None, [], [K.Group("呆", None, [], [K.Group("口", "top", [0]), K.Group("木", "bottom", [1, 2])])]), STACKED)},
         japanese="速")
     assert web_export.groups_for(composer, "口木") == [
-        {"r": 0, "h": "速", "v": 1, "j": 1, "gn": ["木", "口"], "gc": [[0], [0], [1]], "c": {"b": [0.0, 0.0, 100.0, 100.0], "k": [0, 1, 2], "kv": 1}},
-        {"r": 1, "h": "褒", "v": 1, "j": 0, "gn": ["口", "木"], "gc": [[0], [1], [1]], "c": {"b": [0.0, 0.0, 100.0, 100.0], "k": [0, 1, 2], "kv": 1}},
+        {"r": 0, "h": "速", "v": 1, "j": 1, "gn": ["木", "口"], "gc": [[0], [0], [1]],
+         "gb": [[0.0, 0.0, 100.0, 100.0], [20.0, 30.0, 80.0, 70.0]], "c": {"b": [0.0, 0.0, 100.0, 100.0], "k": [0, 1, 2], "kv": 1}},
+        {"r": 1, "h": "褒", "v": 1, "j": 0, "gn": ["口", "木"], "gc": [[0], [1], [1]],
+         "gb": [[20.0, 60.0, 80.0, 100.0], [0.0, 0.0, 100.0, 50.0]], "c": {"b": [0.0, 0.0, 100.0, 100.0], "k": [0, 1, 2], "kv": 1}},
     ]
     assert web_export.groups_for(composer, "木木") == []
     # A stack is listed too: which groups cross depends on how the overlay's operands divide them.
@@ -126,22 +146,22 @@ def test_the_export_lists_a_group_by_its_components_with_what_the_crossing_test_
 def test_a_listed_group_crosses_where_the_drawing_takes_it():
     from han_compose import web_export
 
-    composer, glyphs = exported({
+    composer, _ = exported({
         "速": (K.Group("速", None, [], [K.Group("束", None, [], [K.Group("木", None, [0, 1]), K.Group("口", None, [2])])]), THROUGH),
         "褒": (K.Group("褒", None, [], [K.Group("呆", None, [], [K.Group("口", "top", [0]), K.Group("木", "bottom", [1, 2])])]), STACKED)})
     node = ("⿻", "木", "口")
     taken = {char for char, _ in K.groups_like(composer.kvg, node, set())}
     for record in web_export.groups_for(composer, "口木"):
-        boxes = [glyphs[record["h"]].contours[k].box for k in record["c"]["k"]]
-        assert K.across(node, record["gn"], record["gc"], boxes) == (record["h"] in taken)
+        assert K.across(node, record["gn"], record["gb"]) == (record["h"] in taken)
     assert taken == {"速"}
 
 
-def test_an_outline_holding_strokes_of_two_components_is_neither_operands_own():
-    # 木's bar and 口 drawn as one outline: 口 has none of its own, so the group cannot be told apart.
+def test_a_box_that_holds_no_component_of_the_other_operand_cannot_cross():
+    # A group whose operands both name 木 can still be listed; one holding no box for a side cannot
+    # be told apart.
     root = K.Group("速", None, [], [K.Group("束", None, [], [K.Group("木", None, [0, 1]), K.Group("口", None, [2])])])
-    made, _ = cutter({"速": (root, THROUGH[:2])})
-    made._owners["速"] = [{0}, {1, 2}]
-    kept, held = K.group_cut(made, "速", root.groups[0])
-    assert (kept, held) == ([0, 1], [[0], [0, 1]])
-    assert K.across(("⿻", "木", "口"), ["木", "口"], held, [c.box for c in THROUGH[:2]])
+    made, _ = cutter({"速": (root, THROUGH)})
+    kept, held, boxes = K.group_cut(made, "速", root.groups[0])
+    assert (kept, held) == ([0, 1, 2], [[0], [0], [1]])
+    assert K.across(("⿻", "木", "口"), ["木", "口"], boxes)
+    assert K.across(("⿻", "一", "口"), ["木", "口"], boxes)

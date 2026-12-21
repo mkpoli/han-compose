@@ -31,6 +31,33 @@ export function variationSequences(base, { fetch: get = download } = {}) {
   return list
 }
 
+/** @type {Map<string, string[]> | null} */
+let compatibilityByBase = null
+/** The CJK compatibility ideograph a standardized variation sequence stands for: 艹 U+8279 U+FE01 is
+ *  艹 U+FA5E, 勺 U+52FA U+FE01 is 勺 U+2F828. StandardizedVariants.txt gives each compatibility
+ *  ideograph its unified ideograph with U+FE00 onward, counted in code point order among the
+ *  compatibility ideographs of that unified ideograph. Null for any other key.
+ *  @param {string} key */
+export function compatibilityIdeograph(key) {
+  const chars = [...key]
+  if (chars.length !== 2) return null
+  const selector = chars[1].codePointAt(0) ?? 0
+  if (selector < 0xFE00 || selector > 0xFE0F) return null
+  if (!compatibilityByBase) {
+    compatibilityByBase = new Map()
+    for (const [first, last] of [[0xF900, 0xFAFF], [0x2F800, 0x2FA1F]]) {
+      for (let point = first; point <= last; point++) {
+        const char = String.fromCodePoint(point), unified = char.normalize('NFC')
+        if (unified === char) continue
+        const list = compatibilityByBase.get(unified) ?? []
+        list.push(char)
+        compatibilityByBase.set(unified, list)
+      }
+    }
+  }
+  return compatibilityByBase.get(chars[0])?.[selector - 0xFE00] ?? null
+}
+
 // Unicode IVD 2026-08-03, U+8279. Adobe-Japan1 CIDs 14197, 14198 and 14199
 // correspond respectively to MJ021481, MJ030293 and MJ030292. FE00 and FE01
 // are the standardized variants for compatibility ideographs FA5D and FA5E.
@@ -82,6 +109,16 @@ const partKeys = new Map([
 /** Minimum contour count required for a host cut of a split/inward grass part (rejects 1-contour 艹 cuts). */
 export const MIN_VARIANT_CONTOURS = new Map([
   ['卝', 2], ['⺿', 2], ['⻀', 2],
+])
+
+/** Parts with dots that stand apart, by the place their hosts hold them in, with how many dots make
+ *  a row and how many a column (0 where the dots form no columns). Some hosts give such a dot to the
+ *  neighbouring part: the lower right dot of 雨 in Nôm Na Tống's 靄 goes to 謁, both lower dots in
+ *  Zhuque Fangsong's 霏 to 非, and the fourth dot of 魚 in Kureedo's 魞 to 入.
+ *  @type {ReadonlyMap<string, { place: string, row: number, column: number }>} */
+export const DOTTED_PARTS = new Map([
+  ['雨', { place: 'T', row: 2, column: 2 }],
+  ['魚', { place: 'L', row: 4, column: 0 }],
 ])
 
 /** Compositional part key for form/cut lookup (`卝` -> `⻀`, `⺅` -> `亻`, Kangxi Radicals U+2F00..U+2FD5 -> Unified Ideographs, grass variants -> `艹`/`⺿`/`⻀`). @param {string} text */

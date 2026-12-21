@@ -28,7 +28,7 @@ Five are public ([Exports](#exports)), and `compose` fetches only the files a se
 import { writeFile } from 'node:fs/promises'
 import { compose, drawingSvg, fromUrl } from 'han-compose'
 
-const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/')
+const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/')
 
 const drawing = await compose(source, '⿰亻哥')
 await writeFile('out.svg', drawingSvg(drawing))
@@ -49,11 +49,12 @@ One source serves any number of sequences and keeps what it has loaded.
 
 ```js
 const EXPORTS = {
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-serif-compose-layout-v4-serif-f7/',
-  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/9f797e2322d2-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://ids-input-composer.mkpoli.workers.dev/c14ee5e08798-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/ce3eaafda8f9-kaisho-compose-layout-v4-kaisho-f7/',
+  sans: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
+  serif: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-serif-compose-layout-v4-serif-f7/',
+  woodblock: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-woodblock-compose-layout-v4-woodblock-f7/',
+  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-fangsong-compose-layout-v4-fangsong-f7/',
+  regular: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-regular-compose-layout-v4-regular-f7/',
+  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-pen-writing-compose-layout-v4-pen-writing-f7/',
 }
 
 // `fontStyle` names the export's style. It defaults to 'sans'.
@@ -124,7 +125,7 @@ nothing may be taken from.
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |
 | `⿸广⿰KO` | Letters and digits of Latin, Greek, Cyrillic, kana and Hangul as parts. |
 | `⿰ㄱㅏ` | Hangul letters, drawn as the syllable they spell. |
-| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them. |
+| `者󠄁` | A variation sequence, drawn as the glyph the font maps it to. The sans and serif exports hold them; a sequence neither holds is drawn from Jigmo, where Jigmo has a glyph of its own for it. |
 | `⿺辶󠄁禺󠄁` | A variation sequence as a part: laid out as its base character is, in the sequence's own shape. |
 
 ## In a page
@@ -137,7 +138,7 @@ before it, whose promise rejects with an `AbortError`, as does a drawing that ou
 import { composerPreview, drawingSvg } from 'han-compose'
 
 const preview = composerPreview({
-  base: 'https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/',
+  base: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
 })
 preview.warm() // start the Worker and read the export before the first drawing
 
@@ -249,13 +250,16 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 | `/host` | `hostSource`, `HOST_OUTLINES`: outlines a host supplies for entity references |
 | `/src/<name>.js` | Every other module of the engine |
 
+`han-compose-typst` draws the sequences a Typst document asks for into the glyph table the
+[Typst package](https://github.com/mkpoli/han-compose/tree/main/typst) reads.
+
 ## Develop
 
 ```sh
 bun install
 bun run check                 # the types the declarations are made from
 bun run test                  # the engine, its loader, the Worker, the bundled outlines
-bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/6290a89809fd-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
+bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
 ```

@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test'
 import { commands, makePart, placed } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
+import { balanceUnderArch, sideClearance } from '../src/interlock-space.js'
 import { compose, createSource } from '../src/loader.js'
 import { constants, files } from './fixtures/small-export.js'
 
@@ -210,4 +211,84 @@ it('fits what an arch holds again after a static face has weighted it', async ()
   }
   composer.compose('⿱厃口')
   expect(order.slice(-3)).toEqual(['staticBalance', 'clearInterlocks', 'settleJoints'])
+})
+
+it('leaves a gap between an arch and what it holds in a static face', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const gap = (/** @type {boolean} */ staticFace, top = 497) => {
+    const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+    composer.staticFace = staticFace
+    const leg = part([0, 0, 300, 300], [600, 500, 900, 800], 80)
+    const held = part([0, 0, 800, top - 100], [100, 100, 900, top], 80)
+    composer.interlocked = [[[leg], [held], 0]]
+    composer.clearInterlocks([leg, held])
+    return leg.target[1] - held.target[3]
+  }
+  expect(gap(true)).toBeGreaterThanOrEqual(12)
+  expect(gap(true, 525)).toBeGreaterThanOrEqual(12)
+  expect(gap(false)).toBe(3)
+})
+
+it('keeps what a holding arch holds centred when one side of it is crowded in a static face', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+  const leg = part([0, 0, 300, 800], [870, 0, 1170, 800], 80)
+  const held = part([0, 0, 800, 500], [100, 100, 900, 600], 80)
+  composer.interlocked = [[[leg], [held], 0, true]]
+  composer.clearInterlocks([leg, held])
+  expect(held.target[2]).toBeLessThan(870)
+  expect((held.target[0] + held.target[2]) / 2).toBeCloseTo(500, 6)
+})
+
+it('stands what an arch holds about as clear of one sweep as of the other', () => {
+  const sweeps = () => [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  // 250 units clear on the left and 30 on the right.
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(balanceUnderArch(sweeps(), held, 200)).toBe(true)
+  const [left, right] = sideClearance(sweeps(), held)
+  expect(Math.abs((left ?? 0) - (right ?? 0))).toBeLessThan(20)
+  expect(Math.abs(held[0].target[0] - 296)).toBeLessThan(8)
+  expect(held[0].target[2] - held[0].target[0]).toBeCloseTo(420, 6)
+})
+
+it('slides what an arch holds no further than it is allowed', () => {
+  const sweeps = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(balanceUnderArch(sweeps, held, 40)).toBe(true)
+  expect(held[0].target[0]).toBeCloseTo(360, 6)
+})
+
+it('leaves a part that is nearly as clear on both sides where the layout put it', () => {
+  const sweeps = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [294, 100, 714, 400], 40)]
+  expect(balanceUnderArch(sweeps, held, 200)).toBe(false)
+  expect(held[0].target).toEqual([294, 100, 714, 400])
+})
+
+it('leaves a part where the layout put it when a sweep faces it on one side only', () => {
+  const sweep = [part([0, 0, 50, 600], [850, 200, 900, 800], 50)]
+  const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+  expect(sideClearance(sweep, held)[0]).toBeNull()
+  expect(balanceUnderArch(sweep, held, 200)).toBe(false)
+  expect(held[0].target).toEqual([400, 100, 820, 400])
+})
+
+it('balances what 𡗗 holds in a static face and leaves it under a roof', async () => {
+  const loaded = source()
+  await compose(loaded, '⿱厃口', { fontStyle: 'fangsong' })
+  const left = (/** @type {string} */ top, staticFace = true) => {
+    const composer = new Composer(loaded.store(), { fontStyle: 'fangsong' })
+    composer.staticFace = staticFace
+    const arch = [part([0, 0, 50, 600], [100, 200, 150, 800], 50), part([0, 0, 50, 600], [850, 200, 900, 800], 50),
+      part([0, 0, 800, 40], [100, 760, 900, 800], 40)]
+    const held = [part([0, 0, 420, 300], [400, 100, 820, 400], 40)]
+    composer.space(1, [arch, held], false, true, [top, '口'])
+    expect(composer.interlocked.length).toBe(1)
+    return held[0].target[0]
+  }
+  expect(Math.abs(left('𡗗') - 296)).toBeLessThan(12)
+  expect(left('人')).toBe(400)
+  expect(left('𡗗', false)).toBe(400)
 })

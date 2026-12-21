@@ -27,8 +27,12 @@ export function clearHookContacts(composer, parts) {
     const frame = bounds([outer])
     const siblings = parts.filter(p => p !== outer && p !== inner && !p.cut && p.empty === undefined)
     if (['glyph 百', 'cells 百'].includes(inner.origin) && refineBai(composer, outer, inner, siblings, footprint)) continue
-    if (composer.collide([outer], [inner], footprint, 256) < 0.01) continue
-    let target = hookSeat(composer, inner, [outer, ...siblings], footprint, frame, [1, 0.975, 0.95])
+    const bareHook = outer.sharedFrame === 'bare-hook-layout'
+    const near = bareHook && grown(fill(groupRings([outer], 32), 512, footprint), 512, 3)
+    const cramped = near && fill(groupRings([inner], 32), 512, footprint).some((v, j) => v && near[j])
+    if (!cramped && composer.collide([outer], [inner], footprint, bareHook ? 512 : 256) < (bareHook ? 1e-6 : 0.01)) continue
+    let target = hookSeat(composer, inner, [outer, ...siblings], footprint, frame,
+      bareHook ? [1, 0.975, 0.95, 0.92, 0.88] : [1, 0.975, 0.95], null, bareHook ? 2 : 1)
     if (!target && composer.fontStyle === 'fangsong' && ['glyph 百', 'cells 百'].includes(inner.origin)) {
       const hook = baiReference(composer, outer, frame)?.hook
       if (hook && (!siblings.length || composer.collide(siblings, [hook], footprint, 256) === 0)) {

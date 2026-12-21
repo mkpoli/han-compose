@@ -78,8 +78,6 @@ test('keeps the FangSong stems at native weight when standalone components fill 
 
 test('preserves the foot and stem proportions of 乐 in nested slots', async () => {
   const key = '#(丿𠃊)', input = { ...files, ...shards('g', [['乐', { G: records.sans.乐 }]]) }
-  // Compare placement at the same master in the donor and both layouts.
-  input['manifest.json'] = JSON.stringify({ ...JSON.parse(input['manifest.json']), heavy: 400 })
   const source = createSource(async name => input[name] ? Uint8Array.from(Buffer.from(input[name])).buffer : null)
   const ratio = contours => {
     const box = union(contours.map(pointsBox)), size = 300
@@ -92,7 +90,8 @@ test('preserves the foot and stem proportions of 乐 in nested slots', async () 
   const host = partOf(records.sans.乐), native = [1, 4, 5].map(i => host.contours[i])
   const expected = ratio(rings(native, native.map(c => c.light)))
   for (const layout of ['auto', 'cells']) for (const ids of ['⿰' + key + '木', '⿲木' + key + '木']) {
-    const { parts } = await compose(source, ids, { layout })
+    // Compare placement at the same master in the donor and both layouts.
+    const { parts } = await compose(source, ids, { layout, plain: true })
     const frame = parts.find(p => p.origin.includes('cut from 乐'))
     expect(frame).toBeDefined()
     expect(Math.abs(ratio(pathRings(frame.d)) / expected - 1)).toBeLessThan(0.08)
