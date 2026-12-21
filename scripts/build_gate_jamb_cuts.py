@@ -55,7 +55,7 @@ STATIC_TOP_INNER_CUTS: dict[str, tuple[tuple[float, float, float, float], tuple[
     "woodblock": ((386, 666, 490, 771), (530, 666, 620, 771)),
     "regular": ((390, 518, 490, 625), (550, 554, 636, 645)),
     "fangsong": ((386, 592, 480, 684), (535, 590, 632, 678)),
-    "pen-writing": ((375, 593, 445, 687), (530, 596, 599, 685)),
+    "pen-writing": ((375, 580, 445, 687), (530, 596, 599, 685)),
 }
 
 
@@ -332,6 +332,21 @@ def _extract_tong_corner_cap(
         cap.append(("lineTo", ((start_pt[0] + dx, start_pt[1] + dy - 22.0),)))
         cap.append(("closePath", ()))
         return [cap]
+    if style == "pen-writing":
+        # ops 4..8 of 同's 口 (c2) outer contour: rounded Kureedo 橫折 corner
+        c2 = _split_contours(rp.value)[2]
+        dx, dy = -234.0, 198.0
+        sub = c2[4:9]
+        start_pt = c2[3][1][-1]
+        end_pt = sub[-1][1][-1]
+        cap = [("moveTo", ((start_pt[0] + dx, start_pt[1] + dy),))]
+        for op, pts in sub:
+            cap.append((op, tuple((x + dx, y + dy) for x, y in pts)))
+        cap.append(("lineTo", ((end_pt[0] + dx, end_pt[1] + dy - 22.0),)))
+        cap.append(("lineTo", ((start_pt[0] + dx - 34.0, end_pt[1] + dy - 22.0),)))
+        cap.append(("lineTo", ((start_pt[0] + dx - 34.0, start_pt[1] + dy),)))
+        cap.append(("closePath", ()))
+        return [cap]
     return []
 
 
@@ -353,7 +368,7 @@ def _extract_static_open_top(
         raise ValueError(f"Unsupported static style: {style}")
     left_res = _subtract_rect(left_src, left_cut)
     right_res = _subtract_rect(right_src, right_cut)
-    if style in ("regular", "fangsong"):
+    if style in ("regular", "fangsong", "pen-writing"):
         cap = _extract_tong_corner_cap(tt, style)
         left_res = _union_paths(left_res, cap)
     return left_res, right_res
