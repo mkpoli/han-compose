@@ -15,6 +15,7 @@ import { svgPart } from './u26201-part.js'
 import { rateRenderChoice } from './rate-forms.js'
 import { ASCENT, commands, fill, makePart, mapped, partInk, pathRings, placed, pointsBox, svgPath, union, windingOf, wound } from './geometry.js'
 import constants from './constants.json' with { type: 'json' }
+import { containsYaoVariant, replaceYaoInPart } from './yao-surgical.js'
 
 /** @type {Record<string,{contours:string[][],forms:Record<string,number[][]>}>} */
 const faces = {sans, serif, regular, 'pen-writing':pen, fangsong, woodblock}
@@ -84,19 +85,33 @@ export function ratePart(text, style) {
   const data = faces[style]
   if (!choice || !data) return null
   const { host, index, returning, returningForm } = choice
-  const key = [style, host, index, returningForm ?? returning].join(':')
+  const surgical = style === 'sans' && host === '率' && containsYaoVariant(text)
+  const key = [style, host, index, returningForm ?? returning, surgical].join(':')
   let part = cache.get(key)
   if (!part) {
     // Each entry names a synthetic cell with a separable center. The same
     // body and center precede either side setting in the reviewed contour arrays.
     const [startCell, first, end] = /** @type {Record<string,Record<string,number[]>>} */ (slots)[style][host]
-    const cell = returning ? startCell + index % 2 : index
+    const cell = surgical ? startCell + index % 2 : returning ? startCell + index % 2 : index
     const contours = data.forms[host][cell].map(i => {
       const [ops, coords] = data.contours[i]
       const points = coords.split(' ').map(Number)
       return {ops:commands(ops), light:points, heavy:points}
     })
-    if (returning) {
+    if (surgical) {
+      // The detached/strokes cell has a contiguous native five-stroke center.
+      // All four explicit 幺 forms share the folded cell's surrounding strokes.
+      const nativeContours = data.forms[host][3].slice(first, end).map(i => {
+        const [ops, coords] = data.contours[i]
+        const points = coords.split(' ').map(Number)
+        return { ops: commands(ops), light: points, heavy: points }
+      })
+      const native = makePart(nativeContours)
+      const formId = returningForm ?? (index >= 2 ? 'detached' : 'folded')
+      const edited = replaceYaoInPart(native, '幺', [[]], [{ index: 0, path: [], formId }], native.box, false, { fontStyle: style })
+      if (!edited) return null
+      part = wound(makePart([...contours.slice(0, first), ...edited[0].part.contours, ...contours.slice(end)]))
+    } else if (returning) {
       const surround = wound(makePart([...contours.slice(0, first), ...contours.slice(end)]))
       const originalCenter = makePart(contours.slice(first, end))
       const center = matchedReturning(originalCenter, style, returningForm ?? 'returning')

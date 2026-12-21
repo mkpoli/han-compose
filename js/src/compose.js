@@ -1964,15 +1964,22 @@ export class Composer {
     const pair = this.yaoChoice(text)
     const form = this.standaloneYao(text)
     if (pair || form) {
-      let part = form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair)
+      const nativeFormByFace = { woodblock: 'folded', regular: 'folded', fangsong: 'folded', 'pen-writing': 'detached' }
+      const useNativeYao = form && atRoot && nativeFormByFace[/** @type {keyof typeof nativeFormByFace} */ (this.fontStyle)] === form.id ? this.drawnGlyph('幺') : null
+      let part = useNativeYao ?? (form ? yaoPart(form.id, this.fontStyle) : u26201Part(pair))
       if (form && !atRoot) {
         const nativeYao = this.drawnGlyph('幺')
         if (nativeYao) part = matchedYaoForTarget(form.id, nativeYao, region, this.fontStyle)
       }
       const target = atRoot ? mapped(part.box, componentConstants.face, region) : region
       const faceNames = { 'pen-writing': 'Kureedo', sans: 'Noto Sans CJK', fangsong: '朱雀仿宋', regular: 'TW-Kai', woodblock: 'Nôm Na Tống' }
+      const faceCustom = form && (
+        useNativeYao
+        || (this.fontStyle === 'sans' && (form.id === 'folded' || form.id === 'detached'))
+        || ((form.id === 'returning' || form.id === 'folded-returning') && this.fontStyle in faceNames)
+      )
       const origin = form
-        ? ((form.id === 'returning' || form.id === 'folded-returning') && this.fontStyle in faceNames ? `${faceNames[/** @type {keyof typeof faceNames} */ (this.fontStyle)]} · 幺（重繪）` : 'Noto Serif CJK · 幺（重繪）')
+        ? (faceCustom && this.fontStyle in faceNames ? `${faceNames[/** @type {keyof typeof faceNames} */ (this.fontStyle)]} · 幺${useNativeYao ? '' : '（重繪）'}` : 'Noto Serif CJK · 幺（重繪）')
         : '文津宋體 · 𦈁'
       return [{ ...placed(part, part.box, target, partInk(part), origin), fixed: true }]
     }
