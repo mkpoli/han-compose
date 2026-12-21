@@ -87,6 +87,16 @@ def test_a_lone_cut_may_run_a_stroke_further_than_the_glyph():
     assert not stroke_check.kept(whole, short, [short] * 4, drawing, compose._aspect_of(whole), *rule)
 
 
+def test_a_bolder_piece_is_measured_at_the_narrower_stroke():
+    """A bolder piece cannot hide a patch the glyph's stroke width shows."""
+    whole, short = compose.Part(shell() + feet()), compose.Part(shell()[:5] + [rect(160, 700, 260, 760)] + feet())
+    key = stroke_check.aspect_key(compose._aspect_of(whole))
+    bold, fine = stroke_check.Drawing(drawing(whole, key).mask, 40), stroke_check.Drawing(drawing(short, key).mask, 4)
+    assert stroke_check.pair_width(bold, fine) == 4
+    assert stroke_check.defects(bold, fine)[1] > stroke_check.GLYPH_LIMIT
+    assert not stroke_check.agrees(bold, fine, stroke_check.GLYPH_LIMIT)
+
+
 def test_a_piece_knows_its_own_cut_among_its_fellows():
     """The piece's own host, cut the same, is told by the boxes of its outlines."""
     whole = compose.Part(shell() + feet())

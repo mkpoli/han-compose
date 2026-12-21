@@ -48,9 +48,9 @@ it('enforces the rule-registry ratchet: every rule has valid metadata and every 
     }
   }
 
-  // Every literal ruleOn('...') call in compose.js and component-fixes.js must be registered.
+  // Every literal ruleOn('...') call in the composition rule modules must be registered.
   const srcDir = join(import.meta.dirname, '..', 'src')
-  for (const file of ['compose.js', 'component-fixes.js']) {
+  for (const file of ['compose.js', 'component-fixes.js', 'canopy-layout.js']) {
     const text = readFileSync(join(srcDir, file), 'utf8')
     for (const match of text.matchAll(/ruleOn\('([a-z0-9-]+)'/g)) {
       expect(RULES_BY_ID.has(match[1])).toBe(true)
