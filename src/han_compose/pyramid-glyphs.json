@@ -1,5 +1,5 @@
 {
-  "source": "BabelStone IDS, https://www.babelstone.co.uk/CJK/IDS.TXT, Andrew West (魏安); File Date 2025-06-27, sha256:cc2a0a97e6a51ed6ebe59870ef2af66e83f3c3c27387d79b4441bb2d791d78b1",
+  "source": "ids-input (ids-project.tsv, zi-tools-rows.tsv.gz lv0); MIT (https://github.com/mkpoli/ids-input)",
   "entries": [
     {
       "char": "㐂",
@@ -214,6 +214,12 @@
     {
       "char": "聶",
       "part": "耳",
+      "sequence": "⿱耳⿰耳耳",
+      "pair": "⿰耳耳"
+    },
+    {
+      "char": "聶",
+      "part": "耳",
       "sequence": "⿱耳聑",
       "pair": "⿰耳耳"
     },
@@ -224,10 +230,22 @@
       "pair": "⿰舌舌"
     },
     {
+      "char": "芔",
+      "part": "屮",
+      "sequence": "⿱屮艸",
+      "pair": "⿰屮屮"
+    },
+    {
       "char": "蟲",
       "part": "虫",
       "sequence": "⿱虫䖵",
       "pair": "⿰虫虫"
+    },
+    {
+      "char": "譶",
+      "part": "言",
+      "sequence": "⿱言誩",
+      "pair": "⿰訁言"
     },
     {
       "char": "贔",
@@ -246,6 +264,12 @@
       "part": "車",
       "sequence": "⿱車䡛",
       "pair": "⿰車車"
+    },
+    {
+      "char": "鑫",
+      "part": "金",
+      "sequence": "⿱金⿰釒釒",
+      "pair": "⿰釒釒"
     },
     {
       "char": "鑫",
@@ -310,6 +334,12 @@
     {
       "char": "麤",
       "part": "鹿",
+      "sequence": "⿱鹿⿰鹿鹿",
+      "pair": "⿰鹿鹿"
+    },
+    {
+      "char": "麤",
+      "part": "鹿",
       "sequence": "⿱鹿𱋁",
       "pair": "⿰鹿鹿"
     },
@@ -340,20 +370,26 @@
     {
       "char": "𠌕",
       "part": "介",
-      "sequence": "⿱介𰁽",
+      "sequence": "⿱介⿰介介",
       "pair": "⿰介介"
     },
     {
-      "char": "𠐰",
-      "part": "企",
-      "sequence": "⿱企⿰企企",
-      "pair": "⿰企企"
+      "char": "𠌕",
+      "part": "介",
+      "sequence": "⿱介𰁽",
+      "pair": "⿰介介"
     },
     {
       "char": "𠑰",
       "part": "舍",
       "sequence": "⿱舍⿰舍舍",
       "pair": "⿰舍舍"
+    },
+    {
+      "char": "𠒶",
+      "part": "圥",
+      "sequence": "⿱圥⿰圥圥",
+      "pair": "⿰圥圥"
     },
     {
       "char": "𠒶",
@@ -374,16 +410,16 @@
       "pair": "⿰兔兔"
     },
     {
-      "char": "𠓾",
-      "part": "全",
-      "sequence": "⿱全𫤪",
-      "pair": "⿰全全"
-    },
-    {
       "char": "𠚛",
       "part": "凷",
       "sequence": "⿱凷⿰凷凷",
       "pair": "⿰凷凷"
+    },
+    {
+      "char": "𠦄",
+      "part": "十",
+      "sequence": "⿱十艹",
+      "pair": "⿰十十"
     },
     {
       "char": "𠨋",
@@ -396,12 +432,6 @@
       "part": "㔾",
       "sequence": "⿱㔾𠨎",
       "pair": "⿰㔾㔾"
-    },
-    {
-      "char": "𠫒",
-      "part": "厡",
-      "sequence": "⿱厡⿰厡厡",
-      "pair": "⿰厡厡"
     },
     {
       "char": "𠾳",
@@ -430,7 +460,7 @@
     {
       "char": "𡙎",
       "part": "天",
-      "sequence": "⿱天𭑈",
+      "sequence": "⿱天⿰天天",
       "pair": "⿰天天"
     },
     {
@@ -458,10 +488,10 @@
       "pair": "⿰宜宜"
     },
     {
-      "char": "𡬚",
-      "part": "客",
-      "sequence": "⿱客𡫥",
-      "pair": "⿰客客"
+      "char": "𡬐",
+      "part": "宜",
+      "sequence": "⿱宜𲜚",
+      "pair": "⿰宜宜"
     },
     {
       "char": "𡬜",
@@ -520,6 +550,12 @@
     {
       "char": "𣝯",
       "part": "朿",
+      "sequence": "⿱朿⿰朿朿",
+      "pair": "⿰朿朿"
+    },
+    {
+      "char": "𣝯",
+      "part": "朿",
       "sequence": "⿱朿棘",
       "pair": "⿰朿朿"
     },
@@ -546,12 +582,6 @@
       "part": "欠",
       "sequence": "⿱欠𣢐",
       "pair": "⿰欠欠"
-    },
-    {
-      "char": "𣦴",
-      "part": "𣥚",
-      "sequence": "⿱𣥚⿰𣥚𣥚",
-      "pair": "⿰𣥚𣥚"
     },
     {
       "char": "𤔙",
@@ -584,6 +614,12 @@
       "pair": "⿰百百"
     },
     {
+      "char": "𤿁",
+      "part": "𤽄",
+      "sequence": "⿱𤽄⿰𤽄𤽄",
+      "pair": "⿰𤽄𤽄"
+    },
+    {
       "char": "𥃣",
       "part": "盖",
       "sequence": "⿱盖⿰盖盖",
@@ -598,7 +634,7 @@
     {
       "char": "𥫮",
       "part": "亇",
-      "sequence": "⿱亇⿰亇亇",
+      "sequence": "⿱亇竹",
       "pair": "⿰亇亇"
     },
     {
@@ -618,6 +654,12 @@
       "part": "羗",
       "sequence": "⿱羗⿰羗羗",
       "pair": "⿰羗羗"
+    },
+    {
+      "char": "𦓈",
+      "part": "老",
+      "sequence": "⿱老⿰老老",
+      "pair": "⿰老老"
     },
     {
       "char": "𦓈",
@@ -646,7 +688,7 @@
     {
       "char": "𨆬",
       "part": "足",
-      "sequence": "⿱足⿰足足",
+      "sequence": "⿱足𳃔",
       "pair": "⿰足足"
     },
     {
@@ -704,16 +746,16 @@
       "pair": "⿰也也"
     },
     {
-      "char": "𫦹",
-      "part": "加",
-      "sequence": "⿱加⿰加加",
-      "pair": "⿰加加"
-    },
-    {
       "char": "𫦿",
       "part": "動",
       "sequence": "⿱動⿰動動",
       "pair": "⿰動動"
+    },
+    {
+      "char": "𫧢",
+      "part": "千",
+      "sequence": "⿱千𠦅",
+      "pair": "⿰千千"
     },
     {
       "char": "𬀉",
@@ -782,6 +824,12 @@
       "pair": "⿰正正"
     },
     {
+      "char": "𮴡",
+      "part": "王",
+      "sequence": "⿱王玨",
+      "pair": "⿰𤣩王"
+    },
+    {
       "char": "𮷛",
       "part": "车",
       "sequence": "⿱车⿰车车",
@@ -796,7 +844,7 @@
     {
       "char": "𮹝",
       "part": "龙",
-      "sequence": "⿱龙𱍂",
+      "sequence": "⿱龙⿰龙龙",
       "pair": "⿰龙龙"
     },
     {
@@ -816,12 +864,6 @@
       "part": "南",
       "sequence": "⿱南⿰南南",
       "pair": "⿰南南"
-    },
-    {
-      "char": "𰌱",
-      "part": "㞌",
-      "sequence": "⿱㞌𡥷",
-      "pair": "⿰㞌㞌"
     },
     {
       "char": "𰏗",
@@ -882,6 +924,30 @@
       "part": "虎",
       "sequence": "⿱虎虤",
       "pair": "⿰虎虎"
+    },
+    {
+      "char": "𲎳",
+      "part": "三",
+      "sequence": "⿱三⿰三三",
+      "pair": "⿰三三"
+    },
+    {
+      "char": "𲐈",
+      "part": "云",
+      "sequence": "⿱云⿰云云",
+      "pair": "⿰云云"
+    },
+    {
+      "char": "𲞩",
+      "part": "巴",
+      "sequence": "⿱巴⿰巴巴",
+      "pair": "⿰巴巴"
+    },
+    {
+      "char": "𲬺",
+      "part": "無",
+      "sequence": "⿱無⿰無無",
+      "pair": "⿰無無"
     }
   ]
 }

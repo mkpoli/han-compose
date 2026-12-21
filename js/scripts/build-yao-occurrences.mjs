@@ -29,8 +29,7 @@ for (const row of input.split('\n')) {
   const [, host, seq] = row.split('\t')
   for (const alt of seq.trim().split(/\s+/)) {
     const m = /^(.+)\(([^()]*)\)$/u.exec(alt)
-    if (!m) throw new Error('Unrecognized source row: ' + row)
-    add(host, m[1], m[2])
+    add(host, m ? m[1] : alt, m ? m[2] : '')
   }
 }
 // BabelStone IDS.TXT note 6 lists this otherwise opaque numbered component.
