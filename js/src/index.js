@@ -16,7 +16,7 @@ import outlines from '../data/unicode/outlines.json' with { type: 'json' }
 
 export { APPROXIMATE, EMPTY }
 export { LIMITS, LookupError, PYRAMID_LAYERS, compose, createSource, createDrawer, fromUrl, size, sketch, svgBox, tooLarge }
-export { unicodeSource, hasUnicodeGlyph, UNICODE_COVERAGE } from './unicode.js'
+export { unicodeSource, hasUnicodeGlyph, mayHaveVariationGlyph, UNICODE_COVERAGE } from './unicode.js'
 export { unpack } from './loader.js'
 export { componentDrawing, componentParts } from './component-forms.js'
 export { documentSource, composeDocumentSource } from './document-source.js'
@@ -63,6 +63,7 @@ export { partScript } from './part-script.js'
 /**
  * @typedef {object} PreviewOptions
  * @property {import('./font-mix.js').FontMix} [mix] Relative shares of the face exports and an independent stroke weight.
+ * @property {'matched' | 'native'} [rendition] Whether to use the face's paired style overlay (`matched`) or native script glyphs (`native`).
  * @property {AbortSignal} [signal]
  * @property {(leaves: SketchLeaf[]) => void} [onSketch]
  */
@@ -91,11 +92,11 @@ export class UnavailableError extends Error { name = 'UnavailableError' }
  * drawing's `emoji`, with `restored` and `cut` saying what ㇯ does to it.
  *
  * `preferExport` draws from the export even where the bundled outlines would cover the sequence.
- * @param {{ base: string, separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing',
+ * @param {{ base: string, separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', rendition?: 'matched' | 'native',
  *   faceBases?: Partial<Record<import('./font-mix.js').FontStyle, string>>, preferExport?: boolean, worker?: () => WorkerLike, loaders?: Record<string, string>, timeout?: number }} options
  * @returns {((sequence: string, options?: PreviewOptions) => Promise<Drawing>) & { warm: () => void }}
  */
-export function composerPreview({ base, faceBases = {}, separate = false, fontStyle = 'sans', preferExport = false, loaders = {}, timeout, worker = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) }) {
+export function composerPreview({ base, faceBases = {}, separate = false, fontStyle = 'sans', rendition = 'matched', preferExport = false, loaders = {}, timeout, worker = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) }) {
   // A base that is no URL is reported when a drawing needs the export; nothing makes a worker for it.
   const known = (() => { try { new URL(base, globalThis.location?.href); return true } catch { return false } })()
   const drawer = known ? createDrawer(worker, base, { loaders, timeout }) : null
@@ -115,7 +116,8 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
   }
   /** @type {ReturnType<typeof composerPreview>} */
   const preview = async (sequence, options = {}) => {
-    const { signal, onSketch, mix } = options
+    const { signal, onSketch, mix, rendition: callRendition } = options
+    const activeRendition = callRendition ?? rendition
     // The loose marks travel with the sequence: the composer draws them, and the size check skips them.
     const text = sequence
     const prepared = emojiSlots(text)
@@ -126,7 +128,7 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
       if (!url) throw new UnavailableError('Missing export URL for ' + face.style)
       return { ...face, base: url }
     })
-    const key = JSON.stringify([text, faces, mix?.weight ?? 1])
+    const key = JSON.stringify([text, faces, mix?.weight ?? 1, activeRendition])
     if (mix && !drawer) throw new UnavailableError('A font mix needs a worker and a valid base URL.')
     const cached = drawings.get(key)
     if (cached) {
@@ -147,8 +149,8 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
     // The drawing itself: from the export, or from the bundled outlines where there is no export.
     const carSlots = fontStyle === 'regular' ? prepared.emoji.filter(item => /^🚗\uFE0F?$/u.test(item.text)).map(item => item.slot) : []
     /** @type {Promise<import('./client.js').Answer>} */
-    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, preferExport, carSlots, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
-      : drawnBundled(prepared.sequence, { separate, fontStyle, preferExport, loaders, carSlots }, heard)
+    const request = drawer ? drawer.draw(prepared.sequence, heard, { separate, fontStyle, rendition: activeRendition, preferExport, carSlots, ...(faces && { faces, weight: mix?.weight ?? 1 }) })
+      : drawnBundled(prepared.sequence, { separate, fontStyle, rendition: activeRendition, preferExport, loaders, carSlots }, heard)
     // The drawing in progress, ended when its signal aborts; the drawer answers it as cancelled.
     /** @type {import('./client.js').Answer} */
     const answer = await new Promise(settle => {
@@ -179,13 +181,13 @@ export function composerPreview({ base, faceBases = {}, separate = false, fontSt
 /**
  * A sequence drawn from the bundled outlines alone, in the page, answered as a drawer answers.
  * @param {string} sequence
- * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', preferExport?: boolean, loaders?: Record<string, string>, carSlots?: number[] }} options
+ * @param {{ separate?: boolean, fontStyle?: 'sans' | 'serif' | 'woodblock' | 'regular' | 'fangsong' | 'pen-writing', rendition?: 'matched' | 'native', preferExport?: boolean, loaders?: Record<string, string>, carSlots?: number[] }} options
  * @param {(leaves: SketchLeaf[]) => void} heard
  * @returns {Promise<import('./client.js').Answer>}
  */
-async function drawnBundled(sequence, { separate, fontStyle, loaders, preferExport = false, carSlots = [] }, heard) {
+async function drawnBundled(sequence, { separate, fontStyle, rendition = 'matched', loaders, preferExport = false, carSlots = [] }, heard) {
   try {
-    const source = sourceFor(sequence, { bundled: true, separate, fontStyle, loaders, remote: preferExport })
+    const source = sourceFor(sequence, { bundled: true, separate, fontStyle, rendition, loaders, remote: preferExport })
     const pre = await sketch(source, sequence, { fontStyle, carSlots })
     heard(pre)
     const drawn = await compose(source, sequence, { separate, fontStyle, carSlots })

@@ -1,5 +1,6 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
 import { resolveYaoForm } from './yao-forms.js'
+import { resolveSilkBottomForm } from './silk-forms.js'
 import { collectYaoHosts } from './yao-surgical.js'
 // The composer in the browser: han-compose's export (manifest, layout and the drawing data of each
 // key) loaded as a sequence needs it, and the sequence drawn from it as an SVG path. A file is
@@ -8,14 +9,16 @@ import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
+import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
-import { qiReference } from './qi-family.js'
+import { gongReference, qiReference } from './qi-family.js'
 import { splitDescription } from './tree.js'
+import { spellKanaComponents } from './custom-forms.js'
 import { hangulOfIds } from './hangul-ids.js'
 import { composeJamo } from './hangul.js'
 import { withoutMarks } from './tree.js'
 import { ASCENT } from './geometry.js'
-import { drawnBox, svgPath } from './geometry.js'
+import { drawnBox, raster, svgPath } from './geometry.js'
 import { readLayout } from './layout.js'
 import { isComponentForm, isAtomicForm, isGroupedForm } from './component-forms.js'
 import { hasAlphabeticBlock } from './alphabetic-row.js'
@@ -194,6 +197,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
         // The learned layout, asked for when a node is first laid out by it.
         get layout() { if (!layout) missing.add(model().layout.path); return layout },
         rec: key => held(file(recordFile(key)), key),
+        // Whether a key's record shard is still to load, as against a key with no record.
+        pending: key => missing.has(recordFile(key)),
         // A host list in the order of the composer's index (`r`).
         hosts: (key, place) => {
           const f = file(hostsFile(key, place)), id = hostsKey(key, place)
@@ -281,6 +286,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     if (pyramid) {
       const cell = keyOf(pyramid.cell)
       if (!cell.includes(EMPTY)) out.push(cell)
+      if (Object.hasOwn(IVD_FORMS, cell)) out.push(IVD_FORMS[cell].sequence)
       if (Array.isArray(pyramid.cell)) pyramid.cell.slice(1).forEach(n => keysOf(n, out, separate, fontStyle, false))
       return out
     }
@@ -289,6 +295,9 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     for (const host of collectYaoHosts(keyOf(tree))) out.push(host)
   }
   if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
+  // A description the font draws as a variation sequence is drawn from that sequence's record.
+  if (Object.hasOwn(IVD_FORMS, keyOf(tree))) out.push(IVD_FORMS[keyOf(tree)].sequence)
+  if (resolveSilkBottomForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
   const designed = leafCutChar(keyOf(tree))
@@ -329,6 +338,31 @@ const setsParts = tree => Array.isArray(tree) && (tree.length > 2 || tree.slice(
  *  A character turned or mirrored whole (⿾正) is resolved through the table and laid out by none. */
 const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layout: setsParts(tree) }) : []
 
+// Keep explicit operands in the required load, even when they share a shard
+// with an optional donor. Retry unavailable cuts on the next drawing.
+async function loadDrawing(source, tree, keys, donors, exclude = []) {
+  const cuts = new Map()
+  if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
+  if (donors.includes('㇉')) {
+    if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
+    if (donors.includes('艹')) cuts.set('艹', ['yu-specimen'])
+  }
+  const required = donors.filter(ch => !cuts.has(ch))
+  const records = keys.length || required.length ? source.filesOf([...keys, ...required], exclude) : []
+  const load = source.load([...modelOf(source, tree), ...records])
+  const optional = Array.from(cuts, async ([ch, rules]) => {
+    try {
+      if (!exclude.includes(ch)) await source.load(source.filesOf([ch], exclude))
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error
+      return rules
+    }
+    return []
+  })
+  const [, ...disabled] = await Promise.all([load, ...optional])
+  return disabled.flat()
+}
+
 /** A box in font units (y up) as the drawing's SVG box has it: [x, y, width, height], y down. */
 export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
 
@@ -349,7 +383,8 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
   // Loose marks hang off the drawing; they are not leaves of it.
-  const { base, marks } = splitDescription(work)
+  const { base: written, marks } = splitDescription(work)
+  const base = spellKanaComponents(written, fontStyle)
   const arity = ch => { const c = source.manifest.constants; return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0 }
   const description = normaliseHangul(hangulOfIds(base) ?? base, arity)
   // A partitioned glyph lays its leaves out from its own outlines, so its record loads before the layout.
@@ -370,18 +405,21 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const tree = parseTree(description, arity, true)
   const donors = [...wheatFaceHosts(description), ...designedSources(tree, fontStyle)]
   if (carSlots.length && sequence.includes('車')) donors.push('車')
-  await source.load([...modelOf(source, tree), ...(donors.length ? source.filesOf(donors) : [])])
+  const disableRules = await loadDrawing(source, tree, [], donors)
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes(qiReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes('禺') || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves
-    try { leaves = new Composer(store, { fontStyle, carSlots }).sketch(description, marks) }
+    try { leaves = new Composer(store, { fontStyle, carSlots, disableRules }).sketch(description, marks) }
     catch (error) {
       if (!(error instanceof LookupError) || !measured || !store.missing.size) throw error
     }
-    const missing = measured ? [...store.missing] : source.modelFiles().filter(name => store.missing.has(name))
+    const files = source.modelFiles().filter(name => store.missing.has(name))
+    // A cut-derived usual box reads its host list; a sketch that reached that layout needs the shard too.
+    const hosts = [...store.missing].filter(name => name.startsWith('p/'))
+    const missing = measured ? [...store.missing] : [...new Set([...files, ...hosts])]
     if (!missing.length || (!measured && round > 0)) {
       const mapped = leaves.map(leaf => ({ ...leaf, box: svgBox(leaf.box) }))
       return prepared.emoji.length ? withEmoji({ d: '' }, prepared.emoji, mapped).sketch ?? mapped : mapped
@@ -405,10 +443,11 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * `layout` is `'composed'`, `'cells'`, or `'auto'`: cells lays each leaf out in its own cell and
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
- * `cells: true` and its parts' `origin` reads `cells <char>`.
+ * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]) } = {}) {
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false } = {},
+  captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(sequence) ? prepared.sequence : sequence
@@ -416,7 +455,8 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     const c = source.manifest.constants
     return c.BINARY.includes(ch) ? 2 : c.TERNARY.includes(ch) ? 3 : c.UNARY.includes(ch) ? 1 : 0
   }
-  const { base, marks } = splitDescription(work)
+  const { base: written, marks } = splitDescription(work)
+  const base = spellKanaComponents(written, fontStyle)
   if (layout === 'cells' && marks) throw new LookupError('Cells layout does not draw loose marks.')
   // A Hangul syllable described letter by letter draws as the syllable: ⿰ㄱㅏ is 가.
   const syllable = hangulOfIds(base)
@@ -427,12 +467,13 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   if (tooLarge(tree)) throw new LookupError(`${sequence} is larger than a preview draws.`)
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
-  await source.load([...source.filesOf([...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description), ...designedSources(tree, fontStyle)], exclude), ...modelOf(source, tree)])
+  const keys = [...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description)]
+  const disableRules = await loadDrawing(source, tree, keys, [...designedSources(tree, fontStyle)], exclude)
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -440,7 +481,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing
@@ -448,6 +489,19 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     if (store.missing.size) { await source.load(store.missing); continue }
     if (failure) throw failure
     const ink = drawn.filter(p => p.empty === undefined)
+    // Keep placed masters local to the mixer. The public drawing and worker messages
+    // contain only the rendered paths, never the font records.
+    if (captureHeavy && composer.weighted && !prepared.emoji.length) {
+      const [regX, heavyX] = composer.stem0[0]
+      const [regY, heavyY] = composer.stem0[1]
+      const changesX = c => c.light.some((v, i) => i % 2 === 0 && v !== c.heavy[i])
+      const changesY = c => c.light.some((v, i) => i % 2 === 1 && v !== c.heavy[i])
+      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))
+      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && p.part.contours.some(changesY))
+      if (hasX || hasY) {
+        captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY, fontStyle))
+      }
+    }
     const visible = ink.filter(p => !p.operandOnly)
     const pua = ink.flatMap((p, part) => p.pua === undefined ? [] : [{
       text: p.pua,
@@ -473,4 +527,111 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
     return withEmoji(result, prepared.emoji, leaves).drawn
   }
   throw new LookupError(`${sequence} needs more data than ${ROUNDS} rounds load.`)
+}
+
+// Prevent negative weight extrapolation from pinching or inverting thin tapered strokes
+// (such as Noto Serif's narrow 丿 tail): clamp each point's inward thinning when an
+// opposite-moving point at a similar coordinate would close the stroke below `minThick`.
+function safeThinContour(c, wx, wy, dir) {
+  const n = c.light.length >> 1
+  if (n < 3) return c
+  const light = c.light, heavy = c.heavy
+  const out = new Float64Array(light.length)
+  for (let i = 0; i < light.length; i++) out[i] = light[i]
+
+  for (let axis = 0; axis < 2; axis++) {
+    const w = axis === 0 ? wx : wy
+    const other = 1 - axis
+    const eff = dir * w
+    if (eff >= 0) {
+      for (let i = 0; i < n; i++) {
+        const k = i * 2 + axis
+        out[k] = light[k] + w * (heavy[k] - light[k])
+      }
+      continue
+    }
+    const neg = -eff
+    const cap = new Float64Array(n)
+    cap.fill(neg)
+    const band = 32
+    for (let i = 0; i < n; i++) {
+      const ki = i * 2 + axis, oi = i * 2 + other
+      const di = dir * (heavy[ki] - light[ki])
+      if (Math.abs(di) < 1e-6) continue
+      let allowed = neg
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue
+        if (Math.abs(light[j * 2 + other] - light[oi]) > band) continue
+        const kj = j * 2 + axis
+        const dj = dir * (heavy[kj] - light[kj])
+        // Only oppose pairs that expand apart at heavy and move toward each other when thinning.
+        if (di * dj >= 0) continue
+        const gap = light[kj] - light[ki]
+        const rate = dj - di
+        if (gap * rate <= 0) continue
+        const dist = Math.abs(gap), speed = Math.abs(rate)
+        if (dist > 140) continue
+        // Preserve thin tapered tips (>= 16 units or 60% of original width) while letting stems thin cleanly.
+        const keep = Math.min(dist, Math.max(dist * 0.6, 16))
+        const maxNeg = Math.max(0, (dist - keep) / speed)
+        if (maxNeg < allowed) allowed = maxNeg
+      }
+      cap[i] = allowed
+    }
+    // One neighbor-smoothing pass keeps Bézier handles continuous along tapered tips.
+    const smooth = new Float64Array(n)
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n, next = (i + 1) % n
+      smooth[i] = Math.min(cap[i], 0.25 * cap[prev] + 0.5 * cap[i] + 0.25 * cap[next])
+    }
+    for (let i = 0; i < n; i++) {
+      const k = i * 2 + axis
+      out[k] = light[k] - dir * smooth[i] * (heavy[k] - light[k])
+    }
+  }
+  return { ...c, light: out, heavy: out }
+}
+
+// Scale placed masters along their heavy deltas without mutating cached placements.
+// Noto Serif scales only native heavy x (retaining balanced y); Woodblock keeps its
+// thin horizontals intact when thinning below 1.
+function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
+  const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
+  const dx = heavyX - regX, dy = heavyY - regY
+  // Static exports wound the opposite way grow inward at w=+1; detect direction once.
+  const dirs = isStatic
+    ? ink.map(p => {
+        if (p.operandOnly || p.fixed) return 1
+        const area = w => {
+          const mask = raster([{ ...p, weight: [w, w] }], 32)
+          let total = 0
+          for (let i = 0; i < mask.length; i++) total += mask[i]
+          return total
+        }
+        return area(1) >= area(0) ? 1 : -1
+      })
+    : null
+  return (drawing, factor) => {
+    // Woodblock Song has hairline horizontals like Mincho: keep y intact when thinning below 1.
+    const scaleY = hasY && !(factor < 1 && fontStyle === 'woodblock')
+    const floor = isStatic || fontStyle === 'serif' ? -0.45 : -0.6
+    const parts = ink.map((p, i) => {
+      const [wx, wy] = p.weight
+      const measured = isStatic ? p.part.contours[0]?.width : null
+      const baseX = (measured ? measured[0] : regX) / dx
+      const baseY = (measured ? measured[1] : regY) / dy
+      const dir = dirs ? dirs[i] : 1
+      const clamp = w => dir > 0 ? Math.max(floor, w) : Math.min(-floor, w)
+      const nextX = hasX ? clamp(wx + dir * (factor - 1) * (baseX + dir * wx)) : wx
+      const nextY = scaleY ? clamp(wy + dir * (factor - 1) * (baseY + dir * wy)) : wy
+      if (factor < 1 && (dir * nextX < 0 || dir * nextY < 0)) {
+        const contours = p.part.contours.map(c => safeThinContour(c, nextX, nextY, dir))
+        return { ...drawing.parts[i], d: svgPath([{ ...p, part: { ...p.part, contours }, weight: [0, 0] }]) }
+      }
+      return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
+    })
+    const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
+    const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], scaleY ? drawing.stroke[1] * factor : drawing.stroke[1]]
+    return { ...drawing, parts, d: path(false), cut: path(true), stroke }
+  }
 }

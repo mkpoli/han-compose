@@ -19,6 +19,8 @@ dependencies = [
 train = ["torch>=2.14", "onnx>=1.17"]
 # The guide's forward pass (`COMPOSE_GUIDE`): drawing without a guide does not need it.
 guide = ["onnxruntime>=1.20"]
+# Overlapping-stroke subtraction (`㇯`) on fused contours (static fonts & fused corners).
+overlap = ["shapely>=2", "scipy>=1.13", "scikit-image>=0.24", "pillow>=10"]
 
 [dependency-groups]
 dev = [

@@ -15,7 +15,7 @@ import kuruma from './fixtures/kuruma-to.json' with { type: 'json' }
 import regularBirdHost from './fixtures/regular-bird-host.json' with { type: 'json' }
 import huKnife from './fixtures/regular-hu-knife.json' with { type: 'json' }
 import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
-import { hexOf } from 'han-compose/sha256'
+import { outlineDigest } from 'han-compose/sha256'
 import eulFixture from './fixtures/eul-final.json' with { type: 'json' }
 import geRecords from './fixtures/ge-frames.json' with { type: 'json' }
 import baMiWuSixFaces from './fixtures/ba-mi-wu-six-faces.json' with { type: 'json' }
@@ -930,7 +930,7 @@ describe('⿵𦉪十', () => {
       [[461, -80, 542, 839], [55, 389, 952, 466]]), () => null)
     expect(fix.apply([frame], composerOf(sansGe().part, swapped.part))).toEqual([frame])
     const other = [[0, 0]]
-    expect(fix.glyphs['十']).not.toContain(hexOf(JSON.stringify(other)))
+    expect(fix.glyphs['十']).not.toContain(outlineDigest(other))
     const parts = [frame]
     expect(componentFix('⿵𦉪十', parts, { glyphRecord: ch => ch === '十' ? { p: other } : null })).toBe(parts)
   })
@@ -946,6 +946,35 @@ describe('C049 ⿱𰀁口', () => {
     expect(t[3] - t[1]).toBeCloseTo(0.38 * 921, 6)
     // 𰀁's stem overlaps the 口's top edge, so the pair joins.
     expect(out[0].target[1]).toBeLessThan(t[3])
+  })
+})
+
+describe('⿻屮一', () => {
+  // 屮's arms stand on feet 60 units below the base, whose underside is at 300, and the stem's foot is at 0.
+  const source = [0, 0, 1000, 1000], target = [100, 200, 600, 700]
+  const ARMS = { left: [0, 240, 80, 900], right: [920, 240, 1000, 900], base: [0, 300, 1000, 380], stem: [460, 0, 540, 1000] }
+  const sprout = () => {
+    const drawn = part('glyph 屮', source, target, Object.values(ARMS))
+    for (const contour of drawn.part.contours) contour.ops = [['M', 1], ['L', 1], ['L', 1], ['L', 1]]
+    return drawn
+  }
+  const line = () => part('glyph 一', [50, 400, 950, 470], [130, 330, 570, 365], [[50, 400, 950, 470]])
+  for (const [fontStyle, feet] of [['sans', 0], ['regular', 0.35]]) {
+    it(`crosses the stem below the base, clear of the arms (${fontStyle})`, () => {
+      const [body, bar] = COMPONENT_FIXES['⿻屮一'].apply([sprout(), line()], { fontStyle })
+      const [left, right, base, stem] = body.part.contours.map(contour => targetBox(body, contour))
+      const middle = (bar.target[1] + bar.target[3]) / 2
+      expect((base[1] - middle) / (base[1] - stem[1])).toBeCloseTo(0.38, 2)
+      expect(bar.target[3] - bar.target[1]).toBeCloseTo(35, 6)
+      expect(bar.target[3]).toBeLessThan(Math.min(left[1], right[1]))
+      expect(base[1] - left[1]).toBeCloseTo(30 * feet, 0)
+      expect(bar.target[0]).toBeLessThan(left[0])
+      expect(bar.target[2]).toBeGreaterThan(right[2])
+    })
+  }
+  it('leaves the parts alone where 屮 is not drawn from its own glyph', () => {
+    const parts = [part('learned 𦫹', source, target, Object.values(ARMS)), line()]
+    expect(COMPONENT_FIXES['⿻屮一'].apply(parts, { fontStyle: 'sans' })).toBe(parts)
   })
 })
 
@@ -1005,7 +1034,7 @@ describe('C080 ⿻一止', () => {
   it('lists the five faces’ 止 and leaves any other outline alone', () => {
     expect(fix.glyphs['止']).toHaveLength(5)
     const other = [[0, 0]]
-    expect(fix.glyphs['止']).not.toContain(hexOf(JSON.stringify(other)))
+    expect(fix.glyphs['止']).not.toContain(outlineDigest(other))
     const parts = [line(), stop(ORDERS.serif)]
     expect(componentFix('⿻一止', parts, { glyphRecord: ch => ch === '止' ? { p: other } : null, face: [38, -81, 967, 840] })).toBe(parts)
   })
@@ -1219,7 +1248,7 @@ describe('爨 in a sparse Pen export', () => {
     }
   })
   it('stores four valid Woodblock 爨 groups', () => {
-    expect(cuanForms.woodblock.digest).toBe('10ec089fbaea89f0796e8a01a77b1300a6ebcadf2f9baff68e474e965b86559a')
+    expect(cuanForms.woodblock.digest).toBe('ed4f095bc7002021b2c9984b21299e9ebfbba0161d235b3abf0a6e2d2a5bd5c7')
     expect(cuanForms.woodblock.groups).toHaveLength(4)
     for (const group of cuanForms.woodblock.groups) {
       expect(group.b.every(Number.isFinite)).toBe(true)

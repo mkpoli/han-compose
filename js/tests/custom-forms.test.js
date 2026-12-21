@@ -2,12 +2,13 @@ import { afterAll, beforeEach, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { addCutForms, componentDrawing, isComponentForm } from '../src/component-forms.js'
-import { hasCustomComponent, resetCustomForms } from '../src/custom-forms.js'
+import { hasCustomComponent, resetCustomForms, spellKanaComponents } from '../src/custom-forms.js'
+import { EM_BOX } from '../src/geometry.js'
 import { compose, createSource } from '../src/loader.js'
 import { sourceFor, traitsOf } from '../src/source.js'
 import componentDonors from './fixtures/chain-component-donors.json' with { type: 'json' }
 import sansChains from './fixtures/sans-chain-turns.json' with { type: 'json' }
-import { files, records, shards } from './fixtures/small-export.js'
+import { character, constants, files, records, shards } from './fixtures/small-export.js'
 
 const data = JSON.parse(gunzipSync(readFileSync(new URL('../data/custom-forms.json.gz', import.meta.url))).toString('utf8'))
 // &CDP-8958; is 冐 without ⺜ in both faces; #(-𠃍㇉) has a form written by hand.
@@ -199,4 +200,61 @@ it('lifts formerly serif-only forms into native cuts across multiple faces', () 
     expect(isComponentForm('&AJ1-18056;', style)).toBe(true)
     expect(componentDrawing('&AJ1-18056;', style)?.d).toMatch(/^M/)
   }
+})
+
+it('spells a kana zi.tools names a component by as that component where the component is written', () => {
+  // リ is the left of 帅 帰 归 (X-00049), drawn down the whole left of them.
+  expect(spellKanaComponents('⿰リ帚')).toBe('⿰&CDP-8968;帚')
+  expect(spellKanaComponents('⿱⿰リ巾口')).toBe('⿱⿰&CDP-8968;巾口')
+  // ユ is the top of 侯 候 叏 (X-00014), コ the top right of 叚 (X-00050), ス what 辶 surrounds
+  // in 𲅋 (X-00813).
+  expect(spellKanaComponents('⿰亻⿱ユ矢')).toBe('⿰亻⿱&CDP-8BC8;矢')
+  expect(spellKanaComponents('⿱ユ又')).toBe('⿱&CDP-8BC8;又')
+  expect(spellKanaComponents('⿱コ又')).toBe('⿱&CDP-8C78;又')
+  expect(spellKanaComponents('⿺辶ス')).toBe('⿺辶&CDP-89E1;')
+  expect(hasCustomComponent('⿰リ帚')).toBe(true)
+  expect(hasCustomComponent('⿰亻⿱ユ矢')).toBe(true)
+  // Where its hosts never write the component, beside no Han part, the kana stays.
+  for (const text of ['⿰帚リ', '⿰木コ', '⿰木ス', '⿱コト', '⿰⿱コト帚', '⿰⿱リト帚', '⿰イリ', 'リ']) {
+    expect(spellKanaComponents(text)).toBe(text)
+    expect(hasCustomComponent(text)).toBe(false)
+  }
+})
+
+it('keeps a kana where the face has no cut for the component it names', async () => {
+  expect(spellKanaComponents('⿰リ帚', 'regular')).toBe('⿰リ帚')
+  expect(spellKanaComponents('⿱ユ又', 'serif')).toBe('⿱ユ又')
+  expect(spellKanaComponents('⿱ユ又', 'regular')).toBe('⿱&CDP-8BC8;又')
+  expect(spellKanaComponents('⿱コ又', 'regular')).toBe('⿱コ又')
+  expect(spellKanaComponents('⿱コ又', 'serif')).toBe('⿱&CDP-8C78;又')
+  expect(spellKanaComponents('⿺辶ス', 'regular')).toBe('⿺辶ス')
+  expect(spellKanaComponents('⿺辶ス', 'serif')).toBe('⿺辶&CDP-89E1;')
+  // A face without the cut draws the kana itself beside the Han part.
+  addCutForms(data)
+  const shape = character('kana', [[120, 0, 880, 800]])
+  const input = { ...files, ...shards('g', [['木', records.木], ['リ', shape], ['ユ', shape], ['コ', shape], ['ス', shape]]) }
+  const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  for (const style of ['sans', 'serif', 'regular', 'fangsong', 'pen-writing', 'woodblock']) {
+    for (const text of ['⿰リ木', '⿱ユ木', '⿱コ木', '⿺木ス']) {
+      expect((await compose(source, text, { fontStyle: style })).d).toMatch(/^M/)
+    }
+  }
+})
+
+it('places a cut across the row at the centre its recorded box gives it', async () => {
+  const entry = structuredClone(data.forms.sans['&CDP-88D7;'])
+  entry.g = [[['MLLL', [0, 0, 100, 0, 100, 100, 0, 100]]]]
+  entry.record = { ...entry.record, u: { L: [[400, 480, 600, 680], [0, 0, 0, 0], 1] }, P: ['L'] }
+  addCutForms({ forms: { sans: { '&CDP-88D7;': entry } }, aliases: {} })
+  const input = { ...files, ...shards('g', [['口', records.口]]) }
+  const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+  const { parts } = await compose(source, '⿰&CDP-88D7;口', { fontStyle: 'sans' })
+  const cut = parts.find(part => part.origin.includes('&CDP-88D7;'))
+  expect(cut).toBeDefined()
+  // The face centre is 379.28; a record box centred at y 580 sits 200/1000 of the em above the
+  // em centre 380, which lifts the cut by that share of the cell height.
+  const centre = (constants.face[1] + constants.face[3]) / 2
+  const span = constants.face[3] - constants.face[1]
+  const expected = centre + (580 - (EM_BOX[1] + EM_BOX[3]) / 2) / (EM_BOX[3] - EM_BOX[1]) * span
+  expect(880 - cut.box[1] - cut.box[3] / 2).toBeCloseTo(expected, 1)
 })

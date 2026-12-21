@@ -1,0 +1,122 @@
+"""A piece that lost a stroke, or took one, is told from one drawn whole, on a stroke's own scale."""
+import numpy as np
+from han_compose._raster import fill
+
+from han_compose import compose, stroke_check
+
+W = 60  # stroke width, font units
+
+
+def rect(x0, y0, x1, y1):
+    points = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], dtype=float)
+    return compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, points, points.copy())
+
+
+def shell(y0=300, y1=900, squeeze=1.0):
+    """A 貝-like frame with two inner bars, drawn between y0 and y1 with strokes `W` thick."""
+    h = (y1 - y0) * squeeze
+    top = y0 + h
+    bars = [y0 + h * f for f in (1 / 3, 2 / 3)]
+    return [rect(100, y0, 100 + W, top), rect(440, y0, 440 + W, top), rect(100, top - W, 500, top),
+            rect(100, y0, 500, y0 + W)] + [rect(100 + W, b, 440, b + W) for b in bars]
+
+
+def feet(y0=300):
+    return [rect(150, y0 - 150, 230, y0 - 20), rect(370, y0 - 150, 450, y0 - 20)]
+
+
+def drawing(part, key):
+    rings = compose._rings(part.contours, [c.light for c in part.contours], steps=2)
+    return stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
+
+
+def defects(piece, reference):
+    key = stroke_check.aspect_key(compose._aspect_of(piece))
+    return stroke_check.defects(drawing(piece, key), drawing(reference, key))
+
+
+def test_a_whole_piece_agrees():
+    whole = compose.Part(shell() + feet())
+    assert defects(whole, whole) == (0.0, 0.0)
+
+
+def test_a_lost_foot_is_missing_though_it_is_little_of_the_ink():
+    whole = compose.Part(shell() + feet())
+    footless = compose.Part(shell() + feet()[1:])
+    ink = lambda part: float(compose._square(part, 96).sum())
+    assert 1 - ink(footless) / ink(whole) < compose.TYPICAL_MISSING
+    missing, extra = defects(footless, whole)
+    assert missing > stroke_check.LIMIT and extra <= stroke_check.LIMIT
+
+
+def test_a_dot_taken_from_the_neighbour_is_extra():
+    whole = compose.Part(shell() + feet())
+    dotted = compose.Part(shell() + feet() + [rect(260, 160, 330, 240)])
+    missing, extra = defects(dotted, whole)
+    assert extra > stroke_check.LIMIT and missing <= stroke_check.LIMIT
+
+
+def test_a_part_squeezed_into_half_its_height_keeps_its_strokes():
+    whole = compose.Part(shell() + feet())
+    squeezed = compose.Part(shell(300, 900, 0.5) + [rect(150, 230, 230, 290), rect(370, 230, 450, 290)])
+    missing, extra = defects(squeezed, whole)
+    assert missing <= stroke_check.LIMIT and extra <= stroke_check.LIMIT
+
+
+def test_peers_vouch_for_a_form_unlike_the_glyph():
+    whole = compose.Part(shell() + feet())
+    form = compose.Part(shell())
+    others = [compose.Part(shell()) for _ in range(4)]
+    rule = (compose.TYPICAL_FEW, compose.TYPICAL_AGREE, compose.TYPICAL_SHARE)
+    assert stroke_check.kept(form, whole, others, drawing, compose._aspect_of(form), *rule)
+    assert stroke_check.kept(form, whole, others[:1], drawing, compose._aspect_of(form), *rule)
+    assert not stroke_check.kept(form, whole, [], drawing, compose._aspect_of(form), *rule)
+    assert stroke_check.kept(form, None, [], drawing, compose._aspect_of(form), *rule)
+    footless = compose.Part(shell() + feet()[1:])
+    assert not stroke_check.kept(footless, whole, [whole, whole], drawing, compose._aspect_of(footless), *rule)
+
+
+def test_a_lone_cut_may_run_a_stroke_further_than_the_glyph():
+    """A glyph is drawn for no place: a lone cut whose bar runs on to the frame still matches it, a
+    cut with company is held to the cuts beside it."""
+    whole = compose.Part(shell() + feet())
+    short = compose.Part(shell()[:5] + [rect(160, 700, 260, 760)] + feet())
+    rule = (compose.TYPICAL_FEW, compose.TYPICAL_AGREE, compose.TYPICAL_SHARE)
+    assert stroke_check.LIMIT < defects(whole, short)[1] <= stroke_check.GLYPH_LIMIT
+    assert stroke_check.kept(whole, short, [], drawing, compose._aspect_of(whole), *rule)
+    assert not stroke_check.kept(whole, short, [short] * 4, drawing, compose._aspect_of(whole), *rule)
+
+
+def test_a_bolder_piece_is_measured_at_the_narrower_stroke():
+    """A bolder piece cannot hide a patch the glyph's stroke width shows."""
+    whole, short = compose.Part(shell() + feet()), compose.Part(shell()[:5] + [rect(160, 700, 260, 760)] + feet())
+    key = stroke_check.aspect_key(compose._aspect_of(whole))
+    bold, fine = stroke_check.Drawing(drawing(whole, key).mask, 40), stroke_check.Drawing(drawing(short, key).mask, 4)
+    assert stroke_check.pair_width(bold, fine) == 4
+    assert stroke_check.defects(bold, fine)[1] > stroke_check.GLYPH_LIMIT
+    assert not stroke_check.agrees(bold, fine, stroke_check.GLYPH_LIMIT)
+
+
+def test_a_piece_knows_its_own_cut_among_its_fellows():
+    """The piece's own host, cut the same, is told by the boxes of its outlines."""
+    whole = compose.Part(shell() + feet())
+    assert compose._stroke_sign(whole) == compose._stroke_sign(compose.Part(shell() + feet()))
+    assert compose._stroke_sign(whole) != compose._stroke_sign(compose.Part(shell() + feet()[1:]))
+
+
+def test_a_piece_has_no_vote_from_another_cut_of_its_own_host(monkeypatch):
+    """A host holding the operand twice gives its first piece to the fellows; the second piece of
+    that host is weighed without it."""
+    from types import SimpleNamespace
+
+    c = compose.Composer(SimpleNamespace(own=lambda _: False), {}, weighted=True)
+    whole, bare = shell() + feet(), shell()
+    near = shell() + [rect(150, 152, 230, 280), rect(370, 150, 450, 280)]
+    cuts = {"甲": whole, "庚": whole, "辛": whole, **{h: bare for h in "乙丙丁戊己"}}
+    tree = ("⿱", "貝", "貝")
+    c.__dict__["_index"] = ({("B", "貝"): [(h, tree, (), 1) for h in cuts]}, {})
+    monkeypatch.setattr(c, "_host_node", lambda h, *_, **__: SimpleNamespace(pieces=[None, compose.Part(cuts[h])]))
+    piece = compose.Part(near)
+    assert compose._stroke_sign(piece) != compose._stroke_sign(compose.Part(whole))
+    assert c._strokes_kept(piece, "B", "貝")
+    assert not c._strokes_kept(piece, "B", "貝", "甲")
