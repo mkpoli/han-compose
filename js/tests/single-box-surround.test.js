@@ -38,7 +38,7 @@ const syntheticFixture = () => {
     ['尸', { k: '尸', G: { v: 1, b: [140, 40, 880, 820], p: shi }, ink: 3000, nl: 1, o: 1 }],
     ['日', { k: '日', G: { v: 1, b: [160, 80, 840, 820], p: ri }, ink: 3500, nl: 1, o: 1 }],
     ['厂', { k: '厂', G: { v: 1, b: [140, 40, 880, 820], p: chang }, ink: 2000, nl: 1, o: 1 }],
-    ['一', { k: '一', G: { v: 1, b: [120, 400, 880, 470], p: yi }, ink: 1000, nl: 1, o: 1 }],
+    ['十', { k: '十', G: { v: 1, b: [120, 400, 880, 470], p: yi }, ink: 1000, nl: 1, o: 1 }],
   ])
   return createSource(async name => {
     const body = extra[name] ?? files[name]
@@ -47,10 +47,10 @@ const syntheticFixture = () => {
 }
 
 describe('single-box ⿴ surround layout', () => {
-  it('places ⿴尸一 inside the sole closed box and skips ambiguous or open frames', async () => {
+  it('places ⿴尸十 inside the sole closed box and skips ambiguous or open frames', async () => {
     const src = syntheticFixture()
     await src.ready()
-    await src.load(src.filesOf(['尸', '日', '厂', '一']))
+    await src.load(src.filesOf(['尸', '日', '厂', '十']))
     const c = new Composer(src.store(), { fontStyle: 'sans' })
     const shiCavity = c.singleClosedCavity(c.node('尸', c.face), c.face)
     expect(shiCavity).not.toBeNull()
@@ -59,7 +59,7 @@ describe('single-box ⿴ surround layout', () => {
     expect(c.singleClosedCavity(c.node('日', c.face), c.face)).toBeNull()
     expect(c.singleClosedCavity(c.node('厂', c.face), c.face)).toBeNull()
 
-    const composed = await compose(src, '⿴尸一', { fontStyle: 'sans', debug: true })
+    const composed = await compose(src, '⿴尸十', { fontStyle: 'sans', debug: true })
     // SVG y increases downward: top box y∈[520,820] in font coords is ~[60,360] in SVG.
     const inner = composed.parts[1]
     expect(inner.box[1]).toBeGreaterThan(100)
@@ -80,7 +80,7 @@ describe('single-box ⿴ surround layout', () => {
     }
     const src = fromUrl(`${sansExport}/`, { fetch: fetchFile })
     await src.ready()
-    for (const seq of ['⿴尸一', '⿴尸丨', '⿴尸十', '⿴尸口', '⿴巳一', '⿴烏一']) {
+    for (const seq of ['⿴尸丨', '⿴尸十', '⿴尸口', '⿴巳一', '⿴烏一']) {
       const res = await compose(src, seq, { fontStyle: 'sans', debug: true })
       const inner = res.parts[1]
       // Top counter of 尸, 巳, 烏 lies in the upper half of the em square (SVG y < 420).

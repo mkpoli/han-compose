@@ -5377,7 +5377,9 @@ export class Composer {
     // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
     // own ink leaves, as a surround construct's does.
     const outerKey = keyOf(children[0])
-    const cutFrame = this.separate || !(op in this.ENCLOSE) ? null
+    const outerIsCutCandidate = typeof children[0] === 'string'
+      || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
+    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate ? null
       : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
         ? this.declaredParts(outerKey, region) : null
     if (cutFrame) {
