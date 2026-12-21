@@ -329,15 +329,15 @@ export function biangInteriorParts(composer, region) {
     if (!parts || parts.length < 2) return null
     const interior = parts.slice(1)
     const srcBox = union(interior.map(p => p.target))
-    const mappedParts = interior.map(p => ({ ...p, target: mapped(p.target, srcBox, region), fixed: true }))
-    return [joinedDrawing(mappedParts, 'host 𰻞')]
+    return interior.map(p => ({ ...p, target: mapped(p.target, srcBox, region), fixed: true }))
   }
   if (style === 'pen-writing') {
     const native = composer.glyphRecord('𰻞')
     if (native && outlineDigest(native.p) === PEN_BIANG_DIGEST) {
       const glyph = partOf(native)
-      const cut = derived(glyph, PEN_BIANG_CUTS.slice(1).flat().map(i => glyph.contours[i]))
-      return [{ ...placed(cut, cut.box, region, partInk(cut), 'host 𰻞'), fixed: true }]
+      const cuts = PEN_BIANG_CUTS.slice(1).map(indices => derived(glyph, indices.map(i => glyph.contours[i])))
+      const srcBox = union(cuts.map(c => c.box))
+      return cuts.map(cut => ({ ...placed(cut, cut.box, mapped(cut.box, srcBox, region), partInk(cut), 'host 𰻞'), fixed: true }))
     }
   }
   if (style === 'fangsong' || style === 'regular' || style === 'pen-writing') {
@@ -355,7 +355,7 @@ export function biangInteriorParts(composer, region) {
       const [wx, wy] = spec.weights[i + 1]
       parts.push({ ...base, weight: [dir * wx, dir * wy], fixed: true })
     }
-    return [joinedDrawing(parts, 'components 穴月幺長言馬幺長刂心')]
+    return parts
   }
   return null
 }

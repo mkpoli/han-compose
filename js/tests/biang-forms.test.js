@@ -1,5 +1,6 @@
 import { expect, it } from 'bun:test'
-import { compose, createSource } from '../src/loader.js'
+import { compose, createSource, sketch } from '../src/loader.js'
+import { groupParts } from '../src/group-parts.js'
 import { componentParts, isGroupedForm } from '../src/component-forms.js'
 import { makePart, mapped } from '../src/geometry.js'
 import { specimenParts } from '../src/specimen-parts.js'
@@ -90,7 +91,7 @@ it('emboldens interior FangSong and Regular biang components and thins 辶 with 
   }
 })
 
-it('reuses biang interior as one fixed body for sans, serif, fangsong, and regular', () => {
+it('reuses biang interior as ten fixed parts and keeps explicit leaves editable', async () => {
   const keyOf = node => Array.isArray(node) ? node.map(keyOf).join('') : node
   const interiorA = ['⿳', '穴', ['⿲', '月', ['⿱', '𮘎', ['⿰', '長', '𮪉']], '刂'], '心']
   const interiorB = ['⿳', '穴', ['⿰', '月', ['⿰', ['⿲', ['⿱', '幺', '長'], ['⿱', '言', '馬'], ['⿱', '幺', '長']], '刂']], '心']
@@ -110,12 +111,14 @@ it('reuses biang interior as one fixed body for sans, serif, fangsong, and regul
         glyph: () => samplePart,
         glyphRecord: () => null,
       }, tree, region, keyOf)
-      expect(parts).toHaveLength(1)
-      expect(parts[0].fixed).toBe(true)
-      expect(parts[0].target[0]).toBeGreaterThanOrEqual(region[0] - 25)
-      expect(parts[0].target[2]).toBeLessThanOrEqual(region[2] + 25)
-      expect(parts[0].target[2] - parts[0].target[0]).toBeGreaterThan((region[2] - region[0]) * 0.9)
-      expect(parts[0].target[3] - parts[0].target[1]).toBeGreaterThan((region[3] - region[1]) * 0.9)
+      expect(parts).toHaveLength(10)
+      expect(parts.every(p => p.fixed === true)).toBe(true)
+      const xs = parts.flatMap(p => [p.target[0], p.target[2]])
+      const ys = parts.flatMap(p => [p.target[1], p.target[3]])
+      expect(Math.min(...xs)).toBeCloseTo(region[0], 0)
+      expect(Math.max(...xs)).toBeCloseTo(region[2], 0)
+      expect(Math.min(...ys)).toBeCloseTo(region[1], 0)
+      expect(Math.max(...ys)).toBeCloseTo(region[3], 0)
     }
     const excluded = specimenParts({
       fontStyle,
@@ -126,4 +129,12 @@ it('reuses biang interior as one fixed body for sans, serif, fangsong, and regul
     }, interiorA, region, keyOf)
     expect(excluded).toBeNull()
   }
+
+  // Explicit 10-leaf interior keeps all ten leaves individually editable.
+  const explicit = '⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心'
+  const drawing = await compose(source(), explicit, { fontStyle: 'sans', separate: true })
+  const leaves = await sketch(source(), explicit, { fontStyle: 'sans' })
+  expect(drawing.parts).toHaveLength(10)
+  expect(leaves).toHaveLength(10)
+  expect(groupParts(drawing.parts, leaves)).toHaveLength(10)
 })

@@ -6628,10 +6628,14 @@ export class Composer {
         const sourceInner = count(node[2])
         const outside = outer.length === 1 ? Array(count(enclosure.tree) - sourceInner).fill(outer[0]) : outer
         // A split frame among the layout's own leaves is drawn as two parts of its leaf.
-        const drawn = n => !Array.isArray(n) ? [1]
-          : BIANG_INTERIOR_IDS.has(keyOf(n)) && biangInteriorParts(this, this.face)
-            ? [1, ...Array(count(n) - 1).fill(0)]
-          : this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
+        const drawn = n => {
+          if (!Array.isArray(n)) return [1]
+          if (BIANG_INTERIOR_IDS.has(keyOf(n))) {
+            const biang = biangInteriorParts(this, this.face)
+            if (biang) return [biang.length, ...Array(count(n) - 1).fill(0)]
+          }
+          return this.splitsFrame(n[0], n.slice(1)) ? [2, ...drawn(n[2])] : n.slice(1).flatMap(drawn)
+        }
         const pieces = drawn(enclosure.tree)
         pieces.splice(enclosure.innerIndex, sourceInner)
         const owned = outside.map((owner, i) => Array(pieces[i] ?? 1).fill(owner))
