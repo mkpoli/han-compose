@@ -434,9 +434,9 @@ export declare class Composer {
      *  operands' along that axis, and takes the most of operands side by side across it; an enclosed
      *  or overlaid part adds to its enclosing one. Unknown analyses count as 永. */
     crossings(node: any, axis: any, seen?: Set<any>): any;
-    /** The shares of a row or stack: `SHARES_OLD` at the root and wherever its operands are readable,
-     *  the crossed shares of `SHARES` for a nested unreadable linear compound. An export from before
-     *  the crossed shares keeps the old pair in `SHARES`. */
+    /** The shares of a row or stack: crossed shares of `SHARES` for ternary rows/stacks (`⿲`/`⿳`)
+     *  and nested unreadable linear compounds; `SHARES_OLD` otherwise. An export from before the
+     *  crossed shares keeps the old pair in `SHARES`. */
     sharesOf(op: any, children: any, axis: any, atRoot: any): {
         power: any;
         crossed: any;

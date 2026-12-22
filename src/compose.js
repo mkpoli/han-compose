@@ -2971,16 +2971,17 @@ export class Composer {
     return always ? strokeCrossings(always, axis) : 1
   }
 
-  /** The shares of a row or stack: `SHARES_OLD` at the root and wherever its operands are readable,
-   *  the crossed shares of `SHARES` for a nested unreadable linear compound. An export from before
-   *  the crossed shares keeps the old pair in `SHARES`. */
+  /** The shares of a row or stack: crossed shares of `SHARES` for ternary rows/stacks (`⿲`/`⿳`)
+   *  and nested unreadable linear compounds; `SHARES_OLD` otherwise. An export from before the
+   *  crossed shares keeps the old pair in `SHARES`. */
   sharesOf(op, children, axis, atRoot) {
     const C = this.C, count = children.length
     const pair = C.SHARES?.[`${op},${count}`]
-    const nested = !atRoot && !this.partial && children.some(child => this.unknownAligned(child))
-    if (nested && pair?.length >= 4) {
-      const [power, crossed, middle, gap] = pair
-      return { power, crossed, middle, gap }
+    const crossed = !this.partial && pair?.length >= 4
+      && (count === 3 || (!atRoot && children.some(child => this.unknownAligned(child))))
+    if (crossed) {
+      const [power, crossedPower, middle, gap] = pair
+      return { power, crossed: crossedPower, middle, gap }
     }
     const old = C.SHARES_OLD?.[`${op},${count}`] ?? (pair?.length === 2 ? pair : null) ?? [0.5, 1.0]
     return { power: old[0], crossed: 0, middle: old[1], gap: 0.04 }
@@ -9036,10 +9037,27 @@ export class Composer {
       weights[2] = 0.39
     }
     // A three-band stack is a vertical chain: each band is drawn on to the one below it (丅 on 口 on
-    // 丄). A pair keeps a row's gap unless the learned boxes above place it.
-    const gap = compactYan ? 0.01 : compactHui ? 0.005 : axis === 1 && children.length > 2 ? 0 : share.gap
+    // 丄). Crossed shares carry their fitted gap directly; a pair keeps a row's gap unless the
+    // learned boxes above place it.
+    const gap = compactYan ? 0.01 : compactHui ? 0.005 : share.crossed ? share.gap : axis === 1 && children.length > 2 ? 0 : share.gap
     const fit = (1 - gap * (children.length - 1)) / weights.reduce((a, b) => a + b, 0)
     const lo = region[axis], span = region[axis + 2] - region[axis]
+    // Predict across-axis extent for each band of a ternary row/stack from its adjacent binary
+    // pairs so narrow components keep their native width/height instead of stretching across the cell.
+    const acrossBoxes = (op === '⿳' || op === '⿲') && children.length === 3 && this.layout && !this.partial
+      && !compactHui && !strokeAllocation && !children.some(isEmpty)
+      ? (() => {
+          const binOp = axis === 1 ? '⿱' : '⿰'
+          const p01 = this.predict(binOp, [children[0], children[1]])
+          const p12 = this.predict(binOp, [children[1], children[2]])
+          if (!p01 || !p12) return null
+          return [
+            p01[0],
+            [0, 1, 2, 3].map(k => (p01[1][k] + p12[0][k]) / 2),
+            p12[1],
+          ]
+        })()
+      : null
     const groups = []
     let yanBox = null
     let at = 0
@@ -9054,6 +9072,16 @@ export class Composer {
       const box = region.slice()
       box[axis] = lo + a * span
       box[axis + 2] = lo + b * span
+      if (acrossBoxes) {
+        const across = 1 - axis
+        const mb = mapped(acrossBoxes[i], this.face, region)
+        const acLo = Math.max(region[across], mb[across])
+        const acHi = Math.min(region[across + 2], mb[across + 2])
+        if (acHi > acLo + 10) {
+          box[across] = acLo
+          box[across + 2] = acHi
+        }
+      }
       // The sloping right edge of 朱 leaves space for the enclosure's curved
       // left stroke; a gap between their bounding boxes exaggerates it.
       if (compactYan && i === 1) { box[0] -= span * 0.045; yanBox = box.slice() }
