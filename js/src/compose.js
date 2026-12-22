@@ -8274,7 +8274,7 @@ export class Composer {
       // the left column's narrow form from 射, 躬 or 躭.
       if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
-        && !(op in this.ENCLOSE && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
+        && !(op === '⿴' && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
         const designed = this.designedCut(child)
         if (designed) {
           groups.push([this.place(designed.piece, box, this.ink(designed.record.h), `host ${designed.record.h}`)])
@@ -8329,7 +8329,8 @@ export class Composer {
           const kanaCavity = op === '⿴' && children[0] === '囗' && isKanaStack(child)
             ? this.singleClosedCavity(groups[0], frameOf)
             : null
-          const kept = kanaCavity ? null : this.keptRoom(op, children[0], groups[0], box)
+          const kept = kanaCavity || (op !== '⿴' && typeof child === 'string')
+            ? null : this.keptRoom(op, children[0], groups[0], box)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
           const inner = kanaCavity ? shrunk(kanaCavity, 0.90) : useSingleCavity ? singleCavity : (kept ?? (tight ? opening : box))

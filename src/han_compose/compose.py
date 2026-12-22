@@ -5646,10 +5646,11 @@ class Composer:
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None
-                    if outer_hosted:
-                        # The network places a part it never saw enclosed by guess (龍 hanging out
-                        # of 勹's foot): it stays in the room this enclosing part's own characters
-                        # give what they enclose.
+                    if outer_hosted and (op == "⿴" or not isinstance(child, str)):
+                        # The network places a compound or closed-box part it never saw enclosed by
+                        # guess: it stays in the room this enclosing part's own characters give.
+                        # Single-character leaves in open enclosures keep their predicted box and
+                        # rely on _fit_inside for any real ink clearance (e.g. 包 ⿹勹己, 凰 ⿵𠘨皇).
                         room = self._enclosed_room(op, children[0], groups[0])
                         if room is not None:
                             box = _moved_into(box, room)
