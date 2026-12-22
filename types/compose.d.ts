@@ -1231,6 +1231,9 @@ export declare class Composer {
      * @param {any} glyph @param {string} char @param {number[]} region @returns {any[] | null}
      */
     frameHalves(glyph: any, char: string, region: number[]): any[] | null;
+    /** The outline `frameHalves` splits: a declared open-bottom form (such as non-Noto 𦥑) when
+     *  available, otherwise the face's own glyph. */
+    splitFrameGlyph(char: any): any;
     /** A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 reads as ⿲), or
      *  null for any other enclosure. */
     splitFrame(op: any, children: any, region: any): any[] | null;

@@ -2936,7 +2936,8 @@ export class Composer {
       const encoded = this.bySequence(keyOf(node))
       if (encoded && !this.excluded(encoded) && this.glyph(encoded)) return this.crossings(encoded, axis, seen)
       const counts = node.slice(1).map(child => this.crossings(child, axis, seen))
-      const along = Object.hasOwn(this.AXIS, node[0]) ? this.AXIS[node[0]] === axis : true
+      const splitHorizontal = node[0] === '⿴' && typeof node[1] === 'string' && SPLIT_FRAMES.has(node[1])
+      const along = splitHorizontal ? axis === 0 : Object.hasOwn(this.AXIS, node[0]) ? this.AXIS[node[0]] === axis : true
       return along ? counts.reduce((a, b) => a + b, 0) : Math.max(...counts)
     }
     if (!this.excluded(node)) {
@@ -3846,7 +3847,7 @@ export class Composer {
       } else if (this.splitsFrame(op, kids)) {
         // The room between the halves, as `splitFrame` draws it.
         walk(kids[0], region, false)
-        walk(kids[1], this.frameHalves(this.glyph(kids[0]), kids[0], region).room, false)
+        walk(kids[1], this.frameHalves(this.splitFrameGlyph(kids[0]), kids[0], region).room, false)
       } else if (this.INSIDE[op]) {
         walk(kids[0], region, false)
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
@@ -5429,7 +5430,8 @@ export class Composer {
     const outerKey = keyOf(children[0])
     const outerIsCutCandidate = typeof children[0] === 'string'
       || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
-    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate ? null
+    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate
+      || (op === '⿴' && SPLIT_FRAMES.has(outerKey)) ? null
       : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
         ? this.declaredParts(outerKey, region) : null
     if (cutFrame) {
@@ -7861,13 +7863,11 @@ export class Composer {
     pieces.forEach((piece, i) => ((piece.box[0] + piece.box[2]) / 2 < middle ? left : right).push(i))
     if (!left.length || !right.length) return null
     const w = region[2] - region[0], h = region[3] - region[1], share = 0.25
-    // The half a font sets on the right starts its bars a little inside its column: 學 leaves 30
-    // units between its 爻 and that half, and only 3 on the left. The enclosed part keeps that
-    // clearance, wider on the right than on the left.
-    const LEFT_GAP = 0.002, RIGHT_GAP = 0.032
+    const LEFT_GAP = 0.025, RIGHT_GAP = 0.025
+    const sideStretch = Math.min(this.C.ROW_STRETCH, 2.5)
     const side = (list, box) => {
       const part = derived(glyph, list.map(i => glyph.contours[i]))
-      return placed(part, part.box, fitted(part.box, box, this.C.STRETCH), this.ink(char), `glyph ${char} half`)
+      return placed(part, part.box, fitted(part.box, box, sideStretch), this.ink(char), `glyph ${char} half`)
     }
     const room = [region[0] + w * (0.25 + LEFT_GAP), region[1] + h * 0.05,
       region[2] - w * (0.25 + RIGHT_GAP), region[3] - h * 0.05]
@@ -7878,17 +7878,23 @@ export class Composer {
     }
   }
 
+  /** The outline `frameHalves` splits: a declared open-bottom form (such as non-Noto 𦥑) when
+   *  available, otherwise the face's own glyph. */
+  splitFrameGlyph(char) {
+    return this.declaredParts(char, this.face)?.[0]?.part ?? this.glyph(char)
+  }
+
   /** A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 reads as ⿲), or
    *  null for any other enclosure. */
   splitFrame(op, children, region) {
-    const frame = this.splitsFrame(op, children) ? this.frameHalves(this.glyph(children[0]), children[0], region) : null
+    const frame = this.splitsFrame(op, children) ? this.frameHalves(this.splitFrameGlyph(children[0]), children[0], region) : null
     return frame ? [...frame.sides, ...this.node(children[1], frame.room)] : null
   }
 
   /** Whether `op` over `children` is a frame `splitFrame` draws as two halves. */
   splitsFrame(op, children) {
     return op === '⿴' && typeof children[0] === 'string' && SPLIT_FRAMES.has(children[0])
-      && this.frameHalves(this.glyph(children[0]), children[0], this.face) !== null
+      && this.frameHalves(this.splitFrameGlyph(children[0]), children[0], this.face) !== null
   }
 
   /** The boxes the learned layout gives a node's operands (`_learned_boxes`), carried into `region`
@@ -8846,7 +8852,12 @@ export class Composer {
     // ink asks for than with 0.75 of it: at 0.75 the 六 of ⿳山六廾 was 217 units high. Bars and
     // covers (一, 冖, 丷) still take the compression.
     const wholeMiddles = children.map((child, k) => op === '⿳' && k > 0 && k < children.length - 1 && this.middleWhole(child))
-    const weights = children.map((child, k) => this.ink(child) ** share.power
+    // A split-frame enclosure (⿴𦥑X) places its outer halves and inner part side by side, so in a
+    // vertical stack its vertical weight follows the heavier column rather than summing both columns.
+    const bandInk = child => axis === 1 && Array.isArray(child) && child[0] === '⿴'
+      && typeof child[1] === 'string' && SPLIT_FRAMES.has(child[1])
+      ? Math.max(this.ink(child[1]), this.ink(child[2])) : this.ink(child)
+    const weights = children.map((child, k) => bandInk(child) ** share.power
       * (share.crossed ? this.crossings(child, axis) ** share.crossed : 1)
       * (k > 0 && k < children.length - 1 && !wholeMiddles[k] ? share.middle : 1))
     // A single horizontal bar (一) in a two-part vertical stack should not claim nearly half the
