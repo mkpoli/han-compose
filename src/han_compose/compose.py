@@ -3752,6 +3752,27 @@ class Composer:
             return None
         return (a + b) / 2
 
+    def _shu_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, draws 朮 (𣎳+丶) rather than 术 (木+丶) when `node`
+        explicitly writes 朮 on the right of ⿰. In faces where 朮 has more contours than 术
+        (4 vs 2 in Woodblock, FangSong, Regular, Pen Writing), a glyph with at most 术's contour
+        count in its right side draws 术, not 朮."""
+        if not (isinstance(node, tuple) and len(node) == 3 and node[0] == "⿰"):
+            return True
+        rhs = node[2]
+        if rhs != "朮" and rhs != ("⿺", "𣎳", "丶"):
+            return True
+        g_zhu, g_shu = self.font.glyph("朮"), self.font.glyph("术")
+        if g_zhu is None or g_shu is None or len(g_zhu.contours) <= len(g_shu.contours):
+            return True
+        x0, _, x1, _ = part.box
+        cut_x = x0 + 0.35 * (x1 - x0)
+        right = sum(
+            1 for c in part.contours
+            if (float(c.light[:, 0].min()) + float(c.light[:, 0].max())) / 2 > cut_x
+        )
+        return right > len(g_shu.contours)
+
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
         a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
@@ -5203,7 +5224,7 @@ class Composer:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
             if (isinstance(node, tuple) and glyph is not None and tree is not None
-                    and not self._er_agrees(glyph, tree)):
+                    and (not self._er_agrees(glyph, tree) or not self._shu_agrees(glyph, tree))):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).

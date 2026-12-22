@@ -203,4 +203,18 @@ describe('a positional form in the room of the part it stands for', () => {
     expect(decomposed).toHaveLength(3)
     expect(decomposed.map((p) => p.branch)).toEqual([[0], [0], [1]])
   })
+
+  it('refuses to collapse ⿰氵朮 to 沭 when 沭 draws 2-contour 术 instead of 4-contour 朮', () => {
+    const zhu4 = part([[100, 500, 900, 560], [120, 0, 300, 450], [650, 0, 900, 450], [620, 620, 760, 760]])
+    const shu2 = part([[100, 0, 900, 800], [620, 620, 760, 760]])
+    const water3 = [[40, 650, 220, 780], [30, 400, 200, 520], [50, 50, 210, 300]]
+    const shuGlyphAsWood = part([...water3, [320, 0, 940, 800], [650, 620, 790, 760]])
+    const shuGlyphAsZhu = part([...water3, [320, 500, 940, 560], [340, 0, 480, 450], [720, 0, 940, 450], [650, 620, 790, 760]])
+    const composer = composerWith()
+    composer.glyph = (ch) => (ch === '朮' ? zhu4 : ch === '术' ? shu2 : ch === '沭' ? shuGlyphAsWood : null)
+    expect(composer.shuGlyph(['⿰', '氵', '朮'], '沭')).toBeNull()
+    expect(composer.shuGlyph(['⿰', '氵', ['⿺', '𣎳', '丶']], '沭')).toBeNull()
+    composer.glyph = (ch) => (ch === '朮' ? zhu4 : ch === '术' ? shu2 : ch === '沭' ? shuGlyphAsZhu : null)
+    expect(composer.shuGlyph(['⿰', '氵', '朮'], '沭')).toBe('沭')
+  })
 })

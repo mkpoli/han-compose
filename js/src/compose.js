@@ -2575,6 +2575,28 @@ export class Composer {
     return Array.isArray(node) && this.AXIS[node[0]] !== undefined && node.length > 1
       && (this.hasTopEr(node[1]) || node.slice(2).some(child => Array.isArray(child) && this.hasTopEr(child)))
   }
+  /** Whether `encoded`'s glyph draws 朮 (𣎳+丶) rather than 术 (木+丶) when `node` explicitly
+   *  writes 朮 on the right of ⿰ (`_shu_agrees`). */
+  shuGlyph(node, encoded) {
+    if (!encoded || !Array.isArray(node) || node.length !== 3 || node[0] !== '⿰' || this.excluded(encoded)) return encoded
+    const rhs = node[2]
+    const asksZhu = rhs === '朮' || (Array.isArray(rhs) && rhs[0] === '⿺' && rhs[1] === '𣎳' && rhs[2] === '丶')
+    if (!asksZhu) return encoded
+    const glyph = this.glyph(encoded), gZhu = this.glyph('朮'), gShu = this.glyph('术')
+    if (!glyph || !gZhu || !gShu || gZhu.contours.length <= gShu.contours.length) return encoded
+    const [x0, , x1] = glyph.box, cutX = x0 + 0.35 * (x1 - x0)
+    let right = 0
+    for (const ct of glyph.contours) {
+      let a = Infinity, b = -Infinity
+      for (let i = 0; i < ct.light.length; i += 2) {
+        if (ct.light[i] < a) a = ct.light[i]
+        if (ct.light[i] > b) b = ct.light[i]
+      }
+      if ((a + b) / 2 > cutX) right++
+    }
+    return right > gShu.contours.length ? encoded : null
+  }
+
   /** Whether `glyph`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with: a
    *  谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿. @param {any} glyph @param {any} node */
   erAgreesIn(glyph, node) {
@@ -5314,6 +5336,7 @@ export class Composer {
     // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
     if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
+    if (Array.isArray(node)) encoded = this.shuGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.

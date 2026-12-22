@@ -126,3 +126,11 @@ def test_zhu_dot_and_water_zhu_dot_follow_shu_with_clear_dot(style: str) -> None
     dot_n = [p for p in narrow if p.origin in ("teacher 朮", "teacher 术")][0]
     zhu_n = [p for p in narrow if "朩" in p.origin][0]
     assert dot_n.target[0] > (zhu_n.target[0] + zhu_n.target[2]) / 2
+
+
+def test_shu_agrees_rejects_wood_drawn_shu_for_zhu_ids() -> None:
+    composer = _composer("woodblock")
+    # Woodblock's 沭 draws 术 (2 right-side contours) while 朮 draws 𣎳+丶 (4 contours),
+    # so ⿰氵朮 must compose from 氵 and 朮 rather than collapsing to glyph 沭.
+    parts = composer.compose("⿰氵朮")
+    assert not (len(parts) == 1 and parts[0].origin == "glyph 沭")
