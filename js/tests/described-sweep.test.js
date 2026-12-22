@@ -48,7 +48,7 @@ const signedArea = points => points.reduce((sum, x, i) => i % 2 ? sum :
 
 describe('a described lower-left enclosure with no kin', () => {
   it('sets the enclosed part beside the upper part, over the foot', async () => {
-    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['分'] })
+    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['赱'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -81,7 +81,7 @@ describe('a described lower-left enclosure with no kin', () => {
       'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), files: { ...JSON.parse(files['manifest.json']).files, hosts: { bytes: 1 } } }),
       ...shards('g', Object.entries(leaningGlyphs)),
     })
-    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['分'] })
+    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['赱'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -98,8 +98,8 @@ describe('a described lower-left enclosure with no kin', () => {
       const parts = componentParts('⿽𬼂丶', [40, -80, 960, 420], style)
       expect(parts).toBeDefined()
       expect(parts?.length).toBe(2)
-      // Separate native 撇 (分) and 平捺 (題/是) contours weld cleanly under nonzero fill.
-      expect(parts?.[0].part.contours.length).toBe(2)
+      // Native 赱 has 3 contours (heel, sweep, diagonal) in VF faces and 2 (base, diagonal) in static faces.
+      expect(parts?.[0].part.contours.length).toBe(style === 'sans' || style === 'serif' ? 3 : 2)
       expect(parts?.[1].part.contours.length).toBe(1)
     }
     const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
@@ -113,13 +113,10 @@ describe('a described lower-left enclosure with no kin', () => {
     expect(page[3]).toBeGreaterThan(600)
   })
 
-  it('uses only 分, 題/是, and 辶 as donors in every face', () => {
+  it('uses only 赱 as donor in every face', () => {
     for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
-      const donors = style === 'fangsong' ? ['分', '是', '辶'] : ['分', '題', '辶']
-      for (const donor of donors) {
-        expect(componentParts('⿽𬼂丶', undefined, style, true, new Set([donor]))).toBeNull()
-      }
-      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['之', '走', '丿']))?.length).toBe(2)
+      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['赱']))).toBeNull()
+      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['之', '走', '丿', '分', '題', '辶']))?.length).toBe(2)
     }
   })
 

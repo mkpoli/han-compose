@@ -1,9 +1,9 @@
-"""Build ⿽𬼂丶 across all six faces from native strokes.
+"""Build ⿽𬼂丶 across all six faces directly from native 赱 (U+8D71, ⿱土⿽𬼂丶).
 
-- Group 0 (𬼂): native diagonal 撇 from 分 + native horizontal 平捺 from 題 (or 是 in fangsong),
-  with matching outer winding so overlapping ink welds cleanly under nonzero fill and VF
-  weight-matching preserves stroke joins in sans and serif.
-- Group 1 (丶): native radical-sized 辶 dot seated in the upper-left cavity.
+Every font already draws ⿽𬼂丶 natively at the bottom of 赱. To seat it inside the
+lower-left enclosure ⿺⿱日⿽𬼂丶頁 (parallel to 𱜹 U+31739), we keep 赱's native
+heel-and-sweep base intact and shift its native diagonal arm and dot into the left
+column under 日, preserving matching outer winding and VF masters in sans/serif.
 """
 
 from __future__ import annotations
@@ -31,69 +31,56 @@ FONT_FILES = {
     "pen-writing": "KureedoFull-Regular.ttf",
 }
 
-# Target boxes in 1000-upm coordinates for each stroke of ⿽𬼂丶 (x0, y0, x1, y1).
-# Each 平捺 starts cleanly inside the lower-left stroke body of 撇 (zero left protrusion).
+# Target boxes in 1000-upm coordinates for each part of 赱's ⿽𬼂丶 (x0, y0, x1, y1):
+# - base: native heel + horizontal sweep (untouched relative geometry)
+# - diag: native diagonal arm shifted into the left column under 日
+# - dot:  native 赱 dot seated in the upper-left cavity
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "pie":   (42.0, -72.0, 365.0, 412.0),
-        "sweep": (132.0, -70.0, 955.0, 98.0),
-        "dot":   (68.0, 222.0, 222.0, 362.0),
+        "base": (42.0, -72.0, 955.0, 148.0),
+        "diag": (218.0, 28.0, 410.0, 412.0),
+        "dot":  (68.0, 222.0, 224.0, 366.0),
     },
     "serif": {
-        "pie":   (42.0, -74.0, 378.0, 412.0),
-        "sweep": (164.0, -74.0, 955.0, 86.0),
-        "dot":   (68.0, 225.0, 218.0, 368.0),
+        "base": (42.0, -74.0, 955.0, 152.0),
+        "diag": (212.0, 26.0, 416.0, 412.0),
+        "dot":  (68.0, 224.0, 220.0, 370.0),
     },
     "woodblock": {
-        "pie":   (48.0, -82.0, 368.0, 415.0),
-        "sweep": (162.0, -82.0, 945.0, 82.0),
-        "dot":   (72.0, 212.0, 222.0, 366.0),
+        "base": (48.0, -82.0, 945.0, 134.0),
+        "diag": (244.0, 68.0, 412.0, 415.0),
+        "dot":  (72.0, 212.0, 224.0, 368.0),
     },
     "fangsong": {
-        "pie":   (48.0, -86.0, 372.0, 415.0),
-        "sweep": (176.0, -88.0, 955.0, 84.0),
-        "dot":   (68.0, 220.0, 226.0, 368.0),
+        "base": (48.0, -88.0, 955.0, 118.0),
+        "diag": (218.0, 74.0, 405.0, 415.0),
+        "dot":  (68.0, 218.0, 226.0, 368.0),
     },
     "regular": {
-        "pie":   (62.0, -64.0, 378.0, 418.0),
-        "sweep": (182.0, -68.0, 955.0, 118.0),
-        "dot":   (78.0, 226.0, 226.0, 368.0),
+        "base": (62.0, -68.0, 955.0, 148.0),
+        "diag": (184.0, 106.0, 408.0, 418.0),
+        "dot":  (78.0, 224.0, 224.0, 368.0),
     },
     "pen-writing": {
-        "pie":   (45.0, -64.0, 368.0, 418.0),
-        "sweep": (172.0, -64.0, 955.0, 92.0),
-        "dot":   (72.0, 220.0, 228.0, 366.0),
+        "base": (45.0, -64.0, 955.0, 118.0),
+        "diag": (200.0, 70.0, 402.0, 418.0),
+        "dot":  (72.0, 218.0, 228.0, 366.0),
     },
 }
 
-# Standalone diagonal 撇 contour index in 分 for each face.
-FEN_PIE_INDEX: dict[str, int] = {
-    "sans": 2,
-    "serif": 3,
-    "woodblock": 1,
-    "fangsong": 1,
-    "regular": 1,
-    "pen-writing": 1,
+# Contour specs in 赱 for each static face:
+# (foot_contour_idx, dot_contour_idx, base_op_ranges, diag_op_ranges)
+STATIC_ZOU: dict[str, tuple[int, int, list[tuple[int, int]], list[tuple[int, int]]]] = {
+    "woodblock": (1, 0, [(8, 15), (0, 4)], [(4, 8)]),
+    "fangsong": (0, 1, [(26, 40), (0, 13)], [(13, 26)]),
+    "regular": (2, 1, [(13, 33)], [(0, 13)]),
+    "pen-writing": (1, 2, [(10, 20), (0, 4)], [(4, 10)]),
 }
 
-# Native 辶 dot contour index in each face (already radical-sized ~150x150).
-CHUO_DOT_INDEX: dict[str, int] = {
-    "sans": 2,
-    "serif": 2,
-    "woodblock": 1,
-    "fangsong": 1,
-    "regular": 0,
-    "pen-writing": 0,
-}
-
-# Native 平捺 extraction for non-VF faces: (char, contour_idx, segments_to_keep)
-# Each segment is an inclusive (start_op, end_op) range of the contour; gaps bridge
-# across the ~50-unit base of 卜's vertical stem with a straight lineTo.
-SWEEP_SLICES: dict[str, tuple[str, int, list[tuple[int, int]]]] = {
-    "woodblock": ("題", 5, [(0, 7), (22, 23)]),
-    "fangsong": ("是", 0, [(9, 10), (33, 40)]),
-    "regular": ("題", 0, [(103, 103), (0, 0), (51, 75)]),
-    "pen-writing": ("題", 6, [(38, 39), (0, 4), (27, 28)]),
+# Separate contour indices in VF 赱: (base_indices, diag_idx, dot_idx)
+VF_ZOU: dict[str, tuple[list[int], int, int]] = {
+    "sans": ([6, 3], 4, 5),
+    "serif": ([0, 1], 5, 6),
 }
 
 
@@ -138,7 +125,7 @@ def _slice_contour(
     contour: list[tuple[str, tuple[Any, ...]]],
     ranges: list[tuple[int, int]],
 ) -> list[tuple[str, tuple[Any, ...]]]:
-    """Extract ordered sub-ranges of a closed contour, bridging gaps with lineTo."""
+    """Extract ordered sub-ranges of a closed contour, closing smoothly at the cut."""
     sub: list[tuple[str, tuple[Any, ...]]] = []
     started = False
     for r_idx, (start_i, end_i) in enumerate(ranges):
@@ -149,8 +136,6 @@ def _slice_contour(
             if not started:
                 sub.append(("moveTo", (_op_end((op, args)),)))
                 started = True
-            elif i == start_i and r_idx > 0:
-                sub.append(("lineTo", (_op_end((op, args)),)))
             elif op == "moveTo":
                 sub.append(("lineTo", args))
             else:
@@ -280,16 +265,13 @@ def _extract_raw_strokes(
     list[list[tuple[str, tuple[Any, ...]]]],
     list[list[tuple[str, tuple[Any, ...]]]],
 ]:
-    pie_src = [_draw_contours(gs, cmap, "分")[FEN_PIE_INDEX[style]]]
-    dot_src = [_draw_contours(gs, cmap, "辶")[CHUO_DOT_INDEX[style]]]
-    if style == "sans":
-        sweep_src = [_draw_contours(gs, cmap, "題")[14]]
-    elif style == "serif":
-        sweep_src = [_draw_contours(gs, cmap, "題")[7]]
-    else:
-        ch, cidx, ranges = SWEEP_SLICES[style]
-        sweep_src = [_slice_contour(_draw_contours(gs, cmap, ch)[cidx], ranges)]
-    return pie_src, sweep_src, dot_src
+    zou = _draw_contours(gs, cmap, "赱")
+    if style in VF_ZOU:
+        base_idxs, diag_idx, dot_idx = VF_ZOU[style]
+        return [zou[i] for i in base_idxs], [zou[diag_idx]], [zou[dot_idx]]
+    foot_idx, dot_idx, base_ranges, diag_ranges = STATIC_ZOU[style]
+    foot = zou[foot_idx]
+    return [_slice_contour(foot, base_ranges)], [_slice_contour(foot, diag_ranges)], [zou[dot_idx]]
 
 
 def _ink_length(group: list[list[Any]]) -> float:
@@ -311,39 +293,51 @@ def build() -> dict[str, dict[str, Any]]:
             is_vf = "fvar" in tt
             gs_l = tt.getGlyphSet(location={"wght": 400}) if is_vf else tt.getGlyphSet()
 
-            pie_src_l, sweep_src_l, dot_src_l = _extract_raw_strokes(style, gs_l, cmap)
-            pie_l = _contours_to_compact(pie_src_l, style, upm)
-            sweep_l = _contours_to_compact(sweep_src_l, style, upm)
+            base_src_l, diag_src_l, dot_src_l = _extract_raw_strokes(style, gs_l, cmap)
+            base_l = _contours_to_compact(base_src_l, style, upm)
+            diag_l = _contours_to_compact(diag_src_l, style, upm)
             dot_l = _contours_to_compact(dot_src_l, style, upm)
 
-            flip_pie = (_signed_area(pie_l[0][1]) > 0) != (_signed_area(sweep_l[0][1]) > 0)
-            if flip_pie:
-                pie_src_l = _reverse_contours(pie_src_l)
-                pie_l = _contours_to_compact(pie_src_l, style, upm)
+            # Match every foot contour's winding to base[0] so overlapping ink welds cleanly.
+            target_sign = _signed_area(base_l[0][1]) > 0
+            flip_base = [(_signed_area(c[1]) > 0) != target_sign for c in base_l]
+            flip_diag = (_signed_area(diag_l[0][1]) > 0) != target_sign
+            if any(flip_base):
+                base_src_l = [
+                    _reverse_contours([c])[0] if f else c for c, f in zip(base_src_l, flip_base)
+                ]
+                base_l = _contours_to_compact(base_src_l, style, upm)
+            if flip_diag:
+                diag_src_l = _reverse_contours(diag_src_l)
+                diag_l = _contours_to_compact(diag_src_l, style, upm)
 
-            pie_src_box = _compact_bbox(pie_l)
-            sweep_src_box = _compact_bbox(sweep_l)
+            base_src_box = _compact_bbox(base_l)
+            diag_src_box = _compact_bbox(diag_l)
             dot_src_box = _compact_bbox(dot_l)
             boxes = STROKE_BOXES[style]
 
             if is_vf:
                 gs_h = tt.getGlyphSet(location={"wght": 900})
-                pie_src_h, sweep_src_h, dot_src_h = _extract_raw_strokes(style, gs_h, cmap)
-                if flip_pie:
-                    pie_src_h = _reverse_contours(pie_src_h)
-                pie_h = _contours_to_compact(pie_src_h, style, upm)
-                sweep_h = _contours_to_compact(sweep_src_h, style, upm)
+                base_src_h, diag_src_h, dot_src_h = _extract_raw_strokes(style, gs_h, cmap)
+                if any(flip_base):
+                    base_src_h = [
+                        _reverse_contours([c])[0] if f else c for c, f in zip(base_src_h, flip_base)
+                    ]
+                if flip_diag:
+                    diag_src_h = _reverse_contours(diag_src_h)
+                base_h = _contours_to_compact(base_src_h, style, upm)
+                diag_h = _contours_to_compact(diag_src_h, style, upm)
                 dot_h = _contours_to_compact(dot_src_h, style, upm)
 
-                pie = _fit_compact(_merge_vf_compact(pie_l, pie_h), pie_src_box, boxes["pie"])
-                sweep = _fit_compact(_merge_vf_compact(sweep_l, sweep_h), sweep_src_box, boxes["sweep"])
+                base = _fit_compact(_merge_vf_compact(base_l, base_h), base_src_box, boxes["base"])
+                diag = _fit_compact(_merge_vf_compact(diag_l, diag_h), diag_src_box, boxes["diag"])
                 dot = _fit_compact(_merge_vf_compact(dot_l, dot_h), dot_src_box, boxes["dot"])
             else:
-                pie = _fit_compact(pie_l, pie_src_box, boxes["pie"])
-                sweep = _fit_compact(sweep_l, sweep_src_box, boxes["sweep"])
+                base = _fit_compact(base_l, base_src_box, boxes["base"])
+                diag = _fit_compact(diag_l, diag_src_box, boxes["diag"])
                 dot = _fit_compact(dot_l, dot_src_box, boxes["dot"])
 
-            foot = [*pie, *sweep]
+            foot = [*base, *diag]
             out[style] = {
                 "groups": [foot, dot],
                 "inkLengths": [_ink_length(foot), _ink_length(dot)],
