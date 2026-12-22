@@ -859,8 +859,15 @@ def test_split_frame_places_inner_between_jiu_halves():
     placed = c._node(compose.parse("⿴𦥑𦣻"), region)
     assert [p.origin for p in placed] == ["glyph 𦥑 half", "glyph 𦥑 half", "glyph 𦣻"]
     left_half, right_half, middle = placed
-    assert left_half.target[2] <= middle.target[0] + 5
-    assert middle.target[2] <= right_half.target[0] + 5
+    assert left_half.target[2] + 15 < middle.target[0]
+    assert middle.target[2] + 15 < right_half.target[0]
+    # In a vertical stack, ⿴𦥑𦣻 takes the heavier column's ink rather than summing both columns.
+    glyphs.update({"儿": inner_glyph, "夊": inner_glyph})
+    stack = c._node(compose.parse("⿳⿴𦥑𦣻儿夊"), region)
+    top_h = stack[0].target[3] - stack[0].target[1]
+    foot_h = stack[-1].target[3] - stack[-1].target[1]
+    assert top_h < 450
+    assert foot_h > 250
 
 
 @pytest.mark.parametrize("source,expected", [

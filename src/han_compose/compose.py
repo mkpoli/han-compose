@@ -2909,7 +2909,9 @@ class Composer:
             if encoded is not None and encoded not in self.exclude and self.font.glyph(encoded) is not None:
                 return self.crossings(encoded, axis, seen)
             counts = [self.crossings(n, axis, seen) for n in node[1:]]
-            return max(counts) if AXIS.get(node[0], axis) != axis else sum(counts)
+            split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
+            along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
+            return sum(counts) if along else max(counts)
         if node not in self.exclude:
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
@@ -5537,11 +5539,12 @@ class Composer:
         if not left or not right:
             return None
         w, h = region[2] - region[0], region[3] - region[1]
-        share, left_gap, right_gap = 0.25, 0.002, 0.032
+        share, left_gap, right_gap = 0.25, 0.025, 0.025
+        side_stretch = min(ROW_STRETCH, 2.5)
 
         def side(contours: list[Contour], box: Box) -> Placed:
             part = Part(contours)
-            return Placed(part, part.box, fitted(part.box, box), native=self.ink(char), origin=f"glyph {char} half")
+            return Placed(part, part.box, fitted(part.box, box, side_stretch), native=self.ink(char), origin=f"glyph {char} half")
 
         room = (
             region[0] + w * (share + left_gap),
@@ -6946,13 +6949,17 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
+        def band_ink(c: Node) -> float:
+            if axis == 1 and isinstance(c, tuple) and c[0] == "⿴" and isinstance(c[1], str) and c[1] in SPLIT_FRAMES:
+                return max(self.ink(c[1]), self.ink(c[2]))
+            return self.ink(c)
         if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
             power, crossed, middle, gap = SHARES[(op, len(children))]
-            weights = [self.ink(c) ** power * self.crossings(c, axis) ** crossed
+            weights = [band_ink(c) ** power * self.crossings(c, axis) ** crossed
                        * (middle if 0 < k < len(children) - 1 else 1.0) for k, c in enumerate(children)]
         else:
             power, middle = SHARES_OLD.get((op, len(children)), (0.5, 1.0))
-            weights = [self.ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
+            weights = [band_ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
                        for k, c in enumerate(children)]
             gap = 0.04
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
