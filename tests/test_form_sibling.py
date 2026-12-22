@@ -78,7 +78,59 @@ def test_a_form_takes_the_boxes_its_base_would_where_no_character_writes_the_bas
     composer = _composer("sans")
     assert composer.by_sequence.get("⿱田木") is None
     assert composer._form_bases("⿱", 1, "朩") == ["木"]
+    assert composer._form_bases("⿺", 0, "朩") == ["𣎳", "木"]
+    assert composer._form_bases("⿺", 1, "朩") == []
     assert composer._form_bases("⿱", 0, "\uFA5D") == []
     assert composer._learned_boxes("⿱", ["田", "朩"], None) == composer._learned_boxes("⿱", ["田", "木"], None)
     tian, _ = composer.compose("⿱田朩")
     assert tian.target == composer.compose("⿱田木")[0].target
+
+
+def test_clear_upward_lifts_dot_above_higher_bar_without_dropping_below() -> None:
+    # Outer bar at y∈[600, 660] with a vertical stem at x∈[460, 540]; dot starts overlapping the bar.
+    outer = Part([square(80, 600, 920, 660), square(460, 0, 540, 840)])
+    dot = Part([square(620, 630, 820, 790)])
+    region = (0.0, 0.0, 1000.0, 840.0)
+    outer_group = [Placed(outer, outer.box, outer.box)]
+    dot_group = [Placed(dot, dot.box, dot.box)]
+    compose._clear_upward(outer_group, dot_group, region, 75.0)
+    assert dot_group[0].target[1] > 660.0
+    assert dot_group[0].target[3] <= region[3] + 2.0
+    assert compose._collision(outer_group, dot_group, region, size=96) == 0.0
+
+
+@pytest.mark.parametrize("style", ["sans", "serif"])
+def test_zhu_dot_and_water_zhu_dot_follow_shu_with_clear_dot(style: str) -> None:
+    composer = _composer(style)
+    assert composer._form_proxy("⿺朩丶") == "朩"
+    assert composer._learned_boxes("⿰", ["氵", "⿺朩丶"], None) == composer._learned_boxes("⿰", ["氵", "朩"], None)
+    root = composer.compose("⿺朩丶")
+    assert any(p.origin in ("teacher 朮", "teacher 术") for p in root)
+    outer_root = [p for p in root if p.origin not in ("teacher 朮", "teacher 术")]
+    dot_root = [p for p in root if p.origin in ("teacher 朮", "teacher 术")]
+    assert compose._collision(outer_root, dot_root, composer.face, size=96) == 0.0
+
+    water = composer.compose("⿰氵⿺朩丶")
+    assert any(p.origin in ("teacher 朮", "teacher 术") for p in water)
+    assert not any(p.origin == "teacher 戈" for p in water)
+    dot_w = [p for p in water if p.origin in ("teacher 朮", "teacher 术")]
+    zhu_w = [p for p in water if "朩" in p.origin]
+    assert zhu_w and dot_w
+    assert compose._collision(zhu_w, dot_w, zhu_w[0].target, size=96) == 0.0
+
+    grass = composer.compose("⿱艹⿺朩丶")
+    assert any(p.origin in ("teacher 朮", "teacher 术") for p in grass)
+
+    narrow = composer.compose("⿰水⿺朩丶")
+    assert any(p.origin in ("teacher 朮", "teacher 术") for p in narrow)
+    dot_n = [p for p in narrow if p.origin in ("teacher 朮", "teacher 术")][0]
+    zhu_n = [p for p in narrow if "朩" in p.origin][0]
+    assert dot_n.target[0] > (zhu_n.target[0] + zhu_n.target[2]) / 2
+
+
+def test_shu_agrees_rejects_wood_drawn_shu_for_zhu_ids() -> None:
+    composer = _composer("woodblock")
+    # Woodblock's 沭 draws 术 (2 right-side contours) while 朮 draws 𣎳+丶 (4 contours),
+    # so ⿰氵朮 must compose from 氵 and 朮 rather than collapsing to glyph 沭.
+    parts = composer.compose("⿰氵朮")
+    assert not (len(parts) == 1 and parts[0].origin == "glyph 沭")

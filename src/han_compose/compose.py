@@ -3752,6 +3752,27 @@ class Composer:
             return None
         return (a + b) / 2
 
+    def _shu_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, draws 朮 (𣎳+丶) rather than 术 (木+丶) when `node`
+        explicitly writes 朮 on the right of ⿰. In faces where 朮 has more contours than 术
+        (4 vs 2 in Woodblock, FangSong, Regular, Pen Writing), a glyph with at most 术's contour
+        count in its right side draws 术, not 朮."""
+        if not (isinstance(node, tuple) and len(node) == 3 and node[0] == "⿰"):
+            return True
+        rhs = node[2]
+        if rhs != "朮" and rhs != ("⿺", "𣎳", "丶"):
+            return True
+        g_zhu, g_shu = self.font.glyph("朮"), self.font.glyph("术")
+        if g_zhu is None or g_shu is None or len(g_zhu.contours) <= len(g_shu.contours):
+            return True
+        x0, _, x1, _ = part.box
+        cut_x = x0 + 0.35 * (x1 - x0)
+        right = sum(
+            1 for c in part.contours
+            if (float(c.light[:, 0].min()) + float(c.light[:, 0].max())) / 2 > cut_x
+        )
+        return right > len(g_shu.contours)
+
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
         a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
@@ -5203,7 +5224,7 @@ class Composer:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
             if (isinstance(node, tuple) and glyph is not None and tree is not None
-                    and not self._er_agrees(glyph, tree)):
+                    and (not self._er_agrees(glyph, tree) or not self._shu_agrees(glyph, tree))):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
@@ -5351,6 +5372,10 @@ class Composer:
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
             return self._overlay(children, region, plain=plain)
+        if op == "⿺":
+            sibling = self._form_sibling(op, children, region, at_root)
+            if sibling is not None:
+                return sibling
         if op == "⿵" and not isinstance(node, Noted):
             penetrated = self._shang_jiong_penetrate(children, region)
             if penetrated is not None:
@@ -5371,7 +5396,7 @@ class Composer:
                 self._unknown_aligned(n, 1) and any(_expands_row(k) for k in n[1:])
             )
         unknown = not at_root and op == "⿰" and any(_expands_row(c) for c in children)
-        sibling = self._form_sibling(op, children, region, at_root)
+        sibling = None if op == "⿺" else self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
         if self.hosted and self.layout is not None and len(children) == 2 and (
@@ -5504,12 +5529,13 @@ class Composer:
         `region` when nested; None when one has no extent."""
         tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
         # A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩
-        # takes the boxes of ⿱X木.
+        # takes the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing
+        # its base (术).
         predict_keys = [
             "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
-            else next(iter(self._form_bases(op, i, k)), k)
+            else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
@@ -5936,10 +5962,10 @@ class Composer:
 
     def _form_bases(self, op: str, index: int, child: Node) -> list[str]:
         """The bases an operand stands for when it is a positional form the learned layout has
-        hardly seen in its place (木 for 朩 below), in the table's order; none for any other operand.
-        A form the layout has seen written there (訁 on the left) is laid out by it, as counted by
-        the model `_learned_boxes` asks. A compatibility ideograph (U+FA5D 艹) stands for no base: it
-        is the unified character it equals, not a form the layout never saw."""
+        hardly seen in its place (木 for 朩 below or enclosing ⿺), in the table's order; none for
+        any other operand. A form the layout has seen written there (訁 on the left) is laid out by
+        it, as counted by the model `_learned_boxes` asks. A compatibility ideograph (U+FA5D 艹)
+        stands for no base: it is the unified character it equals, not a form the layout never saw."""
         if (not isinstance(child, str) or child not in radical_places()
                 or unicodedata.normalize("NFC", child) != child):
             return []
@@ -5948,40 +5974,80 @@ class Composer:
             tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
             if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
                 return []
-        return [base for base, where in radical_places().get(child, ()) if where == place]
+        bases = [base for base, where in radical_places().get(child, ()) if where == place]
+        if not bases and place == "⿺0" and child == "朩":
+            bases = ["𣎳", "木"]
+        return bases
+
+    def _form_proxy(self, written: str) -> str | None:
+        """The character a compound written with a rare positional form stands for in the
+        learned layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩),
+        or None."""
+        if self.by_sequence.get(written) is not None:
+            return None
+        parsed = _parsed(written)
+        if not isinstance(parsed, tuple):
+            return None
+        sub_op, *sub_children = parsed
+        if sub_op == "⿺" and len(sub_children) == 2 and sub_children == ["朩", "丶"]:
+            return "朩" if "朩" not in self.exclude else None
+        for j, sub_child in enumerate(sub_children):
+            for base in self._form_bases(sub_op, j, sub_child):
+                char = self.by_sequence.get(key((sub_op, *sub_children[:j], base, *sub_children[j + 1:])))
+                if char is not None and char not in self.exclude:
+                    return char
+        return None
 
     def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
-        """A row with one operand written in a positional form the learned layout has hardly seen
-        there (朩, 木 written below) laid out as the character that writes the base form instead
-        (棊 for ⿱其朩): its other operands are used as its designer drew and placed them, and the
-        form is drawn into the box of the base it stands for. None when no such character is
-        drawn, or the form is drawn nowhere in about the proportions of that box."""
-        if not self.hosted or op not in AXIS:
+        """A row or ⿺ enclosure with one operand written in a positional form the learned layout
+        has hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that
+        writes the base form instead (棊 for ⿱其朩, 术 for ⿺朩丶): its other operands are used as
+        its designer drew and placed them, and the form is drawn into the box of the base it stands
+        for. None when no such character is drawn, or the form is drawn nowhere in about the
+        proportions of that box."""
+        if not self.hosted or (op not in AXIS and op != "⿺"):
             return None
+        best_enclose = None
         for j, child in enumerate(children):
             for base in self._form_bases(op, j, child):
                 swapped = (op, *children[:j], base, *children[j + 1:])
-                char = self.by_sequence.get(key(swapped))
+                swapped_key = key(swapped)
+                char = self.by_sequence.get(swapped_key)
+                if char is None and swapped_key == "⿺𣎳丶":
+                    char = self.by_sequence.get("⿺⿻十儿丶")
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
                 host = self._host_node(char, swapped, ())
                 if host is None or len(host.pieces) != len(children):
                     continue
                 boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]
+                kept = [Placed(piece, piece.box, box, native=self.ink(char), origin=f"teacher {char}")
+                        for piece, box in zip(host.pieces, boxes)]
+                stand_in = kept.pop(j)
                 found = self._host(op, j, child, children[:j] + children[j + 1:], boxes[j], placed=at_root)
                 if found is not None:
                     form, native, origin = found[0].pieces[found[1]], self.ink(found[0].char), f"host {found[0].char}"
                 else:
                     form, native, origin = self.font.glyph(child), self.ink(child), f"glyph {child}"
+                if op == "⿺":
+                    if form is not None:
+                        outer_group = [Placed(form, form.box, boxes[j], native=native, origin=origin)]
+                    else:
+                        outer_group = self._node(child, boxes[j])
+                        if not outer_group:
+                            continue
+                    frame = host.frame if at_root else region
+                    scale = _clear_upward(outer_group, kept, frame, self.font.stem[0][0])
+                    score = (-scale, min(p.target[1] for p in kept))
+                    if best_enclose is None or score < best_enclose[0]:
+                        best_enclose = (score, outer_group + kept if j == 0 else kept + outer_group)
+                    continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                kept = [Placed(piece, piece.box, box, native=self.ink(char), origin=f"teacher {char}")
-                        for piece, box in zip(host.pieces, boxes)]
-                stand_in = kept.pop(j)
                 target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
-        return None
+        return best_enclose[1] if best_enclose is not None else None
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
@@ -7510,6 +7576,78 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
         return 4 * np.count_nonzero(starts >= 2) >= np.count_nonzero(occupied)
 
     return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, (has_counters(first), has_counters(second))
+
+
+def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> float:
+    """Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and
+    stem inside `region`, using wider horizontal stem clearance than vertical bar clearance,
+    nudging right and up before shrinking proportionally around its top edge. Returns the applied
+    scale (1.0 when unshrunk)."""
+    if not outer or not inner:
+        return 1.0
+    rw = max(region[2] - region[0], 1.0)
+    rh = max(region[3] - region[1], 1.0)
+    reach_x = max(stem * 0.55, 34.0) * min(1.0, rw / 800.0)
+    reach_y = max(stem * 0.16, 10.0)
+    a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
+    across = max(1, math.ceil(reach_x * size / rw))
+    down = max(1, math.ceil(reach_y * size / rh))
+    blocked = a.copy()
+    for _ in range(down):
+        g = blocked.copy()
+        g[1:] |= blocked[:-1]
+        g[:-1] |= blocked[1:]
+        blocked = g
+    for _ in range(across):
+        g = blocked.copy()
+        g[:, 1:] |= blocked[:, :-1]
+        g[:, :-1] |= blocked[:, 1:]
+        blocked = g
+
+    def overlap() -> int:
+        b = fill([r for p in inner for r in _rings(p.part.contours, p.contours())], size, region)
+        return int((b & blocked).sum())
+
+    best_ov = overlap()
+    if best_ov == 0:
+        return 1.0
+    orig = [p.target for p in inner]
+    x0 = min(t[0] for t in orig)
+    x1 = max(t[2] for t in orig)
+    y1 = max(t[3] for t in orig)
+    best_targets = orig
+    best_scale = 1.0
+    step_y = max(rh * 0.012, 5.0)
+    step_x = max(rw * 0.015, 6.0)
+    for dx_idx in range(11):
+        dx = dx_idx * step_x
+        if x1 + dx > region[2] + 2.0:
+            break
+        dy = 0.0
+        while y1 + dy <= region[3] + 2.0:
+            if dx > 0.0 or dy > 0.0:
+                for p, t in zip(inner, orig):
+                    p.target = (t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy)
+                ov = overlap()
+                if ov == 0:
+                    return 1.0
+                if ov < best_ov:
+                    best_ov, best_targets, best_scale = ov, [p.target for p in inner], 1.0
+            dy += step_y
+    cx = (x0 + x1) / 2
+    for k in range(1, 7):
+        s = 1.0 - 0.04 * k
+        for p, t in zip(inner, orig):
+            p.target = (cx + (t[0] - cx) * s, region[3] - (y1 - t[1]) * s,
+                        cx + (t[2] - cx) * s, region[3] - (y1 - t[3]) * s)
+        ov = overlap()
+        if ov == 0:
+            return s
+        if ov < best_ov:
+            best_ov, best_targets, best_scale = ov, [p.target for p in inner], s
+    for p, t in zip(inner, best_targets):
+        p.target = t
+    return best_scale
 
 
 def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
