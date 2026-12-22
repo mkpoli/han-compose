@@ -8113,6 +8113,11 @@ export class Composer {
         const kin = this.kindredShan(box)
         if (kin) { groups.push([kin]); continue }
       }
+      // 山 at the foot of a left column (⿰⿱X山Y, ⿲⿱X山YZ) takes the slanted 山 (斜山) form.
+      if ((op === '⿱' || op === '⿳') && i === children.length - 1 && child === '山' && this.atLeftColumnFoot(box) && !this.forced(child)) {
+        const slanted = this.declaredParts('㇯屿与', box)
+        if (slanted) { groups.push(slanted); continue }
+      }
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
@@ -8221,7 +8226,16 @@ export class Composer {
           }
         } else {
           const cell = even ? even[i] : box
-          const group = op === '⿵' && i === 0 && child === '凢' ? this.enclosing(op, children, cell) : this.node(child, cell)
+          const prevLeft = this.leftColumn
+          if ((op === '⿰' || op === '⿲') && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
+            this.leftColumn = cell
+          }
+          let group
+          try {
+            group = op === '⿵' && i === 0 && child === '凢' ? this.enclosing(op, children, cell) : this.node(child, cell)
+          } finally {
+            this.leftColumn = prevLeft
+          }
           groups.push(narrow ? this.fillCell(child, group, cell, this.beside.has(children)) : group)
         }
         continue
@@ -9076,6 +9090,10 @@ export class Composer {
         const kin = this.kindredShan(target)
         if (kin) { groups.push([kin]); return }
       }
+      if ((op === '⿱' || op === '⿳') && i === children.length - 1 && child === '山' && this.atLeftColumnFoot(target) && !this.forced(child)) {
+        const slanted = this.declaredParts('㇯屿与', target)
+        if (slanted) { groups.push(slanted); return }
+      }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
       let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
@@ -9087,7 +9105,16 @@ export class Composer {
       const source = part ? this.pieceFor(child, part.piece) : undefined
       if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
-        const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
+        const prevLeft = this.leftColumn
+        if (axis === 0 && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
+          this.leftColumn = target
+        }
+        let stack
+        try {
+          stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
+        } finally {
+          this.leftColumn = prevLeft
+        }
         if (top) this.closeShortStack(stack, box)
         groups.push(stack)
       }
@@ -9835,6 +9862,15 @@ export class Composer {
   atHuiTop(box) {
     const column = this.huiColumn
     return Boolean(column) && Math.abs(box[3] - column[3]) < 1 && box[0] > column[0] - 1 && box[2] < column[2] + 1
+  }
+
+  /** Whether `box` sits at the bottom of a left-facing column (⿰ or ⿲ first operand). */
+  atLeftColumnFoot(box) {
+    const column = this.leftColumn
+    if (!column) return false
+    const h = Math.max(column[3] - column[1], 1)
+    return box[1] <= column[1] + 0.15 * h && box[3] < column[3] - 0.15 * h
+      && box[0] >= column[0] - 20 && box[2] <= column[2] + 20
   }
 
   /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
