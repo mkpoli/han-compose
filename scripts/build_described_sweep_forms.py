@@ -1,7 +1,7 @@
-"""Build ⿽𬼂丶 from each face's native 分 diagonal, 赱 dot, and 赱/題 sweep.
+"""Build ⿽𬼂丶 from native 赱/分 diagonals, 赱 dots, and 赱/題 sweeps.
 
-The uncut 分 stroke runs from its brush entry to its lower-left terminal. Only
-the donor's rightward sweep is retained; its closing edge is buried inside the diagonal.
+The printed faces have compact heels; calligraphic diagonals end at the low turn.
+Only the donor's rightward sweep remains, with its cap buried inside the diagonal.
 Separate, equally wound contours weld under nonzero fill at both VF masters.
 """
 
@@ -33,51 +33,64 @@ FONT_FILES = {
 }
 
 # Target control bounds in 1000-upm coordinates (x0, y0, x1, y1).
-# The sweep starts inside the diagonal, about a quarter above its lower tip.
+# The sweep joins near the terminal, above a short heel in the printed faces.
+# Calligraphic terminals sit above the baseline, at the sweep's left bend.
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "base": (175.0, -72.0, 955.0, 82.0),
-        "diag": (42.0, -72.0, 410.0, 412.0),
+        "base": (138.0, -72.0, 955.0, 40.0),
+        "diag": (42.0, -72.0, 430.0, 350.0),
         "dot": (68.0, 222.0, 224.0, 366.0),
     },
     "serif": {
-        "base": (180.0, -74.0, 955.0, 80.0),
-        "diag": (42.0, -74.0, 416.0, 412.0),
+        "base": (150.0, -74.0, 955.0, 40.0),
+        "diag": (42.0, -74.0, 430.0, 350.0),
         "dot": (68.0, 224.0, 220.0, 370.0),
     },
     "woodblock": {
-        "base": (160.0, -82.0, 945.0, 70.0),
-        "diag": (48.0, -82.0, 412.0, 415.0),
+        "base": (134.0, -82.0, 945.0, 40.0),
+        "diag": (48.0, -82.0, 430.0, 350.0),
         "dot": (72.0, 212.0, 224.0, 368.0),
     },
     "fangsong": {
-        "base": (190.0, -88.0, 955.0, 60.0),
-        "diag": (48.0, -88.0, 405.0, 415.0),
+        "base": (65.0, -88.0, 955.0, 55.0),
+        "diag": (48.0, 10.0, 388.0, 380.0),
         "dot": (68.0, 218.0, 226.0, 368.0),
     },
     "regular": {
-        "base": (190.0, -68.0, 955.0, 82.0),
-        "diag": (62.0, -68.0, 408.0, 418.0),
+        "base": (90.0, -68.0, 955.0, 65.0),
+        "diag": (62.0, 35.0, 408.0, 380.0),
         "dot": (78.0, 224.0, 224.0, 368.0),
     },
     "pen-writing": {
-        "base": (176.0, -64.0, 955.0, 72.0),
-        "diag": (45.0, -64.0, 402.0, 418.0),
+        "base": (78.0, -64.0, 955.0, 60.0),
+        "diag": (45.0, 10.0, 390.0, 380.0),
         "dot": (72.0, 218.0, 228.0, 366.0),
     },
 }
 
+# Preserve the enclosure's seat as the diagonal head moves down toward the dot.
+# Re-fitting the shorter ink bounds to the whole seat would steepen the diagonal.
+FRAME_TOP = {"sans": 412, "serif": 412, "woodblock": 415,
+             "fangsong": 415, "regular": 418, "pen-writing": 418}
+
 # (sweep donor, sweep contour, 赱 dot contour, surviving sweep operation ranges).
-# Cuts join existing foundry vertices and remain inside the uncut 分 diagonal.
+# Cuts join existing foundry vertices and remain inside the diagonal.
 SWEEP_SPECS = {
     "sans": ("赱", 3, 5, None),
     "serif": ("赱", 1, 6, None),
     "woodblock": ("赱", 1, 0, [(13, 15), (0, 4)]),
-    "fangsong": ("赱", 0, 1, [(26, 40)]),
+    "fangsong": ("赱", 0, 1, [(27, 40)]),
     "regular": ("題", 0, 1, [(51, 73)]),
     "pen-writing": ("赱", 1, 2, [(19, 20), (0, 4)]),
 }
-DIAGONAL_CONTOURS = {"sans": 2, "serif": 3, "woodblock": 1, "fangsong": 1, "regular": 1, "pen-writing": 1}
+DIAGONAL_SPECS = {
+    "sans": ("赱", 4, None),
+    "serif": ("赱", 5, None),
+    "woodblock": ("赱", 1, [(4, 8)]),
+    "fangsong": ("分", 1, None),
+    "regular": ("分", 1, None),
+    "pen-writing": ("分", 1, None),
+}
 
 
 def _fonts_dir() -> Path:
@@ -272,14 +285,20 @@ def _extract_raw_strokes(
         previous = sweep[-3][1][-1]
         end = sweep[-2][1][-1]
         sweep[-2] = ("lineTo", (tuple(a + (b - a) * 0.75 for a, b in zip(previous, end)),))
-    if style == "sans":
-        # Bury the sweep's cap in the diagonal without changing the surviving
-        # foundry curves. Split the final quadratic at the same t in both masters.
-        segments = decomposeQuadraticSegment(sweep[6][1])
-        head, _ = splitQuadraticAtT(segments[-2][-1], *segments[-1], 0.6)
+    if style in ("sans", "serif"):
+        # Retain the low, full-weight part of the native sweep. Splitting both
+        # edges removes the high shoulder without flattening the terminal.
+        # Corresponding t values preserve the VF masters' contour topology.
+        upper = decomposeQuadraticSegment(sweep[1][1])
+        _, tail = splitQuadraticAtT(sweep[0][1][0], *upper[0], 0.5)
+        lower = decomposeQuadraticSegment(sweep[6][1])
+        head, _ = splitQuadraticAtT(lower[-2][-1], *lower[-1], 0.55 if style == "serif" else 0.2)
         sweep = [
-            *sweep[:6],
-            *(("qCurveTo", segment) for segment in segments[:-1]),
+            ("moveTo", (tail[0],)),
+            ("qCurveTo", tail[1:]),
+            *(("qCurveTo", segment) for segment in upper[1:]),
+            *sweep[2:6],
+            *(("qCurveTo", segment) for segment in lower[:-1]),
             ("qCurveTo", head[1:]),
             ("closePath", ()),
         ]
@@ -296,12 +315,22 @@ def _extract_raw_strokes(
             ("qCurveTo", controls[1:]),
             *sweep[2:],
         ]
-    diagonal = _draw_contours(gs, cmap, "分")[DIAGONAL_CONTOURS[style]]
-    if style == "sans":
+    diag_donor, diag_idx, diag_ranges = DIAGONAL_SPECS[style]
+    diagonal = (zou if diag_donor == "赱" else _draw_contours(gs, cmap, diag_donor))[diag_idx]
+    if diag_ranges is not None:
+        diagonal = _slice_contour(diagonal, diag_ranges)
+    if style in ("sans", "woodblock"):
         # Narrow across the diagonal, retaining the native entry and terminal.
         # The shear follows the stroke; the same affine transform serves both masters.
+        transform = (0.76, 0, 0.17, 1, 0, 0)
+        if style == "woodblock":
+            # Rotate the entire native 赱 arm before fitting. Its entry remains
+            # broad instead of stretching its original corner into a needle.
+            angle = math.radians(10)
+            c, s = math.cos(angle), math.sin(angle)
+            transform = (c, s, -s, c, 0, 0)
         rec = RecordingPen()
-        pen = TransformPen(rec, (0.76, 0, 0.17, 1, 0, 0))
+        pen = TransformPen(rec, transform)
         for op, args in diagonal:
             getattr(pen, op)(*args)
         diagonal = rec.value
@@ -373,9 +402,10 @@ def build() -> dict[str, dict[str, Any]]:
 
             foot = [*base, *diag]
             out[style] = {
-                "donors": list(dict.fromkeys(["分", "赱", SWEEP_SPECS[style][0]])),
+                "donors": list(dict.fromkeys([DIAGONAL_SPECS[style][0], "赱", SWEEP_SPECS[style][0]])),
                 "groups": [foot, dot],
                 "inkLengths": [_ink_length(foot), _ink_length(dot)],
+                "frame": [boxes["diag"][0], boxes["base"][1], boxes["base"][2], FRAME_TOP[style]],
             }
     return out
 
