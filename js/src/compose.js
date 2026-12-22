@@ -3279,6 +3279,7 @@ export class Composer {
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
     if (containsSpecimen(key, this.fontStyle)) return false
+    for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
     if (key.includes(WEALTH_IDS)) return false
     if (key.includes(INCOME_IDS) || key.includes('⿳士⿲女口意祥')) return false
