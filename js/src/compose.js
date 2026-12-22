@@ -10496,7 +10496,7 @@ export class Composer {
       const stem = useJia
         ? this.node(['㇯', '夾', '从'], box(0.04, 0.0, 0.96, 1.0))
         : [...this.node('人', box(0.05, 0.0, 0.95, 0.98)), ...this.node('一', box(0.14, 0.74, 0.86, 0.90))]
-      const botBar = this.node('一', box(0.05, 0.14, 0.95, 0.28))
+      const botBar = this.node('一', box(0.04, 0.30, 0.96, 0.44))
       for (const p of [...stem.slice(1), ...botBar]) p.sameLeaf = true
       frameParts = [...stem, ...botBar]
     } else if (frame === '人') {
@@ -10511,22 +10511,22 @@ export class Composer {
 
     let upperY0, upperY1, lowerY0, lowerY1
     if (frame === '夫') {
-      upperY0 = 0.54; upperY1 = 0.76
-      lowerY0 = 0.30; lowerY1 = 0.52
+      upperY0 = 0.59; upperY1 = 0.76
+      lowerY0 = 0.41; lowerY1 = 0.58
     } else {
-      const topCeil = frame === '人' ? 0.92 : 0.78
-      const botFloor = hasBottomBar ? 0.31 : 0.16
+      const topCeil = frame === '人' ? 0.94 : 0.80
+      const botFloor = hasBottomBar ? 0.45 : 0.22
       const midY = (topCeil + botFloor) / 2
-      upperY0 = midY + 0.015; upperY1 = topCeil
-      lowerY0 = botFloor; lowerY1 = midY - 0.015
+      upperY0 = midY + 0.01; upperY1 = topCeil
+      lowerY0 = botFloor; lowerY1 = midY - 0.01
     }
 
     const drawRow = (yLo, yHi, insetX, extraBar) => {
-      const lParts = this.node('人', box(insetX, yLo, insetX + 0.31, yHi))
-      const rParts = this.node('人', box(1 - insetX - 0.31, yLo, 1 - insetX, yHi))
+      const lParts = this.node('人', box(insetX, yLo, insetX + 0.30, yHi))
+      const rParts = this.node('人', box(1 - insetX - 0.30, yLo, 1 - insetX, yHi))
       for (const p of rParts) p.sameLeaf = true
       if (!extraBar) return [...lParts, ...rParts]
-      const barParts = this.node('一', box(0.05, 0.13, 0.95, 0.28))
+      const barParts = this.node('一', box(0.04, 0.33, 0.96, 0.47))
       for (const p of barParts) p.sameLeaf = true
       return [...lParts, ...rParts, ...barParts]
     }
