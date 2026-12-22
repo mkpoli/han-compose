@@ -1292,6 +1292,12 @@ export declare class Composer {
      *  operands, or a pair written as an operand of a row along its own axis (the four columns of
      *  ⿰⿰週末⿰農場). A pair in a stack beside a row, or in the room of an enclosure, is neither. */
     narrowRow(children: any): boolean;
+    /** A compound row of bare strokes uses the face allocation. Feeding its own rendered shape
+     *  back into a learned whole-character layout would change the outer extent when a stroke joins. */
+    compoundStrokeRow(op: any, children: any): any;
+    /** A bottom turn facing an upright stroke ends at that stroke's ink, measured at the foot.
+     *  Only the horizontal reach changes; the vertical start and the pair's outer edges stay put. */
+    joinCornerStrokes(children: any, groups: any, region: any): boolean;
     /** What `node` drew for `child` in a narrow row's cell, filling the cell: a whole glyph may
      *  change its proportions up to `ROW_STRETCH`. A character is drawn from its description where
      *  the cell would squeeze its glyph; in a pair beside another part, when those parts cover under
