@@ -5351,6 +5351,10 @@ class Composer:
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
             return self._overlay(children, region, plain=plain)
+        if op == "⿵" and not isinstance(node, Noted):
+            penetrated = self._shang_jiong_penetrate(children, region)
+            if penetrated is not None:
+                return penetrated
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -6150,6 +6154,42 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical
+        stem penetrating upward through 冂's top bar, and X seated in 冂's lower cavity."""
+        if len(children) != 2 or children[0] != "冂":
+            return None
+        inner = children[1]
+        if (not isinstance(inner, tuple) or isinstance(inner, Noted)
+                or len(inner) != 3 or inner[0] != "⿱" or inner[1] != "丄"):
+            return None
+        jiong_box = mapped((0.00, 0.00, 1.00, 0.85), (0.0, 0.0, 1.0, 1.0), region)
+        outer = self._node("冂", jiong_box)
+        opening = self._room("⿵", outer, jiong_box)
+        if opening is None:
+            opening = mapped((0.18, 0.08, 0.82, 0.82), (0.0, 0.0, 1.0, 1.0), jiong_box)
+        ox0, oy0, ox1, oy1 = opening
+        oh = max(oy1 - oy0, 1.0)
+        mid_y = oy0 + 0.56 * oh
+        shang_box = (ox0, mid_y, ox1, region[3])
+        upper = self._node("丄", shang_box)
+        shang_bottom = mid_y
+        if upper:
+            upper_top = max(p.target[3] for p in upper)
+            upper_bot = min(p.target[1] for p in upper)
+            dy = region[3] - upper_top if upper_top < region[3] - 1 else 0.0
+            if dy > 0:
+                upper = [
+                    replace(p, target=(p.target[0], p.target[1] + dy, p.target[2], p.target[3] + dy))
+                    for p in upper
+                ]
+            shang_bottom = upper_bot + dy
+        gap = max(22.0, 0.036 * (region[3] - region[1]))
+        lower_top = max(oy0 + 0.20 * oh, shang_bottom - gap)
+        lower_box = (ox0, oy0 + 0.04 * oh, ox1, lower_top)
+        lower = self._node(inner[2], lower_box)
+        return outer + upper + lower
 
     def _jiu_jiong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿻久冂 (and symmetric ⿻冂久, the 肉 variant 𮌇) with 冂 in the lower 87% of

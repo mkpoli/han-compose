@@ -3842,6 +3842,13 @@ export class Composer {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
       }
+      const shangJiong = op === '⿵' && !node.note ? this.shangJiongPenetrateBoxes(kids, region) : null
+      if (shangJiong) {
+        walk(kids[0], shangJiong[0], false)
+        walk(kids[1][1], shangJiong[1][0], false)
+        walk(kids[1][2], shangJiong[1][1], false)
+        return
+      }
       const min = this.minFrameBoxes(node, region)
       if (min) {
         min.forEach(([child, box]) => walk(child, box, false))
@@ -5427,6 +5434,10 @@ export class Composer {
     if (op in this.ENCLOSE && node.note) {
       const indexed = indexedEnclose(this, op, children, node.note, region)
       if (indexed) return indexed
+    }
+    if (op === '⿵' && !node.note) {
+      const penetrated = this.shangJiongPenetrate(children, region)
+      if (penetrated) return penetrated
     }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -10128,6 +10139,70 @@ export class Composer {
       }
     }
     return this.flatten(groups)
+  }
+
+  /** Target boxes for ⿵冂⿱丄X (such as ⿵冂⿱丄乂) where 丄's vertical stem penetrates
+   *  upward through 冂's top horizontal bar while 丄's crossbar and X sit inside 冂's cavity. */
+  shangJiongPenetrateBoxes(children, region) {
+    if (children.length !== 2 || children[0] !== '冂') return null
+    const inner = children[1]
+    if (!Array.isArray(inner) || inner[0] !== '⿱' || inner.length !== 3 || inner[1] !== '丄' || inner.note) return null
+    const jiongBox = mapped([0.00, 0.00, 1.00, 0.85], [0, 0, 1, 1], region)
+    let opening = mapped([0.18, 0.08, 0.82, 0.82], [0, 0, 1, 1], jiongBox)
+    if (!this.excluded('冂') && this.glyph('冂')) {
+      const outer = this.node('冂', jiongBox)
+      opening = this.roomFromInk('⿵', outer, jiongBox) ?? opening
+    }
+    const [ox0, oy0, ox1, oy1] = opening
+    const oh = Math.max(oy1 - oy0, 1)
+    const midY = oy0 + 0.56 * oh
+    let shangBox = [ox0, midY, ox1, region[3]]
+    let shangBottom = midY
+    if (!this.excluded('丄') && this.glyph('丄')) {
+      const shang = this.node('丄', shangBox)
+      const shangInk = inkBounds(shang)
+      if (shangInk.every(Number.isFinite)) {
+        const dy = shangInk[3] < region[3] - 1 ? region[3] - shangInk[3] : 0
+        shangBox = [shangInk[0], shangInk[1] + dy, shangInk[2], shangInk[3] + dy]
+        shangBottom = shangBox[1]
+      }
+    }
+    const gap = Math.max(22, 0.036 * (region[3] - region[1]))
+    const lowerTop = Math.max(oy0 + 0.20 * oh, shangBottom - gap)
+    const lowerBox = [ox0, oy0 + 0.04 * oh, ox1, lowerTop]
+    return [jiongBox, [shangBox, lowerBox]]
+  }
+
+  /** Draws ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄 penetrating
+   *  upward through 冂's top bar into the top of `region`, and X seated in 冂's lower cavity. */
+  shangJiongPenetrate(children, region) {
+    const boxes = this.shangJiongPenetrateBoxes(children, region)
+    if (!boxes) return null
+    const [jiongBox, [shangInit, lowerInit]] = boxes
+    const outer = this.node('冂', jiongBox)
+    const opening = this.room('⿵', outer, jiongBox) ?? mapped([0.18, 0.08, 0.82, 0.82], [0, 0, 1, 1], jiongBox)
+    const [ox0, oy0, ox1, oy1] = opening
+    const oh = Math.max(oy1 - oy0, 1)
+    const midY = oy0 + 0.56 * oh
+    const shangBox = [ox0, midY, ox1, region[3]]
+    const upper = this.node('丄', shangBox)
+    const upperInk = inkBounds(upper)
+    let shangBottom = shangInit[1]
+    if (upperInk.every(Number.isFinite)) {
+      const dy = upperInk[3] < region[3] - 1 ? region[3] - upperInk[3] : 0
+      if (dy > 0) {
+        for (const part of upper) {
+          const t = part.target
+          part.target = [t[0], t[1] + dy, t[2], t[3] + dy]
+        }
+      }
+      shangBottom = upperInk[1] + dy
+    }
+    const gap = Math.max(22, 0.036 * (region[3] - region[1]))
+    const lowerTop = Math.max(oy0 + 0.20 * oh, shangBottom - gap)
+    const lowerBox = [ox0, oy0 + 0.04 * oh, ox1, Math.min(lowerTop, lowerInit[3] + gap)]
+    const lower = this.node(children[1][2], lowerBox)
+    return this.flatten([outer, upper, lower])
   }
 
   /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):
