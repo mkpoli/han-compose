@@ -1,4 +1,7 @@
 import { raster } from './geometry.js';
+/** Whether `node` or any subtree inside it is a stacked kana block (used by `sketch()` so cold
+ *  sketches load the kana glyph records they need). @param {any} node @returns {boolean} */
+export declare function hasKanaStack(node: any): boolean;
 export declare class LookupError extends Error {
     name: string;
 }
@@ -887,6 +890,18 @@ export declare class Composer {
      *  shares by ink and the ㄙ, ㄨ and ㄥ fill the cell unevenly.
      *  @param {(string | any[])[]} children @param {number[]} region */
     bopomofoBlock(children: (string | any[])[], region: number[]): any[];
+    /** Stacked kana (`⿱` / `⿳`) spaced evenly with a clear vertical gap and natural aspect ratios,
+     *  then optically tightened where tapered or slanted kana (e.g. `ア` over `イ`) leave excess
+     *  ink-to-ink whitespace, so the Han neural layout never crams or overlaps them (e.g. `⿴囗⿱エン`).
+     *  @param {string[]} children @param {number[]} region */
+    kanaBlock(children: string[], region: number[]): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
     /** Two syllables in one block, set at the split the manuscript's blocks keep: the upper takes
      *  the top 54%, the lower the rest, and the lower reaches a little into the upper's band so the
      *  pair closes up rather than standing apart as two characters. @param {(string | any[])[]} children @param {number[]} region */
