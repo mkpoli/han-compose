@@ -5223,7 +5223,9 @@ export class Composer {
         if (typeof tree === 'string') tree = null
       }
       let squeezed = glyph !== null && stretchOf(glyph.box, region) > C.STRETCH
-      if ((!Array.isArray(node) && (this.atomic(encoded) || this.stroked(tree ?? encoded))) || (Array.isArray(node) && namesStroke(node))) squeezed = false
+      const squeezedStrokes = !atRoot && Array.isArray(node) && !namesStroke(node)
+        && node.slice(1).every(c => isStroke(unwrapVariant(c)))
+      if (!squeezedStrokes && (this.atomic(encoded) || this.stroked(tree ?? encoded))) squeezed = false
       if (glyph && this.forced(encoded)) {
         return this.replaceGlyph(this.place(glyph, region, this.ink(encoded), `glyph ${encoded}`), encoded, tree)
       }

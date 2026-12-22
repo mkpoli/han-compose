@@ -5205,9 +5205,9 @@ class Composer:
             squeezed = glyph is not None and self.hosted and self._stretch(glyph.box, region) > STRETCH
             # A sequence of bare strokes (𠂊 as ⿱𠂆㇇) names no designed parts, and an atomic
             # character (日 as ⿴囗一) is a part in its own right: the glyph stays.
-            if ((not isinstance(node, tuple)
-                 and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)))
-                    or (isinstance(node, tuple) and _names_stroke(node))):
+            squeezed_strokes = (not at_root and isinstance(node, tuple) and not _names_stroke(node)
+                                and all(_is_stroke(_unwrap_variant(c)) for c in node[1:]))
+            if not squeezed_strokes and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
                 squeezed = False
             if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
