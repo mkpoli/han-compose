@@ -10545,9 +10545,18 @@ export class Composer {
         const yiFrame = [yiLegs.box[0], yiLegs.box[1], yiLegs.box[2], yi.box[3]]
         const legsTarget = mapped(yiLegs.box, yiFrame, frameBox)
         const barTarget = mapped(yiBar.box, yiFrame, frameBox)
+        // Align the vertical shaft to 奕's actual stub center (points at/above the bar),
+        // not the midpoint of the asymmetric wide legs.
+        const stubXs = []
+        for (const c of yiLegs.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] >= yiBar.box[1]) stubXs.push(c.light[i])
+          }
+        }
+        const stubMidX = (Math.min(...stubXs) + Math.max(...stubXs)) / 2
+        const cx = frameBox[0] + (stubMidX - yiFrame[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
         const shaftW = (shaft.box[2] - shaft.box[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
-        const cx = (legsTarget[0] + legsTarget[2]) / 2
-        const shaftBox = [cx - shaftW / 2, barTarget[1], cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
+        const shaftBox = [cx - shaftW / 2, barTarget[1] - 0.015 * h, cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
         frameParts = [place(yiLegs, legsTarget, '奕'), place(shaft, shaftBox, '夫')]
         seatedBar = () => place(yiBar, barTarget, '奕')
       }
