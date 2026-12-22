@@ -225,6 +225,14 @@ export function kept(piece, own, others, drawing, aspect, { few, agree, share })
     me = drawing(piece, key)
   if (own && agrees(me, drawing(own, key), others.length >= few ? LIMIT : GLYPH_LIMIT)) return true
   if (!own && others.length < few) return true
+  // Fewer than `few` broken cuts that all dropped the same sub-component (e.g. 𣊻/𣉱/𧬉 cutting
+  // only 日 out of 8-contour 𣅽) must not vouch for each other when the cut keeps under half of
+  // `own`'s contours.
+  const ownContours = /** @type {any} */ (own)?.contours?.length ?? 0
+  const pieceContours = /** @type {any} */ (piece)?.contours?.length ?? 0
+  if (own && others.length < few && ownContours >= 5 && pieceContours * 2 < ownContours) {
+    return false
+  }
   // Fewer cuts than `few` vouch for a piece when `agree` of them agree, or all if there are fewer.
   const need =
     others.length >= few ? Math.max(agree, Math.ceil(share * others.length)) : Math.min(agree, others.length)
