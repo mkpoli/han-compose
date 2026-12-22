@@ -340,6 +340,7 @@ const SETTLE_SIZE = 96
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」')
 const VERTICAL_STROKES = new Set('丨亅丿㇑㇚㇒㇓')
 const HORIZONTAL_STROKES = new Set('一㇐㇀')
+const CORNER_STROKES = new Set('𠃊𠃎」㇄㇗')
 const DOTS = new Set('丶㇔')
 /** Where a dot cut from a host stands in its cell of a row or stack: as large in `region` as in its
  *  host's face, shrunk only where the cell is narrower, and as high in a row (as far across in a
@@ -347,7 +348,8 @@ const DOTS = new Set('丶㇔')
 const dotBox = (source, face, region, cell, axis) => {
   const native = mapped(source, face, region), cross = 1 - axis
   const size = [source[2] - source[0], source[3] - source[1]]
-  const scale = Math.min(...[0, 1].flatMap(k => [(region[k + 2] - region[k]) / (face[k + 2] - face[k]), (cell[k + 2] - cell[k]) / Math.max(size[k], 1)]))
+  const scale = Math.min((region[cross + 2] - region[cross]) / (face[cross + 2] - face[cross]),
+    ...[0, 1].map(k => (cell[k + 2] - cell[k]) / Math.max(size[k], 1)))
   const at = []
   at[axis] = (cell[axis] + cell[axis + 2]) / 2
   at[cross] = (native[cross] + native[cross + 2]) / 2
@@ -5382,6 +5384,9 @@ export class Composer {
     }
     const quadrant = this.quadrantSurround(op, children, region)
     if (quadrant) return quadrant
+    if (op in this.AXIS && ((this.beside.has(children) && children.every(child => isStroke(unwrapVariant(child))))
+      || (atRoot && this.compoundStrokeRow(op, children))))
+      return this.shares(op, children, region, atRoot, crown)
     const stroke = op === '⿸' && this.strokeEnclosure(children, region)
     if (stroke) return stroke
     const legs = !this.separate && op === '⿸' && this.legEnclosure(children, region)
@@ -6973,7 +6978,12 @@ export class Composer {
       if (this.isBar(children[at]) || this.isBar(children[at + 1])) continue
       const run = [pair, children[at], children[at + 1]]
       const support = this.bodySupport(keyOf(run))
-      if (support >= BODY_WITNESSES && support > whole && (!best || support > best.support)) best = { at, run, support }
+      const encoded = this.bySequence(keyOf(run)), native = Boolean(encoded && !this.excluded(encoded) && this.own(encoded))
+      // A witnessed body with its own native glyph remains a body when a larger description has
+      // accumulated more fallback hosts. Keep its written leaves for separated drawings.
+      if (support >= BODY_WITNESSES && (support > whole || native)
+        && (!best || Number(native) > Number(best.native) || (native === best.native && support > best.support)))
+        best = { at, run, support, native }
     }
     if (!best) return null
     return best.at === 0 ? [pair, best.run, children[2]] : [pair, children[0], best.run]
@@ -7342,6 +7352,8 @@ export class Composer {
     const want = siblings.reduce((s, n) => s + this.ink(n), 0)
     const aspect = (box[2] - box[0]) / Math.max(box[3] - box[1], 1)
     const siblingKeys = siblings.map(child => this.renderKey(child))
+    const stroke = isStroke(unwrapVariant(node))
+    const strokeKey = key => STROKE_ALIASES[key] ?? key
     // The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
     const wantLeaves = siblings.flatMap(child => leafTexts(child))
     const shared = (want, leaves) => {
@@ -7388,8 +7400,10 @@ export class Composer {
           if (h.hd !== hand) continue
         }
         const okKeys = (h.ok == null ? [] : [h.ok].flat()).map(siblingKey)
-        const exact = h.j === 1 && h.op === op && okKeys.length === siblingKeys.length
-          && okKeys.every((key, j) => key === siblingKeys[j])
+        // A native stroke's matching neighbours matter even when its donor is a component outside
+        // the Japanese character set; CJK stroke names and their ideographs name the same neighbour.
+        const exact = (h.j === 1 || (stroke && h.v === 1)) && h.op === op && okKeys.length === siblingKeys.length
+          && okKeys.every((key, j) => key === siblingKeys[j] || (stroke && strokeKey(key) === strokeKey(siblingKeys[j])))
         const ratio = Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1)))
           + (exact || !wantLeaves.length ? 0 : (C.NEIGHBOUR_UNLIKE ?? 0.1) * (1 - shared(wantLeaves, okKeys.flatMap(leavesOf))))
         scored.push([!exact, alien, ratio, h.d, h])
@@ -8717,11 +8731,13 @@ export class Composer {
       return [...outer, ...inner]
     }
     const axis = this.AXIS[op]
+    const besideStrokes = this.beside.has(children) && children.every(child => isStroke(unwrapVariant(child)))
+    const strokeAllocation = besideStrokes || (atRoot && this.compoundStrokeRow(op, children))
     const binaryGaoMouth = axis === 1 && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     // A stack the layout can place takes its learned boxes even where a component form kept `learned`
     // from running: sharing ink would leave an arbitrary band gap (the 冖 under ⿴𦥑同).
-    if (!binaryGaoMouth && axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
+    if (!binaryGaoMouth && !strokeAllocation && axis === 1 && children.length === 2 && this.layout && this.hosted && !this.partial) {
       const learned = this.learned(op, children, atRoot ? null : region, false, crown)
       if (learned) return learned
     }
@@ -8729,7 +8745,7 @@ export class Composer {
     // wide as the right one; a font draws it narrow instead. The learned boxes say how wide each
     // part is, so take the split from them, give both the full across-axis extent, and let each
     // glyph fill its share.
-    if (!binaryGaoMouth && !this.hasHosts(op, children) && this.layout && children.length === 2) {
+    if (!binaryGaoMouth && !strokeAllocation && !this.hasHosts(op, children) && this.layout && children.length === 2) {
       const boxes = this.predict(op, children), frame = union(boxes)
       if (frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1])) {
         const [first, second] = boxes.map(b => mapped(b, frame, region))
@@ -8931,8 +8947,35 @@ export class Composer {
         if (top) this.closeShortStack(stack, box)
         groups.push(stack)
       }
+      // The horizontal foot of a bottom turn shortens in a narrow column, while the vertical
+      // stroke starts at its native height. Its bend keeps the ordinary cell aspect limit.
+      const group = groups.at(-1)
+      if (axis === 0 && this.narrowRow(children) && CORNER_STROKES.has(unwrapVariant(child))
+        && group.length === 1 && !group[0].nativeAspect) {
+        const part = group[0], fit = fitted(part.source, target, Math.max(C.STRETCH, C.CELL_STRETCH))
+        const height = fit[3] - fit[1]
+        const start = Math.min(target[3], Math.max(target[1] + height, mapped(part.source, this.face, region)[3]))
+        part.target = [fit[0], start - height, fit[2], start]
+      }
     })
     if (huiRow) this.huiColumn = huiColumn
+    // A descending stroke beside a compact mark reaches into the whitespace below it. Its
+    // bounding box belongs to the pair; confining that box to the right column shortens the sweep.
+    const leftStroke = unwrapVariant(children[0]), rightStroke = unwrapVariant(children[1])
+    let sweepingPair = false
+    if (axis === 0 && besideStrokes && children.length === 2
+      && (DOTS.has(leftStroke) || CORNER_STROKES.has(leftStroke))
+      && FALLING_STROKES.has(rightStroke) && groups[1].length === 1) {
+      const part = groups[1][0], candidate = { ...part, target: fitted(part.source, region, C.ROW_STRETCH) }
+      const leftBox = union(groups[0].map(p => p.target))
+      const arm = CORNER_STROKES.has(leftStroke) ? inkEdges([groupRings(groups[0])], (leftBox[0] + leftBox[2]) / 2) : []
+      const contactTop = arm.length === 2 && arm[1] < (leftBox[1] + leftBox[3]) / 2 ? arm[1] : -Infinity
+      const size = 96, a = fill(groupRings(groups[0]), size, region), b = fill(groupRings([candidate]), size, region)
+      const obstructed = a.some((v, k) => v && b[k]
+        && region[3] - (Math.floor(k / size) + 0.5) / size * (region[3] - region[1]) > contactTop)
+      if (!obstructed) { part.target = candidate.target; sweepingPair = true }
+    }
+    const joinedCorner = axis === 0 && besideStrokes && this.joinCornerStrokes(children, groups, region)
     // Two dots either side of a part are one dot drawn twice: cut from different hosts, the left one
     // stands short and high and the right one long and low (丶 from 𭕄 and from 小 beside 讠).
     if (axis === 0 && children.length === 3 && DOTS.has(children[0]) && children[2] === children[0]
@@ -9058,7 +9101,7 @@ export class Composer {
       }
     } else if (!compactYan) {
       if (axis === 1 && children.length === 3) narrowMiddleBand(children[1], groups, region)
-      this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]), children)
+      if (!sweepingPair && !joinedCorner) this.space(axis, groups, Boolean(region), axis === 0 || !this.isCover(children[0]), children)
     }
     this.closeUnderCover(op, children, groups)
     this.fitUnderCover(op, children, groups, region)
@@ -9093,7 +9136,7 @@ export class Composer {
     }
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
-    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !waterFrame && !compactYan) this.columns.push(groups)
+    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !waterFrame && !compactYan && !sweepingPair && !joinedCorner) this.columns.push(groups)
     return this.flatten(groups)
   }
 
@@ -9110,6 +9153,37 @@ export class Composer {
    *  operands, or a pair written as an operand of a row along its own axis (the four columns of
    *  ⿰⿰週末⿰農場). A pair in a stack beside a row, or in the room of an enclosure, is neither. */
   narrowRow(children) { return children.length >= 3 || this.beside.has(children) }
+
+  /** A compound row of bare strokes uses the face allocation. Feeding its own rendered shape
+   *  back into a learned whole-character layout would change the outer extent when a stroke joins. */
+  compoundStrokeRow(op, children) {
+    const axis = this.AXIS[op]
+    const aligned = node => {
+      node = unwrapVariant(node)
+      return isStroke(node) || (Array.isArray(node) && this.AXIS[node[0]] === axis && node.slice(1).every(aligned))
+    }
+    return axis !== undefined && children.some(child => Array.isArray(unwrapVariant(child))) && children.every(aligned)
+  }
+
+  /** A bottom turn facing an upright stroke ends at that stroke's ink, measured at the foot.
+   *  Only the horizontal reach changes; the vertical start and the pair's outer edges stay put. */
+  joinCornerStrokes(children, groups, region) {
+    if (children.length !== 2 || groups.some(group => group.length !== 1)) return false
+    const keys = children.map(child => STROKE_ALIASES[unwrapVariant(child)] ?? unwrapVariant(child))
+    const index = (keys[0] === '𠃊' || keys[0] === '㇄') && VERTICAL_STROKES.has(keys[1]) ? 0
+      : (keys[1] === '𠃎' || keys[1] === '」') && VERTICAL_STROKES.has(keys[0]) ? 1 : -1
+    if (index < 0) return false
+    const corner = groups[index][0], upright = groups[1 - index][0], box = corner.target
+    const arm = inkEdges([groupRings([corner])], (box[0] + box[2]) / 2)
+    if (arm.length !== 2 || arm[1] >= (box[1] + box[3]) / 2) return false
+    const across = groupRings([upright]).map(ring => ring.map((_, i) => ring[i % 2 ? i - 1 : i + 1]))
+    const ends = inkEdges([across], (arm[0] + arm[1]) / 2)
+    if (ends.length !== 2) return false
+    const end = (ends[0] + ends[1]) / 2
+    if (end < region[0] || end > region[2] || (index === 0 ? end <= box[2] : end >= box[0])) return false
+    corner.target = index === 0 ? [box[0], box[1], end, box[3]] : [end, box[1], box[2], box[3]]
+    return true
+  }
 
   /** What `node` drew for `child` in a narrow row's cell, filling the cell: a whole glyph may
    *  change its proportions up to `ROW_STRETCH`. A character is drawn from its description where
