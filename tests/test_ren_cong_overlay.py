@@ -16,6 +16,8 @@ def stub_composer():
     yi = compose.Part([rect(100, 400, 900, 500)])
     glyphs = {"人": ren, "一": yi}
     c.font = SimpleNamespace(glyph=glyphs.get)
+    c.exclude = set()
+    c.ink = lambda ch: 100.0
     c._node = lambda node, region: [compose.Placed(glyphs[node], glyphs[node].box, region, origin=f"glyph {node}")]
     return c
 
@@ -38,10 +40,25 @@ def test_ren_cong_pierce_both_orders_and_narrow_slot():
             assert top_l.target[2] < mid_x < top_r.target[0]
             assert bot_l.target[2] < mid_x < bot_r.target[0]
             assert top_l.target[1] > bot_l.target[1]
-            assert bot_l.target[1] > bar.target[3]
+            assert bot_l.target[1] >= bar.target[3]
             # Horizontal bar spans across both flanking columns.
             assert bar.target[0] < top_l.target[0]
             assert bar.target[2] > top_r.target[2]
+
+
+def test_ren_cong_lifts_fire_spine_and_cong_flank():
+    c = stub_composer()
+    # Add a 3-contour 火 (central vertical 人 + two side dots) and 2-contour 从 (left and right 人).
+    huo = compose.Part([rect(100, 0, 900, 850), rect(120, 350, 260, 580), rect(720, 350, 880, 580)])
+    cong = compose.Part([rect(80, 0, 440, 800), rect(520, 0, 920, 800)])
+    glyphs = {"人": c.font.glyph("人"), "一": c.font.glyph("一"), "火": huo, "从": cong}
+    c.font = SimpleNamespace(glyph=glyphs.get)
+    placed = c._ren_cong_pierce(["人", ("⿱", "从", "丛")], (0.0, 0.0, 1000.0, 1000.0))
+    assert placed is not None and len(placed) == 6
+    assert placed[0].origin == "pierce 火"
+    assert len(placed[0].part.contours) == 1
+    assert all(p.origin == "flank 从" for p in placed[1:5])
+    assert placed[5].origin == "glyph 一"
 
 
 def test_ren_cong_pierce_ignores_other_pairs_and_noted_stack():

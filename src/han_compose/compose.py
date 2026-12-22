@@ -6034,10 +6034,57 @@ class Composer:
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
 
+    def _ren_cong_spine(self) -> tuple[Part, str, float] | None:
+        """Vertical-stemmed 人 (straight upper stem, low-splitting legs) lifted from a fire glyph
+        whose flanking dots are separate contours (火, else 炭's lower-right fire, else 炎's top
+        fire), with its upper-stem x-centre as a fraction of its width."""
+        def stem_frac(part: Part) -> float:
+            x0, y0, x1, y1 = part.box
+            w, h = max(x1 - x0, 1.0), max(y1 - y0, 1.0)
+            top_xs = [p[0] for c in part.contours for p in c.light if p[1] >= y0 + 0.65 * h]
+            if not top_xs:
+                return 0.50
+            frac = ((min(top_xs) + max(top_xs)) / 2.0 - x0) / w
+            return min(0.56, max(0.44, frac))
+
+        huo = None if "火" in self.exclude else self.font.glyph("火")
+        if huo is not None and len(huo.contours) >= 3:
+            h = huo.box[3] - huo.box[1]
+            kept = [c for c in huo.contours if (c.box[3] - c.box[1]) >= 0.55 * h]
+            if kept:
+                part = Part(kept)
+                return part, "火", stem_frac(part)
+        tan = None if "炭" in self.exclude else self.font.glyph("炭")
+        if tan is not None and len(tan.contours) >= 5:
+            kept = [c for c in tan.contours
+                    if c.box[0] > 200 and c.box[1] < 50
+                    and (c.box[2] - c.box[0]) > 400 and (c.box[3] - c.box[1]) > 350]
+            if len(kept) == 1:
+                part = Part(kept)
+                return part, "炭", stem_frac(part)
+        yan = None if "炎" in self.exclude else self.font.glyph("炎")
+        if yan is not None and len(yan.contours) >= 5:
+            kept = [c for c in yan.contours
+                    if c.box[3] > 800
+                    and (c.box[2] - c.box[0]) > 500 and (c.box[3] - c.box[1]) > 450]
+            if len(kept) == 1:
+                part = Part(kept)
+                return part, "炎", stem_frac(part)
+        return None
+
+    def _ren_cong_flank(self) -> tuple[Part, str] | None:
+        """Dot-ended left 人 of 从, whose short right dot matches the four small 人s of ⿻人⿱从丛."""
+        cong = None if "从" in self.exclude else self.font.glyph("从")
+        if cong is None or len(cong.contours) < 2:
+            return None
+        mid = (cong.box[0] + cong.box[2]) / 2.0
+        left = [c for c in cong.contours if c.box[2] <= mid + 40 and (c.box[0] + c.box[2]) / 2.0 < mid]
+        return (Part(left), "从") if left else None
+
     def _ren_cong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿻人⿱从丛 (and symmetric ⿻⿱从丛人, as in the 𠁊/爽 variant ⿱亠⿻人⿱从丛)
-        with central 人 running full height, 从 and 丛's upper pairs flanking its stem on left and
-        right, and 丛's horizontal bar crossing 人 above its spreading legs."""
+        with a vertical-stemmed central 人 running full height, dot-ended 从/丛 pairs flanking its
+        stem on left and right, and 丛's horizontal bar crossing 人 above its spreading legs."""
         if len(children) != 2:
             return None
         def is_cong_stack(n: Node) -> bool:
@@ -6049,11 +6096,19 @@ class Composer:
         else:
             return None
         box = lambda b: mapped(b, (0.0, 0.0, 1.0, 1.0), region)
-        ren = self._node("人", region)
-        top = (self._node("人", box((0.04, 0.67, 0.38, 0.98)))
-               + self._node("人", box((0.62, 0.67, 0.96, 0.98))))
-        bot = (self._node("人", box((0.04, 0.40, 0.38, 0.69)))
-               + self._node("人", box((0.62, 0.40, 0.96, 0.69)))
+        spine = self._ren_cong_spine()
+        flank = self._ren_cong_flank()
+        stem_x = spine[2] if spine is not None else 0.50
+        left_x1, right_x0 = stem_x - 0.09, stem_x + 0.09
+        ren = ([Placed(spine[0], spine[0].box, region, native=self.ink(spine[1]), origin=f"pierce {spine[1]}")]
+               if spine is not None else self._node("人", region))
+        def draw_small(b: Box) -> list[Placed]:
+            if flank is not None:
+                return [Placed(flank[0], flank[0].box, b, native=self.ink(flank[1]), origin=f"flank {flank[1]}")]
+            return self._node("人", b)
+        top = draw_small(box((0.05, 0.67, left_x1, 0.99))) + draw_small(box((right_x0, 0.67, 0.95, 0.99)))
+        bot = (draw_small(box((0.05, 0.39, left_x1, 0.70)))
+               + draw_small(box((right_x0, 0.39, 0.95, 0.70)))
                + self._node("一", box((0.02, 0.28, 0.98, 0.39))))
         stack = top + bot
         return (ren + stack) if ren_idx == 0 else (stack + ren)
