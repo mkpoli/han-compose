@@ -195,6 +195,21 @@ const isHangulSyllable = part => {
 /** Whether `part` is one Bopomofo letter. @param {string | any[]} part */
 const isBopomofoLetter = part => typeof part === 'string' && /^[\u3105-\u312F\u31A0-\u31BF]$/u.test(part)
 
+/** Whether `part` is one Hiragana or Katakana letter (excluding combining/prolonged/iteration marks).
+ *  @param {string | any[]} part */
+const isKanaLetter = part => typeof part === 'string' && /^[\u3041-\u3096\u30A1-\u30FA\u31F0-\u31FF]$/u.test(part)
+
+/** Whether `node` is a vertical stack (`⿱` or `⿳`) of kana letters. @param {any} node */
+const isKanaStack = node => Array.isArray(node) && (node[0] === '⿱' || node[0] === '⿳') && node.length >= 3 && node.slice(1).every(isKanaLetter)
+
+/** Whether `node` or any subtree inside it is a stacked kana block (used by `sketch()` so cold
+ *  sketches load the kana glyph records they need). @param {any} node @returns {boolean} */
+export function hasKanaStack(node) {
+  if (!Array.isArray(node)) return false
+  if (isKanaStack(node)) return true
+  return node.slice(1).some(hasKanaStack)
+}
+
 /** Whether `text` is one run of conjoining jamo that forms a syllable. @param {string} text */
 const isJamoRun = text => {
   const chars = [...text]
@@ -3795,6 +3810,13 @@ export class Composer {
           return
         }
       }
+      if (isKanaStack(node)) {
+        const parts = this.kanaBlock(kids, region)
+        if (parts) {
+          for (const part of parts) out.push({ index: out.length, box: part.target, empty: false })
+          return
+        }
+      }
       const overlay = this.youOverlay(node)
       const run = this.sharedRooms(overlay ?? node, region)
       if (run) {
@@ -3828,6 +3850,22 @@ export class Composer {
       if (renGun) {
         kids.forEach((kid, i) => walk(kid, renGun.boxes[i], false))
         return
+      }
+      if (op === '⿴' && kids.length === 2 && kids[0] === '囗' && isKanaStack(kids[1])) {
+        const useLearned = this.hosted && this.layout && this.hasHosts(op, kids) && atRoot && this.layout.ops.includes(op)
+        const boxes = useLearned ? this.learnedBoxes(op, kids, null) : null
+        const outerBox = boxes ? boxes[0] : region
+        const frameOf = useLearned ? this.face : region
+        const host = useLearned ? this.host(op, 0, kids[0], [kids[1]], outerBox, true) : null
+        const glyph = host ? null : this.glyph(kids[0])
+        const outer = host ? [placed(host.piece, host.piece.box, outerBox, this.ink(host.record.h), `learned ${host.record.h}`)]
+          : glyph ? [this.place(glyph, outerBox, this.ink(kids[0]), `glyph ${kids[0]}`)] : null
+        const cavity = outer ? this.singleClosedCavity(outer, frameOf) : null
+        if (cavity) {
+          walk(kids[0], outerBox, false)
+          walk(kids[1], shrunk(cavity, 0.90), false)
+          return
+        }
       }
       if (kids.length === 2 && this.hosted && this.layout && this.hasHosts(op, kids) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
         let boxes = this.predict(op, kids.map(kid => this.normalizeRepeatedGrids(this.normalizeRequestedEnclosures(kid))))
@@ -5369,6 +5407,10 @@ export class Composer {
     // would halve the face and leave the pair standing apart.
     if (op === '⿱' && children.length === 2 && children.every(isHangulSyllable)) return this.hangulBlock(children, region)
     if ((op === '⿱' || op === '⿳') && children.every(isBopomofoLetter)) return this.bopomofoBlock(children, region)
+    if (isKanaStack(node)) {
+      const block = this.kanaBlock(children, region)
+      if (block) return block
+    }
     const alphaLines = alphabeticLines(node)
     if (alphaLines) {
       const block = alphabeticBlockParts(this, alphaLines, region, atRoot)
@@ -5509,6 +5551,35 @@ export class Composer {
     return children.flatMap((child, i) => {
       const top = y1 - (slot - tall) / 2 - i * slot
       return this.node(child, [cx - wide / 2, top - tall, cx + wide / 2, top])
+    })
+  }
+
+  /** Stacked kana (`⿱` / `⿳`) spaced evenly with a clear vertical gap and natural aspect ratios,
+   *  so the Han neural layout never crams or overlaps them (e.g. `⿴囗⿱エン`).
+   *  @param {string[]} children @param {number[]} region */
+  kanaBlock(children, region) {
+    const glyphs = children.map(ch => this.excluded(ch) ? null : this.glyph(ch))
+    if (glyphs.some(g => !g)) return null
+    const [x0, y0, x1, y1] = region, width = x1 - x0, height = y1 - y0
+    if (width <= 0 || height <= 0) return null
+    const cx = (x0 + x1) / 2
+    const gapRatio = children.length === 2 ? 0.12 : 0.08
+    const gap = height * gapRatio
+    const bandH = (height - (children.length - 1) * gap) / children.length
+    const maxW = width * 0.94
+    const maxVertStretch = 1.35
+    const maxHorizExtend = 1.22
+    return children.map((ch, i) => {
+      const glyph = /** @type {any} */ (glyphs[i])
+      const [gx0, gy0, gx1, gy1] = glyph.box
+      const gw = gx1 - gx0, gh = gy1 - gy0
+      const ratio = gw > 0 && gh > 0 ? gw / gh : 1
+      const natW = bandH * ratio
+      const w = Math.min(maxW, natW * maxHorizExtend)
+      const h = natW > maxW * maxVertStretch ? (maxW * maxVertStretch) / ratio : bandH
+      const bandTop = y1 - i * (bandH + gap)
+      const cy = bandTop - bandH / 2
+      return this.place(glyph, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink(ch), `glyph ${ch}`)
     })
   }
 
@@ -8092,16 +8163,19 @@ export class Composer {
           // The network places a part it never saw enclosed by guess (龍 hanging out of 勹's foot):
           // under an enclosing part cut from a host it stays in the room that part's own characters
           // give what they enclose (`_enclosed_room`).
-          const kept = this.keptRoom(op, children[0], groups[0], box)
+          const kanaCavity = op === '⿴' && children[0] === '囗' && isKanaStack(child)
+            ? this.singleClosedCavity(groups[0], frameOf)
+            : null
+          const kept = kanaCavity ? null : this.keptRoom(op, children[0], groups[0], box)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
-          const inner = useSingleCavity ? singleCavity : (kept ?? (tight ? opening : box))
+          const inner = kanaCavity ? shrunk(kanaCavity, 0.90) : useSingleCavity ? singleCavity : (kept ?? (tight ? opening : box))
           // A part centred in a room alone would sit away from a short arm: open the room out over
           // the sides the enclosure closes.
-          const anchor = useSingleCavity ? centre(singleCavity)
+          const anchor = kanaCavity ? centre(kanaCavity) : useSingleCavity ? centre(singleCavity)
             : !kept && opening && (tight || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
           groups.push(grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner))
-          this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room: singleCavity, anchor, bounds: singleCavity } : { room: inner, anchor })
+          this.fit(groups[0], groups[1], frameOf, stem, C, kanaCavity ? { room: inner, anchor, bounds: kanaCavity } : useSingleCavity ? { room: singleCavity, anchor, bounds: singleCavity } : { room: inner, anchor })
           if (op === '⿺' && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
             this.descendEnclosureStem(groups[0], groups[1], frameOf, stem)
           }
@@ -8670,7 +8744,8 @@ export class Composer {
       if (under) outer = under.swept
       const held = under?.held ?? null
       const singleCavity = op === '⿴' ? this.singleClosedCavity(outer, region) : null
-      let room = singleCavity ?? this.room(op, outer, region)
+      const kanaInset = singleCavity && children[0] === '囗' && isKanaStack(children[1])
+      let room = kanaInset ? shrunk(singleCavity, 0.90) : (singleCavity ?? this.room(op, outer, region))
       // Over a swept foot the part stands where the layout puts it, inside the opening.
       if (held) {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
