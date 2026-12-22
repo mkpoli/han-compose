@@ -95,6 +95,7 @@ it('reuses biang interior as ten fixed parts and keeps explicit leaves editable'
   const keyOf = node => Array.isArray(node) ? node.map(keyOf).join('') : node
   const interiorA = ['⿳', '穴', ['⿲', '月', ['⿱', '𮘎', ['⿰', '長', '𮪉']], '刂'], '心']
   const interiorB = ['⿳', '穴', ['⿰', '月', ['⿰', ['⿲', ['⿱', '幺', '長'], ['⿱', '言', '馬'], ['⿱', '幺', '長']], '刂']], '心']
+  const interiorC = ['⿳', '穴', ['⿲', '月', ['⿱', ['⿲', '幺', '言', '幺'], ['⿲', '長', '馬', '長']], '刂'], '心']
   const region = [280, 40, 700, 840]
   const samplePart = makePart([{
     ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
@@ -103,7 +104,7 @@ it('reuses biang interior as ten fixed parts and keeps explicit leaves editable'
   }], [0, 0, 1000, 1000])
 
   for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular']) {
-    for (const [tree, expectedLen] of [[interiorA, 7], [interiorB, 10]]) {
+    for (const [tree, expectedLen] of [[interiorA, 7], [interiorB, 10], [interiorC, 10]]) {
       const parts = specimenParts({
         fontStyle,
         exclude: new Set(),

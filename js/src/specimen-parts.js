@@ -230,6 +230,7 @@ const BIANG_IDS = '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心'
 export const BIANG_INTERIOR_IDS = new Set([
   '⿳穴⿲月⿱𮘎⿰長𮪉刂心',
   '⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心',
+  '⿳穴⿲月⿱⿲幺言幺⿲長馬長刂心',
 ])
 const PEN_BIANG_DIGEST = '10b10d410edde49684b16396b8233c5b95779be82602ad8a10f49bb17c069f78'
 const PEN_BIANG_CUTS = [[28, 30], [27, 29], [24, 25, 26], [16], [18], [3, 4, 5, 6, 7, 15],
@@ -322,8 +323,9 @@ function biangBrushParts(composer, region) {
 }
 
 const BIANG_INTERIOR_COMPACT = '⿳穴⿲月⿱𮘎⿰長𮪉刂心'
+const BIANG_INTERIOR_ROWS = '⿳穴⿲月⿱⿲幺言幺⿲長馬長刂心'
 
-export function biangInteriorParts(composer, region, compact = false) {
+export function biangInteriorParts(composer, region, spelling = '') {
   if (composer.excluded('𰻞')) return null
   const style = composer.fontStyle
   let ten = null
@@ -360,7 +362,11 @@ export function biangInteriorParts(composer, region, compact = false) {
     ten = parts
   }
   if (!ten) return null
-  if (!compact) return ten
+  if (spelling === BIANG_INTERIOR_ROWS) {
+    // Rows-first 10-leaf order: 穴, 月, 幺, 言, 幺, 長, 馬, 長, 刂, 心.
+    return [ten[0], ten[1], ten[2], ten[4], ten[6], ten[3], ten[5], ten[7], ten[8], ten[9]]
+  }
+  if (spelling !== BIANG_INTERIOR_COMPACT) return ten
   // Compact 7-leaf order: 穴, 月, 𮘎 (幺+言+幺), 長, 𮪉 (馬+長), 刂, 心.
   return [
     ten[0],
@@ -375,7 +381,7 @@ export function biangInteriorParts(composer, region, compact = false) {
 
 export function specimenParts(composer, node, region, keyOf) {
   if (Array.isArray(node) && BIANG_INTERIOR_IDS.has(keyOf(node))) {
-    return biangInteriorParts(composer, region, keyOf(node) === BIANG_INTERIOR_COMPACT)
+    return biangInteriorParts(composer, region, keyOf(node))
   }
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null
