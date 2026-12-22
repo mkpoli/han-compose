@@ -3071,16 +3071,17 @@ export class Composer {
     return always ? strokeCrossings(always, axis) : 1
   }
 
-  /** The shares of a row or stack: `SHARES_OLD` at the root and wherever its operands are readable,
-   *  the crossed shares of `SHARES` for a nested unreadable linear compound. An export from before
-   *  the crossed shares keeps the old pair in `SHARES`. */
+  /** The shares of a row or stack: crossed shares of `SHARES` for ternary rows/stacks (`⿲`/`⿳`)
+   *  and nested unreadable linear compounds; `SHARES_OLD` otherwise. An export from before the
+   *  crossed shares keeps the old pair in `SHARES`. */
   sharesOf(op, children, axis, atRoot) {
     const C = this.C, count = children.length
     const pair = C.SHARES?.[`${op},${count}`]
-    const nested = !atRoot && !this.partial && children.some(child => this.unknownAligned(child))
-    if (nested && pair?.length >= 4) {
-      const [power, crossed, middle, gap] = pair
-      return { power, crossed, middle, gap }
+    const crossed = !this.partial && pair?.length >= 4
+      && (count === 3 || (!atRoot && children.some(child => this.unknownAligned(child))))
+    if (crossed) {
+      const [power, crossedPower, middle, gap] = pair
+      return { power, crossed: crossedPower, middle, gap }
     }
     const old = C.SHARES_OLD?.[`${op},${count}`] ?? (pair?.length === 2 ? pair : null) ?? [0.5, 1.0]
     return { power: old[0], crossed: 0, middle: old[1], gap: 0.04 }
@@ -3940,6 +3941,13 @@ export class Composer {
       const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
+        return
+      }
+      const shangJiong = op === '⿵' && !node.note ? this.shangJiongPenetrateBoxes(kids, region) : null
+      if (shangJiong) {
+        walk(kids[0], shangJiong[0], false)
+        walk(kids[1][1], shangJiong[1][0], false)
+        walk(kids[1][2], shangJiong[1][1], false)
         return
       }
       const min = this.minFrameBoxes(node, region)
@@ -5528,6 +5536,10 @@ export class Composer {
     if (op in this.ENCLOSE && node.note) {
       const indexed = indexedEnclose(this, op, children, node.note, region)
       if (indexed) return indexed
+    }
+    if (op === '⿵' && !node.note) {
+      const penetrated = this.shangJiongPenetrate(children, region)
+      if (penetrated) return penetrated
     }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -8218,6 +8230,11 @@ export class Composer {
         const kin = this.kindredShan(box)
         if (kin) { groups.push([kin]); continue }
       }
+      // 山 at the foot of a left column (⿰⿱X山Y, ⿲⿱X山YZ) takes the slanted 山 (斜山) form.
+      if ((op === '⿱' || op === '⿳') && i === children.length - 1 && child === '山' && this.atLeftColumnFoot(box) && !this.forced(child)) {
+        const slanted = this.declaredParts('㇯屿与', box)
+        if (slanted) { groups.push(slanted); continue }
+      }
       // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
       // the face's own glyph is pressed instead.
       if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
@@ -8326,7 +8343,16 @@ export class Composer {
           }
         } else {
           const cell = even ? even[i] : box
-          const group = op === '⿵' && i === 0 && child === '凢' ? this.enclosing(op, children, cell) : this.node(child, cell)
+          const prevLeft = this.leftColumn
+          if ((op === '⿰' || op === '⿲') && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
+            this.leftColumn = cell
+          }
+          let group
+          try {
+            group = op === '⿵' && i === 0 && child === '凢' ? this.enclosing(op, children, cell) : this.node(child, cell)
+          } finally {
+            this.leftColumn = prevLeft
+          }
           groups.push(narrow ? this.fillCell(child, group, cell, this.beside.has(children)) : group)
         }
         continue
@@ -9195,10 +9221,27 @@ export class Composer {
       weights[2] = 0.39
     }
     // A three-band stack is a vertical chain: each band is drawn on to the one below it (丅 on 口 on
-    // 丄). A pair keeps a row's gap unless the learned boxes above place it.
-    const gap = compactYan ? 0.01 : compactHui ? 0.005 : axis === 1 && children.length > 2 ? 0 : share.gap
+    // 丄). Crossed shares carry their fitted gap directly; a pair keeps a row's gap unless the
+    // learned boxes above place it.
+    const gap = compactYan ? 0.01 : compactHui ? 0.005 : share.crossed ? share.gap : axis === 1 && children.length > 2 ? 0 : share.gap
     const fit = (1 - gap * (children.length - 1)) / weights.reduce((a, b) => a + b, 0)
     const lo = region[axis], span = region[axis + 2] - region[axis]
+    // Predict across-axis extent for each band of a ternary row/stack from its adjacent binary
+    // pairs so narrow components keep their native width/height instead of stretching across the cell.
+    const acrossBoxes = (op === '⿳' || op === '⿲') && children.length === 3 && this.layout && !this.partial
+      && !compactHui && !strokeAllocation && !children.some(isEmpty)
+      ? (() => {
+          const binOp = axis === 1 ? '⿱' : '⿰'
+          const p01 = this.predict(binOp, [children[0], children[1]])
+          const p12 = this.predict(binOp, [children[1], children[2]])
+          if (!p01 || !p12) return null
+          return [
+            p01[0],
+            [0, 1, 2, 3].map(k => (p01[1][k] + p12[0][k]) / 2),
+            p12[1],
+          ]
+        })()
+      : null
     const groups = []
     let yanBox = null
     let at = 0
@@ -9213,6 +9256,16 @@ export class Composer {
       const box = region.slice()
       box[axis] = lo + a * span
       box[axis + 2] = lo + b * span
+      if (acrossBoxes) {
+        const across = 1 - axis
+        const mb = mapped(acrossBoxes[i], this.face, region)
+        const acLo = Math.max(region[across], mb[across])
+        const acHi = Math.min(region[across + 2], mb[across + 2])
+        if (acHi > acLo + 10) {
+          box[across] = acLo
+          box[across + 2] = acHi
+        }
+      }
       // The sloping right edge of 朱 leaves space for the enclosure's curved
       // left stroke; a gap between their bounding boxes exaggerates it.
       if (compactYan && i === 1) { box[0] -= span * 0.045; yanBox = box.slice() }
@@ -9235,6 +9288,10 @@ export class Composer {
         const kin = this.kindredShan(target)
         if (kin) { groups.push([kin]); return }
       }
+      if ((op === '⿱' || op === '⿳') && i === children.length - 1 && child === '山' && this.atLeftColumnFoot(target) && !this.forced(child)) {
+        const slanted = this.declaredParts('㇯屿与', target)
+        if (slanted) { groups.push(slanted); return }
+      }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
       let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
@@ -9246,7 +9303,16 @@ export class Composer {
       const source = part ? this.pieceFor(child, part.piece) : undefined
       if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
-        const stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
+        const prevLeft = this.leftColumn
+        if (axis === 0 && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
+          this.leftColumn = target
+        }
+        let stack
+        try {
+          stack = this.row(child, target, this.narrowRow(children), axis === 0, this.beside.has(children))
+        } finally {
+          this.leftColumn = prevLeft
+        }
         if (top) this.closeShortStack(stack, box)
         groups.push(stack)
       }
@@ -9996,6 +10062,15 @@ export class Composer {
     return Boolean(column) && Math.abs(box[3] - column[3]) < 1 && box[0] > column[0] - 1 && box[2] < column[2] + 1
   }
 
+  /** Whether `box` sits at the bottom of a left-facing column (⿰ or ⿲ first operand). */
+  atLeftColumnFoot(box) {
+    const column = this.leftColumn
+    if (!column) return false
+    const h = Math.max(column[3] - column[1], 1)
+    return box[1] <= column[1] + 0.15 * h && box[3] < column[3] - 0.15 * h
+      && box[0] >= column[0] - 20 && box[2] <= column[2] + 20
+  }
+
   /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
    *  top of its middle column, kept to its own proportions and at most its own size, or null. */
   kindredShan(box) {
@@ -10287,6 +10362,70 @@ export class Composer {
       }
     }
     return this.flatten(groups)
+  }
+
+  /** Target boxes for ⿵冂⿱丄X (such as ⿵冂⿱丄乂) where 丄's vertical stem penetrates
+   *  upward through 冂's top horizontal bar while 丄's crossbar and X sit inside 冂's cavity. */
+  shangJiongPenetrateBoxes(children, region) {
+    if (children.length !== 2 || children[0] !== '冂') return null
+    const inner = children[1]
+    if (!Array.isArray(inner) || inner[0] !== '⿱' || inner.length !== 3 || inner[1] !== '丄' || inner.note) return null
+    const jiongBox = mapped([0.00, 0.00, 1.00, 0.85], [0, 0, 1, 1], region)
+    let opening = mapped([0.18, 0.08, 0.82, 0.82], [0, 0, 1, 1], jiongBox)
+    if (!this.excluded('冂') && this.glyph('冂')) {
+      const outer = this.node('冂', jiongBox)
+      opening = this.roomFromInk('⿵', outer, jiongBox) ?? opening
+    }
+    const [ox0, oy0, ox1, oy1] = opening
+    const oh = Math.max(oy1 - oy0, 1)
+    const midY = oy0 + 0.56 * oh
+    let shangBox = [ox0, midY, ox1, region[3]]
+    let shangBottom = midY
+    if (!this.excluded('丄') && this.glyph('丄')) {
+      const shang = this.node('丄', shangBox)
+      const shangInk = inkBounds(shang)
+      if (shangInk.every(Number.isFinite)) {
+        const dy = shangInk[3] < region[3] - 1 ? region[3] - shangInk[3] : 0
+        shangBox = [shangInk[0], shangInk[1] + dy, shangInk[2], shangInk[3] + dy]
+        shangBottom = shangBox[1]
+      }
+    }
+    const gap = Math.max(22, 0.036 * (region[3] - region[1]))
+    const lowerTop = Math.max(oy0 + 0.20 * oh, shangBottom - gap)
+    const lowerBox = [ox0, oy0 + 0.04 * oh, ox1, lowerTop]
+    return [jiongBox, [shangBox, lowerBox]]
+  }
+
+  /** Draws ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄 penetrating
+   *  upward through 冂's top bar into the top of `region`, and X seated in 冂's lower cavity. */
+  shangJiongPenetrate(children, region) {
+    const boxes = this.shangJiongPenetrateBoxes(children, region)
+    if (!boxes) return null
+    const [jiongBox, [shangInit, lowerInit]] = boxes
+    const outer = this.node('冂', jiongBox)
+    const opening = this.room('⿵', outer, jiongBox) ?? mapped([0.18, 0.08, 0.82, 0.82], [0, 0, 1, 1], jiongBox)
+    const [ox0, oy0, ox1, oy1] = opening
+    const oh = Math.max(oy1 - oy0, 1)
+    const midY = oy0 + 0.56 * oh
+    const shangBox = [ox0, midY, ox1, region[3]]
+    const upper = this.node('丄', shangBox)
+    const upperInk = inkBounds(upper)
+    let shangBottom = shangInit[1]
+    if (upperInk.every(Number.isFinite)) {
+      const dy = upperInk[3] < region[3] - 1 ? region[3] - upperInk[3] : 0
+      if (dy > 0) {
+        for (const part of upper) {
+          const t = part.target
+          part.target = [t[0], t[1] + dy, t[2], t[3] + dy]
+        }
+      }
+      shangBottom = upperInk[1] + dy
+    }
+    const gap = Math.max(22, 0.036 * (region[3] - region[1]))
+    const lowerTop = Math.max(oy0 + 0.20 * oh, shangBottom - gap)
+    const lowerBox = [ox0, oy0 + 0.04 * oh, ox1, Math.min(lowerTop, lowerInit[3] + gap)]
+    const lower = this.node(children[1][2], lowerBox)
+    return this.flatten([outer, upper, lower])
   }
 
   /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):

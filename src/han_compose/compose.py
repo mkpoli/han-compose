@@ -5376,6 +5376,10 @@ class Composer:
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:
                 return sibling
+        if op == "⿵" and not isinstance(node, Noted):
+            penetrated = self._shang_jiong_penetrate(children, region)
+            if penetrated is not None:
+                return penetrated
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -6217,6 +6221,42 @@ class Composer:
                 out.extend(self._node(child, box))
         return out
 
+    def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical
+        stem penetrating upward through 冂's top bar, and X seated in 冂's lower cavity."""
+        if len(children) != 2 or children[0] != "冂":
+            return None
+        inner = children[1]
+        if (not isinstance(inner, tuple) or isinstance(inner, Noted)
+                or len(inner) != 3 or inner[0] != "⿱" or inner[1] != "丄"):
+            return None
+        jiong_box = mapped((0.00, 0.00, 1.00, 0.85), (0.0, 0.0, 1.0, 1.0), region)
+        outer = self._node("冂", jiong_box)
+        opening = self._room("⿵", outer, jiong_box)
+        if opening is None:
+            opening = mapped((0.18, 0.08, 0.82, 0.82), (0.0, 0.0, 1.0, 1.0), jiong_box)
+        ox0, oy0, ox1, oy1 = opening
+        oh = max(oy1 - oy0, 1.0)
+        mid_y = oy0 + 0.56 * oh
+        shang_box = (ox0, mid_y, ox1, region[3])
+        upper = self._node("丄", shang_box)
+        shang_bottom = mid_y
+        if upper:
+            upper_top = max(p.target[3] for p in upper)
+            upper_bot = min(p.target[1] for p in upper)
+            dy = region[3] - upper_top if upper_top < region[3] - 1 else 0.0
+            if dy > 0:
+                upper = [
+                    replace(p, target=(p.target[0], p.target[1] + dy, p.target[2], p.target[3] + dy))
+                    for p in upper
+                ]
+            shang_bottom = upper_bot + dy
+        gap = max(22.0, 0.036 * (region[3] - region[1]))
+        lower_top = max(oy0 + 0.20 * oh, shang_bottom - gap)
+        lower_box = (ox0, oy0 + 0.04 * oh, ox1, lower_top)
+        lower = self._node(inner[2], lower_box)
+        return outer + upper + lower
+
     def _jiu_jiong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿻久冂 (and symmetric ⿻冂久, the 肉 variant 𮌇) with 冂 in the lower 87% of
         `region` and 久 seated in 冂's measured cavity so its first 撇 pierces above 冂's top bar."""
@@ -7019,7 +7059,7 @@ class Composer:
             if axis == 1 and isinstance(c, tuple) and c[0] == "⿴" and isinstance(c[1], str) and c[1] in SPLIT_FRAMES:
                 return max(self.ink(c[1]), self.ink(c[2]))
             return self.ink(c)
-        if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
+        if not self._reference_only and (len(children) == 3 or (not at_root and any(map(self._unknown_aligned, children)))) and (op, len(children)) in SHARES:
             power, crossed, middle, gap = SHARES[(op, len(children))]
             weights = [band_ink(c) ** power * self.crossings(c, axis) ** crossed
                        * (middle if 0 < k < len(children) - 1 else 1.0) for k, c in enumerate(children)]
@@ -7030,6 +7070,20 @@ class Composer:
             gap = 0.04
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
+        across_boxes = None
+        if (not self._reference_only and op in ("⿳", "⿲") and len(children) == 3
+                and self.layout is not None
+                and not any(isinstance(c, str) and c.startswith("\u2b1a") for c in children)):
+            bin_op = "⿱" if axis == 1 else "⿰"
+            tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+            p01 = self.layout.predict(self, bin_op, [key(children[0]), key(children[1])], tested)
+            p12 = self.layout.predict(self, bin_op, [key(children[1]), key(children[2])], tested)
+            if p01 and p12:
+                across_boxes = [
+                    p01[0],
+                    tuple((p01[1][k] + p12[0][k]) / 2 for k in range(4)),
+                    p12[1],
+                ]
         groups, at = [], 0.0
         for i, (child, share) in enumerate(zip(children, weights)):
             a, b = at, at + share * fit
@@ -7038,6 +7092,13 @@ class Composer:
                 a, b = 1 - b, 1 - a
             box = list(region)
             box[axis], box[axis + 2] = lo + a * span, lo + b * span
+            if across_boxes is not None:
+                across = 1 - axis
+                mb = mapped(across_boxes[i], self.face, region)
+                ac_lo = max(region[across], mb[across])
+                ac_hi = min(region[across + 2], mb[across + 2])
+                if ac_hi > ac_lo + 10:
+                    box[across], box[across + 2] = ac_lo, ac_hi
             box = tuple(box)
             plain_line = (self._narrow_row(children) and all(_is_stroke(_unwrap_variant(c)) for c in children)
                           and _unwrap_variant(child) in ("丨", "一", "㇑", "㇐")

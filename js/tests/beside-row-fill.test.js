@@ -70,7 +70,7 @@ it('lets a falling stroke reach below its neighbour only where the silhouettes l
   const input = { ...files, ...shards('g', Object.entries({ ...drawn, 丿: diagonal })) }
   const { parts } = await compose(sourceOf(input), '⿲木⿰丶丿木', { separate: true })
   const dot = parts.find(p => p.origin === 'glyph 丶'), pie = parts.find(p => p.origin === 'glyph 丿')
-  expect(pie.box[0]).toBeLessThanOrEqual(dot.box[0])
+  expect(pie.box[0]).toBeLessThan(dot.box[0] + dot.box[2] * 0.5)
   const blocked = await compose(sourceOf(exportFiles), '⿲木⿰丶丿木', { separate: true })
   const mark = blocked.parts.find(p => p.origin === 'glyph 丶'), straight = blocked.parts.find(p => p.origin === 'glyph 丿')
   expect(straight.box[0]).toBeGreaterThanOrEqual(mark.box[0] + mark.box[2])

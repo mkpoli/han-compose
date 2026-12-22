@@ -85,6 +85,9 @@ describe('the stroke check', () => {
     expect(kept(form, null, [], drawing, aspectOf(form), rule)).toBe(true)
     const footless = makePart([...shell(), ...feet().slice(1)])
     expect(kept(footless, whole, [whole, whole], drawing, aspectOf(footless), rule)).toBe(false)
+    // Fewer than `few` broken cuts that dropped more than half of `own`'s contours cannot vouch for each other.
+    const half = makePart(shell().slice(0, 3))
+    expect(kept(half, whole, [half, half], drawing, aspectOf(half), rule)).toBe(false)
   })
   it('lets a lone cut run a stroke further than the glyph, and holds one with company to its fellows', () => {
     const short = makePart([...shell().slice(0, 5), rect(160, 700, 260, 760), ...feet()])

@@ -906,3 +906,32 @@ def test_filled_top_enclosure_preserves_attested_frames_exclusions_and_cycles():
     assert c_ex._respelled(compose.parse("⿵風口")) == compose.parse("⿵風口")
     c_cyc = compose.Composer(font, {"甲": "⿵乙口", "乙": "⿵甲木"})
     assert c_cyc._respelled(compose.parse("⿵甲日")) == compose.parse("⿵甲日")
+
+
+def test_shang_jiong_penetrate_allows_vertical_penetration():
+    jiong = compose.Part([rectangle((100, -40, 180, 800)), rectangle((820, -40, 900, 800)), rectangle((100, 720, 900, 800))])
+    shang = compose.Part([rectangle((460, 120, 540, 820)), rectangle((120, 80, 880, 160))])
+    yi = compose.Part([rectangle((160, 80, 840, 760))])
+    glyphs = {"冂": jiong, "丄": shang, "乂": yi}
+    font = SimpleNamespace(
+        glyph=lambda ch: glyphs.get(ch),
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((80.0, 160.0), (80.0, 160.0)),
+        style=SimpleNamespace(name="sans"),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False)
+    region = (38.0, -82.0, 967.0, 840.0)
+    parts = c._node(compose.parse("⿵冂⿱丄乂"), region)
+    assert len(parts) == 3
+    outer, upper, lower = parts
+    # 丄 penetrates above 冂's top bar.
+    assert upper.target[3] > outer.target[3] + 40
+    # 丄's bottom stays inside 冂's interior cavity.
+    assert upper.target[1] > outer.target[1] + 100
+    assert upper.target[1] < outer.target[3] - 100
+    # 乂 sits cleanly below 丄 inside 冂.
+    assert upper.target[1] - lower.target[3] > 15
+    assert lower.target[0] > outer.target[0]
+    assert lower.target[2] < outer.target[2]
+    assert lower.target[1] > outer.target[1]
