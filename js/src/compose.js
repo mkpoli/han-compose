@@ -8621,7 +8621,6 @@ export class Composer {
         if (op === '⿺') {
           let outerGroup
           if (drawn) {
-            if (stretchOf(drawn.box, boxes[j]) > C.STRETCH) continue
             outerGroup = [found ? placed(drawn, drawn.box, boxes[j], this.ink(found.record.h), `host ${found.record.h}`)
               : placed(drawn, drawn.box, boxes[j], this.ink(child), `glyph ${child}`)]
           } else {
@@ -8629,7 +8628,7 @@ export class Composer {
             if (!outerGroup?.length) continue
           }
           clearUpward(outerGroup, kept, atRoot ? frame : region, this.stem0[0][0])
-          return this.flatten(j === 0 ? [...outerGroup, ...kept] : [...kept, ...outerGroup])
+          return this.flatten(j === 0 ? [outerGroup, ...kept] : [...kept, outerGroup])
         }
         if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
         const target = noMoreCrossing(drawn, standIn, kept, 1 - this.AXIS[op], C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH)

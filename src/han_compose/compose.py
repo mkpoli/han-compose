@@ -5995,8 +5995,6 @@ class Composer:
                     form, native, origin = self.font.glyph(child), self.ink(child), f"glyph {child}"
                 if op == "⿺":
                     if form is not None:
-                        if self._stretch(form.box, boxes[j]) > STRETCH:
-                            continue
                         outer_group = [Placed(form, form.box, boxes[j], native=native, origin=origin)]
                     else:
                         outer_group = self._node(child, boxes[j])

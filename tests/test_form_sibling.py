@@ -120,3 +120,9 @@ def test_zhu_dot_and_water_zhu_dot_follow_shu_with_clear_dot(style: str) -> None
 
     grass = composer.compose("⿱艹⿺朩丶")
     assert any(p.origin == "teacher 术" for p in grass)
+
+    narrow = composer.compose("⿰水⿺朩丶")
+    assert any(p.origin == "teacher 术" for p in narrow)
+    dot_n = [p for p in narrow if p.origin == "teacher 术"][0]
+    zhu_n = [p for p in narrow if "朩" in p.origin][0]
+    assert dot_n.target[0] > (zhu_n.target[0] + zhu_n.target[2]) / 2

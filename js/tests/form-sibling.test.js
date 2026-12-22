@@ -192,5 +192,14 @@ describe('a positional form in the room of the part it stands for', () => {
     expect(parts[1].origin).toBe('teacher 术')
     expect(parts[1].target[1]).toBeGreaterThan(650)
     expect(collision([parts[0]], [parts[1]], [60, -80, 940, 840], 96)).toBe(0)
+
+    // When 朩 has no bare glyph and decomposes into multiple pieces, all of its pieces stay on operand 0.
+    composer.glyph = (ch) => (ch === '术' ? shuGlyph : null)
+    const pA = placed(part([[60, 590, 940, 650]]), [60, 590, 940, 650], [60, 590, 940, 650], 0, 'glyph 十')
+    const pB = placed(part([[460, -80, 540, 840]]), [460, -80, 540, 840], [460, -80, 540, 840], 0, 'glyph 八')
+    composer.node = () => [pA, pB]
+    const decomposed = composer.formSibling('⿺', ['朩', '丶'], composer.face, true)
+    expect(decomposed).toHaveLength(3)
+    expect(decomposed.map((p) => p.branch)).toEqual([[0], [0], [1]])
   })
 })
