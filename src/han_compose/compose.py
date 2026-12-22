@@ -344,6 +344,12 @@ AXIS = {"⿰": 0, "⿲": 0, "⿱": 1, "⿳": 1}
 #: Covers the region cut can take as one stroke. `covers()` holds every cover the bar fitter knows;
 #: a region cut can only produce 冖, whose bar is one outline.
 _STACK_COVERS = frozenset({"冖"})
+#: Interior spellings of 𰻞 (everything inside 辶), reused as one body when 𰻞 encloses another part.
+_BIANG_INTERIORS = frozenset({
+    "⿳穴⿲月⿱𮘎⿰長𮪉刂心",
+    "⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心",
+    "⿳穴⿲月⿱⿲幺言幺⿲長馬長刂心",
+})
 #: The sides an enclosing operand closes, y up: ⿸ 厂 closes the left and the top.
 ENCLOSE = {"⿴": "LRBT", "⿵": "LRT", "⿶": "LRB", "⿷": "LBT", "⿸": "LT", "⿹": "RT", "⿺": "LB",
            "⿼": "RBT", "⿽": "RB"}
@@ -406,8 +412,26 @@ TEMPLATE_GROW = 1
 TEMPLATE_ON = 0.6
 #: Enclosures whose enclosing part's box holds the enclosed part's (`covering`).
 COVERING = frozenset("⿴⿵⿶⿷")
+#: Filled ⿵ frames whose existing interior shares the opening above the new operand.
+FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
+    "戌": ("戊", "一"),
+    "内": ("冂", "人"),
+    "冈": ("冂", "㐅"),
+    "夙": ("𠘨", "歹"),
+    "𦉪": ("冂", "儿"),
+    "風": ("𠘨", "䖝"),
+    "风": ("𠘨", "乂"),
+}
+#: Chevron roofs that stand above a stack rather than framing a filled top enclosure.
+ROOF_OUTERS = frozenset({"入", "人", "𠆢", "八"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
+
+
+def _leaf_chars(node: Node) -> tuple[str, ...]:
+    if isinstance(node, str):
+        return (node,)
+    return tuple(ch for child in node[1:] for ch in _leaf_chars(child))
 
 
 def _derived_covers(roots: frozenset[str]) -> frozenset[str]:
@@ -2811,10 +2835,37 @@ class Composer:
             return self._ink(node, seen)
         return self._memo(self._ink_values, (node, seen), lambda: self._ink(node, seen))
 
+    def _biang_interior_cut(self) -> Part | None:
+        """Native interior of 𰻞 (everything inside 辶) cut from the face's own 𰻞 glyph.
+        Every 辶 contour starts along the left edge (within 12% of the glyph width), while all
+        interior contours (including 月's left stroke) begin further right."""
+        if not self.hosted or "𰻞" in self.exclude or not self.font.own("𰻞"):
+            return None
+        if hasattr(self, "_biang_interior_cached"):
+            return self._biang_interior_cached
+        glyph = self.font.glyph("𰻞")
+        if glyph is None or not glyph.contours:
+            self._biang_interior_cached = None
+            return None
+        x0, _, x1, _ = glyph.box
+        cutoff = x0 + 0.12 * (x1 - x0)
+        interior = [c for c in glyph.contours if float(c.light[:, 0].min()) >= cutoff]
+        piece = Part(interior) if 0 < len(interior) < len(glyph.contours) else None
+        self._biang_interior_cached = piece
+        return piece
+
+    def _biang_interior(self, region: Box) -> list[Placed] | None:
+        piece = self._biang_interior_cut()
+        if piece is None:
+            return None
+        return [Placed(piece, piece.box, region, 0.0, self.ink("𰻞", piece), "host 𰻞", fixed=True)]
+
     def _ink(self, node: Node, seen: frozenset[str]) -> float:
         if (part := self._rate_metric(node)) is not None:
             return sum(c.length for c in part.contours)
         if isinstance(node, tuple):
+            if key(node) in _BIANG_INTERIORS and "𰻞" not in self.exclude:
+                return 11000.0
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
             name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
@@ -4438,6 +4489,31 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
+            if op == "⿵" and not isinstance(node, Noted):
+                filled: tuple[Node, Node] | None = None
+                if isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿵" and not isinstance(outer, Noted):
+                    filled = (outer[1], outer[2])
+                elif isinstance(outer, str):
+                    filled = FILLED_TOP_FRAMES.get(outer)
+                    if filled is None and outer not in ROOF_OUTERS and not self._written_round.get(("⿵", outer)):
+                        try:
+                            parsed = parse(self.sequences.get(outer, ""))
+                        except (ValueError, StopIteration):
+                            parsed = None
+                        if (isinstance(parsed, tuple) and len(parsed) == 3 and parsed[0] == "⿵"
+                                and not _is_stroke(parsed[1]) and not _is_stroke(parsed[2])
+                                and parsed[1] != outer
+                                and not (isinstance(parsed[1], str)
+                                         and parsed[1] not in FILLED_TOP_FRAMES
+                                         and self.sequences.get(parsed[1], "").startswith("⿵"))):
+                            filled = (parsed[1], parsed[2])
+                if filled is not None:
+                    shell, top = filled
+                    if all(ch not in self.exclude for part in filled for ch in _leaf_chars(part)):
+                        next_node: Node = ("⿵", shell, ("⿱", top, inner))
+                        if isinstance(shell, str) and shell in FILLED_TOP_FRAMES:
+                            return self._respelled(next_node)
+                        return next_node
         if not isinstance(node, tuple) or len(node) != 3 or not isinstance(node[1], str):
             return node
         try:
@@ -4479,6 +4555,10 @@ class Composer:
             return ("⿰", ("⿱", first, inner), second)
         if (op, head) == ("⿷", "⿸"):
             return ("⿸", first, ("⿱", inner, second))
+        if (op, head) == ("⿺", "⿺"):
+            if isinstance(first, str) and self.sequences.get(first, "").startswith("⿺"):
+                return node
+            return ("⿺", first, ("⿰", second, inner))
         return node
 
     def _draws(self, node: Node) -> bool:
@@ -5087,6 +5167,8 @@ class Composer:
             return drawn
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
+        if isinstance(node, tuple) and key(node) in _BIANG_INTERIORS and (parts := self._biang_interior(region)):
+            return parts
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
@@ -5274,8 +5356,12 @@ class Composer:
             # shapes into a full-character layout makes its size depend on its own fitting.
             if compound_strokes or beside and all(_is_stroke(_unwrap_variant(c)) for c in children):
                 return self._shares(op, children, region, at_root)
-        # An unreadable row can expand far beyond a single glyph's horizontal footprint.
-        unknown = not at_root and op == "⿰" and any(self._unknown_aligned(c, 0) for c in children)
+        # An unreadable row (or an unreadable stack holding one) can expand far beyond a single glyph's horizontal footprint.
+        def _expands_row(n: Node) -> bool:
+            return self._unknown_aligned(n, 0) or (
+                self._unknown_aligned(n, 1) and any(_expands_row(k) for k in n[1:])
+            )
+        unknown = not at_root and op == "⿰" and any(_expands_row(c) for c in children)
         sibling = self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
@@ -5288,7 +5374,7 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
-        found = None if self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
+        found = None if unknown or self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
         host, same = found
