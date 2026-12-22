@@ -78,7 +78,45 @@ def test_a_form_takes_the_boxes_its_base_would_where_no_character_writes_the_bas
     composer = _composer("sans")
     assert composer.by_sequence.get("⿱田木") is None
     assert composer._form_bases("⿱", 1, "朩") == ["木"]
+    assert composer._form_bases("⿺", 0, "朩") == ["木"]
+    assert composer._form_bases("⿺", 1, "朩") == []
     assert composer._form_bases("⿱", 0, "\uFA5D") == []
     assert composer._learned_boxes("⿱", ["田", "朩"], None) == composer._learned_boxes("⿱", ["田", "木"], None)
     tian, _ = composer.compose("⿱田朩")
     assert tian.target == composer.compose("⿱田木")[0].target
+
+
+def test_clear_upward_lifts_dot_above_higher_bar_without_dropping_below() -> None:
+    # Outer bar at y∈[600, 660] with a vertical stem at x∈[460, 540]; dot starts overlapping the bar.
+    outer = Part([square(80, 600, 920, 660), square(460, 0, 540, 840)])
+    dot = Part([square(620, 630, 820, 790)])
+    region = (0.0, 0.0, 1000.0, 840.0)
+    outer_group = [Placed(outer, outer.box, outer.box)]
+    dot_group = [Placed(dot, dot.box, dot.box)]
+    compose._clear_upward(outer_group, dot_group, region, 75.0)
+    assert dot_group[0].target[1] > 660.0
+    assert dot_group[0].target[3] <= region[3] + 2.0
+    assert compose._collision(outer_group, dot_group, region, size=96) == 0.0
+
+
+@pytest.mark.parametrize("style", ["sans", "serif"])
+def test_zhu_dot_and_water_zhu_dot_follow_shu_with_clear_dot(style: str) -> None:
+    composer = _composer(style)
+    assert composer._form_proxy("⿺朩丶") == "术"
+    assert composer._learned_boxes("⿰", ["氵", "⿺朩丶"], None) == composer._learned_boxes("⿰", ["氵", "术"], None)
+    root = composer.compose("⿺朩丶")
+    assert any(p.origin == "teacher 术" for p in root)
+    outer_root = [p for p in root if p.origin != "teacher 术"]
+    dot_root = [p for p in root if p.origin == "teacher 术"]
+    assert compose._collision(outer_root, dot_root, composer.face, size=96) == 0.0
+
+    water = composer.compose("⿰氵⿺朩丶")
+    assert any(p.origin == "teacher 术" for p in water)
+    assert not any(p.origin == "teacher 戈" for p in water)
+    dot_w = [p for p in water if p.origin == "teacher 术"]
+    zhu_w = [p for p in water if "朩" in p.origin]
+    assert zhu_w and dot_w
+    assert compose._collision(zhu_w, dot_w, zhu_w[0].target, size=96) == 0.0
+
+    grass = composer.compose("⿱艹⿺朩丶")
+    assert any(p.origin == "teacher 术" for p in grass)
