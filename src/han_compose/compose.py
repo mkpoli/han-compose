@@ -345,7 +345,11 @@ AXIS = {"⿰": 0, "⿲": 0, "⿱": 1, "⿳": 1}
 #: a region cut can only produce 冖, whose bar is one outline.
 _STACK_COVERS = frozenset({"冖"})
 #: Interior spellings of 𰻞 (everything inside 辶), reused as one body when 𰻞 encloses another part.
-_BIANG_INTERIORS = frozenset({"⿳穴⿲月⿱𮘎⿰長𮪉刂心", "⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心"})
+_BIANG_INTERIORS = frozenset({
+    "⿳穴⿲月⿱𮘎⿰長𮪉刂心",
+    "⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心",
+    "⿳穴⿲月⿱⿲幺言幺⿲長馬長刂心",
+})
 #: The sides an enclosing operand closes, y up: ⿸ 厂 closes the left and the top.
 ENCLOSE = {"⿴": "LRBT", "⿵": "LRT", "⿶": "LRB", "⿷": "LBT", "⿸": "LT", "⿹": "RT", "⿺": "LB",
            "⿼": "RBT", "⿽": "RB"}

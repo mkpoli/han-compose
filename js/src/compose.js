@@ -2823,7 +2823,7 @@ export class Composer {
     if (typeof node !== 'string') {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
-      if (BIANG_INTERIOR_IDS.has(key) && !this.excluded('𰻞')) {
+      if ((BIANG_INTERIOR_IDS.has(key) || BIANG_INTERIOR_IDS.has(keyOf(node))) && !this.excluded('𰻞')) {
         return 11000
       }
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
