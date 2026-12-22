@@ -155,6 +155,12 @@ def kept(piece: object, own: object | None, others: Sequence[object], drawing: C
         return True
     if own is None and len(others) < few:
         return True
+    own_contours = getattr(own, "contours", None)
+    piece_contours = getattr(piece, "contours", None)
+    if (own_contours is not None and piece_contours is not None
+            and len(others) < few and len(own_contours) >= 5
+            and len(piece_contours) * 2 < len(own_contours)):
+        return False
     # Fewer cuts than `few` vouch for a piece when `agree` of them agree, or all if there are fewer.
     need = max(agree, math.ceil(share * len(others))) if len(others) >= few else min(agree, len(others))
     if need == 0:
