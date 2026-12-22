@@ -74,7 +74,7 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { BIANG_INTERIOR_IDS, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
@@ -1533,6 +1533,12 @@ export const designedSources = (tree, style = 'sans') => {
       if (donor) out.add(donor.host)
     }
     if (op === '⿺' && keyOf(node) === '⿺辶⿳穴⿰月⿰⿲⿱幺長⿱言馬⿱幺長刂心' && style === 'pen-writing') out.add('𰻞')
+    if (BIANG_INTERIOR_IDS.has(keyOf(node))) {
+      if (style === 'pen-writing') out.add('𰻞')
+      if (style === 'fangsong' || style === 'regular' || style === 'pen-writing') {
+        for (const ch of '穴月幺長言馬刂心') out.add(ch)
+      }
+    }
     if (isShrineJade(node)) shrineJadeSources(style).forEach(ch => out.add(ch))
     if (op === '⿳' && keyOf(node) === '⿳士⿲女口意祥') {
       for (const char of '士女口意祥吉如') out.add(char)
@@ -2817,6 +2823,9 @@ export class Composer {
     if (typeof node !== 'string') {
       const key = this.renderKey(node), record = this.rec(key)
       if (!this.excluded(key) && record?.G) return record.ink
+      if (BIANG_INTERIOR_IDS.has(key) && !this.excluded('𰻞')) {
+        return 11000
+      }
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
@@ -3270,6 +3279,7 @@ export class Composer {
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
     if (containsSpecimen(key, this.fontStyle)) return false
+    for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
     if (key.includes(WEALTH_IDS)) return false
     if (key.includes(INCOME_IDS) || key.includes('⿳士⿲女口意祥')) return false
@@ -5431,7 +5441,9 @@ export class Composer {
     if (lao) return lao
     const sibling = this.formSibling(op, children, region, atRoot)
     if (sibling) return sibling
-    const unreadableRow = !atRoot && op === '⿰' && children.some(child => this.unknownAligned(child, 0))
+    const expandsRow = n => this.unknownAligned(n, 0)
+      || (this.unknownAligned(n, 1) && n.slice(1).some(expandsRow))
+    const unreadableRow = !atRoot && op === '⿰' && children.some(expandsRow)
     const binaryGaoMouth = op === '⿱' && children.length === 2 && children[0] === '羔' && Array.isArray(children[1])
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
@@ -6885,6 +6897,10 @@ export class Composer {
     if (form === '⿸⿱') return { tree: ['⿱', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
     if (form === '⿹⿰') return { tree: ['⿰', ['⿱', first, inner], second], innerIndex: leaves(first) }
     if (form === '⿷⿸') return { tree: ['⿸', first, ['⿱', inner, second]], innerIndex: leaves(first) }
+    if (form === '⿺⿺') {
+      if (typeof first === 'string' && (this.sequenceOf(first) ?? '').startsWith('⿺')) return null
+      return { tree: ['⿺', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
+    }
     return null
   }
 
