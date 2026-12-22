@@ -10545,7 +10545,8 @@ export class Composer {
         const yiFrame = [yiLegs.box[0], yiLegs.box[1], yiLegs.box[2], yi.box[3]]
         const legsTarget = mapped(yiLegs.box, yiFrame, frameBox)
         const barTarget = mapped(yiBar.box, yiFrame, frameBox)
-        // Align the vertical shaft to the top intersection of 奕's legs (with 奕's upper stub cut off).
+        // Align the bottom of 夫's vertical shaft directly to the top intersection of 奕's legs
+        // (ignoring the flared top brush head of 夫's shaft so the join is pixel-accurate).
         const topY = yiLegs.box[3] - 20
         const stubXs = []
         for (const c of yiLegs.contours) {
@@ -10554,9 +10555,19 @@ export class Composer {
           }
         }
         const stubMidX = (Math.min(...stubXs) + Math.max(...stubXs)) / 2
-        const cx = frameBox[0] + (stubMidX - yiFrame[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
-        const shaftW = (shaft.box[2] - shaft.box[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
-        const shaftBox = [cx - shaftW / 2, legsTarget[3] - 0.02 * h, cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
+        const joinX = frameBox[0] + (stubMidX - yiFrame[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
+        const shaftBotY = shaft.box[1] + (shaft.box[3] - shaft.box[1]) * 0.25
+        const shaftBotXs = []
+        for (const c of shaft.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] <= shaftBotY) shaftBotXs.push(c.light[i])
+          }
+        }
+        const shaftBotMid = (Math.min(...shaftBotXs) + Math.max(...shaftBotXs)) / 2
+        const scaleX = (frameBox[2] - frameBox[0]) / (yiFrame[2] - yiFrame[0])
+        const shaftLeft = joinX - (shaftBotMid - shaft.box[0]) * scaleX
+        const shaftRight = joinX + (shaft.box[2] - shaftBotMid) * scaleX
+        const shaftBox = [shaftLeft, legsTarget[3] - 0.025 * h, shaftRight, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
         frameParts = [place(yiLegs, legsTarget, '奕'), place(shaft, shaftBox, '夫')]
         seatedBar = () => place(yiBar, barTarget, '奕')
       }
@@ -10582,8 +10593,30 @@ export class Composer {
       }
       const ceiling = frame === '人' ? 0.97 : 0.82
       const mid = (ceiling + floor) / 2
+      // For non-native faces, center the flanking 人 columns symmetrically around the shaft's
+      // actual mid-height stem so left and right flanks have equal spacing from the vertical stem.
+      let leftX0 = x0 + 0.07 * w, leftX1 = x0 + 0.43 * w, rightX0 = x0 + 0.56 * w, rightX1 = x0 + 0.92 * w
+      if (!native) {
+        const shaftPart = frameParts[1]
+        const sb = shaftPart.part.box
+        const midLo = sb[1] + (sb[3] - sb[1]) * 0.25, midHi = sb[1] + (sb[3] - sb[1]) * 0.75
+        const midXs = []
+        for (const c of shaftPart.part.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] >= midLo && c.light[i + 1] <= midHi) midXs.push(c.light[i])
+          }
+        }
+        const t = shaftPart.target, s = shaftPart.source
+        const stemLo = t[0] + (Math.min(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
+        const stemHi = t[0] + (Math.max(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
+        const gap = 0.045 * w, flankW = 0.35 * w
+        leftX1 = stemLo - gap
+        leftX0 = Math.max(x0 + 0.05 * w, leftX1 - flankW)
+        rightX0 = stemHi + gap
+        rightX1 = Math.min(x1 - 0.05 * w, rightX0 + flankW)
+      }
       const row = (parts, bottom, top) => parts.map((part, i) =>
-        place(part, i === 0 ? box(0.07, bottom, 0.43, top) : box(0.56, bottom, 0.92, top), native ? donor : '夾'))
+        place(part, i === 0 ? [leftX0, y0 + bottom * h, leftX1, y0 + top * h] : [rightX0, y0 + bottom * h, rightX1, y0 + top * h], native ? donor : '夾'))
       upper = row(rows[0], mid + 0.005, ceiling)
       lower = row(rows[1], floor + 0.015, mid - 0.005)
       if (hasBottomBar) lower.push(seatedBar())
