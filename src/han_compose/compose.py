@@ -7005,6 +7005,7 @@ class Composer:
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
         across_boxes = None
+        interlock = None
         if (not self._reference_only and op in ("⿳", "⿲") and len(children) == 3
                 and self.layout is not None
                 and not any(isinstance(c, str) and c.startswith("\u2b1a") for c in children)):
@@ -7018,6 +7019,13 @@ class Composer:
                     tuple((p01[1][k] + p12[0][k]) / 2 for k in range(4)),
                     p12[1],
                 ]
+                if op == "⿳":
+                    def _pair_overlap(pair):
+                        top_y = max(pair[0][3], pair[1][3])
+                        bot_y = min(pair[0][1], pair[1][1])
+                        raw = (pair[1][3] - pair[0][1]) / max(top_y - bot_y, 1.0)
+                        return min(0.14, raw * 0.5) if raw > 0.08 else 0.0
+                    interlock = (_pair_overlap(p01), _pair_overlap(p12))
         groups, at = [], 0.0
         for i, (child, share) in enumerate(zip(children, weights)):
             a, b = at, at + share * fit
@@ -7026,6 +7034,11 @@ class Composer:
                 a, b = 1 - b, 1 - a
             box = list(region)
             box[axis], box[axis + 2] = lo + a * span, lo + b * span
+            if interlock is not None:
+                if i < 2 and interlock[i] > 0:
+                    box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
+                if i > 0 and interlock[i - 1] > 0:
+                    box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
             if across_boxes is not None:
                 across = 1 - axis
                 mb = mapped(across_boxes[i], self.face, region)
