@@ -98,6 +98,21 @@ it('extends facing edges of interlocking ternary ⿳ pairs when binary predict o
   expect(parts[2].target[3]).toBeGreaterThan(parts[1].target[1])
 })
 
+it('caps outer thin-bar bands in ⿳ to their own glyph height ratio and returns surplus to neighbors', async () => {
+  const bar = character('一', [[50, 400, 950, 480]])
+  const body = character('土', [[100, 0, 900, 800]])
+  const entries = { 一: bar, 土: body, 木: character('木', [[100, 0, 900, 800]]) }
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
+  const source = sourceOf(input)
+  await compose(source, '⿳一木土')
+  const composer = new Composer(source.store(), { fontStyle: 'sans' })
+  const parts = composer.shares('⿳', ['一', '木', '土'], composer.face.slice(), true)
+  const faceH = composer.face[3] - composer.face[1]
+  // Top bar (一, 80u tall = ~8% of face) stays compact instead of claiming ~15-20%, leaving >80% for 木+土.
+  expect((parts[0].target[3] - parts[0].target[1]) / faceH).toBeLessThan(0.11)
+  expect((parts[1].target[3] - parts[2].target[1]) / faceH).toBeGreaterThan(0.80)
+})
+
 // A face that draws neither 䒑 nor a cut of it in the middle: Jigmo's 䒑 stands in, in a Mincho the
 // face never asked for. The cut of 䒑 out of 立's lower band is the face's own.
 const facing = {
