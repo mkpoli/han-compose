@@ -23,6 +23,7 @@ import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
+import slantedShanForms from './slanted-shan-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
@@ -243,6 +244,14 @@ for (const [style, groups] of Object.entries(u26222Fangsong)) {
 // ㇯巫丨: 巫 without its central vertical across all six faces.
 for (const [style, groups] of Object.entries(wuMinusGunForms)) {
   ;(styles[style] ??= new Map()).set('㇯巫丨', { ...formOf(groups), atomic: true, donors: ['巫'], rootBox: constants.face })
+}
+// Slanted 山 (斜山): left-side rising-base 山 cut from native 屿 (sans/serif) or 岐 (brush/woodblock).
+for (const [style, groups] of Object.entries(slantedShanForms)) {
+  const donor = style === 'sans' || style === 'serif' ? '屿' : '岐'
+  const entry = { ...formOf(groups), atomic: true, donors: [donor], rootBox: [220, -40, 780, 820] }
+  const map = styles[style] ??= new Map()
+  map.set('㇯屿与', entry)
+  map.set('㇯岐支', entry)
 }
 // Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
 const GATE_LEFT_SPECS = [

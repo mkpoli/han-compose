@@ -126,6 +126,7 @@ export declare class Composer {
     rootDescription: any;
     _dragonCuts: any;
     handForms: boolean | undefined;
+    leftColumn: any;
     huiColumn: any;
     stroke: any[] | undefined;
     /**
@@ -391,10 +392,7 @@ export declare class Composer {
     } | null;
     /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
      *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
-    native2e77e(): {
-        contours: any[];
-        box: number[];
-    } | null;
+    native2e77e(): any;
     /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
      *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
      *  (`pieceOf`) keeps the font's own contours. */
@@ -1420,6 +1418,8 @@ export declare class Composer {
     isYinPierceBody(body: any): any;
     /** Whether `box` sits at the top of the middle column of 彳 and 攵 being drawn. */
     atHuiTop(box: any): boolean;
+    /** Whether `box` sits at the bottom of a left-facing column (⿰ or ⿲ first operand). */
+    atLeftColumnFoot(box: any): boolean;
     /** 山 placed in `box` from the first of `HUI_KIN` whose glyph draws its 凵 as one outline in the
      *  top of its middle column, kept to its own proportions and at most its own size, or null. */
     kindredShan(box: any): {
