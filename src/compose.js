@@ -9228,20 +9228,37 @@ export class Composer {
     const lo = region[axis], span = region[axis + 2] - region[axis]
     // Predict across-axis extent for each band of a ternary row/stack from its adjacent binary
     // pairs so narrow components keep their native width/height instead of stretching across the cell.
-    const acrossBoxes = (op === '⿳' || op === '⿲') && children.length === 3 && this.layout && !this.partial
+    // For vertical stacks (⿳), also read any predicted pairwise vertical interlock (such as 丿乀
+    // arches like 大/共/八 over the band below) so facing band edges overlap and `space()` can tuck
+    // the lower operand cleanly into the arch cavity.
+    const ternaryPred = (op === '⿳' || op === '⿲') && children.length === 3 && this.layout && !this.partial
       && !compactHui && !strokeAllocation && !children.some(isEmpty)
       ? (() => {
           const binOp = axis === 1 ? '⿱' : '⿰'
           const p01 = this.predict(binOp, [children[0], children[1]])
           const p12 = this.predict(binOp, [children[1], children[2]])
           if (!p01 || !p12) return null
-          return [
-            p01[0],
-            [0, 1, 2, 3].map(k => (p01[1][k] + p12[0][k]) / 2),
-            p12[1],
-          ]
+          const pairOverlap = (p, w0, w1) => {
+            const f = union(p), s = Math.max(f[3] - f[1], 1)
+            const raw = (p[1][3] - p[0][1]) / s
+            if (raw <= 0.08) return 0
+            const pairSpan = (w0 + w1) * fit + gap
+            return Math.min(0.22, raw) * pairSpan + gap
+          }
+          return {
+            acrossBoxes: [
+              p01[0],
+              [0, 1, 2, 3].map(k => (p01[1][k] + p12[0][k]) / 2),
+              p12[1],
+            ],
+            interlock: op === '⿳'
+              ? [pairOverlap(p01, weights[0], weights[1]), pairOverlap(p12, weights[1], weights[2])]
+              : [0, 0],
+          }
         })()
       : null
+    const acrossBoxes = ternaryPred?.acrossBoxes ?? null
+    const interlock = ternaryPred?.interlock ?? null
     const groups = []
     let yanBox = null
     let at = 0
@@ -9256,6 +9273,10 @@ export class Composer {
       const box = region.slice()
       box[axis] = lo + a * span
       box[axis + 2] = lo + b * span
+      if (interlock) {
+        if (i < 2 && interlock[i] > 0) box[1] = Math.max(region[1], box[1] - 0.5 * interlock[i] * span)
+        if (i > 0 && interlock[i - 1] > 0) box[3] = Math.min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
+      }
       if (acrossBoxes) {
         const across = 1 - axis
         const mb = mapped(acrossBoxes[i], this.face, region)
@@ -9294,14 +9315,18 @@ export class Composer {
       }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
-      let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      const mHost = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      const tArch = !mHost && !contextualFive && op === '⿳' && i === 1 && interlock?.[1] > 0
+        ? this.host('⿱', 0, child, [children[2]], target)
+        : null
+      let part = mHost ?? tArch
       if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
       // the width of the cell it belongs in). A dot keeps the size and place its host gives it.
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
+      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 && !tArch ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
         const prevLeft = this.leftColumn
         if (axis === 0 && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
