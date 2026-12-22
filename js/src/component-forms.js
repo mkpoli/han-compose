@@ -236,7 +236,7 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
 }
-// 2-part lower-left sweep ⿽𬼂丶 (R+1C14), built from native 赱 (plus 分 diagonal in woodblock).
+// Native 赱 foot and dot for ⿽𬼂丶 (R+1C14): continuous static feet and matched VF grafts.
 for (const [style, { groups, inkLengths, donors }] of Object.entries(describedSweepForms)) {
   const form = { ...formOf(groups), donors, ink: inkLengths.reduce((sum, length) => sum + length, 0) }
   // Use each fitted group's ink length when matching surrounding glyph weights.

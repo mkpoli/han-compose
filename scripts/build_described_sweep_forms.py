@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
+from fontTools.misc.bezierTools import cubicPointAtT, quadraticPointAtT, solveQuadratic
+from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
-from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
@@ -33,60 +35,15 @@ FONT_FILES = {
     "pen-writing": "KureedoFull-Regular.ttf",
 }
 
-# Target boxes in 1000-upm coordinates for each part of 赱's ⿽𬼂丶 (x0, y0, x1, y1).
-STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
-    "sans": {
-        "base": (42.0, -72.0, 955.0, 140.0),
-        "diag": (212.0, 26.0, 408.0, 412.0),
-        "dot":  (68.0, 222.0, 224.0, 366.0),
-    },
-    "serif": {
-        "base": (42.0, -74.0, 955.0, 138.0),
-        "diag": (208.0, 24.0, 412.0, 412.0),
-        "dot":  (68.0, 224.0, 220.0, 370.0),
-    },
-    "woodblock": {
-        "base": (48.0, -82.0, 945.0, 126.0),
-        "diag": (240.0, 62.0, 410.0, 415.0),
-        "dot":  (72.0, 212.0, 224.0, 368.0),
-    },
-    "fangsong": {
-        "base": (56.0, -88.0, 955.0, 98.0),
-        "diag": (146.0, 48.0, 398.0, 415.0),
-        "dot":  (68.0, 218.0, 226.0, 368.0),
-    },
-    "regular": {
-        "base": (68.0, -68.0, 955.0, 128.0),
-        "diag": (136.0, 94.0, 402.0, 418.0),
-        "dot":  (78.0, 224.0, 224.0, 368.0),
-    },
-    "pen-writing": {
-        "base": (52.0, -64.0, 955.0, 98.0),
-        "diag": (142.0, 52.0, 396.0, 418.0),
-        "dot":  (72.0, 218.0, 228.0, 366.0),
-    },
+# Foot limits (left, right, crown) and independent dot seats, in 1000-upm units.
+FOOT_LIMITS = {
+    "woodblock": (48., 945., 415.), "fangsong": (56., 955., 415.),
+    "regular": (68., 955., 418.), "pen-writing": (52., 955., 418.),
 }
-
-# For calligraphic faces, shorten only the left tail (x < x_bend in 1000-upm 赱 coords)
-# so the rounded 〜 brush turn sits neatly beneath the diagonal.
-LEFT_TAIL_COMPRESS: dict[str, tuple[float, float]] = {
-    "fangsong": (385.0, 0.38),
-    "regular": (305.0, 0.42),
-    "pen-writing": (345.0, 0.36),
-}
-
-# Separate contour indices in VF 赱: (base_indices [heel, sweep], diag_idx, dot_idx)
-VF_ZOU: dict[str, tuple[list[int], int, int]] = {
-    "sans": ([6, 3], 4, 5),
-    "serif": ([0, 1], 5, 6),
-}
-
-# Contour specs in static 赱: (foot_contour_idx, dot_contour_idx, base_op_ranges, diag_op_ranges)
-STATIC_ZOU: dict[str, tuple[int, int, list[tuple[int, int]], list[tuple[int, int]]]] = {
-    "woodblock":   (1, 0, [(8, 15), (0, 4)], [(4, 8)]),
-    "fangsong":    (0, 1, [(26, 40), (0, 13)], [(13, 26)]),
-    "regular":     (2, 1, [(13, 33)], [(0, 13)]),
-    "pen-writing": (1, 2, [(10, 20), (0, 4)], [(4, 10)]),
+DOT_BOXES = {
+    "sans": (68., 222., 224., 366.), "serif": (68., 224., 220., 370.),
+    "woodblock": (72., 212., 224., 368.), "fangsong": (68., 218., 226., 368.),
+    "regular": (62., 234., 195., 374.), "pen-writing": (72., 218., 228., 366.),
 }
 
 
@@ -121,43 +78,6 @@ def _split_contours(ops: list[tuple[str, tuple[Any, ...]]]) -> list[list[tuple[s
     if cur:
         contours.append(cur)
     return contours
-
-
-def _op_end(item: tuple[str, tuple[Any, ...]]) -> tuple[float, float]:
-    return item[1][-1]
-
-
-def _slice_contour(
-    contour: list[tuple[str, tuple[Any, ...]]],
-    ranges: list[tuple[int, int]],
-) -> list[tuple[str, tuple[Any, ...]]]:
-    sub: list[tuple[str, tuple[Any, ...]]] = []
-    started = False
-    for start_i, end_i in ranges:
-        for i in range(start_i, end_i + 1):
-            op, args = contour[i]
-            if op in ("closePath", "endPath"):
-                continue
-            if not started:
-                sub.append(("moveTo", (_op_end((op, args)),)))
-                started = True
-            elif op == "moveTo":
-                sub.append(("lineTo", args))
-            else:
-                sub.append((op, args))
-    sub.append(("closePath", ()))
-    return sub
-
-
-def _reverse_contours(
-    contours: list[list[tuple[str, tuple[Any, ...]]]],
-) -> list[list[tuple[str, tuple[Any, ...]]]]:
-    rec = RecordingPen()
-    rpen = ReverseContourPen(rec)
-    for contour in contours:
-        for op, args in contour:
-            getattr(rpen, op)(*args)
-    return _split_contours(rec.value)
 
 
 def _contours_to_compact(
@@ -202,23 +122,6 @@ def _contours_to_compact(
     if ops:
         result.append(["".join(ops), pts])
     return result
-
-
-def _compress_left_tail(group: list[list[Any]], x_bend: float, left_scale: float) -> list[list[Any]]:
-    out: list[list[Any]] = []
-    for item in group:
-        ops = item[0]
-        mapped = []
-        for pts in item[1:]:
-            new_pts = []
-            for i in range(0, len(pts), 2):
-                x, y = pts[i], pts[i + 1]
-                if x < x_bend:
-                    x = x_bend - (x_bend - x) * left_scale
-                new_pts.extend([round(x, 2), round(y, 2)])
-            mapped.append(new_pts)
-        out.append([ops, *mapped])
-    return out
 
 
 def _signed_area(pts: list[float]) -> float:
@@ -272,31 +175,78 @@ def _merge_vf_compact(light: list[list[Any]], heavy: list[list[Any]]) -> list[li
     return merged
 
 
+class _SegmentPen(BasePen):
+    """Expand implied TrueType on-curves without changing the native quadratics."""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+        self.segments: list[tuple[tuple[float, float], ...]] = []
+
+    def _moveTo(self, point):
+        self.start = point
+
+    def _lineTo(self, point):
+        if point != self._getCurrentPoint():
+            self.segments.append((self._getCurrentPoint(), point))
+
+    def _qCurveToOne(self, control, point):
+        self.segments.append((self._getCurrentPoint(), control, point))
+
+    def _closePath(self):
+        self._lineTo(self.start)
+
+
+def _segments(item: list[Any], master: int) -> list[tuple]:
+    pen = _SegmentPen()
+    offset = 0
+    tokens = re.findall(r"([MLQ])(\d*)", item[0])
+    if "".join(op + count for op, count in tokens) != item[0]:
+        raise ValueError("Connector surgery requires native TrueType line/quadratic contours")
+    for op, count in tokens:
+        count = int(count or 1)
+        points = tuple(tuple(item[master][i:i + 2]) for i in range(offset, offset + 2 * count, 2))
+        getattr(pen, {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo"}[op])(*points)
+        offset += 2 * count
+    pen.closePath()
+    return pen.segments
+
+
+def _quadratic_span(curve: tuple, start: float, end: float) -> tuple:
+    """Exact de Casteljau reparameterization, including continuation past a cut end.
+
+    Continuing the foundry polynomial preserves its tangent and curvature; no new
+    control handles are chosen for the connector.
+    """
+    first = quadraticPointAtT(*curve, start)
+    last = quadraticPointAtT(*curve, end)
+    control = tuple(first[i] + (end - start) * (
+        (1 - start) * (curve[1][i] - curve[0][i]) + start * (curve[2][i] - curve[1][i])
+    ) for i in range(2))
+    return first, control, last
+
+
+def _derivative(curve: tuple, t: float) -> tuple[float, float]:
+    return tuple(2 * ((1 - t) * (curve[1][i] - curve[0][i])
+                     + t * (curve[2][i] - curve[1][i])) for i in range(2))
+
+
+def _pack_segments(segments: list[tuple]) -> list[Any]:
+    commands = "M"
+    points = list(segments[0][0])
+    for curve in segments:
+        commands += {2: "L", 3: "Q2", 4: "C"}[len(curve)]
+        points.extend(value for point in curve[1:] for value in point)
+    return [commands, [round(value, 9) for value in points]]
+
+
 def _draw_contours(gs: Any, cmap: dict[int, str], ch: str) -> list[list[tuple[str, tuple[Any, ...]]]]:
     rp = RecordingPen()
     gs[cmap[ord(ch)]].draw(rp)
     return _split_contours(rp.value)
 
 
-def _extract_raw_strokes(
-    style: str,
-    gs: Any,
-    cmap: dict[int, str],
-) -> tuple[
-    list[list[tuple[str, tuple[Any, ...]]]],
-    list[list[tuple[str, tuple[Any, ...]]]],
-    list[list[tuple[str, tuple[Any, ...]]]],
-]:
-    zou = _draw_contours(gs, cmap, "赱")
-    if style in VF_ZOU:
-        base_idxs, diag_idx, dot_idx = VF_ZOU[style]
-        return [zou[i] for i in base_idxs], [zou[diag_idx]], [zou[dot_idx]]
-    foot_idx, dot_idx, base_ranges, diag_ranges = STATIC_ZOU[style]
-    foot = zou[foot_idx]
-    return [_slice_contour(foot, base_ranges)], [_slice_contour(foot, diag_ranges)], [zou[dot_idx]]
-
-
 def _ink_length(group: list[list[Any]]) -> float:
+    """Control-polygon length for the fitted form, matching JS partInk."""
     total = 0.0
     for _, points, *_ in group:
         pairs = list(zip(points[::2], points[1::2]))
@@ -304,73 +254,297 @@ def _ink_length(group: list[list[Any]]) -> float:
     return total
 
 
+def _point(edge: tuple, t: float) -> tuple:
+    if len(edge) == 2:
+        return tuple(a + (b - a) * t for a, b in zip(*edge))
+    return quadraticPointAtT(*edge, t)
+
+
+def _tangent(edge: tuple, t: float) -> tuple:
+    if len(edge) == 2:
+        return tuple(b - a for a, b in zip(*edge))
+    return _derivative(edge, t)
+
+
+def _height_time(edge: tuple, height: float) -> float | None:
+    if len(edge) == 2:
+        roots = [] if edge[0][1] == edge[1][1] else [(height - edge[0][1]) / (edge[1][1] - edge[0][1])]
+    else:
+        a, b, c = (p[1] for p in edge)
+        roots = solveQuadratic(a - 2 * b + c, 2 * (b - a), a - height)
+    return next((t for t in roots if 0 < t < 1), None)
+
+
+def _clip_edges(edges: list[tuple], height: float, above: bool) -> list[tuple]:
+    result = []
+    for edge in edges:
+        t = _height_time(edge, height)
+        pieces = ([(_point(edge, 0), _point(edge, t)), (_point(edge, t), _point(edge, 1))]
+                  if len(edge) == 2 else [_quadratic_span(edge, 0, t), _quadratic_span(edge, t, 1)]) if t is not None else [edge]
+        result.extend(piece for piece in pieces if (_point(piece, .5)[1] >= height) == above)
+    return result
+
+
+class _CurveMapper:
+    """Hermite images of native edges with shared VF subdivision plans.
+
+    Endpoint derivatives are the analytic Jacobian applied to the donor tangent.
+    Interior error is checked at fifteen points per span against a 0.002-unit
+    budget, leaving room below 0.01 units for nine-decimal serialization.
+    """
+
+    def __init__(self, counts):
+        self.counts = counts
+        self.cursor = 0
+
+    def map(self, edges, mapping, jacobian):
+        call = self.cursor
+        self.cursor += 1
+        commands, points = 'M', list(mapping(edges[0][0]))
+        for index, edge in enumerate(edges):
+            count = self.counts.get((call, index), 1)
+            while True:
+                spans = []
+                error = 0.
+                for i in range(count):
+                    a, b = i/count, (i+1)/count
+                    p, q = _point(edge, a), _point(edge, b)
+                    u, v = mapping(p), mapping(q)
+                    du = jacobian(p, _tangent(edge, a))
+                    dv = jacobian(q, _tangent(edge, b))
+                    first = tuple(u[k]+du[k]/(3*count) for k in range(2))
+                    last = tuple(v[k]-dv[k]/(3*count) for k in range(2))
+                    for j in range(1, 16):
+                        t = j/16
+                        error = max(error, math.dist(cubicPointAtT(u, first, last, v, t),
+                                                    mapping(_point(edge, a+(b-a)*t))))
+                    spans.append((first, last, v))
+                if error <= .002:
+                    break
+                count *= 2
+                if count > 1024:
+                    raise ValueError('Native edge map failed to converge')
+            self.counts[call, index] = count
+            for span in spans:
+                commands += 'C'
+                points.extend(value for point in span for value in point)
+        return [commands, [round(v, 9) for v in points]]
+
+
+# Native 赱 foot and dot contours. Static feet remain closed throughout the map.
+STATIC_ZOU = {'woodblock': (1, 0), 'fangsong': (0, 1), 'regular': (2, 1), 'pen-writing': (1, 2)}
+VF_ZOU = {'sans': (6, 3, 4, 5), 'serif': (0, 1, 5, 6)}
+
+
+def _smooth(t):
+    t = min(1., max(0., t))
+    return t*t*(3-2*t), 6*t*(1-t)
+
+
+def _lower_map(scale, bend, terminal, right, dy=0., dx=0., yscale=None):
+    """Uniform bend, then a C¹ horizontal expansion to the full native sweep."""
+    yscale = scale if yscale is None else yscale
+    def horizontal(x):
+        if x <= bend:
+            return scale*x+dx, scale
+        span = terminal-bend
+        t = (x-bend)/span
+        extra = right-(scale*terminal+dx)
+        s, ds = _smooth(t)
+        return scale*x+dx+extra*s, scale+extra*ds/span
+    def mapping(p):
+        return horizontal(p[0])[0], yscale*p[1]+dy
+    def jacobian(p, tangent):
+        return horizontal(p[0])[1]*tangent[0], yscale*tangent[1]
+    return mapping, jacobian
+
+
+def _native_static(foot, style, mapper):
+    edges = _segments(foot, 1)
+    # The entry zone uses translation only, including its foundry brush head.
+    # The lower zone contains the whole compact heel or rounded brush return.
+    scale, bend, low, high, dy = {
+        'woodblock': (.58, 350., 27., 295., -18.78),
+        'fangsong': (.54, 420., 58., 260., 20.),
+        'regular': (.72, 380., 172.77, 345., -23.),
+        'pen-writing': (.58, 400., 75., 303., -2.),
+    }[style]
+    terminal = max(p[0] for e in edges for p in e)
+    crown = max(p[1] for e in edges for p in e)
+    entry_right = max(p[0] for e in edges if max(p[1] for p in e) >= high for p in e if p[1] >= high)
+    left_limit, right, top = FOOT_LIMITS[style]
+    left = min(p[0] for e in edges for p in e)
+    dx = left_limit-scale*left
+    tx = 465.+dx-entry_right
+    ty = top-crown
+    lower, lower_j = _lower_map(scale, bend, terminal, right, dy=dy, dx=dx,
+                                yscale=scale if style == 'woodblock' else 1.)
+    def mapping(p):
+        s, _ = _smooth((p[1]-low)/(high-low))
+        a, b = lower(p), (p[0]+tx, p[1]+ty)
+        t = min(1., max(0., (p[1]-low)/(high-low)))
+        bow = {'woodblock': 38., 'fangsong': 10., 'regular': 0., 'pen-writing': 10.}[style]
+        return (a[0]+s*(b[0]-a[0])-bow*16*t*t*(1-t)**2, a[1]+s*(b[1]-a[1]))
+    def jacobian(p, tangent):
+        s, ds = _smooth((p[1]-low)/(high-low))
+        a, b = lower(p), (p[0]+tx, p[1]+ty)
+        da = lower_j(p, tangent)
+        t = min(1., max(0., (p[1]-low)/(high-low)))
+        bow = {'woodblock': 38., 'fangsong': 10., 'regular': 0., 'pen-writing': 10.}[style]
+        d = tuple(da[i]+s*(tangent[i]-da[i])+ds*tangent[1]*(b[i]-a[i])/(high-low) for i in range(2))
+        return d[0]-bow*32*t*(1-t)*(1-2*t)*tangent[1]/(high-low), d[1]
+    arm = {'woodblock': range(7, 14), 'fangsong': range(14, 28),
+           'regular': range(13), 'pen-writing': range(7, 17)}[style]
+    arcs = []
+    for i, edge in enumerate(edges):
+        low = ({'woodblock': (27., 39.), 'fangsong': (71., 58.),
+                'regular': (177.66, 172.77), 'pen-writing': (75., 87.)}[style]
+               [0 if i <= {'woodblock': 10, 'fangsong': 20, 'regular': 6, 'pen-writing': 12}[style] else 1])
+        if i in (arm.start, arm.stop-1):
+            junction = edge[0] if i == arm.start else edge[-1]
+            if math.dist(mapping(junction), lower(junction)) > .00001:
+                raise ValueError(f'{style}: displaced native bend junction')
+            for tangent in [(1., 0.), (0., 1.)]:
+                if math.dist(jacobian(junction, tangent), lower_j(junction, tangent)) > .00001:
+                    raise ValueError(f'{style}: discontinuous bend Jacobian')
+        arcs.append(mapper.map([edge], mapping if i in arm else lower,
+                               jacobian if i in arm else lower_j))
+    command, points = arcs[0]
+    for ops, pts in arcs[1:]:
+        if math.dist(points[-2:], pts[:2]) > .01:
+            raise ValueError(f'{style}: discontinuous edge mapping')
+        command += ops[1:]
+        points.extend(pts[2:])
+    return [[command, points]]
+
+
+def _native_vf(zou, style, mapper):
+    heel_idx, sweep_idx, diag_idx, _ = VF_ZOU[style]
+    heel, sweep, diagonal = (_segments(zou[i], 1) for i in [heel_idx, sweep_idx, diag_idx])
+    lower, lower_j = _lower_map(.65, 350., 967.02 if style == 'sans' else 963.31,
+                                955., dy=-22., dx=22.)
+    # Excise an arc from the upper sweep by exact de Casteljau subdivision.
+    # The cut parameter is shared by the two VF masters. The diagonal enters
+    # on the native heel edge, retaining its tangent and compact lower bend.
+    first = sweep[0]
+    b = .90
+    # Trim the unused heel cap at an exact native-edge intersection. The
+    # compact lower bend stays intact; no cap projects beside the diagonal.
+    outer = heel[3 if style == 'sans' else 9]
+    height = 190.
+    time = _height_time(outer, height)
+    if time is None:
+        raise ValueError('Heel trim must intersect its outer edge')
+    junction = _point(outer, time)
+    left, right = lower(junction), lower(_point(first, b))
+    left_t = lower_j(junction, tuple(v*time for v in _tangent(outer, time)))
+    trimmed = _clip_edges(heel, height, False)
+    heel = []
+    for edge in trimmed:
+        if heel and math.dist(heel[-1][-1], edge[0]) > .00001:
+            inner = edge[0]
+            heel.append((heel[-1][-1], edge[0]))
+        heel.append(edge)
+    right_t = lower_j(_point(first, b), _tangent(first, b))
+    cut = 250. if style == 'sans' else 280.
+    upper = _clip_edges(diagonal, cut, True)
+    gap = next(i for i in range(len(upper)) if math.dist(upper[i-1][-1], upper[i][0]) > .001)
+    upper = upper[gap:]+upper[:gap]
+    if upper[0][0][0] > upper[-1][-1][0]:
+        upper = [tuple(reversed(e)) for e in reversed(upper)]
+    crown = 434.85 if style == 'sans' else 433.97
+    sx = .72
+    tx = 412.-(791.84 if style == 'sans' else 786.71)*sx
+    ty = 412.-crown*sx
+    span = 90. if style == 'sans' else 65.
+    corrections = []
+    for src, dst, tangent, edge, time in [(upper[0][0], left, left_t, upper[0], 0),
+                                         (upper[-1][-1], right, right_t, upper[-1], 1)]:
+        native_t = _tangent(edge, time)
+        # A fixed tangent ratio at both masters also preserves the tangent
+        # direction throughout linear VF interpolation; the entry is unchanged.
+        speed = .35 if dst == left else .60
+        desired = tuple(v*speed/native_t[1] for v in tangent)
+        delta = (dst[0]-(src[0]*sx+tx), dst[1]-(src[1]*sx+ty))
+        derivative = (desired[0]-sx*native_t[0]/native_t[1], desired[1]-sx)
+        corrections.append((delta, derivative))
+    mapped = []
+    for edge in upper:
+        side = 0 if _tangent(edge, .5)[1] > 0 else 1
+        delta, derivative = corrections[side]
+        def correction(y, delta=delta, derivative=derivative):
+            t = min(1., max(0., (y-cut)/span))
+            v = tuple(delta[i]*(1-3*t*t+2*t**3)+derivative[i]*span*t*(1-t)**2 for i in range(2))
+            d = tuple(delta[i]*(-6*t+6*t*t)/span+derivative[i]*(1-4*t+3*t*t) for i in range(2))
+            return v, d
+        def mapping(p):
+            v, _ = correction(p[1])
+            return p[0]*sx+tx+v[0], p[1]*sx+ty+v[1]
+        def jacobian(p, tangent):
+            _, d = correction(p[1])
+            return tangent[0]*sx+d[0]*tangent[1], tangent[1]*(sx+d[1])
+        mapped.append(mapper.map([edge], mapping, jacobian))
+    buried = (junction[0]+12., junction[1]-50.)
+    inside = (inner[0], inner[1]-50.)
+    arcs = [mapper.map([(first[0], inside), (inside, buried), (buried, junction)], lower, lower_j), *mapped,
+            mapper.map([_quadratic_span(first, b, 1), *sweep[1:]], lower, lower_j)]
+    command, points = arcs[0]
+    for ops, pts in arcs[1:]:
+        if math.dist(points[-2:], pts[:2]) > .00001:
+            raise ValueError('Discontinuous native graft')
+        command += ops[1:]
+        points.extend(pts[2:])
+    return [mapper.map(heel, lower, lower_j), [command, points]]
+
+
 def build() -> dict[str, dict[str, Any]]:
-    fonts_dir = _fonts_dir()
-    out: dict[str, dict[str, Any]] = {}
+    out = {}
     for style, filename in FONT_FILES.items():
-        with TTFont(fonts_dir / filename, lazy=True) as tt:
-            upm = float(tt["head"].unitsPerEm)
-            cmap = tt.getBestCmap()
-            is_vf = "fvar" in tt
-            gs_l = tt.getGlyphSet(location={"wght": 400}) if is_vf else tt.getGlyphSet()
-
-            base_src_l, diag_src_l, dot_src_l = _extract_raw_strokes(style, gs_l, cmap)
-            base_l = _contours_to_compact(base_src_l, style, upm)
-            diag_l = _contours_to_compact(diag_src_l, style, upm)
-            dot_l = _contours_to_compact(dot_src_l, style, upm)
-
-            target_sign = _signed_area(base_l[0][1]) > 0
-            flip_base = [(_signed_area(c[1]) > 0) != target_sign for c in base_l]
-            flip_diag = (_signed_area(diag_l[0][1]) > 0) != target_sign
-            if any(flip_base):
-                base_src_l = [_reverse_contours([c])[0] if f else c for c, f in zip(base_src_l, flip_base)]
-                base_l = _contours_to_compact(base_src_l, style, upm)
-            if flip_diag:
-                diag_src_l = _reverse_contours(diag_src_l)
-                diag_l = _contours_to_compact(diag_src_l, style, upm)
-
-            if style in LEFT_TAIL_COMPRESS:
-                x_bend, left_scale = LEFT_TAIL_COMPRESS[style]
-                base_l = _compress_left_tail(base_l, x_bend, left_scale)
-
-            base_src_box = _compact_bbox(base_l)
-            diag_src_box = _compact_bbox(diag_l)
-            dot_src_box = _compact_bbox(dot_l)
-            boxes = STROKE_BOXES[style]
-
-            if is_vf:
-                gs_h = tt.getGlyphSet(location={"wght": 900})
-                base_src_h, diag_src_h, dot_src_h = _extract_raw_strokes(style, gs_h, cmap)
-                if any(flip_base):
-                    base_src_h = [_reverse_contours([c])[0] if f else c for c, f in zip(base_src_h, flip_base)]
-                if flip_diag:
-                    diag_src_h = _reverse_contours(diag_src_h)
-                base_h = _contours_to_compact(base_src_h, style, upm)
-                diag_h = _contours_to_compact(diag_src_h, style, upm)
-                dot_h = _contours_to_compact(dot_src_h, style, upm)
-
-                base = _fit_compact(_merge_vf_compact(base_l, base_h), base_src_box, boxes["base"])
-                diag = _fit_compact(_merge_vf_compact(diag_l, diag_h), diag_src_box, boxes["diag"])
-                dot = _fit_compact(_merge_vf_compact(dot_l, dot_h), dot_src_box, boxes["dot"])
-            else:
-                base = _fit_compact(base_l, base_src_box, boxes["base"])
-                diag = _fit_compact(diag_l, diag_src_box, boxes["diag"])
-                dot = _fit_compact(dot_l, dot_src_box, boxes["dot"])
-
-            foot = [*base, *diag]
-            out[style] = {
-                "groups": [foot, dot],
-                "inkLengths": [_ink_length(foot), _ink_length(dot)],
-                "donors": ["赱"],
-            }
+        with TTFont(_fonts_dir()/filename, lazy=True) as tt:
+            weights = [400, 900] if style in VF_ZOU else [None]
+            counts = {}
+            # Discover subdivisions in both masters, then emit identical topology.
+            for _ in range(2 if style in VF_ZOU else 1):
+                feet, dots = [], []
+                for weight in weights:
+                    mapper = _CurveMapper(counts)
+                    gs = tt.getGlyphSet(location={'wght': weight}) if weight else tt.getGlyphSet()
+                    zou = _contours_to_compact(_draw_contours(gs, tt.getBestCmap(), '赱'), style, tt['head'].unitsPerEm)
+                    if style in VF_ZOU:
+                        foot = _native_vf(zou, style, mapper)
+                        dot = [zou[VF_ZOU[style][3]]]
+                    else:
+                        foot = _native_static(zou[STATIC_ZOU[style][0]], style, mapper)
+                        dot = [zou[STATIC_ZOU[style][1]]]
+                    for item in foot:
+                        if _signed_area(item[1]) > 0:
+                            edges = _segments_cubic(item)
+                            item[:] = _pack_segments([tuple(reversed(e)) for e in reversed(edges)])
+                    feet.append(foot)
+                    dots.append(dot)
+            foot = _merge_vf_compact(*feet) if len(feet) == 2 else feet[0]
+            dot = _merge_vf_compact(*dots) if len(dots) == 2 else dots[0]
+            dot = _fit_compact(dot, _compact_bbox(dot), DOT_BOXES[style])
+            out[style] = {'groups': [foot, dot], 'inkLengths': [_ink_length(foot), _ink_length(dot)], 'donors': ['赱']}
     return out
+
+
+def _segments_cubic(item):
+    points = item[1]
+    start = tuple(points[:2])
+    result = []
+    for i in range(2, len(points), 6):
+        edge = (start, *[tuple(points[j:j+2]) for j in range(i, i+6, 2)])
+        result.append(edge)
+        start = edge[-1]
+    return result
 
 
 def main() -> None:
     data = build()
-    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"Wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size} bytes)")
+    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    print(f'Wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size} bytes)')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

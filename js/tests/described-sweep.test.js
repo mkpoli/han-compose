@@ -93,14 +93,14 @@ describe('a described lower-left enclosure with no kin', () => {
     expect(right(sweep)).toBeGreaterThan(page[0] + page[2] * 0.5)
   })
 
-  it('uses the native 2-part stroke-assembled ⿽𬼂丶 form across all six faces', async () => {
+  it('keeps native static feet unbroken and VF diagonals grafted into the sweep', async () => {
     for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
       const parts = componentParts('⿽𬼂丶', [40, -80, 960, 420], style)
       expect(parts).toBeDefined()
       expect(parts?.length).toBe(2)
-      // One native diagonal and one rightward sweep, with no separate heel.
-      // Native 赱 has 3 contours (heel, sweep, diagonal) in VF faces and 2 (base, diagonal) in static faces.
-      expect(parts?.[0].part.contours.length).toBe(style === 'sans' || style === 'serif' ? 3 : 2)
+      // Static 赱 feet remain one closed contour. VF feet retain the native heel
+      // beside the sweep contour containing the tangent-matched diagonal graft.
+      expect(parts?.[0].part.contours.length).toBe(style === 'sans' || style === 'serif' ? 2 : 1)
       expect(parts?.[1].part.contours.length).toBe(1)
     }
     const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
@@ -150,6 +150,52 @@ describe('a described lower-left enclosure with no kin', () => {
     }
   })
 
+  it('leaves no enclosed pinholes at the graft or mapped bends', () => {
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      for (const weight of (['sans', 'serif'].includes(style) ? [0, .5, 1] : [0])) {
+        const size = 1024, mask = pathMask(svgPath([{ ...foot, weight: [weight, weight] }]), size)
+        const queue = new Uint32Array(mask.length)
+        let head = 0, tail = 1
+        mask[0] = 1
+        while (head < tail) {
+          const pixel = queue[head++], x = pixel % size, y = Math.floor(pixel / size)
+          for (const next of [x ? pixel - 1 : -1, x < size - 1 ? pixel + 1 : -1, y ? pixel - size : -1, y < size - 1 ? pixel + size : -1]) {
+            if (next >= 0 && !mask[next]) { mask[next] = 1; queue[tail++] = next }
+          }
+        }
+        expect(mask.every(Boolean)).toBe(true)
+      }
+    }
+  })
+
+  it('matches the exposed heel-to-diagonal tangent at 400, 650, and 900', () => {
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+    const unit = (a, b) => {
+      const length = distance(a, b)
+      return [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+    }
+    const edges = points => {
+      const result = []
+      for (let i = 2; i < points.length; i += 6) {
+        result.push([points.slice(i - 2, i), points.slice(i, i + 2), points.slice(i + 2, i + 4), points.slice(i + 4, i + 6)])
+      }
+      return result
+    }
+    for (const style of ['sans', 'serif']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      for (const weight of [0, .5, 1]) {
+        const [heel, sweep] = foot.part.contours.map(c => edges(interpolate(c, weight)))
+        const joins = heel.flatMap(h => sweep.filter(s => distance(h[3], s[0]) < .00001).map(s => [h, s]))
+        expect(joins.length).toBe(1)
+        for (const [h, s] of joins) {
+          // Compare unit tangents at a 1000-unit scale: error below 0.01 units.
+          expect(distance(unit(h[2], h[3]), unit(s[0], s[1])) * 1000).toBeLessThan(.01)
+        }
+      }
+    }
+  })
+
   it('keeps a diagonal rhythm instead of the vertical 丿 donor', () => {
     for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
       const [foot] = componentParts('⿽𬼂丶', undefined, style)
@@ -165,8 +211,9 @@ describe('a described lower-left enclosure with no kin', () => {
           return (Math.min(...xs) + Math.max(...xs)) / 2
         })
         const angle = Math.atan2(130, centres[1] - centres[0]) * 180 / Math.PI
-        expect(angle).toBeGreaterThanOrEqual(45)
-        expect(angle).toBeLessThanOrEqual(70)
+        const calligraphic = ['fangsong', 'regular', 'pen-writing'].includes(style)
+        expect(angle).toBeGreaterThanOrEqual(calligraphic ? 52 : 45)
+        expect(angle).toBeLessThanOrEqual(calligraphic ? 58 : 70)
       }
     }
   })
