@@ -4430,6 +4430,7 @@ export class Composer {
     if (explicit && (outer.note || outer[0] !== '⿱')) return null
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
+    if (!explicit && outer !== '乚' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h))) return null
     if (this.bySequence(keyOf(node))) return null
     // Resolve the face's own stroke cuts before considering a fallback outline.
     const openStem = outer === '乚' && this.ruleOn('bare-hook-layout')

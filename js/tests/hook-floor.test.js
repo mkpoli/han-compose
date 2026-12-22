@@ -567,3 +567,23 @@ it('preserves the complete stacked glyph footprint with a nested bare hook', asy
     }
   }
 })
+
+it('yields to native ⿺0 host cuts for non-dot hosts while keeping hookFrame for dot-only hosts', async () => {
+  const src = source('sans', {})
+  await compose(src, '⿺𡕚自', { fontStyle: 'sans' })
+  const makeComposer = (hosts, hasCut = true) => {
+    const c = new Composer(src.store(), { fontStyle: 'sans' })
+    c.hosted = true
+    c.hostsOf = (key, place) => key === '𡕚' && place === '⿺0' ? hosts : []
+    c.cutOf = () => hasCut ? { box: [0, 0, 1000, 1000], contours: [] } : null
+    return c
+  }
+  const node = ['⿺', '𡕚', '自']
+  const region = [0, 0, 1000, 1000]
+  // Real non-dot ⿺0 host cut: hookFrame yields so learned() can use the native host cut.
+  expect(makeComposer([{ h: '規', ok: ['夫'] }]).hookFrame(node, region, true)).toBeNull()
+  // Dot-only ⿺0 host cut (e.g. 尤 = ⿺尢丶): hookFrame still handles the enclosure.
+  expect(makeComposer([{ h: '尤', ok: ['丶'] }]).hookFrame(node, region, true)).not.toBeNull()
+  // Uncuttable host (cutOf returns null): hookFrame still handles the enclosure.
+  expect(makeComposer([{ h: '規', ok: ['夫'] }], false).hookFrame(node, region, true)).not.toBeNull()
+})
