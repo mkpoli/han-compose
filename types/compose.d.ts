@@ -191,6 +191,10 @@ export declare class Composer {
     }[] | null;
     parse: (sequence: any) => any;
     yaoHostRecord(key: any): any;
+    static NUMBERED_EQUIVALENTS: Map<string, string>;
+    /** Cut {88} (top of 合: wide 𠆢 with short tucked 一) directly from the active face's 合 glyph,
+     *  keeping both weight masters and avoiding standalone 亼's full-width bottom bar. */
+    heTopRecord(key: any, needGlyph?: boolean): any;
     rec: (key: any, needGlyph?: boolean) => any;
     /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
      *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
