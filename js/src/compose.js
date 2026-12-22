@@ -10399,6 +10399,8 @@ export class Composer {
     if (pierced) return pierced
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
+    const flanked = nonTrivialNote ? null : this.flankedPeopleOverlay(children, region)
+    if (flanked) return flanked
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -10455,6 +10457,78 @@ export class Composer {
       if (shape === '|') return ['⿲', pair[1], stem, pair[2]]
     }
     return null
+  }
+
+  /** Bilateral four-person grid (⿱从丛, ⿱从从, or 𠈌) overlaid with a central spreading frame
+   *  (人, 大, or 夫), as in 爽/𠁊 variants (e.g. ⿱亠⿻人⿱从丛, ⿻夫𠈌). Places the four small
+   *  人 in two stacked flank pairs on either side of the central frame and, for 丛, draws the
+   *  bottom horizontal bar across the lower legs. */
+  flankedPeopleOverlay(children, region) {
+    if (children.length !== 2) return null
+    const FRAMES = new Set(['人', '大', '夫'])
+    let frameIdx = -1
+    if (typeof children[0] === 'string' && FRAMES.has(children[0])) frameIdx = 0
+    else if (typeof children[1] === 'string' && FRAMES.has(children[1])) frameIdx = 1
+    if (frameIdx === -1) return null
+
+    const frame = children[frameIdx]
+    const grid = children[1 - frameIdx]
+    const isCongPair = Array.isArray(grid) && !grid.note && grid[0] === '⿱' && grid.length === 3
+      && grid[1] === '从' && (grid[2] === '丛' || grid[2] === '从')
+    const isFour = grid === '𠈌'
+    if (!isCongPair && !isFour) return null
+    const hasBottomBar = isCongPair && grid[2] === '丛'
+
+    const [x0, y0, x1, y1] = region
+    const w = x1 - x0, h = y1 - y0
+    const box = (lx, ly, rx, ry) => [x0 + lx * w, y0 + ly * h, x0 + rx * w, y0 + ry * h]
+
+    // Central 人/大/夫 spans the full height; for 人 slightly inset horizontally so flanks breathe.
+    const frameBox = frame === '人' ? box(0.06, 0.0, 0.94, 1.0) : box(0.02, 0.0, 0.98, 1.0)
+    const frameParts = this.node(frame, frameBox)
+
+    // Upper and lower flank pairs sit outside the central stem.
+    // For 夫, straddle its middle horizontal bar (~0.50); for 丛, leave room for the bottom bar.
+    let upperY0, upperY1, lowerY0, lowerY1
+    if (frame === '夫') {
+      upperY0 = 0.57; upperY1 = 0.89
+      lowerY0 = 0.14; lowerY1 = 0.44
+    } else {
+      const topCeil = frame === '人' ? 0.94 : 0.78
+      const botFloor = hasBottomBar ? 0.29 : 0.16
+      const midY = (topCeil + botFloor) / 2
+      upperY0 = midY + 0.025; upperY1 = topCeil
+      lowerY0 = botFloor; lowerY1 = midY - 0.025
+    }
+
+    const upperL = box(0.04, upperY0, 0.37, upperY1)
+    const upperR = box(0.63, upperY0, 0.96, upperY1)
+    const lowerL = box(0.02, lowerY0, 0.35, lowerY1)
+    const lowerR = box(0.65, lowerY0, 0.98, lowerY1)
+
+    const drawPair = (lBox, rBox, extraBar) => {
+      const lParts = this.node('人', lBox)
+      const rParts = this.node('人', rBox)
+      for (const p of rParts) p.sameLeaf = true
+      if (!extraBar) return [...lParts, ...rParts]
+      const barParts = this.node('一', box(0.05, 0.14, 0.95, 0.27))
+      for (const p of barParts) p.sameLeaf = true
+      return [...lParts, ...rParts, ...barParts]
+    }
+
+    let gridParts
+    if (isFour) {
+      const u = drawPair(upperL, upperR, false)
+      const l = drawPair(lowerL, lowerR, false)
+      for (const p of l) p.sameLeaf = true
+      gridParts = [...u, ...l]
+    } else {
+      const u = drawPair(upperL, upperR, false)
+      const l = drawPair(lowerL, lowerR, hasBottomBar)
+      gridParts = [...u, ...l]
+    }
+
+    return frameIdx === 0 ? [...frameParts, ...gridParts] : [...gridParts, ...frameParts]
   }
 
   /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the
