@@ -5555,21 +5555,22 @@ export class Composer {
   }
 
   /** Stacked kana (`⿱` / `⿳`) spaced evenly with a clear vertical gap and natural aspect ratios,
-   *  so the Han neural layout never crams or overlaps them (e.g. `⿴囗⿱エン`).
+   *  then optically tightened where tapered or slanted kana (e.g. `ア` over `イ`) leave excess
+   *  ink-to-ink whitespace, so the Han neural layout never crams or overlaps them (e.g. `⿴囗⿱エン`).
    *  @param {string[]} children @param {number[]} region */
   kanaBlock(children, region) {
     const glyphs = children.map(ch => this.excluded(ch) ? null : this.glyph(ch))
     if (glyphs.some(g => !g)) return null
     const [x0, y0, x1, y1] = region, width = x1 - x0, height = y1 - y0
     if (width <= 0 || height <= 0) return null
-    const cx = (x0 + x1) / 2
-    const gapRatio = children.length === 2 ? 0.12 : 0.08
+    const cx = (x0 + x1) / 2, rcy = (y0 + y1) / 2
+    const gapRatio = children.length === 2 ? 0.11 : 0.07
     const gap = height * gapRatio
     const bandH = (height - (children.length - 1) * gap) / children.length
     const maxW = width * 0.94
     const maxVertStretch = 1.35
     const maxHorizExtend = 1.22
-    return children.map((ch, i) => {
+    const parts = children.map((ch, i) => {
       const glyph = /** @type {any} */ (glyphs[i])
       const [gx0, gy0, gx1, gy1] = glyph.box
       const gw = gx1 - gx0, gh = gy1 - gy0
@@ -5581,6 +5582,39 @@ export class Composer {
       const cy = bandTop - bandH / 2
       return this.place(glyph, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink(ch), `glyph ${ch}`)
     })
+    // Optically close excess ink-to-ink gap between tapered/slanted kana (e.g. ア over イ)
+    // while keeping a crisp minimum ink clearance for flat-edged pairs (e.g. エ over ン).
+    const minClear = height * (children.length === 2 ? 0.085 : 0.055)
+    const optClear = height * (children.length === 2 ? 0.135 : 0.09)
+    let totalClosed = 0
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const gaps = facing([parts[i]], [parts[i + 1]], 1)
+      if (!gaps || gaps.min <= minClear || gaps.median <= optClear) continue
+      const close = Math.min(gaps.min - minClear, gaps.median - optClear, bandH * 0.30)
+      if (close <= 0) continue
+      for (let j = i + 1; j < parts.length; j++) {
+        parts[j].target = [parts[j].target[0], parts[j].target[1] + close, parts[j].target[2], parts[j].target[3] + close]
+      }
+      totalClosed += close
+    }
+    if (totalClosed > 0) {
+      const stackY0 = Math.min(...parts.map(p => p.target[1]))
+      const stackY1 = Math.max(...parts.map(p => p.target[3]))
+      const stackCy = (stackY0 + stackY1) / 2
+      const stackH = Math.max(stackY1 - stackY0, 1)
+      const maxPartW = Math.max(...parts.map(p => p.target[2] - p.target[0]), 1)
+      const scale = Math.min(1.10, height / stackH, maxW / maxPartW)
+      for (const p of parts) {
+        const [px0, py0, px1, py1] = p.target
+        p.target = [
+          cx + (px0 - cx) * scale,
+          rcy + (py0 - stackCy) * scale,
+          cx + (px1 - cx) * scale,
+          rcy + (py1 - stackCy) * scale,
+        ]
+      }
+    }
+    return parts
   }
 
   /** Two syllables in one block, set at the split the manuscript's blocks keep: the upper takes

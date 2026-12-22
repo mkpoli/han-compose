@@ -96,7 +96,21 @@ describe('stacked kana layout (kanaBlock) and ⿴囗⿱エン spacing', () => {
     const triple = await compose(source, '⿳アエイ', { fontStyle: 'regular', separate: true })
     expect(triple.parts).toHaveLength(3)
     const [aBox, mBox, iBox] = triple.parts.map(p => p.box)
-    expect(mBox[1] - (aBox[1] + aBox[3])).toBeGreaterThan(30)
-    expect(iBox[1] - (mBox[1] + mBox[3])).toBeGreaterThan(30)
+    expect(mBox[1] - (aBox[1] + aBox[3])).toBeGreaterThan(20)
+    expect(iBox[1] - (mBox[1] + mBox[3])).toBeGreaterThan(20)
+  })
+
+  it('tightens tapered/slanted pairs (アイ) closer than flat-edged pairs (エン) without colliding', async () => {
+    const source = kanaSource({
+      // Tapered bottom-left leg on ア and high top-right peak on イ so ink faces with extra vertical whitespace.
+      ア: character('ア', [[120, 560, 880, 640], [340, 100, 440, 560]]),
+      イ: character('イ', [[640, 520, 840, 660], [180, 320, 740, 420], [440, 80, 540, 360]]),
+    })
+    const en = await compose(source, '⿴囗⿱エン', { fontStyle: 'regular', separate: true })
+    const ai = await compose(source, '⿴囗⿱アイ', { fontStyle: 'regular', separate: true })
+    const enGap = en.parts[2].box[1] - (en.parts[1].box[1] + en.parts[1].box[3])
+    const aiGap = ai.parts[2].box[1] - (ai.parts[1].box[1] + ai.parts[1].box[3])
+    expect(aiGap).toBeLessThan(enGap)
+    expect(enGap).toBeGreaterThan(40)
   })
 })
