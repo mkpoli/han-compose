@@ -47,6 +47,10 @@ export declare const wheatFaceHosts: (sequence: any) => string[];
 export declare const huiKin: (key: any) => string[];
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export declare const designedSources: (tree: any, style?: string) => any[];
+/** Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and stem
+ *  inside `region` using native dot clearance, nudging up (and slightly right if near the stem)
+ *  before shrinking proportionally around its top edge (`_clear_upward`). */
+export declare function clearUpward(outer: any, inner: any, region: any, stem: any, size?: number): number;
 /** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
  *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
  *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
@@ -314,6 +318,9 @@ export declare class Composer {
     /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
      *  or the topmost path of a compound operand beside or below it. @param {any} node */
     hasTopEr(node: any): any;
+    /** Whether `encoded`'s glyph draws 朮 (𣎳+丶) rather than 术 (木+丶) when `node` explicitly
+     *  writes 朮 on the right of ⿰ (`_shu_agrees`). */
+    shuGlyph(node: any, encoded: any): any;
     /** Whether `glyph`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with: a
      *  谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿. @param {any} glyph @param {any} node */
     erAgreesIn(glyph: any, node: any): boolean;
@@ -1262,14 +1269,18 @@ export declare class Composer {
      *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
     pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
     /** The bases an operand stands for when it is a positional form the learned layout has hardly
-     *  seen in its place (木 for 朩 below), in the table's order; none for any other operand
-     *  (`_form_bases`). A form the layout has seen written there (訁 on the left) is laid out by it, and a
-     *  compatibility ideograph (U+FA5D 艹) is the unified character it equals. */
+     *  seen in its place (木 for 朩 below or enclosing ⿺), in the table's order; none for any other
+     *  operand (`_form_bases`). A form the layout has seen written there (訁 on the left) is laid out
+     *  by it, and a compatibility ideograph (U+FA5D 艹) is the unified character it equals. */
     formBases(op: any, index: any, child: any): any;
-    /** A row with one operand written in a positional form the learned layout has hardly seen there
-     *  (朩, 木 written below) laid out as the character that writes the base form instead (棊 for
-     *  ⿱其朩, `_form_sibling`): its other operands as its designer drew and placed them, the form in
-     *  the box of the base it stands for. */
+    /** The character a compound written with a rare positional form stands for in the learned
+     *  layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩), or null
+     *  (`_form_proxy`). */
+    formProxy(child: any): any;
+    /** A row or ⿺ enclosure with one operand written in a positional form the learned layout has
+     *  hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that writes the
+     *  base form instead (棊 for ⿱其朩, 朮/术 for ⿺朩丶, `_form_sibling`): its other operands as its
+     *  designer drew and placed them, the form in the box of the base it stands for. */
     formSibling(op: any, children: any, region: any, atRoot: any): any;
     /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */
     transplant(op: any, children: any): any;
