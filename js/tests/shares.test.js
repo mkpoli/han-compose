@@ -113,6 +113,24 @@ it('caps outer thin-bar bands in ⿳ to their own glyph height ratio and returns
   expect((parts[1].target[3] - parts[2].target[1]) / faceH).toBeGreaterThan(0.80)
 })
 
+it('rejects mislabeled M/C host cuts that sit flush on an outer frame edge', async () => {
+  const bad = character('溢', [[100, 560, 900, 810]])
+  const good = character('𤲁', [[100, 320, 900, 560]])
+  const entries = { 溢: bad, '𤲁': good, 䒑: host.䒑, 八: character('八', [[100, 200, 400, 600], [600, 200, 900, 600]]), 皿: host.夫 }
+  entries.八.P = ['M']
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+    ...shards('p', [['M\t八', [
+      { h: '溢', i: 1, op: '⿳', ok: ['䒑', '皿'], v: 1, j: 1, si: 2000, d: 0, c: { k: [0], b: [100, 560, 900, 810], fr: [100, -50, 900, 810] } },
+      { h: '𤲁', i: 1, op: '⿳', ok: ['䒑', '皿'], v: 1, j: 1, si: 2000, d: 0, c: { k: [0], b: [100, 320, 900, 560], fr: [100, -50, 900, 810] } },
+    ]]]),
+  }
+  const out = await compose(sourceOf(input), '⿳䒑八皿', { fontStyle: 'sans', separate: true })
+  expect(out.origins).not.toContain('host 溢')
+})
+
 // A face that draws neither 䒑 nor a cut of it in the middle: Jigmo's 䒑 stands in, in a Mincho the
 // face never asked for. The cut of 䒑 out of 立's lower band is the face's own.
 const facing = {
