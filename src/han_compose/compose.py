@@ -7069,6 +7069,30 @@ class Composer:
             weights = [band_ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
                        for k, c in enumerate(children)]
             gap = 0.04
+        # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
+        # does not receive `middle` compression; cap its share to its own glyph's height ratio.
+        if not self._reference_only and op == "⿳" and len(children) == 3:
+            face_span = max(self.face[3] - self.face[1], 1.0)
+            total = sum(weights)
+            caps = []
+            for k, c in enumerate(children):
+                g = self.font.glyph(c) if k != 1 and isinstance(c, str) else None
+                h = (g.box[3] - g.box[1]) if g is not None else 0.0
+                w = (g.box[2] - g.box[0]) if g is not None else 0.0
+                ratio = h / face_span
+                caps.append(ratio * total if 0 < ratio < 0.14 and w > 3 * h else None)
+            surplus = 0.0
+            other_sum = 0.0
+            for k in range(3):
+                if caps[k] is not None and weights[k] > caps[k]:
+                    surplus += weights[k] - caps[k]
+                    weights[k] = caps[k]
+                elif caps[k] is None:
+                    other_sum += weights[k]
+            if surplus > 0 and other_sum > 0:
+                for k in range(3):
+                    if caps[k] is None:
+                        weights[k] += surplus * (weights[k] / other_sum)
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
         across_boxes = None

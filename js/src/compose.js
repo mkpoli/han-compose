@@ -9197,6 +9197,31 @@ export class Composer {
         }
       }
     }
+    // A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
+    // does not receive `share.middle` compression and would otherwise claim 18-25% of the cell;
+    // cap its share to its own glyph's vertical thickness ratio and return the surplus.
+    if (op === '⿳' && children.length === 3) {
+      const faceSpan = Math.max(this.face[3] - this.face[1], 1)
+      const total = weights.reduce((a, b) => a + b, 0)
+      const caps = children.map((ch, k) => {
+        if (k === 1 || typeof ch !== 'string') return null
+        const g = this.glyph(ch)
+        if (!g) return null
+        const h = g.box[3] - g.box[1], w = g.box[2] - g.box[0]
+        const ratio = h / faceSpan
+        return ratio > 0 && ratio < 0.14 && w > 3 * h ? ratio * total : null
+      })
+      let surplus = 0, otherSum = 0
+      for (let k = 0; k < 3; k++) {
+        if (caps[k] !== null && weights[k] > caps[k]) {
+          surplus += weights[k] - caps[k]
+          weights[k] = caps[k]
+        } else if (caps[k] === null) otherSum += weights[k]
+      }
+      if (surplus > 0 && otherSum > 0) {
+        for (let k = 0; k < 3; k++) if (caps[k] === null) weights[k] += surplus * (weights[k] / otherSum)
+      }
+    }
     let middleCover = null, resizedCover = false
     if (axis === 1 && children.length === 3) {
       const total = weights.reduce((a, b) => a + b, 0)
