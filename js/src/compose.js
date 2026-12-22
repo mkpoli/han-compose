@@ -9980,8 +9980,9 @@ export class Composer {
     const renIdx = children[0] === '人' && isCongStack(children[1]) ? 0
       : children[1] === '人' && isCongStack(children[0]) ? 1 : -1
     if (renIdx < 0) return null
-    const stackBox = mapped([0.02, 0.28, 0.98, 0.98], [0, 0, 1, 1], region)
-    return renIdx === 0 ? [region.slice(), stackBox] : [stackBox, region.slice()]
+    const renBox = mapped([0.00, 0.00, 1.00, 0.94], [0, 0, 1, 1], region)
+    const stackBox = mapped([0.00, 0.33, 1.00, 0.96], [0, 0, 1, 1], region)
+    return renIdx === 0 ? [renBox, stackBox] : [stackBox, renBox]
   }
 
   /** Reconnect native boundaries across 爽's top bar or 傘's central stem. */
@@ -10089,7 +10090,8 @@ export class Composer {
     const flanks = this.renCongFlanks()
     const stemX = spine ? spine.stemX : 0.50
     const native = (part, target, donor, origin) => ({ ...placed(part, part.box, target, this.ink(donor), origin), fixed: true })
-    const ren = spine ? [native(spine.part, region, spine.donor, `pierce ${spine.donor}`)] : this.node('人', region)
+    const renBox = box(0.00, 0.00, 1.00, 0.94)
+    const ren = spine ? [native(spine.part, renBox, spine.donor, `pierce ${spine.donor}`)] : this.node('人', renBox)
     let stack, bar = null
     if (flanks) {
       const { pieces, axis } = flanks
@@ -10097,7 +10099,7 @@ export class Composer {
       const frame = union(pieces.map(p => p.box))
       const reach = Math.max(axis - frame[0], frame[2] - axis)
       frame[0] = axis - reach; frame[2] = axis + reach
-      const target = box(stemX - 0.39, 0.42, stemX + 0.39, 0.96)
+      const target = box(stemX - 0.39, 0.45, stemX + 0.39, 0.96)
       stack = pieces.map((p, i) => {
         const b = mapped(p.box, frame, target)
         const dx = (i % 2 === 0 ? -0.025 : 0.025) * (region[2] - region[0])
@@ -10106,16 +10108,16 @@ export class Composer {
       })
     } else {
       stack = [
-        ...this.node('人', box(0.05, 0.67, stemX - 0.09, 0.99)),
-        ...this.node('人', box(stemX + 0.09, 0.67, 0.95, 0.99)),
-        ...this.node('人', box(0.05, 0.39, stemX - 0.09, 0.70)),
-        ...this.node('人', box(stemX + 0.09, 0.39, 0.95, 0.70)),
+        ...this.node('人', box(0.05, 0.69, stemX - 0.09, 0.96)),
+        ...this.node('人', box(stemX + 0.09, 0.69, 0.95, 0.96)),
+        ...this.node('人', box(0.05, 0.44, stemX - 0.09, 0.71)),
+        ...this.node('人', box(stemX + 0.09, 0.44, 0.95, 0.71)),
       ]
     }
     if (bar && spine) {
       const height = (bar.box[3] - bar.box[1]) / (spine.part.box[3] - spine.part.box[1])
-      stack.push(native(bar, box(0.02, 0.29, 0.98, 0.29 + height), '傘', 'bar 傘'))
-    } else stack.push(...this.node('一', box(0.02, 0.28, 0.98, 0.39)))
+      stack.push(native(bar, box(0.00, 0.34, 1.00, 0.34 + height), '傘', 'bar 傘'))
+    } else stack.push(...this.node('一', box(0.00, 0.33, 1.00, 0.43)))
     const grouped = this.flatten([stack.slice(0, 2), stack.slice(2)])
     return this.flatten(renIdx === 0 ? [ren, grouped] : [grouped, ren])
   }

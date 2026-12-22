@@ -38,8 +38,8 @@ def test_ren_cong_pierce_both_orders_and_narrow_slot():
             flank = placed[1:] if ren_first else placed[:-1]
             top_l, top_r, bot_l, bot_r, bar = flank
             mid_x = (region[0] + region[2]) / 2
-            # Central 人 spans the full region, extending below 丛's horizontal bar.
-            assert ren.target == region
+            # Central 人 spans the full width and leaves a crisp breath under 亠, extending below 丛's bar.
+            assert ren.target == compose.mapped((0.0, 0.0, 1.0, 0.94), (0.0, 0.0, 1.0, 1.0), region)
             assert ren.target[1] < bar.target[1]
             # Upper 从 and lower 丛 flank the central stem on left and right, with 从 above 丛.
             assert top_l.target[2] < mid_x < top_r.target[0]
@@ -87,7 +87,7 @@ def test_native_spine_flanks_and_bar_in_both_slots(style):
         # All four native miniatures keep the same scale, including their different widths.
         scales = np.array([p.scale for p in placed[1:5]])
         assert np.allclose(scales, scales[0])
-        assert placed[0].target == region
+        assert placed[0].target == compose.mapped((0.0, 0.0, 1.0, 0.94), (0.0, 0.0, 1.0, 1.0), region)
         masks = [compose.fill(compose._rings(p.part.contours, p.contours()), 500, region).astype(bool)
                  for p in placed]
         assert all(not np.any(masks[0] & mask) for mask in masks[1:5])

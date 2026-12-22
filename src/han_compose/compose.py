@@ -6132,14 +6132,15 @@ class Composer:
         spine = self._ren_cong_spine()
         flanks = self._ren_cong_flanks()
         stem_x = spine[2] if spine is not None else 0.50
-        ren = ([Placed(spine[0], spine[0].box, region, native=self.ink(spine[1]), origin=f"pierce {spine[1]}", fixed=True)]
-               if spine is not None else self._node("人", region))
+        ren_box = box((0.00, 0.00, 1.00, 0.94))
+        ren = ([Placed(spine[0], spine[0].box, ren_box, native=self.ink(spine[1]), origin=f"pierce {spine[1]}", fixed=True)]
+               if spine is not None else self._node("人", ren_box))
         if flanks is not None:
             pieces, bar, axis = flanks
             frame = Part([c for p in pieces for c in p.contours]).box
             reach = max(axis - frame[0], frame[2] - axis)
             frame = (axis - reach, frame[1], axis + reach, frame[3])
-            target = box((stem_x - 0.39, 0.42, stem_x + 0.39, 0.96))
+            target = box((stem_x - 0.39, 0.45, stem_x + 0.39, 0.96))
             stack = []
             for i, p in enumerate(pieces):
                 placed_box = mapped(p.box, frame, target)
@@ -6148,16 +6149,16 @@ class Composer:
                 stack.append(Placed(p, p.box, placed_box, native=self.ink("傘"), origin="flank 傘", fixed=True))
         else:
             bar = None
-            stack = [p for b in ((0.05, 0.67, stem_x - 0.09, 0.99),
-                                 (stem_x + 0.09, 0.67, 0.95, 0.99),
-                                 (0.05, 0.39, stem_x - 0.09, 0.70),
-                                 (stem_x + 0.09, 0.39, 0.95, 0.70)) for p in self._node("人", box(b))]
+            stack = [p for b in ((0.05, 0.69, stem_x - 0.09, 0.96),
+                                 (stem_x + 0.09, 0.69, 0.95, 0.96),
+                                 (0.05, 0.44, stem_x - 0.09, 0.71),
+                                 (stem_x + 0.09, 0.44, 0.95, 0.71)) for p in self._node("人", box(b))]
         if bar is not None and spine is not None:
             height = (bar.box[3] - bar.box[1]) / (spine[0].box[3] - spine[0].box[1])
-            stack.append(Placed(bar, bar.box, box((0.02, 0.29, 0.98, 0.29 + height)),
+            stack.append(Placed(bar, bar.box, box((0.00, 0.34, 1.00, 0.34 + height)),
                                 native=self.ink("傘"), origin="bar 傘", fixed=True))
         else:
-            stack.extend(self._node("一", box((0.02, 0.28, 0.98, 0.39))))
+            stack.extend(self._node("一", box((0.00, 0.33, 1.00, 0.43))))
         return (ren + stack) if ren_idx == 0 else (stack + ren)
 
     def _stem_seated(self, children: list[Node], region: Box) -> Node | None:
