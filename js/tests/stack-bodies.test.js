@@ -183,6 +183,20 @@ describe('a run of a flat stack the export designs as one body', () => {
     expect(grouped.d).not.toBe((await compose(sourceOf(), '⿳口木扌')).d)
   })
 
+  it('keeps a witnessed native body when a larger description has more fallback hosts', async () => {
+    const records = { ...bodyRecords, '⿱口木': { ...bodyRecords['⿱口木'], e: '𪱳' },
+      𪱳: { G: boxGlyph([40, 40, 960, 960]), ink: 3680, nl: 1, o: 1 },
+      '⿳口木扌': { P: ['B'] } }
+    const hosts = [...bodyHosts, ['⿳口木扌', 'B', [
+      cut('永', [60, -40, 940, 900]), cut('厃', [60, -40, 940, 900]), cut('口', [60, -40, 940, 900]),
+    ]]]
+    const composer = await composerOf(sourceOf(records, hosts))
+    expect(composer.bodySupport('⿳口木扌')).toBe(3)
+    expect(composer.groupedStack(['⿳', '口', '木', '扌'])).toEqual(['⿱', ['⿱', '口', '木'], '扌'])
+    const excluded = await composerOf(sourceOf(records, hosts), { exclude: ['𪱳'] })
+    expect(excluded.groupedStack(['⿳', '口', '木', '扌'])).toBeNull()
+  })
+
   it('draws the same whether the body data arrives at once or as it is asked for', async () => {
     const lazy = sourceOf(bodyRecords, bodyHosts), eager = sourceOf(bodyRecords, bodyHosts)
     await eager.ready()
