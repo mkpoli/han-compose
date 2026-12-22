@@ -1,12 +1,11 @@
-"""Build ⿽𬼂丶 across all six faces from native 赱 (plus 分 diagonal in woodblock).
+"""Build ⿽𬼂丶 across all six faces directly from native 赱 (U+8D71, ⿱土⿽𬼂丶).
 
-- Printed faces (sans, serif, woodblock): full-height native diagonal (赱 in sans/serif,
-  分 in woodblock) + native 赱 rightward sweep branching low above a compact heel (matching
-  Plangothic/Jigmo/WenJinMincho 𱜹 U+31739) + native 赱 dot.
-- Calligraphic faces (fangsong, regular, pen-writing): native 赱 calligraphic bend+sweep
-  with its left tail shortened horizontally (matching TW-Kai 𱜹 U+31739 — preserving the
-  authentic rounded brush turn with neither a sharp < beak nor a long flat ┴ shelf) +
-  native 赱 diagonal seated cleanly into the bend + native 赱 dot.
+Every font already draws ⿽𬼂丶 natively at the bottom of 赱 with its authentic
+lower-left bend (∧ heel in sans/serif/woodblock; rounded 〜 brush turn in
+fangsong/regular/pen-writing). We preserve 赱's native bend and horizontal sweep,
+shorten only the calligraphic left tail so it fits the left column cleanly, and
+seat 赱's native diagonal arm and dot under 日 with matching outer winding and
+VF masters in sans and serif.
 """
 
 from __future__ import annotations
@@ -34,21 +33,21 @@ FONT_FILES = {
     "pen-writing": "KureedoFull-Regular.ttf",
 }
 
-# Target boxes in 1000-upm coordinates (x0, y0, x1, y1).
+# Target boxes in 1000-upm coordinates for each part of 赱's ⿽𬼂丶 (x0, y0, x1, y1).
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "base": (152.0, -72.0, 955.0, 62.0),
-        "diag": (42.0, -72.0, 398.0, 412.0),
+        "base": (42.0, -72.0, 955.0, 140.0),
+        "diag": (212.0, 26.0, 408.0, 412.0),
         "dot":  (68.0, 222.0, 224.0, 366.0),
     },
     "serif": {
-        "base": (162.0, -74.0, 955.0, 58.0),
-        "diag": (42.0, -74.0, 405.0, 412.0),
+        "base": (42.0, -74.0, 955.0, 138.0),
+        "diag": (208.0, 24.0, 412.0, 412.0),
         "dot":  (68.0, 224.0, 220.0, 370.0),
     },
     "woodblock": {
-        "base": (150.0, -82.0, 945.0, 58.0),
-        "diag": (48.0, -82.0, 405.0, 415.0),
+        "base": (48.0, -82.0, 945.0, 126.0),
+        "diag": (240.0, 62.0, 410.0, 415.0),
         "dot":  (72.0, 212.0, 224.0, 368.0),
     },
     "fangsong": {
@@ -69,26 +68,25 @@ STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
 }
 
 # For calligraphic faces, shorten only the left tail (x < x_bend in 1000-upm 赱 coords)
-# by left_scale so the rounded brush turn sits neatly beneath the diagonal (like TW-Kai 𱜹).
+# so the rounded 〜 brush turn sits neatly beneath the diagonal.
 LEFT_TAIL_COMPRESS: dict[str, tuple[float, float]] = {
     "fangsong": (385.0, 0.38),
     "regular": (305.0, 0.42),
     "pen-writing": (345.0, 0.36),
 }
 
-# Contour specs:
-# - VF printed faces (sans, serif): (sweep_idx, diag_idx, dot_idx) all from 赱
-# - woodblock: 赱[1] rightward sweep [(13, 15), (0, 4)], 分[1] uncut diagonal, 赱[0] dot
-# - calligraphic faces: 赱 base (with rounded turn) + 赱 diagonal + 赱 dot
-VF_ZOU = {
-    "sans": (3, 4, 5),
-    "serif": (1, 5, 6),
+# Separate contour indices in VF 赱: (base_indices [heel, sweep], diag_idx, dot_idx)
+VF_ZOU: dict[str, tuple[list[int], int, int]] = {
+    "sans": ([6, 3], 4, 5),
+    "serif": ([0, 1], 5, 6),
 }
-STATIC_SPECS: dict[str, tuple[int, int, list[tuple[int, int]], tuple[str, int, list[tuple[int, int]] | None]]] = {
-    "woodblock":   (1, 0, [(13, 15), (0, 4)], ("分", 1, None)),
-    "fangsong":    (0, 1, [(26, 40), (0, 13)], ("赱", 0, [(13, 26)])),
-    "regular":     (2, 1, [(13, 33)], ("赱", 2, [(0, 13)])),
-    "pen-writing": (1, 2, [(10, 20), (0, 4)], ("赱", 1, [(4, 10)])),
+
+# Contour specs in static 赱: (foot_contour_idx, dot_contour_idx, base_op_ranges, diag_op_ranges)
+STATIC_ZOU: dict[str, tuple[int, int, list[tuple[int, int]], list[tuple[int, int]]]] = {
+    "woodblock":   (1, 0, [(8, 15), (0, 4)], [(4, 8)]),
+    "fangsong":    (0, 1, [(26, 40), (0, 13)], [(13, 26)]),
+    "regular":     (2, 1, [(13, 33)], [(0, 13)]),
+    "pen-writing": (1, 2, [(10, 20), (0, 4)], [(4, 10)]),
 }
 
 
@@ -207,7 +205,6 @@ def _contours_to_compact(
 
 
 def _compress_left_tail(group: list[list[Any]], x_bend: float, left_scale: float) -> list[list[Any]]:
-    """Shorten only coordinates left of x_bend toward x_bend, keeping the right sweep untouched."""
     out: list[list[Any]] = []
     for item in group:
         ops = item[0]
@@ -292,13 +289,11 @@ def _extract_raw_strokes(
 ]:
     zou = _draw_contours(gs, cmap, "赱")
     if style in VF_ZOU:
-        base_idx, diag_idx, dot_idx = VF_ZOU[style]
-        return [zou[base_idx]], [zou[diag_idx]], [zou[dot_idx]]
-    foot_idx, dot_idx, base_ranges, (diag_ch, diag_idx, diag_ranges) = STATIC_SPECS[style]
-    base_src = [_slice_contour(zou[foot_idx], base_ranges)]
-    diag_glyph = zou if diag_ch == "赱" else _draw_contours(gs, cmap, diag_ch)
-    diag_src = [_slice_contour(diag_glyph[diag_idx], diag_ranges)] if diag_ranges else [diag_glyph[diag_idx]]
-    return base_src, diag_src, [zou[dot_idx]]
+        base_idxs, diag_idx, dot_idx = VF_ZOU[style]
+        return [zou[i] for i in base_idxs], [zou[diag_idx]], [zou[dot_idx]]
+    foot_idx, dot_idx, base_ranges, diag_ranges = STATIC_ZOU[style]
+    foot = zou[foot_idx]
+    return [_slice_contour(foot, base_ranges)], [_slice_contour(foot, diag_ranges)], [zou[dot_idx]]
 
 
 def _ink_length(group: list[list[Any]]) -> float:
@@ -324,7 +319,12 @@ def build() -> dict[str, dict[str, Any]]:
             diag_l = _contours_to_compact(diag_src_l, style, upm)
             dot_l = _contours_to_compact(dot_src_l, style, upm)
 
-            flip_diag = (_signed_area(diag_l[0][1]) > 0) != (_signed_area(base_l[0][1]) > 0)
+            target_sign = _signed_area(base_l[0][1]) > 0
+            flip_base = [(_signed_area(c[1]) > 0) != target_sign for c in base_l]
+            flip_diag = (_signed_area(diag_l[0][1]) > 0) != target_sign
+            if any(flip_base):
+                base_src_l = [_reverse_contours([c])[0] if f else c for c, f in zip(base_src_l, flip_base)]
+                base_l = _contours_to_compact(base_src_l, style, upm)
             if flip_diag:
                 diag_src_l = _reverse_contours(diag_src_l)
                 diag_l = _contours_to_compact(diag_src_l, style, upm)
@@ -341,6 +341,8 @@ def build() -> dict[str, dict[str, Any]]:
             if is_vf:
                 gs_h = tt.getGlyphSet(location={"wght": 900})
                 base_src_h, diag_src_h, dot_src_h = _extract_raw_strokes(style, gs_h, cmap)
+                if any(flip_base):
+                    base_src_h = [_reverse_contours([c])[0] if f else c for c, f in zip(base_src_h, flip_base)]
                 if flip_diag:
                     diag_src_h = _reverse_contours(diag_src_h)
                 base_h = _contours_to_compact(base_src_h, style, upm)
@@ -356,11 +358,10 @@ def build() -> dict[str, dict[str, Any]]:
                 dot = _fit_compact(dot_l, dot_src_box, boxes["dot"])
 
             foot = [*base, *diag]
-            donors = ["赱", "分"] if style == "woodblock" else ["赱"]
             out[style] = {
                 "groups": [foot, dot],
                 "inkLengths": [_ink_length(foot), _ink_length(dot)],
-                "donors": donors,
+                "donors": ["赱"],
             }
     return out
 
