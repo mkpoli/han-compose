@@ -10494,19 +10494,19 @@ export class Composer {
         hash: '928b1f70f883b05f4c532eb6e2e53b8d913db0fd2e344f1b9fc0395a9749ea76',
         shaft: [[6, 7], [13, 21], [30, 31]], top: [[7, 13], [21, 30]],
         yiIdx: 3, yiHash: '08e3b762f7733960d982b7a05ec3e847000ddb6ee563c79eae813ada78c1851d',
-        yiLegs: [[6, 12], [20, 28]], yiBar: [[0, 6], [12, 20]],
+        yiLegs: [[20, 28]], yiBar: [[0, 6], [12, 20]],
       },
       woodblock: {
         hash: '8e07690cf585150697cdd93d4eb25d37bb0d20a5d2141b81cbae706c21eb963a',
         shaft: [[8, 9], [13, 17], [21, 22]], top: [[9, 13], [17, 21]],
         yiIdx: 0, yiHash: '0b328f18f2e465d462a02eb5b4abdb6f05773e324c11bf629e78b0968b945cc6',
-        yiLegs: [[0, 5], [9, 12], [16, 19]], yiBar: [[5, 9], [12, 16]],
+        yiLegs: [[0, 5], [16, 19]], yiBar: [[5, 9], [12, 16]],
       },
       fangsong: {
         hash: '8ce748c27b99b49263d57a653faf628f74d4942c04e638aa14bace11e9f1b4b6',
         shaft: [[13, 14], [19, 32], [42, 44]], top: [[14, 19], [32, 42]],
         yiIdx: 1, yiHash: '91dc180ddb20cabd44381125332adfc724c52c3fde4c6b963776a6f72eeed73f',
-        yiLegs: [[11, 16], [26, 47], [0, 4]], yiBar: [[4, 11], [16, 26]],
+        yiLegs: [[26, 47], [0, 4]], yiBar: [[4, 11], [16, 26]],
       },
     }
     const nativeSpec = nativeCuts[this.fontStyle]
@@ -10545,18 +10545,18 @@ export class Composer {
         const yiFrame = [yiLegs.box[0], yiLegs.box[1], yiLegs.box[2], yi.box[3]]
         const legsTarget = mapped(yiLegs.box, yiFrame, frameBox)
         const barTarget = mapped(yiBar.box, yiFrame, frameBox)
-        // Align the vertical shaft to 奕's actual stub center (points at/above the bar),
-        // not the midpoint of the asymmetric wide legs.
+        // Align the vertical shaft to the top intersection of 奕's legs (with 奕's upper stub cut off).
+        const topY = yiLegs.box[3] - 20
         const stubXs = []
         for (const c of yiLegs.contours) {
           for (let i = 0; i < c.light.length; i += 2) {
-            if (c.light[i + 1] >= yiBar.box[1]) stubXs.push(c.light[i])
+            if (c.light[i + 1] >= topY) stubXs.push(c.light[i])
           }
         }
         const stubMidX = (Math.min(...stubXs) + Math.max(...stubXs)) / 2
         const cx = frameBox[0] + (stubMidX - yiFrame[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
         const shaftW = (shaft.box[2] - shaft.box[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
-        const shaftBox = [cx - shaftW / 2, barTarget[1] - 0.015 * h, cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
+        const shaftBox = [cx - shaftW / 2, legsTarget[3] - 0.02 * h, cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
         frameParts = [place(yiLegs, legsTarget, '奕'), place(shaft, shaftBox, '夫')]
         seatedBar = () => place(yiBar, barTarget, '奕')
       }

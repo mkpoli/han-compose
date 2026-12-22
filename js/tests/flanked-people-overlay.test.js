@@ -89,7 +89,7 @@ for (const fontStyle of styles) {
     }
     const [x0, y0, x1, y1] = stem.box
     expect(x1 - x0).toBeGreaterThan(600)
-    expect(y1 - y0).toBeGreaterThan(isNative ? 700 : 380)
+    expect(y1 - y0).toBeGreaterThan(isNative ? 700 : 240)
     for (const contour of stem.contours) expect(pointsBox(contour.light).every(Number.isFinite)).toBe(true)
     // A different font can have the same command counts; section cuts require the known outline.
     const originalRecord = composer.glyphRecord.bind(composer)
