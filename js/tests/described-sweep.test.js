@@ -98,8 +98,8 @@ describe('a described lower-left enclosure with no kin', () => {
       const parts = componentParts('⿽𬼂丶', [40, -80, 960, 420], style)
       expect(parts).toBeDefined()
       expect(parts?.length).toBe(2)
-      // Native 赱 has 3 contours (heel, sweep, diagonal) in VF faces and 2 (base, diagonal) in static faces.
-      expect(parts?.[0].part.contours.length).toBe(style === 'sans' || style === 'serif' ? 3 : 2)
+      // One complete 分 diagonal and one rightward sweep, with no separate heel.
+      expect(parts?.[0].part.contours.length).toBe(2)
       expect(parts?.[1].part.contours.length).toBe(1)
     }
     const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
@@ -113,10 +113,41 @@ describe('a described lower-left enclosure with no kin', () => {
     expect(page[3]).toBeGreaterThan(600)
   })
 
-  it('uses only 赱 as donor in every face', () => {
+  it('excludes every native donor used by each face', () => {
     for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
-      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['赱']))).toBeNull()
-      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['之', '走', '丿', '分', '題', '辶']))?.length).toBe(2)
+      const donors = style === 'regular' ? ['分', '赱', '題'] : ['分', '赱']
+      for (const donor of donors) expect(componentParts('⿽𬼂丶', undefined, style, true, new Set([donor]))).toBeNull()
+      const unused = ['之', '走', '丿', '辶', ...(style === 'regular' ? [] : ['題'])]
+      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(unused))?.length).toBe(2)
+    }
+  })
+
+  it('keeps the sweep right of the continuous diagonal at 400, 650 and 900', () => {
+    const span = (polygon, y) => {
+      const xs = []
+      for (let i = 0; i < polygon.length; i += 2) {
+        const j = (i + 2) % polygon.length
+        if ((polygon[i + 1] > y) !== (polygon[j + 1] > y)) {
+          xs.push(polygon[i] + (y - polygon[i + 1]) * (polygon[j] - polygon[i]) / (polygon[j + 1] - polygon[i + 1]))
+        }
+      }
+      return xs.length ? [Math.min(...xs), Math.max(...xs)] : null
+    }
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      for (const weight of [0, .5, 1]) {
+        const [sweep, diagonal] = rings(foot.part.contours, foot.part.contours.map(c => interpolate(c, weight)), 128)
+        let joinedRows = 0
+        for (let y = -100; y <= 200; y += .25) {
+          const base = span(sweep, y), stem = span(diagonal, y)
+          if (!base || !stem) continue
+          // No shelf or heel is permitted beyond the uninterrupted left edge.
+          expect(base[0]).toBeGreaterThanOrEqual(stem[0])
+          if (base[0] < stem[1]) joinedRows++
+        }
+        // Positive-area overlap welds the joint, even at the light VF master.
+        expect(joinedRows).toBeGreaterThan(20)
+      }
     }
   })
 

@@ -236,9 +236,8 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
 }
-// 2-part grouped lower-left sweep foot ⿽𬼂丶 (bottom of R+1C14 ⿺⿱日⿽𬼂丶頁), built from native 赱 across all six faces.
-for (const [style, { groups, inkLengths }] of Object.entries(describedSweepForms)) {
-  const donors = ['赱']
+// 2-part grouped lower-left sweep foot ⿽𬼂丶 (bottom of R+1C14 ⿺⿱日⿽𬼂丶頁), built from native 分 diagonals, 赱 dots, and 赱/題 sweeps.
+for (const [style, { groups, inkLengths, donors }] of Object.entries(describedSweepForms)) {
   const form = { ...formOf(groups), donors, ink: inkLengths.reduce((sum, length) => sum + length, 0) }
   // Use each fitted group's ink length when matching surrounding glyph weights.
   form.parts.forEach((part, i) => { part.inkLength = inkLengths[i] })

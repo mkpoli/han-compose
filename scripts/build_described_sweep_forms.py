@@ -1,9 +1,8 @@
-"""Build ⿽𬼂丶 across all six faces directly from native 赱 (U+8D71, ⿱土⿽𬼂丶).
+"""Build ⿽𬼂丶 from each face's native 分 diagonal, 赱 dot, and 赱/題 sweep.
 
-Every font already draws ⿽𬼂丶 natively at the bottom of 赱. To seat it inside the
-lower-left enclosure ⿺⿱日⿽𬼂丶頁 (parallel to 𱜹 U+31739), we keep 赱's native
-heel-and-sweep base intact and shift its native diagonal arm and dot into the left
-column under 日, preserving matching outer winding and VF masters in sans/serif.
+The uncut 分 stroke runs from its brush entry to its lower-left terminal. Only
+the donor's rightward sweep is retained; its closing edge is buried inside the diagonal.
+Separate, equally wound contours weld under nonzero fill at both VF masters.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from fontTools.misc.bezierTools import splitQuadraticAtT
+from fontTools.pens.basePen import decomposeQuadraticSegment
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.transformPen import TransformPen
@@ -31,57 +32,52 @@ FONT_FILES = {
     "pen-writing": "KureedoFull-Regular.ttf",
 }
 
-# Target boxes in 1000-upm coordinates for each part of 赱's ⿽𬼂丶 (x0, y0, x1, y1):
-# - base: native heel + horizontal sweep (untouched relative geometry)
-# - diag: native diagonal arm shifted into the left column under 日
-# - dot:  native 赱 dot seated in the upper-left cavity
+# Target control bounds in 1000-upm coordinates (x0, y0, x1, y1).
+# The sweep starts inside the diagonal, about a quarter above its lower tip.
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "base": (42.0, -72.0, 955.0, 148.0),
-        "diag": (218.0, 28.0, 410.0, 412.0),
-        "dot":  (68.0, 222.0, 224.0, 366.0),
+        "base": (175.0, -72.0, 955.0, 82.0),
+        "diag": (42.0, -72.0, 410.0, 412.0),
+        "dot": (68.0, 222.0, 224.0, 366.0),
     },
     "serif": {
-        "base": (42.0, -74.0, 955.0, 152.0),
-        "diag": (212.0, 26.0, 416.0, 412.0),
-        "dot":  (68.0, 224.0, 220.0, 370.0),
+        "base": (180.0, -74.0, 955.0, 80.0),
+        "diag": (42.0, -74.0, 416.0, 412.0),
+        "dot": (68.0, 224.0, 220.0, 370.0),
     },
     "woodblock": {
-        "base": (48.0, -82.0, 945.0, 134.0),
-        "diag": (244.0, 68.0, 412.0, 415.0),
-        "dot":  (72.0, 212.0, 224.0, 368.0),
+        "base": (160.0, -82.0, 945.0, 70.0),
+        "diag": (48.0, -82.0, 412.0, 415.0),
+        "dot": (72.0, 212.0, 224.0, 368.0),
     },
     "fangsong": {
-        "base": (48.0, -88.0, 955.0, 118.0),
-        "diag": (218.0, 74.0, 405.0, 415.0),
-        "dot":  (68.0, 218.0, 226.0, 368.0),
+        "base": (190.0, -88.0, 955.0, 60.0),
+        "diag": (48.0, -88.0, 405.0, 415.0),
+        "dot": (68.0, 218.0, 226.0, 368.0),
     },
     "regular": {
-        "base": (62.0, -68.0, 955.0, 148.0),
-        "diag": (184.0, 106.0, 408.0, 418.0),
-        "dot":  (78.0, 224.0, 224.0, 368.0),
+        "base": (190.0, -68.0, 955.0, 82.0),
+        "diag": (62.0, -68.0, 408.0, 418.0),
+        "dot": (78.0, 224.0, 224.0, 368.0),
     },
     "pen-writing": {
-        "base": (45.0, -64.0, 955.0, 118.0),
-        "diag": (200.0, 70.0, 402.0, 418.0),
-        "dot":  (72.0, 218.0, 228.0, 366.0),
+        "base": (176.0, -64.0, 955.0, 72.0),
+        "diag": (45.0, -64.0, 402.0, 418.0),
+        "dot": (72.0, 218.0, 228.0, 366.0),
     },
 }
 
-# Contour specs in 赱 for each static face:
-# (foot_contour_idx, dot_contour_idx, base_op_ranges, diag_op_ranges)
-STATIC_ZOU: dict[str, tuple[int, int, list[tuple[int, int]], list[tuple[int, int]]]] = {
-    "woodblock": (1, 0, [(8, 15), (0, 4)], [(4, 8)]),
-    "fangsong": (0, 1, [(26, 40), (0, 13)], [(13, 26)]),
-    "regular": (2, 1, [(13, 33)], [(0, 13)]),
-    "pen-writing": (1, 2, [(10, 20), (0, 4)], [(4, 10)]),
+# (sweep donor, sweep contour, 赱 dot contour, surviving sweep operation ranges).
+# Cuts join existing foundry vertices and remain inside the uncut 分 diagonal.
+SWEEP_SPECS = {
+    "sans": ("赱", 3, 5, None),
+    "serif": ("赱", 1, 6, None),
+    "woodblock": ("赱", 1, 0, [(13, 15), (0, 4)]),
+    "fangsong": ("赱", 0, 1, [(26, 40)]),
+    "regular": ("題", 0, 1, [(51, 73)]),
+    "pen-writing": ("赱", 1, 2, [(19, 20), (0, 4)]),
 }
-
-# Separate contour indices in VF 赱: (base_indices, diag_idx, dot_idx)
-VF_ZOU: dict[str, tuple[list[int], int, int]] = {
-    "sans": ([6, 3], 4, 5),
-    "serif": ([0, 1], 5, 6),
-}
+DIAGONAL_CONTOURS = {"sans": 2, "serif": 3, "woodblock": 1, "fangsong": 1, "regular": 1, "pen-writing": 1}
 
 
 def _fonts_dir() -> Path:
@@ -125,10 +121,10 @@ def _slice_contour(
     contour: list[tuple[str, tuple[Any, ...]]],
     ranges: list[tuple[int, int]],
 ) -> list[tuple[str, tuple[Any, ...]]]:
-    """Extract ordered sub-ranges of a closed contour, closing smoothly at the cut."""
+    """Extract native sub-ranges; the closing line must be buried in another stroke."""
     sub: list[tuple[str, tuple[Any, ...]]] = []
     started = False
-    for r_idx, (start_i, end_i) in enumerate(ranges):
+    for start_i, end_i in ranges:
         for i in range(start_i, end_i + 1):
             op, args = contour[i]
             if op in ("closePath", "endPath"):
@@ -266,12 +262,50 @@ def _extract_raw_strokes(
     list[list[tuple[str, tuple[Any, ...]]]],
 ]:
     zou = _draw_contours(gs, cmap, "赱")
-    if style in VF_ZOU:
-        base_idxs, diag_idx, dot_idx = VF_ZOU[style]
-        return [zou[i] for i in base_idxs], [zou[diag_idx]], [zou[dot_idx]]
-    foot_idx, dot_idx, base_ranges, diag_ranges = STATIC_ZOU[style]
-    foot = zou[foot_idx]
-    return [_slice_contour(foot, base_ranges)], [_slice_contour(foot, diag_ranges)], [zou[dot_idx]]
+    donor, sweep_idx, dot_idx, ranges = SWEEP_SPECS[style]
+    sweep = (zou if donor == "赱" else _draw_contours(gs, cmap, donor))[sweep_idx]
+    if ranges is not None:
+        sweep = _slice_contour(sweep, ranges)
+    if style == "regular":
+        # 題 carries TW-Kai's broad 平捺. Its vertical 是 stem and left heel are
+        # outside this range; the final line is split within its native segment.
+        previous = sweep[-3][1][-1]
+        end = sweep[-2][1][-1]
+        sweep[-2] = ("lineTo", (tuple(a + (b - a) * 0.75 for a, b in zip(previous, end)),))
+    if style == "sans":
+        # Bury the sweep's cap in the diagonal without changing the surviving
+        # foundry curves. Split the final quadratic at the same t in both masters.
+        segments = decomposeQuadraticSegment(sweep[6][1])
+        head, _ = splitQuadraticAtT(segments[-2][-1], *segments[-1], 0.6)
+        sweep = [
+            *sweep[:6],
+            *(("qCurveTo", segment) for segment in segments[:-1]),
+            ("qCurveTo", head[1:]),
+            ("closePath", ()),
+        ]
+    if style == "pen-writing":
+        # Move the lower closing vertex along the native quadratic, so the cap
+        # follows the diagonal's slant and lies entirely inside its ink.
+        start = sweep[0][1][0]
+        controls = sweep[1][1]
+        end = tuple((a + b) / 2 for a, b in zip(controls[0], controls[1]))
+        _, tail = splitQuadraticAtT(start, controls[0], end, 0.2)
+        sweep = [
+            ("moveTo", (tail[0],)),
+            ("qCurveTo", tail[1:]),
+            ("qCurveTo", controls[1:]),
+            *sweep[2:],
+        ]
+    diagonal = _draw_contours(gs, cmap, "分")[DIAGONAL_CONTOURS[style]]
+    if style == "sans":
+        # Narrow across the diagonal, retaining the native entry and terminal.
+        # The shear follows the stroke; the same affine transform serves both masters.
+        rec = RecordingPen()
+        pen = TransformPen(rec, (0.76, 0, 0.17, 1, 0, 0))
+        for op, args in diagonal:
+            getattr(pen, op)(*args)
+        diagonal = rec.value
+    return [sweep], [diagonal], [zou[dot_idx]]
 
 
 def _ink_length(group: list[list[Any]]) -> float:
@@ -339,6 +373,7 @@ def build() -> dict[str, dict[str, Any]]:
 
             foot = [*base, *diag]
             out[style] = {
+                "donors": list(dict.fromkeys(["分", "赱", SWEEP_SPECS[style][0]])),
                 "groups": [foot, dot],
                 "inkLengths": [_ink_length(foot), _ink_length(dot)],
             }
