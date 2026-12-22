@@ -117,6 +117,7 @@ import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingT
 
 /** A form laid out as the character whose footprint it shares, where the layout has no usual box for
  *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
+const X_00103_KEYS = new Set(['\uECF9', '&X-00103;', '{104}'])
 const LAYOUT_ALIASES = Object.freeze({
   '𤣩': '王',
   '\uECF9': '癶',
@@ -1513,6 +1514,7 @@ export const designedSources = (tree, style = 'sans') => {
       if (bend) out.add(bend)
     }
     if (typeof node === 'string' && Object.hasOwn(LAYOUT_ALIASES, node)) out.add(LAYOUT_ALIASES[node])
+    if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('夕'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
@@ -5386,6 +5388,10 @@ export class Composer {
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
+    if (typeof node === 'string' && X_00103_KEYS.has(node) && this.fontStyle !== 'sans') {
+      const nativeX00103 = this.x00103Parts(region, atRoot)
+      if (nativeX00103) return nativeX00103
+    }
     if (typeof node === 'string') {
       const { rest, tones } = splitToneMarks(node)
       if (tones && rest) return this.toneLeaf(rest, tones, region)
@@ -8326,6 +8332,10 @@ export class Composer {
       if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
         && !(op === '⿴' && i === 1 && this.keptRoom(op, children[0], groups[0], box))) {
+        if (X_00103_KEYS.has(child) && this.fontStyle !== 'sans') {
+          const nativeX00103 = this.x00103Parts(box)
+          if (nativeX00103) { groups.push(nativeX00103); continue }
+        }
         const designed = this.designedCut(child)
         if (designed) {
           groups.push([this.place(designed.piece, box, this.ink(designed.record.h), `host ${designed.record.h}`)])
@@ -11060,6 +11070,58 @@ export class Composer {
       }
       return this.node(child, box)
     })
+  }
+
+  /** Native X-00103 ({104} / U+ECF9 = ⿰夕⿺乀𰀪) for faces whose export lacks it: combines
+   *  the face's own 夕 (fitted into 癸's left-arch box) with the right half (⿺乀𰀪) cut from
+   *  the face's own 癸 so both halves keep native brushwork, calligraphic slant, and independent
+   *  stroke-weight matching. */
+  x00103Parts(region, atRoot = false) {
+    if (this.excluded('夕') || this.excluded('癸')) return null
+    const xi = this.glyph('夕'), gui = this.glyph('癸')
+    if (!xi || !gui || gui.contours.length < 3) return null
+    const boxes = gui.contours.map(c => pointsBox(c.light))
+    const guiBox = gui.box, guiH = Math.max(guiBox[3] - guiBox[1], 1)
+    const minTopY = guiBox[1] + 0.30 * guiH
+    const leftContours = [], rightContours = []
+    for (let i = 0; i < gui.contours.length; i++) {
+      const b = boxes[i]
+      if (b[1] < minTopY) continue
+      // Exclude 天's top horizontal bar (centered across x = 450..550 with wide horizontal span).
+      if (b[0] < 400 && b[2] > 600) continue
+      if (b[0] >= 460) rightContours.push(gui.contours[i])
+      else if (b[2] <= 510) leftContours.push(gui.contours[i])
+    }
+    if (!leftContours.length || !rightContours.length) return null
+    const leftBox = union(leftContours.map(c => pointsBox(c.light)))
+    const rightPart = derived(gui, rightContours)
+    const rightBox = rightPart.box
+    const frame = union([leftBox, rightBox])
+    let target = region
+    if (atRoot) {
+      // Keep native 癶 arch proportions when drawn standalone instead of stretching to the full em height.
+      const fw = Math.max(frame[2] - frame[0], 1), fh = Math.max(frame[3] - frame[1], 1)
+      const rw = region[2] - region[0], rh = region[3] - region[1]
+      const h = Math.min(rh, rw * (fh / fw) * 1.15)
+      const cy = (region[1] + region[3]) / 2
+      target = [region[0], cy - h / 2, region[2], cy + h / 2]
+    }
+    // Fit 夕 inside leftBox without over-stretching its aspect ratio (important in Pen).
+    const mappedLeft = mapped(leftBox, frame, target)
+    const mappedRight = mapped(rightBox, frame, target)
+    const [lx0, ly0, lx1, ly1] = mappedLeft
+    const lw = lx1 - lx0, lh = ly1 - ly0
+    const xiW = Math.max(xi.box[2] - xi.box[0], 1), xiH = Math.max(xi.box[3] - xi.box[1], 1)
+    const maxAspect = (xiW / xiH) * 1.12
+    let targetLeft = mappedLeft
+    if (lw / Math.max(lh, 1) > maxAspect) {
+      const w = lh * maxAspect
+      // Anchor toward the inner-right edge next to ⿺乀𰀪 so no gap opens between the halves.
+      targetLeft = [lx1 - w, ly0, lx1, ly1]
+    }
+    const xiPart = this.place(xi, targetLeft, this.ink('夕'), 'glyph 夕')
+    const guiRightPart = this.place(rightPart, mappedRight, this.ink('癸'), 'cut 癸')
+    return [xiPart, guiRightPart]
   }
 
   /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
