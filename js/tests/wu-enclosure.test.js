@@ -47,11 +47,13 @@ describe('additional ⿵ frames', () => {
       const composer = make(face)
       for (const [outer, shell, top, incoming] of [
         ['内', '冂', '人', '人'], ['冈', '冂', '㐅', '古'], ['夙', '𠘨', '歹', '玉'], ['𦉪', '冂', '儿', '十'],
+        ['風', '𠘨', '䖝', '口'], ['风', '𠘨', '乂', '口'],
       ]) {
         const node = ['⿵', outer, incoming]
         expect(composer.respelled(node)).toEqual(['⿵', shell, ['⿱', top, incoming]])
         for (const excluded of [shell, top]) expect(make(face, { exclude: [excluded] }).respelled(node)).toBe(node)
       }
+      expect(composer.respelled(['⿵', '風', ['⿱', '風', '臣']])).toEqual(['⿵', '𠘨', ['⿱', '䖝', ['⿱', '風', '臣']]])
       for (const outer of ['乃', '冇', '凢', '丹', '𠆢', '人', '网']) {
         const node = ['⿵', outer, '口']
         expect(composer.respelled(node)).toBe(node)

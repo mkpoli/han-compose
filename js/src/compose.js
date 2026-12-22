@@ -235,6 +235,7 @@ const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 const FILLED_TOP_FRAMES = new Map([
   ['戌', ['戊', '一']], ['内', ['冂', '人']], ['冈', ['冂', '㐅']],
   ['夙', ['𠘨', '歹']], ['𦉪', ['冂', '儿']],
+  ['風', ['𠘨', '䖝']], ['风', ['𠘨', '乂']],
 ])
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
@@ -8519,7 +8520,7 @@ export class Composer {
   /** Rearrange the interior without changing the established visible size at the same em. */
   preserveEnclosureInk(tree, rendered, parts, cellRegion = null) {
     if (this.partial || !Array.isArray(tree)) return
-    const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪'].includes(tree[1])
+    const top = tree[0] === '⿵' && ['乃', '内', '冇', '冈', '夙', '凢', '丹', '𦉪', '風', '风'].includes(tree[1])
       && this.ruleOn('top-enclosure-layout')
     if (!top && !parts.some(p => p.sharedFrame)) return
     if (parts.some(p => p.cut || p.pua)) return
