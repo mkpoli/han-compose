@@ -117,7 +117,15 @@ import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingT
 
 /** A form laid out as the character whose footprint it shares, where the layout has no usual box for
  *  the form in its place: 𤣩, 王 with its last stroke rising, stands under 㲄's 冖 as 王 does. */
-const LAYOUT_ALIASES = Object.freeze({ '𤣩': '王' })
+const LAYOUT_ALIASES = Object.freeze({
+  '𤣩': '王',
+  '\uECF9': '癶',
+  '&X-00103;': '癶',
+  '{104}': '癶',
+  '\uF101': '癶',
+  '&X-00021;': '癶',
+  '{21}': '癶',
+})
 /** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 const FORM_PLACES = new Map()
 for (const [where, base, form] of POSITIONAL_FORMS) {
@@ -467,7 +475,7 @@ const INTERLOCK_WELD = 0.007
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
  *  sweep as of the other (拳, 奏, 豢, 春, 癸); under a roof (人, 大, 八) it follows the roof's peak instead. */
-const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶'])
+const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶', '\uECF9', '&X-00103;', '{104}', '\uF101', '&X-00021;', '{21}'])
 /** The arches the fonts draw shorter over a wide part, as Pen draws 𡗗 over 臼 in 舂, where under 龹 and 𠔉
  *  they tuck the part in with its top drawn in, as in 券, 豢 and 桊. */
 const RAISED_ARCHES = new Set(['𡗗'])
@@ -1504,6 +1512,7 @@ export const designedSources = (tree, style = 'sans') => {
       const bend = siBendDonor(style)
       if (bend) out.add(bend)
     }
+    if (typeof node === 'string' && Object.hasOwn(LAYOUT_ALIASES, node)) out.add(LAYOUT_ALIASES[node])
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
