@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import renCongCuts from './ren-cong-cuts.json' with { type: 'json' }
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -100,7 +101,7 @@ import { recordedArcParts, recordedArcDonors } from './recorded-arcs.js'
 import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
-import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
+import { nativeStroke, reconstructStroke, reconnectStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
@@ -1600,7 +1601,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (op === '⿻' && children.length === 2
       && ((children[0] === '人' && isCongStack(children[1])) || (children[1] === '人' && isCongStack(children[0])))) {
-      for (const ch of '人一从火炭炎') out.add(ch)
+      for (const ch of '人一火爽傘') out.add(ch)
     }
     const yiHost = yiCrossDonor(node, style) ?? yiLowerRightDonor(node, style)
     if (yiHost) {
@@ -9983,99 +9984,140 @@ export class Composer {
     return renIdx === 0 ? [region.slice(), stackBox] : [stackBox, region.slice()]
   }
 
-  /** Vertical-stemmed 人 (straight upper stem, low-splitting legs) lifted from a fire glyph whose
-   *  flanking dots are separate contours (火, else 炭's lower-right fire, else 炎's top fire), with
-   *  its upper-stem x-centre as a fraction of its width. */
-  renCongSpine() {
-    const stemFrac = part => {
-      const [x0, y0, x1, y1] = part.box, w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1)
-      let minX = Infinity, maxX = -Infinity
-      for (const ct of part.contours) {
-        for (let i = 0; i < ct.light.length; i += 2) {
-          if (ct.light[i + 1] >= y0 + 0.65 * h) {
-            if (ct.light[i] < minX) minX = ct.light[i]
-            if (ct.light[i] > maxX) maxX = ct.light[i]
-          }
-        }
-      }
-      if (!Number.isFinite(minX)) return 0.50
-      return Math.min(0.56, Math.max(0.44, ((minX + maxX) / 2 - x0) / w))
+  /** Reconnect native boundaries across 爽's top bar or 傘's central stem. */
+  renCongCut(glyph, name) {
+    const entry = renCongCuts[this.fontStyle]?.[name]
+    if (!entry || glyph.contours.length !== entry.count) return null
+    for (const [index, bounds, count] of entry.guards) {
+      const ct = glyph.contours[index]
+      if (segments(ct.ops, ct.light).length !== count
+        || pointsBox(ct.light).some((v, i) => Math.abs(v - bounds[i]) > 1)) return null
     }
-    const huo = this.excluded('火') ? null : this.glyph('火')
-    if (huo && huo.contours.length >= 3) {
-      const h = huo.box[3] - huo.box[1]
-      const kept = huo.contours.filter(ct => {
-        const [, cy0, , cy1] = pointsBox(ct.light)
-        return (cy1 - cy0) >= 0.55 * h
-      })
-      if (kept.length) {
-        const part = derived(huo, kept)
-        return { part, donor: '火', stemX: stemFrac(part) }
-      }
-    }
-    const tan = this.excluded('炭') ? null : this.glyph('炭')
-    if (tan && tan.contours.length >= 5) {
-      const kept = tan.contours.filter(ct => {
-        const [cx0, cy0, cx1, cy1] = pointsBox(ct.light)
-        return cx0 > 200 && cy0 < 50 && (cx1 - cx0) > 400 && (cy1 - cy0) > 350
-      })
-      if (kept.length === 1) {
-        const part = derived(tan, kept)
-        return { part, donor: '炭', stemX: stemFrac(part) }
-      }
-    }
-    const yan = this.excluded('炎') ? null : this.glyph('炎')
-    if (yan && yan.contours.length >= 5) {
-      const kept = yan.contours.filter(ct => {
-        const [cx0, cy0, cx1, cy1] = pointsBox(ct.light)
-        return cy1 > 800 && (cx1 - cx0) > 500 && (cy1 - cy0) > 450
-      })
-      if (kept.length === 1) {
-        const part = derived(yan, kept)
-        return { part, donor: '炎', stemX: stemFrac(part) }
-      }
-    }
-    return null
+    return derived(glyph, [reconnectStroke(glyph.contours, entry.runs)])
   }
 
-  /** Dot-ended left 人 of 从, whose short right dot matches the four small 人s of ⿻人⿱从丛. */
-  renCongFlank() {
-    const cong = this.excluded('从') ? null : this.glyph('从')
-    if (!cong || cong.contours.length < 2) return null
-    const mid = (cong.box[0] + cong.box[2]) / 2
-    const left = cong.contours.filter(ct => {
-      const [cx0, , cx1] = pointsBox(ct.light)
-      return cx1 <= mid + 40 && (cx0 + cx1) / 2 < mid
+  /** 爽's low-forked spine, with detached-dot 火 as a fallback. */
+  renCongSpine() {
+    let part = null, donor = '爽'
+    const shuang = this.excluded('爽') ? null : this.glyph('爽')
+    if (shuang) {
+      part = this.renCongCut(shuang, 'spine')
+      if (!part && ['sans', 'serif'].includes(this.fontStyle)) {
+        const h = shuang.box[3] - shuang.box[1]
+        const kept = shuang.contours.filter(ct => {
+          const b = pointsBox(ct.light)
+          return b[3] - b[1] >= 0.55 * h
+        })
+        if (kept.length) part = derived(shuang, kept)
+      }
+    }
+    if (!part) {
+      donor = '火'
+      const huo = this.excluded('火') ? null : this.glyph('火')
+      if (!huo || huo.contours.length < 3) return null
+      const h = huo.box[3] - huo.box[1]
+      const kept = huo.contours.filter(ct => {
+        const b = pointsBox(ct.light)
+        return b[3] - b[1] >= 0.55 * h
+      })
+      if (!kept.length) return null
+      part = derived(huo, kept)
+    }
+    const [x0, y0, x1, y1] = part.box
+    const xs = []
+    for (const ct of part.contours) for (let i = 0; i < ct.light.length; i += 2) {
+      if (ct.light[i + 1] >= y0 + 0.8 * (y1 - y0)) xs.push(ct.light[i])
+    }
+    const stemX = ((Math.min(...xs) + Math.max(...xs)) / 2 - x0) / Math.max(x1 - x0, 1)
+    return { part, donor, stemX }
+  }
+
+  /** 傘's four small 人, in reading order, and its horizontal bar without the handle. */
+  renCongFlanks() {
+    const san = this.excluded('傘') ? null : this.glyph('傘')
+    if (!san) return null
+    const [x0, y0, x1, y1] = san.box, w = x1 - x0, h = y1 - y0
+    const small = san.contours.filter(ct => {
+      const b = pointsBox(ct.light)
+      return b[2] - b[0] < 0.48 * w && b[3] - b[1] < 0.35 * h
     })
-    return left.length ? { part: derived(cong, left), donor: '从' } : null
+    if (![4, 8].includes(small.length)) return null
+    const midX = (x0 + x1) / 2, groups = [[], [], [], []]
+    for (const side of [0, 1]) {
+      const column = small.filter(ct => {
+        const b = pointsBox(ct.light)
+        return ((b[0] + b[2]) / 2 >= midX) === !!side
+      })
+      if (column.length !== small.length / 2) return null
+      column.sort((a, b) => {
+        const aa = pointsBox(a.light), bb = pointsBox(b.light)
+        return bb[1] + bb[3] - aa[1] - aa[3]
+      })
+      const half = column.length / 2
+      groups[side] = column.slice(0, half)
+      groups[side + 2] = column.slice(half)
+    }
+    let bar = this.renCongCut(san, 'bar')
+    if (!bar) {
+      const bars = san.contours.filter(ct => {
+        const b = pointsBox(ct.light)
+        return b[2] - b[0] > 0.7 * w && b[3] - b[1] < 0.15 * h
+      })
+      if (bars.length === 1) bar = derived(san, bars)
+    }
+    const stem = san.contours.reduce((a, b) => {
+      const aa = pointsBox(a.light), bb = pointsBox(b.light)
+      return bb[3] - bb[1] > aa[3] - aa[1] ? b : a
+    })
+    const sb = pointsBox(stem.light), xs = []
+    for (let i = 0; i < stem.light.length; i += 2) {
+      if (stem.light[i + 1] >= sb[1] + 0.8 * (sb[3] - sb[1])) xs.push(stem.light[i])
+    }
+    const axis = (Math.min(...xs) + Math.max(...xs)) / 2
+    return { pieces: groups.map(g => derived(san, g)), bar, axis }
   }
 
   /** Draws ⿻人⿱从丛 (and symmetric ⿻⿱从丛人, as in the 𠁊/爽 variant ⿱亠⿻人⿱从丛)
-   *  with a vertical-stemmed central 人 running full height, dot-ended 从/丛 pairs flanking its
-   *  stem, and 丛's horizontal bar crossing 人 above its spreading legs. */
+   *  with a native low-forked spine and 傘's four native small 人 and bar. A shared flank scale
+   *  retains their individual proportions in narrow placements. */
   renCongPierce(children, region) {
     const boxes = this.renCongPierceBoxes(children, region)
     if (!boxes) return null
     const renIdx = children[0] === '人' ? 0 : 1
     const box = (x0, y0, x1, y1) => mapped([x0, y0, x1, y1], [0, 0, 1, 1], region)
     const spine = this.renCongSpine()
-    const flank = this.renCongFlank()
+    const flanks = this.renCongFlanks()
     const stemX = spine ? spine.stemX : 0.50
-    const leftX1 = stemX - 0.09, rightX0 = stemX + 0.09
-    const ren = spine
-      ? [this.place(spine.part, region, this.ink(spine.donor), `pierce ${spine.donor}`)]
-      : this.node('人', region)
-    const drawSmall = b => flank
-      ? [this.place(flank.part, b, this.ink(flank.donor), `flank ${flank.donor}`)]
-      : this.node('人', b)
-    const top = [...drawSmall(box(0.05, 0.67, leftX1, 0.99)), ...drawSmall(box(rightX0, 0.67, 0.95, 0.99))]
-    const bot = [
-      ...drawSmall(box(0.05, 0.39, leftX1, 0.70)),
-      ...drawSmall(box(rightX0, 0.39, 0.95, 0.70)),
-      ...this.node('一', box(0.02, 0.28, 0.98, 0.39)),
-    ]
-    const stack = this.flatten([top, bot])
-    return this.flatten(renIdx === 0 ? [ren, stack] : [stack, ren])
+    const native = (part, target, donor, origin) => ({ ...placed(part, part.box, target, this.ink(donor), origin), fixed: true })
+    const ren = spine ? [native(spine.part, region, spine.donor, `pierce ${spine.donor}`)] : this.node('人', region)
+    let stack, bar = null
+    if (flanks) {
+      const { pieces, axis } = flanks
+      bar = flanks.bar
+      const frame = union(pieces.map(p => p.box))
+      const reach = Math.max(axis - frame[0], frame[2] - axis)
+      frame[0] = axis - reach; frame[2] = axis + reach
+      const target = box(stemX - 0.39, 0.42, stemX + 0.39, 0.96)
+      stack = pieces.map((p, i) => {
+        const b = mapped(p.box, frame, target)
+        const dx = (i % 2 === 0 ? -0.025 : 0.025) * (region[2] - region[0])
+        b[0] += dx; b[2] += dx
+        return native(p, b, '傘', 'flank 傘')
+      })
+    } else {
+      stack = [
+        ...this.node('人', box(0.05, 0.67, stemX - 0.09, 0.99)),
+        ...this.node('人', box(stemX + 0.09, 0.67, 0.95, 0.99)),
+        ...this.node('人', box(0.05, 0.39, stemX - 0.09, 0.70)),
+        ...this.node('人', box(stemX + 0.09, 0.39, 0.95, 0.70)),
+      ]
+    }
+    if (bar && spine) {
+      const height = (bar.box[3] - bar.box[1]) / (spine.part.box[3] - spine.part.box[1])
+      stack.push(native(bar, box(0.02, 0.29, 0.98, 0.29 + height), '傘', 'bar 傘'))
+    } else stack.push(...this.node('一', box(0.02, 0.28, 0.98, 0.39)))
+    const grouped = this.flatten([stack.slice(0, 2), stack.slice(2)])
+    return this.flatten(renIdx === 0 ? [ren, grouped] : [grouped, ren])
   }
 
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,

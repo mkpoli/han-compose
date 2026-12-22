@@ -1,6 +1,11 @@
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
+
+from han_compose.stroke_donors import decode_record
 
 from han_compose import compose
 
@@ -46,19 +51,74 @@ def test_ren_cong_pierce_both_orders_and_narrow_slot():
             assert bar.target[2] > top_r.target[2]
 
 
-def test_ren_cong_lifts_fire_spine_and_cong_flank():
+DONORS = json.loads((Path(__file__).parents[1] / "js/tests/fixtures/ren-cong-donors.json").read_text())
+
+
+def native_composer(style):
     c = stub_composer()
-    # Add a 3-contour 火 (central vertical 人 + two side dots) and 2-contour 从 (left and right 人).
-    huo = compose.Part([rect(100, 0, 900, 850), rect(120, 350, 260, 580), rect(720, 350, 880, 580)])
-    cong = compose.Part([rect(80, 0, 440, 800), rect(520, 0, 920, 800)])
-    glyphs = {"人": c.font.glyph("人"), "一": c.font.glyph("一"), "火": huo, "从": cong}
-    c.font = SimpleNamespace(glyph=glyphs.get)
-    placed = c._ren_cong_pierce(["人", ("⿱", "从", "丛")], (0.0, 0.0, 1000.0, 1000.0))
-    assert placed is not None and len(placed) == 6
-    assert placed[0].origin == "pierce 火"
-    assert len(placed[0].part.contours) == 1
-    assert all(p.origin == "flank 从" for p in placed[1:5])
-    assert placed[5].origin == "glyph 一"
+    glyphs = {ch: decode_record(record) for ch, record in DONORS[style].items()}
+    c.font = SimpleNamespace(glyph=glyphs.get, style=SimpleNamespace(name=style))
+    return c
+
+
+@pytest.mark.parametrize("style", DONORS)
+def test_native_spine_flanks_and_bar_in_both_slots(style):
+    c = native_composer(style)
+    donor = "火" if style == "fangsong" else "爽"
+    fire, san = c.font.glyph(donor), c.font.glyph("傘")
+    originals = [(ct.light.copy(), ct.heavy.copy()) for p in (fire, san) for ct in p.contours]
+    spine = c._ren_cong_spine()[0]
+    # Removing the top bar must retain the complete stem and sweeping feet.
+    bounds = compose.Part(fire.contours).box
+    feet = np.concatenate([ct.light for ct in fire.contours])
+    feet = feet[feet[:, 1] < (bounds[1] + bounds[3]) / 2]
+    assert spine.box == pytest.approx((feet[:, 0].min(), bounds[1], feet[:, 0].max(), bounds[3]), abs=0.01)
+    pieces, bar, _ = c._ren_cong_flanks()
+    assert len(pieces) == 4
+    assert [len(p.contours) for p in pieces] == [2 if style in ("sans", "serif") else 1] * 4
+    assert all(any(ct is native for native in san.contours) for p in pieces for ct in p.contours)
+    assert bar is not None and len(bar.contours) == 1
+    assert bar.box[3] - bar.box[1] < 0.15 * (san.box[3] - san.box[1])
+    for region in [(0., 0., 1000., 1000.), (400., 0., 950., 900.)]:
+        placed = c._ren_cong_pierce(["人", ("⿱", "从", "丛")], region)
+        assert len(placed) == 6
+        assert [p.origin for p in placed] == [f"pierce {donor}"] + ["flank 傘"] * 4 + ["bar 傘"]
+        assert all(p.fixed for p in placed)
+        # All four native miniatures keep the same scale, including their different widths.
+        scales = np.array([p.scale for p in placed[1:5]])
+        assert np.allclose(scales, scales[0])
+        assert placed[0].target == region
+        masks = [compose.fill(compose._rings(p.part.contours, p.contours()), 500, region).astype(bool)
+                 for p in placed]
+        assert all(not np.any(masks[0] & mask) for mask in masks[1:5])
+        assert placed[5].target[1] > region[1] + 0.25 * (region[3] - region[1])
+        reverse = c._ren_cong_pierce([("⿱", "从", "丛"), "人"], region)
+        assert [p.target for p in reverse] == [p.target for p in placed[1:] + placed[:1]]
+        for p in placed:
+            for ct in p.part.contours:
+                assert ct.light.shape == ct.heavy.shape
+                assert np.isfinite(ct.heavy).all()
+    for ct, (light, heavy) in zip([ct for p in (fire, san) for ct in p.contours], originals):
+        assert np.array_equal(ct.light, light)
+        assert np.array_equal(ct.heavy, heavy)
+
+
+@pytest.mark.parametrize("style", ["woodblock", "regular"])
+def test_surgical_cut_rejects_changed_outline(style):
+    c = native_composer(style)
+    fire = c.font.glyph("爽")
+    # The recorded boundary runs must not be applied to a replacement font.
+    changed = compose.Part([compose.replace(ct, light=ct.light + [20, 0]) for ct in fire.contours])
+    assert c._ren_cong_cut(changed, "spine") is None
+
+
+@pytest.mark.parametrize("excluded", ["爽", "傘"])
+def test_native_donors_respect_exclusion(excluded):
+    c = native_composer("regular")
+    c.exclude.add(excluded)
+    parts = c._ren_cong_pierce(["人", ("⿱", "从", "丛")], (0., 0., 1000., 1000.))
+    assert parts
+    assert all(excluded not in p.origin for p in parts)
 
 
 def test_ren_cong_pierce_ignores_other_pairs_and_noted_stack():

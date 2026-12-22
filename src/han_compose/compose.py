@@ -675,6 +675,12 @@ def _host_chain_cuts() -> dict:
     return json.loads((ROOT / "js" / "src" / "host-chain-cuts.json").read_text(encoding="utf-8"))
 
 
+@cache
+def _ren_cong_cuts() -> dict:
+    """Native boundary cuts shared with the JavaScript composer."""
+    return json.loads((ROOT / "js" / "src" / "ren-cong-cuts.json").read_text(encoding="utf-8"))
+
+
 def reconnected(contours: list[Contour], runs: list[list[int]]) -> Contour:
     """One contour joined from runs of segments, each `[contour, first, last]`: from the end of
     segment `first` along every segment to `last` (`js/`'s `reconnectStroke`)."""
@@ -6034,57 +6040,84 @@ class Composer:
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
 
-    def _ren_cong_spine(self) -> tuple[Part, str, float] | None:
-        """Vertical-stemmed 人 (straight upper stem, low-splitting legs) lifted from a fire glyph
-        whose flanking dots are separate contours (火, else 炭's lower-right fire, else 炎's top
-        fire), with its upper-stem x-centre as a fraction of its width."""
-        def stem_frac(part: Part) -> float:
-            x0, y0, x1, y1 = part.box
-            w, h = max(x1 - x0, 1.0), max(y1 - y0, 1.0)
-            top_xs = [p[0] for c in part.contours for p in c.light if p[1] >= y0 + 0.65 * h]
-            if not top_xs:
-                return 0.50
-            frac = ((min(top_xs) + max(top_xs)) / 2.0 - x0) / w
-            return min(0.56, max(0.44, frac))
-
-        huo = None if "火" in self.exclude else self.font.glyph("火")
-        if huo is not None and len(huo.contours) >= 3:
-            h = huo.box[3] - huo.box[1]
-            kept = [c for c in huo.contours if (c.box[3] - c.box[1]) >= 0.55 * h]
-            if kept:
-                part = Part(kept)
-                return part, "火", stem_frac(part)
-        tan = None if "炭" in self.exclude else self.font.glyph("炭")
-        if tan is not None and len(tan.contours) >= 5:
-            kept = [c for c in tan.contours
-                    if c.box[0] > 200 and c.box[1] < 50
-                    and (c.box[2] - c.box[0]) > 400 and (c.box[3] - c.box[1]) > 350]
-            if len(kept) == 1:
-                part = Part(kept)
-                return part, "炭", stem_frac(part)
-        yan = None if "炎" in self.exclude else self.font.glyph("炎")
-        if yan is not None and len(yan.contours) >= 5:
-            kept = [c for c in yan.contours
-                    if c.box[3] > 800
-                    and (c.box[2] - c.box[0]) > 500 and (c.box[3] - c.box[1]) > 450]
-            if len(kept) == 1:
-                part = Part(kept)
-                return part, "炎", stem_frac(part)
-        return None
-
-    def _ren_cong_flank(self) -> tuple[Part, str] | None:
-        """Dot-ended left 人 of 从, whose short right dot matches the four small 人s of ⿻人⿱从丛."""
-        cong = None if "从" in self.exclude else self.font.glyph("从")
-        if cong is None or len(cong.contours) < 2:
+    def _ren_cong_cut(self, glyph: Part, name: str) -> Part | None:
+        """Reconnect native boundaries across 爽's top bar or 傘's central stem."""
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        entry = _ren_cong_cuts().get(style, {}).get(name)
+        if entry is None:
             return None
-        mid = (cong.box[0] + cong.box[2]) / 2.0
-        left = [c for c in cong.contours if c.box[2] <= mid + 40 and (c.box[0] + c.box[2]) / 2.0 < mid]
-        return (Part(left), "从") if left else None
+        runs = entry["runs"]
+        # These cuts describe pinned native outlines, never an unrelated fallback's topology.
+        if len(glyph.contours) != entry["count"]:
+            return None
+        for index, bounds, count in entry["guards"]:
+            contour = glyph.contours[index]
+            if (len(_segments(contour.ops, contour.light)) != count
+                    or any(abs(a - b) > 1 for a, b in zip(contour.box, bounds))):
+                return None
+        return Part([reconnected(glyph.contours, runs)])
+
+    def _ren_cong_spine(self) -> tuple[Part, str, float] | None:
+        """爽's low-forked spine, with detached-dot 火 as a fallback."""
+        part, donor = None, "爽"
+        shuang = None if "爽" in self.exclude else self.font.glyph("爽")
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        if shuang is not None:
+            part = self._ren_cong_cut(shuang, "spine")
+            if part is None and style in ("sans", "serif"):
+                h = shuang.box[3] - shuang.box[1]
+                kept = [c for c in shuang.contours if c.box[3] - c.box[1] >= 0.55 * h]
+                if kept:
+                    part = Part(kept)
+        if part is None:
+            donor = "火"
+            huo = None if "火" in self.exclude else self.font.glyph("火")
+            if huo is None or len(huo.contours) < 3:
+                return None
+            h = huo.box[3] - huo.box[1]
+            kept = [c for c in huo.contours if c.box[3] - c.box[1] >= 0.55 * h]
+            if not kept:
+                return None
+            part = Part(kept)
+        x0, y0, x1, y1 = part.box
+        top_xs = [p[0] for c in part.contours for p in c.light if p[1] >= y0 + 0.8 * (y1 - y0)]
+        stem_x = ((min(top_xs) + max(top_xs)) / 2 - x0) / max(x1 - x0, 1)
+        return part, donor, stem_x
+
+    def _ren_cong_flanks(self) -> tuple[list[Part], Part | None, float] | None:
+        """傘's four small 人, in reading order, and its horizontal bar without the handle."""
+        san = None if "傘" in self.exclude else self.font.glyph("傘")
+        if san is None:
+            return None
+        x0, y0, x1, y1 = san.box
+        w, h = x1 - x0, y1 - y0
+        small = [c for c in san.contours if c.box[2] - c.box[0] < 0.48 * w
+                 and c.box[3] - c.box[1] < 0.35 * h]
+        if len(small) not in (4, 8):
+            return None
+        mid_x = (x0 + x1) / 2
+        groups = [[], [], [], []]
+        for side in (0, 1):
+            column = [c for c in small if ((c.box[0] + c.box[2]) / 2 >= mid_x) == bool(side)]
+            if len(column) != len(small) // 2:
+                return None
+            column.sort(key=lambda c: -(c.box[1] + c.box[3]))
+            half = len(column) // 2
+            groups[side], groups[side + 2] = column[:half], column[half:]
+        bar = self._ren_cong_cut(san, "bar")
+        if bar is None:
+            bars = [c for c in san.contours if c.box[2] - c.box[0] > 0.7 * w
+                    and c.box[3] - c.box[1] < 0.15 * h]
+            bar = Part(bars) if len(bars) == 1 else None
+        stem = max(san.contours, key=lambda c: c.box[3] - c.box[1])
+        xs = [p[0] for p in stem.light if p[1] >= stem.box[1] + 0.8 * (stem.box[3] - stem.box[1])]
+        axis = (min(xs) + max(xs)) / 2
+        return [Part(group) for group in groups], bar, axis
 
     def _ren_cong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿻人⿱从丛 (and symmetric ⿻⿱从丛人, as in the 𠁊/爽 variant ⿱亠⿻人⿱从丛)
-        with a vertical-stemmed central 人 running full height, dot-ended 从/丛 pairs flanking its
-        stem on left and right, and 丛's horizontal bar crossing 人 above its spreading legs."""
+        with a native low-forked spine and 傘's four native small 人 and bar. The flanks share one
+        scale so their individual proportions survive narrow placements."""
         if len(children) != 2:
             return None
         def is_cong_stack(n: Node) -> bool:
@@ -6097,20 +6130,34 @@ class Composer:
             return None
         box = lambda b: mapped(b, (0.0, 0.0, 1.0, 1.0), region)
         spine = self._ren_cong_spine()
-        flank = self._ren_cong_flank()
+        flanks = self._ren_cong_flanks()
         stem_x = spine[2] if spine is not None else 0.50
-        left_x1, right_x0 = stem_x - 0.09, stem_x + 0.09
-        ren = ([Placed(spine[0], spine[0].box, region, native=self.ink(spine[1]), origin=f"pierce {spine[1]}")]
+        ren = ([Placed(spine[0], spine[0].box, region, native=self.ink(spine[1]), origin=f"pierce {spine[1]}", fixed=True)]
                if spine is not None else self._node("人", region))
-        def draw_small(b: Box) -> list[Placed]:
-            if flank is not None:
-                return [Placed(flank[0], flank[0].box, b, native=self.ink(flank[1]), origin=f"flank {flank[1]}")]
-            return self._node("人", b)
-        top = draw_small(box((0.05, 0.67, left_x1, 0.99))) + draw_small(box((right_x0, 0.67, 0.95, 0.99)))
-        bot = (draw_small(box((0.05, 0.39, left_x1, 0.70)))
-               + draw_small(box((right_x0, 0.39, 0.95, 0.70)))
-               + self._node("一", box((0.02, 0.28, 0.98, 0.39))))
-        stack = top + bot
+        if flanks is not None:
+            pieces, bar, axis = flanks
+            frame = Part([c for p in pieces for c in p.contours]).box
+            reach = max(axis - frame[0], frame[2] - axis)
+            frame = (axis - reach, frame[1], axis + reach, frame[3])
+            target = box((stem_x - 0.39, 0.42, stem_x + 0.39, 0.96))
+            stack = []
+            for i, p in enumerate(pieces):
+                placed_box = mapped(p.box, frame, target)
+                dx = (-0.025 if i % 2 == 0 else 0.025) * (region[2] - region[0])
+                placed_box = (placed_box[0] + dx, placed_box[1], placed_box[2] + dx, placed_box[3])
+                stack.append(Placed(p, p.box, placed_box, native=self.ink("傘"), origin="flank 傘", fixed=True))
+        else:
+            bar = None
+            stack = [p for b in ((0.05, 0.67, stem_x - 0.09, 0.99),
+                                 (stem_x + 0.09, 0.67, 0.95, 0.99),
+                                 (0.05, 0.39, stem_x - 0.09, 0.70),
+                                 (stem_x + 0.09, 0.39, 0.95, 0.70)) for p in self._node("人", box(b))]
+        if bar is not None and spine is not None:
+            height = (bar.box[3] - bar.box[1]) / (spine[0].box[3] - spine[0].box[1])
+            stack.append(Placed(bar, bar.box, box((0.02, 0.29, 0.98, 0.29 + height)),
+                                native=self.ink("傘"), origin="bar 傘", fixed=True))
+        else:
+            stack.extend(self._node("一", box((0.02, 0.28, 0.98, 0.39))))
         return (ren + stack) if ren_idx == 0 else (stack + ren)
 
     def _stem_seated(self, children: list[Node], region: Box) -> Node | None:
