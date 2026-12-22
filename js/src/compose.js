@@ -9079,10 +9079,12 @@ export class Composer {
           const p01 = this.predict(binOp, [children[0], children[1]])
           const p12 = this.predict(binOp, [children[1], children[2]])
           if (!p01 || !p12) return null
-          const pairOverlap = p => {
+          const pairOverlap = (p, w0, w1) => {
             const f = union(p), s = Math.max(f[3] - f[1], 1)
             const raw = (p[1][3] - p[0][1]) / s
-            return raw > 0.08 ? Math.min(0.14, raw * 0.5) : 0
+            if (raw <= 0.08) return 0
+            const pairSpan = (w0 + w1) * fit + gap
+            return Math.min(0.22, raw) * pairSpan + gap
           }
           return {
             acrossBoxes: [
@@ -9090,7 +9092,9 @@ export class Composer {
               [0, 1, 2, 3].map(k => (p01[1][k] + p12[0][k]) / 2),
               p12[1],
             ],
-            interlock: op === '⿳' ? [pairOverlap(p01), pairOverlap(p12)] : [0, 0],
+            interlock: op === '⿳'
+              ? [pairOverlap(p01, weights[0], weights[1]), pairOverlap(p12, weights[1], weights[2])]
+              : [0, 0],
           }
         })()
       : null
@@ -9152,14 +9156,18 @@ export class Composer {
       }
       const declared = typeof child === 'string' ? this.declaredParts(child, target) : null
       if (declared) { groups.push(this.cutInCell(child, declared, target, op, i, children.length)); return }
-      let part = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      const mHost = contextualFive ? null : (i === 1 ? middleCover : null) ?? this.host(op, i, child, [...children.slice(0, i), ...children.slice(i + 1)], target)
+      const tArch = !mHost && !contextualFive && op === '⿳' && i === 1 && interlock?.[1] > 0
+        ? this.host('⿱', 0, child, [children[2]], target)
+        : null
+      let part = mHost ?? tArch
       if (compactHui && i === 1 && part?.record.v === 0) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
       // the width of the cell it belongs in). A dot keeps the size and place its host gives it.
       const source = part ? this.pieceFor(child, part.piece) : undefined
-      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
+      if (part) groups.push([{ ...placed(source, source.box, DOTS.has(child) ? dotBox(source.box, this.face, region, target, axis) : fitted(source.box, target, Math.max(C.STRETCH, C.CELL_STRETCH)), this.ink(part.record.h), `host ${part.record.h}`), ...(axis === 1 && !tArch ? { gap: part.record.g } : {}), ...(i === 1 && resizedCover ? { sharedFrame: 'middle-canopy' } : {}) }])
       else {
         const prevLeft = this.leftColumn
         if (axis === 0 && i === 0 && Array.isArray(child) && (child[0] === '⿱' || child[0] === '⿳')) {
