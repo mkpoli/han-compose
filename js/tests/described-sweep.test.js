@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { compose } from '../src/loader.js'
 import { componentParts } from '../src/component-forms.js'
+import { rings } from '../src/geometry.js'
 import { character, files, layout, ops, records, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 
@@ -40,6 +41,19 @@ const source = () => sourceOver({
   ...shards('g', Object.entries(glyphs)),
 })
 const right = box => box[0] + box[2], bottom = box => box[1] + box[3]
+
+function inside([x, y], polygon) {
+  let hit = false
+  for (let i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
+    const [ax, ay, bx, by] = [polygon[j], polygon[j + 1], polygon[i], polygon[i + 1]]
+    if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) hit = !hit
+  }
+  return hit
+}
+
+const interpolate = (contour, weight) => contour.light.map((v, i) => v + (contour.heavy[i] - v) * weight)
+const signedArea = points => points.reduce((sum, x, i) => i % 2 ? sum :
+  sum + x * points[(i + 3) % points.length] - points[(i + 2) % points.length] * points[i + 1], 0) / 2
 
 describe('a described lower-left enclosure with no kin', () => {
   it('sets the enclosed part beside the upper part, over the foot', async () => {
@@ -106,5 +120,41 @@ describe('a described lower-left enclosure with no kin', () => {
     expect(page).toBeDefined()
     expect(page[0]).toBeGreaterThan(right(sun))
     expect(page[3]).toBeGreaterThan(600)
+  })
+
+  it('buries the sweep cut inside the diagonal at both VF masters and intermediate weights', () => {
+    for (const style of ['sans', 'serif', 'woodblock']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      const [pie, sweep] = foot.part.contours
+      for (const weight of [0, .25, .5, .75, 1]) {
+        const piePoints = interpolate(pie, weight), sweepPoints = interpolate(sweep, weight)
+        const [polygon] = rings([pie], [piePoints], 128)
+        const start = sweepPoints.slice(0, 2)
+        const end = sweepPoints.slice(-2).every((v, i) => v === start[i]) ? sweepPoints.slice(-4, -2) : sweepPoints.slice(-2)
+        // An exposed closing chord is the serif/woodblock shoulder (and the heavy Sans step).
+        for (const t of [.1, .25, .5, .75, .9]) {
+          expect(inside(start.map((v, i) => v + (end[i] - v) * t), polygon)).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('keeps the diagonal end inside the sweep with matching nonzero winding in every face', () => {
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      for (const weight of [0, .5, 1]) {
+        const points = foot.part.contours.map(c => interpolate(c, weight))
+        const [pie, sweep] = rings(foot.part.contours, points, 128)
+        expect(Math.sign(signedArea(pie))).toBe(Math.sign(signedArea(sweep)))
+        // A diagonal tip outside the sweep produces a sliver or a downward fork.
+        const low = Math.min(...pie.filter((_, i) => i % 2))
+        for (let i = 0; i < pie.length; i += 2) {
+          if (pie[i + 1] <= low + .01) expect(inside([pie[i], pie[i + 1]], sweep)).toBe(true)
+        }
+      }
+      if (style === 'sans' || style === 'serif') {
+        expect(foot.part.contours.every(c => c.light.length === c.heavy.length && c.light.some((v, i) => v !== c.heavy[i]))).toBe(true)
+      }
+    }
   })
 })

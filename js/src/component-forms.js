@@ -237,9 +237,11 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   map.set('⿱㇒罒', form)
 }
 // 2-part grouped lower-left sweep foot ⿽𬼂丶 (bottom of R+1C14 ⿺⿱日⿽𬼂丶頁), built from native strokes across all six faces.
-for (const [style, groups] of Object.entries(describedSweepForms)) {
+for (const [style, { groups, inkLengths }] of Object.entries(describedSweepForms)) {
   const donors = style === 'sans' || style === 'serif' ? ['走', '辶'] : ['丿', '辶']
-  const form = { ...formOf(groups), donors }
+  const form = { ...formOf(groups), donors, ink: inkLengths.reduce((sum, length) => sum + length, 0) }
+  // The connector's hidden cuts preserve its native density and the surrounding glyph weights.
+  form.parts.forEach((part, i) => { part.inkLength = inkLengths[i] })
   ;(styles[style] ??= new Map()).set('⿽𬼂丶', form)
 }
 // Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
