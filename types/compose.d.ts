@@ -1449,6 +1449,12 @@ export declare class Composer {
     shangPierceBoxes(children: any, region: any): any[][] | null;
     /** Draws ⿻丄𬺣 (and symmetric ⿻𬺣丄 / ⿻丄⿱口一) with 丄 piercing from top to bottom to form 土. */
     shangPierce(children: any, region: any): any;
+    /** Target boxes for ⿵冂⿱丄X (such as ⿵冂⿱丄乂) where 丄's vertical stem penetrates
+     *  upward through 冂's top horizontal bar while 丄's crossbar and X sit inside 冂's cavity. */
+    shangJiongPenetrateBoxes(children: any, region: any): any[][] | null;
+    /** Draws ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄 penetrating
+     *  upward through 冂's top bar into the top of `region`, and X seated in 冂's lower cavity. */
+    shangJiongPenetrate(children: any, region: any): any;
     /** Target boxes for 久 piercing through the top bar of 冂 (⿻久冂 / ⿻冂久, the 肉 variant 𮌇):
      *  冂 sits in the lower 87% of the region while 久 spans from the top of the region into 冂's
      *  interior cavity so its first 撇 pierces above 冂's top bar and its ㇇/乀 stay inside 冂. */
