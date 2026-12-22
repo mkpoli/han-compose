@@ -10610,9 +10610,10 @@ export class Composer {
         const stemLo = t[0] + (Math.min(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
         const stemHi = t[0] + (Math.max(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
         const gap = 0.032 * w, flankW = 0.315 * w
+        const rightNudge = this.fontStyle === 'woodblock' ? -0.045 * w : 0
         leftX1 = stemLo - gap
         leftX0 = Math.max(x0 + 0.09 * w, leftX1 - flankW)
-        rightX0 = stemHi + gap
+        rightX0 = stemHi + gap + rightNudge
         rightX1 = Math.min(x1 - 0.11 * w, rightX0 + flankW)
       }
       // Calligraphic/carved faces slant horizontal strokes upward left-to-right (bottom-left to
