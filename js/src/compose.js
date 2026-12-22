@@ -1471,11 +1471,11 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
-    if (node === '𠁊') { for (const ch of ['𠁊', '夫', '夾', '从', '大', '一']) out.add(ch) }
+    if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
       const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
-      if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '夾', '从', '大', '一']) out.add(ch) }
+      if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
       const own = STROKE_ALIASES[node]
@@ -10490,9 +10490,24 @@ export class Composer {
       sans: { index: 2, hash: 'a1851fa34ea201630b38b36fcf4625bbf3cd05c516f64f2d186f635701689daf', stem: [[8, 10], [13, 22], [25, 27], [2, 5]], bar: [[10, 13], [22, 25]], rows: [[1, 4], [0, 3]] },
     }
     const fuCuts = {
-      'pen-writing': { hash: '928b1f70f883b05f4c532eb6e2e53b8d913db0fd2e344f1b9fc0395a9749ea76', stem: [[6, 7], [13, 21], [30, 31], [40, 50]], bar: [[0, 6], [31, 40]], top: [[7, 13], [21, 30]] },
-      woodblock: { hash: '8e07690cf585150697cdd93d4eb25d37bb0d20a5d2141b81cbae706c21eb963a', stem: [[0, 4], [8, 9], [13, 17], [21, 22], [26, 30]], bar: [[4, 8], [22, 26]], top: [[9, 13], [17, 21]] },
-      fangsong: { hash: '8ce748c27b99b49263d57a653faf628f74d4942c04e638aa14bace11e9f1b4b6', stem: [[0, 5], [13, 14], [19, 32], [42, 44], [55, 72]], bar: [[5, 13], [44, 55]], top: [[14, 19], [32, 42]] },
+      'pen-writing': {
+        hash: '928b1f70f883b05f4c532eb6e2e53b8d913db0fd2e344f1b9fc0395a9749ea76',
+        shaft: [[6, 7], [13, 21], [30, 31]], top: [[7, 13], [21, 30]],
+        yiIdx: 3, yiHash: '08e3b762f7733960d982b7a05ec3e847000ddb6ee563c79eae813ada78c1851d',
+        yiLegs: [[6, 12], [20, 28]], yiBar: [[0, 6], [12, 20]],
+      },
+      woodblock: {
+        hash: '8e07690cf585150697cdd93d4eb25d37bb0d20a5d2141b81cbae706c21eb963a',
+        shaft: [[8, 9], [13, 17], [21, 22]], top: [[9, 13], [17, 21]],
+        yiIdx: 0, yiHash: '0b328f18f2e465d462a02eb5b4abdb6f05773e324c11bf629e78b0968b945cc6',
+        yiLegs: [[0, 5], [9, 12], [16, 19]], yiBar: [[5, 9], [12, 16]],
+      },
+      fangsong: {
+        hash: '8ce748c27b99b49263d57a653faf628f74d4942c04e638aa14bace11e9f1b4b6',
+        shaft: [[13, 14], [19, 32], [42, 44]], top: [[14, 19], [32, 42]],
+        yiIdx: 1, yiHash: '91dc180ddb20cabd44381125332adfc724c52c3fde4c6b963776a6f72eeed73f',
+        yiLegs: [[11, 16], [26, 47], [0, 4]], yiBar: [[4, 11], [16, 26]],
+      },
     }
     const nativeSpec = nativeCuts[this.fontStyle]
     const native = nativeSpec && !this.excluded('𠁊') && this.glyph('𠁊')
@@ -10501,9 +10516,8 @@ export class Composer {
     const glyph = native || (!this.excluded(donor) && this.own(donor) && this.glyph(donor))
     const index = native ? spec.index : 0
     if (!glyph || !spec || outlineDigest(this.glyphRecord(donor).p) !== spec.hash) return null
-    const section = spans => derived(glyph, [contourSections(glyph.contours, ...spans.map(([a, b]) => [index, a, b]))])
+    const section = (g, idx, spans) => derived(g, [contourSections(g.contours, ...spans.map(([a, b]) => [idx, a, b]))])
     const place = (part, target, origin = donor) => placed(part, part.box, target, partInk(part), `flanked ${origin}`)
-    const stem = section(spec.stem), bar = section(spec.bar)
     let frameParts, upper, lower
 
     if (native && frame === '夫' && !hasBottomBar) {
@@ -10515,15 +10529,32 @@ export class Composer {
       lower = spec.rows[1].map(i => atNative(derived(glyph, [glyph.contours[i]])))
     } else {
       const frameBox = box(0.04, 0, 0.96, 0.98)
-      frameParts = [place(stem, native ? mapped(stem.box, glyph.box, frameBox) : frameBox)]
-      // 夫's unaltered fork is higher than 𠁊's; seat 一 at that crossing.
-      const floor = native ? 0.35 : 0.51
-      const seatedBar = () => place(bar, mapped(bar.box,
-        [bar.box[0], stem.box[1], bar.box[2], stem.box[3]], box(0.04, 0, 0.96, 0.98)))
+      const floor = 0.35
+      let seatedBar
+      if (native) {
+        const stem = section(glyph, index, spec.stem), bar = section(glyph, index, spec.bar)
+        frameParts = [place(stem, mapped(stem.box, glyph.box, frameBox))]
+        seatedBar = () => place(bar, mapped(bar.box, [bar.box[0], stem.box[1], bar.box[2], stem.box[3]], frameBox))
+      } else {
+        const yi = !this.excluded('奕') && this.own('奕') && this.glyph('奕')
+        if (!yi || outlineDigest(this.glyphRecord('奕').p) !== spec.yiHash) return null
+        // Combine 奕's unwarped low-fork 大 (bar at ~0.34, matching 𠁊) with 夫's straight upper shaft.
+        const yiLegs = section(yi, spec.yiIdx, spec.yiLegs)
+        const yiBar = section(yi, spec.yiIdx, spec.yiBar)
+        const shaft = section(glyph, 0, spec.shaft)
+        const yiFrame = [yiLegs.box[0], yiLegs.box[1], yiLegs.box[2], yi.box[3]]
+        const legsTarget = mapped(yiLegs.box, yiFrame, frameBox)
+        const barTarget = mapped(yiBar.box, yiFrame, frameBox)
+        const shaftW = (shaft.box[2] - shaft.box[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
+        const cx = (legsTarget[0] + legsTarget[2]) / 2
+        const shaftBox = [cx - shaftW / 2, barTarget[1], cx + shaftW / 2, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
+        frameParts = [place(yiLegs, legsTarget, '奕'), place(shaft, shaftBox, '夫')]
+        seatedBar = () => place(yiBar, barTarget, '奕')
+      }
       if (frame === '夫') frameParts.push(seatedBar())
       if (frame !== '人') {
-        const top = native ? null : section(spec.top)
-        frameParts.push(...(top ? [place(top, box(0.12, 0.85, 0.88, 0.93))] : this.node('一', box(0.12, 0.85, 0.88, 0.93))))
+        const top = native ? null : section(glyph, 0, spec.top)
+        frameParts.push(...(top ? [place(top, box(0.12, 0.84, 0.88, 0.92))] : this.node('一', box(0.12, 0.84, 0.88, 0.92))))
       }
       let rows
       if (native) rows = spec.rows.map(row => row.map(i => derived(glyph, [glyph.contours[i]])))
@@ -10540,7 +10571,7 @@ export class Composer {
         if (halves.some(cs => !cs.length)) return null
         rows = [halves.map(cs => derived(pair, cs)), halves.map(cs => derived(pair, cs))]
       }
-      const ceiling = frame === '人' ? 0.98 : 0.86
+      const ceiling = frame === '人' ? 0.97 : 0.82
       const mid = (ceiling + floor) / 2
       const row = (parts, bottom, top) => parts.map((part, i) =>
         place(part, i === 0 ? box(0.07, bottom, 0.43, top) : box(0.56, bottom, 0.92, top), native ? donor : '夾'))

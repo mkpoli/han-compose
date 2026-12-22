@@ -24,7 +24,7 @@ it('preloads the frame and flank donors for literal and encoded #815 forms', () 
   ]) {
     for (const style of styles) {
       const donors = designedSources(tree, style)
-      for (const ch of ['𠁊', '夫', '夾', '大', '一']) expect(donors).toContain(ch)
+      for (const ch of ['𠁊', '夫', '奕', '夾', '大', '一']) expect(donors).toContain(ch)
     }
   }
 })
@@ -41,23 +41,30 @@ for (const fontStyle of styles) {
     const frame = separate.parts.filter(p => p.leaf === 1)
     const upper = separate.parts.filter(p => p.leaf === 2)
     const lower = separate.parts.filter(p => p.leaf === 3)
-    expect(frame).toHaveLength(1)
+    const isNative = nativeStyles.has(fontStyle)
+    expect(frame).toHaveLength(isNative ? 1 : 2)
     expect(upper).toHaveLength(2)
     expect(lower).toHaveLength(3)
+    const fx0 = Math.min(...frame.map(p => p.box[0]))
+    const fy0 = Math.min(...frame.map(p => p.box[1]))
+    const fx1 = Math.max(...frame.map(p => p.box[0] + p.box[2]))
+    const fy1 = Math.max(...frame.map(p => p.box[1] + p.box[3]))
+    const body = [fx0, fy0, fx1 - fx0, fy1 - fy0]
     const flanks = [...upper, ...lower.slice(0, 2)]
     for (const p of flanks) {
       expect(p.box.every(Number.isFinite)).toBe(true)
       // Each 人 fills its row: a tiny fitted chevron must not pass this check.
-      expect(p.box[3] / frame[0].box[3]).toBeGreaterThan(0.20)
-      expect(p.box[2] / frame[0].box[2]).toBeGreaterThan(0.30)
+      expect(p.box[3] / body[3]).toBeGreaterThan(0.24)
+      expect(p.box[2] / body[2]).toBeGreaterThan(0.30)
     }
     for (const row of [upper, lower.slice(0, 2)]) {
       expect(row[0].box[0] + row[0].box[2]).toBeLessThan(row[1].box[0])
       expect(Math.abs(row[0].box[1] - row[1].box[1])).toBeLessThan(20)
     }
-    const bar = lower[2].box, body = frame[0].box
+    const bar = lower[2].box
     expect(bar[2] / body[2]).toBeGreaterThan(0.8)
-    expect(bar[1]).toBeGreaterThan(body[1] + body[3] * 0.4)
+    // Lower bar sits cleanly in the lower third (~0.35 from bottom, i.e. >0.55 down from top in SVG Y-down).
+    expect(bar[1]).toBeGreaterThan(body[1] + body[3] * 0.55)
     expect(bar[1] + bar[3]).toBeLessThan(body[1] + body[3] * 0.85)
   }, 30000)
 
@@ -67,7 +74,8 @@ for (const fontStyle of styles) {
     const composer = new Composer(src.store(), { fontStyle })
     const parts = composer.flankedPeopleOverlay(['人', ['⿱', '从', '丛']], [0, 0, 1000, 1000])
     expect(parts).not.toBeNull()
-    const donorName = nativeStyles.has(fontStyle) ? '𠁊' : '夫'
+    const isNative = nativeStyles.has(fontStyle)
+    const donorName = isNative ? '𠁊' : '奕'
     const donor = composer.glyph(donorName)
     const stem = parts[0].part
     // A piecewise coordinate remap changes these Bézier controls and produces the pinched legs.
@@ -76,12 +84,12 @@ for (const fontStyle of styles) {
         .filter(([op]) => op === 'Q' || op === 'C').map(s => JSON.stringify(s))
       const original = new Set(curves(donor))
       const kept = curves(stem)
-      expect(kept.length).toBeGreaterThan(4)
+      expect(kept.length).toBeGreaterThan(3)
       for (const curve of kept) expect(original.has(curve)).toBe(true)
     }
     const [x0, y0, x1, y1] = stem.box
     expect(x1 - x0).toBeGreaterThan(600)
-    expect(y1 - y0).toBeGreaterThan(700)
+    expect(y1 - y0).toBeGreaterThan(isNative ? 700 : 380)
     for (const contour of stem.contours) expect(pointsBox(contour.light).every(Number.isFinite)).toBe(true)
     // A different font can have the same command counts; section cuts require the known outline.
     const originalRecord = composer.glyphRecord.bind(composer)
