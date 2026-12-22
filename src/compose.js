@@ -1506,6 +1506,12 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
+    if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
+      const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
+      const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
+      if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
+    }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
       const own = STROKE_ALIASES[node]
       if (own) out.add(own)
@@ -10943,6 +10949,8 @@ export class Composer {
     if (pierced) return pierced
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
+    const flanked = nonTrivialNote ? null : this.flankedPeopleOverlay(children, region)
+    if (flanked) return flanked
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -10999,6 +11007,179 @@ export class Composer {
       if (shape === '|') return ['⿲', pair[1], stem, pair[2]]
     }
     return null
+  }
+
+  /** Four flanking 人 around a smooth native frame. 𠁊 supplies its own four people;
+   *  faces without it use the two compact people in 夾 and the unwarped curves of 夫.
+   *  Bars and rows stay with the leaves that write them, including separate drawings. */
+  flankedPeopleOverlay(children, region) {
+    if (children.length !== 2) return null
+    const frameIdx = children.findIndex(c => ['人', '大', '夫'].includes(c))
+    if (frameIdx < 0) return null
+    const frame = children[frameIdx], grid = children[1 - frameIdx]
+    const isCongPair = Array.isArray(grid) && !grid.note && grid[0] === '⿱' && grid.length === 3
+      && grid[1] === '从' && (grid[2] === '丛' || grid[2] === '从')
+    const isFour = grid === '𠈌'
+    if (!isCongPair && !isFour) return null
+    const hasBottomBar = isCongPair && grid[2] === '丛'
+    const [x0, y0, x1, y1] = region
+    const w = x1 - x0, h = y1 - y0
+    const box = (l, b, r, t) => [x0 + l * w, y0 + b * h, x0 + r * w, y0 + t * h]
+
+    // Sections follow the native outlines through their bar intersections. Only the
+    // bar branches are omitted; every curved segment of the two legs stays intact.
+    const nativeCuts = {
+      regular: { index: 0, hash: '98039a1655748a82a5380d50b27f6b2c678f0a29f024224f47371ae0d6428171', stem: [[4, 6], [12, 28], [34, 36], [42, 49]], bar: [[6, 12], [28, 34]], rows: [[1, 3], [2, 4]] },
+      serif: { index: 4, hash: 'f4eec2cfab614ba27aa6865cedeb04637a3722c8f55861eb60641e9cfad4c568', stem: [[8, 10], [16, 24], [27, 29], [32, 33], [0, 2]], bar: [[10, 16], [24, 27]], rows: [[0, 2], [1, 3]] },
+      sans: { index: 2, hash: 'a1851fa34ea201630b38b36fcf4625bbf3cd05c516f64f2d186f635701689daf', stem: [[8, 10], [13, 22], [25, 27], [2, 5]], bar: [[10, 13], [22, 25]], rows: [[1, 4], [0, 3]] },
+    }
+    const fuCuts = {
+      'pen-writing': {
+        hash: '928b1f70f883b05f4c532eb6e2e53b8d913db0fd2e344f1b9fc0395a9749ea76',
+        shaft: [[6, 7], [13, 21], [30, 31]], top: [[7, 13], [21, 30]],
+        yiIdx: 3, yiHash: '08e3b762f7733960d982b7a05ec3e847000ddb6ee563c79eae813ada78c1851d',
+        yiLegs: [[20, 28]], yiBar: [[0, 6], [12, 20]],
+      },
+      woodblock: {
+        hash: '8e07690cf585150697cdd93d4eb25d37bb0d20a5d2141b81cbae706c21eb963a',
+        shaft: [[8, 9], [13, 17], [21, 22]], top: [[9, 13], [17, 21]],
+        yiIdx: 0, yiHash: '0b328f18f2e465d462a02eb5b4abdb6f05773e324c11bf629e78b0968b945cc6',
+        yiLegs: [[0, 5], [16, 19]], yiBar: [[5, 9], [12, 16]],
+      },
+      fangsong: {
+        hash: '8ce748c27b99b49263d57a653faf628f74d4942c04e638aa14bace11e9f1b4b6',
+        shaft: [[13, 14], [19, 32], [42, 44]], top: [[14, 19], [32, 42]],
+        yiIdx: 1, yiHash: '91dc180ddb20cabd44381125332adfc724c52c3fde4c6b963776a6f72eeed73f',
+        yiLegs: [[26, 47], [0, 4]], yiBar: [[4, 11], [16, 26]],
+      },
+    }
+    const nativeSpec = nativeCuts[this.fontStyle]
+    const native = nativeSpec && !this.excluded('𠁊') && this.glyph('𠁊')
+    const spec = native ? nativeSpec : fuCuts[this.fontStyle]
+    const donor = native ? '𠁊' : '夫'
+    const glyph = native || (!this.excluded(donor) && this.own(donor) && this.glyph(donor))
+    const index = native ? spec.index : 0
+    if (!glyph || !spec || outlineDigest(this.glyphRecord(donor).p) !== spec.hash) return null
+    const section = (g, idx, spans) => derived(g, [contourSections(g.contours, ...spans.map(([a, b]) => [idx, a, b]))])
+    const place = (part, target, origin = donor) => placed(part, part.box, target, partInk(part), `flanked ${origin}`)
+    let frameParts, upper, lower
+
+    if (native && frame === '夫' && !hasBottomBar) {
+      // Preserve the native 𠁊 geometry exactly, even when its two operands are separate.
+      const target = fitted(glyph.box, region, this.C.STRETCH)
+      const atNative = part => placed(part, part.box, mapped(part.box, glyph.box, target), partInk(glyph), `flanked ${donor}`)
+      frameParts = [atNative(derived(glyph, [glyph.contours[index]]))]
+      upper = spec.rows[0].map(i => atNative(derived(glyph, [glyph.contours[i]])))
+      lower = spec.rows[1].map(i => atNative(derived(glyph, [glyph.contours[i]])))
+    } else {
+      const frameBox = box(0.04, 0, 0.96, 0.98)
+      const floor = 0.35
+      let seatedBar
+      if (native) {
+        const stem = section(glyph, index, spec.stem), bar = section(glyph, index, spec.bar)
+        frameParts = [place(stem, mapped(stem.box, glyph.box, frameBox))]
+        seatedBar = () => place(bar, mapped(bar.box, [bar.box[0], stem.box[1], bar.box[2], stem.box[3]], frameBox))
+      } else {
+        const yi = !this.excluded('奕') && this.own('奕') && this.glyph('奕')
+        if (!yi || outlineDigest(this.glyphRecord('奕').p) !== spec.yiHash) return null
+        // Combine 奕's unwarped low-fork 大 (bar at ~0.34, matching 𠁊) with 夫's straight upper shaft.
+        const yiLegs = section(yi, spec.yiIdx, spec.yiLegs)
+        const yiBar = section(yi, spec.yiIdx, spec.yiBar)
+        const shaft = section(glyph, 0, spec.shaft)
+        const yiFrame = [yiLegs.box[0], yiLegs.box[1], yiLegs.box[2], yi.box[3]]
+        const legsTarget = mapped(yiLegs.box, yiFrame, frameBox)
+        const barTarget = mapped(yiBar.box, yiFrame, frameBox)
+        // Align the bottom of 夫's vertical shaft directly to the top intersection of 奕's legs
+        // (ignoring the flared top brush head of 夫's shaft so the join is pixel-accurate).
+        const topY = yiLegs.box[3] - 20
+        const stubXs = []
+        for (const c of yiLegs.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] >= topY) stubXs.push(c.light[i])
+          }
+        }
+        const stubMidX = (Math.min(...stubXs) + Math.max(...stubXs)) / 2
+        const joinX = frameBox[0] + (stubMidX - yiFrame[0]) / (yiFrame[2] - yiFrame[0]) * (frameBox[2] - frameBox[0])
+        const shaftBotY = shaft.box[1] + (shaft.box[3] - shaft.box[1]) * 0.25
+        const shaftBotXs = []
+        for (const c of shaft.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] <= shaftBotY) shaftBotXs.push(c.light[i])
+          }
+        }
+        const shaftBotMid = (Math.min(...shaftBotXs) + Math.max(...shaftBotXs)) / 2
+        const scaleX = (frameBox[2] - frameBox[0]) / (yiFrame[2] - yiFrame[0])
+        const shaftLeft = joinX - (shaftBotMid - shaft.box[0]) * scaleX
+        const shaftRight = joinX + (shaft.box[2] - shaftBotMid) * scaleX
+        const shaftBox = [shaftLeft, legsTarget[3] - 0.025 * h, shaftRight, frame === '人' ? frameBox[3] - 0.02 * h : frameBox[3]]
+        frameParts = [place(yiLegs, legsTarget, '奕'), place(shaft, shaftBox, '夫')]
+        seatedBar = () => place(yiBar, barTarget, '奕')
+      }
+      if (frame === '夫') frameParts.push(seatedBar())
+      if (frame !== '人') {
+        const top = native ? null : section(glyph, 0, spec.top)
+        frameParts.push(...(top ? [place(top, box(0.12, 0.84, 0.88, 0.92))] : this.node('一', box(0.12, 0.84, 0.88, 0.92))))
+      }
+      let rows
+      if (native) rows = spec.rows.map(row => row.map(i => derived(glyph, [glyph.contours[i]])))
+      else {
+        if (this.excluded('夾') || !this.own('夾')) return null
+        const pair = this.node(['㇯', '夾', '大'], region)[0]?.part
+        if (!pair) return null
+        const mid = (pair.box[0] + pair.box[2]) / 2
+        const halves = [[], []]
+        for (const c of pair.contours) {
+          const b = pointsBox(c.light)
+          halves[Number((b[0] + b[2]) / 2 >= mid)].push(c)
+        }
+        if (halves.some(cs => !cs.length)) return null
+        rows = [halves.map(cs => derived(pair, cs)), halves.map(cs => derived(pair, cs))]
+      }
+      const ceiling = frame === '人' ? 0.97 : 0.82
+      const mid = (ceiling + floor) / 2
+      // For non-native faces, center the flanking 人 columns symmetrically around the shaft's
+      // actual mid-height stem so left and right flanks have equal spacing from the vertical stem.
+      let leftX0 = x0 + 0.07 * w, leftX1 = x0 + 0.43 * w, rightX0 = x0 + 0.56 * w, rightX1 = x0 + 0.92 * w
+      if (!native) {
+        const shaftPart = frameParts[1]
+        const sb = shaftPart.part.box
+        const midLo = sb[1] + (sb[3] - sb[1]) * 0.40, midHi = sb[1] + (sb[3] - sb[1]) * 0.60
+        const midXs = []
+        for (const c of shaftPart.part.contours) {
+          for (let i = 0; i < c.light.length; i += 2) {
+            if (c.light[i + 1] >= midLo && c.light[i + 1] <= midHi) midXs.push(c.light[i])
+          }
+        }
+        const t = shaftPart.target, s = shaftPart.source
+        const stemLo = t[0] + (Math.min(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
+        const stemHi = t[0] + (Math.max(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
+        const gap = 0.032 * w, flankW = 0.315 * w
+        const rightNudge = this.fontStyle === 'woodblock' ? -0.045 * w : 0
+        leftX1 = stemLo - gap
+        leftX0 = Math.max(x0 + 0.09 * w, leftX1 - flankW)
+        rightX0 = stemHi + gap + rightNudge
+        rightX1 = Math.min(x1 - 0.11 * w, rightX0 + flankW)
+      }
+      // Calligraphic/carved faces slant horizontal strokes upward left-to-right (bottom-left to
+      // top-right), so the right flanking pair sits higher than the left pair to stay parallel to
+      // the bars (matching native Regular 𠁊, where right 人 sits ~3% higher than left 人).
+      const slantByStyle = { regular: 0.030, 'pen-writing': 0.036, woodblock: 0.024, fangsong: 0.044 }
+      const halfSlant = (slantByStyle[this.fontStyle] ?? 0) / 2
+      const row = (parts, bottom, top) => parts.map((part, i) => {
+        const dy = i === 0 ? -halfSlant : halfSlant
+        return place(part, i === 0
+          ? [leftX0, y0 + (bottom + dy) * h, leftX1, y0 + (top + dy) * h]
+          : [rightX0, y0 + (bottom + dy) * h, rightX1, y0 + (top + dy) * h], native ? donor : '夾')
+      })
+      upper = row(rows[0], mid + 0.005, ceiling)
+      lower = row(rows[1], floor + 0.015, mid - 0.005)
+      if (hasBottomBar) lower.push(seatedBar())
+    }
+    for (const p of frameParts.slice(1)) p.sameLeaf = true
+    for (const p of upper.slice(1)) p.sameLeaf = true
+    for (const p of lower.slice(isFour ? 0 : 1)) p.sameLeaf = true
+    const gridParts = [...upper, ...lower]
+    return frameIdx === 0 ? [...frameParts, ...gridParts] : [...gridParts, ...frameParts]
   }
 
   /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the

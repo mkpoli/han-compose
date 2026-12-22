@@ -1591,6 +1591,10 @@ export declare class Composer {
      *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
      *  overlay. */
     stemSeated(children: any, region: any): any[] | null;
+    /** Four flanking 人 around a smooth native frame. 𠁊 supplies its own four people;
+     *  faces without it use the two compact people in 夾 and the unwarped curves of 夫.
+     *  Bars and rows stay with the leaves that write them, including separate drawings. */
+    flankedPeopleOverlay(children: any, region: any): any[] | null;
     /** How the space beside a part's middle stem opens (Python's `_stem_rooms`): `shape` "T" below a bar the
      *  stem hangs from, "⊥" above one it stands on, "|" all along a bare stem; the part drawn in
      *  `region`; and the rooms left and right of the stem. Null where the stem is closed in, off
