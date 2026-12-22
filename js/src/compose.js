@@ -1471,6 +1471,12 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𠁊') { out.add('夾'); out.add('从'); out.add('大'); out.add('一') }
+    if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
+      const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
+      const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
+      if (hasFrame && hasGrid) { out.add('夾'); out.add('从'); out.add('大'); out.add('一') }
+    }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
       const own = STROKE_ALIASES[node]
       if (own) out.add(own)
@@ -10460,9 +10466,10 @@ export class Composer {
   }
 
   /** Bilateral four-person grid (⿱从丛, ⿱从从, or 𠈌) overlaid with a central spreading frame
-   *  (人, 大, or 夫), as in 爽/𠁊 variants (e.g. ⿱亠⿻人⿱从丛, ⿻夫𠈌). Places the four small
-   *  人 in two stacked flank pairs on either side of the central frame and, for 丛, draws the
-   *  bottom horizontal bar across the lower legs. */
+   *  (人, 大, or 夫), as in 爽/𠁊 variants (e.g. ⿱亠⿻人⿱从丛, ⿻夫𠈌). Uses native cuts from
+   *  夾 (㇯夾从 / ㇯㇯夾从一 for the upright-then-sweeping central stem, and ㇯夾大 for each
+   *  compact dot-ended flanking pair) so Pen, Woodblock, and Fangsong match Regular, Serif,
+   *  and Sans without inverted-V leg collisions. */
   flankedPeopleOverlay(children, region) {
     if (children.length !== 2) return null
     const FRAMES = new Set(['人', '大', '夫'])
@@ -10482,62 +10489,52 @@ export class Composer {
     const [x0, y0, x1, y1] = region
     const w = x1 - x0, h = y1 - y0
     const box = (lx, ly, rx, ry) => [x0 + lx * w, y0 + ly * h, x0 + rx * w, y0 + ry * h]
+    const useJia = !this.excluded('夾') && !!this.glyph('夾')
 
-    // Central 人/大/夫 spans the full height.
-    // For 夫 (e.g. 𠁊 = ⿻夫𠈌 where native 𠁊 is absent), draw a tall central 人 with upper and
-    // lower horizontal bars so all four flanking 人 sit cleanly between the two bars (matching
-    // native 𠁊 in Regular/Serif/Sans) instead of colliding with 夫's mid-height bar.
     let frameParts
     if (frame === '夫') {
-      const stem = this.node('人', box(0.05, 0.0, 0.95, 0.98))
-      const topBar = this.node('一', box(0.14, 0.74, 0.86, 0.90))
-      const botBar = this.node('一', box(0.05, 0.12, 0.95, 0.29))
-      for (const p of [...topBar, ...botBar]) p.sameLeaf = true
-      frameParts = [...stem, ...topBar, ...botBar]
+      const stem = useJia
+        ? this.node(['㇯', '夾', '从'], box(0.04, 0.0, 0.96, 1.0))
+        : [...this.node('人', box(0.05, 0.0, 0.95, 0.98)), ...this.node('一', box(0.14, 0.74, 0.86, 0.90))]
+      const botBar = this.node('一', box(0.05, 0.14, 0.95, 0.28))
+      for (const p of [...stem.slice(1), ...botBar]) p.sameLeaf = true
+      frameParts = [...stem, ...botBar]
+    } else if (frame === '人') {
+      frameParts = useJia
+        ? this.node(['㇯', ['㇯', '夾', '从'], '一'], box(0.05, 0.0, 0.95, 0.99))
+        : this.node('人', box(0.06, 0.0, 0.94, 0.96))
     } else {
-      const frameBox = frame === '人' ? box(0.06, 0.0, 0.94, 0.96) : box(0.02, 0.0, 0.98, 1.0)
-      frameParts = this.node(frame, frameBox)
+      frameParts = useJia
+        ? this.node(['㇯', '夾', '从'], box(0.03, 0.0, 0.97, 1.0))
+        : this.node('大', box(0.02, 0.0, 0.98, 1.0))
     }
 
-    // Upper and lower flank pairs sit outside the central stem with breathing room above 一.
     let upperY0, upperY1, lowerY0, lowerY1
     if (frame === '夫') {
       upperY0 = 0.54; upperY1 = 0.76
-      lowerY0 = 0.31; lowerY1 = 0.52
+      lowerY0 = 0.30; lowerY1 = 0.52
     } else {
-      const topCeil = frame === '人' ? 0.91 : 0.78
+      const topCeil = frame === '人' ? 0.92 : 0.78
       const botFloor = hasBottomBar ? 0.31 : 0.16
       const midY = (topCeil + botFloor) / 2
-      upperY0 = midY + 0.02; upperY1 = topCeil
-      lowerY0 = botFloor; lowerY1 = midY - 0.02
+      upperY0 = midY + 0.015; upperY1 = topCeil
+      lowerY0 = botFloor; lowerY1 = midY - 0.015
     }
 
-    const upperL = box(0.05, upperY0, 0.35, upperY1)
-    const upperR = box(0.65, upperY0, 0.95, upperY1)
-    const lowerL = box(0.04, lowerY0, 0.34, lowerY1)
-    const lowerR = box(0.66, lowerY0, 0.96, lowerY1)
-
-    const drawPair = (lBox, rBox, extraBar) => {
-      const lParts = this.node('人', lBox)
-      const rParts = this.node('人', rBox)
+    const drawRow = (yLo, yHi, insetX, extraBar) => {
+      const lParts = this.node('人', box(insetX, yLo, insetX + 0.31, yHi))
+      const rParts = this.node('人', box(1 - insetX - 0.31, yLo, 1 - insetX, yHi))
       for (const p of rParts) p.sameLeaf = true
       if (!extraBar) return [...lParts, ...rParts]
-      const barParts = this.node('一', box(0.05, 0.11, 0.95, 0.28))
+      const barParts = this.node('一', box(0.05, 0.13, 0.95, 0.28))
       for (const p of barParts) p.sameLeaf = true
       return [...lParts, ...rParts, ...barParts]
     }
 
-    let gridParts
-    if (isFour) {
-      const u = drawPair(upperL, upperR, false)
-      const l = drawPair(lowerL, lowerR, false)
-      for (const p of l) p.sameLeaf = true
-      gridParts = [...u, ...l]
-    } else {
-      const u = drawPair(upperL, upperR, false)
-      const l = drawPair(lowerL, lowerR, hasBottomBar)
-      gridParts = [...u, ...l]
-    }
+    const upper = drawRow(upperY0, upperY1, 0.05, false)
+    const lower = drawRow(lowerY0, lowerY1, 0.04, hasBottomBar)
+    if (isFour) for (const p of lower) p.sameLeaf = true
+    const gridParts = [...upper, ...lower]
 
     return frameIdx === 0 ? [...frameParts, ...gridParts] : [...gridParts, ...frameParts]
   }

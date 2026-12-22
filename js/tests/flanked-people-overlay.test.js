@@ -3,22 +3,19 @@ import exports from '../examples/font-mixer/exports.json' with { type: 'json' }
 import { compose } from '../src/loader.js'
 import { sourceFor } from '../src/source.js'
 
-it('flanks the four small 人 on both sides of the central 人 in ⿱亠⿻人⿱从丛 (#815)', async () => {
+it('flanks the four small 人 on both sides of the central 夾 stem in ⿱亠⿻人⿱从丛 (#815)', async () => {
   const seq = '⿱亠⿻人⿱从丛'
-  for (const style of ['regular', 'woodblock', 'sans']) {
+  for (const style of ['regular', 'pen-writing', 'woodblock', 'fangsong', 'sans']) {
     const src = sourceFor(seq, { base: exports[style], fontStyle: style })
     await src.ready()
     const res = await compose(src, seq, { fontStyle: style })
     const rens = res.parts.filter(p => p.origin === 'glyph 人')
-    // 1 central frame 人 + 4 flanking small 人
-    expect(rens.length).toBe(5)
-    const [central, ...flanks] = rens
-    const centralMid = central.box[0] + central.box[2] / 2
-    const leftFlanks = flanks.filter(p => p.box[0] + p.box[2] / 2 < centralMid)
-    const rightFlanks = flanks.filter(p => p.box[0] + p.box[2] / 2 > centralMid)
-    expect(leftFlanks.length).toBe(2)
-    expect(rightFlanks.length).toBe(2)
-    // Bottom horizontal bar from 丛 is present
+    // 4 flanking small 人 around the central ㇯㇯夾从一 stem
+    expect(rens.length).toBe(4)
+    const xs = rens.map(p => p.box[0] + p.box[2] / 2)
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2
+    expect(xs.filter(x => x < mid).length).toBe(2)
+    expect(xs.filter(x => x > mid).length).toBe(2)
     const bar = res.parts.find(p => p.origin === 'glyph 一')
     expect(bar).toBeDefined()
   }
