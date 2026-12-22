@@ -6177,6 +6177,14 @@ export class Composer {
     const low = lowTop > rawLow[1] ? [rawLow[0], rawLow[1], rawLow[2], lowTop] : rawLow
     const above = this.node(outer[1], [box[0], top[1], right, top[3]])
     const footNode = outer[2]
+    // The compact 日 above this foot shares the enclosed operand's crown.
+    if (above.length && outer[1] === '日' && keyOf(footNode) === '⿽𬼂丶') {
+      const bounds = union(above.map(drawnBox))
+      const share = this.fontStyle === 'woodblock' ? 0.82 : this.fontStyle === 'serif' ? 0.88 : 1
+      const crown = Math.min(bounds[3], innerBox[3])
+      const seat = [bounds[0], crown - (bounds[3] - bounds[1]) * share, bounds[2], crown]
+      for (const p of above) p.target = targetFor(p, mapped(drawnBox(p), bounds, seat))
+    }
     const footForm = this.declaredParts(keyOf(footNode), low)
     let below = footForm
     if (!below) {

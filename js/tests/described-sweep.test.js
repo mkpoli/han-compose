@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { compose } from '../src/loader.js'
 import { componentParts } from '../src/component-forms.js'
-import { rings } from '../src/geometry.js'
+import { rings, svgPath, pathMask } from '../src/geometry.js'
 import { character, files, layout, ops, records, shards } from './fixtures/small-export.js'
 import { sourceOver } from './support.js'
 
@@ -42,22 +42,13 @@ const source = () => sourceOver({
 })
 const right = box => box[0] + box[2], bottom = box => box[1] + box[3]
 
-function inside([x, y], polygon) {
-  let hit = false
-  for (let i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
-    const [ax, ay, bx, by] = [polygon[j], polygon[j + 1], polygon[i], polygon[i + 1]]
-    if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) hit = !hit
-  }
-  return hit
-}
-
 const interpolate = (contour, weight) => contour.light.map((v, i) => v + (contour.heavy[i] - v) * weight)
 const signedArea = points => points.reduce((sum, x, i) => i % 2 ? sum :
   sum + x * points[(i + 3) % points.length] - points[(i + 2) % points.length] * points[i + 1], 0) / 2
 
 describe('a described lower-left enclosure with no kin', () => {
   it('sets the enclosed part beside the upper part, over the foot', async () => {
-    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['走'] })
+    const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['之'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -90,7 +81,7 @@ describe('a described lower-left enclosure with no kin', () => {
       'manifest.json': JSON.stringify({ ...JSON.parse(files['manifest.json']), files: { ...JSON.parse(files['manifest.json']).files, hosts: { bytes: 1 } } }),
       ...shards('g', Object.entries(leaningGlyphs)),
     })
-    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['走'] })
+    const { parts } = await compose(leaningSource, '⿺⿱日⿽𬼂丶頁', { separate: true, exclude: ['之'] })
     const box = ch => parts.find(p => p.origin.endsWith(` ${ch}`))?.box
     const [sun, sweep, dot, page] = ['日', '𬼂', '丶', '頁'].map(box)
     for (const b of [sun, sweep, dot, page]) expect(b).toBeDefined()
@@ -107,8 +98,8 @@ describe('a described lower-left enclosure with no kin', () => {
       const parts = componentParts('⿽𬼂丶', [40, -80, 960, 420], style)
       expect(parts).toBeDefined()
       expect(parts?.length).toBe(2)
-      // Group 0 holds separate pie + sweep contours; group 1 holds the native dot.
-      expect(parts?.[0].part.contours.length).toBe(2)
+      // 之 has separate heel/sweep contours in the VFs and a fused outline in the static faces.
+      expect(parts?.[0].part.contours.length).toBe(style === 'sans' || style === 'serif' ? 2 : 1)
       expect(parts?.[1].part.contours.length).toBe(1)
     }
     const { parts } = await compose(source(), '⿺⿱日⿽𬼂丶頁', { separate: true })
@@ -122,39 +113,59 @@ describe('a described lower-left enclosure with no kin', () => {
     expect(page[3]).toBeGreaterThan(600)
   })
 
-  it('buries the sweep cut inside the diagonal at both VF masters and intermediate weights', () => {
-    for (const style of ['sans', 'serif', 'woodblock']) {
-      const [foot] = componentParts('⿽𬼂丶', undefined, style)
-      const [pie, sweep] = foot.part.contours
-      for (const weight of [0, .25, .5, .75, 1]) {
-        const piePoints = interpolate(pie, weight), sweepPoints = interpolate(sweep, weight)
-        const [polygon] = rings([pie], [piePoints], 128)
-        const start = sweepPoints.slice(0, 2)
-        const end = sweepPoints.slice(-2).every((v, i) => v === start[i]) ? sweepPoints.slice(-4, -2) : sweepPoints.slice(-2)
-        // An exposed closing chord is the serif/woodblock shoulder (and the heavy Sans step).
-        for (const t of [.1, .25, .5, .75, .9]) {
-          expect(inside(start.map((v, i) => v + (end[i] - v) * t), polygon)).toBe(true)
-        }
+  it('uses only 之 and 辶 as donors in every face', () => {
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      for (const donor of ['之', '辶']) {
+        expect(componentParts('⿽𬼂丶', undefined, style, true, new Set([donor]))).toBeNull()
       }
+      expect(componentParts('⿽𬼂丶', undefined, style, true, new Set(['走', '丿']))?.length).toBe(2)
     }
   })
 
-  it('keeps the diagonal end inside the sweep with matching nonzero winding in every face', () => {
+  it('keeps one connected foot with matching winding at both masters and intermediate weights', () => {
     for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
       const [foot] = componentParts('⿽𬼂丶', undefined, style)
-      for (const weight of [0, .5, 1]) {
-        const points = foot.part.contours.map(c => interpolate(c, weight))
-        const [pie, sweep] = rings(foot.part.contours, points, 128)
-        expect(Math.sign(signedArea(pie))).toBe(Math.sign(signedArea(sweep)))
-        // A diagonal tip outside the sweep produces a sliver or a downward fork.
-        const low = Math.min(...pie.filter((_, i) => i % 2))
-        for (let i = 0; i < pie.length; i += 2) {
-          if (pie[i + 1] <= low + .01) expect(inside([pie[i], pie[i + 1]], sweep)).toBe(true)
+      for (const weight of [0, .25, .5, .75, 1]) {
+        const polygons = rings(foot.part.contours, foot.part.contours.map(c => interpolate(c, weight)), 64)
+        expect(new Set(polygons.map(p => Math.sign(signedArea(p)))).size).toBe(1)
+        // A detached tip or a cut across the heel must not create another ink island.
+        const size = 512, mask = pathMask(svgPath([{ ...foot, weight: [weight, weight] }]), size)
+        const seed = mask.findIndex(Boolean), todo = [seed]
+        expect(seed).toBeGreaterThanOrEqual(0)
+        mask[seed] = 0
+        while (todo.length) {
+          const pixel = todo.pop(), x = pixel % size, y = Math.floor(pixel / size)
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy, next = yy * size + xx
+            if (xx >= 0 && xx < size && yy >= 0 && yy < size && mask[next]) {
+              mask[next] = 0
+              todo.push(next)
+            }
+          }
         }
+        expect(mask.some(Boolean)).toBe(false)
       }
       if (style === 'sans' || style === 'serif') {
         expect(foot.part.contours.every(c => c.light.length === c.heavy.length && c.light.some((v, i) => v !== c.heavy[i]))).toBe(true)
       }
+    }
+  })
+
+  it('has a diagonal upper stroke instead of the vertical 丿 donor', () => {
+    for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+      const [foot] = componentParts('⿽𬼂丶', undefined, style)
+      const polygons = rings(foot.part.contours, foot.part.contours.map(c => c.light), 64)
+      const centres = [220, 350].map(y => {
+        const xs = []
+        for (const p of polygons) for (let i = 0; i < p.length; i += 2) {
+          const j = (i + 2) % p.length
+          if ((p[i + 1] > y) !== (p[j + 1] > y)) xs.push(p[i] + (y - p[i + 1]) * (p[j] - p[i]) / (p[j + 1] - p[i + 1]))
+        }
+        return (Math.min(...xs) + Math.max(...xs)) / 2
+      })
+      const angle = Math.atan2(130, centres[1] - centres[0]) * 180 / Math.PI
+      expect(angle).toBeGreaterThanOrEqual(45)
+      expect(angle).toBeLessThanOrEqual(55)
     }
   })
 })

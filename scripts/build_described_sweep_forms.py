@@ -1,11 +1,7 @@
-"""Build the 2-part grouped `⿽𬼂丶` lower-left sweep foot across all six faces from native strokes.
+"""Build ⿽𬼂丶 from 之's native diagonal, corner and sweep with 辶's radical dot.
 
-- Group 0 (`𬼂`): native diagonal `撇` + native horizontal sweeping `捺` as separate foundry-native
-  contours with matching outer winding (so overlapping ink welds cleanly under nonzero fill and
-  weight-matching preserves stroke joins):
-  - Sans / Serif: `走` lower-left `撇` + `辶` sweep (with both `wght=400` and `wght=900` VF masters).
-  - Woodblock / Fangsong / Regular / Pen-writing: native `丿` + hook-trimmed `辶` horizontal sweep.
-- Group 1 (`丶`): native `丶` dot (with VF masters for Sans / Serif), seated in the upper-left cavity.
+Sans and serif retain corresponding wght=400/900 outlines. The other faces keep
+之's connected corner at a uniform local scale and fit the diagonal into the left column.
 """
 
 from __future__ import annotations
@@ -14,18 +10,16 @@ import json
 import math
 import re
 import subprocess
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from fontTools.misc.bezierTools import (
+    cubicPointAtT,
     quadraticPointAtT,
-    segmentSegmentIntersections,
     solveQuadratic,
 )
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
-from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
@@ -42,37 +36,30 @@ FONT_FILES = {
 }
 
 # Target boxes in 1000-upm coordinates for each stroke of ⿽𬼂丶 (x0, y0, x1, y1).
-# Initial native-stroke placement; _join_connector aligns the exposed curves and buries
-# the diagonal's cut end inside the sweep without changing the full form's ink extent.
+# The foot shares a single transform; the dot retains its radical-sized seat.
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "pie":   (150.0, 22.0, 355.0, 412.0),
-        "sweep": (45.0, -70.0, 955.0, 118.0),
-        "dot":   (78.0, 222.0, 232.0, 360.0),
+        "foot":  (45.0, -70.0, 955.0, 412.0),
+        "dot":   (58.0, 222.0, 212.0, 360.0),
     },
     "serif": {
-        "pie":   (135.0, 25.0, 365.0, 412.0),
-        "sweep": (42.0, -74.0, 955.0, 118.0),
+        "foot":  (42.0, -74.0, 955.0, 412.0),
         "dot":   (68.0, 225.0, 218.0, 368.0),
     },
     "woodblock": {
-        "pie":   (145.0, -10.0, 360.0, 415.0),
-        "sweep": (52.0, -82.0, 945.0, 74.0),
+        "foot":  (52.0, -82.0, 945.0, 415.0),
         "dot":   (78.0, 215.0, 228.0, 382.0),
     },
     "fangsong": {
-        "pie":   (135.0, 18.0, 360.0, 415.0),
-        "sweep": (54.0, -88.0, 955.0, 88.0),
-        "dot":   (78.0, 220.0, 238.0, 368.0),
+        "foot":  (54.0, -88.0, 955.0, 415.0),
+        "dot":   (58.0, 220.0, 218.0, 368.0),
     },
     "regular": {
-        "pie":   (150.0, 48.0, 370.0, 418.0),
-        "sweep": (82.0, -65.0, 955.0, 138.0),
+        "foot":  (82.0, -65.0, 955.0, 418.0),
         "dot":   (85.0, 230.0, 232.0, 370.0),
     },
     "pen-writing": {
-        "pie":   (145.0, 42.0, 360.0, 418.0),
-        "sweep": (45.0, -62.0, 955.0, 86.0),
+        "foot":  (45.0, -62.0, 955.0, 418.0),
         "dot":   (78.0, 220.0, 235.0, 368.0),
     },
 }
@@ -85,14 +72,6 @@ CHUO_DOT_INDEX: dict[str, int] = {
     "fangsong": 1,
     "regular": 0,
     "pen-writing": 0,
-}
-
-# Cyclic subcontour (contour_idx, start_idx, end_idx) of 辶's full horizontal sweep including its lower-left bend.
-CHUO_SWEEP_SLICE: dict[str, tuple[int, int, int]] = {
-    "woodblock": (0, 12, 3),
-    "fangsong": (0, 43, 11),
-    "regular": (1, 27, 49),
-    "pen-writing": (2, 27, 6),
 }
 
 
@@ -127,25 +106,6 @@ def _split_contours(ops: list[tuple[str, tuple[Any, ...]]]) -> list[list[tuple[s
     if cur:
         contours.append(cur)
     return contours
-
-
-def _cyclic_subcontour(
-    contour: list[tuple[str, tuple[Any, ...]]],
-    start_idx: int,
-    end_idx: int,
-) -> list[tuple[str, tuple[Any, ...]]]:
-    n = len(contour)
-    first_pt = contour[start_idx][1][-1]
-    sub: list[tuple[str, tuple[Any, ...]]] = [("moveTo", (first_pt,))]
-    i = start_idx
-    while i != end_idx:
-        i = (i + 1) % n
-        op, args = contour[i]
-        if op in ("moveTo", "closePath", "endPath"):
-            continue
-        sub.append((op, args))
-    sub.append(("closePath", ()))
-    return sub
 
 
 def _contours_to_compact(
@@ -192,30 +152,9 @@ def _contours_to_compact(
     return result
 
 
-def _signed_area(pts: list[float]) -> float:
-    n = len(pts) // 2
-    area = 0.0
-    for i in range(n):
-        x0, y0 = pts[2 * i], pts[2 * i + 1]
-        x1, y1 = pts[2 * ((i + 1) % n)], pts[2 * ((i + 1) % n) + 1]
-        area += x0 * y1 - x1 * y0
-    return area / 2.0
-
-
-def _reverse_contours(
-    contours: list[list[tuple[str, tuple[Any, ...]]]],
-) -> list[list[tuple[str, tuple[Any, ...]]]]:
-    rec = RecordingPen()
-    rpen = ReverseContourPen(rec)
-    for contour in contours:
-        for op, args in contour:
-            getattr(rpen, op)(*args)
-    return _split_contours(rec.value)
-
-
 def _compact_bbox(group: list[list[Any]]) -> tuple[float, float, float, float]:
-    xs = [pts[i] for _, pts in group for i in range(0, len(pts), 2)]
-    ys = [pts[i + 1] for _, pts in group for i in range(0, len(pts), 2)]
+    xs = [pts[i] for _, pts, *_ in group for i in range(0, len(pts), 2)]
+    ys = [pts[i + 1] for _, pts, *_ in group for i in range(0, len(pts), 2)]
     return (min(xs), min(ys), max(xs), max(ys))
 
 
@@ -310,103 +249,13 @@ def _derivative(curve: tuple, t: float) -> tuple[float, float]:
                      + t * (curve[2][i] - curve[1][i])) for i in range(2))
 
 
-def _join_time(curve: tuple, pie: list[tuple], start: float, end: float, right: bool) -> float:
-    """Find the selected side's native edge intersection, then refine its precision."""
-    extended = _quadratic_span(curve, start, end)
-    hits = [(hit, edge) for edge in pie if len(edge) == 3
-            for hit in segmentSegmentIntersections(extended, edge)]
-    if not hits:
-        raise ValueError("Native connector curves do not intersect")
-    hit, edge = (max if right else min)(hits, key=lambda pair: pair[0].pt[0])
-    t, u = start + (end - start) * hit.t1, hit.t2
-    for _ in range(12):
-        p, q = quadraticPointAtT(*curve, t), quadraticPointAtT(*edge, u)
-        dx, dy = p[0] - q[0], p[1] - q[1]
-        if max(abs(dx), abs(dy)) < 1e-9:
-            break
-        a, b = _derivative(curve, t), _derivative(edge, u)
-        det = a[1] * b[0] - a[0] * b[1]
-        if abs(det) < 1e-12:
-            raise ValueError("Degenerate native connector intersection")
-        t += (dx * b[1] - dy * b[0]) / det
-        u += (a[1] * dx - a[0] * dy) / det
-    error = math.dist(quadraticPointAtT(*curve, t), quadraticPointAtT(*edge, u))
-    if not (start <= t <= end and 0 <= u <= 1) or error > 1e-6:
-        raise ValueError("Native connector intersection did not converge")
-    return t
-
-
-def _trim_tip(segments: list[tuple], height: float) -> list[tuple]:
-    """Clip only the hidden diagonal tip, splitting its native curves exactly."""
-    kept = []
-    for curve in segments:
-        if len(curve) == 3:
-            y0, y1, y2 = (p[1] for p in curve)
-            roots = solveQuadratic(y0 - 2 * y1 + y2, 2 * (y1 - y0), y0 - height)
-            times = [0, *sorted(t for t in roots if 0 < t < 1), 1]
-            pieces = [_quadratic_span(curve, a, b) for a, b in pairwise(times)]
-            pieces = [piece for piece in pieces if quadraticPointAtT(*piece, .5)[1] >= height]
-        else:
-            a, b = curve
-            if max(a[1], b[1]) < height:
-                continue
-            if min(a[1], b[1]) < height:
-                t = (height - a[1]) / (b[1] - a[1])
-                cross = (a[0] + t * (b[0] - a[0]), height)
-                a, b = (cross, b) if a[1] < height else (a, cross)
-            pieces = [(a, b)]
-        for piece in pieces:
-            if kept and kept[-1][-1] != piece[0]:
-                kept.append((kept[-1][-1], piece[0]))
-            kept.append(piece)
-    if kept[-1][-1] != kept[0][0]:
-        kept.append((kept[-1][-1], kept[0][0]))
-    return kept
-
-
 def _pack_segments(segments: list[tuple]) -> list[Any]:
     commands = "M"
     points = list(segments[0][0])
     for curve in segments:
-        commands += "L" if len(curve) == 2 else "Q2"
+        commands += {2: "L", 3: "Q2", 4: "C"}[len(curve)]
         points.extend(value for point in curve[1:] for value in point)
     return [commands, [round(value, 6) for value in points]]
-
-
-def _join_connector(style: str, pie: list[list[Any]], sweep: list[list[Any]]) -> tuple[list, list]:
-    # The woodblock's narrow 丿 meets the native bend farther left. Shearing about
-    # its fixed crown retains the foundry stroke's horizontal weight.
-    if style == "woodblock":
-        for points in pie[0][1:]:
-            for i in range(0, len(points), 2):
-                points[i] -= 25 * (415 - points[i + 1]) / 425
-    tip_heights = {"sans": 100, "woodblock": 70, "fangsong": 55, "regular": 115, "pen-writing": 65}
-    pies, sweeps = [], []
-    for master in range(1, len(pie[0])):
-        diagonal = _segments(pie[0], master)
-        if style in ("sans", "serif", "woodblock"):
-            # The closing chord of the sliced 辶 cap caused the exposed shoulder.
-            # Replace it with a chord inside 丿, between exact edge intersections.
-            foot = _segments(sweep[0], master)[:-1]
-            first = _join_time(foot[0], diagonal, -2, 1, style != "woodblock")
-            if style == "serif":
-                # The outer edge meets the preceding quadratic, before the right
-                # edge's crossing of the last quadratic. Stop at the outer one.
-                last = _join_time(foot[-2], diagonal, 0, 1, False)
-                foot = foot[:-1]
-            else:
-                last = _join_time(foot[-1], diagonal, 0, 3, style == "woodblock")
-            foot[0] = _quadratic_span(foot[0], first, 1)
-            foot[-1] = _quadratic_span(foot[-1], 0, last)
-            foot.append((foot[-1][-1], foot[0][0]))
-            sweeps.append([_pack_segments(foot)])
-        else:
-            sweeps.append([[sweep[0][0], sweep[0][master]]])
-        pies.append([[pie[0][0], pie[0][master]]] if style == "serif"
-                    else [_pack_segments(_trim_tip(diagonal, tip_heights[style]))])
-    if len(pies) == 2:
-        return _merge_vf_compact(*pies), _merge_vf_compact(*sweeps)
-    return pies[0], sweeps[0]
 
 
 def _draw_contours(gs: Any, cmap: dict[int, str], ch: str) -> list[list[tuple[str, tuple[Any, ...]]]]:
@@ -415,28 +264,8 @@ def _draw_contours(gs: Any, cmap: dict[int, str], ch: str) -> list[list[tuple[st
     return _split_contours(rp.value)
 
 
-def _extract_raw_strokes(
-    style: str,
-    gs: Any,
-    cmap: dict[int, str],
-) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
-    chuo = _draw_contours(gs, cmap, "辶")
-    dot_src = [chuo[CHUO_DOT_INDEX[style]]]
-    if style == "sans":
-        pie_src = [_draw_contours(gs, cmap, "走")[6]]
-        sweep_src = [chuo[1]]
-    elif style == "serif":
-        pie_src = [_draw_contours(gs, cmap, "走")[4]]
-        sweep_src = [chuo[0]]
-    else:
-        pie_src = _draw_contours(gs, cmap, "丿")
-        cidx, s_idx, e_idx = CHUO_SWEEP_SLICE[style]
-        sweep_src = [_cyclic_subcontour(chuo[cidx], s_idx, e_idx)]
-    return pie_src, sweep_src, dot_src
-
-
 def _ink_length(group: list[list[Any]]) -> float:
-    """Native control-polygon length, matching JS partInk before connector cuts."""
+    """Control-polygon length for the fitted form, matching JS partInk."""
     total = 0.0
     for _, points, *_ in group:
         pairs = list(zip(points[::2], points[1::2]))
@@ -444,53 +273,262 @@ def _ink_length(group: list[list[Any]]) -> float:
     return total
 
 
-def build() -> dict[str, dict[str, Any]]:
-    fonts_dir = _fonts_dir()
-    out: dict[str, dict[str, Any]] = {}
-    for style, filename in FONT_FILES.items():
-        tt = TTFont(fonts_dir / filename)
-        upm = float(tt["head"].unitsPerEm)
-        cmap = tt.getBestCmap()
-        is_vf = "fvar" in tt
-        gs_l = tt.getGlyphSet(location={"wght": 400}) if is_vf else tt.getGlyphSet()
+# Native diagonal edges and entry, omitting the upper horizontal and dot.
+# Indices refer to expanded TrueType segments in the named 之 contour.
+ZHI_SLICE = {
+    "woodblock": (0, 34, 18),
+    "fangsong": (1, 22, 14),
+    "regular": (0, 21, 87),
+    "pen-writing": (0, 40, 18),
+}
 
-        pie_src_l, sweep_src_l, dot_src_l = _extract_raw_strokes(style, gs_l, cmap)
-        pie_l = _contours_to_compact(pie_src_l, style, upm)
-        sweep_l = _contours_to_compact(sweep_src_l, style, upm)
-        dot_l = _contours_to_compact(dot_src_l, style, upm)
 
-        # Match pie's winding direction to sweep's so their overlap welds cleanly under nonzero fill.
-        flip_pie = (_signed_area(pie_l[0][1]) > 0) != (_signed_area(sweep_l[0][1]) > 0)
-        if flip_pie:
-            pie_src_l = _reverse_contours(pie_src_l)
-            pie_l = _contours_to_compact(pie_src_l, style, upm)
+def _point(edge: tuple, t: float) -> tuple:
+    if len(edge) == 2:
+        return tuple(a + (b - a) * t for a, b in zip(*edge))
+    return quadraticPointAtT(*edge, t)
 
-        pie_src_box = _compact_bbox(pie_l)
-        sweep_src_box = _compact_bbox(sweep_l)
-        dot_src_box = _compact_bbox(dot_l)
-        boxes = STROKE_BOXES[style]
 
-        if is_vf:
-            gs_h = tt.getGlyphSet(location={"wght": 900})
-            pie_src_h, sweep_src_h, dot_src_h = _extract_raw_strokes(style, gs_h, cmap)
-            if flip_pie:
-                pie_src_h = _reverse_contours(pie_src_h)
-            pie_h = _contours_to_compact(pie_src_h, style, upm)
-            sweep_h = _contours_to_compact(sweep_src_h, style, upm)
-            dot_h = _contours_to_compact(dot_src_h, style, upm)
+def _tangent(edge: tuple, t: float) -> tuple:
+    if len(edge) == 2:
+        return tuple(b - a for a, b in zip(*edge))
+    return _derivative(edge, t)
 
-            pie = _fit_compact(_merge_vf_compact(pie_l, pie_h), pie_src_box, boxes["pie"])
-            sweep = _fit_compact(_merge_vf_compact(sweep_l, sweep_h), sweep_src_box, boxes["sweep"])
-            dot = _fit_compact(_merge_vf_compact(dot_l, dot_h), dot_src_box, boxes["dot"])
+
+def _height_time(edge: tuple, height: float) -> float | None:
+    if len(edge) == 2:
+        roots = [] if edge[0][1] == edge[1][1] else [(height - edge[0][1]) / (edge[1][1] - edge[0][1])]
+    else:
+        a, b, c = (p[1] for p in edge)
+        roots = solveQuadratic(a - 2 * b + c, 2 * (b - a), a - height)
+    return next((t for t in roots if 0 < t < 1), None)
+
+
+def _clip_edges(edges: list[tuple], height: float, above: bool) -> list[tuple]:
+    result = []
+    for edge in edges:
+        t = _height_time(edge, height)
+        pieces = ([(_point(edge, 0), _point(edge, t)), (_point(edge, t), _point(edge, 1))]
+                  if len(edge) == 2 else [_quadratic_span(edge, 0, t), _quadratic_span(edge, t, 1)]) if t is not None else [edge]
+        result.extend(piece for piece in pieces if (_point(piece, .5)[1] >= height) == above)
+    return result
+
+
+def _cubic_map(edges: list[tuple], mapping, jacobian) -> list[Any]:
+    """Map native edges with Hermite cubics; retain endpoint positions and tangents.
+
+    Interior samples must stay within 0.01 font units of the mapped native edge.
+    Shared endpoints are evaluated identically.
+    """
+    commands, points = "M", list(mapping(edges[0][0]))
+    for edge in edges:
+        for i in range(16):
+            a, b = i / 16, (i + 1) / 16
+            p, q = _point(edge, a), _point(edge, b)
+            u, v = mapping(p), mapping(q)
+            du, dv = jacobian(p, _tangent(edge, a)), jacobian(q, _tangent(edge, b))
+            first = (u[0] + du[0] / 48, u[1] + du[1] / 48)
+            last = (v[0] - dv[0] / 48, v[1] - dv[1] / 48)
+            for t in (.25, .5, .75):
+                if math.dist(cubicPointAtT(u, first, last, v, t), mapping(_point(edge, a + (b-a)*t))) > .01:
+                    raise ValueError("Mapped native curve exceeds the subdivision tolerance")
+            commands += "C"
+            points.extend([*first, *last, *v])
+    return [commands, [round(v, 6) for v in points]]
+
+
+def _graft_diagonal(zhi: list, style: str) -> list:
+    """Join both native diagonal edges to the native corner at equal height.
+
+    The entry remains an affine image of contour 2. A cubic displacement at the
+    lower end matches each corner edge's position and tangent exactly, while
+    vanishing with its derivative before the native entry.
+    """
+    height = 185.0 if style == "sans" else 160.0
+    corner_index = 4 if style == "sans" else 3
+    corner = _segments(zhi[corner_index], 1)
+    lower = _clip_edges(corner, height, False)
+    # Rotate the retained arc so it runs from the right cut round the heel to left.
+    gap = next(i for i in range(len(lower)) if math.dist(lower[i - 1][-1], lower[i][0]) > .001)
+    lower = lower[gap:] + lower[:gap]
+    if lower[0][0][0] < lower[-1][-1][0]:
+        lower = [tuple(reversed(edge)) for edge in reversed(lower)]
+    left, right = lower[-1][-1], lower[0][0]
+    left_slope = _tangent(lower[-1], 1)
+    right_slope = _tangent(lower[0], 0)
+    diagonal = _clip_edges(_segments(zhi[2], 1), 260, True)
+    gap = next(i for i in range(len(diagonal)) if math.dist(diagonal[i - 1][-1], diagonal[i][0]) > .001)
+    diagonal = diagonal[gap:] + diagonal[:gap]
+    if diagonal[0][0][0] > diagonal[-1][-1][0]:
+        diagonal = [tuple(reversed(edge)) for edge in reversed(diagonal)]
+    start, end = diagonal[0][0], diagonal[-1][-1]
+    crown = max(p[1] for edge in diagonal for p in edge)
+    sy = (415 - height) / (crown - 260)
+    sx = .58
+    tx = (385 if style == "sans" else 405) - max(p[0] for edge in diagonal for p in edge) * sx
+    corrections = []
+    for src, dst, slope, edge, t in [(start, left, left_slope, diagonal[0], 0),
+                                      (end, right, right_slope, diagonal[-1], 1)]:
+        tangent = _tangent(edge, t)
+        delta = dst[0] - (src[0] * sx + tx)
+        derivative = slope[0] / slope[1] * sy - sx * tangent[0] / tangent[1]
+        corrections.append((delta, derivative))
+    result = []
+    # Each edge belongs to one side until the short entry cap above the bend.
+    for edge in diagonal:
+        side = 0 if _tangent(edge, .5)[1] > 0 else 1
+        delta, derivative = corrections[side]
+        span = 260.0
+        def displacement(y, delta=delta, derivative=derivative, span=span):
+            t = min(1., max(0., (y - 260) / span))
+            return (delta * (1 - 3*t*t + 2*t*t*t) + derivative * span * t*(1-t)**2,
+                    (delta * (-6*t + 6*t*t) / span + derivative * (1-4*t+3*t*t)) if t < 1 else 0.)
+        def mapping(p):
+            return (p[0]*sx + tx + displacement(p[1])[0], height + (p[1]-260)*sy)
+        def jacobian(p, tangent):
+            return (tangent[0]*sx + tangent[1]*displacement(p[1])[1], tangent[1]*sy)
+        result.append(_cubic_map([edge], mapping, jacobian))
+    # Close with the unmodified native heel. Both arcs follow the same winding.
+    commands = result[0][0]
+    points = result[0][1]
+    for item in result[1:]:
+        commands += item[0][1:]
+        points.extend(item[1][2:])
+    heel = _pack_segments(lower)
+    commands += heel[0][1:]
+    points.extend(heel[1][2:])
+    return [commands, points]
+
+
+def _native_foot(zhi: list, style: str) -> list:
+    if style in ("sans", "serif"):
+        return [_graft_diagonal(zhi, style), zhi[3 if style == "sans" else 4]]
+    contour, start, end = ZHI_SLICE[style]
+    edges = _segments(zhi[contour], 1)
+    kept = edges[start:end] if start < end else edges[start:] + edges[:end]
+    kept.append((kept[-1][-1], kept[0][0]))
+    # Keep the native corner and entry. Shorten the two intervening diagonal
+    # edges with endpoint-tangent Hermite spans, so the join has no exposed cut.
+    body_indices = {
+        "woodblock": {*range(9, 14), *range(34, 39)},
+        "fangsong": {13, 26, 27},
+        "regular": {*range(31, 37), *range(77, 87)},
+        "pen-writing": {10, 11, 12, 40, 41},
+    }[style]
+    body_edges = {edges[i] for i in body_indices}
+    cap = {"woodblock": 650., "fangsong": 440., "regular": 480., "pen-writing": 470.}[style]
+    crown = max(p[1] for edge in kept for p in edge)
+    divided, bodies = [], []
+    for edge in kept:
+        t = _height_time(edge, cap)
+        if t is None:
+            pieces = [edge]
+        elif len(edge) == 2:
+            pieces = [(edge[0], _point(edge, t)), (_point(edge, t), edge[-1])]
         else:
-            pie = _fit_compact(pie_l, pie_src_box, boxes["pie"])
-            sweep = _fit_compact(sweep_l, sweep_src_box, boxes["sweep"])
-            dot = _fit_compact(dot_l, dot_src_box, boxes["dot"])
+            pieces = [_quadratic_span(edge, 0, t), _quadratic_span(edge, t, 1)]
+        divided.extend(pieces)
+        bodies.extend(edge in body_edges and _point(piece, .5)[1] < cap for piece in pieces)
+    start = next(i for i, edge in enumerate(divided) if not bodies[i] and _point(edge, .5)[1] < cap)
+    divided = divided[start:] + divided[:start]
+    bodies = bodies[start:] + bodies[:start]
+    entry = [edge for edge in divided if _point(edge, .5)[1] > cap]
+    scale = .65
+    entry_right = {"woodblock": 450., "fangsong": 405., "regular": 425., "pen-writing": 445.}[style]
+    shear = .35 if style == "woodblock" else 0.
+    tx = entry_right - max(p[0]*scale + shear*(p[1]-crown) for edge in entry for p in edge)
+    ty = 415 - crown * scale
+    # Scale the corner uniformly into the narrow column. The right-hand sweep
+    # reaches its original terminal through a tangent-continuous horizontal fit.
+    heel_scale = .65
+    bend = 400.
+    terminal = max(p[0] for edge in kept for p in edge)
+    def lower_x(x):
+        if x <= bend:
+            return heel_scale*x, heel_scale
+        span = terminal-bend
+        t = (x-bend)/span
+        a, b = heel_scale*bend, terminal
+        value = (2*t**3-3*t*t+1)*a + (t**3-2*t*t+t)*span*heel_scale + (-2*t**3+3*t*t)*b + (t**3-t*t)*span
+        derivative = ((6*t*t-6*t)*a + (3*t*t-4*t+1)*span*heel_scale + (-6*t*t+6*t)*b + (3*t*t-2*t)*span)/span
+        return value, derivative
+    def lower_point(p):
+        return lower_x(p[0])[0], p[1]*heel_scale
+    def lower_tangent(p, tangent):
+        return lower_x(p[0])[1]*tangent[0], tangent[1]*heel_scale
+    def upper_point(p):
+        return p[0]*scale+shear*(p[1]-crown)+tx, p[1]*scale+ty
+    def upper_tangent(tangent):
+        return scale*tangent[0]+shear*tangent[1], scale*tangent[1]
+    def endpoint(p):
+        return lower_point(p) if p[1] < cap - .001 else upper_point(p)
+    shortened = []
+    i = 0
+    while i < len(divided):
+        edge = divided[i]
+        y = _point(edge, .5)[1]
+        if bodies[i]:
+            run = [edge]
+            i += 1
+            while i < len(divided) and bodies[i]:
+                run.append(divided[i])
+                i += 1
+            first, last = endpoint(run[0][0]), endpoint(run[-1][-1])
+            a, b = _tangent(run[0], 0), _tangent(run[-1], 1)
+            if run[0][0][1] < cap-.001:
+                a = lower_tangent(run[0][0], a)
+            else:
+                a = upper_tangent(a)
+            if run[-1][-1][1] < cap-.001:
+                b = lower_tangent(run[-1][-1], b)
+            else:
+                b = upper_tangent(b)
+            length = math.dist(first, last) / 3
+            control_a = tuple(first[k] + a[k]*length/math.hypot(*a) for k in range(2))
+            control_b = tuple(last[k] - b[k]*length/math.hypot(*b) for k in range(2))
+            shortened.append(_pack_segments([(first, control_a, control_b, last)]))
+            continue
+        if y >= cap:
+            shortened.append(_pack_segments([tuple(upper_point(p) for p in edge)]))
+        elif all(p[0] <= bend for p in edge):
+            shortened.append(_pack_segments([tuple(lower_point(p) for p in edge)]))
+        else:
+            t = _height_time(tuple((p[1], p[0]) for p in edge), bend)
+            pieces = [edge]
+            if t is not None:
+                pieces = ([(edge[0], _point(edge, t)), (_point(edge, t), edge[-1])] if len(edge) == 2
+                          else [_quadratic_span(edge, 0, t), _quadratic_span(edge, t, 1)])
+            shortened.append(_cubic_map(pieces, lower_point, lower_tangent))
+        i += 1
+    commands, points = shortened[0]
+    for command, coords in shortened[1:]:
+        commands += command[1:]
+        points.extend(coords[2:])
+    return [[commands, points]]
 
-        # Hidden contour cuts must not change the density used to weight 日 and 頁.
-        ink_lengths = [_ink_length([*pie, *sweep]), _ink_length(dot)]
-        pie, sweep = _join_connector(style, pie, sweep)
-        out[style] = {"groups": [[*pie, *sweep], dot], "inkLengths": ink_lengths}
+
+def build() -> dict[str, dict[str, Any]]:
+    out = {}
+    for style, filename in FONT_FILES.items():
+        with TTFont(_fonts_dir() / filename, lazy=True) as tt:
+            upm = float(tt["head"].unitsPerEm)
+            cmap = tt.getBestCmap()
+            feet, dots = [], []
+            for weight in ([400, 900] if "fvar" in tt else [None]):
+                gs = tt.getGlyphSet(location={"wght": weight}) if weight else tt.getGlyphSet()
+                zhi = _contours_to_compact(_draw_contours(gs, cmap, "之"), style, upm)
+                feet.append(_native_foot(zhi, style))
+                chuo = _draw_contours(gs, cmap, "辶")
+                dots.append(_contours_to_compact([chuo[CHUO_DOT_INDEX[style]]], style, upm))
+            foot = _merge_vf_compact(*feet) if len(feet) == 2 else feet[0]
+            dot = _merge_vf_compact(*dots) if len(dots) == 2 else dots[0]
+            # Preserve the established form extent; the native lower corner and
+            # sweep share one transform, so their proportions and joins survive.
+            boxes = STROKE_BOXES[style]
+            target = boxes["foot"]
+            foot = _fit_compact(foot, _compact_bbox(foot), target)
+            dot = _fit_compact(dot, _compact_bbox(dot), boxes["dot"])
+            out[style] = {"groups": [foot, dot], "inkLengths": [_ink_length(foot), _ink_length(dot)]}
     return out
 
 
