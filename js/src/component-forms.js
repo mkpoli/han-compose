@@ -238,7 +238,7 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
 }
 // 2-part grouped lower-left sweep foot ⿽𬼂丶 (bottom of R+1C14 ⿺⿱日⿽𬼂丶頁), built from native strokes across all six faces.
 for (const [style, { groups, inkLengths }] of Object.entries(describedSweepForms)) {
-  const donors = ['之', '辶']
+  const donors = style === 'fangsong' ? ['分', '是', '辶'] : ['分', '題', '辶']
   const form = { ...formOf(groups), donors, ink: inkLengths.reduce((sum, length) => sum + length, 0) }
   // Use each fitted group's ink length when matching surrounding glyph weights.
   form.parts.forEach((part, i) => { part.inkLength = inkLengths[i] })
