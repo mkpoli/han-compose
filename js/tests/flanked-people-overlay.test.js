@@ -3,16 +3,16 @@ import exports from '../examples/font-mixer/exports.json' with { type: 'json' }
 import { compose } from '../src/loader.js'
 import { sourceFor } from '../src/source.js'
 
-it('flanks the four small 人 on both sides of the central 夾 stem in ⿱亠⿻人⿱从丛 (#815)', async () => {
+it('flanks four native 夾-cut 人 around the lowered-fork stem in ⿱亠⿻人⿱从丛 (#815)', async () => {
   const seq = '⿱亠⿻人⿱从丛'
   for (const style of ['regular', 'pen-writing', 'woodblock', 'fangsong', 'sans']) {
     const src = sourceFor(seq, { base: exports[style], fontStyle: style })
     await src.ready()
     const res = await compose(src, seq, { fontStyle: style })
-    const rens = res.parts.filter(p => p.origin === 'glyph 人')
-    // 4 flanking small 人 around the central ㇯㇯夾从一 stem
-    expect(rens.length).toBe(4)
-    const xs = rens.map(p => p.box[0] + p.box[2] / 2)
+    const flanks = res.parts.filter(p => p.origin?.includes('夾'))
+    // 4 dot-ended flanking 人 split from ㇯夾大
+    expect(flanks.length).toBe(4)
+    const xs = flanks.map(p => p.box[0] + p.box[2] / 2)
     const mid = (Math.min(...xs) + Math.max(...xs)) / 2
     expect(xs.filter(x => x < mid).length).toBe(2)
     expect(xs.filter(x => x > mid).length).toBe(2)
