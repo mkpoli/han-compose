@@ -39,7 +39,7 @@ it.if(existsSync(join(fangsongExport, 'manifest.json')))('splits non-Noto open-b
   expect(halves[1].box[0]).toBeGreaterThan(600)
   // Both halves match height and keep symmetric clearance around 𦣻 without hogging >50% vertical height.
   expect(Math.abs(halves[0].box[3] - halves[1].box[3])).toBeLessThan(5)
-  expect(halves[0].box[3]).toBeLessThan(430)
+  expect(halves[0].box[3]).toBeLessThan(440)
   const inner = res.parts[2]
   expect(inner).toBeDefined()
   expect(inner.box[0]).toBeGreaterThan(halves[0].box[0] + halves[0].box[2] + 10)

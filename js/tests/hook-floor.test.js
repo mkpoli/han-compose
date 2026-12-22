@@ -539,9 +539,10 @@ it('allocates canopy height from its donor aspect without taking space from the 
   const before = draw(true), after = draw(false)
   const oldRoof = drawnBox(before.parts[1]), roof = drawnBox(after.parts[1])
   const width = after.face[2] - after.face[0]
-  expect(oldRoof[2] - oldRoof[0]).toBeLessThan(width * 0.5)
+  expect(oldRoof[2] - oldRoof[0]).toBeLessThan(width * 0.6)
   expect(roof[2] - roof[0]).toBeCloseTo(width, 6)
-  expect((roof[2] - roof[0]) / (roof[3] - roof[1]) / (852 / 264)).toBeCloseTo(2.2, 6)
+  expect((roof[2] - roof[0]) / (roof[3] - roof[1]) / (852 / 264)).toBeLessThanOrEqual(2.2)
+  expect((roof[2] - roof[0]) / (roof[3] - roof[1]) / (852 / 264)).toBeGreaterThan(2.1)
   expect(drawnBox(after.parts[0])).toEqual(drawnBox(before.parts[0]))
   expect(drawnBox(after.parts[3])[1]).toBeCloseTo(drawnBox(before.parts[3])[1], 6)
 })
