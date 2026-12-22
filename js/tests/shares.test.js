@@ -30,19 +30,22 @@ it('splits 弜 round its inner part and shares the row of three evenly', async (
   const [left, top, middle, bottom, right] = out.parts
   expect(left.origin).toBe('glyph 弓')
   expect(right.origin).toBe('glyph 弓')
-  // The middle column takes about a third: the crossed shares would leave it a fifth of the weight
-  // and make the 弓s wider than it.
+  // The middle column takes about a third of the row beside the two 弓 halves.
   const middleWidth = Math.max(top.box[2], middle.box[2], bottom.box[2])
-  expect(middleWidth).toBeGreaterThan(left.box[2])
-  expect(middleWidth).toBeGreaterThan(300)
+  expect(middleWidth).toBeGreaterThan(250)
+  expect(middleWidth).toBeLessThan(400)
 })
 
-it('shares a row of three at the root by the old pair, and a nested unreadable compound by the crossed pair', async () => {
+it('shares a row of three and a nested unreadable compound by the crossed pair', async () => {
   const source = sourceOf(exportFiles)
   await compose(source, '三')
   const composer = new Composer(source.store(), { fontStyle: 'sans' })
   const row = ['木', '口', '木']
-  expect(composer.sharesOf('⿲', row, 0, true)).toEqual({ power: 0.5, crossed: 0, middle: 0.95, gap: 0.04 })
+  expect(composer.sharesOf('⿲', row, 0, true)).toEqual({ power: 0.5, crossed: 0.2, middle: 0.85, gap: -0.009 })
+  const stack = ['日', '罒', '又']
+  expect(composer.sharesOf('⿳', stack, 1, true)).toEqual({ power: 0.5, crossed: 0.4, middle: 0.75, gap: -0.006 })
+  const pair = ['木', '口']
+  expect(composer.sharesOf('⿰', pair, 0, true)).toEqual({ power: 0.5, crossed: 0, middle: 1, gap: 0.04 })
   const nested = ['一', ['⿰', '木', '口'], '二']
   expect(composer.sharesOf('⿳', nested, 1, false)).toEqual({ power: 0.5, crossed: 0.4, middle: 0.75, gap: -0.006 })
   // 三's three bars are three strokes a line down the stack crosses.
@@ -57,6 +60,25 @@ it('reads an export that keeps the old pair in SHARES', async () => {
   expect(out.parts).toHaveLength(5)
   const [left, top, middle, bottom] = out.parts
   expect(Math.max(top.box[2], middle.box[2], bottom.box[2])).toBeGreaterThan(left.box[2])
+})
+
+it('applies predicted across-axis bounds to narrow ternary bands', async () => {
+  const source = sourceOf(exportFiles)
+  await compose(source, '⿳羔䒑夫')
+  const store = { ...source.store(), layout: { ops: ['⿱', '⿰'], defaults: {}, shape: 0, seeds: [] } }
+  const composer = new Composer(store, { fontStyle: 'sans' })
+  const face = composer.face
+  composer.predict = (op, [a, b]) => op === '⿱'
+    ? [
+        a === '羔' ? [face[0] + 150, face[1] + 500, face[2] - 150, face[3]] : [face[0], face[1] + 400, face[2], face[3]],
+        b === '夫' ? [face[0], face[1], face[2], face[1] + 400] : [face[0] + 80, face[1], face[2] - 80, face[1] + 400],
+      ]
+    : [face.slice(), face.slice()]
+  const parts = composer.shares('⿳', ['羔', '䒑', '夫'], face.slice(), true)
+  const topW = parts[0].target[2] - parts[0].target[0]
+  const botW = parts[2].target[2] - parts[2].target[0]
+  expect(topW).toBeCloseTo(face[2] - face[0] - 300, 1)
+  expect(topW).toBeLessThan(botW)
 })
 
 // A face that draws neither 䒑 nor a cut of it in the middle: Jigmo's 䒑 stands in, in a Mincho the

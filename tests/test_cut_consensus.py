@@ -338,15 +338,16 @@ def test_reference_shares_keep_baseline_weights_and_gaps(reference_composer, mon
     inks, crossings = [9.0, 64.0, 25.0][:count], [2.0, 5.0, 3.0][:count]
     boxes = []
     monkeypatch.setattr(c, "ink", lambda n: inks[children.index(n)])
+    use_crossed = purpose != "reference" and (count == 3 or purpose in ("plain", "hosted"))
     def crossed(n, axis):
-        assert purpose in ("plain", "hosted")
+        assert use_crossed
         return crossings[children.index(n)]
     monkeypatch.setattr(c, "crossings", crossed)
     monkeypatch.setattr(c, "_host", lambda *args: None)
     monkeypatch.setattr(c, "_row", lambda n, box, count: boxes.append(box) or [])
     monkeypatch.setattr(c, "_space", lambda *args: None)
     c._shares(op, children, (0, 0, 100, 100), at_root=purpose == "root")
-    if purpose in ("reference", "root"):
+    if not use_crossed:
         power, middle = compose.SHARES_OLD.get((op, count), (0.5, 1.0))
         exponent, gap = 0.0, 0.04
     else:
@@ -371,7 +372,7 @@ def test_recursive_reference_sketch_matches_baseline_shares(reference_composer, 
     plain_points = [points for p in plain for points in p.contours()]
     assert len(plain_points) == len(sketch.contours)
     assert any(not np.allclose(contour.light, points) for contour, points in zip(sketch.contours, plain_points))
-    monkeypatch.setattr(baseline, "_unknown", lambda _: False)
+    baseline._reference_only = True
     placed = baseline._node(node, baseline.face)
     expected = compose.Part([compose.Contour(contour.ops, points, points)
                              for p in placed for contour, points in zip(p.part.contours, p.contours())])

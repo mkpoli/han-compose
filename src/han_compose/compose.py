@@ -6953,7 +6953,7 @@ class Composer:
             if axis == 1 and isinstance(c, tuple) and c[0] == "⿴" and isinstance(c[1], str) and c[1] in SPLIT_FRAMES:
                 return max(self.ink(c[1]), self.ink(c[2]))
             return self.ink(c)
-        if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
+        if not self._reference_only and (len(children) == 3 or (not at_root and any(map(self._unknown_aligned, children)))) and (op, len(children)) in SHARES:
             power, crossed, middle, gap = SHARES[(op, len(children))]
             weights = [band_ink(c) ** power * self.crossings(c, axis) ** crossed
                        * (middle if 0 < k < len(children) - 1 else 1.0) for k, c in enumerate(children)]
@@ -6964,6 +6964,18 @@ class Composer:
             gap = 0.04
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
+        across_boxes = None
+        if not self._reference_only and op in ("⿳", "⿲") and len(children) == 3 and self.layout is not None and not any(c == EMPTY for c in children):
+            bin_op = "⿱" if axis == 1 else "⿰"
+            tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+            p01 = self.layout.predict(self, bin_op, [key(children[0]), key(children[1])], tested)
+            p12 = self.layout.predict(self, bin_op, [key(children[1]), key(children[2])], tested)
+            if p01 and p12:
+                across_boxes = [
+                    p01[0],
+                    tuple((p01[1][k] + p12[0][k]) / 2 for k in range(4)),
+                    p12[1],
+                ]
         groups, at = [], 0.0
         for i, (child, share) in enumerate(zip(children, weights)):
             a, b = at, at + share * fit
@@ -6972,6 +6984,13 @@ class Composer:
                 a, b = 1 - b, 1 - a
             box = list(region)
             box[axis], box[axis + 2] = lo + a * span, lo + b * span
+            if across_boxes is not None:
+                across = 1 - axis
+                mb = mapped(across_boxes[i], self.face, region)
+                ac_lo = max(region[across], mb[across])
+                ac_hi = min(region[across + 2], mb[across + 2])
+                if ac_hi > ac_lo + 10:
+                    box[across], box[across + 2] = ac_lo, ac_hi
             box = tuple(box)
             plain_line = (self._narrow_row(children) and all(_is_stroke(_unwrap_variant(c)) for c in children)
                           and _unwrap_variant(child) in ("丨", "一", "㇑", "㇐")
