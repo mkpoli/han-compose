@@ -81,6 +81,23 @@ it('applies predicted across-axis bounds to narrow ternary bands', async () => {
   expect(topW).toBeLessThan(botW)
 })
 
+it('extends facing edges of interlocking ternary ⿳ pairs when binary predict overlaps', async () => {
+  const source = sourceOf(exportFiles)
+  await compose(source, '⿳羔䒑夫')
+  const store = { ...source.store(), layout: { ops: ['⿱', '⿰'], defaults: {}, shape: 0, seeds: [] } }
+  const composer = new Composer(store, { fontStyle: 'sans' })
+  const face = composer.face
+  // Middle (䒑) and bottom (夫) overlap by 150u (> 8% of height); top (羔) and middle do not.
+  composer.predict = (op, [a]) => op === '⿱'
+    ? (a === '羔'
+        ? [[face[0], 500, face[2], 840], [face[0], -80, face[2], 460]]
+        : [[face[0], 350, face[2], 840], [face[0], -80, face[2], 500]])
+    : [face.slice(), face.slice()]
+  const parts = composer.shares('⿳', ['羔', '䒑', '夫'], face.slice(), true)
+  // Bottom part top edge rises above middle part bottom edge (interlock), while top/middle stay disjoint.
+  expect(parts[2].target[3]).toBeGreaterThan(parts[1].target[1])
+})
+
 // A face that draws neither 䒑 nor a cut of it in the middle: Jigmo's 䒑 stands in, in a Mincho the
 // face never asked for. The cut of 䒑 out of 立's lower band is the face's own.
 const facing = {
