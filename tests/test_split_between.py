@@ -66,6 +66,28 @@ def test_nested_walk_cycle_stays_unchanged():
     assert c._respelled(tree) == tree
 
 
+def test_biang_interior_cut_keeps_left_moon_stroke_and_drops_walk():
+    def rect(x0, y0, x1, y1):
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        return compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, pts, pts.copy())
+
+    biang = compose.Part([
+        rect(20, -80, 970, 80),   # 辶 sweep
+        rect(28, 45, 140, 500),   # 辶 stem
+        rect(26, 595, 150, 780),  # 辶 dot
+        rect(156, 95, 230, 688),  # 月 left vertical stroke (~14% of width)
+        rect(220, 130, 950, 810), # rest of interior
+    ])
+    font = SimpleNamespace(glyph=lambda ch: biang if ch == "𰻞" else None,
+                           has=lambda ch: ch == "𰻞", own=lambda ch: ch == "𰻞",
+                           stem=((4, 8), (4, 8)))
+    c = compose.Composer(font, {"𰻞": "⿺辶⿳穴⿲月⿱𮘎⿰長𮪉刂心"}, hosted=True, weighted=False, reuse=False, exclude=set())
+    cut = c._biang_interior_cut()
+    assert cut is not None
+    assert len(cut.contours) == 2
+    assert cut.box[0] == pytest.approx(156.0)
+
+
 def test_a_numbered_pocket_and_an_undrawable_part_keep_the_character_whole():
     c = fixture({**SEQUENCES, "\uE002": "⿰木\uE003"})
     for text in ("⿴[1]排木", "⿴\uE002口"):

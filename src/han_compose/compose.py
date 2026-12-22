@@ -2774,22 +2774,21 @@ class Composer:
         return self._memo(self._ink_values, (node, seen), lambda: self._ink(node, seen))
 
     def _biang_interior_cut(self) -> Part | None:
-        """Native interior of 𰻞 (everything inside 辶) cut from the face's own 𰻞 glyph."""
+        """Native interior of 𰻞 (everything inside 辶) cut from the face's own 𰻞 glyph.
+        Every 辶 contour starts along the left edge (within 12% of the glyph width), while all
+        interior contours (including 月's left stroke) begin further right."""
         if not self.hosted or "𰻞" in self.exclude or not self.font.own("𰻞"):
             return None
         if hasattr(self, "_biang_interior_cached"):
             return self._biang_interior_cached
-        seq = self.sequences.get("𰻞")
-        if not seq:
+        glyph = self.font.glyph("𰻞")
+        if glyph is None or not glyph.contours:
             self._biang_interior_cached = None
             return None
-        try:
-            tree = parse(seq)
-        except ValueError:
-            self._biang_interior_cached = None
-            return None
-        cut = self._cut_host("𰻞", tree, (), False)
-        piece = cut.pieces[1] if cut is not None and len(cut.pieces) == 2 else None
+        x0, _, x1, _ = glyph.box
+        cutoff = x0 + 0.12 * (x1 - x0)
+        interior = [c for c in glyph.contours if float(c.light[:, 0].min()) >= cutoff]
+        piece = Part(interior) if 0 < len(interior) < len(glyph.contours) else None
         self._biang_interior_cached = piece
         return piece
 
