@@ -10599,7 +10599,7 @@ export class Composer {
       if (!native) {
         const shaftPart = frameParts[1]
         const sb = shaftPart.part.box
-        const midLo = sb[1] + (sb[3] - sb[1]) * 0.25, midHi = sb[1] + (sb[3] - sb[1]) * 0.75
+        const midLo = sb[1] + (sb[3] - sb[1]) * 0.40, midHi = sb[1] + (sb[3] - sb[1]) * 0.60
         const midXs = []
         for (const c of shaftPart.part.contours) {
           for (let i = 0; i < c.light.length; i += 2) {
@@ -10609,11 +10609,11 @@ export class Composer {
         const t = shaftPart.target, s = shaftPart.source
         const stemLo = t[0] + (Math.min(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
         const stemHi = t[0] + (Math.max(...midXs) - s[0]) / (s[2] - s[0]) * (t[2] - t[0])
-        const gap = 0.045 * w, flankW = 0.35 * w
+        const gap = 0.032 * w, flankW = 0.315 * w
         leftX1 = stemLo - gap
-        leftX0 = Math.max(x0 + 0.05 * w, leftX1 - flankW)
+        leftX0 = Math.max(x0 + 0.09 * w, leftX1 - flankW)
         rightX0 = stemHi + gap
-        rightX1 = Math.min(x1 - 0.05 * w, rightX0 + flankW)
+        rightX1 = Math.min(x1 - 0.11 * w, rightX0 + flankW)
       }
       const row = (parts, bottom, top) => parts.map((part, i) =>
         place(part, i === 0 ? [leftX0, y0 + bottom * h, leftX1, y0 + top * h] : [rightX0, y0 + bottom * h, rightX1, y0 + top * h], native ? donor : '夾'))
