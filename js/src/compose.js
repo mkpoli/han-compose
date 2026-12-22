@@ -10615,8 +10615,17 @@ export class Composer {
         rightX0 = stemHi + gap
         rightX1 = Math.min(x1 - 0.11 * w, rightX0 + flankW)
       }
-      const row = (parts, bottom, top) => parts.map((part, i) =>
-        place(part, i === 0 ? [leftX0, y0 + bottom * h, leftX1, y0 + top * h] : [rightX0, y0 + bottom * h, rightX1, y0 + top * h], native ? donor : '夾'))
+      // Calligraphic/carved faces slant horizontal strokes upward left-to-right (bottom-left to
+      // top-right), so the right flanking pair sits higher than the left pair to stay parallel to
+      // the bars (matching native Regular 𠁊, where right 人 sits ~3% higher than left 人).
+      const slantByStyle = { regular: 0.030, 'pen-writing': 0.036, woodblock: 0.024, fangsong: 0.044 }
+      const halfSlant = (slantByStyle[this.fontStyle] ?? 0) / 2
+      const row = (parts, bottom, top) => parts.map((part, i) => {
+        const dy = i === 0 ? -halfSlant : halfSlant
+        return place(part, i === 0
+          ? [leftX0, y0 + (bottom + dy) * h, leftX1, y0 + (top + dy) * h]
+          : [rightX0, y0 + (bottom + dy) * h, rightX1, y0 + (top + dy) * h], native ? donor : '夾')
+      })
       upper = row(rows[0], mid + 0.005, ceiling)
       lower = row(rows[1], floor + 0.015, mid - 0.005)
       if (hasBottomBar) lower.push(seatedBar())

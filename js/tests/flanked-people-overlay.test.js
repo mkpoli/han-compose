@@ -59,7 +59,12 @@ for (const fontStyle of styles) {
     }
     for (const row of [upper, lower.slice(0, 2)]) {
       expect(row[0].box[0] + row[0].box[2]).toBeLessThan(row[1].box[0])
-      expect(Math.abs(row[0].box[1] - row[1].box[1])).toBeLessThan(20)
+      if (fontStyle === 'sans' || fontStyle === 'serif') {
+        expect(Math.abs(row[0].box[1] - row[1].box[1])).toBeLessThan(20)
+      } else {
+        // Calligraphic faces slant upward left-to-right (smaller Y in SVG Y-down on the right).
+        expect(row[1].box[1]).toBeLessThan(row[0].box[1])
+      }
     }
     const bar = lower[2].box
     expect(bar[2] / body[2]).toBeGreaterThan(0.8)
