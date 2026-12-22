@@ -5351,6 +5351,10 @@ class Composer:
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
             return self._overlay(children, region, plain=plain)
+        if op == "⿺":
+            sibling = self._form_sibling(op, children, region, at_root)
+            if sibling is not None:
+                return sibling
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -5367,7 +5371,7 @@ class Composer:
                 self._unknown_aligned(n, 1) and any(_expands_row(k) for k in n[1:])
             )
         unknown = not at_root and op == "⿰" and any(_expands_row(c) for c in children)
-        sibling = self._form_sibling(op, children, region, at_root)
+        sibling = None if op == "⿺" else self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
         if self.hosted and self.layout is not None and len(children) == 2 and (
@@ -5947,18 +5951,21 @@ class Composer:
                 return []
         bases = [base for base, where in radical_places().get(child, ()) if where == place]
         if not bases and place == "⿺0" and child == "朩":
-            bases = ["木"]
+            bases = ["𣎳", "木"]
         return bases
 
     def _form_proxy(self, written: str) -> str | None:
-        """The encoded character a compound written with a rare positional form stands for in the
-        learned layout (术 for ⿺朩丶, 棊 for ⿱其朩), or None."""
+        """The character a compound written with a rare positional form stands for in the
+        learned layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩),
+        or None."""
         if self.by_sequence.get(written) is not None:
             return None
         parsed = _parsed(written)
         if not isinstance(parsed, tuple):
             return None
         sub_op, *sub_children = parsed
+        if sub_op == "⿺" and len(sub_children) == 2 and sub_children == ["朩", "丶"]:
+            return "朩" if "朩" not in self.exclude else None
         for j, sub_child in enumerate(sub_children):
             for base in self._form_bases(sub_op, j, sub_child):
                 char = self.by_sequence.get(key((sub_op, *sub_children[:j], base, *sub_children[j + 1:])))
@@ -5978,7 +5985,10 @@ class Composer:
         for j, child in enumerate(children):
             for base in self._form_bases(op, j, child):
                 swapped = (op, *children[:j], base, *children[j + 1:])
-                char = self.by_sequence.get(key(swapped))
+                swapped_key = key(swapped)
+                char = self.by_sequence.get(swapped_key)
+                if char is None and swapped_key == "⿺𣎳丶":
+                    char = self.by_sequence.get("⿺⿻十儿丶")
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
                 host = self._host_node(char, swapped, ())
@@ -7483,12 +7493,12 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
 
 
 def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> None:
-    """Lift an upper-right enclosed part (such as 术's 丶 over 朩) upward inside `region` when
-    the substituted outer form's bar sits higher than the base's, shrinking proportionally around
-    its top edge if it reaches the top of `region`."""
+    """Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and
+    stem inside `region` using native dot clearance, nudging up (and slightly right if near the
+    stem) before shrinking proportionally around its top edge."""
     if not outer or not inner:
         return
-    reach = max(stem * 0.45, 22.0)
+    reach = max(stem * 0.16, 10.0)
     a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
     across = max(1, math.ceil(reach * size / max(region[2] - region[0], 1.0)))
     down = max(1, math.ceil(reach * size / max(region[3] - region[1], 1.0)))
@@ -7516,19 +7526,25 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
     x1 = max(t[2] for t in orig)
     y1 = max(t[3] for t in orig)
     best_targets = orig
-    step = max((region[3] - region[1]) * 0.015, 6.0)
-    dy = step
-    while y1 + dy <= region[3] + 2.0:
-        for p, t in zip(inner, orig):
-            p.target = (t[0], t[1] + dy, t[2], t[3] + dy)
-        ov = overlap()
-        if ov == 0:
-            return
-        if ov < best_ov:
-            best_ov, best_targets = ov, [p.target for p in inner]
-        dy += step
+    step_y = max((region[3] - region[1]) * 0.012, 5.0)
+    step_x = max((region[2] - region[0]) * 0.015, 6.0)
+    for dx_idx in range(4):
+        dx = dx_idx * step_x
+        if x1 + dx > region[2] + 2.0:
+            break
+        dy = 0.0
+        while y1 + dy <= region[3] + 2.0:
+            if dx > 0.0 or dy > 0.0:
+                for p, t in zip(inner, orig):
+                    p.target = (t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy)
+                ov = overlap()
+                if ov == 0:
+                    return
+                if ov < best_ov:
+                    best_ov, best_targets = ov, [p.target for p in inner]
+            dy += step_y
     cx = (x0 + x1) / 2
-    for k in range(1, 8):
+    for k in range(1, 7):
         s = 1.0 - 0.04 * k
         for p, t in zip(inner, orig):
             p.target = (cx + (t[0] - cx) * s, region[3] - (y1 - t[1]) * s,

@@ -1821,12 +1821,12 @@ function dottedBeside(h) {
   const place = DOTTED_PARTS.get(h.ok[0])?.place
   return place && place === TWO_PART.get(h.op) ? { part: h.ok[0], place } : null
 }
-/** Lift an upper-right enclosed part (such as 术's 丶 over 朩) upward inside `region` when the
- *  substituted outer form's bar sits higher than the base's, shrinking proportionally around its
- *  top edge if it reaches the top of `region` (`_clear_upward`). */
+/** Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and stem
+ *  inside `region` using native dot clearance, nudging up (and slightly right if near the stem)
+ *  before shrinking proportionally around its top edge (`_clear_upward`). */
 export function clearUpward(outer, inner, region, stem, size = 96) {
   if (!outer.length || !inner.length) return
-  const reach = Math.max(stem * 0.45, 22)
+  const reach = Math.max(stem * 0.16, 10)
   const a = fill(groupRings(outer), size, region)
   const across = Math.max(1, Math.ceil(reach * size / Math.max(region[2] - region[0], 1)))
   const down = Math.max(1, Math.ceil(reach * size / Math.max(region[3] - region[1], 1)))
@@ -1868,15 +1868,21 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
   const x1 = Math.max(...orig.map(t => t[2]))
   const y1 = Math.max(...orig.map(t => t[3]))
   let bestTargets = orig
-  const step = Math.max((region[3] - region[1]) * 0.015, 6)
-  for (let dy = step; y1 + dy <= region[3] + 2; dy += step) {
-    inner.forEach((p, idx) => { const t = orig[idx]; p.target = [t[0], t[1] + dy, t[2], t[3] + dy] })
-    const ov = overlap()
-    if (ov === 0) return
-    if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()) }
+  const stepY = Math.max((region[3] - region[1]) * 0.012, 5)
+  const stepX = Math.max((region[2] - region[0]) * 0.015, 6)
+  for (let dxIdx = 0; dxIdx <= 3; dxIdx++) {
+    const dx = dxIdx * stepX
+    if (x1 + dx > region[2] + 2) break
+    for (let dy = 0; y1 + dy <= region[3] + 2; dy += stepY) {
+      if (dx === 0 && dy === 0) continue
+      inner.forEach((p, idx) => { const t = orig[idx]; p.target = [t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy] })
+      const ov = overlap()
+      if (ov === 0) return
+      if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()) }
+    }
   }
   const cx = (x0 + x1) / 2
-  for (let k = 1; k < 8; k++) {
+  for (let k = 1; k < 7; k++) {
     const s = 1 - 0.04 * k
     inner.forEach((p, idx) => {
       const t = orig[idx]
@@ -5506,6 +5512,10 @@ export class Composer {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
     }
+    if (op === '⿺') {
+      const sibling = this.formSibling(op, children, region, atRoot)
+      if (sibling) return sibling
+    }
     const quadrant = this.quadrantSurround(op, children, region)
     if (quadrant) return quadrant
     if (op in this.AXIS && ((this.beside.has(children) && children.every(child => isStroke(unwrapVariant(child))))
@@ -5580,7 +5590,7 @@ export class Composer {
     }
     const lao = this.laoComposition(op, children, region)
     if (lao) return lao
-    const sibling = this.formSibling(op, children, region, atRoot)
+    const sibling = op === '⿺' ? null : this.formSibling(op, children, region, atRoot)
     if (sibling) return sibling
     const expandsRow = n => this.unknownAligned(n, 0)
       || (this.unknownAligned(n, 1) && n.slice(1).some(expandsRow))
@@ -8567,15 +8577,19 @@ export class Composer {
     const place = this.slot(op, index)
     if (this.layout && (this.rec(child, false)?.u?.[place]?.[2] ?? 0) >= (this.C.FORM_LEARNED ?? 3)) return []
     const bases = FORM_PLACES.get(child).filter(([, where]) => where === place).map(([base]) => base)
-    if (!bases.length && place === '⿺0' && child === '朩') bases.push('木')
+    if (!bases.length && place === '⿺0' && child === '朩') bases.push('𣎳', '木')
     return bases
   }
 
-  /** The encoded character a compound written with a rare positional form stands for in the learned
-   *  layout (术 for ⿺朩丶, 棊 for ⿱其朩), or null (`_form_proxy`). */
+  /** The character a compound written with a rare positional form stands for in the learned
+   *  layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩), or null
+   *  (`_form_proxy`). */
   formProxy(child) {
     if (!Array.isArray(child) || this.bySequence(keyOf(child))) return null
     const [subOp, ...subChildren] = child
+    if (subOp === '⿺' && subChildren.length === 2 && subChildren[0] === '朩' && subChildren[1] === '丶') {
+      return this.excluded('朩') ? null : '朩'
+    }
     for (let j = 0; j < subChildren.length; j++) {
       for (const base of this.formBases(subOp, j, subChildren[j])) {
         const ch = this.bySequence(keyOf([subOp, ...subChildren.slice(0, j), base, ...subChildren.slice(j + 1)]))
@@ -8587,7 +8601,7 @@ export class Composer {
 
   /** A row or ⿺ enclosure with one operand written in a positional form the learned layout has
    *  hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that writes the
-   *  base form instead (棊 for ⿱其朩, 术 for ⿺朩丶, `_form_sibling`): its other operands as its
+   *  base form instead (棊 for ⿱其朩, 朮/术 for ⿺朩丶, `_form_sibling`): its other operands as its
    *  designer drew and placed them, the form in the box of the base it stands for. */
   formSibling(op, children, region, atRoot) {
     if (!this.hosted || (!(op in this.AXIS) && op !== '⿺')) return null
@@ -8596,8 +8610,37 @@ export class Composer {
       const child = children[j]
       for (const base of this.formBases(op, j, child)) {
         const swapped = [op, ...children.slice(0, j), base, ...children.slice(j + 1)]
-        const ch = this.bySequence(keyOf(swapped))
-        if (!ch || this.excluded(ch) || !this.own(ch)) continue
+        const swappedKey = keyOf(swapped)
+        const ch = this.lookupIdentity(swappedKey)?.e
+          ?? (swappedKey === '⿺𣎳丶' ? this.lookupIdentity('⿺⿻十儿丶')?.e : null)
+          ?? this.bySequence(swappedKey)
+        if (!ch || this.excluded(ch)) continue
+        if (op === '⿺' && j === 0 && children.length === 2) {
+          const own = this.own(ch)
+          const innerH = this.hostsOf(keyOf(swapped[2]), this.slot(op, 1))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]))
+          if (!own || !innerH) continue
+          const innerPiece = this.pieceFor(keyOf(swapped[2]), this.pieceOf(innerH))
+          if (!innerPiece) continue
+          const frame = innerH.fr ?? this.glyph(ch)?.box
+          if (!frame) continue
+          const outerBox = atRoot ? frame.slice() : region.slice()
+          const innerBox = atRoot ? innerPiece.box.slice() : mapped(innerPiece.box, frame, region)
+          const kept = [placed(innerPiece, innerPiece.box, innerBox, this.ink(ch), `teacher ${ch}`)]
+          const found = this.host(op, j, child, [children[1]], outerBox, atRoot)
+          const drawn = found ? found.piece : this.glyph(child)
+          let outerGroup
+          if (drawn) {
+            outerGroup = [found ? placed(drawn, drawn.box, outerBox, this.ink(found.record.h), `host ${found.record.h}`)
+              : placed(drawn, drawn.box, outerBox, this.ink(child), `glyph ${child}`)]
+          } else {
+            outerGroup = this.node(child, outerBox)
+            if (!outerGroup?.length) continue
+          }
+          clearUpward(outerGroup, kept, atRoot ? frame : region, this.stem0[0][0])
+          return this.flatten([outerGroup, ...kept])
+        }
+        if (!this.own(ch)) continue
         // The character's own cut of each operand, as its node at the top level lists it, all of one cut.
         const same = (a, b) => Boolean(a && b) && [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) < 1)
         const entries = []
@@ -8618,18 +8661,6 @@ export class Composer {
         const siblings = [...children.slice(0, j), ...children.slice(j + 1)]
         const found = this.host(op, j, child, siblings, boxes[j], atRoot)
         const drawn = found ? found.piece : this.glyph(child)
-        if (op === '⿺') {
-          let outerGroup
-          if (drawn) {
-            outerGroup = [found ? placed(drawn, drawn.box, boxes[j], this.ink(found.record.h), `host ${found.record.h}`)
-              : placed(drawn, drawn.box, boxes[j], this.ink(child), `glyph ${child}`)]
-          } else {
-            outerGroup = this.node(child, boxes[j])
-            if (!outerGroup?.length) continue
-          }
-          clearUpward(outerGroup, kept, atRoot ? frame : region, this.stem0[0][0])
-          return this.flatten(j === 0 ? [outerGroup, ...kept] : [...kept, outerGroup])
-        }
         if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
         const target = noMoreCrossing(drawn, standIn, kept, 1 - this.AXIS[op], C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH)
         kept.splice(j, 0, found ? placed(drawn, drawn.box, target, this.ink(found.record.h), `host ${found.record.h}`)

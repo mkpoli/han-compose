@@ -117,7 +117,7 @@ describe('a positional form in the room of the part it stands for', () => {
   it('stands for its base where the layout has hardly seen it there', () => {
     expect(composerWith().formBases('⿱', 1, '朩')).toEqual(['木'])
     expect(composerWith().formBases('⿱', 0, '朩')).toEqual([])
-    expect(composerWith().formBases('⿺', 0, '朩')).toEqual(['木'])
+    expect(composerWith().formBases('⿺', 0, '朩')).toEqual(['𣎳', '木'])
     expect(composerWith().formBases('⿺', 1, '朩')).toEqual([])
     expect(composerWith(constants.FORM_LEARNED ?? 3).formBases('⿱', 1, '朩')).toEqual([])
     expect(composerWith().formBases('⿱', 0, '\uFA5D')).toEqual([])
@@ -125,8 +125,9 @@ describe('a positional form in the room of the part it stands for', () => {
 
   it('proxies a compound written with a rare positional form to its base character', () => {
     const composer = composerWith()
-    composer.bySequence = (key) => (key === '⿺木丶' ? '术' : null)
-    expect(composer.formProxy(['⿺', '朩', '丶'])).toBe('术')
+    composer.bySequence = (key) => (key === '⿺木丶' ? '术' : key === '⿱其木' ? '棊' : null)
+    expect(composer.formProxy(['⿺', '朩', '丶'])).toBe('朩')
+    expect(composer.formProxy(['⿱', '其', '朩'])).toBe('棊')
     expect(composer.formProxy(['⿺', '木', '丶'])).toBeNull()
   })
 
