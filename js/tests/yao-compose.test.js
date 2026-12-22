@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { componentRecord } from '../src/component-forms.js'
 import { composerPreview } from '../src/index.js'
+import { createSource } from '../src/loader.js'
 import { u26201Forms } from '../src/yao-forms.js'
+import { character, files, identityOf, records, shards } from './fixtures/small-export.js'
 
 test('canonical 幺 forms and their source spellings draw standalone and at either operand', async () => {
   const draw = composerPreview({ base: '', separate: true })
@@ -27,4 +31,26 @@ test('edited silk components retain their numbered dots in either stored spellin
   expect((await draw(prefix + '&X-00086;')).d).toBe(result.d)
   const folded = await draw('⿱&VR-5E7A-02;{86}')
   expect(folded.d).not.toBe(result.d)
+})
+
+test('{88} cuts native top of 合 across all styles (with 亼 fallback) instead of BabelStone Serif', async () => {
+  for (const style of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
+    expect(componentRecord('{88}', style)?.G).toBeUndefined()
+  }
+  const he = character('合', [[30, 410, 970, 840], [250, 445, 750, 515], [200, -80, 810, 320]])
+  const ji = character('亼', [[100, 400, 900, 800], [200, 300, 800, 380]])
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, 合: he, 亼: ji })), ...shards('g', [['合', he], ['亼', ji]]) }
+  const source = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(['合', '亼']))
+  for (const fontStyle of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
+    const c = new Composer(source.store(), { fontStyle })
+    const top = c.rec('{88}')
+    // Cuts the upper 2 contours (𠆢 + short 一) from 合, excluding the lower 口.
+    expect(top?.G?._part?.contours).toHaveLength(2)
+    expect(top?.G?.b[1]).toBeGreaterThan(350)
+    // Falls back to 亼 when 合 is excluded.
+    const fb = new Composer(source.store(), { fontStyle, exclude: ['合'] })
+    expect(fb.rec('{88}')?.G).toEqual(fb.rec('亼')?.G)
+  }
 })
