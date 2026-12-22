@@ -837,3 +837,41 @@ def test_single_closed_cavity_places_surround_inside_sole_box():
     placed = c._node(compose.parse("⿴尸一"), region)
     inner = placed[-1]
     assert inner.target[1] > 650 and inner.target[3] < 950
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("⿵風⿱風臣", "⿵𠘨⿱䖝⿱風臣"),
+    ("⿵風口", "⿵𠘨⿱䖝口"),
+    ("⿵风口", "⿵𠘨⿱乂口"),
+    ("⿵夙玉", "⿵𠘨⿱歹玉"),
+    ("⿵内人", "⿵冂⿱人人"),
+    ("⿵冈古", "⿵冂⿱㐅古"),
+    ("⿵𦉪十", "⿵冂⿱儿十"),
+    ("⿵戌女", "⿵戊⿱一女"),
+    ("⿵威心", "⿵戊⿱一⿱女心"),
+    ("⿵咸心", "⿵戊⿱𠮛心"),
+    ("⿵⿵冂⿰人人口", "⿵冂⿱⿰人人口"),
+])
+def test_filled_top_enclosure_unwraps_existing_interior_above_operand(source, expected):
+    sequences = {
+        "風": "⿵几䖝",
+        "风": "⿵几乂",
+        "夙": "⿵几歹",
+        "咸": "⿵戊𠮛",
+        "威": "⿵戌女",
+        "网": "⿵冂⿰㐅㐅",
+        "罔": "⿵网亡",
+    }
+    c = compose.Composer(SimpleNamespace(glyph=lambda _: object()), sequences)
+    assert c._respelled(compose.parse(source)) == compose.parse(expected)
+
+
+def test_filled_top_enclosure_preserves_attested_frames_exclusions_and_cycles():
+    font = SimpleNamespace(glyph=lambda _: object())
+    sequences = {"風": "⿵几䖝", "网": "⿵冂⿰㐅㐅", "罔": "⿵网亡"}
+    c = compose.Composer(font, sequences)
+    assert c._respelled(compose.parse("⿵网亡")) == compose.parse("⿵网亡")
+    c_ex = compose.Composer(font, sequences, exclude={"𠘨"})
+    assert c_ex._respelled(compose.parse("⿵風口")) == compose.parse("⿵風口")
+    c_cyc = compose.Composer(font, {"甲": "⿵乙口", "乙": "⿵甲木"})
+    assert c_cyc._respelled(compose.parse("⿵甲日")) == compose.parse("⿵甲日")

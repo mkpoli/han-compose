@@ -412,8 +412,26 @@ TEMPLATE_GROW = 1
 TEMPLATE_ON = 0.6
 #: Enclosures whose enclosing part's box holds the enclosed part's (`covering`).
 COVERING = frozenset("⿴⿵⿶⿷")
+#: Filled ⿵ frames whose existing interior shares the opening above the new operand.
+FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
+    "戌": ("戊", "一"),
+    "内": ("冂", "人"),
+    "冈": ("冂", "㐅"),
+    "夙": ("𠘨", "歹"),
+    "𦉪": ("冂", "儿"),
+    "風": ("𠘨", "䖝"),
+    "风": ("𠘨", "乂"),
+}
+#: Chevron roofs that stand above a stack rather than framing a filled top enclosure.
+ROOF_OUTERS = frozenset({"入", "人", "𠆢", "八"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
+
+
+def _leaf_chars(node: Node) -> tuple[str, ...]:
+    if isinstance(node, str):
+        return (node,)
+    return tuple(ch for child in node[1:] for ch in _leaf_chars(child))
 
 
 def _derived_covers(roots: frozenset[str]) -> frozenset[str]:
@@ -4414,6 +4432,31 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
+            if op == "⿵" and not isinstance(node, Noted):
+                filled: tuple[Node, Node] | None = None
+                if isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿵" and not isinstance(outer, Noted):
+                    filled = (outer[1], outer[2])
+                elif isinstance(outer, str):
+                    filled = FILLED_TOP_FRAMES.get(outer)
+                    if filled is None and outer not in ROOF_OUTERS and not self._written_round.get(("⿵", outer)):
+                        try:
+                            parsed = parse(self.sequences.get(outer, ""))
+                        except (ValueError, StopIteration):
+                            parsed = None
+                        if (isinstance(parsed, tuple) and len(parsed) == 3 and parsed[0] == "⿵"
+                                and not _is_stroke(parsed[1]) and not _is_stroke(parsed[2])
+                                and parsed[1] != outer
+                                and not (isinstance(parsed[1], str)
+                                         and parsed[1] not in FILLED_TOP_FRAMES
+                                         and self.sequences.get(parsed[1], "").startswith("⿵"))):
+                            filled = (parsed[1], parsed[2])
+                if filled is not None:
+                    shell, top = filled
+                    if all(ch not in self.exclude for part in filled for ch in _leaf_chars(part)):
+                        next_node: Node = ("⿵", shell, ("⿱", top, inner))
+                        if isinstance(shell, str) and shell in FILLED_TOP_FRAMES:
+                            return self._respelled(next_node)
+                        return next_node
         if not isinstance(node, tuple) or len(node) != 3 or not isinstance(node[1], str):
             return node
         try:
