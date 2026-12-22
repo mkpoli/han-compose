@@ -1826,10 +1826,13 @@ function dottedBeside(h) {
  *  before shrinking proportionally around its top edge (`_clear_upward`). */
 export function clearUpward(outer, inner, region, stem, size = 96) {
   if (!outer.length || !inner.length) return 1
-  const reach = Math.max(stem * 0.16, 10)
+  const rw = Math.max(region[2] - region[0], 1)
+  const rh = Math.max(region[3] - region[1], 1)
+  const reachX = Math.max(stem * 0.55, 34) * Math.min(1, rw / 800)
+  const reachY = Math.max(stem * 0.16, 10)
   const a = fill(groupRings(outer), size, region)
-  const across = Math.max(1, Math.ceil(reach * size / Math.max(region[2] - region[0], 1)))
-  const down = Math.max(1, Math.ceil(reach * size / Math.max(region[3] - region[1], 1)))
+  const across = Math.max(1, Math.ceil(reachX * size / rw))
+  const down = Math.max(1, Math.ceil(reachY * size / rh))
   let blocked = new Uint8Array(a)
   for (let s = 0; s < down; s++) {
     const g = new Uint8Array(blocked)
@@ -1868,9 +1871,9 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
   const x1 = Math.max(...orig.map(t => t[2]))
   const y1 = Math.max(...orig.map(t => t[3]))
   let bestTargets = orig, bestScale = 1
-  const stepY = Math.max((region[3] - region[1]) * 0.012, 5)
-  const stepX = Math.max((region[2] - region[0]) * 0.015, 6)
-  for (let dxIdx = 0; dxIdx <= 3; dxIdx++) {
+  const stepY = Math.max(rh * 0.012, 5)
+  const stepX = Math.max(rw * 0.015, 6)
+  for (let dxIdx = 0; dxIdx <= 10; dxIdx++) {
     const dx = dxIdx * stepX
     if (x1 + dx > region[2] + 2) break
     for (let dy = 0; y1 + dy <= region[3] + 2; dy += stepY) {

@@ -7498,15 +7498,18 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
 
 def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> float:
     """Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and
-    stem inside `region` using native dot clearance, nudging up (and slightly right if near the
-    stem) before shrinking proportionally around its top edge. Returns the applied scale (1.0 when
-    unshrunk)."""
+    stem inside `region`, using wider horizontal stem clearance than vertical bar clearance,
+    nudging right and up before shrinking proportionally around its top edge. Returns the applied
+    scale (1.0 when unshrunk)."""
     if not outer or not inner:
         return 1.0
-    reach = max(stem * 0.16, 10.0)
+    rw = max(region[2] - region[0], 1.0)
+    rh = max(region[3] - region[1], 1.0)
+    reach_x = max(stem * 0.55, 34.0) * min(1.0, rw / 800.0)
+    reach_y = max(stem * 0.16, 10.0)
     a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
-    across = max(1, math.ceil(reach * size / max(region[2] - region[0], 1.0)))
-    down = max(1, math.ceil(reach * size / max(region[3] - region[1], 1.0)))
+    across = max(1, math.ceil(reach_x * size / rw))
+    down = max(1, math.ceil(reach_y * size / rh))
     blocked = a.copy()
     for _ in range(down):
         g = blocked.copy()
@@ -7532,9 +7535,9 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
     y1 = max(t[3] for t in orig)
     best_targets = orig
     best_scale = 1.0
-    step_y = max((region[3] - region[1]) * 0.012, 5.0)
-    step_x = max((region[2] - region[0]) * 0.015, 6.0)
-    for dx_idx in range(4):
+    step_y = max(rh * 0.012, 5.0)
+    step_x = max(rw * 0.015, 6.0)
+    for dx_idx in range(11):
         dx = dx_idx * step_x
         if x1 + dx > region[2] + 2.0:
             break
