@@ -33,38 +33,49 @@ FONT_FILES = {
 }
 
 # Target boxes in 1000-upm coordinates for each stroke of ⿽𬼂丶 (x0, y0, x1, y1).
-# Sweep's left edge lands inside pie's lower curve so they weld smoothly with zero left overhang.
+# Keep horizontal/vertical scale ratios close to 1:1 (and use 辶's native-sized dot) so pie,
+# sweep, and dot match the optical stroke weight of 日 and 頁 across all six faces.
 STROKE_BOXES: dict[str, dict[str, tuple[float, float, float, float]]] = {
     "sans": {
-        "pie":   (65.0, -75.0, 360.0, 415.0),
-        "sweep": (165.0, -62.0, 955.0, 88.0),
-        "dot":   (78.0, 222.0, 218.0, 378.0),
+        "pie":   (95.0, -75.0, 340.0, 405.0),
+        "sweep": (175.0, -68.0, 955.0, 130.0),
+        "dot":   (78.0, 215.0, 240.0, 355.0),
     },
     "serif": {
-        "pie":   (55.0, -75.0, 385.0, 415.0),
-        "sweep": (165.0, -62.0, 955.0, 85.0),
-        "dot":   (82.0, 215.0, 228.0, 378.0),
+        "pie":   (65.0, -75.0, 360.0, 405.0),
+        "sweep": (175.0, -68.0, 955.0, 125.0),
+        "dot":   (62.0, 225.0, 210.0, 368.0),
     },
     "woodblock": {
-        "pie":   (60.0, -78.0, 380.0, 415.0),
-        "sweep": (260.0, -72.0, 950.0, 72.0),
-        "dot":   (85.0, 218.0, 235.0, 382.0),
+        "pie":   (85.0, -78.0, 345.0, 410.0),
+        "sweep": (250.0, -72.0, 950.0, 82.0),
+        "dot":   (82.0, 210.0, 232.0, 385.0),
     },
     "fangsong": {
-        "pie":   (65.0, -72.0, 385.0, 415.0),
-        "sweep": (268.0, -72.0, 955.0, 78.0),
-        "dot":   (88.0, 218.0, 238.0, 378.0),
+        "pie":   (95.0, -72.0, 350.0, 410.0),
+        "sweep": (255.0, -72.0, 955.0, 96.0),
+        "dot":   (80.0, 218.0, 245.0, 365.0),
     },
     "regular": {
-        "pie":   (75.0, -58.0, 395.0, 420.0),
-        "sweep": (285.0, -65.0, 955.0, 108.0),
-        "dot":   (92.0, 222.0, 242.0, 382.0),
+        "pie":   (105.0, -58.0, 360.0, 415.0),
+        "sweep": (268.0, -65.0, 955.0, 128.0),
+        "dot":   (88.0, 228.0, 238.0, 368.0),
     },
     "pen-writing": {
-        "pie":   (65.0, -68.0, 385.0, 420.0),
-        "sweep": (268.0, -65.0, 955.0, 90.0),
-        "dot":   (88.0, 218.0, 238.0, 380.0),
+        "pie":   (90.0, -68.0, 350.0, 415.0),
+        "sweep": (255.0, -65.0, 955.0, 102.0),
+        "dot":   (82.0, 218.0, 242.0, 365.0),
     },
+}
+
+# Native 辶 dot contour index in each face (already radical-sized ~150x150, no 0.4x thinning).
+CHUO_DOT_INDEX: dict[str, int] = {
+    "sans": 2,
+    "serif": 2,
+    "woodblock": 1,
+    "fangsong": 1,
+    "regular": 0,
+    "pen-writing": 0,
 }
 
 # Cyclic subcontour (contour_idx, start_idx, end_idx) of 辶's hook-trimmed horizontal sweep.
@@ -246,7 +257,7 @@ def _extract_raw_strokes(
     gs: Any,
     cmap: dict[int, str],
 ) -> tuple[list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]], list[list[tuple[str, tuple[Any, ...]]]]]:
-    dot_src = _draw_contours(gs, cmap, "丶")
+    dot_src = [_draw_contours(gs, cmap, "辶")[CHUO_DOT_INDEX[style]]]
     if style == "sans":
         pie_src = [_draw_contours(gs, cmap, "走")[6]]
         sweep_src = [_draw_contours(gs, cmap, "之")[3]]
