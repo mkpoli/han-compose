@@ -4093,6 +4093,15 @@ class Composer:
                 found = self._host_node(char, tree, path)
                 if found is None:
                     return None
+                if place in ("M", "C") and getattr(found, "op", "") == op and i == 1:
+                    b, fr = found.pieces[i].box, found.frame
+                    ax = 1 if place == "M" else 0
+                    span = fr[ax + 2] - fr[ax]
+                    if span > 0 and (
+                        (b[ax + 2] >= fr[ax + 2] - 0.02 * span and b[ax] > fr[ax] + 0.5 * span)
+                        or (b[ax] <= fr[ax] + 0.02 * span and b[ax + 2] < fr[ax] + 0.5 * span)
+                    ):
+                        return None
                 if alien:
                     need = self._outlines(node)
                     count = len(found.pieces[i].contours)

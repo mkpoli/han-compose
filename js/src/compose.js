@@ -7667,6 +7667,20 @@ export class Composer {
       const scored = []
       for (const [h, alien] of candidates) {
         if (this.excluded(h.h)) continue
+        // A middle band of a ternary row/stack (M of ⿳, C of ⿲) cannot sit flush on the outer
+        // edge of its host frame within that outer half: such entries are mislabeled outer cuts
+        // (e.g. 溢/縊 carrying 䒑 at the top of the frame as M\t八).
+        if ((place === 'M' || place === 'C') && h.op === op && h.i === 1) {
+          const b = h.c?.b ?? h.b, fr = h.c?.fr ?? h.fr
+          if (b && fr) {
+            const ax = place === 'M' ? 1 : 0
+            const span = fr[ax + 2] - fr[ax]
+            if (span > 0 && (
+              (b[ax + 2] >= fr[ax + 2] - 0.02 * span && b[ax] > fr[ax] + 0.5 * span)
+              || (b[ax] <= fr[ax] + 0.02 * span && b[ax + 2] < fr[ax] + 0.5 * span)
+            )) continue
+          }
+        }
         if (hand !== null) {
           // The hand an entry's node writes (`hd`).
           if (h.hd !== hand) continue
