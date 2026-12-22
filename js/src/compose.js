@@ -1825,7 +1825,7 @@ function dottedBeside(h) {
  *  inside `region` using native dot clearance, nudging up (and slightly right if near the stem)
  *  before shrinking proportionally around its top edge (`_clear_upward`). */
 export function clearUpward(outer, inner, region, stem, size = 96) {
-  if (!outer.length || !inner.length) return
+  if (!outer.length || !inner.length) return 1
   const reach = Math.max(stem * 0.16, 10)
   const a = fill(groupRings(outer), size, region)
   const across = Math.max(1, Math.ceil(reach * size / Math.max(region[2] - region[0], 1)))
@@ -1862,12 +1862,12 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
     return n
   }
   let bestOv = overlap()
-  if (bestOv === 0) return
+  if (bestOv === 0) return 1
   const orig = inner.map(p => p.target.slice())
   const x0 = Math.min(...orig.map(t => t[0]))
   const x1 = Math.max(...orig.map(t => t[2]))
   const y1 = Math.max(...orig.map(t => t[3]))
-  let bestTargets = orig
+  let bestTargets = orig, bestScale = 1
   const stepY = Math.max((region[3] - region[1]) * 0.012, 5)
   const stepX = Math.max((region[2] - region[0]) * 0.015, 6)
   for (let dxIdx = 0; dxIdx <= 3; dxIdx++) {
@@ -1877,8 +1877,8 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
       if (dx === 0 && dy === 0) continue
       inner.forEach((p, idx) => { const t = orig[idx]; p.target = [t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy] })
       const ov = overlap()
-      if (ov === 0) return
-      if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()) }
+      if (ov === 0) return 1
+      if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()); bestScale = 1 }
     }
   }
   const cx = (x0 + x1) / 2
@@ -1889,10 +1889,11 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
       p.target = [cx + (t[0] - cx) * s, region[3] - (y1 - t[1]) * s, cx + (t[2] - cx) * s, region[3] - (y1 - t[3]) * s]
     })
     const ov = overlap()
-    if (ov === 0) return
-    if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()) }
+    if (ov === 0) return s
+    if (ov < bestOv) { bestOv = ov; bestTargets = inner.map(p => p.target.slice()); bestScale = s }
   }
   inner.forEach((p, idx) => { p.target = bestTargets[idx] })
+  return bestScale
 }
 
 /** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
@@ -8606,6 +8607,7 @@ export class Composer {
   formSibling(op, children, region, atRoot) {
     if (!this.hosted || (!(op in this.AXIS) && op !== '⿺')) return null
     const C = this.C
+    let bestEnclose = null
     for (let j = 0; j < children.length; j++) {
       const child = children[j]
       for (const base of this.formBases(op, j, child)) {
@@ -8637,8 +8639,12 @@ export class Composer {
             outerGroup = this.node(child, outerBox)
             if (!outerGroup?.length) continue
           }
-          clearUpward(outerGroup, kept, atRoot ? frame : region, this.stem0[0][0])
-          return this.flatten([outerGroup, ...kept])
+          const scale = clearUpward(outerGroup, kept, atRoot ? frame : region, this.stem0[0][0])
+          const y0 = Math.min(...kept.map(p => p.target[1]))
+          if (!bestEnclose || scale > bestEnclose.scale || (scale === bestEnclose.scale && y0 < bestEnclose.y0)) {
+            bestEnclose = { scale, y0, parts: this.flatten([outerGroup, ...kept]) }
+          }
+          continue
         }
         if (!this.own(ch)) continue
         // The character's own cut of each operand, as its node at the top level lists it, all of one cut.
@@ -8668,7 +8674,7 @@ export class Composer {
         return this.flatten(kept)
       }
     }
-    return null
+    return bestEnclose ? bestEnclose.parts : null
   }
 
   /** A whole character's operands each taken unscaled from where a designer put them (`_transplant`). */

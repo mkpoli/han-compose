@@ -5982,6 +5982,7 @@ class Composer:
         proportions of that box."""
         if not self.hosted or (op not in AXIS and op != "⿺"):
             return None
+        best_enclose = None
         for j, child in enumerate(children):
             for base in self._form_bases(op, j, child):
                 swapped = (op, *children[:j], base, *children[j + 1:])
@@ -6011,14 +6012,17 @@ class Composer:
                         if not outer_group:
                             continue
                     frame = host.frame if at_root else region
-                    _clear_upward(outer_group, kept, frame, self.font.stem[0][0])
-                    return outer_group + kept if j == 0 else kept + outer_group
+                    scale = _clear_upward(outer_group, kept, frame, self.font.stem[0][0])
+                    score = (-scale, min(p.target[1] for p in kept))
+                    if best_enclose is None or score < best_enclose[0]:
+                        best_enclose = (score, outer_group + kept if j == 0 else kept + outer_group)
+                    continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
                 target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
-        return None
+        return best_enclose[1] if best_enclose is not None else None
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
@@ -7492,12 +7496,13 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
     return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, (has_counters(first), has_counters(second))
 
 
-def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> None:
+def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> float:
     """Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and
     stem inside `region` using native dot clearance, nudging up (and slightly right if near the
-    stem) before shrinking proportionally around its top edge."""
+    stem) before shrinking proportionally around its top edge. Returns the applied scale (1.0 when
+    unshrunk)."""
     if not outer or not inner:
-        return
+        return 1.0
     reach = max(stem * 0.16, 10.0)
     a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
     across = max(1, math.ceil(reach * size / max(region[2] - region[0], 1.0)))
@@ -7520,12 +7525,13 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
 
     best_ov = overlap()
     if best_ov == 0:
-        return
+        return 1.0
     orig = [p.target for p in inner]
     x0 = min(t[0] for t in orig)
     x1 = max(t[2] for t in orig)
     y1 = max(t[3] for t in orig)
     best_targets = orig
+    best_scale = 1.0
     step_y = max((region[3] - region[1]) * 0.012, 5.0)
     step_x = max((region[2] - region[0]) * 0.015, 6.0)
     for dx_idx in range(4):
@@ -7539,9 +7545,9 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
                     p.target = (t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy)
                 ov = overlap()
                 if ov == 0:
-                    return
+                    return 1.0
                 if ov < best_ov:
-                    best_ov, best_targets = ov, [p.target for p in inner]
+                    best_ov, best_targets, best_scale = ov, [p.target for p in inner], 1.0
             dy += step_y
     cx = (x0 + x1) / 2
     for k in range(1, 7):
@@ -7551,11 +7557,12 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
                         cx + (t[2] - cx) * s, region[3] - (y1 - t[3]) * s)
         ov = overlap()
         if ov == 0:
-            return
+            return s
         if ov < best_ov:
-            best_ov, best_targets = ov, [p.target for p in inner]
+            best_ov, best_targets, best_scale = ov, [p.target for p in inner], s
     for p, t in zip(inner, best_targets):
         p.target = t
+    return best_scale
 
 
 def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
