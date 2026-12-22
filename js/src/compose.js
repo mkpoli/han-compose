@@ -356,11 +356,16 @@ const dotBox = (source, face, region, cell, axis) => {
   return [at[0] - half[0], at[1] - half[1], at[0] + half[0], at[1] + half[1]]
 }
 const isStroke = node => typeof node === 'string' && (/^[\u31C0-\u31EF]/.test(node) || STROKE_IDEOGRAPHS.has(node))
+const namesStroke = node => typeof node === 'string' ? /^[\u31C0-\u31EF]/.test(node) : Array.isArray(node) && node.slice(1).some(namesStroke)
+const unwrapVariant = node => {
+  while (Array.isArray(node) && node.length === 2 && node[0] === VARIANT) node = node[1]
+  return node
+}
 /** Whether `node` may stretch to fill a narrow-row cell `box`: vertical strokes fill tall columns
  *  and horizontal strokes fill wide bands, while dots and corner/bent strokes keep their proportions.
  *  @param {any} node @param {number[]} box */
 const canFillStroke = (node, box) => {
-  while (Array.isArray(node) && node.length === 2 && node[0] === VARIANT) node = node[1]
+  node = unwrapVariant(node)
   if (!isStroke(node)) return true
   const bw = box[2] - box[0], bh = box[3] - box[1]
   if (VERTICAL_STROKES.has(node)) return bh >= bw
@@ -5205,7 +5210,7 @@ export class Composer {
         if (typeof tree === 'string') tree = null
       }
       let squeezed = glyph !== null && stretchOf(glyph.box, region) > C.STRETCH
-      if (this.atomic(encoded) || this.stroked(tree ?? encoded)) squeezed = false
+      if ((!Array.isArray(node) && (this.atomic(encoded) || this.stroked(tree ?? encoded))) || (Array.isArray(node) && namesStroke(node))) squeezed = false
       if (glyph && this.forced(encoded)) {
         return this.replaceGlyph(this.place(glyph, region, this.ink(encoded), `glyph ${encoded}`), encoded, tree)
       }
@@ -9116,7 +9121,8 @@ export class Composer {
     // narrows one closes its counters (the 人 of 囚 in ⿳⺈囚儿), so it keeps to `CELL_STRETCH` there.
     const banded = !sideBySide && !pair && typeof child === 'string'
     const stretch = banded ? Math.min(this.C.ROW_STRETCH, Math.max(this.C.STRETCH, this.C.CELL_STRETCH)) : this.C.ROW_STRETCH
-    if (group.length === 1 && !group[0].nativeAspect && group[0].origin.startsWith('glyph ') && canFillStroke(child, box)) group[0].target = fitted(group[0].source, box, stretch)
+    if (group.length === 1 && !group[0].nativeAspect && canFillStroke(child, box)
+        && (group[0].origin.startsWith('glyph ') || (isStroke(unwrapVariant(child)) && group[0].origin.startsWith('host ')))) group[0].target = fitted(group[0].source, box, stretch)
     else if (group.length > 1 && group[0].balanceBox && group.every(p => p.balanceBox === group[0].balanceBox)) {
       const frame = group[0].balanceBox, target = fitted(frame, box, this.C.ROW_STRETCH)
       for (const part of group) part.target = mapped(part.source, frame, target)

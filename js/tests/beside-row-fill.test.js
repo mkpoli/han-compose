@@ -47,3 +47,18 @@ it('marks variant-wrapped beside pairs the same as bare pairs', async () => {
   const wrapped = await compose(sourceOf(exportFiles), '⿰〾⿰口木⿰木口', { separate: true })
   expect(wrapped.parts.map(p => Math.round(p.box[3]))).toEqual(bare.parts.map(p => Math.round(p.box[3])))
 })
+
+it('expands a squeezed written pair instead of collapsing to a wide atomic glyph', async () => {
+  const withWideCrown = {
+    ...drawn,
+    丷: character('丷', [[100, 350, 400, 550], [600, 350, 900, 550]], { s: '⿰丶丿' }),
+  }
+  const crownFiles = {
+    ...files,
+    'identity.json': identityOf(Object.entries(withWideCrown)),
+    ...shards('g', Object.entries({ ...extra, 丷: withWideCrown.丷 })),
+  }
+  const out = await compose(sourceOf(crownFiles), '⿲丨⿰丶丿丨')
+  expect(out.parts.some(p => p.origin === 'glyph 丷')).toBe(false)
+  expect(out.parts.some(p => p.origin === 'glyph 丿')).toBe(true)
+})

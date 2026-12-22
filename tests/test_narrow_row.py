@@ -137,3 +137,23 @@ def test_corner_and_dot_strokes_keep_proportions_while_axis_strokes_fill_cells()
     filled = c2._fill_cell('𠃎', sparse, tall_cell, children)
     assert [p.origin for p in filled] == ['glyph 𠃎']
     assert filled[0].target == C.fitted(part.box, tall_cell, C.STRETCH)
+    # A host-cut vertical stroke fills its tall column in a narrow row too.
+    host_pie = [C.Placed(part, part.box, C.fitted(part.box, tall_cell), origin='host リ')]
+    assert c._fill_cell('丿', host_pie, tall_cell, ['丶', '丿'])[0].target == tall_cell
+
+
+def test_a_squeezed_written_pair_expands_instead_of_collapsing_to_an_atomic_wide_glyph():
+    wide_crown = C.Part([C.Contour(ops=[], light=np.array([[0, 0], [800, 0], [800, 200], [0, 200]], float),
+                                   heavy=np.array([[0, 0], [800, 0], [800, 200], [0, 200]], float))])
+    dot = square(100)
+    pie = square(100)
+    c = composer({'丷': wide_crown, '丶': dot, '丿': pie})
+    c.sequences = {'丷': '⿰丶丿'}
+    c.by_sequence = {'⿰丶丿': '丷'}
+    c.atomic = {'丷'}
+    # In a tall narrow column (辨's middle), ('⿰', '丶', '丿') expands rather than squashing wide 丷.
+    tall = c._node(('⿰', '丶', '丿'), (0, 0, 180, 900))
+    assert [p.origin for p in tall] == ['glyph 丶', 'glyph 丿']
+    # In a wide crown box, ('⿰', '丶', '丿') still uses glyph 丷.
+    wide = c._node(('⿰', '丶', '丿'), (0, 0, 800, 250))
+    assert [p.origin for p in wide] == ['glyph 丷']

@@ -1835,12 +1835,18 @@ def _is_stroke(node: Node) -> bool:
     return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
 
 
+def _unwrap_variant(node: Node) -> Node:
+    """Strip leading `〾` variant marks from `node`."""
+    while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
+        node = node[1]
+    return node
+
+
 def _can_fill_stroke(node: Node, box: Box) -> bool:
     """Whether `node` may stretch to fill a narrow-row cell `box`: vertical strokes fill tall
     columns and horizontal strokes fill wide bands, while dots and corner/bent strokes keep their
     own proportions."""
-    while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
-        node = node[1]
+    node = _unwrap_variant(node)
     if not _is_stroke(node):
         return True
     bw, bh = box[2] - box[0], box[3] - box[1]
@@ -5091,7 +5097,9 @@ class Composer:
             squeezed = glyph is not None and self.hosted and self._stretch(glyph.box, region) > STRETCH
             # A sequence of bare strokes (𠂊 as ⿱𠂆㇇) names no designed parts, and an atomic
             # character (日 as ⿴囗一) is a part in its own right: the glyph stays.
-            if encoded in self.atomic or self.stroked(tree if tree is not None else encoded):
+            if ((not isinstance(node, tuple)
+                 and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)))
+                    or (isinstance(node, tuple) and _names_stroke(node))):
                 squeezed = False
             if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
@@ -6585,7 +6593,9 @@ class Composer:
         drawn from its description whose parts cover under `CELL_FILLED` of the cell is drawn from its
         glyph after all (辶 under 周 in a quarter column, 曲 and 辰 apart in theirs), so one column of
         the row is not smaller than the next."""
-        if len(group) == 1 and group[0].origin.startswith("glyph ") and _can_fill_stroke(child, box):
+        if (len(group) == 1 and _can_fill_stroke(child, box)
+                and (group[0].origin.startswith("glyph ")
+                     or (_is_stroke(_unwrap_variant(child)) and group[0].origin.startswith("host ")))):
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
         elif (id(children) in self._beside_rows and len(group) > 1 and isinstance(child, str)
               and child not in self.exclude and not (self.hosted and self._foreign(child))
@@ -6710,7 +6720,8 @@ class Composer:
             if part is not None:
                 drawn, k = part
                 source = drawn.pieces[k]
-                groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"host {drawn.char}")])
+                limit = ROW_STRETCH if self._narrow_row(children) and _is_stroke(_unwrap_variant(child)) and _can_fill_stroke(child, box) else STRETCH
+                groups.append([Placed(source, source.box, fitted(source.box, box, limit), native=self.ink(drawn.char), origin=f"host {drawn.char}")])
             else:
                 groups.append(self._row(child, box, children))
         self._space(axis, groups)
