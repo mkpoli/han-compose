@@ -757,6 +757,8 @@ function assignOpenings(slots, openings) {
 
 const isYouOverlay = node => Array.isArray(node) && !node.note && node[0] === '⿻' && node[1] === '尤' &&
   (node[2] === '吅' || keyOf(node[2]) === '⿰口口')
+const isCongStack = node => Array.isArray(node) && !node.note && node.length === 3 &&
+  node[0] === '⿱' && node[1] === '从' && node[2] === '丛'
 const youCorners = () => ['⿹', ['⿺', '尤', '口'], '口']
 
 const EXTRA_ENCLOSE = { '⿼': 'RBT', '⿽': 'RB' }
@@ -1595,6 +1597,11 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (op === '⿻' && children.length === 2 && (children[0] === '乚' || children[1] === '乚')) {
       out.add('乚')
+    }
+    if (op === '⿻' && children.length === 2
+      && ((children[0] === '人' && isCongStack(children[1])) || (children[1] === '人' && isCongStack(children[0])))) {
+      out.add('人')
+      out.add('一')
     }
     const yiHost = yiCrossDonor(node, style) ?? yiLowerRightDonor(node, style)
     if (yiHost) {
@@ -3794,7 +3801,7 @@ export class Composer {
         walk(kids[1], earth.frame.target, false)
         return
       }
-      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region))
+      const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region) ?? this.renCongPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
@@ -9966,6 +9973,39 @@ export class Composer {
     return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
   }
 
+  /** Target boxes for ⿻人⿱从丛 (and symmetric ⿻⿱从丛人): central 人 spans full height
+   *  while 从 and 丛 flank its stem above 丛's horizontal bar, leaving 人's legs below. */
+  renCongPierceBoxes(children, region) {
+    if (children.length !== 2) return null
+    const renIdx = children[0] === '人' && isCongStack(children[1]) ? 0
+      : children[1] === '人' && isCongStack(children[0]) ? 1 : -1
+    if (renIdx < 0) return null
+    const stackBox = mapped([0.02, 0.28, 0.98, 0.98], [0, 0, 1, 1], region)
+    return renIdx === 0 ? [region.slice(), stackBox] : [stackBox, region.slice()]
+  }
+
+  /** Draws ⿻人⿱从丛 (and symmetric ⿻⿱从丛人, as in the 𠁊/爽 variant ⿱亠⿻人⿱从丛)
+   *  with central 人 running full height, 从 and 丛's upper pairs flanking its stem, and 丛's
+   *  horizontal bar crossing 人 above its spreading legs. */
+  renCongPierce(children, region) {
+    const boxes = this.renCongPierceBoxes(children, region)
+    if (!boxes) return null
+    const renIdx = children[0] === '人' ? 0 : 1
+    const box = (x0, y0, x1, y1) => mapped([x0, y0, x1, y1], [0, 0, 1, 1], region)
+    const ren = this.node('人', region)
+    const top = [
+      ...this.node('人', box(0.04, 0.67, 0.38, 0.98)),
+      ...this.node('人', box(0.62, 0.67, 0.96, 0.98)),
+    ]
+    const bot = [
+      ...this.node('人', box(0.04, 0.40, 0.38, 0.69)),
+      ...this.node('人', box(0.62, 0.40, 0.96, 0.69)),
+      ...this.node('一', box(0.02, 0.28, 0.98, 0.39)),
+    ]
+    const stack = this.flatten([top, bot])
+    return this.flatten(renIdx === 0 ? [ren, stack] : [stack, ren])
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -10395,7 +10435,7 @@ export class Composer {
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
-    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
+    const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region) ?? this.renCongPierce(children, region))
     if (pierced) return pierced
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)

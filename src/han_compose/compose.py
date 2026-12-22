@@ -5945,7 +5945,7 @@ class Composer:
             if found and found[0][0] <= STRETCH:
                 _, char, piece = found[0]
                 return [Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")]
-        pierced = self._jiu_jiong_pierce(children, region) if plain else None
+        pierced = (self._jiu_jiong_pierce(children, region) or self._ren_cong_pierce(children, region)) if plain else None
         if pierced is not None:
             return pierced
         seated = self._stem_seated(children, region) if plain else None
@@ -6033,6 +6033,30 @@ class Composer:
                     for p in inner
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
+
+    def _ren_cong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Draw ⿻人⿱从丛 (and symmetric ⿻⿱从丛人, as in the 𠁊/爽 variant ⿱亠⿻人⿱从丛)
+        with central 人 running full height, 从 and 丛's upper pairs flanking its stem on left and
+        right, and 丛's horizontal bar crossing 人 above its spreading legs."""
+        if len(children) != 2:
+            return None
+        def is_cong_stack(n: Node) -> bool:
+            return isinstance(n, tuple) and not isinstance(n, Noted) and n == ("⿱", "从", "丛")
+        if children[0] == "人" and is_cong_stack(children[1]):
+            ren_idx = 0
+        elif children[1] == "人" and is_cong_stack(children[0]):
+            ren_idx = 1
+        else:
+            return None
+        box = lambda b: mapped(b, (0.0, 0.0, 1.0, 1.0), region)
+        ren = self._node("人", region)
+        top = (self._node("人", box((0.04, 0.67, 0.38, 0.98)))
+               + self._node("人", box((0.62, 0.67, 0.96, 0.98))))
+        bot = (self._node("人", box((0.04, 0.40, 0.38, 0.69)))
+               + self._node("人", box((0.62, 0.40, 0.96, 0.69)))
+               + self._node("一", box((0.02, 0.28, 0.98, 0.39))))
+        stack = top + bot
+        return (ren + stack) if ren_idx == 0 else (stack + ren)
 
     def _stem_seated(self, children: list[Node], region: Box) -> Node | None:
         """A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled
