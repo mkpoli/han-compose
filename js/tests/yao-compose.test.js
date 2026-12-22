@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { componentRecord } from '../src/component-forms.js'
 import { composerPreview } from '../src/index.js'
+import { createSource } from '../src/loader.js'
 import { u26201Forms } from '../src/yao-forms.js'
+import { character, files, identityOf, records, shards } from './fixtures/small-export.js'
 
 test('canonical 幺 forms and their source spellings draw standalone and at either operand', async () => {
   const draw = composerPreview({ base: '', separate: true })
@@ -27,4 +31,21 @@ test('edited silk components retain their numbered dots in either stored spellin
   expect((await draw(prefix + '&X-00086;')).d).toBe(result.d)
   const folded = await draw('⿱&VR-5E7A-02;{86}')
   expect(folded.d).not.toBe(result.d)
+})
+
+test('{88} resolves to native 亼 across all styles instead of BabelStone Serif fallback', async () => {
+  for (const style of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
+    expect(componentRecord('{88}', style)?.G).toBeUndefined()
+  }
+  const ji = character('亼', [[100, 400, 900, 800], [200, 300, 800, 380]])
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, 亼: ji })), ...shards('g', [['亼', ji]]) }
+  const source = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(['亼']))
+  for (const fontStyle of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
+    const c = new Composer(source.store(), { fontStyle })
+    const rec = c.rec('{88}')
+    expect(rec?.G).toBeDefined()
+    expect(rec?.G).toEqual(c.rec('亼')?.G)
+  }
 })

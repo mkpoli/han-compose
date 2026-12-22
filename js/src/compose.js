@@ -2138,12 +2138,15 @@ export class Composer {
     const { G: _g, ...meta } = rec
     return meta
   }
+  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across all faces.
+  static NUMBERED_EQUIVALENTS = new Map([['{88}', '亼'], ['&X-00087;', '亼'], ['&X-00088;', '亼']])
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
-    const glyph = needGlyph && !this.excluded(key)
-    return this.ucvRecord(key, glyph) ?? this.formRecord(key) ?? this.variantRecord(key, glyph) ?? this.fullRecord(key, glyph) ?? this.yaoHostRecord(key, glyph) ?? this.data.rec(key, glyph) ?? componentRecord(key, this.fontStyle)
+    const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
+    const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
+    return this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
   }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
@@ -4047,6 +4050,7 @@ export class Composer {
    *  other place's cuts. */
   hostsOf(written, place, uncut = false, borrowed = true) {
     if (written.includes(EMPTY)) return []
+    written = Composer.NUMBERED_EQUIVALENTS.get(written) ?? written
     // A cut names the part, not which of its shapes the host draws, so a variation sequence takes none.
     if (this.variantRecord(written)) return []
     // A host whose glyph draws the other UCV form of a part (𥢾 drawing 熏 for 𤋱, 黙 drawing 黑 for 里) lends none.
