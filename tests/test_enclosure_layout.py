@@ -839,6 +839,37 @@ def test_single_closed_cavity_places_surround_inside_sole_box():
     assert inner.target[1] > 650 and inner.target[3] < 950
 
 
+def test_split_frame_places_inner_between_jiu_halves():
+    jiu = compose.Part([
+        rectangle((100, 100, 380, 900)),
+        rectangle((620, 100, 900, 900)),
+    ])
+    inner_glyph = compose.Part([rectangle((200, 200, 800, 800))])
+    glyphs = {"𦥑": jiu, "𦣻": inner_glyph}
+    font = SimpleNamespace(
+        glyph=glyphs.get,
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((60.0, 60.0), (60.0, 60.0)),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    region = (0.0, 0.0, 1000.0, 1000.0)
+    placed = c._node(compose.parse("⿴𦥑𦣻"), region)
+    assert [p.origin for p in placed] == ["glyph 𦥑 half", "glyph 𦥑 half", "glyph 𦣻"]
+    left_half, right_half, middle = placed
+    assert left_half.target[2] + 15 < middle.target[0]
+    assert middle.target[2] + 15 < right_half.target[0]
+    # In a vertical stack, ⿴𦥑𦣻 takes the heavier column's ink rather than summing both columns.
+    glyphs.update({"儿": inner_glyph, "夊": inner_glyph})
+    stack = c._node(compose.parse("⿳⿴𦥑𦣻儿夊"), region)
+    top_h = stack[0].target[3] - stack[0].target[1]
+    foot_h = stack[-1].target[3] - stack[-1].target[1]
+    assert top_h < 450
+    assert foot_h > 250
+
+
 @pytest.mark.parametrize("source,expected", [
     ("⿵風⿱風臣", "⿵𠘨⿱䖝⿱風臣"),
     ("⿵風口", "⿵𠘨⿱䖝口"),

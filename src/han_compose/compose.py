@@ -412,6 +412,9 @@ TEMPLATE_GROW = 1
 TEMPLATE_ON = 0.6
 #: Enclosures whose enclosing part's box holds the enclosed part's (`covering`).
 COVERING = frozenset("⿴⿵⿶⿷")
+#: Frames a font sets as a left half and a right half: the halves stand at the sides of the cell
+#: and the enclosed part sits between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻, read as ⿲).
+SPLIT_FRAMES = frozenset({"𦥑"})
 #: Filled ⿵ frames whose existing interior shares the opening above the new operand.
 FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
     "戌": ("戊", "一"),
@@ -2906,7 +2909,9 @@ class Composer:
             if encoded is not None and encoded not in self.exclude and self.font.glyph(encoded) is not None:
                 return self.crossings(encoded, axis, seen)
             counts = [self.crossings(n, axis, seen) for n in node[1:]]
-            return max(counts) if AXIS.get(node[0], axis) != axis else sum(counts)
+            split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
+            along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
+            return sum(counts) if along else max(counts)
         if node not in self.exclude:
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
@@ -5521,6 +5526,48 @@ class Composer:
             return None
         return boxes
 
+    def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
+        """A frame the font draws as a left half and a right half cut down the middle: each half
+        takes a side of the cell and the enclosed part takes the space between them."""
+        if glyph is None or len(glyph.contours) < 2:
+            return None
+        middle = (glyph.box[0] + glyph.box[2]) / 2.0
+        left, right = [], []
+        for c in glyph.contours:
+            b = Part([c]).box
+            (left if (b[0] + b[2]) / 2.0 < middle else right).append(c)
+        if not left or not right:
+            return None
+        w, h = region[2] - region[0], region[3] - region[1]
+        share, left_gap, right_gap = 0.25, 0.025, 0.025
+        side_stretch = min(ROW_STRETCH, 2.5)
+
+        def side(contours: list[Contour], box: Box) -> Placed:
+            part = Part(contours)
+            return Placed(part, part.box, fitted(part.box, box, side_stretch), native=self.ink(char), origin=f"glyph {char} half")
+
+        room = (
+            region[0] + w * (share + left_gap),
+            region[1] + h * 0.05,
+            region[2] - w * (share + right_gap),
+            region[3] - h * 0.05,
+        )
+        sides = [
+            side(left, (region[0], region[1], region[0] + w * share, region[3])),
+            side(right, (region[2] - w * share, region[1], region[2], region[3])),
+        ]
+        return sides, room
+
+    def _split_frame(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
+        """A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻)."""
+        if op != "⿴" or not isinstance(children[0], str) or children[0] not in SPLIT_FRAMES:
+            return None
+        found = self._frame_halves(self.font.glyph(children[0]), children[0], region)
+        if found is None:
+            return None
+        sides, room = found
+        return sides + self._node(children[1], room)
+
     def _learned(self, op: str, children: list[Node], region: Box | None = None) -> list[Placed] | None:
         """Two operands in the boxes the learned layout gives them, each cut from the host that fits
         its box best, or drawn into it. A whole character's boxes stand in the em; a nested node's
@@ -5530,6 +5577,9 @@ class Composer:
         its enclosing part leaves and fitted there, since nothing placed it beside that part.
         None when a linear layout would deform a hosted operand beyond STRETCH, or when the network
         gives an operand no extent (a thin 丨 beside a tall ⿳工臣口 came out −5 units wide)."""
+        split = self._split_frame(op, children, region or self.face)
+        if split is not None:
+            return split
         boxes = self._learned_boxes(op, [key(c) for c in children], region)
         if boxes is None:
             return None
@@ -6831,6 +6881,9 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
+            split = self._split_frame(op, children, region)
+            if split is not None:
+                return split
             if op == "⿽":
                 outer_tree = children[0]
                 if isinstance(outer_tree, str) and (seq := self.sequences.get(outer_tree)):
@@ -6896,13 +6949,17 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
+        def band_ink(c: Node) -> float:
+            if axis == 1 and isinstance(c, tuple) and c[0] == "⿴" and isinstance(c[1], str) and c[1] in SPLIT_FRAMES:
+                return max(self.ink(c[1]), self.ink(c[2]))
+            return self.ink(c)
         if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
             power, crossed, middle, gap = SHARES[(op, len(children))]
-            weights = [self.ink(c) ** power * self.crossings(c, axis) ** crossed
+            weights = [band_ink(c) ** power * self.crossings(c, axis) ** crossed
                        * (middle if 0 < k < len(children) - 1 else 1.0) for k, c in enumerate(children)]
         else:
             power, middle = SHARES_OLD.get((op, len(children)), (0.5, 1.0))
-            weights = [self.ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
+            weights = [band_ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
                        for k, c in enumerate(children)]
             gap = 0.04
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
