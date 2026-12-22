@@ -1471,11 +1471,11 @@ export const designedSources = (tree, style = 'sans') => {
     }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
-    if (node === '𠁊') { out.add('夾'); out.add('从'); out.add('大'); out.add('一') }
+    if (node === '𠁊') { for (const ch of ['𠁊', '夫', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
       const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
-      if (hasFrame && hasGrid) { out.add('夾'); out.add('从'); out.add('大'); out.add('一') }
+      if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '夾', '从', '大', '一']) out.add(ch) }
     }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
       const own = STROKE_ALIASES[node]
@@ -10465,138 +10465,93 @@ export class Composer {
     return null
   }
 
-  /** Bilateral four-person grid (⿱从丛, ⿱从从, or 𠈌) overlaid with a central spreading frame
-   *  (人, 大, or 夫), as in 爽/𠁊 variants (e.g. ⿱亠⿻人⿱从丛, ⿻夫𠈌). Cuts the upright central
-   *  stem from 夾 (㇯㇯夾从一), lowers its leg fork below 一 via a 3-segment vertical remap that
-   *  keeps the top cap 1:1, and splits ㇯夾大 into native dot-ended left/right flanking 人 pairs. */
+  /** Four flanking 人 around a smooth native frame. 𠁊 supplies its own four people;
+   *  faces without it use the two compact people in 夾 and the unwarped curves of 夫.
+   *  Bars and rows stay with the leaves that write them, including separate drawings. */
   flankedPeopleOverlay(children, region) {
     if (children.length !== 2) return null
-    const FRAMES = new Set(['人', '大', '夫'])
-    let frameIdx = -1
-    if (typeof children[0] === 'string' && FRAMES.has(children[0])) frameIdx = 0
-    else if (typeof children[1] === 'string' && FRAMES.has(children[1])) frameIdx = 1
-    if (frameIdx === -1) return null
-
-    const frame = children[frameIdx]
-    const grid = children[1 - frameIdx]
+    const frameIdx = children.findIndex(c => ['人', '大', '夫'].includes(c))
+    if (frameIdx < 0) return null
+    const frame = children[frameIdx], grid = children[1 - frameIdx]
     const isCongPair = Array.isArray(grid) && !grid.note && grid[0] === '⿱' && grid.length === 3
       && grid[1] === '从' && (grid[2] === '丛' || grid[2] === '从')
     const isFour = grid === '𠈌'
     if (!isCongPair && !isFour) return null
     const hasBottomBar = isCongPair && grid[2] === '丛'
-
     const [x0, y0, x1, y1] = region
     const w = x1 - x0, h = y1 - y0
-    const box = (lx, ly, rx, ry) => [x0 + lx * w, y0 + ly * h, x0 + rx * w, y0 + ry * h]
-    const useJia = !this.excluded('夾') && !!this.glyph('夾')
+    const box = (l, b, r, t) => [x0 + l * w, y0 + b * h, x0 + r * w, y0 + t * h]
 
-    // 3-segment vertical remap: lowers the leg fork (srcSplit -> dstSplit) below 一 while
-    // elongating only the middle vertical shaft and keeping the top brush cap 1:1.
-    const lowerFork = (part, srcSplit = 0.56, dstSplit = 0.35, capStart = 0.86) => {
-      const [, by0, , by1] = part.box
-      const bh = by1 - by0
-      if (!(bh > 0)) return part
-      const remapY = y => {
-        const t = (y - by0) / bh
-        let nt
-        if (t <= srcSplit) nt = t * (dstSplit / srcSplit)
-        else if (t < capStart) nt = dstSplit + (t - srcSplit) * ((capStart - dstSplit) / (capStart - srcSplit))
-        else nt = t
-        return by0 + nt * bh
-      }
-      const mapPts = pts => pts.map((v, i) => (i % 2 === 1 ? remapY(v) : v))
-      return derived(part, part.contours.map(c => ({ ...c, light: mapPts(c.light), heavy: mapPts(c.heavy) })))
+    // Sections follow the native outlines through their bar intersections. Only the
+    // bar branches are omitted; every curved segment of the two legs stays intact.
+    const nativeCuts = {
+      regular: { index: 0, hash: '98039a1655748a82a5380d50b27f6b2c678f0a29f024224f47371ae0d6428171', stem: [[4, 6], [12, 28], [34, 36], [42, 49]], bar: [[6, 12], [28, 34]], rows: [[1, 3], [2, 4]] },
+      serif: { index: 4, hash: 'f4eec2cfab614ba27aa6865cedeb04637a3722c8f55861eb60641e9cfad4c568', stem: [[8, 10], [16, 24], [27, 29], [32, 33], [0, 2]], bar: [[10, 16], [24, 27]], rows: [[0, 2], [1, 3]] },
+      sans: { index: 2, hash: 'a1851fa34ea201630b38b36fcf4625bbf3cd05c516f64f2d186f635701689daf', stem: [[8, 10], [13, 22], [25, 27], [2, 5]], bar: [[10, 13], [22, 25]], rows: [[1, 4], [0, 3]] },
     }
+    const fuCuts = {
+      'pen-writing': { hash: '928b1f70f883b05f4c532eb6e2e53b8d913db0fd2e344f1b9fc0395a9749ea76', stem: [[6, 7], [13, 21], [30, 31], [40, 50]], bar: [[0, 6], [31, 40]], top: [[7, 13], [21, 30]] },
+      woodblock: { hash: '8e07690cf585150697cdd93d4eb25d37bb0d20a5d2141b81cbae706c21eb963a', stem: [[0, 4], [8, 9], [13, 17], [21, 22], [26, 30]], bar: [[4, 8], [22, 26]], top: [[9, 13], [17, 21]] },
+      fangsong: { hash: '8ce748c27b99b49263d57a653faf628f74d4942c04e638aa14bace11e9f1b4b6', stem: [[0, 5], [13, 14], [19, 32], [42, 44], [55, 72]], bar: [[5, 13], [44, 55]], top: [[14, 19], [32, 42]] },
+    }
+    const nativeSpec = nativeCuts[this.fontStyle]
+    const native = nativeSpec && !this.excluded('𠁊') && this.glyph('𠁊')
+    const spec = native ? nativeSpec : fuCuts[this.fontStyle]
+    const donor = native ? '𠁊' : '夫'
+    const glyph = native || (!this.excluded(donor) && this.own(donor) && this.glyph(donor))
+    const index = native ? spec.index : 0
+    if (!glyph || !spec || outlineDigest(this.glyphRecord(donor).p) !== spec.hash) return null
+    const section = spans => derived(glyph, [contourSections(glyph.contours, ...spans.map(([a, b]) => [index, a, b]))])
+    const place = (part, target, origin = donor) => placed(part, part.box, target, partInk(part), `flanked ${origin}`)
+    const stem = section(spec.stem), bar = section(spec.bar)
+    let frameParts, upper, lower
 
-    let frameParts
-    if (useJia) {
-      const rawStem = this.node(['㇯', ['㇯', '夾', '从'], '一'], box(0.05, 0.0, 0.95, 0.98))
-      const stemBox = frame === '人' ? box(0.05, 0.0, 0.95, 0.95) : box(0.04, 0.0, 0.96, 0.99)
-      const loweredStem = rawStem.map(p => {
-        const lp = lowerFork(p.part)
-        return placed(lp, lp.box, stemBox, p.native, p.origin)
-      })
-      if (frame === '夫') {
-        const topBar = this.node('一', box(0.14, 0.78, 0.86, 0.90))
-        const botBar = this.node('一', box(0.04, 0.33, 0.96, 0.45))
-        for (const p of [...loweredStem.slice(1), ...topBar, ...botBar]) p.sameLeaf = true
-        frameParts = [...loweredStem, ...topBar, ...botBar]
-      } else if (frame === '大') {
-        const topBar = this.node('一', box(0.08, 0.76, 0.92, 0.88))
-        for (const p of [...loweredStem.slice(1), ...topBar]) p.sameLeaf = true
-        frameParts = [...loweredStem, ...topBar]
-      } else {
-        frameParts = loweredStem
-      }
-    } else if (frame === '夫') {
-      const stem = this.node('人', box(0.05, 0.0, 0.95, 0.98))
-      const topBar = this.node('一', box(0.14, 0.78, 0.86, 0.90))
-      const botBar = this.node('一', box(0.04, 0.33, 0.96, 0.45))
-      for (const p of [...topBar, ...botBar]) p.sameLeaf = true
-      frameParts = [...stem, ...topBar, ...botBar]
+    if (native && frame === '夫' && !hasBottomBar) {
+      // Preserve the native 𠁊 geometry exactly, even when its two operands are separate.
+      const target = fitted(glyph.box, region, this.C.STRETCH)
+      const atNative = part => placed(part, part.box, mapped(part.box, glyph.box, target), partInk(glyph), `flanked ${donor}`)
+      frameParts = [atNative(derived(glyph, [glyph.contours[index]]))]
+      upper = spec.rows[0].map(i => atNative(derived(glyph, [glyph.contours[i]])))
+      lower = spec.rows[1].map(i => atNative(derived(glyph, [glyph.contours[i]])))
     } else {
-      frameParts = this.node(frame, box(0.05, 0.0, 0.95, 0.96))
-    }
-
-    // Extract native dot-ended left/right compact 人 cuts from ㇯夾大 when available.
-    let flankPair = null
-    if (useJia) {
-      const rawPair = this.node(['㇯', '夾', '大'], region)[0]
-      if (rawPair?.part?.contours?.length >= 2) {
-        const [px0, , px1] = rawPair.part.box
-        const midX = (px0 + px1) / 2
-        const leftC = [], rightC = []
-        for (const c of rawPair.part.contours) {
-          const cb = pointsBox(c.light)
-          if ((cb[0] + cb[2]) / 2 < midX) leftC.push(c)
-          else rightC.push(c)
-        }
-        if (leftC.length && rightC.length) {
-          flankPair = {
-            left: derived(rawPair.part, leftC),
-            right: derived(rawPair.part, rightC),
-            native: rawPair.native,
-            origin: rawPair.origin,
-          }
-        }
+      const frameBox = box(0.04, 0, 0.96, 0.98)
+      frameParts = [place(stem, native ? mapped(stem.box, glyph.box, frameBox) : frameBox)]
+      // 夫's unaltered fork is higher than 𠁊's; seat 一 at that crossing.
+      const floor = native ? 0.35 : 0.51
+      const seatedBar = () => place(bar, mapped(bar.box,
+        [bar.box[0], stem.box[1], bar.box[2], stem.box[3]], box(0.04, 0, 0.96, 0.98)))
+      if (frame === '夫') frameParts.push(seatedBar())
+      if (frame !== '人') {
+        const top = native ? null : section(spec.top)
+        frameParts.push(...(top ? [place(top, box(0.12, 0.85, 0.88, 0.93))] : this.node('一', box(0.12, 0.85, 0.88, 0.93))))
       }
-    }
-
-    let upperY0, upperY1, lowerY0, lowerY1
-    if (frame === '夫') {
-      upperY0 = 0.62; upperY1 = 0.79
-      lowerY0 = 0.43; lowerY1 = 0.60
-    } else {
-      const topCeil = frame === '人' ? 0.93 : 0.76
-      const botFloor = hasBottomBar ? 0.44 : 0.22
-      const midY = (topCeil + botFloor) / 2
-      upperY0 = midY + 0.015; upperY1 = topCeil
-      lowerY0 = botFloor; lowerY1 = midY - 0.015
-    }
-
-    const drawRow = (yLo, yHi, insetX, extraBar) => {
-      const lBox = box(insetX, yLo, insetX + 0.30, yHi)
-      const rBox = box(1 - insetX - 0.30, yLo, 1 - insetX, yHi)
-      let lParts, rParts
-      if (flankPair) {
-        lParts = [placed(flankPair.left, flankPair.left.box, fitted(flankPair.left.box, lBox, this.C.STRETCH), flankPair.native, flankPair.origin)]
-        rParts = [placed(flankPair.right, flankPair.right.box, fitted(flankPair.right.box, rBox, this.C.STRETCH), flankPair.native, flankPair.origin)]
-      } else {
-        lParts = this.node('人', lBox)
-        rParts = this.node('人', rBox)
+      let rows
+      if (native) rows = spec.rows.map(row => row.map(i => derived(glyph, [glyph.contours[i]])))
+      else {
+        if (this.excluded('夾') || !this.own('夾')) return null
+        const pair = this.node(['㇯', '夾', '大'], region)[0]?.part
+        if (!pair) return null
+        const mid = (pair.box[0] + pair.box[2]) / 2
+        const halves = [[], []]
+        for (const c of pair.contours) {
+          const b = pointsBox(c.light)
+          halves[Number((b[0] + b[2]) / 2 >= mid)].push(c)
+        }
+        if (halves.some(cs => !cs.length)) return null
+        rows = [halves.map(cs => derived(pair, cs)), halves.map(cs => derived(pair, cs))]
       }
-      for (const p of rParts) p.sameLeaf = true
-      if (!extraBar) return [...lParts, ...rParts]
-      const barParts = this.node('一', box(0.04, 0.33, 0.96, 0.45))
-      for (const p of barParts) p.sameLeaf = true
-      return [...lParts, ...rParts, ...barParts]
+      const ceiling = frame === '人' ? 0.98 : 0.86
+      const mid = (ceiling + floor) / 2
+      const row = (parts, bottom, top) => parts.map((part, i) =>
+        place(part, i === 0 ? box(0.07, bottom, 0.43, top) : box(0.56, bottom, 0.92, top), native ? donor : '夾'))
+      upper = row(rows[0], mid + 0.005, ceiling)
+      lower = row(rows[1], floor + 0.015, mid - 0.005)
+      if (hasBottomBar) lower.push(seatedBar())
     }
-
-    const upper = drawRow(upperY0, upperY1, 0.06, false)
-    const lower = drawRow(lowerY0, lowerY1, 0.05, hasBottomBar)
-    if (isFour) for (const p of lower) p.sameLeaf = true
+    for (const p of frameParts.slice(1)) p.sameLeaf = true
+    for (const p of upper.slice(1)) p.sameLeaf = true
+    for (const p of lower.slice(isFour ? 0 : 1)) p.sameLeaf = true
     const gridParts = [...upper, ...lower]
-
     return frameIdx === 0 ? [...frameParts, ...gridParts] : [...gridParts, ...frameParts]
   }
 

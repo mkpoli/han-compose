@@ -1,32 +1,113 @@
 import { expect, it } from 'bun:test'
 import exports from '../examples/font-mixer/exports.json' with { type: 'json' }
+import { Composer, designedSources } from '../src/compose.js'
+import { pointsBox, segments } from '../src/geometry.js'
 import { compose } from '../src/loader.js'
 import { sourceFor } from '../src/source.js'
 
-it('flanks four native 夾-cut 人 around the lowered-fork stem in ⿱亠⿻人⿱从丛 (#815)', async () => {
-  const seq = '⿱亠⿻人⿱从丛'
-  for (const style of ['regular', 'pen-writing', 'woodblock', 'fangsong', 'sans']) {
-    const src = sourceFor(seq, { base: exports[style], fontStyle: style })
+const seq = '⿱亠⿻人⿱从丛'
+const styles = ['regular', 'serif', 'sans', 'pen-writing', 'woodblock', 'fangsong']
+const nativeStyles = new Set(['regular', 'serif', 'sans'])
+const sources = new Map()
+async function source(fontStyle) {
+  if (!sources.has(fontStyle)) {
+    const src = sourceFor(seq, { base: exports[fontStyle], fontStyle })
     await src.ready()
-    const res = await compose(src, seq, { fontStyle: style })
-    const flanks = res.parts.filter(p => p.origin?.includes('夾'))
-    // 4 dot-ended flanking 人 split from ㇯夾大
-    expect(flanks.length).toBe(4)
-    const xs = flanks.map(p => p.box[0] + p.box[2] / 2)
-    const mid = (Math.min(...xs) + Math.max(...xs)) / 2
-    expect(xs.filter(x => x < mid).length).toBe(2)
-    expect(xs.filter(x => x > mid).length).toBe(2)
-    const bar = res.parts.find(p => p.origin === 'glyph 一')
-    expect(bar).toBeDefined()
+    sources.set(fontStyle, src)
   }
-}, 30000)
+  return sources.get(fontStyle)
+}
 
-it('preserves separate: true leaf grouping for ⿱亠⿻人⿱从丛 (#815)', async () => {
-  const seq = '⿱亠⿻人⿱从丛'
-  const src = sourceFor(seq, { base: exports.regular, fontStyle: 'regular' })
-  await src.ready()
-  const res = await compose(src, seq, { fontStyle: 'regular', separate: true })
-  const leaves = new Set(res.parts.map(p => p.leaf).filter(l => l !== undefined))
-  // 4 leaves in tree: 亠, 人, 从, 丛
-  expect(leaves.size).toBe(4)
-}, 30000)
+it('preloads the frame and flank donors for literal and encoded #815 forms', () => {
+  for (const tree of [
+    '𠁊', ['⿻', '夫', '𠈌'], ['⿱', '亠', ['⿻', '人', ['⿱', '从', '丛']]],
+  ]) {
+    for (const style of styles) {
+      const donors = designedSources(tree, style)
+      for (const ch of ['𠁊', '夫', '夾', '大', '一']) expect(donors).toContain(ch)
+    }
+  }
+})
+
+for (const fontStyle of styles) {
+  it(`keeps four full flanking people and four editable leaves in ${fontStyle} (#815)`, async () => {
+    const src = await source(fontStyle)
+    const normal = await compose(src, seq, { fontStyle })
+    const separate = await compose(src, seq, { fontStyle, separate: true })
+    expect(separate.d).toBe(normal.d)
+    expect(separate.d).not.toMatch(/NaN|Infinity/)
+    expect(separate.missing).toEqual([])
+    expect([...new Set(separate.parts.map(p => p.leaf))]).toEqual([0, 1, 2, 3])
+    const frame = separate.parts.filter(p => p.leaf === 1)
+    const upper = separate.parts.filter(p => p.leaf === 2)
+    const lower = separate.parts.filter(p => p.leaf === 3)
+    expect(frame).toHaveLength(1)
+    expect(upper).toHaveLength(2)
+    expect(lower).toHaveLength(3)
+    const flanks = [...upper, ...lower.slice(0, 2)]
+    for (const p of flanks) {
+      expect(p.box.every(Number.isFinite)).toBe(true)
+      // Each 人 fills its row: a tiny fitted chevron must not pass this check.
+      expect(p.box[3] / frame[0].box[3]).toBeGreaterThan(0.20)
+      expect(p.box[2] / frame[0].box[2]).toBeGreaterThan(0.30)
+    }
+    for (const row of [upper, lower.slice(0, 2)]) {
+      expect(row[0].box[0] + row[0].box[2]).toBeLessThan(row[1].box[0])
+      expect(Math.abs(row[0].box[1] - row[1].box[1])).toBeLessThan(20)
+    }
+    const bar = lower[2].box, body = frame[0].box
+    expect(bar[2] / body[2]).toBeGreaterThan(0.8)
+    expect(bar[1]).toBeGreaterThan(body[1] + body[3] * 0.4)
+    expect(bar[1] + bar[3]).toBeLessThan(body[1] + body[3] * 0.85)
+  }, 30000)
+
+  it(`keeps the donor's curved leg segments intact in ${fontStyle} (#815)`, async () => {
+    const src = await source(fontStyle)
+    await compose(src, seq, { fontStyle })
+    const composer = new Composer(src.store(), { fontStyle })
+    const parts = composer.flankedPeopleOverlay(['人', ['⿱', '从', '丛']], [0, 0, 1000, 1000])
+    expect(parts).not.toBeNull()
+    const donorName = nativeStyles.has(fontStyle) ? '𠁊' : '夫'
+    const donor = composer.glyph(donorName)
+    const stem = parts[0].part
+    // A piecewise coordinate remap changes these Bézier controls and produces the pinched legs.
+    for (const master of ['light', 'heavy']) {
+      const curves = part => part.contours.flatMap(c => segments(c.ops, c[master]))
+        .filter(([op]) => op === 'Q' || op === 'C').map(s => JSON.stringify(s))
+      const original = new Set(curves(donor))
+      const kept = curves(stem)
+      expect(kept.length).toBeGreaterThan(4)
+      for (const curve of kept) expect(original.has(curve)).toBe(true)
+    }
+    const [x0, y0, x1, y1] = stem.box
+    expect(x1 - x0).toBeGreaterThan(600)
+    expect(y1 - y0).toBeGreaterThan(700)
+    for (const contour of stem.contours) expect(pointsBox(contour.light).every(Number.isFinite)).toBe(true)
+    // A different font can have the same command counts; section cuts require the known outline.
+    const originalRecord = composer.glyphRecord.bind(composer)
+    composer.glyphRecord = ch => {
+      const record = originalRecord(ch)
+      if (ch !== donorName) return record
+      return { ...record, p: record.p.map((c, i) => i ? c :
+        [c[0], (c[1][0] === 'A' ? 'B' : 'A') + c[1].slice(1), ...c.slice(2)]) }
+    }
+    expect(composer.flankedPeopleOverlay(['人', ['⿱', '从', '丛']], [0, 0, 1000, 1000])).toBeNull()
+  }, 30000)
+
+  it(`draws literal and encoded 𠁊 consistently in ${fontStyle} (#815)`, async () => {
+    const src = await source(fontStyle)
+    const encoded = await compose(src, '𠁊', { fontStyle })
+    const literal = await compose(src, '⿻夫𠈌', { fontStyle })
+    expect(literal.d).toBe(encoded.d)
+    expect(literal.d).not.toMatch(/NaN|Infinity/)
+    if (nativeStyles.has(fontStyle)) {
+      // The supported native glyph remains the exact rendering of the encoded form.
+      expect(encoded.origins).toEqual(['glyph 𠁊'])
+    } else {
+      const separate = await compose(src, '⿻夫𠈌', { fontStyle, separate: true })
+      expect(separate.d).toBe(literal.d)
+      expect([...new Set(separate.parts.map(p => p.leaf))]).toEqual([0, 1])
+      expect(separate.parts.filter(p => p.leaf === 1)).toHaveLength(4)
+    }
+  }, 30000)
+}
