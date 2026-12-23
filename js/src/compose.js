@@ -2162,7 +2162,7 @@ export class Composer {
     const silkBot = this.standaloneSilkBottom(text)
     if (silkBot) return silkBottomPart(silkBot.id, this.fontStyle)
     const shiTop = this.standaloneShiTop(text)
-    if (shiTop) return shiTopPart(shiTop.id, this.fontStyle)
+    if (shiTop) return shiTopPart(shiTop.id, this.fontStyle, shiTop.radical)
     const pair = this.yaoChoice(text)
     if (pair) return u26201Part({})
     const choice = rateRenderChoice(text)
@@ -2212,9 +2212,9 @@ export class Composer {
     }
     const shiTop = this.standaloneShiTop(text)
     if (shiTop) {
-      const part = shiTopPart(shiTop.id, this.fontStyle)
+      const part = shiTopPart(shiTop.id, this.fontStyle, shiTop.radical)
       const target = atRoot ? fitted(part.box, region, 1.0) : region
-      return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · 礻（${shiTop.id}）`), fixed: true }]
+      return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · ${shiTop.radical}（${shiTop.id}）`), fixed: true }]
     }
     const rate = rateRenderChoice(text)
     if (rate && !this.excluded(rate.host)) return rateParts(text, this.fontStyle, region, atRoot)
@@ -3344,7 +3344,7 @@ export class Composer {
   crossings(node, axis, seen = new Set()) {
     const text = keyOf(node), reviewed = this.reviewedMetric(text)
     if (reviewed) {
-      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : resolveShiTopForm(text) ? '礻' : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
+      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : resolveShiTopForm(text)?.radical ?? (u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text)) + '|' + axis
       if (!this.crossingCache.has(key)) this.crossingCache.set(key, strokeCrossings(reviewed, axis))
       return this.crossingCache.get(key)
     }
