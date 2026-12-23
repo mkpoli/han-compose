@@ -45,37 +45,58 @@ test('compensates rising-entry reach in narrow right-hand compounds', () => {
   expect(rightReach).toBeGreaterThan(soloReach)
 })
 
-test('youHookPiece joins hook directly to detached left-hand 丶 cap without lifting it into the top bar and aligns winding', () => {
-  const mkContour = (pts) => {
-    const arr = new Float64Array(pts.flat())
-    return { light: arr, heavy: arr.slice(), tags: new Uint8Array(pts.length).fill(1) }
+const contour = pts => {
+  const light = new Float64Array(pts.flat())
+  return { ops: pts.map((_, i) => [i ? 'L' : 'M', 1, false]), light, heavy: light.slice() }
+}
+const signedArea = pts => {
+  let sum = 0
+  for (let i = 0; i < pts.length; i += 2) {
+    const j = (i + 2) % pts.length
+    sum += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
   }
-  // Left-position 又 cut with a natural gap between top bar (y=680..750) and 丶 (y=80..560).
-  const bar = mkContour([[60, 750], [410, 750], [410, 680], [60, 680]])
-  const sweep = mkContour([[370, 750], [420, 750], [110, 40], [50, 40]])
-  const desc = mkContour([[110, 560], [170, 560], [430, 80], [370, 80]])
-  const piece = { contours: [bar, sweep, desc], box: [50, 40, 430, 750] }
-  const hooked = youHookPiece(face('sans'), piece)
-  expect(hooked).not.toBeNull()
-  // Descending contour (index 2) keeps its native top cap at y=560 (not stretched to the top bar).
-  const kept = hooked.contours[2].light
-  let maxDescY = -Infinity
-  for (let i = 1; i < kept.length; i += 2) maxDescY = Math.max(maxDescY, kept[i])
-  expect(maxDescY).toBe(560)
-  // Hook contour (index 3) joins near the 丶 cap (around y=560), not up at the top bar (y=715).
-  const hookPts = hooked.contours[3].light
-  let maxHookY = -Infinity
-  for (let i = 1; i < hookPts.length; i += 2) maxHookY = Math.max(maxHookY, hookPts[i])
-  expect(maxHookY).toBeGreaterThan(500)
-  expect(maxHookY).toBeLessThan(610)
-  // Hook contour shares the same winding sign as the body contour.
-  const signedArea = pts => {
-    let s = 0
-    for (let i = 0; i < pts.length; i += 2) {
-      const j = (i + 2) % pts.length
-      s += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
-    }
-    return s
+  return sum
+}
+const bounds = c => {
+  const xs = [...c.light].filter((_, i) => i % 2 === 0), ys = [...c.light].filter((_, i) => i % 2)
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+/** 又 as a bar, a 丿 and a 乀 whose head stands at `top`. */
+const youCut = top => ({
+  contours: [
+    contour([[60, 750], [410, 750], [410, 680], [60, 680]]),
+    contour([[370, 750], [430, 750], [110, 40], [50, 40]]),
+    contour([[110, top], [170, top], [430, 80], [370, 80]]),
+  ],
+  box: [50, 40, 430, 750],
+})
+
+test('the entry of a left-hand cut starts at the head of its short 丶, which keeps its place', () => {
+  const piece = youCut(560), hooked = youHookPiece(face('sans'), piece)
+  expect(hooked.contours.length).toBe(4)
+  expect([...hooked.contours[2].light]).toEqual([...piece.contours[2].light])
+  const [left, , , top] = bounds(hooked.contours[3])
+  expect(left).toBeLessThan(110)
+  expect(top).toBeGreaterThan(530)
+  expect(top).toBeLessThan(600)
+})
+
+test('the entry of a cut whose stroke meets the bar joins the bar and ends close to its left end', () => {
+  const hooked = youHookPiece(face('sans'), youCut(690)), [left, , , top] = bounds(hooked.contours[3])
+  expect(top).toBeGreaterThan(690)
+  expect(top).toBeLessThan(750)
+  expect(left).toBeGreaterThan(60 - 0.1 * 380)
+})
+
+test('a cut whose stroke stops short of its bar leaves the drawing to the calibrated glyph', () => {
+  expect(youHookPiece(face('sans'), youCut(645))).toBeNull()
+})
+
+test('added contours run the way of the body in every face, whichever way the cut is wound', () => {
+  for (const style of Object.keys(faces)) for (const turn of [false, true]) {
+    const piece = youCut(690)
+    if (turn) piece.contours = piece.contours.map(c => contour(Array.from({ length: 4 }, (_, i) => [...c.light.slice(6 - 2 * i, 8 - 2 * i)])))
+    const { contours } = youHookPiece(face(style), piece)
+    expect(new Set(contours.map(c => Math.sign(signedArea(c.light)))).size).toBe(1)
   }
-  expect(Math.sign(signedArea(hookPts))).toBe(Math.sign(signedArea(hooked.contours[0].light)))
 })

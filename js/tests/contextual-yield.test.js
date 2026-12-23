@@ -61,6 +61,15 @@ describe('contextual yielding (避讓)', () => {
     expect(bPart.part.contours[0].light[0]).toBeCloseTo(500, 5)
   })
 
+  test('leaves a rigid entry stroke its shape and its neighbour alone', () => {
+    const wall = makePlaced([rectContour(100, 100, 420, 900)], [100, 100, 420, 900], [100, 100, 420, 900], 'glyph 口')
+    const hooked = makePlaced([rectContour(560, 100, 880, 900), rectContour(400, 600, 620, 690)], [400, 100, 880, 900], [400, 100, 880, 900], 'learned 叹')
+    hooked.part.rigid = true
+    const before = [wall, hooked].map(p => p.part.contours)
+    expect(yieldFacingProtrusions([wall], [hooked], { least: 16, stem: 80 })).toBe(false)
+    expect([wall, hooked].map(p => p.part.contours)).toEqual(before)
+  })
+
   test('retracts a localized left-protruding foot on the right operand while leaving flat left operand intact', () => {
     // Left operand: flat vertical wall [100..420, 100..900] (like 日)
     const aPart = makePlaced([rectContour(100, 100, 420, 900)], [100, 100, 420, 900], [100, 100, 420, 900], 'glyph 日')
