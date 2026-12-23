@@ -5177,16 +5177,24 @@ export class Composer {
     }
     // A native ⿺ of the same frame draws a shorter tip and a wider bay than the glyph alone.
     if (!explicit && this.hosted && node[2] !== '首' && outer !== '乚' && outer !== '𲋄' && hookFloor(glyph)) {
-      const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h))
+      // A host that encloses only a dot (尤) leaves no bay to seat a part in.
+      const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)))
       // A dense part takes a wider bay than a light one: the hosts nearest its ink come first.
       const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
-      const near = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
-      let native = null
-      for (let i = 0; i < Math.min(near.length, 24) && !native; i += 3) native = this.cutSweptFrame(glyph, near.slice(i, i + 3), region, atRoot, 0.30)
-      if (native) {
-        const drawn = { parts: native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true }
-        const seat = this.seatInNativeBay(node[2], outer, native.room)
-        return seat ? { ...drawn, ...seat, previous: native.room } : { ...drawn, room: native.room }
+      const nearest = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
+      // Of the nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
+      let best = null, tried = 0
+      for (const h of nearest.slice(0, 24)) {
+        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30)
+        if (!native) continue
+        const seat = this.seatInNativeBay(node[2], outer, native, region)
+        const size = (seat.room[2] - seat.room[0]) * (seat.room[3] - seat.room[1])
+        if (!best || size > best.size * 1.02) best = { native, seat, size }
+        if (++tried === 3) break
+      }
+      if (best) {
+        return { parts: best.native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true,
+          ...best.seat, previous: best.native.room }
       }
     }
     const outerInk = partInk(glyph)
@@ -5266,11 +5274,22 @@ export class Composer {
     return { parts, room, openStem, weighs }
   }
 
-  /** A single glyph with its ink filling `bay`, the ink box of the part a native frame encloses: the
-   *  glyph itself or its cut from beside another part, whichever is bent less to fit. */
-  seatInNativeBay(child, outer, bay) {
+  /** Where a part stands in `bay`, the ink box of the part a native frame encloses. A single glyph
+   *  fills it with its ink, as itself or as its cut from beside another part, whichever is bent less;
+   *  any other part is given the bay as its cell. Both are cleared of the frame here, since the cells
+   *  of an editable drawing are not refitted once weighted. */
+  seatInNativeBay(child, outer, { parts, room: bay }, region) {
+    const clear = seated => {
+      const stroke = this.stem0[0][0]
+      if (this.partial || !near(parts, seated, region, this.C.ROOM_MARGIN * stroke, SETTLE_SIZE)) return
+      fitInside(parts, seated, region, 2 * stroke, this.C, { size: SETTLE_SIZE, room: bounds(seated), bounds: bay })
+    }
     const own = typeof child === 'string' && !this.forced(child) && !this.excluded(child) && this.glyph(child)
-    if (!own?.contours?.length) return null
+    if (!own?.contours?.length) {
+      const seated = this.node(child, bay), stood = bounds(seated)
+      clear(seated)
+      return { room: mapped(bay, stood, bounds(seated)) }
+    }
     const choices = [{ part: own, origin: `glyph ${child}`, ink: this.ink(child) }]
     for (const op of ['⿺', '⿰']) {
       const found = this.host(op, 1, child, [outer], bay)
@@ -5279,9 +5298,10 @@ export class Composer {
       }
     }
     const scored = choices.map(c => ({ ...c, source: tightBox(c.part) })).map(c => ({ ...c, bent: stretchOf(c.source, bay) }))
-    const best = scored.reduce((a, b) => b.bent < a.bent - 0.05 ? b : a)
-    const { part, source, ink, origin } = best
-    return { room: fitted(source, bay, this.C.STRETCH), counterFit: { part, source, ink, origin, weighed: true } }
+    const { part, source, ink, origin } = scored.reduce((a, b) => b.bent < a.bent - 0.05 ? b : a)
+    const seated = [placed(part, source, fitted(source, bay, this.C.STRETCH), ink, origin)]
+    clear(seated)
+    return { room: seated[0].target, counterFit: { part, source, ink, origin, weighed: true } }
   }
 
   /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
@@ -6383,9 +6403,6 @@ export class Composer {
         if (hooked.openStem && hooked.parts.length === 1) {
           const pair = Symbol()
           hooked.parts[0].hookPair = innerPart.hookPair = pair
-        }
-        if (hooked.expanded && !this.partial && this.collide(hooked.parts, [innerPart], region, 64) > this.C.COLLIDE) {
-          this.fit(hooked.parts, [innerPart], region, this.stem0[0][0], this.C, { room: hooked.room })
         }
         if (innerPart.balanceWeight && !hooked.openStem) this.sweeps.push([hooked.parts, [innerPart]])
         return [...hooked.parts, innerPart]

@@ -612,3 +612,19 @@ it('leaves the stems of a hook frame as pressed in a plain drawing', async () =>
   expect(Math.abs(await ink(true) - 32546)).toBeLessThan(50)
   expect(await ink(false)).toBeGreaterThan(34000)
 })
+
+it('cuts the frame and the bay from the native enclosure with the most room', () => {
+  // A bar, two legs and a floor, then the bars of the part inside.
+  const frame = [[40, 640, 420, 720], [100, 0, 170, 640], [280, 60, 350, 640], [280, 0, 960, 70]]
+  const small = [[560, 200, 860, 260], [680, 200, 740, 700]], wide = [[380, 110, 930, 180], [620, 110, 690, 820]]
+  const glyphs = Object.fromEntries([['small', small], ['wide', wide], ['bare', []]]
+    .map(([name, inner]) => [name, partOf(character('', [...frame, ...inner]).G)]))
+  const cut = names => Composer.prototype.cutSweptFrame.call(
+    { glyph: h => glyphs[h], ink: () => 1, face: [0, 0, 1000, 1000] },
+    glyphs.bare, names.map(h => ({ h })), [0, 0, 1000, 1000], true, 0.30)
+  const { parts: [part], room } = cut(['small', 'wide'])
+  expect(part.origin).toBe('host wide')
+  expect(part.part.contours).toHaveLength(frame.length)
+  expect(room.map(Math.round)).toEqual([380, 110, 930, 820])
+  expect(cut(['bare'])).toBeNull()
+})
