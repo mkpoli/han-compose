@@ -807,6 +807,36 @@ function assignOpenings(slots, openings) {
   return true
 }
 
+/** Characters that are nothing but horizontal bars, by how many. */
+const BAR_COUNTS = Object.freeze({ 一: 1, 二: 2, 𠄠: 2, 三: 3 })
+/** Where bars cross a frame, from the top down, as shares of its height: 册 for one, 冄 for two. */
+const BAR_HEIGHTS = Object.freeze({ 1: [0.54], 2: [0.68, 0.38], 3: [0.74, 0.52, 0.3] })
+/** How far a bar runs past the outer legs, as a share of the region's width. */
+const BAR_REACH = 0.1
+/** The space between two frames in a row, as a share of a frame's width. */
+const FRAME_GAP = 0.24
+
+/** The frames open below that `node` sets in a row, or null for any other node.
+ *  @param {any} node @returns {string[] | null} */
+function openFrames(node) {
+  if (node === '冂' || node === '⺆') return [node]
+  if (!Array.isArray(node) || node.note || (node[0] !== '⿰' && node[0] !== '⿲')) return null
+  const rows = node.slice(1).map(openFrames)
+  return rows.every(Boolean) ? rows.flat() : null
+}
+
+/** The two operands of an overlay read as frames crossed by bars, or null.
+ *  @param {any[]} children */
+function barredFrameParts(children) {
+  if (children.length !== 2) return null
+  for (const at of [0, 1]) {
+    const bars = Object.hasOwn(BAR_COUNTS, children[at]) ? BAR_COUNTS[children[at]] : 0
+    const frames = bars ? openFrames(children[1 - at]) : null
+    if (frames) return { frames, bars, barsFirst: at === 0 }
+  }
+  return null
+}
+
 const isYouOverlay = node => Array.isArray(node) && !node.note && node[0] === '⿻' && node[1] === '尤' &&
   (node[2] === '吅' || keyOf(node[2]) === '⿰口口')
 const youCorners = () => ['⿹', ['⿺', '尤', '口'], '口']
@@ -8754,6 +8784,8 @@ export class Composer {
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
+    // Frames in a row crossed by bars are laid out as 册, the same row crossed by one.
+    if (child[0] === '⿻' && !child.note && (barredFrameParts(child.slice(1))?.frames.length ?? 0) > 1 && !this.excluded('册')) return this.ruleOn('shape-proxy') ? '册' : null
     if ((raw === '⿻火丷' || raw === '⿻丷火') && !this.excluded('癶')) return this.ruleOn('shape-proxy') ? '癶' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
     if (yiHost) {
@@ -12060,6 +12092,8 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
+    const barred = nonTrivialNote ? null : this.barredFrames(children, region)
+    if (barred) return barred
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
     const flanked = nonTrivialNote ? null : this.flankedPeopleOverlay(children, region)
@@ -12152,6 +12186,35 @@ export class Composer {
     const leftPlaced = this.place(xiPart, mappedLeft, this.ink('桀'), 'cut 桀')
     const rightPlaced = this.place(rightPart, mappedRight, this.ink('癸'), 'cut 癸')
     return [leftPlaced, rightPlaced]
+  }
+
+  /** Frames open below, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand level
+   *  in equal cells, and each bar runs through every leg and past the outer two, as in 册 and 冄. */
+  barredFrames(children, region) {
+    const found = barredFrameParts(children)
+    if (!found || this.excluded('一') || found.frames.some(ch => this.excluded(ch))) return null
+    const bar = this.glyph('一'), glyphs = found.frames.map(ch => this.glyph(ch))
+    if (!bar || glyphs.some(glyph => !glyph)) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    const left = x0 + BAR_REACH * w, span = w * (1 - 2 * BAR_REACH), n = glyphs.length
+    const cell = span / (n + FRAME_GAP * (n - 1))
+    const frames = glyphs.map((glyph, i) => {
+      const at = left + i * cell * (1 + FRAME_GAP)
+      return placed(glyph, glyph.box, [at, y0, at + cell, y1], this.ink(found.frames[i]), `glyph ${found.frames[i]}`)
+    })
+    const [bx0, by0, bx1, by1] = bar.box, sx = w / Math.max(bx1 - bx0, 1), sy = Math.min(1, Math.sqrt(sx))
+    const contours = BAR_HEIGHTS[found.bars].flatMap(share => {
+      const cy = y0 + share * h
+      const move = points => points.map((v, i) => i % 2 ? cy + (v - (by0 + by1) / 2) * sy : x0 + (v - bx0) * sx)
+      return bar.contours.map(c => {
+        const baked = c.scaled ?? [1, 1]
+        return { ...c, light: move(c.light), heavy: move(c.heavy), scaled: [baked[0] * sx, baked[1] * sy],
+          ...(c.width ? { width: [c.width[0] * sx, c.width[1] * sy] } : {}) }
+      })
+    })
+    const bars = derived(bar, contours)
+    const crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
+    return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]
   }
 
   /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
