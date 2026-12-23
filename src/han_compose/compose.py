@@ -4113,21 +4113,28 @@ class Composer:
         if style == "fangsong":
             part = yu_forms.twin_xi_slants(Part, self._raw_own_glyph("习"), self._raw_own_glyph("彡"))
             return (part, "习") if part is not None else None
-        if style in ("regular", "pen-writing"):
+        if style == "regular":
             part = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羽"), self._raw_own_glyph("彡"), "slants")
+            return (part, "羽") if part is not None else None
+        if style == "pen-writing":
+            part = yu_forms.swap_yu_inners(
+                Part, self._raw_own_glyph("羽"), self._raw_own_glyph("彩"), "slants", donor_min_x=550.0,
+            )
             return (part, "羽") if part is not None else None
         return None
 
-    def _kangxi_yu_top_cut(self, box: Box) -> tuple[Host, int] | None:
+    def _kangxi_yu_top_cut(self, box: Box, pen_writing: bool = False) -> tuple[Host, int] | None:
         """Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form)."""
+        donors = yu_forms.PEN_KANGXI_YU_TOP_DONORS if pen_writing else self._KANGXI_YU_TOP_DONORS
+        min_contours = 2 if pen_writing else 6
         best: tuple[Host, int] | None = None
         best_stretch = float("inf")
-        for char, min_y in self._KANGXI_YU_TOP_DONORS:
+        for char, min_y in donors:
             glyph = self._raw_own_glyph(char)
             if glyph is None:
                 continue
             top = [c for c in glyph.contours if c.light[:, 1].min() > min_y]
-            if len(top) < 6:
+            if len(top) < min_contours:
                 continue
             piece = Part(top)
             if piece.box[2] - piece.box[0] <= 500 or piece.box[3] - piece.box[1] <= 200:
@@ -4143,17 +4150,14 @@ class Composer:
         """Top-position 羽 (冫) and Kangxi 羽 (ノノ) cuts differentiated across all six faces."""
         style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
         if yu_forms.is_kangxi_yu(node):
-            if style in ("sans", "serif"):
-                return self._kangxi_yu_top_cut(box)
+            if style in ("sans", "serif", "pen-writing"):
+                return self._kangxi_yu_top_cut(box, pen_writing=(style == "pen-writing"))
             if style == "fangsong":
                 piece = yu_forms.twin_xi_slants(Part, self._raw_own_glyph("习"), self._raw_own_glyph("彡"), top=True)
                 return (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
             if style == "regular":
                 piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羿"), self._raw_own_glyph("彡"), "slants", 350.0)
                 return (Host("羿", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
-            if style == "pen-writing":
-                piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("翠"), self._raw_own_glyph("彡"), "slants", 440.0)
-                return (Host("翠", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
             # woodblock: native top-羽 hosts already draw Kangxi ノノ.
             ranked = self._ranked(op, index, "羽", siblings, box, placed)
             if ranked:
@@ -4170,8 +4174,12 @@ class Composer:
                 piece = yu_forms.twin_xi_wings(Part, self._raw_own_glyph("习"), top=True)
                 return (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
             if style == "pen-writing":
-                piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("翠"), self._raw_own_glyph("羽"), "ticks", 440.0)
-                return (Host("翠", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
+                cui = self._raw_own_glyph("翠")
+                top = [c for c in cui.contours if float(c.light[:, 1].min()) > 440.0] if cui is not None else []
+                if len(top) >= 6:
+                    piece = Part(top)
+                    return (Host("翠", [piece], cui.box, 0.0, whole=True, op="⿱"), 0)
+                return None
         return None
 
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,

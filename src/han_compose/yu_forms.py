@@ -13,8 +13,10 @@ if TYPE_CHECKING:
 
 KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
 KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
+PEN_KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 430.0), ("羿", 350.0))
 SANS_SERIF_KANGXI_TOP = frozenset({"翣", "羿", "翟"})
-KANGXI_TOP_FACES = frozenset({"woodblock", "pen-writing"})
+PEN_KANGXI_TOP = frozenset({"翜", "翣", "羿", "翟"})
+KANGXI_TOP_FACES = frozenset({"woodblock"})
 
 
 def top_yu_disagrees(node: object, encoded: str | None, style: str) -> bool:
@@ -23,7 +25,9 @@ def top_yu_disagrees(node: object, encoded: str | None, style: str) -> bool:
         return False
     if style in KANGXI_TOP_FACES:
         return True
-    return style in ("sans", "serif") and bool(encoded) and encoded in SANS_SERIF_KANGXI_TOP
+    if style in ("sans", "serif") and bool(encoded) and encoded in SANS_SERIF_KANGXI_TOP:
+        return True
+    return style == "pen-writing" and bool(encoded) and encoded in PEN_KANGXI_TOP
 
 
 def is_plain_yu(key: str) -> bool:
@@ -71,10 +75,13 @@ def _map_contour(contour: Contour, src: Box, dst: Box, bake_scale: bool = False)
     )
 
 
-def _slants_from_san(san: Part | None) -> list[Contour] | None:
-    if san is None or len(san.contours) < 2:
+def _slants_from_san(san: Part | None, min_x: float = float("-inf")) -> list[Contour] | None:
+    if san is None:
         return None
-    ranked = sorted(san.contours, key=lambda c: float(c.light[:, 1].max()), reverse=True)
+    pool = [c for c in san.contours if float(c.light[:, 0].min()) > min_x] if min_x > float("-inf") else list(san.contours)
+    if len(pool) < 2:
+        return None
+    ranked = sorted(pool, key=lambda c: float(c.light[:, 1].max()), reverse=True)
     return ranked[:2]
 
 
@@ -151,6 +158,7 @@ def swap_yu_inners(
     donor: Part | None,
     mode: str,
     min_y: float = float("-inf"),
+    donor_min_x: float = float("-inf"),
 ) -> Part | None:
     if host is None:
         return None
@@ -159,7 +167,7 @@ def swap_yu_inners(
         return None
     by_h = sorted(candidates, key=lambda c: float(c.light[:, 1].max() - c.light[:, 1].min()), reverse=True)
     frames = sorted(by_h[:2], key=lambda c: float(c.light[:, 0].min()))
-    inners = _slants_from_san(donor) if mode == "slants" else _ticks_from_yu(donor)
+    inners = _slants_from_san(donor, donor_min_x) if mode == "slants" else _ticks_from_yu(donor)
     if inners is None:
         return None
     cavity = (

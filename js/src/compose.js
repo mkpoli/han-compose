@@ -2274,9 +2274,8 @@ export class Composer {
       return { ...meta, o: own.G.p.length, G: own.G }
     }
     if (faceStyle === 'fangsong') return wrap(twinXiSlants(rawGlyph('习'), rawGlyph('彡')))
-    if (faceStyle === 'regular' || faceStyle === 'pen-writing') {
-      return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彡'), 'slants'))
-    }
+    if (faceStyle === 'regular') return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彡'), 'slants'))
+    if (faceStyle === 'pen-writing') return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彩'), 'slants', -Infinity, 550))
     return null
   }
 
@@ -7636,8 +7635,8 @@ export class Composer {
       return rec?.G?.v === 1 ? partOf(rec.G) : null
     }
     if (isKangxiYu(node)) {
-      if (faceStyle === 'sans' || faceStyle === 'serif') {
-        return sansSerifKangxiYuTop(this, box, stretchOf, partOf)
+      if (faceStyle === 'sans' || faceStyle === 'serif' || faceStyle === 'pen-writing') {
+        return sansSerifKangxiYuTop(this, box, stretchOf, partOf, faceStyle === 'pen-writing')
       }
       if (faceStyle === 'fangsong') {
         const piece = twinXiSlants(rawGlyph('习'), rawGlyph('彡'), true)
@@ -7646,10 +7645,6 @@ export class Composer {
       if (faceStyle === 'regular' || faceStyle === 'kaisho') {
         const piece = swapYuInners(rawGlyph('羿'), rawGlyph('彡'), 'slants', 350)
         return piece ? { record: { h: '羿', op: '⿱', wh: true }, piece } : null
-      }
-      if (faceStyle === 'pen-writing') {
-        const piece = swapYuInners(rawGlyph('翠'), rawGlyph('彡'), 'slants', 440)
-        return piece ? { record: { h: '翠', op: '⿱', wh: true }, piece } : null
       }
       // woodblock: native top-羽 hosts already draw Kangxi ノノ.
       const found = this.ranked(op, index, '羽', siblings, box, isPlaced)[0]?.[1]
@@ -7667,8 +7662,9 @@ export class Composer {
         return piece ? { record: { h: '习', op: '⿱', wh: true }, piece } : null
       }
       if (faceStyle === 'pen-writing') {
-        const piece = swapYuInners(rawGlyph('翠'), rawGlyph('羽'), 'ticks', 440)
-        return piece ? { record: { h: '翠', op: '⿱', wh: true }, piece } : null
+        const cui = rawGlyph('翠')
+        const top = cui?.contours.filter(c => pointsBox(c.light)[1] > 440)
+        return top && top.length >= 6 ? { record: { h: '翠', op: '⿱', wh: true }, piece: derived(cui, top) } : null
       }
     }
     return null

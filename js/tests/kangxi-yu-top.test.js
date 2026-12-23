@@ -9,7 +9,7 @@ import { character, constants } from './fixtures/small-export.js'
 it('preloads donors for both 羽 and Kangxi 羽 across all six faces', () => {
   const c = new Composer({ manifest: { constants }, rec: () => null, hosts: () => [], places: () => [] })
   for (const seq of ['⿱羽\u{E0100}夾', '⿱羽\uFE00夾', '⿱\uFA1E夾']) {
-    for (const style of ['sans', 'serif']) {
+    for (const style of ['sans', 'serif', 'pen-writing']) {
       const sources = designedSources(c.parse(seq), style)
       expect(sources).toContain('翣')
       expect(sources).toContain('羿')
@@ -18,9 +18,10 @@ it('preloads donors for both 羽 and Kangxi 羽 across all six faces', () => {
       const sources = designedSources(c.parse(seq), style)
       expect(sources).toContain('羽')
     }
-    for (const style of ['fangsong', 'regular', 'pen-writing']) {
+    for (const style of ['fangsong', 'regular']) {
       expect(designedSources(c.parse(seq), style)).toContain('彡')
     }
+    expect(designedSources(c.parse(seq), 'pen-writing')).toContain('彩')
   }
   expect(designedSources(c.parse('羽'), 'woodblock')).toContain('习')
   expect(designedSources(c.parse('⿱羽夾'), 'fangsong')).toContain('习')
@@ -123,7 +124,7 @@ it.if(localExports.every(([, dir]) => existsSync(join(dir, 'manifest.json'))))(
         const rawPlain = await compose(src, `⿱羽${bottom}`, { fontStyle: style })
         const rawIvs = await compose(src, `⿱羽\u{E0100}${bottom}`, { fontStyle: style })
         expect(drawingSvg(rawPlain)).not.toBe(drawingSvg(rawIvs))
-        if (style === 'woodblock' || style === 'pen-writing') {
+        if (style === 'woodblock' || (style === 'pen-writing' && bottom !== '立')) {
           expect(rawPlain.parts.length).toBe(2)
           expect(rawPlain.parts[0].origin).not.toMatch(/^instance /)
         }

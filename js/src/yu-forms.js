@@ -10,14 +10,18 @@ export const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
 /** Encoded top-羽 characters whose native Sans/Serif glyph draws Kangxi ノノ rather than plain 冫. */
 export const SANS_SERIF_KANGXI_TOP = new Set(['翣', '羿', '翟'])
 
+/** Encoded top-羽 characters whose native Pen-writing glyph draws Kangxi ノノ rather than plain 冫. */
+export const PEN_KANGXI_TOP = new Set(['翜', '翣', '羿', '翟'])
+
 /** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
-export const KANGXI_TOP_FACES = new Set(['woodblock', 'pen-writing'])
+export const KANGXI_TOP_FACES = new Set(['woodblock'])
 
 /** Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description. */
 export function topYuDisagrees(node, encoded, style) {
   if (!Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
   if (KANGXI_TOP_FACES.has(style)) return true
   if ((style === 'sans' || style === 'serif') && encoded && SANS_SERIF_KANGXI_TOP.has(encoded)) return true
+  if (style === 'pen-writing' && encoded && PEN_KANGXI_TOP.has(encoded)) return true
   return false
 }
 
@@ -72,10 +76,14 @@ function unionBox(contours) {
   return [x0, y0, x1, y1]
 }
 
-/** Top two downward-left slants (ノノ) of 彡, ordered by maxY descending. @param {any} sanPart */
-function slantsFromSan(sanPart) {
-  if (!sanPart || sanPart.contours.length < 2) return null
-  const sorted = sanPart.contours
+/** Top two downward-left slants (ノノ) of 彡 (or right-side 彡 of 彩 when `minX > -Infinity`), ordered by maxY descending. */
+function slantsFromSan(sanPart, minX = -Infinity) {
+  if (!sanPart) return null
+  const pool = minX > -Infinity
+    ? sanPart.contours.filter(c => pointsBox(c.light)[0] > minX)
+    : sanPart.contours
+  if (pool.length < 2) return null
+  const sorted = pool
     .map(c => ({ c, b: pointsBox(c.light) }))
     .sort((a, b) => b.b[3] - a.b[3])
   return [sorted[0].c, sorted[1].c]
@@ -150,7 +158,7 @@ export function twinXiSlants(xiPart, sanPart, top = false) {
 }
 
 /** Swap inner strokes of a 2-wing native 羽 (or top cut) to 彡's ノノ slants or 羽's 冫 ticks. */
-export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity) {
+export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity, donorMinX = -Infinity) {
   if (!hostPart) return null
   const candidates = minY > -Infinity
     ? hostPart.contours.filter(c => pointsBox(c.light)[1] > minY)
@@ -159,7 +167,7 @@ export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity) {
   const withBox = candidates.map(c => ({ c, b: pointsBox(c.light) }))
   const byHeight = [...withBox].sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))
   const frames = [byHeight[0], byHeight[1]].sort((a, b) => a.b[0] - b.b[0]).map(x => x.c)
-  const inners = mode === 'slants' ? slantsFromSan(donorPart) : ticksFromYu(donorPart)
+  const inners = mode === 'slants' ? slantsFromSan(donorPart, donorMinX) : ticksFromYu(donorPart)
   if (!inners) return null
   const cavity = mode === 'slants'
     ? (minY > -Infinity ? [-0.04, 0.18, 0.72, 0.80] : [-0.04, 0.22, 0.72, 0.82])
@@ -175,24 +183,26 @@ export function yuDonors(node, style) {
     else if (style === 'woodblock') out.push('羽', '羿')
     else if (style === 'fangsong') out.push('羽', '习', '彡')
     else if (style === 'regular') out.push('羽', '羿', '彡')
-    else if (style === 'pen-writing') out.push('羽', '翠', '彡')
+    else if (style === 'pen-writing') out.push('羽', '彩', '翣', '羿')
   } else if (isPlainYu(node)) {
     if (style === 'woodblock' || style === 'fangsong') out.push('习')
-    else if (style === 'pen-writing') out.push('翠', '羽')
+    else if (style === 'pen-writing') out.push('翠')
   }
   return out
 }
 
-/** Native top-position Kangxi 羽 cut from 翣 or 羿 in Sans/Serif. */
-export function sansSerifKangxiYuTop(composer, box, stretchOf, partOf) {
+/** Native top-position Kangxi 羽 cut from 翣 or 羿 in Sans/Serif/Pen-writing. */
+export function sansSerifKangxiYuTop(composer, box, stretchOf, partOf, penWriting = false) {
+  const donors = penWriting ? /** @type {const} */ ([['翣', 430], ['羿', 350]]) : KANGXI_YU_TOP_DONORS
+  const minContours = penWriting ? 2 : 6
   let best = null, bestStretch = Infinity
-  for (const [char, minY] of KANGXI_YU_TOP_DONORS) {
+  for (const [char, minY] of donors) {
     if (composer.excluded(char)) continue
     const record = composer.glyphRecord(char)
     if (!record || record.v !== 1) continue
     const glyph = partOf(record)
     const top = glyph.contours.filter(c => pointsBox(c.light)[1] > minY)
-    if (top.length < 6) continue
+    if (top.length < minContours) continue
     const piece = derived(glyph, top)
     if (piece.box[2] - piece.box[0] <= 500 || piece.box[3] - piece.box[1] <= 200) continue
     const stretch = stretchOf(piece.box, box)
