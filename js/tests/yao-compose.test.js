@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
-import { Composer } from '../src/compose.js'
-import { componentRecord } from '../src/component-forms.js'
+import { Composer, parseTree } from '../src/compose.js'
+import { componentParts, componentRecord, isComponentForm } from '../src/component-forms.js'
+import { hasCustomComponent } from '../src/custom-forms.js'
 import { composerPreview } from '../src/index.js'
 import { createSource } from '../src/loader.js'
 import { u26201Forms } from '../src/yao-forms.js'
@@ -52,5 +53,22 @@ test('{88} cuts native top of 合 across all styles (with 亼 fallback) instead 
     // Falls back to 亼 when 合 is excluded.
     const fb = new Composer(source.store(), { fontStyle, exclude: ['合'] })
     expect(fb.rec('{88}')?.G).toEqual(fb.rec('亼')?.G)
+  }
+})
+
+test('{35} and its aliases forcibly normalize to Unicode 𲋄 (U+322C4) on parse and skip custom-forms', () => {
+  const arity = op => (op === '⿰' || op === '⿱' ? 2 : 0)
+  for (const token of ['{35}', '&X-00035;', '\u{F0023}', '\u{F2C3}']) {
+    expect(parseTree(`⿰冫${token}`, arity)).toEqual(['⿰', '冫', '𲋄'])
+    expect(hasCustomComponent(`⿰冫${token}`)).toBe(false)
+  }
+  for (const style of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
+    expect(componentRecord('{35}', style)?.G).toBeUndefined()
+    expect(componentRecord('&X-00035;', style)?.G).toBeUndefined()
+  }
+  // Regular and Fangsong provide native 𲋄 cut from 𠖵's right contour.
+  for (const style of ['regular', 'fangsong']) {
+    expect(isComponentForm('𲋄', style)).toBe(true)
+    expect(componentParts('𲋄', undefined, style)).toHaveLength(1)
   }
 })
