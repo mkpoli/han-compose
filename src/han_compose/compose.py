@@ -2048,8 +2048,16 @@ LIKENESS_OVERLAID = 0.35
 OPEN_ROOM = 0.15
 #: Characters that are nothing but horizontal bars, by how many.
 BAR_COUNTS = {"一": 1, "二": 2, "𠄠": 2, "三": 3}
-#: Where bars cross a frame, from the top down, as shares of its height: 册 for one, 冄 for two.
+#: Where bars cross a frame open below, from the top down, as shares of its height: 册 for one, 冄
+#: for two. A frame open above (凵) has its own bar at the foot, and is crossed higher.
 BAR_HEIGHTS = {1: (0.54,), 2: (0.68, 0.38), 3: (0.74, 0.52, 0.3)}
+BAR_HEIGHTS_OPEN_ABOVE = {1: (0.56,), 2: (0.76, 0.44), 3: (0.82, 0.58, 0.34)}
+#: Characters that are frames crossed by bars already: the frames, and how many bars.
+BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2)}
+#: Where the two inner stems of 𦉫 stand across the frame, and their feet, as shares of its size.
+INNER_STEMS, INNER_STEM_FOOT = (0.36, 0.64), 0.04
+#: How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing.
+STEM_PRESS = 0.72
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
 #: The space between two frames in a row, as a share of a frame's width.
@@ -4253,6 +4261,32 @@ class Composer:
             return False
         return sum(len(c.light) for c in piece.contours) < FRAGMENT * sum(len(c.light) for c in own.contours)
 
+    def _you_host_cut(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
+                      placed: bool) -> tuple[Host, int] | None:
+        """The cut 又 takes in this place with the Korean entry attached, where `node` is the hooked 又."""
+        from .you_chain import PARTS, hook_piece, is_you_chain
+
+        if not is_you_chain(node) or self.exclude.intersection(PARTS):
+            return None
+        first, stroke = self._host(op, index, "又", siblings, box, placed), self._rising_stroke()
+        if first is None or stroke is None:
+            return None
+
+        # On the left 乀 may be a short 丶 below the bar. Elsewhere it meets the bar, as the whole glyph's does.
+        left = index == 0 and op in ("⿰", "⿲")
+
+        def cuts():
+            yield first
+            # A cut that stops 丶 just short of the bar takes no entry: the next closest is tried.
+            for _, host, i in self._ranked(op, index, "又", siblings, box, placed) if left else ():
+                if self._stretch(host.pieces[i].box, box) <= STRETCH:
+                    yield host, i
+
+        for host, i in cuts():
+            if (piece := hook_piece(host.pieces[i], stroke, self._style_name, left)) is not None:
+                return replace(host, pieces=[*host.pieces[:i], piece, *host.pieces[i + 1:]]), i
+        return None
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
@@ -4267,6 +4301,8 @@ class Composer:
             handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
             if handled:
                 return cut
+        if self.hosted and (hooked := self._you_host_cut(op, index, node, siblings, box, placed)) is not None:
+            return hooked
         ranked = [r for r in self._ranked(op, index, node, siblings, box, placed)
                   if not self._fragment(node, r[1].pieces[r[2]])]
         if not ranked:
@@ -5278,6 +5314,10 @@ class Composer:
         return (self._cut_stroke(char) or self._donated(reconstruct_stroke(char, self._style_name, self._chain_stroke))
                 or self.font.glyph(char))
 
+    def _rising_stroke(self) -> Part | None:
+        """The face's own ㇀, or the one cut from its donor: no other font's joins its 又."""
+        return self._own_glyph("㇀") or self._cut_stroke("㇀")
+
     def _face_stroke(self, char: str) -> str:
         """A CJK stroke the face lacks, drawn as the unified ideograph of the same stroke (㇕ as 𠃍)."""
         from .stroke_chain import STROKE_ALIASES
@@ -5360,6 +5400,26 @@ class Composer:
         if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
             return glyph
         return self._cut_stroke(char) or glyph
+
+    def _you_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """The Korean hooked 又 drawn from the face's 又 and ㇀ (`js/`'s `youChainParts`)."""
+        from .you_chain import PARTS, is_you_chain, whole_glyph
+
+        if not is_you_chain(node) or self._excludes_leaf(node) or self.exclude.intersection(PARTS):
+            return None
+        glyph, stroke = self._own_glyph("又"), self._rising_stroke()
+        if glyph is None or stroke is None:
+            return None
+        box = glyph.box
+        room = fitted(box, region)
+        scale = None if at_root else ((room[2] - room[0]) / (box[2] - box[0]), (room[3] - room[1]) / (box[3] - box[1]))
+        parts = whole_glyph(glyph, stroke, self._style_name, scale)
+        if parts is None:
+            return None
+        frame = tuple(pick(p.box[k] for p in parts) for k, pick in enumerate((min, min, max, max)))
+        target = mapped(frame, self.face, region) if at_root else fitted(frame, region)
+        return [Placed(part, part.box, mapped(part.box, frame, target), native=self.ink(node, part),
+                       origin=f"chain {node}, glyphs 又 and ㇀", fixed=at_root) for part in parts]
 
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
@@ -5466,7 +5526,8 @@ class Composer:
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if isinstance(node, str) and node.startswith("#(") and (
-                drawn := self._host_chain(node, region, at_root) or self._chain_form(node, region, at_root)):
+                drawn := self._host_chain(node, region, at_root) or self._you_chain(node, region, at_root)
+                or self._chain_form(node, region, at_root)):
             return drawn
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
@@ -5867,7 +5928,7 @@ class Composer:
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
-            else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
+            else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
@@ -5887,6 +5948,23 @@ class Composer:
         if any(b[2] <= b[0] or b[3] <= b[1] for b in boxes):
             return None
         return boxes
+
+    def _barred_proxy(self, written: str) -> str | None:
+        """The character whose place in the layout an overlay of frames and bars takes: 冊 for 𦉫, 册
+        for frames in a row. None for a lone 冂 or ⺆, for 凵, and for anything else."""
+        if not written.startswith(OVERLAY):
+            return None
+        try:
+            tree = parse(written)
+        except (ValueError, StopIteration):
+            return None
+        if not isinstance(tree, tuple) or isinstance(tree, Noted):
+            return None
+        found = _barred_frame_parts(list(tree[1:]))
+        if found is None or found[0][0] == "凵":
+            return None
+        like = "冊" if found[0][0] == "𦉫" else "册" if len(found[0]) > 1 else None
+        return None if like in self.exclude else like
 
     def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
         """A frame the font draws as a left half and a right half cut down the middle: each half
@@ -6636,31 +6714,61 @@ class Composer:
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
 
+    def _barred_frame(self, ch: str, box: Box) -> list[Placed] | None:
+        """One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one
+        with no 𦉫 sets two stems (丨) in 冂. None where the glyphs are excluded or missing."""
+        def whole(name: str) -> Placed | None:
+            glyph = None if name in self.exclude else self.font.glyph(name)
+            return None if glyph is None else Placed(glyph, glyph.box, box, native=self.ink(name), origin=f"glyph {name}")
+
+        own = whole(ch)
+        if own is not None:
+            return [own]
+        if ch in self.exclude or ch not in ("⺆", "𦉫"):
+            return None
+        frame = whole("冂")
+        if frame is None or ch == "⺆":
+            return None if frame is None else [frame]
+        stem = None if "丨" in self.exclude else self.font.glyph("丨")
+        if stem is None:
+            return None
+        w, h = box[2] - box[0], box[3] - box[1]
+        top = _ink_box([frame])[3] - 0.06 * h
+        # Weighted by itself a bare stem is brought back to a freestanding one's width, so it is fixed.
+        half = (stem.box[2] - stem.box[0]) * STEM_PRESS * min(1.0, w / (frame.source[2] - frame.source[0])) / 2
+        return [frame, *(Placed(stem, stem.box, (box[0] + share * w - half, box[1] + INNER_STEM_FOOT * h,
+                                                 box[0] + share * w + half, top),
+                                native=self.ink("丨"), origin="glyph 丨", fixed=True) for share in INNER_STEMS)]
+
     def _barred_frames(self, children: list[Node], region: Box) -> list[Placed] | None:
-        """Frames open below, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
-        level in equal cells, and each bar runs through every leg and past the outer two, as in 册
-        and 冄. None for any other overlay."""
+        """Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames
+        stand level in equal cells, and each bar runs through every leg and past the outer two, as in
+        册 and 冄. A character that is such frames and bars already takes the new bars among its own
+        (⿻册一). None for any other overlay."""
         found = _barred_frame_parts(children)
         if found is None:
             return None
-        names, count, bars_first = found
-        if any(ch in self.exclude for ch in ("一", *names)):
+        names, count, bars_first, whole = found
+        if "一" in self.exclude or whole in self.exclude:
             return None
-        bar, glyphs = self.font.glyph("一"), [self.font.glyph(ch) for ch in names]
-        if bar is None or any(glyph is None for glyph in glyphs):
+        bar = self.font.glyph("一")
+        if bar is None:
             return None
         x0, y0, x1, y1 = region
-        w, h, n = x1 - x0, y1 - y0, len(glyphs)
+        w, h, n = x1 - x0, y1 - y0, len(names)
         cell = w * (1 - 2 * BAR_REACH) / (n + FRAME_GAP * (n - 1))
         frames = []
-        for i, (ch, glyph) in enumerate(zip(names, glyphs)):
+        for i, ch in enumerate(names):
             at = x0 + BAR_REACH * w + i * cell * (1 + FRAME_GAP)
-            frames.append(Placed(glyph, glyph.box, (at, y0, at + cell, y1), native=self.ink(ch), origin=f"glyph {ch}"))
+            drawn = self._barred_frame(ch, (at, y0, at + cell, y1))
+            if drawn is None:
+                return None
+            frames += drawn
         bx0, by0, bx1, by1 = bar.box
         sx = w / max(bx1 - bx0, 1)
         scale = np.array([sx, min(1.0, math.sqrt(sx))])
         contours = []
-        for share in BAR_HEIGHTS[count]:
+        for share in (BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]:
             shift = np.array([x0, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
             contours += [Contour(c.ops, c.light * scale + shift, c.heavy * scale + shift,
                                  None if c.width is None else (c.width[0] * scale[0], c.width[1] * scale[1]),
@@ -8203,25 +8311,35 @@ def _enclosure_run(node: Node) -> tuple[Node, list[tuple[str, Node]]] | None:
 
 
 def _open_frames(node: Node) -> list[str] | None:
-    """The frames open below that `node` sets in a row, or None for any other node."""
-    if node in ("冂", "⺆"):
+    """The frames that `node` sets in a row, all open to one side, or None for any other node."""
+    if node in ("冂", "⺆", "𦉫", "凵"):
         return [node]
     if not isinstance(node, tuple) or isinstance(node, Noted) or node[0] not in ("⿰", "⿲"):
         return None
     rows = [_open_frames(child) for child in node[1:]]
-    return None if any(row is None for row in rows) else [ch for row in rows for ch in row]
+    if any(row is None for row in rows):
+        return None
+    row = [ch for frames in rows for ch in frames]
+    return row if len({ch == "凵" for ch in row}) == 1 else None
 
 
-def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool] | None:
-    """An overlay's operands read as frames crossed by bars: the frames, how many bars, and whether
-    the bars are written first. None for any other pair."""
+def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool, str | None] | None:
+    """An overlay's operands read as frames crossed by bars: the frames, how many bars, whether the
+    bars are written first, and the operand that is such frames and bars already (册), whose own bars
+    are counted. None for any other pair."""
     if len(children) != 2:
         return None
     for at in (0, 1):
         count = BAR_COUNTS.get(children[at], 0) if isinstance(children[at], str) else 0
-        frames = _open_frames(children[1 - at]) if count else None
+        if not count:
+            continue
+        other = children[1 - at]
+        known = BARRED_CHARACTERS.get(other) if isinstance(other, str) else None
+        if known is not None and count + known[1] <= 3:
+            return known[0], count + known[1], at == 0, other
+        frames = _open_frames(other)
         if frames:
-            return frames, count, at == 0
+            return frames, count, at == 0, None
     return None
 
 
@@ -8862,6 +8980,11 @@ def _ring_plan(ops: tuple[tuple[str, int, bool], ...], steps: int) -> tuple:
     nodes that are quadratic segments, each starting on the node before it, and `offs` their control
     points. `lines` and `samples` say where straight nodes and curve samples fall in the ring."""
     first, second, off_points, curved, at = [], [], [], [], 0
+    if ops and ops[0][0] == "qCurveTo" and not ops[0][2]:
+        # A contour opening on a curve starts it from the point the contour closes on, its last.
+        last = sum(n for _, n, _ in ops) - 1
+        first.append(last)
+        second.append(last)
     for op, n, implied in ops:
         indices = list(range(at, at + n))
         at += n

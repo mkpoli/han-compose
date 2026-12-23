@@ -118,6 +118,7 @@ export function unicodeSource({ fallback = null, load = readShard, variation: se
         hosts: (key, place) => remote?.hosts(key, place) ?? [],
         places: key => remote?.places(key) ?? [],
         kin: () => remote?.kin?.() ?? null,
+        siblings: () => remote?.siblings?.() ?? null,
       }
     },
   }

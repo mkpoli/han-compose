@@ -219,6 +219,9 @@ export function createSource(read, { concurrency = 32 } = {}) {
         // The kin table, read when an enclosing part no host draws asks for it; null for an export
         // without one, which draws that part as before.
         kin: () => model().kin ? file(model().kin.path) : null,
+        // The sibling hosts' cuts, read when a description holds a leaf of a sibling group; null for
+        // an export without them, whose host lists answer instead.
+        siblings: () => model().siblings ? file(model().siblings.path) : null,
         // A key's sequence and the character it describes (`{ e, s }`, either or neither), or null
         // for a key with no record, from the identity table. Until the table is read a single
         // character's record answers (undefined here), so a lone character is drawn without it; a
