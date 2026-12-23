@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { contains } from './document-path.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -5216,6 +5217,13 @@ export class Composer {
       const parted = left.length === need - 1 && inner.length && splits(left, inner)
       if (!parted && merged) {
         left = others.filter(x => x.b[0] < hx0 + 0.30 * hw && x.b[2] <= hx0 + 0.48 * hw)
+        // A counter goes with the stroke around it, wherever it stands.
+        const points = (/** @type {number} */ i) => {
+          const { light } = host.contours[i]
+          return Array.from({ length: light.length / 2 }, (_, k) => /** @type {[number, number]} */ ([light[2 * k], light[2 * k + 1]]))
+        }
+        const around = [sweepIdx, ...left.map(x => x.i)].map(points)
+        left = others.filter(x => left.includes(x) || around.some(o => contains(o, points(x.i))))
         inner = others.filter(x => !left.includes(x))
       }
       if (!parted && !(merged && left.length < need - 1 && inner.length && splits(left, inner))) continue
