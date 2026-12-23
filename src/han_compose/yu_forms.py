@@ -13,6 +13,17 @@ if TYPE_CHECKING:
 
 KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
 KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
+SANS_SERIF_KANGXI_TOP = frozenset({"翣", "羿", "翟"})
+KANGXI_TOP_FACES = frozenset({"woodblock", "fangsong", "pen-writing"})
+
+
+def top_yu_disagrees(node: object, encoded: str | None, style: str) -> bool:
+    """Whether an encoded whole glyph disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description."""
+    if not encoded or not isinstance(node, tuple) or len(node) < 2 or node[0] not in ("⿱", "⿳") or node[1] != "羽":
+        return False
+    if style in KANGXI_TOP_FACES:
+        return True
+    return style in ("sans", "serif") and encoded in SANS_SERIF_KANGXI_TOP
 
 
 def is_plain_yu(key: str) -> bool:

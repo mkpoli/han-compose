@@ -117,6 +117,14 @@ it.if(localExports.every(([, dir]) => existsSync(join(dir, 'manifest.json'))))(
       }
       expect(drawingSvg(ivs)).toBe(drawingSvg(svs))
       expect(drawingSvg(ivs)).toBe(drawingSvg(compat))
+
+      // Non-separate, unexcluded top-羽 sequences also differentiate plain 羽 vs 羽󠄀 (no wrong-form whole-glyph shortcut).
+      for (const bottom of ['夾', '立', '廾', '妾']) {
+        const rawPlain = await compose(src, `⿱羽${bottom}`, { fontStyle: style })
+        const rawIvs = await compose(src, `⿱羽\u{E0100}${bottom}`, { fontStyle: style })
+        expect(drawingSvg(rawPlain)).not.toBe(drawingSvg(rawIvs))
+      }
     }
   },
+  15000,
 )

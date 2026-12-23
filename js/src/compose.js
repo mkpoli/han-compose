@@ -67,7 +67,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors } from './yu-forms.js'
+import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, topYuDisagrees, twinXiSlants, twinXiWings, yuDonors } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -5605,6 +5605,7 @@ export class Composer {
     if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.xiaoGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.shuGlyph(node, encoded)
+    if (Array.isArray(node) && topYuDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -7639,7 +7640,13 @@ export class Composer {
       }
       // woodblock, fangsong, pen-writing: native top-羽 hosts already draw Kangxi ノノ.
       const found = this.ranked(op, index, '羽', siblings, box, isPlaced)[0]?.[1]
-      return found ?? null
+      if (found) return found
+      if (faceStyle === 'woodblock') {
+        const yi = rawGlyph('羿')
+        const top = yi?.contours.filter(c => pointsBox(c.light)[1] > 410)
+        if (top && top.length >= 2) return { record: { h: '羿', op: '⿱', wh: true }, piece: derived(yi, top) }
+      }
+      return null
     }
     if (isPlainYu(node)) {
       if (faceStyle === 'woodblock' || faceStyle === 'fangsong') {

@@ -4150,7 +4150,15 @@ class Composer:
                 return (Host("羿", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
             # woodblock, fangsong, pen-writing: native top-羽 hosts already draw Kangxi ノノ.
             ranked = self._ranked(op, index, "羽", siblings, box, placed)
-            return (ranked[0][1], ranked[0][2]) if ranked else None
+            if ranked:
+                return (ranked[0][1], ranked[0][2])
+            if style == "woodblock":
+                yi = self._raw_own_glyph("羿")
+                top = [c for c in yi.contours if float(c.light[:, 1].min()) > 410.0] if yi is not None else []
+                if len(top) >= 2:
+                    piece = Part(top)
+                    return (Host("羿", [piece], yi.box, 0.0, whole=True, op="⿱"), 0)
+            return None
         if yu_forms.is_plain_yu(node):
             if style in ("woodblock", "fangsong"):
                 piece = yu_forms.twin_xi_wings(Part, self._raw_own_glyph("习"), top=True)
@@ -5401,7 +5409,8 @@ class Composer:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
-                         or not self._shu_agrees(glyph, tree))):
+                         or not self._shu_agrees(glyph, tree)
+                         or yu_forms.top_yu_disagrees(tree, encoded, style or "sans"))):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).

@@ -7,6 +7,20 @@ import { derived, pointsBox } from './geometry.js'
 /** Kangxi 羽 spellings (two slant-left strokes ノノ per wing). */
 export const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
 
+/** Encoded top-羽 characters whose native Sans/Serif glyph draws Kangxi ノノ rather than plain 冫. */
+export const SANS_SERIF_KANGXI_TOP = new Set(['翣', '羿', '翟'])
+
+/** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
+export const KANGXI_TOP_FACES = new Set(['woodblock', 'fangsong', 'pen-writing'])
+
+/** Whether an encoded whole glyph disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description. */
+export function topYuDisagrees(node, encoded, style) {
+  if (!encoded || !Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
+  if (KANGXI_TOP_FACES.has(style)) return true
+  if ((style === 'sans' || style === 'serif') && SANS_SERIF_KANGXI_TOP.has(encoded)) return true
+  return false
+}
+
 /** Whether `key` asks for plain 羽 (冫 ticks). @param {string} key */
 export const isPlainYu = key => key === '羽'
 
@@ -154,7 +168,7 @@ export function yuDonors(node, style) {
   const out = []
   if (isKangxiYu(node)) {
     if (style === 'sans' || style === 'serif') out.push('翣', '羿')
-    else if (style === 'woodblock') out.push('羽')
+    else if (style === 'woodblock') out.push('羽', '羿')
     else if (style === 'fangsong') out.push('羽', '习', '彡')
     else if (style === 'regular') out.push('羽', '羿', '彡')
     else if (style === 'pen-writing') out.push('羽', '彡')
