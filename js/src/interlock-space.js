@@ -434,7 +434,9 @@ export function isInterlockedVerticalPair(a, b, { facingY = 20, stem = 80, size 
   const boxA = union(a.map(p => p.target))
   const boxB = union(b.map(p => p.target))
   const interlock = boxB[3] - boxA[1]
-  if (interlock < Math.max(95, 1.2 * Math.max(stem, 40), facingY * 1.5)) return false
+  const pairH = Math.max(boxA[3] - boxB[1], 1)
+  const minInterlock = Math.min(Math.max(95, 1.2 * Math.max(stem, 40)), Math.max(55, 0.105 * pairH))
+  if (interlock < Math.max(minInterlock, facingY * 1.5)) return false
 
   const widthB = boxB[2] - boxB[0]
   if (!(widthB > 0)) return false

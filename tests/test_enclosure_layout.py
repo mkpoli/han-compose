@@ -637,6 +637,68 @@ def test_an_enclosure_drawn_as_its_kin_is_laid_out_as_the_kin():
     assert outer_boxes == [kin_boxes[0]] and inner_boxes == [kin_boxes[1]]
 
 
+def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_its_upper_part():
+    # ⿱日⿽𬼂丶 round 頁, R+1C14: 日 stands in the column left of 頁's box and
+    # ⿽𬼂丶 along the foot, so 頁 keeps its place beside 日 above the dot rising at the foot's right.
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    stack = [(40, 420, 960, 840), (40, -80, 960, 380)]
+    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    drawn = []
+
+    def node(tree, box):
+        drawn.append((tree, box))
+        # The second part of ⿽𬼂丶 rises to 300 on the right; the first keeps to the left half.
+        boxes = [box] if tree == "日" else [(box[0], box[1], 480, box[3]), (520, box[1], box[2], 300)]
+        return [compose.Placed(compose.Part([rectangle(b)]), b, b, origin=f"glyph {tree}") for b in boxes]
+
+    c._node = node
+    outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (500, 40, 960, 840)
+    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+
+    assert drawn == [(("⿽", "𬼂", "丶"), stack[1]), ("日", (40, 420, 500 - compose.FACING[0], 840))]
+    assert len(parts) == 3
+    # 頁 keeps its box's sides and top and stands clear of the dot, not in the cup of the sweeping foot.
+    assert held[0] >= inner[0] and held[2] == inner[2] and held[3] <= inner[3]
+    assert held[1] >= 300
+    assert c._described_sweep("⿸", outer, box, inner, box) is None
+    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, inner, box) is None
+
+
+def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_overlapping_stack():
+    # Serif/regular 𬼂 leans its upper stroke past inner_box[0], while its foot sweeps to the right.
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    stack = [(40, 420, 960, 840), (40, -80, 960, 460)]
+    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+
+    def node(tree, box):
+        if tree == "日":
+            return [compose.Placed(compose.Part([rectangle(box)]), box, box, origin="glyph 日")]
+        if tree == "丶":
+            return [compose.Placed(compose.Part([rectangle(box)]), box, box, origin="glyph 丶")]
+        # Upper diagonal reaches x=700 at the top; bottom foot sweeps to box[2].
+        foot = compose.Part([rectangle((620, 180, 700, box[3])), rectangle((box[0], box[1], box[2], box[1] + 50))])
+        if tree == "𬼂":
+            return [compose.Placed(foot, foot.box, foot.box, origin="glyph 𬼂")]
+        dot = compose.Part([rectangle((box[0] + 40, 160, 320, box[3] - 10))])
+        return [
+            compose.Placed(foot, foot.box, foot.box, origin="glyph 𬼂"),
+            compose.Placed(dot, dot.box, dot.box, origin="glyph 丶"),
+        ]
+
+    c._node = node
+    outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (450, 40, 960, 840)
+    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+
+    sun = next(p for p in parts if p.origin == "glyph 日")
+    sweep = next(p for p in parts if p.origin == "glyph 𬼂")
+    # Foot stays clear below 日's underside despite the overlapping stack.
+    assert sweep.target[3] < sun.target[1]
+    # Foot still reaches across the bottom under 頁, while 頁 keeps full height instead of squashing above the foot.
+    assert sweep.target[2] >= 900
+    assert held[3] - held[1] > 600
+    assert held[1] < 120
+
+
 def test_an_upper_part_in_a_kin_room_is_lowered_to_stand_as_close_as_the_kin_upper():
     # 𡗗's 人 ends 100 units above the sweep where 來's legs come within 50 of it in 麥.
     c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
@@ -734,3 +796,142 @@ def test_wheat_face_cuts_from_native_fonts(style, sweep):
     assert pieces[2].target[3] - pieces[2].target[1] > 700
     composer.exclude.add("榛")
     assert composer._wheat_face(region) == []
+
+
+def test_single_closed_cavity_places_surround_inside_sole_box():
+    shi = compose.Part([
+        rectangle((140, 40, 210, 820)),
+        rectangle((140, 760, 880, 820)),
+        rectangle((820, 520, 880, 820)),
+        rectangle((140, 520, 880, 580)),
+    ])
+    ri = compose.Part([
+        rectangle((160, 80, 220, 820)),
+        rectangle((780, 80, 840, 820)),
+        rectangle((160, 760, 840, 820)),
+        rectangle((160, 420, 840, 480)),
+        rectangle((160, 80, 840, 140)),
+    ])
+    chang = compose.Part([
+        rectangle((140, 40, 210, 820)),
+        rectangle((140, 760, 880, 820)),
+    ])
+    yi = compose.Part([rectangle((120, 400, 880, 470))])
+    glyphs = {"尸": shi, "日": ri, "厂": chang, "一": yi}
+    font = SimpleNamespace(
+        glyph=glyphs.get,
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((60.0, 60.0), (60.0, 60.0)),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    region = (0.0, 0.0, 1000.0, 1000.0)
+    cavity = c._single_closed_cavity(c._node("尸", region), region)
+    assert cavity is not None
+    assert cavity[1] > 650 and cavity[3] < 950
+    assert c._single_closed_cavity(c._node("日", region), region) is None
+    assert c._single_closed_cavity(c._node("厂", region), region) is None
+
+    placed = c._node(compose.parse("⿴尸一"), region)
+    inner = placed[-1]
+    assert inner.target[1] > 650 and inner.target[3] < 950
+
+
+def test_split_frame_places_inner_between_jiu_halves():
+    jiu = compose.Part([
+        rectangle((100, 100, 380, 900)),
+        rectangle((620, 100, 900, 900)),
+    ])
+    inner_glyph = compose.Part([rectangle((200, 200, 800, 800))])
+    glyphs = {"𦥑": jiu, "𦣻": inner_glyph}
+    font = SimpleNamespace(
+        glyph=glyphs.get,
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((60.0, 60.0), (60.0, 60.0)),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    region = (0.0, 0.0, 1000.0, 1000.0)
+    placed = c._node(compose.parse("⿴𦥑𦣻"), region)
+    assert [p.origin for p in placed] == ["glyph 𦥑 half", "glyph 𦥑 half", "glyph 𦣻"]
+    left_half, right_half, middle = placed
+    assert left_half.target[2] + 15 < middle.target[0]
+    assert middle.target[2] + 15 < right_half.target[0]
+    # In a vertical stack, ⿴𦥑𦣻 takes the heavier column's ink rather than summing both columns.
+    glyphs.update({"儿": inner_glyph, "夊": inner_glyph})
+    stack = c._node(compose.parse("⿳⿴𦥑𦣻儿夊"), region)
+    top_h = stack[0].target[3] - stack[0].target[1]
+    foot_h = stack[-1].target[3] - stack[-1].target[1]
+    assert top_h < 450
+    assert foot_h > 250
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("⿵風⿱風臣", "⿵𠘨⿱䖝⿱風臣"),
+    ("⿵風口", "⿵𠘨⿱䖝口"),
+    ("⿵风口", "⿵𠘨⿱乂口"),
+    ("⿵夙玉", "⿵𠘨⿱歹玉"),
+    ("⿵内人", "⿵冂⿱人人"),
+    ("⿵冈古", "⿵冂⿱㐅古"),
+    ("⿵𦉪十", "⿵冂⿱儿十"),
+    ("⿵戌女", "⿵戊⿱一女"),
+    ("⿵威心", "⿵戊⿱一⿱女心"),
+    ("⿵咸心", "⿵戊⿱𠮛心"),
+    ("⿵⿵冂⿰人人口", "⿵冂⿱⿰人人口"),
+])
+def test_filled_top_enclosure_unwraps_existing_interior_above_operand(source, expected):
+    sequences = {
+        "風": "⿵几䖝",
+        "风": "⿵几乂",
+        "夙": "⿵几歹",
+        "咸": "⿵戊𠮛",
+        "威": "⿵戌女",
+        "网": "⿵冂⿰㐅㐅",
+        "罔": "⿵网亡",
+    }
+    c = compose.Composer(SimpleNamespace(glyph=lambda _: object()), sequences)
+    assert c._respelled(compose.parse(source)) == compose.parse(expected)
+
+
+def test_filled_top_enclosure_preserves_attested_frames_exclusions_and_cycles():
+    font = SimpleNamespace(glyph=lambda _: object())
+    sequences = {"風": "⿵几䖝", "网": "⿵冂⿰㐅㐅", "罔": "⿵网亡"}
+    c = compose.Composer(font, sequences)
+    assert c._respelled(compose.parse("⿵网亡")) == compose.parse("⿵网亡")
+    c_ex = compose.Composer(font, sequences, exclude={"𠘨"})
+    assert c_ex._respelled(compose.parse("⿵風口")) == compose.parse("⿵風口")
+    c_cyc = compose.Composer(font, {"甲": "⿵乙口", "乙": "⿵甲木"})
+    assert c_cyc._respelled(compose.parse("⿵甲日")) == compose.parse("⿵甲日")
+
+
+def test_shang_jiong_penetrate_allows_vertical_penetration():
+    jiong = compose.Part([rectangle((100, -40, 180, 800)), rectangle((820, -40, 900, 800)), rectangle((100, 720, 900, 800))])
+    shang = compose.Part([rectangle((460, 120, 540, 820)), rectangle((120, 80, 880, 160))])
+    yi = compose.Part([rectangle((160, 80, 840, 760))])
+    glyphs = {"冂": jiong, "丄": shang, "乂": yi}
+    font = SimpleNamespace(
+        glyph=lambda ch: glyphs.get(ch),
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((80.0, 160.0), (80.0, 160.0)),
+        style=SimpleNamespace(name="sans"),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False)
+    region = (38.0, -82.0, 967.0, 840.0)
+    parts = c._node(compose.parse("⿵冂⿱丄乂"), region)
+    assert len(parts) == 3
+    outer, upper, lower = parts
+    # 丄 penetrates above 冂's top bar.
+    assert upper.target[3] > outer.target[3] + 40
+    # 丄's bottom stays inside 冂's interior cavity.
+    assert upper.target[1] > outer.target[1] + 100
+    assert upper.target[1] < outer.target[3] - 100
+    # 乂 sits cleanly below 丄 inside 冂.
+    assert upper.target[1] - lower.target[3] > 15
+    assert lower.target[0] > outer.target[0]
+    assert lower.target[2] < outer.target[2]
+    assert lower.target[1] > outer.target[1]
