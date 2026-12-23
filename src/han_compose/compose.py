@@ -3738,12 +3738,15 @@ class Composer:
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
-            found = self._cut_host(char, tree, path, strict)
-            if found is None or not strict:
-                return found
             here = tree
             for step in path:
                 here = here[1 + step]
+            # 𥩚 (U+25A5A) draws 玄 (with final dot 丶) across faces, never the Kangxi taboo form 𤣥.
+            if char == "𥩚" and "𤣥" in key(here):
+                return None
+            found = self._cut_host(char, tree, path, strict)
+            if found is None or not strict:
+                return found
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
@@ -3862,9 +3865,21 @@ class Composer:
 
         return check(part, node, part.box)
 
+    @cached_property
+    def _er_expects_curve(self) -> bool:
+        """Whether this face's standalone 儿 draws its right stroke with curves."""
+        if "儿" in self.exclude:
+            return False
+        try:
+            er = self.font.glyph("儿")
+        except LookupError:
+            return False
+        return er is not None and _er_curved(er, er.box) is True
+
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
-        a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
+        a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿, and a sharp
+        pure-polygon L-corner (as in Plangothic's 𱦎) does not match a curved 儿."""
         if not _has_top_er(node):
             return True
         threshold = self._er_threshold
@@ -3876,7 +3891,11 @@ class Composer:
                 if child != "儿":
                     return True
                 width = _er_foot(piece, box)
-                return width is not None and width >= threshold
+                if width is None or width < threshold:
+                    return False
+                if self._er_expects_curve and _er_curved(piece, box) is False:
+                    return False
+                return True
             if not isinstance(child, tuple):
                 return True
             axis = AXIS.get(child[0])
@@ -4143,42 +4162,65 @@ class Composer:
                 best = (Host(char, [piece], glyph.box, 0.0, whole=True, op="⿱"), 0)
         return best
 
-    def _yu_top_cut(self, op: str, index: int, node: str, siblings: list[Node], box: Box,
-                    placed: bool) -> tuple[Host, int] | None:
-        """Top-position 羽 (冫) and Kangxi 羽 (ノノ) cuts differentiated across all six faces."""
+    def _yu_host_cut(self, op: str, index: int, node: str, siblings: list[Node], box: Box,
+                     placed: bool) -> tuple[bool, tuple[Host, int] | None]:
+        """Differentiated 羽 (冫) and Kangxi 羽 (ノノ) host cuts across all six faces and positions.
+        Returns `(True, cut)` to short-circuit `_host()` (`cut` may be `None` to fall back to standalone),
+        or `(False, None)` to let ordinary `_host()` ranking run."""
         style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+        is_top = op in ("⿱", "⿳") and index == 0
+        is_flat = op in ("⿱", "⿳")
+        plain_set = yu_forms.plain_yu_host_set(style)
         if yu_forms.is_kangxi_yu(node):
-            if style in ("sans", "serif", "pen-writing"):
-                return self._kangxi_yu_top_cut(box, pen_writing=(style == "pen-writing"))
-            if style == "fangsong":
-                piece = yu_forms.twin_xi_slants(Part, self._raw_own_glyph("习"), self._raw_own_glyph("彡"), top=True)
-                return (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
-            if style == "regular":
-                piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羿"), self._raw_own_glyph("彡"), "slants", 350.0)
-                return (Host("羿", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
-            # woodblock: native top-羽 hosts already draw Kangxi ノノ.
-            ranked = self._ranked(op, index, "羽", siblings, box, placed)
-            if ranked:
-                return (ranked[0][1], ranked[0][2])
+            if is_top:
+                if style in ("sans", "serif", "pen-writing"):
+                    return (True, self._kangxi_yu_top_cut(box, pen_writing=(style == "pen-writing")))
+                if style == "fangsong":
+                    piece = yu_forms.twin_xi_slants(Part, self._raw_own_glyph("习"), self._raw_own_glyph("彡"), top=True)
+                    return (True, (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None)
+                if style == "regular":
+                    piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羿"), self._raw_own_glyph("彡"), "slants", 350.0)
+                    return (True, (Host("羿", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None)
+                # woodblock: native top-羽 hosts already draw Kangxi ノノ.
+                ranked = self._ranked(op, index, "羽", siblings, box, placed)
+                if ranked:
+                    return (True, (ranked[0][1], ranked[0][2]))
+                if style == "woodblock":
+                    yi = self._raw_own_glyph("羿")
+                    top = [c for c in yi.contours if float(c.light[:, 1].min()) > 410.0] if yi is not None else []
+                    if len(top) >= 2:
+                        piece = Part(top)
+                        return (True, (Host("羿", [piece], yi.box, 0.0, whole=True, op="⿱"), 0))
+                return (True, None)
             if style == "woodblock":
-                yi = self._raw_own_glyph("羿")
-                top = [c for c in yi.contours if float(c.light[:, 1].min()) > 410.0] if yi is not None else []
-                if len(top) >= 2:
-                    piece = Part(top)
-                    return (Host("羿", [piece], yi.box, 0.0, whole=True, op="⿱"), 0)
-            return None
+                ranked = self._ranked(op, index, "羽", siblings, box, placed)
+                return (True, (ranked[0][1], ranked[0][2]) if ranked else None)
+            if plain_set is not None:
+                for _, host, part_i in self._ranked(op, index, "羽", siblings, box, placed):
+                    if host.char not in plain_set:
+                        return (True, (host, part_i))
+                return (True, None)
+            return (True, None)
         if yu_forms.is_plain_yu(node):
-            if style in ("woodblock", "fangsong"):
+            if style == "woodblock":
+                piece = yu_forms.twin_xi_wings(Part, self._raw_own_glyph("习"), top=is_flat)
+                return (True, (Host("习", [piece], piece.box, 0.0, whole=True, op=op), 0) if piece is not None else None)
+            if style == "fangsong" and is_top:
                 piece = yu_forms.twin_xi_wings(Part, self._raw_own_glyph("习"), top=True)
-                return (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
-            if style == "pen-writing":
+                return (True, (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None)
+            if style == "pen-writing" and is_top:
                 cui = self._raw_own_glyph("翠")
                 top = [c for c in cui.contours if float(c.light[:, 1].min()) > 440.0] if cui is not None else []
                 if len(top) >= 6:
                     piece = Part(top)
-                    return (Host("翠", [piece], cui.box, 0.0, whole=True, op="⿱"), 0)
-                return None
-        return None
+                    return (True, (Host("翠", [piece], cui.box, 0.0, whole=True, op="⿱"), 0))
+                return (True, None)
+            if plain_set is not None:
+                for _, host, part_i in self._ranked(op, index, "羽", siblings, box, placed):
+                    if host.char in plain_set:
+                        return (True, (host, part_i))
+                return (True, None)
+        return (False, None)
 
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
@@ -4186,9 +4228,9 @@ class Composer:
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
-        if self.hosted and isinstance(node, str) and (yu_forms.is_kangxi_yu(node) or yu_forms.is_plain_yu(node)) and op in ("⿱", "⿳") and index == 0:
-            cut = self._yu_top_cut(op, index, node, siblings, box, placed)
-            if cut is not None:
+        if self.hosted and isinstance(node, str) and (yu_forms.is_kangxi_yu(node) or yu_forms.is_plain_yu(node)):
+            handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
+            if handled:
                 return cut
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
@@ -5410,9 +5452,15 @@ class Composer:
             alone = self._alone(encoded)
             if alone is not None:
                 return [alone]
-        top_yu_mismatch = (
+        yu_mismatch = (
             isinstance(node, tuple)
-            and yu_forms.top_yu_disagrees(node, encoded, style or "sans")
+            and yu_forms.yu_glyph_disagrees(node, encoded, style or "sans")
+        )
+        # 𥩚 (U+25A5A) draws ⿰立玄 (with final dot 丶) across faces, not the Kangxi taboo form ⿰立𤣥.
+        taboo_xuan_mismatch = (
+            isinstance(node, tuple)
+            and encoded == "𥩚"
+            and ("𤣥" in key(node) or "㇯玄丶" in key(node) or "𤣥" in key(self._joined(node)))
         )
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
             glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
@@ -5423,10 +5471,13 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
+            if (tree is None and glyph is None and encoded == "𤣥"
+                    and not ({"𤣥", "玄", "丶"} & self.exclude)):
+                tree = parse("㇯玄丶")
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
-                         or top_yu_mismatch)):
+                         or yu_mismatch or taboo_xuan_mismatch)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
@@ -5505,7 +5556,7 @@ class Composer:
         cover_head = isinstance(node[1], str) and node[1] in covers()
         # A row of the same part keeps each part's own shape (双 as 又 twice, over a cut of 㧐).
         repeated_row = node[0] in ("⿰", "⿲") and all(key(c) == key(node[1]) for c in node[2:])
-        instance = (None if key(node) in self.spelled or cover_head or repeated_row or top_yu_mismatch
+        instance = (None if key(node) in self.spelled or cover_head or repeated_row or yu_mismatch
                     else self._instance(node, region))
         if instance is not None:
             return [instance]
@@ -5531,7 +5582,10 @@ class Composer:
                     child = child[1]
                 if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
                     self._beside_rows[id(child)] = child
-        if (regroup and self.hosted and op in ("⿲", "⿳") and len(children) == 3
+        flanking_pair = (op == "⿲" and len(children) == 3
+                         and isinstance(children[0], str) and isinstance(children[2], str)
+                         and bool(self.by_sequence.get(key(("⿰", children[0], children[2])))))
+        if (regroup and self.hosted and not flanking_pair and op in ("⿲", "⿳") and len(children) == 3
                 and len({key(c) for c in children}) == len(children)):
             # Few characters hold a part in the middle of three, so it often has no host and its
             # whole glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands
@@ -5641,7 +5695,7 @@ class Composer:
             learned = self._learned(op, children, None if at_root else region)
             if learned is not None:
                 return learned
-        if at_root and op in AXIS and self.hosted:
+        if at_root and op in AXIS and self.hosted and not yu_mismatch:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
@@ -7805,11 +7859,19 @@ class Composer:
                         cap = max(med, g_ratio if g_ratio < 0.32 else med) * total
                         if weights[2] > cap:
                             surplus = weights[2] - cap
-                            other_sum = weights[0] + weights[1]
                             weights[2] = cap
-                            if other_sum > 0:
-                                weights[0] += surplus * (weights[0] / other_sum)
-                                weights[1] += surplus * (weights[1] / other_sum)
+                            mid = children[1]
+                            mg = self.font.glyph(mid) if isinstance(mid, str) else None
+                            mg_h = (mg.box[3] - mg.box[1]) if mg is not None else 0.0
+                            mg_w = (mg.box[2] - mg.box[0]) if mg is not None else 0.0
+                            mid_is_flat_bar = mg_h > 0 and (mg_h / face_span) < 0.14 and mg_w > 3 * mg_h
+                            if mid_is_flat_bar:
+                                weights[0] += surplus
+                            else:
+                                other_sum = weights[0] + weights[1]
+                                if other_sum > 0:
+                                    weights[0] += surplus * (weights[0] / other_sum)
+                                    weights[1] += surplus * (weights[1] / other_sum)
         # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
         # does not receive `middle` compression; cap its share to its own glyph's height ratio.
         if not self._reference_only and op == "⿳" and len(children) == 3:
@@ -7877,7 +7939,13 @@ class Composer:
                     box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
                 if i > 0 and interlock[i - 1] > 0:
                     box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
-            if across_boxes is not None:
+            col_places = ("L",) if i == 0 else ("R",) if i == 2 else ("L", "R")
+            col_key = self.by_sequence.get(key(child), key(child)) if isinstance(child, tuple) else child
+            table = (self.layout.tables.get(self.layout.table_for(tested))
+                     if self.layout is not None and hasattr(self.layout, "tables") else None)
+            has_usual = table is not None and any((p, col_key) in table.counts for p in col_places)
+            unrecorded_stack = op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1 and not has_usual
+            if across_boxes is not None and not unrecorded_stack:
                 across = 1 - axis
                 mb = mapped(across_boxes[i], self.face, region)
                 ac_lo = max(region[across], mb[across])
@@ -8944,6 +9012,32 @@ def _er_foot(part: Part, box: Box) -> float | None:
     foot = np.mean([max(widths[y]) - min(widths[y]) + 1 if y in widths else 0
                     for y in range(bottom - n + 1, bottom + 1)])
     return float(foot) / ER_SIZE
+
+
+def _er_curved(part: Part, box: Box) -> bool | None:
+    """Whether the rightmost contour whose center falls inside `box` contains any curve command
+    (`qCurveTo` or `curveTo`), as opposed to a sharp pure-polygon L-corner (e.g. Plangothic's 𱦎).
+    Returns None when no contour center falls inside `box`."""
+    if not part.contours or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    right = None
+    right_cx = -math.inf
+    for contour in part.contours:
+        if len(contour.light) < 3:
+            continue
+        if not any(op in ("lineTo", "qCurveTo", "curveTo") for op, _, _ in contour.ops):
+            continue
+        x0, y0, x1, y1 = contour.box
+        if not (x1 > x0 and y1 > y0):
+            continue
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        if cx < box[0] or cx > box[2] or cy < box[1] or cy > box[3]:
+            continue
+        if cx > right_cx:
+            right, right_cx = contour, cx
+    if right is None:
+        return None
+    return any(op in ("qCurveTo", "curveTo") for op, _, _ in right.ops)
 
 
 def _aspect_of(part: Part) -> float:

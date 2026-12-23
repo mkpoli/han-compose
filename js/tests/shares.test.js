@@ -311,6 +311,8 @@ it('caps compact bottom feet in ternary ⿳ stacks by median B host height while
   const footBox = out.parts[2].box
   // Compact bottom foot stays <= ~26% of em height (capped from ~33%+).
   expect((footBox[3] - footBox[1]) / 1000).toBeLessThan(0.28)
+  // Surplus from capping 八 goes to 目 (not to the flat middle bar 一), so 目 stays tall (> 46% em).
+  expect(out.parts[0].box[3] / 1000).toBeGreaterThan(0.46)
   // Symmetric stack (same top and bottom: ⿳八一八) skips the asymmetric bottom cap,
   // so its top band matches the uncapped layout without B hosts.
   const noHosts = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
@@ -341,4 +343,25 @@ it('connects sparse vertical stem bottoms into a wide flat horizontal bar below 
   const sepBot = separated.parts[0].box[1] + separated.parts[0].box[3]
   const sepBarTop = separated.parts[1].box[1]
   expect(sepBot).toBeLessThan(sepBarTop - 20)
+})
+
+it('keeps flanking horizontal frame pairs (⿲ A B C where ⿰ A C is encoded) as balanced ternary ⿲ without asymmetric binary regrouping', async () => {
+  const left = character('彳', [[100, 0, 350, 800]])
+  const mid = character('同', [[200, 0, 800, 800]])
+  const right = character('亍', [[650, 0, 900, 800]])
+  const pairLeft = character('𢓐', [[100, 0, 900, 800]])
+  const frame = character('行', [[100, 0, 350, 800], [650, 0, 900, 800]])
+  const entries = { 彳: left, 同: mid, 亍: right, 𢓐: pairLeft, 行: frame }
+  const idMap = JSON.parse(identityOf(Object.entries({ ...records, ...entries })))
+  idMap['行'] = { s: '⿰彳亍' }
+  idMap['𢓐'] = { s: '⿰彳同' }
+  const input = {
+    ...files,
+    'identity.json': JSON.stringify(idMap),
+    ...shards('g', Object.entries(entries)),
+  }
+  const out = await compose(sourceOf(input), '⿲彳同亍', { fontStyle: 'sans', separate: true })
+  // Neither flank should be inflated to ~40%+ width; all three columns stay balanced.
+  expect(out.parts).toHaveLength(3)
+  expect(out.parts[2].box[2] / 1000).toBeLessThan(0.38)
 })
