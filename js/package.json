@@ -242,6 +242,14 @@
       "types": "./types/silk-occurrences.d.ts",
       "default": "./src/silk-occurrences.js"
     },
+    "./shi-forms": {
+      "types": "./types/shi-forms.d.ts",
+      "default": "./src/shi-forms.js"
+    },
+    "./shi-part": {
+      "types": "./types/shi-part.d.ts",
+      "default": "./src/shi-part.js"
+    },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",
       "default": "./src/variation-registry.js"
