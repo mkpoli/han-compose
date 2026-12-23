@@ -2,6 +2,7 @@
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
 import { resolveShiTopForm } from './shi-forms.js'
+import { resolveGaoForm } from './gao-forms.js'
 import { collectYaoHosts } from './yao-surgical.js'
 // The composer in the browser: han-compose's export (manifest, layout and the drawing data of each
 // key) loaded as a sequence needs it, and the sequence drawn from it as an SVG path. A file is
@@ -303,6 +304,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
     for (const host of collectYaoHosts(keyOf(tree))) out.push(host)
   }
   if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
+  if (resolveGaoForm(keyOf(tree))) { out.push('告'); return out }
   // A description the font draws as a variation sequence is drawn from that sequence's record.
   if (Object.hasOwn(IVD_FORMS, keyOf(tree))) out.push(IVD_FORMS[keyOf(tree)].sequence)
   if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
