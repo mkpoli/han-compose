@@ -5843,7 +5843,7 @@ class Composer:
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
-            else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
+            else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
@@ -5863,6 +5863,23 @@ class Composer:
         if any(b[2] <= b[0] or b[3] <= b[1] for b in boxes):
             return None
         return boxes
+
+    def _barred_proxy(self, written: str) -> str | None:
+        """The character whose place in the layout an overlay of frames and bars takes: 冊 for 𦉫, 册
+        for frames in a row. None for a lone 冂 or ⺆, for 凵, and for anything else."""
+        if not written.startswith(OVERLAY):
+            return None
+        try:
+            tree = parse(written)
+        except (ValueError, StopIteration):
+            return None
+        if not isinstance(tree, tuple) or isinstance(tree, Noted):
+            return None
+        found = _barred_frame_parts(list(tree[1:]))
+        if found is None or found[0][0] == "凵":
+            return None
+        like = "冊" if found[0][0] == "𦉫" else "册" if len(found[0]) > 1 else None
+        return None if like in self.exclude else like
 
     def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
         """A frame the font draws as a left half and a right half cut down the middle: each half
