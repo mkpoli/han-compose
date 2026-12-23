@@ -5456,6 +5456,11 @@ class Composer:
             elif glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
                 native_ink = self.ink("羽")
+            elif encoded == "夊" and glyph is not None and self._style_name == "serif":
+                glyph = self._sui_unhooked(glyph)
+            elif glyph is None and encoded == "&VR-5902-02;" and "夊" not in self.exclude:
+                glyph = self.font.glyph("夊")
+                native_ink = self.ink("夊")
             if glyph is not None and not (squeezed and tree is not None):
                 return [self._place(glyph, region, self.ink(encoded) if native_ink is None else native_ink, f"glyph {encoded}")]
             if tree is None:
@@ -5479,6 +5484,11 @@ class Composer:
             elif glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
                 native_ink = self.ink("羽")
+            elif node == "夊" and glyph is not None and self._style_name == "serif":
+                glyph = self._sui_unhooked(glyph)
+            elif glyph is None and node == "&VR-5902-02;" and "夊" not in self.exclude:
+                glyph = self.font.glyph("夊")
+                native_ink = self.ink("夊")
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
             return [self._place(glyph, region, self.ink(node) if native_ink is None else native_ink, f"glyph {node}")]
@@ -6696,8 +6706,35 @@ class Composer:
 
     _SIBLING_GROUPS = (
         ("巳", "己", "已", "㔾"),
-        ("夂", "夊", "攵", "文", "攴"),
+        ("夂", "夊", "&VR-5902-02;", "攵", "文", "攴"),
     )
+
+    @staticmethod
+    def _sui_unhooked(part: Part) -> Part:
+        """Strip Noto Serif JP's upper-left calligraphic hook contour from 夊 (5 contours -> 4)
+        so plain 夊 draws hookless while &VR-5902-02; preserves the hooked form."""
+        if len(part.contours) != 5:
+            return part
+        gx0, gy0, gx1, gy1 = part.box
+        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
+        kept = [
+            c for c in part.contours
+            if not (
+                c.box[2] < gx0 + 0.35 * gw
+                and c.box[1] > gy0 + 0.50 * gh
+                and (c.box[2] - c.box[0]) < 0.30 * gw
+                and (c.box[3] - c.box[1]) < 0.35 * gh
+            )
+        ]
+        return Part(contours=kept) if len(kept) == 4 else part
+
+    def _sui_leaf_glyph(self, leaf: str) -> Part | None:
+        if leaf == "&VR-5902-02;":
+            return self._leaf_glyph("夊")
+        g = self._leaf_glyph(leaf)
+        if g is not None and leaf == "夊" and self._style_name == "serif":
+            return self._sui_unhooked(g)
+        return g
 
     def _si_sibling(self, node: tuple, region: Box) -> list[Placed] | None:
         """When a compound with leaves from a sibling variant group (巳/己/已/㔾 or 夂/夊/攵/文/攴)
@@ -6757,22 +6794,25 @@ class Composer:
                     if want == orig_sib:
                         placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
                     else:
-                        if want in self.exclude:
+                        if want in self.exclude or (want == "&VR-5902-02;" and "夊" in self.exclude):
                             ok = False
                             break
                         target = mapped(piece.box, frame, region)
                         siblings = [c for k, c in enumerate(node[1:]) if k != i]
-                        cut = self._host(node[0], i, want, siblings, target) if node[0] != OVERLAY else None
+                        # JP font hosts for 夊 (such as 後, 䒘) draw non-crossing 夂; use the true 夊 glyph.
+                        use_host = node[0] != OVERLAY and want not in ("夊", "&VR-5902-02;")
+                        cut = self._host(node[0], i, want, siblings, target) if use_host else None
                         if cut is not None:
                             host_obj, piece_i = cut
                             part = host_obj.pieces[piece_i]
                             placed_parts.append(self._place(part, target, self.ink(host_obj.char), f"host {host_obj.char}"))
                         else:
-                            g = self._leaf_glyph(want)
+                            g = self._sui_leaf_glyph(want)
                             if g is None:
                                 ok = False
                                 break
-                            placed_parts.append(self._place(g, target, self.ink(want), f"glyph {want}"))
+                            ink_key = "夊" if want == "&VR-5902-02;" else want
+                            placed_parts.append(self._place(g, target, self.ink(ink_key), f"glyph {want}"))
                 else:
                     sub_host = self._host_node(sib_char, sib_tree, (i,), strict=False)
                     if sub_host is None or len(sub_host.pieces) != len(node[1 + i]) - 1:

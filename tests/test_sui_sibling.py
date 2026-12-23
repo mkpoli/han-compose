@@ -51,3 +51,19 @@ def test_sui_sibling_respects_excluded_host() -> None:
     comp = compose_ids._composer("sans", exclude={"政"})
     parts = comp.compose("⿰正攴")
     assert all(p.origin != "host 政" for p in parts)
+
+
+def test_sui_unhooked_vs_hooked_in_serif_and_crossing_in_dong() -> None:
+    serif = compose_ids._composer("serif")
+    plain_parts = serif.compose("夊")
+    hooked_parts = serif.compose("&VR-5902-02;")
+    assert len(plain_parts[0].part.contours) == 4
+    assert len(hooked_parts[0].part.contours) == 5
+
+    dong_plain = serif.compose("⿱夊⺀")
+    assert [p.origin for p in dong_plain] == ["glyph 夊", "host 冬"]
+    assert len(dong_plain[0].part.contours) == 4
+
+    dong_hooked = serif.compose("⿱&VR-5902-02;⺀")
+    assert [p.origin for p in dong_hooked] == ["glyph &VR-5902-02;", "host 冬"]
+    assert len(dong_hooked[0].part.contours) == 5

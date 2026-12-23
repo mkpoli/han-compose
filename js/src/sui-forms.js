@@ -1,8 +1,9 @@
 // @ts-check
-/** The five 夂/夊/攵/文/攴 component forms linked by IRG UCV 92, 194, and 405. */
+/** The 夂/夊/攵/文/攴 component forms linked by IRG UCV 92, 194, and 405, including hooked 夊 (&VR-5902-02;). */
 export const suiForms = [
   { id: 'zhi', text: '夂', aliases: ['⼡'], witnesses: ['u5902'] },
   { id: 'sui', text: '夊', aliases: ['⼢'], witnesses: ['u590a'] },
+  { id: 'sui-hooked', text: '&VR-5902-02;', aliases: [], witnesses: ['u590a-j'] },
   { id: 'pu', text: '攵', aliases: ['⺙'], witnesses: ['u6535'] },
   { id: 'wen', text: '文', aliases: ['⽂'], witnesses: ['u6587'] },
   { id: 'pu-full', text: '攴', aliases: ['⽁'], witnesses: ['u6534'] },

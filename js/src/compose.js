@@ -1508,11 +1508,25 @@ function recordedDonor(key) {
 
 /** Sibling variant groups that share native host frames and slot boxes:
  *  - VR/5DF1 (UCV 120–123): 巳/己/已/㔾
- *  - VR/5902 (UCV 92, 194, 405): 夂/夊/攵/文/攴 */
+ *  - VR/5902 (UCV 92, 194, 405): 夂/夊/&VR-5902-02;/攵/文/攴 */
 const SIBLING_VARIANT_GROUPS = /** @type {const} */ ([
   ['巳', '己', '已', '㔾'],
-  ['夂', '夊', '攵', '文', '攴'],
+  ['夂', '夊', '&VR-5902-02;', '攵', '文', '攴'],
 ])
+
+/** Strip Noto Serif JP's upper-left calligraphic hook contour from 夊 (5 contours -> 4)
+ *  so plain 夊 draws hookless while &VR-5902-02; preserves the hooked form.
+ *  @param {any} part */
+function suiUnhooked(part) {
+  if (!part || part.contours.length !== 5) return part
+  const [gx0, gy0, gx1, gy1] = part.box
+  const gw = Math.max(gx1 - gx0, 1), gh = Math.max(gy1 - gy0, 1)
+  const kept = part.contours.filter((/** @type {any} */ c) => {
+    const [x0, y0, x1, y1] = pointsBox(c.light)
+    return !(x1 < gx0 + 0.35 * gw && y0 > gy0 + 0.50 * gh && (x1 - x0) < 0.30 * gw && (y1 - y0) < 0.35 * gh)
+  })
+  return kept.length === 4 ? derived(part, kept) : part
+}
 
 /** Copy `node` with the leaf at `path` replaced by `value`, preserving any `.note` modifier.
  * @param {any} node @param {readonly number[]} path @param {string} value */
@@ -1601,6 +1615,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    if (node === '&VR-5902-02;') out.add('夊')
     for (const group of SIBLING_VARIANT_GROUPS) {
       const groupSites = siblingGroupSites(node, group)
       if (groupSites) {
@@ -5785,14 +5800,18 @@ export class Composer {
       } finally { this.expanding.delete(encoded) }
     }
     if (typeof node === 'string') {
-      const glyph = this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot)
+      let glyph = node === '&VR-5902-02;'
+        ? (this.excluded('夊') ? null : (this.drawnGlyph('夊', !atRoot) ?? this.borrowedGlyph('夊', !atRoot)))
+        : (this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot))
+      if (node === '夊' && glyph && this.fontStyle === 'serif') glyph = suiUnhooked(glyph)
       if (!glyph) {
         if (isPua(node)) return [this.puaPlaceholder(node, region)]
         throw new LookupError(`No glyph or sequence draws ${node}.`)
       }
       const standaloneCut = atRoot && (node === '&X-00070;' || node === '&CDP-8CAC;')
       const target = standaloneCut ? mapped(glyph.box, this.C.face, region) : region
-      const part = this.place(glyph, target, this.ink(node), `glyph ${node}`)
+      const inkKey = node === '&VR-5902-02;' ? '夊' : node
+      const part = this.place(glyph, target, this.ink(inkKey), `glyph ${node}`)
       return [standaloneCut ? { ...part, fixed: true } : part]
     }
     if (deferredCounter) {
@@ -10241,16 +10260,20 @@ export class Composer {
           if (want === origSib) {
             placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
           } else {
-            if (this.excluded(want)) { ok = false; break }
+            if (this.excluded(want) || (want === '&VR-5902-02;' && this.excluded('夊'))) { ok = false; break }
             const target = mapped(piece.box, frame, region)
             const siblings = node.slice(1).filter((_, k) => k !== i)
-            const cut = node[0] !== '⿻' ? this.host(node[0], i, want, siblings, target) : null
+            // JP font hosts for 夊 (such as 後, 䒘) draw non-crossing 夂; use the true 夊 glyph.
+            const useHost = node[0] !== '⿻' && want !== '夊' && want !== '&VR-5902-02;'
+            const cut = useHost ? this.host(node[0], i, want, siblings, target) : null
             if (cut) {
               placedParts.push(this.place(cut.piece, target, this.ink(cut.record.h), `host ${cut.record.h}`))
             } else {
-              const g = this.drawnGlyph(want, true) ?? this.borrowedGlyph(want, true)
+              const glyphKey = want === '&VR-5902-02;' ? '夊' : want
+              let g = this.drawnGlyph(glyphKey, true) ?? this.borrowedGlyph(glyphKey, true)
+              if (want === '夊' && g && this.fontStyle === 'serif') g = suiUnhooked(g)
               if (!g) { ok = false; break }
-              placedParts.push(this.place(g, target, this.ink(want), `glyph ${want}`))
+              placedParts.push(this.place(g, target, this.ink(glyphKey), `glyph ${want}`))
             }
           }
         } else {
