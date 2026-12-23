@@ -1652,6 +1652,9 @@ export const designedSources = (tree, style = 'sans') => {
       for (const donor of TOP_ER_DONORS) out.add(donor.char)
     }
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
+    if (node[0] === '⿴' && node[1] === '𦥑') {
+      for (const donor of ['興', '輿', '舉', '譽']) out.add(donor)
+    }
     const [op, ...children] = node
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
       out.add(ch)
@@ -8508,26 +8511,58 @@ export class Composer {
     const left = [], right = []
     pieces.forEach((piece, i) => ((piece.box[0] + piece.box[2]) / 2 < middle ? left : right).push(i))
     if (!left.length || !right.length) return null
-    const w = region[2] - region[0], h = region[3] - region[1], share = 0.25
-    const LEFT_GAP = 0.025, RIGHT_GAP = 0.025
+    const w = region[2] - region[0], h = region[3] - region[1]
+    const inset = glyph._splitInset ? 0.02 : 0
+    const share = glyph._splitInset ? 0.23 : 0.25
+    const LEFT_GAP = glyph._splitInset ? 0.015 : 0.025
+    const RIGHT_GAP = glyph._splitInset ? 0.015 : 0.025
     const sideStretch = Math.min(this.C.ROW_STRETCH, 2.5)
     const side = (list, box) => {
       const part = derived(glyph, list.map(i => glyph.contours[i]))
       return placed(part, part.box, fitted(part.box, box, sideStretch), this.ink(char), `glyph ${char} half`)
     }
-    const room = [region[0] + w * (0.25 + LEFT_GAP), region[1] + h * 0.05,
-      region[2] - w * (0.25 + RIGHT_GAP), region[3] - h * 0.05]
+    const room = [region[0] + w * (inset + share + LEFT_GAP), region[1] + h * (glyph._splitInset ? 0.02 : 0.05),
+      region[2] - w * (inset + share + RIGHT_GAP), region[3] - h * (glyph._splitInset ? 0.02 : 0.05)]
     return {
-      sides: [side(left, [region[0], region[1], region[0] + w * share, region[3]]),
-        side(right, [region[2] - w * share, region[1], region[2], region[3]])],
+      sides: [side(left, [region[0] + w * inset, region[1], region[0] + w * (inset + share), region[3]]),
+        side(right, [region[2] - w * (inset + share), region[1], region[2] - w * inset, region[3]])],
       room,
     }
   }
 
   /** The outline `frameHalves` splits: a declared open-bottom form (such as non-Noto 𦥑) when
-   *  available, otherwise the face's own glyph. */
+   *  available, otherwise an open-bottom 𦥑 lifted from native 興/輿/舉/譽 (so 輿/舆/舉 share
+   *  興's open-bottom outer form instead of standalone 𦥑's closed mortar bottom), else own glyph. */
   splitFrameGlyph(char) {
-    return this.declaredParts(char, this.face)?.[0]?.part ?? this.glyph(char)
+    const declared = this.declaredParts(char, this.face)?.[0]?.part
+    if (declared) return declared
+    if (char === '𦥑') {
+      for (const donor of ['興', '輿', '舉', '譽']) {
+        if (this.excluded(donor)) continue
+        const host = this.glyph(donor)
+        if (!host?.contours?.length) continue
+        const [gx0, gy0, gx1, gy1] = host.box
+        const gw = gx1 - gx0, gh = gy1 - gy0, cx = (gx0 + gx1) / 2
+        if (!(gw > 0 && gh > 0)) continue
+        const boxes = host.contours.map(c => pointsBox(c.light))
+        const bar = boxes.find(b => (b[2] - b[0]) > 0.70 * gw && (b[3] - b[1]) < 0.14 * gh
+          && b[1] > gy0 + 0.12 * gh && b[3] < gy0 + 0.45 * gh)
+        if (!bar) continue
+        const left = [], right = []
+        host.contours.forEach((c, i) => {
+          const b = boxes[i]
+          if (b[1] < bar[1] || (b[2] - b[0]) > 0.35 * gw) return
+          if (b[2] < cx - 0.10 * gw) left.push(c)
+          else if (b[0] > cx + 0.10 * gw) right.push(c)
+        })
+        if (left.length >= 3 && right.length >= 3) {
+          const part = derived(host, [...left, ...right])
+          part._splitInset = true
+          return part
+        }
+      }
+    }
+    return this.glyph(char)
   }
 
   /** A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 reads as ⿲), or
