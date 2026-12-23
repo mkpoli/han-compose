@@ -3865,9 +3865,21 @@ class Composer:
 
         return check(part, node, part.box)
 
+    @cached_property
+    def _er_expects_curve(self) -> bool:
+        """Whether this face's standalone 儿 draws its right stroke with curves."""
+        if "儿" in self.exclude:
+            return False
+        try:
+            er = self.font.glyph("儿")
+        except LookupError:
+            return False
+        return er is not None and _er_curved(er, er.box) is True
+
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
-        a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿."""
+        a 谷-top 八 or a 穴-top 八 in some faces has no foot and is no drawing of 儿, and a sharp
+        pure-polygon L-corner (as in Plangothic's 𱦎) does not match a curved 儿."""
         if not _has_top_er(node):
             return True
         threshold = self._er_threshold
@@ -3879,7 +3891,11 @@ class Composer:
                 if child != "儿":
                     return True
                 width = _er_foot(piece, box)
-                return width is not None and width >= threshold
+                if width is None or width < threshold:
+                    return False
+                if self._er_expects_curve and _er_curved(piece, box) is False:
+                    return False
+                return True
             if not isinstance(child, tuple):
                 return True
             axis = AXIS.get(child[0])
@@ -7568,7 +7584,13 @@ class Composer:
                     box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
                 if i > 0 and interlock[i - 1] > 0:
                     box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
-            if across_boxes is not None:
+            col_places = ("L",) if i == 0 else ("R",) if i == 2 else ("L", "R")
+            col_key = self.by_sequence.get(key(child), key(child)) if isinstance(child, tuple) else child
+            table = (self.layout.tables.get(self.layout.table_for(tested))
+                     if self.layout is not None and hasattr(self.layout, "tables") else None)
+            has_usual = table is not None and any((p, col_key) in table.counts for p in col_places)
+            unrecorded_stack = op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1 and not has_usual
+            if across_boxes is not None and not unrecorded_stack:
                 across = 1 - axis
                 mb = mapped(across_boxes[i], self.face, region)
                 ac_lo = max(region[across], mb[across])
@@ -8635,6 +8657,32 @@ def _er_foot(part: Part, box: Box) -> float | None:
     foot = np.mean([max(widths[y]) - min(widths[y]) + 1 if y in widths else 0
                     for y in range(bottom - n + 1, bottom + 1)])
     return float(foot) / ER_SIZE
+
+
+def _er_curved(part: Part, box: Box) -> bool | None:
+    """Whether the rightmost contour whose center falls inside `box` contains any curve command
+    (`qCurveTo` or `curveTo`), as opposed to a sharp pure-polygon L-corner (e.g. Plangothic's 𱦎).
+    Returns None when no contour center falls inside `box`."""
+    if not part.contours or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    right = None
+    right_cx = -math.inf
+    for contour in part.contours:
+        if len(contour.light) < 3:
+            continue
+        if not any(op in ("lineTo", "qCurveTo", "curveTo") for op, _, _ in contour.ops):
+            continue
+        x0, y0, x1, y1 = contour.box
+        if not (x1 > x0 and y1 > y0):
+            continue
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        if cx < box[0] or cx > box[2] or cy < box[1] or cy > box[3]:
+            continue
+        if cx > right_cx:
+            right, right_cx = contour, cx
+    if right is None:
+        return None
+    return any(op in ("qCurveTo", "curveTo") for op, _, _ in right.ops)
 
 
 def _aspect_of(part: Part) -> float:
