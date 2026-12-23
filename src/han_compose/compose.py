@@ -6757,11 +6757,22 @@ class Composer:
                     if want == orig_sib:
                         placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
                     else:
-                        g = self._leaf_glyph(want)
-                        if g is None or want in self.exclude:
+                        if want in self.exclude:
                             ok = False
                             break
-                        placed_parts.append(Placed(g, g.box, mapped(piece.box, frame, region), native=self.ink(want), origin=f"glyph {want}"))
+                        target = mapped(piece.box, frame, region)
+                        siblings = [c for k, c in enumerate(node[1:]) if k != i]
+                        cut = self._host(node[0], i, want, siblings, target) if node[0] != OVERLAY else None
+                        if cut is not None:
+                            host_obj, piece_i = cut
+                            part = host_obj.pieces[piece_i]
+                            placed_parts.append(self._place(part, target, self.ink(host_obj.char), f"host {host_obj.char}"))
+                        else:
+                            g = self._leaf_glyph(want)
+                            if g is None:
+                                ok = False
+                                break
+                            placed_parts.append(self._place(g, target, self.ink(want), f"glyph {want}"))
                 else:
                     sub_host = self._host_node(sib_char, sib_tree, (i,), strict=False)
                     if sub_host is None or len(sub_host.pieces) != len(node[1 + i]) - 1:

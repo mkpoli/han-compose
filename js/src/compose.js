@@ -10241,9 +10241,17 @@ export class Composer {
           if (want === origSib) {
             placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
           } else {
-            const g = this.excluded(want) ? null : (this.drawnGlyph(want, true) ?? this.borrowedGlyph(want, true))
-            if (!g) { ok = false; break }
-            placedParts.push(placed(g, g.box, mapped(piece.box, frame, region), this.ink(want), `glyph ${want}`))
+            if (this.excluded(want)) { ok = false; break }
+            const target = mapped(piece.box, frame, region)
+            const siblings = node.slice(1).filter((_, k) => k !== i)
+            const cut = node[0] !== '⿻' ? this.host(node[0], i, want, siblings, target) : null
+            if (cut) {
+              placedParts.push(this.place(cut.piece, target, this.ink(cut.record.h), `host ${cut.record.h}`))
+            } else {
+              const g = this.drawnGlyph(want, true) ?? this.borrowedGlyph(want, true)
+              if (!g) { ok = false; break }
+              placedParts.push(this.place(g, target, this.ink(want), `glyph ${want}`))
+            }
           }
         } else {
           const sub = sibTree[1 + i]
