@@ -1384,6 +1384,11 @@ export declare class Composer {
     /** Let a narrow descending bottom stem (such as 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
      *  to normal stem clearance above the sweep directly beneath it, leaving wide-bottom parts high. */
     descendEnclosureStem(outer: any, inner: any, region: any, stem: any): void;
+    /** When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native frame and
+     *  unchanged pieces of a sibling character that differs only in those leaves (e.g. ⿻[l,l,.]勹已
+     *  from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻, ⿱⿰㔾巳共 from 巽), placing each
+     *  changed 巳/己/已/㔾 into its sibling's exact slot box. */
+    siSibling(node: any, region: any): any[] | null;
     /** A sequence drawn whole somewhere in the font, in any place but the left or the top (`_instance`). */
     instance(node: any, region: any): {
         part: any;

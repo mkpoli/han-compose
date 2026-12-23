@@ -242,6 +242,18 @@
       "types": "./types/silk-occurrences.d.ts",
       "default": "./src/silk-occurrences.js"
     },
+    "./si-forms": {
+      "types": "./types/si-forms.d.ts",
+      "default": "./src/si-forms.js"
+    },
+    "./si-catalogue": {
+      "types": "./types/si-catalogue.d.ts",
+      "default": "./src/si-catalogue.js"
+    },
+    "./si-occurrences": {
+      "types": "./types/si-occurrences.d.ts",
+      "default": "./src/si-occurrences.js"
+    },
     "./shi-forms": {
       "types": "./types/shi-forms.d.ts",
       "default": "./src/shi-forms.js"
@@ -296,5 +308,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "402693b77f8e6dfc1d87dc36bae98de09e1290b8"
+  "gitHead": "02f5755ec983fa26f84e27ef07326f3e6bdbc693"
 }
