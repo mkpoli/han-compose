@@ -2157,33 +2157,60 @@ export class Composer {
     const { G: _g, ...meta } = rec
     return meta
   }
-  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across all faces.
-  static NUMBERED_EQUIVALENTS = new Map([['{88}', '亼'], ['&X-00087;', '亼']])
-  /** Cut {88} (top of 合: wide 𠆢 with short tucked 一) directly from the active face's 合 glyph,
-   *  keeping both weight masters and avoiding standalone 亼's full-width bottom bar. */
-  heTopRecord(key, needGlyph = true) {
-    if (key !== '{88}' && key !== '&X-00087;') return null
-    const base = this.data.rec('亼', false)
-    if (!needGlyph || this.excluded('合')) return null
-    const he = this.glyph('合')
-    if (!he?.contours?.length) return null
-    const [, y0, , y1] = he.box
-    const cutY = y0 + 0.48 * (y1 - y0)
-    const top = he.contours.filter(c => pointsBox(c.light)[3] > cutY)
-    if (!top.length || top.length === he.contours.length) return null
-    const part = derived(he, top)
-    const G = { b: part.box, p: [], v: this.data.rec('合', false)?.G?.v ?? 1, _part: part }
-    return { ...(base ?? {}), G, ink: partInk(part), o: top.length }
+  // BabelStone numbered components whose native Unicode counterpart is drawn across faces.
+  static NUMBERED_EQUIVALENTS = new Map([
+    ['{88}', '亼'], ['&X-00087;', '亼'],
+    ['{42}', '彐'], ['&X-00042;', '彐'],
+    ['{43}', '⺕'], ['&X-00043;', '⺕'],
+    ['{20}', '丸'], ['&X-00020;', '丸'],
+  ])
+  /** Cut a numbered component directly from a native donor glyph in the active face, keeping both
+   *  weight masters and preserving variant stroke shapes that standalone Unicode glyphs alter:
+   *  - {88} (&X-00087;): top of 合 (wide 𠆢 + short tucked 一, vs standalone 亼's full-width bar)
+   *  - {20} (&X-00020;): right of 執 (hookless downward sweep ⺄, vs standalone 丸's upward hook 乚)
+   *  - {43} (&X-00043;): bottom of 雪 when the face lacks U+2E95 ⺕ (Woodblock), keeping middle-bar protrusion. */
+  nativeCutRecord(key, donor, metaChar, keepContour, needGlyph = true, reframe = false) {
+    const base = this.data.rec(metaChar, false)
+    if (!needGlyph || this.excluded(donor)) return null
+    const host = this.glyph(donor)
+    if (!host?.contours?.length) return null
+    const kept = host.contours.filter(c => keepContour(pointsBox(c.light), host.box))
+    if (!kept.length || kept.length === host.contours.length) return null
+    let part = derived(host, kept)
+    if (reframe && base?.G?.b) {
+      const [sx0, sy0, sx1, sy1] = part.box, [tx0, ty0, tx1, ty1] = base.G.b
+      const sx = (tx1 - tx0) / Math.max(sx1 - sx0, 1), sy = (ty1 - ty0) / Math.max(sy1 - sy0, 1)
+      const mapPts = pts => pts.map((v, i) => (i % 2 ? ty0 + (v - sy0) * sy : tx0 + (v - sx0) * sx))
+      part = derived(host, kept.map(c => ({ ...c, light: mapPts(c.light), heavy: mapPts(c.heavy) })))
+    }
+    const G = { b: part.box, p: [], v: this.data.rec(donor, false)?.G?.v ?? 1, _part: part }
+    return { ...(base ?? {}), G, ink: partInk(part), o: kept.length }
+  }
+  nativeNumberedRecord(key, needGlyph = true) {
+    if (key === '{88}' || key === '&X-00087;') {
+      return this.nativeCutRecord(key, '合', '亼', (b, [, y0, , y1]) => b[3] > y0 + 0.48 * (y1 - y0), needGlyph)
+    }
+    if (key === '{20}' || key === '&X-00020;') {
+      return this.nativeCutRecord(key, '執', '丸', (b, [x0, , x1]) => (b[0] + b[2]) / 2 > x0 + 0.50 * (x1 - x0), needGlyph)
+    }
+    return null
   }
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
-    const heTop = this.heTopRecord(key, needGlyph && !this.excluded(key))
-    if (heTop) return heTop
+    const nativeCut = this.nativeNumberedRecord(key, needGlyph && !this.excluded(key))
+    if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    return this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    if (found) return found
+    // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
+    // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
+    if (mapped === '⺕' && key !== '⺕') {
+      return this.nativeCutRecord(key, '雪', '彐', (b, [, y0, , y1]) => b[3] < y0 + 0.48 * (y1 - y0), needGlyph && !this.excluded(key), true)
+    }
+    return null
   }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */

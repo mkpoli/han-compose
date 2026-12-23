@@ -72,3 +72,47 @@ test('{35} and its aliases forcibly normalize to Unicode 𲋄 (U+322C4) on parse
     expect(componentParts('𲋄', undefined, style)).toHaveLength(1)
   }
 })
+
+test('{42} resolves to 彐, {43} resolves to ⺕ (cutting 雪 bottom when absent), and {20} cuts 執 right across all faces', async () => {
+  const styles = ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']
+  for (const key of ['{42}', '{43}', '{20}']) {
+    for (const style of styles) expect(componentRecord(key, style)?.G).toBeUndefined()
+  }
+  const extra = {
+    '彐': character('彐', [[140, 620, 800, 760], [160, 380, 800, 480], [100, 140, 900, 240]]),
+    '⺕': character('⺕', [[120, 620, 820, 760], [100, 380, 920, 480], [120, 140, 820, 240]]),
+    '丸': character('丸', [[120, 100, 880, 800]]),
+    '執': character('執', [[60, 100, 460, 780], [420, -60, 940, 780], [520, 260, 740, 440]]),
+    '雪': character('雪', [[80, 520, 920, 840], [140, 40, 880, 360]]),
+  }
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...extra })), ...shards('g', Object.entries(extra)) }
+  const source = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(Object.keys(extra)))
+  for (const fontStyle of styles) {
+    const c = new Composer(source.store(), { fontStyle })
+    expect(c.rec('{42}')?.G).toEqual(c.rec('彐')?.G)
+    expect(c.rec('&X-00042;')?.G).toEqual(c.rec('彐')?.G)
+    expect(c.rec('{43}')?.G).toEqual(c.rec('⺕')?.G)
+    expect(c.rec('&X-00043;')?.G).toEqual(c.rec('⺕')?.G)
+    // {20} cuts the right 2 contours of 執, excluding left 幸.
+    const zhiRight = c.rec('{20}')
+    expect(zhiRight?.G?._part?.contours).toHaveLength(2)
+    expect(zhiRight?.G?.b[0]).toBeGreaterThan(400)
+    expect(c.rec('&X-00020;')?.G?._part?.contours).toHaveLength(2)
+    // Falls back to 丸 when 執 is excluded.
+    const fb20 = new Composer(source.store(), { fontStyle, exclude: ['執'] })
+    expect(fb20.rec('{20}')?.G).toEqual(fb20.rec('丸')?.G)
+  }
+  // When a face lacks U+2E95 ⺕ (Woodblock), {43} cuts the bottom contour of 雪.
+  const { '⺕': _drop, ...noU2e95Recs } = extra
+  const noU2e95 = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...noU2e95Recs })), ...shards('g', Object.entries(noU2e95Recs)) }
+  const wbSource = createSource(async k => noU2e95[k] === undefined ? null : new Uint8Array(Buffer.from(noU2e95[k])).buffer)
+  await wbSource.ready()
+  await wbSource.load(wbSource.filesOf(Object.keys(noU2e95Recs)))
+  const wb = new Composer(wbSource.store(), { fontStyle: 'woodblock' })
+  const xueBot = wb.rec('{43}')
+  expect(xueBot?.G?._part?.contours).toHaveLength(1)
+  // Reframed into 彐's em-box so overlay placement matches standalone ⺕.
+  expect(xueBot?.G?.b).toEqual(wb.rec('彐')?.G?.b)
+})
