@@ -27,11 +27,16 @@ it('reads the leftward hook of 小 vs hookless 𡭔 across sans and serif', () =
   }
 })
 
-it('rejects hookless 尙 for ⿱小冋 and accepts it for ⿱𡭔冋', () => {
+it('rejects hookless 尙 for ⿱小冋 and accepts it for ⿱𡭔冋, and checks every position in the tree', () => {
   for (const style of ['sans', 'serif']) {
     const c = composer(style)
-    expect(c.hasTopXiao(c.parse('⿱小冋'))).toBe(true)
-    expect(c.hasTopXiao(c.parse('⿱𡭔冋'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿱小冋'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿱𡭔冋'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿱幺小'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿰亻𡭔'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿴囗小'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿻小二'))).toBe(true)
+    expect(c.hasXiao(c.parse('⿰木口'))).toBe(false)
     expect(c.xiaoAgreesIn(c.glyph('小'), '小')).toBe(true)
     expect(c.xiaoAgreesIn(c.glyph('𡭔'), '小')).toBe(false)
     expect(c.xiaoAgreesIn(c.glyph('𡭔'), '𡭔')).toBe(true)
@@ -50,9 +55,9 @@ it('rejects hookless top-小 host 𪨃 in sans while keeping hooked 尖', () => 
   expect(c.hostXiaoAgrees(byHost['尖'], '𡭔')).toBe(false)
 })
 
-it('preloads 小 and 𡭔 when a description has a top 小 or 𡭔', () => {
+it('preloads 小 and 𡭔 when a description has 小 or 𡭔 in any position', () => {
   const c = composer('sans')
-  for (const seq of ['⿱小冋', '⿱𡭔冋']) {
+  for (const seq of ['⿱小冋', '⿱𡭔冋', '⿱幺小', '⿰亻𡭔', '⿴囗小', '⿻𡭔二']) {
     const sources = designedSources(c.parse(seq), 'sans')
     expect(sources).toContain('小')
     expect(sources).toContain('𡭔')

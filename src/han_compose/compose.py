@@ -3746,7 +3746,7 @@ class Composer:
                 here = here[1 + step]
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
-                    or (_has_top_xiao(child) and not self._xiao_agrees(piece, child))
+                    or (_has_xiao(child) and not self._xiao_agrees(piece, child))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -3819,8 +3819,8 @@ class Composer:
         return None
 
     def _xiao_agrees(self, part: Part, node: Node) -> bool:
-        """Whether `part`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none."""
-        if not _has_top_xiao(node):
+        """Whether `part`, drawn for `node`, gives every 小 a leftward hook and every 𡭔 none."""
+        if not _has_xiao(node):
             return True
         threshold = self._xiao_threshold
         if threshold is None:
@@ -3834,23 +3834,30 @@ class Composer:
                 if hook is None:
                     return False
                 return hook >= threshold if child == "小" else hook < threshold
-            if not isinstance(child, tuple):
+            if not isinstance(child, tuple) or len(child) < 2:
                 return True
-            axis = AXIS.get(child[0])
-            if axis is None or len(child) < 2:
+            op = child[0]
+            axis = AXIS.get(op)
+            if axis is not None:
+                children = child[1:]
+                span = (box[axis + 2] - box[axis]) / len(children)
+                for i, operand in enumerate(children):
+                    if not _has_xiao(operand):
+                        continue
+                    sub = list(box)
+                    if axis == 1:
+                        sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
+                    else:
+                        sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
+                    if not check(piece, operand, tuple(sub)):
+                        return False
                 return True
-            children = child[1:]
-            span = (box[axis + 2] - box[axis]) / len(children)
-            for i, operand in enumerate(children):
-                if i and not isinstance(operand, tuple):
-                    continue
-                sub = list(box)
-                if axis == 1:
-                    sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
-                else:
-                    sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
-                if not check(piece, operand, tuple(sub)):
-                    return False
+            if len(child) == 3:
+                inner = _xiao_enclosure_inner(op, box)
+                if inner is not None and _has_xiao(child[2]):
+                    return check(piece, child[2], inner)
+            if op == "⿻":
+                return all(not _has_xiao(operand) or check(piece, operand, box) for operand in child[1:])
             return True
 
         return check(part, node, part.box)
@@ -8133,14 +8140,38 @@ def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
     return Part(kept) if len(kept) == 2 else None
 
 
-def _has_top_xiao(node: Node) -> bool:
-    """Whether a linear node holds 小 or 𡭔 at a split whose box is reliable."""
+def _has_xiao(node: Node) -> bool:
+    """Whether `node` contains 小 or 𡭔 anywhere in its tree."""
     if node in ("小", "𡭔"):
         return True
-    if not isinstance(node, tuple) or node[0] not in AXIS or len(node) < 2:
+    if not isinstance(node, tuple) or len(node) < 2:
         return False
-    return _has_top_xiao(node[1]) or any(
-        isinstance(child, tuple) and _has_top_xiao(child) for child in node[2:])
+    return any(_has_xiao(child) for child in node[1:])
+
+
+def _xiao_enclosure_inner(op: str, box: Box) -> Box | None:
+    """Approximate inner sub-box of an enclosure operator for whole-glyph 小/𡭔 checking."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if op == "⿴":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿵":
+        return (x0 + 0.15 * w, y0, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿶":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1)
+    if op == "⿷":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1, y1 - 0.15 * h)
+    if op == "⿸":
+        return (x0 + 0.18 * w, y0, x1, y1 - 0.18 * h)
+    if op == "⿹":
+        return (x0, y0, x1 - 0.18 * w, y1 - 0.18 * h)
+    if op == "⿺":
+        return (x0 + 0.18 * w, y0 + 0.18 * h, x1, y1)
+    if op == "⿼":
+        return (x0, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿽":
+        return (x0, y0 + 0.18 * h, x1 - 0.18 * w, y1)
+    return None
 
 
 def _xiao_hook(part: Part, box: Box) -> float | None:
