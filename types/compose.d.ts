@@ -65,6 +65,7 @@ export declare class Composer {
     footlessCuts: Map<any, any>;
     footlessPieces: WeakMap<WeakKey, any>;
     tianCuts: WeakMap<WeakKey, any>;
+    doorCuts: Map<any, any>;
     ownTian: Map<any, any>;
     _forced: Map<any, any>;
     /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
@@ -1004,6 +1005,13 @@ export declare class Composer {
     serifRiceFrame(rice: any, indices: any): {
         record: {
             h: string;
+        };
+        piece: any;
+    } | null;
+    /** 戶 or 户 raised over the part it frames, in a face whose cuts draw another door. */
+    doorForm(op: any, node: any): {
+        record: {
+            h: any;
         };
         piece: any;
     } | null;
