@@ -7483,9 +7483,11 @@ class Composer:
             parts = self._node(twin[0], region, at_root)
         except LookupError:
             return None
+        # The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
+        floor = min(p.target[1] for p in parts)
         for at, whole in enumerate(parts):
             contours = whole.part.contours
-            if whole.origin.startswith("glyph ") and (cut := yen_foot(
+            if whole.target[1] == floor and whole.origin.startswith("glyph ") and (cut := yen_foot(
                     [c.light for c in contours], [_rings([c], [c.light]) for c in contours])) is not None:
                 break
         else:

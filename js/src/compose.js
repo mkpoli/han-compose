@@ -9434,7 +9434,9 @@ export class Composer {
       if (error instanceof LookupError) return null
       throw error
     }
-    const at = parts.findIndex(p => p.origin.startsWith('glyph ') && yenFoot(p.part))
+    // The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
+    const floor = Math.min(...parts.map(p => p.target[1]))
+    const at = parts.findIndex(p => p.target[1] === floor && p.origin.startsWith('glyph ') && yenFoot(p.part))
     if (at < 0) return null
     const whole = parts[at], cut = yenFoot(whole.part)
     if (twin.foot === '円' && cut.bar !== null) return parts
