@@ -688,8 +688,62 @@ export declare class Composer {
         }[];
         room: any[];
     } | null;
+    /** The frame and the bay of the whole ⿺ among `hosts` that leaves its inner part the most room,
+     *  taken from the host's own outline: the stroke that runs under the part, and the contours left of
+     *  it. `edge` is the share of the width the host's inner part has to start beyond. */
+    cutSweptFrame(own: any, hosts: any, region: any, atRoot: any, edge?: number): {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        }[];
+        room: any[];
+    } | null;
+    /** A hook frame pressed to `share` of its width, its stems brought to the width the font gives a
+     *  part at that scale (`PART_STEMS`). Done before anything is seated in the bay, so clearances
+     *  are measured from the stems that are drawn. */
+    liftPressedStems(hook: any, share: any): any;
     /** Select a verified low hook only after the face's contextual forms have had priority. */
     hookFrame(node: any, region: any, atRoot: any): {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        }[];
+        openStem: boolean;
+        weighs: boolean;
+        expanded: boolean;
+        previous: any[];
+        room: any[];
+        counterFit?: undefined;
+    } | {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        }[];
+        openStem: boolean;
+        weighs: boolean;
+        expanded: boolean;
+        previous: any[];
+        room: any;
+        counterFit: {
+            part: any;
+            source: any;
+            ink: any;
+            origin: string;
+            weighed: boolean;
+        };
+    } | {
         parts: {
             part: any;
             source: any;
@@ -704,6 +758,7 @@ export declare class Composer {
         room: any[];
         previous: any[];
         openStem: boolean;
+        weighs: boolean;
         counterFit: {
             part: {
                 contours: any[];
@@ -735,6 +790,7 @@ export declare class Composer {
             factor: number;
         };
         openStem: boolean;
+        weighs: boolean;
     } | {
         parts: {
             part: any;
@@ -748,6 +804,7 @@ export declare class Composer {
             balanceWeight?: boolean | undefined;
         }[];
         openStem: boolean;
+        weighs: boolean;
         room: any;
         previous: any;
         counterFit: {
@@ -770,6 +827,7 @@ export declare class Composer {
             balanceWeight?: boolean | undefined;
         }[];
         openStem: boolean;
+        weighs: boolean;
         previous?: undefined;
         counterFit?: undefined;
         room: any[];
@@ -790,7 +848,28 @@ export declare class Composer {
         }[];
         room: any[];
         openStem: boolean;
+        weighs: boolean;
     } | null;
+    /** Where a part stands in `bay`, the ink box of the part a native frame encloses. A single glyph
+     *  fills it with its ink, as itself or as its cut from beside another part, whichever is bent less;
+     *  any other part is given the bay as its cell. Both are cleared of the frame here, since the cells
+     *  of an editable drawing are not refitted once weighted. */
+    seatInNativeBay(child: any, outer: any, { parts, room: bay }: {
+        parts: any;
+        room: any;
+    }, region: any): {
+        room: any[];
+        counterFit?: undefined;
+    } | {
+        room: any;
+        counterFit: {
+            part: any;
+            source: any;
+            ink: any;
+            origin: string;
+            weighed: boolean;
+        };
+    };
     /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
      *  1) a host cut proportioned for the bay, fitted within `STRETCH` and lowered toward the floor;
      *  2) its IDS description composed into the bay when standalone proportions would crush it;

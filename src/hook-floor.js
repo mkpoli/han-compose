@@ -196,3 +196,37 @@ export function hookFloor(glyph, stemOnly = false, bodyShare = 0.52) {
   byShare.set(share, result)
   return result
 }
+
+/**
+ * `hook` with the stems its body was pressed out of drawn `lift` of the way to the heavy master
+ * across x, inside the footprint it had. The bay gives up what the stem beside it grows by.
+ * @param {{ part: any, room: number[] }} hook
+ * @param {number} lift
+ * @param {number} share The share of its width the body was pressed to.
+ * @param {number} growth How far the stem beside the bay moves into it.
+ */
+export function liftHookStems(hook, lift, share, growth) {
+  const { part, room } = hook
+  // The tip keeps its own width, so its outline is moved no further than the pressed stems'.
+  const reach = room[0]
+  const moves = part.contours.map(({ light, heavy }) => light.map((x, i) =>
+    i % 2 ? 0 : lift * (heavy[i] - x) * (x > reach ? share : 1)))
+  const spans = move => {
+    let low = Infinity, high = -Infinity
+    part.contours.forEach(({ light }, k) => {
+      for (let i = 0; i < light.length; i += 2) {
+        const x = light[i] + (move ? moves[k][i] : 0)
+        low = Math.min(low, x); high = Math.max(high, x)
+      }
+    })
+    return [low, high]
+  }
+  const [left, right] = spans(false), [low, high] = spans(true)
+  const kept = x => left + (x - low) * (right - left) / (high - low)
+  const contours = part.contours.map((contour, k) => {
+    const light = contour.light.map((x, i) => i % 2 ? x : kept(x + moves[k][i]))
+    const heavy = contour.heavy.map((x, i) => i % 2 ? x : light[i] + x - contour.light[i])
+    return { ...contour, light, heavy }
+  })
+  return { ...hook, part: derived(part, contours), room: [room[0] + growth, ...room.slice(1)] }
+}
