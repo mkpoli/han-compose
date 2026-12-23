@@ -149,6 +149,10 @@ const siblingForm = (part, form, place) => {
   return (FORM_PLACES.get(form) ?? []).some(([base, where]) => where === place && own.some(([mine]) => mine === base))
 }
 
+/** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
+ *  Sound cuts of 80 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
+const FRAGMENT = 1 / 3
+
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
   'serif': {
@@ -8216,6 +8220,17 @@ export class Composer {
     return null
   }
 
+  /** Whether a cut keeps only a scrap of `node`: fewer outlines than the face's own glyph of it, and
+   *  under `FRAGMENT` of their points. FangSong's 錢 joins its two 戈, and the cut of one is its dot.
+   *  @param {any} node @param {{contours:{light:ArrayLike<number>}[]}} piece */
+  fragment(node, piece) {
+    if (typeof node !== 'string' || !piece.contours.length || this.excluded(node)) return false
+    const own = this.glyph(node)
+    if (!own || piece.contours.length >= own.contours.length) return false
+    const points = (/** @type {{light:ArrayLike<number>}[]} */ contours) => contours.reduce((n, c) => n + c.light.length, 0)
+    return points(piece.contours) < FRAGMENT * points(own.contours)
+  }
+
   /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
   host(op, index, node, siblings, box, isPlaced = false) {
     // A forced operand is drawn from its own IDS, not replaced by a host's cut. A direct 艹 is
@@ -8329,6 +8344,8 @@ export class Composer {
     // not used; the sequence is drawn through `node` instead.
     if (this.separate && Array.isArray(node)) return null
     const ranked = this.ranked(op, index, node, siblings, box, isPlaced)
+    // Read one at a time, as a piece loads its host's record when it is asked for.
+    while (ranked.length && this.fragment(node, ranked[0][1].piece)) ranked.shift()
     if (walkOuter) {
       const walkMatch = ranked.find(([, cand]) => cand.record?.op === '⿺')
       if (walkMatch) return walkMatch[1]
@@ -8340,7 +8357,7 @@ export class Composer {
       // box would stretch past `STRETCH` ahead of one that fits (夭 from the right of 㗛 ahead of 笑's
       // under 𡗗). The layout drops a part stretched that far, so the closest cut that fits is taken.
       const fits = isPlaced && op in this.AXIS && stretchOf(ranked[0][1].piece.box, box) > this.C.STRETCH
-        ? ranked.find(([, found]) => stretchOf(found.piece.box, box) <= this.C.STRETCH) : null
+        ? ranked.find(([, found]) => stretchOf(found.piece.box, box) <= this.C.STRETCH && !this.fragment(node, found.piece)) : null
       const best = (fits ?? ranked[0])[1]
       if (op in this.AXIS && typeof node === 'string' && !this.excluded(node)) {
         const own = this.glyph(node)

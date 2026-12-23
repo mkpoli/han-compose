@@ -1956,6 +1956,9 @@ def mapped(box: Box, frame: Box, region: Box) -> Box:
 # ------------------------------------------------------------------ composing
 #: The positions an operand takes, by operator: left, centre, right; top, middle, bottom.
 SLOTS = {"⿰": "LR", "⿲": "LCR", "⿱": "TB", "⿳": "TMB"}
+#: The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
+#: Sound cuts of 80 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less.
+FRAGMENT = 1 / 3
 #: The table's position names for a radical's positional form.
 FORM_POSITION = {"left": "L", "right": "R", "top": "T", "bottom": "B"}
 #: A piece's stroke count must be at least this share of its operand's most common count in that
@@ -4240,6 +4243,16 @@ class Composer:
                 return (True, None)
         return (False, None)
 
+    def _fragment(self, node: Node, piece: Part) -> bool:
+        """Whether a cut keeps only a scrap of `node`: fewer outlines than the face's own glyph of it,
+        and under `FRAGMENT` of their points. FangSong's 錢 joins its two 戈, and the cut of one is its dot."""
+        if not isinstance(node, str) or not piece.contours or node in self.exclude:
+            return False
+        own = self.font.glyph(node) if self.font.has(node) else None
+        if own is None or len(piece.contours) >= len(own.contours):
+            return False
+        return sum(len(c.light) for c in piece.contours) < FRAGMENT * sum(len(c.light) for c in own.contours)
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
@@ -4254,7 +4267,8 @@ class Composer:
             handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
             if handled:
                 return cut
-        ranked = self._ranked(op, index, node, siblings, box, placed)
+        ranked = [r for r in self._ranked(op, index, node, siblings, box, placed)
+                  if not self._fragment(node, r[1].pieces[r[2]])]
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
                 gun = self.font.glyph("丨")
