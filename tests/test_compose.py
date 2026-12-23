@@ -216,6 +216,8 @@ def test_an_operand_is_found_in_its_positional_form(composer: compose.Composer) 
     assert composer.alternatives("王", "L")[:2] == ["王", "𤣩"]
     assert "氵" in composer.alternatives("水", "L") and "氵" not in composer.alternatives("水", "R")
     assert "甡" in composer.alternatives(compose.parse("⿰生生"), "T")
+    # 氺 is 水 at the bottom: on the left it stays itself.
+    assert "氵" not in composer.alternatives("氺", "L")
 
 
 def test_strokes_come_out_at_the_width_of_a_real_glyph(composer: compose.Composer) -> None:
