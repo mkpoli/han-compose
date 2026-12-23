@@ -669,6 +669,21 @@ export declare class Composer {
         };
         heightShare: number;
     } | null;
+    /** When a lower-left enclosure (⿺) outer glyph has native ⿺0 hosts in the export without
+     *  pre-cut contour indices (e.g. 风 in 飐/飓/飏/飕, 瓜 in 瓟/瓞/㼎, 尺 in 咫, 文 in 彣),
+     *  geometrically separate the native outer frame (sweeping floor + left body contours matching
+     *  the outer glyph's contour count) and its inner bay directly from a non-excluded ⿺0 host. */
+    cutLowerLeftHost(node: any, region: any, atRoot: any): {
+        parts: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        }[];
+        room: any[];
+    } | null;
     /** Select a verified low hook only after the face's contextual forms have had priority. */
     hookFrame(node: any, region: any, atRoot: any): {
         parts: {
@@ -1833,10 +1848,10 @@ export declare class Composer {
     /** A part held over a swept foot is fitted before the drawing is weighted. In a small cell
      *  `balance` thickens both and the clearance closes: where the part's ink then comes within
      *  `ROOM_MARGIN` of a stroke of the swept glyph's, the part is fitted again, no larger than it
-     *  stood and inside the box its ink stood in. Its weight is not set again, so a part made smaller here keeps
-     *  strokes that much thinner than `balance` gave it. Runs before `settleJoints`, which closes a
-     *  stack on the ink this leaves. */
-    settleSweeps(): void;
+     *  stood and inside the box its ink stood in. Returns whether a part was made smaller, so that the
+     *  caller can weight it again at its new size. Runs before `settleJoints`, which closes a stack
+     *  on the ink this leaves. */
+    settleSweeps(): boolean;
     /** The height a cut keeps in a stack band the layout has no usual box for: the height its own
      *  proportion gives at the band's width, where the band is taller than `HOST_EXTENT` times that;
      *  zero where the band already fits it. */
