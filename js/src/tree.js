@@ -101,6 +101,14 @@ export function customAt(chars, at = 0) {
   }
   return null
 }
+/** Custom/numbered components that have since been encoded in Unicode and are forcibly converted
+ *  to their canonical Unicode code points on parse ({35} / &X-00035; -> 𲋄 U+322C4, CJK Ext. H). */
+export const ENCODED_CUSTOM_COMPONENTS = new Map([
+  ['{35}', '𲋄'],
+  ['&X-00035;', '𲋄'],
+  ['\u{F0023}', '𲋄'],
+  ['\u{F2C3}', '𲋄'],
+])
 /** Whether a component is one no code point names. @param {string | null | undefined} component */
 export const isCustom = component => { const chars = [...(component ?? '')]; return customAt(chars)?.end === chars.length }
 
