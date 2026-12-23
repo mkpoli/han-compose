@@ -85,7 +85,7 @@ test('the entry of a cut whose stroke meets the bar joins the bar and ends close
   const hooked = youHookPiece(face('sans'), youCut(690)), [left, , , top] = bounds(hooked.contours[3])
   expect(top).toBeGreaterThan(690)
   expect(top).toBeLessThan(750)
-  expect(left).toBeGreaterThan(60 - 0.1 * 380)
+  expect(left).toBeGreaterThan(60 - 0.12 * 380)
 })
 
 test('a cut whose stroke stops short of its bar leaves the drawing to the calibrated glyph', () => {
@@ -106,4 +106,15 @@ test('a cut its face already draws with the entry gains no second one', () => {
   // An entry that reaches 乀 below the bar, hanging free for a few rows only.
   piece.contours.push(contour([[60, 590], [150, 640], [150, 615], [75, 565]]))
   expect(youHookPiece(face('serif'), piece)).toBe(piece)
+})
+
+test('the head of a stroke too close to the bar end moves in to leave the entry room, its foot staying', () => {
+  const piece = youCut(690)
+  piece.contours[2] = contour([[75, 690], [135, 690], [430, 80], [370, 80]])
+  const hooked = youHookPiece(face('sans'), piece)
+  const [before, after] = [piece, hooked].map(p => [...p.contours[2].light])
+  expect(after[0]).toBeGreaterThan(before[0])
+  expect(after[2] - after[0]).toBeCloseTo(before[2] - before[0], 5)
+  expect(after.slice(4)).toEqual(before.slice(4))
+  expect([...hooked.contours[0].light]).toEqual([...piece.contours[0].light])
 })
