@@ -67,3 +67,12 @@ def test_the_heavy_corner_is_read_from_the_heavy_master():
         c.heavy = c.light + 10 * np.sign(c.light - c.light.mean(axis=0))
     cut.contours[2].heavy[:2, 1] = 630
     assert hook_piece(cut, STROKE, "sans").contours[3].heavy[0, 1] == pytest.approx(628.5625)
+
+
+def test_a_bar_with_no_free_end_takes_no_entry():
+    assert hook_piece(you_cut(690, start=45), STROKE, "sans") is None
+
+
+def test_an_entry_within_an_enclosure_stays_under_the_bar():
+    outside, within = (hook_piece(you_cut(690), STROKE, "sans", within=w).contours[3].box[0] for w in (False, True))
+    assert outside < 60 <= within + 1

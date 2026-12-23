@@ -4273,7 +4273,7 @@ class Composer:
             return None
 
         # On the left 乀 may be a short 丶 below the bar. Elsewhere it meets the bar, as the whole glyph's does.
-        left = index == 0 and op in ("⿰", "⿲")
+        left, within = index == 0 and op in ("⿰", "⿲"), index == 1 and op == "⿸"
 
         def cuts():
             yield first
@@ -4283,7 +4283,7 @@ class Composer:
                     yield host, i
 
         for host, i in cuts():
-            if (piece := hook_piece(host.pieces[i], stroke, self._style_name, left)) is not None:
+            if (piece := hook_piece(host.pieces[i], stroke, self._style_name, left, within)) is not None:
                 return replace(host, pieces=[*host.pieces[:i], piece, *host.pieces[i + 1:]]), i
         return None
 
