@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { Composer, noMoreCrossing } from '../src/compose.js'
+import { Composer, clearUpward, collision, noMoreCrossing } from '../src/compose.js'
 import { makePart, placed } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 
@@ -117,7 +117,104 @@ describe('a positional form in the room of the part it stands for', () => {
   it('stands for its base where the layout has hardly seen it there', () => {
     expect(composerWith().formBases('⿱', 1, '朩')).toEqual(['木'])
     expect(composerWith().formBases('⿱', 0, '朩')).toEqual([])
+    expect(composerWith().formBases('⿺', 0, '朩')).toEqual(['𣎳', '木'])
+    expect(composerWith().formBases('⿺', 1, '朩')).toEqual([])
     expect(composerWith(constants.FORM_LEARNED ?? 3).formBases('⿱', 1, '朩')).toEqual([])
     expect(composerWith().formBases('⿱', 0, '\uFA5D')).toEqual([])
+  })
+
+  it('proxies a compound written with a rare positional form to its base character', () => {
+    const composer = composerWith()
+    composer.bySequence = (key) => (key === '⿺木丶' ? '术' : key === '⿱其木' ? '棊' : null)
+    expect(composer.formProxy(['⿺', '朩', '丶'])).toBe('朩')
+    expect(composer.formProxy(['⿱', '其', '朩'])).toBe('棊')
+    expect(composer.formProxy(['⿺', '木', '丶'])).toBeNull()
+  })
+
+  it('lifts an enclosed upper-right dot clear of a higher outer bar without dropping below it', () => {
+    const outer = part([
+      [80, 600, 920, 660],
+      [460, 0, 540, 840]
+    ])
+    const dot = part([[620, 630, 820, 790]])
+    const region = [0, 0, 1000, 840]
+    const outerGroup = [placed(outer, outer.box, outer.box, 0, '')]
+    const dotGroup = [placed(dot, dot.box, dot.box, 0, '')]
+    clearUpward(outerGroup, dotGroup, region, 75)
+    expect(dotGroup[0].target[1]).toBeGreaterThan(660)
+    expect(dotGroup[0].target[3]).toBeLessThanOrEqual(region[3] + 2)
+    expect(collision(outerGroup, dotGroup, region, 96)).toBe(0)
+  })
+
+  it('draws ⿺朩丶 with 术 as its teacher and clears the dot above 朩', () => {
+    const shuGlyph = part([
+      [60, 520, 940, 580],
+      [460, -80, 540, 840],
+      [610, 620, 830, 810]
+    ])
+    const zhuGlyph = part([
+      [60, 590, 940, 650],
+      [460, -80, 540, 840]
+    ])
+    const shuEntry = (i, ok, k, b) => ({
+      h: '术',
+      op: '⿺',
+      d: 0,
+      i,
+      j: 1,
+      ok: [ok],
+      k,
+      b,
+      fr: [60, -80, 940, 840],
+      r: 0,
+      v: 1
+    })
+    const shuLists = {
+      '⿺0\t木': [shuEntry(0, '丶', [0, 1], [60, -80, 940, 840])],
+      '⿺1\t丶': [shuEntry(1, '木', [2], [610, 620, 830, 810])]
+    }
+    const composer = new Composer(
+      {
+        manifest: { constants, spelled: [], style: 'sans', stem: [[75, 75], [75, 75]] },
+        layout: {},
+        places: () => [],
+        rec: () => null,
+        hosts: (key, at) => shuLists[`${at}\t${key}`] ?? []
+      },
+      { fontStyle: 'sans' }
+    )
+    composer.glyph = (ch) => (ch === '术' ? shuGlyph : ch === '朩' ? zhuGlyph : null)
+    composer.bySequence = (key) => (key === '⿺木丶' ? '术' : null)
+    composer.own = () => true
+    composer.host = () => null
+    const parts = composer.formSibling('⿺', ['朩', '丶'], composer.face, true)
+    expect(parts).not.toBeNull()
+    expect(parts[0].origin).toBe('glyph 朩')
+    expect(parts[1].origin).toBe('teacher 术')
+    expect(parts[1].target[1]).toBeGreaterThan(650)
+    expect(collision([parts[0]], [parts[1]], [60, -80, 940, 840], 96)).toBe(0)
+
+    // When 朩 has no bare glyph and decomposes into multiple pieces, all of its pieces stay on operand 0.
+    composer.glyph = (ch) => (ch === '术' ? shuGlyph : null)
+    const pA = placed(part([[60, 590, 940, 650]]), [60, 590, 940, 650], [60, 590, 940, 650], 0, 'glyph 十')
+    const pB = placed(part([[460, -80, 540, 840]]), [460, -80, 540, 840], [460, -80, 540, 840], 0, 'glyph 八')
+    composer.node = () => [pA, pB]
+    const decomposed = composer.formSibling('⿺', ['朩', '丶'], composer.face, true)
+    expect(decomposed).toHaveLength(3)
+    expect(decomposed.map((p) => p.branch)).toEqual([[0], [0], [1]])
+  })
+
+  it('refuses to collapse ⿰氵朮 to 沭 when 沭 draws 2-contour 术 instead of 4-contour 朮', () => {
+    const zhu4 = part([[100, 500, 900, 560], [120, 0, 300, 450], [650, 0, 900, 450], [620, 620, 760, 760]])
+    const shu2 = part([[100, 0, 900, 800], [620, 620, 760, 760]])
+    const water3 = [[40, 650, 220, 780], [30, 400, 200, 520], [50, 50, 210, 300]]
+    const shuGlyphAsWood = part([...water3, [320, 0, 940, 800], [650, 620, 790, 760]])
+    const shuGlyphAsZhu = part([...water3, [320, 500, 940, 560], [340, 0, 480, 450], [720, 0, 940, 450], [650, 620, 790, 760]])
+    const composer = composerWith()
+    composer.glyph = (ch) => (ch === '朮' ? zhu4 : ch === '术' ? shu2 : ch === '沭' ? shuGlyphAsWood : null)
+    expect(composer.shuGlyph(['⿰', '氵', '朮'], '沭')).toBeNull()
+    expect(composer.shuGlyph(['⿰', '氵', ['⿺', '𣎳', '丶']], '沭')).toBeNull()
+    composer.glyph = (ch) => (ch === '朮' ? zhu4 : ch === '术' ? shu2 : ch === '沭' ? shuGlyphAsZhu : null)
+    expect(composer.shuGlyph(['⿰', '氵', '朮'], '沭')).toBe('沭')
   })
 })

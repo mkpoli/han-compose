@@ -7,7 +7,7 @@ import { collectYaoHosts } from './yao-surgical.js'
 // fetched once a page; a gzipped one (the export writes them so) is unpacked with DecompressionStream.
 import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
-import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
+import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
@@ -408,7 +408,7 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
   const disableRules = await loadDrawing(source, tree, [], donors)
   // These layouts read actual ink, including contextual glyphs discovered in later shards.
   const recorded = node => Array.isArray(node) && (rccDonors(keyOf(node), fontStyle).length > 0 || node.slice(1).some(recorded))
-  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || recorded(tree) || hasAlphabeticBlock(tree) || donors.includes('禺') || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
+  const measured = description.includes('⿲亻丨') || description.includes('⿸攸') || description.includes('⿵冂⿱丄') || recorded(tree) || hasAlphabeticBlock(tree) || hasKanaStack(tree) || donors.includes('禺') || donors.includes(qiReference) || donors.includes(gongReference) || donors.includes(yuanReference) || description.includes('⿺') || /⿹勹[白百首]/u.test(description) || (donors.includes('囗') && description.includes('도'))
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let leaves

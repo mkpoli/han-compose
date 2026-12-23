@@ -58,6 +58,7 @@ for (const [host, template] of Object.entries(catalogue.hosts)) {
   forms.forEach((form, index) => rendered.set(form.text, {host, index, returning: false, returningForm: null}))
   for (const form of u26201Forms) for (const text of [form.text, ...form.aliases]) {
     const spellings = [
+      '⿳亠⿲冫' + text + '⿱丿丶十',
       '⿳亠⿴{11}' + text + '十',
       '⿳亠⿴&X-00011;' + text + '十',
       catalogue.shapes['cn-chevron'].replace('幺', text),
@@ -65,7 +66,7 @@ for (const [host, template] of Object.entries(catalogue.hosts)) {
     ]
     spellings.forEach((spelling, i) => {
       qualifiedRoots.add(spelling)
-      const side = i === 3 ? 1 : 0
+      const side = i === 4 ? 1 : 0
       const returningForm = form.id === 'returning' || form.id === 'folded-returning' ? form.id : null
       rendered.set(template.replace('@', spelling), {
         host, index: (form.id === 'detached' ? 2 : 0) + side, returning: Boolean(returningForm), returningForm,

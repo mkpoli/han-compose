@@ -60,7 +60,7 @@ test('all six faces use distinct CCW returning 幺 outlines in standalone and �
     const token = formId === 'returning' ? '&VR-5E7A-03;' : '&VR-5E7A-04;'
     for (const face of faces) {
       const part = yaoPart(formId, face)
-      expect(part.contours).toHaveLength(1)
+      expect(part.contours).toHaveLength(face === 'serif' && formId === 'returning' ? 2 : 1)
       const d0 = svgPath([placed(part, part.box, part.box, 0, '')])
       const rings = pathRings(d0, 12)
       // Every returning 幺 keeps its upper-right returning cap (>) and balanced stroke weight.

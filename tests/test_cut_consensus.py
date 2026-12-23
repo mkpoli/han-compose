@@ -233,6 +233,61 @@ def reference_composer(monkeypatch):
     return compose.Composer(font, {}, weighted=True), glyphs, reads
 
 
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_metric_cache_reuses_reads_and_propagates_exclusion_dependencies(reference_composer, metric):
+    c, _, reads = reference_composer
+    c.sequences["A"] = "⿰BC"
+    measure = getattr(c, metric)
+    first = measure("A")
+    reads.clear()
+    assert measure("A") == first and not reads
+
+    # A cut using an already-cached metric must inherit its dependencies as well.
+    parent = lambda: c._memo(c._templates, ("metric", metric), lambda: measure("A"))
+    assert parent() == first
+    reads.clear()
+    c.exclude.add("unrelated")
+    assert parent() == first and not reads
+    c.exclude.add("A")
+    assert parent() == (176.0 if metric == "ink" else .75)
+    assert "A" not in reads
+    c.exclude.clear()
+    assert parent() == first
+
+
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_metric_cache_distinguishes_recursion_context(reference_composer, metric):
+    c, _, _ = reference_composer
+    c.sequences["A"] = "⿰BC"
+    c.exclude.add("A")
+    measure = getattr(c, metric)
+    assert measure("A") == (176.0 if metric == "ink" else .75)
+    assert measure("A", seen=frozenset({"A"})) == (88.0 if metric == "ink" else 1.0)
+    assert measure("A") == (176.0 if metric == "ink" else .75)
+
+
+@pytest.mark.parametrize("metric", ["ink", "aspect"])
+def test_host_memos_do_not_inherit_a_metrics_one_time_initialization_reads(reference_composer, metric):
+    c, glyphs, _ = reference_composer
+    initialized = False
+
+    def glyph(char):
+        nonlocal initialized
+        if not initialized:
+            _ = "initial-reference" in c.exclude
+            initialized = True
+        return glyphs.get(char)
+
+    c.font.glyph = glyph
+    measure = getattr(c, metric)
+    first = measure("A")
+    assert c._memo(c._hosts, "metric", lambda: measure("A")) == first
+    assert "initial-reference" not in c._hosts["metric"][1]
+    c.exclude.add("initial-reference")
+    c._reference_context()
+    assert "metric" in c._hosts
+
+
 def test_operand_references_skip_excluded_scalar(reference_composer):
     c, glyphs, reads = reference_composer
     c.exclude.add("A")
@@ -283,15 +338,16 @@ def test_reference_shares_keep_baseline_weights_and_gaps(reference_composer, mon
     inks, crossings = [9.0, 64.0, 25.0][:count], [2.0, 5.0, 3.0][:count]
     boxes = []
     monkeypatch.setattr(c, "ink", lambda n: inks[children.index(n)])
+    use_crossed = purpose != "reference" and (count == 3 or purpose in ("plain", "hosted"))
     def crossed(n, axis):
-        assert purpose in ("plain", "hosted")
+        assert use_crossed
         return crossings[children.index(n)]
     monkeypatch.setattr(c, "crossings", crossed)
     monkeypatch.setattr(c, "_host", lambda *args: None)
     monkeypatch.setattr(c, "_row", lambda n, box, count: boxes.append(box) or [])
     monkeypatch.setattr(c, "_space", lambda *args: None)
     c._shares(op, children, (0, 0, 100, 100), at_root=purpose == "root")
-    if purpose in ("reference", "root"):
+    if not use_crossed:
         power, middle = compose.SHARES_OLD.get((op, count), (0.5, 1.0))
         exponent, gap = 0.0, 0.04
     else:
@@ -316,7 +372,7 @@ def test_recursive_reference_sketch_matches_baseline_shares(reference_composer, 
     plain_points = [points for p in plain for points in p.contours()]
     assert len(plain_points) == len(sketch.contours)
     assert any(not np.allclose(contour.light, points) for contour, points in zip(sketch.contours, plain_points))
-    monkeypatch.setattr(baseline, "_unknown", lambda _: False)
+    baseline._reference_only = True
     placed = baseline._node(node, baseline.face)
     expected = compose.Part([compose.Contour(contour.ops, points, points)
                              for p in placed for contour, points in zip(p.part.contours, p.contours())])
