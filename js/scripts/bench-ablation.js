@@ -85,13 +85,41 @@ function makeFetcher(dir) {
   }
 }
 
+const ROUNDS = 40
+
 /**
- * Run `Composer` on `seq` and return `{ ok, parts, firedRules, error }`.
+ * Call `draw` with a store, loading what it asked for and starting again on a fresh one until it
+ * asks for nothing. A store remembers every file it lacked, and a drawing made while any is lacking
+ * skips stroke weighting and collision fitting.
+ * @template T
+ * @param {any} source
+ * @param {(store: any) => T} draw
+ * @returns {Promise<T>}
+ */
+async function settled(source, draw) {
+  for (let round = 0; round < ROUNDS; round++) {
+    const store = source.store()
+    const result = draw(store)
+    if (!store.missing.size) return result
+    await source.load(store.missing)
+  }
+  throw new Error(`Still loading after ${ROUNDS} rounds.`)
+}
+
+/**
+ * Run `Composer` on `seq`, fully loaded, and return `{ ok, parts, firedRules, error }`.
+ * @param {any} source
+ * @param {string} seq
+ * @param {{ exclude?: string[], fontStyle: string, disableRules?: string[] | null, traceRules?: boolean }} opts
+ */
+const runOne = (source, seq, opts) => settled(source, store => drawOne(store, seq, opts))
+
+/**
  * @param {any} store
  * @param {string} seq
  * @param {{ exclude?: string[], fontStyle: string, disableRules?: string[] | null, traceRules?: boolean }} opts
  */
-function runOne(store, seq, opts) {
+function drawOne(store, seq, opts) {
   const c = new Composer(store, opts)
   try {
     const parts = c.compose(seq)
@@ -128,8 +156,7 @@ for (const style of styles) {
   if (!baseUrl) throw new Error(`Unknown style: ${style}`)
   const source = fromUrl(baseUrl, { fetch: fetcher })
   await source.ready()
-  const store = source.store()
-  const stem = store.manifest.constants.stem?.[0]?.[0] ?? 80
+  const stem = source.manifest.constants.stem?.[0]?.[0] ?? 80
 
   const styleReport = { sets: /** @type {Record<string, any>} */ ({}), witnesses: /** @type {any[]} */ ([]) }
 
@@ -152,8 +179,9 @@ for (const style of styles) {
         loadAndCompose(source, char, { fontStyle: style }).catch(() => {}),
         loadAndCompose(source, seq, { fontStyle: style, exclude: [char] }).catch(() => {}),
       ]))
-      const probe = new Composer(store, { fontStyle: style })
-      for (const item of slice) if (probe.glyph(item.char)) items.push(item)
+      for (const item of slice) {
+        if (await settled(source, store => new Composer(store, { fontStyle: style }).glyph(item.char))) items.push(item)
+      }
     }
 
     const baseRows = []
@@ -162,17 +190,16 @@ for (const style of styles) {
     const firedCounts = {}
 
     for (const { char, seq } of items) {
-      const truthComposer = new Composer(store, { fontStyle: style })
-      const glyph = truthComposer.glyph(char)
+      const glyph = await settled(source, store => new Composer(store, { fontStyle: style }).glyph(char))
       if (!glyph) continue
       const truthParts = [placed(glyph, glyph.box, glyph.box, 0, `truth ${char}`)]
 
-      const base = runOne(store, seq, { exclude: [char], fontStyle: style, traceRules: true })
+      const base = await runOne(source, seq, { exclude: [char], fontStyle: style, traceRules: true })
       for (const id of base.firedRules) firedCounts[id] = (firedCounts[id] ?? 0) + 1
       baseRows.push(base.ok ? { char, ...scoreParts(base.parts, truthParts, stem) } : { char, ok: false })
 
       if (ablateRules.length) {
-        const cand = runOne(store, seq, { exclude: [char], fontStyle: style, disableRules: ablateRules })
+        const cand = await runOne(source, seq, { exclude: [char], fontStyle: style, disableRules: ablateRules })
         ablatedRows.push(cand.ok ? { char, ...scoreParts(cand.parts, truthParts, stem) } : { char, ok: false })
       }
     }
@@ -198,7 +225,7 @@ for (const style of styles) {
     const witnessSeqs = [...new Set(targetRules.flatMap(r => r ? r.witnesses : []))]
     for (const seq of witnessSeqs) {
       try { await loadAndCompose(source, seq, { fontStyle: style }) } catch {}
-      const base = runOne(store, seq, { fontStyle: style, traceRules: true })
+      const base = await runOne(source, seq, { fontStyle: style, traceRules: true })
       if (!base.ok) {
         styleReport.witnesses.push({ seq, ok: false, error: base.error })
         continue
@@ -206,7 +233,7 @@ for (const style of styles) {
       if (!ablateRules.length) {
         styleReport.witnesses.push({ seq, ok: true, firedRules: base.firedRules })
       } else {
-        const cand = runOne(store, seq, { fontStyle: style, disableRules: ablateRules })
+        const cand = await runOne(source, seq, { fontStyle: style, disableRules: ablateRules })
         styleReport.witnesses.push(
           cand.ok
             ? {
