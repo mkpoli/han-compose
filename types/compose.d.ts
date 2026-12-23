@@ -174,6 +174,12 @@ export declare class Composer {
         component: string;
         witnesses: string[];
     } | null;
+    standaloneShiTop(text: any): {
+        id: string;
+        text: string;
+        component: string;
+        aliases: readonly string[];
+    } | null;
     surgicalYao(text: any): {
         host: string;
         paths: number[][];
@@ -209,6 +215,9 @@ export declare class Composer {
     /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
      *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
     fullRecord(key: any, needGlyph?: boolean): any;
+    /** Native record differentiating plain 羽 (冫 ticks) and Kangxi 羽 (羽󠄀/羽︀/羽, ノノ slants)
+     *  on brush faces that only carry one of the two standalone glyphs. */
+    yuFormRecord(key: any, needGlyph?: boolean): any;
     /**
      * The record of a character under a variation selector: its own outline, laid out as its base is.
      * The export records a variation sequence's outline alone, so what the layout reads of it (its
@@ -1172,18 +1181,8 @@ export declare class Composer {
      *  export's defaults (it has no glyph shape to read), which give the enclosure more of the cell
      *  than the font gives it beside its partner. Falls back when no one donor holds every operand. */
     enclosureRow(op: any, children: any, region: any): any;
-    /** Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form). */
-    kangxiYuTopCut(box: any): {
-        record: {
-            h: "羿" | "翣";
-            op: string;
-            w: boolean;
-        };
-        piece: {
-            contours: any[];
-            box: number[];
-        };
-    } | null;
+    /** Top-position 羽 / Kangxi 羽 cut differentiated across all six faces. */
+    yuTopCut(op: any, index: any, node: any, siblings: any, box: any, isPlaced: any): any;
     /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
     host(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
     /** A described character that holds 天, drawn from its own two parts where it has them, with the first
@@ -1818,6 +1817,10 @@ export declare class Composer {
     /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
      *  resolved per axis when an export omits or partially specifies `FACING_LEAST`. */
     facingLeast(axis: any): any;
+    /** When stacked operands place sparse vertical stem bottoms (丨, e.g. 𦥑+同 in 興, 𠔿 in 㒷,
+     *  𦥑+車 in 輿) directly over a wide flat horizontal bar (一), extend the upper group's bottom
+     *  to plug cleanly into the bar instead of pushing them apart with a floating air gap. */
+    connectStemsToBar(a: any, b: any): boolean;
     space(axis: any, groups: any, nested?: boolean, yieldEnabled?: boolean, children?: any[]): void;
     /** The style's least gap kept between neighbouring parts once they carry their weights (`_clear`):
      *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */

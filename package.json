@@ -242,6 +242,14 @@
       "types": "./types/silk-occurrences.d.ts",
       "default": "./src/silk-occurrences.js"
     },
+    "./shi-forms": {
+      "types": "./types/shi-forms.d.ts",
+      "default": "./src/shi-forms.js"
+    },
+    "./shi-part": {
+      "types": "./types/shi-part.d.ts",
+      "default": "./src/shi-part.js"
+    },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",
       "default": "./src/variation-registry.js"
@@ -288,5 +296,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "5eab43bf5f151c4a2f5836e3169bceb92be61f5d"
+  "gitHead": "402693b77f8e6dfc1d87dc36bae98de09e1290b8"
 }
