@@ -293,3 +293,30 @@ def test_compound_stroke_rows_use_the_face_without_synthetic_layout_feedback(mon
                  ('⿰', ('⿱', '𠃊', '丿'), ('⿰', '丨', '𠃎'))]:
         c._node(tree, face, at_root=True)
     assert len(learned) == 3
+
+
+def test_ternary_stack_compact_foot_reads_four_tuple_host_index(monkeypatch):
+    foot = square(200)
+    tall = square(600)
+    c = composer({'A': tall, 'B': tall, '八': foot})
+    monkeypatch.setattr(C.Composer, 'face', property(lambda self: (0.0, 0.0, 1000.0, 1000.0)))
+    c.hosted = True
+    # _index[0] maps (place, char) to 4-tuples (char, tree, path, piece_index).
+    hosts = [
+        (f'H{i}', ('⿱', 'X', '八'), (), 1)
+        for i in range(4)
+    ]
+    c.__dict__['_index'] = ({('B', '八'): hosts}, {})
+    monkeypatch.setattr(
+        c,
+        '_host_node',
+        lambda ch, tree, path: C.Host(ch, [tall, foot], (0.0, 0.0, 1000.0, 1000.0), 0.0, whole=True, op='⿱'),
+    )
+    boxes = []
+    monkeypatch.setattr(c, '_host', lambda *args: None)
+    monkeypatch.setattr(c, '_row', lambda child, box, *rest: boxes.append((child, box)) or [])
+    monkeypatch.setattr(c, '_space', lambda *args: None)
+    c._shares('⿳', ['A', 'B', '八'], (0.0, 0.0, 1000.0, 1000.0), at_root=True)
+    assert len(boxes) == 3
+    foot_box = boxes[2][1]
+    assert foot_box[3] - foot_box[1] < 250.0

@@ -119,8 +119,8 @@ function floorTerminal(outlines, [left, bottom, right, top]) {
   return null
 }
 
-function fitHook(glyph, tip, [left, bottom, right, top]) {
-  const width = right - left, height = top - bottom, bodyShare = 0.52
+function fitHook(glyph, tip, [left, bottom, right, top], bodyShare = 0.52) {
+  const width = right - left, height = top - bottom
   const pressed = x => left + bodyShare * (x - left)
   const shift = right - tip.reach
   const contours = glyph.contours.map(contour => {
@@ -174,9 +174,10 @@ function stemHook(glyph, outlines, tip, [left, bottom, right, top]) {
   ] }
 }
 
-export function hookFloor(glyph, stemOnly = false) {
-  const cache = caches[Number(stemOnly)]
-  if (cache.has(glyph)) return cache.get(glyph)
+export function hookFloor(glyph, stemOnly = false, bodyShare = 0.52) {
+  const share = stemOnly ? 0 : Math.round(bodyShare * 100)
+  let byShare = caches[Number(stemOnly)].get(glyph)
+  if (byShare?.has(share)) return byShare.get(share)
   const outlines = glyph.contours.map(contour => ({ contour, edges: monotoneEdges(contour) }))
   const extrema = outlines.flatMap(({ edges }) => edges.map(edge => edge.light[0]))
   const xs = extrema.map(p => p[0]), ys = extrema.map(p => p[1])
@@ -190,7 +191,8 @@ export function hookFloor(glyph, stemOnly = false) {
     outline.level = Math.abs(y0 - y1) <= 0.028 * (top - bottom)
   }
   const tip = floorTerminal(outlines, box)
-  const result = tip && (stemOnly ? stemHook(glyph, outlines, tip, box) : fitHook(glyph, tip, box))
-  cache.set(glyph, result)
+  const result = tip && (stemOnly ? stemHook(glyph, outlines, tip, box) : fitHook(glyph, tip, box, share / 100))
+  if (!byShare) { byShare = new Map(); caches[Number(stemOnly)].set(glyph, byShare) }
+  byShare.set(share, result)
   return result
 }
