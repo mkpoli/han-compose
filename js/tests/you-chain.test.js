@@ -100,3 +100,10 @@ test('added contours run the way of the body in every face, whichever way the cu
     expect(new Set(contours.map(c => Math.sign(signedArea(c.light)))).size).toBe(1)
   }
 })
+
+test('a cut its face already draws with the entry gains no second one', () => {
+  const piece = youCut(690)
+  // An entry that reaches 乀 below the bar, hanging free for a few rows only.
+  piece.contours.push(contour([[60, 590], [150, 640], [150, 615], [75, 565]]))
+  expect(youHookPiece(face('serif'), piece)).toBe(piece)
+})

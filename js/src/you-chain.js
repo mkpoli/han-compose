@@ -133,13 +133,18 @@ function descendingHead(piece) {
   if (at >= STEPS) return null
   let run = rows[at][0]
   const track = [[at, ...run]]
-  let beside = 0
+  // Ink left of the stroke that runs into it is the face's own entry while `㇇` still stands apart; the
+  // bar's end, hanging as a wedge, meets both strokes at once.
+  let beside = 0, entered = false
   for (at++; at < STEPS; at++) {
     const next = rows[at].find(([l, r]) => l < run[1] && r > run[0])
     if (!next) break
     // The run widens at once where the stroke enters the bar.
     const recent = track[Math.max(0, track.length - 6)]
-    if (next[1] - next[0] > 1.8 * (recent[2] - recent[1]) + 0.02 * w) break
+    if (next[1] - next[0] > 1.8 * (recent[2] - recent[1]) + 0.02 * w) {
+      entered = beside > 0 && rows[at].some(([l]) => l > next[1])
+      break
+    }
     if (rows[at].some(([, r]) => r < next[0])) beside++
     run = next
     track.push([at, ...run])
@@ -160,7 +165,7 @@ function descendingHead(piece) {
   const x = joined ? mid(high) + slope * (y - highY) : last[1] + 0.25 * (last[2] - last[1])
   const bar = joined ? inkRuns(outline, y, 0).find(([l, r]) => l <= x + 0.05 * w && r > x) : undefined
   return {
-    x, y, hooked: beside >= 0.05 * STEPS,
+    x, y, hooked: entered || beside >= 0.05 * STEPS,
     left: bar?.[0] ?? null, thick: joined ? above[1] - under : null,
     neck: joined ? carried(track, y0, step, slope, y) : null,
   }
