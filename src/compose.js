@@ -89,7 +89,7 @@ import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
 import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
 import { SI_CHAIN, siChainForm, siBendDonor } from './si-chain.js'
-import { youChainDonors, youChainParts } from './you-chain.js'
+import { isYouChain, youChainDonors, youChainParts, youHookPiece } from './you-chain.js'
 import { chainHost, hostChainParts, standaloneHostParts, fitNestedHostChains } from './host-chain.js'
 import { birdChainParts } from './bird-chain.js'
 import { birdOutlineDonors, birdOutlineParts } from './bird-outline.js'
@@ -7802,6 +7802,14 @@ export class Composer {
       const handled = this.yuHostCut(op, index, node, siblings, box, isPlaced)
       if (handled) return handled.cut
     }
+    // Redraw native positional 又 host cuts with the rising-entry hook instead of squeezing standalone 又.
+    if (this.hosted && typeof node === 'string' && isYouChain(node)) {
+      const found = this.host(op, index, '又', siblings, box, isPlaced)
+      if (found) {
+        const hooked = youHookPiece(this, found.piece)
+        if (hooked) return { record: found.record, piece: hooked }
+      }
+    }
     // An ideograph of `FOOTLESS` is cut from the form its character takes in this place, which the
     // face draws at the width and weight of the place, before its whole glyph is squeezed into it.
     if (typeof node === 'string' && Object.hasOwn(FOOTLESS, node) && !this.glyphRecord(node)) {
@@ -8611,7 +8619,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children.map(c => typeof c === 'string' && KANGXI_YU.has(c) ? '羽' : c))
+    let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region && area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)) boxes[0] = this.face.slice()
     if (C.COVERING.includes(op)) boxes[0] = union(boxes)
