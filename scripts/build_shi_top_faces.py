@@ -1,10 +1,12 @@
 """Build face-native outlines for `礻` top variants (`js/src/shi-top-faces.json`).
 
-Generates two forms per face (`sans`, `serif`, `woodblock`, `fangsong`, `regular`, `pen-writing`):
-- `dot` (`&VR-793B-01;`): dotted-top `礻` (native `礻` in sans/serif/fangsong/regular/pen-writing;
-  native `礻` lower body + native `丶` in woodblock).
-- `bar` (`&VR-793B-02;`): horizontal-line-top `礻` (`⿱一⿸㇇卜`: native `礻` verbatim in woodblock;
-  native `礻` lower body + native `示` top horizontal bar in the other five faces).
+Generates three forms per face (`sans`, `serif`, `woodblock`, `fangsong`, `regular`, `pen-writing`):
+- `dot` (`&VR-793B-01;`): slanted-dot `礻` (`⿱丶⿸㇇卜`: native `礻` in fangsong/regular/pen-writing;
+  native `礻` lower body + native slanted dot in sans/serif/woodblock).
+- `bar` (`&VR-793B-02;`): horizontal-bar `礻` (`⿱一⿸㇇卜`: native `礻` in woodblock;
+  native `礻` lower body + face-native horizontal bar in the other five faces).
+- `vertical` (`&VR-793B-03;`): small-vertical-stroke `礻` (`⿱丨⿸㇇卜`: native `礻` in sans/serif;
+  native `礻` lower body + shortened native `丨` in woodblock/fangsong/regular/pen-writing).
 
     uv run python scripts/build_shi_top_faces.py
 """
@@ -104,7 +106,31 @@ def build_face(style: str) -> dict[str, list]:
         new_dot = _transform(dot_ct, dx0, dy0, cx - target_dw / 2, ty0, ds, ds)
         dot_part = compose.Part([*body_cts, new_dot])
     else:
-        dot_part = g_rad
+        if style == "sans":
+            # Sans native 礻 has a vertical stroke; borrow 主's top diagonal dot for `dot`.
+            g_zhu = font.glyph("主")
+            assert g_zhu is not None
+            dot_ct = max(g_zhu.contours, key=lambda c: _bbox(c)[3])
+            dx0, dy0, dx1, dy1 = _bbox(dot_ct)
+            target_dw = 0.36 * body_w
+            ds = target_dw / max(dx1 - dx0, 1.0)
+            cx = body_x0 + 0.53 * body_w
+            ty0 = body_y1 + 14.0
+            dot_part = compose.Part([*body_cts, _transform(dot_ct, dx0, dy0, cx - target_dw / 2, ty0, ds, ds)])
+        elif style == "serif":
+            # Serif native 礻 has a vertical stroke; borrow 衤's native slanted top dot for `dot`.
+            g_yi = font.glyph("衤")
+            assert g_yi is not None
+            dot_ct = max(g_yi.contours, key=lambda c: _bbox(c)[3])
+            dx0, dy0, dx1, dy1 = _bbox(dot_ct)
+            target_dw = 0.27 * body_w
+            ds = target_dw / max(dx1 - dx0, 1.0)
+            cx = body_x0 + 0.55 * body_w
+            ty0 = body_y1 + 26.0
+            dot_part = compose.Part([*body_cts, _transform(dot_ct, dx0, dy0, cx - target_dw / 2, ty0, ds, ds)])
+        else:
+            dot_part = g_rad
+
         if style == "regular":
             # Regular's 示 top bar is thin and nearly flat, whereas 礻's ㇇ bar is thicker and
             # climbs steeply (~21°). Borrow 二's upper bar for matching Kaiti weight and shear it
@@ -139,9 +165,27 @@ def build_face(style: str) -> dict[str, list]:
             new_bar = _transform(bar_ct, bx0, by0, tx0, target_y0, sx, sy)
         bar_part = compose.Part([*body_cts, new_bar])
 
+    if style in ("sans", "serif"):
+        # Sans and serif native 礻 already draw a small vertical top stroke.
+        vertical_part = g_rad
+    else:
+        g_gun = font.glyph("丨")
+        assert g_gun is not None
+        gun_ct = g_gun.contours[0]
+        gx0, gy0, gx1, gy1 = _bbox(gun_ct)
+        target_vh = 0.25 * (orig_top_y1 - body_y0)
+        sy = target_vh / max(gy1 - gy0, 1.0)
+        sx = 0.82 if style == "regular" else 0.90
+        vw = (gx1 - gx0) * sx
+        cx = body_x0 + (0.55 if style == "woodblock" else 0.54) * body_w
+        ty0 = body_y1 + (18.0 if style == "woodblock" else 14.0)
+        new_vert = _transform(gun_ct, gx0, gy0, cx - vw / 2, ty0, sx, sy)
+        vertical_part = compose.Part([*body_cts, new_vert])
+
     return {
         "dot": _encode_part(dot_part),
         "bar": _encode_part(bar_part),
+        "vertical": _encode_part(vertical_part),
     }
 
 

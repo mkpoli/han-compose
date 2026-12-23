@@ -1,7 +1,8 @@
 // @ts-check
-/** One choice per top-stroke construction of 礻 (U+793B): dotted top (`dot`) or horizontal-bar top (`bar`, ⿱一⿸㇇卜). */
+/** One choice per top-stroke construction of 礻 (U+793B): slanted dot (`dot`, ⿱丶⿸㇇卜), small vertical stroke (`vertical`, ⿱丨⿸㇇卜), or horizontal bar (`bar`, ⿱一⿸㇇卜). */
 export const shiTopForms = [
-  { id: 'dot', text: '&VR-793B-01;', component: '礻', aliases: /** @type {readonly string[]} */ ([]) },
+  { id: 'dot', text: '&VR-793B-01;', component: '⿱丶⿸㇇卜', aliases: /** @type {readonly string[]} */ (['⿱丶⿸㇇卜']) },
+  { id: 'vertical', text: '&VR-793B-03;', component: '⿱丨⿸㇇卜', aliases: /** @type {readonly string[]} */ (['⿱丨⿸㇇卜']) },
   { id: 'bar', text: '&VR-793B-02;', component: '⿱一⿸㇇卜', aliases: /** @type {readonly string[]} */ (['⿱一⿸㇇卜']) },
 ]
 
