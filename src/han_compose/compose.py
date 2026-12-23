@@ -4145,10 +4145,16 @@ class Composer:
         if yu_forms.is_kangxi_yu(node):
             if style in ("sans", "serif"):
                 return self._kangxi_yu_top_cut(box)
+            if style == "fangsong":
+                piece = yu_forms.twin_xi_slants(Part, self._raw_own_glyph("习"), self._raw_own_glyph("彡"), top=True)
+                return (Host("习", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
             if style == "regular":
                 piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羿"), self._raw_own_glyph("彡"), "slants", 350.0)
                 return (Host("羿", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
-            # woodblock, fangsong, pen-writing: native top-羽 hosts already draw Kangxi ノノ.
+            if style == "pen-writing":
+                piece = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("翠"), self._raw_own_glyph("彡"), "slants", 440.0)
+                return (Host("翠", [piece], piece.box, 0.0, whole=True, op="⿱"), 0) if piece is not None else None
+            # woodblock: native top-羽 hosts already draw Kangxi ノノ.
             ranked = self._ranked(op, index, "羽", siblings, box, placed)
             if ranked:
                 return (ranked[0][1], ranked[0][2])
@@ -5398,6 +5404,10 @@ class Composer:
             alone = self._alone(encoded)
             if alone is not None:
                 return [alone]
+        top_yu_mismatch = (
+            isinstance(node, tuple)
+            and yu_forms.top_yu_disagrees(node, encoded, style or "sans")
+        )
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
             glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
             tree = node if isinstance(node, tuple) else None
@@ -5410,7 +5420,7 @@ class Composer:
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
-                         or yu_forms.top_yu_disagrees(tree, encoded, style or "sans"))):
+                         or top_yu_mismatch)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
@@ -5471,7 +5481,7 @@ class Composer:
         cover_head = isinstance(node[1], str) and node[1] in covers()
         # A row of the same part keeps each part's own shape (双 as 又 twice, over a cut of 㧐).
         repeated_row = node[0] in ("⿰", "⿲") and all(key(c) == key(node[1]) for c in node[2:])
-        instance = (None if key(node) in self.spelled or cover_head or repeated_row
+        instance = (None if key(node) in self.spelled or cover_head or repeated_row or top_yu_mismatch
                     else self._instance(node, region))
         if instance is not None:
             return [instance]

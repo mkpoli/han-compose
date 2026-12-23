@@ -14,16 +14,16 @@ if TYPE_CHECKING:
 KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
 KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
 SANS_SERIF_KANGXI_TOP = frozenset({"翣", "羿", "翟"})
-KANGXI_TOP_FACES = frozenset({"woodblock", "fangsong", "pen-writing"})
+KANGXI_TOP_FACES = frozenset({"woodblock", "pen-writing"})
 
 
 def top_yu_disagrees(node: object, encoded: str | None, style: str) -> bool:
-    """Whether an encoded whole glyph disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description."""
-    if not encoded or not isinstance(node, tuple) or len(node) < 2 or node[0] not in ("⿱", "⿳") or node[1] != "羽":
+    """Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description."""
+    if not isinstance(node, tuple) or len(node) < 2 or node[0] not in ("⿱", "⿳") or node[1] != "羽":
         return False
     if style in KANGXI_TOP_FACES:
         return True
-    return style in ("sans", "serif") and encoded in SANS_SERIF_KANGXI_TOP
+    return style in ("sans", "serif") and bool(encoded) and encoded in SANS_SERIF_KANGXI_TOP
 
 
 def is_plain_yu(key: str) -> bool:
@@ -129,15 +129,20 @@ def twin_xi_wings(part_cls: type[Part], xi: Part | None, top: bool = False) -> P
     return part_cls(out)
 
 
-def twin_xi_slants(part_cls: type[Part], xi: Part | None, san: Part | None) -> Part | None:
+def twin_xi_slants(part_cls: type[Part], xi: Part | None, san: Part | None, top: bool = False) -> Part | None:
     frame = _frame_from_xi(xi)
     slants = _slants_from_san(san)
     if frame is None or slants is None:
         return None
     f_box = _box_of(frame.light)
-    left = _map_contour(frame, f_box, (55.0, -80.0, 475.0, 815.0), bake_scale=True)
-    right = _map_contour(frame, f_box, (525.0, -80.0, 945.0, 815.0), bake_scale=True)
-    return _seat_inners_in_frames(part_cls, [left, right], slants, (-0.02, 0.18, 0.72, 0.82))
+    wings = ((90.0, 415.0, 478.0, 815.0), (522.0, 415.0, 910.0, 815.0)) if top else (
+        (55.0, -80.0, 475.0, 815.0),
+        (525.0, -80.0, 945.0, 815.0),
+    )
+    left = _map_contour(frame, f_box, wings[0], bake_scale=True)
+    right = _map_contour(frame, f_box, wings[1], bake_scale=True)
+    cavity = (-0.04, 0.16, 0.72, 0.80) if top else (-0.02, 0.18, 0.72, 0.82)
+    return _seat_inners_in_frames(part_cls, [left, right], slants, cavity)
 
 
 def swap_yu_inners(

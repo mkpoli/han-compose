@@ -11,13 +11,13 @@ export const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
 export const SANS_SERIF_KANGXI_TOP = new Set(['翣', '羿', '翟'])
 
 /** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
-export const KANGXI_TOP_FACES = new Set(['woodblock', 'fangsong', 'pen-writing'])
+export const KANGXI_TOP_FACES = new Set(['woodblock', 'pen-writing'])
 
-/** Whether an encoded whole glyph disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description. */
+/** Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description. */
 export function topYuDisagrees(node, encoded, style) {
-  if (!encoded || !Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
+  if (!Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
   if (KANGXI_TOP_FACES.has(style)) return true
-  if ((style === 'sans' || style === 'serif') && SANS_SERIF_KANGXI_TOP.has(encoded)) return true
+  if ((style === 'sans' || style === 'serif') && encoded && SANS_SERIF_KANGXI_TOP.has(encoded)) return true
   return false
 }
 
@@ -134,15 +134,19 @@ export function twinXiWings(xiPart, top = false) {
   return derived(xiPart, out)
 }
 
-/** Double 习's outer ㇆ frame and seat 彡's top-2 ノノ slants inside each wing (for fangsong standalone 羽󠄀). */
-export function twinXiSlants(xiPart, sanPart) {
+/** Double 习's outer ㇆ frame and seat 彡's top-2 ノノ slants inside each wing (for fangsong 羽󠄀). */
+export function twinXiSlants(xiPart, sanPart, top = false) {
   const frame = frameFromXi(xiPart)
   const slants = slantsFromSan(sanPart)
   if (!frame || !slants) return null
   const fBox = pointsBox(frame.light)
-  const leftFrame = mapContour(frame, fBox, [55, -80, 475, 815], true)
-  const rightFrame = mapContour(frame, fBox, [525, -80, 945, 815], true)
-  return seatInnersInFrames(xiPart, [leftFrame, rightFrame], slants, [-0.02, 0.18, 0.72, 0.82])
+  const wings = top
+    ? [[90, 415, 478, 815], [522, 415, 910, 815]]
+    : [[55, -80, 475, 815], [525, -80, 945, 815]]
+  const leftFrame = mapContour(frame, fBox, wings[0], true)
+  const rightFrame = mapContour(frame, fBox, wings[1], true)
+  const cavity = top ? [-0.04, 0.16, 0.72, 0.80] : [-0.02, 0.18, 0.72, 0.82]
+  return seatInnersInFrames(xiPart, [leftFrame, rightFrame], slants, cavity)
 }
 
 /** Swap inner strokes of a 2-wing native 羽 (or top cut) to 彡's ノノ slants or 羽's 冫 ticks. */
@@ -171,7 +175,7 @@ export function yuDonors(node, style) {
     else if (style === 'woodblock') out.push('羽', '羿')
     else if (style === 'fangsong') out.push('羽', '习', '彡')
     else if (style === 'regular') out.push('羽', '羿', '彡')
-    else if (style === 'pen-writing') out.push('羽', '彡')
+    else if (style === 'pen-writing') out.push('羽', '翠', '彡')
   } else if (isPlainYu(node)) {
     if (style === 'woodblock' || style === 'fangsong') out.push('习')
     else if (style === 'pen-writing') out.push('翠', '羽')

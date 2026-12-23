@@ -3228,6 +3228,7 @@ export class Composer {
     if (typeof node === 'string') {
       const key = this.renderKey(node), r = this.rec(key)
       if (!this.excluded(key)) {
+        if (r?._part) return r._part.contours.length
         if (r?.G) return r.G.p.length
         if (key === '𮝾') {
           const native = this.native2e77e()
@@ -3241,7 +3242,10 @@ export class Composer {
       return 0
     }
     const key = this.renderKey(node), record = this.rec(key)
-    if (!this.excluded(key) && record?.G) return record.G.p.length
+    if (!this.excluded(key)) {
+      if (record?._part) return record._part.contours.length
+      if (record?.G) return record.G.p.length
+    }
     const counts = node.slice(1).map(n => this.outlines(n, seen))
     return counts.every(Boolean) ? counts.reduce((a, b) => a + b, 0) : 0
   }
@@ -5605,7 +5609,8 @@ export class Composer {
     if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.xiaoGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.shuGlyph(node, encoded)
-    if (Array.isArray(node) && topYuDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)) encoded = null
+    const topYuMismatch = Array.isArray(node) && topYuDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)
+    if (topYuMismatch) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -5713,7 +5718,7 @@ export class Composer {
     const renGun = this.renGunTriple(this.respelled(node), region)
     if (renGun) return renGun
     const coverHead = Array.isArray(node) && typeof node[1] === 'string' && this.isCover(node[1])
-    const found = this.separate || hasRepetition || isRepeatedRow(node) || this.spelled.has(keyOf(node)) || coverHead || this.forced(node) ? null : this.instance(node, region)
+    const found = this.separate || hasRepetition || isRepeatedRow(node) || this.spelled.has(keyOf(node)) || coverHead || topYuMismatch || this.forced(node) ? null : this.instance(node, region)
     if (found) return [found]
     const stacked = this.pyramidWithBase(node)
     if (stacked) return this.baseParts(stacked, region)
@@ -7634,11 +7639,19 @@ export class Composer {
       if (faceStyle === 'sans' || faceStyle === 'serif') {
         return sansSerifKangxiYuTop(this, box, stretchOf, partOf)
       }
+      if (faceStyle === 'fangsong') {
+        const piece = twinXiSlants(rawGlyph('习'), rawGlyph('彡'), true)
+        return piece ? { record: { h: '习', op: '⿱', wh: true }, piece } : null
+      }
       if (faceStyle === 'regular' || faceStyle === 'kaisho') {
         const piece = swapYuInners(rawGlyph('羿'), rawGlyph('彡'), 'slants', 350)
         return piece ? { record: { h: '羿', op: '⿱', wh: true }, piece } : null
       }
-      // woodblock, fangsong, pen-writing: native top-羽 hosts already draw Kangxi ノノ.
+      if (faceStyle === 'pen-writing') {
+        const piece = swapYuInners(rawGlyph('翠'), rawGlyph('彡'), 'slants', 440)
+        return piece ? { record: { h: '翠', op: '⿱', wh: true }, piece } : null
+      }
+      // woodblock: native top-羽 hosts already draw Kangxi ノノ.
       const found = this.ranked(op, index, '羽', siblings, box, isPlaced)[0]?.[1]
       if (found) return found
       if (faceStyle === 'woodblock') {
