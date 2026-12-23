@@ -110,9 +110,9 @@ function contourMetrics(c) {
 
 /** Attach the face's rising entry hook onto an existing native positional cut of `又`
  *  (e.g. an R cut from 叹/汉, a B cut from 受/友, or an L cut from 欢/双) in its own
- *  uncompressed coordinate space. When the cut has a separate descending `乀`/`丶` contour
- *  whose cap sits below the top bar (as in left-hand `欢`/`双`), extend its upper cap along
- *  its stroke tangent into the top bar and join the rising-entry hook directly at that vertex.
+ *  uncompressed coordinate space. When the cut has a separate descending `乀`/`丶` contour,
+ *  join the rising-entry hook directly to that stroke's actual top cap without altering
+ *  its native position relative to the top bar.
  *  @param {import('./compose.js').Composer} composer @param {any} piece */
 export function youHookPiece(composer, piece) {
   if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
@@ -142,42 +142,10 @@ export function youHookPiece(composer, piece) {
     : null
 
   const barY = bar ? bar.minY + 0.45 * bar.h : y0 + ry * bh
-  const barMinX = bar ? bar.minX : x0 + 0.06 * bw
-  const barMaxX = bar ? bar.maxX : x1 - 0.06 * bw
-  const barW = Math.max(1, barMaxX - barMinX)
-
-  let contours = piece.contours
-  let tip = [x0 + rx * bw, barY]
-
-  if (desc) {
-    const capX = desc.topX, capY = desc.maxY
-    if (capY < barY) {
-      const liftY = barY - capY
-      const slopeX = capY > desc.midY ? Math.max(-0.85, Math.min(0.1, (capX - desc.midX) / (capY - desc.midY))) : -0.35
-      const rawJoinX = capX + liftY * slopeX
-      const joinX = Math.max(barMinX + 0.10 * barW, Math.min(barMaxX - 0.35 * barW, rawJoinX))
-      const liftX = joinX - capX
-      const pivotY = desc.minY + 0.35 * desc.h
-      const spanY = Math.max(1, capY - pivotY)
-      const c = piece.contours[desc.idx]
-      /** @param {Float64Array} points */
-      const liftPoints = points => {
-        const out = points.slice()
-        for (let i = 0; i < points.length; i += 2) {
-          const w = Math.max(0, Math.min(1, (c.light[i + 1] - pivotY) / spanY))
-          out[i] += liftX * w
-          out[i + 1] += liftY * w
-        }
-        return out
-      }
-      contours = piece.contours.map((/** @type {any} */ ct, /** @type {number} */ idx) =>
-        idx === desc.idx ? { ...ct, light: liftPoints(ct.light), heavy: liftPoints(ct.heavy) } : ct)
-      tip = [joinX, barY]
-    } else {
-      const joinX = Math.max(barMinX + 0.10 * barW, Math.min(barMaxX - 0.30 * barW, capX))
-      tip = [joinX, Math.min(capY, barY + 0.02 * bh)]
-    }
-  }
+  // Join directly onto the descending stroke's actual top cap (inset slightly into the cap ink).
+  const tip = desc
+    ? [desc.topX, desc.maxY - Math.min(20, 0.03 * desc.h)]
+    : [x0 + rx * bw, barY]
 
   const scale = Math.min(1, Math.max(0.75, Math.hypot(bw, bh) / Math.hypot(sw || 928, sh || 828)))
   const dx = Math.max(0.14 * bw, Math.min(tip[0] - x0 + 0.08 * bw, (face.dx ?? 24 / 163) * (sw || 928) * scale))
@@ -228,7 +196,7 @@ export function youHookPiece(composer, piece) {
     }
     return { ...c, light, heavy, tags }
   })
-  return derived(piece, [...contours, ...entry])
+  return derived(piece, [...piece.contours, ...entry])
 }
 
 /** @param {import('./compose.js').Composer} composer @param {string} chain @param {number[]} region @param {boolean} atRoot */

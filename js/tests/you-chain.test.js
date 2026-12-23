@@ -45,24 +45,30 @@ test('compensates rising-entry reach in narrow right-hand compounds', () => {
   expect(rightReach).toBeGreaterThan(soloReach)
 })
 
-test('youHookPiece lifts detached left-hand 乀 cap to meet the top bar and aligns hook winding', () => {
+test('youHookPiece joins hook directly to detached left-hand 丶 cap without lifting it into the top bar and aligns winding', () => {
   const mkContour = (pts) => {
     const arr = new Float64Array(pts.flat())
     return { light: arr, heavy: arr.slice(), tags: new Uint8Array(pts.length).fill(1) }
   }
-  // Left-position 又 cut with a large vertical gap between top bar (y=680..750) and detached 乀 (y=80..560).
+  // Left-position 又 cut with a natural gap between top bar (y=680..750) and 丶 (y=80..560).
   const bar = mkContour([[60, 750], [410, 750], [410, 680], [60, 680]])
   const sweep = mkContour([[370, 750], [420, 750], [110, 40], [50, 40]])
   const desc = mkContour([[110, 560], [170, 560], [430, 80], [370, 80]])
   const piece = { contours: [bar, sweep, desc], box: [50, 40, 430, 750] }
   const hooked = youHookPiece(face('sans'), piece)
   expect(hooked).not.toBeNull()
-  // Descending contour (index 2) is lifted so its top cap reaches the horizontal bar (>= 680).
-  const lifted = hooked.contours[2].light
+  // Descending contour (index 2) keeps its native top cap at y=560 (not stretched to the top bar).
+  const kept = hooked.contours[2].light
   let maxDescY = -Infinity
-  for (let i = 1; i < lifted.length; i += 2) maxDescY = Math.max(maxDescY, lifted[i])
-  expect(maxDescY).toBeGreaterThanOrEqual(680)
-  // Hook contour (index 3) shares the same winding sign as the body contour (index 0).
+  for (let i = 1; i < kept.length; i += 2) maxDescY = Math.max(maxDescY, kept[i])
+  expect(maxDescY).toBe(560)
+  // Hook contour (index 3) joins near the 丶 cap (around y=560), not up at the top bar (y=715).
+  const hookPts = hooked.contours[3].light
+  let maxHookY = -Infinity
+  for (let i = 1; i < hookPts.length; i += 2) maxHookY = Math.max(maxHookY, hookPts[i])
+  expect(maxHookY).toBeGreaterThan(500)
+  expect(maxHookY).toBeLessThan(610)
+  // Hook contour shares the same winding sign as the body contour.
   const signedArea = pts => {
     let s = 0
     for (let i = 0; i < pts.length; i += 2) {
@@ -71,5 +77,5 @@ test('youHookPiece lifts detached left-hand 乀 cap to meet the top bar and alig
     }
     return s
   }
-  expect(Math.sign(signedArea(hooked.contours[3].light))).toBe(Math.sign(signedArea(hooked.contours[0].light)))
+  expect(Math.sign(signedArea(hookPts))).toBe(Math.sign(signedArea(hooked.contours[0].light)))
 })
