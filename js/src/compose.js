@@ -12346,12 +12346,53 @@ export class Composer {
     return this.C.FACING_LEAST?.[axis] ?? fallback[axis]
   }
 
+  /** When stacked operands place sparse vertical stem bottoms (丨, e.g. 𦥑+同 in 興, 𠔿 in 㒷,
+   *  𦥑+車 in 輿) directly over a wide flat horizontal bar (一), extend the upper group's bottom
+   *  to plug cleanly into the bar instead of pushing them apart with a floating air gap. */
+  connectStemsToBar(a, b) {
+    if (b.length !== 1) return false
+    const bar = b[0].target
+    const faceH = Math.max(this.face[3] - this.face[1], 1)
+    const barH = bar[3] - bar[1], barW = bar[2] - bar[0]
+    if (!(barH > 0 && barH < 0.14 * faceH && barW > 3 * barH)) return false
+    const boxA = union(a.map(p => p.target))
+    const aH = boxA[3] - boxA[1], aW = boxA[2] - boxA[0]
+    if (!(aH > 120 && aW > 80)) return false
+    const gap = boxA[1] - bar[3]
+    if (gap < -0.5 * barH || gap > 0.14 * faceH) return false
+    const ringsA = groupRings(a)
+    if (!ringsA.length) return false
+    const N = 64
+    const mask = fill(ringsA, N, boxA)
+    let botCols = 0, stemCols = 0, minC = N, maxC = -1
+    for (let c = 0; c < N; c++) {
+      let bot = false, up = false
+      for (let r = N - 5; r < N; r++) if (mask[r * N + c]) { bot = true; break }
+      if (!bot) continue
+      botCols++
+      if (c < minC) minC = c
+      if (c > maxC) maxC = c
+      for (let r = N - 11; r < N - 5; r++) if (mask[r * N + c]) { up = true; break }
+      if (up) stemCols++
+    }
+    if (!botCols || botCols / N >= 0.45 || stemCols / botCols < 0.65) return false
+    const stemX0 = boxA[0] + (minC / N) * aW
+    const stemX1 = boxA[0] + ((maxC + 1) / N) * aW
+    if (bar[0] > stemX0 + 0.05 * barW || bar[2] < stemX1 - 0.05 * barW) return false
+    const wantBot = bar[3] - 0.35 * barH
+    if (boxA[1] <= wantBot) return true
+    const to = [boxA[0], wantBot, boxA[2], boxA[3]]
+    for (const part of a) part.target = mapped(part.target, boxA, to)
+    return true
+  }
+
   space(axis, groups, nested = false, yieldEnabled = true, children = []) {
     if (this.partial) return
     const C = this.C
     const least = this.facingLeast(axis)
     for (let k = 0; k + 1 < groups.length; k++) {
       const a = groups[k], b = groups[k + 1]
+      if (axis === 1 && a?.length && b?.length && this.connectStemsToBar(a, b)) continue
       const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {

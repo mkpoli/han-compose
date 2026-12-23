@@ -6906,12 +6906,65 @@ class Composer:
         w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
         return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
 
+    def _connect_stems_to_bar(self, a: list[Placed], b: list[Placed]) -> bool:
+        """When stacked operands place sparse vertical stem bottoms (丨) directly over a wide flat
+        horizontal bar (一), extend the upper group's bottom to plug cleanly into the bar instead of
+        pushing them apart with a floating air gap."""
+        if len(b) != 1:
+            return False
+        bar = b[0].target
+        face_h = max(self.face[3] - self.face[1], 1.0)
+        bar_h = bar[3] - bar[1]
+        bar_w = bar[2] - bar[0]
+        if not (bar_h > 0 and bar_h < 0.14 * face_h and bar_w > 3 * bar_h):
+            return False
+        box_a = (
+            min(p.target[0] for p in a),
+            min(p.target[1] for p in a),
+            max(p.target[2] for p in a),
+            max(p.target[3] for p in a),
+        )
+        a_h = box_a[3] - box_a[1]
+        a_w = box_a[2] - box_a[0]
+        if not (a_h > 120 and a_w > 80):
+            return False
+        gap = box_a[1] - bar[3]
+        if gap < -0.5 * bar_h or gap > 0.14 * face_h:
+            return False
+        rings_a = [r for p in a for r in _rings(p.part.contours, p.contours())]
+        if not rings_a:
+            return False
+        n = 64
+        mask = fill(rings_a, n, box_a)
+        bot = mask[n - 5:n, :].any(axis=0)
+        bot_cols = int(bot.sum())
+        if not bot_cols or bot_cols / n >= 0.45:
+            return False
+        up = mask[n - 11:n - 5, :].any(axis=0)
+        stem_cols = int((bot & up).sum())
+        if stem_cols / bot_cols < 0.65:
+            return False
+        cols = np.flatnonzero(bot)
+        stem_x0 = box_a[0] + (int(cols[0]) / n) * a_w
+        stem_x1 = box_a[0] + ((int(cols[-1]) + 1) / n) * a_w
+        if bar[0] > stem_x0 + 0.05 * bar_w or bar[2] < stem_x1 - 0.05 * bar_w:
+            return False
+        want_bot = bar[3] - 0.35 * bar_h
+        if box_a[1] <= want_bot:
+            return True
+        to = (box_a[0], want_bot, box_a[2], box_a[3])
+        for part in a:
+            part.target = mapped(part.target, box_a, to)
+        return True
+
     def _space(self, axis: int, groups: list[list[Placed]]) -> None:
         """Neighbouring parts moved apart where they face each other closer than `FACING`, the gap
         nineteen in twenty drawn characters keep: each gives up half the shortfall on its facing side."""
         if axis == 0 and getattr(getattr(self.font, "style", None), "name", None) in COLUMN_CLEARANCE:
             self._columns.append(groups)
         for a, b in pairwise(groups):
+            if axis == 1 and a and b and self._connect_stems_to_bar(a, b):
+                continue
             self._spaced.append((axis, a, b))
             gaps = _facing_gaps(a, b, axis)
             if gaps is None:
