@@ -4117,9 +4117,7 @@ class Composer:
             part = yu_forms.swap_yu_inners(Part, self._raw_own_glyph("羽"), self._raw_own_glyph("彡"), "slants")
             return (part, "羽") if part is not None else None
         if style == "pen-writing":
-            part = yu_forms.swap_yu_inners(
-                Part, self._raw_own_glyph("羽"), self._raw_own_glyph("彩"), "slants", donor_min_x=550.0,
-            )
+            part = yu_forms.yu_slants_from_tick(Part, self._raw_own_glyph("羽"))
             return (part, "羽") if part is not None else None
         return None
 

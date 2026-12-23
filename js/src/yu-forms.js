@@ -175,6 +175,40 @@ export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity, donorM
   return seatInnersInFrames(hostPart, frames, inners, cavity)
 }
 
+/** Replace 羽's inner 冫 ticks with two 180°-rotated copies of its own lower rising tick (exact 1:1 weight ノノ). */
+export function yuSlantsFromTick(yuPart) {
+  if (!yuPart || yuPart.contours.length < 6) return null
+  const withBox = yuPart.contours.map(c => ({ c, b: pointsBox(c.light) }))
+  const byHeight = [...withBox].sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))
+  const frames = [byHeight[0], byHeight[1]].sort((a, b) => a.b[0] - b.b[0]).map(x => x.c)
+  const ticks = ticksFromYu(yuPart)
+  if (!ticks) return null
+  const lowTick = ticks.reduce((best, c) => (pointsBox(c.light)[1] < pointsBox(best.light)[1] ? c : best))
+  const [sx0, sy0, sx1, sy1] = pointsBox(lowTick.light)
+  const rot = pts => {
+    const out = new Float64Array(pts.length)
+    for (let i = 0; i < pts.length; i += 2) {
+      out[i] = sx0 + sx1 - pts[i]
+      out[i + 1] = sy0 + sy1 - pts[i + 1]
+    }
+    return out
+  }
+  const slant = { ...lowTick, light: rot(lowTick.light), heavy: rot(lowTick.heavy) }
+  const b = pointsBox(slant.light)
+  const sw = b[2] - b[0], sh = b[3] - b[1]
+  const out = []
+  for (const frame of frames) {
+    out.push(frame)
+    const [fx0, fy0, fx1, fy1] = pointsBox(frame.light)
+    const cx = fx0 + 0.36 * (fx1 - fx0)
+    for (const cyFrac of [0.64, 0.36]) {
+      const cy = fy0 + cyFrac * (fy1 - fy0)
+      out.push(mapContour(slant, b, [cx - sw / 2, cy - sh / 2, cx + sw / 2, cy + sh / 2]))
+    }
+  }
+  return derived(yuPart, out)
+}
+
 /** Preload donors needed to differentiate 羽 and 羽󠄀/羽︀/羽 on `style`. */
 export function yuDonors(node, style) {
   const out = []
@@ -183,7 +217,7 @@ export function yuDonors(node, style) {
     else if (style === 'woodblock') out.push('羽', '羿')
     else if (style === 'fangsong') out.push('羽', '习', '彡')
     else if (style === 'regular') out.push('羽', '羿', '彡')
-    else if (style === 'pen-writing') out.push('羽', '彩', '翣', '羿')
+    else if (style === 'pen-writing') out.push('羽', '翣', '羿')
   } else if (isPlainYu(node)) {
     if (style === 'woodblock' || style === 'fangsong') out.push('习')
     else if (style === 'pen-writing') out.push('翠')

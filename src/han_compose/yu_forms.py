@@ -176,3 +176,35 @@ def swap_yu_inners(
         else (0.02, 0.16, 0.74, 0.82)
     )
     return _seat_inners_in_frames(part_cls, frames, inners, cavity)
+
+
+def yu_slants_from_tick(part_cls: type[Part], yu: Part | None) -> Part | None:
+    """Replace 羽's inner 冫 ticks with two 180°-rotated copies of its own lower rising tick (exact 1:1 weight ノノ)."""
+    if yu is None or len(yu.contours) < 6:
+        return None
+    by_h = sorted(yu.contours, key=lambda c: float(c.light[:, 1].max() - c.light[:, 1].min()), reverse=True)
+    frames = sorted(by_h[:2], key=lambda c: float(c.light[:, 0].min()))
+    ticks = _ticks_from_yu(yu)
+    if ticks is None:
+        return None
+    low_tick = min(ticks, key=lambda c: float(c.light[:, 1].min()))
+    sx0, sy0, sx1, sy1 = _box_of(low_tick.light)
+
+    def _rot(pts: np.ndarray) -> np.ndarray:
+        out = pts.copy()
+        out[:, 0] = sx0 + sx1 - pts[:, 0]
+        out[:, 1] = sy0 + sy1 - pts[:, 1]
+        return out
+
+    slant = replace(low_tick, light=_rot(low_tick.light), heavy=_rot(low_tick.heavy))
+    b = _box_of(slant.light)
+    sw, sh = b[2] - b[0], b[3] - b[1]
+    out: list[Contour] = []
+    for frame in frames:
+        out.append(frame)
+        fx0, fy0, fx1, fy1 = _box_of(frame.light)
+        cx = fx0 + 0.36 * (fx1 - fx0)
+        for cy_frac in (0.64, 0.36):
+            cy = fy0 + cy_frac * (fy1 - fy0)
+            out.append(_map_contour(slant, b, (cx - sw / 2.0, cy - sh / 2.0, cx + sw / 2.0, cy + sh / 2.0)))
+    return part_cls(out)

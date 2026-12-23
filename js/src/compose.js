@@ -67,7 +67,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, topYuDisagrees, twinXiSlants, twinXiWings, yuDonors } from './yu-forms.js'
+import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, topYuDisagrees, twinXiSlants, twinXiWings, yuDonors, yuSlantsFromTick } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -2275,7 +2275,7 @@ export class Composer {
     }
     if (faceStyle === 'fangsong') return wrap(twinXiSlants(rawGlyph('习'), rawGlyph('彡')))
     if (faceStyle === 'regular') return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彡'), 'slants'))
-    if (faceStyle === 'pen-writing') return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彩'), 'slants', -Infinity, 550))
+    if (faceStyle === 'pen-writing') return wrap(yuSlantsFromTick(rawGlyph('羽')))
     return null
   }
 

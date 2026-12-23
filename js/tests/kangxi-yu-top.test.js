@@ -21,7 +21,6 @@ it('preloads donors for both 羽 and Kangxi 羽 across all six faces', () => {
     for (const style of ['fangsong', 'regular']) {
       expect(designedSources(c.parse(seq), style)).toContain('彡')
     }
-    expect(designedSources(c.parse(seq), 'pen-writing')).toContain('彩')
   }
   expect(designedSources(c.parse('羽'), 'woodblock')).toContain('习')
   expect(designedSources(c.parse('⿱羽夾'), 'fangsong')).toContain('习')
