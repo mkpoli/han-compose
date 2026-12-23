@@ -13,6 +13,8 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from ._raster import grown_mask as grown
+
 #: The side of the frame a piece is measured in, in pixels.
 SIZE = 64
 #: The largest patch, in squared stroke widths, one drawing may hold that the other lacks; a dot is
@@ -48,18 +50,6 @@ def framed(rings: list[np.ndarray], box: tuple[float, float, float, float], aspe
     else:
         sx, sy = w / aspect, h
     return fill(rings, size, (cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2)).astype(bool)
-
-
-def grown(mask: np.ndarray, by: int) -> np.ndarray:
-    """A mask grown by `by` pixels along rows and columns."""
-    for _ in range(by):
-        g = mask.copy()
-        g[1:] |= mask[:-1]
-        g[:-1] |= mask[1:]
-        g[:, 1:] |= mask[:, :-1]
-        g[:, :-1] |= mask[:, 1:]
-        mask = g
-    return mask
 
 
 def shrunk(mask: np.ndarray, by: int) -> np.ndarray:
@@ -165,6 +155,12 @@ def kept(piece: object, own: object | None, others: Sequence[object], drawing: C
         return True
     if own is None and len(others) < few:
         return True
+    own_contours = getattr(own, "contours", None)
+    piece_contours = getattr(piece, "contours", None)
+    if (own_contours is not None and piece_contours is not None
+            and len(others) < few and len(own_contours) >= 5
+            and len(piece_contours) * 2 < len(own_contours)):
+        return False
     # Fewer cuts than `few` vouch for a piece when `agree` of them agree, or all if there are fewer.
     need = max(agree, math.ceil(share * len(others))) if len(others) >= few else min(agree, len(others))
     if need == 0:

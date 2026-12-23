@@ -55,9 +55,10 @@ test('face-native silkBottomPart and silkBottomOutline draw valid distinct outli
 })
 
 test('silkOccurrences and selectSilkBottom handle standalone, compound, and multi-site hosts and commute with selectYao', () => {
-  expect(silkOccurrences('糹')).toEqual([{ path: [1], text: '{86}', defaultBottom: '{86}', form: null }])
+  expect(silkOccurrences('糹')).toEqual([{ path: [1], text: '⿲丶丶丶', defaultBottom: '⿲丶丶丶', form: null }])
+  expect(silkOccurrences('⿱幺{86}')).toEqual([{ path: [1], text: '{86}', defaultBottom: '{86}', form: null }])
   expect(silkOccurrences('糸')).toEqual([{ path: [1], text: '小', defaultBottom: '小', form: null }])
-  expect(silkOccurrences('紅')).toEqual([{ path: [0, 1], text: '{86}', defaultBottom: '{86}', form: null }])
+  expect(silkOccurrences('紅')).toEqual([{ path: [0, 1], text: '⿲丶丶丶', defaultBottom: '⿲丶丶丶', form: null }])
   expect(silkOccurrences('絲').map(s => s.path)).toEqual([[0, 1], [1, 1]])
   expect(silkOccurrences('緊').map(s => s.path)).toEqual([[1, 1]])
   expect(silkOccurrences('素').map(s => s.path)).toEqual([[1, 1]])
@@ -66,8 +67,8 @@ test('silkOccurrences and selectSilkBottom handle standalone, compound, and mult
   const hongSmall = selectSilkBottom('紅', [0, 1], 'small')
   expect(hongSmall).toBe('⿰⿱幺&VR-7CF9-01;工')
   expect(silkOccurrences(hongSmall)[0].form).toBe('small')
-  // Resetting to null restores the documented default bottom ({86} for left-side 糹, 小 for 糸/緊/素).
-  expect(selectSilkBottom(hongSmall, [0, 1], null)).toBe('⿰⿱幺{86}工')
+  // Resetting to null restores the documented default bottom (⿲丶丶丶 for left-side 糹, 小 for 糸/緊/素).
+  expect(selectSilkBottom(hongSmall, [0, 1], null)).toBe('⿰⿱幺⿲丶丶丶工')
   expect(selectSilkBottom(selectSilkBottom('糸', [1], 'small'), [1], null)).toBe('⿱幺小')
   expect(selectSilkBottom(selectSilkBottom('緊', [1, 1], 'small'), [1, 1], null)).toBe('⿱臤⿱幺小')
   expect(selectSilkBottom(selectSilkBottom('素', [1, 1], 'small'), [1, 1], null)).toBe('⿱龶⿱幺小')

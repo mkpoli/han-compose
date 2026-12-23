@@ -509,7 +509,7 @@ def _clear_host_caches(composer: C.Composer) -> None:
     if composer._frames or composer._expanding:
         raise RuntimeError("Cannot release geometry during composition.")
     for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
-                 "_faces", "_inks", "_own_counts"):
+                 "_faces", "_inks", "_ink_values", "_aspects", "_own_counts"):
         getattr(composer, name).clear()
     if hasattr(composer, "_export_peer_masks_64"):
         composer._export_peer_masks_64.clear()
@@ -1213,7 +1213,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         for folder in (WORK, "g", "p", "han-decompose"):
             if (out / folder).exists():
                 shutil.rmtree(out / folder)
-        for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt"):
+        for name in ("manifest.json", "layout.json", IDENTITY, KIN, "parity.json", "parity-held-out.json", *(name for name, _ in LICENCE_TEXTS.values()), "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"):
             (out / name).unlink(missing_ok=True)
     for name, wanted in (("parity.json", parity), ("parity-held-out.json", held_out)):
         if not wanted:
@@ -1338,6 +1338,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             (out / name).write_text(notices + "\n" + (licence_dir / text).read_text(encoding="utf-8"), encoding="utf-8")
             texts.append(name)
     (out / "MIT-hfhchan-ids.txt").write_text((licence_dir / "hfhchan-ids-MIT.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    (out / "MIT-yi-bai-ids.txt").write_text((licence_dir / "yi-bai-ids-MIT.txt").read_text(encoding="utf-8"), encoding="utf-8")
 
     layout_gz = len(gzip.compress(layout_bytes, 9, mtime=0))
     parity_files = {kind: {"path": name, "rows": len(sets[kind][0]), "hosts_injected": kind == "injected", "stats": stats[kind]}
@@ -1362,7 +1363,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             "hosts": {**_summary(sizes["hosts"]), "entries_cut": sum(len(c) for c in lists.values()),
                       "pieces_with_own_outlines": split},
             **({"parity": parity_files} if parity_files else {}),
-            "licences": [*texts, "MIT-hfhchan-ids.txt"],
+            "licences": [*texts, "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"],
         },
         "licences": {
             "code": {"licence": "MIT", "note": "han-compose's code, and a port of it"},
@@ -1371,8 +1372,10 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
             "cuts": {"licence": "CC BY-SA 3.0", "attribution": KANJIVG_NOTICE, "url": "https://creativecommons.org/licenses/by-sa/3.0/",
                      "note": CUTS_NOTE},
             "sources": [
-                {"fields": ["s", "e"], "name": "BabelStone IDS (IDS.TXT, file date 2025-06-27)", "author": "Andrew West (魏安)",
-                 "url": "https://www.babelstone.co.uk/CJK/IDS.TXT", "licence": "public domain: its header states IDS sequences are facts not eligible for copyright and waives any claim to the file's format"},
+                {"fields": ["s", "e"], "name": "ids-input (ids-project.tsv, zi-tools-rows.tsv.gz lv0)",
+                 "attribution": "ids-input; Copyright (c) 2021 Yi Bai (yi-bai/ids)",
+                 "url": "https://github.com/mkpoli/ids-input", "licence": "MIT", "text": "MIT-yi-bai-ids.txt",
+                 "note": "built from ids-input curated descriptions and zi.tools lv0 with Unihan IRG source region tags"},
                 {"fields": ["s", "e", "spelled"], "name": "data/vocab/han-ids-drawn.tsv", "author": "han-compose",
                  "licence": "MIT", "note": "editorial sequences replacing the source's where its operands are not the shapes the glyph draws"},
                 {"fields": ["a"], "name": "CJKVI Variants Database, radical-variants.txt", "author": "川幡太一",
@@ -1574,6 +1577,7 @@ def add_kin(composer: C.Composer, out: Path, root: Path | None = None, dry_run: 
 
 def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
     """Ship the release's own source attributions and licence texts with its cuts."""
+    import re
     import shutil
 
     cutter = getattr(composer, "decompose", None)
@@ -1589,8 +1593,9 @@ def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
         texts.append(relative.as_posix())
-    return {"fields": ["p/ hosts[].c", "parity"], "name": "han-decompose v0.1.0",
-            "url": "https://github.com/mkpoli/han-decompose/releases/tag/v0.1.0",
+    tag = root.name if re.fullmatch(r"v\d+\.\d+\.\d+", root.name) else "v0.1.0"
+    return {"fields": ["p/ hosts[].c", "parity"], "name": f"han-decompose {tag}",
+            "url": f"https://github.com/mkpoli/han-decompose/releases/tag/{tag}",
             "sources": "han-decompose/sources.json", "texts": texts}
 
 
