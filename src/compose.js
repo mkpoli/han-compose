@@ -139,6 +139,14 @@ for (const [where, base, form] of POSITIONAL_FORMS) {
   if (!FORM_PLACES.has(form)) FORM_PLACES.set(form, [])
   FORM_PLACES.get(form).push([base, where])
 }
+/** Whether `form` is the positional form in `place` of a base that `part` is written for only elsewhere:
+ *  氺, 水 at the bottom, is not 氵 on the left. Exports built before the composer kept them apart list it.
+ *  @param {string} part @param {string} form @param {string} place */
+const siblingForm = (part, form, place) => {
+  const own = FORM_PLACES.get(part)
+  if (!own || own.some(([, where]) => where === place)) return false
+  return (FORM_PLACES.get(form) ?? []).some(([base, where]) => where === place && own.some(([mine]) => mine === base))
+}
 
 // Positions in each source font’s em. Match the outline of む before using its opening.
 const muKoForms = {
@@ -4672,6 +4680,12 @@ export class Composer {
     return { ...placed(makePart([], region.slice()), region.slice(), region.slice(), 0, 'space'), space: node, fixed: true }
   }
 
+  /** The forms the export lists for `part` in `place`, without its base's form there (`siblingForm`).
+   *  @param {string} part @param {string} place @returns {string[]} */
+  formsIn(part, place) {
+    return (this.rec(part, false)?.a?.[place] ?? []).filter((/** @type {string} */ form) => !siblingForm(part, form, place))
+  }
+
   /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
    *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
   alternatives(node, place) {
@@ -4679,8 +4693,9 @@ export class Composer {
     const out = raw !== key ? [raw, key] : [key]
     const pk = partKey(key)
     if (pk !== key && !out.includes(pk)) out.push(pk)
-    for (const form of this.rec(key, false)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
-    if (pk !== key) for (const form of this.rec(pk, false)?.a?.[place] ?? []) if (!out.includes(form)) out.push(form)
+    for (const part of pk === key ? [key] : [key, pk]) {
+      for (const form of this.formsIn(part, place)) if (!out.includes(form)) out.push(form)
+    }
     return out
   }
 
@@ -8904,7 +8919,7 @@ export class Composer {
       const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
       // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
       // then its normalized/spelled character, then that character's positional forms in `place`.
-      const candidates = [...(like ? [] : [raw]), normalized, ...(this.rec(normalized, false)?.a?.[place] ?? []), ...(like ? [] : this.rec(raw, false)?.a?.[place] ?? [])]
+      const candidates = [...(like ? [] : [raw]), normalized, ...this.formsIn(normalized, place), ...(like ? [] : this.formsIn(raw, place))]
       return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
     })
     const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))

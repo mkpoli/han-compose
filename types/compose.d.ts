@@ -601,6 +601,9 @@ export declare class Composer {
         space: any;
         fixed: boolean;
     };
+    /** The forms the export lists for `part` in `place`, without its base's form there (`siblingForm`).
+     *  @param {string} part @param {string} place @returns {string[]} */
+    formsIn(part: string, place: string): string[];
     /** Preferred host keys: try a spelled-out sequence's literal key before its contracted
      *  character (matching Python's `alternatives`: 𬞑 indexes ⿰口南 under ⿰口南). */
     alternatives(node: any, place: any): any[];
