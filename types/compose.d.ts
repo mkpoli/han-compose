@@ -192,9 +192,13 @@ export declare class Composer {
     parse: (sequence: any) => any;
     yaoHostRecord(key: any): any;
     static NUMBERED_EQUIVALENTS: Map<string, string>;
-    /** Cut {88} (top of 合: wide 𠆢 with short tucked 一) directly from the active face's 合 glyph,
-     *  keeping both weight masters and avoiding standalone 亼's full-width bottom bar. */
-    heTopRecord(key: any, needGlyph?: boolean): any;
+    /** Cut a numbered component directly from a native donor glyph in the active face, keeping both
+     *  weight masters and preserving variant stroke shapes that standalone Unicode glyphs alter:
+     *  - {88} (&X-00087;): top of 合 (wide 𠆢 + short tucked 一, vs standalone 亼's full-width bar)
+     *  - {20} (&X-00020;): right of 執 (hookless downward sweep ⺄, vs standalone 丸's upward hook 乚)
+     *  - {43} (&X-00043;): bottom of 雪 when the face lacks U+2E95 ⺕ (Woodblock), keeping middle-bar protrusion. */
+    nativeCutRecord(key: any, donor: any, metaChar: any, keepContour: any, needGlyph?: boolean, reframe?: boolean): any;
+    nativeNumberedRecord(key: any, needGlyph?: boolean): any;
     rec: (key: any, needGlyph?: boolean) => any;
     /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
      *  layout, without the sequence, the forms and the places that would draw it as a positional form. */
