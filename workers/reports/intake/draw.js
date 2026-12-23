@@ -1,5 +1,6 @@
 // Adds the drawing to a filed report: the page the share link names is opened in a browser of this
-// run, in the face the reporter drew in, and its output panel photographed; the picture is committed
+// run, from the workshop at `WORKSHOP_ORIGIN` when that is set and from the link's own site otherwise,
+// in the face the reporter drew in, and its output panel photographed; the picture is committed
 // to `bug-attachments`, and the issue's body is rewritten to show it.
 
 import { rawUrl, rewriteIssue, uploadAttachments } from '../src/github.js'
@@ -47,11 +48,20 @@ export async function drawReport(payload, env, number, capture = photograph) {
 }
 
 /**
+ * The address a share link's page has in the workshop served at `origin`, or on its own site without one.
+ * @param {URL} link @param {string} [origin] @returns {string}
+ */
+export function workshopPage(link, origin) {
+  // Joined as text: a path that starts with `//` would name another host if it were resolved.
+  return origin ? `${new URL(origin).origin}${link.pathname}${link.search}${link.hash}` : link.href
+}
+
+/**
  * Open the reported page and photograph the drawing on it, at 2x, in `face` when the report names
  * one and in the workshop's own choice otherwise.
  * @param {URL} page @param {string | null} face @returns {Promise<Uint8Array>}
  */
-async function photograph(page, face) {
+export async function photograph(page, face) {
   // The in-process API of `playwright-core`, which is how its own CLI reaches the browser; the
   // package exports only the client.
   const { inprocess } = await import('playwright-core/lib/coreBundle')
@@ -63,7 +73,7 @@ async function photograph(page, face) {
     // (`demo/lib/storage.js`), before it draws.
     if (face) await context.addInitScript(chosen => { try { localStorage.setItem('ids-input:font', JSON.stringify(chosen)) } catch { /* a page without storage draws its default */ } }, face)
     const tab = await context.newPage()
-    await tab.goto(page.href, { waitUntil: 'domcontentloaded' })
+    await tab.goto(workshopPage(page, process.env.WORKSHOP_ORIGIN), { waitUntil: 'domcontentloaded' })
     // The preview is photographed once it stops drawing, whatever it settled on: a sequence that
     // cannot be composed is what many reports are about. Then the faces get time to arrive.
     const preview = tab.locator('#output-panel .ids-preview').first()
