@@ -12,7 +12,18 @@ const rect = (x0, y0, x1, y1) => {
 
 const fakeComposer = (fontStyle = 'regular', exclude = []) => {
   const custom = {
-    夕: { G: { b: box(160, -60, 840, 770), p: [rect(160, -60, 840, 770)], v: 1 }, ink: 35000 },
+    桀: {
+      G: {
+        b: box(50, -60, 950, 820),
+        p: [
+          rect(100, 300, 470, 770), // top-left 夕
+          rect(480, 300, 920, 770), // top-right 㐄
+          rect(80, -60, 920, 280),  // bottom 木
+        ],
+        v: 1,
+      },
+      ink: 75000,
+    },
     癸: {
       G: {
         b: box(40, -40, 960, 790),
@@ -37,24 +48,24 @@ const fakeComposer = (fontStyle = 'regular', exclude = []) => {
   return new Composer(store, { fontStyle, exclude })
 }
 
-it('preloads 夕 and 癸 for X-00103 in non-Sans faces', () => {
+it('preloads 桀 and 癸 for X-00103 in non-Sans faces', () => {
   for (const key of ['\uECF9', '&X-00103;', '{104}']) {
     const reg = designedSources(key, 'regular')
-    expect(reg).toContain('夕')
+    expect(reg).toContain('桀')
     expect(reg).toContain('癸')
     expect(reg).toContain('癶')
     const sans = designedSources(key, 'sans')
-    expect(sans).not.toContain('夕')
+    expect(sans).not.toContain('桀')
     expect(sans).not.toContain('癸')
   }
 })
 
-it('builds X-00103 from native 夕 and 癸 right half in non-Sans faces', () => {
+it('builds X-00103 from native 桀 top-left 夕 and 癸 right half in non-Sans faces', () => {
   const composer = fakeComposer('regular')
   const parts = composer.x00103Parts([40, 300, 960, 820], false)
   expect(parts).not.toBeNull()
   expect(parts).toHaveLength(2)
-  expect(parts[0].origin).toBe('glyph 夕')
+  expect(parts[0].origin).toBe('cut 桀')
   expect(parts[1].origin).toBe('cut 癸')
   // Left 夕 sits to the left of right 癸 cut.
   expect(parts[0].target[2]).toBeLessThanOrEqual(parts[1].target[0] + 20)
@@ -65,7 +76,7 @@ it('builds X-00103 from native 夕 and 癸 right half in non-Sans faces', () => 
   expect(sh).toBeLessThan(700)
 })
 
-it('returns null when 夕 or 癸 is excluded', () => {
-  expect(fakeComposer('regular', ['夕']).x00103Parts([40, 300, 960, 820])).toBeNull()
+it('returns null when 桀 or 癸 is excluded', () => {
+  expect(fakeComposer('regular', ['桀']).x00103Parts([40, 300, 960, 820])).toBeNull()
   expect(fakeComposer('regular', ['癸']).x00103Parts([40, 300, 960, 820])).toBeNull()
 })
