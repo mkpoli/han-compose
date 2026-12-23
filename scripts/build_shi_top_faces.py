@@ -232,11 +232,11 @@ def build_radical_face(radical: str, style: str) -> dict[str, list]:
         bx0, by0, bx1, by1 = _bbox(bar_ct)
         target_w = (0.68 if radical == "礻" else 0.62) * body_w
         sx = target_w / max(bx1 - bx0, 1.0)
-        if style == "pen-writing":
-            # Pen-writing's 示 top bar is heavier than ㇇'s bar; scale vertically to match ㇇ weight.
-            sy = 0.73
+        if style in ("sans", "pen-writing"):
+            # Both sans and pen-writing 示 top bars already match ㇇'s exact stroke thickness (~0.98x).
+            sy = 1.0
         else:
-            sy = min(1.0, max(0.78, sx * 1.15))
+            sy = min(1.0, max(0.84, sx * 1.15))
         bar_h = (by1 - by0) * sy
         if style in ("sans", "serif"):
             target_y0 = orig_top_y1 - bar_h - 28.0
@@ -266,10 +266,11 @@ def build_radical_face(radical: str, style: str) -> dict[str, list]:
         assert g_zhu is not None
         dot_ct = max(g_zhu.contours, key=lambda c: _bbox(c)[3])
         dx0, dy0, dx1, dy1 = _bbox(dot_ct)
-        target_dw = (0.36 if radical == "礻" else 0.34) * body_w
-        ds = target_dw / max(dx1 - dx0, 1.0)
+        # Keep near-native scale (0.86) so sans dot matches ㇇'s full stroke weight.
+        ds = 0.86 if radical == "礻" else 0.82
+        target_dw = (dx1 - dx0) * ds
         cx = body_x0 + (0.53 if radical == "礻" else 0.49) * body_w
-        ty0 = body_y1 + 14.0
+        ty0 = body_y1 + 12.0
         dot_part = compose.Part([*body_cts, _transform(dot_ct, dx0, dy0, cx - target_dw / 2, ty0, ds, ds)])
     else:
         # Serif 礻: borrow 衤's native slanted top dot.
@@ -301,7 +302,7 @@ def build_radical_face(radical: str, style: str) -> dict[str, list]:
         vertical_part = compose.Part([*body_cts, new_vert])
     elif style == "regular":
         # Extract the real Kaiti upper vertical stem from 土 above its horizontal bar so there
-        # is no standalone-丨 bottom terminal; plug its flat cut cleanly into ㇇'s bar.
+        # is no standalone-丨 bottom terminal; scale compactly to match 礻/衤's stem weight & height.
         g_tu = font.glyph("土")
         assert g_tu is not None
         stem_ct = _clip_above_y(g_tu.contours[0], 465.0)
@@ -309,9 +310,9 @@ def build_radical_face(radical: str, style: str) -> dict[str, list]:
         cx = body_x0 + (0.54 if radical == "礻" else 0.50) * body_w
         bar_bot, bar_top = _bar_y_at_x(body_cts, cx, body_y0, body_y1)
         ty0 = 0.5 * (bar_bot + bar_top)
-        target_top = max(orig_top_y1 + 12.0, bar_top + 0.24 * (orig_top_y1 - body_y0))
+        target_top = orig_top_y1 - 12.0
         sy = (target_top - ty0) / max(gy1 - gy0, 1.0)
-        sx = 0.92
+        sx = 0.64
         vw = (gx1 - gx0) * sx
         new_vert = _transform(stem_ct, gx0, gy0, cx - vw / 2, ty0, sx, sy)
         vertical_part = compose.Part([*body_cts, new_vert])
