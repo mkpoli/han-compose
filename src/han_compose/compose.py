@@ -5495,6 +5495,9 @@ class Composer:
         shared = self._shared_rooms(node, region)
         if shared is not None:
             return shared
+        si_sib = self._si_sibling(node, region)
+        if si_sib is not None:
+            return si_sib
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
         op, children = node[0], list(node[1:])
@@ -6690,6 +6693,86 @@ class Composer:
             if len(found) >= OVERLAY_HOSTS:
                 break
         return found
+
+    _SI_FORMS = ("巳", "己", "已", "㔾")
+
+    def _si_sibling(self, node: tuple, region: Box) -> list[Placed] | None:
+        """When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native
+        frame and unchanged pieces of a sibling character that differs only in those leaves
+        (e.g. ⿻[l,l,.]勹已 from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻,
+        ⿱⿰㔾巳共 from 巽), placing each changed 巳/己/已/㔾 into its sibling's exact slot box."""
+        if not self.hosted or not isinstance(node, tuple) or key(node) in self.spelled:
+            return None
+        sites: list[tuple[tuple[int, ...], str]] = []
+        for i, child in enumerate(node[1:]):
+            if isinstance(child, str) and child in self._SI_FORMS:
+                sites.append(((i,), child))
+            elif isinstance(child, tuple) and len(child) >= 3:
+                for j, grand in enumerate(child[1:]):
+                    if isinstance(grand, str) and grand in self._SI_FORMS:
+                        sites.append(((i, j), grand))
+        if not sites or len(sites) > 2:
+            return None
+        candidates: list[tuple[str, ...]] = [(f,) * len(sites) for f in self._SI_FORMS]
+        if len(sites) == 2:
+            candidates.extend((a, b) for a in self._SI_FORMS for b in self._SI_FORMS if a != b)
+        orig = tuple(leaf for _, leaf in sites)
+        for repl in candidates:
+            if repl == orig:
+                continue
+            sib_tree: Node = node
+            for (path, _), ch in zip(sites, repl):
+                sib_tree = _replaced(sib_tree, path, ch)
+            sib_char = self.by_sequence.get(key(sib_tree))
+            if not sib_char or sib_char in self.exclude or not self.font.own(sib_char):
+                continue
+            root_host = self._host_node(sib_char, sib_tree, (), strict=False)
+            if root_host is None or len(root_host.pieces) != len(node) - 1:
+                continue
+            frame = root_host.frame
+            ink = self.ink(sib_char)
+            placed_parts: list[Placed] = []
+            changed_by_top: dict[int, list[tuple[tuple[int, ...], str, str]]] = {}
+            for (path, want), orig_sib in zip(sites, repl):
+                changed_by_top.setdefault(path[0], []).append((path, want, orig_sib))
+            ok = True
+            for i, piece in enumerate(root_host.pieces):
+                entries = changed_by_top.get(i)
+                if not entries:
+                    placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
+                    continue
+                if len(entries) == 1 and len(entries[0][0]) == 1:
+                    _, want, orig_sib = entries[0]
+                    if want == orig_sib:
+                        placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
+                    else:
+                        g = self._leaf_glyph(want)
+                        if g is None or want in self.exclude:
+                            ok = False
+                            break
+                        placed_parts.append(Placed(g, g.box, mapped(piece.box, frame, region), native=self.ink(want), origin=f"glyph {want}"))
+                else:
+                    sub_host = self._host_node(sib_char, sib_tree, (i,), strict=False)
+                    if sub_host is None or len(sub_host.pieces) != len(node[1 + i]) - 1:
+                        ok = False
+                        break
+                    by_j = {path[1]: (want, orig_sib) for path, want, orig_sib in entries}
+                    for j, sub_piece in enumerate(sub_host.pieces):
+                        pair = by_j.get(j)
+                        if not pair or pair[0] == pair[1]:
+                            placed_parts.append(Placed(sub_piece, sub_piece.box, mapped(sub_piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
+                        else:
+                            want = pair[0]
+                            g = self._leaf_glyph(want)
+                            if g is None or want in self.exclude:
+                                ok = False
+                                break
+                            placed_parts.append(Placed(g, g.box, mapped(sub_piece.box, frame, region), native=self.ink(want), origin=f"glyph {want}"))
+                    if not ok:
+                        break
+            if ok:
+                return placed_parts
+        return None
 
     def _instance(self, node: Node, region: Box) -> Placed | None:
         """A sequence or undecomposed leaf drawn whole somewhere in the font, in any non-sided place:

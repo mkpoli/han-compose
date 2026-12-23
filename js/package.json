@@ -242,6 +242,18 @@
       "types": "./types/silk-occurrences.d.ts",
       "default": "./src/silk-occurrences.js"
     },
+    "./si-forms": {
+      "types": "./types/si-forms.d.ts",
+      "default": "./src/si-forms.js"
+    },
+    "./si-catalogue": {
+      "types": "./types/si-catalogue.d.ts",
+      "default": "./src/si-catalogue.js"
+    },
+    "./si-occurrences": {
+      "types": "./types/si-occurrences.d.ts",
+      "default": "./src/si-occurrences.js"
+    },
     "./shi-forms": {
       "types": "./types/shi-forms.d.ts",
       "default": "./src/shi-forms.js"
