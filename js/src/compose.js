@@ -7892,7 +7892,12 @@ export class Composer {
       if (designed) return designed
     }
     if (ranked.length) {
-      const best = ranked[0][1]
+      // A cut set in a predicted box is ranked by how near it stands to the box, which can put a cut the
+      // box would stretch past `STRETCH` ahead of one that fits (夭 from the right of 㗛 ahead of 笑's
+      // under 𡗗). The layout drops a part stretched that far, so the closest cut that fits is taken.
+      const fits = isPlaced && op in this.AXIS && stretchOf(ranked[0][1].piece.box, box) > this.C.STRETCH
+        ? ranked.find(([, found]) => stretchOf(found.piece.box, box) <= this.C.STRETCH) : null
+      const best = (fits ?? ranked[0])[1]
       if (op in this.AXIS && typeof node === 'string' && !this.excluded(node)) {
         const own = this.glyph(node)
         if (own && preferOwnOverStretchedHost(best.piece.box, own.box, box, this.C.STRETCH)) return null
