@@ -1,8 +1,13 @@
 import { derived, fitted, mapped, partInk, partOf, placed, union } from './geometry.js'
 import { nativeStroke, strokeDonor } from './stroke-donors.js'
 import { outlineDigest } from './sha256.js'
+import { drawingChain } from './chain-corrections.js'
 
 const key = '#(-㇝x1㇇)'
+
+/** Whether `node` is the Korean hooked `又` chain (`#(-㇝x1㇇)` or its legacy spelling).
+ * @param {any} node */
+export const isYouChain = node => typeof node === 'string' && (node === key || drawingChain(node) === key)
 
 // The Korean form joins a short rising entry to the top bar of 又.
 // GlyphWiki u53c8-k: (33,65)–(47,51)–(57,31) in a glyph spanning
@@ -69,6 +74,52 @@ function risingEntry(stroke, body, face, { xBoost = 1, yBoost = 1, wBoost = 1, l
     return out
   }
   return derived(stroke, stroke.contours.map((/** @type {any} */ c) => ({ ...c, light: fit(c.light), heavy: fit(c.heavy) })))
+}
+
+/** Attach the face's rising entry hook onto an existing native positional cut of `又`
+ *  (e.g. an R cut from 叹/汉, a B cut from 受/友, or an L cut from 欢/双) in its own
+ *  uncompressed coordinate space.
+ *  @param {import('./compose.js').Composer} composer @param {any} piece */
+export function youHookPiece(composer, piece) {
+  if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
+  const face = faces[composer.fontStyle]
+  if (!face) return null
+  const direct = composer.glyphRecord('㇀'), donor = strokeDonor('㇀', composer.fontStyle)
+  const stroke = direct?.v === 1 ? partOf(direct) : donor && !composer.excluded(donor)
+    ? nativeStroke('㇀', composer.fontStyle, char => composer.glyphRecord(char)) : null
+  if (!stroke) return null
+  const [x0, y0, x1, y1] = piece.box
+  const bw = x1 - x0, bh = y1 - y0
+  if (!(bw > 0 && bh > 0)) return null
+  // Map the face's calibrated join onto the positional cut's own box using standalone 又's relative join.
+  const solo = composer.glyphRecord('又')
+  const [sx0, sy0, sx1, sy1] = solo?.b ?? [35.6, -83.8, 963.8, 744.7]
+  const sw = sx1 - sx0, sh = sy1 - sy0
+  const rx = sw > 0 ? (face.join[0] - sx0) / sw : 0.22
+  const ry = sh > 0 ? (face.join[1] - sy0) / sh : 0.94
+  const tip = [x0 + rx * bw, y0 + ry * bh]
+  const scale = Math.min(1, Math.max(0.75, Math.hypot(bw, bh) / Math.hypot(sw || 928, sh || 828)))
+  const dx = Math.min(tip[0] - x0 + 0.04 * bw, (face.dx ?? 24 / 163) * (sw || 928) * scale)
+  const dy = (face.dy ?? 34 / 152) * (sh || 828) * scale
+  const [left, bottom, right, top] = stroke.box
+  const w = right - left, h = top - bottom, source = Math.hypot(w, h)
+  const length = Math.hypot(dx, dy)
+  if (!(w > 0 && h > 0 && length > 0)) return null
+  const normal = (face.normal ?? Math.sqrt(length / source)) * (0.85 + 0.15 * scale)
+  /** @param {Float64Array} points */
+  const fit = points => {
+    const out = new Float64Array(points.length)
+    for (let i = 0; i < points.length; i += 2) {
+      const x = points[i] - right, y = points[i + 1] - top
+      const along = (x * w + y * h) / (source * source)
+      const across = (y * w - x * h) / source * normal / length
+      out[i] = tip[0] + dx * along - dy * across
+      out[i + 1] = tip[1] + dy * along + dx * across
+    }
+    return out
+  }
+  const entry = stroke.contours.map((/** @type {any} */ c) => ({ ...c, light: fit(c.light), heavy: fit(c.heavy) }))
+  return derived(piece, [...piece.contours, ...entry])
 }
 
 /** @param {import('./compose.js').Composer} composer @param {string} chain @param {number[]} region @param {boolean} atRoot */
