@@ -7541,7 +7541,9 @@ class Composer:
                     box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
                 if i > 0 and interlock[i - 1] > 0:
                     box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
-            if across_boxes is not None and not (op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1):
+            unrecorded_stack = (op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1
+                                and self.by_sequence.get(key(child)) is None)
+            if across_boxes is not None and not unrecorded_stack:
                 across = 1 - axis
                 mb = mapped(across_boxes[i], self.face, region)
                 ac_lo = max(region[across], mb[across])
@@ -8619,9 +8621,13 @@ def _er_curved(part: Part, box: Box) -> bool | None:
     right = None
     right_cx = -math.inf
     for contour in part.contours:
-        if not len(contour.light):
+        if len(contour.light) < 3:
+            continue
+        if not any(op in ("lineTo", "qCurveTo", "curveTo") for op, _, _ in contour.ops):
             continue
         x0, y0, x1, y1 = contour.box
+        if not (x1 > x0 and y1 > y0):
+            continue
         cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
         if cx < box[0] or cx > box[2] or cy < box[1] or cy > box[3]:
             continue

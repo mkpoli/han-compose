@@ -124,4 +124,8 @@ it('rejects a sharp pure-line L-corner 儿 when the face draws a curved 儿', ()
   }
   const curvedFull = { contours: [fullBox, leftPie, curvedL], box: [40, -80, 945, 816] }
   expect(c.erAgreesIn(curvedFull, c.parse('⿲氵丨⿳儿一儿'))).toBe(true)
+  // A rightmost move-only contour must not shadow a curved 儿 contour.
+  const moveOnly = { ops: [['M', 1, false]], light: [940, 650] }
+  const withMoveOnly = { contours: [fullBox, leftPie, curvedL, moveOnly], box: [40, -80, 945, 816] }
+  expect(c.erAgreesIn(withMoveOnly, c.parse('⿲氵丨⿳儿一儿'))).toBe(true)
 })

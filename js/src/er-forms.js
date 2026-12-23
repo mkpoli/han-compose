@@ -145,8 +145,10 @@ export function erCurved(glyph, region) {
   /** @type {{ contour: Contour, cx: number } | null} */
   let right = null
   for (const contour of glyph.contours) {
-    if (!contour.light?.length) continue
+    if (!contour.light || contour.light.length < 6) continue
+    if (!contour.ops.some(op => op[0] === 'L' || op[0] === 'Q' || op[0] === 'C')) continue
     const b = pointsBox(Array.from(contour.light))
+    if (!(b[2] > b[0] && b[3] > b[1])) continue
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2
     if (cx < region[0] || cx > region[2] || cy < region[1] || cy > region[3]) continue
     if (!right || cx > right.cx) right = { contour, cx }

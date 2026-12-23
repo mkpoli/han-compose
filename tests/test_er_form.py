@@ -181,3 +181,7 @@ def test_er_curved_rejects_sharp_straight_l_corner() -> None:
     assert composer._er_expects_curve is True
     assert not composer._er_agrees(straight_er, "儿")
     assert composer._er_agrees(curved_er, "儿")
+    move_only = compose.Contour(ops=[("moveTo", 1, False)], light=np.array([[944.0, 650.0]]), heavy=np.array([[944.0, 650.0]]))
+    curved_with_move_only = compose.Part([*curved_er.contours, move_only])
+    assert compose._er_curved(curved_with_move_only, curved_with_move_only.box) is True
+    assert composer._er_agrees(curved_with_move_only, "儿")
