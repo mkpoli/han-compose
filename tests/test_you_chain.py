@@ -59,3 +59,11 @@ def test_spellings():
 
 def test_a_detached_entry_is_for_the_left_side_alone():
     assert hook_piece(you_cut(560), STROKE, "sans", short=False) is None
+
+
+def test_the_heavy_corner_is_read_from_the_heavy_master():
+    cut = you_cut(560)
+    for c in cut.contours:
+        c.heavy = c.light + 10 * np.sign(c.light - c.light.mean(axis=0))
+    cut.contours[2].heavy[:2, 1] = 630
+    assert hook_piece(cut, STROKE, "sans").contours[3].heavy[0, 1] == pytest.approx(628.5625)

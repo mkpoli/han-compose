@@ -109,11 +109,12 @@ def _carried(track: list, y0: float, step: float, y: float) -> list:
     return [(near[1], at), (near[2], at), (right, y), (left, y)]
 
 
-def _descending_head(piece: Part) -> dict | None:
+def _descending_head(piece: Part, box=None) -> dict | None:
     """Where the descending stroke of a cut of 又 starts: followed upward from the crossing until it meets
-    the bar or ends below it. None where the outline has no such crossing."""
+    the bar or ends below it, on the rows of `box` (the cut's own unless given). None where the outline has
+    no such crossing."""
     edges = _edges(piece)
-    x0, y0, x1, y1 = map(float, piece.box)
+    x0, y0, x1, y1 = map(float, piece.box if box is None else box)
     w, h = x1 - x0, y1 - y0
     step = h / STEPS
     rows = [_ink_runs(edges, y0 + (i + 0.5) * step, 0) for i in range(STEPS)]
@@ -187,9 +188,9 @@ def _head_moved(piece: Part, head: dict, by: float) -> Part:
     return Part(contours)
 
 
-def _heavier(piece: Part) -> Part:
-    """`piece` read by its heavy master."""
-    return Part([_like(c, c.heavy, c.heavy) for c in piece.contours])
+def _heavy_head(piece: Part) -> dict | None:
+    """`_descending_head` of the heavy master, read on the rows of the light one."""
+    return _descending_head(Part([_like(c, c.heavy, c.heavy) for c in piece.contours]), piece.box)
 
 
 def _hooked(piece: Part, added: list[Contour]) -> Part:
@@ -247,7 +248,7 @@ def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True) -> Par
     apart = head["left"] is None
     if apart and even:
         reach = 0.13 * bh + 0.1 * bw
-        heavy = _descending_head(_heavier(piece)) or head
+        heavy = _heavy_head(piece) or head
         return _hooked(piece, [_quad(piece.contours[0], _flush_entry(head["track"], reach), _flush_entry(heavy["track"], reach))])
     left, bottom, right, top = stroke.box
     long = math.hypot(right - left, top - bottom)
@@ -273,7 +274,7 @@ def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True) -> Par
     added = list(entry.contours)
     # Sans cuts the head aslant just under the bar, which leaves a slit beside the entry.
     if head["neck"] and even:
-        heavy = _descending_head(_heavier(piece))
+        heavy = _heavy_head(piece)
         added.append(_quad(added[0], head["neck"], heavy["neck"] if heavy and heavy["neck"] else head["neck"]))
     return _hooked(piece, added)
 

@@ -4237,7 +4237,7 @@ class Composer:
 
         if not is_you_chain(node) or self.exclude.intersection(PARTS):
             return None
-        first, stroke = self._host(op, index, "又", siblings, box, placed), self._chain_stroke("㇀")
+        first, stroke = self._host(op, index, "又", siblings, box, placed), self._rising_stroke()
         if first is None or stroke is None:
             return None
 
@@ -5275,6 +5275,10 @@ class Composer:
         return (self._cut_stroke(char) or self._donated(reconstruct_stroke(char, self._style_name, self._chain_stroke))
                 or self.font.glyph(char))
 
+    def _rising_stroke(self) -> Part | None:
+        """The face's own ㇀, or the one cut from its donor: no other font's joins its 又."""
+        return self._own_glyph("㇀") or self._cut_stroke("㇀")
+
     def _face_stroke(self, char: str) -> str:
         """A CJK stroke the face lacks, drawn as the unified ideograph of the same stroke (㇕ as 𠃍)."""
         from .stroke_chain import STROKE_ALIASES
@@ -5364,7 +5368,7 @@ class Composer:
 
         if not is_you_chain(node) or self._excludes_leaf(node) or self.exclude.intersection(PARTS):
             return None
-        glyph, stroke = self._own_glyph("又"), self._chain_stroke("㇀")
+        glyph, stroke = self._own_glyph("又"), self._rising_stroke()
         if glyph is None or stroke is None:
             return None
         box = glyph.box
