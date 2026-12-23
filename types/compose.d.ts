@@ -348,12 +348,15 @@ export declare class Composer {
     xiaoScale(): {
         mid: number;
     } | null;
-    /** Whether `node` has a 小 or 𡭔 at a reliably split top or left path. @param {any} node */
-    hasTopXiao(node: any): any;
-    /** Whether `glyph`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none.
+    /** Whether `node` contains a 小 or 𡭔 anywhere in its tree. @param {any} node */
+    hasXiao(node: any): any;
+    /** Approximate inner sub-box of an enclosure operator for whole-glyph 小/𡭔 checking.
+     *  @param {string} op @param {number[]} box @returns {number[] | null} */
+    enclosureInnerBox(op: string, [x0, y0, x1, y1]: number[]): number[] | null;
+    /** Whether `glyph`, drawn for `node`, gives every 小 a leftward hook and every 𡭔 none.
      *  @param {any} glyph @param {any} node */
-    xiaoAgreesIn(glyph: any, node: any): boolean;
-    /** `encoded` when its glyph matches the 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
+    xiaoAgreesIn(glyph: any, node: any): any;
+    /** `encoded` when its glyph matches every 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
      *  @param {any} node @param {string | null} encoded */
     xiaoGlyph(node: any, encoded: string | null): string | null;
     /** Whether a host's cut, drawn for `node`, matches 小 (hooked) vs 𡭔 (hookless) (`xiaoAgreesIn`).
