@@ -3,7 +3,7 @@ import faces from './fixtures/you-variants.json' with { type: 'json' }
 import fangsong from './fixtures/fangsong-stroke-donor.json' with { type: 'json' }
 import { EM_BOX, iou, partOf, placed, raster } from '../src/geometry.js'
 import { drawingChain } from '../src/chain-corrections.js'
-import { youChainDonors, youChainParts } from '../src/you-chain.js'
+import { youChainDonors, youChainParts, youHookPiece } from '../src/you-chain.js'
 
 const korean = '#(-㇝x1㇇)', earlier = '#(㇝㇇^,0x1)'
 const face = (style, exclude = []) => ({
@@ -43,4 +43,33 @@ test('compensates rising-entry reach in narrow right-hand compounds', () => {
   const soloReach = (soloEntry.target[2] - soloEntry.target[0]) / (soloBody.target[2] - soloBody.target[0])
   const rightReach = (rightEntry.target[2] - rightEntry.target[0]) / (bodyPart.target[2] - bodyPart.target[0])
   expect(rightReach).toBeGreaterThan(soloReach)
+})
+
+test('youHookPiece lifts detached left-hand 乀 cap to meet the top bar and aligns hook winding', () => {
+  const mkContour = (pts) => {
+    const arr = new Float64Array(pts.flat())
+    return { light: arr, heavy: arr.slice(), tags: new Uint8Array(pts.length).fill(1) }
+  }
+  // Left-position 又 cut with a large vertical gap between top bar (y=680..750) and detached 乀 (y=80..560).
+  const bar = mkContour([[60, 750], [410, 750], [410, 680], [60, 680]])
+  const sweep = mkContour([[370, 750], [420, 750], [110, 40], [50, 40]])
+  const desc = mkContour([[110, 560], [170, 560], [430, 80], [370, 80]])
+  const piece = { contours: [bar, sweep, desc], box: [50, 40, 430, 750] }
+  const hooked = youHookPiece(face('sans'), piece)
+  expect(hooked).not.toBeNull()
+  // Descending contour (index 2) is lifted so its top cap reaches the horizontal bar (>= 680).
+  const lifted = hooked.contours[2].light
+  let maxDescY = -Infinity
+  for (let i = 1; i < lifted.length; i += 2) maxDescY = Math.max(maxDescY, lifted[i])
+  expect(maxDescY).toBeGreaterThanOrEqual(680)
+  // Hook contour (index 3) shares the same winding sign as the body contour (index 0).
+  const signedArea = pts => {
+    let s = 0
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = (i + 2) % pts.length
+      s += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+    }
+    return s
+  }
+  expect(Math.sign(signedArea(hooked.contours[3].light))).toBe(Math.sign(signedArea(hooked.contours[0].light)))
 })

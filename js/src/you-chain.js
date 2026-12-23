@@ -76,9 +76,43 @@ function risingEntry(stroke, body, face, { xBoost = 1, yBoost = 1, wBoost = 1, l
   return derived(stroke, stroke.contours.map((/** @type {any} */ c) => ({ ...c, light: fit(c.light), heavy: fit(c.heavy) })))
 }
 
+/** Summarize a contour's bounding box and top/bottom X centroids.
+ * @param {any} c */
+function contourMetrics(c) {
+  const pts = c.light
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (let i = 0; i < pts.length; i += 2) {
+    const x = pts[i], y = pts[i + 1]
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  const h = maxY - minY
+  const eps = Math.max(8, 0.08 * h)
+  let topSum = 0, topN = 0, botSum = 0, botN = 0
+  let midSumX = 0, midSumY = 0, midN = 0
+  const midLo = minY + 0.40 * h, midHi = minY + 0.72 * h
+  for (let i = 0; i < pts.length; i += 2) {
+    const x = pts[i], y = pts[i + 1]
+    if (y >= maxY - eps) { topSum += x; topN++ }
+    if (y <= minY + eps) { botSum += x; botN++ }
+    if (y >= midLo && y <= midHi) { midSumX += x; midSumY += y; midN++ }
+  }
+  return {
+    minX, maxX, minY, maxY, w: maxX - minX, h,
+    topX: topN ? topSum / topN : (minX + maxX) / 2,
+    botX: botN ? botSum / botN : (minX + maxX) / 2,
+    midX: midN ? midSumX / midN : (minX + maxX) / 2,
+    midY: midN ? midSumY / midN : (minY + maxY) / 2,
+  }
+}
+
 /** Attach the face's rising entry hook onto an existing native positional cut of `又`
  *  (e.g. an R cut from 叹/汉, a B cut from 受/友, or an L cut from 欢/双) in its own
- *  uncompressed coordinate space.
+ *  uncompressed coordinate space. When the cut has a separate descending `乀`/`丶` contour
+ *  whose cap sits below the top bar (as in left-hand `欢`/`双`), extend its upper cap along
+ *  its stroke tangent into the top bar and join the rising-entry hook directly at that vertex.
  *  @param {import('./compose.js').Composer} composer @param {any} piece */
 export function youHookPiece(composer, piece) {
   if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
@@ -97,9 +131,56 @@ export function youHookPiece(composer, piece) {
   const sw = sx1 - sx0, sh = sy1 - sy0
   const rx = sw > 0 ? (face.join[0] - sx0) / sw : 0.22
   const ry = sh > 0 ? (face.join[1] - sy0) / sh : 0.94
-  const tip = [x0 + rx * bw, y0 + ry * bh]
+
+  const stats = piece.contours.map((/** @type {any} */ c, /** @type {number} */ idx) => ({ idx, ...contourMetrics(c) }))
+  const bar = stats.find((/** @type {any} */ s) => s.maxY >= y1 - 0.18 * bh && s.h <= 0.28 * bh && s.w >= 0.42 * bw) ?? null
+  // Descending 乀/丶 contour: tall enough, starts on the left half and ends further right.
+  const descCandidates = stats.filter((/** @type {any} */ s) =>
+    s !== bar && s.h >= 0.28 * bh && s.botX > s.topX + 0.05 * bw && s.topX < x0 + 0.65 * bw)
+  const desc = descCandidates.length
+    ? descCandidates.reduce((/** @type {any} */ a, /** @type {any} */ b) => (b.botX - b.topX > a.botX - a.topX ? b : a))
+    : null
+
+  const barY = bar ? bar.minY + 0.45 * bar.h : y0 + ry * bh
+  const barMinX = bar ? bar.minX : x0 + 0.06 * bw
+  const barMaxX = bar ? bar.maxX : x1 - 0.06 * bw
+  const barW = Math.max(1, barMaxX - barMinX)
+
+  let contours = piece.contours
+  let tip = [x0 + rx * bw, barY]
+
+  if (desc) {
+    const capX = desc.topX, capY = desc.maxY
+    if (capY < barY) {
+      const liftY = barY - capY
+      const slopeX = capY > desc.midY ? Math.max(-0.85, Math.min(0.1, (capX - desc.midX) / (capY - desc.midY))) : -0.35
+      const rawJoinX = capX + liftY * slopeX
+      const joinX = Math.max(barMinX + 0.10 * barW, Math.min(barMaxX - 0.35 * barW, rawJoinX))
+      const liftX = joinX - capX
+      const pivotY = desc.minY + 0.35 * desc.h
+      const spanY = Math.max(1, capY - pivotY)
+      const c = piece.contours[desc.idx]
+      /** @param {Float64Array} points */
+      const liftPoints = points => {
+        const out = points.slice()
+        for (let i = 0; i < points.length; i += 2) {
+          const w = Math.max(0, Math.min(1, (c.light[i + 1] - pivotY) / spanY))
+          out[i] += liftX * w
+          out[i + 1] += liftY * w
+        }
+        return out
+      }
+      contours = piece.contours.map((/** @type {any} */ ct, /** @type {number} */ idx) =>
+        idx === desc.idx ? { ...ct, light: liftPoints(ct.light), heavy: liftPoints(ct.heavy) } : ct)
+      tip = [joinX, barY]
+    } else {
+      const joinX = Math.max(barMinX + 0.10 * barW, Math.min(barMaxX - 0.30 * barW, capX))
+      tip = [joinX, Math.min(capY, barY + 0.02 * bh)]
+    }
+  }
+
   const scale = Math.min(1, Math.max(0.75, Math.hypot(bw, bh) / Math.hypot(sw || 928, sh || 828)))
-  const dx = Math.min(tip[0] - x0 + 0.04 * bw, (face.dx ?? 24 / 163) * (sw || 928) * scale)
+  const dx = Math.max(0.14 * bw, Math.min(tip[0] - x0 + 0.08 * bw, (face.dx ?? 24 / 163) * (sw || 928) * scale))
   const dy = (face.dy ?? 34 / 152) * (sh || 828) * scale
   const [left, bottom, right, top] = stroke.box
   const w = right - left, h = top - bottom, source = Math.hypot(w, h)
@@ -118,8 +199,36 @@ export function youHookPiece(composer, piece) {
     }
     return out
   }
-  const entry = stroke.contours.map((/** @type {any} */ c) => ({ ...c, light: fit(c.light), heavy: fit(c.heavy) }))
-  return derived(piece, [...piece.contours, ...entry])
+  /** @param {Float64Array} pts */
+  const area = pts => {
+    let sum = 0
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = (i + 2) % pts.length
+      sum += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+    }
+    return sum
+  }
+  /** @param {Float64Array} pts */
+  const reverse = pts => {
+    const out = new Float64Array(pts.length)
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = pts.length - 2 - i
+      out[i] = pts[j]
+      out[i + 1] = pts[j + 1]
+    }
+    return out
+  }
+  const bodySign = Math.sign(area(piece.contours[0].light)) || 1
+  const entry = stroke.contours.map((/** @type {any} */ c) => {
+    let light = fit(c.light), heavy = fit(c.heavy), tags = c.tags
+    if (Math.sign(area(light)) === -bodySign) {
+      light = reverse(light)
+      heavy = reverse(heavy)
+      if (tags) tags = tags.slice().reverse()
+    }
+    return { ...c, light, heavy, tags }
+  })
+  return derived(piece, [...contours, ...entry])
 }
 
 /** @param {import('./compose.js').Composer} composer @param {string} chain @param {number[]} region @param {boolean} atRoot */
