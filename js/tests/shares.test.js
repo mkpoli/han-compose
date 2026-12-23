@@ -318,3 +318,27 @@ it('caps compact bottom feet in ternary ⿳ stacks by median B host height while
   const symWithout = await compose(sourceOf(noHosts), '⿳八一八', { fontStyle: 'sans', separate: true })
   expect(symWith.parts[0].box).toEqual(symWithout.parts[0].box)
 })
+
+it('connects sparse vertical stem bottoms into a wide flat horizontal bar below while keeping horizontal bottoms separated', async () => {
+  // Sparse vertical stems (two thin legs at x=200..260 and x=740..800) over a wide flat bar 一.
+  const stems = character('门', [[200, 0, 260, 800], [740, 0, 800, 800], [200, 740, 800, 800]])
+  // Solid horizontal bottom bar (山-like) over 一 should NOT weld into 一.
+  const flatBot = character('山', [[150, 0, 850, 70], [470, 70, 530, 800]])
+  const bar = character('一', [[80, 360, 920, 430]])
+  const entries = { 门: stems, 山: flatBot, 一: bar }
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+  }
+  const connected = await compose(sourceOf(input), '⿱门一', { fontStyle: 'sans', separate: true })
+  // Vertical stems plug into the top edge of 一 (SVG box is [x, y, w, h], y downward).
+  const connBot = connected.parts[0].box[1] + connected.parts[0].box[3]
+  const connBarTop = connected.parts[1].box[1]
+  expect(connBot).toBeGreaterThanOrEqual(connBarTop)
+  const separated = await compose(sourceOf(input), '⿱山一', { fontStyle: 'sans', separate: true })
+  // Horizontal bottom stays clearly separated above 一.
+  const sepBot = separated.parts[0].box[1] + separated.parts[0].box[3]
+  const sepBarTop = separated.parts[1].box[1]
+  expect(sepBot).toBeLessThan(sepBarTop - 20)
+})
