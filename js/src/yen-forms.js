@@ -17,8 +17,6 @@ const SWEEP = 0.1
 const BAR = 0.49
 /** How far a cell may press the opened-out 円 before the foot of 靑 is cut for it instead. */
 export const YEN_STRETCH = 1.35
-/** The faces whose 亠 leads with a dot (丶㇐); the others stand a stem on the bar (丨㇐). */
-const DOTTED_LID = new Set(['fangsong', 'regular'])
 const DOT_BAR = ['⿱', '丶', '㇐']
 
 /**
@@ -111,28 +109,26 @@ export function yenFromQing(glyph, frame) {
 }
 
 /**
- * What a lid under 冂 or 𰀃 draws: ⿵冂亠 is 円 where the face writes 亠 as 丨㇐, and holds 丶㇐
- * where it writes the dot; ⿵𰀃亠 is either one under 一. Null for any other description.
+ * What a lid under 冂 or 𰀃 draws, in every face: ⿵冂丄 is 円 and ⿵冂亠 holds a dot over a bar;
+ * under 𰀃 each stands below 一. Null for any other description.
  * @param {any} node
- * @param {string} style
  * @returns {any}
  */
-export function jiongLid(node, style) {
+export function jiongLid(node) {
   if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿵' || (node[1] !== '冂' && node[1] !== '𰀃')) return null
   const child = node[2]
   const dotBar = Array.isArray(child) && child.length === 3 && child[0] === '⿱' && child[1] === '丶'
     && (child[2] === '㇐' || child[2] === '一')
-  const dotted = child === '亠' && DOTTED_LID.has(style)
   if (child !== '亠' && child !== '丄' && !dotBar) return null
-  const foot = dotted ? ['⿵', '冂', DOT_BAR] : dotBar ? ['⿵', '冂', child] : '円'
+  const foot = child === '丄' ? '円' : ['⿵', '冂', dotBar ? child : DOT_BAR]
   if (node[1] === '𰀃') return ['⿱', '一', foot]
   return dotBar ? null : foot
 }
 
 /** The characters a description holding 円 or a lid under 冂 is drawn from, for the loader to fetch first.
- * @param {any} node @param {string} style @returns {string[]} */
-export function yenSources(node, style) {
-  const lid = jiongLid(node, style)
+ * @param {any} node @returns {string[]} */
+export function yenSources(node) {
+  const lid = jiongLid(node)
   const drawn = lid ?? node
   const own = drawn === '円' || (Array.isArray(drawn) && drawn[2] === '円')
   return [...(own ? ['円', '靑', '冂'] : []), ...(lid ? ['冂', '丶', '一'] : [])]

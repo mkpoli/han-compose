@@ -169,13 +169,13 @@ def test_jiong_dot_bar_and_lid_inner():
     assert lid_parts[0].target[0] <= 200 and lid_parts[0].target[2] >= 800
 
 
-def test_a_lid_under_jiong_is_yen_or_a_dot_over_a_bar():
+def test_a_stem_under_jiong_is_yen_and_a_lid_is_a_dot_over_a_bar():
     dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
-    assert jiong_lid(("⿵", "冂", "亠"), "woodblock") == "円"
-    assert jiong_lid(("⿵", "𰀃", "亠"), "sans") == ("⿱", "一", "円")
-    assert jiong_lid(("⿵", "冂", "亠"), "regular") == dotted
-    assert jiong_lid(("⿵", "𰀃", "亠"), "fangsong") == ("⿱", "一", dotted)
-    assert jiong_lid(dotted, "sans") is None
+    assert jiong_lid(("⿵", "冂", "丄")) == "円"
+    assert jiong_lid(("⿵", "𰀃", "丄")) == ("⿱", "一", "円")
+    assert jiong_lid(("⿵", "冂", "亠")) == dotted
+    assert jiong_lid(("⿵", "𰀃", "亠")) == ("⿱", "一", dotted)
+    assert jiong_lid(dotted) is None
 
 
 def test_a_yue_is_no_host_for_yen():

@@ -5446,9 +5446,9 @@ class Composer:
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
         text = key(node)
         style = getattr(getattr(self.font, "style", None), "name", None)
-        lid = jiong_lid(node, style)
+        lid = jiong_lid(node)
         if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
-                and all(self._leaf_glyph(ch) is not None for ch in ("円", "一") if ch in key(lid))):
+                and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):
             return self._node(lid, region, at_root)
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]

@@ -1571,7 +1571,7 @@ export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
     if (typeof node === 'string') for (const ch of yuDonors(node, style)) out.add(ch)
-    for (const ch of yenSources(node, style)) out.add(ch)
+    for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
       if (node === '負\u{E0102}') for (const ch of '負勹貝') out.add(ch)
@@ -5632,9 +5632,9 @@ export class Composer {
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
     const crown = Array.isArray(node) ? node[CROWN] : undefined
-    const lid = this.separate ? null : jiongLid(node, this.fontStyle)
+    const lid = this.separate ? null : jiongLid(node)
     if (lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
-      && ['円', '一'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
+      && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
     const shrine = shrineJadeParts(this, node, region)
     if (shrine) return shrine
     const auspicious = this.auspiciousInscription(node, region)

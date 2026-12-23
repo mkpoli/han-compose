@@ -161,13 +161,13 @@ it('seats ⿵冂亠 across the middle of 冂 like 円 and expands squashed root 
   expect(lidPart.target[1]).toBeGreaterThan(200)
 })
 
-it('draws a lid under 冂 as 円, or as a dot over a bar where the face writes 亠 so', () => {
+it('draws 丄 under 冂 as 円 and 亠 as a dot over a bar', () => {
   const dotted = ['⿵', '冂', ['⿱', '丶', '㇐']]
-  expect(jiongLid(['⿵', '冂', '亠'], 'woodblock')).toBe('円')
-  expect(jiongLid(['⿵', '𰀃', '亠'], 'sans')).toEqual(['⿱', '一', '円'])
-  expect(jiongLid(['⿵', '冂', '亠'], 'regular')).toEqual(dotted)
-  expect(jiongLid(['⿵', '𰀃', '亠'], 'fangsong')).toEqual(['⿱', '一', dotted])
-  expect(jiongLid(dotted, 'sans')).toBeNull()
+  expect(jiongLid(['⿵', '冂', '丄'])).toBe('円')
+  expect(jiongLid(['⿵', '𰀃', '丄'])).toEqual(['⿱', '一', '円'])
+  expect(jiongLid(['⿵', '冂', '亠'])).toEqual(dotted)
+  expect(jiongLid(['⿵', '𰀃', '亠'])).toEqual(['⿱', '一', dotted])
+  expect(jiongLid(dotted)).toBeNull()
 })
 
 it('takes no 円 from a host that draws 月', () => {

@@ -21,8 +21,6 @@ SWEEP = 0.1
 BAR = 0.49
 #: How far a cell may press the opened-out 円 before the foot of 靑 is cut for it instead.
 STRETCH = 1.35
-#: The faces whose 亠 leads with a dot (丶㇐); the others stand a stem on the bar (丨㇐).
-DOTTED_LID = frozenset({"fangsong", "regular"})
 DOT_BAR = ("⿱", "丶", "㇐")
 
 
@@ -95,19 +93,16 @@ def is_dot_bar(node: object) -> bool:
     return node in (DOT_BAR, ("⿱", "丶", "一"))
 
 
-def jiong_lid(node: object, style: str | None) -> object | None:
-    """What a lid under 冂 or 𰀃 draws: ⿵冂亠 is 円 where the face writes 亠 as 丨㇐, and holds 丶㇐
-    where it writes the dot; ⿵𰀃亠 is either one under 一. None for any other description."""
+def jiong_lid(node: object) -> object | None:
+    """What a lid under 冂 or 𰀃 draws, in every face: ⿵冂丄 is 円 and ⿵冂亠 holds a dot over a
+    bar; under 𰀃 each stands below 一. None for any other description."""
     if type(node) is not tuple or len(node) != 3 or node[0] != "⿵" or node[1] not in ("冂", "𰀃"):
         return None
     child = node[2]
     dot_bar = is_dot_bar(child)
     if not dot_bar and child not in ("亠", "丄"):
         return None
-    if dot_bar:
-        foot: object = ("⿵", "冂", child)
-    else:
-        foot = ("⿵", "冂", DOT_BAR) if child == "亠" and style in DOTTED_LID else "円"
+    foot: object = "円" if child == "丄" else ("⿵", "冂", child if dot_bar else DOT_BAR)
     if node[1] == "𰀃":
         return ("⿱", "一", foot)
     return None if dot_bar else foot
