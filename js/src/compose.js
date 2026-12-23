@@ -1503,6 +1503,60 @@ function recordedDonor(key) {
     (isChain(normalized) ? STROKE_CHAINS[normalized.slice(2, -1)] : null)
 }
 
+/** The four 巳/己/已/㔾 forms (UCV 120–123) that share sibling host frames and slot boxes. */
+const SI_SIBLING_FORMS = /** @type {const} */ (['巳', '己', '已', '㔾'])
+const SI_SIBLING_SET = new Set(SI_SIBLING_FORMS)
+
+/** Copy `node` with the leaf at `path` replaced by `value`, preserving any `.note` modifier.
+ * @param {any} node @param {readonly number[]} path @param {string} value */
+function replaceSiPath(node, path, value) {
+  if (!path.length) return value
+  const copy = [node[0], ...node.slice(1)]
+  copy[1 + path[0]] = replaceSiPath(copy[1 + path[0]], path.slice(1), value)
+  if (node.note) copy.note = node.note
+  return copy
+}
+
+/** Collect depth 1–2 巳/己/已/㔾 leaf sites in `node`, or null when outside 1–2 sites.
+ * @param {any} node @returns {{ path: number[], leaf: string }[] | null} */
+function siSiblingSites(node) {
+  if (!Array.isArray(node)) return null
+  /** @type {{ path: number[], leaf: string }[]} */
+  const sites = []
+  for (let i = 0; i < node.length - 1; i++) {
+    const child = node[1 + i]
+    if (typeof child === 'string' && SI_SIBLING_SET.has(child)) {
+      sites.push({ path: [i], leaf: child })
+    } else if (Array.isArray(child) && child.length >= 3) {
+      for (let j = 0; j < child.length - 1; j++) {
+        const grand = child[1 + j]
+        if (typeof grand === 'string' && SI_SIBLING_SET.has(grand)) {
+          sites.push({ path: [i, j], leaf: grand })
+        }
+      }
+    }
+  }
+  return sites.length >= 1 && sites.length <= 2 ? sites : null
+}
+
+/** Candidate sibling trees for `node` by substituting its 巳/己/已/㔾 sites (uniform first).
+ * @param {any} node @param {{ path: number[], leaf: string }[]} sites */
+function siSiblingCandidates(node, sites) {
+  /** @type {string[][]} */
+  const combos = SI_SIBLING_FORMS.map(f => Array(sites.length).fill(f))
+  if (sites.length === 2) {
+    for (const a of SI_SIBLING_FORMS) for (const b of SI_SIBLING_FORMS) if (a !== b) combos.push([a, b])
+  }
+  const orig = sites.map(s => s.leaf)
+  return combos
+    .filter(repl => repl.some((ch, k) => ch !== orig[k]))
+    .map(repl => {
+      let sibTree = node
+      for (let k = 0; k < sites.length; k++) sibTree = replaceSiPath(sibTree, sites[k].path, repl[k])
+      return { sibTree, repl }
+    })
+}
+
 /** Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E. */
 const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
 const KANGXI_YU_TOP_DONORS = /** @type {const} */ ([
@@ -1549,6 +1603,10 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    const siSites = siSiblingSites(node)
+    if (siSites) {
+      for (const { sibTree } of siSiblingCandidates(node, siSites)) out.add(keyOf(sibTree))
+    }
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
@@ -5691,6 +5749,8 @@ export class Composer {
       })
       return [run.frame, ...inside]
     }
+    const siSib = this.siSibling(node, region)
+    if (siSib) return siSib
     // Before a run of the row is regrouped: ⿰亻丨 is a body in some exports, which would split 亻 and
     // 丨 from different hosts again.
     const personBar = this.personBarRow(node, region)
@@ -10038,6 +10098,88 @@ export class Composer {
         return
       }
     }
+  }
+
+  /** When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native frame and
+   *  unchanged pieces of a sibling character that differs only in those leaves (e.g. ⿻[l,l,.]勹已
+   *  from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻, ⿱⿰㔾巳共 from 巽), placing each
+   *  changed 巳/己/已/㔾 into its sibling's exact slot box. */
+  siSibling(node, region) {
+    if (!this.hosted || !Array.isArray(node) || this.spelled.has(keyOf(node))) return null
+    const sites = siSiblingSites(node)
+    if (!sites) return null
+    for (const { sibTree, repl } of siSiblingCandidates(node, sites)) {
+      const sibChar = this.bySequence(keyOf(sibTree))
+      if (!sibChar || this.excluded(sibChar)) continue
+      const sibOp = sibTree[0]
+      /** @type {any[]} */
+      const rootHosts = []
+      let rootOk = true
+      for (let i = 0; i < sibTree.length - 1; i++) {
+        const h = this.hostsOf(keyOf(sibTree[1 + i]), this.slot(sibOp, i), true)
+          .find(r => r.h === sibChar && r.d === 0 && r.op === sibOp && r.fr && this.cutOf(r))
+        if (!h) { rootOk = false; break }
+        rootHosts.push(h)
+      }
+      if (!rootOk) continue
+      const frame = rootHosts[0].fr
+      const ink = this.ink(sibChar)
+      /** @type {Map<number, { path: number[], want: string, origSib: string }[]>} */
+      const byTop = new Map()
+      for (let k = 0; k < sites.length; k++) {
+        const list = byTop.get(sites[k].path[0]) ?? []
+        list.push({ path: sites[k].path, want: sites[k].leaf, origSib: repl[k] })
+        byTop.set(sites[k].path[0], list)
+      }
+      /** @type {any[]} */
+      const placedParts = []
+      let ok = true
+      for (let i = 0; i < rootHosts.length; i++) {
+        const piece = this.pieceOf(rootHosts[i])
+        const entries = byTop.get(i)
+        if (!entries) {
+          placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
+          continue
+        }
+        if (entries.length === 1 && entries[0].path.length === 1) {
+          const { want, origSib } = entries[0]
+          if (want === origSib) {
+            placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
+          } else {
+            const g = this.excluded(want) ? null : (this.drawnGlyph(want, true) ?? this.borrowedGlyph(want, true))
+            if (!g) { ok = false; break }
+            placedParts.push(placed(g, g.box, mapped(piece.box, frame, region), this.ink(want), `glyph ${want}`))
+          }
+        } else {
+          const sub = sibTree[1 + i]
+          const subOp = sub[0]
+          /** @type {any[]} */
+          const subHosts = []
+          for (let j = 0; j < sub.length - 1; j++) {
+            const subH = this.hostsOf(keyOf(sub[1 + j]), this.slot(subOp, j), true)
+              .find(r => r.h === sibChar && r.d === 1 && r.op === subOp && this.cutOf(r))
+            if (!subH) { ok = false; break }
+            subHosts.push(subH)
+          }
+          if (!ok) break
+          const byJ = new Map(entries.map(e => [e.path[1], e]))
+          for (let j = 0; j < subHosts.length; j++) {
+            const subPiece = this.pieceOf(subHosts[j])
+            const entry = byJ.get(j)
+            if (!entry || entry.want === entry.origSib) {
+              placedParts.push(placed(subPiece, subPiece.box, mapped(subPiece.box, frame, region), ink, `host ${sibChar}`))
+            } else {
+              const g = this.excluded(entry.want) ? null : (this.drawnGlyph(entry.want, true) ?? this.borrowedGlyph(entry.want, true))
+              if (!g) { ok = false; break }
+              placedParts.push(placed(g, g.box, mapped(subPiece.box, frame, region), this.ink(entry.want), `glyph ${entry.want}`))
+            }
+          }
+          if (!ok) break
+        }
+      }
+      if (ok) return placedParts
+    }
+    return null
   }
 
   /** A sequence drawn whole somewhere in the font, in any place but the left or the top (`_instance`). */

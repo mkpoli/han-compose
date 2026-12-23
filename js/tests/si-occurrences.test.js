@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { designedSources, parseTree } from '../src/compose.js'
+import { arity } from '../src/tree.js'
 import { createVariationRegistry } from '../src/variation-registry.js'
 import { siFamily } from '../src/si-catalogue.js'
 import { resolveSiForm, siForms } from '../src/si-forms.js'
@@ -95,4 +97,14 @@ test('every indexed character discovers at least one site with unique paths', ()
     expect(sites.length).toBeGreaterThan(0)
     expect(new Set(sites.map(s => s.path.join('.'))).size).toBe(sites.length)
   }
+})
+
+test('designedSources preloads sibling 巳/己/已/㔾 sequence keys for browser loader', () => {
+  const bao = designedSources(parseTree('⿻[l,l,.]勹已', arity))
+  expect(bao).toContain('⿻[l,l,.]勹己')
+  expect(bao).toContain('⿻[l,l,.]勹巳')
+
+  const xun = designedSources(parseTree('⿱⿰㔾巳共', arity))
+  expect(xun).toContain('⿱⿰己己共')
+  expect(xun).toContain('⿱⿰巳巳共')
 })
