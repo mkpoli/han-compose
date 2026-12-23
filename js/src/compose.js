@@ -5102,6 +5102,8 @@ export class Composer {
    *  part at that scale (`PART_STEMS`). Done before anything is seated in the bay, so clearances
    *  are measured from the stems that are drawn. */
   liftPressedStems(hook, share) {
+    // `plain` draws every part at its own weight.
+    if (!this.weighted && !this.staticFace) return hook
     const [light, heavy] = this.stem0[0], own = hook.part.contours[0]?.width?.[0] ?? light
     const grownBy = Math.abs(heavy - light) / own
     if (!(grownBy > 0) || !(share > 0 && share < 1)) return hook

@@ -602,3 +602,13 @@ it('scales hook bodyShare down to widen the bay for denser inner operands and ca
   expect(hookFloor(glyph, false, 0.40)).toBe(compactBody)
   expect(hookFloor(glyph, false, 0.52)).toBe(wideBody)
 })
+
+it('leaves the stems of a hook frame as pressed in a plain drawing', async () => {
+  const ink = async plain => {
+    const { parts } = await compose(source('pen'), '⿺見自', { fontStyle: 'pen-writing', separate: true, plain })
+    return pathMask(parts[0].d, 512).reduce((sum, value) => sum + value, 0)
+  }
+  // Ink of the frame pressed and never lifted, on a 512-pixel em.
+  expect(Math.abs(await ink(true) - 32546)).toBeLessThan(50)
+  expect(await ink(false)).toBeGreaterThan(34000)
+})
