@@ -36,6 +36,7 @@ export function bundledSource({ load, matches, fallback = null, under = false, n
         hosts: (key, place) => answers(key, remote) ? [] : remote?.hosts(key, place) ?? [],
         places: key => answers(key, remote) ? [] : remote?.places(key) ?? [],
         kin: () => remote?.kin?.() ?? null,
+        siblings: () => remote?.siblings?.() ?? null,
       }
     },
   }

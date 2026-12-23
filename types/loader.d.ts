@@ -32,6 +32,7 @@ export declare function createSource(read: any, { concurrency }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
         identity: (key: any) => any;
     };
 };
@@ -58,6 +59,7 @@ export declare function fromUrl(base: any, { suffix, fetch: get, load }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 /** The largest description drawn. Every sequence BabelStone lists fits: the deepest nest six levels

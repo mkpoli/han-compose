@@ -36,5 +36,6 @@ export declare function customFormsSource({ fallback, load, style }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };

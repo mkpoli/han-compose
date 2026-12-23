@@ -22,6 +22,7 @@ export declare function smallSealSource({ load, fallback }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 export declare function smallSealTemplatesSource({ load, fallback }?: {
@@ -43,6 +44,7 @@ export declare function smallSealTemplatesSource({ load, fallback }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 export {};

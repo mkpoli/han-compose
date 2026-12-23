@@ -20,5 +20,6 @@ export declare const newKoreanSource: ({ load, fallback }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };

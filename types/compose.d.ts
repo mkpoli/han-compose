@@ -141,7 +141,7 @@ export declare class Composer {
     huiColumn: any;
     stroke: any[] | undefined;
     /**
-     * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
+     * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?(), siblings?() }`; `exclude`: characters nothing is taken from (a
      * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
      * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
      * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
@@ -1519,6 +1519,18 @@ export declare class Composer {
         native: any;
         origin: any;
     } | null;
+    /** The first of `trees` the export's sibling table cuts: its character, frame, pieces and the
+     *  pieces inside each operand. False when it cuts none, null where the host lists answer
+     *  instead (an export without the table, a cut it could not index), undefined while a file it needs loads.
+     *  @param {any[]} trees */
+    siblingCut(...trees: any[]): false | {
+        char: any;
+        frame: any;
+        pieces: any[];
+        inner: {
+            [k: string]: any[];
+        };
+    } | null | undefined;
     /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
     siblingForGroup(node: any, region: number[], sites: {
         path: number[];

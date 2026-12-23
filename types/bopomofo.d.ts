@@ -20,6 +20,7 @@ export declare const bopomofoSource: ({ load, fallback, style }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 export {};

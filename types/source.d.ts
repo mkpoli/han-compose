@@ -64,6 +64,7 @@ export declare function sourceFor(sequence: string, { base, fontStyle, rendition
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 /**
@@ -92,5 +93,6 @@ export declare function exportSource(base: string | undefined, { loaders, fetch:
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };

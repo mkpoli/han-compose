@@ -29,5 +29,6 @@ export declare function plainVariantSource({ fallback, style }: {
         hosts: (/** @type {string} */ key: string, /** @type {any} */ place: any) => any;
         places: (/** @type {string} */ key: string) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };

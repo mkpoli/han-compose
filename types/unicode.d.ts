@@ -47,6 +47,7 @@ export declare function unicodeSource({ fallback, load, variation: sequences }?:
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
 export {};

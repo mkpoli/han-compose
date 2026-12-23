@@ -23,5 +23,6 @@ export declare const paletteSource: ({ load, sans, style, fallback, under }?: {
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
         kin: () => any;
+        siblings: () => any;
     };
 };
