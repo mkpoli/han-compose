@@ -1856,6 +1856,9 @@ function siblingGroupSites(node, group) {
   return sites.length >= 1 && sites.length <= 2 ? sites : null
 }
 
+/** Each sibling table's hosts by the sequence they are cut along. */
+const SIBLING_INDEX = new WeakMap()
+
 /** Candidate sibling trees for `node` by substituting its group sites (uniform first).
  * @param {any} node @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
 function siblingGroupCandidates(node, sites, group) {
@@ -2345,7 +2348,7 @@ const tagOf = (object) => {
 
 export class Composer {
   /**
-   * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?() }`; `exclude`: characters nothing is taken from (a
+   * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?(), siblings?() }`; `exclude`: characters nothing is taken from (a
    * character redrawn to test, with its twins); `face`: the box a whole character fills, when those
    * characters change it (the manifest's is the median of `FULL` with none excluded); `separate`:
    * draw operands as individual pieces where possible, including cuts from a matching whole glyph,
@@ -10897,6 +10900,38 @@ export class Composer {
     return placed(g, g.box, fitted(g.box, target, 2.3), this.ink(want), `glyph ${want}`)
   }
 
+  /** The first of `trees` the export's sibling table cuts: its character, frame, pieces and the
+   *  pieces inside each operand. False when it cuts none, null where the host lists answer
+   *  instead (an export without the table, a cut it could not index), undefined while a file it needs loads.
+   *  @param {any[]} trees */
+  siblingCut(...trees) {
+    const table = this.data.siblings?.()
+    if (!table) return this.partial ? undefined : null
+    let bySequence = SIBLING_INDEX.get(table)
+    if (!bySequence) {
+      bySequence = new Map()
+      for (const [char, spellings] of Object.entries(table.hosts))
+        for (const [written, host] of Object.entries(spellings)) bySequence.set(written, { char, host })
+      SIBLING_INDEX.set(table, bySequence)
+    }
+    for (const tree of trees) {
+      const found = bySequence.get(keyOf(tree))
+      if (!found || this.excluded(found.char)) continue
+      if (!found.host) return null
+      const glyph = this.glyph(found.char)
+      if (!glyph) { if (this.partial) return undefined; continue }
+      const { fr, c, in: inner = {}, kv, ikv = [] } = found.host
+      /** @param {number[][]} list @param {any} credited */
+      const pieces = (list, credited) => list.map(indices => {
+        const part = cutContours(glyph, indices)
+        return credited ? kanjivgCut(part) : part
+      })
+      return { char: found.char, frame: fr, pieces: pieces(c, kv),
+        inner: Object.fromEntries(Object.entries(inner).map(([i, list]) => [i, pieces(/** @type {number[][]} */ (list), ikv.includes(+i))])) }
+    }
+    return false
+  }
+
   /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingForGroup(node, region, sites, group) {
     for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
@@ -10908,7 +10943,11 @@ export class Composer {
       let sibChar = null
       /** @type {any[]} */
       let rootHosts = []
-      for (const lookupTree of keyOf(twinTree) === keyOf(sibTree) ? [sibTree] : [sibTree, twinTree]) {
+      const cut = this.siblingCut(sibTree, twinTree)
+      if (cut === undefined) return null
+      if (cut === false) continue
+      if (cut) { sibChar = cut.char; rootHosts = cut.pieces.map(() => ({ fr: cut.frame })) }
+      else for (const lookupTree of keyOf(twinTree) === keyOf(sibTree) ? [sibTree] : [sibTree, twinTree]) {
         const named = this.bySequence(keyOf(lookupTree))
         if (!named || this.excluded(named)) continue
         const op = lookupTree[0]
@@ -10931,7 +10970,7 @@ export class Composer {
       const placedParts = []
       let ok = true
       for (let i = 0; i < rootHosts.length; i++) {
-        const piece = this.pieceOf(rootHosts[i])
+        const piece = cut ? cut.pieces[i] : this.pieceOf(rootHosts[i])
         const entries = byTop.get(i)
         if (!entries) {
           placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
@@ -10962,8 +11001,10 @@ export class Composer {
           const subOp = sub[0]
           /** @type {any[]} */
           const subHosts = []
-          let hasSubHosts = true
-          for (let j = 0; j < sub.length - 1; j++) {
+          const inner = cut?.inner[i]
+          let hasSubHosts = !cut || inner?.length === sub.length - 1
+          if (cut && hasSubHosts) subHosts.push(...inner)
+          for (let j = 0; !cut && j < sub.length - 1; j++) {
             const subH = this.hostsOf(keyOf(sub[1 + j]), this.slot(subOp, j), true)
               .find(r => r.h === sibChar && r.d === 1 && r.op === subOp && this.cutOf(r))
             if (!subH) { hasSubHosts = false; break }
@@ -10972,7 +11013,7 @@ export class Composer {
           if (hasSubHosts) {
             const byJ = new Map(entries.map(e => [e.path[1], e]))
             for (let j = 0; j < subHosts.length; j++) {
-              const subPiece = this.pieceOf(subHosts[j])
+              const subPiece = cut ? subHosts[j] : this.pieceOf(subHosts[j])
               const entry = byJ.get(j)
               if (!entry || entry.want === entry.origSib) {
                 placedParts.push(placed(subPiece, subPiece.box, mapped(subPiece.box, frame, region), ink, `host ${sibChar}`))
@@ -10993,6 +11034,9 @@ export class Composer {
               }
             }
             if (!ok) break
+          } else if (cut) {
+            ok = false
+            break
           } else {
             placedParts.push(...this.node(nodeSub, mapped(piece.box, frame, region)))
           }

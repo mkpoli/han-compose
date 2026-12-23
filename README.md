@@ -142,6 +142,11 @@ KanjiVG, and after checking that every host list it reads lists the hosts the co
 lists, in its order; it needs no `.work/`. `export-web-pack` publishes it, and the folder's version
 gains `+kin`.
 
+`siblings.json` holds the characters a sequence differing only in its 夂, 夊, 攵, 文 or 攴 (or 巳, 己,
+已 or 㔾) takes its frame and other parts from, each cut into the operands of its sequence.
+`export-web OUT --add siblings` writes it into a finished folder made before it, leaving out any
+character whose glyph the folder records differently, and the folder's version gains `+siblings`.
+
 `.work/` must never be uploaded: each of its files would be one more object written. Exclude it
 when copying the folder out:
 

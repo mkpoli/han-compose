@@ -130,6 +130,7 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
         },
         places: key => { const canonical = hostKey(key); return canonical ? Object.keys(hosts[canonical]) : remote?.places(key) ?? [] },
         kin: () => remote?.kin?.() ?? null,
+        siblings: () => remote?.siblings?.() ?? null,
       }
     },
   }
