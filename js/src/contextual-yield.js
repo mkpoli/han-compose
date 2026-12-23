@@ -193,7 +193,8 @@ function retractGroup(group, side, profile, stem) {
 export function yieldFacingProtrusions(a, b, { least = 12, stem = 80, size = GRID_SIZE } = {}) {
   if (!a?.length || !b?.length) return false
   const all = [...a, ...b]
-  if (all.some(p => p.cut) || sameDesignedOrigin(all)) return false
+  // A short entry stroke has no length to give up: drawn in, it bends. Spacing moves its part whole.
+  if (all.some(p => p.cut || p.part?.rigid) || sameDesignedOrigin(all)) return false
   if (!a.some(isYieldablePart) && !b.some(isYieldablePart)) return false
 
   const ringsA = groupRings(a), ringsB = groupRings(b)
