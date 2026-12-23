@@ -59,6 +59,7 @@ An enclosure round a character that no character in the IDS table is written rou
 | ⿸ | ⿱AB | ⿱A⿰BX | `⿸早一` as `⿱日⿰十一` |
 | ⿹ | ⿰AB | ⿰⿱AXB | `⿹好人` as `⿰⿱女人子` |
 | ⿷ | ⿸AB | ⿸A⿱XB | `⿷厘苗` as `⿸厂⿱苗里` |
+| ⿺ | ⿺AB | ⿺A⿰BX | `⿺道也` as `⿺辶⿰首也` |
 
 These layouts are rendering conventions; the examples are constructed and name no encoded character. A character that others are written round keeps the room those characters give it, and a character with a single stroke among its two parts (勹 as `⿰㇒𠃌`, 厂 as `⿱一丿`) stays whole as a frame. So does a character with a part the font cannot draw, and one whose pocket the sequence numbers (`⿴[1]`). The Python composer also draws `⿺` round a character whose right part is itself written round on the lower left (礼 as `⿰礻乚`) as `⿰A⿺BX`.
 

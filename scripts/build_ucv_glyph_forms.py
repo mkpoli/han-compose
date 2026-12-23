@@ -290,7 +290,7 @@ def families():
     for row in read_rows("han-ids.tsv"):
         if len(row) < 3:
             continue
-        ids[row[1]] = [re.sub(r"\([^)]*\)$", "", d) for d in row[2].split(" ") if d]
+        ids[row[1]] = [re.sub(r"(?<!#)\([^)]*\)$", "", d) for d in row[2].split(" ") if d]
     parts = {char: {t for d in ds for t in TOKEN.findall(d) if len(t) == 1 and t != char} for char, ds in ids.items()}
 
     def holding(members):
@@ -303,9 +303,9 @@ def families():
             found |= more
 
     found = {entry: holding(set(a + b)) & set(ids) for entry, (a, b, _, _) in PAIRS.items()}
-    # 黑 also stands written apart: its top as {68} (黙 ⿱⿰{68}犬灬), or 黒's 里 above 灬 (⿱⿰里犬灬).
+    # 黑 also stands written apart: its top as ㇯黑灬 or BabelStone's {68}, or 黒's 里 above 灬.
     # 里 over 火 stands for 黒's top as well (𭴬 ⿱里火), its fire not split from it as 灬.
-    apart = ("{68}", "⿱里火", "⿱里灬")
+    apart = ("㇯黑灬", "{68}", "⿱里火", "⿱里灬")
     found["184"] = holding(found["184"] | {c for c, ds in ids.items() for d in ds
                                           if any(t in d for t in apart) or ("里" in d and "灬" in d)}) & set(ids)
     return {entry: sorted(chars) for entry, chars in found.items()}, spelled(ids)
