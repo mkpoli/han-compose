@@ -46,14 +46,16 @@ function raisedCap(body, spec) {
   return derived(body, [{ ...c, light: move(c.light), heavy: move(c.heavy) }, ...body.contours.slice(1)])
 }
 
-/** @param {any} stroke @param {number[]} body @param {FaceSpec} face */
-function risingEntry(stroke, body, face) {
+/** @param {any} stroke @param {number[]} body @param {FaceSpec} face @param {{ xBoost?: number, yBoost?: number, wBoost?: number, lenBoost?: number }} [comp] */
+function risingEntry(stroke, body, face, { xBoost = 1, yBoost = 1, wBoost = 1, lenBoost = 1 } = {}) {
   const tip = face.join
   const [left, bottom, right, top] = stroke.box
   const w = right - left, h = top - bottom, source = Math.hypot(w, h)
-  const dx = (face.dx ?? 24 / 163) * (body[2] - body[0]), dy = (face.dy ?? 34 / 152) * (body[3] - body[1]), length = Math.hypot(dx, dy)
+  const dx = (face.dx ?? 24 / 163) * (body[2] - body[0]) * xBoost * lenBoost
+  const dy = (face.dy ?? 34 / 152) * (body[3] - body[1]) * yBoost * lenBoost
+  const length = Math.hypot(dx, dy)
   if (!(w > 0 && h > 0 && length > 0)) return null
-  const normal = face.normal ?? Math.sqrt(length / source)
+  const normal = (face.normal ?? Math.sqrt(length / source)) * wBoost
   /** @param {Float64Array} points */
   const fit = points => {
     const out = new Float64Array(points.length)
@@ -80,7 +82,21 @@ export function youChainParts(composer, chain, region, atRoot) {
   if (!stroke) return null
   const glyph = partOf(record)
   const body = face.lift ? raisedCap(glyph, face.lift) : glyph
-  const entry = risingEntry(stroke, glyph.box, face)
+  let comp
+  if (!atRoot) {
+    const bw = body.box[2] - body.box[0], bh = body.box[3] - body.box[1]
+    const fitBox = fitted(body.box, region, composer.C.STRETCH)
+    const sx = bw > 0 ? (fitBox[2] - fitBox[0]) / bw : 1
+    const sy = bh > 0 ? (fitBox[3] - fitBox[1]) / bh : 1
+    const aspect = sy > 0 ? sx / sy : 1
+    comp = {
+      xBoost: aspect < 1 ? Math.min(1.85, Math.pow(1 / aspect, 0.90)) : 1,
+      yBoost: aspect > 1 ? Math.min(1.5, Math.pow(aspect, 0.5)) : 1,
+      wBoost: aspect < 1 ? Math.min(1.45, Math.pow(1 / aspect, 0.45)) : 1,
+      lenBoost: 1.05,
+    }
+  }
+  const entry = risingEntry(stroke, glyph.box, face, comp)
   if (!entry) return null
   const frame = union([body.box, entry.box]), target = atRoot ? mapped(frame, composer.C.face, region) : fitted(frame, region, composer.C.STRETCH)
   return [body, entry].map(part => ({

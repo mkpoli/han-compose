@@ -35,3 +35,12 @@ test('uses the regional reference fallback when a calibrated donor is excluded o
   expect(youChainDonors('#(-乀x1㇇)', 'sans')).toEqual([])
   expect(youChainDonors(korean, 'fangsong')).toContain('刁')
 })
+
+test('compensates rising-entry reach in narrow right-hand compounds', () => {
+  const narrow = { ...face('sans'), C: { face: EM_BOX, STRETCH: 1.6 } }
+  const [soloBody, soloEntry] = youChainParts(narrow, korean, EM_BOX, true)
+  const [bodyPart, rightEntry] = youChainParts(narrow, korean, [380, -80, 960, 760], false)
+  const soloReach = (soloEntry.target[2] - soloEntry.target[0]) / (soloBody.target[2] - soloBody.target[0])
+  const rightReach = (rightEntry.target[2] - rightEntry.target[0]) / (bodyPart.target[2] - bodyPart.target[0])
+  expect(rightReach).toBeGreaterThan(soloReach)
+})
