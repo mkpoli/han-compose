@@ -27,11 +27,13 @@ def test_learned_falls_back_to_the_own_glyph_when_a_host_cut_exceeds_stretch():
     frame = rectangle(120, -60, 880, 760)
     font = SimpleNamespace(glyph={"一": bar, "冂": frame}.get, own=lambda _: True, stem=((80, 80), (80, 80)))
     c = SimpleNamespace(
-        font=font, exclude=set(), reuse=False, standalone=None, hosted=True,
+        font=font, exclude=set(), face=(0, -120, 1000, 880), reuse=False, standalone=None, hosted=True,
         _learned_boxes=lambda op, keys, region: [(120, 330, 880, 415), (180, -55, 840, 295)],
         _host=lambda op, i, child, siblings, box, **kw: (
             (C.Host("元", [rectangle(320, 640, 680, 730)], (0, 0, 100, 100), 0), 0) if i == 0 else None),
         _node=lambda child, box: [C.Placed(rectangle(*box), box, box, origin=f"glyph {child}")],
+        _split_frame=lambda *args: None,
+        _narrow_row=lambda *args: False,
         _kin=lambda *args: None,
         _space=lambda *args: None,
         _stretch=C.Composer._stretch,
@@ -57,6 +59,7 @@ def test_covering_enclosure_shrinks_the_room_and_caps_flat_inner_glyphs(monkeypa
 
     c = SimpleNamespace(font=SimpleNamespace(stem=((80, 80), (80, 80))), exclude=set(),
                         _node=node, _room=lambda op, outer, region: room,
+                        _split_frame=lambda *args: None,
                         _lower_right_frame=lambda *args: None)
     monkeypatch.setattr(C, "_fit_inside",
                         lambda outer, inner, region, stem, **kw: fitted_rooms.append(kw.get("room")) or True)
@@ -85,6 +88,7 @@ def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
         table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0 if unseen else 1, 0))
         layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
         return SimpleNamespace(exclude=set(), face=face, layout=layout,
+                               _form_proxy=lambda *args: None,
                                _form_bases=lambda *args: (), _lower_right_frame=lambda *args: None)
 
     boxes = C.Composer._learned_boxes(composer(True), "⿵", ["𰀃", "亠"], None)
@@ -114,6 +118,7 @@ def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
         _learned_boxes=lambda op, keys, region: [(40, 420, 960, 840), (334, 367, 623, 456)],
         _host=lambda *args, **kw: None,
         _node=node,
+        _split_frame=lambda *args: None,
         _room=lambda op, outer_group, region: opening,
         _enclosed_room=lambda *args: None,
         _kin=lambda *args: None,
