@@ -37,3 +37,12 @@ export declare function cutTopErDonor(glyph: Glyph | null | undefined, mode: 'to
  * @returns {number | null}
  */
 export declare function erFoot(glyph: Glyph, region: number[]): number | null;
+/**
+ * Whether the rightmost contour whose center falls inside `region` contains any curve command
+ * (`Q` or `C`), as opposed to a sharp pure-polygon L-corner (`M1L1L1L1L1L1`, e.g. Plangothic's
+ * `𱦎`). Returns `null` when no contour center falls inside `region`.
+ * @param {Glyph} glyph
+ * @param {number[]} region
+ * @returns {boolean | null}
+ */
+export declare function erCurved(glyph: Glyph, region: number[]): boolean | null;

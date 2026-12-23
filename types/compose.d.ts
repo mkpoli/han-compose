@@ -337,7 +337,7 @@ export declare class Composer {
     /** The foot width between this face's 儿 and 八, or null where it does not tell them apart. */
     erScale(): {
         mid: number;
-    } | null;
+    } | null | undefined;
     /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
      *  or the topmost path of a compound operand beside or below it. @param {any} node */
     hasTopEr(node: any): any;
