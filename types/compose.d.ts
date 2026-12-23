@@ -1303,6 +1303,14 @@ export declare class Composer {
     yuHostCut(op: any, index: any, node: any, siblings: any, box: any, isPlaced: any): {
         cut: any;
     } | null;
+    /** Whether a cut keeps only a scrap of `node`: fewer outlines than the face's own glyph of it, and
+     *  under `FRAGMENT` of their points. FangSong's 錢 joins its two 戈, and the cut of one is its dot.
+     *  @param {any} node @param {{contours:{light:ArrayLike<number>}[]}} piece */
+    fragment(node: any, piece: {
+        contours: {
+            light: ArrayLike<number>;
+        }[];
+    }): boolean;
     /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
     host(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
     /** A described character that holds 天, drawn from its own two parts where it has them, with the first
