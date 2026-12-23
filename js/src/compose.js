@@ -19,7 +19,7 @@ import { u26201Part, yaoPart } from './u26201-part.js'
 import { ratePart, rateParts } from './rate-drawing.js'
 import { containsRateForm, rateRenderChoice, rateFormsFor } from './rate-forms.js'
 import { checkedHook, clearHookContacts, markHook } from './directional-enclosures.js'
-import { hookFloor } from './hook-floor.js'
+import { hookFloor, liftHookStems } from './hook-floor.js'
 import { balanceHookRows, balancePenCanopy, fitBareHookRow, fitCanopyHead } from './canopy-layout.js'
 import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
@@ -454,6 +454,8 @@ const PLACE_AXIS = { L: 0, C: 0, R: 0, T: 1, M: 1, B: 1 }
 /** The most of its grown heavy master a static part takes: three quarters of the outline's 20-unit
  *  growth keeps thin counters open, where the full growth closes them into hairlines. */
 const STATIC_WEIGHT = 0.75
+// The power of its scale a pressed stem's width follows where the export states none, as `PART_STEMS`.
+const PRESSED_STEM_POWER = 0.35
 /** 山 has no counter to close. Its own glyph shrunk to about a third, over 糸 in a column of
  *  ⿲彳⿱山糸攵 or ⿲彳⿱山糸亍, may take its grown master this far to keep the stroke of the parts beside it. */
 const SHAN_REACH = 1.5
@@ -4261,7 +4263,7 @@ export class Composer {
           const baseline = inset(hooked.previous)[1] + (hooked.room[1] - hooked.previous[1])
           box[3] += baseline - box[1]
           box[1] = baseline
-          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && !hooked.counterFit.origin) }
           if (hooked.openStem && hooked.parts.length === 1) {
             const pair = Symbol()
             hooked.parts[0].hookPair = innerPart.hookPair = pair
@@ -4275,7 +4277,7 @@ export class Composer {
           (x1 - f[0]) / width, 1 - (y0 - f[1]) / height], depth + 1)
         for (let i = firstInner; i < out.length; i++) {
           out[i].fixed = true
-          if (hooked.openStem) out[i].balanceWeight = true
+          out[i].balanceWeight = hooked.openStem || hooked.weighs
         }
         if (hooked.openStem && hooked.parts.length === 1 && out.length - firstInner === 1) {
           const pair = Symbol()
@@ -5096,6 +5098,23 @@ export class Composer {
     }
   }
 
+  /** A hook frame pressed to `share` of its width, its stems brought to the width the font gives a
+   *  part at that scale (`PART_STEMS`). Done before anything is seated in the bay, so clearances
+   *  are measured from the stems that are drawn. */
+  liftPressedStems(hook, share) {
+    const [light, heavy] = this.stem0[0], own = hook.part.contours[0]?.width?.[0] ?? light
+    const grownBy = Math.abs(heavy - light) / own
+    if (!(grownBy > 0) || !(share > 0 && share < 1)) return hook
+    const power = this.C.PART_STEMS?.[0] ?? PRESSED_STEM_POWER
+    const lift = Math.min(this.C.WEIGHT_GROWTH ?? STATIC_WEIGHT, (share ** (power - 1) - 1) / grownBy)
+    // A face whose contours wind the other way has its heavy master inside the light one.
+    const ink = weight => raster([{ ...placed(hook.part, hook.part.box, hook.part.box, 1, ''), weight }], 64)
+      .reduce((sum, value) => sum + value, 0)
+    const growth = ink([1, 0]) - ink([0, 0])
+    if (!growth) return hook
+    return liftHookStems(hook, growth > 0 ? lift : -lift, share, lift * grownBy * own * share / 2)
+  }
+
   /** Select a verified low hook only after the face's contextual forms have had priority. */
   hookFrame(node, region, atRoot) {
     if (this.measuringHookInk) return null
@@ -5151,8 +5170,12 @@ export class Composer {
     const bodyShare = outerInk > 0 && innerInk > 0
       ? Math.min(0.52, Math.max(0.39, outerInk / (outerInk + innerInk) + 0.07))
       : 0.52
-    const hook = hookFloor(glyph, openStem || Boolean(u322c4Frame), bodyShare)
-    if (!hook) return null
+    const stemOnly = openStem || Boolean(u322c4Frame)
+    const pressed = hookFloor(glyph, stemOnly, bodyShare)
+    if (!pressed) return null
+    const hook = stemOnly ? pressed : this.liftPressedStems(pressed, bodyShare)
+    // The inner part is weighted with the frame where the export states the stems its parts take.
+    const weighs = !stemOnly && Boolean(this.C.PART_STEMS)
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)
       return { ...placed(part, part.box, target, partInk(part), `enclosing ${char}`), fixed: true,
@@ -5203,20 +5226,20 @@ export class Composer {
             ...c, light: c.light.map((v, i) => v + 0.14 * (c.heavy[i] - v)),
           })))
         }
-        return { parts, room: fittedSeat, previous: room, openStem,
+        return { parts, room: fittedSeat, previous: room, openStem, weighs,
           counterFit: { part, source: part.box, origin: 'host 馗' } }
       }
     }
     if (counterFit) {
       const previous = room
       room = [room[0], room[1], room[2], room[3] + (room[3] - room[1]) * counterFit.factor]
-      return { parts, room, previous, counterFit, openStem }
+      return { parts, room, previous, counterFit, openStem, weighs }
     }
     if (inner && !(openStem && isHookCounter(node[2])) && !this.excluded(node[2]) && (fullRoom[3] - Math.min(fullRoom[1], room[1])) > (room[3] - room[1]) * 1.08) {
       const baySeat = this.seatInHookBay(parts, hook, glyph.box, node[1], node[2], inner, fullRoom, room, region)
-      if (baySeat) return { parts, ...baySeat, openStem }
+      if (baySeat) return { parts, ...baySeat, openStem, weighs }
     }
-    return { parts, room, openStem }
+    return { parts, room, openStem, weighs }
   }
 
   /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
@@ -6314,11 +6337,12 @@ export class Composer {
     if (hooked) {
       if (hooked.counterFit) {
         const { part, source, ink } = hooked.counterFit
-        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, ...(hooked.openStem ? { balanceWeight: true } : {}) }
+        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && !hooked.counterFit.origin) }
         if (hooked.openStem && hooked.parts.length === 1) {
           const pair = Symbol()
           hooked.parts[0].hookPair = innerPart.hookPair = pair
         }
+        if (innerPart.balanceWeight && !hooked.openStem) this.sweeps.push([hooked.parts, [innerPart]])
         return [...hooked.parts, innerPart]
       }
       const inner = this.node(node[2], hooked.room)
@@ -6327,12 +6351,13 @@ export class Composer {
       }
       for (const part of inner) {
         part.fixed = true
-        if (hooked.openStem) part.balanceWeight = true
+        part.balanceWeight = hooked.openStem || hooked.weighs
       }
       if (hooked.openStem && hooked.parts.length === 1 && inner.length === 1) {
         const pair = Symbol()
         hooked.parts[0].hookPair = inner[0].hookPair = pair
       }
+      if (hooked.weighs && !hooked.openStem) this.sweeps.push([hooked.parts, inner])
       return [...hooked.parts, ...inner]
     }
     const llHost = op === '⿺' ? this.cutLowerLeftHost(node, region, atRoot) : null

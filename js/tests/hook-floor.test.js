@@ -156,12 +156,12 @@ it('seats 自 near the horizontal floor while clearing the upturned tip', async 
 })
 
 it('opens short counters upward while keeping their baseline, width and crossbar thickness', async () => {
-  // Previous placement in font units and vertical stroke sections on a 512-pixel em.
+  // Previous baseline and height, and the width beside the lifted stem, in font units, with vertical stroke sections on a 512-pixel em.
   for (const [face, style, sequence, top, width, height, expectedShare, bars] of [
-    ['serif', 'serif', '⿺⿱夂見自', 193.16, 365.43, 642.30, 0.804, [10, 11, 11, 10, 11]],
-    ['pen', 'pen-writing', '⿺𡕚自', 148.99, 389.91, 680.17, 0.804, [14, 19, 17, 17, 18]],
-    ['pen', 'pen-writing', '⿺見自', 162.51, 383.90, 547.51, 0.711, [12, 15, 13, 14, 15]],
-    ['pen', 'pen-writing', '⿺見日', 162.74, 383.68, 547.35, 0.637, [16, 17, 17]],
+    ['serif', 'serif', '⿺⿱夂見自', 193.16, 355.75, 642.30, 0.804, [10, 11, 11, 10, 11]],
+    ['pen', 'pen-writing', '⿺𡕚自', 148.99, 381.6, 680.17, 0.804, [12, 19, 17, 17, 18]],
+    ['pen', 'pen-writing', '⿺見自', 162.51, 376.7, 547.51, 0.711, [10, 15, 13, 14, 15]],
+    ['pen', 'pen-writing', '⿺見日', 162.74, 376.5, 547.35, 0.637, [16, 17, 17]],
   ]) {
     const { parts } = await compose(source(face), sequence, { separate: true, fontStyle: style })
     const [x, y, w, h] = parts.at(-1).box
@@ -198,10 +198,10 @@ it('opens three bands for 目 and leaves the gap above the roof intact for 白 a
 })
 
 it('opens the editable cells for 見自 and 見日 above their original inset baselines', async () => {
-  // Cell left, width and baseline in the Kureedo export on main (37c86487).
+  // Cell left and width beside the lifted stem, and the baseline on main (37c86487), in the Kureedo export.
   for (const [char, left, width, baseline, heightShare] of [
-    ['自', 487.42, 370.08, 700.17, 0.686],
-    ['日', 487.43, 369.87, 700.24, 0.614],
+    ['自', 494.46, 363.17, 700.17, 0.686],
+    ['日', 494.46, 362.97, 700.24, 0.614],
   ]) {
     const { parts: [frame, inner] } = await compose(source('pen'), '⿺見' + char, {
       fontStyle: 'pen-writing', layout: 'cells', separate: true,
@@ -302,16 +302,17 @@ for (const [face, style, outer, priorHeight] of [
 }
 
 // Prior revision (cc86b525) inner ink measurements in a 1000-unit em. Compare centres
-// separately from widths so a bigger drawing cannot stand in for a shift.
+// separately from widths so a bigger drawing cannot stand in for a shift. The Sans sizes and the
+// Regular 先 position are those of the bay beside the lifted stem.
 it('positions 首 for the face and the silhouette of its hook', async () => {
   for (const [face, style, outer, x, y, w, h, changes] of [
-    ['sans', 'sans', '先', 477.5, 173.6, 458.5, 630.4, ['up']],
-    ['sans', 'sans', '亀', 475.9, 174.2, 469.3, 645.4, ['up']],
+    ['sans', 'sans', '先', 485.9, 185.1, 441.8, 607.4, ['up']],
+    ['sans', 'sans', '亀', 481.5, 181.9, 458.2, 630.1, ['up']],
     ['serif', 'serif', '先', 476.2, 140.9, 461.5, 639.8, ['larger']],
     ['serif', 'serif', '龜', 477.2, 184.1, 461.5, 639.6, ['up']],
     ['fang', 'fangsong', '先', 455.2, 43.4, 438.7, 711.8, ['larger', 'right', 'down']],
     ['fang', 'fangsong', '亀', 457.4, 44.0, 484.5, 786.2, ['larger']],
-    ['reg', 'regular', '先', 438.1, 46.9, 425.5, 771.1, ['unchanged']],
+    ['reg', 'regular', '先', 442.4, 46.9, 425.5, 771.1, ['unchanged']],
     ['reg', 'regular', '亀', 465.5, 42.0, 444.6, 805.8, ['left', 'up']],
     ['pen', 'pen-writing', '先', 453.5, 62.9, 445.3, 689.0, ['larger', 'down']],
     ['pen', 'pen-writing', '龜', 464.3, 70.2, 478.8, 740.8, ['lighter']],
