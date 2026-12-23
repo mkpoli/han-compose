@@ -274,6 +274,10 @@
       "types": "./types/shi-part.d.ts",
       "default": "./src/shi-part.js"
     },
+    "./gao-forms": {
+      "types": "./types/gao-forms.d.ts",
+      "default": "./src/gao-forms.js"
+    },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",
       "default": "./src/variation-registry.js"
@@ -320,5 +324,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "57172ec43205798e2edea96fb13e1df314d9ee98"
+  "gitHead": "f86171ab0091f7d13930ff3fe2a259f0b7612285"
 }

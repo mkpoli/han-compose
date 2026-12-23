@@ -219,6 +219,9 @@ export declare class Composer {
     /** Native record differentiating plain 羽 (冫 ticks) and Kangxi 羽 (羽󠄀/羽︀/羽, ノノ slants)
      *  on brush faces that only carry one of the two standalone glyphs. */
     yuFormRecord(key: any, needGlyph?: boolean): any;
+    /** The record of a 告 whose stem a form names (`gao-forms.js`): 告's own outline with that stem,
+     *  laid out as 告 is. */
+    gaoFormRecord(key: any, needGlyph?: boolean): any;
     /**
      * The record of a character under a variation selector: its own outline, laid out as its base is.
      * The export records a variation sequence's outline alone, so what the layout reads of it (its
