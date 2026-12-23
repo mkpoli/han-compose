@@ -17,14 +17,11 @@ export type FaceSpec = {
 };
 /** @param {string} chain @param {string} style */
 export declare function youChainDonors(chain: string, style: string): string[];
-/** Attach the face's rising entry hook onto an existing native positional cut of `又`
- *  (e.g. an R cut from 叹/汉, a B cut from 受/友, or an L cut from 欢/双) in its own
- *  uncompressed coordinate space.
- *  @param {import('./compose.js').Composer} composer @param {any} piece */
-export declare function youHookPiece(composer: import('./compose.js').Composer, piece: any): {
-    contours: any[];
-    box: number[];
-} | null;
+/** Attach the face's rising entry onto a native positional cut of `又` (R of 叹, B of 受, L of 欢), at
+ *  the head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
+ *  beside it. A cut its face already draws with the entry is returned as it is.
+ *  @param {import('./compose.js').Composer} composer @param {any} cut */
+export declare function youHookPiece(composer: import('./compose.js').Composer, cut: any): any;
 /** @param {import('./compose.js').Composer} composer @param {string} chain @param {number[]} region @param {boolean} atRoot */
 export declare function youChainParts(composer: import('./compose.js').Composer, chain: string, region: number[], atRoot: boolean): {
     part: any;
