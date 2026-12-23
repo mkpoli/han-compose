@@ -72,6 +72,7 @@ export function plainVariantSource({ fallback, style }) {
         hosts: (/** @type {string} */ key, /** @type {any} */ place) => remote.hosts(keyOf(key), place),
         places: (/** @type {string} */ key) => remote.places(keyOf(key)),
         kin: () => remote.kin?.() ?? null,
+        siblings: () => remote.siblings?.() ?? null,
       }
     },
   }

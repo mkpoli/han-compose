@@ -424,7 +424,8 @@ def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXP
     the shards they fall in; `--add variants` does the same for every variation sequence the main
     font draws with a glyph of its own (`web_export.variants`), and `export-web-pack` lists them in
     `variants.json`. `--add kin` writes the kin table (`web_export.add_kin`), which
-    `export-web-pack` publishes as `kin.json`. `--dry-run` reports how many keys and shards that is
+    `export-web-pack` publishes as `kin.json`, and `--add siblings` the sibling hosts' cuts
+    (`web_export.add_siblings`), published as `siblings.json`. `--dry-run` reports how many keys and shards that is
     and writes nothing."""
     from han_compose import web_export
 
@@ -432,12 +433,13 @@ def export_web(out: Path, parity: int = 0, held_out: int = 0, workers: int = EXP
     _require_layout(composer, style)
     if add:
         sets = {"letters": web_export.letters, "variants": web_export.variants}
-        if add not in (*sets, "kin"):
-            raise typer.BadParameter(f"--add takes letters, variants or kin, not {add}.")
+        if add not in (*sets, "kin", "siblings"):
+            raise typer.BadParameter(f"--add takes letters, variants, kin or siblings, not {add}.")
         log = lambda line: print(line, flush=True)
         try:
-            if add == "kin":
-                print(json.dumps(web_export.add_kin(composer, out, dry_run=dry_run, log=log)))
+            if add in ("kin", "siblings"):
+                write = web_export.add_kin if add == "kin" else web_export.add_siblings
+                print(json.dumps(write(composer, out, dry_run=dry_run, log=log)))
                 return
             result = web_export.add(composer, out, sets[add](composer.font), add, dry_run=dry_run, log=log)
         except web_export.AddError as error:
