@@ -1012,6 +1012,10 @@ const REGULAR_MEN = ['闸', {
 const FANGSONG_QI = ['齋', {
   '9dba1b5ff7e49d8a575ed8c84a4146d420a6b24b2cb6bf3d1b38d6de26c4cf21': [0, 1, 5, 7, 8, 9],
 }]
+// FangSong lacks ⿸[0] host cuts for 戸/户/戶; 扇 provides the native enclosing 户 frame and open room.
+const FANGSONG_HU = ['扇', {
+  'eca74f9acb2ce7907a6e292848a70388be468c4beca8f33d718038179cc89a81': [0, 5, 6],
+}]
 // FangSong and Woodblock 几/凡 have narrow openings; 风 provides a wide enclosing 几 frame.
 const WOODBLOCK_JI_HASH = 'adadcc302d4e451e3ce93c530f0b2ee56b7235952908119f17060477de04ebdb'
 const FANGSONG_JI = ['风', {
@@ -1373,6 +1377,7 @@ function counterBox(outer, inner, nested, style) {
 
 const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'fangsong') return FANGSONG_QI
+  if (op === '⿸' && (outer === '戸' || outer === '户' || outer === '戶') && style === 'fangsong') return FANGSONG_HU
   if (op === '⿵' && outer === '几' && (style === 'fangsong' || style === 'woodblock')) return FANGSONG_JI
   if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
   if (op === '⿵' && outer === '网' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return WANG_COMPRESSED
