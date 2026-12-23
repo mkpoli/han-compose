@@ -76,6 +76,27 @@ def _transform(
     return compose.Contour(ct.ops, move(ct.light), move(ct.heavy))
 
 
+def _bar_y_at_x(body_cts: list[compose.Contour], cx: float, body_y0: float, body_y1: float) -> tuple[float, float]:
+    """Return (y_bot, y_top) of the upper horizontal stroke of `body_cts` at vertical line x = cx."""
+    ys: list[float] = []
+    min_y = body_y0 + 0.55 * (body_y1 - body_y0)
+    for ct in body_cts:
+        pts = ct.light
+        n = len(pts)
+        for i in range(n):
+            x0, y0 = float(pts[i, 0]), float(pts[i, 1])
+            x1, y1 = float(pts[(i + 1) % n, 0]), float(pts[(i + 1) % n, 1])
+            if (x0 <= cx <= x1) or (x1 <= cx <= x0):
+                if abs(x1 - x0) > 1e-6:
+                    y = y0 + ((cx - x0) / (x1 - x0)) * (y1 - y0)
+                    if y > min_y:
+                        ys.append(y)
+    ys.sort()
+    if len(ys) >= 2:
+        return ys[-2], ys[-1]
+    return body_y1 - 20.0, body_y1
+
+
 def build_face(style: str) -> dict[str, list]:
     font = compose.Font.of(style)
     g_rad = font.glyph("礻")
@@ -153,7 +174,11 @@ def build_face(style: str) -> dict[str, list]:
             bx0, by0, bx1, by1 = _bbox(bar_ct)
             target_w = 0.68 * body_w
             sx = target_w / max(bx1 - bx0, 1.0)
-            sy = min(1.0, max(0.78, sx * 1.15))
+            if style == "pen-writing":
+                # Pen-writing's 示 top bar is noticeably heavier than 礻's ㇇ bar; thin it to match.
+                sy = 0.62
+            else:
+                sy = min(1.0, max(0.78, sx * 1.15))
             bar_h = (by1 - by0) * sy
             if style in ("sans", "serif"):
                 target_y0 = orig_top_y1 - bar_h - 28.0
@@ -166,19 +191,22 @@ def build_face(style: str) -> dict[str, list]:
         bar_part = compose.Part([*body_cts, new_bar])
 
     if style in ("sans", "serif"):
-        # Sans and serif native 礻 already draw a small vertical top stroke.
+        # Sans and serif native 礻 already draw a small vertical top stroke touching ㇇.
         vertical_part = g_rad
     else:
         g_gun = font.glyph("丨")
         assert g_gun is not None
         gun_ct = g_gun.contours[0]
         gx0, gy0, gx1, gy1 = _bbox(gun_ct)
-        target_vh = 0.25 * (orig_top_y1 - body_y0)
+        cx = body_x0 + (0.55 if style == "woodblock" else 0.54) * body_w
+        bar_bot, bar_top = _bar_y_at_x(body_cts, cx, body_y0, body_y1)
+        # Plug bottom of 丨 cleanly into the middle of ㇇'s top bar to form 亠.
+        ty0 = 0.5 * (bar_bot + bar_top)
+        target_top = max(orig_top_y1 + 10.0, bar_top + 0.24 * (orig_top_y1 - body_y0))
+        target_vh = target_top - ty0
         sy = target_vh / max(gy1 - gy0, 1.0)
         sx = 0.82 if style == "regular" else 0.90
         vw = (gx1 - gx0) * sx
-        cx = body_x0 + (0.55 if style == "woodblock" else 0.54) * body_w
-        ty0 = body_y1 + (18.0 if style == "woodblock" else 14.0)
         new_vert = _transform(gun_ct, gx0, gy0, cx - vw / 2, ty0, sx, sy)
         vertical_part = compose.Part([*body_cts, new_vert])
 
