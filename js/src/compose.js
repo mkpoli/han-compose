@@ -67,6 +67,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
+import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1503,21 +1504,11 @@ function recordedDonor(key) {
     (isChain(normalized) ? STROKE_CHAINS[normalized.slice(2, -1)] : null)
 }
 
-/** Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E. */
-const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
-const KANGXI_YU_TOP_DONORS = /** @type {const} */ ([
-  ['翣', 500],
-  ['羿', 350],
-])
-
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
-    if (typeof node === 'string' && KANGXI_YU.has(node)) {
-      if (style === 'sans' || style === 'serif') { out.add('翣'); out.add('羿') }
-      else out.add('羽')
-    }
+    if (typeof node === 'string') for (const ch of yuDonors(node, style)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
       if (node === '負\u{E0102}') for (const ch of '負勹貝') out.add(ch)
@@ -2226,7 +2217,7 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -2243,6 +2234,49 @@ export class Composer {
     const { s: _sequence, e: _described, a: _forms, P: _places, ...record } = this.rec(base, needGlyph) ?? {}
     return record.G ? record : null
   }
+  /** Native record differentiating plain 羽 (冫 ticks) and Kangxi 羽 (羽󠄀/羽︀/羽, ノノ slants)
+   *  on brush faces that only carry one of the two standalone glyphs. */
+  yuFormRecord(key, needGlyph = true) {
+    if (!isPlainYu(key) && !isKangxiYu(key)) return null
+    const faceStyle = this.data.manifest?.style ?? this.fontStyle
+    if (faceStyle === 'sans' || faceStyle === 'serif') return null
+    if (this.excluded('羽')) return null
+    const baseMeta = this.data.rec('羽', false)
+    if (!baseMeta) return null
+    const wrap = part => {
+      if (!part) return null
+      const { s: _sequence, e: _described, a: _forms, ...meta } = baseMeta
+      return { ...meta, G: { b: part.box, p: [], v: 1, _part: part }, ink: partInk(part), o: part.contours.length }
+    }
+    const rawGlyph = ch => {
+      if (this.excluded(ch)) return null
+      const rec = this.data.rec(ch, true)
+      return rec?.G?.v === 1 ? partOf(rec.G) : null
+    }
+    if (isPlainYu(key)) {
+      if (faceStyle !== 'woodblock') return null
+      if (!needGlyph) return baseMeta
+      return wrap(twinXiWings(rawGlyph('习'), false))
+    }
+    // Kangxi 羽 (羽󠄀, 羽︀, 羽) on brush faces: woodblock's own 羽 already draws ノノ;
+    // fangsong/regular/pen-writing synthesize native ノノ rather than falling back to foreign Jigmo.
+    if (!needGlyph) {
+      const { s: _sequence, e: _described, a: _forms, ...meta } = baseMeta
+      return Object.keys(meta).length ? meta : null
+    }
+    if (faceStyle === 'woodblock') {
+      const own = this.data.rec('羽', true)
+      if (!own?.G) return null
+      const { s: _sequence, e: _described, a: _forms, ...meta } = baseMeta
+      return { ...meta, o: own.G.p.length, G: own.G }
+    }
+    if (faceStyle === 'fangsong') return wrap(twinXiSlants(rawGlyph('习'), rawGlyph('彡')))
+    if (faceStyle === 'regular' || faceStyle === 'pen-writing') {
+      return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彡'), 'slants'))
+    }
+    return null
+  }
+
   /**
    * The record of a character under a variation selector: its own outline, laid out as its base is.
    * The export records a variation sequence's outline alone, so what the layout reads of it (its
@@ -7584,22 +7618,37 @@ export class Composer {
     return null
   }
 
-  /** Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form). */
-  kangxiYuTopCut(box) {
-    let best = null, bestStretch = Infinity
-    for (const [char, minY] of KANGXI_YU_TOP_DONORS) {
-      if (this.excluded(char)) continue
-      const record = this.glyphRecord(char)
-      if (!record || record.v !== 1) continue
-      const glyph = partOf(record)
-      const top = glyph.contours.filter(c => pointsBox(c.light)[1] > minY)
-      if (top.length < 6) continue
-      const piece = derived(glyph, top)
-      if (piece.box[2] - piece.box[0] <= 500 || piece.box[3] - piece.box[1] <= 200) continue
-      const stretch = stretchOf(piece.box, box)
-      if (stretch < bestStretch) { bestStretch = stretch; best = { record: { h: char, op: '⿱', w: true }, piece } }
+  /** Top-position 羽 / Kangxi 羽 cut differentiated across all six faces. */
+  yuTopCut(op, index, node, siblings, box, isPlaced) {
+    const faceStyle = this.data.manifest?.style ?? this.fontStyle
+    const rawGlyph = ch => {
+      if (this.excluded(ch)) return null
+      const rec = this.data.rec(ch, true)
+      return rec?.G?.v === 1 ? partOf(rec.G) : null
     }
-    return best
+    if (isKangxiYu(node)) {
+      if (faceStyle === 'sans' || faceStyle === 'serif') {
+        return sansSerifKangxiYuTop(this, box, stretchOf, partOf)
+      }
+      if (faceStyle === 'regular' || faceStyle === 'kaisho') {
+        const piece = swapYuInners(rawGlyph('羿'), rawGlyph('彡'), 'slants', 350)
+        return piece ? { record: { h: '羿', op: '⿱', wh: true }, piece } : null
+      }
+      // woodblock, fangsong, pen-writing: native top-羽 hosts already draw Kangxi ノノ.
+      const found = this.ranked(op, index, '羽', siblings, box, isPlaced)[0]?.[1]
+      return found ?? null
+    }
+    if (isPlainYu(node)) {
+      if (faceStyle === 'woodblock' || faceStyle === 'fangsong') {
+        const piece = twinXiWings(rawGlyph('习'), true)
+        return piece ? { record: { h: '习', op: '⿱', wh: true }, piece } : null
+      }
+      if (faceStyle === 'pen-writing') {
+        const piece = swapYuInners(rawGlyph('翠'), rawGlyph('羽'), 'ticks', 440)
+        return piece ? { record: { h: '翠', op: '⿱', wh: true }, piece } : null
+      }
+    }
+    return null
   }
 
   /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
@@ -7607,19 +7656,11 @@ export class Composer {
     // A forced operand is drawn from its own IDS, not replaced by a host's cut. A direct 艹 is
     // exempt: its form is placed by the caller, or the face's own cut is the connected component.
     if (!(typeof node === 'string' && node === '艹') && this.forced(node)) return null
-    // Kangxi 羽 (羽󠄀, 羽︀, 羽) at top position takes a native flat top-羽 cut rather than squeezing
-    // the standalone square glyph (which clamps its width and thins its strokes).
-    if (this.hosted && typeof node === 'string' && KANGXI_YU.has(node) && (op === '⿱' || op === '⿳') && index === 0) {
-      const faceStyle = this.data.manifest?.style ?? this.fontStyle
-      if (faceStyle === 'sans' || faceStyle === 'serif') {
-        const cut = this.kangxiYuTopCut(box)
-        if (cut) return cut
-      } else {
-        const baseHost = this.host(op, index, '羽', siblings, box, isPlaced)
-        if (baseHost) return baseHost
-        const cut = this.kangxiYuTopCut(box)
-        if (cut) return cut
-      }
+    // Differentiate plain 羽 (冫 ticks) and Kangxi 羽 (羽󠄀, 羽︀, 羽, ノノ slants) at top position
+    // across all six faces so both forms draw with native top proportions and stroke weight.
+    if (this.hosted && typeof node === 'string' && (isKangxiYu(node) || isPlainYu(node)) && (op === '⿱' || op === '⿳') && index === 0) {
+      const cut = this.yuTopCut(op, index, node, siblings, box, isPlaced)
+      if (cut) return cut
     }
     // An ideograph of `FOOTLESS` is cut from the form its character takes in this place, which the
     // face draws at the width and weight of the place, before its whole glyph is squeezed into it.
