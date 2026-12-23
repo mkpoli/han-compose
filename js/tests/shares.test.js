@@ -365,3 +365,26 @@ it('keeps flanking horizontal frame pairs (⿲ A B C where ⿰ A C is encoded) a
   expect(out.parts).toHaveLength(3)
   expect(out.parts[2].box[2] / 1000).toBeLessThan(0.38)
 })
+
+it('geometrically cuts native outer frame and inner bay from an uncut ⿺0 host when no pre-cut host exists', async () => {
+  // Own outer glyph 风 (3 contours: left stroke, top bar, right sweep) and an uncut ⿺0 host 飐
+  // containing the same 3 outer contours plus 2 inner contours in the upper-right bay.
+  const outer = character('风', [[40, -80, 160, 800], [140, 730, 820, 800], [740, -70, 960, 800]])
+  const host = character('飐', [
+    [40, -80, 160, 800], [140, 730, 460, 800], [420, -70, 960, 40], // 3 outer 风 contours
+    [600, 140, 920, 480], [720, 480, 780, 820], // 2 inner 占 contours
+  ])
+  const inner = character('只', [[200, 100, 800, 750]])
+  const entries = { 风: outer, 飐: host, 只: inner }
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+    ...shards('p', [['⿺0\t风', [{ h: '飐', i: 0, op: '⿺', ok: ['占'], v: 1 }]]]),
+  }
+  const out = await compose(sourceOf(input), '⿺风只', { fontStyle: 'sans', separate: true })
+  expect(out.parts[0].origin).toBe('host 飐')
+  // Outer frame spans the full sweeping width (~92% em), while inner sits in the upper-right bay.
+  expect(out.parts[0].box[2] / 1000).toBeGreaterThan(0.85)
+  expect(out.parts[1].box[0] / 1000).toBeGreaterThan(0.50)
+})
