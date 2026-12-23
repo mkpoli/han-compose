@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid, yenTwin } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, yenCells, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -186,4 +186,14 @@ it('reads a dotted foot beside its 円 twin', () => {
   expect(yenTwin(['⿱', '艹', ['⿱', '龶', ['⿵', '冂', '亠']]])).toEqual({ twin, foot: dotted })
   expect(yenTwin(['⿱', '𦬒', ['⿵', '𰀃', '丄']])).toEqual({ twin, foot: '円' })
   expect(yenTwin(twin)).toBeNull()
+})
+
+it('finds a foot written as 円 and leaves one written as 月', () => {
+  const qing = ['⿱', '龶', '円']
+  expect(yenCells(['⿱', '𥫗', qing])).toHaveLength(1)
+  expect(yenCells(['⿰', '月', qing])[0][0]).toBe(0.4)
+  expect(yenCells(['⿰', qing, '爭'])[0][2]).toBe(0.5)
+  expect(yenCells(['⿱', '𥫗', ['⿱', '龶', '月']])).toEqual([])
+  expect(yenCells('箐')).toEqual([])
+  expect(yenCells(['⿻', ['⿱', '𥫗', qing], '木'])).toHaveLength(1)
 })

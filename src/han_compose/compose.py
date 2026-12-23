@@ -69,7 +69,9 @@ from .yen_forms import (
     draws_yen,
     is_dot_bar,
     jiong_lid,
+    on_yen,
     wall_bar,
+    yen_cells,
     yen_foot,
     yen_points,
     yen_twin,
@@ -4977,6 +4979,7 @@ class Composer:
                     composed, whole = raster(placed, 96), raster([alone], 96)
                     if (composed & whole).sum() < HELD_AGREE * max((composed | whole).sum(), 1):
                         placed = [alone]
+        self._stand_on_yen(tree, placed)
         if self._beside is not None:
             # The character as it is laid out in the whole face, carried into what its marks leave:
             # whatever placed its parts (a glyph, hosts, the learned layout), it shrinks as one.
@@ -5695,6 +5698,7 @@ class Composer:
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
             out = self._node(child, region, at_root)
+            self._stand_on_yen(child, out)
             for item in out:
                 axes = (0,) if op == "⿾" else (0, 1)
                 def reflect(points, item=item, axes=axes):
@@ -7910,6 +7914,65 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _yen_for_feet(self) -> tuple[Part, Box] | None:
+        """The 円 a part of this face stands on: the foot of its 靑 where that is one, or its own glyph."""
+        if self.exclude & {"円", "靑"}:
+            return None
+        qing = self.font.glyph("靑")
+        if qing is not None:
+            cut = yen_foot([c.light for c in qing.contours], [_rings([c], [c.light]) for c in qing.contours])
+            if cut is not None and cut[2] is not None:
+                return qing.split(cut[0])[0], cut[1]
+        own = self._leaf_glyph("円")
+        return (own, own.box) if own is not None else None
+
+    def _stand_on_yen(self, tree: Node, placed: list[Placed]) -> None:
+        """Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
+        (箐 and 精 in several faces), its foot becomes 円, so that every face draws what is written."""
+        cells = yen_cells(tree)
+        if not cells or (yen := self._yen_for_feet()) is None:
+            return
+
+        def masters(part: Part) -> tuple:
+            light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
+            return (_rings(part.contours, light), light), (_rings(part.contours, heavy), heavy)
+
+        frame = _ink_box(placed)
+        width, height = frame[2] - frame[0], frame[3] - frame[1]
+        for x0, y0, x1, y1 in cells:
+            held: list[tuple[float, int, int]] = []
+            for n, p in enumerate(placed):
+                if p.cut:
+                    continue
+                for i, contour in enumerate(p.part.contours):
+                    box = mapped(contour.box, p.source, p.target)
+                    across = ((box[0] + box[2]) / 2 - frame[0]) / width
+                    # A cover's outline reaches past the cell it shelters (广 beside the foot of 靑).
+                    if (x0 < across < x1 and ((box[1] + box[3]) / 2 - frame[1]) / height > y0
+                            and (box[3] - frame[1]) / height < y1):
+                        held.append((box[1], n, i))
+            held.sort()
+            # The lowest frame is the foot: what a neighbour or a crossing stroke puts below it is passed over.
+            cut = None
+            for at, (_, n, _) in enumerate(held):
+                low, whole = placed[n], placed[n].part
+                cut = yen_foot([c.light for c in whole.contours], [_rings([c], [c.light]) for c in whole.contours],
+                               [i for _, m, i in held[at:] if m == n])
+                if cut is not None:
+                    break
+            if cut is None or cut[2] is not None:
+                continue
+            old, top = whole.split(cut[0])
+            drawn = on_yen(masters(old), cut[1], masters(yen[0]), yen[1])
+            if drawn is None:
+                continue
+            foot = [replace(c, light=light, heavy=heavy, width=old.contours[0].width, weigh=None)
+                    for c, light, heavy in zip(yen[0].contours, *drawn)]
+            swapped = Part([*top.contours, *foot])
+            if low.source == whole.box:
+                low.target, low.source = mapped(swapped.box, low.source, low.target), swapped.box
+            low.part = swapped
+
     def _yen_foot_parts(self, node: Node, region: Box, at_root: bool) -> list[Placed] | None:
         """A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
         strokes above the foot are that glyph's, and the new foot fills the box of the one it had."""
@@ -7920,6 +7983,8 @@ class Composer:
             parts = self._node(twin[0], region, at_root)
         except LookupError:
             return None
+        if twin[1] == "円":
+            return parts
         # The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
         floor = min(p.target[1] for p in parts)
         for at, whole in enumerate(parts):
@@ -7930,23 +7995,17 @@ class Composer:
         else:
             return None
         held, box, bar = cut
-        if twin[1] == "円" and bar is not None:
-            return parts
         box = mapped(box, whole.source, whole.target)
         top = whole.part.split(held)[1]
-        if twin[1] == "円":
-            foot = self._node("円", box)
-        else:
-            frame = self.font.glyph("冂")
-            if frame is None:
-                return None
-            outer = [Placed(frame, frame.box, box, native=self.ink("冂"), origin="glyph 冂")]
-            inner = self._jiong_bar_inner(list(twin[1][1:]), outer, box, bar)
-            if inner is None:
-                return None
-            foot = [*outer, *inner]
+        frame = self.font.glyph("冂")
+        if frame is None:
+            return None
+        outer = [Placed(frame, frame.box, box, native=self.ink("冂"), origin="glyph 冂")]
+        inner = self._jiong_bar_inner(list(twin[1][1:]), outer, box, bar)
+        if inner is None:
+            return None
         above = replace(whole, part=top, source=top.box, target=mapped(top.box, whole.source, whole.target))
-        return [*parts[:at], above, *parts[at + 1:], *foot]
+        return [*parts[:at], above, *parts[at + 1:], *outer, *inner]
 
     def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box,
                          bar_at: float | None = None) -> list[Placed] | None:

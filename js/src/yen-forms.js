@@ -154,16 +154,21 @@ export function yenTwin(node) {
 /**
  * The 円 or 月 a glyph stands on: the contours above it and of it, the box its frame fills (from
  * the shoulder, where a leg sweeps out) and how high in it the bar of 円 stands, null under 月.
+ * `among` names the contours the foot may be made of, all unless given; it holds the lowest of them.
  * @param {Glyph} glyph
+ * @param {number[]} [among]
  * @returns {{ top: number[], foot: number[], box: number[], bar: number | null } | null}
  */
-export function yenFoot(glyph) {
-  if (!glyph?.contours?.length) return null
+export function yenFoot(glyph, among = glyph?.contours?.map((_, i) => i)) {
+  if (!glyph?.contours?.length || !among.length) return null
   const boxes = glyph.contours.map(c => pointsBox(c.light)), whole = union(boxes)
   const middle = (/** @type {number[]} */ b) => (b[1] + b[3]) / 2
-  let box = boxes.reduce((low, b) => b[1] < low[1] ? b : low), foot = /** @type {number[]} */ ([])
+  // Some faces write the frame in strokes laid over one another, others in one outline.
+  const joins = (/** @type {number[]} */ b, /** @type {number[]} */ to) => middle(b) < to[3]
+    && ((b[0] + b[2] > 2 * to[0] && b[0] + b[2] < 2 * to[2]) || (b[0] < to[2] && b[2] > to[0] && b[1] < to[3] && b[3] > to[1]))
+  let box = among.map(i => boxes[i]).reduce((low, b) => b[1] < low[1] ? b : low), foot = /** @type {number[]} */ ([])
   for (let grew = true; grew;) {
-    foot = boxes.map((_, i) => i).filter(i => middle(boxes[i]) < box[3] && boxes[i][0] < box[2] && boxes[i][2] > box[0])
+    foot = among.filter(i => joins(boxes[i], box))
     const next = union([box, ...foot.map(i => boxes[i])])
     grew = next.some((v, i) => v !== box[i])
     box = next
@@ -177,7 +182,92 @@ export function yenFoot(glyph) {
     for (let k = 0; k < points.length; k += 2) if (points[k + 1] > middle(box)) shoulder = Math.min(shoulder, points[k])
   }
   const part = { contours: foot.map(i => glyph.contours[i]), box }
+  if (!standsOpen(part, box)) return null
   return { top, foot, box: [shoulder, box[1], box[2], box[3]], bar: drawsYen(part, box) ? barHeight(part, box) : null }
+}
+
+/** Whether a foot is a frame on two legs with strokes under its roof, as 円 and 月 are and 口 and 木 are not.
+ * @param {Glyph} part @param {number[]} box */
+function standsOpen(part, box) {
+  const mask = fill(rings(part.contours, part.contours.map(c => c.light), 6), RASTER, box)
+  const at = (/** @type {number} */ share) => Math.trunc(share * RASTER)
+  const inked = (/** @type {number[]} */ [x0, x1], /** @type {number[]} */ [y0, y1]) => {
+    for (let row = at(y0); row < at(y1); row++) for (let col = at(x0); col < at(x1); col++) if (mask[row * RASTER + col]) return true
+    return false
+  }
+  let open = false
+  for (let col = at(0.3); col < at(0.6); col++) open ||= inkRuns(row => mask[(at(0.75) + row) * RASTER + col], RASTER - at(0.75)).length === 0
+  return open && inked([0, 0.3], [0.75, 0.9]) && inked([0.7, 1], [0.75, 0.9])
+    && [0.38, 0.5, 0.62].some(x => inkRuns(row => mask[row * RASTER + at(x)], RASTER).length > 1)
+}
+
+/** Where in a character, as shares of its width and height (y up), a description stands a part on 円.
+ * @param {any} node @param {number[]} [cell] @returns {number[][]} */
+export function yenCells(node, cell = [0, 0, 1, 1]) {
+  // A turned part settles its own feet before it is turned.
+  if (!Array.isArray(node) || node.length < 3) return []
+  const [op, ...children] = node, last = children.length - 1
+  const within = (/** @type {number[]} */ [a, b, c, d]) => [cell[0] + a * (cell[2] - cell[0]), cell[1] + b * (cell[3] - cell[1]),
+    cell[0] + c * (cell[2] - cell[0]), cell[1] + d * (cell[3] - cell[1])]
+  const stands = op === '⿱' && (children[last] === '円' || jiongLid(children[last]) === '円' || yenTwin(node)?.foot === '円')
+  return children.flatMap((child, i) => {
+    if (i === last && stands) return [within([0, 0, 1, 0.75])]
+    if (op === '⿰' || op === '⿲') return yenCells(child, within(i === 0 ? [0, 0, 0.5, 1] : i === last ? [0.4, 0, 1, 1] : [0.25, 0, 0.75, 1]))
+    if (op === '⿱' || op === '⿳') return yenCells(child, within(i === 0 ? [0, 0.35, 1, 1] : i === last ? [0, 0, 1, 1] : [0, 0.2, 1, 0.8]))
+    if (op === '⿻') return yenCells(child, cell)
+    if (op === '⿺' && !i) return yenCells(child, within([0, 0, 0.6, 1]))
+    return i ? yenCells(child, within(op === '⿸' || op === '⿺' ? [0.25, 0, 1, 1] : [0.1, 0, 0.9, 1])) : []
+  })
+}
+
+/** How thick the left leg and the roof of a frame are drawn in one weight master.
+ * @param {Contour[]} contours @param {'light' | 'heavy'} master @returns {number[] | null} */
+function frameStems(contours, master) {
+  const box = union(contours.map(c => pointsBox(c[master]))), size = 2 * RASTER
+  const mask = fill(rings(contours, contours.map(c => c[master]), 6), size, box)
+  const first = (/** @type {(i: number, at: number) => number} */ at) => {
+    const runs = []
+    for (let k = Math.trunc(0.35 * size); k < 0.65 * size; k++) {
+      const run = inkRuns(i => at(i, k), size)[0]
+      if (run) runs.push(run[1] - run[0])
+    }
+    return runs.length ? Math.min(...runs) : 0
+  }
+  const leg = first((col, row) => mask[row * size + col]) * (box[2] - box[0]) / size
+  const roof = first((row, col) => mask[row * size + col]) * (box[3] - box[1]) / size
+  return leg && roof ? [leg, roof] : null
+}
+
+/**
+ * `glyph` with the 月 (or the 円 with a swept leg) it stands on replaced by 円: `yen`'s contours in
+ * the box of the foot, weighted to its strokes. Null where either cannot be measured.
+ * @param {Glyph} glyph
+ * @param {{ top: number[], foot: number[], box: number[] }} cut
+ * @param {{ contours: Contour[], box: number[] }} yen
+ * @returns {Contour[] | null}
+ */
+export function onYen(glyph, cut, yen) {
+  const old = cut.foot.map(i => glyph.contours[i])
+  const own = [frameStems(yen.contours, 'light'), frameStems(yen.contours, 'heavy')]
+  const asked = [frameStems(old, 'light'), frameStems(old, 'heavy')]
+  if (![...own, ...asked].every(Boolean)) return null
+  const scale = [0, 1].map(axis => (cut.box[axis + 2] - cut.box[axis]) / (yen.box[axis + 2] - yen.box[axis]))
+  const master = (/** @type {number} */ m) => {
+    const weight = [0, 1].map(axis => {
+      const light = /** @type {any} */ (own[0])[axis], heavy = /** @type {any} */ (own[1])[axis]
+      const want = /** @type {any} */ (asked[m])[axis] / scale[axis]
+      return heavy - light > 1 ? Math.max(-0.3, Math.min(2.5, (want - light) / (heavy - light))) : 0
+    })
+    const drawn = yen.contours.map(c => Float64Array.from(c.light, (v, k) => v + (c.heavy[k] - v) * weight[k % 2]))
+    // Weight moves the outline, and the frame keeps to the box in both masters alike.
+    const from = m ? yen.box : union(drawn.map(pointsBox))
+    return drawn.map(points => points.map((v, k) => {
+      const axis = k % 2, span = cut.box[axis + 2] - cut.box[axis]
+      return cut.box[axis] + (v - from[axis]) * span / (from[axis + 2] - from[axis])
+    }))
+  }
+  const light = master(0), heavy = master(1)
+  return [...cut.top.map(i => glyph.contours[i]), ...yen.contours.map((c, i) => ({ ...c, light: light[i], heavy: heavy[i] }))]
 }
 
 /** How high in `box` the bar under the roof of a 円 stands, as a share of the height.

@@ -71,7 +71,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, wallBar, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -4004,6 +4004,7 @@ export class Composer {
         }
       }
       out ??= draw(rendered)
+      this.standOnYen(rendered, out)
       // The character is laid out in the whole face and carried into what its marks leave: whatever
       // placed its parts (a glyph, hosts, the learned layout's em-unit boxes), it shrinks as one.
       if (face.some((edge, at) => edge !== frame[at])) {
@@ -9871,6 +9872,45 @@ export class Composer {
       : outer
   }
 
+  /** The 円 a part of this face stands on: the foot of its 靑 where that is one, or its own glyph. */
+  yenForFeet() {
+    if (['円', '靑'].some(ch => this.excluded(ch))) return null
+    const qing = this.glyph('靑'), own = this.drawnGlyph('円')
+    const cut = qing && yenFoot(qing)
+    if (cut && cut.bar !== null) return { contours: cut.foot.map(i => qing.contours[i]), box: cut.box }
+    return own && { contours: own.contours, box: tightBox(own) }
+  }
+
+  /** Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
+   *  (箐 and 精 in several faces), its foot becomes 円, so that every face draws what is written. */
+  standOnYen(tree, parts) {
+    const cells = this.partial ? [] : yenCells(tree)
+    if (!cells.length) return
+    const yen = this.yenForFeet()
+    if (!yen) return
+    const frame = bounds(parts)
+    for (const cell of cells) {
+      const held = parts.flatMap(p => {
+        if (p.cut || p.flips || p.empty !== undefined || !p.part?.contours?.length) return []
+        return p.part.contours.flatMap((c, i) => {
+          const box = mapped(pointsBox(c.light), p.source, p.target)
+          const x = (centre(box)[0] - frame[0]) / (frame[2] - frame[0]), up = v => (v - frame[1]) / (frame[3] - frame[1])
+          // A cover's outline reaches past the cell it shelters (广 beside the foot of 靑).
+          return x > cell[0] && x < cell[2] && up(centre(box)[1]) > cell[1] && up(box[3]) < cell[3] ? [{ p, i, y: box[1] }] : []
+        })
+      }).sort((a, b) => a.y - b.y)
+      // The lowest frame is the foot: what a neighbour or a crossing stroke puts below it is passed over.
+      let low = null, cut = null
+      for (let at = 0; at < held.length && !cut; at++) {
+        low = held[at]
+        cut = yenFoot(low.p.part, held.slice(at).filter(h => h.p === low.p).map(h => h.i))
+      }
+      if (!cut || cut.bar !== null) continue
+      const contours = onYen(low.p.part, cut, yen)
+      if (contours) low.p.part = derived(low.p.part, contours, low.p.part.box)
+    }
+  }
+
   /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
    *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
   yenFootParts(node, region, atRoot) {
@@ -9881,25 +9921,20 @@ export class Composer {
       if (error instanceof LookupError) return null
       throw error
     }
+    if (twin.foot === '円') return parts
     // The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
     const floor = Math.min(...parts.map(p => p.target[1]))
     const at = parts.findIndex(p => p.target[1] === floor && p.origin.startsWith('glyph ') && yenFoot(p.part))
     if (at < 0) return null
     const whole = parts[at], cut = yenFoot(whole.part)
-    if (twin.foot === '円' && cut.bar !== null) return parts
     const seat = box => mapped(box, whole.source, whole.target)
     const box = seat(cut.box), top = cutContours(whole.part, cut.top)
-    let foot
-    if (twin.foot === '円') foot = this.node('円', box)
-    else {
-      const frame = this.glyph('冂')
-      if (!frame) return null
-      const outer = [placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
-      const inner = this.topFrameInner('⿵', twin.foot.slice(1), outer, box, cut.bar)
-      if (!inner) return null
-      foot = [...outer, ...inner]
-    }
-    return [...parts.slice(0, at), { ...whole, part: top, source: top.box, target: seat(top.box) }, ...parts.slice(at + 1), ...foot]
+    const frame = this.glyph('冂')
+    if (!frame) return null
+    const outer = [placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
+    const inner = this.topFrameInner('⿵', twin.foot.slice(1), outer, box, cut.bar)
+    if (!inner) return null
+    return [...parts.slice(0, at), { ...whole, part: top, source: top.box, target: seat(top.box) }, ...parts.slice(at + 1), ...outer, ...inner]
   }
 
   /** Simple top frames keep the incoming in their opening, including a bar's full width.
@@ -12728,6 +12763,7 @@ export class Composer {
   flipped(op, child, region, atRoot) {
     this.approximate.add(op)
     const out = this.node(child, region, atRoot)
+    this.standOnYen(child, out)
     const about = [(region[0] + region[2]) / 2, (region[1] + region[3]) / 2]
     for (const p of out) p.flips = [...p.flips ?? [], { x: true, y: op === ROTATE, about }]
     return out

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from han_compose import compose as C
-from han_compose.yen_forms import draws_yen, jiong_lid, yen_twin
+from han_compose.yen_forms import draws_yen, jiong_lid, yen_cells, yen_twin
 
 
 def rectangle(x0, y0, x1, y1):
@@ -202,3 +202,13 @@ def test_a_dotted_foot_is_read_beside_its_yen_twin():
     assert yen_twin(("⿱", "艹", ("⿱", "龶", ("⿵", "冂", "亠")))) == (twin, dotted)
     assert yen_twin(("⿱", "𦬒", ("⿵", "𰀃", "丄"))) == (twin, "円")
     assert yen_twin(twin) is None
+
+
+def test_a_foot_written_as_yen_is_found_and_one_written_as_yue_is_not():
+    qing = ("⿱", "龶", "円")
+    assert len(yen_cells(("⿱", "𥫗", qing))) == 1
+    assert yen_cells(("⿰", "月", qing))[0][0] == 0.4
+    assert yen_cells(("⿰", qing, "爭"))[0][2] == 0.5
+    assert yen_cells(("⿱", "𥫗", ("⿱", "龶", "月"))) == []
+    assert yen_cells("箐") == []
+    assert len(yen_cells(("⿻", ("⿱", "𥫗", qing), "木"))) == 1

@@ -132,18 +132,24 @@ def yen_twin(node: object) -> tuple[object, object] | None:
     return (("⿱", node[1], inner[0]), inner[1]) if inner and _is_dotted(inner[1]) else None
 
 
-def yen_foot(points: list[np.ndarray], rings: list[list[np.ndarray]]) -> tuple[list[int], Box, float | None] | None:
+def yen_foot(points: list[np.ndarray], rings: list[list[np.ndarray]],
+             among: list[int] | None = None) -> tuple[list[int], Box, float | None] | None:
     """The 円 or 月 a glyph stands on: its contours, the box its frame fills (from the shoulder, where
     a leg sweeps out) and how high in it the bar of 円 stands, None under 月. `rings` holds each
-    contour's outline."""
-    if not points:
+    contour's outline, and `among` names the contours the foot may be made of, all unless given."""
+    if not points or among == []:
         return None
+    allowed = np.isin(np.arange(len(points)), among) if among is not None else np.ones(len(points), bool)
     boxes = np.array([(*p.min(axis=0), *p.max(axis=0)) for p in points])
     whole = (*boxes[:, :2].min(axis=0), *boxes[:, 2:].max(axis=0))
     middle = (boxes[:, 1] + boxes[:, 3]) / 2
-    box = tuple(boxes[boxes[:, 1].argmin()])
+    centre = (boxes[:, 0] + boxes[:, 2]) / 2
+    box = tuple(boxes[np.where(allowed, boxes[:, 1], np.inf).argmin()])
     while True:
-        held = (middle < box[3]) & (boxes[:, 0] < box[2]) & (boxes[:, 2] > box[0])
+        # Some faces write the frame in strokes laid over one another, others in one outline.
+        inside = (centre > box[0]) & (centre < box[2])
+        crossing = (boxes[:, 0] < box[2]) & (boxes[:, 2] > box[0]) & (boxes[:, 1] < box[3]) & (boxes[:, 3] > box[1])
+        held = allowed & (middle < box[3]) & (inside | crossing)
         grown = (min(box[0], *boxes[held, 0]), min(box[1], *boxes[held, 1]),
                  max(box[2], *boxes[held, 2]), max(box[3], *boxes[held, 3]))
         if grown == box:
@@ -156,8 +162,22 @@ def yen_foot(points: list[np.ndarray], rings: list[list[np.ndarray]]) -> tuple[l
     joined = np.vstack([points[i] for i in foot])
     shoulder = joined[joined[:, 1] > (box[1] + box[3]) / 2, 0].min()
     drawn = [ring for i in foot for ring in rings[i]]
+    if not _stands_open(drawn, box):
+        return None
     bar = _bar_height(drawn, box) if draws_yen(drawn, box) else None
     return foot, tuple(float(v) for v in (shoulder, *box[1:])), bar
+
+
+def _stands_open(rings: list[np.ndarray], box: Box) -> bool:
+    """Whether a foot is a frame on two legs with strokes under its roof, as 円 and 月 are and 口 and 木 are not."""
+    mask = fill(rings, RASTER, box).astype(bool)
+
+    def inked(x0: float, x1: float, y0: float, y1: float) -> bool:
+        return bool(mask[int(y0 * RASTER):int(y1 * RASTER), int(x0 * RASTER):int(x1 * RASTER)].any())
+
+    between = mask[int(0.75 * RASTER):, int(0.3 * RASTER):int(0.6 * RASTER)]
+    return (not between.any(axis=0).all() and inked(0, 0.3, 0.75, 0.9) and inked(0.7, 1, 0.75, 0.9)
+            and any(len(_runs(mask[:, int(x * RASTER)])) > 1 for x in (0.38, 0.5, 0.62)))
 
 
 def _bar_height(rings: list[np.ndarray], box: Box) -> float | None:
@@ -220,3 +240,80 @@ def wall_bar(light: tuple, heavy: tuple, frame: list[np.ndarray], box: Box, y: f
 
     reach = (abs(half) + thin[0] / 2) * scale
     return corners(thin[0]), corners(thick[0]), (x0, y - reach, x1, y + reach)
+
+
+def yen_cells(node: object, cell: Box = (0.0, 0.0, 1.0, 1.0)) -> list[Box]:
+    """Where in a character, as shares of its width and height (y up), a description stands a part on 円."""
+    # A turned part settles its own feet before it is turned.
+    if type(node) is not tuple or len(node) < 3:
+        return []
+    op, *children = node
+    last = len(children) - 1
+
+    def within(a: float, b: float, c: float, d: float) -> Box:
+        width, height = cell[2] - cell[0], cell[3] - cell[1]
+        return cell[0] + a * width, cell[1] + b * height, cell[0] + c * width, cell[1] + d * height
+
+    twin = yen_twin(node)
+    stands = op == "⿱" and (children[last] == "円" or jiong_lid(children[last]) == "円" or (twin is not None and twin[1] == "円"))
+    out: list[Box] = []
+    for i, child in enumerate(children):
+        if i == last and stands:
+            out.append(within(0, 0, 1, 0.75))
+        elif op in ("⿰", "⿲"):
+            out += yen_cells(child, within(0, 0, 0.5, 1) if i == 0 else within(0.4, 0, 1, 1) if i == last else within(0.25, 0, 0.75, 1))
+        elif op in ("⿱", "⿳"):
+            out += yen_cells(child, within(0, 0.35, 1, 1) if i == 0 else cell if i == last else within(0, 0.2, 1, 0.8))
+        elif op == "⿻":
+            out += yen_cells(child, cell)
+        elif op == "⿺" and not i:
+            out += yen_cells(child, within(0, 0, 0.6, 1))
+        elif i:
+            out += yen_cells(child, within(0.25, 0, 1, 1) if op in ("⿸", "⿺") else within(0.1, 0, 0.9, 1))
+    return out
+
+
+def _frame_stems(rings: list[np.ndarray], points: list[np.ndarray]) -> tuple[float, float] | None:
+    """How thick the left leg and the roof of a frame are drawn."""
+    joined, size = np.vstack(points), 2 * RASTER
+    box = (*joined.min(axis=0), *joined.max(axis=0))
+    mask = fill(rings, size, box).astype(bool)
+
+    def first(lines: np.ndarray) -> int:
+        runs = [_runs(line) for line in lines[int(0.35 * size):int(np.ceil(0.65 * size))]]
+        return min((found[0][1] - found[0][0] for found in runs if found), default=0)
+
+    leg = first(mask) * (box[2] - box[0]) / size
+    roof = first(mask.T) * (box[3] - box[1]) / size
+    return (leg, roof) if leg and roof else None
+
+
+Master = tuple[list[np.ndarray], list[np.ndarray]]
+
+
+def on_yen(old: tuple[Master, Master], box: Box, yen: tuple[Master, Master],
+           yen_box: Box) -> tuple[list[np.ndarray], list[np.ndarray]] | None:
+    """円 in the `box` of the 月 (or the 円 with a swept leg) a glyph stands on, weighted to its strokes:
+    the points of `yen` in both masters. Each master is given as its rings and its points, light first.
+    None where either cannot be measured."""
+    own, asked = [_frame_stems(*m) for m in yen], [_frame_stems(*m) for m in old]
+    if not all((*own, *asked)):
+        return None
+    light, heavy = yen[0][1], yen[1][1]
+
+    def master(at: int) -> list[np.ndarray]:
+        weight = np.zeros(2)
+        for axis in (0, 1):
+            scale = (box[axis + 2] - box[axis]) / (yen_box[axis + 2] - yen_box[axis])
+            grown = own[1][axis] - own[0][axis]
+            if grown > 1:
+                weight[axis] = min(2.5, max(-0.3, (asked[at][axis] / scale - own[0][axis]) / grown))
+        drawn = [a + (b - a) * weight for a, b in zip(light, heavy)]
+        # Weight moves the outline, and the frame keeps to the box in both masters alike.
+        joined = np.vstack(drawn)
+        start = np.array(yen_box[:2]) if at else joined.min(axis=0)
+        end = np.array(yen_box[2:]) if at else joined.max(axis=0)
+        low, high = np.array(box[:2]), np.array(box[2:])
+        return [low + (p - start) * (high - low) / (end - start) for p in drawn]
+
+    return master(0), master(1)
