@@ -128,7 +128,24 @@ it.if(localExports.every(([, dir]) => existsSync(join(dir, 'manifest.json'))))(
           expect(rawPlain.parts[0].origin).not.toMatch(/^instance /)
         }
       }
+
+      // Non-top positions (left, right, bottom, enclosed) also differentiate plain 羽 vs 羽󠄀 across all six faces.
+      for (const [plainSeq, ivsSeq] of [
+        ['⿰羽令', '⿰羽\u{E0100}令'],
+        ['⿰羊羽', '⿰羊羽\u{E0100}'],
+        ['⿰令羽', '⿰令羽\u{E0100}'],
+        ['⿱公羽', '⿱公羽\u{E0100}'],
+        ['⿱非羽', '⿱非羽\u{E0100}'],
+        ['⿸戸羽', '⿸戸羽\u{E0100}'],
+      ]) {
+        const rawPlain = await compose(src, plainSeq, { fontStyle: style })
+        const rawIvs = await compose(src, ivsSeq, { fontStyle: style })
+        expect(drawingSvg(rawPlain)).not.toBe(drawingSvg(rawIvs))
+        if (style === 'woodblock') {
+          expect(rawPlain.parts.every(p => !p.origin.startsWith('transplant '))).toBe(true)
+        }
+      }
     }
   },
-  15000,
+  25000,
 )

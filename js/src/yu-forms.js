@@ -7,27 +7,37 @@ import { derived, pointsBox } from './geometry.js'
 /** Kangxi 羽 spellings (two slant-left strokes ノノ per wing). */
 export const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
 
-/** Encoded top-羽 characters whose native Sans/Serif glyph draws Kangxi ノノ rather than plain 冫. */
-export const SANS_SERIF_KANGXI_TOP = new Set(['翣', '羿', '翟'])
+/** Encoded 羽 compounds whose native Sans/Serif glyph draws plain 冫 (rather than Kangxi ノノ). */
+export const SANS_SERIF_PLAIN_YU = new Set(['翁', '翔', '翻', '扇', '耀', '翌', '翠', '翆', '翼', '習', '翜', '𫅤', '䎌', '𦐐', '䍿'])
 
-/** Encoded top-羽 characters whose native Pen-writing glyph draws Kangxi ノノ rather than plain 冫. */
-export const PEN_KANGXI_TOP = new Set(['翜', '翣', '羿', '翟'])
+/** Encoded 羽 compounds whose native Pen-writing glyph draws plain 冫 (rather than Kangxi ノノ). */
+export const PEN_PLAIN_YU = new Set(['翁', '翔', '翻', '扇', '耀', '翌', '翠', '翆', '翼', '習', '䎌'])
 
-/** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
-export const KANGXI_TOP_FACES = new Set(['woodblock'])
+/** Faces whose native 羽 glyphs draw Kangxi ノノ rather than plain 冫 in every position. */
+export const KANGXI_YU_FACES = new Set(['woodblock'])
 
 /**
- * Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description.
+ * Plain-冫 host whitelist for mixed JP faces (`sans`/`serif`/`pen-writing`), or null when all hosts
+ * share one form (`woodblock`/`fangsong`/`regular`).
+ * @param {string} style
+ */
+export function plainYuHostSet(style) {
+  if (style === 'sans' || style === 'serif') return SANS_SERIF_PLAIN_YU
+  if (style === 'pen-writing') return PEN_PLAIN_YU
+  return null
+}
+
+/**
+ * Whether an encoded whole glyph or host instance disagrees with a plain-羽 description.
  * @param {any} node
  * @param {string | null | undefined} encoded
  * @param {string} style
  */
-export function topYuDisagrees(node, encoded, style) {
-  if (!Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
-  if (KANGXI_TOP_FACES.has(style)) return true
-  if ((style === 'sans' || style === 'serif') && encoded && SANS_SERIF_KANGXI_TOP.has(encoded)) return true
-  if (style === 'pen-writing' && encoded && PEN_KANGXI_TOP.has(encoded)) return true
-  return false
+export function yuGlyphDisagrees(node, encoded, style) {
+  if (!Array.isArray(node) || !node.slice(1).some(child => child === '羽')) return false
+  if (KANGXI_YU_FACES.has(style)) return true
+  const plainSet = plainYuHostSet(style)
+  return Boolean(plainSet && encoded && !plainSet.has(encoded))
 }
 
 /** Whether `key` asks for plain 羽 (冫 ticks). @param {string} key */

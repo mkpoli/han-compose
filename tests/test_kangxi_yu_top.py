@@ -56,6 +56,12 @@ def test_yu_and_kangxi_yu_differentiate_on_brush_faces(style: str) -> None:
     assert ivs_top != plain_top
     assert compose.svg(composer.compose("⿱羽立")) != compose.svg(composer.compose("⿱羽\U000e0100立"))
     assert compose.svg(composer.compose("⿱羽廾")) != compose.svg(composer.compose("⿱羽\U000e0100廾"))
+    for plain_seq, ivs_seq in (
+        ("⿰羽令", "⿰羽\U000e0100令"),
+        ("⿰令羽", "⿰令羽\U000e0100"),
+        ("⿱非羽", "⿱非羽\U000e0100"),
+    ):
+        assert compose.svg(composer.compose(plain_seq)) != compose.svg(composer.compose(ivs_seq))
 
 
 def test_kangxi_yu_respects_hosted_false_and_preserves_other_leaf_ink() -> None:
