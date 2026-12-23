@@ -46,6 +46,8 @@ class Group:
     groups: list[Group] = field(default_factory=list)
     #: Which piece of its component the group is (`kvg:part`), where other strokes come between its strokes.
     part: str | None = None
+    #: Distinguishes separate split instances of the same element (`kvg:number`), when present.
+    number: str | None = None
 
     def all_strokes(self) -> list[int]:
         out = list(self.strokes)
@@ -162,7 +164,12 @@ def load(path: str) -> dict[str, Entry]:
         types: list[str] = []
 
         def build(node, paths=paths, types=types) -> Group:
-            g = Group(node.get(KVG + "element"), node.get(KVG + "position"), part=node.get(KVG + "part"))
+            g = Group(
+                node.get(KVG + "element"),
+                node.get(KVG + "position"),
+                part=node.get(KVG + "part"),
+                number=node.get(KVG + "number"),
+            )
             for child in node:
                 if child.tag == "g":
                     g.groups.append(build(child, paths, types))
@@ -340,17 +347,31 @@ class Cutter:
 
     def split(self, entry: Entry, strokes: set[int], operands: list) -> list[set[int]] | None:
         """The strokes of each operand within `strokes`: a group named like the operand, outermost
-        first; one operand no group names takes what the others leave."""
+        first (reuniting `kvg:part` pieces of a split component such as 衣 in 襃/裏/哀/衷); one
+        operand no group names takes what the others leave."""
         found: list[set[int] | None] = []
         taken: set[int] = set()
         for operand in operands:
             want = self.names(C.key(operand)) if isinstance(operand, str) else ({self.c.by_sequence[C.key(operand)]} if C.key(operand) in self.c.by_sequence else set())
             hit = None
             for g in entry.root.walk():
-                if g.element in want:
+                if g is not entry.root and g.part is None and g.element in want:
                     own = set(g.all_strokes())
                     if own and own <= strokes and not own & taken:
                         hit = own
+                        break
+            if hit is None and want:
+                # Reunite split `kvg:part` pieces (e.g. 衣 part="1" 亠 and part="2" 𧘇) so a split
+                # enclosure never matches only its first piece and dumps the rest into another operand.
+                by_key: dict[tuple[str, str | None], list[Group]] = {}
+                for g in entry.root.walk():
+                    if g is not entry.root and g.part is not None and g.element in want:
+                        own = set(g.all_strokes())
+                        if own and own <= strokes and not own & taken:
+                            by_key.setdefault((g.element, g.number), []).append(g)
+                for parts in by_key.values():
+                    if len({g.part for g in parts}) >= 2:
+                        hit = {s for g in parts for s in g.all_strokes()}
                         break
             found.append(hit)
             if hit:
