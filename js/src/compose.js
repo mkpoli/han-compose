@@ -1500,17 +1500,6 @@ function recordedDonor(key) {
     (isChain(normalized) ? STROKE_CHAINS[normalized.slice(2, -1)] : null)
 }
 
-// Compact flank strokes from exported 癶 outlines and native Fangsong 癸. Sections follow the
-// joined brush contours at their sweep junctions; digests keep foreign exports safe.
-const FIRE_BA_CUTS = {
-  sans: { hash: '621c0d21a9caf701a45e2df257fb1335ecb54fd6d09c6792e47e82a44c462a75', dot: 2, high: 3, low: 4 },
-  serif: { hash: 'edf3debb29588f10e2e19a9d717cfc396cbf3ac8c07334794d313d735b58a5dc', dot: 5, high: 2, low: 3 },
-  woodblock: { hash: 'a66e2c9a31cf869659aba38f28fdebae2cafbc9bbdaeb4a047e5d2bb2767d3a3', dot: 0, high: [[2, 6, 10]], low: [[2, 2, 5]] },
-  fangsong: { donor: '癸', hash: 'b5bbe98e1801cf81f2d929beadf60f64c11b17968b3e406f21dcda24efa0a237', dot: 3, high: [[4, 8, 20]], low: [[4, 21, 33]] },
-  regular: { hash: 'e207bad925c9f4f7a7a7aaba5648e4cde78cfae8d0cd94b31fb96b045f1f8890', dot: [[0, 8, 18]], high: [[1, 18, 32]], low: [[1, 34, 45], [1, 0, 1]] },
-  'pen-writing': { hash: 'acc50bc1da2481ed0aa5cbe8d8f9f8feb0f28ff80ff0e66f647b8dd15209071d', dot: [[1, 2, 6]], high: [[0, 5, 10]], low: [[0, 0, 4]] },
-}
-
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
@@ -1534,8 +1523,7 @@ export const designedSources = (tree, style = 'sans') => {
       const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
       if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
       if ((node[1] === '火' && node[2] === '丷') || (node[1] === '丷' && node[2] === '火')) {
-        // 丷 is already an operand; 癶 supplies compact flank strokes and arch layout.
-        for (const ch of ['人', '癶', FIRE_BA_CUTS[style]?.donor ?? '癶']) out.add(ch)
+        for (const ch of ['人', '丶', '丷', '癶']) out.add(ch)
       }
     }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
@@ -11137,67 +11125,50 @@ export class Composer {
     return [leftPlaced, rightPlaced]
   }
 
-  /** A 人 arch with compact 癶 flanks. The lower pair belongs to 火 and the upper
-   *  pair to 丷, including when the operands are reversed or nested. */
+  /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
+   *  two stacked diagonal dots (丶) along the left sweep and two stacked short ticks (丷 right)
+   *  along the right sweep, keeping open legible spacing and matched weight across all six faces. */
   fireBaOverlay(children, region) {
     if (children.length !== 2) return null
     const keys = children.map(keyOf)
     const fireIdx = keys.indexOf('火'), baIdx = keys.indexOf('丷')
-    if (fireIdx < 0 || baIdx < 0 || this.excluded('人')) return null
-    const ren = this.glyph('人')
-    if (!ren) return null
-    const spec = FIRE_BA_CUTS[this.fontStyle]
-    const donorChar = spec?.donor ?? '癶'
-    const donor = !this.excluded(donorChar) && this.own(donorChar) && this.glyph(donorChar)
-    let dot, high, low, origin
-    if (donor && spec && outlineDigest(this.glyphRecord(donorChar).p) === spec.hash) {
-      const cut = selection => derived(donor, [typeof selection === 'number'
-        ? donor.contours[selection] : contourSections(donor.contours, ...selection)])
-      dot = cut(spec.dot); high = cut(spec.high); low = cut(spec.low)
-      origin = `overlay ${donorChar}`
-    } else {
-      // Unrecognised exports can still use their own pair without applying indexed cuts.
-      const ba = !this.excluded('丷') && this.glyph('丷')
-      if (!ba || ba.contours.length !== 2) return null
-      const sorted = [...ba.contours].sort((a, b) => centre(pointsBox(a.light))[0] - centre(pointsBox(b.light))[0])
-      dot = derived(ba, [sorted[0]])
-      high = low = derived(ba, [sorted[1]])
-      origin = 'overlay 丷'
+    if (fireIdx < 0 || baIdx < 0) return null
+    if (this.excluded('人') || this.excluded('丷')) return null
+    const ren = this.glyph('人'), ba = this.glyph('丷')
+    if (!ren || !ba || ba.contours.length < 2) return null
+    const sorted = [...ba.contours].sort((a, b) => {
+      const baBox = pointsBox(a.light), bbBox = pointsBox(b.light)
+      return (baBox[0] + baBox[2]) - (bbBox[0] + bbBox[2])
+    })
+    const dotGlyph = !this.excluded('丶') ? this.glyph('丶') : null
+    const leftDot = dotGlyph ?? derived(ba, [sorted[0]])
+    const leftOrigin = dotGlyph ? 'overlay 丶' : 'overlay 丷'
+    const leftInk = this.ink(dotGlyph ? '丶' : '丷')
+    const rightTick = derived(ba, [sorted[sorted.length - 1]])
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    const placeStroke = (piece, cx, cy, hFrac, ink, origin, isDot) => {
+      const [bx0, by0, bx1, by1] = piece.box
+      const bw = Math.max(bx1 - bx0, 1), bh = Math.max(by1 - by0, 1)
+      // In wide top-arch bands (rh < rw), keep the flanking strokes substantial rather than hairlines.
+      const flatBoost = rw > rh * 1.25 ? Math.min(1.24, Math.sqrt(rw / rh)) : 1
+      let th = rh * hFrac * flatBoost
+      let tw = th * (bw / bh)
+      const maxW = rw * (isDot ? 0.17 : 0.18)
+      if (tw > maxW) { tw = maxW; th = tw * (bh / bw) }
+      const target = [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2]
+      return this.place(piece, target, ink, origin)
     }
     const renPart = this.place(ren, region, this.ink('人'), 'overlay 人')
-    const [x0, y0, x1, y1] = renPart.target, w = x1 - x0, h = y1 - y0
-    const outline = groupRings([renPart])
-    // Anchor to the face's sweep at the stroke's lower tip, following calligraphic
-    // lean instead of placing dots in symmetric columns outside the arch.
-    const edge = (y, right) => {
-      const xs = []
-      for (const ring of outline) for (let i = 0; i < ring.length; i += 2) {
-        const j = (i + 2) % ring.length, ay = ring[i + 1], by = ring[j + 1]
-        if ((ay <= y && by > y) || (by <= y && ay > y))
-          xs.push(ring[i] + (y - ay) * (ring[j] - ring[i]) / (by - ay))
-      }
-      return xs.length ? (right ? Math.max(...xs) : Math.min(...xs)) : (x0 + x1) / 2
-    }
-    const flank = (part, right, bottom) => {
-      // Half-em donor proportions retain broad brush heads in shallow arch bands.
-      const width = w * (right ? 0.23 : 0.17)
-      const aspect = (part.box[3] - part.box[1]) / (part.box[2] - part.box[0])
-      const height = Math.min(h * (right ? 0.21 : 0.17), width * aspect * Math.min(1, h / w * 1.4))
-      const y = y0 + h * bottom
-      const gap = w * (right ? 0.004 : 0.012)
-      const x = edge(y + height * (right ? 0.08 : 0.12), right) + (right ? gap : -gap)
-      const target = right ? [x, y, x + width, y + height] : [x - width, y, x, y + height]
-      return placed(part, part.box, target, partInk(part), origin)
-    }
-    const fireParts = [renPart, flank(dot, false, 0.47), flank(low, true, 0.47)]
-    const baParts = [flank(dot, false, 0.73), flank(high, true, 0.73)]
+    // Lower pair (火's own flanking dots) and upper pair (丷's extra pair) follow 人's sweeps.
+    const lowLeft = placeStroke(leftDot, rx0 + 0.16 * rw, ry0 + 0.43 * rh, 0.21, leftInk, leftOrigin, Boolean(dotGlyph))
+    const lowRight = placeStroke(rightTick, rx0 + 0.84 * rw, ry0 + 0.43 * rh, 0.25, this.ink('丷'), 'overlay 丷', false)
+    const highLeft = placeStroke(leftDot, rx0 + 0.27 * rw, ry0 + 0.72 * rh, 0.20, leftInk, leftOrigin, Boolean(dotGlyph))
+    const highRight = placeStroke(rightTick, rx0 + 0.73 * rw, ry0 + 0.72 * rh, 0.24, this.ink('丷'), 'overlay 丷', false)
+    const fireParts = [renPart, lowLeft, lowRight]
+    const baParts = [highLeft, highRight]
     if (this.separate) {
       fireParts.forEach(p => { p.leaf = fireIdx })
       baParts.forEach(p => { p.leaf = baIdx })
-      // Compose assigns global owners after nesting; each continuation stays with
-      // its operand instead of reusing local 0/1 indices beside preceding leaves.
-      fireParts.slice(1).forEach(p => { p.sameLeaf = true })
-      baParts.slice(1).forEach(p => { p.sameLeaf = true })
     }
     return fireIdx < baIdx ? [...fireParts, ...baParts] : [...baParts, ...fireParts]
   }
