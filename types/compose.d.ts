@@ -441,11 +441,18 @@ export declare class Composer {
     } | null;
     /** Synthesize 𮝾 (⿸厂⿱工{25}) from the face's own 辰 plus an undistorted vertical stem 丨
      *  bridging 辰's two middle horizontal bars when the face lacks a native 𮝾 glyph. */
-    native2e77e(): any;
+    native2e77e(): {
+        contours: any[];
+        box: number[];
+    } | null;
     /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
      *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
      *  (`pieceOf`) keeps the font's own contours. */
     drawnGlyph(ch: any, contain?: boolean): any;
+    /** The outline a hook is taken from, unless the character is excluded. @param {string} key */
+    hookDonor(key: string): any;
+    /** 夊 or 文 with a hooked ㇏ (`HOOKED_BASES`). @param {string} ch @param {boolean} contain */
+    hookedForm(ch: string, contain: boolean): any;
     /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
      *  withholds: what draws the character when its sequence, hosts and designed cut all fail. */
     borrowedGlyph(ch: any, contain?: boolean): any;
@@ -1390,11 +1397,25 @@ export declare class Composer {
     /** Let a narrow descending bottom stem (such as 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
      *  to normal stem clearance above the sweep directly beneath it, leaving wide-bottom parts high. */
     descendEnclosureStem(outer: any, inner: any, region: any, stem: any): void;
-    /** When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native frame and
-     *  unchanged pieces of a sibling character that differs only in those leaves (e.g. ⿻[l,l,.]勹已
-     *  from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻, ⿱⿰㔾巳共 from 巽), placing each
-     *  changed 巳/己/已/㔾 into its sibling's exact slot box. */
+    /** When a compound with leaves from a sibling variant group (巳/己/已/㔾 or 夂/夊/攵/文/攴) has
+     *  no glyph of its own, borrow the native frame and unchanged pieces of a sibling character that
+     *  differs only in those leaves, placing each changed leaf into its sibling's exact slot box. */
     siSibling(node: any, region: any): any[] | null;
+    /** @param {string} op @param {number} slotI @param {string} want @param {any[]} siblings @param {number[]} target
+     *  @param {any} [before] the part already placed to the left */
+    placeSiblingLeaf(op: string, slotI: number, want: string, siblings: any[], target: number[], before?: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    } | null;
+    /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
+    siblingForGroup(node: any, region: number[], sites: {
+        path: number[];
+        leaf: string;
+    }[], group: readonly string[]): any[] | null;
     /** A sequence drawn whole somewhere in the font, in any place but the left or the top (`_instance`). */
     instance(node: any, region: any): {
         part: any;
