@@ -12077,15 +12077,17 @@ export class Composer {
   /** Operands drawn across each other (⿻): whole from a character that draws them so
    *  (`overlayGroup`), else where characters overlaying like operands put them. */
   overlay(children, region, note = '') {
+    // A matrix crossing every leg with every bar says of a lone 冂 what the plain overlay draws.
+    const crossed = children[0] === '冂' && note === ({ 二: 'xx,xx', 三: 'xx,xx,xx' })[children[1]]
+    if (crossed) {
+      const barred = this.barredFrames(children, region)
+      if (barred) return barred
+    }
     if (note) {
       const parameterized = parameterizedOverlay(this, children, note, region)
       if (parameterized) return parameterized
     }
     const nonTrivialNote = Boolean(note) && !isTrivialOverlayModifier(parseOverlayModifier(note))
-    if (!nonTrivialNote && children.length === 2 && children[0] === '冂' && (children[1] === '二' || children[1] === '三')) {
-      const equivalent = parameterizedOverlay(this, children, children[1] === '二' ? 'xx,xx' : 'xx,xx,xx', region)
-      if (equivalent) return equivalent
-    }
     const corners = this.earthCorners(children, region)
     if (corners) return corners
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
