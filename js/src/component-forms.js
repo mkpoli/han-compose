@@ -18,6 +18,15 @@ import waterEnclosure from './water-enclosure.json' with { type: 'json' }
 import yeMinusYi from './ye-minus-yi-forms.json' with { type: 'json' }
 import kouPieForms from './kou-pie-forms.json' with { type: 'json' }
 import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
+import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
+import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
+import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
+import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
+import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
+import slantedShanForms from './slanted-shan-forms.json' with { type: 'json' }
+import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
+import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
 import constants from './constants.json' with { type: 'json' }
 import { EM_BOX, WINDING, commands, derived, makePart, mapped, partInk, placed, pointsBox, raster, svgPath, union, windingOf, wound } from './geometry.js'
 import { isCustom } from './tree.js'
@@ -209,6 +218,93 @@ for (const [style, groups] of Object.entries(hookedCliffForms['⿱⺊{84}'])) {
   const map = styles[style] ??= new Map()
   for (const key of ['⿱⺊{84}', '⿱⺊&CDP-88E2;', '⿱⺊&X-00083;', '⿱⺊#(-乛丿)']) map.set(key, form)
 }
+// {16} (bottom of 鼠: ⿲𠄌⺀⿲𠄌⺀㇂ / &CDP-8D46; / &X-00016; / ㇯鼠臼), cut from each face's 鼠.
+for (const [style, groups] of Object.entries(shuBottomForms)) {
+  const form = { ...formOf(groups), donors: ['鼠'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['{16}', '&CDP-8D46;', '&X-00016;', '⿲𠄌⺀⿲𠄌⺀㇂', '㇯鼠臼']) map.set(key, form)
+}
+// Open-bottom 𦥑 (U+26951) for the four non-Noto faces, avoiding foreign fallbacks and closed-bottom hosts.
+for (const [style, groups] of Object.entries(jiuOpenForms)) {
+  const donors = style === 'woodblock' ? ['鼠'] : style === 'fangsong' ? ['臼'] : ['𦥑']
+  const rootBox = style === 'woodblock' ? [140, -60, 860, 820] : undefined
+  ;(styles[style] ??= new Map()).set('𦥑', { ...formOf(groups), donors, ...(rootBox ? { rootBox } : {}) })
+}
+// 2-part grouped crown ⿱丿罒 / ⿱㇒罒 (top of 衆/𫤘/𤉱/𦭾), built from each face's native 眾 罒 and 自/白 丿.
+for (const [style, groups] of Object.entries(pieNetForms)) {
+  const donors = style === 'sans' || style === 'serif' ? ['眾', '自'] : ['眾', '白']
+  const form = { ...formOf(groups), donors, rootBox: [140, 140, 860, 760] }
+  const map = styles[style] ??= new Map()
+  map.set('⿱丿罒', form)
+  map.set('⿱㇒罒', form)
+}
+// Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
+for (const [style, groups] of Object.entries(u26222Fangsong)) {
+  ;(styles[style] ??= new Map()).set('𦈢', { ...formOf(groups), atomic: true, donors: ['卸'], rootBox: [140, -60, 860, 820] })
+}
+// Regular and Fangsong 𲋄 (U+322C4, normalized from {35} / &X-00035;) lifted from native 𠖵 right contour,
+// replacing Regular's missing glyph and Fangsong's non-crossing 几+二 glyph.
+for (const [style, groups] of Object.entries(u322c4Forms)) {
+  ;(styles[style] ??= new Map()).set('𲋄', { ...formOf(groups), atomic: true, donors: ['𠖵'], rootBox: [140, -60, 860, 820] })
+}
+// ㇯巫丨: 巫 without its central vertical across all six faces.
+for (const [style, groups] of Object.entries(wuMinusGunForms)) {
+  ;(styles[style] ??= new Map()).set('㇯巫丨', { ...formOf(groups), atomic: true, donors: ['巫'], rootBox: constants.face })
+}
+// Slanted 山 (斜山): left-side rising-base 山 cut from native 屿 (sans/serif) or 岐 (brush/woodblock).
+for (const [style, groups] of Object.entries(slantedShanForms)) {
+  const donor = style === 'sans' || style === 'serif' ? '屿' : '岐'
+  const entry = { ...formOf(groups), atomic: true, donors: [donor], rootBox: [220, -40, 780, 820] }
+  const map = styles[style] ??= new Map()
+  map.set('㇯屿与', entry)
+  map.set('㇯岐支', entry)
+}
+// Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
+const GATE_LEFT_SPECS = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['two_l', ['尸'], ['門']],
+  ['det_l', ['戸', '户', '⿱一尸'], ['門', '言']],
+]
+const GATE_RIGHT_SPECS = [
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+const GATE_STANDALONE_HALVES = [
+  ['open_l', ['⿸厂コ'], ['門', '言']],
+  ['open_r', ['⿹𠃌匚'], ['門', '司']],
+  ['two_r', ['⿾尸', '#(-𠃌丨b一)'], ['門']],
+  ['det_r', ['⿾戸', '⿾户', '⿱一⿾尸', '⿱一#(-𠃌丨b一)'], ['門', '言']],
+]
+for (const style of Object.keys(gateJambForms.open_l)) {
+  const map = styles[style] ??= new Map()
+  for (const [slot, keys, donors] of GATE_STANDALONE_HALVES) {
+    const form = { ...formOf(gateJambForms[slot][style]), atomic: true, donors }
+    for (const key of keys) map.set(key, form)
+  }
+  for (const [lSlot, lKeys, lDonors] of GATE_LEFT_SPECS) {
+    for (const [rSlot, rKeys, rDonors] of GATE_RIGHT_SPECS) {
+      const merged = [gateJambForms[lSlot][style][0], gateJambForms[rSlot][style][0]]
+      const donors = [...new Set([...lDonors, ...rDonors])]
+      const form = { ...formOf(merged), donors }
+      for (const lk of lKeys) {
+        for (const rk of rKeys) map.set(`⿰${lk}${rk}`, form)
+      }
+    }
+  }
+}
+// ⿴尸一 (&X-00094; / {95} / &CDP-89CE;) and ⿴尸⿰丨丨 (⿴尸〢) across all six faces.
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸一'])) {
+  const form = { ...formOf(groups), donors: ['尸'] }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸一', '&X-00094;', '{95}', '&CDP-89CE;']) map.set(key, form)
+}
+for (const [style, groups] of Object.entries(shiSurroundForms['⿴尸⿰丨丨'])) {
+  const donors = style === 'sans' || style === 'serif' ? ['尸', '罒'] : ['尸']
+  const form = { ...formOf(groups), donors }
+  const map = styles[style] ??= new Map()
+  for (const key of ['⿴尸⿰丨丨', '⿴尸〢']) map.set(key, form)
+}
 // Numbered components draw in the palette tile only. Keeping their forms out of `styles` leaves the
 // composer's glyph records reachable for separated and cell layouts; the sequence itself draws from
 // `numbered-sans-outlines.json.gz` in the surface source.
@@ -221,7 +317,11 @@ const numberedRefs = new Set()
 export const isNumberedReference = (text, style) => numberedRefs.has(text) && isComponentForm(text, style)
 // An expanded 幺 ancestor may expose a numbered sibling (notably {86} in 糹).
 // Keep the saved IDS spelling and draw the numbered component as one operand.
+// Numbered components drawn natively from each face's own glyphs instead of BabelStone Han PUA's
+// Serif-only fallback ({88} cuts 合's top; {42}→彐; {43}→⺕ or 雪's bottom; {20} cuts 執's right).
+const NATIVE_NUMBERED = new Set(['{88}', '{42}', '{43}', '{20}'])
 for (const [text, {pua, contours}] of Object.entries(yaoNumbered.forms)) {
+  if (NATIVE_NUMBERED.has(text)) continue
   const fallback = formOf([contours])
   const alias = '&X-' + text.slice(1, -1).padStart(5, '0') + ';'
   numberedRefs.add(text)
