@@ -69,7 +69,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, yenFromQing, yenSources } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, wallBar, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
@@ -5635,6 +5635,8 @@ export class Composer {
     const lid = this.separate ? null : jiongLid(node)
     if (lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
       && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
+    const onFoot = this.yenFootParts(node, region, atRoot)
+    if (onFoot) return onFoot
     const shrine = shrineJadeParts(this, node, region)
     if (shrine) return shrine
     const auspicious = this.auspiciousInscription(node, region)
@@ -9422,9 +9424,39 @@ export class Composer {
       : outer
   }
 
+  /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
+   *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
+  yenFootParts(node, region, atRoot) {
+    const twin = this.separate ? null : yenTwin(node)
+    if (!twin || ['冂', '亠', '丄', '円', '一', '丶', '𦬒', '𰀃'].some(ch => this.excluded(ch))) return null
+    let parts
+    try { parts = this.node(twin.twin, region, atRoot) } catch (error) {
+      if (error instanceof LookupError) return null
+      throw error
+    }
+    const at = parts.findIndex(p => p.origin.startsWith('glyph ') && yenFoot(p.part))
+    if (at < 0) return null
+    const whole = parts[at], cut = yenFoot(whole.part)
+    if (twin.foot === '円' && cut.bar !== null) return parts
+    const seat = box => mapped(box, whole.source, whole.target)
+    const box = seat(cut.box), top = cutContours(whole.part, cut.top)
+    let foot
+    if (twin.foot === '円') foot = this.node('円', box)
+    else {
+      const frame = this.glyph('冂')
+      if (!frame) return null
+      const outer = [placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
+      const inner = this.topFrameInner('⿵', twin.foot.slice(1), outer, box, cut.bar)
+      if (!inner) return null
+      foot = [...outer, ...inner]
+    }
+    return [...parts.slice(0, at), { ...whole, part: top, source: top.box, target: seat(top.box) }, ...parts.slice(at + 1), ...foot]
+  }
+
   /** Simple top frames keep the incoming in their opening, including a bar's full width.
-   *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
-  topFrameInner(op, children, outer, region) {
+   *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat.
+   *  `barAt` is how high in 冂 a bar under a dot stands, where a glyph tells it. */
+  topFrameInner(op, children, outer, region, barAt = null) {
     if (op !== '⿵' || this.partial) return null
     if (children[0] === '冂') {
       const child = children[1]
@@ -9445,14 +9477,15 @@ export class Composer {
         const bx1 = Math.min(outerBox[2] - 0.30 * stemV, rx1 + pad)
         if (dotBar) {
           const barChar = child[2]
-          const barGlyph = !this.excluded(barChar) ? (this.glyph(barChar) ?? this.glyph('一')) : null
+          const barGlyph = !this.excluded(barChar) ? ((this.excluded('一') ? null : this.glyph('一')) ?? this.glyph(barChar)) : null
           const dotGlyph = !this.excluded('丶') ? this.glyph('丶') : null
           if (barGlyph && dotGlyph) {
-            const barCy = ry0 + 0.48 * rh
-            const rawBarH = (barGlyph.box[3] - barGlyph.box[1]) * Math.min(1, outerH / 760)
-            const barH = Math.max(0.06 * outerH, Math.min(0.16 * rh, rawBarH))
-            const by0 = barCy - barH / 2, by1 = barCy + barH / 2
-            const barPart = placed(barGlyph, barGlyph.box, [bx0, by0, bx1, by1], this.ink(barChar), `glyph ${barChar}`)
+            const barCy = barAt === null ? ry0 + 0.48 * rh : outerBox[1] + barAt * outerH
+            const bar = wallBar(barGlyph, outer, outerBox, barCy, Math.min(1, outerH / 760))
+            if (!bar) return null
+            const by1 = bar.target[3]
+            const barPart = placed(bar.part, bar.part.box, bar.target, this.ink('一'), `glyph ${barChar}`)
+            barPart.fixed = true
             const uh = Math.max(ry1 - by1, 1)
             const dotW = Math.max(dotGlyph.box[2] - dotGlyph.box[0], 1)
             const dotH = Math.max(dotGlyph.box[3] - dotGlyph.box[1], 1)

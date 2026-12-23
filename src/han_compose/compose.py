@@ -65,7 +65,15 @@ from .spine_weight import grow_spine_aware
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
-from .yen_forms import draws_yen, is_dot_bar, jiong_lid, yen_points
+from .yen_forms import (
+    draws_yen,
+    is_dot_bar,
+    jiong_lid,
+    wall_bar,
+    yen_foot,
+    yen_points,
+    yen_twin,
+)
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
 
@@ -5450,6 +5458,8 @@ class Composer:
         if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
                 and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):
             return self._node(lid, region, at_root)
+        if (on_foot := self._yen_foot_parts(node, region, at_root)) is not None:
+            return on_foot
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
         recorded = recorded_chain_char(text)
@@ -7463,9 +7473,47 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
-    def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box) -> list[Placed] | None:
+    def _yen_foot_parts(self, node: Node, region: Box, at_root: bool) -> list[Placed] | None:
+        """A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
+        strokes above the foot are that glyph's, and the new foot fills the box of the one it had."""
+        twin = yen_twin(node)
+        if twin is None or self.exclude & {"冂", "亠", "丄", "円", "一", "丶", "𦬒", "𰀃"}:
+            return None
+        try:
+            parts = self._node(twin[0], region, at_root)
+        except LookupError:
+            return None
+        for at, whole in enumerate(parts):
+            contours = whole.part.contours
+            if whole.origin.startswith("glyph ") and (cut := yen_foot(
+                    [c.light for c in contours], [_rings([c], [c.light]) for c in contours])) is not None:
+                break
+        else:
+            return None
+        held, box, bar = cut
+        if twin[1] == "円" and bar is not None:
+            return parts
+        box = mapped(box, whole.source, whole.target)
+        top = whole.part.split(held)[1]
+        if twin[1] == "円":
+            foot = self._node("円", box)
+        else:
+            frame = self.font.glyph("冂")
+            if frame is None:
+                return None
+            outer = [Placed(frame, frame.box, box, native=self.ink("冂"), origin="glyph 冂")]
+            inner = self._jiong_bar_inner(list(twin[1][1:]), outer, box, bar)
+            if inner is None:
+                return None
+            foot = [*outer, *inner]
+        above = replace(whole, part=top, source=top.box, target=mapped(top.box, whole.source, whole.target))
+        return [*parts[:at], above, *parts[at + 1:], *foot]
+
+    def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box,
+                         bar_at: float | None = None) -> list[Placed] | None:
         """Inside 冂, seat ⿱丶㇐ / ⿱丶一 with a middle wall-to-wall crossbar and a centered dot in the
-        upper compartment (matching 箐/丹), and seat 亠 as a middle crossbar reaching up to 冂's top bar (円)."""
+        upper compartment (matching 箐/丹), and seat 亠 as a middle crossbar reaching up to 冂's top bar (円).
+        `bar_at` is how high in 冂 the bar under a dot stands, where a glyph tells it."""
         if len(children) != 2 or children[0] != "冂" or not outer:
             return None
         child = children[1]
@@ -7490,19 +7538,27 @@ class Composer:
         bx1 = min(outer_box[2] - 0.30 * stem_v, rx1 + pad)
         if dot_bar:
             bar_char = self._face_stroke(child[2])
-            bar_glyph = (self.font.glyph(bar_char) or self.font.glyph("一")) if bar_char not in self.exclude else None
-            plain = self.font.glyph("一") if bar_char != "一" and "一" not in self.exclude else None
-            if bar_glyph is not None and plain is not None and _winding(bar_glyph) != _winding(outer[0].part) == _winding(plain):
-                # Kureedo winds ㇐ against 冂, and ink overlapping the other way round cancels out.
-                bar_char, bar_glyph = "一", plain
+            plain = self.font.glyph("一") if "一" not in self.exclude else None
+            bar_glyph = (plain or self.font.glyph(bar_char)) if bar_char not in self.exclude else None
             dot_glyph = self.font.glyph("丶") if "丶" not in self.exclude else None
             if bar_glyph is None or dot_glyph is None:
                 return None
-            bar_cy = ry0 + 0.48 * rh
-            raw_bar_h = (bar_glyph.box[3] - bar_glyph.box[1]) * min(1.0, outer_h / 760.0)
-            bar_h = max(0.06 * outer_h, min(0.16 * rh, raw_bar_h))
-            by0, by1 = bar_cy - bar_h / 2.0, bar_cy + bar_h / 2.0
-            bar_part = Placed(bar_glyph, bar_glyph.box, (bx0, by0, bx1, by1), native=self.ink(bar_char), origin=f"glyph {bar_char}")
+            bar_cy = ry0 + 0.48 * rh if bar_at is None else outer_box[1] + bar_at * outer_h
+            stroke, (scale_x, scale_y) = bar_glyph.contours, outer[0].scale
+            light, heavy = ([c.light for c in stroke], [c.heavy for c in stroke])
+            bar = wall_bar((_rings(stroke, light), light), (_rings(stroke, heavy), heavy),
+                           [ring for p in outer for ring in _rings(p.part.contours, p.contours())],
+                           outer_box, bar_cy, min(1.0, outer_h / 760.0), scale_y / scale_x)
+            if bar is None:
+                return None
+            thin, thick, bar_box = bar
+            if np.sign(_signed_area(thin)) != _winding(outer[0].part):
+                # Ink overlapping the other way round cancels out.
+                thin, thick = thin[::-1], thick[::-1]
+            ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 3
+            bar_part = Part([replace(stroke[0], ops=ops, light=thin, heavy=thick)])
+            bar_part = Placed(bar_part, bar_part.box, bar_box, native=self.ink(bar_char), origin=f"glyph {bar_char}", fixed=True)
+            by1 = bar_box[3]
             uh = max(ry1 - by1, 1.0)
             dot_w = max(dot_glyph.box[2] - dot_glyph.box[0], 1.0)
             dot_h = max(dot_glyph.box[3] - dot_glyph.box[1], 1.0)

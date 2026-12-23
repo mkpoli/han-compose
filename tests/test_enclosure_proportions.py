@@ -5,12 +5,13 @@ from types import SimpleNamespace
 import numpy as np
 
 from han_compose import compose as C
-from han_compose.yen_forms import draws_yen, jiong_lid
+from han_compose.yen_forms import draws_yen, jiong_lid, yen_twin
 
 
 def rectangle(x0, y0, x1, y1):
     points = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], dtype=float)
-    return C.Part([C.Contour(ops=[], light=points, heavy=points)])
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 3
+    return C.Part([C.Contour(ops=ops, light=points, heavy=points)])
 
 
 def placed(box, origin="glyph"):
@@ -140,7 +141,9 @@ def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
 
 
 def test_jiong_dot_bar_and_lid_inner():
-    outer = [placed((100, -80, 900, 770), "glyph 冂")]
+    legs = [rectangle(100, -80, 200, 770), rectangle(800, -80, 900, 770), rectangle(100, 680, 900, 770)]
+    frame = C.Part([leg.contours[0] for leg in legs])
+    outer = [C.Placed(frame, frame.box, frame.box, origin="glyph 冂")]
     dot = rectangle(300, 220, 680, 600)
     bar = rectangle(50, 350, 950, 430)
     lid = rectangle(50, 370, 950, 660)
@@ -163,6 +166,8 @@ def test_jiong_dot_bar_and_lid_inner():
     assert bar_part.target[0] <= 200 and bar_part.target[2] >= 800
     assert dot_part.target[1] > bar_part.target[3]
     assert dot_part.target[3] < 680
+    # A plain stroke: four corners, no serif, ending inside both legs.
+    assert len(bar_part.part.contours[0].light) == 4
 
     lid_parts = C.Composer._jiong_bar_inner(c, ["冂", "亠"], outer, (100, -80, 900, 770))
     assert lid_parts is not None and len(lid_parts) == 1
@@ -188,3 +193,12 @@ def test_a_yue_is_no_host_for_yen():
 
     assert drawn(yen)
     assert not drawn(yue)
+
+
+def test_a_dotted_foot_is_read_beside_its_yen_twin():
+    dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
+    twin = ("⿱", "艹", ("⿱", "龶", "円"))
+    assert yen_twin(("⿱", "𦬒", ("⿵", "𰀃", "亠"))) == (twin, dotted)
+    assert yen_twin(("⿱", "艹", ("⿱", "龶", ("⿵", "冂", "亠")))) == (twin, dotted)
+    assert yen_twin(("⿱", "𦬒", ("⿵", "𰀃", "丄"))) == (twin, "円")
+    assert yen_twin(twin) is None

@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -178,4 +178,12 @@ it('takes no 円 from a host that draws 月', () => {
   }) })
   expect(drawsYen(glyph([...frame, [0, 420, 800, 460], [370, 420, 430, 900]]), [0, 0, 800, 900])).toBe(true)
   expect(drawsYen(glyph([...frame, [0, 560, 800, 600], [0, 320, 800, 360]]), [0, 0, 800, 900])).toBe(false)
+})
+
+it('reads a dotted foot beside its 円 twin', () => {
+  const dotted = ['⿵', '冂', ['⿱', '丶', '㇐']], twin = ['⿱', '艹', ['⿱', '龶', '円']]
+  expect(yenTwin(['⿱', '𦬒', ['⿵', '𰀃', '亠']])).toEqual({ twin, foot: dotted })
+  expect(yenTwin(['⿱', '艹', ['⿱', '龶', ['⿵', '冂', '亠']]])).toEqual({ twin, foot: dotted })
+  expect(yenTwin(['⿱', '𦬒', ['⿵', '𰀃', '丄']])).toEqual({ twin, foot: '円' })
+  expect(yenTwin(twin)).toBeNull()
 })

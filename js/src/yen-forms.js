@@ -1,6 +1,6 @@
 // 円 is 冂 around a stem and one bar. Faces that draw 青 with 月 supply no 円 at its foot, and a face
 // without its own 円 takes the one its 靑 stands on.
-import { fill, pointsBox, rings } from './geometry.js'
+import { drawnContours, fill, makePart, pointsBox, rings, scaleOf, union } from './geometry.js'
 
 /** @typedef {{light: ArrayLike<number>, heavy: ArrayLike<number>, ops: any[]}} Contour */
 /** @typedef {{contours: Contour[], box: number[]}} Glyph */
@@ -13,6 +13,10 @@ const ABOVE_HOOK = 0.72
 const STRAY = 0.15
 /** How far left of its shoulder the left leg may end, as a share of the width: 月 sweeps out further. */
 const SWEEP = 0.1
+/** The thickness, in units of the em, no bar is thinned past. */
+const HAIRLINE = 30
+/** The least and the most of a glyph's height its 円 or 月 foot takes. */
+const FOOT = [0.2, 0.65]
 /** How far down the frame the middle of the bar stands. */
 const BAR = 0.49
 /** How far a cell may press the opened-out 円 before the foot of 靑 is cut for it instead. */
@@ -123,6 +127,128 @@ export function jiongLid(node) {
   const foot = child === '丄' ? '円' : ['⿵', '冂', dotBar ? child : DOT_BAR]
   if (node[1] === '𰀃') return ['⿱', '一', foot]
   return dotBar ? null : foot
+}
+
+/** Whether a node is a dot over a bar inside 冂. @param {any} node */
+const isDotted = node => Array.isArray(node) && node[0] === '⿵' && node[1] === '冂' && Array.isArray(node[2])
+  && node[2][0] === '⿱' && node[2][1] === '丶' && (node[2][2] === '㇐' || node[2][2] === '一')
+
+/**
+ * A stack standing on ⿵冂亠, with 円 in its place, and the foot it is to stand on: ⿱𥫗⿱龶⿵冂亠 as
+ * 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. Null for any other node.
+ * @param {any} node
+ * @returns {{ twin: any, foot: any } | null}
+ */
+export function yenTwin(node) {
+  if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿱') return null
+  const below = jiongLid(node[2]) ?? node[2]
+  if (node[1] === '𦬒' && Array.isArray(below) && below.length === 3 && below[0] === '⿱' && below[1] === '一'
+    && (below[2] === '円' || isDotted(below[2]))) {
+    return { twin: ['⿱', '艹', ['⿱', '龶', '円']], foot: below[2] }
+  }
+  if (isDotted(below)) return { twin: ['⿱', node[1], '円'], foot: below }
+  const inner = yenTwin(below)
+  return inner && isDotted(inner.foot) ? { twin: ['⿱', node[1], inner.twin], foot: inner.foot } : null
+}
+
+/**
+ * The 円 or 月 a glyph stands on: the contours above it and of it, the box its frame fills (from
+ * the shoulder, where a leg sweeps out) and how high in it the bar of 円 stands, null under 月.
+ * @param {Glyph} glyph
+ * @returns {{ top: number[], foot: number[], box: number[], bar: number | null } | null}
+ */
+export function yenFoot(glyph) {
+  if (!glyph?.contours?.length) return null
+  const boxes = glyph.contours.map(c => pointsBox(c.light)), whole = union(boxes)
+  const middle = (/** @type {number[]} */ b) => (b[1] + b[3]) / 2
+  let box = boxes.reduce((low, b) => b[1] < low[1] ? b : low), foot = /** @type {number[]} */ ([])
+  for (let grew = true; grew;) {
+    foot = boxes.map((_, i) => i).filter(i => middle(boxes[i]) < box[3] && boxes[i][0] < box[2] && boxes[i][2] > box[0])
+    const next = union([box, ...foot.map(i => boxes[i])])
+    grew = next.some((v, i) => v !== box[i])
+    box = next
+  }
+  const top = boxes.map((_, i) => i).filter(i => !foot.includes(i))
+  const height = (box[3] - box[1]) / (whole[3] - whole[1])
+  if (!top.length || height < FOOT[0] || height > FOOT[1] || box[2] - box[0] < FOOT[0] * (whole[2] - whole[0])) return null
+  let shoulder = box[2]
+  for (const i of foot) {
+    const points = glyph.contours[i].light
+    for (let k = 0; k < points.length; k += 2) if (points[k + 1] > middle(box)) shoulder = Math.min(shoulder, points[k])
+  }
+  const part = { contours: foot.map(i => glyph.contours[i]), box }
+  return { top, foot, box: [shoulder, box[1], box[2], box[3]], bar: drawsYen(part, box) ? barHeight(part, box) : null }
+}
+
+/** How high in `box` the bar under the roof of a 円 stands, as a share of the height.
+ * @param {Glyph} glyph @param {number[]} box */
+function barHeight(glyph, box) {
+  const mask = fill(rings(glyph.contours, glyph.contours.map(c => c.light), 6), RASTER, box)
+  const runs = COLUMNS.map(at => inkRuns(row => mask[row * RASTER + Math.trunc(at * RASTER)], Math.trunc(ABOVE_HOOK * RASTER))[1])
+  const read = runs.filter(Boolean)
+  return read.length ? 1 - read.reduce((sum, [a, b]) => sum + (a + b) / 2, 0) / read.length / RASTER : null
+}
+
+/** The stretches of ink among `count` cells, as [start, end) pairs.
+ * @param {(i: number) => number} at @param {number} count */
+function inkRuns(at, count) {
+  const out = /** @type {number[][]} */ ([])
+  for (let i = 0, inside = false; i < count; i++) {
+    const ink = Boolean(at(i))
+    if (ink && !inside) out.push([i, i])
+    if (ink) out[out.length - 1][1] = i + 1
+    inside = ink
+  }
+  return out
+}
+
+/**
+ * The bar of 円 for a frame already placed: a plain stroke as thick and as sloped as the face's own
+ * 一, without its serif, from the middle of one leg to the middle of the other.
+ * @param {Glyph} stroke 一
+ * @param {any[]} frame the placed parts of 冂
+ * @param {number[]} box their bounds
+ * @param {number} y the height of the bar's middle
+ * @param {number} press the frame's height as a share of a whole character's
+ */
+export function wallBar(stroke, frame, box, y, press) {
+  const middle = (/** @type {'light' | 'heavy'} */ master) => {
+    const b = union(stroke.contours.map(c => pointsBox(c[master])))
+    const mask = fill(rings(stroke.contours, stroke.contours.map(c => c[master]), 6), RASTER, b)
+    const cell = (b[3] - b[1]) / RASTER
+    return [0.3, 0.5, 0.7].map(at => {
+      const runs = inkRuns(row => mask[row * RASTER + Math.trunc(at * RASTER)], RASTER)
+      if (!runs.length) return null
+      const from = runs[0][0], to = runs[runs.length - 1][1]
+      return { at: b[3] - (from + to) / 2 * cell, thick: (to - from) * cell, run: 0.4 * (b[2] - b[0]) }
+    })
+  }
+  const light = middle('light'), heavy = middle('heavy')
+  if (![...light, ...heavy].every(Boolean)) return null
+  const [a, m, b] = /** @type {any[]} */ (light), [sx, sy] = scaleOf(frame[0])
+  // A bar thins less than its frame shrinks, and a hairline not at all.
+  const scale = Math.max(Math.min(1, HAIRLINE / m.thick), Math.sqrt(press))
+  // The bar lies at the roof's slope, which a flat or a narrow frame changes.
+  const slope = (b.at - a.at) / a.run * Math.min(1, sy / sx)
+  const mask = fill(frame.flatMap(p => rings(p.part.contours, drawnContours(p), 6)), RASTER, box)
+  const cellX = (box[2] - box[0]) / RASTER, cellY = (box[3] - box[1]) / RASTER
+  const rise = slope * (box[2] - box[0]) / 2
+  const wall = (/** @type {number} */ at, /** @type {boolean} */ right) => {
+    const row = Math.max(0, Math.min(RASTER - 1, Math.floor((box[3] - at) / cellY)))
+    const runs = inkRuns(col => mask[row * RASTER + col], RASTER), run = right ? runs[runs.length - 1] : runs[0]
+    return run && box[0] + (run[0] + run[1]) / 2 * cellX
+  }
+  const x0 = wall(y - rise, false), x1 = wall(y + rise, true)
+  if (x0 === undefined || x1 === undefined || !(x1 - x0 > (box[2] - box[0]) / 2)) return null
+  // Drawn at full width, and `scale` of its height: the corners below stand for y before pressing.
+  const half = slope * (x1 - x0) / 2 / scale
+  const corners = (/** @type {number} */ thick) => {
+    const t = thick / 2
+    return Float64Array.from([0, -half - t, 0, -half + t, x1 - x0, half + t, x1 - x0, half - t])
+  }
+  const contour = { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: corners(m.thick), heavy: corners(/** @type {any} */ (heavy[1]).thick) }
+  const part = makePart([contour]), reach = (Math.abs(half) + m.thick / 2) * scale
+  return { part, target: [x0, y - reach, x1, y + reach] }
 }
 
 /** The characters a description holding 円 or a lid under 冂 is drawn from, for the loader to fetch first.
