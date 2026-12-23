@@ -365,3 +365,32 @@ it('keeps flanking horizontal frame pairs (⿲ A B C where ⿰ A C is encoded) a
   expect(out.parts).toHaveLength(3)
   expect(out.parts[2].box[2] / 1000).toBeLessThan(0.38)
 })
+
+it('sweeps rightward diagonal-foot glyphs (e.g. 尺, 风) under ⿺ operands while skipping steep vertical legs', async () => {
+  const { sweptPart } = await import('../src/compose.js')
+  const { placed } = await import('../src/geometry.js')
+  const C = { SWEEP_REACH: [0.15, 0.25], SWEEP_RISE: 0.3, SWEEP_FOOT: 0.3, SWEEP_PRESSED: 0.4, SWEEP_END: 0.12, STEM_SPAN: 90, STEM_CURVE: [[60, 0], [60, 0]] }
+  const poly = pts => ({ ops: pts.map((_, i) => [i ? 'L' : 'M', 1, false]), light: Float64Array.from(pts.flat()), heavy: Float64Array.from(pts.flat()) })
+  // Rightward diagonal sweep reaching bottom floor (尺/风-like: lowSpan ~0.20, b[0] >= 0.45, botX > topX).
+  const diagGlyph = {
+    box: [0, 0, 1000, 800],
+    contours: [
+      poly([[0, 0], [150, 0], [150, 800], [0, 800]]),
+      poly([[150, 420], [820, 420], [820, 800], [150, 800]]),
+      poly([[500, 420], [580, 420], [980, 0], [780, 0]]),
+    ],
+  }
+  const swept = sweptPart(placed(diagGlyph, diagGlyph.box, diagGlyph.box, 5000, 'glyph 尺'), 450, C)
+  expect(swept).not.toBeNull()
+  expect(swept).toHaveLength(2)
+  // Steep vertical leg (lowSpan < 0.16) must not be stretched into a diagonal wedge.
+  const steepGlyph = {
+    box: [0, 0, 1000, 800],
+    contours: [
+      poly([[0, 0], [150, 0], [150, 800], [0, 800]]),
+      poly([[150, 420], [820, 420], [820, 800], [150, 800]]),
+      poly([[780, 750], [860, 750], [950, 0], [870, 0]]),
+    ],
+  }
+  expect(sweptPart(placed(steepGlyph, steepGlyph.box, steepGlyph.box, 5000, 'glyph 瓜'), 450, C)).toBeNull()
+})

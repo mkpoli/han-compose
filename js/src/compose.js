@@ -8746,9 +8746,16 @@ export class Composer {
         const slanted = this.declaredParts('㇯屿与', box)
         if (slanted) { groups.push(slanted); continue }
       }
-      // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
-      // the face's own glyph is pressed instead.
-      if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
+      // A turned or sweeping stroke cut from beside another part (乙 in 鳦, 尺 in 鈬, 风 in 飒,
+      // 文 in 𦐑, 瓜 in 㼓) has no foot drawn out to hold one: the face's own glyph is swept instead.
+      if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string') {
+        if (this.turned(child)) part = null
+        else {
+          const own = this.glyph(child)
+          if (own && sweptPart(placed(own, own.box, this.face, this.ink(child), `glyph ${child}`),
+            this.face[0] + 0.45 * (this.face[2] - this.face[0]), C, this.tailForm(child))) part = null
+        }
+      }
       // 乚 through a body cut from a narrow place (𣃿) and drawn wide has its stems thinned past the
       // font's lightest weight, which turns the tips of its hooks inside out: it is assembled here.
       if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH
@@ -14761,9 +14768,17 @@ export function sweptPart(p, edge, C, tail = null) {
   const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
     return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
-  let lowMin = Infinity, lowMax = -Infinity
-  for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
-  if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
+  let lowMin = Infinity, lowMax = -Infinity, topMin = Infinity, topMax = -Infinity
+  const b = boxes[sweep], bh = b[3] - b[1]
+  for (let i = 0; i < pts.length; i += 2) {
+    if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
+    if (pts[i + 1] >= b[3] - 0.35 * bh) { topMin = Math.min(topMin, pts[i]); topMax = Math.max(topMax, pts[i]) }
+  }
+  const lowSpan = lowMax - lowMin
+  const diagSweep = lowSpan >= 0.16 * (x1 - x0) && b[0] >= x0 + 0.35 * (x1 - x0)
+    && b[1] <= y0 + 0.05 * (y1 - y0) && topMax >= topMin
+    && (lowMin + lowMax) / 2 > (topMin + topMax) / 2 + 0.08 * (x1 - x0)
+  if (lowMax < lowMin || (lowSpan < C.SWEEP_FOOT * (x1 - x0) && !diagSweep)) return null
   const head = Math.max(...boxes.filter((_, k) => k !== sweep).map(b => b[2]))
   if (head <= edge || edge <= x0 + (x1 - x0) / 4) return null
   edge = Math.max(edge, x0 + C.SWEEP_PRESSED * (head - x0))
