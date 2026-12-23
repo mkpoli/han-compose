@@ -476,7 +476,7 @@ const INTERLOCK_WELD = 0.007
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
  *  sweep as of the other (拳, 奏, 豢, 春, 癸); under a roof (人, 大, 八) it follows the roof's peak instead. */
-const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶', '\uECF9', '&X-00103;', '{104}', '\uF101', '&X-00021;', '{21}'])
+const HOLDING_ARCHES = new Set(['𡗗', '龹', '𠔉', '癶', '\uECF9', '&X-00103;', '{104}', '\uF101', '&X-00021;', '{21}', '⿻火丷', '⿻丷火'])
 /** The arches the fonts draw shorter over a wide part, as Pen draws 𡗗 over 臼 in 舂, where under 龹 and 𠔉
  *  they tuck the part in with its top drawn in, as in 券, 豢 and 桊. */
 const RAISED_ARCHES = new Set(['𡗗'])
@@ -1524,6 +1524,9 @@ export const designedSources = (tree, style = 'sans') => {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
       const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
       if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
+      if ((node[1] === '火' && node[2] === '丷') || (node[1] === '丷' && node[2] === '火')) {
+        for (const ch of ['人', '丷', '癶']) out.add(ch)
+      }
     }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
       const own = STROKE_ALIASES[node]
@@ -7993,6 +7996,7 @@ export class Composer {
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
+    if ((raw === '⿻火丷' || raw === '⿻丷火') && !this.excluded('癶')) return this.ruleOn('shape-proxy') ? '癶' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
     if (yiHost) {
       const proxy = yiHost === '戴' ? '𢦏' : yiHost
@@ -11063,6 +11067,8 @@ export class Composer {
     if (seated) return this.node(seated, region)
     const flanked = nonTrivialNote ? null : this.flankedPeopleOverlay(children, region)
     if (flanked) return flanked
+    const fireBa = nonTrivialNote ? null : this.fireBaOverlay(children, region)
+    if (fireBa) return fireBa
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -11149,6 +11155,57 @@ export class Composer {
     const leftPlaced = this.place(xiPart, mappedLeft, this.ink('桀'), 'cut 桀')
     const rightPlaced = this.place(rightPart, mappedRight, this.ink('癸'), 'cut 癸')
     return [leftPlaced, rightPlaced]
+  }
+
+  /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
+   *  two stacked dots along the left sweep and two stacked ticks along the right sweep, drawn from
+   *  each face's own 人 and 丷 contours so the four dots never pile on top of each other. */
+  fireBaOverlay(children, region) {
+    if (children.length !== 2) return null
+    const keys = children.map(keyOf)
+    const fireIdx = keys.indexOf('火'), baIdx = keys.indexOf('丷')
+    if (fireIdx < 0 || baIdx < 0) return null
+    if (this.excluded('人') || this.excluded('丷')) return null
+    const ren = this.glyph('人'), ba = this.glyph('丷')
+    if (!ren || !ba || ba.contours.length < 2) return null
+    const sorted = [...ba.contours].sort((a, b) => {
+      const baBox = pointsBox(a.light), bbBox = pointsBox(b.light)
+      return (baBox[0] + baBox[2]) - (bbBox[0] + bbBox[2])
+    })
+    const leftDot = derived(ba, [sorted[0]]), rightTick = derived(ba, [sorted[sorted.length - 1]])
+    const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
+    // In Regular, 人's apex and upper body sit ~7% left of its bounding-box center (long right sweep);
+    // nudge 人 slightly right and pull the flanking dots left to center both symmetrically.
+    const isRegular = this.fontStyle === 'regular'
+    const renShift = isRegular ? 0.04 * rw : 0
+    const leftShift = isRegular ? -0.015 * rw : 0
+    const rightShift = isRegular ? -0.055 * rw : 0
+    const renBox = [rx0 + renShift, ry0, rx1 + renShift, ry1]
+    const placeStroke = (piece, cx, cy, hFrac) => {
+      const [bx0, by0, bx1, by1] = piece.box
+      const bw = Math.max(bx1 - bx0, 1), bh = Math.max(by1 - by0, 1)
+      // In wide top-arch bands (rh < rw), keep the flanking dots substantial rather than hairlines.
+      const flatBoost = rw > rh * 1.25 ? Math.min(1.22, Math.sqrt(rw / rh)) : 1
+      let th = rh * hFrac * flatBoost
+      let tw = th * (bw / bh)
+      const maxW = rw * 0.20
+      if (tw > maxW) { tw = maxW; th = tw * (bh / bw) }
+      const target = [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2]
+      return this.place(piece, target, this.ink('丷'), 'overlay 丷')
+    }
+    const renPart = this.place(ren, renBox, this.ink('人'), 'overlay 人')
+    // Lower pair (火's own flanking dots) and upper pair (丷's extra pair) follow 人's sweeps.
+    const lowLeft = placeStroke(leftDot, rx0 + 0.14 * rw + leftShift, ry0 + 0.42 * rh, 0.27)
+    const lowRight = placeStroke(rightTick, rx0 + 0.85 * rw + rightShift, ry0 + 0.42 * rh, 0.27)
+    const highLeft = placeStroke(leftDot, rx0 + 0.25 * rw + leftShift, ry0 + 0.73 * rh, 0.26)
+    const highRight = placeStroke(rightTick, rx0 + 0.74 * rw + rightShift, ry0 + 0.73 * rh, 0.26)
+    const fireParts = [renPart, lowLeft, lowRight]
+    const baParts = [highLeft, highRight]
+    if (this.separate) {
+      fireParts.forEach(p => { p.leaf = fireIdx })
+      baParts.forEach(p => { p.leaf = baIdx })
+    }
+    return fireIdx < baIdx ? [...fireParts, ...baParts] : [...baParts, ...fireParts]
   }
 
   /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
@@ -12079,7 +12136,7 @@ export class Composer {
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
-        const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(children[0])
+        const held = this.staticFace && k === 0 && children.length === 2 && HOLDING_ARCHES.has(keyOf(children[0]))
         // What an arch holds whose top could only be drawn in by bending a stroke it runs on into, or, in a
         // face that weights its parts, by cutting a bar back past the wall it caps, stands whole where the
         // arch can be drawn shorter over it, as Pen and Sans keep the bar of 石 whole under 殳 in 磬; the
