@@ -11,9 +11,10 @@ const key = '#(-㇝x1㇇)'
 // The join is measured on the top bar of each pinned font. In faces that
 // leave the descending stroke open, lift its cap to meet the rising entry.
 /** @typedef {{ range: number[], bottom: number, top: number, offset: number[] }} Lift */
-/** @type {Record<string,{digest:string,join:number[],lift?:Lift}>} */
+/** @typedef {{ digest: string, join: number[], lift?: Lift, normal?: number, dx?: number, dy?: number }} FaceSpec */
+/** @type {Record<string, FaceSpec>} */
 const faces = {
-  sans: { digest: '8b123e3ca5d0eb7924c9a14d7dcf5982f52ebc79c329347738e59c37343e6aac', join: [257, 703], lift: { range: [0, 12], bottom: 350, top: 643, offset: [8, 39] } },
+  sans: { digest: '8b123e3ca5d0eb7924c9a14d7dcf5982f52ebc79c329347738e59c37343e6aac', join: [238, 700], normal: 0.90, dx: 26 / 163, dy: 33 / 152, lift: { range: [0, 12], bottom: 350, top: 643, offset: [8, 39] } },
   serif: { digest: '86a008042f8ebd2d74e7ff3778dd4f0e24de475601fe8ec5a8b44fce9b0397b3', join: [265, 717] },
   fangsong: { digest: 'e36142f5efedd52ad519f1267258909d84257af84dad8dc407496bd0a2c48b3a', join: [359, 606], lift: { range: [0, 17], bottom: 305, top: 457, offset: [12, 132] } },
   regular: { digest: '8fb4ee9e664e6ce36092ce2f519383667f998f4a1fdfca0d4a19806667ce534d', join: [268, 603] },
@@ -45,13 +46,14 @@ function raisedCap(body, spec) {
   return derived(body, [{ ...c, light: move(c.light), heavy: move(c.heavy) }, ...body.contours.slice(1)])
 }
 
-/** @param {any} stroke @param {number[]} body @param {number[]} tip */
-function risingEntry(stroke, body, tip) {
+/** @param {any} stroke @param {number[]} body @param {FaceSpec} face */
+function risingEntry(stroke, body, face) {
+  const tip = face.join
   const [left, bottom, right, top] = stroke.box
   const w = right - left, h = top - bottom, source = Math.hypot(w, h)
-  const dx = 24 / 163 * (body[2] - body[0]), dy = 34 / 152 * (body[3] - body[1]), length = Math.hypot(dx, dy)
+  const dx = (face.dx ?? 24 / 163) * (body[2] - body[0]), dy = (face.dy ?? 34 / 152) * (body[3] - body[1]), length = Math.hypot(dx, dy)
   if (!(w > 0 && h > 0 && length > 0)) return null
-  const normal = Math.sqrt(length / source)
+  const normal = face.normal ?? Math.sqrt(length / source)
   /** @param {Float64Array} points */
   const fit = points => {
     const out = new Float64Array(points.length)
@@ -78,7 +80,7 @@ export function youChainParts(composer, chain, region, atRoot) {
   if (!stroke) return null
   const glyph = partOf(record)
   const body = face.lift ? raisedCap(glyph, face.lift) : glyph
-  const entry = risingEntry(stroke, glyph.box, face.join)
+  const entry = risingEntry(stroke, glyph.box, face)
   if (!entry) return null
   const frame = union([body.box, entry.box]), target = atRoot ? mapped(frame, composer.C.face, region) : fitted(frame, region, composer.C.STRETCH)
   return [body, entry].map(part => ({
