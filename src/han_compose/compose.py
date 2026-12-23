@@ -7161,6 +7161,37 @@ class Composer:
             weights = [band_ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
                        for k, c in enumerate(children)]
             gap = 0.04
+        # Cap compact bottom feet (k == 2, median B host height < 0.32, e.g. 八, 灬) in ternary ⿳
+        # stacks by their empirical median host height, returning the surplus to the upper bands.
+        if (not self._reference_only and op == "⿳" and len(children) == 3
+                and children[0] != children[2] and isinstance(children[2], str) and self.hosted):
+            face_span = max(self.face[3] - self.face[1], 1.0)
+            total = sum(weights)
+            ch = children[2]
+            g = self.font.glyph(ch)
+            gh = (g.box[3] - g.box[1]) if g is not None else 0.0
+            gw = (g.box[2] - g.box[0]) if g is not None else 0.0
+            g_ratio = gh / face_span
+            is_flat_bar = 0 < g_ratio < 0.14 and gw > 3 * gh
+            if not is_flat_bar:
+                hosts_map, _ = self._index
+                hs = sorted(
+                    (h.pieces[idx].box[3] - h.pieces[idx].box[1]) / face_span
+                    for h, idx in hosts_map.get(("B", ch), ())
+                    if h.char not in self.exclude and h.pieces[idx] is not None
+                    and 0 < (h.pieces[idx].box[3] - h.pieces[idx].box[1]) / face_span < 0.9
+                )
+                if len(hs) >= 3:
+                    med = hs[len(hs) // 2]
+                    if med < 0.32:
+                        cap = max(med, g_ratio if g_ratio < 0.32 else med) * total
+                        if weights[2] > cap:
+                            surplus = weights[2] - cap
+                            other_sum = weights[0] + weights[1]
+                            weights[2] = cap
+                            if other_sum > 0:
+                                weights[0] += surplus * (weights[0] / other_sum)
+                                weights[1] += surplus * (weights[1] / other_sum)
         # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
         # does not receive `middle` compression; cap its share to its own glyph's height ratio.
         if not self._reference_only and op == "⿳" and len(children) == 3:

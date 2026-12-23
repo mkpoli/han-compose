@@ -9368,6 +9368,45 @@ export class Composer {
         }
       }
     }
+    // Cap compact bottom feet (k === 2, median B height < 0.32, e.g. 八, 灬) in ternary ⿳ stacks
+    // by their empirical median host height (floored at the glyph's own vertical thickness ratio so
+    // strokes are never crushed), returning the surplus to the upper bands. Skip symmetric stacks
+    // where top and bottom are identical (e.g. 噐 ⿳吅工吅, 彡 ⿳㇒㇒㇒), and leave middle bands to
+    // `share.middle` so tall-foot stacks (妛, 气, 蚩) are not pushed upward.
+    if (op === '⿳' && children.length === 3 && !this.partial && children[0] !== children[2]) {
+      const faceSpan = Math.max(this.face[3] - this.face[1], 1)
+      const total = weights.reduce((a, b) => a + b, 0)
+      const ch = children[2]
+      if (typeof ch === 'string') {
+        const g = this.glyph(ch)
+        const gH = g ? g.box[3] - g.box[1] : 0
+        const gW = g ? g.box[2] - g.box[0] : 0
+        const gRatio = gH / faceSpan
+        const isFlatBar = gRatio > 0 && gRatio < 0.14 && gW > 3 * gH
+        if (!isFlatBar) {
+          const hs = this.hostsOf(ch, 'B')
+            .filter(h => !this.excluded(h.h) && h.b)
+            .map(h => (h.b[3] - h.b[1]) / faceSpan)
+            .filter(v => v > 0 && v < 0.9)
+            .sort((a, b) => a - b)
+          if (hs.length >= 3) {
+            const med = hs[Math.floor(hs.length / 2)]
+            if (med < 0.32) {
+              const cap = Math.max(med, gRatio < 0.32 ? gRatio : med) * total
+              if (weights[2] > cap) {
+                const surplus = weights[2] - cap
+                const otherSum = weights[0] + weights[1]
+                weights[2] = cap
+                if (otherSum > 0) {
+                  weights[0] += surplus * (weights[0] / otherSum)
+                  weights[1] += surplus * (weights[1] / otherSum)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
     // A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
     // does not receive `share.middle` compression and would otherwise claim 18-25% of the cell;
     // cap its share to its own glyph's vertical thickness ratio and return the surplus.

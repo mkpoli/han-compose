@@ -285,3 +285,36 @@ it('keeps the baseline of 丛 when a dental host offers a bar above 从', async 
     expect(excluded.parts[1].origin).toBe('host 齔')
   }
 })
+
+it('caps compact bottom feet in ternary ⿳ stacks by median B host height while keeping symmetric stacks even', async () => {
+  const tall = character('目', [[200, 0, 800, 800]])
+  const mid = character('一', [[100, 360, 900, 440]])
+  // Foot 八 has 3 B hosts whose boxes are ~22% of face height (220/1000).
+  const foot = { ...character('八', [[100, 0, 900, 800]]), P: ['B'] }
+  const bHosts = ['共', '兵', '典'].map(h => ({
+    h, i: 1, op: '⿱', ok: ['目'], v: 1,
+    c: { k: [0], b: [100, -80, 900, 140], fr: [0, -120, 1000, 880] },
+  }))
+  const entries = {
+    目: tall, 一: mid, 八: foot,
+    共: character('共', [[100, -80, 900, 140]]),
+    兵: character('兵', [[100, -80, 900, 140]]),
+    典: character('典', [[100, -80, 900, 140]]),
+  }
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+    ...shards('p', [['B\t八', bHosts]]),
+  }
+  const out = await compose(sourceOf(input), '⿳目一八', { fontStyle: 'sans', separate: true })
+  const footBox = out.parts[2].box
+  // Compact bottom foot stays <= ~26% of em height (capped from ~33%+).
+  expect((footBox[3] - footBox[1]) / 1000).toBeLessThan(0.28)
+  // Symmetric stack (same top and bottom: ⿳八一八) skips the asymmetric bottom cap,
+  // so its top band matches the uncapped layout without B hosts.
+  const noHosts = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
+  const symWith = await compose(sourceOf(input), '⿳八一八', { fontStyle: 'sans', separate: true })
+  const symWithout = await compose(sourceOf(noHosts), '⿳八一八', { fontStyle: 'sans', separate: true })
+  expect(symWith.parts[0].box).toEqual(symWithout.parts[0].box)
+})
