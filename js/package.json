@@ -254,6 +254,18 @@
       "types": "./types/si-occurrences.d.ts",
       "default": "./src/si-occurrences.js"
     },
+    "./sui-forms": {
+      "types": "./types/sui-forms.d.ts",
+      "default": "./src/sui-forms.js"
+    },
+    "./sui-catalogue": {
+      "types": "./types/sui-catalogue.d.ts",
+      "default": "./src/sui-catalogue.js"
+    },
+    "./sui-occurrences": {
+      "types": "./types/sui-occurrences.d.ts",
+      "default": "./src/sui-occurrences.js"
+    },
     "./shi-forms": {
       "types": "./types/shi-forms.d.ts",
       "default": "./src/shi-forms.js"
@@ -261,6 +273,10 @@
     "./shi-part": {
       "types": "./types/shi-part.d.ts",
       "default": "./src/shi-part.js"
+    },
+    "./gao-forms": {
+      "types": "./types/gao-forms.d.ts",
+      "default": "./src/gao-forms.js"
     },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",

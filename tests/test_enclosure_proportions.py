@@ -61,7 +61,7 @@ def test_covering_enclosure_shrinks_the_room_and_caps_flat_inner_glyphs(monkeypa
 
     c = SimpleNamespace(font=SimpleNamespace(stem=((80, 80), (80, 80))), exclude=set(),
                         _node=node, _room=lambda op, outer, region: room,
-                        _split_frame=lambda *args: None,
+                        _split_frame=lambda *args: None, hosted=False,
                         _jiong_bar_inner=lambda *args: None,
                         _lower_right_frame=lambda *args: None)
     monkeypatch.setattr(C, "_fit_inside",

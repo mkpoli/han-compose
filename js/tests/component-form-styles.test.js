@@ -476,3 +476,20 @@ it('rejects 1-contour wrong-variant cuts for 卝 and shares host alternatives fo
   // Horizontal top eye ⺫ stays distinct from vertical 目
   expect(composer.alternatives('⺫', 'T')).not.toContain('目')
 })
+
+it('keeps a positional form its table places elsewhere as written', () => {
+  // The forms an export lists for each part on the left, 氺 and 𠆢 under their bases' forms there.
+  const listed = { 水: ['氵'], 氺: ['氵'], 人: ['亻'], 𠆢: ['亻'], 王: ['𤣩'] }
+  const composer = new Composer({
+    manifest: { constants, spelled: [] },
+    layout: null,
+    rec: ch => listed[ch] ? { a: { L: listed[ch] } } : null,
+    hosts: () => [],
+    places: () => [],
+  })
+  expect(composer.alternatives('氺', 'L')).toEqual(['氺'])
+  expect(composer.alternatives('𠆢', 'L')).toEqual(['𠆢'])
+  expect(composer.alternatives('水', 'L')).toContain('氵')
+  expect(composer.alternatives('人', 'L')).toContain('亻')
+  expect(composer.alternatives('王', 'L')).toContain('𤣩')
+})
