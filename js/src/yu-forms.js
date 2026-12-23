@@ -16,7 +16,12 @@ export const PEN_KANGXI_TOP = new Set(['翜', '翣', '羿', '翟'])
 /** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
 export const KANGXI_TOP_FACES = new Set(['woodblock'])
 
-/** Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description. */
+/**
+ * Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description.
+ * @param {any} node
+ * @param {string | null | undefined} encoded
+ * @param {string} style
+ */
 export function topYuDisagrees(node, encoded, style) {
   if (!Array.isArray(node) || (node[0] !== '⿱' && node[0] !== '⿳') || node[1] !== '羽') return false
   if (KANGXI_TOP_FACES.has(style)) return true
@@ -76,28 +81,33 @@ function unionBox(contours) {
   return [x0, y0, x1, y1]
 }
 
-/** Top two downward-left slants (ノノ) of 彡 (or right-side 彡 of 彩 when `minX > -Infinity`), ordered by maxY descending. */
+/**
+ * Top two downward-left slants (ノノ) of 彡 (or right-side 彡 of 彩 when `minX > -Infinity`), ordered by maxY descending.
+ * @param {any} sanPart
+ * @param {number} [minX]
+ */
 function slantsFromSan(sanPart, minX = -Infinity) {
   if (!sanPart) return null
+  /** @type {any[]} */
   const pool = minX > -Infinity
-    ? sanPart.contours.filter(c => pointsBox(c.light)[0] > minX)
+    ? sanPart.contours.filter((/** @type {any} */ c) => pointsBox(c.light)[0] > minX)
     : sanPart.contours
   if (pool.length < 2) return null
   const sorted = pool
-    .map(c => ({ c, b: pointsBox(c.light) }))
-    .sort((a, b) => b.b[3] - a.b[3])
+    .map((/** @type {any} */ c) => ({ c, b: pointsBox(c.light) }))
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => b.b[3] - a.b[3])
   return [sorted[0].c, sorted[1].c]
 }
 
 /** Left-wing 冫 ticks from a 6-contour native 羽 (e.g. pen-writing). @param {any} yuPart */
 function ticksFromYu(yuPart) {
   if (!yuPart || yuPart.contours.length < 6) return null
-  const withBox = yuPart.contours.map(c => ({ c, b: pointsBox(c.light) }))
+  const withBox = yuPart.contours.map((/** @type {any} */ c) => ({ c, b: pointsBox(c.light) }))
   const byHeight = [...withBox].sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))
   const frames = new Set([byHeight[0].c, byHeight[1].c])
-  const inners = withBox.filter(item => !frames.has(item.c))
+  const inners = withBox.filter((/** @type {any} */ item) => !frames.has(item.c))
   const midX = (yuPart.box[0] + yuPart.box[2]) / 2
-  const left = inners.filter(item => (item.b[0] + item.b[2]) / 2 < midX).map(item => item.c)
+  const left = inners.filter((/** @type {any} */ item) => (item.b[0] + item.b[2]) / 2 < midX).map((/** @type {any} */ item) => item.c)
   return left.length >= 2 ? left : null
 }
 
@@ -105,11 +115,17 @@ function ticksFromYu(yuPart) {
 function frameFromXi(xiPart) {
   if (!xiPart || xiPart.contours.length < 2) return null
   return xiPart.contours
-    .map(c => ({ c, b: pointsBox(c.light) }))
-    .sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))[0].c
+    .map((/** @type {any} */ c) => ({ c, b: pointsBox(c.light) }))
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))[0].c
 }
 
-/** Seat `innerContours` inside each of the two wing frames, keeping the frames intact. */
+/**
+ * Seat `innerContours` inside each of the two wing frames, keeping the frames intact.
+ * @param {any} hostPart
+ * @param {any[]} frames
+ * @param {any[]} innerContours
+ * @param {number[]} [cavity]
+ */
 function seatInnersInFrames(hostPart, frames, innerContours, cavity = [0.02, 0.22, 0.72, 0.80]) {
   const innerBox = unionBox(innerContours)
   const out = []
@@ -128,7 +144,11 @@ function seatInnersInFrames(hostPart, frames, innerContours, cavity = [0.02, 0.2
   return derived(hostPart, out)
 }
 
-/** Double a native 习 (all 3 contours: ㇆ + 冫) into twin wings for woodblock/fangsong 羽 (冫). */
+/**
+ * Double a native 习 (all 3 contours: ㇆ + 冫) into twin wings for woodblock/fangsong 羽 (冫).
+ * @param {any} xiPart
+ * @param {boolean} [top]
+ */
 export function twinXiWings(xiPart, top = false) {
   if (!xiPart || xiPart.contours.length < 3) return null
   const src = xiPart.box
@@ -142,7 +162,12 @@ export function twinXiWings(xiPart, top = false) {
   return derived(xiPart, out)
 }
 
-/** Double 习's outer ㇆ frame and seat 彡's top-2 ノノ slants inside each wing (for fangsong 羽󠄀). */
+/**
+ * Double 习's outer ㇆ frame and seat 彡's top-2 ノノ slants inside each wing (for fangsong 羽󠄀).
+ * @param {any} xiPart
+ * @param {any} sanPart
+ * @param {boolean} [top]
+ */
 export function twinXiSlants(xiPart, sanPart, top = false) {
   const frame = frameFromXi(xiPart)
   const slants = slantsFromSan(sanPart)
@@ -157,14 +182,22 @@ export function twinXiSlants(xiPart, sanPart, top = false) {
   return seatInnersInFrames(xiPart, [leftFrame, rightFrame], slants, cavity)
 }
 
-/** Swap inner strokes of a 2-wing native 羽 (or top cut) to 彡's ノノ slants or 羽's 冫 ticks. */
+/**
+ * Swap inner strokes of a 2-wing native 羽 (or top cut) to 彡's ノノ slants or 羽's 冫 ticks.
+ * @param {any} hostPart
+ * @param {any} donorPart
+ * @param {'slants' | 'ticks'} mode
+ * @param {number} [minY]
+ * @param {number} [donorMinX]
+ */
 export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity, donorMinX = -Infinity) {
   if (!hostPart) return null
+  /** @type {any[]} */
   const candidates = minY > -Infinity
-    ? hostPart.contours.filter(c => pointsBox(c.light)[1] > minY)
+    ? hostPart.contours.filter((/** @type {any} */ c) => pointsBox(c.light)[1] > minY)
     : hostPart.contours
   if (candidates.length < 6) return null
-  const withBox = candidates.map(c => ({ c, b: pointsBox(c.light) }))
+  const withBox = candidates.map((/** @type {any} */ c) => ({ c, b: pointsBox(c.light) }))
   const byHeight = [...withBox].sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))
   const frames = [byHeight[0], byHeight[1]].sort((a, b) => a.b[0] - b.b[0]).map(x => x.c)
   const inners = mode === 'slants' ? slantsFromSan(donorPart, donorMinX) : ticksFromYu(donorPart)
@@ -175,16 +208,20 @@ export function swapYuInners(hostPart, donorPart, mode, minY = -Infinity, donorM
   return seatInnersInFrames(hostPart, frames, inners, cavity)
 }
 
-/** Replace 羽's inner 冫 ticks with two 180°-rotated copies of its own lower rising tick (exact 1:1 weight ノノ). */
+/**
+ * Replace 羽's inner 冫 ticks with two 180°-rotated copies of its own lower rising tick (exact 1:1 weight ノノ).
+ * @param {any} yuPart
+ */
 export function yuSlantsFromTick(yuPart) {
   if (!yuPart || yuPart.contours.length < 6) return null
-  const withBox = yuPart.contours.map(c => ({ c, b: pointsBox(c.light) }))
+  const withBox = yuPart.contours.map((/** @type {any} */ c) => ({ c, b: pointsBox(c.light) }))
   const byHeight = [...withBox].sort((a, b) => (b.b[3] - b.b[1]) - (a.b[3] - a.b[1]))
   const frames = [byHeight[0], byHeight[1]].sort((a, b) => a.b[0] - b.b[0]).map(x => x.c)
   const ticks = ticksFromYu(yuPart)
   if (!ticks) return null
-  const lowTick = ticks.reduce((best, c) => (pointsBox(c.light)[1] < pointsBox(best.light)[1] ? c : best))
+  const lowTick = ticks.reduce((/** @type {any} */ best, /** @type {any} */ c) => (pointsBox(c.light)[1] < pointsBox(best.light)[1] ? c : best))
   const [sx0, sy0, sx1, sy1] = pointsBox(lowTick.light)
+  /** @param {ArrayLike<number>} pts */
   const rot = pts => {
     const out = new Float64Array(pts.length)
     for (let i = 0; i < pts.length; i += 2) {
@@ -209,7 +246,11 @@ export function yuSlantsFromTick(yuPart) {
   return derived(yuPart, out)
 }
 
-/** Preload donors needed to differentiate 羽 and 羽󠄀/羽︀/羽 on `style`. */
+/**
+ * Preload donors needed to differentiate 羽 and 羽󠄀/羽︀/羽 on `style`.
+ * @param {string} node
+ * @param {string} style
+ */
 export function yuDonors(node, style) {
   const out = []
   if (isKangxiYu(node)) {
@@ -225,7 +266,14 @@ export function yuDonors(node, style) {
   return out
 }
 
-/** Native top-position Kangxi 羽 cut from 翣 or 羿 in Sans/Serif/Pen-writing. */
+/**
+ * Native top-position Kangxi 羽 cut from 翣 or 羿 in Sans/Serif/Pen-writing.
+ * @param {any} composer
+ * @param {number[]} box
+ * @param {(src: number[], dst: number[]) => number} stretchOf
+ * @param {(record: any) => any} partOf
+ * @param {boolean} [penWriting]
+ */
 export function sansSerifKangxiYuTop(composer, box, stretchOf, partOf, penWriting = false) {
   const donors = penWriting ? /** @type {const} */ ([['翣', 430], ['羿', 350]]) : KANGXI_YU_TOP_DONORS
   const minContours = penWriting ? 2 : 6
@@ -235,7 +283,7 @@ export function sansSerifKangxiYuTop(composer, box, stretchOf, partOf, penWritin
     const record = composer.glyphRecord(char)
     if (!record || record.v !== 1) continue
     const glyph = partOf(record)
-    const top = glyph.contours.filter(c => pointsBox(c.light)[1] > minY)
+    const top = glyph.contours.filter((/** @type {any} */ c) => pointsBox(c.light)[1] > minY)
     if (top.length < minContours) continue
     const piece = derived(glyph, top)
     if (piece.box[2] - piece.box[0] <= 500 || piece.box[3] - piece.box[1] <= 200) continue
