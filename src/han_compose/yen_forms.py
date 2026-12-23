@@ -244,8 +244,10 @@ def wall_bar(light: tuple, heavy: tuple, frame: list[np.ndarray], box: Box, y: f
 
 def yen_cells(node: object, cell: Box = (0.0, 0.0, 1.0, 1.0)) -> list[Box]:
     """Where in a character, as shares of its width and height (y up), a description stands a part on 円."""
+    if isinstance(node, tuple) and node[0] == "〾":
+        return yen_cells(node[1], cell)
     # A turned part settles its own feet before it is turned.
-    if type(node) is not tuple or len(node) < 3:
+    if not isinstance(node, tuple) or len(node) < 3:
         return []
     op, *children = node
     last = len(children) - 1
@@ -264,11 +266,11 @@ def yen_cells(node: object, cell: Box = (0.0, 0.0, 1.0, 1.0)) -> list[Box]:
             out += yen_cells(child, within(0, 0, 0.5, 1) if i == 0 else within(0.4, 0, 1, 1) if i == last else within(0.25, 0, 0.75, 1))
         elif op in ("⿱", "⿳"):
             out += yen_cells(child, within(0, 0.35, 1, 1) if i == 0 else cell if i == last else within(0, 0.2, 1, 0.8))
-        elif op == "⿻":
+        elif op == "⿻" or (not i and op != "⿺"):
             out += yen_cells(child, cell)
         elif op == "⿺" and not i:
             out += yen_cells(child, within(0, 0, 0.6, 1))
-        elif i:
+        elif op != "㇯":
             out += yen_cells(child, within(0.25, 0, 1, 1) if op in ("⿸", "⿺") else within(0.1, 0, 0.9, 1))
     return out
 

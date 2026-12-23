@@ -212,3 +212,4 @@ def test_a_foot_written_as_yen_is_found_and_one_written_as_yue_is_not():
     assert yen_cells(("⿱", "𥫗", ("⿱", "龶", "月"))) == []
     assert yen_cells("箐") == []
     assert len(yen_cells(("⿻", ("⿱", "𥫗", qing), "木"))) == 1
+    assert len(yen_cells(("〾", ("⿸", ("⿱", "𥫗", qing), "木")))) == 1

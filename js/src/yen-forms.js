@@ -204,6 +204,7 @@ function standsOpen(part, box) {
 /** Where in a character, as shares of its width and height (y up), a description stands a part on 円.
  * @param {any} node @param {number[]} [cell] @returns {number[][]} */
 export function yenCells(node, cell = [0, 0, 1, 1]) {
+  if (Array.isArray(node) && node[0] === '〾') return yenCells(node[1], cell)
   // A turned part settles its own feet before it is turned.
   if (!Array.isArray(node) || node.length < 3) return []
   const [op, ...children] = node, last = children.length - 1
@@ -214,9 +215,9 @@ export function yenCells(node, cell = [0, 0, 1, 1]) {
     if (i === last && stands) return [within([0, 0, 1, 0.75])]
     if (op === '⿰' || op === '⿲') return yenCells(child, within(i === 0 ? [0, 0, 0.5, 1] : i === last ? [0.4, 0, 1, 1] : [0.25, 0, 0.75, 1]))
     if (op === '⿱' || op === '⿳') return yenCells(child, within(i === 0 ? [0, 0.35, 1, 1] : i === last ? [0, 0, 1, 1] : [0, 0.2, 1, 0.8]))
-    if (op === '⿻') return yenCells(child, cell)
+    if (op === '⿻' || (!i && op !== '⿺')) return yenCells(child, cell)
     if (op === '⿺' && !i) return yenCells(child, within([0, 0, 0.6, 1]))
-    return i ? yenCells(child, within(op === '⿸' || op === '⿺' ? [0.25, 0, 1, 1] : [0.1, 0, 0.9, 1])) : []
+    return op === '㇯' ? [] : yenCells(child, within(op === '⿸' || op === '⿺' ? [0.25, 0, 1, 1] : [0.1, 0, 0.9, 1]))
   })
 }
 

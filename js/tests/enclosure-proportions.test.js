@@ -196,4 +196,5 @@ it('finds a foot written as 円 and leaves one written as 月', () => {
   expect(yenCells(['⿱', '𥫗', ['⿱', '龶', '月']])).toEqual([])
   expect(yenCells('箐')).toEqual([])
   expect(yenCells(['⿻', ['⿱', '𥫗', qing], '木'])).toHaveLength(1)
+  expect(yenCells(['〾', ['⿸', ['⿱', '𥫗', qing], '木']])).toHaveLength(1)
 })
