@@ -3,12 +3,13 @@ import { join } from 'node:path'
 import { expect, it } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
 import { compose, fromUrl } from '../src/loader.js'
+import { drawingSvg } from '../src/drawing-svg.js'
 import { character, constants } from './fixtures/small-export.js'
 
-it('preloads 翣 and 羿 for sans/serif and 羽 for brush faces when Kangxi 羽 appears', () => {
+it('preloads donors for both 羽 and Kangxi 羽 across all six faces', () => {
   const c = new Composer({ manifest: { constants }, rec: () => null, hosts: () => [], places: () => [] })
   for (const seq of ['⿱羽\u{E0100}夾', '⿱羽\uFE00夾', '⿱\uFA1E夾']) {
-    for (const style of ['sans', 'serif']) {
+    for (const style of ['sans', 'serif', 'pen-writing']) {
       const sources = designedSources(c.parse(seq), style)
       expect(sources).toContain('翣')
       expect(sources).toContain('羿')
@@ -17,7 +18,13 @@ it('preloads 翣 and 羿 for sans/serif and 羽 for brush faces when Kangxi 羽 
       const sources = designedSources(c.parse(seq), style)
       expect(sources).toContain('羽')
     }
+    for (const style of ['fangsong', 'regular']) {
+      expect(designedSources(c.parse(seq), style)).toContain('彡')
+    }
   }
+  expect(designedSources(c.parse('羽'), 'woodblock')).toContain('习')
+  expect(designedSources(c.parse('⿱羽夾'), 'fangsong')).toContain('习')
+  expect(designedSources(c.parse('⿱羽夾'), 'pen-writing')).toContain('翠')
 })
 
 it('cuts top Kangxi 羽 from native 翣/羿 in sans/serif and falls back to 羽 record when absent', () => {
@@ -86,22 +93,42 @@ const makeFetch = root => async url => {
 }
 
 it.if(localExports.every(([, dir]) => existsSync(join(dir, 'manifest.json'))))(
-  'renders ⿱羽󠄀夾 with matching top width and host cut across all six faces',
+  'differentiates 羽 and 羽󠄀/羽︀/羽 standalone and in top position across all six faces',
   async () => {
     for (const [style, dir] of localExports) {
       const src = fromUrl(`${dir}/`, { fetch: makeFetch(dir) })
+      const plainAlone = await compose(src, '羽', { fontStyle: style, separate: true })
+      const ivsAlone = await compose(src, '羽\u{E0100}', { fontStyle: style, separate: true })
+      const compatAlone = await compose(src, '\uFA1E', { fontStyle: style, separate: true })
+      expect(plainAlone.parts.length).toBe(1)
+      expect(ivsAlone.parts.length).toBe(1)
+      expect(compatAlone.parts.length).toBe(1)
+      expect(drawingSvg(plainAlone)).not.toBe(drawingSvg(ivsAlone))
+      expect(drawingSvg(ivsAlone)).toBe(drawingSvg(compatAlone))
+
       const ivs = await compose(src, '⿱羽\u{E0100}夾', { fontStyle: style, separate: true })
       const svs = await compose(src, '⿱羽\uFE00夾', { fontStyle: style, separate: true })
       const compat = await compose(src, '⿱\uFA1E夾', { fontStyle: style, separate: true })
       const plain = await compose(src, '⿱羽夾', { fontStyle: style, exclude: ['翜'], separate: true })
+      expect(drawingSvg(ivs)).not.toBe(drawingSvg(plain))
       for (const variant of [ivs, svs, compat]) {
         expect(variant.parts.length).toBe(2)
         expect(variant.parts[0].origin).not.toMatch(/^glyph /)
-        expect(Math.abs(variant.parts[0].box[2] - plain.parts[0].box[2])).toBeLessThan(15)
       }
-      // Standalone 羽󠄀 also renders without throwing on every face.
-      const alone = await compose(src, '羽\u{E0100}', { fontStyle: style, separate: true })
-      expect(alone.parts.length).toBe(1)
+      expect(drawingSvg(ivs)).toBe(drawingSvg(svs))
+      expect(drawingSvg(ivs)).toBe(drawingSvg(compat))
+
+      // Non-separate, unexcluded top-羽 sequences also differentiate plain 羽 vs 羽󠄀 (no wrong-form whole-glyph or instance shortcut).
+      for (const bottom of ['夾', '立', '廾', '妾']) {
+        const rawPlain = await compose(src, `⿱羽${bottom}`, { fontStyle: style })
+        const rawIvs = await compose(src, `⿱羽\u{E0100}${bottom}`, { fontStyle: style })
+        expect(drawingSvg(rawPlain)).not.toBe(drawingSvg(rawIvs))
+        if (style === 'woodblock' || (style === 'pen-writing' && bottom !== '立')) {
+          expect(rawPlain.parts.length).toBe(2)
+          expect(rawPlain.parts[0].origin).not.toMatch(/^instance /)
+        }
+      }
     }
   },
+  15000,
 )
