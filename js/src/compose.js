@@ -2153,8 +2153,14 @@ export class Composer {
     const { G: _g, ...meta } = rec
     return meta
   }
-  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across all faces.
-  static NUMBERED_EQUIVALENTS = new Map([['{88}', '亼'], ['&X-00087;', '亼']])
+  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across faces.
+  static NUMBERED_EQUIVALENTS = new Map([
+    ['{88}', '亼'], ['&X-00087;', '亼'],
+    ['{43}', '⺕'], ['&X-00043;', '⺕'],
+    ['{42}', '彐'], ['&X-00042;', '彐'],
+    ['{20}', '丸'], ['&X-00020;', '丸'],
+    ['{35}', '𲋄'], ['&X-00035;', '𲋄'],
+  ])
   /** Cut {88} (top of 合: wide 𠆢 with short tucked 一) directly from the active face's 合 glyph,
    *  keeping both weight masters and avoiding standalone 亼's full-width bottom bar. */
   heTopRecord(key, needGlyph = true) {
@@ -2179,7 +2185,11 @@ export class Composer {
     if (heTop) return heTop
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    return this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    if (found) return found
+    // Faces without U+2E95 ⺕ (e.g. woodblock) fall back to native 彐 for {43}.
+    if (mapped === '⺕' && key !== '⺕' && !this.excluded('彐')) return this.data.rec('彐', needGlyph && !this.excluded(key))
+    return null
   }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */

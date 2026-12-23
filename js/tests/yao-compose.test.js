@@ -54,3 +54,34 @@ test('{88} cuts native top of 合 across all styles (with 亼 fallback) instead 
     expect(fb.rec('{88}')?.G).toEqual(fb.rec('亼')?.G)
   }
 })
+
+test('{43}, {42}, {20}, {35} resolve to native Unicode counterparts across faces (with 彐 fallback for {43})', async () => {
+  const styles = ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']
+  for (const key of ['{43}', '{42}', '{20}', '{35}']) {
+    for (const style of styles) expect(componentRecord(key, style)?.G).toBeUndefined()
+  }
+  const extra = {
+    '⺕': character('⺕', [[120, 620, 820, 760], [100, 380, 920, 480], [120, 140, 820, 240]]),
+    '彐': character('彐', [[140, 620, 800, 760], [160, 380, 800, 480], [100, 140, 900, 240]]),
+    '丸': character('丸', [[120, 100, 880, 800]]),
+    '𲋄': character('𲋄', [[140, 100, 860, 800]]),
+  }
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...extra })), ...shards('g', Object.entries(extra)) }
+  const source = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(Object.keys(extra)))
+  for (const fontStyle of styles) {
+    const c = new Composer(source.store(), { fontStyle })
+    for (const [num, alias, target] of [['{43}', '&X-00043;', '⺕'], ['{42}', '&X-00042;', '彐'], ['{20}', '&X-00020;', '丸'], ['{35}', '&X-00035;', '𲋄']]) {
+      expect(c.rec(num)?.G).toEqual(c.rec(target)?.G)
+      expect(c.rec(alias)?.G).toEqual(c.rec(target)?.G)
+    }
+  }
+  // When a face lacks U+2E95 ⺕ (as woodblock does), {43} falls back to native 彐.
+  const noU2e95 = { ...files, 'identity.json': identityOf(Object.entries({ ...records, 彐: extra['彐'] })), ...shards('g', [['彐', extra['彐']]]) }
+  const wbSource = createSource(async k => noU2e95[k] === undefined ? null : new Uint8Array(Buffer.from(noU2e95[k])).buffer)
+  await wbSource.ready()
+  await wbSource.load(wbSource.filesOf(['彐']))
+  const wb = new Composer(wbSource.store(), { fontStyle: 'woodblock' })
+  expect(wb.rec('{43}')?.G).toEqual(wb.rec('彐')?.G)
+})

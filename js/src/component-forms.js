@@ -311,10 +311,11 @@ const numberedRefs = new Set()
 export const isNumberedReference = (text, style) => numberedRefs.has(text) && isComponentForm(text, style)
 // An expanded 幺 ancestor may expose a numbered sibling (notably {86} in 糹).
 // Keep the saved IDS spelling and draw the numbered component as one operand.
+// Numbered components whose exact Unicode counterparts are drawn natively across faces instead
+// of BabelStone Han PUA's Serif-only fallback outline ({88} cuts 合's top; {43}→⺕, {42}→彐, {20}→丸, {35}→𲋄).
+const NATIVE_NUMBERED = new Set(['{88}', '{43}', '{42}', '{20}', '{35}'])
 for (const [text, {pua, contours}] of Object.entries(yaoNumbered.forms)) {
-  // {88} (top of 合, U+ECEE) is natively drawn as 亼 across all six faces; do not mask it with
-  // BabelStone Han PUA's Serif-only fallback outline.
-  if (text === '{88}') continue
+  if (NATIVE_NUMBERED.has(text)) continue
   const fallback = formOf([contours])
   const alias = '&X-' + text.slice(1, -1).padStart(5, '0') + ';'
   numberedRefs.add(text)
