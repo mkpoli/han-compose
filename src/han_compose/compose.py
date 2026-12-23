@@ -4086,12 +4086,51 @@ class Composer:
                 out.setdefault(form, []).append(char)
         return out
 
+    #: Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E.
+    _KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
+    _KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
+
+    def _kangxi_yu_top_cut(self, box: Box) -> tuple[Host, int] | None:
+        """Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form)."""
+        best: tuple[Host, int] | None = None
+        best_stretch = float("inf")
+        for char, min_y in self._KANGXI_YU_TOP_DONORS:
+            if char in self.exclude or not self.font.own(char):
+                continue
+            glyph = self.font.glyph(char)
+            if glyph is None:
+                continue
+            top = [c for c in glyph.contours if c.light[:, 1].min() > min_y]
+            if len(top) < 6:
+                continue
+            piece = Part(top)
+            if piece.box[2] - piece.box[0] <= 500 or piece.box[3] - piece.box[1] <= 200:
+                continue
+            stretch = self._stretch(piece.box, box)
+            if stretch < best_stretch:
+                best_stretch = stretch
+                best = (Host(char, [piece], glyph.box, 0.0, whole=True, op="⿱"), 0)
+        return best
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
+        if isinstance(node, str) and node in self._KANGXI_YU and op in ("⿱", "⿳") and index == 0:
+            style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+            if style in ("sans", "serif"):
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
+            else:
+                base_host = self._host(op, index, "羽", siblings, box, placed)
+                if base_host is not None:
+                    return base_host
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
@@ -5346,8 +5385,10 @@ class Composer:
                 leaf_instance = self._instance(encoded, region)
                 if leaf_instance is not None:
                     return [leaf_instance]
+            if glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
             if glyph is not None and not (squeezed and tree is not None):
-                return [self._place(glyph, region, self.ink(encoded), f"glyph {encoded}")]
+                return [self._place(glyph, region, self.ink(encoded if self.font.has(encoded) else "羽"), f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # A character whose sequence leads back to itself is not expanded again.
@@ -5362,9 +5403,11 @@ class Composer:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
             glyph = self._leaf_glyph(node)
+            if glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
-            return [self._place(glyph, region, self.ink(node), f"glyph {node}")]
+            return [self._place(glyph, region, self.ink(node if self.font.has(node) else "羽"), f"glyph {node}")]
         # A description headed by a cover draws its cover and what stands under it: a whole
         # instance scaled into the box skips the roof's own rules (冗 from a cut of 殻).
         cover_head = isinstance(node[1], str) and node[1] in covers()
@@ -5634,6 +5677,7 @@ class Composer:
             "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
+            else "羽" if k in self._KANGXI_YU
             else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
