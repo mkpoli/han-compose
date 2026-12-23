@@ -103,6 +103,9 @@ const STEPS = 160
 const TOUCHING = 0.02, APART = 0.075
 /** The rows the hanging tip of a woodblock bar may take beside `乀`, as a share of all: more is an entry. */
 const TIP = 0.02
+/** The least bar left of `乀`, as a share of the cut's width: a neighbour's stroke cut a shorter one off (友).
+ *  The written faces start `乀` this close themselves. */
+const FREE = 0.06
 
 /** The outline that carries a tracked stroke's head on to height `y`, each edge the way it runs there.
  * @param {number[][]} track @param {number} y0 @param {number} step @param {number} y */
@@ -248,8 +251,10 @@ function flushEntry(track, reach) {
  *  the head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
  *  beside it. A cut its face already draws with the entry is returned as it is.
  *  @param {import('./compose.js').Composer} composer @param {any} cut
- *  @param {boolean} [apart] whether `乀` may be a short `丶` below the bar, as on the left of 欢 */
-export function youHookPiece(composer, cut, apart = true) {
+ *  @param {{ apart?: boolean, within?: boolean }} [place] `apart`: `乀` may be a short `丶` below the bar, as on
+ *    the left of 欢; `within`: the entry stays under the bar where
+ *    its least length allows, as beside the enclosing stroke of 反 */
+export function youHookPiece(composer, cut, { apart = true, within = false } = {}) {
   let piece = cut
   if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
   const face = faces[composer.fontStyle]
@@ -263,7 +268,7 @@ export function youHookPiece(composer, cut, apart = true) {
   let head = descendingHead(piece)
   if (!head) return null
   if (head.hooked) return piece
-  if (head.left === null && !apart) return null
+  if (head.left === null ? !apart : face.room && head.x - head.left < FREE * bw) return null
   // A Gothic such as Malgun starts 乀 well in from the bar's end and hangs the entry in the room between.
   const room = (face.room ?? 0) * Math.min(bw, 0.8 * bh)
   if (head.left !== null && head.x - head.left < room) {
@@ -272,7 +277,7 @@ export function youHookPiece(composer, cut, apart = true) {
   }
   const dxOf = face.dx ?? 24 / 163, dyOf = face.dy ?? 34 / 152
   // A narrow cut stands close to its neighbour: the entry keeps to the bar's end.
-  const past = 0.0625 * Math.min(1, bw / bh) ** 4 * Math.min(bw, bh)
+  const past = within ? 0 : 0.0625 * Math.min(1, bw / bh) ** 4 * Math.min(bw, bh)
   const [left, bottom, right, top] = stroke.box
   const long = Math.hypot(right - left, top - bottom)
   if (!(long > 0)) return null

@@ -8356,12 +8356,13 @@ export class Composer {
       if (found) {
         // On the left 乀 may be a short 丶 below the bar. Elsewhere it meets the bar, as the whole glyph's does.
         const left = index === 0 && (op === '⿰' || op === '⿲')
-        const first = youHookPiece(this, found.piece, left)
+        const place = { apart: left, within: index === 1 && op === '⿸' }
+        const first = youHookPiece(this, found.piece, place)
         if (first) return { record: found.record, piece: first }
         // A cut that stops 丶 just short of the bar takes no entry: the next closest is tried.
         for (const [, next] of left ? this.ranked(op, index, '又', siblings, box, isPlaced) : []) {
           if (stretchOf(next.piece.box, box) > this.C.STRETCH) continue
-          const piece = youHookPiece(this, next.piece)
+          const piece = youHookPiece(this, next.piece, place)
           if (piece) return { record: next.record, piece }
         }
       }

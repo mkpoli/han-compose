@@ -22,8 +22,13 @@ export declare function youChainDonors(chain: string, style: string): string[];
  *  the head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
  *  beside it. A cut its face already draws with the entry is returned as it is.
  *  @param {import('./compose.js').Composer} composer @param {any} cut
- *  @param {boolean} [apart] whether `乀` may be a short `丶` below the bar, as on the left of 欢 */
-export declare function youHookPiece(composer: import('./compose.js').Composer, cut: any, apart?: boolean): any;
+ *  @param {{ apart?: boolean, within?: boolean }} [place] `apart`: `乀` may be a short `丶` below the bar, as on
+ *    the left of 欢; `within`: the entry stays under the bar where
+ *    its least length allows, as beside the enclosing stroke of 反 */
+export declare function youHookPiece(composer: import('./compose.js').Composer, cut: any, { apart, within }?: {
+    apart?: boolean;
+    within?: boolean;
+}): any;
 /** @param {import('./compose.js').Composer} composer @param {string} chain @param {number[]} region @param {boolean} atRoot */
 export declare function youChainParts(composer: import('./compose.js').Composer, chain: string, region: number[], atRoot: boolean): {
     part: any;
