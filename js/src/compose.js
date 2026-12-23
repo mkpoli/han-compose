@@ -4711,7 +4711,12 @@ export class Composer {
       if (!glyph) return null
       topCount = cap.contours.length
     }
-    const hook = hookFloor(glyph, openStem || Boolean(u322c4Frame))
+    const outerInk = partInk(glyph)
+    const innerInk = node[2] === '首' ? 0 : this.ink(node[2])
+    const bodyShare = outerInk > 0 && innerInk > 0
+      ? Math.min(0.52, Math.max(0.39, outerInk / (outerInk + innerInk) + 0.07))
+      : 0.52
+    const hook = hookFloor(glyph, openStem || Boolean(u322c4Frame), bodyShare)
     if (!hook) return null
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)

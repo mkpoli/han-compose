@@ -587,3 +587,17 @@ it('yields to native ⿺0 host cuts for non-dot hosts while keeping hookFrame fo
   // Uncuttable host (cutOf returns null): hookFrame still handles the enclosure.
   expect(makeComposer([{ h: '規', ok: ['夫'] }], false).hookFrame(node, region, true)).not.toBeNull()
 })
+
+it('scales hook bodyShare down to widen the bay for denser inner operands and caches per share', () => {
+  const points = Float64Array.from([0, 1000, 400, 1000, 400, 100, 890, 100, 960, 220, 1000, 5, 0, 0])
+  const ops = Array.from({ length: points.length / 2 }, (_, i) => [i ? 'L' : 'M', 1, false])
+  const glyph = { box: [0, 0, 1000, 1000], contours: [{ ops, light: points, heavy: points }] }
+  const wideBody = hookFloor(glyph, false, 0.52)
+  const compactBody = hookFloor(glyph, false, 0.40)
+  expect(wideBody).not.toBeNull()
+  expect(compactBody).not.toBeNull()
+  expect(compactBody.room[0]).toBeLessThan(wideBody.room[0])
+  expect(compactBody.room[2] - compactBody.room[0]).toBeGreaterThan(wideBody.room[2] - wideBody.room[0])
+  expect(hookFloor(glyph, false, 0.40)).toBe(compactBody)
+  expect(hookFloor(glyph, false, 0.52)).toBe(wideBody)
+})
