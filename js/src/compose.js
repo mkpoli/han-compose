@@ -66,6 +66,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
+import { xiaoHook } from './xiao-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1579,6 +1580,10 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('八')
       for (const donor of TOP_ER_DONORS) out.add(donor.char)
     }
+    if ((node[0] === '⿱' || node[0] === '⿳') && (node[1] === '小' || node[1] === '𡭔')) {
+      out.add('小')
+      out.add('𡭔')
+    }
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
     for (const cell of specimenFor(node, style, keyOf) ?? []) for (const [ch, , donor] of cell) {
@@ -1977,10 +1982,14 @@ export class Composer {
     this._hostGrass = new WeakMap()
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
     this._hostEr = new WeakMap()
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut matches 小 (hooked) vs 𡭔 (hookless) (`hostXiaoAgrees`). */
+    this._hostXiao = new WeakMap()
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     this._headScale = undefined
     /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
     this._erScale = undefined
+    /** @type {{ mid: number } | null | undefined} The hook threshold between 小 and 𡭔 in this face (`xiaoScale`). */
+    this._xiaoScale = undefined
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     this._heads = new Map()
     this.spelled = new Set(m.spelled)
@@ -2685,6 +2694,79 @@ export class Composer {
       let piece = null
       try { piece = this.pieceOf(h) } catch { piece = null }
       known.set(key, !piece?.contours?.length || this.erAgreesIn(piece, node))
+    }
+    return known.get(key)
+  }
+  /** The hook threshold between this face's 小 (hooked) and 𡭔 (hookless), or null where 小 has no hook. */
+  xiaoScale() {
+    if (this._xiaoScale !== undefined) return this._xiaoScale
+    const xiao = this.glyph('小')
+    if (!xiao) return this._xiaoScale = null
+    const a = xiaoHook(xiao, tightBox(xiao))
+    if (a === null || a < XIAO_GAP) return this._xiaoScale = null
+    const straight = this.glyph('𡭔')
+    const b = straight ? xiaoHook(straight, tightBox(straight)) : null
+    if (b !== null && a - b >= XIAO_GAP) return this._xiaoScale = { mid: (a + b) / 2 }
+    if (b === null) return this._xiaoScale = { mid: a / 2 }
+    return this._xiaoScale = null
+  }
+  /** Whether `node` has a 小 or 𡭔 at a reliably split top or left path. @param {any} node */
+  hasTopXiao(node) {
+    if (typeof node === 'string') return node === '小' || node === '𡭔'
+    return Array.isArray(node) && this.AXIS[node[0]] !== undefined && node.length > 1
+      && (this.hasTopXiao(node[1]) || node.slice(2).some(child => Array.isArray(child) && this.hasTopXiao(child)))
+  }
+  /** Whether `glyph`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none.
+   *  @param {any} glyph @param {any} node */
+  xiaoAgreesIn(glyph, node) {
+    const scale = this.xiaoScale()
+    if (!scale || !this.hasTopXiao(node)) return true
+    const check = (part, box) => {
+      if (typeof part === 'string') {
+        if (part !== '小' && part !== '𡭔') return true
+        const hook = xiaoHook(glyph, box)
+        if (hook === null) return false
+        return part === '小' ? hook >= scale.mid : hook < scale.mid
+      }
+      if (!Array.isArray(part)) return true
+      const axis = this.AXIS[part[0]], count = part.length - 1
+      if (axis === undefined || count < 1) return true
+      const span = (box[axis + 2] - box[axis]) / count
+      for (let i = 1; i < part.length; i++) {
+        const operand = part[i]
+        if (i > 1 && !Array.isArray(operand)) continue
+        const child = box.slice()
+        if (axis === 1) {
+          child[axis] = box[axis + 2] - span * i
+          child[axis + 2] = box[axis + 2] - span * (i - 1)
+        } else {
+          child[axis] = box[axis] + span * (i - 1)
+          child[axis + 2] = box[axis] + span * i
+        }
+        if (!check(operand, child)) return false
+      }
+      return true
+    }
+    return check(node, tightBox(glyph))
+  }
+  /** `encoded` when its glyph matches the 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
+   *  @param {any} node @param {string | null} encoded */
+  xiaoGlyph(node, encoded) {
+    if (!encoded || !this.hasTopXiao(node) || this.excluded(encoded)) return encoded
+    const glyph = this.glyph(encoded)
+    return !glyph || this.xiaoAgreesIn(glyph, node) ? encoded : null
+  }
+  /** Whether a host's cut, drawn for `node`, matches 小 (hooked) vs 𡭔 (hookless) (`xiaoAgreesIn`).
+   *  @param {any} h @param {any} node */
+  hostXiaoAgrees(h, node) {
+    if (!this.hasTopXiao(node)) return true
+    let known = this._hostXiao.get(h)
+    if (!known) this._hostXiao.set(h, known = new Map())
+    const key = keyOf(node)
+    if (!known.has(key)) {
+      let piece = null
+      try { piece = this.pieceOf(h) } catch { piece = null }
+      known.set(key, !piece?.contours?.length || this.xiaoAgreesIn(piece, node))
     }
     return known.get(key)
   }
@@ -5384,6 +5466,7 @@ export class Composer {
     // glyph splits its 艹 in two, so ⿱艹東 there is no 菄 and ⿱⺿東 is (`grassGlyph`).
     if (Array.isArray(node)) encoded = this.grassGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.erGlyph(node, encoded)
+    if (Array.isArray(node)) encoded = this.xiaoGlyph(node, encoded)
     if (Array.isArray(node)) encoded = this.shuGlyph(node, encoded)
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
@@ -7720,7 +7803,7 @@ export class Composer {
         return count => {
           while (kept.length < count && next < rows.length) {
             const row = rows[next++]
-            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node)) kept.push(row)
+            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node) && this.hostXiaoAgrees(row[4], node)) kept.push(row)
           }
           return kept.slice(0, count)
         }
@@ -8735,7 +8818,7 @@ export class Composer {
         if (op === '⿺' && j === 0 && children.length === 2) {
           const own = this.own(ch)
           const innerH = this.hostsOf(keyOf(swapped[2]), this.slot(op, 1))
-            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]) && this.hostXiaoAgrees(h, swapped[2]))
           if (!own || !innerH) continue
           const innerPiece = this.pieceFor(keyOf(swapped[2]), this.pieceOf(innerH))
           if (!innerPiece) continue
@@ -8768,7 +8851,7 @@ export class Composer {
         for (const [i, operand] of swapped.slice(1).entries()) {
           const h = this.hostsOf(keyOf(operand), this.slot(op, i))
             .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr))
-              && this.hostErAgrees(h, swapped[i + 1]))
+              && this.hostErAgrees(h, swapped[i + 1]) && this.hostXiaoAgrees(h, swapped[i + 1]))
           if (!h) break
           entries.push(h)
         }
@@ -8802,7 +8885,7 @@ export class Composer {
       for (const written of this.alternatives(children[i], this.slot(op, i)))
         for (const h of upTo(this.hostsOf(written, this.slot(op, i)), C.TRANSPLANT_HOSTS)) {
           if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1
-              || !this.hostErAgrees(h, children[i])) continue
+              || !this.hostErAgrees(h, children[i]) || !this.hostXiaoAgrees(h, children[i])) continue
           found.push([Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1))), h])
         }
       found.sort((a, b) => a[0] - b[0])
@@ -9816,7 +9899,7 @@ export class Composer {
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           // Read last: a host's grass heads load its record (`hostGrassAgrees`).
-          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node)) best = [s, h]
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node) && this.hostXiaoAgrees(h, node)) best = [s, h]
         }
       }
     }
@@ -11554,7 +11637,7 @@ export class Composer {
       let whole = at
       while (Array.isArray(whole) && whole[0] === SUBTRACT) whole = whole[1]
       const entry = this.hostsOf(keyOf(whole), this.slot(op, index), true).filter(h => h.h === base)[order.get(path)]
-      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at)) return false
+      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at) || !this.hostXiaoAgrees(entry, at)) return false
       const piece = this.pieceOf(entry), target = mapped(piece.box, glyph.box, frame)
       if (!inner) { out.push(placed(piece, piece.box, target, this.ink(base), `host ${base}`)); return true }
       const rest = this.remainder(at, target)
@@ -13611,6 +13694,7 @@ const HEAD_TWINS = new Map([['兹', '茲'], ['茲', '兹']])
 const HEAD_GAP = 0.2
 /** How much wider a face's 儿 foot must be than its 八 foot before a cut is read by it (`erScale`). */
 const ER_GAP = 0.08
+const XIAO_GAP = 0.06
 const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node] : [])
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
