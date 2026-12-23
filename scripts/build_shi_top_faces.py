@@ -2,7 +2,7 @@
 
 Generates two forms per face (`sans`, `serif`, `woodblock`, `fangsong`, `regular`, `pen-writing`):
 - `dot` (`&VR-793B-01;`): dotted-top `礻` (native `礻` in sans/serif/fangsong/regular/pen-writing;
-  native `礻` lower body + native `衤` top dot in woodblock).
+  native `礻` lower body + native `丶` in woodblock).
 - `bar` (`&VR-793B-02;`): horizontal-line-top `礻` (`⿱一⿸㇇卜`: native `礻` verbatim in woodblock;
   native `礻` lower body + native `示` top horizontal bar in the other five faces).
 
@@ -52,11 +52,23 @@ def _bbox(ct: compose.Contour) -> tuple[float, float, float, float]:
     )
 
 
-def _transform(ct: compose.Contour, bx0: float, by0: float, tx0: float, ty0: float, sx: float, sy: float) -> compose.Contour:
+def _transform(
+    ct: compose.Contour,
+    bx0: float,
+    by0: float,
+    tx0: float,
+    ty0: float,
+    sx: float,
+    sy: float,
+    shear_y: float = 0.0,
+) -> compose.Contour:
     def move(pts):
         out = pts.copy()
         out[:, 0] = tx0 + (out[:, 0] - bx0) * sx
         out[:, 1] = ty0 + (out[:, 1] - by0) * sy
+        if shear_y:
+            cx = 0.5 * (out[:, 0].min() + out[:, 0].max())
+            out[:, 1] = out[:, 1] + (out[:, 0] - cx) * shear_y
         return out
 
     return compose.Contour(ct.ops, move(ct.light), move(ct.heavy))
@@ -93,21 +105,38 @@ def build_face(style: str) -> dict[str, list]:
         dot_part = compose.Part([*body_cts, new_dot])
     else:
         dot_part = g_rad
-        bar_idx = max(range(len(g_shi.contours)), key=lambda k: _bbox(g_shi.contours[k])[1])
-        bar_ct = g_shi.contours[bar_idx]
-        bx0, by0, bx1, by1 = _bbox(bar_ct)
-        target_w = 0.68 * body_w
-        sx = target_w / max(bx1 - bx0, 1.0)
-        sy = min(1.0, max(0.78, sx * 1.15))
-        bar_h = (by1 - by0) * sy
-        if style in ("sans", "serif"):
-            target_y0 = orig_top_y1 - bar_h - 28.0
+        if style == "regular":
+            # Regular's 示 top bar is thin and nearly flat, whereas 礻's ㇇ bar is thicker and
+            # climbs steeply (~21°). Borrow 二's upper bar for matching Kaiti weight and shear it
+            # parallel to 礻's ㇇ bar.
+            g_er = font.glyph("二")
+            assert g_er is not None
+            bar_idx = max(range(len(g_er.contours)), key=lambda k: _bbox(g_er.contours[k])[1])
+            bar_ct = g_er.contours[bar_idx]
+            bx0, by0, bx1, by1 = _bbox(bar_ct)
+            target_w = 0.72 * body_w
+            sx = target_w / max(bx1 - bx0, 1.0)
+            sy = 0.90
+            bar_h = (by1 - by0) * sy
+            target_y0 = orig_top_y1 - bar_h - 14.0
+            tx0 = body_x0 + 0.56 * body_w - target_w / 2
+            new_bar = _transform(bar_ct, bx0, by0, tx0, target_y0, sx, sy, shear_y=0.22)
         else:
-            gap = max(48.0, 0.065 * (orig_top_y1 - body_y0))
-            target_y0 = max(body_y1 + gap, orig_top_y1 - bar_h - 20.0)
-        # Align slightly right of body center (over ㇇'s top bar and stem, matching woodblock).
-        tx0 = body_x0 + 0.54 * body_w - target_w / 2
-        new_bar = _transform(bar_ct, bx0, by0, tx0, target_y0, sx, sy)
+            bar_idx = max(range(len(g_shi.contours)), key=lambda k: _bbox(g_shi.contours[k])[1])
+            bar_ct = g_shi.contours[bar_idx]
+            bx0, by0, bx1, by1 = _bbox(bar_ct)
+            target_w = 0.68 * body_w
+            sx = target_w / max(bx1 - bx0, 1.0)
+            sy = min(1.0, max(0.78, sx * 1.15))
+            bar_h = (by1 - by0) * sy
+            if style in ("sans", "serif"):
+                target_y0 = orig_top_y1 - bar_h - 28.0
+            else:
+                gap = max(48.0, 0.065 * (orig_top_y1 - body_y0))
+                target_y0 = max(body_y1 + gap, orig_top_y1 - bar_h - 20.0)
+            # Align slightly right of body center (over ㇇'s top bar and stem, matching woodblock).
+            tx0 = body_x0 + 0.54 * body_w - target_w / 2
+            new_bar = _transform(bar_ct, bx0, by0, tx0, target_y0, sx, sy)
         bar_part = compose.Part([*body_cts, new_bar])
 
     return {
