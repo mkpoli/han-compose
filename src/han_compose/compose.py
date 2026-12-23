@@ -5414,6 +5414,12 @@ class Composer:
             isinstance(node, tuple)
             and yu_forms.top_yu_disagrees(node, encoded, style or "sans")
         )
+        # 𥩚 (U+25A5A) draws ⿰立玄 (with final dot 丶) across faces, not the Kangxi taboo form ⿰立𤣥.
+        taboo_xuan_mismatch = (
+            isinstance(node, tuple)
+            and encoded == "𥩚"
+            and ("𤣥" in key(node) or "㇯玄丶" in key(node) or "𤣥" in key(self._joined(node)))
+        )
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
             glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
             tree = node if isinstance(node, tuple) else None
@@ -5426,7 +5432,7 @@ class Composer:
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
-                         or top_yu_mismatch)):
+                         or top_yu_mismatch or taboo_xuan_mismatch)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
