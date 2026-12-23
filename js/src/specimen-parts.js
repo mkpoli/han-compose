@@ -2,7 +2,7 @@
 import { growthDirection } from './component-fixes.js'
 import { componentParts } from './component-forms.js'
 import { reconnectStroke } from './stroke-donors.js'
-import { contourDigest, outlineDigest } from './sha256.js'
+import { contourDigest, hexOf, outlineDigest } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed, union } from './geometry.js'
 
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
