@@ -285,7 +285,9 @@
     "examples"
   ],
   "scripts": {
-    "test": "bun test --timeout 20000 tests",
+    "test": "bun scripts/test.js",
+    "test:live": "bun scripts/test.js --live",
+    "test:all": "bun scripts/test.js --all",
     "parity": "bun tests/parity/run.js",
     "draw": "bun scripts/draw.js",
     "bench:ablation": "bun scripts/bench-ablation.js",
@@ -294,7 +296,6 @@
     "types": "tsrs -p tsconfig.json",
     "prepack": "bun run data && bun run types",
     "data": "node scripts/data.mjs",
-    "pretest": "bun run data && bun run types",
     "prepare": "node scripts/data.mjs && node scripts/types.mjs",
     "parity:check": "bun tests/parity/run.js \"${COMPOSER_EXPORT:?set COMPOSER_EXPORT to an export-web --parity folder}\""
   },
