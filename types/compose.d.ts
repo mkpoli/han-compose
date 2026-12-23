@@ -1606,6 +1606,17 @@ export declare class Composer {
         native: any;
         origin: any;
     }[] | null;
+    /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
+     *  two stacked dots along the left sweep and two stacked ticks along the right sweep, drawn from
+     *  each face's own 人 and 丷 contours so the four dots never pile on top of each other. */
+    fireBaOverlay(children: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
     /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
      *  its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s (⿺⿽丄ab),
      *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
