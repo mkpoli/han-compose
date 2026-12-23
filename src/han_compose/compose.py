@@ -7283,12 +7283,17 @@ class Composer:
             is_flat_bar = 0 < g_ratio < 0.14 and gw > 3 * gh
             if not is_flat_bar:
                 hosts_map, _ = self._index
-                hs = sorted(
-                    (h.pieces[idx].box[3] - h.pieces[idx].box[1]) / face_span
-                    for h, idx in hosts_map.get(("B", ch), ())
-                    if h.char not in self.exclude and h.pieces[idx] is not None
-                    and 0 < (h.pieces[idx].box[3] - h.pieces[idx].box[1]) / face_span < 0.9
-                )
+                hs: list[float] = []
+                for h_char, h_tree, h_path, idx in hosts_map.get(("B", ch), ())[:INSTANCE_HOSTS]:
+                    if h_char in self.exclude:
+                        continue
+                    h = self._host_node(h_char, h_tree, h_path)
+                    if h is None or idx >= len(h.pieces) or h.pieces[idx] is None:
+                        continue
+                    ratio = (h.pieces[idx].box[3] - h.pieces[idx].box[1]) / face_span
+                    if 0 < ratio < 0.9:
+                        hs.append(ratio)
+                hs.sort()
                 if len(hs) >= 3:
                     med = hs[len(hs) // 2]
                     if med < 0.32:
