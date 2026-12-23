@@ -9,6 +9,8 @@ const RASTER = 96
 /** The columns read for bars, clear of the legs, and the share of the height above the hook. */
 const COLUMNS = [0.28, 0.72]
 const ABOVE_HOOK = 0.72
+/** The share of those columns a brushed corner may cross once more; the second bar of 月 fills most. */
+const STRAY = 0.15
 /** How far left of its shoulder the left leg may end, as a share of the width: 月 sweeps out further. */
 const SWEEP = 0.1
 /** How far down the frame the middle of the bar stands. */
@@ -28,17 +30,19 @@ export function drawsYen(glyph, region) {
   if (!glyph?.contours?.length || !(region[2] > region[0] && region[3] > region[1])) return false
   const mask = fill(rings(glyph.contours, glyph.contours.map(c => c.light), 6), RASTER, region)
   const rows = Math.trunc(ABOVE_HOOK * RASTER)
-  let most = 0
-  for (let col = Math.trunc(COLUMNS[0] * RASTER); col < Math.trunc(COLUMNS[1] * RASTER); col++) {
+  const from = Math.trunc(COLUMNS[0] * RASTER), to = Math.trunc(COLUMNS[1] * RASTER)
+  let two = 0, more = 0
+  for (let col = from; col < to; col++) {
     let strokes = 0
     for (let row = 0, inside = 0; row < rows; row++) {
       const ink = mask[row * RASTER + col]
       if (ink && !inside) strokes++
       inside = ink
     }
-    most = Math.max(most, strokes)
+    if (strokes === 2) two++
+    else if (strokes > 2) more++
   }
-  if (most !== 2) return false
+  if (!two || more > STRAY * (to - from)) return false
   const leftmost = (/** @type {number} */ row) => mask.subarray(row * RASTER, (row + 1) * RASTER).indexOf(1)
   const shoulder = leftmost(Math.trunc(0.35 * RASTER))
   let foot = RASTER
@@ -77,7 +81,9 @@ export function yenFromQing(glyph, frame) {
   }
   if (inner.length < 2) return null
   const under = Math.max(...inner)
-  const hook = Math.max(...inner.filter(y => y < under - (floor - under)))
+  const below = inner.filter(y => y < under - (floor - under))
+  if (!below.length) return null
+  const hook = Math.max(...below)
   const spansX = [[left[0] + leg, left[2]], [right[0], right[2] - leg]]
   const upper = [floor, Math.max(left[3], right[3]) - leg], lower = [hook, under]
   const growX = (frame[2] - frame[0]) - (x1 - x0), growY = (frame[3] - frame[1]) - (y1 - y0)

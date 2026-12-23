@@ -13,6 +13,8 @@ RASTER = 96
 #: The columns read for bars, clear of the legs, and the share of the height above the hook.
 COLUMNS = (0.28, 0.72)
 ABOVE_HOOK = 0.72
+#: The share of those columns a brushed corner may cross once more; the second bar of 月 fills most.
+STRAY = 0.15
 #: How far left of its shoulder the left leg may end, as a share of the width: 月 sweeps out further.
 SWEEP = 0.1
 #: How far down the frame the middle of the bar stands.
@@ -30,7 +32,8 @@ def draws_yen(rings: list[np.ndarray], box: Box) -> bool:
         return False
     mask = fill(rings, RASTER, box).astype(bool)
     room = mask[:int(ABOVE_HOOK * RASTER), int(COLUMNS[0] * RASTER):int(COLUMNS[1] * RASTER)]
-    if (room[0].astype(int) + np.count_nonzero(room[1:] & ~room[:-1], axis=0)).max() != 2:
+    strokes = room[0].astype(int) + np.count_nonzero(room[1:] & ~room[:-1], axis=0)
+    if not (strokes == 2).any() or np.count_nonzero(strokes > 2) > STRAY * len(strokes):
         return False
     shoulder = mask[int(0.35 * RASTER)]
     foot = np.nonzero(mask[int(0.75 * RASTER):].any(axis=0))[0]
