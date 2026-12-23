@@ -694,6 +694,8 @@ export const UNPREDICTABLE = ['⿻', '㇯', '〾', '⿾', '⿼', '⿽', '⿴', '
 /** Whether `description` may be composed. The description is flat text, so this covers every layer
  *  without walking the tree. @param {string} description */
 export const composableDescription = description => ![...description].some(char => UNPREDICTABLE.includes(char))
+/** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
+const OPEN_SEAT_TOUCH = 0.005
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
@@ -9440,8 +9442,12 @@ export class Composer {
       }
       if (op in this.ENCLOSE && i === 1) {
         let room = useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)
-        room = useSingleCavity ? room : room && shrunk(room, C.OPENING_SHARE)
-        if (room && (useSingleCavity || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
+        const inset = room && shrunk(room, C.OPENING_SHARE)
+        room = useSingleCavity ? room : room && (op === '⿸' ? openedRoom(room, box) : inset)
+        // A seat that is trusted only for its open sides still keeps clear of the strokes above it (虍).
+        const touches = op === '⿸' && room && within(box, inset) < C.ROOM_TRUST
+          && this.collide(groups[0], [this.place(source, box, this.ink(drawn.h), `learned ${drawn.h}`)], frameOf, 256) > OPEN_SEAT_TOUCH
+        if (room && (useSingleCavity || touches || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
           if (stretchOf(source.box, room) > C.STRETCH) {

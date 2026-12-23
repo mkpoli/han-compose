@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid, yenCells, yenTwin } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, openedRoom, yenCells, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -197,4 +197,8 @@ it('finds a foot written as 円 and leaves one written as 月', () => {
   expect(yenCells('箐')).toEqual([])
   expect(yenCells(['⿻', ['⿱', '𥫗', qing], '木'])).toHaveLength(1)
   expect(yenCells(['〾', ['⿸', ['⿱', '𥫗', qing], '木']])).toHaveLength(1)
+})
+
+it('lets a part under ⿸ out over the open sides only', () => {
+  expect(openedRoom([364, 15, 811, 622], [315, -51, 886, 655])).toEqual([364, -51, 886, 622])
 })

@@ -2127,6 +2127,8 @@ INSTANCE_HOSTS = 12
 ROOM_MARGIN = 0.4
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
+#: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
+OPEN_SEAT_TOUCH = 0.005
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -6148,8 +6150,13 @@ class Composer:
                 continue
             if op in ENCLOSE and i == 1:
                 room = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
-                room = room if use_single_cavity else (room and _shrunk(room, OPENING_SHARE))
-                if room is not None and (use_single_cavity or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
+                inset = room and _shrunk(room, OPENING_SHARE)
+                room = room if use_single_cavity else (room and (opened_room(room, box) if op == "⿸" else inset))
+                # A seat that is trusted only for its open sides still keeps clear of the strokes above it (虍).
+                touches = (op == "⿸" and room is not None and _within(box, inset) < ROOM_TRUST
+                           and _collision(groups[0], [self._place(source, box, self.ink(drawn.char), f"learned {drawn.char}")],
+                                          region or self.face, 256) > OPEN_SEAT_TOUCH)
+                if room is not None and (use_single_cavity or touches or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
                     # opening, from the host that best fits the opening, its proportions kept
