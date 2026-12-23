@@ -9,6 +9,7 @@ import kanaNames from './kana-component-names.json' with { type: 'json' }
 import { pageLoader } from './unicode.js'
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
+import { resolveShiTopForm } from './shi-forms.js'
 
 export const CUSTOM_FORMS = 'custom-forms.json.gz'
 const VARIANT_ENTITY = /^&VR-/
@@ -19,7 +20,7 @@ export function hasCustomComponent(text) {
   const chars = [...text]
   for (let at = 0; at < chars.length; at++) {
     const found = customAt(chars, at)
-    if (found && found.kind !== 'numbered' && !ENCODED_CUSTOM_COMPONENTS.has(found.text) && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !resolveSilkBottomForm(found.text) && !(found.kind === 'chain' && (strokeChain(chars, at) || emojiChain(chars, at)))) return true
+    if (found && found.kind !== 'numbered' && !ENCODED_CUSTOM_COMPONENTS.has(found.text) && !VARIANT_ENTITY.test(found.text) && !resolveYaoForm(found.text) && !resolveSilkBottomForm(found.text) && !resolveShiTopForm(found.text) && !(found.kind === 'chain' && (strokeChain(chars, at) || emojiChain(chars, at)))) return true
   }
   return false
 }

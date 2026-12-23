@@ -5,6 +5,8 @@ import gowunBatang from './gowun-batang.json' with { type: 'json' }
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
 import { silkBottomPart } from './silk-part.js'
+import { resolveShiTopForm } from './shi-forms.js'
+import { shiTopPart } from './shi-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
@@ -2091,6 +2093,11 @@ export class Composer {
     if (!form || this.excluded(text)) return null
     return form
   }
+  standaloneShiTop(text) {
+    const form = resolveShiTopForm(text)
+    if (!form || this.excluded(text)) return null
+    return form
+  }
   surgicalYao(text) {
     if ((!containsYaoVariant(text) && !containsSilkBottomVariant(text)) || this.yaoChoice(text) || rateRenderChoice(text)) return null
     const collapsed = collapseYaoHost(text, k => this.bySequence(k))
@@ -2105,6 +2112,8 @@ export class Composer {
     if (form) return this.drawnGlyph('幺') ?? yaoPart('folded')
     const silkBot = this.standaloneSilkBottom(text)
     if (silkBot) return silkBottomPart(silkBot.id, this.fontStyle)
+    const shiTop = this.standaloneShiTop(text)
+    if (shiTop) return shiTopPart(shiTop.id, this.fontStyle)
     const pair = this.yaoChoice(text)
     if (pair) return u26201Part({})
     const choice = rateRenderChoice(text)
@@ -2151,6 +2160,12 @@ export class Composer {
       const frame = silkBot.id === 'dots' ? [120, 180, 880, 620] : [140, 20, 860, 820]
       const target = atRoot ? fitted(part.box, mapped(frame, componentConstants.face, region), 0.2) : region
       return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · 糹（${silkBot.component}）`), fixed: true }]
+    }
+    const shiTop = this.standaloneShiTop(text)
+    if (shiTop) {
+      const part = shiTopPart(shiTop.id, this.fontStyle)
+      const target = atRoot ? fitted(part.box, region, 1.0) : region
+      return [{ ...placed(part, part.box, target, partInk(part), `${this.fontStyle} · 礻（${shiTop.id}）`), fixed: true }]
     }
     const rate = rateRenderChoice(text)
     if (rate && !this.excluded(rate.host)) return rateParts(text, this.fontStyle, region, atRoot)
@@ -3231,7 +3246,7 @@ export class Composer {
   crossings(node, axis, seen = new Set()) {
     const text = keyOf(node), reviewed = this.reviewedMetric(text)
     if (reviewed) {
-      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
+      const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : resolveShiTopForm(text) ? '礻' : u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text) + '|' + axis
       if (!this.crossingCache.has(key)) this.crossingCache.set(key, strokeCrossings(reviewed, axis))
       return this.crossingCache.get(key)
     }
