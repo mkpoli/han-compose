@@ -54,6 +54,9 @@ export declare function customAt(chars: string[], at?: number): {
     kind: 'numbered' | 'entity' | 'chain';
     end: number;
 } | null;
+/** Custom/numbered components that have since been encoded in Unicode and are forcibly converted
+ *  to their canonical Unicode code points on parse ({35} / &X-00035; -> 𲋄 U+322C4, CJK Ext. H). */
+export declare const ENCODED_CUSTOM_COMPONENTS: Map<string, string>;
 /** Whether a component is one no code point names. @param {string | null | undefined} component */
 export declare const isCustom: (component: string | null | undefined) => boolean;
 /** The Emoji sequence a text starts with, or ''. @param {string} text */

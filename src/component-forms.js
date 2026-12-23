@@ -22,6 +22,7 @@ import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
+import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
 import slantedShanForms from './slanted-shan-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
@@ -241,6 +242,11 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
 for (const [style, groups] of Object.entries(u26222Fangsong)) {
   ;(styles[style] ??= new Map()).set('𦈢', { ...formOf(groups), atomic: true, donors: ['卸'], rootBox: [140, -60, 860, 820] })
 }
+// Regular and Fangsong 𲋄 (U+322C4, normalized from {35} / &X-00035;) lifted from native 𠖵 right contour,
+// replacing Regular's missing glyph and Fangsong's non-crossing 几+二 glyph.
+for (const [style, groups] of Object.entries(u322c4Forms)) {
+  ;(styles[style] ??= new Map()).set('𲋄', { ...formOf(groups), atomic: true, donors: ['𠖵'], rootBox: [140, -60, 860, 820] })
+}
 // ㇯巫丨: 巫 without its central vertical across all six faces.
 for (const [style, groups] of Object.entries(wuMinusGunForms)) {
   ;(styles[style] ??= new Map()).set('㇯巫丨', { ...formOf(groups), atomic: true, donors: ['巫'], rootBox: constants.face })
@@ -312,7 +318,7 @@ export const isNumberedReference = (text, style) => numberedRefs.has(text) && is
 // An expanded 幺 ancestor may expose a numbered sibling (notably {86} in 糹).
 // Keep the saved IDS spelling and draw the numbered component as one operand.
 for (const [text, {pua, contours}] of Object.entries(yaoNumbered.forms)) {
-  // {88} (top of 合, U+ECEE) is natively drawn as 亼 across all six faces; do not mask it with
+  // {88} (top of 合, U+ECEE) is natively drawn from 合 across all six faces; do not mask it with
   // BabelStone Han PUA's Serif-only fallback outline.
   if (text === '{88}') continue
   const fallback = formOf([contours])

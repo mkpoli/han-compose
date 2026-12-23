@@ -102,7 +102,7 @@ import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
-import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
+import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
@@ -561,8 +561,10 @@ export function parseTree(sequence, arity, render = false) {
     if (at >= chars.length) throw new LookupError(`${sequence} is missing a component.`)
     let ch = chars[at++]
     // A component no code point names ({53}, &CDP-8BD0;, #(-𠃌㇉)) is one component.
+    // Components later encoded in Unicode ({35} / &X-00035; -> 𲋄) are normalized directly.
     const custom = customAt(chars, at - 1)
-    if (custom) { at = custom.end; return custom.text }
+    if (custom) { at = custom.end; return ENCODED_CUSTOM_COMPONENTS.get(custom.text) ?? custom.text }
+    if (ENCODED_CUSTOM_COMPONENTS.has(ch)) return ENCODED_CUSTOM_COMPONENTS.get(ch)
     const n = arity(ch)
     if (!n) {
       if (isSpace(ch)) return ch
@@ -4471,10 +4473,12 @@ export class Composer {
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
     if (!explicit && outer !== '乚' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h))) return null
     if (this.bySequence(keyOf(node))) return null
-    // Resolve the face's own stroke cuts before considering a fallback outline.
+    // Resolve the face's own stroke cuts (or atomic native component form, e.g. Regular/Fangsong 𲋄)
+    // before considering a fallback outline.
     const openStem = outer === '乚' && this.ruleOn('bare-hook-layout')
-    let glyph = explicit ? null : outer === '乚' && !openStem ? this.glyph(outer)
-      : this.drawnGlyph(outer) ?? this.borrowedGlyph(outer)
+    const declaredHook = !explicit && isAtomicForm(outer, this.fontStyle) ? this.declaredParts(outer, this.face)?.[0]?.part ?? null : null
+    let glyph = explicit ? null : declaredHook ?? (outer === '乚' && !openStem ? this.glyph(outer)
+      : this.drawnGlyph(outer) ?? this.borrowedGlyph(outer))
     let topCount = 0
     if (!glyph) {
       // Some exports omit both the outline and its identity. U+2155A is
@@ -5627,25 +5631,9 @@ export class Composer {
     }
     const chained = op in this.ENCLOSE ? this.chainEnclosure(node, region) : null
     if (chained) return chained.parts
-    // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
-    // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
-    // own ink leaves, as a surround construct's does.
-    const outerKey = keyOf(children[0])
-    const outerIsCutCandidate = typeof children[0] === 'string'
-      || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
-    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate
-      || (op === '⿴' && SPLIT_FRAMES.has(outerKey)) ? null
-      : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
-        ? this.declaredParts(outerKey, region) : null
-    if (cutFrame) {
-      const [x0, y0, x1, y1] = this.INSIDE[op]
-      const w = region[2] - region[0], h = region[3] - region[1]
-      const room = this.room(op, cutFrame, region)
-        ?? [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
-      return [...cutFrame, ...this.node(children[1], room)]
-    }
-    // Native compound forms have no trained layout features; fit their actual outlines. A nested row
-    // that holds an unreadable linear compound has no learned box to follow: the crossed shares place it.
+    // Hook-floor enclosures (such as ⿺𲋄末 in Regular/Fangsong) run before the generic cutFrame
+    // fallback so hooked atomic component forms open their full hook room instead of stuffing the
+    // inner into a small unstretched cavity.
     const hooked = this.hookFrame(node, region, atRoot)
     if (hooked) {
       if (hooked.counterFit) {
@@ -5670,6 +5658,23 @@ export class Composer {
         hooked.parts[0].hookPair = inner[0].hookPair = pair
       }
       return [...hooked.parts, ...inner]
+    }
+    // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
+    // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
+    // own ink leaves, as a surround construct's does.
+    const outerKey = keyOf(children[0])
+    const outerIsCutCandidate = typeof children[0] === 'string'
+      || (Array.isArray(children[0]) && children[0][0] in this.ENCLOSE)
+    const cutFrame = this.separate || !(op in this.ENCLOSE) || !outerIsCutCandidate
+      || (op === '⿴' && SPLIT_FRAMES.has(outerKey)) ? null
+      : isComponentForm(outerKey, this.fontStyle) && !this.data.rec(outerKey)?.G
+        ? this.declaredParts(outerKey, region) : null
+    if (cutFrame) {
+      const [x0, y0, x1, y1] = this.INSIDE[op]
+      const w = region[2] - region[0], h = region[3] - region[1]
+      const room = this.room(op, cutFrame, region)
+        ?? [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h]
+      return [...cutFrame, ...this.node(children[1], room)]
     }
     const lao = this.laoComposition(op, children, region)
     if (lao) return lao
