@@ -3738,12 +3738,15 @@ class Composer:
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
-            found = self._cut_host(char, tree, path, strict)
-            if found is None or not strict:
-                return found
             here = tree
             for step in path:
                 here = here[1 + step]
+            # 𥩚 (U+25A5A) draws 玄 (with final dot 丶) across faces, never the Kangxi taboo form 𤣥.
+            if char == "𥩚" and "𤣥" in key(here):
+                return None
+            found = self._cut_host(char, tree, path, strict)
+            if found is None or not strict:
+                return found
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
@@ -5429,6 +5432,9 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
+            if (tree is None and glyph is None and encoded == "𤣥"
+                    and not ({"𤣥", "玄", "丶"} & self.exclude)):
+                tree = parse("㇯玄丶")
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)

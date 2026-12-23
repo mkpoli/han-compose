@@ -38,3 +38,20 @@ def test_dotted_xuan_keeps_u25a5a_glyph() -> None:
     composer = compose.Composer(font, {"𥩚": "⿰立玄"}, hosted=False, weighted=False)
 
     assert [p.origin for p in composer.compose("⿰立玄")] == ["glyph 𥩚"]
+
+
+def test_u25a5a_is_rejected_as_taboo_xuan_host() -> None:
+    font = _font(["立", "玄", "𤣥", "𥩚"])
+    composer = compose.Composer(font, {"𥩚": "⿰立𤣥"}, hosted=True, weighted=False)
+
+    assert composer._host_node("𥩚", compose.parse("⿰立𤣥"), ()) is None
+
+
+def test_glyphless_taboo_xuan_falls_back_to_subtraction() -> None:
+    font = _font(["玄", "丶"])
+    composer = compose.Composer(font, {}, hosted=False, weighted=False)
+
+    drawn = composer.compose("𤣥")
+    assert [p.origin for p in drawn] == ["glyph 玄", "glyph 丶"]
+    assert drawn[1].cut is True
+
