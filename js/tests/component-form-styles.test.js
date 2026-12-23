@@ -493,3 +493,14 @@ it('keeps a positional form its table places elsewhere as written', () => {
   expect(composer.alternatives('人', 'L')).toContain('亻')
   expect(composer.alternatives('王', 'L')).toContain('𤣩')
 })
+
+it('passes over a cut that keeps only a scrap of the component', () => {
+  const contour = n => ({ ops: [['M', 1]], light: Float64Array.from({ length: 2 * n }, (_, i) => i), heavy: new Float64Array(2 * n), width: null })
+  const composer = new Composer({ manifest: { constants, spelled: [] }, layout: null, rec: () => null, hosts: () => [], places: () => [] })
+  composer.glyph = ch => ch === '戈' ? { contours: [contour(60), contour(20)] } : null
+  expect(composer.fragment('戈', { contours: [contour(20)] })).toBe(true)
+  // Outlines that touch in a sound cut merge into one and keep most of their points.
+  expect(composer.fragment('戈', { contours: [contour(70)] })).toBe(false)
+  expect(composer.fragment('戈', { contours: [contour(10), contour(10)] })).toBe(false)
+  expect(composer.fragment('口', { contours: [contour(4)] })).toBe(false)
+})
