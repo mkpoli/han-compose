@@ -3689,7 +3689,12 @@ export class Composer {
         this.balance(out)
         for (const part of out) keepOpen(part)
         this.clear(out)
-        this.settleSweeps()
+        // A part made smaller over a swept foot is weighted again at the size it now stands.
+        if (this.settleSweeps()) {
+          this.balance(out)
+          for (const part of out) keepOpen(part)
+          this.settleSweeps()
+        }
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
       if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
@@ -4751,7 +4756,6 @@ export class Composer {
     return { part, heightShare: (part.box[3] - part.box[1]) / (host[3] - host[1]) }
   }
 
-  /** Select a verified low hook only after the face's contextual forms have had priority. */
   /** When a lower-left enclosure (⿺) outer glyph has native ⿺0 hosts in the export without
    *  pre-cut contour indices (e.g. 风 in 飐/飓/飏/飕, 瓜 in 瓟/瓞/㼎, 尺 in 咫, 文 in 彣),
    *  geometrically separate the native outer frame (sweeping floor + left body contours matching
@@ -4762,11 +4766,15 @@ export class Composer {
     if (typeof outer !== 'string' || this.excluded(outer) || this.forced(outer)) return null
     const enc = this.bySequence(keyOf(node))
     if (enc && !this.excluded(enc)) return null
-    const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !this.excluded(h.h))
+    // A host whose ⿺ is nested (𫁽 ⿱𥫗⿺尺八) draws more than the enclosure: only a whole ⿺ is cut.
+    const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h))
     if (!hosts.length) return null
     if (this.host('⿺', 0, outer, [node[2]], region)?.record?.op === '⿺') return null
     const own = this.glyph(outer)
     if (!own?.contours?.length) return null
+    // A glyph whose foot sweeps under the part by itself (見, 堯) makes the frame from its own ink.
+    const middle = (region[0] + region[2]) / 2
+    if (sweptPart(placed(own, own.box, region, 0, outer), middle - this.C.FACING[0], this.C, this.tailForm(outer))) return null
     const need = own.contours.length
     let best = null
     for (const h of hosts.slice(0, 6)) {
@@ -4806,6 +4814,7 @@ export class Composer {
     }
   }
 
+  /** Select a verified low hook only after the face's contextual forms have had priority. */
   hookFrame(node, region, atRoot) {
     if (this.measuringHookInk) return null
     if (!Array.isArray(node) || node.note || node[0] !== '⿺') return null
@@ -6047,6 +6056,7 @@ export class Composer {
       if (!this.partial && this.collide(llHost.parts, inner, region, 64) > this.C.COLLIDE) {
         this.fit(llHost.parts, inner, region, this.stem0[0][0], this.C, { room: llHost.room })
       }
+      this.sweeps.push([llHost.parts, inner])
       return [...llHost.parts, ...inner]
     }
     // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
@@ -12685,10 +12695,11 @@ export class Composer {
   /** A part held over a swept foot is fitted before the drawing is weighted. In a small cell
    *  `balance` thickens both and the clearance closes: where the part's ink then comes within
    *  `ROOM_MARGIN` of a stroke of the swept glyph's, the part is fitted again, no larger than it
-   *  stood and inside the box its ink stood in. Its weight is not set again, so a part made smaller here keeps
-   *  strokes that much thinner than `balance` gave it. Runs before `settleJoints`, which closes a
-   *  stack on the ink this leaves. */
+   *  stood and inside the box its ink stood in. Returns whether a part was made smaller, so that the
+   *  caller can weight it again at its new size. Runs before `settleJoints`, which closes a stack
+   *  on the ink this leaves. */
   settleSweeps() {
+    let resized = false
     // The pair is kept `ROOM_MARGIN` of the stroke the drawing is weighted to apart. `fitInside`
     // clears half of `ROOM_MARGIN` of the width it is given, so it is given two strokes.
     const C = this.C, stroke = this.stroke[0], margin = C.ROOM_MARGIN * stroke
@@ -12701,6 +12712,7 @@ export class Composer {
       const flips = JSON.stringify(outer[0].flips ?? [])
       if ([...outer, ...inner].some(p => JSON.stringify(p.flips ?? []) !== flips)) continue
       const frame = outer.map(plain), held = inner.map(plain)
+      const [bx0, by0, bx1, by1] = bounds(held), width = bx1 - bx0, height = by1 - by0
       // The raster covers the part and twice the margin round it, square so that its cells are:
       // ink further off cannot come within the margin of a part that stays inside its box.
       const stood = inkBounds(held), side = Math.max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
@@ -12712,8 +12724,12 @@ export class Composer {
       if (!fitInside(frame, held, region, 2 * stroke, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
       // A placement under a cell from where the part stood is the raster's rounding, not a move.
       const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
-      if (shift >= cell) held.forEach((p, i) => { inner[i].target = p.target })
+      if (shift < cell) continue
+      held.forEach((p, i) => { inner[i].target = p.target })
+      const [x0, y0, x1, y1] = bounds(held)
+      if (x1 - x0 < 0.98 * width || y1 - y0 < 0.98 * height) resized = true
     }
+    return resized
   }
 
   /** The height a cut keeps in a stack band the layout has no usual box for: the height its own
