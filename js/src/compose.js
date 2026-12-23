@@ -4752,6 +4752,60 @@ export class Composer {
   }
 
   /** Select a verified low hook only after the face's contextual forms have had priority. */
+  /** When a lower-left enclosure (⿺) outer glyph has native ⿺0 hosts in the export without
+   *  pre-cut contour indices (e.g. 风 in 飐/飓/飏/飕, 瓜 in 瓟/瓞/㼎, 尺 in 咫, 文 in 彣),
+   *  geometrically separate the native outer frame (sweeping floor + left body contours matching
+   *  the outer glyph's contour count) and its inner bay directly from a non-excluded ⿺0 host. */
+  cutLowerLeftHost(node, region, atRoot) {
+    if (!this.hosted || !Array.isArray(node) || node.note || node[0] !== '⿺') return null
+    const outer = node[1]
+    if (typeof outer !== 'string' || this.excluded(outer) || this.forced(outer)) return null
+    const enc = this.bySequence(keyOf(node))
+    if (enc && !this.excluded(enc)) return null
+    const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !this.excluded(h.h))
+    if (!hosts.length) return null
+    if (this.host('⿺', 0, outer, [node[2]], region)?.record?.op === '⿺') return null
+    const own = this.glyph(outer)
+    if (!own?.contours?.length) return null
+    const need = own.contours.length
+    let best = null
+    for (const h of hosts.slice(0, 6)) {
+      const host = this.glyph(h.h)
+      if (!host?.contours?.length || host.contours.length <= need) continue
+      const [hx0, hy0, hx1, hy1] = host.box
+      const hw = hx1 - hx0, hh = hy1 - hy0
+      if (!(hw > 0 && hh > 0)) continue
+      const boxes = host.contours.map(c => pointsBox(c.light))
+      const sweeps = boxes.map((b, i) => [b, i]).filter(([b]) =>
+        b[2] >= hx1 - 0.12 * hw && b[1] <= hy0 + 0.10 * hh && (b[2] - b[0]) >= 0.40 * hw)
+      if (sweeps.length !== 1) continue
+      const sweepIdx = sweeps[0][1]
+      const others = boxes.map((b, i) => ({ i, b, cx: (b[0] + b[2]) / 2 })).filter(x => x.i !== sweepIdx)
+      others.sort((a, b) => a.cx - b.cx)
+      const left = others.slice(0, need - 1), inner = others.slice(need - 1)
+      if (!left.length || !inner.length) continue
+      const maxLeftCx = Math.max(...left.map(x => x.cx))
+      const minInnerCx = Math.min(...inner.map(x => x.cx))
+      if (maxLeftCx > hx0 + 0.48 * hw || minInnerCx - maxLeftCx < 0.12 * hw) continue
+      if (inner.some(x => x.b[0] < hx0 + 0.38 * hw || x.b[1] < hy0 + 0.04 * hh)) continue
+      const room = union(inner.map(x => x.b))
+      const roomArea = (room[2] - room[0]) * (room[3] - room[1])
+      if (!best || roomArea > best.roomArea) {
+        const keep = new Set([sweepIdx, ...left.map(x => x.i)])
+        const part = derived(host, host.contours.filter((_, i) => keep.has(i)))
+        best = { host, h: h.h, part, room, roomArea }
+      }
+    }
+    if (!best) return null
+    const frame = atRoot ? this.face : best.host.box
+    const target = mapped(best.part.box, frame, region)
+    const room = mapped(best.room, frame, region)
+    return {
+      parts: [placed(best.part, best.part.box, target, this.ink(best.h), `host ${best.h}`)],
+      room,
+    }
+  }
+
   hookFrame(node, region, atRoot) {
     if (this.measuringHookInk) return null
     if (!Array.isArray(node) || node.note || node[0] !== '⿺') return null
@@ -5986,6 +6040,14 @@ export class Composer {
         hooked.parts[0].hookPair = inner[0].hookPair = pair
       }
       return [...hooked.parts, ...inner]
+    }
+    const llHost = op === '⿺' ? this.cutLowerLeftHost(node, region, atRoot) : null
+    if (llHost) {
+      const inner = this.node(node[2], llHost.room)
+      if (!this.partial && this.collide(llHost.parts, inner, region, 64) > this.C.COLLIDE) {
+        this.fit(llHost.parts, inner, region, this.stem0[0][0], this.C, { room: llHost.room })
+      }
+      return [...llHost.parts, ...inner]
     }
     // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
     // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
@@ -8746,16 +8808,9 @@ export class Composer {
         const slanted = this.declaredParts('㇯屿与', box)
         if (slanted) { groups.push(slanted); continue }
       }
-      // A turned or sweeping stroke cut from beside another part (乙 in 鳦, 尺 in 鈬, 风 in 飒,
-      // 文 in 𦐑, 瓜 in 㼓) has no foot drawn out to hold one: the face's own glyph is swept instead.
-      if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string') {
-        if (this.turned(child)) part = null
-        else {
-          const own = this.glyph(child)
-          if (own && sweptPart(placed(own, own.box, this.face, this.ink(child), `glyph ${child}`),
-            this.face[0] + 0.45 * (this.face[2] - this.face[0]), C, this.tailForm(child))) part = null
-        }
-      }
+      // A turned stroke cut from beside another part (乙 in 鳦) has no foot drawn out to hold one:
+      // the face's own glyph is pressed instead.
+      if (part && op === '⿺' && i === 0 && part.record.op !== op && typeof child === 'string' && this.turned(child)) part = null
       // 乚 through a body cut from a narrow place (𣃿) and drawn wide has its stems thinned past the
       // font's lightest weight, which turns the tips of its hooks inside out: it is assembled here.
       if (part && op in this.AXIS && this.isYinPierced(child) && stretchOf(part.piece.box, box) > YIN_CUT_STRETCH
@@ -14768,17 +14823,9 @@ export function sweptPart(p, edge, C, tail = null) {
   const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
     return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
-  let lowMin = Infinity, lowMax = -Infinity, topMin = Infinity, topMax = -Infinity
-  const b = boxes[sweep], bh = b[3] - b[1]
-  for (let i = 0; i < pts.length; i += 2) {
-    if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
-    if (pts[i + 1] >= b[3] - 0.35 * bh) { topMin = Math.min(topMin, pts[i]); topMax = Math.max(topMax, pts[i]) }
-  }
-  const lowSpan = lowMax - lowMin
-  const diagSweep = lowSpan >= 0.16 * (x1 - x0) && b[0] >= x0 + 0.35 * (x1 - x0)
-    && b[1] <= y0 + 0.05 * (y1 - y0) && topMax >= topMin
-    && (lowMin + lowMax) / 2 > (topMin + topMax) / 2 + 0.08 * (x1 - x0)
-  if (lowMax < lowMin || (lowSpan < C.SWEEP_FOOT * (x1 - x0) && !diagSweep)) return null
+  let lowMin = Infinity, lowMax = -Infinity
+  for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
+  if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
   const head = Math.max(...boxes.filter((_, k) => k !== sweep).map(b => b[2]))
   if (head <= edge || edge <= x0 + (x1 - x0) / 4) return null
   edge = Math.max(edge, x0 + C.SWEEP_PRESSED * (head - x0))
