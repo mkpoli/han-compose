@@ -72,6 +72,7 @@ import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
+import { doorFrame, raisedDoor } from './door-frames.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1014,7 +1015,7 @@ const REGULAR_MEN = ['闸', {
 const FANGSONG_QI = ['齋', {
   '9dba1b5ff7e49d8a575ed8c84a4146d420a6b24b2cb6bf3d1b38d6de26c4cf21': [0, 1, 5, 7, 8, 9],
 }]
-// FangSong lacks ⿸[0] host cuts for 戸/户/戶; 扇 provides the native enclosing 户 frame and open room.
+// FangSong lacks ⿸[0] host cuts for 戸/户; 扇 provides the native enclosing 户 frame and open room.
 const FANGSONG_HU = ['扇', {
   'eca74f9acb2ce7907a6e292848a70388be468c4beca8f33d718038179cc89a81': [0, 5, 6],
 }]
@@ -1379,7 +1380,7 @@ function counterBox(outer, inner, nested, style) {
 
 const enclosureEntry = (op, outer, style) => {
   if (op === '⿵' && outer === '齊' && style === 'fangsong') return FANGSONG_QI
-  if (op === '⿸' && (outer === '戸' || outer === '户' || outer === '戶') && style === 'fangsong') return FANGSONG_HU
+  if (op === '⿸' && (outer === '戸' || outer === '户') && style === 'fangsong') return FANGSONG_HU
   if (op === '⿵' && outer === '几' && (style === 'fangsong' || style === 'woodblock')) return FANGSONG_JI
   if (op === '⿵' && outer === '门' && style === 'regular') return REGULAR_MEN
   if (op === '⿵' && outer === '网' && (style === 'fangsong' || style === 'regular' || style === 'woodblock')) return WANG_COMPRESSED
@@ -2306,6 +2307,7 @@ export class Composer {
     this.footlessCuts = new Map()
     this.footlessPieces = new WeakMap()
     this.tianCuts = new WeakMap()
+    this.doorCuts = new Map()
     this.ownTian = new Map()
     this._forced = new Map()
     /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
@@ -6685,10 +6687,21 @@ export class Composer {
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
   }
 
+  /** 戶 or 户 raised over the part it frames, in a face whose cuts draw another door. */
+  doorForm(op, node) {
+    const frame = op === '⿸' ? doorFrame(this.fontStyle, node) : null
+    const glyph = frame && !this.excluded(node) && this.own(node) ? this.glyph(node) : null
+    if (!frame || !glyph) return null
+    if (!this.doorCuts.has(node)) this.doorCuts.set(node, raisedDoor(glyph, frame))
+    return { record: { h: node }, piece: this.doorCuts.get(node) }
+  }
+
   /** A designed enclosing form of a whole operand, where the export has no cut of it: 电 as ⿺'s
    *  enclosing part from 𫌷. Answers a host-like `{ record, piece }`, or null. */
   enclosureForm(op, node, counterEntry = null) {
     if (op === '⿵' && node === '乃' && !this.ruleOn('top-enclosure-layout')) return null
+    const door = this.doorForm(op, node)
+    if (door) return door
     let entry = counterEntry ?? (typeof node === 'string' ? enclosureEntry(op, node, this.fontStyle) : null)
     if (!entry || this.excluded(node)) return null
     let [char, cuts] = entry, record = this.glyphRecord(char)
@@ -8169,6 +8182,9 @@ export class Composer {
       const handled = this.yuHostCut(op, index, node, siblings, box, isPlaced)
       if (handled) return handled.cut
     }
+    // 戶 and 户 frame a part as themselves: a face's cuts of one can draw the other's top.
+    const door = this.hosted && index === 0 ? this.doorForm(op, node) : null
+    if (door) return door
     // Redraw native positional 又 host cuts with the rising-entry hook instead of squeezing standalone 又.
     if (this.hosted && typeof node === 'string' && isYouChain(node)) {
       const found = this.host(op, index, '又', siblings, box, isPlaced)

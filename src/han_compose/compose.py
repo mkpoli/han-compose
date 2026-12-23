@@ -54,7 +54,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
-from . import stroke_check, yu_forms
+from . import door_frames, stroke_check, yu_forms
 from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
 from ._raster import grown_mask as _grown_mask
@@ -4114,6 +4114,13 @@ class Composer:
             return None
         return self.font.glyph(char)
 
+    def _door_form(self, op: str, node: Node) -> Part | None:
+        """戶 or 户 raised over the part it frames, in a face whose cuts draw another door."""
+        style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+        frame = door_frames.door_frame(style, node) if op == "⿸" else None
+        glyph = self._raw_own_glyph(node) if frame is not None else None
+        return door_frames.raised_door(Part, glyph, frame) if glyph is not None else None
+
     def _yu_form_glyph(self, char: str) -> tuple[Part, str] | None:
         """Differentiated standalone 羽 (冫 ticks) vs Kangxi 羽 (羽󠄀/羽︀/羽, ノノ slants) on brush faces."""
         if not (yu_forms.is_plain_yu(char) or yu_forms.is_kangxi_yu(char)):
@@ -4228,6 +4235,10 @@ class Composer:
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
+        # 戶 and 户 frame a part as themselves: a face's cuts of one can draw the other's top.
+        door = self._door_form(op, node) if self.hosted and index == 0 else None
+        if door is not None:
+            return Host(node, [door], door.box, 0.0, whole=True, op=op), 0
         if self.hosted and isinstance(node, str) and (yu_forms.is_kangxi_yu(node) or yu_forms.is_plain_yu(node)):
             handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
             if handled:
@@ -4694,6 +4705,9 @@ class Composer:
         requested = self._requested_enclosure(node)
         if requested != node:
             return requested
+        # A door with a frame of its own leaves the room, and keeps its bars joined to its leg.
+        if isinstance(node, tuple) and self._door_form(node[0], node[1]) is not None:
+            return node
         for part in "口火又水屮":
             if key(node) == f"⿰⿱{part}{part}⿱{part}{part}":
                 return ("⿱", ("⿰", part, part), ("⿰", part, part))
@@ -5699,7 +5713,8 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
-        found = None if unknown or self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
+        own_frame = self._lower_right_frame(op, children[0], region) is not None or self._door_form(op, children[0]) is not None
+        found = None if unknown or own_frame else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
         host, same = found
@@ -7779,7 +7794,10 @@ class Composer:
                     ten = Part([donor.contours[i] for i in ten_idx])
                     ten_target = mapped(ten.box, donor.box, region)
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
-            outer = designed or self._node(children[0], region)
+            door = self._door_form(op, children[0]) if self.hosted else None
+            outer = designed or (
+                [Placed(door, door.box, region, native=self.ink(children[0]), origin=f"host {children[0]}")]
+                if door is not None else self._node(children[0], region))
             single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
             room = single_cavity or self._room(op, outer, region)
             fit_bounds = room
