@@ -344,7 +344,7 @@ def test_reference_shares_keep_baseline_weights_and_gaps(reference_composer, mon
         return crossings[children.index(n)]
     monkeypatch.setattr(c, "crossings", crossed)
     monkeypatch.setattr(c, "_host", lambda *args: None)
-    monkeypatch.setattr(c, "_row", lambda n, box, count: boxes.append(box) or [])
+    monkeypatch.setattr(c, "_row", lambda n, box, *rest: boxes.append(box) or [])
     monkeypatch.setattr(c, "_space", lambda *args: None)
     c._shares(op, children, (0, 0, 100, 100), at_root=purpose == "root")
     if not use_crossed:

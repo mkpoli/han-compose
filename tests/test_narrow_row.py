@@ -110,6 +110,19 @@ def test_a_respelled_pair_is_marked_only_as_written_anew(monkeypatch):
     assert not c._narrow_row(seen[0])
 
 
+def test_a_character_in_a_band_of_a_stack_of_three_flattens_only_to_cell_stretch():
+    c = composer()
+    part = square()
+    band = (0, 0, 800, 200)
+    stack, row = ['亠', '囚', '儿'], ['亻', '囚', '儿']
+    banded = c._fill_cell('囚', [C.Placed(part, part.box, band, origin='glyph 囚')], band, stack, side_by_side=False)
+    limit = min(C.ROW_STRETCH, max(C.STRETCH, C.CELL_STRETCH))
+    assert banded[0].target == C.fitted(part.box, band, limit)
+    assert banded[0].target[2] - banded[0].target[0] < 800
+    columned = c._fill_cell('囚', [C.Placed(part, part.box, band, origin='glyph 囚')], band, row)
+    assert columned[0].target == (0, 0, 800, 200)
+
+
 def test_corner_and_dot_strokes_keep_proportions_while_axis_strokes_fill_cells():
     c = composer()
     part = square()
@@ -255,7 +268,7 @@ def test_a_falling_stroke_uses_only_unoccupied_space_below_a_mark(monkeypatch):
     monkeypatch.setattr(c, '_space', lambda *args: spaced.append(True))
     for mark_box, expected in [((5, 45, 15, 75), (0, 0, 100, 100)),
                                ((40, 45, 55, 75), (52, 0, 100, 100))]:
-        def row(child, box, children):
+        def row(child, box, children, side_by_side=True):
             part = mark if child == '丶' else falling
             return [C.Placed(part, part.box, mark_box if child == '丶' else (52, 0, 100, 100))]
         monkeypatch.setattr(c, '_row', row)
