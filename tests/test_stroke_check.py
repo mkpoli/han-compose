@@ -74,6 +74,8 @@ def test_peers_vouch_for_a_form_unlike_the_glyph():
     assert stroke_check.kept(form, None, [], drawing, compose._aspect_of(form), *rule)
     footless = compose.Part(shell() + feet()[1:])
     assert not stroke_check.kept(footless, whole, [whole, whole], drawing, compose._aspect_of(footless), *rule)
+    half = compose.Part(shell()[:3])
+    assert not stroke_check.kept(half, whole, [half, half], drawing, compose._aspect_of(half), *rule)
 
 
 def test_a_lone_cut_may_run_a_stroke_further_than_the_glyph():
