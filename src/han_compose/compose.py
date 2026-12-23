@@ -6694,28 +6694,39 @@ class Composer:
                 break
         return found
 
-    _SI_FORMS = ("巳", "己", "已", "㔾")
+    _SIBLING_GROUPS = (
+        ("巳", "己", "已", "㔾"),
+        ("夂", "夊", "攵", "文", "攴"),
+    )
 
     def _si_sibling(self, node: tuple, region: Box) -> list[Placed] | None:
-        """When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native
-        frame and unchanged pieces of a sibling character that differs only in those leaves
-        (e.g. ⿻[l,l,.]勹已 from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻,
-        ⿱⿰㔾巳共 from 巽), placing each changed 巳/己/已/㔾 into its sibling's exact slot box."""
+        """When a compound with leaves from a sibling variant group (巳/己/已/㔾 or 夂/夊/攵/文/攴)
+        has no glyph of its own, borrow the native frame and unchanged pieces of a sibling character
+        that differs only in those leaves (e.g. ⿻[l,l,.]勹已 from 包, ⿱共已 from 巷, ⿰已攵 from 改,
+        ⿱龹巳 from 巻, ⿱⿰㔾巳共 from 巽, ⿱夊⺀ from 冬, ⿰正攴 from 政), placing each changed
+        leaf into its sibling's exact slot box."""
         if not self.hosted or not isinstance(node, tuple) or key(node) in self.spelled:
             return None
+        for group in self._SIBLING_GROUPS:
+            result = self._sibling_for_group(node, region, group)
+            if result is not None:
+                return result
+        return None
+
+    def _sibling_for_group(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
         sites: list[tuple[tuple[int, ...], str]] = []
         for i, child in enumerate(node[1:]):
-            if isinstance(child, str) and child in self._SI_FORMS:
+            if isinstance(child, str) and child in group:
                 sites.append(((i,), child))
             elif isinstance(child, tuple) and len(child) >= 3:
                 for j, grand in enumerate(child[1:]):
-                    if isinstance(grand, str) and grand in self._SI_FORMS:
+                    if isinstance(grand, str) and grand in group:
                         sites.append(((i, j), grand))
         if not sites or len(sites) > 2:
             return None
-        candidates: list[tuple[str, ...]] = [(f,) * len(sites) for f in self._SI_FORMS]
+        candidates: list[tuple[str, ...]] = [(f,) * len(sites) for f in group]
         if len(sites) == 2:
-            candidates.extend((a, b) for a in self._SI_FORMS for b in self._SI_FORMS if a != b)
+            candidates.extend((a, b) for a in group for b in group if a != b)
         orig = tuple(leaf for _, leaf in sites)
         for repl in candidates:
             if repl == orig:

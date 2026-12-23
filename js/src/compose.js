@@ -1506,9 +1506,13 @@ function recordedDonor(key) {
     (isChain(normalized) ? STROKE_CHAINS[normalized.slice(2, -1)] : null)
 }
 
-/** The four 巳/己/已/㔾 forms (UCV 120–123) that share sibling host frames and slot boxes. */
-const SI_SIBLING_FORMS = /** @type {const} */ (['巳', '己', '已', '㔾'])
-const SI_SIBLING_SET = new Set(SI_SIBLING_FORMS)
+/** Sibling variant groups that share native host frames and slot boxes:
+ *  - VR/5DF1 (UCV 120–123): 巳/己/已/㔾
+ *  - VR/5902 (UCV 92, 194, 405): 夂/夊/攵/文/攴 */
+const SIBLING_VARIANT_GROUPS = /** @type {const} */ ([
+  ['巳', '己', '已', '㔾'],
+  ['夂', '夊', '攵', '文', '攴'],
+])
 
 /** Copy `node` with the leaf at `path` replaced by `value`, preserving any `.note` modifier.
  * @param {any} node @param {readonly number[]} path @param {string} value */
@@ -1520,20 +1524,21 @@ function replaceSiPath(node, path, value) {
   return copy
 }
 
-/** Collect depth 1–2 巳/己/已/㔾 leaf sites in `node`, or null when outside 1–2 sites.
- * @param {any} node @returns {{ path: number[], leaf: string }[] | null} */
-function siSiblingSites(node) {
+/** Collect depth 1–2 leaf sites in `node` belonging to `group`, or null when outside 1–2 sites.
+ * @param {any} node @param {readonly string[]} group @returns {{ path: number[], leaf: string }[] | null} */
+function siblingGroupSites(node, group) {
   if (!Array.isArray(node)) return null
+  const set = new Set(group)
   /** @type {{ path: number[], leaf: string }[]} */
   const sites = []
   for (let i = 0; i < node.length - 1; i++) {
     const child = node[1 + i]
-    if (typeof child === 'string' && SI_SIBLING_SET.has(child)) {
+    if (typeof child === 'string' && set.has(child)) {
       sites.push({ path: [i], leaf: child })
     } else if (Array.isArray(child) && child.length >= 3) {
       for (let j = 0; j < child.length - 1; j++) {
         const grand = child[1 + j]
-        if (typeof grand === 'string' && SI_SIBLING_SET.has(grand)) {
+        if (typeof grand === 'string' && set.has(grand)) {
           sites.push({ path: [i, j], leaf: grand })
         }
       }
@@ -1542,13 +1547,13 @@ function siSiblingSites(node) {
   return sites.length >= 1 && sites.length <= 2 ? sites : null
 }
 
-/** Candidate sibling trees for `node` by substituting its 巳/己/已/㔾 sites (uniform first).
- * @param {any} node @param {{ path: number[], leaf: string }[]} sites */
-function siSiblingCandidates(node, sites) {
+/** Candidate sibling trees for `node` by substituting its group sites (uniform first).
+ * @param {any} node @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
+function siblingGroupCandidates(node, sites, group) {
   /** @type {string[][]} */
-  const combos = SI_SIBLING_FORMS.map(f => Array(sites.length).fill(f))
+  const combos = group.map(f => Array(sites.length).fill(f))
   if (sites.length === 2) {
-    for (const a of SI_SIBLING_FORMS) for (const b of SI_SIBLING_FORMS) if (a !== b) combos.push([a, b])
+    for (const a of group) for (const b of group) if (a !== b) combos.push([a, b])
   }
   const orig = sites.map(s => s.leaf)
   return combos
@@ -1596,9 +1601,11 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
-    const siSites = siSiblingSites(node)
-    if (siSites) {
-      for (const { sibTree } of siSiblingCandidates(node, siSites)) out.add(keyOf(sibTree))
+    for (const group of SIBLING_VARIANT_GROUPS) {
+      const groupSites = siblingGroupSites(node, group)
+      if (groupSites) {
+        for (const { sibTree } of siblingGroupCandidates(node, groupSites, group)) out.add(keyOf(sibTree))
+      }
     }
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
@@ -10180,15 +10187,23 @@ export class Composer {
     }
   }
 
-  /** When a compound with 巳/己/已/㔾 leaves has no glyph of its own, borrow the native frame and
-   *  unchanged pieces of a sibling character that differs only in those leaves (e.g. ⿻[l,l,.]勹已
-   *  from 包, ⿱共已 from 巷, ⿰已攵 from 改, ⿱龹巳 from 巻, ⿱⿰㔾巳共 from 巽), placing each
-   *  changed 巳/己/已/㔾 into its sibling's exact slot box. */
+  /** When a compound with leaves from a sibling variant group (巳/己/已/㔾 or 夂/夊/攵/文/攴) has
+   *  no glyph of its own, borrow the native frame and unchanged pieces of a sibling character that
+   *  differs only in those leaves, placing each changed leaf into its sibling's exact slot box. */
   siSibling(node, region) {
     if (!this.hosted || !Array.isArray(node) || this.spelled.has(keyOf(node))) return null
-    const sites = siSiblingSites(node)
-    if (!sites) return null
-    for (const { sibTree, repl } of siSiblingCandidates(node, sites)) {
+    for (const group of SIBLING_VARIANT_GROUPS) {
+      const sites = siblingGroupSites(node, group)
+      if (!sites) continue
+      const found = this.siblingForGroup(node, region, sites, group)
+      if (found) return found
+    }
+    return null
+  }
+
+  /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
+  siblingForGroup(node, region, sites, group) {
+    for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
       const sibChar = this.bySequence(keyOf(sibTree))
       if (!sibChar || this.excluded(sibChar)) continue
       const sibOp = sibTree[0]
