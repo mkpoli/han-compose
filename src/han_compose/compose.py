@@ -5424,14 +5424,15 @@ class Composer:
                 leaf_instance = self._instance(encoded, region)
                 if leaf_instance is not None:
                     return [leaf_instance]
-            ink_key = encoded
+            native_ink: float | None = None
             if encoded not in self.exclude and (yu_synth := self._yu_form_glyph(encoded)) is not None:
-                glyph, ink_key = yu_synth
+                glyph, _ = yu_synth
+                native_ink = self.ink("", glyph)
             elif glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
-                ink_key = "羽"
+                native_ink = self.ink("羽")
             if glyph is not None and not (squeezed and tree is not None):
-                return [self._place(glyph, region, self.ink(ink_key), f"glyph {encoded}")]
+                return [self._place(glyph, region, self.ink(encoded) if native_ink is None else native_ink, f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # A character whose sequence leads back to itself is not expanded again.
@@ -5446,15 +5447,16 @@ class Composer:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
             glyph = self._leaf_glyph(node)
-            ink_key = node
+            native_ink = None
             if node not in self.exclude and (yu_synth := self._yu_form_glyph(node)) is not None:
-                glyph, ink_key = yu_synth
+                glyph, _ = yu_synth
+                native_ink = self.ink("", glyph)
             elif glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
-                ink_key = "羽"
+                native_ink = self.ink("羽")
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
-            return [self._place(glyph, region, self.ink(ink_key), f"glyph {node}")]
+            return [self._place(glyph, region, self.ink(node) if native_ink is None else native_ink, f"glyph {node}")]
         # A description headed by a cover draws its cover and what stands under it: a whole
         # instance scaled into the box skips the roof's own rules (冗 from a cut of 殻).
         cover_head = isinstance(node[1], str) and node[1] in covers()

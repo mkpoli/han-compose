@@ -35,10 +35,12 @@ function mapContour(contour, src, dst, bakeScale = false) {
   const sx = (dst[2] - dst[0]) / Math.max(src[2] - src[0], 1)
   const sy = (dst[3] - dst[1]) / Math.max(src[3] - src[1], 1)
   const prev = contour.scaled ?? [1, 1]
+  const width = bakeScale && contour.width ? [contour.width[0] * sx, contour.width[1] * sy] : contour.width
   return {
     ...contour,
     light: mapPoints(contour.light, src, dst),
     heavy: mapPoints(contour.heavy, src, dst),
+    ...(width !== undefined ? { width } : {}),
     ...(bakeScale ? { scaled: [prev[0] * sx, prev[1] * sy] } : {}),
   }
 }

@@ -2243,10 +2243,10 @@ export class Composer {
     if (this.excluded('羽')) return null
     const baseMeta = this.data.rec('羽', false)
     if (!baseMeta) return null
+    const stripGlyph = ({ G: _glyph, s: _sequence, e: _described, a: _forms, ...meta }) => meta
     const wrap = part => {
       if (!part) return null
-      const { s: _sequence, e: _described, a: _forms, ...meta } = baseMeta
-      return { ...meta, G: { b: part.box, p: [], v: 1, _part: part }, ink: partInk(part), o: part.contours.length }
+      return { ...stripGlyph(baseMeta), G: { b: part.box, p: [], v: 1, _part: part }, ink: partInk(part), o: part.contours.length }
     }
     const rawGlyph = ch => {
       if (this.excluded(ch)) return null
@@ -2255,13 +2255,16 @@ export class Composer {
     }
     if (isPlainYu(key)) {
       if (faceStyle !== 'woodblock') return null
-      if (!needGlyph) return baseMeta
+      if (!needGlyph) {
+        const meta = stripGlyph(baseMeta)
+        return Object.keys(meta).length ? meta : null
+      }
       return wrap(twinXiWings(rawGlyph('习'), false))
     }
     // Kangxi 羽 (羽󠄀, 羽︀, 羽) on brush faces: woodblock's own 羽 already draws ノノ;
     // fangsong/regular/pen-writing synthesize native ノノ rather than falling back to foreign Jigmo.
     if (!needGlyph) {
-      const { s: _sequence, e: _described, a: _forms, ...meta } = baseMeta
+      const meta = stripGlyph(baseMeta)
       return Object.keys(meta).length ? meta : null
     }
     if (faceStyle === 'woodblock') {

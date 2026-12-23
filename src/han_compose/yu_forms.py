@@ -50,10 +50,12 @@ def _map_contour(contour: Contour, src: Box, dst: Box, bake_scale: bool = False)
     sx = (dst[2] - dst[0]) / max(src[2] - src[0], 1.0)
     sy = (dst[3] - dst[1]) / max(src[3] - src[1], 1.0)
     scaled = (contour.scaled[0] * sx, contour.scaled[1] * sy) if bake_scale else contour.scaled
+    width = (contour.width[0] * sx, contour.width[1] * sy) if bake_scale and contour.width is not None else contour.width
     return replace(
         contour,
         light=_map_points(contour.light, src, dst),
         heavy=_map_points(contour.heavy, src, dst),
+        width=width,
         scaled=scaled,
     )
 
