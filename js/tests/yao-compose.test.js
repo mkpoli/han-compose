@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Composer, parseTree } from '../src/compose.js'
-import { componentRecord } from '../src/component-forms.js'
+import { componentParts, componentRecord, isComponentForm } from '../src/component-forms.js'
 import { hasCustomComponent } from '../src/custom-forms.js'
 import { composerPreview } from '../src/index.js'
 import { createSource } from '../src/loader.js'
@@ -65,5 +65,10 @@ test('{35} and its aliases forcibly normalize to Unicode 𲋄 (U+322C4) on parse
   for (const style of ['sans', 'serif', 'regular', 'fangsong', 'woodblock', 'pen-writing']) {
     expect(componentRecord('{35}', style)?.G).toBeUndefined()
     expect(componentRecord('&X-00035;', style)?.G).toBeUndefined()
+  }
+  // Regular and Fangsong provide native 𲋄 cut from 𠖵's right contour.
+  for (const style of ['regular', 'fangsong']) {
+    expect(isComponentForm('𲋄', style)).toBe(true)
+    expect(componentParts('𲋄', undefined, style)).toHaveLength(1)
   }
 })
