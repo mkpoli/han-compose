@@ -632,7 +632,8 @@ def kin_table(composer: C.Composer, lower: dict[str, dict[str, list[list]]], log
 def sibling_table(composer: C.Composer, log=print, only: set[str] | None = None) -> dict:
     """The hosts `Composer._sibling_for_group` reads, `SIBLINGS`: every character a sequence with one
     or two leaves of a sibling group (夂/夊/攵/文/攴) describes, as itself or inside an operand, cut
-    without the strictness the host lists ask for. `only` limits the characters."""
+    without the strictness the host lists ask for, or None where a piece is not whole contours of the
+    glyph. `only` limits the characters."""
     groups = [set(group) for group in composer._SIBLING_GROUPS]
 
     def leaves(node, group) -> int:
@@ -668,10 +669,7 @@ def sibling_table(composer: C.Composer, log=print, only: set[str] | None = None)
         if host is None or len(host.pieces) != len(tree) - 1:
             continue
         pieces = [_indices(composer, char, p) for p in host.pieces]
-        if None in pieces:
-            continue
-        kvg = credited(char, tree, (), host.pieces)
-        subs = {}
+        subs, credits = {}, []
         for i, own in inner.items():
             whole = C._replaced(tree, (i,), own)
             sub = composer._host_node(char, whole, (i,), strict=False)
@@ -679,10 +677,15 @@ def sibling_table(composer: C.Composer, log=print, only: set[str] | None = None)
             if cut is None or len(cut) != len(own) - 1:
                 continue
             found = [_indices(composer, char, p) for p in cut]
-            if None not in found:
-                subs[str(i)] = found
-                kvg = kvg or credited(char, whole, (i,), cut)
-        hosts.setdefault(char, {})[written] = {"fr": _r(host.frame), "c": pieces, **({"in": subs} if subs else {}), **({"kv": 1} if kvg else {})}
+            subs[str(i)] = found
+            if credited(char, whole, (i,), cut):
+                credits.append(i)
+        # A piece with outlines of its own has no indices: the host lists answer for the character.
+        whole_glyph = None not in pieces and all(None not in found for found in subs.values())
+        hosts.setdefault(char, {})[written] = {
+            "fr": _r(host.frame), "c": pieces, **({"in": subs} if subs else {}),
+            **({"kv": 1} if credited(char, tree, (), host.pieces) else {}), **({"ikv": credits} if credits else {}),
+        } if whole_glyph else None
     log(f"siblings: {len(hosts)} characters cut")
     return {"hosts": hosts}
 
@@ -1224,7 +1227,7 @@ PATHS = {
     "missing": "a key or (place, operand) absent from its shard, or whose shard is absent, has no record or no host the composer cuts cleanly",
     "work": ".work/g/{hh}/{sha256}.json and .work/p/{hh}/{sha256}.json are the per-key files the export's workers write and pack builds the shards and identity.json from: a record with its key (k), a host list as {place, operand, hosts}. .work/ must never be uploaded: each of its files is one more object written (rclone copy --exclude '.work/**')",
     "variants": "variants.json: {character: its variation selectors}, the variation sequences the main font draws with a glyph of its own, one for each glyph (the first ideographic selector where several draw it), each with a record under the character and its selector; a sequence left out for sharing a glyph has its record too. Absent where the font has none",
-    "siblings": "siblings.json, gzip-compressed like g/ and p/: {hosts: {character: {sequence: {fr, c, in, kv}}}}, the characters a sequence differing only in its 夂/夊/攵/文/攴 or 巳/己/已/㔾 leaves takes its frame and other parts from (Composer._sibling_for_group). fr: the frame; c: each operand's piece as indices of the character's glyph contours; in: by operand index, that operand's own pieces where the leaf stands inside it; kv 1 when KanjiVG's groups cut a piece. Absent from a folder exported before it: export-web --add siblings writes it",
+    "siblings": "siblings.json, gzip-compressed like g/ and p/: {hosts: {character: {sequence: {fr, c, in, kv, ikv} | null}}}, the characters a sequence differing only in its 夂/夊/攵/文/攴 or 巳/己/已/㔾 leaves takes its frame and other parts from (Composer._sibling_for_group). fr: the frame; c: each operand's piece as indices of the character's glyph contours; in: by operand index, that operand's own pieces where the leaf stands inside it; kv 1 when KanjiVG's groups cut the operands; ikv: the operands whose own pieces they cut; null where a piece is not whole contours of the glyph, for the host lists to answer. Absent from a folder exported before it: export-web --add siblings writes it",
     "kin": "kin.json: {lower, cuts, upper, KIN_OUTER_HOSTS, KIN_TRIED, KIN_NARROW}, for an enclosing part no host draws in its place, drawn as a kin's: a character written over the same lower part (Composer._kin, _kin_outer). lower: {place: {lower part: [[kin, its host count there], …]}}, the kins with at least KIN_OUTER_HOSTS hosts, in the order they are weighed; the most hosts wins, the first of equals, the enclosing character itself never. cuts: {place + TAB + kin: {host: [upper, lower] | null}}, every host of the kin's list there that KanjiVG and the variable font draw, its kin node cut along KanjiVG into two pieces as indices of the host glyph's contours, null where it does not cut so. A port tries the hosts it ranks first for the enclosed part; when none is ranked, it takes the cut whose upper piece covers the share of the kin nearest the middle of the cuts listed. At most KIN_TRIED are tried. upper: {enclosing character: [source, contour indices]}, its upper part as the first character holding it on the left draws it, cut along KanjiVG; drawn in the kin's upper piece's room, narrowed to clear the enclosed part's box when the cut spans less than KIN_NARROW of the enclosing box and the enclosure leaves a side opening (⿺, ⿸); else the upper operand is drawn there. A drawing excluding a host recounts its kins from the host lists; one excluding an upper part's source draws the upper operand instead. Absent from a folder exported before it: export-web --add kin writes it",
     "added": "manifest added lists records written into a finished folder afterwards (export-web --add): the set, the commit that wrote them, how many, how many of the folder's records it redrew and matched first (probe), and how many shards changed. The folder's version gains +<set>, since files are served immutable by URL and new bytes need a new name",
     "rerun": ".export names the version, the layout, font and KanjiVG hashes, the key set and the parity sizes that wrote the folder; a rerun with the same, from a known clean commit, keeps the .work/ files and writes only the missing ones, then packs every shard afresh; anything else starts afresh. .complete is written last, after manifest.json and the shards",
@@ -1584,7 +1587,8 @@ def _addable(composer: C.Composer, out: Path, name: str, root: Path | None, rele
     known, clean commit, a finished folder or one whose `PENDING` addition is this set from this
     commit, the folder's fonts, layout and KanjiVG, its format and style. Returns the commit, the
     manifest and the pending addition, if any. `release` False lets the han-decompose release differ,
-    for an addition that checks the glyphs its cuts index itself."""
+    for an addition that checks the glyphs its cuts index itself, where the folder was made
+    without one."""
     from .vocab import ROOT
 
     commit, dirty = _version(root or ROOT)
@@ -1599,7 +1603,7 @@ def _addable(composer: C.Composer, out: Path, name: str, root: Path | None, rele
     stamp = json.loads(marker.read_text(encoding="utf-8"))
     inputs = _inputs(composer)
     for field, value in inputs.items():
-        if field == "decompose_stamp" and not release:
+        if field == "decompose_stamp" and not release and stamp.get(field) is None:
             continue
         if stamp.get(field) != value:
             raise AddError(f"{field} differs from the folder's: {stamp.get(field)} against {value}")
@@ -1663,7 +1667,8 @@ def add_siblings(composer: C.Composer, out: Path, root: Path | None = None, dry_
     """Write the sibling table (`SIBLINGS`) into a finished export made without it, under the checks
     of `_addable`, for `export-web-pack` to publish with the version `+siblings`. The table names
     contours by their index: a host whose glyph the folder records otherwise, or not at all, is left
-    out. Returns `{"hosts", "left"}`: the characters the table holds and those left out."""
+    to the host lists. A folder made with a han-decompose release takes only that release, whose
+    credits it holds. Returns `{"hosts", "left"}`: the characters the table holds and those left out."""
     commit, manifest, pending = _addable(composer, out, "siblings", root, release=False)
     if pending is None and "siblings" in manifest["files"]:
         log("the folder holds its sibling table")
@@ -1679,9 +1684,9 @@ def add_siblings(composer: C.Composer, out: Path, root: Path | None = None, dry_
 
     left = [char for char in table["hosts"] if recorded(char) != part_record(composer.font.glyph(char))["p"]]
     for char in left:
-        del table["hosts"][char]
-    log(f"{len(table['hosts'])} hosts, {len(left)} left out: {''.join(left[:40])}")
-    result = {"hosts": len(table["hosts"]), "left": len(left)}
+        table["hosts"][char] = dict.fromkeys(table["hosts"][char])
+    log(f"{len(table['hosts']) - len(left)} hosts, {len(left)} left out: {''.join(left[:40])}")
+    result = {"hosts": len(table["hosts"]) - len(left), "left": len(left)}
     if dry_run:
         return result
     pending = pending or {"shards": {}, "added": {"set": "siblings", "commit": commit, "keys": result["hosts"], "probe": result["hosts"] + len(left)},
@@ -2014,7 +2019,7 @@ def _drawn(name: str, data: bytes):
     """A top-level file as it bears on drawing: JSON without what names its export, text as bytes."""
     if not name.endswith(".json"):
         return data
-    value = json.loads(data)
+    value = json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data)
     if isinstance(value, dict):
         value = {k: v for k, v in value.items() if k not in _NAMING}
         if name == "manifest.json":

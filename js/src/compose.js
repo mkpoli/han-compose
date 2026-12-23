@@ -10789,8 +10789,8 @@ export class Composer {
   }
 
   /** The first of `trees` the export's sibling table cuts: its character, frame, pieces and the
-   *  pieces inside each operand. False when it cuts none, null for an export without the table,
-   *  whose host lists answer instead, undefined while a file it needs loads.
+   *  pieces inside each operand. False when it cuts none, null where the host lists answer
+   *  instead (an export without the table, a cut it could not index), undefined while a file it needs loads.
    *  @param {any[]} trees */
   siblingCut(...trees) {
     const table = this.data.siblings?.()
@@ -10805,16 +10805,17 @@ export class Composer {
     for (const tree of trees) {
       const found = bySequence.get(keyOf(tree))
       if (!found || this.excluded(found.char)) continue
+      if (!found.host) return null
       const glyph = this.glyph(found.char)
       if (!glyph) { if (this.partial) return undefined; continue }
-      const { fr, c, in: inner = {}, kv } = found.host
-      /** @param {number[]} indices */
-      const piece = indices => {
+      const { fr, c, in: inner = {}, kv, ikv = [] } = found.host
+      /** @param {number[][]} list @param {any} credited */
+      const pieces = (list, credited) => list.map(indices => {
         const part = cutContours(glyph, indices)
-        return kv ? kanjivgCut(part) : part
-      }
-      return { char: found.char, frame: fr, pieces: c.map(piece),
-        inner: Object.fromEntries(Object.entries(inner).map(([i, list]) => [i, /** @type {number[][]} */ (list).map(piece)])) }
+        return credited ? kanjivgCut(part) : part
+      })
+      return { char: found.char, frame: fr, pieces: pieces(c, kv),
+        inner: Object.fromEntries(Object.entries(inner).map(([i, list]) => [i, pieces(/** @type {number[][]} */ (list), ikv.includes(+i))])) }
     }
     return false
   }
@@ -10921,6 +10922,9 @@ export class Composer {
               }
             }
             if (!ok) break
+          } else if (cut) {
+            ok = false
+            break
           } else {
             placedParts.push(...this.node(nodeSub, mapped(piece.box, frame, region)))
           }
