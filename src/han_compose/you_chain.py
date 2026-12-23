@@ -30,6 +30,9 @@ STEPS = 160
 TOUCHING, APART = 0.02, 0.075
 #: The rows the hanging tip of a woodblock bar may take beside 乀, as a share of all: more is an entry.
 TIP = 0.02
+#: The least bar left of 乀, as a share of the cut's width: a neighbour's stroke cut a shorter one off (友).
+#: The written faces start 乀 this close themselves.
+FREE = 0.06
 
 
 @cache
@@ -224,11 +227,12 @@ def _flush_entry(track: list, reach: float) -> list:
     return [(x, y), end, (end[0] + ax * thick, end[1] + ay * thick), (x + ax * thick, y + ay * thick)]
 
 
-def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True) -> Part | None:
+def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True, within: bool = False) -> Part | None:
     """The rising entry `stroke` (㇀) attached to a native cut of 又 (R of 叹, B of 受, L of 欢), at the
     head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
     beside it. A cut its face already draws with the entry is returned as it is; None where the cut's
-    strokes cannot be told apart, or where 乀 stops below the bar and `short` does not allow it."""
+    strokes cannot be told apart, where 乀 stops below the bar and `short` does not allow it, or where
+    the bar has no free end. `within` keeps the entry under the bar, beside the enclosing stroke of 反."""
     face = faces().get(style)
     x0, y0, x1, y1 = map(float, piece.box)
     bw, bh = x1 - x0, y1 - y0
@@ -236,10 +240,10 @@ def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True) -> Par
         return None
     if head["hooked"]:
         return piece
-    if head["left"] is None and not short:
-        return None
     # A Gothic such as Malgun starts 乀 well in from the bar's end and hangs the entry in the room between.
     share = face.get("room", 0)
+    if not short if head["left"] is None else share and head["x"] - head["left"] < FREE * bw:
+        return None
     room = share * min(bw, 0.8 * bh)
     if head["left"] is not None and head["x"] - head["left"] < room:
         piece = _head_moved(piece, head, room - (head["x"] - head["left"]))
@@ -263,7 +267,7 @@ def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True) -> Par
         return _rising_entry(stroke, (head["x"], head["y"]), dx, dy, normal)
 
     # A narrow cut stands close to its neighbour: the entry keeps to the bar's end.
-    past = 0.0625 * min(1, bw / bh) ** 4 * min(bw, bh)
+    past = 0 if within else 0.0625 * min(1, bw / bh) ** 4 * min(bw, bh)
     reach = 1.22 * dx_of * bw if apart else min(0.24 * bw, head["x"] - head["left"] + past)
     entry = reaching(reach)
     # The butt of the entry stands out past its axis: its ink, not its axis, ends at `reach`.
