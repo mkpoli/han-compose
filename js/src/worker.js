@@ -104,7 +104,7 @@ async function drawFace({ sequence, base, separate, fontStyle, rendition = 'matc
     return { ...drawn, ...(leaves ? { leaves, slots: slotsByLeaf(leaves, drawn.slots) } : {}) }
   }
   try { return await draw(source) } catch (error) {
-    if (faces || !error?.unavailable || !onlyBundled(sequence, false, true, fontStyle)) throw error
+    if (faces || !(error?.unavailable || error?.shardFailed) || !onlyBundled(sequence, false, true, fontStyle)) throw error
     const bundled = sourceFor(sequence, { base, fontStyle, separate, traits, loaders, bundled: true })
     await bundled.ready()
     return draw(bundled)

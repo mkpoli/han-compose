@@ -182,7 +182,14 @@ export function createSource(read, { concurrency = 32 } = {}) {
         if (!loading.has(name)) loading.set(name, limited(name).then(bytes => parsed(name, bytes)).then(value => { files.set(name, value) })
           // A drawing that needs the layout or the table cannot be made without it, whether the file
           // could not be fetched or could not be read: the page then draws what it holds itself.
-          .catch(error => { throw isModel(name) ? Object.assign(error, { unavailable: true }) : error })
+          // A failed shard keeps `unavailable` unset so the export itself is not marked down, while
+          // still signalling that the worker may fall back to bundled outlines when they cover it.
+          .catch(error => {
+            const flag = isModel(name) ? { unavailable: true } : { shardFailed: true }
+            throw error && typeof error === 'object' && Object.isExtensible(error)
+              ? Object.assign(error, flag)
+              : Object.assign(new Error(String(error?.message ?? error), { cause: error }), flag)
+          })
           .finally(() => loading.delete(name)))
         return loading.get(name)
       }))
