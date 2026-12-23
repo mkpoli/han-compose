@@ -1957,7 +1957,7 @@ def mapped(box: Box, frame: Box, region: Box) -> Box:
 #: The positions an operand takes, by operator: left, centre, right; top, middle, bottom.
 SLOTS = {"⿰": "LR", "⿲": "LCR", "⿱": "TB", "⿳": "TMB"}
 #: The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
-#: Sound cuts of 80 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less.
+#: Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less.
 FRAGMENT = 1 / 3
 #: The table's position names for a radical's positional form.
 FORM_POSITION = {"left": "L", "right": "R", "top": "T", "bottom": "B"}
