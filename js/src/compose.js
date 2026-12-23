@@ -4263,7 +4263,7 @@ export class Composer {
           const baseline = inset(hooked.previous)[1] + (hooked.room[1] - hooked.previous[1])
           box[3] += baseline - box[1]
           box[1] = baseline
-          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && !hooked.counterFit.origin) }
+          const innerPart = { ...placed(part, source, box, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `cells ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && (hooked.counterFit.weighed || !hooked.counterFit.origin)) }
           if (hooked.openStem && hooked.parts.length === 1) {
             const pair = Symbol()
             hooked.parts[0].hookPair = innerPart.hookPair = pair
@@ -5059,6 +5059,13 @@ export class Composer {
     // A glyph whose foot sweeps under the part by itself (見, 堯) makes the frame from its own ink.
     const middle = (region[0] + region[2]) / 2
     if (sweptPart(placed(own, own.box, region, 0, outer), middle - this.C.FACING[0], this.C, this.tailForm(outer))) return null
+    return this.cutSweptFrame(own, hosts, region, atRoot)
+  }
+
+  /** The frame and the bay of the whole ⿺ among `hosts` that leaves its inner part the most room,
+   *  taken from the host's own outline: the stroke that runs under the part, and the contours left of
+   *  it. `edge` is the share of the width the host's inner part has to start beyond. */
+  cutSweptFrame(own, hosts, region, atRoot, edge = 0.38) {
     const need = own.contours.length
     let best = null
     for (const h of hosts.slice(0, 6)) {
@@ -5075,11 +5082,12 @@ export class Composer {
       const others = boxes.map((b, i) => ({ i, b, cx: (b[0] + b[2]) / 2 })).filter(x => x.i !== sweepIdx)
       others.sort((a, b) => a.cx - b.cx)
       const left = others.slice(0, need - 1), inner = others.slice(need - 1)
-      if (!left.length || !inner.length) continue
-      const maxLeftCx = Math.max(...left.map(x => x.cx))
+      if (left.length < need - 1 || !inner.length) continue
+      // A frame drawn as one contour (尢) has nothing left of the part but itself.
+      const maxLeftCx = left.length ? Math.max(...left.map(x => x.cx)) : hx0
       const minInnerCx = Math.min(...inner.map(x => x.cx))
       if (maxLeftCx > hx0 + 0.48 * hw || minInnerCx - maxLeftCx < 0.12 * hw) continue
-      if (inner.some(x => x.b[0] < hx0 + 0.38 * hw || x.b[1] < hy0 + 0.04 * hh)) continue
+      if (inner.some(x => x.b[0] < hx0 + edge * hw || x.b[1] < hy0 + 0.04 * hh)) continue
       const room = union(inner.map(x => x.b))
       const roomArea = (room[2] - room[0]) * (room[3] - room[1])
       if (!best || roomArea > best.roomArea) {
@@ -5167,6 +5175,20 @@ export class Composer {
       if (!glyph) return null
       topCount = cap.contours.length
     }
+    // A native ⿺ of the same frame draws a shorter tip and a wider bay than the glyph alone.
+    if (!explicit && this.hosted && node[2] !== '首' && outer !== '乚' && outer !== '𲋄' && hookFloor(glyph)) {
+      const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h))
+      // A dense part takes a wider bay than a light one: the hosts nearest its ink come first.
+      const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
+      const near = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
+      let native = null
+      for (let i = 0; i < Math.min(near.length, 24) && !native; i += 3) native = this.cutSweptFrame(glyph, near.slice(i, i + 3), region, atRoot, 0.30)
+      if (native) {
+        const drawn = { parts: native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true }
+        const seat = this.seatInNativeBay(node[2], outer, native.room)
+        return seat ? { ...drawn, ...seat, previous: native.room } : { ...drawn, room: native.room }
+      }
+    }
     const outerInk = partInk(glyph)
     const innerInk = node[2] === '首' ? 0 : this.ink(node[2])
     const bodyShare = outerInk > 0 && innerInk > 0
@@ -5242,6 +5264,24 @@ export class Composer {
       if (baySeat) return { parts, ...baySeat, openStem, weighs }
     }
     return { parts, room, openStem, weighs }
+  }
+
+  /** A single glyph with its ink filling `bay`, the ink box of the part a native frame encloses: the
+   *  glyph itself or its cut from beside another part, whichever is bent less to fit. */
+  seatInNativeBay(child, outer, bay) {
+    const own = typeof child === 'string' && !this.forced(child) && !this.excluded(child) && this.glyph(child)
+    if (!own?.contours?.length) return null
+    const choices = [{ part: own, origin: `glyph ${child}`, ink: this.ink(child) }]
+    for (const op of ['⿺', '⿰']) {
+      const found = this.host(op, 1, child, [outer], bay)
+      if (found?.piece?.contours?.length) {
+        choices.push({ part: found.piece, origin: `host ${found.record.h}`, ink: this.ink(found.record.h) })
+      }
+    }
+    const scored = choices.map(c => ({ ...c, source: tightBox(c.part) })).map(c => ({ ...c, bent: stretchOf(c.source, bay) }))
+    const best = scored.reduce((a, b) => b.bent < a.bent - 0.05 ? b : a)
+    const { part, source, ink, origin } = best
+    return { room: fitted(source, bay, this.C.STRETCH), counterFit: { part, source, ink, origin, weighed: true } }
   }
 
   /** Seat a non-counter inner operand inside the full vertical bay of a hook frame:
@@ -6339,10 +6379,13 @@ export class Composer {
     if (hooked) {
       if (hooked.counterFit) {
         const { part, source, ink } = hooked.counterFit
-        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && !hooked.counterFit.origin) }
+        const innerPart = { ...placed(part, source, hooked.room, ink ?? this.ink(node[2]), hooked.counterFit.origin ?? `glyph ${node[2]}`), fixed: true, balanceWeight: hooked.openStem || (hooked.weighs && (hooked.counterFit.weighed || !hooked.counterFit.origin)) }
         if (hooked.openStem && hooked.parts.length === 1) {
           const pair = Symbol()
           hooked.parts[0].hookPair = innerPart.hookPair = pair
+        }
+        if (hooked.expanded && !this.partial && this.collide(hooked.parts, [innerPart], region, 64) > this.C.COLLIDE) {
+          this.fit(hooked.parts, [innerPart], region, this.stem0[0][0], this.C, { room: hooked.room })
         }
         if (innerPart.balanceWeight && !hooked.openStem) this.sweeps.push([hooked.parts, [innerPart]])
         return [...hooked.parts, innerPart]
