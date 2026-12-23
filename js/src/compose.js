@@ -5849,7 +5849,12 @@ export class Composer {
       return this.drawNode(node, region, atRoot, sideBySide, regroup)
     const op = node[0], children = node.slice(1)
     const allowRoofRegroup = op === '⿳' && children.length === 3 && children[1] === '𠆢'
-    if (regroup && this.hosted && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
+    // Do not break a flanking horizontal frame pair (e.g. 彳…亍 = 行 in 衜/衕/衏, 辛…辛 = 辡, 木…木 = 林)
+    // into an asymmetric binary ⿰ pair where one flank absorbs ~40% of the width.
+    const flankingPair = op === '⿲' && children.length === 3
+      && typeof children[0] === 'string' && typeof children[2] === 'string'
+      && Boolean(this.bySequence(keyOf(['⿰', children[0], children[2]])))
+    if (regroup && this.hosted && !flankingPair && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
       // Few characters hold a part in the middle of three, so it often has no host and its whole
       // glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands have hosts

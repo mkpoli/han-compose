@@ -344,3 +344,24 @@ it('connects sparse vertical stem bottoms into a wide flat horizontal bar below 
   const sepBarTop = separated.parts[1].box[1]
   expect(sepBot).toBeLessThan(sepBarTop - 20)
 })
+
+it('keeps flanking horizontal frame pairs (⿲ A B C where ⿰ A C is encoded) as balanced ternary ⿲ without asymmetric binary regrouping', async () => {
+  const left = character('彳', [[100, 0, 350, 800]])
+  const mid = character('同', [[200, 0, 800, 800]])
+  const right = character('亍', [[650, 0, 900, 800]])
+  const pairLeft = character('𢓐', [[100, 0, 900, 800]])
+  const frame = character('行', [[100, 0, 350, 800], [650, 0, 900, 800]])
+  const entries = { 彳: left, 同: mid, 亍: right, 𢓐: pairLeft, 行: frame }
+  const idMap = JSON.parse(identityOf(Object.entries({ ...records, ...entries })))
+  idMap['行'] = { s: '⿰彳亍' }
+  idMap['𢓐'] = { s: '⿰彳同' }
+  const input = {
+    ...files,
+    'identity.json': JSON.stringify(idMap),
+    ...shards('g', Object.entries(entries)),
+  }
+  const out = await compose(sourceOf(input), '⿲彳同亍', { fontStyle: 'sans', separate: true })
+  // Neither flank should be inflated to ~40%+ width; all three columns stay balanced.
+  expect(out.parts).toHaveLength(3)
+  expect(out.parts[2].box[2] / 1000).toBeLessThan(0.38)
+})

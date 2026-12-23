@@ -5548,7 +5548,10 @@ class Composer:
                     child = child[1]
                 if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
                     self._beside_rows[id(child)] = child
-        if (regroup and self.hosted and op in ("⿲", "⿳") and len(children) == 3
+        flanking_pair = (op == "⿲" and len(children) == 3
+                         and isinstance(children[0], str) and isinstance(children[2], str)
+                         and bool(self.by_sequence.get(key(("⿰", children[0], children[2])))))
+        if (regroup and self.hosted and not flanking_pair and op in ("⿲", "⿳") and len(children) == 3
                 and len({key(c) for c in children}) == len(children)):
             # Few characters hold a part in the middle of three, so it often has no host and its
             # whole glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands
