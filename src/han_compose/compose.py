@@ -5461,6 +5461,9 @@ class Composer:
             elif glyph is None and encoded == "&VR-5902-02;" and "夊" not in self.exclude:
                 glyph = self.font.glyph("夊")
                 native_ink = self.ink("夊")
+            elif glyph is None and encoded == "&VR-5902-06;" and "文" not in self.exclude:
+                glyph = self._sui_leaf_glyph("&VR-5902-06;")
+                native_ink = self.ink("文")
             if glyph is not None and not (squeezed and tree is not None):
                 return [self._place(glyph, region, self.ink(encoded) if native_ink is None else native_ink, f"glyph {encoded}")]
             if tree is None:
@@ -5489,6 +5492,9 @@ class Composer:
             elif glyph is None and node == "&VR-5902-02;" and "夊" not in self.exclude:
                 glyph = self.font.glyph("夊")
                 native_ink = self.ink("夊")
+            elif glyph is None and node == "&VR-5902-06;" and "文" not in self.exclude:
+                glyph = self._sui_leaf_glyph("&VR-5902-06;")
+                native_ink = self.ink("文")
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
             return [self._place(glyph, region, self.ink(node) if native_ink is None else native_ink, f"glyph {node}")]
@@ -6706,31 +6712,144 @@ class Composer:
 
     _SIBLING_GROUPS = (
         ("巳", "己", "已", "㔾"),
-        ("夂", "夊", "&VR-5902-02;", "攵", "文", "攴"),
+        ("夂", "夊", "&VR-5902-02;", "攵", "文", "&VR-5902-06;", "攴"),
     )
 
     @staticmethod
-    def _sui_unhooked(part: Part) -> Part:
+    def _is_sui_hook(c: Contour, box: Box) -> bool:
+        gx0, gy0, gx1, gy1 = box
+        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
+        return (
+            c.box[2] < gx0 + 0.35 * gw
+            and c.box[1] > gy0 + 0.50 * gh
+            and (c.box[2] - c.box[0]) < 0.30 * gw
+            and (c.box[3] - c.box[1]) < 0.35 * gh
+        )
+
+    @classmethod
+    def _sui_unhooked(cls, part: Part) -> Part:
         """Strip Noto Serif JP's upper-left calligraphic hook contour from 夊 (5 contours -> 4)
         so plain 夊 draws hookless while &VR-5902-02; preserves the hooked form."""
         if len(part.contours) != 5:
             return part
-        gx0, gy0, gx1, gy1 = part.box
-        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
-        kept = [
-            c for c in part.contours
-            if not (
-                c.box[2] < gx0 + 0.35 * gw
-                and c.box[1] > gy0 + 0.50 * gh
-                and (c.box[2] - c.box[0]) < 0.30 * gw
-                and (c.box[3] - c.box[1]) < 0.35 * gh
-            )
-        ]
+        kept = [c for c in part.contours if not cls._is_sui_hook(c, part.box)]
         return Part(contours=kept) if len(kept) == 4 else part
+
+    @classmethod
+    def _sui_hook_contour(cls, part: Part | None) -> Contour | None:
+        if part is None or len(part.contours) != 5:
+            return None
+        hooks = [c for c in part.contours if cls._is_sui_hook(c, part.box)]
+        return hooks[0] if len(hooks) == 1 else None
+
+    @staticmethod
+    def _map_contour_to_box(c: Contour, target: Box) -> Contour:
+        sx0, sy0, sx1, sy1 = c.box
+        tx0, ty0, tx1, ty1 = target
+        sw, sh = max(sx1 - sx0, 1.0), max(sy1 - sy0, 1.0)
+        tw, th = tx1 - tx0, ty1 - ty0
+
+        def _xf(pts: np.ndarray) -> np.ndarray:
+            out = pts.copy()
+            out[:, 0] = tx0 + (out[:, 0] - sx0) * tw / sw
+            out[:, 1] = ty0 + (out[:, 1] - sy0) * th / sh
+            return out
+
+        return Contour(
+            ops=c.ops,
+            light=_xf(c.light),
+            heavy=_xf(c.heavy),
+            width=c.width,
+            foreign=c.foreign,
+            scaled=c.scaled,
+            kindred=c.kindred,
+        )
+
+    def _zhi_to_sui(self, zhi_part: Part, hooked: bool) -> Part | None:
+        """Redraw 夊 (hookless or Serif-hooked) directly from a host's native 夂 cut by extending
+        its right-falling ㇏ stroke smoothly up-left across the ㇇ horizontal bar while preserving
+        the host's native width, foot position, and horizontal stroke thickness."""
+        if len(zhi_part.contours) < 3:
+            return None
+        gx0, gy0, gx1, gy1 = zhi_part.box
+        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
+        bar_candidates = [
+            i for i, c in enumerate(zhi_part.contours)
+            if (c.box[2] - c.box[0]) > 0.25 * gw
+            and (c.box[3] - c.box[1]) < 0.35 * gh
+            and c.box[1] > gy0 + 0.45 * gh
+        ]
+        if not bar_candidates:
+            return None
+        bar_i = min(bar_candidates, key=lambda i: zhi_part.contours[i].box[3] - zhi_part.contours[i].box[1])
+        na_candidates = [
+            i for i, c in enumerate(zhi_part.contours)
+            if i != bar_i and c.box[1] < gy0 + 0.35 * gh
+        ]
+        if not na_candidates:
+            return None
+        na_i = max(na_candidates, key=lambda i: zhi_part.contours[i].box[2])
+        na = zhi_part.contours[na_i]
+        nx0, ny0, nx1, ny1 = na.box
+        bar_y1 = zhi_part.contours[bar_i].box[3]
+        target_ny1 = min(gy1 - 0.02 * gh, max(ny1, bar_y1 + 0.14 * gh))
+        dy = target_ny1 - ny1
+        if dy <= 1.0:
+            return None
+        dx = -dy * (nx1 - nx0) / max(ny1 - ny0, 1.0) * 0.75
+
+        def _extend(pts: np.ndarray) -> np.ndarray:
+            out = pts.copy()
+            t = np.clip((out[:, 1] - ny0) / max(ny1 - ny0, 1.0), 0.0, 1.0)
+            out[:, 0] = out[:, 0] + t * dx
+            out[:, 1] = out[:, 1] + t * dy
+            return out
+
+        new_contours = list(zhi_part.contours)
+        new_contours[na_i] = Contour(
+            ops=na.ops,
+            light=_extend(na.light),
+            heavy=_extend(na.heavy),
+            width=na.width,
+            foreign=na.foreign,
+            scaled=na.scaled,
+            kindred=na.kindred,
+        )
+        if hooked and self._style_name == "serif":
+            hook = self._sui_hook_contour(self._leaf_glyph("夊"))
+            if hook is not None:
+                new_nx0 = nx0 + dx
+                new_ny1 = ny1 + dy
+                hook_w = 0.20 * gw
+                hook_h = 0.24 * gh
+                tx0 = max(gx0, new_nx0 - 0.13 * gw)
+                ty1 = min(gy1, new_ny1 + 0.07 * gh)
+                new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
+        return Part(contours=new_contours)
+
+    def _wen_hooked(self, wen_part: Part) -> Part:
+        """Attach Noto Serif JP's upper-left calligraphic ㇏ hook to 文 for &VR-5902-06;."""
+        if self._style_name != "serif" or len(wen_part.contours) < 4:
+            return wen_part
+        hook = self._sui_hook_contour(self._leaf_glyph("夊"))
+        if hook is None:
+            return wen_part
+        gx0, gy0, gx1, gy1 = wen_part.box
+        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
+        na = max(wen_part.contours, key=lambda c: (c.box[2], -c.box[1]))
+        nx0, _, _, ny1 = na.box
+        hook_w = 0.20 * gw
+        hook_h = 0.23 * gh
+        tx0 = max(gx0, nx0 - 0.14 * gw)
+        ty1 = min(gy1, ny1 + 0.02 * gh)
+        return Part(contours=[*wen_part.contours, self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1))])
 
     def _sui_leaf_glyph(self, leaf: str) -> Part | None:
         if leaf == "&VR-5902-02;":
             return self._leaf_glyph("夊")
+        if leaf == "&VR-5902-06;":
+            g = self._leaf_glyph("文")
+            return self._wen_hooked(g) if g is not None else None
         g = self._leaf_glyph(leaf)
         if g is not None and leaf == "夊" and self._style_name == "serif":
             return self._sui_unhooked(g)
@@ -6751,10 +6870,14 @@ class Composer:
         return None
 
     def _place_sibling_leaf(self, op: str, slot_i: int, want: str, siblings: list[Node], target: Box) -> Placed | None:
-        if want in self.exclude or (want == "&VR-5902-02;" and "夊" in self.exclude):
+        if (
+            want in self.exclude
+            or (want == "&VR-5902-02;" and "夊" in self.exclude)
+            or (want == "&VR-5902-06;" and "文" in self.exclude)
+        ):
             return None
         # Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
-        # font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, and for Serif vertical 文 hosts).
+        # font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, for hooked &VR-5902-06;, and for Serif vertical 文 hosts).
         use_host = (
             op != OVERLAY
             and want in ("攵", "文", "攴")
@@ -6764,12 +6887,12 @@ class Composer:
         if cut is not None:
             host_obj, piece_i = cut
             part = host_obj.pieces[piece_i]
-            return self._place(part, target, self.ink(host_obj.char), f"host {host_obj.char}")
+            return Placed(part, part.box, fitted(part.box, target, stretch=2.3), native=self.ink(host_obj.char), origin=f"host {host_obj.char}")
         g = self._sui_leaf_glyph(want)
         if g is None:
             return None
-        ink_key = "夊" if want == "&VR-5902-02;" else want
-        return self._place(g, target, self.ink(ink_key), f"glyph {want}")
+        ink_key = "夊" if want == "&VR-5902-02;" else ("文" if want == "&VR-5902-06;" else want)
+        return Placed(g, g.box, fitted(g.box, target, stretch=2.3), native=self.ink(ink_key), origin=f"glyph {want}")
 
     def _sibling_for_group(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
         sites: list[tuple[tuple[int, ...], str]] = []
@@ -6827,6 +6950,8 @@ class Composer:
                     _, want, orig_sib = entries[0]
                     if want == orig_sib:
                         placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
+                    elif orig_sib == "夂" and want in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(piece, want == "&VR-5902-02;")) is not None:
+                        placed_parts.append(Placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), native=ink, origin=f"host {sib_char}"))
                     else:
                         target = mapped(piece.box, frame, region)
                         siblings = [c for k, c in enumerate(node[1:]) if k != i]
@@ -6852,6 +6977,8 @@ class Composer:
                         pair = by_j.get(j)
                         if not pair or pair[0] == pair[1]:
                             placed_parts.append(Placed(sub_piece, sub_piece.box, mapped(sub_piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
+                        elif pair[1] == "夂" and pair[0] in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(sub_piece, pair[0] == "&VR-5902-02;")) is not None:
+                            placed_parts.append(Placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), native=ink, origin=f"host {sib_char}"))
                         else:
                             want = pair[0]
                             target = mapped(sub_piece.box, frame, region)

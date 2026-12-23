@@ -7,9 +7,10 @@ import { resolveSuiForm, suiForms } from '../src/sui-forms.js'
 import { selectSui, suiCharacters, suiDecomposition, suiOccurrences } from '../src/sui-occurrences.js'
 
 test('suiForms and suiFamily register cleanly in createVariationRegistry', () => {
-  expect(suiForms.map(f => f.text)).toEqual(['夂', '夊', '&VR-5902-02;', '攵', '文', '攴'])
+  expect(suiForms.map(f => f.text)).toEqual(['夂', '夊', '&VR-5902-02;', '攵', '文', '&VR-5902-06;', '攴'])
   expect(resolveSuiForm('zhi')?.text).toBe('夂')
   expect(resolveSuiForm('sui-hooked')?.text).toBe('&VR-5902-02;')
+  expect(resolveSuiForm('wen-hooked')?.text).toBe('&VR-5902-06;')
   expect(resolveSuiForm('⼡')?.id).toBe('zhi')
   expect(resolveSuiForm('⼢')?.id).toBe('sui')
   expect(resolveSuiForm('⺙')?.id).toBe('pu')

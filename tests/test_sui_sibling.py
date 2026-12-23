@@ -60,12 +60,17 @@ def test_sui_unhooked_vs_hooked_in_serif_and_crossing_in_dong() -> None:
     assert len(plain_parts[0].part.contours) == 4
     assert len(hooked_parts[0].part.contours) == 5
 
+    wen_plain = serif.compose("文")
+    wen_hooked = serif.compose("&VR-5902-06;")
+    assert len(wen_plain[0].part.contours) == 4
+    assert len(wen_hooked[0].part.contours) == 5
+
     dong_plain = serif.compose("⿱夊⺀")
-    assert [p.origin for p in dong_plain] == ["glyph 夊", "host 冬"]
+    assert [p.origin for p in dong_plain] == ["host 冬", "host 冬"]
     assert len(dong_plain[0].part.contours) == 4
 
     dong_hooked = serif.compose("⿱&VR-5902-02;⺀")
-    assert [p.origin for p in dong_hooked] == ["glyph &VR-5902-02;", "host 冬"]
+    assert [p.origin for p in dong_hooked] == ["host 冬", "host 冬"]
     assert len(dong_hooked[0].part.contours) == 5
 
 
@@ -92,3 +97,7 @@ def test_ai_and_fu_collapsed_depth2_sibling_hosts_and_serif_wen(sans_composer: C
     for comp in (sans_composer, serif):
         origins = [p.origin for p in comp.compose("⿱䜌夂")]
         assert origins == ["host 變", "glyph 夂"], origins
+        for seq in ("⿱𦣻夊", "⿳爫冖⿱心夊"):
+            sui_part = comp.compose(seq)[-1]
+            width = sui_part.target[2] - sui_part.target[0]
+            assert width >= 850, (seq, width)
