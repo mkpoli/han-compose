@@ -274,6 +274,10 @@
       "types": "./types/shi-part.d.ts",
       "default": "./src/shi-part.js"
     },
+    "./gao-forms": {
+      "types": "./types/gao-forms.d.ts",
+      "default": "./src/gao-forms.js"
+    },
     "./variation-registry": {
       "types": "./types/variation-registry.d.ts",
       "default": "./src/variation-registry.js"

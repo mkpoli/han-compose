@@ -7,6 +7,8 @@ import { resolveSilkBottomForm } from './silk-forms.js'
 import { silkBottomPart } from './silk-part.js'
 import { resolveShiTopForm } from './shi-forms.js'
 import { shiTopPart } from './shi-part.js'
+import { resolveGaoForm } from './gao-forms.js'
+import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
@@ -2553,7 +2555,7 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -2613,6 +2615,18 @@ export class Composer {
     if (faceStyle === 'regular') return wrap(swapYuInners(rawGlyph('羽'), rawGlyph('彡'), 'slants'))
     if (faceStyle === 'pen-writing') return wrap(yuSlantsFromTick(rawGlyph('羽')))
     return null
+  }
+
+  /** The record of a 告 whose stem a form names (`gao-forms.js`): 告's own outline with that stem,
+   *  laid out as 告 is. */
+  gaoFormRecord(key, needGlyph = true) {
+    const form = resolveGaoForm(key)
+    if (!form || this.excluded('告')) return null
+    const { s: _sequence, e: _described, a: _forms, G: glyph, ...record } = this.data.rec('告', needGlyph) ?? {}
+    if (!needGlyph) return Object.keys(record).length ? record : null
+    if (!glyph) return null
+    const part = gaoStem(partOf(glyph), form.id, this.fontStyle)
+    return part ? { ...record, G: { b: part.box, p: [], v: glyph.v, _part: part } } : null
   }
 
   /**
@@ -8091,6 +8105,22 @@ export class Composer {
         if (hooked) return { record: found.record, piece: hooked }
       }
     }
+    // A 告 whose stem a form names takes the cut 告 takes here, given that stem. A host that draws
+    // the stem through the bar lends none, so the next closest that stops on it is taken.
+    const gao = this.hosted ? resolveGaoForm(node) : undefined
+    if (gao) {
+      if (this.excluded(gao.text) || this.excluded('告')) return null
+      const first = this.host(op, index, '告', siblings, box, isPlaced)
+      const rest = () => this.ranked(op, index, '告', siblings, box, isPlaced).map(([, found]) => found)
+        .filter(found => stretchOf(found.piece.box, box) <= this.C.STRETCH)
+      for (const list of [() => first ? [first] : [], rest]) {
+        for (const found of list()) {
+          const piece = gaoStem(found.piece, gao.id, this.fontStyle)
+          if (piece) return { record: found.record, piece }
+        }
+      }
+      return null
+    }
     // An ideograph of `FOOTLESS` is cut from the form its character takes in this place, which the
     // face draws at the width and weight of the place, before its whole glyph is squeezed into it.
     if (typeof node === 'string' && Object.hasOwn(FOOTLESS, node) && !this.glyphRecord(node)) {
@@ -8905,7 +8935,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : c) : c))
+    let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region && area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)) boxes[0] = this.face.slice()
     if (C.COVERING.includes(op)) boxes[0] = union(boxes)
