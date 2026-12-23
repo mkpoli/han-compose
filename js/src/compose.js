@@ -102,7 +102,7 @@ import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
-import { STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
+import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
@@ -560,8 +560,10 @@ export function parseTree(sequence, arity, render = false) {
     if (at >= chars.length) throw new LookupError(`${sequence} is missing a component.`)
     let ch = chars[at++]
     // A component no code point names ({53}, &CDP-8BD0;, #(-𠃌㇉)) is one component.
+    // Components later encoded in Unicode ({35} / &X-00035; -> 𲋄) are normalized directly.
     const custom = customAt(chars, at - 1)
-    if (custom) { at = custom.end; return custom.text }
+    if (custom) { at = custom.end; return ENCODED_CUSTOM_COMPONENTS.get(custom.text) ?? custom.text }
+    if (ENCODED_CUSTOM_COMPONENTS.has(ch)) return ENCODED_CUSTOM_COMPONENTS.get(ch)
     const n = arity(ch)
     if (!n) {
       if (isSpace(ch)) return ch
@@ -2153,14 +2155,8 @@ export class Composer {
     const { G: _g, ...meta } = rec
     return meta
   }
-  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across faces.
-  static NUMBERED_EQUIVALENTS = new Map([
-    ['{88}', '亼'], ['&X-00087;', '亼'],
-    ['{43}', '⺕'], ['&X-00043;', '⺕'],
-    ['{42}', '彐'], ['&X-00042;', '彐'],
-    ['{20}', '丸'], ['&X-00020;', '丸'],
-    ['{35}', '𲋄'], ['&X-00035;', '𲋄'],
-  ])
+  // BabelStone numbered components whose exact Unicode counterpart is drawn natively across all faces.
+  static NUMBERED_EQUIVALENTS = new Map([['{88}', '亼'], ['&X-00087;', '亼']])
   /** Cut {88} (top of 合: wide 𠆢 with short tucked 一) directly from the active face's 合 glyph,
    *  keeping both weight masters and avoiding standalone 亼's full-width bottom bar. */
   heTopRecord(key, needGlyph = true) {
@@ -2185,11 +2181,7 @@ export class Composer {
     if (heTop) return heTop
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
-    if (found) return found
-    // Faces without U+2E95 ⺕ (e.g. woodblock) fall back to native 彐 for {43}.
-    if (mapped === '⺕' && key !== '⺕' && !this.excluded('彐')) return this.data.rec('彐', needGlyph && !this.excluded(key))
-    return null
+    return this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
   }
   /** The record of a component written in full (`&HC-u91d1-full;`): its character's outline and
    *  layout, without the sequence, the forms and the places that would draw it as a positional form. */

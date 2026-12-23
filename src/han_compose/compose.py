@@ -874,6 +874,14 @@ def is_jamo_run(text: str) -> bool:
     return len(chars) > 1 and _jamo_run(chars, 0) == len(chars)
 
 
+ENCODED_CUSTOM_COMPONENTS: dict[str, str] = {
+    "{35}": "𲋄",
+    "&X-00035;": "𲋄",
+    "\U000f0023": "𲋄",
+    "\uf2c3": "𲋄",
+}
+
+
 def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     """The node starting at `chars[at]`, and where the next one starts."""
     if at >= len(chars):
@@ -882,10 +890,18 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     at += 1
     arity = 2 if char in BINARY else 3 if char in TERNARY else 1 if char in UNARY else 0
     if char == "&":
-        # An entity (`&HC-u91d1-full;`) is one component, kept as written.
+        # An entity (`&HC-u91d1-full;`) is one component, normalized if since encoded in Unicode.
         end = next((k for k in range(at, min(len(chars), at + ENTITY_LONGEST)) if chars[k] == ";"), None)
         if end is not None and re.fullmatch(r"[A-Za-z][A-Za-z0-9+_-]*", "".join(chars[at:end])):
-            return "".join(chars[at - 1:end + 1]), end + 1
+            token = "".join(chars[at - 1:end + 1])
+            return ENCODED_CUSTOM_COMPONENTS.get(token, token), end + 1
+    if char == "{":
+        end = next((k for k in range(at, min(len(chars), at + 6)) if chars[k] == "}"), None)
+        if end is not None and re.fullmatch(r"[0-9]{1,4}", "".join(chars[at:end])):
+            token = "".join(chars[at - 1:end + 1])
+            return ENCODED_CUSTOM_COMPONENTS.get(token, token), end + 1
+    if char in ENCODED_CUSTOM_COMPONENTS:
+        return ENCODED_CUSTOM_COMPONENTS[char], at
     if char == "#" and (chain := _chain(chars, at - 1)) is not None:
         # A stroke chain is one component: the character it names, which takes a variation
         # selector like one, else the chain as written.
