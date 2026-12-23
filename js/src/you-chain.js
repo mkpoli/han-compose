@@ -142,19 +142,25 @@ export function youHookPiece(composer, piece) {
     : null
 
   const barY = bar ? bar.minY + 0.45 * bar.h : y0 + ry * bh
-  // Join directly onto the descending stroke's actual top cap (inset slightly into the cap ink).
+  const detachedDesc = desc != null && bar != null && bar.minY - desc.maxY > 0.05 * bh
+  // Common 又 (R 叹, B 受, R 双): join right inside the top bar at the 乀 cap x, matching standalone 又.
+  // Left-hand 又 (L 欢, L 双) where 丶 is naturally detached below the bar: join at the very top of 丶.
   const tip = desc
-    ? [desc.topX, desc.maxY - Math.min(20, 0.03 * desc.h)]
+    ? [desc.topX, detachedDesc ? desc.maxY : barY]
     : [x0 + rx * bw, barY]
 
-  const scale = Math.min(1, Math.max(0.75, Math.hypot(bw, bh) / Math.hypot(sw || 928, sh || 828)))
-  const dx = Math.max(0.14 * bw, Math.min(tip[0] - x0 + 0.08 * bw, (face.dx ?? 24 / 163) * (sw || 928) * scale))
-  const dy = (face.dy ?? 34 / 152) * (sh || 828) * scale
+  const soloRatioX = face.dx ?? 26 / 163
+  const soloRatioY = face.dy ?? 33 / 152
+  const soloAngle = (soloRatioY * (sh || 828)) / (soloRatioX * (sw || 928))
+  // Scale hook reach to the positional cut's own width so narrow L/R cuts stay compact and proportionate.
+  const dx = Math.max(0.16 * bw, Math.min(0.24 * bw, soloRatioX * bw * 1.22))
+  const dy = Math.min(0.28 * bh, dx * soloAngle)
   const [left, bottom, right, top] = stroke.box
   const w = right - left, h = top - bottom, source = Math.hypot(w, h)
   const length = Math.hypot(dx, dy)
   if (!(w > 0 && h > 0 && length > 0)) return null
-  const normal = (face.normal ?? Math.sqrt(length / source)) * (0.85 + 0.15 * scale)
+  const barScale = bar ? Math.min(1.05, Math.max(0.70, bar.h / 75)) : Math.min(1, Math.max(0.75, Math.hypot(bw, bh) / Math.hypot(sw || 928, sh || 828)))
+  const normal = (face.normal ?? Math.sqrt(length / source)) * barScale
   /** @param {Float64Array} points */
   const fit = points => {
     const out = new Float64Array(points.length)
