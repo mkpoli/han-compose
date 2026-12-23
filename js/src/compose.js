@@ -1714,12 +1714,11 @@ function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
     const newNx0 = nx0 + dx, newNy1 = ny1 + dy
     if (style === 'serif') {
       const hook = suiHookContour(serifSuiDonor)
-      if (hook) {
-        const hookW = 0.20 * gw, hookH = 0.24 * gh
-        const tx0 = Math.max(gx0, newNx0 - 0.13 * gw)
-        const ty1 = Math.min(gy1, newNy1 + 0.07 * gh)
-        next.push(mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1]))
-      }
+      if (!hook) return null
+      const hookW = 0.20 * gw, hookH = 0.24 * gh
+      const tx0 = Math.max(gx0, newNx0 - 0.13 * gw)
+      const ty1 = Math.min(gy1, newNy1 + 0.07 * gh)
+      next.push(mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1]))
     } else if (style === 'sans') {
       next.splice(naI, 1, ...sansHookedNa(next[naI], 0.09 * gw))
     }
@@ -1728,7 +1727,7 @@ function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
 }
 
 /** 文 with a hooked ㇏ for &VR-5902-06;, seated as Noto Serif JP's 吝 seats it: ㇏ starts just
- *  under 一 and the hook never rises past the bar.
+ *  under 一 and the hook never rises past the bar. Null when no permitted character lends the hook.
  *  @param {any} wenPart @param {any} serifLinDonor @param {any} serifSuiDonor @param {string} style */
 function wenHooked(wenPart, serifLinDonor, serifSuiDonor, style) {
   if (!wenPart || (style !== 'sans' && style !== 'serif') || wenPart.contours.length < 4) return wenPart
@@ -1758,7 +1757,7 @@ function wenHooked(wenPart, serifLinDonor, serifSuiDonor, style) {
     return derived(wenPart, contours)
   }
   const hook = linHookContour(serifLinDonor) ?? suiHookContour(serifSuiDonor)
-  if (!hook) return wenPart
+  if (!hook) return null
   contours[naI] = na
   const naBox = pointsBox(na.light)
   const tx0 = naBox[0] - 0.146 * gw, ty1 = naBox[3] + 0.057 * gh
@@ -3472,14 +3471,15 @@ export class Composer {
     const piece = (form ? bodyForm(record, this.glyphRecord(form.host), form) : null) ?? partOf(record)
     return contain ? this.pieceFor(ch, piece) : piece
   }
+  /** The outline a hook is taken from, unless the character is excluded. @param {string} key */
+  hookDonor(key) { return this.excluded(key) ? null : this.drawnGlyph(key, true) ?? this.borrowedGlyph(key, true) }
   /** 夊 or 文 with a hooked ㇏ (`HOOKED_BASES`). @param {string} ch @param {boolean} contain */
   hookedForm(ch, contain) {
-    const donor = (/** @type {string} */ key) => this.drawnGlyph(key, true) ?? this.borrowedGlyph(key, true)
     const base = HOOKED_BASES[ch]
     if (this.excluded(ch) || this.excluded(base)) return null
     const glyph = this.drawnGlyph(base, contain) ?? this.borrowedGlyph(base, contain)
     if (!glyph) return null
-    if (base === '文') return wenHooked(glyph, donor('吝'), donor('夊'), this.fontStyle)
+    if (base === '文') return wenHooked(glyph, this.hookDonor('吝'), this.hookDonor('夊'), this.fontStyle)
     return this.fontStyle === 'sans' ? suiHookedSans(glyph) : glyph
   }
   /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
@@ -10655,7 +10655,7 @@ export class Composer {
             placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
           } else {
             const suiDonor = (want === '&VR-5902-02;' && this.fontStyle === 'serif')
-              ? (this.drawnGlyph('夊', true) ?? this.borrowedGlyph('夊', true)) : null
+              ? this.hookDonor('夊') : null
             const redrawn = (origSib === '夂' && (want === '夊' || want === '&VR-5902-02;'))
               ? zhiToSui(piece, want === '&VR-5902-02;', suiDonor, this.fontStyle) : null
             if (redrawn) {
@@ -10690,7 +10690,7 @@ export class Composer {
                 placedParts.push(placed(subPiece, subPiece.box, mapped(subPiece.box, frame, region), ink, `host ${sibChar}`))
               } else {
                 const suiDonor = (entry.want === '&VR-5902-02;' && this.fontStyle === 'serif')
-                  ? (this.drawnGlyph('夊', true) ?? this.borrowedGlyph('夊', true)) : null
+                  ? this.hookDonor('夊') : null
                 const redrawn = (entry.origSib === '夂' && (entry.want === '夊' || entry.want === '&VR-5902-02;'))
                   ? zhiToSui(subPiece, entry.want === '&VR-5902-02;', suiDonor, this.fontStyle) : null
                 if (redrawn) {

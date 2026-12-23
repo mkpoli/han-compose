@@ -6961,13 +6961,14 @@ class Composer:
             new_nx0 = nx0 + dx
             new_ny1 = ny1 + dy
             if self._style_name == "serif":
-                hook = self._sui_hook_contour(self._leaf_glyph("夊"))
-                if hook is not None:
-                    hook_w = 0.20 * gw
-                    hook_h = 0.24 * gh
-                    tx0 = max(gx0, new_nx0 - 0.13 * gw)
-                    ty1 = min(gy1, new_ny1 + 0.07 * gh)
-                    new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
+                hook = self._sui_hook_contour(None if "夊" in self.exclude else self._leaf_glyph("夊"))
+                if hook is None:
+                    return None
+                hook_w = 0.20 * gw
+                hook_h = 0.24 * gh
+                tx0 = max(gx0, new_nx0 - 0.13 * gw)
+                ty1 = min(gy1, new_ny1 + 0.07 * gh)
+                new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
             elif self._style_name == "sans":
                 new_contours[na_i:na_i + 1] = self._sans_hooked_na(new_contours[na_i], 0.09 * gw)
         return Part(contours=new_contours)
@@ -6981,9 +6982,9 @@ class Composer:
         contours[na_i:na_i + 1] = self._sans_hooked_na(contours[na_i], 0.09 * (sui_part.box[2] - sui_part.box[0]))
         return Part(contours=contours)
 
-    def _wen_hooked(self, wen_part: Part) -> Part:
+    def _wen_hooked(self, wen_part: Part) -> Part | None:
         """文 with a hooked ㇏ for &VR-5902-06;, seated as Noto Serif JP's 吝 seats it: ㇏ starts
-        just under 一 and the hook never rises past the bar."""
+        just under 一 and the hook never rises past the bar. None when no permitted character lends the hook."""
         if self._style_name not in ("sans", "serif") or len(wen_part.contours) < 4:
             return wen_part
         gx0, gy0, gx1, gy1 = wen_part.box
@@ -7008,9 +7009,11 @@ class Composer:
         if self._style_name == "sans":
             contours[na_i:na_i + 1] = self._sans_hooked_na(na, 0.09 * gw)
             return Part(contours=contours)
-        hook = self._lin_hook_contour(self.font.glyph("吝")) or self._sui_hook_contour(self._leaf_glyph("夊"))
+        hook = self._lin_hook_contour(None if "吝" in self.exclude else self.font.glyph("吝"))
         if hook is None:
-            return wen_part
+            hook = self._sui_hook_contour(None if "夊" in self.exclude else self._leaf_glyph("夊"))
+        if hook is None:
+            return None
         contours[na_i] = na
         tx0, ty1 = na.box[0] - 0.146 * gw, na.box[3] + 0.057 * gh
         contours.append(self._map_contour_to_box(hook, (tx0, ty1 - 0.22 * gh, tx0 + 0.208 * gw, ty1)))
