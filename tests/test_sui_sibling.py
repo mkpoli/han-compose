@@ -88,3 +88,7 @@ def test_ai_and_fu_collapsed_depth2_sibling_hosts_and_serif_wen(sans_composer: C
         origins = [p.origin for p in serif.compose(seq)]
         assert "glyph 文" in origins, (seq, origins)
         assert not any(o in {"host 斐", "host 𭤛", "host 吝"} for o in origins), (seq, origins)
+
+    for comp in (sans_composer, serif):
+        origins = [p.origin for p in comp.compose("⿱䜌夂")]
+        assert origins == ["host 變", "glyph 夂"], origins

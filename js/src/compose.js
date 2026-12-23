@@ -10223,10 +10223,10 @@ export class Composer {
   /** @param {string} op @param {number} slotI @param {string} want @param {any[]} siblings @param {number[]} target */
   placeSiblingLeaf(op, slotI, want, siblings, target) {
     if (this.excluded(want) || (want === '&VR-5902-02;' && this.excluded('夊'))) return null
-    // Positional host cuts for 夂/攵/文/攴 (skipped for 巳/己/已/㔾, for 夊/&VR-5902-02; whose
-    // JP hosts draw non-crossing 夂, and for Serif vertical 文 hosts 斐/𭤛/吝 which squash 乂).
+    // Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
+    // font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, and for Serif vertical 文 hosts).
     const useHost = op !== '⿻'
-      && (want === '夂' || want === '攵' || want === '文' || want === '攴')
+      && (want === '攵' || want === '文' || want === '攴')
       && !(want === '文' && op === '⿱' && this.fontStyle === 'serif')
     const cut = useHost ? this.host(op, slotI, want, siblings, target) : null
     if (cut) {

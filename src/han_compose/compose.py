@@ -6753,11 +6753,11 @@ class Composer:
     def _place_sibling_leaf(self, op: str, slot_i: int, want: str, siblings: list[Node], target: Box) -> Placed | None:
         if want in self.exclude or (want == "&VR-5902-02;" and "夊" in self.exclude):
             return None
-        # Positional host cuts for 夂/攵/文/攴 (skipped for 巳/己/已/㔾, for 夊/&VR-5902-02; whose
-        # JP hosts draw non-crossing 夂, and for Serif vertical 文 hosts 斐/𭤛/吝 which squash 乂).
+        # Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
+        # font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, and for Serif vertical 文 hosts).
         use_host = (
             op != OVERLAY
-            and want in ("夂", "攵", "文", "攴")
+            and want in ("攵", "文", "攴")
             and not (want == "文" and op == "⿱" and self._style_name == "serif")
         )
         cut = self._host(op, slot_i, want, siblings, target) if use_host else None
