@@ -619,12 +619,20 @@ it('cuts the frame and the bay from the native enclosure with the most room', ()
   const small = [[560, 200, 860, 260], [680, 200, 740, 700]], wide = [[380, 110, 930, 180], [620, 110, 690, 820]]
   const glyphs = Object.fromEntries([['small', small], ['wide', wide], ['bare', []]]
     .map(([name, inner]) => [name, partOf(character('', [...frame, ...inner]).G)]))
-  const cut = names => Composer.prototype.cutSweptFrame.call(
+  const cut = (/** @type {string[]} */ names, merged = false) => Composer.prototype.cutSweptFrame.call(
     { glyph: h => glyphs[h], ink: () => 1, face: [0, 0, 1000, 1000] },
-    glyphs.bare, names.map(h => ({ h })), [0, 0, 1000, 1000], true, 0.30)
+    glyphs.bare, names.map(h => ({ h })), [0, 0, 1000, 1000], true, 0.30, merged)
   const { parts: [part], room } = cut(['small', 'wide'])
   expect(part.origin).toBe('host wide')
   expect(part.part.contours).toHaveLength(frame.length)
   expect(room.map(Math.round)).toEqual([380, 110, 930, 820])
   expect(cut(['bare'])).toBeNull()
+  // A host that draws the bar and one leg joined to the floor has fewer contours than the frame alone.
+  const joined = [[100, 0, 170, 640], [280, 0, 960, 70]]
+  glyphs.joined = partOf(character('', [...joined, ...wide]).G)
+  expect(cut(['joined'])).toBeNull()
+  expect(cut(['joined'], true).room.map(Math.round)).toEqual([380, 110, 930, 820])
+  // One whose bar runs on over the bay is joined to the part inside too.
+  glyphs.fused = partOf(character('', [[40, 640, 800, 720], ...frame.slice(1), ...wide]).G)
+  expect(cut(['fused'], true)).toBeNull()
 })
