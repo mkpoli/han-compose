@@ -4230,6 +4230,32 @@ class Composer:
                 return (True, None)
         return (False, None)
 
+    def _you_host_cut(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
+                      placed: bool) -> tuple[Host, int] | None:
+        """The cut 又 takes in this place with the Korean entry attached, where `node` is the hooked 又."""
+        from .you_chain import PARTS, hook_piece, is_you_chain
+
+        if not is_you_chain(node) or self.exclude.intersection(PARTS):
+            return None
+        first, stroke = self._host(op, index, "又", siblings, box, placed), self._chain_stroke("㇀")
+        if first is None or stroke is None:
+            return None
+
+        # On the left 乀 may be a short 丶 below the bar. Elsewhere it meets the bar, as the whole glyph's does.
+        left = index == 0 and op in ("⿰", "⿲")
+
+        def cuts():
+            yield first
+            # A cut that stops 丶 just short of the bar takes no entry: the next closest is tried.
+            for _, host, i in self._ranked(op, index, "又", siblings, box, placed) if left else ():
+                if self._stretch(host.pieces[i].box, box) <= STRETCH:
+                    yield host, i
+
+        for host, i in cuts():
+            if (piece := hook_piece(host.pieces[i], stroke, self._style_name, left)) is not None:
+                return replace(host, pieces=[*host.pieces[:i], piece, *host.pieces[i + 1:]]), i
+        return None
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
@@ -4240,6 +4266,8 @@ class Composer:
             handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
             if handled:
                 return cut
+        if self.hosted and (hooked := self._you_host_cut(op, index, node, siblings, box, placed)) is not None:
+            return hooked
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
@@ -5330,6 +5358,26 @@ class Composer:
             return glyph
         return self._cut_stroke(char) or glyph
 
+    def _you_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """The Korean hooked 又 drawn from the face's 又 and ㇀ (`js/`'s `youChainParts`)."""
+        from .you_chain import PARTS, is_you_chain, whole_glyph
+
+        if not is_you_chain(node) or self._excludes_leaf(node) or self.exclude.intersection(PARTS):
+            return None
+        glyph, stroke = self._own_glyph("又"), self._chain_stroke("㇀")
+        if glyph is None or stroke is None:
+            return None
+        box = glyph.box
+        room = fitted(box, region)
+        scale = None if at_root else ((room[2] - room[0]) / (box[2] - box[0]), (room[3] - room[1]) / (box[3] - box[1]))
+        parts = whole_glyph(glyph, stroke, self._style_name, scale)
+        if parts is None:
+            return None
+        frame = tuple(pick(p.box[k] for p in parts) for k, pick in enumerate((min, min, max, max)))
+        target = mapped(frame, self.face, region) if at_root else fitted(frame, region)
+        return [Placed(part, part.box, mapped(part.box, frame, target), native=self.ink(node, part),
+                       origin=f"chain {node}, glyphs 又 and ㇀", fixed=at_root) for part in parts]
+
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
         alone it keeps its own size within the face; inside a description it fills its box."""
@@ -5435,7 +5483,8 @@ class Composer:
                 and (glyph := self.font.glyph(recorded)) is not None):
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if isinstance(node, str) and node.startswith("#(") and (
-                drawn := self._host_chain(node, region, at_root) or self._chain_form(node, region, at_root)):
+                drawn := self._host_chain(node, region, at_root) or self._you_chain(node, region, at_root)
+                or self._chain_form(node, region, at_root)):
             return drawn
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
