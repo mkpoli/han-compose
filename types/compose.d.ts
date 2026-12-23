@@ -1172,6 +1172,18 @@ export declare class Composer {
      *  export's defaults (it has no glyph shape to read), which give the enclosure more of the cell
      *  than the font gives it beside its partner. Falls back when no one donor holds every operand. */
     enclosureRow(op: any, children: any, region: any): any;
+    /** Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form). */
+    kangxiYuTopCut(box: any): {
+        record: {
+            h: "羿" | "翣";
+            op: string;
+            w: boolean;
+        };
+        piece: {
+            contours: any[];
+            box: number[];
+        };
+    } | null;
     /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
     host(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
     /** A described character that holds 天, drawn from its own two parts where it has them, with the first

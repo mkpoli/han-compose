@@ -1503,10 +1503,21 @@ function recordedDonor(key) {
     (isChain(normalized) ? STROKE_CHAINS[normalized.slice(2, -1)] : null)
 }
 
+/** Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E. */
+const KANGXI_YU = new Set(['羽\u{E0100}', '羽\uFE00', '\uFA1E'])
+const KANGXI_YU_TOP_DONORS = /** @type {const} */ ([
+  ['翣', 500],
+  ['羿', 350],
+])
+
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
+    if (typeof node === 'string' && KANGXI_YU.has(node)) {
+      if (style === 'sans' || style === 'serif') { out.add('翣'); out.add('羿') }
+      else out.add('羽')
+    }
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
       if (node === '負\u{E0102}') for (const ch of '負勹貝') out.add(ch)
@@ -2240,12 +2251,23 @@ export class Composer {
    */
   variantRecord(key, needGlyph = true) {
     const base = variantBase(key)
-    if (!base || !needGlyph) return null
+    if (!base) return null
+    if (!needGlyph) {
+      if (key === '羽\u{E0100}' && !this.excluded(base) && !this.data.rec(key, false)) {
+        const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
+        return Object.keys(record).length ? record : null
+      }
+      return null
+    }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
+      if (G) own = { G }
+    }
+    if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
+      const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
     if (!own?.G || own.f) return null
@@ -7562,11 +7584,43 @@ export class Composer {
     return null
   }
 
+  /** Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form). */
+  kangxiYuTopCut(box) {
+    let best = null, bestStretch = Infinity
+    for (const [char, minY] of KANGXI_YU_TOP_DONORS) {
+      if (this.excluded(char)) continue
+      const record = this.glyphRecord(char)
+      if (!record || record.v !== 1) continue
+      const glyph = partOf(record)
+      const top = glyph.contours.filter(c => pointsBox(c.light)[1] > minY)
+      if (top.length < 6) continue
+      const piece = derived(glyph, top)
+      if (piece.box[2] - piece.box[0] <= 500 || piece.box[3] - piece.box[1] <= 200) continue
+      const stretch = stretchOf(piece.box, box)
+      if (stretch < bestStretch) { bestStretch = stretch; best = { record: { h: char, op: '⿱', w: true }, piece } }
+    }
+    return best
+  }
+
   /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
   host(op, index, node, siblings, box, isPlaced = false) {
     // A forced operand is drawn from its own IDS, not replaced by a host's cut. A direct 艹 is
     // exempt: its form is placed by the caller, or the face's own cut is the connected component.
     if (!(typeof node === 'string' && node === '艹') && this.forced(node)) return null
+    // Kangxi 羽 (羽󠄀, 羽︀, 羽) at top position takes a native flat top-羽 cut rather than squeezing
+    // the standalone square glyph (which clamps its width and thins its strokes).
+    if (this.hosted && typeof node === 'string' && KANGXI_YU.has(node) && (op === '⿱' || op === '⿳') && index === 0) {
+      const faceStyle = this.data.manifest?.style ?? this.fontStyle
+      if (faceStyle === 'sans' || faceStyle === 'serif') {
+        const cut = this.kangxiYuTopCut(box)
+        if (cut) return cut
+      } else {
+        const baseHost = this.host(op, index, '羽', siblings, box, isPlaced)
+        if (baseHost) return baseHost
+        const cut = this.kangxiYuTopCut(box)
+        if (cut) return cut
+      }
+    }
     // An ideograph of `FOOTLESS` is cut from the form its character takes in this place, which the
     // face draws at the width and weight of the place, before its whole glyph is squeezed into it.
     if (typeof node === 'string' && Object.hasOwn(FOOTLESS, node) && !this.glyphRecord(node)) {
@@ -8344,7 +8398,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children)
+    let boxes = this.predict(op, children.map(c => typeof c === 'string' && KANGXI_YU.has(c) ? '羽' : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region && area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)) boxes[0] = this.face.slice()
     if (C.COVERING.includes(op)) boxes[0] = union(boxes)
