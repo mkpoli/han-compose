@@ -35,3 +35,12 @@ def test_xiao_agrees_rejects_shang_for_hooked_xiao_and_accepts_for_hookless(styl
     assert not composer._xiao_agrees(shang, compose.parse("⿱小冋"))
     assert composer.by_sequence.get("⿱𡭔冋") == "尙"
     assert composer.by_sequence.get("⿱小冋") != "尙"
+
+    # Bottom position: 糸 has hookless bottom in sans/serif, 京/示/尒 have hooked bottom.
+    silk = composer.font.glyph("糸")
+    jing = composer.font.glyph("京")
+    assert silk is not None and jing is not None
+    assert composer._xiao_agrees(silk, compose.parse("⿱幺𡭔"))
+    assert not composer._xiao_agrees(silk, compose.parse("⿱幺小"))
+    assert composer._xiao_agrees(jing, compose.parse("⿳亠口小"))
+    assert not composer._xiao_agrees(jing, compose.parse("⿳亠口𡭔"))
