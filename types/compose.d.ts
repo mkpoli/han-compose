@@ -73,6 +73,8 @@ export declare class Composer {
     _hostGrass: WeakMap<object, Map<string, boolean>>;
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
     _hostEr: WeakMap<object, Map<string, boolean>>;
+    /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut matches 小 (hooked) vs 𡭔 (hookless) (`hostXiaoAgrees`). */
+    _hostXiao: WeakMap<object, Map<string, boolean>>;
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     _headScale: {
         mid: number;
@@ -80,6 +82,10 @@ export declare class Composer {
     } | null | undefined;
     /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
     _erScale: {
+        mid: number;
+    } | null | undefined;
+    /** @type {{ mid: number } | null | undefined} The hook threshold between 小 and 𡭔 in this face (`xiaoScale`). */
+    _xiaoScale: {
         mid: number;
     } | null | undefined;
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
@@ -338,6 +344,21 @@ export declare class Composer {
     /** Whether a host's cut, drawn for `node`, gives its topmost 儿 the face's foot (`erAgreesIn`).
      *  @param {any} h @param {any} node */
     hostErAgrees(h: any, node: any): boolean | undefined;
+    /** The hook threshold between this face's 小 (hooked) and 𡭔 (hookless), or null where 小 has no hook. */
+    xiaoScale(): {
+        mid: number;
+    } | null;
+    /** Whether `node` has a 小 or 𡭔 at a reliably split top or left path. @param {any} node */
+    hasTopXiao(node: any): any;
+    /** Whether `glyph`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none.
+     *  @param {any} glyph @param {any} node */
+    xiaoAgreesIn(glyph: any, node: any): boolean;
+    /** `encoded` when its glyph matches the 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
+     *  @param {any} node @param {string | null} encoded */
+    xiaoGlyph(node: any, encoded: string | null): string | null;
+    /** Whether a host's cut, drawn for `node`, matches 小 (hooked) vs 𡭔 (hookless) (`xiaoAgreesIn`).
+     *  @param {any} h @param {any} node */
+    hostXiaoAgrees(h: any, node: any): boolean | undefined;
     /**
      * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
      * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
