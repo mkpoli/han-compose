@@ -5944,6 +5944,19 @@ class Composer:
                 if own is not None and self._stretch(own.box, box) <= STRETCH:
                     groups.append([self._place(own, box, self.ink(child), f"glyph {child}")])
                     continue
+            if op == "⿸" and i == 1 and len(groups[0]) == 1 and self._door_form(op, children[0]) is not None:
+                style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+                seat = door_frames.under_door(box, door_frames.door_frame(style, children[0]),
+                                              groups[0][0].source, groups[0][0].target)
+                cut = self._host(op, i, child, children[:1], seat, placed=region is None)
+                piece = cut[0].pieces[cut[1]] if cut is not None else None
+                if cut is not None and self._stretch(piece.box, seat) <= STRETCH:
+                    groups.append([Placed(piece, piece.box, seat, native=self.ink(cut[0].char), origin=f"learned {cut[0].char}")])
+                else:
+                    groups.append(self._node(child, seat))
+                if _collision(groups[0], groups[1], region or self.face, size=256) > COLLIDE:
+                    _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
+                continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
             if (part is not None and op in ENCLOSE and i == 0 and isinstance(child, str) and self.font.own(child)
                     and self._stretch(part[0].pieces[part[1]].box, box) > ENCLOSING_STRETCH):

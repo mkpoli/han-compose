@@ -72,7 +72,7 @@ import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
-import { doorFrame, raisedDoor } from './door-frames.js'
+import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -9124,6 +9124,17 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      const door = op === '⿸' && i === 1 && groups[0].length === 1 && this.doorForm(op, children[0])
+      if (door && !tianLength(child)) {
+        const seat = underDoor(box, /** @type {any} */ (doorFrame(this.fontStyle, children[0])), groups[0][0].source, groups[0][0].target)
+        const cut = this.host(op, i, child, children.slice(0, 1), seat, region === null)
+        const inner = cut && stretchOf(cut.piece.box, seat) <= C.STRETCH
+          ? [placed(cut.piece, cut.piece.box, seat, this.ink(cut.record.h), `learned ${cut.record.h}`)] : this.node(child, seat)
+        groups.push(inner)
+        if (this.collide(groups[0], inner, frameOf, 256) > C.COLLIDE)
+          this.fit(groups[0], inner, frameOf, stem, C, { size: 256, room: seat })
+        continue
+      }
       // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
       // size and weight of the strokes beside it.
       if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from .compose import Contour, Part
+    from .compose import Box, Contour, Part
 
 FRAMES = Path(__file__).resolve().parents[2] / "js" / "src" / "door-frames.json"
 
@@ -55,3 +55,12 @@ def raised_door(part_cls: type[Part], glyph: Part, frame: dict[str, Any]) -> Par
         return replace(c, light=light, heavy=heavy)
 
     return part_cls([raised(c) for c in glyph.contours])
+
+
+def under_door(box: Box, frame: dict[str, Any], source: Box, target: Box) -> Box:
+    """The box of a part framed by a raised door: its own right and foot, its head under the lower bar."""
+    under = target[1] + (frame["under"] - source[1]) * (target[3] - target[1]) / (source[3] - source[1])
+    left = box[0]
+    if "beside" in frame:
+        left = max(left, target[0] + (frame["beside"] - source[0]) * (target[2] - target[0]) / (source[2] - source[0]))
+    return (left, box[1], box[2], min(box[3], under))

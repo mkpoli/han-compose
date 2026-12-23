@@ -3,11 +3,12 @@
 // The face's own glyph is raised to the shape a door has over another part: each bar keeps its
 // thickness and moves as a whole, and the leg lengthens. `door-frames.json` holds, per face, where
 // each height of the glyph goes (`leg`: those left of an x), for a separate top stroke how far its far
-// end comes down (`lean`), and the room for the framed part (`held`).
+// end comes down (`lean`), the room for a nested framed part (`held`), and the underside
+// of the lower bar, which a framed part stands below (`under`), and the leg's inner side where it bows in (`beside`).
 import { derived } from './geometry.js'
 import frames from './door-frames.json' with { type: 'json' }
 
-/** @typedef {{ y: number[][], lean?: number[], leg?: { x: number, y: number[][] }, held?: number[] }} Frame */
+/** @typedef {{ y: number[][], under: number, beside?: number, lean?: number[], leg?: { x: number, y: number[][] }, held?: number[] }} Frame */
 
 /** @param {string} style @param {any} node @returns {Frame | null} */
 export const doorFrame = (style, node) =>
@@ -39,4 +40,13 @@ export function raisedDoor(glyph, frame) {
   })))
   if (frame.held) door.held = frame.held
   return door
+}
+
+/** The box of a part framed by a raised door: its own right and foot, its head under the lower bar.
+ *  @param {number[]} box @param {Frame} frame @param {number[]} source @param {number[]} target */
+export function underDoor(box, frame, source, target) {
+  const under = target[1] + (frame.under - source[1]) * (target[3] - target[1]) / (source[3] - source[1])
+  const beside = frame.beside === undefined ? box[0]
+    : target[0] + (frame.beside - source[0]) * (target[2] - target[0]) / (source[2] - source[0])
+  return [Math.max(box[0], beside), box[1], box[2], Math.min(box[3], under)]
 }
