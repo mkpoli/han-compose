@@ -14,20 +14,27 @@ if TYPE_CHECKING:
 KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
 KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
 PEN_KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 430.0), ("羿", 350.0))
-SANS_SERIF_KANGXI_TOP = frozenset({"翣", "羿", "翟"})
-PEN_KANGXI_TOP = frozenset({"翜", "翣", "羿", "翟"})
-KANGXI_TOP_FACES = frozenset({"woodblock"})
+SANS_SERIF_PLAIN_YU = frozenset({"翁", "翔", "翻", "扇", "耀", "翌", "翠", "翆", "翼", "習", "翜", "𫅤", "䎌", "𦐐", "䍿"})
+PEN_PLAIN_YU = frozenset({"翁", "翔", "翻", "扇", "耀", "翌", "翠", "翆", "翼", "習", "䎌"})
+KANGXI_YU_FACES = frozenset({"woodblock"})
 
 
-def top_yu_disagrees(node: object, encoded: str | None, style: str) -> bool:
-    """Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description."""
-    if not isinstance(node, tuple) or len(node) < 2 or node[0] not in ("⿱", "⿳") or node[1] != "羽":
+def plain_yu_host_set(style: str) -> frozenset[str] | None:
+    if style in ("sans", "serif"):
+        return SANS_SERIF_PLAIN_YU
+    if style == "pen-writing":
+        return PEN_PLAIN_YU
+    return None
+
+
+def yu_glyph_disagrees(node: object, encoded: str | None, style: str) -> bool:
+    """Whether an encoded whole glyph or host instance disagrees with a plain-羽 description."""
+    if not isinstance(node, tuple) or len(node) < 2 or not any(child == "羽" for child in node[1:]):
         return False
-    if style in KANGXI_TOP_FACES:
+    if style in KANGXI_YU_FACES:
         return True
-    if style in ("sans", "serif") and bool(encoded) and encoded in SANS_SERIF_KANGXI_TOP:
-        return True
-    return style == "pen-writing" and bool(encoded) and encoded in PEN_KANGXI_TOP
+    plain_set = plain_yu_host_set(style)
+    return bool(plain_set and encoded and encoded not in plain_set)
 
 
 def is_plain_yu(key: str) -> bool:
