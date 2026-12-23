@@ -1590,6 +1590,18 @@ export declare class Composer {
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
     overlay(children: any, region: any, note?: string): any;
+    /** Native X-00103 ({104} / U+ECF9 = ⿰夕⿺乀𰀪) for faces whose export lacks it: combines
+     *  the face's own top-left arch-postured 夕 cut from 桀 (exact half-width scale and stroke
+     *  weight) with the right half (⿺乀𰀪) cut from 癸, preserving native brushwork, calligraphic
+     *  slant, and natural 癶 proportions. */
+    x00103Parts(region: any, atRoot?: boolean): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
     /** A side-by-side pair drawn across a part with one stem down its middle (⿻丅⿰ab), spelled as
      *  its halves seated either side of the stem: under a T's bar (⿸⿹丅ab), over a ⊥'s (⿺⿽丄ab),
      *  or beside a bare stem (⿲a丨b), so that both spellings are drawn alike. Null for any other
