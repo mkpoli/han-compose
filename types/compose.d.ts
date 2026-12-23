@@ -1181,8 +1181,12 @@ export declare class Composer {
      *  export's defaults (it has no glyph shape to read), which give the enclosure more of the cell
      *  than the font gives it beside its partner. Falls back when no one donor holds every operand. */
     enclosureRow(op: any, children: any, region: any): any;
-    /** Top-position 羽 / Kangxi 羽 cut differentiated across all six faces. */
-    yuTopCut(op: any, index: any, node: any, siblings: any, box: any, isPlaced: any): any;
+    /** Differentiated 羽 (冫) / Kangxi 羽 (ノノ) host cut across all six faces and all positions.
+     *  Returns `{ cut }` to short-circuit `host()` (where `cut` may be `null` to fall back to standalone),
+     *  or `null` to let ordinary `host()` ranking run. */
+    yuHostCut(op: any, index: any, node: any, siblings: any, box: any, isPlaced: any): {
+        cut: any;
+    } | null;
     /** The drawn part closest to what `node` needs at `index` of `op` inside `box`, as [record, piece]. */
     host(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
     /** A described character that holds 天, drawn from its own two parts where it has them, with the first
@@ -1295,7 +1299,8 @@ export declare class Composer {
      */
     frameHalves(glyph: any, char: string, region: number[]): any[] | null;
     /** The outline `frameHalves` splits: a declared open-bottom form (such as non-Noto 𦥑) when
-     *  available, otherwise the face's own glyph. */
+     *  available, otherwise an open-bottom 𦥑 lifted from native 興/輿/舉/譽 (so 輿/舆/舉 share
+     *  興's open-bottom outer form instead of standalone 𦥑's closed mortar bottom), else own glyph. */
     splitFrameGlyph(char: any): any;
     /** A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 reads as ⿲), or
      *  null for any other enclosure. */

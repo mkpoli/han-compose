@@ -1,18 +1,24 @@
 /** Kangxi 羽 spellings (two slant-left strokes ノノ per wing). */
 export declare const KANGXI_YU: Set<string>;
-/** Encoded top-羽 characters whose native Sans/Serif glyph draws Kangxi ノノ rather than plain 冫. */
-export declare const SANS_SERIF_KANGXI_TOP: Set<string>;
-/** Encoded top-羽 characters whose native Pen-writing glyph draws Kangxi ノノ rather than plain 冫. */
-export declare const PEN_KANGXI_TOP: Set<string>;
-/** Faces whose native top-羽 glyphs draw Kangxi ノノ rather than plain 冫. */
-export declare const KANGXI_TOP_FACES: Set<string>;
+/** Encoded 羽 compounds whose native Sans/Serif glyph draws plain 冫 (rather than Kangxi ノノ). */
+export declare const SANS_SERIF_PLAIN_YU: Set<string>;
+/** Encoded 羽 compounds whose native Pen-writing glyph draws plain 冫 (rather than Kangxi ノノ). */
+export declare const PEN_PLAIN_YU: Set<string>;
+/** Faces whose native 羽 glyphs draw Kangxi ノノ rather than plain 冫 in every position. */
+export declare const KANGXI_YU_FACES: Set<string>;
 /**
- * Whether an encoded whole glyph or host instance disagrees with a top plain-羽 (`⿱羽X`/`⿳羽XY`) description.
+ * Plain-冫 host whitelist for mixed JP faces (`sans`/`serif`/`pen-writing`), or null when all hosts
+ * share one form (`woodblock`/`fangsong`/`regular`).
+ * @param {string} style
+ */
+export declare function plainYuHostSet(style: string): Set<string> | null;
+/**
+ * Whether an encoded whole glyph or host instance disagrees with a plain-羽 description.
  * @param {any} node
  * @param {string | null | undefined} encoded
  * @param {string} style
  */
-export declare function topYuDisagrees(node: any, encoded: string | null | undefined, style: string): boolean;
+export declare function yuGlyphDisagrees(node: any, encoded: string | null | undefined, style: string): boolean;
 /** Whether `key` asks for plain 羽 (冫 ticks). @param {string} key */
 export declare const isPlainYu: (key: string) => key is "羽";
 /** Whether `key` asks for Kangxi 羽 (ノノ slants). @param {string} key */
