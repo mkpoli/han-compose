@@ -131,3 +131,26 @@ export function erFoot(glyph, region) {
   }
   return foot / n / SIZE
 }
+
+/**
+ * Whether the rightmost contour whose center falls inside `region` contains any curve command
+ * (`Q` or `C`), as opposed to a sharp pure-polygon L-corner (`M1L1L1L1L1L1`, e.g. Plangothic's
+ * `𱦎`). Returns `null` when no contour center falls inside `region`.
+ * @param {Glyph} glyph
+ * @param {number[]} region
+ * @returns {boolean | null}
+ */
+export function erCurved(glyph, region) {
+  if (!glyph?.contours?.length || !(region[2] > region[0] && region[3] > region[1])) return null
+  /** @type {{ contour: Contour, cx: number } | null} */
+  let right = null
+  for (const contour of glyph.contours) {
+    if (!contour.light?.length) continue
+    const b = pointsBox(Array.from(contour.light))
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2
+    if (cx < region[0] || cx > region[2] || cy < region[1] || cy > region[3]) continue
+    if (!right || cx > right.cx) right = { contour, cx }
+  }
+  if (!right) return null
+  return right.contour.ops.some(op => op[0] === 'Q' || op[0] === 'C')
+}

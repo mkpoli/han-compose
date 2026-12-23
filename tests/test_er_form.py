@@ -148,3 +148,36 @@ def test_cut_top_er_donor_selects_two_right_side_contours() -> None:
     ])
     cut_mid = compose._cut_top_er_donor(mid_glyph, "mid")
     assert cut_mid is not None and len(cut_mid.contours) == 2
+
+
+def test_er_curved_rejects_sharp_straight_l_corner() -> None:
+    pie_pts = np.array([[580, 800], [520, 650], [440, 505], [510, 505], [590, 650], [650, 800]], float)
+    pie_ops = [("moveTo", 1, False), ("qCurveTo", 2, False), ("lineTo", 1, False), ("qCurveTo", 2, False)]
+    straight_pts = np.array([[731, 802], [799, 802], [799, 571], [945, 571], [945, 505], [731, 505]], float)
+    straight_ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 5
+    straight_er = compose.Part([
+        compose.Contour(ops=pie_ops, light=pie_pts, heavy=pie_pts),
+        compose.Contour(ops=straight_ops, light=straight_pts, heavy=straight_pts),
+    ])
+    curved_pts = np.array([[731, 802], [799, 802], [799, 571], [850, 571], [945, 571], [945, 505], [731, 505]], float)
+    curved_ops = [
+        ("moveTo", 1, False), ("lineTo", 1, False), ("qCurveTo", 2, False),
+        ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False),
+    ]
+    curved_er = compose.Part([
+        compose.Contour(ops=pie_ops, light=pie_pts, heavy=pie_pts),
+        compose.Contour(ops=curved_ops, light=curved_pts, heavy=curved_pts),
+    ])
+    ba_right_pts = np.array([[740, 802], [800, 802], [935, 505], [915, 505]], float)
+    ba_right_ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 3
+    ba_part = compose.Part([
+        compose.Contour(ops=pie_ops, light=pie_pts, heavy=pie_pts),
+        compose.Contour(ops=ba_right_ops, light=ba_right_pts, heavy=ba_right_pts),
+    ])
+    assert compose._er_curved(straight_er, straight_er.box) is False
+    assert compose._er_curved(curved_er, curved_er.box) is True
+
+    composer = compose.Composer(_font({"儿": curved_er, "八": ba_part}), {})
+    assert composer._er_expects_curve is True
+    assert not composer._er_agrees(straight_er, "儿")
+    assert composer._er_agrees(curved_er, "儿")

@@ -1,6 +1,6 @@
 import { expect, it } from 'bun:test'
 import { Composer, designedSources } from '../src/compose.js'
-import { TOP_ER_DONORS, cutTopErDonor, erFoot } from '../src/er-forms.js'
+import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from '../src/er-forms.js'
 import { cutContours, pointsBox } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
 // Sans, FangSong and Regular (TW-Kai) records from exports bdfd736a5724-sans-compose-layout-v4-f7,
@@ -91,4 +91,37 @@ it('borrows flat footed 穴 儿 peers in T when fewer than TYPICAL_FEW own T hos
   }, { fontStyle: 'serif' })
   const listed = withCave.hostsOf('儿', 'T').map(h => h.h)
   expect(listed).toEqual(['冏', '究', '空'])
+})
+
+it('rejects a sharp pure-line L-corner 儿 when the face draws a curved 儿', () => {
+  const straightL = {
+    ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]],
+    light: [731, 802, 799, 802, 799, 571, 945, 571, 945, 505, 731, 505],
+  }
+  const leftPie = {
+    ops: [['M', 1, false], ['Q', 2, false], ['L', 1, false], ['Q', 2, false]],
+    light: [580, 800, 520, 650, 440, 505, 510, 505, 590, 650, 650, 800],
+  }
+  const straightEr = { contours: [leftPie, straightL], box: [440, 505, 945, 802] }
+  for (const style of ['sans', 'fangsong', 'regular']) {
+    const c = composer(style)
+    const er = c.glyph('儿')
+    expect(erCurved(er, box(er))).toBe(true)
+    expect(erCurved(straightEr, box(straightEr))).toBe(false)
+    expect(c.erAgreesIn(straightEr, c.parse('儿'))).toBe(false)
+  }
+  // A whole glyph for ⿲氵丨⿳儿一儿 whose top-right 儿 is a sharp pure-line L-corner is rejected.
+  const c = composer('sans')
+  const fullBox = {
+    ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]],
+    light: [40, -80, 120, -80, 120, 816, 40, 816],
+  }
+  const straightFull = { contours: [fullBox, leftPie, straightL], box: [40, -80, 945, 816] }
+  expect(c.erAgreesIn(straightFull, c.parse('⿲氵丨⿳儿一儿'))).toBe(false)
+  const curvedL = {
+    ops: [['M', 1, false], ['L', 1, false], ['Q', 2, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]],
+    light: [731, 802, 799, 802, 799, 571, 850, 571, 945, 571, 945, 505, 731, 505],
+  }
+  const curvedFull = { contours: [fullBox, leftPie, curvedL], box: [40, -80, 945, 816] }
+  expect(c.erAgreesIn(curvedFull, c.parse('⿲氵丨⿳儿一儿'))).toBe(true)
 })

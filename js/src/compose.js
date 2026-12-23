@@ -67,7 +67,7 @@ import { EM_BOX, area, centre, contourSections, count, cutContours, derived, dra
   placed, pointsBox, pyRound, raster, rings, scaleOf, segments, shrunk, square, stretchOf, targetFor, union, windingOf, within } from './geometry.js'
 import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
-import { TOP_ER_DONORS, cutTopErDonor, erFoot } from './er-forms.js'
+import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, sansSerifKangxiYuTop, swapYuInners, topYuDisagrees, twinXiSlants, twinXiWings, yuDonors, yuSlantsFromTick } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -2774,8 +2774,11 @@ export class Composer {
     if (this._erScale !== undefined) return this._erScale
     const er = this.glyph('儿'), ba = this.glyph('八')
     if (!er || !ba) return this._erScale = null
-    const a = erFoot(er, tightBox(er)), b = erFoot(ba, tightBox(ba))
-    this._erScale = a !== null && b !== null && a - b >= ER_GAP ? { mid: (a + b) / 2 } : null
+    const erBox = tightBox(er)
+    const a = erFoot(er, erBox), b = erFoot(ba, tightBox(ba))
+    this._erScale = a !== null && b !== null && a - b >= ER_GAP
+      ? { mid: (a + b) / 2, curved: erCurved(er, erBox) === true }
+      : null
     return this._erScale
   }
   /** Whether `node` has a 儿 at a reliably split top or left path: its own topmost (leftmost) path,
@@ -2816,7 +2819,9 @@ export class Composer {
       if (typeof part === 'string') {
         if (part !== '儿') return true
         const foot = erFoot(glyph, box)
-        return foot !== null && foot >= scale.mid
+        if (foot === null || foot < scale.mid) return false
+        if (scale.curved && erCurved(glyph, box) === false) return false
+        return true
       }
       if (!Array.isArray(part)) return true
       const axis = this.AXIS[part[0]], count = part.length - 1
@@ -9761,7 +9766,7 @@ export class Composer {
         if (i < 2 && interlock[i] > 0) box[1] = Math.max(region[1], box[1] - 0.5 * interlock[i] * span)
         if (i > 0 && interlock[i - 1] > 0) box[3] = Math.min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
       }
-      if (acrossBoxes) {
+      if (acrossBoxes && !(op === '⿲' && Array.isArray(child) && this.AXIS[child[0]] === 1)) {
         const across = 1 - axis
         const mb = mapped(acrossBoxes[i], this.face, region)
         const acLo = Math.max(region[across], mb[across])
