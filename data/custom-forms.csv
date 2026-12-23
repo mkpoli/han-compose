@@ -81,7 +81,7 @@ X-00079,&X-00079;,U+F004F,{80},,,,㇯㇯滘氵𢀛 ㇯罕干 ㇯罙木 ㇯㇯㼱
 X-00080,&X-00080;,U+F0050,{81},,,,㇯㇯麁𠚤比,,inner part of 𮭷 (ECE7),confirmed,7,麁𠭶𥼡𮭶𮭷𱪔𲌦,zi-tools:⿸厂⿻〢コ:confirmed:3 | chise:⿸厂&CDP-88B4;:confirmed:2,
 X-00081,&X-00081;,U+F0051,{82},&CDP-8BC6;,,,㇯晝旦 ㇯書日 ㇯書曰 ㇯㇯畫田一 ㇯畵𰢵 ㇯㇯衋皕血 ㇯㶳火 ㇯㇯𢶝扌足 ㇯㇯𤁿氵胃 ㇯㇯𤧎𤣩彡 ㇯𤱪田 ㇯𥁞皿 ㇯𥒠石 ㇯㇯𥱂𥫗水 ㇯𦘘𠕌 ㇯𦘠者 ㇯㇯𧗊灬血 ㇯㇯𧗙䀠血 ㇯㇯𧗚𰀕血 ㇯𧶁貝 ㇯㇯𨕨辶勿 ㇯𬚪乂 ㇯𮌃𠀃 ㇯𰙨止 ㇯𤲿𤰱 ㇯㇯𥱂竹水,,top of 書 (F2E3),confirmed,31,晝書畫畵衋㶳𢶝𤁿𤄼𤧎𤱪𤲿𥁞𥒠𥱂𦘕𦘘𦘙𦘚𦘜𦘠𦘨𧃤𧗊𧗙𧗚𧶁𨕨𬚪𮌃𰙨,chise:聿:confirmed:18 | zi-tools:聿:confirmed:5,
 X-00082,&X-00082;,U+F0052,{83},&CDP-8BEC;,,,㇯帝巾 ㇯旁方 ㇯㇯𡐁土且 ㇯㇯𣓲木力 ㇯㇯𣟻木患 ㇯㇯𤙺儿牛 ㇯𥿿糸 ㇯㇯𧶜八貝 ㇯㇯𧶜儿貝 ㇯㇯𧷞八員 ㇯㇯𧷞儿員 ㇯㇯𪦖女木 ㇯㇯𬀊儿方 ㇯㇯𬆲豕殳 ㇯𬌟牛 ㇯𰙪正 ㇯㇯𧷞㕣貝,,top of 帝 (ECE9),confirmed,17,帝旁𠆘𡐁𡢧𣓲𣟻𤙺𥿿𧶜𧷞𩪩𪦖𬀊𬆲𬌟𰙪,chise:⿱&CDP-8BAE;冖:candidate:1 | zi-tools:⿱丶⿳一丷冖:candidate:1,
-X-00083,&X-00083;,U+F0053,{84},&CDP-88E2;,#(-乛丿),,㇯㇯𥹐⺊米 ㇯㇯皮丨又 ㇯㇯虍⺊七 ㇯㇯虍丅土 ㇯㇯𠧘⺊又 ㇯㇯𡥋⺊子 ㇯㇯𥟃⺊𠰓 ㇯㇯𥹐⺊釆 ㇯㇯𮓗⺊土 ㇯㇯𮓢⺊䏌,,厂 with hooked stroke (ECEA),confirmed,49,皮𤗕𨬀𪭃𭦁𱥽𠮈𥈠𥳁𥹐爲虍虛𠁅𠙚𠟵𠧘𠩳𠭗𡐍𡥋𢧝𣤝𣿼𤋛𥇨𥟃𦈾𦴱𧆬𧇩𧑺𧮸𨫶𨭲𩎐𪩽𭛄𭬍𭱐𮆔𮓗𮓝𮓟𮓢𱀭𱨪𱩦𱯊,babelstone:㇯㇯㇯{118}丅一一:confirmed:3 | chise:㇯㇯㇯&CDP-88BC;丅一一:confirmed:2 | chise:㇯&CDP-88BC;⿱一二:candidate:1 | babelstone:㇯{85}丶:candidate:1 | chise:厂:candidate:1 | babelstone:㇯{13}⺊:candidate:1 | chise:㇯&GT-K00880;⺊:candidate:1,
+X-00083,&X-00083;,U+F0053,{84},&CDP-88E2;,#(-乛丿),,㇯㇯𥹐⺊米 ㇯㇯皮丨又 ㇯㇯虍⺊七 ㇯㇯虍丅土 ㇯㇯𠧘⺊又 ㇯㇯𡥋⺊子 ㇯㇯𥟃⺊𠰓 ㇯㇯𥹐⺊釆 ㇯㇯𮓗⺊土 ㇯㇯𮓢⺊䏌,,厂 with hooked stroke (ECEA),confirmed,48,皮𤗕𨬀𪭃𭦁𱥽𠮈𥈠𥳁𥹐虍虛𠁅𠙚𠟵𠧘𠩳𠭗𡐍𡥋𢧝𣤝𣿼𤋛𥇨𥟃𦈾𦴱𧆬𧇩𧑺𧮸𨫶𨭲𩎐𪩽𭛄𭬍𭱐𮆔𮓗𮓝𮓟𮓢𱀭𱨪𱩦𱯊,babelstone:㇯㇯㇯{118}丅一一:confirmed:3 | chise:㇯㇯㇯&CDP-88BC;丅一一:confirmed:2 | chise:㇯&CDP-88BC;⿱一二:candidate:1 | babelstone:㇯{85}丶:candidate:1 | chise:厂:candidate:1 | babelstone:㇯{13}⺊:candidate:1 | chise:㇯&GT-K00880;⺊:candidate:1,
 X-00084,&X-00084;,U+F0054,{85},,,,,,广 with hooked stroke (ECEB),candidate,2,𠮈𥳁,chise:⿱丶&CDP-88E2;:candidate:1 | zi-tools:⿱丶#(-乛丿):candidate:1,
 X-00085,&X-00085;,U+F0055,{86},&CDP-885E;,,,㇯州川 ㇯糹幺 ㇯㇯𱸿⺈𥸦 ㇯𱼑能 ㇯𲅾道 ㇯㇯𠬊厶参,,first three strokes of 灬 (ECEC),confirmed,21,州糹㳤𡎓𡖗𡗃𢽯𣸼𤚶𧡉𨤅𱧱𱸿𱹂𱹟𱼑𱾓𲅾𠬊𱪺𱵊,zi-tools:⿰丶⿰丶丶:candidate:2 | chise:⿲丶丶丶:candidate:1 | chise:㇯&CDP-8846;⿽廾丶:candidate:1 | babelstone:⿲丶丶丶:candidate:1,
 X-00086,&X-00086;,U+F0056,{87},&CDP-8C4D;,,,㇯亭丁 ㇯亮几 ㇯亮儿 ㇯亳乇 ㇯㇯亴土九 ㇯㇯亴𰀁九 ㇯毫毛 ㇯稁禾 ㇯㇯膏口⺝ ㇯㇯膏口⺼ ㇯豪豕 ㇯䯧冋 ㇯𠅝子 ㇯𠅸老 ㇯㇯𠅿二目 ㇯㇯𠆀𠮛十 ㇯𠆊亞 ㇯𠆒音 ㇯㇯𡎲口土 ㇯㇯𢑸口𱝠 ㇯𣨻死 ㇯𥆕目 ㇯𥗧磊 ㇯𦕺耳 ㇯𧓂䖵 ㇯𪁚鳥 ㇯𬴔兄 ㇯𬽎戈 ㇯㇯𭒑女巾 ㇯𮌔⺝ ㇯㇯𱼥月馬,,top of 亭 (ECED),confirmed,29,亭亮亳亴毫稁膏豪䯧𠅝𠅸𠅿𠆀𠆊𠆒𡎲𢑸𣨻𥆕𥗧𦕺𧓂𪁚𬴔𬽎𭒑𮌔𱼥𦿗,chise:⿳亠口冖:confirmed:15 | zi-tools:⿳亠口冖:candidate:1,
@@ -1828,7 +1828,7 @@ X-02012,&X-02012;,U+F07DC,,,#(-𠃊𠃍z),,,,,candidate,2,口囗,babelstone:口:
 X-02013,&X-02013;,U+F07DD,,,#(-𠃌㇄),,,,,candidate,1,㔾,babelstone:㔾:candidate:1 | chise:㔾:candidate:1,
 X-02014,&X-02014;,U+F07DE,,,#(-𠃌乚),,,,,candidate,1,㔾,babelstone:㔾:candidate:1 | chise:㔾:candidate:1,
 X-02015,&X-02015;,U+F07DF,,,#(-𠃌𠄌),,,,,candidate,1,㔾,babelstone:㔾:candidate:1 | chise:㔾:candidate:1,
-X-02016,&X-02016;,U+F07E0,,,#(SHP),,,,,candidate,1,𠃑,babelstone:𠃑:candidate:1 | chise:𠃑:candidate:1,
+X-02016,&X-02016;,U+F07E0,,,#(SHP),,,,,candidate,2,𠃑㇥,babelstone:𠃑:candidate:1 | chise:𠃑:candidate:1,
 X-02017,&X-02017;,U+F07E1,,,#(一-𠃍㇄),,,,,candidate,1,巳,babelstone:巳:candidate:1 | chise:巳:candidate:1,
 X-02018,&X-02018;,U+F07E2,,,#(一-𠃍丨),,,,,candidate,1,尸,babelstone:尸:candidate:1 | chise:尸:candidate:1,
 X-02019,&X-02019;,U+F07E3,,,#(一-𠃍丨b一-𠃍),,,,,candidate,1,㠯,babelstone:㠯:candidate:1 | chise:㠯:candidate:1,
@@ -1870,3 +1870,4 @@ X-02055,&X-02055;,U+F0807,,,,⿻人⿱厸一,,,,candidate,0,,,candidate:X-00457
 X-02056,&X-02056;,U+F0808,,,,⿻人⿱口丷,,,,candidate,0,,,candidate:X-00478
 X-02057,&X-02057;,U+F0809,,,,⿻人口,,,,candidate,0,,,candidate:X-00823 | candidate:X-01003
 X-02058,&X-02058;,U+F080A,,,,⿽戈⿱亠丷,,,,candidate,0,,,candidate:X-00068
+X-02059,&X-02059;,U+F080B,,,,⿵⿻人𠔼口 ⿵冂夻 ⿻冂夻,㇯𠹧立,,bottom of 𠹧 (U+20E67),editorial,6,𠹧𠾃𠿧𡂦𡃬𥫐,,
