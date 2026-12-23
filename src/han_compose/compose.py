@@ -7465,11 +7465,19 @@ class Composer:
                         cap = max(med, g_ratio if g_ratio < 0.32 else med) * total
                         if weights[2] > cap:
                             surplus = weights[2] - cap
-                            other_sum = weights[0] + weights[1]
                             weights[2] = cap
-                            if other_sum > 0:
-                                weights[0] += surplus * (weights[0] / other_sum)
-                                weights[1] += surplus * (weights[1] / other_sum)
+                            mid = children[1]
+                            mg = self.font.glyph(mid) if isinstance(mid, str) else None
+                            mg_h = (mg.box[3] - mg.box[1]) if mg is not None else 0.0
+                            mg_w = (mg.box[2] - mg.box[0]) if mg is not None else 0.0
+                            mid_is_flat_bar = mg_h > 0 and (mg_h / face_span) < 0.14 and mg_w > 3 * mg_h
+                            if mid_is_flat_bar:
+                                weights[0] += surplus
+                            else:
+                                other_sum = weights[0] + weights[1]
+                                if other_sum > 0:
+                                    weights[0] += surplus * (weights[0] / other_sum)
+                                    weights[1] += surplus * (weights[1] / other_sum)
         # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
         # does not receive `middle` compression; cap its share to its own glyph's height ratio.
         if not self._reference_only and op == "⿳" and len(children) == 3:

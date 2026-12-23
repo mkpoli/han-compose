@@ -9623,11 +9623,21 @@ export class Composer {
               const cap = Math.max(med, gRatio < 0.32 ? gRatio : med) * total
               if (weights[2] > cap) {
                 const surplus = weights[2] - cap
-                const otherSum = weights[0] + weights[1]
                 weights[2] = cap
-                if (otherSum > 0) {
-                  weights[0] += surplus * (weights[0] / otherSum)
-                  weights[1] += surplus * (weights[1] / otherSum)
+                const mid = children[1]
+                const mg = typeof mid === 'string' ? this.glyph(mid) : null
+                const mgH = mg ? mg.box[3] - mg.box[1] : 0
+                const mgW = mg ? mg.box[2] - mg.box[0] : 0
+                const midIsFlatBar = mgH > 0 && mgH / faceSpan < 0.14 && mgW > 3 * mgH
+                if (midIsFlatBar) {
+                  // Do not inflate a thin middle bar (一) with bottom-foot surplus; give it to the body above.
+                  weights[0] += surplus
+                } else {
+                  const otherSum = weights[0] + weights[1]
+                  if (otherSum > 0) {
+                    weights[0] += surplus * (weights[0] / otherSum)
+                    weights[1] += surplus * (weights[1] / otherSum)
+                  }
                 }
               }
             }
