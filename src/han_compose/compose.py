@@ -8848,6 +8848,11 @@ def _ring_plan(ops: tuple[tuple[str, int, bool], ...], steps: int) -> tuple:
     nodes that are quadratic segments, each starting on the node before it, and `offs` their control
     points. `lines` and `samples` say where straight nodes and curve samples fall in the ring."""
     first, second, off_points, curved, at = [], [], [], [], 0
+    if ops and ops[0][0] == "qCurveTo" and not ops[0][2]:
+        # A contour opening on a curve starts it from the point the contour closes on, its last.
+        last = sum(n for _, n, _ in ops) - 1
+        first.append(last)
+        second.append(last)
     for op, n, implied in ops:
         indices = list(range(at, at + n))
         at += n
