@@ -1580,14 +1580,14 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const mianTu = mianTuBase(node)
     if (mianTu) { out.add(mianTu); out.add(mianTu === '免' ? '𭀠' : '𭀣'); out.add('𠂉'); out.add('矢') }
+    if (node === '小' || node === '𡭔') {
+      out.add('小')
+      out.add('𡭔')
+    }
     if (!Array.isArray(node)) return
     if ((node[0] === '⿱' || node[0] === '⿳') && node[1] === '儿') {
       out.add('八')
       for (const donor of TOP_ER_DONORS) out.add(donor.char)
-    }
-    if ((node[0] === '⿱' || node[0] === '⿳') && (node[1] === '小' || node[1] === '𡭔')) {
-      out.add('小')
-      out.add('𡭔')
     }
     if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
     const [op, ...children] = node
@@ -2742,17 +2742,33 @@ export class Composer {
     if (b === null) return this._xiaoScale = { mid: a / 2 }
     return this._xiaoScale = null
   }
-  /** Whether `node` has a 小 or 𡭔 at a reliably split top or left path. @param {any} node */
-  hasTopXiao(node) {
+  /** Whether `node` contains a 小 or 𡭔 anywhere in its tree. @param {any} node */
+  hasXiao(node) {
     if (typeof node === 'string') return node === '小' || node === '𡭔'
-    return Array.isArray(node) && this.AXIS[node[0]] !== undefined && node.length > 1
-      && (this.hasTopXiao(node[1]) || node.slice(2).some(child => Array.isArray(child) && this.hasTopXiao(child)))
+    return Array.isArray(node) && node.length > 1 && node.slice(1).some(child => this.hasXiao(child))
   }
-  /** Whether `glyph`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none.
+  /** Approximate inner sub-box of an enclosure operator for whole-glyph 小/𡭔 checking.
+   *  @param {string} op @param {number[]} box @returns {number[] | null} */
+  enclosureInnerBox(op, [x0, y0, x1, y1]) {
+    const w = x1 - x0, h = y1 - y0
+    switch (op) {
+      case '⿴': return [x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h]
+      case '⿵': return [x0 + 0.15 * w, y0, x1 - 0.15 * w, y1 - 0.15 * h]
+      case '⿶': return [x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1]
+      case '⿷': return [x0 + 0.15 * w, y0 + 0.15 * h, x1, y1 - 0.15 * h]
+      case '⿸': return [x0 + 0.18 * w, y0, x1, y1 - 0.18 * h]
+      case '⿹': return [x0, y0, x1 - 0.18 * w, y1 - 0.18 * h]
+      case '⿺': return [x0 + 0.18 * w, y0 + 0.18 * h, x1, y1]
+      case '⿼': return [x0, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h]
+      case '⿽': return [x0, y0 + 0.18 * h, x1 - 0.18 * w, y1]
+      default: return null
+    }
+  }
+  /** Whether `glyph`, drawn for `node`, gives every 小 a leftward hook and every 𡭔 none.
    *  @param {any} glyph @param {any} node */
   xiaoAgreesIn(glyph, node) {
     const scale = this.xiaoScale()
-    if (!scale || !this.hasTopXiao(node)) return true
+    if (!scale || !this.hasXiao(node)) return true
     const check = (part, box) => {
       if (typeof part === 'string') {
         if (part !== '小' && part !== '𡭔') return true
@@ -2760,38 +2776,47 @@ export class Composer {
         if (hook === null) return false
         return part === '小' ? hook >= scale.mid : hook < scale.mid
       }
-      if (!Array.isArray(part)) return true
-      const axis = this.AXIS[part[0]], count = part.length - 1
-      if (axis === undefined || count < 1) return true
-      const span = (box[axis + 2] - box[axis]) / count
-      for (let i = 1; i < part.length; i++) {
-        const operand = part[i]
-        if (i > 1 && !Array.isArray(operand)) continue
-        const child = box.slice()
-        if (axis === 1) {
-          child[axis] = box[axis + 2] - span * i
-          child[axis + 2] = box[axis + 2] - span * (i - 1)
-        } else {
-          child[axis] = box[axis] + span * (i - 1)
-          child[axis + 2] = box[axis] + span * i
+      if (!Array.isArray(part) || part.length < 2) return true
+      const op = part[0], axis = this.AXIS[op], count = part.length - 1
+      if (axis !== undefined) {
+        const span = (box[axis + 2] - box[axis]) / count
+        for (let i = 1; i < part.length; i++) {
+          const operand = part[i]
+          if (!this.hasXiao(operand)) continue
+          const child = box.slice()
+          if (axis === 1) {
+            child[axis] = box[axis + 2] - span * i
+            child[axis + 2] = box[axis + 2] - span * (i - 1)
+          } else {
+            child[axis] = box[axis] + span * (i - 1)
+            child[axis + 2] = box[axis] + span * i
+          }
+          if (!check(operand, child)) return false
         }
-        if (!check(operand, child)) return false
+        return true
+      }
+      if (part.length === 3) {
+        const inner = this.enclosureInnerBox(op, box)
+        if (inner && this.hasXiao(part[2])) return check(part[2], inner)
+      }
+      if (op === '⿻') {
+        return part.slice(1).every(operand => !this.hasXiao(operand) || check(operand, box))
       }
       return true
     }
     return check(node, tightBox(glyph))
   }
-  /** `encoded` when its glyph matches the 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
+  /** `encoded` when its glyph matches every 小 (hooked) / 𡭔 (hookless) that `node` names, else null.
    *  @param {any} node @param {string | null} encoded */
   xiaoGlyph(node, encoded) {
-    if (!encoded || !this.hasTopXiao(node) || this.excluded(encoded)) return encoded
+    if (!encoded || !this.hasXiao(node) || this.excluded(encoded)) return encoded
     const glyph = this.glyph(encoded)
     return !glyph || this.xiaoAgreesIn(glyph, node) ? encoded : null
   }
   /** Whether a host's cut, drawn for `node`, matches 小 (hooked) vs 𡭔 (hookless) (`xiaoAgreesIn`).
    *  @param {any} h @param {any} node */
   hostXiaoAgrees(h, node) {
-    if (!this.hasTopXiao(node)) return true
+    if (!this.hasXiao(node)) return true
     let known = this._hostXiao.get(h)
     if (!known) this._hostXiao.set(h, known = new Map())
     const key = keyOf(node)
