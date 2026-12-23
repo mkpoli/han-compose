@@ -2045,8 +2045,16 @@ LIKENESS_OVERLAID = 0.35
 OPEN_ROOM = 0.15
 #: Characters that are nothing but horizontal bars, by how many.
 BAR_COUNTS = {"一": 1, "二": 2, "𠄠": 2, "三": 3}
-#: Where bars cross a frame, from the top down, as shares of its height: 册 for one, 冄 for two.
+#: Where bars cross a frame open below, from the top down, as shares of its height: 册 for one, 冄
+#: for two. A frame open above (凵) has its own bar at the foot, and is crossed higher.
 BAR_HEIGHTS = {1: (0.54,), 2: (0.68, 0.38), 3: (0.74, 0.52, 0.3)}
+BAR_HEIGHTS_OPEN_ABOVE = {1: (0.56,), 2: (0.76, 0.44), 3: (0.82, 0.58, 0.34)}
+#: Characters that are frames crossed by bars already: the frames, and how many bars.
+BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2)}
+#: Where the two inner stems of 𦉫 stand across the frame, and their feet, as shares of its size.
+INNER_STEMS, INNER_STEM_FOOT = (0.36, 0.64), 0.04
+#: How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing.
+STEM_PRESS = 0.72
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
 #: The space between two frames in a row, as a share of a frame's width.
@@ -5853,7 +5861,7 @@ class Composer:
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
-            else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
+            else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
@@ -5873,6 +5881,23 @@ class Composer:
         if any(b[2] <= b[0] or b[3] <= b[1] for b in boxes):
             return None
         return boxes
+
+    def _barred_proxy(self, written: str) -> str | None:
+        """The character whose place in the layout an overlay of frames and bars takes: 冊 for 𦉫, 册
+        for frames in a row. None for a lone 冂 or ⺆, for 凵, and for anything else."""
+        if not written.startswith(OVERLAY):
+            return None
+        try:
+            tree = parse(written)
+        except (ValueError, StopIteration):
+            return None
+        if not isinstance(tree, tuple) or isinstance(tree, Noted):
+            return None
+        found = _barred_frame_parts(list(tree[1:]))
+        if found is None or found[0][0] == "凵":
+            return None
+        like = "冊" if found[0][0] == "𦉫" else "册" if len(found[0]) > 1 else None
+        return None if like in self.exclude else like
 
     def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
         """A frame the font draws as a left half and a right half cut down the middle: each half
@@ -6622,31 +6647,61 @@ class Composer:
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
 
+    def _barred_frame(self, ch: str, box: Box) -> list[Placed] | None:
+        """One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one
+        with no 𦉫 sets two stems (丨) in 冂. None where the glyphs are excluded or missing."""
+        def whole(name: str) -> Placed | None:
+            glyph = None if name in self.exclude else self.font.glyph(name)
+            return None if glyph is None else Placed(glyph, glyph.box, box, native=self.ink(name), origin=f"glyph {name}")
+
+        own = whole(ch)
+        if own is not None:
+            return [own]
+        if ch in self.exclude or ch not in ("⺆", "𦉫"):
+            return None
+        frame = whole("冂")
+        if frame is None or ch == "⺆":
+            return None if frame is None else [frame]
+        stem = None if "丨" in self.exclude else self.font.glyph("丨")
+        if stem is None:
+            return None
+        w, h = box[2] - box[0], box[3] - box[1]
+        top = _ink_box([frame])[3] - 0.06 * h
+        # Weighted by itself a bare stem is brought back to a freestanding one's width, so it is fixed.
+        half = (stem.box[2] - stem.box[0]) * STEM_PRESS * min(1.0, w / (frame.source[2] - frame.source[0])) / 2
+        return [frame, *(Placed(stem, stem.box, (box[0] + share * w - half, box[1] + INNER_STEM_FOOT * h,
+                                                 box[0] + share * w + half, top),
+                                native=self.ink("丨"), origin="glyph 丨", fixed=True) for share in INNER_STEMS)]
+
     def _barred_frames(self, children: list[Node], region: Box) -> list[Placed] | None:
-        """Frames open below, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
-        level in equal cells, and each bar runs through every leg and past the outer two, as in 册
-        and 冄. None for any other overlay."""
+        """Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames
+        stand level in equal cells, and each bar runs through every leg and past the outer two, as in
+        册 and 冄. A character that is such frames and bars already takes the new bars among its own
+        (⿻册一). None for any other overlay."""
         found = _barred_frame_parts(children)
         if found is None:
             return None
-        names, count, bars_first = found
-        if any(ch in self.exclude for ch in ("一", *names)):
+        names, count, bars_first, whole = found
+        if "一" in self.exclude or whole in self.exclude:
             return None
-        bar, glyphs = self.font.glyph("一"), [self.font.glyph(ch) for ch in names]
-        if bar is None or any(glyph is None for glyph in glyphs):
+        bar = self.font.glyph("一")
+        if bar is None:
             return None
         x0, y0, x1, y1 = region
-        w, h, n = x1 - x0, y1 - y0, len(glyphs)
+        w, h, n = x1 - x0, y1 - y0, len(names)
         cell = w * (1 - 2 * BAR_REACH) / (n + FRAME_GAP * (n - 1))
         frames = []
-        for i, (ch, glyph) in enumerate(zip(names, glyphs)):
+        for i, ch in enumerate(names):
             at = x0 + BAR_REACH * w + i * cell * (1 + FRAME_GAP)
-            frames.append(Placed(glyph, glyph.box, (at, y0, at + cell, y1), native=self.ink(ch), origin=f"glyph {ch}"))
+            drawn = self._barred_frame(ch, (at, y0, at + cell, y1))
+            if drawn is None:
+                return None
+            frames += drawn
         bx0, by0, bx1, by1 = bar.box
         sx = w / max(bx1 - bx0, 1)
         scale = np.array([sx, min(1.0, math.sqrt(sx))])
         contours = []
-        for share in BAR_HEIGHTS[count]:
+        for share in (BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]:
             shift = np.array([x0, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
             contours += [Contour(c.ops, c.light * scale + shift, c.heavy * scale + shift,
                                  None if c.width is None else (c.width[0] * scale[0], c.width[1] * scale[1]),
@@ -8189,25 +8244,35 @@ def _enclosure_run(node: Node) -> tuple[Node, list[tuple[str, Node]]] | None:
 
 
 def _open_frames(node: Node) -> list[str] | None:
-    """The frames open below that `node` sets in a row, or None for any other node."""
-    if node in ("冂", "⺆"):
+    """The frames that `node` sets in a row, all open to one side, or None for any other node."""
+    if node in ("冂", "⺆", "𦉫", "凵"):
         return [node]
     if not isinstance(node, tuple) or isinstance(node, Noted) or node[0] not in ("⿰", "⿲"):
         return None
     rows = [_open_frames(child) for child in node[1:]]
-    return None if any(row is None for row in rows) else [ch for row in rows for ch in row]
+    if any(row is None for row in rows):
+        return None
+    row = [ch for frames in rows for ch in frames]
+    return row if len({ch == "凵" for ch in row}) == 1 else None
 
 
-def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool] | None:
-    """An overlay's operands read as frames crossed by bars: the frames, how many bars, and whether
-    the bars are written first. None for any other pair."""
+def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool, str | None] | None:
+    """An overlay's operands read as frames crossed by bars: the frames, how many bars, whether the
+    bars are written first, and the operand that is such frames and bars already (册), whose own bars
+    are counted. None for any other pair."""
     if len(children) != 2:
         return None
     for at in (0, 1):
         count = BAR_COUNTS.get(children[at], 0) if isinstance(children[at], str) else 0
-        frames = _open_frames(children[1 - at]) if count else None
+        if not count:
+            continue
+        other = children[1 - at]
+        known = BARRED_CHARACTERS.get(other) if isinstance(other, str) else None
+        if known is not None and count + known[1] <= 3:
+            return known[0], count + known[1], at == 0, other
+        frames = _open_frames(other)
         if frames:
-            return frames, count, at == 0
+            return frames, count, at == 0, None
     return None
 
 

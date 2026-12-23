@@ -820,30 +820,45 @@ function assignOpenings(slots, openings) {
 
 /** Characters that are nothing but horizontal bars, by how many. */
 const BAR_COUNTS = Object.freeze({ 一: 1, 二: 2, 𠄠: 2, 三: 3 })
-/** Where bars cross a frame, from the top down, as shares of its height: 册 for one, 冄 for two. */
+/** Where bars cross a frame open below, from the top down, as shares of its height: 册 for one, 冄
+ *  for two. A frame open above (凵) has its own bar at the foot, and is crossed higher. */
 const BAR_HEIGHTS = Object.freeze({ 1: [0.54], 2: [0.68, 0.38], 3: [0.74, 0.52, 0.3] })
+const BAR_HEIGHTS_OPEN_ABOVE = Object.freeze({ 1: [0.56], 2: [0.76, 0.44], 3: [0.82, 0.58, 0.34] })
+/** Characters that are frames crossed by bars already: the frames, and how many bars. */
+const BARRED_CHARACTERS = Object.freeze({ 册: [['⺆', '⺆'], 1], 冊: [['𦉫'], 1], 冄: [['冂'], 2] })
+/** The feet of the two inner stems of 𦉫, as shares of the frame's height, and where they stand across it. */
+const INNER_STEMS = Object.freeze({ at: [0.36, 0.64], foot: 0.04 })
+/** How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing. */
+const STEM_PRESS = 0.72
 /** How far a bar runs past the outer legs, as a share of the region's width. */
 const BAR_REACH = 0.1
 /** The space between two frames in a row, as a share of a frame's width. */
 const FRAME_GAP = 0.24
 
-/** The frames open below that `node` sets in a row, or null for any other node.
+/** The frames that `node` sets in a row, all open to one side, or null for any other node.
  *  @param {any} node @returns {string[] | null} */
 function openFrames(node) {
-  if (node === '冂' || node === '⺆') return [node]
+  if (node === '冂' || node === '⺆' || node === '𦉫' || node === '凵') return [node]
   if (!Array.isArray(node) || node.note || (node[0] !== '⿰' && node[0] !== '⿲')) return null
   const rows = node.slice(1).map(openFrames)
-  return rows.every(Boolean) ? rows.flat() : null
+  if (!rows.every(Boolean)) return null
+  const row = rows.flat()
+  return row.every(ch => (ch === '凵') === (row[0] === '凵')) ? row : null
 }
 
-/** The two operands of an overlay read as frames crossed by bars, or null.
+/** The two operands of an overlay read as frames crossed by bars, or null. A character that is
+ *  frames and bars already (册) counts its own bars among them: `whole` names it.
  *  @param {any[]} children */
 function barredFrameParts(children) {
   if (children.length !== 2) return null
   for (const at of [0, 1]) {
     const bars = Object.hasOwn(BAR_COUNTS, children[at]) ? BAR_COUNTS[children[at]] : 0
-    const frames = bars ? openFrames(children[1 - at]) : null
-    if (frames) return { frames, bars, barsFirst: at === 0 }
+    if (!bars) continue
+    const other = children[1 - at]
+    const known = typeof other === 'string' && Object.hasOwn(BARRED_CHARACTERS, other) ? BARRED_CHARACTERS[other] : null
+    if (known && bars + known[1] <= 3) return { frames: known[0], bars: bars + known[1], barsFirst: at === 0, whole: other }
+    const frames = openFrames(other)
+    if (frames) return { frames, bars, barsFirst: at === 0, whole: null }
   }
   return null
 }
@@ -8902,8 +8917,10 @@ export class Composer {
     if (vessel?.top && !this.excluded(vessel.host) && !vessel.leaves.some(ch => this.excluded(ch))) return this.ruleOn('shape-proxy') ? vessel.host : null
     if (Object.hasOwn(cuanForms, this.fontStyle) && raw === '⿱⿱⿴𦥑同冖𤍾' && !this.excluded('爨')) return this.ruleOn('shape-proxy') ? '爨' : null
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
-    // Frames in a row crossed by bars are laid out as 册, the same row crossed by one.
-    if (child[0] === '⿻' && !child.note && (barredFrameParts(child.slice(1))?.frames.length ?? 0) > 1 && !this.excluded('册')) return this.ruleOn('shape-proxy') ? '册' : null
+    // Frames crossed by bars are laid out as the character that is such frames crossed by one.
+    const barred = child[0] === '⿻' && !child.note ? barredFrameParts(child.slice(1)) : null
+    const like = !barred || barred.frames[0] === '凵' ? null : barred.frames[0] === '𦉫' ? '冊' : barred.frames.length > 1 ? '册' : null
+    if (like && !this.excluded(like)) return this.ruleOn('shape-proxy') ? like : null
     if ((raw === '⿻火丷' || raw === '⿻丷火') && !this.excluded('癶')) return this.ruleOn('shape-proxy') ? '癶' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
     if (yiHost) {
@@ -12319,22 +12336,50 @@ export class Composer {
     return [leftPlaced, rightPlaced]
   }
 
-  /** Frames open below, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand level
-   *  in equal cells, and each bar runs through every leg and past the outer two, as in 册 and 冄. */
+  /** One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one with
+   *  no 𦉫 sets two stems (丨) in 冂. Null where the glyphs are excluded or missing. */
+  barredFrame(ch, box) {
+    const whole = (name, target) => {
+      const glyph = this.excluded(name) ? null : this.glyph(name)
+      return glyph && placed(glyph, glyph.box, target, this.ink(name), `glyph ${name}`)
+    }
+    const own = whole(ch, box)
+    if (own) return [own]
+    if (this.excluded(ch) || (ch !== '⺆' && ch !== '𦉫')) return null
+    const frame = whole('冂', box)
+    if (!frame || ch === '⺆') return frame && [frame]
+    const stem = this.excluded('丨') ? null : this.glyph('丨')
+    if (!stem) return null
+    const w = box[2] - box[0], h = box[3] - box[1]
+    const top = inkBounds([frame])[3] - 0.06 * h, half = (stem.box[2] - stem.box[0]) * STEM_PRESS * Math.min(1, w / (frame.source[2] - frame.source[0])) / 2
+    return [frame, ...INNER_STEMS.at.map(share => {
+      const x = box[0] + share * w
+      const inner = placed(stem, stem.box, [x - half, box[1] + INNER_STEMS.foot * h, x + half, top], this.ink('丨'), 'glyph 丨')
+      // Weighted by itself a bare stem is brought back to a freestanding one's width.
+      inner.fixed = true
+      return inner
+    })]
+  }
+
+  /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
+   *  level in equal cells, and each bar runs through every leg and past the outer two, as in 册 and
+   *  冄. A character that is such frames and bars already takes the new bars among its own (⿻册一). */
   barredFrames(children, region) {
     const found = barredFrameParts(children)
-    if (!found || this.excluded('一') || found.frames.some(ch => this.excluded(ch))) return null
-    const bar = this.glyph('一'), glyphs = found.frames.map(ch => this.glyph(ch))
-    if (!bar || glyphs.some(glyph => !glyph)) return null
-    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
-    const left = x0 + BAR_REACH * w, span = w * (1 - 2 * BAR_REACH), n = glyphs.length
-    const cell = span / (n + FRAME_GAP * (n - 1))
-    const frames = glyphs.map((glyph, i) => {
+    if (!found || this.excluded('一') || (found.whole && this.excluded(found.whole))) return null
+    const bar = this.glyph('一')
+    if (!bar) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0, n = found.frames.length
+    const left = x0 + BAR_REACH * w, cell = w * (1 - 2 * BAR_REACH) / (n + FRAME_GAP * (n - 1))
+    const drawn = found.frames.map((ch, i) => {
       const at = left + i * cell * (1 + FRAME_GAP)
-      return placed(glyph, glyph.box, [at, y0, at + cell, y1], this.ink(found.frames[i]), `glyph ${found.frames[i]}`)
+      return this.barredFrame(ch, [at, y0, at + cell, y1])
     })
+    if (!drawn.every(Boolean)) return null
+    const frames = drawn.flat()
     const [bx0, by0, bx1, by1] = bar.box, sx = w / Math.max(bx1 - bx0, 1), sy = Math.min(1, Math.sqrt(sx))
-    const contours = BAR_HEIGHTS[found.bars].flatMap(share => {
+    const heights = (found.frames[0] === '凵' ? BAR_HEIGHTS_OPEN_ABOVE : BAR_HEIGHTS)[found.bars]
+    const contours = heights.flatMap(share => {
       const cy = y0 + share * h
       const move = points => points.map((v, i) => i % 2 ? cy + (v - (by0 + by1) / 2) * sy : x0 + (v - bx0) * sx)
       return bar.contours.map(c => {
