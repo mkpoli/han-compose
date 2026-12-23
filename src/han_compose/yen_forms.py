@@ -319,3 +319,24 @@ def on_yen(old: tuple[Master, Master], box: Box, yen: tuple[Master, Master],
         return [low + (p - start) * (high - low) / (end - start) for p in drawn]
 
     return master(0), master(1)
+
+
+def dan_dot(points: list[np.ndarray]) -> int | None:
+    """Which contour of 丹 is its dot: small, solid and in the middle of the upper half; None where
+    none stands alone."""
+    boxes = [(*p.min(axis=0), *p.max(axis=0)) for p in points]
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    turns = [float(np.dot(p[:, 0], np.roll(p[:, 1], -1)) - np.dot(np.roll(p[:, 0], -1), p[:, 1])) for p in points]
+    # A counter runs against the outline round it.
+    solid = np.sign(max(turns, key=abs))
+    found = [i for i, b in enumerate(boxes)
+             if np.sign(turns[i]) == solid and b[2] - b[0] < (x1 - x0) / 2 and b[3] - b[1] < (y1 - y0) / 2
+             and b[1] + b[3] > y0 + y1 and abs(b[0] + b[2] - x0 - x1) < 0.4 * (x1 - x0)]
+    return found[0] if len(found) == 1 else None
+
+
+def opened_room(room: Box, box: Box) -> Box:
+    """The opening of ⿸ let out to a part's own seat over its two open sides: the outer part ends
+    there, and what it covers need not."""
+    return room[0], min(room[1], box[1]), max(room[2], box[2]), room[3]

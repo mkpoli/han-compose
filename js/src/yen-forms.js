@@ -348,5 +348,29 @@ export function yenSources(node) {
   const lid = jiongLid(node)
   const drawn = lid ?? node
   const own = drawn === '円' || (Array.isArray(drawn) && drawn[2] === '円')
-  return [...(own ? ['円', '靑', '冂'] : []), ...(lid ? ['冂', '丶', '一'] : [])]
+  return [...(own ? ['円', '靑', '冂'] : []), ...(lid ? ['冂', '丶', '一', '丹'] : [])]
 }
+
+/** Which contour of 丹 is its dot: small, solid and in the middle of the upper half; -1 where none stands alone.
+ * @param {Glyph} dan @returns {number} */
+export function danDot(dan) {
+  const boxes = dan.contours.map(c => pointsBox(c.light)), [x0, y0, x1, y1] = union(boxes)
+  const turns = dan.contours.map(({ light: p }) => {
+    let sum = 0
+    for (let i = 0; i < p.length; i += 2) {
+      const j = (i + 2) % p.length
+      sum += p[i] * p[j + 1] - p[j] * p[i + 1]
+    }
+    return sum
+  })
+  // A counter runs against the outline round it.
+  const solid = Math.sign(turns.reduce((most, a) => Math.abs(a) > Math.abs(most) ? a : most, 0))
+  const found = boxes.flatMap((b, i) => Math.sign(turns[i]) === solid && b[2] - b[0] < (x1 - x0) / 2 && b[3] - b[1] < (y1 - y0) / 2
+    && b[1] + b[3] > y0 + y1 && Math.abs(b[0] + b[2] - x0 - x1) < 0.4 * (x1 - x0) ? [i] : [])
+  return found.length === 1 ? found[0] : -1
+}
+
+/** The opening of ⿸ let out to a part's own seat over its two open sides: the outer part ends
+ *  there, and what it covers need not.
+ * @param {number[]} room @param {number[]} box */
+export const openedRoom = (room, box) => [room[0], Math.min(room[1], box[1]), Math.max(room[2], box[2]), room[3]]

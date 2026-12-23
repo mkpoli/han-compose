@@ -66,10 +66,12 @@ from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
 from .yen_forms import (
+    dan_dot,
     draws_yen,
     is_dot_bar,
     jiong_lid,
     on_yen,
+    opened_room,
     wall_bar,
     yen_cells,
     yen_foot,
@@ -8038,7 +8040,11 @@ class Composer:
             bar_char = self._face_stroke(child[2])
             plain = self.font.glyph("一") if "一" not in self.exclude else None
             bar_glyph = (plain or self.font.glyph(bar_char)) if bar_char not in self.exclude else None
-            dot_glyph = self.font.glyph("丶") if "丶" not in self.exclude else None
+            # The dot of 丹 is drawn for such an opening; 丶 pressed into it would be thin.
+            dan = None if self.exclude & {"丶", "丹"} else self.font.glyph("丹")
+            at = dan_dot([c.light for c in dan.contours]) if dan is not None else None
+            own = dan.split([at])[0] if at is not None else None
+            dot_glyph = own or (self.font.glyph("丶") if "丶" not in self.exclude else None)
             if bar_glyph is None or dot_glyph is None:
                 return None
             bar_cy = ry0 + 0.48 * rh if bar_at is None else outer_box[1] + bar_at * outer_h
@@ -8060,7 +8066,8 @@ class Composer:
             uh = max(ry1 - by1, 1.0)
             dot_w = max(dot_glyph.box[2] - dot_glyph.box[0], 1.0)
             dot_h = max(dot_glyph.box[3] - dot_glyph.box[1], 1.0)
-            scale = min((0.38 * rw) / dot_w, (0.58 * uh) / dot_h)
+            scale = (min((0.45 * rw) / dot_w, (0.72 * uh) / dot_h, 1.15) if own is not None
+                     else min((0.38 * rw) / dot_w, (0.58 * uh) / dot_h))
             w, h = dot_w * scale, dot_h * scale
             cx, cy = (rx0 + rx1) / 2.0, by1 + 0.52 * uh
             dot_part = Placed(dot_glyph, dot_glyph.box, (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0), native=self.ink("丶"), origin="glyph 丶")

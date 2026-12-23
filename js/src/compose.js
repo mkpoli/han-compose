@@ -71,7 +71,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, onYen, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -9962,7 +9962,10 @@ export class Composer {
         if (dotBar) {
           const barChar = child[2]
           const barGlyph = !this.excluded(barChar) ? ((this.excluded('一') ? null : this.glyph('一')) ?? this.glyph(barChar)) : null
-          const dotGlyph = !this.excluded('丶') ? this.glyph('丶') : null
+          // The dot of 丹 is drawn for such an opening; 丶 pressed into it would be thin.
+          const dan = this.excluded('丶') || this.excluded('丹') ? null : this.glyph('丹'), at = dan ? danDot(dan) : -1
+          const own = at >= 0 ? cutContours(dan, [at]) : null
+          const dotGlyph = own ?? (!this.excluded('丶') ? this.glyph('丶') : null)
           if (barGlyph && dotGlyph) {
             const barCy = barAt === null ? ry0 + 0.48 * rh : outerBox[1] + barAt * outerH
             const bar = wallBar(barGlyph, outer, outerBox, barCy, Math.min(1, outerH / 760))
@@ -9973,7 +9976,7 @@ export class Composer {
             const uh = Math.max(ry1 - by1, 1)
             const dotW = Math.max(dotGlyph.box[2] - dotGlyph.box[0], 1)
             const dotH = Math.max(dotGlyph.box[3] - dotGlyph.box[1], 1)
-            const scale = Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
+            const scale = own ? Math.min((0.45 * rw) / dotW, (0.72 * uh) / dotH, 1.15) : Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
             const w = dotW * scale, h = dotH * scale
             const cx = (rx0 + rx1) / 2, cy = by1 + 0.52 * uh
             const dotPart = placed(dotGlyph, dotGlyph.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink('丶'), 'glyph 丶')
