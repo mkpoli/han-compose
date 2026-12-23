@@ -311,6 +311,8 @@ it('caps compact bottom feet in ternary ⿳ stacks by median B host height while
   const footBox = out.parts[2].box
   // Compact bottom foot stays <= ~26% of em height (capped from ~33%+).
   expect((footBox[3] - footBox[1]) / 1000).toBeLessThan(0.28)
+  // Surplus from capping 八 goes to 目 (not to the flat middle bar 一), so 目 stays tall (> 46% em).
+  expect(out.parts[0].box[3] / 1000).toBeGreaterThan(0.46)
   // Symmetric stack (same top and bottom: ⿳八一八) skips the asymmetric bottom cap,
   // so its top band matches the uncapped layout without B hosts.
   const noHosts = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
