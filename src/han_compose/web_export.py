@@ -629,10 +629,10 @@ def kin_table(composer: C.Composer, lower: dict[str, dict[str, list[list]]], log
             "KIN_OUTER_HOSTS": C.KIN_OUTER_HOSTS, "KIN_TRIED": C.KIN_TRIED, "KIN_NARROW": C.KIN_NARROW}
 
 
-def sibling_table(composer: C.Composer, log=print) -> dict:
+def sibling_table(composer: C.Composer, log=print, only: set[str] | None = None) -> dict:
     """The hosts `Composer._sibling_for_group` reads, `SIBLINGS`: every character a sequence with one
     or two leaves of a sibling group (夂/夊/攵/文/攴) describes, as itself or inside an operand, cut
-    without the strictness the host lists ask for."""
+    without the strictness the host lists ask for. `only` limits the characters."""
     groups = [set(group) for group in composer._SIBLING_GROUPS]
 
     def leaves(node, group) -> int:
@@ -652,7 +652,7 @@ def sibling_table(composer: C.Composer, log=print) -> dict:
 
     hosts: dict[str, dict] = {}
     for written, char in sorted(composer.by_sequence.items()):
-        if len(char) != 1 or not composer.font.own(char):
+        if len(char) != 1 or only is not None and char not in only or not composer.font.own(char):
             continue
         try:
             tree = C.parse(written)
@@ -1353,7 +1353,7 @@ def _export(composer: C.Composer, out: Path, joyo: list[str] | None = None, pari
         _replace(out / WORK / KIN, _dump(kin_table(composer, kin_lower(composer, lambda place, operand: (place, operand) in lists), log)))
 
     if not (out / WORK / SIBLINGS).exists():
-        _replace(out / WORK / SIBLINGS, _dump(sibling_table(composer, log)))
+        _replace(out / WORK / SIBLINGS, _dump(sibling_table(composer, log, only)))
 
     # Records: every operand the index holds, every character a sequence describes, every
     # character with a known IDS sequence (so styles without fallback fonts can still compose
@@ -1579,11 +1579,12 @@ def add(composer: C.Composer, out: Path, keys: Iterable[str], name: str, root: P
     return {"keys": len(wanted), "new": len(new), "shards": shards, "probe": len(probe)}
 
 
-def _addable(composer: C.Composer, out: Path, name: str, root: Path | None) -> tuple[str, dict, dict | None]:
+def _addable(composer: C.Composer, out: Path, name: str, root: Path | None, release: bool = True) -> tuple[str, dict, dict | None]:
     """The checks before anything is added to the finished export in `out` (`add`, `add_kin`, `add_siblings`): a
     known, clean commit, a finished folder or one whose `PENDING` addition is this set from this
     commit, the folder's fonts, layout and KanjiVG, its format and style. Returns the commit, the
-    manifest and the pending addition, if any."""
+    manifest and the pending addition, if any. `release` False lets the han-decompose release differ,
+    for an addition that checks the glyphs its cuts index itself."""
     from .vocab import ROOT
 
     commit, dirty = _version(root or ROOT)
@@ -1598,6 +1599,8 @@ def _addable(composer: C.Composer, out: Path, name: str, root: Path | None) -> t
     stamp = json.loads(marker.read_text(encoding="utf-8"))
     inputs = _inputs(composer)
     for field, value in inputs.items():
+        if field == "decompose_stamp" and not release:
+            continue
         if stamp.get(field) != value:
             raise AddError(f"{field} differs from the folder's: {stamp.get(field)} against {value}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -1661,7 +1664,7 @@ def add_siblings(composer: C.Composer, out: Path, root: Path | None = None, dry_
     of `_addable`, for `export-web-pack` to publish with the version `+siblings`. The table names
     contours by their index: a host whose glyph the folder records otherwise, or not at all, is left
     out. Returns `{"hosts", "left"}`: the characters the table holds and those left out."""
-    commit, manifest, pending = _addable(composer, out, "siblings", root)
+    commit, manifest, pending = _addable(composer, out, "siblings", root, release=False)
     if pending is None and "siblings" in manifest["files"]:
         log("the folder holds its sibling table")
         return {"hosts": 0, "left": 0}
@@ -1683,6 +1686,8 @@ def add_siblings(composer: C.Composer, out: Path, root: Path | None = None, dry_
         return result
     pending = pending or {"shards": {}, "added": {"set": "siblings", "commit": commit, "keys": result["hosts"], "probe": result["hosts"] + len(left)},
                           **{k: manifest["files"]["records"][k] for k in ("bytes", "entries")}}
+    if (notice := _decompose_notice(composer, out)) is not None:
+        pending["source"] = {**notice, "fields": [SIBLINGS]}
     _replace(out / PENDING, _dump(pending))
     (out / ".complete").unlink(missing_ok=True)
     _replace(out / WORK / SIBLINGS, _dump(table))
@@ -1970,6 +1975,13 @@ def _pack_pending(out: Path, manifest: dict, log, changed: list[str]) -> dict:
     _write_variants(out, manifest, [key for key in pending.get("variants", []) if (out / record_work(key)).exists()])
     _publish_kin(out, manifest)
     _publish_siblings(out, manifest)
+    if source := pending.get("source"):
+        sources = manifest.setdefault("licences", {}).setdefault("sources", [])
+        known = next((s for s in sources if s.get("url") == source["url"]), None)
+        if known is None:
+            sources.append(source)
+        elif SIBLINGS not in known["fields"]:
+            known["fields"].append(SIBLINGS)
     entry = {**pending["added"], "shards": len(changed)}
     if manifest.get("added", [None])[-1] != entry:
         manifest.setdefault("added", []).append(entry)
