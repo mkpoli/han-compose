@@ -1983,6 +1983,7 @@ ER_TOP = 0.18
 ER_FOOT = 0.18
 #: How much wider 儿's foot must be than 八's in a face before a cut is read by it.
 ER_GAP = 0.08
+XIAO_GAP = 0.06
 STROKE_EVIDENCE = 4
 #: How much an instance taken whole is ranked down per e-fold its area must grow.
 GROWN = 1.0
@@ -3744,7 +3745,8 @@ class Composer:
             for step in path:
                 here = here[1 + step]
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
-                    _has_top_er(child) and not self._er_agrees(piece, child)
+                    (_has_top_er(child) and not self._er_agrees(piece, child))
+                    or (_has_top_xiao(child) and not self._xiao_agrees(piece, child))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -3788,6 +3790,70 @@ class Composer:
             if (float(c.light[:, 0].min()) + float(c.light[:, 0].max())) / 2 > cut_x
         )
         return right > len(g_shu.contours)
+
+    @cached_property
+    def _xiao_threshold(self) -> float | None:
+        """The hook threshold between this face's 小 (hooked) and 𡭔 (hookless), or None where 小 has no hook."""
+        if "小" in self.exclude:
+            return None
+        try:
+            xiao = self.font.glyph("小")
+        except LookupError:
+            return None
+        if xiao is None:
+            return None
+        a = _xiao_hook(xiao, xiao.box)
+        if a is None or a < XIAO_GAP:
+            return None
+        straight = None
+        if "𡭔" not in self.exclude:
+            try:
+                straight = self.font.glyph("𡭔")
+            except LookupError:
+                straight = None
+        b = _xiao_hook(straight, straight.box) if straight is not None else None
+        if b is not None and a - b >= XIAO_GAP:
+            return (a + b) / 2
+        if b is None:
+            return a / 2
+        return None
+
+    def _xiao_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none."""
+        if not _has_top_xiao(node):
+            return True
+        threshold = self._xiao_threshold
+        if threshold is None:
+            return True
+
+        def check(piece: Part, child: Node, box: Box) -> bool:
+            if isinstance(child, str):
+                if child not in ("小", "𡭔"):
+                    return True
+                hook = _xiao_hook(piece, box)
+                if hook is None:
+                    return False
+                return hook >= threshold if child == "小" else hook < threshold
+            if not isinstance(child, tuple):
+                return True
+            axis = AXIS.get(child[0])
+            if axis is None or len(child) < 2:
+                return True
+            children = child[1:]
+            span = (box[axis + 2] - box[axis]) / len(children)
+            for i, operand in enumerate(children):
+                if i and not isinstance(operand, tuple):
+                    continue
+                sub = list(box)
+                if axis == 1:
+                    sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
+                else:
+                    sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
+                if not check(piece, operand, tuple(sub)):
+                    return False
+            return True
+
+        return check(part, node, part.box)
 
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
@@ -5249,7 +5315,8 @@ class Composer:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
             if (isinstance(node, tuple) and glyph is not None and tree is not None
-                    and (not self._er_agrees(glyph, tree) or not self._shu_agrees(glyph, tree))):
+                    and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
+                         or not self._shu_agrees(glyph, tree))):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
@@ -8064,6 +8131,84 @@ def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
         elif cx > x0 + 0.38 * w and cy > y0 + 0.50 * h:
             kept.append(contour)
     return Part(kept) if len(kept) == 2 else None
+
+
+def _has_top_xiao(node: Node) -> bool:
+    """Whether a linear node holds 小 or 𡭔 at a split whose box is reliable."""
+    if node in ("小", "𡭔"):
+        return True
+    if not isinstance(node, tuple) or node[0] not in AXIS or len(node) < 2:
+        return False
+    return _has_top_xiao(node[1]) or any(
+        isinstance(child, tuple) and _has_top_xiao(child) for child in node[2:])
+
+
+def _xiao_hook(part: Part, box: Box) -> float | None:
+    """Leftward hook protrusion at the bottom of the center vertical stroke of 小/𡭔 in `box`,
+    as a share of the ink width. Traces the center stem downward and stops before any horizontal
+    crossbar (such as 冋's top bar in 尙)."""
+    if not part.contours or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    mask = fill(_rings(part.contours, [c.light for c in part.contours], steps=6), ER_RASTER, box).astype(bool)
+    ys, xs = np.nonzero(mask)
+    if not len(ys):
+        return None
+    ink = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    rows, cols = ink.shape
+    if rows < 4 or cols < 4:
+        return None
+    row_at = np.linspace(0, rows - 1, ER_SIZE).astype(int)
+    col_at = np.linspace(0, cols - 1, ER_SIZE).astype(int)
+    grid = ink[np.ix_(row_at, col_at)]
+
+    def runs_in(r: int) -> list[tuple[int, int]]:
+        out: list[tuple[int, int]] = []
+        c = 0
+        while c < ER_SIZE:
+            if not grid[r, c]:
+                c += 1
+                continue
+            start = c
+            while c < ER_SIZE and grid[r, c]:
+                c += 1
+            out.append((start, c - 1))
+        return out
+
+    seed: tuple[int, tuple[int, int]] | None = None
+    for r in range(int(0.35 * ER_SIZE)):
+        cands = [
+            run for run in runs_in(r)
+            if 0.32 * ER_SIZE <= (run[0] + run[1]) / 2 <= 0.68 * ER_SIZE
+            and (run[1] - run[0]) <= 0.35 * ER_SIZE
+        ]
+        if cands:
+            cands.sort(key=lambda run: abs((run[0] + run[1]) / 2 - ER_SIZE / 2))
+            seed = (r, cands[0])
+            break
+    if seed is None:
+        return None
+    r0, cur = seed
+    traced: list[tuple[int, int, int]] = [(r0, cur[0], cur[1])]
+    for r in range(r0 + 1, ER_SIZE):
+        ov = [run for run in runs_in(r) if run[1] >= cur[0] - 1 and run[0] <= cur[1] + 1]
+        if not ov:
+            break
+        cur = (min(x[0] for x in ov), max(x[1] for x in ov))
+        traced.append((r, cur[0], cur[1]))
+    if len(traced) < int(0.30 * ER_SIZE):
+        return None
+    n = len(traced)
+    shaft = traced[int(0.15 * n):max(int(0.15 * n) + 1, int(0.50 * n))]
+    shaft_l = float(np.median([x[1] for x in shaft]))
+    shaft_r = float(np.median([x[2] for x in shaft]))
+    max_ext = 0.0
+    for _, rl, rr in traced[int(0.45 * n):]:
+        if rr - shaft_r > 0.12 * ER_SIZE:
+            break
+        ext = (shaft_l - rl) / ER_SIZE
+        if ext > max_ext:
+            max_ext = ext
+    return max_ext
 
 
 def _has_top_er(node: Node) -> bool:
