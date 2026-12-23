@@ -175,6 +175,7 @@ export declare class Composer {
         witnesses: string[];
     } | null;
     standaloneShiTop(text: any): {
+        radical: string;
         id: string;
         text: string;
         component: string;
