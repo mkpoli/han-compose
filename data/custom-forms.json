@@ -28,10 +28,10 @@
    "id": "zi-tools",
    "title": "Yi Bai IDS, ids_lv1.txt",
    "author": "Yi Bai (白易)",
-   "url": "https://github.com/yi-bai/ids/blob/da1e9f8a09e2ec8faaf176bac99203f978282041/ids_lv1.txt",
-   "edition": "da1e9f8a09e2ec8faaf176bac99203f978282041",
+   "url": "https://github.com/yi-bai/ids/blob/2f5edf58fe49e4a0dcaba73097756c5f0172da07/ids_lv1.txt",
+   "edition": "2f5edf58fe49e4a0dcaba73097756c5f0172da07",
    "licence": "MIT",
-   "sha256": "51f78d7d84f52fd73e5bc155c2239b737c58ce627d446894a809f1a36547ae18"
+   "sha256": "7bd8a7c5908e027645bc688e37c8e14ebb61139eed8b4ece3e93fe37b8c756a0"
   },
   {
    "id": "bai-ids",
@@ -3421,8 +3421,8 @@
    "character": "",
    "description": "厂 with hooked stroke (ECEA)",
    "status": "confirmed",
-   "uses": 49,
-   "used_in": "皮𤗕𨬀𪭃𭦁𱥽𠮈𥈠𥳁𥹐爲虍虛𠁅𠙚𠟵𠧘𠩳𠭗𡐍𡥋𢧝𣤝𣿼𤋛𥇨𥟃𦈾𦴱𧆬𧇩𧑺𧮸𨫶𨭲𩎐𪩽𭛄𭬍𭱐𮆔𮓗𮓝𮓟𮓢𱀭𱨪𱩦𱯊",
+   "uses": 48,
+   "used_in": "皮𤗕𨬀𪭃𭦁𱥽𠮈𥈠𥳁𥹐虍虛𠁅𠙚𠟵𠧘𠩳𠭗𡐍𡥋𢧝𣤝𣿼𤋛𥇨𥟃𦈾𦴱𧆬𧇩𧑺𧮸𨫶𨭲𩎐𪩽𭛄𭬍𭱐𮆔𮓗𮓝𮓟𮓢𱀭𱨪𱩦𱯊",
    "equivalents": [
     {
      "in": "babelstone",
@@ -44246,8 +44246,8 @@
    "character": "",
    "description": "",
    "status": "candidate",
-   "uses": 1,
-   "used_in": "𠃑",
+   "uses": 2,
+   "used_in": "𠃑㇥",
    "equivalents": [
     {
      "in": "babelstone",
@@ -45349,6 +45349,23 @@
      "relation": "candidate"
     }
    ]
+  },
+  {
+   "id": "X-02059",
+   "entity": "&X-02059;",
+   "char": "U+F080B",
+   "babelstone": "",
+   "chise": "",
+   "zi_tools": "",
+   "expression": "⿵⿻人𠔼口 ⿵冂夻 ⿻冂夻",
+   "subtractions": "㇯𠹧立",
+   "character": "",
+   "description": "bottom of 𠹧 (U+20E67)",
+   "status": "editorial",
+   "uses": 6,
+   "used_in": "𠹧𠾃𠿧𡂦𡃬𥫐",
+   "equivalents": [],
+   "of": []
   }
  ]
 }

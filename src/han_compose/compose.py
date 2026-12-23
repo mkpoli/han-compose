@@ -3746,7 +3746,7 @@ class Composer:
                 here = here[1 + step]
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
-                    or (_has_top_xiao(child) and not self._xiao_agrees(piece, child))
+                    or (_has_xiao(child) and not self._xiao_agrees(piece, child))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -3819,8 +3819,8 @@ class Composer:
         return None
 
     def _xiao_agrees(self, part: Part, node: Node) -> bool:
-        """Whether `part`, drawn for `node`, gives its topmost 小 a leftward hook and its topmost 𡭔 none."""
-        if not _has_top_xiao(node):
+        """Whether `part`, drawn for `node`, gives every 小 a leftward hook and every 𡭔 none."""
+        if not _has_xiao(node):
             return True
         threshold = self._xiao_threshold
         if threshold is None:
@@ -3834,23 +3834,30 @@ class Composer:
                 if hook is None:
                     return False
                 return hook >= threshold if child == "小" else hook < threshold
-            if not isinstance(child, tuple):
+            if not isinstance(child, tuple) or len(child) < 2:
                 return True
-            axis = AXIS.get(child[0])
-            if axis is None or len(child) < 2:
+            op = child[0]
+            axis = AXIS.get(op)
+            if axis is not None:
+                children = child[1:]
+                span = (box[axis + 2] - box[axis]) / len(children)
+                for i, operand in enumerate(children):
+                    if not _has_xiao(operand):
+                        continue
+                    sub = list(box)
+                    if axis == 1:
+                        sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
+                    else:
+                        sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
+                    if not check(piece, operand, tuple(sub)):
+                        return False
                 return True
-            children = child[1:]
-            span = (box[axis + 2] - box[axis]) / len(children)
-            for i, operand in enumerate(children):
-                if i and not isinstance(operand, tuple):
-                    continue
-                sub = list(box)
-                if axis == 1:
-                    sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
-                else:
-                    sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
-                if not check(piece, operand, tuple(sub)):
-                    return False
+            if len(child) == 3:
+                inner = _xiao_enclosure_inner(op, box)
+                if inner is not None and _has_xiao(child[2]):
+                    return check(piece, child[2], inner)
+            if op == "⿻":
+                return all(not _has_xiao(operand) or check(piece, operand, box) for operand in child[1:])
             return True
 
         return check(part, node, part.box)
@@ -4079,12 +4086,51 @@ class Composer:
                 out.setdefault(form, []).append(char)
         return out
 
+    #: Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E.
+    _KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
+    _KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
+
+    def _kangxi_yu_top_cut(self, box: Box) -> tuple[Host, int] | None:
+        """Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form)."""
+        best: tuple[Host, int] | None = None
+        best_stretch = float("inf")
+        for char, min_y in self._KANGXI_YU_TOP_DONORS:
+            if char in self.exclude or not self.font.own(char):
+                continue
+            glyph = self.font.glyph(char)
+            if glyph is None:
+                continue
+            top = [c for c in glyph.contours if c.light[:, 1].min() > min_y]
+            if len(top) < 6:
+                continue
+            piece = Part(top)
+            if piece.box[2] - piece.box[0] <= 500 or piece.box[3] - piece.box[1] <= 200:
+                continue
+            stretch = self._stretch(piece.box, box)
+            if stretch < best_stretch:
+                best_stretch = stretch
+                best = (Host(char, [piece], glyph.box, 0.0, whole=True, op="⿱"), 0)
+        return best
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
+        if self.hosted and isinstance(node, str) and node in self._KANGXI_YU and op in ("⿱", "⿳") and index == 0:
+            style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+            if style in ("sans", "serif"):
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
+            else:
+                base_host = self._host(op, index, "羽", siblings, box, placed)
+                if base_host is not None:
+                    return base_host
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
@@ -5339,8 +5385,12 @@ class Composer:
                 leaf_instance = self._instance(encoded, region)
                 if leaf_instance is not None:
                     return [leaf_instance]
+            ink_key = encoded
+            if glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is not None and not (squeezed and tree is not None):
-                return [self._place(glyph, region, self.ink(encoded), f"glyph {encoded}")]
+                return [self._place(glyph, region, self.ink(ink_key), f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # A character whose sequence leads back to itself is not expanded again.
@@ -5355,9 +5405,13 @@ class Composer:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
             glyph = self._leaf_glyph(node)
+            ink_key = node
+            if glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
-            return [self._place(glyph, region, self.ink(node), f"glyph {node}")]
+            return [self._place(glyph, region, self.ink(ink_key), f"glyph {node}")]
         # A description headed by a cover draws its cover and what stands under it: a whole
         # instance scaled into the box skips the roof's own rules (冗 from a cut of 殻).
         cover_head = isinstance(node[1], str) and node[1] in covers()
@@ -5627,6 +5681,7 @@ class Composer:
             "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
+            else "羽" if k in self._KANGXI_YU
             else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
@@ -8133,14 +8188,38 @@ def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
     return Part(kept) if len(kept) == 2 else None
 
 
-def _has_top_xiao(node: Node) -> bool:
-    """Whether a linear node holds 小 or 𡭔 at a split whose box is reliable."""
+def _has_xiao(node: Node) -> bool:
+    """Whether `node` contains 小 or 𡭔 anywhere in its tree."""
     if node in ("小", "𡭔"):
         return True
-    if not isinstance(node, tuple) or node[0] not in AXIS or len(node) < 2:
+    if not isinstance(node, tuple) or len(node) < 2:
         return False
-    return _has_top_xiao(node[1]) or any(
-        isinstance(child, tuple) and _has_top_xiao(child) for child in node[2:])
+    return any(_has_xiao(child) for child in node[1:])
+
+
+def _xiao_enclosure_inner(op: str, box: Box) -> Box | None:
+    """Approximate inner sub-box of an enclosure operator for whole-glyph 小/𡭔 checking."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if op == "⿴":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿵":
+        return (x0 + 0.15 * w, y0, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿶":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1)
+    if op == "⿷":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1, y1 - 0.15 * h)
+    if op == "⿸":
+        return (x0 + 0.18 * w, y0, x1, y1 - 0.18 * h)
+    if op == "⿹":
+        return (x0, y0, x1 - 0.18 * w, y1 - 0.18 * h)
+    if op == "⿺":
+        return (x0 + 0.18 * w, y0 + 0.18 * h, x1, y1)
+    if op == "⿼":
+        return (x0, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿽":
+        return (x0, y0 + 0.18 * h, x1 - 0.18 * w, y1)
+    return None
 
 
 def _xiao_hook(part: Part, box: Box) -> float | None:
