@@ -4504,10 +4504,29 @@ export class Composer {
     if (!explicit && outer !== '乚' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h))) return null
     if (this.bySequence(keyOf(node))) return null
     // Resolve the face's own stroke cuts (or atomic native component form, e.g. Regular/Fangsong 𲋄)
-    // before considering a fallback outline.
+    // before considering a fallback outline. For ⿺𲋄X, lift the sweeping-floor 半包圍 frame directly
+    // from native 𫗀 (falling back to 𫖿) so Sans/Serif/Woodblock/Pen-writing also sweep underneath
+    // the inner operand instead of using standalone 𲋄's short tick.
     const openStem = outer === '乚' && this.ruleOn('bare-hook-layout')
+    let u322c4Frame = null
+    if (!explicit && outer === '𲋄') {
+      for (const donor of ['𫗀', '𫖿', '𫖼']) {
+        if (this.excluded(donor)) continue
+        const host = this.glyph(donor)
+        if (!host?.contours?.length) continue
+        const [x0, y0, x1, y1] = host.box
+        const kept = host.contours.filter(c => {
+          const b = pointsBox(c.light)
+          return b[0] <= x0 + 0.10 * (x1 - x0) && b[1] <= y0 + 0.10 * (y1 - y0)
+        })
+        if (kept.length === 1 && kept.length < host.contours.length) {
+          const part = derived(host, kept)
+          if (hookFloor(part, true)) { u322c4Frame = part; break }
+        }
+      }
+    }
     const declaredHook = !explicit && isAtomicForm(outer, this.fontStyle) ? this.declaredParts(outer, this.face)?.[0]?.part ?? null : null
-    let glyph = explicit ? null : declaredHook ?? (outer === '乚' && !openStem ? this.glyph(outer)
+    let glyph = explicit ? null : u322c4Frame ?? declaredHook ?? (outer === '乚' && !openStem ? this.glyph(outer)
       : this.drawnGlyph(outer) ?? this.borrowedGlyph(outer))
     let topCount = 0
     if (!glyph) {
@@ -4523,7 +4542,7 @@ export class Composer {
       if (!glyph) return null
       topCount = cap.contours.length
     }
-    const hook = hookFloor(glyph, openStem)
+    const hook = hookFloor(glyph, openStem || Boolean(u322c4Frame))
     if (!hook) return null
     const place = (part, char) => {
       const target = mapped(part.box, glyph.box, region)

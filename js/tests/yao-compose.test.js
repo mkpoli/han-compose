@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Composer, parseTree } from '../src/compose.js'
 import { componentParts, componentRecord, isComponentForm } from '../src/component-forms.js'
 import { hasCustomComponent } from '../src/custom-forms.js'
+import { commands, makePart } from '../src/geometry.js'
 import { composerPreview } from '../src/index.js'
 import { createSource } from '../src/loader.js'
 import { u26201Forms } from '../src/yao-forms.js'
@@ -115,4 +116,32 @@ test('{42} resolves to 彐, {43} resolves to ⺕ (cutting 雪 bottom when absent
   expect(xueBot?.G?._part?.contours).toHaveLength(1)
   // Reframed into 彐's em-box so overlay placement matches standalone ⺕.
   expect(xueBot?.G?.b).toEqual(wb.rec('彐')?.G?.b)
+})
+
+test('⿺𲋄X lifts the sweeping-floor 半包圍 frame from native 𫗀/𫖿/𫖼', async () => {
+  // Synthetic 𫗀 with a single L-shaped sweeping floor contour (left + bottom + upward hook tip) and an inner contour.
+  const floorPts = [40, 800, 120, 800, 120, 40, 880, 40, 880, 160, 940, 160, 940, -60, 40, -60]
+  const innerPts = [540, 200, 880, 200, 880, 760, 540, 760]
+  const hostPart = makePart([
+    { ops: commands('MLLLLLLL'), light: floorPts, heavy: floorPts },
+    { ops: commands('MLLL'), light: innerPts, heavy: innerPts },
+  ])
+  const outer = { ...character('𲋄', [[80, -40, 880, 760]]), P: [] }
+  const host = { s: '⿺𲋄海', G: { b: hostPart.box, p: [], v: 1, _part: hostPart } }
+  const mo = character('末', [[120, -40, 880, 780]])
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, '𲋄': outer, '𫗀': host, '末': mo })),
+    ...shards('g', [['𲋄', outer], ['𫗀', host], ['末', mo]]),
+  }
+  const source = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
+  await source.ready()
+  await source.load(source.filesOf(['𲋄', '𫗀', '末']))
+  source.store().rec('𫗀', true).G._part = hostPart
+  const c = new Composer(source.store(), { fontStyle: 'sans' })
+  const hooked = c.hookFrame(['⿺', '𲋄', '末'], [0, -120, 1000, 880], true)
+  expect(hooked).not.toBeNull()
+  // The lifted frame spans the full width (proper 半包圍) and seats 末 above the floor.
+  expect(hooked.parts[0].target[2] - hooked.parts[0].target[0]).toBeGreaterThan(800)
+  expect(hooked.room[1]).toBeGreaterThan(hooked.parts[0].target[1])
 })
