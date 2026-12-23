@@ -7053,12 +7053,18 @@ class Composer:
             or (want == "&VR-5902-06;" and "文" in self.exclude)
         ):
             return None
-        if op == "⿰" and before is not None and want in ("夊", "&VR-5902-02;", "文", "&VR-5902-06;"):
-            # 攵 leaves its upper left open and tucks under its neighbour; these forms fill that
-            # corner, so the slot starts clear of the neighbour, giving up at most a fifth of its width.
+        if op == "⿰" and before is not None and want in ("&VR-5902-02;", "&VR-5902-06;"):
+            # The hook fills the corner 攵 leaves open, so the slot starts clear of the neighbour's
+            # ink at the hook's height, giving up at most a tenth of its width.
             x0, y0, x1, y1 = target
-            clear = before.target[2] - 0.05 * (x1 - x0)
-            target = (max(x0, min(clear, x0 + 0.2 * (x1 - x0))), y0, x1, y1)
+            (sx0, sy0, sx1, sy1), (tx0, ty0, tx1, ty1) = before.source, before.target
+            pts = np.concatenate([c.light for c in before.part.contours])
+            xs = tx0 + (pts[:, 0] - sx0) * (tx1 - tx0) / max(sx1 - sx0, 1.0)
+            ys = ty0 + (pts[:, 1] - sy0) * (ty1 - ty0) / max(sy1 - sy0, 1.0)
+            beside = xs[(ys > y0 + 0.55 * (y1 - y0)) & (ys < y0 + 0.92 * (y1 - y0))]
+            if beside.size:
+                clear = float(beside.max()) - 0.1 * (x1 - x0)
+                target = (max(x0, min(clear, x0 + 0.1 * (x1 - x0))), y0, x1, y1)
         # Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
         # font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, for hooked &VR-5902-06;, and for Serif vertical 文 hosts).
         use_host = (

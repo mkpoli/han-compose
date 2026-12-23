@@ -151,8 +151,10 @@ def test_hooked_wen_starts_below_its_bar(sans_composer: C.Composer) -> None:
         assert na.box[3] < bar.box[1]
 
 
-def test_side_slot_forms_start_clear_of_the_neighbour() -> None:
-    serif = compose_ids._composer("serif")
-    left, right = serif.compose("⿰正&VR-5902-02;")
-    assert left.origin == "host 政"
-    assert right.target[0] >= left.target[2] - 0.1 * (right.target[2] - right.target[0])
+def test_side_slot_forms_keep_the_width_of_the_slot() -> None:
+    for comp in (compose_ids._composer("sans"), compose_ids._composer("serif")):
+        for left in "糹正":
+            slot = comp.compose(f"⿰{left}夂")[1].target
+            assert comp.compose(f"⿰{left}夊")[1].target == pytest.approx(slot, abs=1)
+            hooked = comp.compose(f"⿰{left}&VR-5902-02;")[1].target
+            assert hooked[2] - hooked[0] >= 0.89 * (slot[2] - slot[0])

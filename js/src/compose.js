@@ -10578,12 +10578,21 @@ export class Composer {
    *  @param {any} [before] the part already placed to the left */
   placeSiblingLeaf(op, slotI, want, siblings, target, before) {
     if (this.excluded(want) || (Object.hasOwn(HOOKED_BASES, want) && this.excluded(HOOKED_BASES[want]))) return null
-    if (op === '⿰' && before && (want === '夊' || want === '&VR-5902-02;' || want === '文' || want === '&VR-5902-06;')) {
-      // 攵 leaves its upper left open and tucks under its neighbour; these forms fill that corner,
-      // so the slot starts clear of the neighbour, giving up at most a fifth of its width.
+    if (op === '⿰' && before && Object.hasOwn(HOOKED_BASES, want)) {
+      // The hook fills the corner 攵 leaves open, so the slot starts clear of the neighbour's ink at
+      // the hook's height, giving up at most a tenth of its width.
       const [x0, y0, x1, y1] = target
-      const clear = before.target[2] - 0.05 * (x1 - x0)
-      target = [Math.max(x0, Math.min(clear, x0 + 0.2 * (x1 - x0))), y0, x1, y1]
+      const [sx0, sy0, sx1, sy1] = before.source, [tx0, ty0, tx1, ty1] = before.target
+      let beside = -Infinity
+      for (const { light } of before.part.contours) {
+        for (let i = 0; i < light.length; i += 2) {
+          const y = ty0 + (light[i + 1] - sy0) * (ty1 - ty0) / Math.max(sy1 - sy0, 1)
+          if (y <= y0 + 0.55 * (y1 - y0) || y >= y0 + 0.92 * (y1 - y0)) continue
+          beside = Math.max(beside, tx0 + (light[i] - sx0) * (tx1 - tx0) / Math.max(sx1 - sx0, 1))
+        }
+      }
+      const clear = beside - 0.1 * (x1 - x0)
+      target = [Math.max(x0, Math.min(clear, x0 + 0.1 * (x1 - x0))), y0, x1, y1]
     }
     // Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
     // font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, for hooked &VR-5902-06;, and for Serif vertical 文 hosts).
