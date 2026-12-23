@@ -33,7 +33,6 @@ it('preloads 人, 丷, and 癶 for ⿻火丷 and ⿻丷火', () => {
   for (const tree of [['⿻', '火', '丷'], ['⿻', '丷', '火']]) {
     const needed = designedSources(tree, 'sans')
     expect(needed).toContain('人')
-    expect(needed).toContain('丶')
     expect(needed).toContain('丷')
     expect(needed).toContain('癶')
   }
@@ -67,4 +66,15 @@ it('places four non-overlapping flanking dots around 人 for ⿻火丷 and prese
   // Leaf indices map 火 -> 0 (人 + lower pair) and 丷 -> 1 (upper pair).
   expect(parts.filter(p => p.leaf === 0)).toHaveLength(3)
   expect(parts.filter(p => p.leaf === 1)).toHaveLength(2)
+
+  // Regular nudges 人 right and pulls right-side dots inward to compensate for Regular 人's leftward apex.
+  const regular = fakeStore()
+  regular.fontStyle = 'regular'
+  const regParts = regular.fireBaOverlay(['火', '丷'], region)
+  const sansRen = parts.find(p => p.origin === 'overlay 人')
+  const regRen = regParts.find(p => p.origin === 'overlay 人')
+  expect(regRen.target[0]).toBeGreaterThan(sansRen.target[0])
+  const sansRightX = Math.max(...parts.filter(p => p.origin === 'overlay 丷').map(p => p.target[2]))
+  const regRightX = Math.max(...regParts.filter(p => p.origin === 'overlay 丷').map(p => p.target[2]))
+  expect(regRightX).toBeLessThan(sansRightX)
 })

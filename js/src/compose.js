@@ -1523,7 +1523,7 @@ export const designedSources = (tree, style = 'sans') => {
       const hasGrid = node.slice(1).some(c => c === '𠈌' || (Array.isArray(c) && !c.note && c[0] === '⿱' && c.length === 3 && c[1] === '从' && (c[2] === '丛' || c[2] === '从')))
       if (hasFrame && hasGrid) { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
       if ((node[1] === '火' && node[2] === '丷') || (node[1] === '丷' && node[2] === '火')) {
-        for (const ch of ['人', '丶', '丷', '癶']) out.add(ch)
+        for (const ch of ['人', '丷', '癶']) out.add(ch)
       }
     }
     if (style !== 'sans' && /^[\u31C0-\u31EF]$/.test(node)) {
@@ -11126,8 +11126,8 @@ export class Composer {
   }
 
   /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
-   *  two stacked diagonal dots (丶) along the left sweep and two stacked short ticks (丷 right)
-   *  along the right sweep, keeping open legible spacing and matched weight across all six faces. */
+   *  two stacked dots along the left sweep and two stacked ticks along the right sweep, drawn from
+   *  each face's own 人 and 丷 contours so the four dots never pile on top of each other. */
   fireBaOverlay(children, region) {
     if (children.length !== 2) return null
     const keys = children.map(keyOf)
@@ -11140,30 +11140,33 @@ export class Composer {
       const baBox = pointsBox(a.light), bbBox = pointsBox(b.light)
       return (baBox[0] + baBox[2]) - (bbBox[0] + bbBox[2])
     })
-    const dotGlyph = !this.excluded('丶') ? this.glyph('丶') : null
-    const leftDot = dotGlyph ?? derived(ba, [sorted[0]])
-    const leftOrigin = dotGlyph ? 'overlay 丶' : 'overlay 丷'
-    const leftInk = this.ink(dotGlyph ? '丶' : '丷')
-    const rightTick = derived(ba, [sorted[sorted.length - 1]])
+    const leftDot = derived(ba, [sorted[0]]), rightTick = derived(ba, [sorted[sorted.length - 1]])
     const [rx0, ry0, rx1, ry1] = region, rw = rx1 - rx0, rh = ry1 - ry0
-    const placeStroke = (piece, cx, cy, hFrac, ink, origin, isDot) => {
+    // In Regular, 人's apex and upper body sit ~7% left of its bounding-box center (long right sweep);
+    // nudge 人 slightly right and pull the flanking dots left to center both symmetrically.
+    const isRegular = this.fontStyle === 'regular'
+    const renShift = isRegular ? 0.04 * rw : 0
+    const leftShift = isRegular ? -0.015 * rw : 0
+    const rightShift = isRegular ? -0.055 * rw : 0
+    const renBox = [rx0 + renShift, ry0, rx1 + renShift, ry1]
+    const placeStroke = (piece, cx, cy, hFrac) => {
       const [bx0, by0, bx1, by1] = piece.box
       const bw = Math.max(bx1 - bx0, 1), bh = Math.max(by1 - by0, 1)
-      // In wide top-arch bands (rh < rw), keep the flanking strokes substantial rather than hairlines.
-      const flatBoost = rw > rh * 1.25 ? Math.min(1.24, Math.sqrt(rw / rh)) : 1
+      // In wide top-arch bands (rh < rw), keep the flanking dots substantial rather than hairlines.
+      const flatBoost = rw > rh * 1.25 ? Math.min(1.22, Math.sqrt(rw / rh)) : 1
       let th = rh * hFrac * flatBoost
       let tw = th * (bw / bh)
-      const maxW = rw * (isDot ? 0.17 : 0.18)
+      const maxW = rw * 0.20
       if (tw > maxW) { tw = maxW; th = tw * (bh / bw) }
       const target = [cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2]
-      return this.place(piece, target, ink, origin)
+      return this.place(piece, target, this.ink('丷'), 'overlay 丷')
     }
-    const renPart = this.place(ren, region, this.ink('人'), 'overlay 人')
+    const renPart = this.place(ren, renBox, this.ink('人'), 'overlay 人')
     // Lower pair (火's own flanking dots) and upper pair (丷's extra pair) follow 人's sweeps.
-    const lowLeft = placeStroke(leftDot, rx0 + 0.16 * rw, ry0 + 0.43 * rh, 0.21, leftInk, leftOrigin, Boolean(dotGlyph))
-    const lowRight = placeStroke(rightTick, rx0 + 0.84 * rw, ry0 + 0.43 * rh, 0.25, this.ink('丷'), 'overlay 丷', false)
-    const highLeft = placeStroke(leftDot, rx0 + 0.27 * rw, ry0 + 0.72 * rh, 0.20, leftInk, leftOrigin, Boolean(dotGlyph))
-    const highRight = placeStroke(rightTick, rx0 + 0.73 * rw, ry0 + 0.72 * rh, 0.24, this.ink('丷'), 'overlay 丷', false)
+    const lowLeft = placeStroke(leftDot, rx0 + 0.14 * rw + leftShift, ry0 + 0.42 * rh, 0.27)
+    const lowRight = placeStroke(rightTick, rx0 + 0.85 * rw + rightShift, ry0 + 0.42 * rh, 0.27)
+    const highLeft = placeStroke(leftDot, rx0 + 0.25 * rw + leftShift, ry0 + 0.73 * rh, 0.26)
+    const highRight = placeStroke(rightTick, rx0 + 0.74 * rw + rightShift, ry0 + 0.73 * rh, 0.26)
     const fireParts = [renPart, lowLeft, lowRight]
     const baParts = [highLeft, highRight]
     if (this.separate) {
