@@ -18,6 +18,7 @@ def test_lv0_positional_variants_map_to_positional_forms() -> None:
     assert build.clean_lv0_sequence("理", "⿰王t里.") == "⿰𤣩里"
     assert build.clean_lv0_sequence("物", "⿰牛t勿") == "⿰牜勿"
     assert build.clean_lv0_sequence("語", "⿰言.吾") == "⿰訁吾"
+    assert build.clean_lv0_sequence("尙", "⿱小s冋") == "⿱𡭔冋"
     # Full forms outside those positional variants stay intact.
     assert build.clean_lv0_sequence("釜", "⿱父金.") == "⿱父金"
     assert build.clean_lv0_sequence("誓", "⿱折言.") == "⿱折言"

@@ -4,9 +4,9 @@ import { compose, createSource, sketch } from '../src/loader.js'
 import { groupParts } from '../src/group-parts.js'
 import { files, shards } from './fixtures/small-export.js'
 
-const SEQUENCES = { 林: '⿰木𬺰', 排: '⿰扌非', 早: '⿱日十', 好: '⿰女子', 墨: '⿱黒土', 厘: '⿸厂里', 礼: '⿰礻乚', 勹: '⿰㇒𠃌', 厂: '⿱一丿' }
+const SEQUENCES = { 林: '⿰木𬺰', 排: '⿰扌非', 早: '⿱日十', 好: '⿰女子', 墨: '⿱黒土', 厘: '⿸厂里', 礼: '⿰礻乚', 勹: '⿰㇒𠃌', 厂: '⿱一丿', 匕: '⿺乚丿', 道: '⿺辶首' }
 const PLACES = { 礼: ['⿺0'] }
-const CHARS = '木口日十女子土黒厂里礻乚丿一㇒𠃌排扌非早好墨厘礼勹林'
+const CHARS = '木口日十女子土黒厂里礻乚丿一㇒𠃌排扌非早好墨厘礼勹匕林道辶首'
 
 const fixture = (places = PLACES) => {
   const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
@@ -23,7 +23,7 @@ const inkOnly = drawing => ({ ...drawing, parts: drawing.parts.map(({ leaf: _lea
 
 const cases = [
   ['⿴排', '⿲扌{inner}非'], ['⿴墨', '⿳黒{inner}土'], ['⿸早', '⿱日⿰十{inner}'],
-  ['⿹好', '⿰⿱女{inner}子'], ['⿷厘', '⿸厂⿱{inner}里'],
+  ['⿹好', '⿰⿱女{inner}子'], ['⿷厘', '⿸厂⿱{inner}里'], ['⿺道', '⿺辶⿰首{inner}'],
 ]
 
 it('stands an enclosed part between the parts of its enclosing character', async () => {
@@ -49,7 +49,7 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   await compose(source, '⿴排木')
   const c = new Composer(source.store())
   // Strokes spell a frame; 礼 is written round other characters; 木 has no sequence.
-  for (const text of ['⿹勹木', '⿸厂木', '⿵排木', '⿸排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
+  for (const text of ['⿹勹木', '⿸厂木', '⿺匕木', '⿵排木', '⿸排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
     expect(c.splitEnclosure(c.parse(text))).toBeNull()
   // A numbered pocket is placed by its number, and 𬺰 has neither glyph nor sequence here.
   expect(c.splitBetween(c.parse('⿴[1]排木'))).toBeNull()
@@ -59,8 +59,8 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   expect(undrawable.splitBetween(undrawable.parse('⿴林木'))).toBeNull()
   expect(c.splitEnclosure(c.parse('⿴排木'))).toEqual({ tree: ['⿲', '扌', '木', '非'], innerIndex: 1 })
 
-  const written = fixture({ ...PLACES, 好: ['⿹0'], 早: ['⿸0'] })
-  for (const text of ['⿹好木', '⿸早木']) await compose(written, text)
+  const written = fixture({ ...PLACES, 好: ['⿹0'], 早: ['⿸0'], 道: ['⿺0'] })
+  for (const text of ['⿹好木', '⿸早木', '⿺道木']) await compose(written, text)
   const held = new Composer(written.store())
-  for (const text of ['⿹好木', '⿸早木']) expect(held.splitEnclosure(held.parse(text))).toBeNull()
+  for (const text of ['⿹好木', '⿸早木', '⿺道木']) expect(held.splitEnclosure(held.parse(text))).toBeNull()
 })

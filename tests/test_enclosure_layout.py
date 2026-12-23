@@ -854,3 +854,101 @@ def test_single_closed_cavity_places_surround_inside_sole_box():
     placed = c._node(compose.parse("⿴尸一"), region)
     inner = placed[-1]
     assert inner.target[1] > 650 and inner.target[3] < 950
+
+
+def test_split_frame_places_inner_between_jiu_halves():
+    jiu = compose.Part([
+        rectangle((100, 100, 380, 900)),
+        rectangle((620, 100, 900, 900)),
+    ])
+    inner_glyph = compose.Part([rectangle((200, 200, 800, 800))])
+    glyphs = {"𦥑": jiu, "𦣻": inner_glyph}
+    font = SimpleNamespace(
+        glyph=glyphs.get,
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((60.0, 60.0), (60.0, 60.0)),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False, reuse=False)
+    c.__dict__["spelled"] = set()
+    c.__dict__["atomic"] = set()
+    region = (0.0, 0.0, 1000.0, 1000.0)
+    placed = c._node(compose.parse("⿴𦥑𦣻"), region)
+    assert [p.origin for p in placed] == ["glyph 𦥑 half", "glyph 𦥑 half", "glyph 𦣻"]
+    left_half, right_half, middle = placed
+    assert left_half.target[2] + 15 < middle.target[0]
+    assert middle.target[2] + 15 < right_half.target[0]
+    # In a vertical stack, ⿴𦥑𦣻 takes the heavier column's ink rather than summing both columns.
+    glyphs.update({"儿": inner_glyph, "夊": inner_glyph})
+    stack = c._node(compose.parse("⿳⿴𦥑𦣻儿夊"), region)
+    top_h = stack[0].target[3] - stack[0].target[1]
+    foot_h = stack[-1].target[3] - stack[-1].target[1]
+    assert top_h < 450
+    assert foot_h > 250
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("⿵風⿱風臣", "⿵𠘨⿱䖝⿱風臣"),
+    ("⿵風口", "⿵𠘨⿱䖝口"),
+    ("⿵风口", "⿵𠘨⿱乂口"),
+    ("⿵夙玉", "⿵𠘨⿱歹玉"),
+    ("⿵内人", "⿵冂⿱人人"),
+    ("⿵冈古", "⿵冂⿱㐅古"),
+    ("⿵𦉪十", "⿵冂⿱儿十"),
+    ("⿵戌女", "⿵戊⿱一女"),
+    ("⿵威心", "⿵戊⿱一⿱女心"),
+    ("⿵咸心", "⿵戊⿱𠮛心"),
+    ("⿵⿵冂⿰人人口", "⿵冂⿱⿰人人口"),
+])
+def test_filled_top_enclosure_unwraps_existing_interior_above_operand(source, expected):
+    sequences = {
+        "風": "⿵几䖝",
+        "风": "⿵几乂",
+        "夙": "⿵几歹",
+        "咸": "⿵戊𠮛",
+        "威": "⿵戌女",
+        "网": "⿵冂⿰㐅㐅",
+        "罔": "⿵网亡",
+    }
+    c = compose.Composer(SimpleNamespace(glyph=lambda _: object()), sequences)
+    assert c._respelled(compose.parse(source)) == compose.parse(expected)
+
+
+def test_filled_top_enclosure_preserves_attested_frames_exclusions_and_cycles():
+    font = SimpleNamespace(glyph=lambda _: object())
+    sequences = {"風": "⿵几䖝", "网": "⿵冂⿰㐅㐅", "罔": "⿵网亡"}
+    c = compose.Composer(font, sequences)
+    assert c._respelled(compose.parse("⿵网亡")) == compose.parse("⿵网亡")
+    c_ex = compose.Composer(font, sequences, exclude={"𠘨"})
+    assert c_ex._respelled(compose.parse("⿵風口")) == compose.parse("⿵風口")
+    c_cyc = compose.Composer(font, {"甲": "⿵乙口", "乙": "⿵甲木"})
+    assert c_cyc._respelled(compose.parse("⿵甲日")) == compose.parse("⿵甲日")
+
+
+def test_shang_jiong_penetrate_allows_vertical_penetration():
+    jiong = compose.Part([rectangle((100, -40, 180, 800)), rectangle((820, -40, 900, 800)), rectangle((100, 720, 900, 800))])
+    shang = compose.Part([rectangle((460, 120, 540, 820)), rectangle((120, 80, 880, 160))])
+    yi = compose.Part([rectangle((160, 80, 840, 760))])
+    glyphs = {"冂": jiong, "丄": shang, "乂": yi}
+    font = SimpleNamespace(
+        glyph=lambda ch: glyphs.get(ch),
+        has=lambda ch: ch in glyphs,
+        own=lambda ch: ch in glyphs,
+        stem=((80.0, 160.0), (80.0, 160.0)),
+        style=SimpleNamespace(name="sans"),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False)
+    region = (38.0, -82.0, 967.0, 840.0)
+    parts = c._node(compose.parse("⿵冂⿱丄乂"), region)
+    assert len(parts) == 3
+    outer, upper, lower = parts
+    # 丄 penetrates above 冂's top bar.
+    assert upper.target[3] > outer.target[3] + 40
+    # 丄's bottom stays inside 冂's interior cavity.
+    assert upper.target[1] > outer.target[1] + 100
+    assert upper.target[1] < outer.target[3] - 100
+    # 乂 sits cleanly below 丄 inside 冂.
+    assert upper.target[1] - lower.target[3] > 15
+    assert lower.target[0] > outer.target[0]
+    assert lower.target[2] < outer.target[2]
+    assert lower.target[1] > outer.target[1]
