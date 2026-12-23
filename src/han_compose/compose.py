@@ -4079,7 +4079,10 @@ class Composer:
             # 玉), as Japanese characters write them there: the table also lists Chinese simplified
             # forms (讠 beside 訁), which a Japanese font does not draw in these places.
             forms = []
-            for base in (node, *self.bases.get(node, ())):
+            # A form the table places elsewhere stays as written: 氺, 水 at the bottom, is not 氵 on the left.
+            placed = {where for _, where in radical_places().get(node, ())}
+            bases = () if placed and place not in placed else self.bases.get(node, ())
+            for base in (node, *bases):
                 forms.extend(form for form, where in self.forms.get(base, []) if where == place and form not in out + forms)
             used = sorted((f for f in forms if self.usage[(place, f)] >= JAPANESE_USE), key=lambda f: -self.usage[(place, f)])
             out.extend(used)
