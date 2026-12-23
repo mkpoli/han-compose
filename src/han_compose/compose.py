@@ -412,6 +412,9 @@ TEMPLATE_GROW = 1
 TEMPLATE_ON = 0.6
 #: Enclosures whose enclosing part's box holds the enclosed part's (`covering`).
 COVERING = frozenset("⿴⿵⿶⿷")
+#: Frames a font sets as a left half and a right half: the halves stand at the sides of the cell
+#: and the enclosed part sits between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻, read as ⿲).
+SPLIT_FRAMES = frozenset({"𦥑"})
 #: Filled ⿵ frames whose existing interior shares the opening above the new operand.
 FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
     "戌": ("戊", "一"),
@@ -877,6 +880,14 @@ def is_jamo_run(text: str) -> bool:
     return len(chars) > 1 and _jamo_run(chars, 0) == len(chars)
 
 
+ENCODED_CUSTOM_COMPONENTS: dict[str, str] = {
+    "{35}": "𲋄",
+    "&X-00035;": "𲋄",
+    "\U000f0023": "𲋄",
+    "\uf2c3": "𲋄",
+}
+
+
 def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     """The node starting at `chars[at]`, and where the next one starts."""
     if at >= len(chars):
@@ -885,10 +896,18 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     at += 1
     arity = 2 if char in BINARY else 3 if char in TERNARY else 1 if char in UNARY else 0
     if char == "&":
-        # An entity (`&HC-u91d1-full;`) is one component, kept as written.
+        # An entity (`&HC-u91d1-full;`) is one component, normalized if since encoded in Unicode.
         end = next((k for k in range(at, min(len(chars), at + ENTITY_LONGEST)) if chars[k] == ";"), None)
         if end is not None and re.fullmatch(r"[A-Za-z][A-Za-z0-9+_-]*", "".join(chars[at:end])):
-            return "".join(chars[at - 1:end + 1]), end + 1
+            token = "".join(chars[at - 1:end + 1])
+            return ENCODED_CUSTOM_COMPONENTS.get(token, token), end + 1
+    if char == "{":
+        end = next((k for k in range(at, min(len(chars), at + 6)) if chars[k] == "}"), None)
+        if end is not None and re.fullmatch(r"[0-9]{1,4}", "".join(chars[at:end])):
+            token = "".join(chars[at - 1:end + 1])
+            return ENCODED_CUSTOM_COMPONENTS.get(token, token), end + 1
+    if char in ENCODED_CUSTOM_COMPONENTS:
+        return ENCODED_CUSTOM_COMPONENTS[char], at
     if char == "#" and (chain := _chain(chars, at - 1)) is not None:
         # A stroke chain is one component: the character it names, which takes a variation
         # selector like one, else the chain as written.
@@ -1855,12 +1874,46 @@ def side_enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
 
 
 # The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
-STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛")
+STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」")
+VERTICAL_STROKES = frozenset("丨亅丿㇑㇚㇒㇓")
+HORIZONTAL_STROKES = frozenset("一㇐㇀")
+CORNER_STROKES = frozenset("𠃊𠃎」㇄㇗")
+DOT_STROKES = frozenset("丶㇔")
+FALLING_STROKES = frozenset("丿㇒㇓")
 
 
 def _is_stroke(node: Node) -> bool:
     """Whether an operand is a single stroke."""
     return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
+
+
+def _unwrap_variant(node: Node) -> Node:
+    """Strip leading `〾` variant marks from `node`."""
+    while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
+        node = node[1]
+    return node
+
+
+def _aligned_strokes(node: Node, axis: int) -> bool:
+    """A stroke or a row of strokes aligned along the same axis, including variant marks."""
+    node = _unwrap_variant(node)
+    return (_is_stroke(node) or isinstance(node, tuple) and AXIS.get(node[0]) == axis
+            and all(_aligned_strokes(child, axis) for child in node[1:]))
+
+
+def _can_fill_stroke(node: Node, box: Box) -> bool:
+    """Whether `node` may stretch to fill a narrow-row cell `box`: vertical strokes fill tall
+    columns and horizontal strokes fill wide bands, while dots and corner/bent strokes keep their
+    own proportions."""
+    node = _unwrap_variant(node)
+    if not _is_stroke(node):
+        return True
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    if node in VERTICAL_STROKES:
+        return bh >= bw
+    if node in HORIZONTAL_STROKES:
+        return bw >= bh
+    return False
 
 
 def _names_stroke(node: Node) -> bool:
@@ -1936,6 +1989,7 @@ ER_TOP = 0.18
 ER_FOOT = 0.18
 #: How much wider 儿's foot must be than 八's in a face before a cut is read by it.
 ER_GAP = 0.08
+XIAO_GAP = 0.06
 STROKE_EVIDENCE = 4
 #: How much an instance taken whole is ranked down per e-fold its area must grow.
 GROWN = 1.0
@@ -2122,6 +2176,9 @@ STRETCH = 1.6
 #: on the 19 drawn ⿳ and ⿲ characters that place a whole glyph, 0.392 at `STRETCH`, 0.513 at 4.
 #: Two operands gain nothing from it (⿱ 0.640 → 0.639, ⿰ 0.652 → 0.654 on 382).
 ROW_STRETCH = 4.0
+#: The share of a narrow row's cell the parts of a character drawn from its description cover, under
+#: which the character's glyph fills the cell instead (`_fill_cell`).
+CELL_FILLED = 0.85
 
 
 def slot(op: str, index: int) -> str:
@@ -2588,6 +2645,9 @@ class Composer:
     _faces: dict[None, tuple] = field(default_factory=dict, init=False, repr=False)
     #: The box a character is carried into beside its loose marks, while it is drawn.
     _beside: Box | None = field(default=None, init=False, repr=False)
+    #: The pairs written as operands of a row along their own axis, and their operand lists, by id,
+    #: held while the drawing lasts (`_narrow_row`).
+    _beside_rows: dict[int, object] = field(default_factory=dict, init=False, repr=False)
     _hosts: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
     _sketches: dict[str, tuple] = field(default_factory=dict, init=False, repr=False)
     _strokes: dict[tuple[str, str], tuple] = field(default_factory=dict, init=False, repr=False)
@@ -2872,7 +2932,9 @@ class Composer:
             if encoded is not None and encoded not in self.exclude and self.font.glyph(encoded) is not None:
                 return self.crossings(encoded, axis, seen)
             counts = [self.crossings(n, axis, seen) for n in node[1:]]
-            return max(counts) if AXIS.get(node[0], axis) != axis else sum(counts)
+            split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
+            along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
+            return sum(counts) if along else max(counts)
         if node not in self.exclude:
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
@@ -2961,6 +3023,7 @@ class Composer:
         compare pieces with; None when it cannot be drawn."""
         def draw() -> Part | None:
             try:
+                self._plain._beside_rows.clear()
                 placed = self._plain._node(node, self._plain.face)
             except LookupError:
                 return None
@@ -3688,7 +3751,8 @@ class Composer:
             for step in path:
                 here = here[1 + step]
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
-                    _has_top_er(child) and not self._er_agrees(piece, child)
+                    (_has_top_er(child) and not self._er_agrees(piece, child))
+                    or (_has_xiao(child) and not self._xiao_agrees(piece, child))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -3711,6 +3775,98 @@ class Composer:
         if a is None or b is None or a - b < ER_GAP:
             return None
         return (a + b) / 2
+
+    def _shu_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, draws 朮 (𣎳+丶) rather than 术 (木+丶) when `node`
+        explicitly writes 朮 on the right of ⿰. In faces where 朮 has more contours than 术
+        (4 vs 2 in Woodblock, FangSong, Regular, Pen Writing), a glyph with at most 术's contour
+        count in its right side draws 术, not 朮."""
+        if not (isinstance(node, tuple) and len(node) == 3 and node[0] == "⿰"):
+            return True
+        rhs = node[2]
+        if rhs != "朮" and rhs != ("⿺", "𣎳", "丶"):
+            return True
+        g_zhu, g_shu = self.font.glyph("朮"), self.font.glyph("术")
+        if g_zhu is None or g_shu is None or len(g_zhu.contours) <= len(g_shu.contours):
+            return True
+        x0, _, x1, _ = part.box
+        cut_x = x0 + 0.35 * (x1 - x0)
+        right = sum(
+            1 for c in part.contours
+            if (float(c.light[:, 0].min()) + float(c.light[:, 0].max())) / 2 > cut_x
+        )
+        return right > len(g_shu.contours)
+
+    @cached_property
+    def _xiao_threshold(self) -> float | None:
+        """The hook threshold between this face's 小 (hooked) and 𡭔 (hookless), or None where 小 has no hook."""
+        if "小" in self.exclude:
+            return None
+        try:
+            xiao = self.font.glyph("小")
+        except LookupError:
+            return None
+        if xiao is None:
+            return None
+        a = _xiao_hook(xiao, xiao.box)
+        if a is None or a < XIAO_GAP:
+            return None
+        straight = None
+        if "𡭔" not in self.exclude:
+            try:
+                straight = self.font.glyph("𡭔")
+            except LookupError:
+                straight = None
+        b = _xiao_hook(straight, straight.box) if straight is not None else None
+        if b is not None and a - b >= XIAO_GAP:
+            return (a + b) / 2
+        if b is None:
+            return a / 2
+        return None
+
+    def _xiao_agrees(self, part: Part, node: Node) -> bool:
+        """Whether `part`, drawn for `node`, gives every 小 a leftward hook and every 𡭔 none."""
+        if not _has_xiao(node):
+            return True
+        threshold = self._xiao_threshold
+        if threshold is None:
+            return True
+
+        def check(piece: Part, child: Node, box: Box) -> bool:
+            if isinstance(child, str):
+                if child not in ("小", "𡭔"):
+                    return True
+                hook = _xiao_hook(piece, box)
+                if hook is None:
+                    return False
+                return hook >= threshold if child == "小" else hook < threshold
+            if not isinstance(child, tuple) or len(child) < 2:
+                return True
+            op = child[0]
+            axis = AXIS.get(op)
+            if axis is not None:
+                children = child[1:]
+                span = (box[axis + 2] - box[axis]) / len(children)
+                for i, operand in enumerate(children):
+                    if not _has_xiao(operand):
+                        continue
+                    sub = list(box)
+                    if axis == 1:
+                        sub[axis], sub[axis + 2] = box[axis + 2] - span * (i + 1), box[axis + 2] - span * i
+                    else:
+                        sub[axis], sub[axis + 2] = box[axis] + span * i, box[axis] + span * (i + 1)
+                    if not check(piece, operand, tuple(sub)):
+                        return False
+                return True
+            if len(child) == 3:
+                inner = _xiao_enclosure_inner(op, box)
+                if inner is not None and _has_xiao(child[2]):
+                    return check(piece, child[2], inner)
+            if op == "⿻":
+                return all(not _has_xiao(operand) or check(piece, operand, box) for operand in child[1:])
+            return True
+
+        return check(part, node, part.box)
 
     def _er_agrees(self, part: Part, node: Node) -> bool:
         """Whether `part`, drawn for `node`, gives its topmost 儿 the foot this face draws 儿 with:
@@ -3936,12 +4092,51 @@ class Composer:
                 out.setdefault(form, []).append(char)
         return out
 
+    #: Kangxi 羽 (two slant-left strokes per wing): IVS U+E0100, SVS U+FE00, and U+FA1E.
+    _KANGXI_YU = frozenset({"羽\U000e0100", "羽\ufe00", "\ufa1e"})
+    _KANGXI_YU_TOP_DONORS: tuple[tuple[str, float], ...] = (("翣", 500.0), ("羿", 350.0))
+
+    def _kangxi_yu_top_cut(self, box: Box) -> tuple[Host, int] | None:
+        """Top-position Kangxi 羽 cut from native 翣 or 羿 (whose top 羽 draws the slant-left form)."""
+        best: tuple[Host, int] | None = None
+        best_stretch = float("inf")
+        for char, min_y in self._KANGXI_YU_TOP_DONORS:
+            if char in self.exclude or not self.font.own(char):
+                continue
+            glyph = self.font.glyph(char)
+            if glyph is None:
+                continue
+            top = [c for c in glyph.contours if c.light[:, 1].min() > min_y]
+            if len(top) < 6:
+                continue
+            piece = Part(top)
+            if piece.box[2] - piece.box[0] <= 500 or piece.box[3] - piece.box[1] <= 200:
+                continue
+            stretch = self._stretch(piece.box, box)
+            if stretch < best_stretch:
+                best_stretch = stretch
+                best = (Host(char, [piece], glyph.box, 0.0, whole=True, op="⿱"), 0)
+        return best
+
     def _host(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
               placed: bool = False) -> tuple[Host, int] | None:
         """The drawn part closest to what `node` needs at `index` of `op` inside `box`: written as the
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
+        if self.hosted and isinstance(node, str) and node in self._KANGXI_YU and op in ("⿱", "⿳") and index == 0:
+            style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
+            if style in ("sans", "serif"):
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
+            else:
+                base_host = self._host(op, index, "羽", siblings, box, placed)
+                if base_host is not None:
+                    return base_host
+                cut = self._kangxi_yu_top_cut(box)
+                if cut is not None:
+                    return cut
         ranked = self._ranked(op, index, node, siblings, box, placed)
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
@@ -3955,6 +4150,14 @@ class Composer:
                         pieces[chen_i] = bridged
                         return replace(chen_host, pieces=pieces), chen_i
             return None
+        # A composite body carries a face's own joins and stroke forms. Prefer a native
+        # cut that fits over an inexact fallback, before recording reranking positions.
+        if (op in AXIS and isinstance(node, tuple) and AXIS.get(node[0]) == AXIS[op]
+                and ranked[0][0][0] and not self.font.own(ranked[0][1].char)):
+            native = [r for r in ranked if self.font.own(r[1].char)
+                      and self._stretch(r[1].pieces[r[2]].box, box) <= STRETCH]
+            if native:
+                ranked = native
         if placed and index == 1:
             self._root_ranks = [float(score[1]) for score, _, _ in ranked[:RERANK + 1]]
             if 0 < self._rank_pick < len(ranked):
@@ -3988,6 +4191,8 @@ class Composer:
             # Never from the record of a character being redrawn to test: it would choose by itself.
             char = self.by_sequence.get(key(drawn), "")
             hand = self.hands.get(char) if char not in self.exclude else None
+        from .stroke_chain import STROKE_ALIASES
+        stroke_key = lambda n: STROKE_ALIASES.get(key(n), key(n)) if _is_stroke(node) else key(n)
         def weighed(candidates: list, facing: bool = False, empty_slot: bool = False) -> list[tuple[tuple, Host, int]]:
             scored = []
             for (char, tree, path, i), alien in candidates:
@@ -3999,10 +4204,11 @@ class Composer:
                 if hand is not None and self.hands.get(self.by_sequence.get(key(here), char if not path else "")) != hand:
                     continue
                 others = [n for k, n in enumerate(here[1:]) if k != i]
-                exact = here[0] == op and [key(n) for n in others] == [key(s) for s in siblings]
+                exact = here[0] == op and [stroke_key(n) for n in others] == [stroke_key(s) for s in siblings]
                 # A host beside the very same parts is first only if Japan writes it: the simplified
-                # 摇 holds 䍃 beside 扌 as 搖 does, drawn to the Chinese design.
-                exact = exact and char in self.japanese
+                # 摇 holds 䍃 beside 扌 as 搖 does, drawn to the Chinese design. A single
+                # native stroke has no regional component form to substitute.
+                exact = exact and (char in self.japanese or (_is_stroke(node) and self.font.own(char)))
                 ratio = abs(math.log(max(sum(self.ink(s) for s in others), 1) / max(want, 1)))
                 if not exact and want_leaves:
                     ratio += NEIGHBOUR_UNLIKE * (1 - _shared(want_leaves, [leaf for n in others for leaf in _leaves(n)]))
@@ -4021,6 +4227,15 @@ class Composer:
                 found = self._host_node(char, tree, path)
                 if found is None:
                     return None
+                if place in ("M", "C") and getattr(found, "op", "") == op and i == 1:
+                    b, fr = found.pieces[i].box, found.frame
+                    ax = 1 if place == "M" else 0
+                    span = fr[ax + 2] - fr[ax]
+                    if span > 0 and (
+                        (b[ax + 2] >= fr[ax + 2] - 0.02 * span and b[ax] > fr[ax] + 0.5 * span)
+                        or (b[ax] <= fr[ax] + 0.02 * span and b[ax + 2] < fr[ax] + 0.5 * span)
+                    ):
+                        return None
                 if alien:
                     need = self._outlines(node)
                     count = len(found.pieces[i].contours)
@@ -4096,6 +4311,11 @@ class Composer:
         for written in self.alternatives(node, place):
             kin = KIN_PLACES.get(place)
             candidates = [(entry, False) for entry in hosts.get((place, written), [])]
+            if _is_stroke(node) and written == key(node):
+                canonical = STROKE_ALIASES.get(written, written)
+                aliases = {canonical, *(a for a, b in STROKE_ALIASES.items() if b == canonical)} - {written}
+                candidates += [(entry, False) for alias in sorted(aliases)
+                               for entry in hosts.get((place, alias), [])]
             if kin:
                 # Few characters hold a part inside a half-enclosure; many write it whole where it
                 # stands the same way (頁 on the right for 題's lower right).
@@ -4580,6 +4800,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
         if marks:
@@ -5146,14 +5367,17 @@ class Composer:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
             if (isinstance(node, tuple) and glyph is not None and tree is not None
-                    and not self._er_agrees(glyph, tree)):
+                    and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
+                         or not self._shu_agrees(glyph, tree))):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
             squeezed = glyph is not None and self.hosted and self._stretch(glyph.box, region) > STRETCH
             # A sequence of bare strokes (𠂊 as ⿱𠂆㇇) names no designed parts, and an atomic
             # character (日 as ⿴囗一) is a part in its own right: the glyph stays.
-            if encoded in self.atomic or self.stroked(tree if tree is not None else encoded):
+            squeezed_strokes = (not at_root and isinstance(node, tuple) and not _names_stroke(node)
+                                and all(_is_stroke(_unwrap_variant(c)) for c in node[1:]))
+            if not squeezed_strokes and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
                 squeezed = False
             if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
@@ -5167,8 +5391,12 @@ class Composer:
                 leaf_instance = self._instance(encoded, region)
                 if leaf_instance is not None:
                     return [leaf_instance]
+            ink_key = encoded
+            if glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is not None and not (squeezed and tree is not None):
-                return [self._place(glyph, region, self.ink(encoded), f"glyph {encoded}")]
+                return [self._place(glyph, region, self.ink(ink_key), f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # A character whose sequence leads back to itself is not expanded again.
@@ -5183,9 +5411,13 @@ class Composer:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
             glyph = self._leaf_glyph(node)
+            ink_key = node
+            if glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
+                glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
-            return [self._place(glyph, region, self.ink(node), f"glyph {node}")]
+            return [self._place(glyph, region, self.ink(ink_key), f"glyph {node}")]
         # A description headed by a cover draws its cover and what stands under it: a whole
         # instance scaled into the box skips the roof's own rules (冗 from a cut of 殻).
         cover_head = isinstance(node[1], str) and node[1] in covers()
@@ -5202,8 +5434,20 @@ class Composer:
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
         op, children = node[0], list(node[1:])
+        beside = id(node) in self._beside_rows
+        # A pair aligned along the axis of the row it is an operand of stands beside that row's other
+        # parts: its operand list is marked for `_narrow_row`, and so are such pairs among its operands.
+        if beside:
+            self._beside_rows[id(children)] = children
+        if op in AXIS:
+            for child in children:
+                # A variant mark draws its operand as it is (`VARIANT`): the pair under it is marked.
+                while isinstance(child, tuple) and len(child) == 2 and child[0] == VARIANT:
+                    child = child[1]
+                if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
+                    self._beside_rows[id(child)] = child
         if (regroup and self.hosted and op in ("⿲", "⿳") and len(children) == 3
-                and not all(key(c) == key(children[0]) for c in children[1:])):
+                and len({key(c) for c in children}) == len(children)):
             # Few characters hold a part in the middle of three, so it often has no host and its
             # whole glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands
             # have hosts and a learned layout: the same row is drawn through them as well.
@@ -5215,6 +5459,20 @@ class Composer:
                     drawings.append(self._node(tree, region, at_root))
                 except LookupError:
                     continue
+            # A known body at one end may share a row with the two operands of the
+            # opposite pair. Keeping that extra split avoids allocating half the height
+            # to each pair when only one of them is a designed body.
+            for run, tail, leading in (((pair, first, middle), last, True),
+                                       ((pair, middle, last), first, False)):
+                encoded_run = self.by_sequence.get(key(run))
+                if (encoded_run not in self.exclude and encoded_run is not None
+                        and self.font.own(encoded_run) and isinstance(tail, tuple)
+                        and len(tail) == 3 and tail[0] == pair):
+                    rotated = (op, run, *tail[1:]) if leading else (op, *tail[1:], run)
+                    try:
+                        drawings.append(self._node(rotated, region, at_root, regroup=False))
+                    except LookupError:
+                        pass
             return max(drawings, key=_evenness)
         if op == VARIANT:
             return self._node(children[0], region, at_root)
@@ -5266,16 +5524,31 @@ class Composer:
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
             return self._overlay(children, region, plain=plain)
+        if op == "⿺":
+            sibling = self._form_sibling(op, children, region, at_root)
+            if sibling is not None:
+                return sibling
+        if op == "⿵" and not isinstance(node, Noted):
+            penetrated = self._shang_jiong_penetrate(children, region)
+            if penetrated is not None:
+                return penetrated
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
+        if op in AXIS:
+            compound_strokes = (at_root and any(isinstance(_unwrap_variant(c), tuple) for c in children)
+                                and all(_aligned_strokes(c, AXIS[op]) for c in children))
+            # A compound stroke row uses the face's extent. Feeding its synthetic child
+            # shapes into a full-character layout makes its size depend on its own fitting.
+            if compound_strokes or beside and all(_is_stroke(_unwrap_variant(c)) for c in children):
+                return self._shares(op, children, region, at_root)
         # An unreadable row (or an unreadable stack holding one) can expand far beyond a single glyph's horizontal footprint.
         def _expands_row(n: Node) -> bool:
             return self._unknown_aligned(n, 0) or (
                 self._unknown_aligned(n, 1) and any(_expands_row(k) for k in n[1:])
             )
         unknown = not at_root and op == "⿰" and any(_expands_row(c) for c in children)
-        sibling = self._form_sibling(op, children, region, at_root)
+        sibling = None if op == "⿺" else self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
         if self.hosted and self.layout is not None and len(children) == 2 and (
@@ -5307,7 +5580,7 @@ class Composer:
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
             if part is None:
-                group = self._row(child, box, len(children))
+                group = self._row(child, box, children)
                 if op in AXIS and len(group) == 1 and group[0].origin.startswith("glyph "):
                     across = 1 - AXIS[op]
                     target = group[0].target
@@ -5408,12 +5681,14 @@ class Composer:
         `region` when nested; None when one has no extent."""
         tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
         # A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩
-        # takes the boxes of ⿱X木.
+        # takes the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing
+        # its base (术).
         predict_keys = [
             "𢦏" if (k.startswith(("⿽弋", "⿽戈")) and "𢦏" not in self.exclude
                      and k[1] not in self.exclude and (len(k) != 3 or k[2] not in self.exclude)
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
-            else next(iter(self._form_bases(op, i, k)), k)
+            else "羽" if k in self._KANGXI_YU
+            else self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
             for i, k in enumerate(keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
@@ -5434,6 +5709,48 @@ class Composer:
             return None
         return boxes
 
+    def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
+        """A frame the font draws as a left half and a right half cut down the middle: each half
+        takes a side of the cell and the enclosed part takes the space between them."""
+        if glyph is None or len(glyph.contours) < 2:
+            return None
+        middle = (glyph.box[0] + glyph.box[2]) / 2.0
+        left, right = [], []
+        for c in glyph.contours:
+            b = Part([c]).box
+            (left if (b[0] + b[2]) / 2.0 < middle else right).append(c)
+        if not left or not right:
+            return None
+        w, h = region[2] - region[0], region[3] - region[1]
+        share, left_gap, right_gap = 0.25, 0.025, 0.025
+        side_stretch = min(ROW_STRETCH, 2.5)
+
+        def side(contours: list[Contour], box: Box) -> Placed:
+            part = Part(contours)
+            return Placed(part, part.box, fitted(part.box, box, side_stretch), native=self.ink(char), origin=f"glyph {char} half")
+
+        room = (
+            region[0] + w * (share + left_gap),
+            region[1] + h * 0.05,
+            region[2] - w * (share + right_gap),
+            region[3] - h * 0.05,
+        )
+        sides = [
+            side(left, (region[0], region[1], region[0] + w * share, region[3])),
+            side(right, (region[2] - w * share, region[1], region[2], region[3])),
+        ]
+        return sides, room
+
+    def _split_frame(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
+        """A frame drawn as two halves with its inner part between them (𦥑 in ⿴𦥑囟 / ⿴𦥑𦣻)."""
+        if op != "⿴" or not isinstance(children[0], str) or children[0] not in SPLIT_FRAMES:
+            return None
+        found = self._frame_halves(self.font.glyph(children[0]), children[0], region)
+        if found is None:
+            return None
+        sides, room = found
+        return sides + self._node(children[1], room)
+
     def _learned(self, op: str, children: list[Node], region: Box | None = None) -> list[Placed] | None:
         """Two operands in the boxes the learned layout gives them, each cut from the host that fits
         its box best, or drawn into it. A whole character's boxes stand in the em; a nested node's
@@ -5443,6 +5760,9 @@ class Composer:
         its enclosing part leaves and fitted there, since nothing placed it beside that part.
         None when a linear layout would deform a hosted operand beyond STRETCH, or when the network
         gives an operand no extent (a thin 丨 beside a tall ⿳工臣口 came out −5 units wide)."""
+        split = self._split_frame(op, children, region or self.face)
+        if split is not None:
+            return split
         boxes = self._learned_boxes(op, [key(c) for c in children], region)
         if boxes is None:
             return None
@@ -5479,10 +5799,11 @@ class Composer:
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None
-                    if outer_hosted:
-                        # The network places a part it never saw enclosed by guess (龍 hanging out
-                        # of 勹's foot): it stays in the room this enclosing part's own characters
-                        # give what they enclose.
+                    if outer_hosted and (op == "⿴" or not isinstance(child, str)):
+                        # The network places a compound or closed-box part it never saw enclosed by
+                        # guess: it stays in the room this enclosing part's own characters give.
+                        # Single-character leaves in open enclosures keep their predicted box and
+                        # rely on _fit_inside for any real ink clearance (e.g. 包 ⿹勹己, 凰 ⿵𠘨皇).
                         room = self._enclosed_room(op, children[0], groups[0])
                         if room is not None:
                             box = _moved_into(box, room)
@@ -5524,7 +5845,11 @@ class Composer:
                         if swept is not None:
                             placed, held = swept
                             boxes = [boxes[0], held]
-                    groups.append(placed or self._node(child, box))
+                    if placed:
+                        groups.append(placed)
+                    else:
+                        group = self._node(child, box)
+                        groups.append(self._fill_cell(child, group, box, children) if op in AXIS and self._narrow_row(children) else group)
                 continue
             drawn, k = part
             source = drawn.pieces[k]
@@ -5791,10 +6116,10 @@ class Composer:
 
     def _form_bases(self, op: str, index: int, child: Node) -> list[str]:
         """The bases an operand stands for when it is a positional form the learned layout has
-        hardly seen in its place (木 for 朩 below), in the table's order; none for any other operand.
-        A form the layout has seen written there (訁 on the left) is laid out by it, as counted by
-        the model `_learned_boxes` asks. A compatibility ideograph (U+FA5D 艹) stands for no base: it
-        is the unified character it equals, not a form the layout never saw."""
+        hardly seen in its place (木 for 朩 below or enclosing ⿺), in the table's order; none for
+        any other operand. A form the layout has seen written there (訁 on the left) is laid out by
+        it, as counted by the model `_learned_boxes` asks. A compatibility ideograph (U+FA5D 艹)
+        stands for no base: it is the unified character it equals, not a form the layout never saw."""
         if (not isinstance(child, str) or child not in radical_places()
                 or unicodedata.normalize("NFC", child) != child):
             return []
@@ -5803,40 +6128,80 @@ class Composer:
             tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
             if self.layout.tables[self.layout.table_for(tested)].counts.get((place, child), 0) >= FORM_LEARNED:
                 return []
-        return [base for base, where in radical_places().get(child, ()) if where == place]
+        bases = [base for base, where in radical_places().get(child, ()) if where == place]
+        if not bases and place == "⿺0" and child == "朩":
+            bases = ["𣎳", "木"]
+        return bases
+
+    def _form_proxy(self, written: str) -> str | None:
+        """The character a compound written with a rare positional form stands for in the
+        learned layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩),
+        or None."""
+        if self.by_sequence.get(written) is not None:
+            return None
+        parsed = _parsed(written)
+        if not isinstance(parsed, tuple):
+            return None
+        sub_op, *sub_children = parsed
+        if sub_op == "⿺" and len(sub_children) == 2 and sub_children == ["朩", "丶"]:
+            return "朩" if "朩" not in self.exclude else None
+        for j, sub_child in enumerate(sub_children):
+            for base in self._form_bases(sub_op, j, sub_child):
+                char = self.by_sequence.get(key((sub_op, *sub_children[:j], base, *sub_children[j + 1:])))
+                if char is not None and char not in self.exclude:
+                    return char
+        return None
 
     def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
-        """A row with one operand written in a positional form the learned layout has hardly seen
-        there (朩, 木 written below) laid out as the character that writes the base form instead
-        (棊 for ⿱其朩): its other operands are used as its designer drew and placed them, and the
-        form is drawn into the box of the base it stands for. None when no such character is
-        drawn, or the form is drawn nowhere in about the proportions of that box."""
-        if not self.hosted or op not in AXIS:
+        """A row or ⿺ enclosure with one operand written in a positional form the learned layout
+        has hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that
+        writes the base form instead (棊 for ⿱其朩, 术 for ⿺朩丶): its other operands are used as
+        its designer drew and placed them, and the form is drawn into the box of the base it stands
+        for. None when no such character is drawn, or the form is drawn nowhere in about the
+        proportions of that box."""
+        if not self.hosted or (op not in AXIS and op != "⿺"):
             return None
+        best_enclose = None
         for j, child in enumerate(children):
             for base in self._form_bases(op, j, child):
                 swapped = (op, *children[:j], base, *children[j + 1:])
-                char = self.by_sequence.get(key(swapped))
+                swapped_key = key(swapped)
+                char = self.by_sequence.get(swapped_key)
+                if char is None and swapped_key == "⿺𣎳丶":
+                    char = self.by_sequence.get("⿺⿻十儿丶")
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
                 host = self._host_node(char, swapped, ())
                 if host is None or len(host.pieces) != len(children):
                     continue
                 boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]
+                kept = [Placed(piece, piece.box, box, native=self.ink(char), origin=f"teacher {char}")
+                        for piece, box in zip(host.pieces, boxes)]
+                stand_in = kept.pop(j)
                 found = self._host(op, j, child, children[:j] + children[j + 1:], boxes[j], placed=at_root)
                 if found is not None:
                     form, native, origin = found[0].pieces[found[1]], self.ink(found[0].char), f"host {found[0].char}"
                 else:
                     form, native, origin = self.font.glyph(child), self.ink(child), f"glyph {child}"
+                if op == "⿺":
+                    if form is not None:
+                        outer_group = [Placed(form, form.box, boxes[j], native=native, origin=origin)]
+                    else:
+                        outer_group = self._node(child, boxes[j])
+                        if not outer_group:
+                            continue
+                    frame = host.frame if at_root else region
+                    scale = _clear_upward(outer_group, kept, frame, self.font.stem[0][0])
+                    score = (-scale, min(p.target[1] for p in kept))
+                    if best_enclose is None or score < best_enclose[0]:
+                        best_enclose = (score, outer_group + kept if j == 0 else kept + outer_group)
+                    continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                kept = [Placed(piece, piece.box, box, native=self.ink(char), origin=f"teacher {char}")
-                        for piece, box in zip(host.pieces, boxes)]
-                stand_in = kept.pop(j)
                 target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
-        return None
+        return best_enclose[1] if best_enclose is not None else None
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
@@ -6009,6 +6374,42 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical
+        stem penetrating upward through 冂's top bar, and X seated in 冂's lower cavity."""
+        if len(children) != 2 or children[0] != "冂":
+            return None
+        inner = children[1]
+        if (not isinstance(inner, tuple) or isinstance(inner, Noted)
+                or len(inner) != 3 or inner[0] != "⿱" or inner[1] != "丄"):
+            return None
+        jiong_box = mapped((0.00, 0.00, 1.00, 0.85), (0.0, 0.0, 1.0, 1.0), region)
+        outer = self._node("冂", jiong_box)
+        opening = self._room("⿵", outer, jiong_box)
+        if opening is None:
+            opening = mapped((0.18, 0.08, 0.82, 0.82), (0.0, 0.0, 1.0, 1.0), jiong_box)
+        ox0, oy0, ox1, oy1 = opening
+        oh = max(oy1 - oy0, 1.0)
+        mid_y = oy0 + 0.56 * oh
+        shang_box = (ox0, mid_y, ox1, region[3])
+        upper = self._node("丄", shang_box)
+        shang_bottom = mid_y
+        if upper:
+            upper_top = max(p.target[3] for p in upper)
+            upper_bot = min(p.target[1] for p in upper)
+            dy = region[3] - upper_top if upper_top < region[3] - 1 else 0.0
+            if dy > 0:
+                upper = [
+                    replace(p, target=(p.target[0], p.target[1] + dy, p.target[2], p.target[3] + dy))
+                    for p in upper
+                ]
+            shang_bottom = upper_bot + dy
+        gap = max(22.0, 0.036 * (region[3] - region[1]))
+        lower_top = max(oy0 + 0.20 * oh, shang_bottom - gap)
+        lower_box = (ox0, oy0 + 0.04 * oh, ox1, lower_top)
+        lower = self._node(inner[2], lower_box)
+        return outer + upper + lower
 
     def _jiu_jiong_pierce(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿻久冂 (and symmetric ⿻冂久, the 肉 variant 𮌇) with 冂 in the lower 87% of
@@ -6737,13 +7138,103 @@ class Composer:
         """A whole glyph drawn into `target`, its proportions changed by at most `STRETCH`."""
         return Placed(part, part.box, fitted(part.box, target), native=native, origin=origin)
 
-    def _row(self, child: Node, box: Box, count: int) -> list[Placed]:
-        """`child` drawn into `box` as one of `count` aligned operands; a whole glyph in a row of
-        three may change its proportions by up to `ROW_STRETCH`."""
+    def _row(self, child: Node, box: Box, children: list[Node]) -> list[Placed]:
+        """`child` drawn into `box` as one of the aligned operands `children`; in a narrow row
+        (`_narrow_row`) it fills its cell (`_fill_cell`)."""
         group = self._node(child, box)
-        if count == 3 and len(group) == 1 and group[0].origin.startswith("glyph "):
+        return self._fill_cell(child, group, box, children) if self._narrow_row(children) else group
+
+    def _narrow_row(self, children: list[Node]) -> bool:
+        """Whether the cells of the aligned operands `children` are as narrow as a row of three's:
+        three operands, or a pair written as an operand of a row along its own axis (丗 and 木 in
+        ⿳亠厶⿱丗木, the four columns of ⿰⿰週末⿰農場). A pair in a stack beside a row, or in the room
+        of an enclosure, is neither."""
+        return len(children) >= 3 or id(children) in self._beside_rows
+
+    def _fill_cell(self, child: Node, group: list[Placed], box: Box, children: list[Node]) -> list[Placed]:
+        """What `_node` drew for `child` in a narrow row's cell, filling the cell: a whole glyph may
+        change its proportions by up to `ROW_STRETCH`. In a pair beside another part, a character
+        drawn from its description whose parts cover under `CELL_FILLED` of the cell is drawn from its
+        glyph after all (辶 under 周 in a quarter column, 曲 and 辰 apart in theirs), so one column of
+        the row is not smaller than the next."""
+        if (len(group) == 1 and _can_fill_stroke(child, box)
+                and (group[0].origin.startswith("glyph ")
+                     or (_is_stroke(_unwrap_variant(child)) and group[0].origin.startswith("host ")))):
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
+        elif (id(children) in self._beside_rows and len(group) > 1 and isinstance(child, str)
+              and child not in self.exclude and not (self.hosted and self._foreign(child))
+              and (glyph := self.font.glyph(child)) is not None
+              and _covered([p.target for p in group if not p.cut]) < CELL_FILLED * _area(box)):
+            limit = ROW_STRETCH if _can_fill_stroke(child, box) else STRETCH
+            return [Placed(glyph, glyph.box, fitted(glyph.box, box, limit), native=self.ink(child), origin=f"glyph {child}")]
         return group
+
+    def _dot_box(self, source: Box, region: Box, cell: Box, axis: int) -> Box:
+        """Fit a dot once along the row, keeping its host's cross-axis size and position."""
+        cross = 1 - axis
+        native = mapped(source, self.face, region)
+        size = [source[k + 2] - source[k] for k in (0, 1)]
+        scale = min((region[cross + 2] - region[cross]) / (self.face[cross + 2] - self.face[cross]),
+                    *((cell[k + 2] - cell[k]) / max(size[k], 1) for k in (0, 1)))
+        half = [v * scale / 2 for v in size]
+        at = [(cell[k] + cell[k + 2]) / 2 for k in (0, 1)]
+        at[cross] = max(cell[cross] + half[cross],
+                        min(cell[cross + 2] - half[cross], (native[cross] + native[cross + 2]) / 2))
+        return (at[0] - half[0], at[1] - half[1], at[0] + half[0], at[1] + half[1])
+
+    def _anchor_corners(self, children: list[Node], groups: list[list[Placed]], region: Box, axis: int) -> None:
+        """A short bottom-turn stroke starts at its native height beside an upright stroke.
+        Its horizontal foot may shorten in a narrow column without lowering its vertical start."""
+        if axis != 0 or not self._narrow_row(children):
+            return
+        for child, group in zip(children, groups):
+            if _unwrap_variant(child) not in CORNER_STROKES or len(group) != 1:
+                continue
+            part = group[0]
+            if not part.origin.startswith("glyph "):
+                continue
+            left, _, right, _ = part.target
+            # The bend keeps a stricter aspect limit than a straight row-filling stroke.
+            fit = fitted(part.source, (left, region[1], right, region[3]), CELL_STRETCH)
+            height = fit[3] - fit[1]
+            start = mapped(part.source, self.face, region)[3]
+            start = min(region[3], max(region[1] + height, start))
+            part.target = (left, start - height, right, start)
+
+    @staticmethod
+    def _stroke_edges(part: Placed, axis: int, at: float) -> list[float]:
+        """Outline intersections across one stroke; ambiguous or disconnected runs stay separate."""
+        edges = []
+        cross = 1 - axis
+        for points in _rings(part.part.contours, part.contours()):
+            other = np.roll(points, -1, axis=0)
+            crosses = (points[:, axis] <= at) != (other[:, axis] <= at)
+            a, b = points[crosses], other[crosses]
+            edges.extend(a[:, cross] + (at - a[:, axis]) / (b[:, axis] - a[:, axis]) * (b[:, cross] - a[:, cross]))
+        return sorted(float(v) for v in edges)
+
+    def _join_corner_strokes(self, children: list[Node], groups: list[list[Placed]], region: Box) -> bool:
+        """Extend a bottom turn's arm to the adjacent upright ink at the foot's height."""
+        if len(children) != 2 or any(len(g) != 1 for g in groups):
+            return False
+        left, right = map(_unwrap_variant, children)
+        index = (0 if left in ("𠃊", "㇄", "㇗") and right in VERTICAL_STROKES else
+                 1 if right in ("𠃎", "」") and left in VERTICAL_STROKES else -1)
+        if index < 0:
+            return False
+        corner, upright = groups[index][0], groups[1 - index][0]
+        box = corner.target
+        arm = self._stroke_edges(corner, 0, (box[0] + box[2]) / 2)
+        if len(arm) != 2 or arm[1] >= (box[1] + box[3]) / 2:
+            return False
+        ends = self._stroke_edges(upright, 1, sum(arm) / 2)
+        if len(ends) != 2:
+            return False
+        end = sum(ends) / 2
+        if not region[0] <= end <= region[2] or (end <= box[2] if index == 0 else end >= box[0]):
+            return False
+        corner.target = (box[0], box[1], end, box[3]) if index == 0 else (end, box[1], box[2], box[3])
+        return True
 
     def _lower_right_frame(self, op: str, outer: Node, region: Box) -> list[Placed] | None:
         """Designed lowered-crossbar, right-shifted ⿽ outer frame for 弋 and 戈, cut from 𢦏."""
@@ -6771,6 +7262,9 @@ class Composer:
         cut from a host in its place where one exists; an enclosed operand takes the room its
         enclosing part leaves."""
         if op in ENCLOSE:
+            split = self._split_frame(op, children, region)
+            if split is not None:
+                return split
             if op == "⿽":
                 outer_tree = children[0]
                 if isinstance(outer_tree, str) and (seq := self.sequences.get(outer_tree)):
@@ -6836,17 +7330,73 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
         axis = AXIS[op]
-        if not self._reference_only and not at_root and any(map(self._unknown_aligned, children)):
+        def band_ink(c: Node) -> float:
+            if axis == 1 and isinstance(c, tuple) and c[0] == "⿴" and isinstance(c[1], str) and c[1] in SPLIT_FRAMES:
+                return max(self.ink(c[1]), self.ink(c[2]))
+            return self.ink(c)
+        if not self._reference_only and (len(children) == 3 or (not at_root and any(map(self._unknown_aligned, children)))) and (op, len(children)) in SHARES:
             power, crossed, middle, gap = SHARES[(op, len(children))]
-            weights = [self.ink(c) ** power * self.crossings(c, axis) ** crossed
+            weights = [band_ink(c) ** power * self.crossings(c, axis) ** crossed
                        * (middle if 0 < k < len(children) - 1 else 1.0) for k, c in enumerate(children)]
         else:
             power, middle = SHARES_OLD.get((op, len(children)), (0.5, 1.0))
-            weights = [self.ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
+            weights = [band_ink(c) ** power * (middle if 0 < k < len(children) - 1 else 1.0)
                        for k, c in enumerate(children)]
             gap = 0.04
+        # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
+        # does not receive `middle` compression; cap its share to its own glyph's height ratio.
+        if not self._reference_only and op == "⿳" and len(children) == 3:
+            face_span = max(self.face[3] - self.face[1], 1.0)
+            total = sum(weights)
+            caps = []
+            for k, c in enumerate(children):
+                g = self.font.glyph(c) if k != 1 and isinstance(c, str) else None
+                h = (g.box[3] - g.box[1]) if g is not None else 0.0
+                w = (g.box[2] - g.box[0]) if g is not None else 0.0
+                ratio = h / face_span
+                caps.append(ratio * total if 0 < ratio < 0.14 and w > 3 * h else None)
+            surplus = 0.0
+            other_sum = 0.0
+            for k in range(3):
+                if caps[k] is not None and weights[k] > caps[k]:
+                    surplus += weights[k] - caps[k]
+                    weights[k] = caps[k]
+                elif caps[k] is None:
+                    other_sum += weights[k]
+            if surplus > 0 and other_sum > 0:
+                for k in range(3):
+                    if caps[k] is None:
+                        weights[k] += surplus * (weights[k] / other_sum)
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
+        across_boxes = None
+        interlock = None
+        if (not self._reference_only and op in ("⿳", "⿲") and len(children) == 3
+                and self.layout is not None
+                and not any(isinstance(c, str) and c.startswith("\u2b1a") for c in children)):
+            bin_op = "⿱" if axis == 1 else "⿰"
+            tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+            p01 = self.layout.predict(self, bin_op, [key(children[0]), key(children[1])], tested)
+            p12 = self.layout.predict(self, bin_op, [key(children[1]), key(children[2])], tested)
+            if p01 and p12:
+                across_boxes = [
+                    p01[0],
+                    tuple((p01[1][k] + p12[0][k]) / 2 for k in range(4)),
+                    p12[1],
+                ]
+                if op == "⿳":
+                    def _pair_overlap(pair, w0, w1):
+                        top_y = max(pair[0][3], pair[1][3])
+                        bot_y = min(pair[0][1], pair[1][1])
+                        raw = (pair[1][3] - pair[0][1]) / max(top_y - bot_y, 1.0)
+                        if raw <= 0.08:
+                            return 0.0
+                        pair_span = (w0 + w1) * fit + gap
+                        return min(0.22, raw) * pair_span + gap
+                    interlock = (
+                        _pair_overlap(p01, weights[0], weights[1]),
+                        _pair_overlap(p12, weights[1], weights[2]),
+                    )
         groups, at = [], 0.0
         for i, (child, share) in enumerate(zip(children, weights)):
             a, b = at, at + share * fit
@@ -6855,15 +7405,58 @@ class Composer:
                 a, b = 1 - b, 1 - a
             box = list(region)
             box[axis], box[axis + 2] = lo + a * span, lo + b * span
+            if interlock is not None:
+                if i < 2 and interlock[i] > 0:
+                    box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
+                if i > 0 and interlock[i - 1] > 0:
+                    box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
+            if across_boxes is not None:
+                across = 1 - axis
+                mb = mapped(across_boxes[i], self.face, region)
+                ac_lo = max(region[across], mb[across])
+                ac_hi = min(region[across + 2], mb[across + 2])
+                if ac_hi > ac_lo + 10:
+                    box[across], box[across + 2] = ac_lo, ac_hi
             box = tuple(box)
-            part = self._host(op, i, child, children[:i] + children[i + 1:], box)
+            plain_line = (self._narrow_row(children) and all(_is_stroke(_unwrap_variant(c)) for c in children)
+                          and _unwrap_variant(child) in ("丨", "一", "㇑", "㇐")
+                          and _unwrap_variant(child) not in self.exclude
+                          and self.font.own(_unwrap_variant(child)))
+            part = None if plain_line else self._host(op, i, child, children[:i] + children[i + 1:], box)
+            if part is None and not plain_line and op == "⿳" and i == 1 and interlock is not None and interlock[1] > 0:
+                part = self._host("⿱", 0, child, [children[2]], box)
             if part is not None:
                 drawn, k = part
                 source = drawn.pieces[k]
-                groups.append([Placed(source, source.box, fitted(source.box, box), native=self.ink(drawn.char), origin=f"host {drawn.char}")])
+                limit = ROW_STRETCH if self._narrow_row(children) and _is_stroke(_unwrap_variant(child)) and _can_fill_stroke(child, box) else STRETCH
+                target = fitted(source.box, box, limit)
+                if _unwrap_variant(child) in DOT_STROKES:
+                    target = self._dot_box(source.box, region, box, axis)
+                groups.append([Placed(source, source.box, target, native=self.ink(drawn.char), origin=f"host {drawn.char}")])
             else:
-                groups.append(self._row(child, box, len(children)))
-        self._space(axis, groups)
+                groups.append(self._row(child, box, children))
+        self._anchor_corners(children, groups, region, axis)
+        stroke_pair = (axis == 0 and self._narrow_row(children) and len(children) == 2
+                       and _unwrap_variant(children[0]) in CORNER_STROKES | DOT_STROKES
+                       and _unwrap_variant(children[1]) in FALLING_STROKES
+                       and all(len(g) == 1 for g in groups))
+        sweeping = False
+        if stroke_pair:
+            left, falling = groups[0][0], groups[1][0]
+            candidate = replace(falling, target=fitted(falling.source, region, ROW_STRETCH))
+            arm = (self._stroke_edges(left, 0, (left.target[0] + left.target[2]) / 2)
+                   if _unwrap_variant(children[0]) in CORNER_STROKES else [])
+            contact_top = arm[1] if len(arm) == 2 and arm[1] < (left.target[1] + left.target[3]) / 2 else -math.inf
+            size = 96
+            masks = [fill(_rings(p.part.contours, p.contours()), size, region) for p in (left, candidate)]
+            heights = region[3] - (np.arange(size) + 0.5) / size * (region[3] - region[1])
+            if not np.any(masks[0] & masks[1] & (heights[:, None] > contact_top)):
+                falling.target = candidate.target
+                sweeping = True
+        joined = (axis == 0 and self._narrow_row(children)
+                  and self._join_corner_strokes(children, groups, region))
+        if not sweeping and not joined:
+            self._space(axis, groups)
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
@@ -7006,6 +7599,21 @@ def _shrunk(box: Box, share: float) -> Box:
 
 def _area(box: Box) -> float:
     return max(box[2] - box[0], 0) * max(box[3] - box[1], 0)
+
+
+def _covered(boxes: list[Box]) -> float:
+    """The area `boxes` cover together, an overlap counted once."""
+    xs = sorted({x for b in boxes for x in (b[0], b[2])})
+    total = 0.0
+    for x0, x1 in zip(xs, xs[1:]):
+        spans = sorted((b[1], b[3]) for b in boxes if b[0] <= x0 and b[2] >= x1)
+        high, height = float("-inf"), 0.0
+        for y0, y1 in spans:
+            if y1 > high:
+                height += y1 - max(y0, high)
+                high = y1
+        total += height * (x1 - x0)
+    return total
 
 
 def _within(box: Box, room: Box) -> float:
@@ -7288,6 +7896,78 @@ def _column_profile(left: list[Placed], right: list[Placed]) -> tuple | None:
         return 4 * np.count_nonzero(starts >= 2) >= np.count_nonzero(occupied)
 
     return boxes, width, gaps[len(gaps) // 10] / size, gaps[0] / size, (has_counters(first), has_counters(second))
+
+
+def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 96) -> float:
+    """Lift an upper-right enclosed part (such as 朮/术's 丶 over 朩) clear of the outer bar and
+    stem inside `region`, using wider horizontal stem clearance than vertical bar clearance,
+    nudging right and up before shrinking proportionally around its top edge. Returns the applied
+    scale (1.0 when unshrunk)."""
+    if not outer or not inner:
+        return 1.0
+    rw = max(region[2] - region[0], 1.0)
+    rh = max(region[3] - region[1], 1.0)
+    reach_x = max(stem * 0.55, 34.0) * min(1.0, rw / 800.0)
+    reach_y = max(stem * 0.16, 10.0)
+    a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
+    across = max(1, math.ceil(reach_x * size / rw))
+    down = max(1, math.ceil(reach_y * size / rh))
+    blocked = a.copy()
+    for _ in range(down):
+        g = blocked.copy()
+        g[1:] |= blocked[:-1]
+        g[:-1] |= blocked[1:]
+        blocked = g
+    for _ in range(across):
+        g = blocked.copy()
+        g[:, 1:] |= blocked[:, :-1]
+        g[:, :-1] |= blocked[:, 1:]
+        blocked = g
+
+    def overlap() -> int:
+        b = fill([r for p in inner for r in _rings(p.part.contours, p.contours())], size, region)
+        return int((b & blocked).sum())
+
+    best_ov = overlap()
+    if best_ov == 0:
+        return 1.0
+    orig = [p.target for p in inner]
+    x0 = min(t[0] for t in orig)
+    x1 = max(t[2] for t in orig)
+    y1 = max(t[3] for t in orig)
+    best_targets = orig
+    best_scale = 1.0
+    step_y = max(rh * 0.012, 5.0)
+    step_x = max(rw * 0.015, 6.0)
+    for dx_idx in range(11):
+        dx = dx_idx * step_x
+        if x1 + dx > region[2] + 2.0:
+            break
+        dy = 0.0
+        while y1 + dy <= region[3] + 2.0:
+            if dx > 0.0 or dy > 0.0:
+                for p, t in zip(inner, orig):
+                    p.target = (t[0] + dx, t[1] + dy, t[2] + dx, t[3] + dy)
+                ov = overlap()
+                if ov == 0:
+                    return 1.0
+                if ov < best_ov:
+                    best_ov, best_targets, best_scale = ov, [p.target for p in inner], 1.0
+            dy += step_y
+    cx = (x0 + x1) / 2
+    for k in range(1, 7):
+        s = 1.0 - 0.04 * k
+        for p, t in zip(inner, orig):
+            p.target = (cx + (t[0] - cx) * s, region[3] - (y1 - t[1]) * s,
+                        cx + (t[2] - cx) * s, region[3] - (y1 - t[3]) * s)
+        ov = overlap()
+        if ov == 0:
+            return s
+        if ov < best_ov:
+            best_ov, best_targets, best_scale = ov, [p.target for p in inner], s
+    for p, t in zip(inner, best_targets):
+        p.target = t
+    return best_scale
 
 
 def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
@@ -7633,6 +8313,108 @@ def _cut_top_er_donor(part: Part | None, mode: str) -> Part | None:
         elif cx > x0 + 0.38 * w and cy > y0 + 0.50 * h:
             kept.append(contour)
     return Part(kept) if len(kept) == 2 else None
+
+
+def _has_xiao(node: Node) -> bool:
+    """Whether `node` contains 小 or 𡭔 anywhere in its tree."""
+    if node in ("小", "𡭔"):
+        return True
+    if not isinstance(node, tuple) or len(node) < 2:
+        return False
+    return any(_has_xiao(child) for child in node[1:])
+
+
+def _xiao_enclosure_inner(op: str, box: Box) -> Box | None:
+    """Approximate inner sub-box of an enclosure operator for whole-glyph 小/𡭔 checking."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if op == "⿴":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿵":
+        return (x0 + 0.15 * w, y0, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿶":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1 - 0.15 * w, y1)
+    if op == "⿷":
+        return (x0 + 0.15 * w, y0 + 0.15 * h, x1, y1 - 0.15 * h)
+    if op == "⿸":
+        return (x0 + 0.18 * w, y0, x1, y1 - 0.18 * h)
+    if op == "⿹":
+        return (x0, y0, x1 - 0.18 * w, y1 - 0.18 * h)
+    if op == "⿺":
+        return (x0 + 0.18 * w, y0 + 0.18 * h, x1, y1)
+    if op == "⿼":
+        return (x0, y0 + 0.15 * h, x1 - 0.15 * w, y1 - 0.15 * h)
+    if op == "⿽":
+        return (x0, y0 + 0.18 * h, x1 - 0.18 * w, y1)
+    return None
+
+
+def _xiao_hook(part: Part, box: Box) -> float | None:
+    """Leftward hook protrusion at the bottom of the center vertical stroke of 小/𡭔 in `box`,
+    as a share of the ink width. Traces the center stem downward and stops before any horizontal
+    crossbar (such as 冋's top bar in 尙)."""
+    if not part.contours or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    mask = fill(_rings(part.contours, [c.light for c in part.contours], steps=6), ER_RASTER, box).astype(bool)
+    ys, xs = np.nonzero(mask)
+    if not len(ys):
+        return None
+    ink = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    rows, cols = ink.shape
+    if rows < 4 or cols < 4:
+        return None
+    row_at = np.linspace(0, rows - 1, ER_SIZE).astype(int)
+    col_at = np.linspace(0, cols - 1, ER_SIZE).astype(int)
+    grid = ink[np.ix_(row_at, col_at)]
+
+    def runs_in(r: int) -> list[tuple[int, int]]:
+        out: list[tuple[int, int]] = []
+        c = 0
+        while c < ER_SIZE:
+            if not grid[r, c]:
+                c += 1
+                continue
+            start = c
+            while c < ER_SIZE and grid[r, c]:
+                c += 1
+            out.append((start, c - 1))
+        return out
+
+    seed: tuple[int, tuple[int, int]] | None = None
+    for r in range(int(0.35 * ER_SIZE)):
+        cands = [
+            run for run in runs_in(r)
+            if 0.32 * ER_SIZE <= (run[0] + run[1]) / 2 <= 0.68 * ER_SIZE
+            and (run[1] - run[0]) <= 0.35 * ER_SIZE
+        ]
+        if cands:
+            cands.sort(key=lambda run: abs((run[0] + run[1]) / 2 - ER_SIZE / 2))
+            seed = (r, cands[0])
+            break
+    if seed is None:
+        return None
+    r0, cur = seed
+    traced: list[tuple[int, int, int]] = [(r0, cur[0], cur[1])]
+    for r in range(r0 + 1, ER_SIZE):
+        ov = [run for run in runs_in(r) if run[1] >= cur[0] - 1 and run[0] <= cur[1] + 1]
+        if not ov:
+            break
+        cur = (min(x[0] for x in ov), max(x[1] for x in ov))
+        traced.append((r, cur[0], cur[1]))
+    if len(traced) < int(0.30 * ER_SIZE):
+        return None
+    n = len(traced)
+    shaft = traced[int(0.15 * n):max(int(0.15 * n) + 1, int(0.50 * n))]
+    shaft_l = float(np.median([x[1] for x in shaft]))
+    shaft_r = float(np.median([x[2] for x in shaft]))
+    max_ext = 0.0
+    for _, rl, rr in traced[int(0.45 * n):]:
+        if rr - shaft_r > 0.12 * ER_SIZE:
+            break
+        ext = (shaft_l - rl) / ER_SIZE
+        if ext > max_ext:
+            max_ext = ext
+    return max_ext
 
 
 def _has_top_er(node: Node) -> bool:
