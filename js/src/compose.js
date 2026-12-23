@@ -12446,14 +12446,15 @@ export class Composer {
     const mask = fill(ringsA, N, boxA)
     let botCols = 0, stemCols = 0, minC = N, maxC = -1
     for (let c = 0; c < N; c++) {
-      let bot = false, up = false
+      let bot = false, mid = false, high = false
       for (let r = N - 5; r < N; r++) if (mask[r * N + c]) { bot = true; break }
       if (!bot) continue
       botCols++
       if (c < minC) minC = c
       if (c > maxC) maxC = c
-      for (let r = N - 11; r < N - 5; r++) if (mask[r * N + c]) { up = true; break }
-      if (up) stemCols++
+      for (let r = N - 11; r < N - 5; r++) if (mask[r * N + c]) { mid = true; break }
+      for (let r = N - 18; r < N - 12; r++) if (mask[r * N + c]) { high = true; break }
+      if (mid && high) stemCols++
     }
     if (!botCols || botCols / N >= 0.45 || stemCols / botCols < 0.65) return false
     const stemX0 = boxA[0] + (minC / N) * aW
