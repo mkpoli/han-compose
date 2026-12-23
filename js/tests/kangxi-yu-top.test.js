@@ -57,6 +57,15 @@ it('cuts top Kangxi 羽 from native 翣/羿 in sans/serif and falls back to 羽 
   }, { fontStyle: 'fangsong' })
   expect(fangsong.variantRecord('羽\u{E0100}', false)).not.toBeNull()
   expect(fangsong.variantRecord('羽\u{E0100}', true)?.G).toBeDefined()
+
+  const fangsongExcluded = new Composer({
+    manifest: { style: 'fangsong', constants },
+    rec: key => recs[key] ?? null,
+    hosts: () => [],
+    places: () => [],
+  }, { fontStyle: 'fangsong', exclude: ['羽'] })
+  expect(fangsongExcluded.variantRecord('羽\u{E0100}', false)).toBeNull()
+  expect(fangsongExcluded.variantRecord('羽\u{E0100}', true)).toBeNull()
 })
 
 const exportsDir = join(process.env.HOME ?? '', 'projects/Philology/exports/f7')
@@ -82,11 +91,14 @@ it.if(localExports.every(([, dir]) => existsSync(join(dir, 'manifest.json'))))(
     for (const [style, dir] of localExports) {
       const src = fromUrl(`${dir}/`, { fetch: makeFetch(dir) })
       const ivs = await compose(src, '⿱羽\u{E0100}夾', { fontStyle: style, separate: true })
+      const svs = await compose(src, '⿱羽\uFE00夾', { fontStyle: style, separate: true })
+      const compat = await compose(src, '⿱\uFA1E夾', { fontStyle: style, separate: true })
       const plain = await compose(src, '⿱羽夾', { fontStyle: style, exclude: ['翜'], separate: true })
-      expect(ivs.parts.length).toBe(2)
-      expect(ivs.parts[0].origin).not.toMatch(/^glyph /)
-      // Top Kangxi 羽 width matches plain ⿱羽夾 within 15 units.
-      expect(Math.abs(ivs.parts[0].box[2] - plain.parts[0].box[2])).toBeLessThan(15)
+      for (const variant of [ivs, svs, compat]) {
+        expect(variant.parts.length).toBe(2)
+        expect(variant.parts[0].origin).not.toMatch(/^glyph /)
+        expect(Math.abs(variant.parts[0].box[2] - plain.parts[0].box[2])).toBeLessThan(15)
+      }
       // Standalone 羽󠄀 also renders without throwing on every face.
       const alone = await compose(src, '羽\u{E0100}', { fontStyle: style, separate: true })
       expect(alone.parts.length).toBe(1)

@@ -49,3 +49,11 @@ def test_kangxi_yu_renders_on_brush_faces_without_lookup_error(style: str) -> No
     assert len(drawn) >= 2
     alone = composer.compose("羽\U000e0100")
     assert len(alone) == 1
+
+
+def test_kangxi_yu_respects_hosted_false_and_preserves_other_leaf_ink() -> None:
+    composer = compose.Composer(compose.Font.of("sans"), compose.drawn_sequences("sans"), hosted=False)
+    assert composer._host("⿱", 0, "羽\U000e0100", ["夾"], (80.0, 458.0, 890.0, 800.0)) is None
+    stroke = composer._node("◝", composer.face, at_root=True)[0]
+    assert stroke.native < 4000
+

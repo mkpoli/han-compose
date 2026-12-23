@@ -2253,7 +2253,7 @@ export class Composer {
     const base = variantBase(key)
     if (!base) return null
     if (!needGlyph) {
-      if (key === '羽\u{E0100}' && !this.data.rec(key, false)) {
+      if (key === '羽\u{E0100}' && !this.excluded(base) && !this.data.rec(key, false)) {
         const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
         return Object.keys(record).length ? record : null
       }
@@ -2266,7 +2266,7 @@ export class Composer {
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
       if (G) own = { G }
     }
-    if (!own?.G && key === '羽\u{E0100}') {
+    if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
@@ -7609,7 +7609,7 @@ export class Composer {
     if (!(typeof node === 'string' && node === '艹') && this.forced(node)) return null
     // Kangxi 羽 (羽󠄀, 羽︀, 羽) at top position takes a native flat top-羽 cut rather than squeezing
     // the standalone square glyph (which clamps its width and thins its strokes).
-    if (typeof node === 'string' && KANGXI_YU.has(node) && (op === '⿱' || op === '⿳') && index === 0) {
+    if (this.hosted && typeof node === 'string' && KANGXI_YU.has(node) && (op === '⿱' || op === '⿳') && index === 0) {
       const faceStyle = this.data.manifest?.style ?? this.fontStyle
       if (faceStyle === 'sans' || faceStyle === 'serif') {
         const cut = this.kangxiYuTopCut(box)
@@ -8398,7 +8398,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children)
+    let boxes = this.predict(op, children.map(c => typeof c === 'string' && KANGXI_YU.has(c) ? '羽' : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region && area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)) boxes[0] = this.face.slice()
     if (C.COVERING.includes(op)) boxes[0] = union(boxes)

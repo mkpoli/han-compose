@@ -4118,7 +4118,7 @@ class Composer:
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
-        if isinstance(node, str) and node in self._KANGXI_YU and op in ("⿱", "⿳") and index == 0:
+        if self.hosted and isinstance(node, str) and node in self._KANGXI_YU and op in ("⿱", "⿳") and index == 0:
             style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
             if style in ("sans", "serif"):
                 cut = self._kangxi_yu_top_cut(box)
@@ -5385,10 +5385,12 @@ class Composer:
                 leaf_instance = self._instance(encoded, region)
                 if leaf_instance is not None:
                     return [leaf_instance]
+            ink_key = encoded
             if glyph is None and encoded == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is not None and not (squeezed and tree is not None):
-                return [self._place(glyph, region, self.ink(encoded if self.font.has(encoded) else "羽"), f"glyph {encoded}")]
+                return [self._place(glyph, region, self.ink(ink_key), f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # A character whose sequence leads back to itself is not expanded again.
@@ -5403,11 +5405,13 @@ class Composer:
                 self._expanding.discard(encoded)
         if isinstance(node, str):
             glyph = self._leaf_glyph(node)
+            ink_key = node
             if glyph is None and node == "羽\U000e0100" and "羽" not in self.exclude:
                 glyph = self.font.glyph("羽")
+                ink_key = "羽"
             if glyph is None:
                 raise LookupError(f"No glyph or sequence draws {node}.")
-            return [self._place(glyph, region, self.ink(node if self.font.has(node) else "羽"), f"glyph {node}")]
+            return [self._place(glyph, region, self.ink(ink_key), f"glyph {node}")]
         # A description headed by a cover draws its cover and what stands under it: a whole
         # instance scaled into the box skips the roof's own rules (冗 from a cut of 殻).
         cover_head = isinstance(node[1], str) and node[1] in covers()
