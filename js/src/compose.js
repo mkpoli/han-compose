@@ -8203,8 +8203,16 @@ export class Composer {
     if (this.hosted && typeof node === 'string' && isYouChain(node)) {
       const found = this.host(op, index, '又', siblings, box, isPlaced)
       if (found) {
-        const hooked = youHookPiece(this, found.piece)
-        if (hooked) return { record: found.record, piece: hooked }
+        // On the left 乀 may be a short 丶 below the bar. Elsewhere it meets the bar, as the whole glyph's does.
+        const left = index === 0 && (op === '⿰' || op === '⿲')
+        const first = youHookPiece(this, found.piece, left)
+        if (first) return { record: found.record, piece: first }
+        // A cut that stops 丶 just short of the bar takes no entry: the next closest is tried.
+        for (const [, next] of left ? this.ranked(op, index, '又', siblings, box, isPlaced) : []) {
+          if (stretchOf(next.piece.box, box) > this.C.STRETCH) continue
+          const piece = youHookPiece(this, next.piece)
+          if (piece) return { record: next.record, piece }
+        }
       }
     }
     // A 告 whose stem a form names takes the cut 告 takes here, given that stem. A host that draws
