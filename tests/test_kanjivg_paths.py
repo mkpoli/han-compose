@@ -56,3 +56,35 @@ def test_a_cutter_reads_kanjivg_when_a_cut_first_asks(monkeypatch, tmp_path):
     assert cutter.owners("一") is None
     assert read == [str(tmp_path / "kanjivg.xml")]
     assert cutter.entries == {"一": entry} and len(read) == 1
+
+
+def test_split_reunites_kvg_part_enclosure_and_isolates_inner_operands():
+    # Mirrors KanjiVG 襃 (⿴衣⿰𠀉呆): 衣 is split into part="1" (亠, strokes 0..1) and part="2" (𧘇, strokes 13..16).
+    root = Group(
+        "襃",
+        None,
+        groups=[
+            Group("衣", "top", part="1", groups=[Group("亠", None, strokes=[0, 1])]),
+            Group(
+                None,
+                "bottom",
+                groups=[
+                    Group(None, "left", strokes=[2, 3, 4, 5]),
+                    Group("呆", "right", strokes=[6, 7, 8, 9, 10, 11, 12]),
+                    Group("衣", None, part="2", strokes=[13, 14, 15, 16]),
+                ],
+            ),
+        ],
+    )
+    entry = Entry(root, ["M0,0L1,1"] * 17)
+    composer = SimpleNamespace(forms={}, bases={}, by_sequence={}, font=SimpleNamespace(glyph=lambda char: None))
+    cutter = kanjivg_cuts.Cutter(composer)
+
+    top_parts = cutter.split(entry, set(range(17)), ["衣", ("⿰", "𠀉", "呆")])
+    assert top_parts == [{0, 1, 13, 14, 15, 16}, set(range(2, 13))]
+
+    inner_parts = cutter.split(entry, top_parts[1], ["𠀉", "呆"])
+    assert inner_parts == [{2, 3, 4, 5}, {6, 7, 8, 9, 10, 11, 12}]
+
+    # A single orphaned kvg:part piece (part="1" without part="2") must not match as a whole component.
+    assert cutter.split(entry, set(range(13)), ["衣", "𠀉", "呆"]) is None
