@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,6 +65,27 @@ def test_sui_unhooked_vs_hooked_in_serif_and_crossing_in_dong() -> None:
     wen_hooked = serif.compose("&VR-5902-06;")
     assert len(wen_plain[0].part.contours) == 4
     assert len(wen_hooked[0].part.contours) == 5
+    # Hooked 文 hook must stay below the horizontal bar 一 (never cross above it)
+    bar_y0 = max(
+        (c for c in wen_plain[0].part.contours if c.box[1] > 400),
+        key=lambda c: c.box[2] - c.box[0],
+    ).box[1]
+    assert wen_hooked[0].part.contours[-1].box[3] <= bar_y0 + 20
+
+    # Explicit hookless ⿱文口 in Serif strips 吝's native hook (8 -> 7 contours)
+    assert len(serif.compose("吝")[0].part.contours) == 8
+    assert len(serif.compose("⿱文口")[0].part.contours) == 7
+
+    # 紋 (⿰糹夊) resolves 糹->糸 twin to borrow host 紋 at full height
+    wen_sui = serif.compose("⿰糹夊")
+    assert wen_sui[0].origin == "host 紋"
+    assert wen_sui[1].target[3] - wen_sui[1].target[1] >= 850
+
+    # Sans sui-hooked (&VR-5902-02;) adds a Sans hook contour (4 -> 5)
+    sans = compose_ids._composer("sans")
+    assert len(sans.compose("夊")[0].part.contours) == 4
+    assert len(sans.compose("&VR-5902-02;")[0].part.contours) == 5
+    assert len(sans.compose("⿱&VR-5902-02;⺀")[0].part.contours) == 5
 
     dong_plain = serif.compose("⿱夊⺀")
     assert [p.origin for p in dong_plain] == ["host 冬", "host 冬"]
@@ -101,3 +123,36 @@ def test_ai_and_fu_collapsed_depth2_sibling_hosts_and_serif_wen(sans_composer: C
             sui_part = comp.compose(seq)[-1]
             width = sui_part.target[2] - sui_part.target[0]
             assert width >= 850, (seq, width)
+
+
+def _signed_area(points) -> float:
+    x, y = points[:, 0], points[:, 1]
+    return float(np.sum(x * np.roll(y, -1) - y * np.roll(x, -1)))
+
+
+@pytest.mark.parametrize("seq", ["&VR-5902-02;", "&VR-5902-06;", "⿱&VR-5902-02;⺀", "⿱&VR-5902-02;口", "⿱𦣻&VR-5902-02;"])
+def test_sans_hook_joins_its_stroke_and_stays_in_the_slot(sans_composer: C.Composer, seq: str) -> None:
+    plain = sans_composer.compose(seq.replace("&VR-5902-02;", "夊").replace("&VR-5902-06;", "文"))
+    hooked = sans_composer.compose(seq)
+    leaf = max(hooked, key=lambda p: len(p.part.contours) - len(plain[hooked.index(p)].part.contours))
+    base = plain[hooked.index(leaf)]
+    assert len(leaf.part.contours) == len(base.part.contours) + 1
+    # An oppositely wound tick would cut a white notch out of the stroke it overlaps.
+    for master in ("light", "heavy"):
+        assert len({_signed_area(getattr(c, master)) > 0 for c in leaf.part.contours}) == 1
+    assert leaf.part.box[0] >= base.part.box[0] - 1
+
+
+def test_hooked_wen_starts_below_its_bar(sans_composer: C.Composer) -> None:
+    for comp in (sans_composer, compose_ids._composer("serif")):
+        contours = comp.compose("&VR-5902-06;")[0].part.contours
+        bar = max((c for c in contours if c.box[1] > 400), key=lambda c: c.box[2] - c.box[0])
+        na = max(contours, key=lambda c: (c.box[2], -c.box[1]))
+        assert na.box[3] < bar.box[1]
+
+
+def test_side_slot_forms_start_clear_of_the_neighbour() -> None:
+    serif = compose_ids._composer("serif")
+    left, right = serif.compose("⿰正&VR-5902-02;")
+    assert left.origin == "host 政"
+    assert right.target[0] >= left.target[2] - 0.1 * (right.target[2] - right.target[0])

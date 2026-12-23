@@ -1514,12 +1514,116 @@ const SIBLING_VARIANT_GROUPS = /** @type {const} */ ([
   ['夂', '夊', '&VR-5902-02;', '攵', '文', '&VR-5902-06;', '攴'],
 ])
 
+/** The encoded character each hooked form is drawn from. */
+const HOOKED_BASES = Object.freeze(/** @type {Record<string, string>} */ ({ '&VR-5902-02;': '夊', '&VR-5902-06;': '文' }))
+
+/** Radical-form twins between ids-corpus and han-ids.tsv (e.g. 紋 = ⿰糹文 vs ⿰糸文). */
+const SIBLING_RADICAL_TWINS = /** @type {Record<string, string>} */ ({
+  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻖': '阝',
+})
+
 /** @param {any} c @param {number[]} box */
 function isSuiHookContour(c, box) {
   const [gx0, gy0, gx1, gy1] = box
   const gw = Math.max(gx1 - gx0, 1), gh = Math.max(gy1 - gy0, 1)
   const [x0, y0, x1, y1] = pointsBox(c.light)
   return x1 < gx0 + 0.35 * gw && y0 > gy0 + 0.50 * gh && (x1 - x0) < 0.30 * gw && (y1 - y0) < 0.35 * gh
+}
+
+/** @param {any} c @param {number[]} box */
+function isLinHookContour(c, box) {
+  const [gx0, gy0, gx1, gy1] = box
+  const gw = Math.max(gx1 - gx0, 1), gh = Math.max(gy1 - gy0, 1)
+  const [x0, y0, x1, y1] = pointsBox(c.light)
+  return x1 < gx0 + 0.42 * gw && y0 > gy0 + 0.50 * gh && y1 < gy0 + 0.88 * gh && (x1 - x0) < 0.25 * gw && (y1 - y0) < 0.25 * gh
+}
+
+/** Strip Noto Serif JP's hooked-文 contour from 吝 when explicit hookless ⿱文口 is requested. @param {any} part */
+function linUnhooked(part) {
+  if (!part || part.contours.length !== 8) return part
+  const kept = part.contours.filter((/** @type {any} */ c) => !isLinHookContour(c, part.box))
+  return kept.length === 7 ? derived(part, kept) : part
+}
+
+/** Extract Noto Serif JP's native hooked-文 contour from 吝. @param {any} part */
+function linHookContour(part) {
+  if (!part || part.contours.length !== 8) return null
+  const hooks = part.contours.filter((/** @type {any} */ c) => isLinHookContour(c, part.box))
+  return hooks.length === 1 ? hooks[0] : null
+}
+
+/** A Sans ㇏ whose head turns down-left into a tick `reach` long. The tick continues the stroke's
+ *  own end cap, so it takes the stroke's weight and winding in each master.
+ *  @param {any} na @param {number} reach @returns {any[]} */
+function sansHookedNa(na, reach) {
+  const count = na.light.length / 2
+  let first = 0, best = -Infinity
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % count
+    const lean = na.light[2 * i + 1] + na.light[2 * j + 1] - na.light[2 * i] - na.light[2 * j]
+    if (lean > best) { best = lean; first = i }
+  }
+  let right = first, left = (first + 1) % count
+  if (na.light[2 * right] < na.light[2 * left]) [right, left] = [left, right]
+  const beside = Math.abs(left - right) === 1 ? (2 * left - right + count) % count : (left ? left - 1 : 1)
+  const sx = -0.77, sy = -0.64, ax = 0.64, ay = -0.77
+  const turn = (/** @type {Float64Array} */ pts) => {
+    const hx = pts[2 * right], hy = pts[2 * right + 1]
+    const gx = pts[2 * left] - hx, gy = pts[2 * left + 1] - hy
+    const ex = pts[2 * beside] - pts[2 * left], ey = pts[2 * beside + 1] - pts[2 * left + 1]
+    const det = sy * ex - sx * ey
+    const stroke = new Float64Array(pts)
+    let along = 0
+    if (Math.abs(det) > 1e-6) {
+      along = (gy * ex - gx * ey) / det
+      const down = (sx * gy - sy * gx) / det
+      if (along > 0 && down >= 0 && down <= 1) {
+        stroke[2 * left] = hx + sx * along
+        stroke[2 * left + 1] = hy + sy * along
+      }
+    }
+    const weight = 0.9 * Math.hypot(gx, gy)
+    const length = Math.max(along, weight) + reach
+    const tx = hx + sx * length, ty = hy + sy * length
+    const tick = [
+      [hx, hy],
+      [stroke[2 * left] + ax * weight, stroke[2 * left + 1] + ay * weight],
+      [tx + ax * weight, ty + ay * weight],
+      [tx, ty],
+    ]
+    return { stroke, tick }
+  }
+  const area = (/** @type {ArrayLike<number>} */ pts) => {
+    let sum = 0
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = (i + 2) % pts.length
+      sum += pts[i] * pts[j + 1] - pts[i + 1] * pts[j]
+    }
+    return sum
+  }
+  const light = turn(na.light), heavy = turn(na.heavy)
+  if (area(light.stroke) * area(light.tick.flat()) < 0) { light.tick.reverse(); heavy.tick.reverse() }
+  return [
+    { ...na, light: light.stroke, heavy: heavy.stroke },
+    {
+      ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]],
+      light: new Float64Array(light.tick.flat()),
+      heavy: new Float64Array(heavy.tick.flat()),
+    },
+  ]
+}
+
+/** 夊 with the head of its ㇏ turned into a tick, for &VR-5902-02; in Sans. @param {any} part */
+function suiHookedSans(part) {
+  if (!part || part.contours.length < 4) return part
+  const contours = part.contours.slice()
+  let naI = 0, reachX = -Infinity
+  for (let i = 0; i < contours.length; i++) {
+    const x1 = pointsBox(contours[i].light)[2]
+    if (x1 > reachX) { reachX = x1; naI = i }
+  }
+  contours.splice(naI, 1, ...sansHookedNa(contours[naI], 0.09 * (part.box[2] - part.box[0])))
+  return derived(part, contours)
 }
 
 /** Strip Noto Serif JP's upper-left calligraphic hook contour from 夊 (5 contours -> 4)
@@ -1581,10 +1685,13 @@ function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
   if (naI < 0) return null
   const [nx0, ny0, nx1, ny1] = boxes[naI]
   const barY1 = boxes[barI][3]
-  const targetNy1 = Math.min(gy1 - 0.02 * gh, Math.max(ny1, barY1 + 0.14 * gh))
+  const rise = hooked && style === 'sans' ? 0.08 : 0.14
+  const targetNy1 = Math.min(gy1 - 0.02 * gh, Math.max(ny1, barY1 + rise * gh))
   const dy = targetNy1 - ny1
   if (dy <= 1) return null
-  const dx = -dy * (nx1 - nx0) / Math.max(ny1 - ny0, 1) * 0.75
+  let dx = -dy * (nx1 - nx0) / Math.max(ny1 - ny0, 1) * 0.75
+  // The tick needs room between the head of ㇏ and the slot's left edge.
+  if (hooked && style === 'sans') dx = Math.min(0, Math.max(dx, gx0 + 0.17 * gw - nx0))
   const extend = (/** @type {Float64Array} */ pts) => {
     const out = new Float64Array(pts.length)
     const span = Math.max(ny1 - ny0, 1)
@@ -1598,36 +1705,60 @@ function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
   const na = zhiPart.contours[naI]
   const next = zhiPart.contours.slice()
   next[naI] = { ...na, light: extend(na.light), heavy: extend(na.heavy) }
-  if (hooked && style === 'serif') {
-    const hook = suiHookContour(serifSuiDonor)
-    if (hook) {
-      const newNx0 = nx0 + dx, newNy1 = ny1 + dy
-      const hookW = 0.20 * gw, hookH = 0.24 * gh
-      const tx0 = Math.max(gx0, newNx0 - 0.13 * gw)
-      const ty1 = Math.min(gy1, newNy1 + 0.07 * gh)
-      next.push(mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1]))
+  if (hooked) {
+    const newNx0 = nx0 + dx, newNy1 = ny1 + dy
+    if (style === 'serif') {
+      const hook = suiHookContour(serifSuiDonor)
+      if (hook) {
+        const hookW = 0.20 * gw, hookH = 0.24 * gh
+        const tx0 = Math.max(gx0, newNx0 - 0.13 * gw)
+        const ty1 = Math.min(gy1, newNy1 + 0.07 * gh)
+        next.push(mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1]))
+      }
+    } else if (style === 'sans') {
+      next.splice(naI, 1, ...sansHookedNa(next[naI], 0.09 * gw))
     }
   }
   return derived(zhiPart, next)
 }
 
-/** Attach Noto Serif JP's upper-left calligraphic ㇏ hook to 文 for &VR-5902-06;.
- *  @param {any} wenPart @param {any} serifSuiDonor @param {string} style */
-function wenHooked(wenPart, serifSuiDonor, style) {
-  if (!wenPart || style !== 'serif' || wenPart.contours.length < 4) return wenPart
-  const hook = suiHookContour(serifSuiDonor)
-  if (!hook) return wenPart
+/** 文 with a hooked ㇏ for &VR-5902-06;, seated as Noto Serif JP's 吝 seats it: ㇏ starts just
+ *  under 一 and the hook never rises past the bar.
+ *  @param {any} wenPart @param {any} serifLinDonor @param {any} serifSuiDonor @param {string} style */
+function wenHooked(wenPart, serifLinDonor, serifSuiDonor, style) {
+  if (!wenPart || (style !== 'sans' && style !== 'serif') || wenPart.contours.length < 4) return wenPart
   const [gx0, gy0, gx1, gy1] = wenPart.box
   const gw = Math.max(gx1 - gx0, 1), gh = Math.max(gy1 - gy0, 1)
-  let naBox = pointsBox(wenPart.contours[0].light)
-  for (let i = 1; i < wenPart.contours.length; i++) {
-    const b = pointsBox(wenPart.contours[i].light)
-    if (b[2] > naBox[2] || (b[2] === naBox[2] && b[1] < naBox[1])) naBox = b
+  const contours = wenPart.contours.slice()
+  const boxes = contours.map((/** @type {any} */ c) => pointsBox(c.light))
+  let naI = 0, barI = -1
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i], na = boxes[naI], bar = boxes[barI]
+    if (b[2] > na[2] || (b[2] === na[2] && b[1] < na[1])) naI = i
+    if (b[1] > gy0 + 0.50 * gh && (!bar || b[2] - b[0] > bar[2] - bar[0])) barI = i
   }
-  const hookW = 0.20 * gw, hookH = 0.23 * gh
-  const tx0 = Math.max(gx0, naBox[0] - 0.14 * gw)
-  const ty1 = Math.min(gy1, naBox[3] + 0.02 * gh)
-  return derived(wenPart, [...wenPart.contours, mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1])])
+  if (barI < 0) return wenPart
+  const gap = (style === 'serif' ? 0.045 : 0.035) * gh
+  const lowered = (/** @type {Float64Array} */ pts, /** @type {Float64Array} */ barPts) => {
+    const [, foot, , head] = pointsBox(pts)
+    const scale = Math.min((pointsBox(barPts)[1] - gap - foot) / Math.max(head - foot, 1), 1)
+    const out = new Float64Array(pts)
+    for (let i = 1; i < out.length; i += 2) out[i] = foot + (out[i] - foot) * scale
+    return out
+  }
+  const bar = contours[barI], old = contours[naI]
+  const na = { ...old, light: lowered(old.light, bar.light), heavy: lowered(old.heavy, bar.heavy) }
+  if (style === 'sans') {
+    contours.splice(naI, 1, ...sansHookedNa(na, 0.09 * gw))
+    return derived(wenPart, contours)
+  }
+  const hook = linHookContour(serifLinDonor) ?? suiHookContour(serifSuiDonor)
+  if (!hook) return wenPart
+  contours[naI] = na
+  const naBox = pointsBox(na.light)
+  const tx0 = naBox[0] - 0.146 * gw, ty1 = naBox[3] + 0.057 * gh
+  contours.push(mapContourToBox(hook, [tx0, ty1 - 0.22 * gh, tx0 + 0.208 * gw, ty1]))
+  return derived(wenPart, contours)
 }
 
 /** Copy `node` with the leaf at `path` replaced by `value`, preserving any `.note` modifier.
@@ -1718,7 +1849,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const key = keyOf(node)
     if (node === '&VR-5902-02;') out.add('夊')
-    if (node === '&VR-5902-06;') { out.add('文'); out.add('夊') }
+    if (node === '&VR-5902-06;') { out.add('文'); out.add('吝'); out.add('夊') }
     for (const group of SIBLING_VARIANT_GROUPS) {
       const groupSites = siblingGroupSites(node, group)
       if (groupSites) {
@@ -3290,6 +3421,7 @@ export class Composer {
       const glyph = this.formRecord(ch)?.part
       if (glyph) return glyph
     }
+    if (Object.hasOwn(HOOKED_BASES, ch)) return this.hookedForm(ch, contain)
     const stroke = ch
     ch = this.faceStroke(stroke)
     const record = this.glyphRecord(ch)
@@ -3326,6 +3458,16 @@ export class Composer {
     const form = BODY_FORMS[ch]
     const piece = (form ? bodyForm(record, this.glyphRecord(form.host), form) : null) ?? partOf(record)
     return contain ? this.pieceFor(ch, piece) : piece
+  }
+  /** 夊 or 文 with a hooked ㇏ (`HOOKED_BASES`). @param {string} ch @param {boolean} contain */
+  hookedForm(ch, contain) {
+    const donor = (/** @type {string} */ key) => this.drawnGlyph(key, true) ?? this.borrowedGlyph(key, true)
+    const base = HOOKED_BASES[ch]
+    if (this.excluded(ch) || this.excluded(base)) return null
+    const glyph = this.drawnGlyph(base, contain) ?? this.borrowedGlyph(base, contain)
+    if (!glyph) return null
+    if (base === '文') return wenHooked(glyph, donor('吝'), donor('夊'), this.fontStyle)
+    return this.fontStyle === 'sans' ? suiHookedSans(glyph) : glyph
   }
   /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
    *  withholds: what draws the character when its sequence, hosts and designed cut all fail. */
@@ -3397,6 +3539,7 @@ export class Composer {
       }
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
+    if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
     if (key === '𮝾' && !this.excluded(key)) {
@@ -5832,7 +5975,9 @@ export class Composer {
     }
     if (this.separate && Array.isArray(node)) encoded = null
     if (encoded && !this.expanding.has(encoded) && (typeof node === 'string' || !this.excluded(encoded))) {
-      const glyph = this.drawnGlyph(encoded, !atRoot)
+      let glyph = this.drawnGlyph(encoded, !atRoot)
+      if (glyph && encoded === '夊' && this.fontStyle === 'serif') glyph = suiUnhooked(glyph)
+      if (glyph && encoded === '吝' && key === '⿱文口' && this.fontStyle === 'serif') glyph = linUnhooked(glyph)
       let tree = typeof node !== 'string' ? node : null
       const sequence = !tree && !this.excluded(encoded)
         ? this.sequenceOf(encoded) ?? (!glyph && this.missingDescription(encoded)) : null
@@ -5903,16 +6048,7 @@ export class Composer {
       } finally { this.expanding.delete(encoded) }
     }
     if (typeof node === 'string') {
-      let glyph
-      if (node === '&VR-5902-02;') {
-        glyph = this.excluded('夊') ? null : (this.drawnGlyph('夊', !atRoot) ?? this.borrowedGlyph('夊', !atRoot))
-      } else if (node === '&VR-5902-06;') {
-        const baseWen = this.excluded('文') ? null : (this.drawnGlyph('文', !atRoot) ?? this.borrowedGlyph('文', !atRoot))
-        const suiDonor = this.drawnGlyph('夊', true) ?? this.borrowedGlyph('夊', true)
-        glyph = baseWen ? wenHooked(baseWen, suiDonor, this.fontStyle) : null
-      } else {
-        glyph = this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot)
-      }
+      let glyph = this.drawnGlyph(node, !atRoot) ?? this.borrowedGlyph(node, !atRoot)
       if (node === '夊' && glyph && this.fontStyle === 'serif') glyph = suiUnhooked(glyph)
       if (!glyph) {
         if (isPua(node)) return [this.puaPlaceholder(node, region)]
@@ -5920,8 +6056,7 @@ export class Composer {
       }
       const standaloneCut = atRoot && (node === '&X-00070;' || node === '&CDP-8CAC;')
       const target = standaloneCut ? mapped(glyph.box, this.C.face, region) : region
-      const inkKey = node === '&VR-5902-02;' ? '夊' : (node === '&VR-5902-06;' ? '文' : node)
-      const part = this.place(glyph, target, this.ink(inkKey), `glyph ${node}`)
+      const part = this.place(glyph, target, this.ink(node), `glyph ${node}`)
       return [standaloneCut ? { ...part, fixed: true } : part]
     }
     if (deferredCounter) {
@@ -10330,11 +10465,17 @@ export class Composer {
     return null
   }
 
-  /** @param {string} op @param {number} slotI @param {string} want @param {any[]} siblings @param {number[]} target */
-  placeSiblingLeaf(op, slotI, want, siblings, target) {
-    if (this.excluded(want)
-      || (want === '&VR-5902-02;' && this.excluded('夊'))
-      || (want === '&VR-5902-06;' && this.excluded('文'))) return null
+  /** @param {string} op @param {number} slotI @param {string} want @param {any[]} siblings @param {number[]} target
+   *  @param {any} [before] the part already placed to the left */
+  placeSiblingLeaf(op, slotI, want, siblings, target, before) {
+    if (this.excluded(want) || (Object.hasOwn(HOOKED_BASES, want) && this.excluded(HOOKED_BASES[want]))) return null
+    if (op === '⿰' && before && (want === '夊' || want === '&VR-5902-02;' || want === '文' || want === '&VR-5902-06;')) {
+      // 攵 leaves its upper left open and tucks under its neighbour; these forms fill that corner,
+      // so the slot starts clear of the neighbour, giving up at most a fifth of its width.
+      const [x0, y0, x1, y1] = target
+      const clear = before.target[2] - 0.05 * (x1 - x0)
+      target = [Math.max(x0, Math.min(clear, x0 + 0.2 * (x1 - x0))), y0, x1, y1]
+    }
     // Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
     // font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, for hooked &VR-5902-06;, and for Serif vertical 文 hosts).
     const useHost = op !== '⿻'
@@ -10344,49 +10485,33 @@ export class Composer {
     if (cut) {
       return placed(cut.piece, cut.piece.box, fitted(cut.piece.box, target, 2.3), this.ink(cut.record.h), `host ${cut.record.h}`)
     }
-    const glyphKey = want === '&VR-5902-02;' ? '夊' : (want === '&VR-5902-06;' ? '文' : want)
-    let g = this.drawnGlyph(glyphKey, true) ?? this.borrowedGlyph(glyphKey, true)
+    let g = this.drawnGlyph(want, true) ?? this.borrowedGlyph(want, true)
     if (want === '夊' && g && this.fontStyle === 'serif') g = suiUnhooked(g)
-    if (want === '&VR-5902-06;' && g && this.fontStyle === 'serif') {
-      const suiDonor = this.drawnGlyph('夊', true) ?? this.borrowedGlyph('夊', true)
-      g = wenHooked(g, suiDonor, this.fontStyle)
-    }
     if (!g) return null
-    return placed(g, g.box, fitted(g.box, target, 2.3), this.ink(glyphKey), `glyph ${want}`)
+    return placed(g, g.box, fitted(g.box, target, 2.3), this.ink(want), `glyph ${want}`)
   }
 
   /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingForGroup(node, region, sites, group) {
     for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
-      let lookupTree = sibTree
-      let sibChar = this.bySequence(keyOf(lookupTree))
-      if (!sibChar) {
-        const collapsed = sibTree.slice(1)
-        let changed = false
-        for (let idx = 0; idx < collapsed.length; idx++) {
-          if (Array.isArray(collapsed[idx])) {
-            const subChar = this.bySequence(keyOf(collapsed[idx]))
-            if (subChar) { collapsed[idx] = subChar; changed = true }
-          }
-        }
-        if (changed) {
-          lookupTree = [sibTree[0], ...collapsed]
-          if (sibTree.note) lookupTree.note = sibTree.note
-          sibChar = this.bySequence(keyOf(lookupTree))
-        }
-      }
-      if (!sibChar || this.excluded(sibChar)) continue
-      const sibOp = lookupTree[0]
+      // A host's cuts are filed under its operands as characters where they have one (復 as ⿰彳复),
+      // and under the twin spelling of a radical (紋 as ⿰糸文).
+      const collapsed = sibTree.slice(1).map((/** @type {any} */ child) => Array.isArray(child)
+        ? this.bySequence(keyOf(child)) ?? child : SIBLING_RADICAL_TWINS[child] ?? child)
+      const twinTree = Object.assign([sibTree[0], ...collapsed], sibTree.note ? { note: sibTree.note } : {})
+      let sibChar = null
       /** @type {any[]} */
-      const rootHosts = []
-      let rootOk = true
-      for (let i = 0; i < lookupTree.length - 1; i++) {
-        const h = this.hostsOf(keyOf(lookupTree[1 + i]), this.slot(sibOp, i), true)
-          .find(r => r.h === sibChar && r.d === 0 && r.op === sibOp && r.fr && this.cutOf(r))
-        if (!h) { rootOk = false; break }
-        rootHosts.push(h)
+      let rootHosts = []
+      for (const lookupTree of keyOf(twinTree) === keyOf(sibTree) ? [sibTree] : [sibTree, twinTree]) {
+        const named = this.bySequence(keyOf(lookupTree))
+        if (!named || this.excluded(named)) continue
+        const op = lookupTree[0]
+        const found = lookupTree.slice(1).map((/** @type {any} */ child, /** @type {number} */ i) =>
+          this.hostsOf(keyOf(child), this.slot(op, i), true)
+            .find(r => r.h === named && r.d === 0 && r.op === op && r.fr && this.cutOf(r)))
+        if (found.every(Boolean)) { sibChar = named; rootHosts = found; break }
       }
-      if (!rootOk) continue
+      if (!sibChar) continue
       const frame = rootHosts[0].fr
       const ink = this.ink(sibChar)
       /** @type {Map<number, { path: number[], want: string, origSib: string }[]>} */
@@ -10420,7 +10545,7 @@ export class Composer {
             } else {
               const target = mapped(piece.box, frame, region)
               const siblings = node.slice(1).filter((_, k) => k !== i)
-              const placedLeaf = this.placeSiblingLeaf(node[0], i, want, siblings, target)
+              const placedLeaf = this.placeSiblingLeaf(node[0], i, want, siblings, target, i ? placedParts.at(-1) : null)
               if (!placedLeaf) { ok = false; break }
               placedParts.push(placedLeaf)
             }
@@ -10455,7 +10580,7 @@ export class Composer {
                 } else {
                   const target = mapped(subPiece.box, frame, region)
                   const subSiblings = nodeSub.slice(1).filter((_, k) => k !== j)
-                  const placedLeaf = this.placeSiblingLeaf(nodeSub[0], j, entry.want, subSiblings, target)
+                  const placedLeaf = this.placeSiblingLeaf(nodeSub[0], j, entry.want, subSiblings, target, j ? placedParts.at(-1) : null)
                   if (!placedLeaf) { ok = false; break }
                   placedParts.push(placedLeaf)
                 }

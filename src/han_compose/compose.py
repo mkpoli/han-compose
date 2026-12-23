@@ -5458,8 +5458,10 @@ class Composer:
                 native_ink = self.ink("羽")
             elif encoded == "夊" and glyph is not None and self._style_name == "serif":
                 glyph = self._sui_unhooked(glyph)
+            elif encoded == "吝" and glyph is not None and node == ("⿱", "文", "口") and self._style_name == "serif":
+                glyph = self._lin_unhooked(glyph)
             elif glyph is None and encoded == "&VR-5902-02;" and "夊" not in self.exclude:
-                glyph = self.font.glyph("夊")
+                glyph = self._sui_leaf_glyph("&VR-5902-02;")
                 native_ink = self.ink("夊")
             elif glyph is None and encoded == "&VR-5902-06;" and "文" not in self.exclude:
                 glyph = self._sui_leaf_glyph("&VR-5902-06;")
@@ -5490,7 +5492,7 @@ class Composer:
             elif node == "夊" and glyph is not None and self._style_name == "serif":
                 glyph = self._sui_unhooked(glyph)
             elif glyph is None and node == "&VR-5902-02;" and "夊" not in self.exclude:
-                glyph = self.font.glyph("夊")
+                glyph = self._sui_leaf_glyph("&VR-5902-02;")
                 native_ink = self.ink("夊")
             elif glyph is None and node == "&VR-5902-06;" and "文" not in self.exclude:
                 glyph = self._sui_leaf_glyph("&VR-5902-06;")
@@ -6715,6 +6717,19 @@ class Composer:
         ("夂", "夊", "&VR-5902-02;", "攵", "文", "&VR-5902-06;", "攴"),
     )
 
+    _SIBLING_RADICAL_TWINS = {
+        "糹": "糸",
+        "糸": "糹",
+        "訁": "言",
+        "釒": "金",
+        "飠": "食",
+        "⺮": "竹",
+        "⺼": "月",
+        "⺾": "艹",
+        "⻌": "辶",
+        "⻖": "阝",
+    }
+
     @staticmethod
     def _is_sui_hook(c: Contour, box: Box) -> bool:
         gx0, gy0, gx1, gy1 = box
@@ -6725,6 +6740,75 @@ class Composer:
             and (c.box[2] - c.box[0]) < 0.30 * gw
             and (c.box[3] - c.box[1]) < 0.35 * gh
         )
+
+    @staticmethod
+    def _is_lin_hook(c: Contour, box: Box) -> bool:
+        gx0, gy0, gx1, gy1 = box
+        gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
+        return (
+            c.box[2] < gx0 + 0.42 * gw
+            and c.box[1] > gy0 + 0.50 * gh
+            and c.box[3] < gy0 + 0.88 * gh
+            and (c.box[2] - c.box[0]) < 0.25 * gw
+            and (c.box[3] - c.box[1]) < 0.25 * gh
+        )
+
+    @classmethod
+    def _lin_unhooked(cls, part: Part) -> Part:
+        """Strip Noto Serif JP's hooked-文 contour from 吝 when explicit hookless ⿱文口 is requested."""
+        if len(part.contours) != 8:
+            return part
+        kept = [c for c in part.contours if not cls._is_lin_hook(c, part.box)]
+        return Part(contours=kept) if len(kept) == 7 else part
+
+    @classmethod
+    def _lin_hook_contour(cls, part: Part | None) -> Contour | None:
+        if part is None or len(part.contours) != 8:
+            return None
+        hooks = [c for c in part.contours if cls._is_lin_hook(c, part.box)]
+        return hooks[0] if len(hooks) == 1 else None
+
+    @staticmethod
+    def _sans_hooked_na(na: Contour, reach: float) -> list[Contour]:
+        """A Sans ㇏ whose head turns down-left into a tick `reach` long. The tick continues the
+        stroke's own end cap, so it takes the stroke's weight and winding in each master."""
+        count = len(na.light)
+        mid = [na.light[i] + na.light[(i + 1) % count] for i in range(count)]
+        first = max(range(count), key=lambda i: mid[i][1] - mid[i][0])
+        right, left = first, (first + 1) % count
+        if na.light[right][0] < na.light[left][0]:
+            right, left = left, right
+        beside = (2 * left - right) % count if abs(left - right) == 1 else (left - 1 if left else 1)
+        slant = np.array([-0.77, -0.64])
+        across = np.array([0.64, -0.77])
+
+        def _turn(pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            head, corner = pts[right], pts[left]
+            edge = pts[beside] - corner
+            det = slant[1] * edge[0] - slant[0] * edge[1]
+            out = pts.copy()
+            along = 0.0
+            if abs(det) > 1e-6:
+                gap = corner - head
+                along = (gap[1] * edge[0] - gap[0] * edge[1]) / det
+                down = (slant[0] * gap[1] - slant[1] * gap[0]) / det
+                if along > 0 and 0 <= down <= 1:
+                    out[left] = head + slant * along
+            weight = 0.9 * float(np.hypot(*(corner - head)))
+            tip = head + slant * (max(along, weight) + reach)
+            quad = np.array([head, out[left] + across * weight, tip + across * weight, tip])
+            return out, quad
+
+        light, tick_light = _turn(na.light)
+        heavy, tick_heavy = _turn(na.heavy)
+
+        def _area(pts: np.ndarray) -> float:
+            return float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - pts[:, 1] * np.roll(pts[:, 0], -1)))
+
+        if _area(light) * _area(tick_light) < 0:
+            tick_light, tick_heavy = tick_light[::-1].copy(), tick_heavy[::-1].copy()
+        ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
+        return [replace(na, light=light, heavy=heavy), Contour(ops=ops, light=tick_light, heavy=tick_heavy)]
 
     @classmethod
     def _sui_unhooked(cls, part: Part) -> Part:
@@ -6766,7 +6850,7 @@ class Composer:
         )
 
     def _zhi_to_sui(self, zhi_part: Part, hooked: bool) -> Part | None:
-        """Redraw 夊 (hookless or Serif-hooked) directly from a host's native 夂 cut by extending
+        """Redraw 夊 (hookless or hooked) directly from a host's native 夂 cut by extending
         its right-falling ㇏ stroke smoothly up-left across the ㇇ horizontal bar while preserving
         the host's native width, foot position, and horizontal stroke thickness."""
         if len(zhi_part.contours) < 3:
@@ -6792,11 +6876,15 @@ class Composer:
         na = zhi_part.contours[na_i]
         nx0, ny0, nx1, ny1 = na.box
         bar_y1 = zhi_part.contours[bar_i].box[3]
-        target_ny1 = min(gy1 - 0.02 * gh, max(ny1, bar_y1 + 0.14 * gh))
+        rise = 0.08 if hooked and self._style_name == "sans" else 0.14
+        target_ny1 = min(gy1 - 0.02 * gh, max(ny1, bar_y1 + rise * gh))
         dy = target_ny1 - ny1
         if dy <= 1.0:
             return None
         dx = -dy * (nx1 - nx0) / max(ny1 - ny0, 1.0) * 0.75
+        if hooked and self._style_name == "sans":
+            # The tick needs room between the head of ㇏ and the slot's left edge.
+            dx = min(0.0, max(dx, gx0 + 0.17 * gw - nx0))
 
         def _extend(pts: np.ndarray) -> np.ndarray:
             out = pts.copy()
@@ -6815,38 +6903,71 @@ class Composer:
             scaled=na.scaled,
             kindred=na.kindred,
         )
-        if hooked and self._style_name == "serif":
-            hook = self._sui_hook_contour(self._leaf_glyph("夊"))
-            if hook is not None:
-                new_nx0 = nx0 + dx
-                new_ny1 = ny1 + dy
-                hook_w = 0.20 * gw
-                hook_h = 0.24 * gh
-                tx0 = max(gx0, new_nx0 - 0.13 * gw)
-                ty1 = min(gy1, new_ny1 + 0.07 * gh)
-                new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
+        if hooked:
+            new_nx0 = nx0 + dx
+            new_ny1 = ny1 + dy
+            if self._style_name == "serif":
+                hook = self._sui_hook_contour(self._leaf_glyph("夊"))
+                if hook is not None:
+                    hook_w = 0.20 * gw
+                    hook_h = 0.24 * gh
+                    tx0 = max(gx0, new_nx0 - 0.13 * gw)
+                    ty1 = min(gy1, new_ny1 + 0.07 * gh)
+                    new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
+            elif self._style_name == "sans":
+                new_contours[na_i:na_i + 1] = self._sans_hooked_na(new_contours[na_i], 0.09 * gw)
         return Part(contours=new_contours)
 
+    def _sui_hooked_sans(self, sui_part: Part) -> Part:
+        """夊 with the head of its ㇏ turned into a tick, for &VR-5902-02; in Sans."""
+        if len(sui_part.contours) < 4:
+            return sui_part
+        contours = list(sui_part.contours)
+        na_i = max(range(len(contours)), key=lambda i: contours[i].box[2])
+        contours[na_i:na_i + 1] = self._sans_hooked_na(contours[na_i], 0.09 * (sui_part.box[2] - sui_part.box[0]))
+        return Part(contours=contours)
+
     def _wen_hooked(self, wen_part: Part) -> Part:
-        """Attach Noto Serif JP's upper-left calligraphic ㇏ hook to 文 for &VR-5902-06;."""
-        if self._style_name != "serif" or len(wen_part.contours) < 4:
-            return wen_part
-        hook = self._sui_hook_contour(self._leaf_glyph("夊"))
-        if hook is None:
+        """文 with a hooked ㇏ for &VR-5902-06;, seated as Noto Serif JP's 吝 seats it: ㇏ starts
+        just under 一 and the hook never rises past the bar."""
+        if self._style_name not in ("sans", "serif") or len(wen_part.contours) < 4:
             return wen_part
         gx0, gy0, gx1, gy1 = wen_part.box
         gw, gh = max(gx1 - gx0, 1.0), max(gy1 - gy0, 1.0)
-        na = max(wen_part.contours, key=lambda c: (c.box[2], -c.box[1]))
-        nx0, _, _, ny1 = na.box
-        hook_w = 0.20 * gw
-        hook_h = 0.23 * gh
-        tx0 = max(gx0, nx0 - 0.14 * gw)
-        ty1 = min(gy1, ny1 + 0.02 * gh)
-        return Part(contours=[*wen_part.contours, self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1))])
+        contours = list(wen_part.contours)
+        bars = [c for c in contours if c.box[1] > gy0 + 0.50 * gh]
+        if not bars:
+            return wen_part
+        bar = max(bars, key=lambda c: c.box[2] - c.box[0])
+        na_i = max(range(len(contours)), key=lambda i: (contours[i].box[2], -contours[i].box[1]))
+        na = contours[na_i]
+        gap = (0.045 if self._style_name == "serif" else 0.035) * gh
+
+        def _lowered(pts: np.ndarray, bar_pts: np.ndarray) -> np.ndarray:
+            foot, head = float(pts[:, 1].min()), float(pts[:, 1].max())
+            scale = (float(bar_pts[:, 1].min()) - gap - foot) / max(head - foot, 1.0)
+            out = pts.copy()
+            out[:, 1] = foot + (out[:, 1] - foot) * min(scale, 1.0)
+            return out
+
+        na = replace(na, light=_lowered(na.light, bar.light), heavy=_lowered(na.heavy, bar.heavy))
+        if self._style_name == "sans":
+            contours[na_i:na_i + 1] = self._sans_hooked_na(na, 0.09 * gw)
+            return Part(contours=contours)
+        hook = self._lin_hook_contour(self.font.glyph("吝")) or self._sui_hook_contour(self._leaf_glyph("夊"))
+        if hook is None:
+            return wen_part
+        contours[na_i] = na
+        tx0, ty1 = na.box[0] - 0.146 * gw, na.box[3] + 0.057 * gh
+        contours.append(self._map_contour_to_box(hook, (tx0, ty1 - 0.22 * gh, tx0 + 0.208 * gw, ty1)))
+        return Part(contours=contours)
 
     def _sui_leaf_glyph(self, leaf: str) -> Part | None:
         if leaf == "&VR-5902-02;":
-            return self._leaf_glyph("夊")
+            g = self._leaf_glyph("夊")
+            if g is not None and self._style_name == "sans":
+                return self._sui_hooked_sans(g)
+            return g
         if leaf == "&VR-5902-06;":
             g = self._leaf_glyph("文")
             return self._wen_hooked(g) if g is not None else None
@@ -6869,13 +6990,21 @@ class Composer:
                 return result
         return None
 
-    def _place_sibling_leaf(self, op: str, slot_i: int, want: str, siblings: list[Node], target: Box) -> Placed | None:
+    def _place_sibling_leaf(
+        self, op: str, slot_i: int, want: str, siblings: list[Node], target: Box, before: Placed | None = None
+    ) -> Placed | None:
         if (
             want in self.exclude
             or (want == "&VR-5902-02;" and "夊" in self.exclude)
             or (want == "&VR-5902-06;" and "文" in self.exclude)
         ):
             return None
+        if op == "⿰" and before is not None and want in ("夊", "&VR-5902-02;", "文", "&VR-5902-06;"):
+            # 攵 leaves its upper left open and tucks under its neighbour; these forms fill that
+            # corner, so the slot starts clear of the neighbour, giving up at most a fifth of its width.
+            x0, y0, x1, y1 = target
+            clear = before.target[2] - 0.05 * (x1 - x0)
+            target = (max(x0, min(clear, x0 + 0.2 * (x1 - x0))), y0, x1, y1)
         # Positional host cuts for 攵/文/攴 (skipped for 巳/己/已/㔾, for 夂/夊/&VR-5902-02; whose
         # font hosts frequently conflate 夂/夊/攵 such as 𣱂/後/䒘, for hooked &VR-5902-06;, and for Serif vertical 文 hosts).
         use_host = (
@@ -6926,6 +7055,9 @@ class Composer:
                         if sub_char:
                             collapsed_children[idx] = sub_char
                             collapsed = True
+                    elif isinstance(child, str) and child in self._SIBLING_RADICAL_TWINS:
+                        collapsed_children[idx] = self._SIBLING_RADICAL_TWINS[child]
+                        collapsed = True
                 if collapsed:
                     lookup_tree = (sib_tree[0], *collapsed_children)
                     sib_char = self.by_sequence.get(key(lookup_tree))
@@ -6955,7 +7087,7 @@ class Composer:
                     else:
                         target = mapped(piece.box, frame, region)
                         siblings = [c for k, c in enumerate(node[1:]) if k != i]
-                        placed_leaf = self._place_sibling_leaf(node[0], i, want, siblings, target)
+                        placed_leaf = self._place_sibling_leaf(node[0], i, want, siblings, target, placed_parts[-1] if i else None)
                         if placed_leaf is None:
                             ok = False
                             break
@@ -6983,7 +7115,7 @@ class Composer:
                             want = pair[0]
                             target = mapped(sub_piece.box, frame, region)
                             sub_siblings = [c for k, c in enumerate(node_sub[1:]) if k != j]
-                            placed_leaf = self._place_sibling_leaf(node_sub[0], j, want, sub_siblings, target)
+                            placed_leaf = self._place_sibling_leaf(node_sub[0], j, want, sub_siblings, target, placed_parts[-1] if j else None)
                             if placed_leaf is None:
                                 ok = False
                                 break

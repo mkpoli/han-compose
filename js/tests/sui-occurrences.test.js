@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { designedSources, parseTree } from '../src/compose.js'
+import { Composer, designedSources, parseTree } from '../src/compose.js'
 import { arity } from '../src/tree.js'
 import { createVariationRegistry } from '../src/variation-registry.js'
 import { suiFamily } from '../src/sui-catalogue.js'
 import { resolveSuiForm, suiForms } from '../src/sui-forms.js'
 import { selectSui, suiCharacters, suiDecomposition, suiOccurrences } from '../src/sui-occurrences.js'
+import { character, constants } from './fixtures/small-export.js'
 
 test('suiForms and suiFamily register cleanly in createVariationRegistry', () => {
   expect(suiForms.map(f => f.text)).toEqual(['夂', '夊', '&VR-5902-02;', '攵', '文', '&VR-5902-06;', '攴'])
@@ -87,4 +88,16 @@ test('designedSources preloads sibling 夂/夊/攵/文/攴 sequence keys for bro
   const zheng = designedSources(parseTree('⿰正攴', arity))
   expect(zheng).toContain('⿰正攵')
   expect(zheng).toContain('⿰正文')
+})
+
+test('the hooked forms draw from 夊 and 文, and not when those are excluded', () => {
+  const box = [[100, 0, 900, 800]]
+  const records = { 夊: character('夊', box), 文: character('文', box) }
+  const composer = (/** @type {string[]} */ exclude = []) => new Composer({
+    manifest: { constants, spelled: [], rooms: {} }, layout: null,
+    rec: (/** @type {string} */ key) => /** @type {any} */ (records)[key] ?? null, hosts: () => [], places: () => [],
+  }, { exclude })
+  expect(composer().compose('&VR-5902-02;').map(part => part.origin)).toEqual(['glyph &VR-5902-02;'])
+  expect(composer().compose('&VR-5902-06;').map(part => part.origin)).toEqual(['glyph &VR-5902-06;'])
+  expect(() => composer(['夊']).compose('&VR-5902-02;')).toThrow()
 })
