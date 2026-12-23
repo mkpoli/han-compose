@@ -10220,17 +10220,52 @@ export class Composer {
     return null
   }
 
+  /** @param {string} op @param {number} slotI @param {string} want @param {any[]} siblings @param {number[]} target */
+  placeSiblingLeaf(op, slotI, want, siblings, target) {
+    if (this.excluded(want) || (want === '&VR-5902-02;' && this.excluded('夊'))) return null
+    // Positional host cuts for 夂/攵/文/攴 (skipped for 巳/己/已/㔾, for 夊/&VR-5902-02; whose
+    // JP hosts draw non-crossing 夂, and for Serif vertical 文 hosts 斐/𭤛/吝 which squash 乂).
+    const useHost = op !== '⿻'
+      && (want === '夂' || want === '攵' || want === '文' || want === '攴')
+      && !(want === '文' && op === '⿱' && this.fontStyle === 'serif')
+    const cut = useHost ? this.host(op, slotI, want, siblings, target) : null
+    if (cut) {
+      return this.place(cut.piece, target, this.ink(cut.record.h), `host ${cut.record.h}`)
+    }
+    const glyphKey = want === '&VR-5902-02;' ? '夊' : want
+    let g = this.drawnGlyph(glyphKey, true) ?? this.borrowedGlyph(glyphKey, true)
+    if (want === '夊' && g && this.fontStyle === 'serif') g = suiUnhooked(g)
+    if (!g) return null
+    return this.place(g, target, this.ink(glyphKey), `glyph ${want}`)
+  }
+
   /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingForGroup(node, region, sites, group) {
     for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
-      const sibChar = this.bySequence(keyOf(sibTree))
+      let lookupTree = sibTree
+      let sibChar = this.bySequence(keyOf(lookupTree))
+      if (!sibChar) {
+        const collapsed = sibTree.slice(1)
+        let changed = false
+        for (let idx = 0; idx < collapsed.length; idx++) {
+          if (Array.isArray(collapsed[idx])) {
+            const subChar = this.bySequence(keyOf(collapsed[idx]))
+            if (subChar) { collapsed[idx] = subChar; changed = true }
+          }
+        }
+        if (changed) {
+          lookupTree = [sibTree[0], ...collapsed]
+          if (sibTree.note) lookupTree.note = sibTree.note
+          sibChar = this.bySequence(keyOf(lookupTree))
+        }
+      }
       if (!sibChar || this.excluded(sibChar)) continue
-      const sibOp = sibTree[0]
+      const sibOp = lookupTree[0]
       /** @type {any[]} */
       const rootHosts = []
       let rootOk = true
-      for (let i = 0; i < sibTree.length - 1; i++) {
-        const h = this.hostsOf(keyOf(sibTree[1 + i]), this.slot(sibOp, i), true)
+      for (let i = 0; i < lookupTree.length - 1; i++) {
+        const h = this.hostsOf(keyOf(lookupTree[1 + i]), this.slot(sibOp, i), true)
           .find(r => r.h === sibChar && r.d === 0 && r.op === sibOp && r.fr && this.cutOf(r))
         if (!h) { rootOk = false; break }
         rootHosts.push(h)
@@ -10260,47 +10295,44 @@ export class Composer {
           if (want === origSib) {
             placedParts.push(placed(piece, piece.box, mapped(piece.box, frame, region), ink, `host ${sibChar}`))
           } else {
-            if (this.excluded(want) || (want === '&VR-5902-02;' && this.excluded('夊'))) { ok = false; break }
             const target = mapped(piece.box, frame, region)
             const siblings = node.slice(1).filter((_, k) => k !== i)
-            // JP font hosts for 夊 (such as 後, 䒘) draw non-crossing 夂; use the true 夊 glyph.
-            const useHost = node[0] !== '⿻' && want !== '夊' && want !== '&VR-5902-02;'
-            const cut = useHost ? this.host(node[0], i, want, siblings, target) : null
-            if (cut) {
-              placedParts.push(this.place(cut.piece, target, this.ink(cut.record.h), `host ${cut.record.h}`))
-            } else {
-              const glyphKey = want === '&VR-5902-02;' ? '夊' : want
-              let g = this.drawnGlyph(glyphKey, true) ?? this.borrowedGlyph(glyphKey, true)
-              if (want === '夊' && g && this.fontStyle === 'serif') g = suiUnhooked(g)
-              if (!g) { ok = false; break }
-              placedParts.push(this.place(g, target, this.ink(glyphKey), `glyph ${want}`))
-            }
+            const placedLeaf = this.placeSiblingLeaf(node[0], i, want, siblings, target)
+            if (!placedLeaf) { ok = false; break }
+            placedParts.push(placedLeaf)
           }
         } else {
           const sub = sibTree[1 + i]
+          const nodeSub = node[1 + i]
           const subOp = sub[0]
           /** @type {any[]} */
           const subHosts = []
+          let hasSubHosts = true
           for (let j = 0; j < sub.length - 1; j++) {
             const subH = this.hostsOf(keyOf(sub[1 + j]), this.slot(subOp, j), true)
               .find(r => r.h === sibChar && r.d === 1 && r.op === subOp && this.cutOf(r))
-            if (!subH) { ok = false; break }
+            if (!subH) { hasSubHosts = false; break }
             subHosts.push(subH)
           }
-          if (!ok) break
-          const byJ = new Map(entries.map(e => [e.path[1], e]))
-          for (let j = 0; j < subHosts.length; j++) {
-            const subPiece = this.pieceOf(subHosts[j])
-            const entry = byJ.get(j)
-            if (!entry || entry.want === entry.origSib) {
-              placedParts.push(placed(subPiece, subPiece.box, mapped(subPiece.box, frame, region), ink, `host ${sibChar}`))
-            } else {
-              const g = this.excluded(entry.want) ? null : (this.drawnGlyph(entry.want, true) ?? this.borrowedGlyph(entry.want, true))
-              if (!g) { ok = false; break }
-              placedParts.push(placed(g, g.box, mapped(subPiece.box, frame, region), this.ink(entry.want), `glyph ${entry.want}`))
+          if (hasSubHosts) {
+            const byJ = new Map(entries.map(e => [e.path[1], e]))
+            for (let j = 0; j < subHosts.length; j++) {
+              const subPiece = this.pieceOf(subHosts[j])
+              const entry = byJ.get(j)
+              if (!entry || entry.want === entry.origSib) {
+                placedParts.push(placed(subPiece, subPiece.box, mapped(subPiece.box, frame, region), ink, `host ${sibChar}`))
+              } else {
+                const target = mapped(subPiece.box, frame, region)
+                const subSiblings = nodeSub.slice(1).filter((_, k) => k !== j)
+                const placedLeaf = this.placeSiblingLeaf(nodeSub[0], j, entry.want, subSiblings, target)
+                if (!placedLeaf) { ok = false; break }
+                placedParts.push(placedLeaf)
+              }
             }
+            if (!ok) break
+          } else {
+            placedParts.push(...this.node(nodeSub, mapped(piece.box, frame, region)))
           }
-          if (!ok) break
         }
       }
       if (ok) return placedParts

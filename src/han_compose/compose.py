@@ -6750,6 +6750,27 @@ class Composer:
                 return result
         return None
 
+    def _place_sibling_leaf(self, op: str, slot_i: int, want: str, siblings: list[Node], target: Box) -> Placed | None:
+        if want in self.exclude or (want == "&VR-5902-02;" and "夊" in self.exclude):
+            return None
+        # Positional host cuts for 夂/攵/文/攴 (skipped for 巳/己/已/㔾, for 夊/&VR-5902-02; whose
+        # JP hosts draw non-crossing 夂, and for Serif vertical 文 hosts 斐/𭤛/吝 which squash 乂).
+        use_host = (
+            op != OVERLAY
+            and want in ("夂", "攵", "文", "攴")
+            and not (want == "文" and op == "⿱" and self._style_name == "serif")
+        )
+        cut = self._host(op, slot_i, want, siblings, target) if use_host else None
+        if cut is not None:
+            host_obj, piece_i = cut
+            part = host_obj.pieces[piece_i]
+            return self._place(part, target, self.ink(host_obj.char), f"host {host_obj.char}")
+        g = self._sui_leaf_glyph(want)
+        if g is None:
+            return None
+        ink_key = "夊" if want == "&VR-5902-02;" else want
+        return self._place(g, target, self.ink(ink_key), f"glyph {want}")
+
     def _sibling_for_group(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
         sites: list[tuple[tuple[int, ...], str]] = []
         for i, child in enumerate(node[1:]):
@@ -6771,10 +6792,23 @@ class Composer:
             sib_tree: Node = node
             for (path, _), ch in zip(sites, repl):
                 sib_tree = _replaced(sib_tree, path, ch)
-            sib_char = self.by_sequence.get(key(sib_tree))
+            lookup_tree: Node = sib_tree
+            sib_char = self.by_sequence.get(key(lookup_tree))
+            if not sib_char:
+                collapsed_children = list(sib_tree[1:])
+                collapsed = False
+                for idx, child in enumerate(collapsed_children):
+                    if isinstance(child, tuple):
+                        sub_char = self.by_sequence.get(key(child))
+                        if sub_char:
+                            collapsed_children[idx] = sub_char
+                            collapsed = True
+                if collapsed:
+                    lookup_tree = (sib_tree[0], *collapsed_children)
+                    sib_char = self.by_sequence.get(key(lookup_tree))
             if not sib_char or sib_char in self.exclude or not self.font.own(sib_char):
                 continue
-            root_host = self._host_node(sib_char, sib_tree, (), strict=False)
+            root_host = self._host_node(sib_char, lookup_tree, (), strict=False)
             if root_host is None or len(root_host.pieces) != len(node) - 1:
                 continue
             frame = root_host.frame
@@ -6794,42 +6828,39 @@ class Composer:
                     if want == orig_sib:
                         placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
                     else:
-                        if want in self.exclude or (want == "&VR-5902-02;" and "夊" in self.exclude):
-                            ok = False
-                            break
                         target = mapped(piece.box, frame, region)
                         siblings = [c for k, c in enumerate(node[1:]) if k != i]
-                        # JP font hosts for 夊 (such as 後, 䒘) draw non-crossing 夂; use the true 夊 glyph.
-                        use_host = node[0] != OVERLAY and want not in ("夊", "&VR-5902-02;")
-                        cut = self._host(node[0], i, want, siblings, target) if use_host else None
-                        if cut is not None:
-                            host_obj, piece_i = cut
-                            part = host_obj.pieces[piece_i]
-                            placed_parts.append(self._place(part, target, self.ink(host_obj.char), f"host {host_obj.char}"))
-                        else:
-                            g = self._sui_leaf_glyph(want)
-                            if g is None:
-                                ok = False
-                                break
-                            ink_key = "夊" if want == "&VR-5902-02;" else want
-                            placed_parts.append(self._place(g, target, self.ink(ink_key), f"glyph {want}"))
+                        placed_leaf = self._place_sibling_leaf(node[0], i, want, siblings, target)
+                        if placed_leaf is None:
+                            ok = False
+                            break
+                        placed_parts.append(placed_leaf)
                 else:
+                    sub_tree = sib_tree[1 + i]
+                    node_sub = node[1 + i]
                     sub_host = self._host_node(sib_char, sib_tree, (i,), strict=False)
-                    if sub_host is None or len(sub_host.pieces) != len(node[1 + i]) - 1:
+                    if sub_host is not None:
+                        sub_pieces = sub_host.pieces
+                    else:
+                        cut_sub = self._cut(piece, sub_tree, False, sib_char)
+                        sub_pieces = cut_sub[0] if cut_sub is not None else None
+                    if sub_pieces is None or len(sub_pieces) != len(node_sub) - 1:
                         ok = False
                         break
                     by_j = {path[1]: (want, orig_sib) for path, want, orig_sib in entries}
-                    for j, sub_piece in enumerate(sub_host.pieces):
+                    for j, sub_piece in enumerate(sub_pieces):
                         pair = by_j.get(j)
                         if not pair or pair[0] == pair[1]:
                             placed_parts.append(Placed(sub_piece, sub_piece.box, mapped(sub_piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
                         else:
                             want = pair[0]
-                            g = self._leaf_glyph(want)
-                            if g is None or want in self.exclude:
+                            target = mapped(sub_piece.box, frame, region)
+                            sub_siblings = [c for k, c in enumerate(node_sub[1:]) if k != j]
+                            placed_leaf = self._place_sibling_leaf(node_sub[0], j, want, sub_siblings, target)
+                            if placed_leaf is None:
                                 ok = False
                                 break
-                            placed_parts.append(Placed(g, g.box, mapped(sub_piece.box, frame, region), native=self.ink(want), origin=f"glyph {want}"))
+                            placed_parts.append(placed_leaf)
                     if not ok:
                         break
             if ok:
