@@ -632,12 +632,12 @@ it('cuts the frame and the bay from the native enclosure with the most room', ()
   glyphs.joined = partOf(character('', [...joined, ...wide]).G)
   expect(cut(['joined'])).toBeNull()
   expect(cut(['joined'], true).room.map(Math.round)).toEqual([380, 110, 930, 820])
-  // A counter stays with the frame stroke around it, even past the frame's left edge.
+  // A curved counter stays with the frame stroke around it, even past the frame's left edge.
   const contour = (/** @type {number[]} */ light) => ({ ...glyphs.bare.contours[0], light, heavy: light })
   const bare = glyphs.bare
   glyphs.countered = { ...bare, box: [0, 0, 1000, 1000], contours: [
     contour([0, 0, 1000, 0, 1000, 100, 100, 100, 100, 500, 500, 500, 500, 1000, 0, 1000]),
-    contour([350, 600, 350, 900, 450, 900, 450, 600]), contour([600, 400, 900, 400, 900, 900, 600, 900])] }
+    contour([350, 600, 350, 900, 600, 750, 350, 600]), contour([600, 400, 900, 400, 900, 900, 600, 900])] }
   const countered = cut(['countered'], true)
   expect(countered.parts[0].part.contours).toHaveLength(2)
   expect(countered.room.map(Math.round)).toEqual([600, 400, 900, 900])
