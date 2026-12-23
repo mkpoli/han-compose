@@ -30,19 +30,22 @@ it('splits 弜 round its inner part and shares the row of three evenly', async (
   const [left, top, middle, bottom, right] = out.parts
   expect(left.origin).toBe('glyph 弓')
   expect(right.origin).toBe('glyph 弓')
-  // The middle column takes about a third: the crossed shares would leave it a fifth of the weight
-  // and make the 弓s wider than it.
+  // The middle column takes about a third of the row beside the two 弓 halves.
   const middleWidth = Math.max(top.box[2], middle.box[2], bottom.box[2])
-  expect(middleWidth).toBeGreaterThan(left.box[2])
-  expect(middleWidth).toBeGreaterThan(300)
+  expect(middleWidth).toBeGreaterThan(250)
+  expect(middleWidth).toBeLessThan(400)
 })
 
-it('shares a row of three at the root by the old pair, and a nested unreadable compound by the crossed pair', async () => {
+it('shares a row of three and a nested unreadable compound by the crossed pair', async () => {
   const source = sourceOf(exportFiles)
   await compose(source, '三')
   const composer = new Composer(source.store(), { fontStyle: 'sans' })
   const row = ['木', '口', '木']
-  expect(composer.sharesOf('⿲', row, 0, true)).toEqual({ power: 0.5, crossed: 0, middle: 0.95, gap: 0.04 })
+  expect(composer.sharesOf('⿲', row, 0, true)).toEqual({ power: 0.5, crossed: 0.2, middle: 0.85, gap: -0.009 })
+  const stack = ['日', '罒', '又']
+  expect(composer.sharesOf('⿳', stack, 1, true)).toEqual({ power: 0.5, crossed: 0.4, middle: 0.75, gap: -0.006 })
+  const pair = ['木', '口']
+  expect(composer.sharesOf('⿰', pair, 0, true)).toEqual({ power: 0.5, crossed: 0, middle: 1, gap: 0.04 })
   const nested = ['一', ['⿰', '木', '口'], '二']
   expect(composer.sharesOf('⿳', nested, 1, false)).toEqual({ power: 0.5, crossed: 0.4, middle: 0.75, gap: -0.006 })
   // 三's three bars are three strokes a line down the stack crosses.
@@ -57,6 +60,75 @@ it('reads an export that keeps the old pair in SHARES', async () => {
   expect(out.parts).toHaveLength(5)
   const [left, top, middle, bottom] = out.parts
   expect(Math.max(top.box[2], middle.box[2], bottom.box[2])).toBeGreaterThan(left.box[2])
+})
+
+it('applies predicted across-axis bounds to narrow ternary bands', async () => {
+  const source = sourceOf(exportFiles)
+  await compose(source, '⿳羔䒑夫')
+  const store = { ...source.store(), layout: { ops: ['⿱', '⿰'], defaults: {}, shape: 0, seeds: [] } }
+  const composer = new Composer(store, { fontStyle: 'sans' })
+  const face = composer.face
+  composer.predict = (op, [a, b]) => op === '⿱'
+    ? [
+        a === '羔' ? [face[0] + 150, face[1] + 500, face[2] - 150, face[3]] : [face[0], face[1] + 400, face[2], face[3]],
+        b === '夫' ? [face[0], face[1], face[2], face[1] + 400] : [face[0] + 80, face[1], face[2] - 80, face[1] + 400],
+      ]
+    : [face.slice(), face.slice()]
+  const parts = composer.shares('⿳', ['羔', '䒑', '夫'], face.slice(), true)
+  const topW = parts[0].target[2] - parts[0].target[0]
+  const botW = parts[2].target[2] - parts[2].target[0]
+  expect(topW).toBeCloseTo(face[2] - face[0] - 300, 1)
+  expect(topW).toBeLessThan(botW)
+})
+
+it('extends facing edges of interlocking ternary ⿳ pairs when binary predict overlaps', async () => {
+  const source = sourceOf(exportFiles)
+  await compose(source, '⿳羔䒑夫')
+  const store = { ...source.store(), layout: { ops: ['⿱', '⿰'], defaults: {}, shape: 0, seeds: [] } }
+  const composer = new Composer(store, { fontStyle: 'sans' })
+  const face = composer.face
+  // Middle (䒑) and bottom (夫) overlap by 150u (> 8% of height); top (羔) and middle do not.
+  composer.predict = (op, [a]) => op === '⿱'
+    ? (a === '羔'
+        ? [[face[0], 500, face[2], 840], [face[0], -80, face[2], 460]]
+        : [[face[0], 350, face[2], 840], [face[0], -80, face[2], 500]])
+    : [face.slice(), face.slice()]
+  const parts = composer.shares('⿳', ['羔', '䒑', '夫'], face.slice(), true)
+  // Bottom part top edge rises above middle part bottom edge (interlock), while top/middle stay disjoint.
+  expect(parts[2].target[3]).toBeGreaterThan(parts[1].target[1])
+})
+
+it('caps outer thin-bar bands in ⿳ to their own glyph height ratio and returns surplus to neighbors', async () => {
+  const bar = character('一', [[50, 400, 950, 480]])
+  const body = character('土', [[100, 0, 900, 800]])
+  const entries = { 一: bar, 土: body, 木: character('木', [[100, 0, 900, 800]]) }
+  const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
+  const source = sourceOf(input)
+  await compose(source, '⿳一木土')
+  const composer = new Composer(source.store(), { fontStyle: 'sans' })
+  const parts = composer.shares('⿳', ['一', '木', '土'], composer.face.slice(), true)
+  const faceH = composer.face[3] - composer.face[1]
+  // Top bar (一, 80u tall = ~8% of face) stays compact instead of claiming ~15-20%, leaving >80% for 木+土.
+  expect((parts[0].target[3] - parts[0].target[1]) / faceH).toBeLessThan(0.11)
+  expect((parts[1].target[3] - parts[2].target[1]) / faceH).toBeGreaterThan(0.80)
+})
+
+it('rejects mislabeled M/C host cuts that sit flush on an outer frame edge', async () => {
+  const bad = character('溢', [[100, 560, 900, 810]])
+  const good = character('𤲁', [[100, 320, 900, 560]])
+  const entries = { 溢: bad, '𤲁': good, 䒑: host.䒑, 八: character('八', [[100, 200, 400, 600], [600, 200, 900, 600]]), 皿: host.夫 }
+  entries.八.P = ['M']
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+    ...shards('p', [['M\t八', [
+      { h: '溢', i: 1, op: '⿳', ok: ['䒑', '皿'], v: 1, j: 1, si: 2000, d: 0, c: { k: [0], b: [100, 560, 900, 810], fr: [100, -50, 900, 810] } },
+      { h: '𤲁', i: 1, op: '⿳', ok: ['䒑', '皿'], v: 1, j: 1, si: 2000, d: 0, c: { k: [0], b: [100, 320, 900, 560], fr: [100, -50, 900, 810] } },
+    ]]]),
+  }
+  const out = await compose(sourceOf(input), '⿳䒑八皿', { fontStyle: 'sans', separate: true })
+  expect(out.origins).not.toContain('host 溢')
 })
 
 // A face that draws neither 䒑 nor a cut of it in the middle: Jigmo's 䒑 stands in, in a Mincho the
