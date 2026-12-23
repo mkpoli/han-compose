@@ -5327,22 +5327,15 @@ export class Composer {
       const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
       const nearest = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
       // Of the three nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
-      // Hosts that draw the frame's strokes joined stand beside the others where fewer than three match
-      // it stroke for stroke, but not for 虎, whose joined hosts give it the foot 几 for 儿.
-      const cuts = (/** @type {boolean} */ merged) => {
-        const found = []
-        for (const h of nearest.slice(0, 24)) {
-          const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30, merged)
-          if (native && found.push(native) === 3) break
-        }
-        return found
-      }
-      const exact = cuts(false)
-      let best = null
-      for (const native of exact.length < 3 && outer !== '虎' ? cuts(true) : exact) {
+      // 虎 takes no host with joined strokes: those give it the foot 几 for 儿.
+      let best = null, tried = 0
+      for (const h of nearest.slice(0, 24)) {
+        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30, outer !== '虎')
+        if (!native) continue
         const seat = this.seatInNativeBay(node[2], outer, native, region)
         const size = (seat.room[2] - seat.room[0]) * (seat.room[3] - seat.room[1])
         if (!best || size > best.size * 1.02) best = { native, seat, size }
+        if (++tried === 3) break
       }
       if (best) {
         return { parts: best.native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true,
