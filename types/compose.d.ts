@@ -1781,16 +1781,13 @@ export declare class Composer {
         native: any;
         origin: any;
     }[] | null;
-    /** Frames open below, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand level
-     *  in equal cells, and each bar runs through every leg and past the outer two, as in 册 and 冄. */
-    barredFrames(children: any, region: any): {
-        part: any;
-        source: any;
-        target: any;
-        weight: number[];
-        native: any;
-        origin: any;
-    }[] | null;
+    /** One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one with
+     *  no 𦉫 sets two stems (丨) in 冂. Null where the glyphs are excluded or missing. */
+    barredFrame(ch: any, box: any): any;
+    /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
+     *  level in equal cells, and each bar runs through every leg and past the outer two, as in 册 and
+     *  冄. A character that is such frames and bars already takes the new bars among its own (⿻册一). */
+    barredFrames(children: any, region: any): any[] | null;
     /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
      *  two stacked dots along the left sweep and two stacked ticks along the right sweep, drawn from
      *  each face's own 人 and 丷 contours so the four dots never pile on top of each other. */
