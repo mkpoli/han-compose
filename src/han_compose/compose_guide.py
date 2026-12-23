@@ -101,6 +101,7 @@ def operands(composer: C.Composer, sequence: str) -> list[np.ndarray]:
         name = k if len(k) == 1 else composer.by_sequence.get(k)
         glyph = composer.font.glyph(name) if name else None
         try:
+            composer._plain._beside_rows.clear()
             parts = [C.Placed(glyph, glyph.box, tuple(box))] if glyph is not None else composer._plain._node(node, tuple(box))
         except LookupError:
             parts = []

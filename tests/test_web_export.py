@@ -95,7 +95,7 @@ def test_releasing_host_geometry_keeps_what_depends_only_on_the_font() -> None:
     from types import SimpleNamespace
 
     names = ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
-             "_faces", "_inks", "_own_counts")
+             "_faces", "_inks", "_ink_values", "_aspects", "_own_counts")
     c = SimpleNamespace(**{name: {"entry": object()} for name in names}, _frames=[], _expanding=set(),
                         _plain=object(), font=SimpleNamespace(_parts={"木": object()}),
                         kvg=SimpleNamespace(_owners={"林": object()}))
@@ -193,7 +193,7 @@ def composer() -> compose.Composer:
     return c
 
 
-ONLY = {"亻", "可", "何", "⿰亻可", "王", "𤣩", "于"}
+ONLY = {"一", "亻", "可", "何", "⿰亻可", "王", "𤣩", "于"}
 #: Host lists cut in the tests: whole lists are cut, so heavy operands (亻 on the left: 1,860) are left out.
 PAIRS = {("L", "可"), ("R", "何"), ("⿵1", "可"), ("L", "王")}
 
@@ -240,7 +240,7 @@ def test_the_export_has_a_manifest_a_layout_records_and_host_lists(exported, com
     assert manifest["version"].endswith(f"-sans-{Path(compose_layout.LAYOUT_FILE).stem}-f{web_export.FORMAT}")
     assert manifest["style"] == "sans" and manifest["constants"]["HEAVY"] == compose.STYLES["sans"].heavy
     assert [f["licence"] for f in manifest["licences"]["outlines"]["fonts"]] == ["SIL OFL 1.1"] * 3
-    assert manifest["files"]["licences"] == ["OFL.txt", "MIT-hfhchan-ids.txt"] and not (out / "CC0.txt").exists()
+    assert manifest["files"]["licences"] == ["OFL.txt", "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"] and not (out / "CC0.txt").exists()
     assert manifest["composer"]["layout_file"] == compose_layout.LAYOUT_FILE
     assert manifest["constants"]["STRETCH"] == compose.STRETCH and manifest["constants"]["HOST_SNAP"] == compose.HOST_SNAP
     assert manifest["constants"]["SHARES"]["⿳,3"] == list(compose.SHARES[("⿳", 3)])
@@ -343,9 +343,10 @@ def test_the_licence_texts_and_every_source_ship_with_the_export(exported) -> No
     assert manifest["licences"]["outlines"]["texts"] == ["OFL.txt"]
     assert "'Source'" in manifest["licences"]["outlines"]["note"] and "Plangothic declares no Reserved Font Name" in manifest["licences"]["outlines"]["note"]
     assert "Henry Chan" in (out / "MIT-hfhchan-ids.txt").read_text()
+    assert "Yi Bai" in (out / "MIT-yi-bai-ids.txt").read_text()
     covered = {field for source in manifest["licences"]["sources"] for field in source["fields"]}
     assert {"s", "e", "a", "at", "hand", "p/ hosts[].c.kv", "p/ hosts[].hd"} <= covered
-    assert set(manifest["files"]["licences"]) == {"OFL.txt", "MIT-hfhchan-ids.txt"}
+    assert set(manifest["files"]["licences"]) == {"OFL.txt", "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"}
 
 
 def test_a_serif_export_names_its_style_and_ships_each_fonts_licence(tmp_path) -> None:
@@ -364,7 +365,7 @@ def test_a_serif_export_names_its_style_and_ships_each_fonts_licence(tmp_path) -
     assert manifest["weighted"] is True and manifest["heavy"] == style.heavy
     assert "-serif-compose-layout-v4-serif-f" in manifest["version"]
     assert set(manifest["composer"]["font_sha256"]) == {s.file for s in (style.font, *style.fallbacks)}
-    assert manifest["files"]["licences"] == ["OFL.txt", "CC0.txt", "MIT-hfhchan-ids.txt"]
+    assert manifest["files"]["licences"] == ["OFL.txt", "CC0.txt", "MIT-hfhchan-ids.txt", "MIT-yi-bai-ids.txt"]
     ofl = (tmp_path / "OFL.txt").read_text()
     assert "Noto Serif CJK JP" in ofl and "WenJin Mincho" in ofl and "Jigmo" not in ofl
     for holder in ("Tamcy", "Shanggu Fonts", "But Ko", "CMEX", "Night Koo"):
