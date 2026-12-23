@@ -252,7 +252,8 @@ function flushEntry(track, reach) {
  *  beside it. A cut its face already draws with the entry is returned as it is.
  *  @param {import('./compose.js').Composer} composer @param {any} cut
  *  @param {{ apart?: boolean, within?: boolean }} [place] `apart`: `乀` may be a short `丶` below the bar, as on
- *    the left of 欢; `within`: the entry stays under the bar, as beside the enclosing stroke of 反 */
+ *    the left of 欢; `within`: the entry stays under the bar where
+ *    its least length allows, as beside the enclosing stroke of 反 */
 export function youHookPiece(composer, cut, { apart = true, within = false } = {}) {
   let piece = cut
   if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null

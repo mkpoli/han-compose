@@ -232,7 +232,8 @@ def hook_piece(piece: Part, stroke: Part, style: str, short: bool = True, within
     head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
     beside it. A cut its face already draws with the entry is returned as it is; None where the cut's
     strokes cannot be told apart, where 乀 stops below the bar and `short` does not allow it, or where
-    the bar has no free end. `within` keeps the entry under the bar, beside the enclosing stroke of 反."""
+    the bar has no free end. `within` keeps the entry under the bar where its least length
+    allows, beside the enclosing stroke of 反."""
     face = faces().get(style)
     x0, y0, x1, y1 = map(float, piece.box)
     bw, bh = x1 - x0, y1 - y0
