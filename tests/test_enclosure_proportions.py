@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from han_compose import compose as C
+from han_compose.yen_forms import draws_yen, jiong_lid
 
 
 def rectangle(x0, y0, x1, y1):
@@ -152,6 +153,7 @@ def test_jiong_dot_bar_and_lid_inner():
         font=font,
         exclude=set(),
         _room=lambda op, outer_group, region: (200, -80, 800, 680),
+        _face_stroke=lambda char: char,
         ink=lambda _: 1.0,
     )
     parts = C.Composer._jiong_bar_inner(c, ["冂", ("⿱", "丶", "㇐")], outer, (100, -80, 900, 770))
@@ -165,3 +167,24 @@ def test_jiong_dot_bar_and_lid_inner():
     lid_parts = C.Composer._jiong_bar_inner(c, ["冂", "亠"], outer, (100, -80, 900, 770))
     assert lid_parts is not None and len(lid_parts) == 1
     assert lid_parts[0].target[0] <= 200 and lid_parts[0].target[2] >= 800
+
+
+def test_a_lid_under_jiong_is_yen_or_a_dot_over_a_bar():
+    dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
+    assert jiong_lid(("⿵", "冂", "亠"), "woodblock") == "円"
+    assert jiong_lid(("⿵", "𰀃", "亠"), "sans") == ("⿱", "一", "円")
+    assert jiong_lid(("⿵", "冂", "亠"), "regular") == dotted
+    assert jiong_lid(("⿵", "𰀃", "亠"), "fangsong") == ("⿱", "一", dotted)
+    assert jiong_lid(dotted, "sans") is None
+
+
+def test_a_yue_is_no_host_for_yen():
+    frame = [(0, 0, 60, 900), (740, 0, 800, 900), (0, 840, 800, 900)]
+    yen = [*frame, (0, 420, 800, 460), (370, 420, 430, 900)]
+    yue = [*frame, (0, 560, 800, 600), (0, 320, 800, 360)]
+
+    def drawn(boxes):
+        return draws_yen([np.array([(a, b), (c, b), (c, d), (a, d)], float) for a, b, c, d in boxes], (0, 0, 800, 900))
+
+    assert drawn(yen)
+    assert not drawn(yue)

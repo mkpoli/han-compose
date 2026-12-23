@@ -64,6 +64,8 @@ from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
+from .yen_forms import STRETCH as YEN_STRETCH
+from .yen_forms import draws_yen, is_dot_bar, jiong_lid, yen_points
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
 
@@ -1310,6 +1312,11 @@ class Part:
     def box(self) -> Box:
         boxes = np.array([c.box for c in self.contours])
         return boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
+
+
+def _winding(part: Part) -> float:
+    """The direction the largest outline of `part` runs, as a sign."""
+    return float(np.sign(max((_signed_area(c.light) for c in part.contours), key=abs)))
 
 
 def _bottom_dots(part: Part) -> list[Box]:
@@ -3750,6 +3757,7 @@ class Composer:
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
+                    or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -5307,12 +5315,35 @@ class Composer:
         chen, gun = self.font.glyph("辰"), self.font.glyph("丨")
         return self._bridge_chen_to_2e77e(chen, gun) if chen and gun else None
 
+    def _yen_glyph(self) -> Part | None:
+        """円 of a face without one, opened out from the foot of its own 靑 to the size of its 冂."""
+        if self.font.own("円") or any(ch in self.exclude for ch in ("円", "靑", "冂")):
+            return None
+        if not (self.font.own("靑") and self.font.own("冂")):
+            return None
+        if not hasattr(self, "_yen_opened"):
+            qing, frame = self.font.glyph("靑"), self.font.glyph("冂")
+            opened = yen_points([c.light for c in qing.contours], [c.box for c in qing.contours], frame.box)
+            self._yen_opened = opened and Part([
+                replace(qing.contours[i], light=qing.contours[i].light + shift, heavy=qing.contours[i].heavy + shift,
+                        width=qing.contours[i].width, weigh=None)
+                for i, shift in opened])
+        return self._yen_opened
+
+    def _yen_fits(self, box: Box) -> bool:
+        """Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat
+        cell takes the foot of 靑 as cut."""
+        own = self._yen_glyph()
+        return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
+        if char == "円" and (yen := self._yen_glyph()) is not None:
+            return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
         from .stroke_donors import stroke_donor
@@ -5415,6 +5446,10 @@ class Composer:
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
         text = key(node)
         style = getattr(getattr(self.font, "style", None), "name", None)
+        lid = jiong_lid(node, style)
+        if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
+                and all(self._leaf_glyph(ch) is not None for ch in ("円", "一") if ch in key(lid))):
+            return self._node(lid, region, at_root)
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
         recorded = recorded_chain_char(text)
@@ -5681,6 +5716,9 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
+        if op == "⿵" and children[0] == "冂" and is_dot_bar(children[1]):
+            # No host holds 丶㇐ in 冂: a template would lend it 亠 from another part.
+            return self._shares(op, children, region, at_root)
         found = None if unknown or self._lower_right_frame(op, children[0], region) is not None else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root)
@@ -5926,6 +5964,8 @@ class Composer:
                     groups.append([self._place(own, box, self.ink(child), f"glyph {child}")])
                     continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
+            if part is not None and child == "円" and self._yen_fits(box):
+                part = None
             if (part is not None and op in ENCLOSE and i == 0 and isinstance(child, str) and self.font.own(child)
                     and self._stretch(part[0].pieces[part[1]].box, box) > ENCLOSING_STRETCH):
                 # An enclosing part every host draws squeezed (夂 atop 口 in 咎, for 処) is drawn
@@ -7449,8 +7489,12 @@ class Composer:
         bx0 = max(outer_box[0] + 0.30 * stem_v, rx0 - pad)
         bx1 = min(outer_box[2] - 0.30 * stem_v, rx1 + pad)
         if dot_bar:
-            bar_char = child[2]
+            bar_char = self._face_stroke(child[2])
             bar_glyph = (self.font.glyph(bar_char) or self.font.glyph("一")) if bar_char not in self.exclude else None
+            plain = self.font.glyph("一") if bar_char != "一" and "一" not in self.exclude else None
+            if bar_glyph is not None and plain is not None and _winding(bar_glyph) != _winding(outer[0].part) == _winding(plain):
+                # Kureedo winds ㇐ against 冂, and ink overlapping the other way round cancels out.
+                bar_char, bar_glyph = "一", plain
             dot_glyph = self.font.glyph("丶") if "丶" not in self.exclude else None
             if bar_glyph is None or dot_glyph is None:
                 return None

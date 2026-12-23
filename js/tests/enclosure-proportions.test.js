@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
+import { drawsYen, jiongLid } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -158,4 +159,23 @@ it('seats ⿵冂亠 across the middle of 冂 like 円 and expands squashed root 
   expect(lidPart.target[0]).toBeLessThanOrEqual(210)
   expect(lidPart.target[2]).toBeGreaterThanOrEqual(790)
   expect(lidPart.target[1]).toBeGreaterThan(200)
+})
+
+it('draws a lid under 冂 as 円, or as a dot over a bar where the face writes 亠 so', () => {
+  const dotted = ['⿵', '冂', ['⿱', '丶', '㇐']]
+  expect(jiongLid(['⿵', '冂', '亠'], 'woodblock')).toBe('円')
+  expect(jiongLid(['⿵', '𰀃', '亠'], 'sans')).toEqual(['⿱', '一', '円'])
+  expect(jiongLid(['⿵', '冂', '亠'], 'regular')).toEqual(dotted)
+  expect(jiongLid(['⿵', '𰀃', '亠'], 'fangsong')).toEqual(['⿱', '一', dotted])
+  expect(jiongLid(dotted, 'sans')).toBeNull()
+})
+
+it('takes no 円 from a host that draws 月', () => {
+  const frame = [[0, 0, 60, 900], [740, 0, 800, 900], [0, 840, 800, 900]]
+  const glyph = boxes => ({ box: [0, 0, 800, 900], contours: boxes.map(([a, b, c, d]) => {
+    const light = [a, b, c, b, c, d, a, d]
+    return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light, heavy: light }
+  }) })
+  expect(drawsYen(glyph([...frame, [0, 420, 800, 460], [370, 420, 430, 900]]), [0, 0, 800, 900])).toBe(true)
+  expect(drawsYen(glyph([...frame, [0, 560, 800, 600], [0, 320, 800, 360]]), [0, 0, 800, 900])).toBe(false)
 })

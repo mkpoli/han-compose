@@ -69,6 +69,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, yenFromQing, yenSources } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
@@ -1570,6 +1571,7 @@ export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
     if (typeof node === 'string') for (const ch of yuDonors(node, style)) out.add(ch)
+    for (const ch of yenSources(node, style)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
       if (node === '負\u{E0102}') for (const ch of '負勹貝') out.add(ch)
@@ -2059,6 +2061,10 @@ export class Composer {
     this._hostEr = new WeakMap()
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut matches 小 (hooked) vs 𡭔 (hookless) (`hostXiaoAgrees`). */
     this._hostXiao = new WeakMap()
+    /** @type {WeakMap<object, boolean>} Whether a host's cut for 円 is one (`hostYenAgrees`). */
+    this._hostYen = new WeakMap()
+    /** @type {any} 円 opened out from this face's 靑 (`yenGlyph`). */
+    this._yen = undefined
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     this._headScale = undefined
     /** @type {{ mid: number } | null | undefined} The foot width between 儿 and 八 in this face (`erScale`). */
@@ -2971,6 +2977,35 @@ export class Composer {
     }
     return known.get(key)
   }
+  /** Whether a host's cut, drawn for a 円, is one: a face writing 青 with 月 has none to give.
+   *  @param {any} h @param {any} node */
+  hostYenAgrees(h, node) {
+    if (node !== '円') return true
+    if (!this._hostYen.has(h)) {
+      let piece = null
+      try { piece = this.pieceOf(h) } catch { piece = null }
+      this._hostYen.set(h, !piece?.contours?.length || drawsYen(piece, tightBox(piece)))
+    }
+    return this._hostYen.get(h)
+  }
+  /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
+   *  takes the foot of 靑 as cut. @param {number[]} box */
+  yenFits(box) {
+    if (this.glyphRecord('円')?.v === 1) return false
+    const own = this.yenGlyph()
+    return Boolean(own) && stretchOf(own.box, box) <= YEN_STRETCH
+  }
+  /** 円 of a face without one, opened out from the foot of its own 靑 to the size of its 冂. */
+  yenGlyph() {
+    if (['円', '靑', '冂'].some(ch => this.excluded(ch))) return null
+    const qing = this.glyphRecord('靑'), frame = this.glyphRecord('冂')
+    if (qing?.v !== 1 || frame?.v !== 1) return null
+    if (this._yen === undefined) {
+      const glyph = partOf(qing), contours = yenFromQing(glyph, tightBox(partOf(frame)))
+      this._yen = contours && derived(glyph, contours)
+    }
+    return this._yen
+  }
   /**
    * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
    * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
@@ -3075,6 +3110,10 @@ export class Composer {
       if (part) return part
     }
     const g = this.glyphRecord(ch)
+    if (ch === '円' && g?.v !== 1) {
+      const yen = this.yenGlyph()
+      if (yen) return yen
+    }
     return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
   }
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
@@ -3183,6 +3222,10 @@ export class Composer {
     const record = this.glyphRecord(ch)
     const joined = this.joinedStroke(stroke, record)
     if (joined) return joined
+    if (ch === '円' && record?.v !== 1) {
+      const yen = this.yenGlyph()
+      if (yen) return yen
+    }
     if (!record) {
       if (ch === '𮝾') {
         const native = this.native2e77e()
@@ -5589,6 +5632,9 @@ export class Composer {
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
     const crown = Array.isArray(node) ? node[CROWN] : undefined
+    const lid = this.separate ? null : jiongLid(node, this.fontStyle)
+    if (lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
+      && ['円', '一'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
     const shrine = shrineJadeParts(this, node, region)
     if (shrine) return shrine
     const auspicious = this.auspiciousInscription(node, region)
@@ -8140,7 +8186,7 @@ export class Composer {
         return count => {
           while (kept.length < count && next < rows.length) {
             const row = rows[next++]
-            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node) && this.hostXiaoAgrees(row[4], node)) kept.push(row)
+            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node) && this.hostXiaoAgrees(row[4], node) && this.hostYenAgrees(row[4], node)) kept.push(row)
           }
           return kept.slice(0, count)
         }
@@ -8747,6 +8793,7 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      if (part && child === '円' && this.yenFits(box)) part = null
       // 山 atop the middle column of 彳 and 攵 takes the 山 a kindred character draws there, at the
       // size and weight of the strokes beside it.
       if (op === '⿱' && i === 0 && child === '山' && this.atHuiTop(box) && !this.forced(child)) {
@@ -9223,7 +9270,7 @@ export class Composer {
         if (op === '⿺' && j === 0 && children.length === 2) {
           const own = this.own(ch)
           const innerH = this.hostsOf(keyOf(swapped[2]), this.slot(op, 1))
-            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]) && this.hostXiaoAgrees(h, swapped[2]))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]) && this.hostXiaoAgrees(h, swapped[2]) && this.hostYenAgrees(h, swapped[2]))
           if (!own || !innerH) continue
           const innerPiece = this.pieceFor(keyOf(swapped[2]), this.pieceOf(innerH))
           if (!innerPiece) continue
@@ -9256,7 +9303,7 @@ export class Composer {
         for (const [i, operand] of swapped.slice(1).entries()) {
           const h = this.hostsOf(keyOf(operand), this.slot(op, i))
             .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr))
-              && this.hostErAgrees(h, swapped[i + 1]) && this.hostXiaoAgrees(h, swapped[i + 1]))
+              && this.hostErAgrees(h, swapped[i + 1]) && this.hostXiaoAgrees(h, swapped[i + 1]) && this.hostYenAgrees(h, swapped[i + 1]))
           if (!h) break
           entries.push(h)
         }
@@ -9290,7 +9337,7 @@ export class Composer {
       for (const written of this.alternatives(children[i], this.slot(op, i)))
         for (const h of upTo(this.hostsOf(written, this.slot(op, i)), C.TRANSPLANT_HOSTS)) {
           if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1
-              || !this.hostErAgrees(h, children[i]) || !this.hostXiaoAgrees(h, children[i])) continue
+              || !this.hostErAgrees(h, children[i]) || !this.hostXiaoAgrees(h, children[i]) || !this.hostYenAgrees(h, children[i])) continue
           found.push([Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1))), h])
         }
       found.sort((a, b) => a[0] - b[0])
@@ -10496,7 +10543,7 @@ export class Composer {
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           // Read last: a host's grass heads load its record (`hostGrassAgrees`).
-          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node) && this.hostXiaoAgrees(h, node)) best = [s, h]
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node) && this.hostXiaoAgrees(h, node) && this.hostYenAgrees(h, node)) best = [s, h]
         }
       }
     }
@@ -12287,7 +12334,7 @@ export class Composer {
       let whole = at
       while (Array.isArray(whole) && whole[0] === SUBTRACT) whole = whole[1]
       const entry = this.hostsOf(keyOf(whole), this.slot(op, index), true).filter(h => h.h === base)[order.get(path)]
-      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at) || !this.hostXiaoAgrees(entry, at)) return false
+      if (!entry || !this.cutOf(entry) || !this.hostErAgrees(entry, at) || !this.hostXiaoAgrees(entry, at) || !this.hostYenAgrees(entry, at)) return false
       const piece = this.pieceOf(entry), target = mapped(piece.box, glyph.box, frame)
       if (!inner) { out.push(placed(piece, piece.box, target, this.ink(base), `host ${base}`)); return true }
       const rest = this.remainder(at, target)
