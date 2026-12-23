@@ -7541,8 +7541,12 @@ class Composer:
                     box[1] = max(region[1], box[1] - 0.5 * interlock[i] * span)
                 if i > 0 and interlock[i - 1] > 0:
                     box[3] = min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
-            unrecorded_stack = (op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1
-                                and self.by_sequence.get(key(child)) is None)
+            col_places = ("L",) if i == 0 else ("R",) if i == 2 else ("L", "R")
+            col_key = self.by_sequence.get(key(child), key(child)) if isinstance(child, tuple) else child
+            table = (self.layout.tables.get(self.layout.table_for(tested))
+                     if self.layout is not None and hasattr(self.layout, "tables") else None)
+            has_usual = table is not None and any((p, col_key) in table.counts for p in col_places)
+            unrecorded_stack = op == "⿲" and isinstance(child, tuple) and AXIS.get(child[0]) == 1 and not has_usual
             if across_boxes is not None and not unrecorded_stack:
                 across = 1 - axis
                 mb = mapped(across_boxes[i], self.face, region)

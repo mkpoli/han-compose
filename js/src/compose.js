@@ -9766,7 +9766,9 @@ export class Composer {
         if (i < 2 && interlock[i] > 0) box[1] = Math.max(region[1], box[1] - 0.5 * interlock[i] * span)
         if (i > 0 && interlock[i - 1] > 0) box[3] = Math.min(region[3], box[3] + 0.5 * interlock[i - 1] * span)
       }
-      const unrecordedStack = op === '⿲' && Array.isArray(child) && this.AXIS[child[0]] === 1 && !this.rec(this.renderKey(child), false)
+      const colPlaces = i === 0 ? ['L'] : i === 2 ? ['R'] : ['L', 'R']
+      const colRec = op === '⿲' && Array.isArray(child) && this.AXIS[child[0]] === 1 ? this.rec(this.renderKey(child), false) : null
+      const unrecordedStack = op === '⿲' && Array.isArray(child) && this.AXIS[child[0]] === 1 && !colPlaces.some(p => colRec?.u?.[p])
       if (acrossBoxes && !unrecordedStack) {
         const across = 1 - axis
         const mb = mapped(acrossBoxes[i], this.face, region)
