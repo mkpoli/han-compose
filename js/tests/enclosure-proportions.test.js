@@ -109,3 +109,53 @@ it('expands unseen root covering outer frames and undersized unseen inner boxes 
   expect(inner.target[2] - inner.target[0]).toBeGreaterThan(450)
   expect(inner.target[3] - inner.target[1]).toBeGreaterThan(140)
 })
+
+it('seats ⿵冂⿱丶㇐ with a wall-to-wall middle crossbar and a centered dot in the upper compartment', async () => {
+  const frame = character('冂', [
+    [100, -80, 180, 770],
+    [820, -80, 900, 770],
+    [100, 690, 900, 770],
+  ])
+  const dot = character('丶', [[300, 220, 680, 600]])
+  const bar = character('一', [[50, 350, 950, 430]])
+  const src = await makeSource('⿵冂⿱丶㇐', { 冂: frame, 丶: dot, 一: bar })
+  const c = new Composer(src.store(), { fontStyle: 'sans' })
+  const region = [100, -80, 900, 770]
+  const parts = c.shares('⿵', ['冂', ['⿱', '丶', '㇐']], region)
+  const barPart = parts.find(p => p.origin === 'glyph ㇐')
+  const dotPart = parts.find(p => p.origin === 'glyph 丶')
+  expect(barPart).toBeDefined()
+  expect(dotPart).toBeDefined()
+  // Crossbar sits near the middle of 冂 and spans wall-to-wall into the inner legs.
+  expect(barPart.target[0]).toBeLessThanOrEqual(210)
+  expect(barPart.target[2]).toBeGreaterThanOrEqual(790)
+  const barCy = (barPart.target[1] + barPart.target[3]) / 2
+  expect(barCy).toBeGreaterThan(220)
+  expect(barCy).toBeLessThan(400)
+  // Dot sits centered in the upper compartment above the crossbar without giant vertical stretch.
+  expect(dotPart.target[1]).toBeGreaterThan(barPart.target[3])
+  expect(dotPart.target[3]).toBeLessThan(700)
+  const dotH = dotPart.target[3] - dotPart.target[1]
+  expect(dotH).toBeLessThan(220)
+})
+
+it('seats ⿵冂亠 across the middle of 冂 like 円 and expands squashed root 冂 frames', async () => {
+  const frame = character('冂', [
+    [100, -80, 180, 770],
+    [820, -80, 900, 770],
+    [100, 690, 900, 770],
+  ])
+  const lid = character('亠', [[50, 370, 950, 660]])
+  const src = await makeSource('⿵冂亠', { 冂: frame, 亠: lid })
+  const c = new Composer(src.store(), { fontStyle: 'sans' })
+  c.predict = () => [[103, 36, 903, 710], [212, 269, 801, 516]]
+  const boxes = c.learnedBoxes('⿵', ['冂', '亠'], null)
+  expect(boxes[0]).toEqual(c.face)
+
+  const parts = c.shares('⿵', ['冂', '亠'], [100, -80, 900, 770])
+  const lidPart = parts.find(p => p.origin === 'glyph 亠')
+  expect(lidPart).toBeDefined()
+  expect(lidPart.target[0]).toBeLessThanOrEqual(210)
+  expect(lidPart.target[2]).toBeGreaterThanOrEqual(790)
+  expect(lidPart.target[1]).toBeGreaterThan(200)
+})

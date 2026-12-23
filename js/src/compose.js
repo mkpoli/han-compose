@@ -8638,10 +8638,14 @@ export class Composer {
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region) {
       const unseenOuter = C.COVERING.includes(op) && !this.rec(keyOf(children[0]))?.u?.[this.slot(op, 0)]
+      const jiongBarInner = op === '⿵' && children[0] === '冂' && (children[1] === '亠'
+        || (Array.isArray(children[1]) && children[1][0] === '⿱' && children[1].length === 3
+          && children[1][1] === '丶' && (children[1][2] === '㇐' || children[1][2] === '一')))
       const faceW = this.face[2] - this.face[0], faceH = this.face[3] - this.face[1]
       const outerW = boxes[0][2] - boxes[0][0], outerH = boxes[0][3] - boxes[0][1]
       if (area(boxes[0]) < C.ENCLOSING_LEAST * area(this.face)
-        || (unseenOuter && (outerW < 0.85 * faceW || outerH < 0.85 * faceH))) {
+        || (unseenOuter && (outerW < 0.85 * faceW || outerH < 0.85 * faceH))
+        || (jiongBarInner && outerH < 0.80 * faceH)) {
         boxes[0] = this.face.slice()
       }
     }
@@ -9363,6 +9367,9 @@ export class Composer {
     }
     const outer = this.node(children[0], region)
     const designed = this.enclosureForm(op, children[0])
+    if (designed && designed.record?.h === '𭰲' && (region[2] - region[0]) >= (region[3] - region[1])) {
+      return outer
+    }
     return designed
       ? [placed(designed.piece, designed.piece.box, fitted(designed.piece.box, region, this.C.STRETCH), this.ink(designed.record.h), `host ${designed.record.h}`)]
       : outer
@@ -9371,7 +9378,57 @@ export class Composer {
   /** Simple top frames keep the incoming in their opening, including a bar's full width.
    *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
   topFrameInner(op, children, outer, region) {
-    if (op !== '⿵' || !['冇', '凢', '丹'].includes(children[0]) || this.partial || !this.ruleOn('top-enclosure-layout')) return null
+    if (op !== '⿵' || this.partial) return null
+    if (children[0] === '冂') {
+      const child = children[1]
+      const dotBar = Array.isArray(child) && child[0] === '⿱' && child.length === 3
+        && child[1] === '丶' && (child[2] === '㇐' || child[2] === '一')
+      if (dotBar || child === '亠') {
+        const room = this.room(op, outer, region)
+        if (!room) return null
+        const outerBox = bounds(outer)
+        const outerW = Math.max(outerBox[2] - outerBox[0], 1)
+        const outerH = Math.max(outerBox[3] - outerBox[1], 1)
+        const [rx0, ry0, rx1, ry1] = room
+        const rw = rx1 - rx0, rh = ry1 - ry0
+        if (!(rw > 0 && rh > 0)) return null
+        const stemV = this.stem0[0][0] * (outerW / 800)
+        const pad = Math.min(0.65 * stemV, 0.14 * outerW)
+        const bx0 = Math.max(outerBox[0] + 0.30 * stemV, rx0 - pad)
+        const bx1 = Math.min(outerBox[2] - 0.30 * stemV, rx1 + pad)
+        if (dotBar) {
+          const barChar = child[2]
+          const barGlyph = !this.excluded(barChar) ? (this.glyph(barChar) ?? this.glyph('一')) : null
+          const dotGlyph = !this.excluded('丶') ? this.glyph('丶') : null
+          if (barGlyph && dotGlyph) {
+            const barCy = ry0 + 0.48 * rh
+            const rawBarH = (barGlyph.box[3] - barGlyph.box[1]) * Math.min(1, outerH / 760)
+            const barH = Math.max(0.06 * outerH, Math.min(0.16 * rh, rawBarH))
+            const by0 = barCy - barH / 2, by1 = barCy + barH / 2
+            const barPart = placed(barGlyph, barGlyph.box, [bx0, by0, bx1, by1], this.ink(barChar), `glyph ${barChar}`)
+            const uh = Math.max(ry1 - by1, 1)
+            const dotW = Math.max(dotGlyph.box[2] - dotGlyph.box[0], 1)
+            const dotH = Math.max(dotGlyph.box[3] - dotGlyph.box[1], 1)
+            const scale = Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
+            const w = dotW * scale, h = dotH * scale
+            const cx = (rx0 + rx1) / 2, cy = by1 + 0.52 * uh
+            const dotPart = placed(dotGlyph, dotGlyph.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink('丶'), 'glyph 丶')
+            return [dotPart, barPart]
+          }
+        } else if (child === '亠' && !this.excluded('亠')) {
+          const lidGlyph = this.glyph('亠')
+          if (lidGlyph) {
+            const stemH = this.stem0[1][0] * (outerH / 800)
+            const by0 = ry0 + 0.44 * rh
+            const topY = this.fontStyle === 'fangsong' || this.fontStyle === 'regular'
+              ? ry1 - 0.04 * rh
+              : Math.min(outerBox[3] - 0.25 * stemH, ry1 + 0.15 * stemH)
+            return [placed(lidGlyph, lidGlyph.box, [bx0, by0, bx1, topY], this.ink('亠'), 'glyph 亠')]
+          }
+        }
+      }
+    }
+    if (!['冇', '凢', '丹'].includes(children[0]) || !this.ruleOn('top-enclosure-layout')) return null
     const scan = region.slice()
     if (children[0] === '丹') {
       const box = bounds(outer)

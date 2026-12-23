@@ -5819,10 +5819,13 @@ class Composer:
         if op in ENCLOSE and region is None:
             unseen_outer = (op in COVERING and hasattr(self.layout, "table")
                             and self.layout.table.usual(slot(op, 0), keys[0])[2] == 0)
+            jiong_bar_inner = (op == "⿵" and keys[0] == "冂"
+                               and keys[1] in ("亠", "⿱丶㇐", "⿱丶一"))
             face_w, face_h = self.face[2] - self.face[0], self.face[3] - self.face[1]
             outer_w, outer_h = boxes[0][2] - boxes[0][0], boxes[0][3] - boxes[0][1]
             if (_area(boxes[0]) < ENCLOSING_LEAST * _area(self.face)
-                    or (unseen_outer and (outer_w < 0.85 * face_w or outer_h < 0.85 * face_h))):
+                    or (unseen_outer and (outer_w < 0.85 * face_w or outer_h < 0.85 * face_h))
+                    or (jiong_bar_inner and outer_h < 0.80 * face_h)):
                 # An enclosing part spans most of a character; a smaller box is the network guessing at
                 # a shape it was never shown (⿷ around ⿱甶儿 in 鬼).
                 boxes[0] = self.face
@@ -5902,6 +5905,11 @@ class Composer:
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
             has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
+            if i == 1 and op == "⿵":
+                jiong_inner = self._jiong_bar_inner(children, groups[0], region or self.face)
+                if jiong_inner is not None:
+                    groups.append(jiong_inner)
+                    continue
             single_cavity = (
                 self._single_closed_cavity(groups[0], region or self.face)
                 if op == "⿴" and i == 1 and not has_kept_room else None
@@ -7415,6 +7423,61 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box) -> list[Placed] | None:
+        """Inside 冂, seat ⿱丶㇐ / ⿱丶一 with a middle wall-to-wall crossbar and a centered dot in the
+        upper compartment (matching 箐/丹), and seat 亠 as a middle crossbar reaching up to 冂's top bar (円)."""
+        if len(children) != 2 or children[0] != "冂" or not outer:
+            return None
+        child = children[1]
+        dot_bar = (isinstance(child, tuple) and len(child) == 3 and child[0] == "⿱"
+                   and child[1] == "丶" and child[2] in ("㇐", "一"))
+        if not dot_bar and child != "亠":
+            return None
+        room = self._room("⿵", outer, region)
+        if room is None:
+            return None
+        outer_box = (min(p.target[0] for p in outer), min(p.target[1] for p in outer),
+                     max(p.target[2] for p in outer), max(p.target[3] for p in outer))
+        outer_w = max(outer_box[2] - outer_box[0], 1.0)
+        outer_h = max(outer_box[3] - outer_box[1], 1.0)
+        rx0, ry0, rx1, ry1 = room
+        rw, rh = rx1 - rx0, ry1 - ry0
+        if not (rw > 0 and rh > 0):
+            return None
+        stem_v = self.font.stem[0][0] * (outer_w / 800.0)
+        pad = min(0.65 * stem_v, 0.14 * outer_w)
+        bx0 = max(outer_box[0] + 0.30 * stem_v, rx0 - pad)
+        bx1 = min(outer_box[2] - 0.30 * stem_v, rx1 + pad)
+        if dot_bar:
+            bar_char = child[2]
+            bar_glyph = (self.font.glyph(bar_char) or self.font.glyph("一")) if bar_char not in self.exclude else None
+            dot_glyph = self.font.glyph("丶") if "丶" not in self.exclude else None
+            if bar_glyph is None or dot_glyph is None:
+                return None
+            bar_cy = ry0 + 0.48 * rh
+            raw_bar_h = (bar_glyph.box[3] - bar_glyph.box[1]) * min(1.0, outer_h / 760.0)
+            bar_h = max(0.06 * outer_h, min(0.16 * rh, raw_bar_h))
+            by0, by1 = bar_cy - bar_h / 2.0, bar_cy + bar_h / 2.0
+            bar_part = Placed(bar_glyph, bar_glyph.box, (bx0, by0, bx1, by1), native=self.ink(bar_char), origin=f"glyph {bar_char}")
+            uh = max(ry1 - by1, 1.0)
+            dot_w = max(dot_glyph.box[2] - dot_glyph.box[0], 1.0)
+            dot_h = max(dot_glyph.box[3] - dot_glyph.box[1], 1.0)
+            scale = min((0.38 * rw) / dot_w, (0.58 * uh) / dot_h)
+            w, h = dot_w * scale, dot_h * scale
+            cx, cy = (rx0 + rx1) / 2.0, by1 + 0.52 * uh
+            dot_part = Placed(dot_glyph, dot_glyph.box, (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0), native=self.ink("丶"), origin="glyph 丶")
+            return [dot_part, bar_part]
+        if child == "亠" and "亠" not in self.exclude:
+            lid_glyph = self.font.glyph("亠")
+            if lid_glyph is None:
+                return None
+            stem_h = self.font.stem[1][0] * (outer_h / 800.0)
+            by0 = ry0 + 0.44 * rh
+            style_name = getattr(getattr(self.font, "style", None), "name", None)
+            top_y = ry1 - 0.04 * rh if style_name in ("fangsong", "regular") else min(outer_box[3] - 0.25 * stem_h, ry1 + 0.15 * stem_h)
+            return [Placed(lid_glyph, lid_glyph.box, (bx0, by0, bx1, top_y), native=self.ink("亠"), origin="glyph 亠")]
+        return None
+
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
@@ -7446,6 +7509,10 @@ class Composer:
                     ten_target = mapped(ten.box, donor.box, region)
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             outer = designed or self._node(children[0], region)
+            if op == "⿵":
+                jiong_inner = self._jiong_bar_inner(children, outer, region)
+                if jiong_inner is not None:
+                    return outer + jiong_inner
             single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
             room = single_cavity or self._room(op, outer, region)
             fallback = room is None

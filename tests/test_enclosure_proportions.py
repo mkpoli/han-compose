@@ -60,6 +60,7 @@ def test_covering_enclosure_shrinks_the_room_and_caps_flat_inner_glyphs(monkeypa
     c = SimpleNamespace(font=SimpleNamespace(stem=((80, 80), (80, 80))), exclude=set(),
                         _node=node, _room=lambda op, outer, region: room,
                         _split_frame=lambda *args: None,
+                        _jiong_bar_inner=lambda *args: None,
                         _lower_right_frame=lambda *args: None)
     monkeypatch.setattr(C, "_fit_inside",
                         lambda outer, inner, region, stem, **kw: fitted_rooms.append(kw.get("room")) or True)
@@ -88,6 +89,7 @@ def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
         table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0 if unseen else 1, 0))
         layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
         return SimpleNamespace(exclude=set(), face=face, layout=layout,
+                               _KANGXI_YU=frozenset(),
                                _form_proxy=lambda *args: None,
                                _form_bases=lambda *args: (), _lower_right_frame=lambda *args: None)
 
@@ -119,6 +121,7 @@ def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
         _host=lambda *args, **kw: None,
         _node=node,
         _split_frame=lambda *args: None,
+        _jiong_bar_inner=lambda *args: None,
         _room=lambda op, outer_group, region: opening,
         _enclosed_room=lambda *args: None,
         _kin=lambda *args: None,
@@ -133,3 +136,32 @@ def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
     assert fit_rooms == [expected]
     inner = next(p for p in drawn if p.origin == "glyph 亠")
     assert inner.target[3] - inner.target[1] > 140
+
+
+def test_jiong_dot_bar_and_lid_inner():
+    outer = [placed((100, -80, 900, 770), "glyph 冂")]
+    dot = rectangle(300, 220, 680, 600)
+    bar = rectangle(50, 350, 950, 430)
+    lid = rectangle(50, 370, 950, 660)
+    font = SimpleNamespace(
+        glyph={"丶": dot, "一": bar, "亠": lid}.get,
+        stem=((80, 80), (80, 80)),
+        style=SimpleNamespace(name="sans"),
+    )
+    c = SimpleNamespace(
+        font=font,
+        exclude=set(),
+        _room=lambda op, outer_group, region: (200, -80, 800, 680),
+        ink=lambda _: 1.0,
+    )
+    parts = C.Composer._jiong_bar_inner(c, ["冂", ("⿱", "丶", "㇐")], outer, (100, -80, 900, 770))
+    assert parts is not None
+    dot_part = next(p for p in parts if p.origin == "glyph 丶")
+    bar_part = next(p for p in parts if p.origin == "glyph ㇐")
+    assert bar_part.target[0] <= 200 and bar_part.target[2] >= 800
+    assert dot_part.target[1] > bar_part.target[3]
+    assert dot_part.target[3] < 680
+
+    lid_parts = C.Composer._jiong_bar_inner(c, ["冂", "亠"], outer, (100, -80, 900, 770))
+    assert lid_parts is not None and len(lid_parts) == 1
+    assert lid_parts[0].target[0] <= 200 and lid_parts[0].target[2] >= 800
