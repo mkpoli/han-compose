@@ -251,11 +251,11 @@ describe('parameterized overlay composition', () => {
     }
 
     // ⿻[xx,xx]冂二: both bars protrude past both sides of 冂.
-    const bc = split(bothCross)
-    for (const bar of bc.bars) {
-      expect(xLeft(bar)).toBeLessThan(xLeft(bc.frame) - 20)
-      expect(xRight(bar)).toBeGreaterThan(xRight(bc.frame) + 20)
-    }
+    // The bars are one part of the drawing, as they are one operand.
+    expect(bothCross.parts).toHaveLength(2)
+    const [crossed, bars] = bothCross.parts.map(p => p.box)
+    expect(xLeft(bars)).toBeLessThan(xLeft(crossed) - 20)
+    expect(xRight(bars)).toBeGreaterThan(xRight(crossed) + 20)
 
     // Unmodified ⿻冂二 and trivial modifiers ⿻[:]冂二 / ⿻[x]冂二 render identically to ⿻[xx,xx]冂二.
     for (const equiv of ['⿻冂二', '⿻[:]冂二', '⿻[x]冂二']) {
