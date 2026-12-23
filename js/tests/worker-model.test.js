@@ -28,3 +28,26 @@ it('draws from the bundled outlines when the layout cannot be read, and calls th
   }
   // A failed fetch is retried before the layout is called unavailable: the test outlives the retries.
 }, 60_000)
+
+it('falls back to bundled outlines for ⿻ちる when a remote glyph shard fails (#895)', async () => {
+  const previousSelf = globalThis.self, previousFetch = globalThis.fetch
+  const messages = []
+  const over = served(files)
+  globalThis.self = { postMessage: message => messages.push(message) }
+  globalThis.fetch = async url => {
+    const text = String(url)
+    if (text.includes('/g/')) return new Response('down', { status: 503 })
+    return over(url)
+  }
+  try {
+    await import('../src/worker.js?shard-fallback')
+    const send = data => globalThis.self.onmessage({ data: { base: '/', fontStyle: 'sans', ...data } })
+    await send({ id: 1, sequence: '⿻ちる' })
+    expect(messages.at(-1).error).toBeUndefined()
+    expect(messages.at(-1).drawn?.origins).toEqual(['glyph ち', 'glyph る'])
+    expect(messages.at(-1).drawn?.d?.length).toBeGreaterThan(0)
+  } finally {
+    globalThis.self = previousSelf
+    globalThis.fetch = previousFetch
+  }
+}, 60_000)

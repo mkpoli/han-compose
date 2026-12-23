@@ -1,6 +1,7 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
+import { resolveShiTopForm } from './shi-forms.js'
 import { collectYaoHosts } from './yao-surgical.js'
 // The composer in the browser: han-compose's export (manifest, layout and the drawing data of each
 // key) loaded as a sequence needs it, and the sequence drawn from it as an SVG path. A file is
@@ -181,7 +182,14 @@ export function createSource(read, { concurrency = 32 } = {}) {
         if (!loading.has(name)) loading.set(name, limited(name).then(bytes => parsed(name, bytes)).then(value => { files.set(name, value) })
           // A drawing that needs the layout or the table cannot be made without it, whether the file
           // could not be fetched or could not be read: the page then draws what it holds itself.
-          .catch(error => { throw isModel(name) ? Object.assign(error, { unavailable: true }) : error })
+          // A failed shard keeps `unavailable` unset so the export itself is not marked down, while
+          // still signalling that the worker may fall back to bundled outlines when they cover it.
+          .catch(error => {
+            const flag = isModel(name) ? { unavailable: true } : { shardFailed: true }
+            throw error && typeof error === 'object' && Object.isExtensible(error)
+              ? Object.assign(error, flag)
+              : Object.assign(new Error(String(error?.message ?? error), { cause: error }), flag)
+          })
           .finally(() => loading.delete(name)))
         return loading.get(name)
       }))
@@ -297,7 +305,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (keyOf(tree) !== '幺󠄀' && resolveYaoForm(keyOf(tree))) { out.push('幺'); return out }
   // A description the font draws as a variation sequence is drawn from that sequence's record.
   if (Object.hasOwn(IVD_FORMS, keyOf(tree))) out.push(IVD_FORMS[keyOf(tree)].sequence)
-  if (resolveSilkBottomForm(keyOf(tree))) return out
+  if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
   const designed = leafCutChar(keyOf(tree))

@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'bun:test'
 import { componentDrawing, componentParts, isComponentForm } from '../src/component-forms.js'
-import { compose, fromUrl } from '../src/loader.js'
+import { compose, createSource, fromUrl } from '../src/loader.js'
+import { Composer } from '../src/compose.js'
+import { character, files, identityOf, records, shards } from './fixtures/small-export.js'
 
 const NON_NOTO = ['woodblock', 'fangsong', 'regular', 'pen-writing']
 
@@ -46,4 +48,32 @@ it.if(existsSync(join(fangsongExport, 'manifest.json')))('splits non-Noto open-b
   expect(inner.box[0] + inner.box[2]).toBeLessThan(halves[1].box[0] - 10)
   const foot = res.parts[res.parts.length - 1]
   expect(foot.box[3]).toBeGreaterThan(280)
+})
+
+it('lifts open-bottom 𦥑 halves from native 興 in Noto faces and falls back when excluded', async () => {
+  const xing = character('興', [
+    [46, 153, 955, 222], // long horizontal bar 一
+    [119, 194, 205, 787], [151, 536, 298, 599], [156, 350, 298, 412], [140, 703, 343, 835], // left 𦥑
+    [800, 186, 886, 790], [698, 727, 859, 790], [704, 536, 852, 599], [703, 350, 848, 412], // right 𦥑
+    [350, 220, 650, 780], // middle 同
+    [120, -80, 400, 120], [600, -80, 880, 120], // bottom 八
+  ])
+  const jiu = character('𦥑', [
+    [110, -70, 200, 700], [150, 0, 450, 75], [540, 0, 850, 75], [800, -70, 890, 700],
+  ])
+  const entries = { 興: xing, 𦥑: jiu }
+  const map = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+  }
+  const src = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+  await compose(src, '興', { fontStyle: 'sans' })
+  await compose(src, '𦥑', { fontStyle: 'sans' })
+  const lifted = new Composer(src.store(), { fontStyle: 'sans' }).splitFrameGlyph('𦥑')
+  expect(lifted._splitInset).toBe(true)
+  expect(lifted.contours).toHaveLength(8)
+  const fallback = new Composer(src.store(), { fontStyle: 'sans', exclude: ['興'] }).splitFrameGlyph('𦥑')
+  expect(fallback._splitInset).toBeUndefined()
+  expect(fallback.contours).toHaveLength(4)
 })

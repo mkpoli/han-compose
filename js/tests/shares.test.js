@@ -285,3 +285,83 @@ it('keeps the baseline of 丛 when a dental host offers a bar above 从', async 
     expect(excluded.parts[1].origin).toBe('host 齔')
   }
 })
+
+it('caps compact bottom feet in ternary ⿳ stacks by median B host height while keeping symmetric stacks even', async () => {
+  const tall = character('目', [[200, 0, 800, 800]])
+  const mid = character('一', [[100, 360, 900, 440]])
+  // Foot 八 has 3 B hosts whose boxes are ~22% of face height (220/1000).
+  const foot = { ...character('八', [[100, 0, 900, 800]]), P: ['B'] }
+  const bHosts = ['共', '兵', '典'].map(h => ({
+    h, i: 1, op: '⿱', ok: ['目'], v: 1,
+    c: { k: [0], b: [100, -80, 900, 140], fr: [0, -120, 1000, 880] },
+  }))
+  const entries = {
+    目: tall, 一: mid, 八: foot,
+    共: character('共', [[100, -80, 900, 140]]),
+    兵: character('兵', [[100, -80, 900, 140]]),
+    典: character('典', [[100, -80, 900, 140]]),
+  }
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+    ...shards('p', [['B\t八', bHosts]]),
+  }
+  const out = await compose(sourceOf(input), '⿳目一八', { fontStyle: 'sans', separate: true })
+  const footBox = out.parts[2].box
+  // Compact bottom foot stays <= ~26% of em height (capped from ~33%+).
+  expect((footBox[3] - footBox[1]) / 1000).toBeLessThan(0.28)
+  // Surplus from capping 八 goes to 目 (not to the flat middle bar 一), so 目 stays tall (> 46% em).
+  expect(out.parts[0].box[3] / 1000).toBeGreaterThan(0.46)
+  // Symmetric stack (same top and bottom: ⿳八一八) skips the asymmetric bottom cap,
+  // so its top band matches the uncapped layout without B hosts.
+  const noHosts = { ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }
+  const symWith = await compose(sourceOf(input), '⿳八一八', { fontStyle: 'sans', separate: true })
+  const symWithout = await compose(sourceOf(noHosts), '⿳八一八', { fontStyle: 'sans', separate: true })
+  expect(symWith.parts[0].box).toEqual(symWithout.parts[0].box)
+})
+
+it('connects sparse vertical stem bottoms into a wide flat horizontal bar below while keeping horizontal bottoms separated', async () => {
+  // Sparse vertical stems (two thin legs at x=200..260 and x=740..800) over a wide flat bar 一.
+  const stems = character('门', [[200, 0, 260, 800], [740, 0, 800, 800], [200, 740, 800, 800]])
+  // Solid horizontal bottom bar (山-like) over 一 should NOT weld into 一.
+  const flatBot = character('山', [[150, 0, 850, 70], [470, 70, 530, 800]])
+  const bar = character('一', [[80, 360, 920, 430]])
+  const entries = { 门: stems, 山: flatBot, 一: bar }
+  const input = {
+    ...files,
+    'identity.json': identityOf(Object.entries({ ...records, ...entries })),
+    ...shards('g', Object.entries(entries)),
+  }
+  const connected = await compose(sourceOf(input), '⿱门一', { fontStyle: 'sans', separate: true })
+  // Vertical stems plug into the top edge of 一 (SVG box is [x, y, w, h], y downward).
+  const connBot = connected.parts[0].box[1] + connected.parts[0].box[3]
+  const connBarTop = connected.parts[1].box[1]
+  expect(connBot).toBeGreaterThanOrEqual(connBarTop)
+  const separated = await compose(sourceOf(input), '⿱山一', { fontStyle: 'sans', separate: true })
+  // Horizontal bottom stays clearly separated above 一.
+  const sepBot = separated.parts[0].box[1] + separated.parts[0].box[3]
+  const sepBarTop = separated.parts[1].box[1]
+  expect(sepBot).toBeLessThan(sepBarTop - 20)
+})
+
+it('keeps flanking horizontal frame pairs (⿲ A B C where ⿰ A C is encoded) as balanced ternary ⿲ without asymmetric binary regrouping', async () => {
+  const left = character('彳', [[100, 0, 350, 800]])
+  const mid = character('同', [[200, 0, 800, 800]])
+  const right = character('亍', [[650, 0, 900, 800]])
+  const pairLeft = character('𢓐', [[100, 0, 900, 800]])
+  const frame = character('行', [[100, 0, 350, 800], [650, 0, 900, 800]])
+  const entries = { 彳: left, 同: mid, 亍: right, 𢓐: pairLeft, 行: frame }
+  const idMap = JSON.parse(identityOf(Object.entries({ ...records, ...entries })))
+  idMap['行'] = { s: '⿰彳亍' }
+  idMap['𢓐'] = { s: '⿰彳同' }
+  const input = {
+    ...files,
+    'identity.json': JSON.stringify(idMap),
+    ...shards('g', Object.entries(entries)),
+  }
+  const out = await compose(sourceOf(input), '⿲彳同亍', { fontStyle: 'sans', separate: true })
+  // Neither flank should be inflated to ~40%+ width; all three columns stay balanced.
+  expect(out.parts).toHaveLength(3)
+  expect(out.parts[2].box[2] / 1000).toBeLessThan(0.38)
+})

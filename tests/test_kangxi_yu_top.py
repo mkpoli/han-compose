@@ -43,12 +43,25 @@ def test_kangxi_yu_jia_matches_plain_yu_jia_width_and_weight(style: str) -> None
 
 
 @pytest.mark.parametrize("style", ["woodblock", "fangsong", "regular", "pen-writing"])
-def test_kangxi_yu_renders_on_brush_faces_without_lookup_error(style: str) -> None:
+def test_yu_and_kangxi_yu_differentiate_on_brush_faces(style: str) -> None:
     composer = compose.Composer(compose.Font.of(style), compose.drawn_sequences(style))
-    drawn = composer.compose("⿱羽\U000e0100夾")
-    assert len(drawn) >= 2
-    alone = composer.compose("羽\U000e0100")
-    assert len(alone) == 1
+    plain_alone = compose.svg(composer.compose("羽"))
+    ivs_alone = compose.svg(composer.compose("羽\U000e0100"))
+    compat_alone = compose.svg(composer.compose("\ufa1e"))
+    assert plain_alone != ivs_alone
+    assert ivs_alone == compat_alone
+
+    ivs_top = compose.svg(composer.compose("⿱羽\U000e0100夾"))
+    plain_top = compose.svg(composer.compose("⿱羽夾"))
+    assert ivs_top != plain_top
+    assert compose.svg(composer.compose("⿱羽立")) != compose.svg(composer.compose("⿱羽\U000e0100立"))
+    assert compose.svg(composer.compose("⿱羽廾")) != compose.svg(composer.compose("⿱羽\U000e0100廾"))
+    for plain_seq, ivs_seq in (
+        ("⿰羽令", "⿰羽\U000e0100令"),
+        ("⿰令羽", "⿰令羽\U000e0100"),
+        ("⿱非羽", "⿱非羽\U000e0100"),
+    ):
+        assert compose.svg(composer.compose(plain_seq)) != compose.svg(composer.compose(ivs_seq))
 
 
 def test_kangxi_yu_respects_hosted_false_and_preserves_other_leaf_ink() -> None:
