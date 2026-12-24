@@ -140,8 +140,8 @@ def test_learned_anchor_only_applies_to_hosted_refit_bare_fallback(monkeypatch, 
     c = compose.Composer(SimpleNamespace(own=lambda _: False, stem=((4, 4),)), {})
     c._faces[None] = ((0, 0, 100, 100), set())
     boxes = [(0, 0, 100, 100), (0, 0, 25, 25)]
-    c.layout = SimpleNamespace(predict=lambda *args: list(boxes))
-    source = SimpleNamespace(box=(0, 0, 100, 10) if mode == "bare-refit" else (0, 0, 40, 40))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda *args: list(boxes))
+    source = SimpleNamespace(contours=[], box=(0, 0, 100, 10) if mode == "bare-refit" else (0, 0, 40, 40))
     host = compose.Host("donor", [source], c.face, 0)
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs:
                         None if i == 1 and mode == "missing-host" else (host, 0))
@@ -160,7 +160,8 @@ def test_learned_anchor_only_applies_to_hosted_refit_bare_fallback(monkeypatch, 
     expected = (106.25, 106.25) if nested else (12.5, 12.5)
     assert kwargs.get("anchor") == (expected if mode == "bare-refit" else None)
     if mode == "bare-refit":
-        assert target == compose._shrunk(opening, compose.OPENING_SHARE)
+        seat = (100, 100, 112.5, 112.5) if nested else boxes[1]
+        assert target == compose.opened_room(opening, seat)
         assert kwargs["room"] == target
 
 
@@ -173,7 +174,7 @@ def compound_corner_fixture(monkeypatch, inner_top=50.4, spy_fit=True):
     inner = compose.Part([rectangle((20, 40, 80, inner_top))])
     c = compose.Composer(SimpleNamespace(own=lambda _: False, stem=((4, 4),)), {})
     c._faces[None] = (CORNER_FACE, set())
-    c.layout = SimpleNamespace(predict=lambda *args: [outer.box, inner.box])
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda *args: [outer.box, inner.box])
     hosts = [compose.Host("outer", [outer], CORNER_FACE, 0), compose.Host("inner", [inner], CORNER_FACE, 0)]
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs: (hosts[i], 0))
     monkeypatch.setattr(c, "_room", lambda op, outer, region: region)
@@ -622,7 +623,7 @@ def test_an_enclosure_drawn_as_its_kin_is_laid_out_as_the_kin():
     unknown, kin_boxes = [(0, 0, 1000, 1000), (400, 300, 900, 800)], [(0, 0, 1000, 1000), (480, 60, 950, 790)]
     square = compose.Part([rectangle((0, 0, 1000, 1000))])
     c = compose.Composer(SimpleNamespace(own=lambda _: True, has=lambda _: True, glyph=lambda _: square, stem=((80, 80), (80, 80))), {})
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: asked.append(keys) or list(kin_boxes if keys[0] == "麥" else unknown))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: asked.append(keys) or list(kin_boxes if keys[0] == "麥" else unknown))
     c._host = lambda *args, **kwargs: None
     c._kin = lambda op, outer: ("麥", ("⿱", "來", "夊"), outer)
     outer_boxes, inner_boxes = [], []
@@ -642,7 +643,7 @@ def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_i
     # ⿽𬼂丶 along the foot, so 頁 keeps its place beside 日 above the dot rising at the foot's right.
     c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
     stack = [(40, 420, 960, 840), (40, -80, 960, 380)]
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: list(stack))
     drawn = []
 
     def node(tree, box):
@@ -668,7 +669,7 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
     # Serif/regular 𬼂 leans its upper stroke past inner_box[0], while its foot sweeps to the right.
     c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
     stack = [(40, 420, 960, 840), (40, -80, 960, 460)]
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: list(stack))
 
     def node(tree, box):
         if tree == "日":
