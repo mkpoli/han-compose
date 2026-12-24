@@ -2084,6 +2084,10 @@ HELD_NOTE = "_xx_,"
 INNER_STEMS, INNER_STEM_FOOT = (0.36, 0.64), 0.04
 #: How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing.
 STEM_PRESS = 0.72
+#: How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height.
+STEM_RISE = 0.16
+#: Where four legs in a row stand (卌), as shares of the width.
+FOUR_LEGS = (0.17, 0.39, 0.61, 0.83)
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
 #: How far inside the frame a held bar starts and ends, as a share of a 丨's width.
@@ -6053,10 +6057,11 @@ class Composer:
             return None
         if not isinstance(tree, tuple) or isinstance(tree, Noted):
             return None
+        stems = _stem_pair(list(tree[1:]))
         found = _barred_frame_parts(list(tree[1:]))
-        if found is None or found[0][0] == "凵":
+        if stems is None and (found is None or found[0][0] == "凵"):
             return None
-        like = "冊" if found[0][0] == "𦉫" else "册" if len(found[0]) > 1 else None
+        like = ("卌" if stems[1] == "legs" else "冊") if stems is not None else "冊" if found[0][0] == "𦉫" else "册" if len(found[0]) > 1 else None
         return None if like in self.exclude else like
 
     def _frame_halves(self, glyph: Part | None, char: str, region: Box) -> tuple[list[Placed], Box] | None:
@@ -6726,6 +6731,8 @@ class Composer:
         if pierced is not None:
             return pierced
         barred = self._barred_frames(children, region) if plain else None
+        if barred is None and plain:
+            barred = self._stems_between(children, region)
         if barred is not None:
             return barred
         seated = self._stem_seated(children, region) if plain else None
@@ -6866,16 +6873,55 @@ class Composer:
         frame = whole("冂")
         if frame is None or ch == "⺆":
             return None if frame is None else [frame]
+        h = box[3] - box[1]
+        press = min(1.0, (box[2] - box[0]) / (frame.source[2] - frame.source[0]))
+        stems = self._inner_stems(INNER_STEMS, box, box[1] + INNER_STEM_FOOT * h, _ink_box([frame])[3] - 0.06 * h, press)
+        return None if stems is None else [frame, *stems]
+
+    def _inner_stems(self, shares: tuple[float, ...], box: Box, foot: float, top: float, press: float) -> list[Placed] | None:
+        """Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top`, narrowed by
+        `press`. None where 丨 is excluded or missing."""
         stem = None if "丨" in self.exclude else self.font.glyph("丨")
         if stem is None:
             return None
-        w, h = box[2] - box[0], box[3] - box[1]
-        top = _ink_box([frame])[3] - 0.06 * h
         # Weighted by itself a bare stem is brought back to a freestanding one's width, so it is fixed.
-        half = (stem.box[2] - stem.box[0]) * STEM_PRESS * min(1.0, w / (frame.source[2] - frame.source[0])) / 2
-        return [frame, *(Placed(stem, stem.box, (box[0] + share * w - half, box[1] + INNER_STEM_FOOT * h,
-                                                 box[0] + share * w + half, top),
-                                native=self.ink("丨"), origin="glyph 丨", fixed=True) for share in INNER_STEMS)]
+        half = (stem.box[2] - stem.box[0]) * STEM_PRESS * press / 2
+        at = [box[0] + share * (box[2] - box[0]) for share in shares]
+        return [Placed(stem, stem.box, (x - half, foot, x + half, top), native=self.ink("丨"), origin="glyph 丨", fixed=True)
+                for x in at]
+
+    def _stems_between(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Two stems laid over a part whose legs they stand between (`_stem_pair`), which are
+        otherwise spread over its full width and land on the legs. None for any other overlay."""
+        found = _stem_pair(children)
+        if found is None or found[0] in self.exclude:
+            return None
+        name, way, first = found
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        if way == "legs":
+            # Four in a row, crossed by one bar; the first of 廾's legs sweeps left (㇓).
+            bar = None if "一" in self.exclude else self.font.glyph("一")
+            row = None if bar is None else self._inner_stems(FOUR_LEGS, region, y0, y1, min(1.0, w / (bar.box[2] - bar.box[0])))
+            if row is None:
+                return None
+            sweep = self.font.glyph("㇓") if name == "廾" and "㇓" not in self.exclude else None
+            if sweep is not None:
+                row[0] = Placed(sweep, sweep.box, (x0, y0, row[0].target[2], y1), native=self.ink("㇓"), origin="glyph ㇓")
+            half, cy = (bar.box[3] - bar.box[1]) / 2, y0 + BAR_HEIGHTS[1][0] * h
+            crossing = Placed(bar, bar.box, (x0, cy - half, x1, cy + half), native=self.ink("一"), origin="glyph 一")
+            return [row[0], row[3], crossing, row[1], row[2]] if first else [row[1], row[2], row[0], row[3], crossing]
+        through = way == "through"
+        host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
+        if host is None:
+            return None
+        frame = (x0 + BAR_REACH * w, y0, x1 - BAR_REACH * w, y1)
+        press = min(1.0, (frame[2] - frame[0]) / (host[0].source[2] - host[0].source[0]))
+        top = y1 if through else _ink_box([host[0]])[3] - 0.06 * h
+        stems = self._inner_stems(INNER_STEMS, frame, y0 + INNER_STEM_FOOT * h, top, press)
+        if stems is None:
+            return None
+        return [*host, *stems] if first else [*stems, *host]
 
     def _barred_frames(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames
@@ -8669,6 +8715,30 @@ def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool, str
         frames = _open_frames(other)
         if frames:
             return frames, count, at == 0, None
+    return None
+
+
+def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
+    """Two stems laid over a part whose legs they stand between: the part, how the stems meet it, and
+    whether it is written first. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨: "hung"),
+    rise through 冄 (𨱸: "through"), or stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌)
+    says too ("legs"). None for any other pair."""
+    if len(children) != 2:
+        return None
+    for at in (0, 1):
+        host, other = children[at], children[1 - at]
+        if other == "一" and key(host) == "⿰〢〢":
+            return "卄", "legs", at == 0
+        if not isinstance(host, str):
+            continue
+        if host in ("冂", "⺆") and other in ("卄", "艹"):
+            return host, "hung", at == 0
+        if other != "〢" and key(other) != "⿰丨丨":
+            continue
+        if host == "冄":
+            return host, "through", at == 0
+        if host in ("廾", "卄", "艹"):
+            return host, "legs", at == 0
     return None
 
 

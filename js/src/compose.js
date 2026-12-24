@@ -846,6 +846,10 @@ const HELD_NOTE = '_xx_,'
 const INNER_STEMS = Object.freeze({ at: [0.36, 0.64], foot: 0.04 })
 /** How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing. */
 const STEM_PRESS = 0.72
+/** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
+const STEM_RISE = 0.16
+/** Where four legs in a row stand (卌), as shares of the width. */
+const FOUR_LEGS = Object.freeze([0.17, 0.39, 0.61, 0.83])
 /** How far a bar runs past the outer legs, as a share of the region's width. */
 const BAR_REACH = 0.1
 /** How far inside the frame a held bar starts and ends, as a share of a 丨's width. */
@@ -877,6 +881,24 @@ function barredFrameParts(children) {
     if (known && bars + known[1] <= 3) return { frames: known[0], bars: bars + known[1], barsFirst: at === 0, whole: other, held: other === BAR_HELD }
     const frames = openFrames(other)
     if (frames) return { frames, bars, barsFirst: at === 0, whole: null, held: false }
+  }
+  return null
+}
+
+/** Two stems laid over a part whose legs they stand between, or null: the part, and how the stems
+ *  meet it. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨), rise through 冄 (𨱸), or
+ *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too. `first` says the part is written first.
+ *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs', first: boolean } | null} */
+function stemPair(children) {
+  if (children.length !== 2) return null
+  for (const at of [0, 1]) {
+    const host = children[at], other = children[1 - at], first = at === 0
+    if (other === '一' && keyOf(host) === '⿰〢〢') return { host: '卄', way: 'legs', first }
+    if (typeof host !== 'string') continue
+    if ((host === '冂' || host === '⺆') && (other === '卄' || other === '艹')) return { host, way: 'hung', first }
+    if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
+    if (host === '冄') return { host, way: 'through', first }
+    if (host === '廾' || host === '卄' || host === '艹') return { host, way: 'legs', first }
   }
   return null
 }
@@ -9078,7 +9100,8 @@ export class Composer {
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
     // Frames crossed by bars are laid out as the character that is such frames crossed by one.
     const barred = child[0] === '⿻' && !child.note ? barredFrameParts(child.slice(1)) : null
-    const like = !barred || barred.frames[0] === '凵' ? null : barred.frames[0] === '𦉫' ? '冊' : barred.frames.length > 1 ? '册' : null
+    const stems = child[0] === '⿻' && !child.note ? stemPair(child.slice(1)) : null
+    const like = stems ? (stems.way === 'legs' ? '卌' : '冊') : !barred || barred.frames[0] === '凵' ? null : barred.frames[0] === '𦉫' ? '冊' : barred.frames.length > 1 ? '册' : null
     if (like && !this.excluded(like)) return this.ruleOn('shape-proxy') ? like : null
     if ((raw === '⿻火丷' || raw === '⿻丷火') && !this.excluded('癶')) return this.ruleOn('shape-proxy') ? '癶' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
@@ -12742,7 +12765,7 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
-    const barred = nonTrivialNote ? null : this.barredFrames(children, region)
+    const barred = nonTrivialNote ? null : this.barredFrames(children, region) ?? this.stemsBetween(children, region)
     if (barred) return barred
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
@@ -12850,17 +12873,55 @@ export class Composer {
     if (this.excluded(ch) || (ch !== '⺆' && ch !== '𦉫')) return null
     const frame = whole('冂', box)
     if (!frame || ch === '⺆') return frame && [frame]
+    const h = box[3] - box[1]
+    const press = Math.min(1, (box[2] - box[0]) / (frame.source[2] - frame.source[0]))
+    const stems = this.innerStems(INNER_STEMS.at, box, box[1] + INNER_STEMS.foot * h, inkBounds([frame])[3] - 0.06 * h, press)
+    return stems && [frame, ...stems]
+  }
+
+  /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top`, narrowed by
+   *  `press`. Null where 丨 is excluded or missing. */
+  innerStems(shares, box, foot, top, press) {
     const stem = this.excluded('丨') ? null : this.glyph('丨')
     if (!stem) return null
-    const w = box[2] - box[0], h = box[3] - box[1]
-    const top = inkBounds([frame])[3] - 0.06 * h, half = (stem.box[2] - stem.box[0]) * STEM_PRESS * Math.min(1, w / (frame.source[2] - frame.source[0])) / 2
-    return [frame, ...INNER_STEMS.at.map(share => {
-      const x = box[0] + share * w
-      const inner = placed(stem, stem.box, [x - half, box[1] + INNER_STEMS.foot * h, x + half, top], this.ink('丨'), 'glyph 丨')
+    const half = (stem.box[2] - stem.box[0]) * STEM_PRESS * press / 2
+    return shares.map(share => {
+      const x = box[0] + share * (box[2] - box[0])
+      const inner = placed(stem, stem.box, [x - half, foot, x + half, top], this.ink('丨'), 'glyph 丨')
       // Weighted by itself a bare stem is brought back to a freestanding one's width.
       inner.fixed = true
       return inner
-    })]
+    })
+  }
+
+  /** Two stems laid over a part whose legs they stand between (`stemPair`), which are otherwise
+   *  spread over its full width and land on the legs. */
+  stemsBetween(children, region) {
+    const found = stemPair(children)
+    if (!found || this.excluded(found.host)) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    if (found.way === 'legs') {
+      // Four in a row, crossed by one bar; the first of 廾's legs sweeps left (㇓).
+      const bar = this.excluded('一') ? null : this.glyph('一')
+      const press = bar && Math.min(1, w / (bar.box[2] - bar.box[0]))
+      const row = bar && this.innerStems(FOUR_LEGS, region, y0, y1, press)
+      if (!row) return null
+      const sweep = found.host === '廾' && !this.excluded('㇓') ? this.glyph('㇓') : null
+      if (sweep) {
+        const right = row[0].target[2]
+        row[0] = placed(sweep, sweep.box, [x0, y0, right, y1], this.ink('㇓'), 'glyph ㇓')
+      }
+      const half = (bar.box[3] - bar.box[1]) / 2, cy = y0 + BAR_HEIGHTS[1][0] * h
+      const crossing = placed(bar, bar.box, [x0, cy - half, x1, cy + half], this.ink('一'), 'glyph 一')
+      return found.first ? [row[0], row[3], crossing, row[1], row[2]] : [row[1], row[2], row[0], row[3], crossing]
+    }
+    const through = found.way === 'through'
+    const host = this.barredFrames(through ? ['冂', '二'] : [found.host, '一'], [x0, y0, x1, through ? y1 - STEM_RISE * h : y1])
+    if (!host) return null
+    const frame = [x0 + BAR_REACH * w, y0, x1 - BAR_REACH * w, y1]
+    const press = Math.min(1, (frame[2] - frame[0]) / (host[0].source[2] - host[0].source[0]))
+    const stems = this.innerStems(INNER_STEMS.at, frame, y0 + INNER_STEMS.foot * h, through ? y1 : inkBounds([host[0]])[3] - 0.06 * h, press)
+    return stems && (found.first ? [...host, ...stems] : [...stems, ...host])
   }
 
   /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
