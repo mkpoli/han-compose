@@ -112,9 +112,12 @@ def foot_of(mask: np.ndarray) -> Foot | None:
 
 
 def holds(outer: np.ndarray, inner: np.ndarray) -> bool:
-    """Whether an outline runs round another's first point (even-odd, over its control polygon)."""
-    x, y = inner[0]
+    """Whether an outline runs round every point of another (even-odd, over its control polygon). A
+    stroke that overlaps it has points outside."""
     a, b = outer, np.roll(outer, 1, axis=0)
+    level = a[:, 1] != b[:, 1]
+    a, b = a[level], b[level]
+    x, y = inner[:, :1], inner[:, 1:]
     crosses = (a[:, 1] > y) != (b[:, 1] > y)
-    a, b = a[crosses], b[crosses]
-    return bool(np.count_nonzero(x < a[:, 0] + (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / (b[:, 1] - a[:, 1])) % 2)
+    left = x < a[:, 0] + (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / (b[:, 1] - a[:, 1])
+    return bool((np.count_nonzero(crosses & left, axis=1) % 2 == 1).all())

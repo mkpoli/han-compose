@@ -8491,16 +8491,17 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
 
     # The foot leaves the pressed strokes at their own slope, runs out flatter, and keeps the shape of
     # its end.
-    start, length = press(turn), end - turn
+    # A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
+    own = boxes[sweep]
+    stem = turn - own[0] <= STEM_SPAN * 1.5 * placed.scale[0]
+    shift = press(own[0]) - own[0] if stem else 0.0
+    start, length = turn + shift if stem else press(turn), end - turn
     swell = (end - start) / length - (pressed + 1) / 2
 
     def drawn_out(x: np.ndarray) -> np.ndarray:
         u = (x - turn) / length
         return np.where(x >= end, x, start + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u)))
 
-    # A stem that stands alone over its foot (㇟) moves without narrowing.
-    own = boxes[sweep]
-    stem = turn - own[0] <= STEM_SPAN * 1.5
     inside = [k != sweep and b[0] >= own[0] and b[1] >= own[1] and b[2] <= own[2] and b[3] <= own[3]
               and holds(contours[sweep], contours[k]) for k, b in enumerate(boxes)]
     scale = np.array(placed.scale)
@@ -8513,7 +8514,7 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
         narrow = np.array([pressed if moves and not stem else 1.0, 1.0])
         light = (c.light - centre) * scale + goal
         if moves:
-            rest = np.full_like(x, press(turn) - turn) if stem else press(x) - x
+            rest = np.full_like(x, shift) if stem else press(x) - x
             light[:, 0] += np.where(marks[k], drawn_out(x) - x, rest) if k == sweep else rest
         heavy = light + (c.heavy - c.light) * scale * narrow
         by = scale * narrow

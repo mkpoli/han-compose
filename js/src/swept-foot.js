@@ -1,7 +1,7 @@
 // @ts-nocheck
 // The foot of a glyph (㇏, ㇟, ㇂) drawn out under the part it holds, wherever its outline runs: a
 // stroke of its own, or one stretch of an outline that joins every stroke of the glyph.
-import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, scaleOf } from './geometry.js'
+import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, runsBack, scaleOf } from './geometry.js'
 
 /** Cells across the glyph's box (`size`); the share of the width the tip must reach and of the height
  *  its foot is looked for in (`reach`, `low`); the columns from the tip over which a hook or a tapered
@@ -126,19 +126,19 @@ export function sweptFoot(p, edge, C) {
   const press = x => x0 + (x - x0) * pressed
   // The foot leaves the pressed strokes at their own slope, runs out flatter, and keeps the shape of
   // its end.
-  const from = press(turn), length = end - turn
+  const [sx, sy] = scaleOf(p)
+  // A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
+  const own = boxes[sweep], stem = turn - own[0] <= C.STEM_SPAN * 1.5 * sx
+  const shift = stem ? press(own[0]) - own[0] : 0
+  const from = stem ? turn + shift : press(turn), length = end - turn
   const swell = (end - from) / length - (pressed + 1) / 2
   const drawnOut = x => {
     if (x >= end) return x
     const u = (x - turn) / length
     return from + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u))
   }
-  // A stem that stands alone over its foot (㇟) moves without narrowing.
-  const own = boxes[sweep], stem = turn - own[0] <= C.STEM_SPAN * 1.5
-  const shift = stem ? press(turn) - turn : 0
   const inside = boxes.map((b, k) => k !== sweep && b[0] >= own[0] && b[1] >= own[1] && b[2] <= own[2] && b[3] <= own[3]
     && holds(contours[sweep], contours[k]))
-  const [sx, sy] = scaleOf(p)
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
   // The contours stand at the size they are drawn at, so the widths they state are the scaled ones.
@@ -146,13 +146,22 @@ export function sweptFoot(p, edge, C) {
     const c = p.part.contours[k], pts = contours[k]
     const light = new Float64Array(c.light.length), heavy = new Float64Array(c.light.length)
     const narrow = moves && !stem ? pressed : 1
+    const stand = (points, i) => {
+      let x = (points[i] - cx) * sx + gx, y = (points[i + 1] - cy) * sy + gy
+      for (const f of p.flips ?? []) {
+        if (f.x) x = 2 * f.about[0] - x
+        if (f.y) y = 2 * f.about[1] - y
+      }
+      return [x, y]
+    }
     for (let i = 0; i < light.length; i += 2) {
       const on = k === sweep && marks[k][i / 2], x = pts[i]
       const dx = !moves ? 0 : on ? drawnOut(x) - x : stem ? shift : press(x) - x
-      light[i] = (c.light[i] - cx) * sx + gx + dx
-      heavy[i] = light[i] + (c.heavy[i] - c.light[i]) * sx * narrow
-      light[i + 1] = (c.light[i + 1] - cy) * sy + gy
-      heavy[i + 1] = (c.heavy[i + 1] - cy) * sy + gy
+      const [lx, ly] = stand(c.light, i), [hx, hy] = stand(c.heavy, i)
+      light[i] = lx + dx
+      heavy[i] = light[i] + (hx - lx) * narrow
+      light[i + 1] = ly
+      heavy[i + 1] = hy
     }
     const width = c.width ?? [0, 1].map(axis => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * p.native / 1000)
     const baked = c.scaled ?? [1, 1]
@@ -161,21 +170,29 @@ export function sweptFoot(p, edge, C) {
   }
   const rest = contours.map((_, k) => k).filter(k => k !== sweep && !inside[k])
   const drawn = derived(p.part, contours.map((_, k) => k).filter(k => k === sweep || inside[k]).map(k => bake(k, true)))
+  // The mirrors are in the contours now, and with them the way the outlines run.
+  const back = runsBack(p)
+  drawn.reverse = back
   const parts = [placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
   if (rest.length) {
     const strokes = derived(p.part, rest.map(k => bake(k, false))), box = strokes.box
+    strokes.reverse = back
     parts.unshift(placed(strokes, box, [press(box[0]), box[1], press(box[2]), box[3]], p.native, `swept ${p.origin}`, p.weight))
   }
   return parts
 }
 
-/** Whether an outline runs round another's first point (even-odd, over its control polygon). */
+/** Whether an outline runs round every point of another (even-odd, over its control polygon). A stroke
+ *  that overlaps it has points outside. */
 export function holds(outer, inner) {
-  const x = inner[0], y = inner[1]
-  let odd = false
-  for (let i = 0, j = outer.length - 2; i < outer.length; j = i, i += 2) {
-    if ((outer[i + 1] > y) !== (outer[j + 1] > y)
-      && x < outer[i] + (outer[j] - outer[i]) * (y - outer[i + 1]) / (outer[j + 1] - outer[i + 1])) odd = !odd
+  for (let at = 0; at < inner.length; at += 2) {
+    const x = inner[at], y = inner[at + 1]
+    let odd = false
+    for (let i = 0, j = outer.length - 2; i < outer.length; j = i, i += 2) {
+      if ((outer[i + 1] > y) !== (outer[j + 1] > y)
+        && x < outer[i] + (outer[j] - outer[i]) * (y - outer[i + 1]) / (outer[j + 1] - outer[i + 1])) odd = !odd
+    }
+    if (!odd) return false
   }
-  return odd
+  return true
 }
