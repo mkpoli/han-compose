@@ -106,7 +106,7 @@ def learned_composer(monkeypatch, boxes):
         calls.append("predict")
         return list(boxes)
 
-    c.layout = SimpleNamespace(ops=("⿰", "⿱", "⿸"), predict=predict)
+    c.layout = SimpleNamespace(ops=("⿰", "⿱", "⿸"), predict=predict, saw=lambda *args: True)
     source = SimpleNamespace(box=(0, 0, 20, 40))
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs:
                         (SimpleNamespace(char=f"host{i}", whole=True, pieces=[source]), 0))
@@ -285,13 +285,13 @@ def test_missing_enclosed_host_uses_cleared_opening_without_another_inset(monkey
     boxes = [(0, 0, 100, 100), (20, 20, 80, 80)]
     c, _ = learned_composer(monkeypatch, boxes)
     c.font.stem = ((4, 4),)
-    source = SimpleNamespace(box=c.face)
+    source = SimpleNamespace(contours=[], box=c.face)
     outer = C.Host("outer", [source], c.face, 0)
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs: (outer, 0) if i == 0 else None)
     monkeypatch.setattr(c, "_room", lambda *args: opening)
     monkeypatch.setattr(c, "_node", lambda child, box: [C.Placed(source, source.box, box, origin=f"glyph {child}")])
     fits = []
-    monkeypatch.setattr(C, "_fit_inside", lambda outer, inner, region, stem, room: fits.append((inner[0].target, room)))
+    monkeypatch.setattr(C, "_fit_inside", lambda outer, inner, region, stem, room, **_: fits.append((inner[0].target, room)))
     region = c.face if nested else None
     result = c._learned("⿷", ["A", "B"], region)
     expected = opening if opening is not None and C._area(opening) > C._area(boxes[1]) else boxes[1]
@@ -299,19 +299,19 @@ def test_missing_enclosed_host_uses_cleared_opening_without_another_inset(monkey
     assert [p.origin for p in result] == ["learned outer", "glyph B"]
 
 
-def test_hosted_enclosure_refit_to_bare_glyph_keeps_existing_inset(monkeypatch):
+def test_hosted_corner_refit_to_bare_glyph_opens_on_its_free_sides(monkeypatch):
     boxes = [(0, 0, 100, 100), (20, 20, 80, 80)]
     c, _ = learned_composer(monkeypatch, boxes)
     c.font.stem = ((4, 4),)
-    source = SimpleNamespace(box=(0, 0, 100, 10))
+    source = SimpleNamespace(contours=[], box=(0, 0, 100, 10))
     host = C.Host("donor", [source], c.face, 0)
     monkeypatch.setattr(c, "_host", lambda *args, **kwargs: (host, 0))
     opening = (10, 10, 90, 90)
-    room = C._shrunk(opening, C.OPENING_SHARE)
+    room = C.opened_room(opening, boxes[1])
     monkeypatch.setattr(c, "_room", lambda *args: opening)
     monkeypatch.setattr(c, "_node", lambda child, box: [C.Placed(source, source.box, box, origin=f"glyph {child}")])
     fits = []
-    monkeypatch.setattr(C, "_fit_inside", lambda outer, inner, region, stem, room, anchor=None:
+    monkeypatch.setattr(C, "_fit_inside", lambda outer, inner, region, stem, room, anchor=None, **_:
                         fits.append((inner[0].target, room, anchor)))
     result = c._learned("⿸", ["A", "B"])
     assert fits == [(room, room, (50, 50))]
@@ -327,3 +327,11 @@ def test_layout_features_fall_back_to_positional_and_spelled_forms(monkeypatch) 
     # Training with an explicit own box does not substitute another key.
     own = [np.array([0, 0, 300, 800]), np.array([350, 0, 950, 800])]
     assert L.features(c, "⿰", ["人", "可"], table, {}, own=own) != L.features(c, "⿰", ["亻", "可"], table, {}, own=own)
+
+
+def test_a_part_the_layout_reads_under_another_name_counts_as_seen(monkeypatch) -> None:
+    c = C.Composer(SimpleNamespace(own=lambda _: False, has=lambda _: True, glyph=lambda _: None), {"可": "⿰口丁"})
+    monkeypatch.setattr(c, "alternatives", lambda node, place: [node, "亻"] if (node, place) == ("人", "L") else [node])
+    model = SimpleNamespace(tables={"all": L.Table.of(ROWS)}, table_for=lambda _: "all")
+    assert all(L.LayoutModel.saw(model, c, place, kid) for place, kid in (("L", "人"), ("L", "亻"), ("R", "⿰口丁")))
+    assert not L.LayoutModel.saw(model, c, "L", "龍")
