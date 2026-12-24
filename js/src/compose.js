@@ -45,7 +45,7 @@ import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
-import { holds, sweptFoot } from './swept-foot.js'
+import { holds, passed, sweptFoot } from './swept-foot.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -15764,7 +15764,7 @@ export function sweptPart(p, edge, C, tail = null) {
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
     return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
   // A counter pressed apart from the outline round it would fill in.
-  if (contours.some((c, k) => k !== sweep && holds(pts, c))) return null
+  if (contours.some((c, k) => k !== sweep && holds(pts, passed(c, p.part.contours[k].ops)))) return null
   let lowMin = Infinity, lowMax = -Infinity
   for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
   if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null

@@ -138,7 +138,7 @@ export function sweptFoot(p, edge, C) {
     return from + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u))
   }
   const inside = boxes.map((b, k) => k !== sweep && b[0] >= own[0] && b[1] >= own[1] && b[2] <= own[2] && b[3] <= own[3]
-    && holds(contours[sweep], contours[k]))
+    && holds(contours[sweep], passed(contours[k], p.part.contours[k].ops)))
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
   // The contours stand at the size they are drawn at, so the widths they state are the scaled ones.
@@ -180,6 +180,18 @@ export function sweptFoot(p, edge, C) {
     parts.unshift(placed(strokes, box, [press(box[0]), box[1], press(box[2]), box[3]], p.native, `swept ${p.origin}`, p.weight))
   }
   return parts
+}
+
+/** The points an outline passes through, without the control points that bend it; all of them where it
+ *  states none. */
+export function passed(points, ops) {
+  const out = []
+  let at = 0
+  for (const [, count, implied] of ops) {
+    at += 2 * count
+    if (count && !implied) out.push(points[at - 2], points[at - 1])
+  }
+  return out.length ? out : points
 }
 
 /** Whether an outline runs round every point of another (even-odd, over its control polygon). A stroke

@@ -63,7 +63,7 @@ from ._raster import room as _mask_room
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
-from .swept_foot import foot_of, holds
+from .swept_foot import foot_of, holds, passed
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -8780,7 +8780,7 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
         return np.where(x >= end, x, start + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u)))
 
     inside = [k != sweep and b[0] >= own[0] and b[1] >= own[1] and b[2] <= own[2] and b[3] <= own[3]
-              and holds(contours[sweep], contours[k]) for k, b in enumerate(boxes)]
+              and holds(contours[sweep], passed(contours[k], placed.part.contours[k].ops)) for k, b in enumerate(boxes)]
     scale = np.array(placed.scale)
     centre = np.array([(placed.source[0] + placed.source[2]) / 2, (placed.source[1] + placed.source[3]) / 2])
     goal = np.array([(placed.target[0] + placed.target[2]) / 2, (placed.target[1] + placed.target[3]) / 2])
@@ -8827,7 +8827,7 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
         return None
     sweep = sweeps[0]
     # A counter pressed apart from the outline round it would fill in.
-    if any(holds(contours[sweep], c) for k, c in enumerate(contours) if k != sweep):
+    if any(holds(contours[sweep], passed(c, placed.part.contours[k].ops)) for k, c in enumerate(contours) if k != sweep):
         return None
     low = contours[sweep][contours[sweep][:, 1] <= y0 + 0.2 * (y1 - y0)]
     if not len(low) or low[:, 0].max() - low[:, 0].min() < SWEEP_FOOT * (x1 - x0):

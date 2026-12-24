@@ -111,6 +111,13 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     return Foot(start, tip + 1 - hook, tip, cells)
 
 
+def passed(points: np.ndarray, ops: list[tuple[str, int, bool]]) -> np.ndarray:
+    """The points an outline passes through, without the control points that bend it; all of them where
+    it states none."""
+    drawn = [i == count and not implied for _, count, implied in ops for i in range(1, count + 1)]
+    return points[np.array(drawn)] if any(drawn) else points
+
+
 def holds(outer: np.ndarray, inner: np.ndarray) -> bool:
     """Whether an outline runs round every point of another (even-odd, over its control polygon). A
     stroke that overlaps it has points outside."""
