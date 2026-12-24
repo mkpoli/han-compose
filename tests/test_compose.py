@@ -220,6 +220,14 @@ def test_an_operand_is_found_in_its_positional_form(composer: compose.Composer) 
     assert "氵" not in composer.alternatives("氺", "L")
 
 
+def test_a_cut_that_keeps_a_scrap_of_the_component_is_known(composer: compose.Composer) -> None:
+    own = composer.font.glyph("戈")
+    smallest = min(own.contours, key=lambda c: len(c.light))
+    assert len(own.contours) > 1
+    assert composer._fragment("戈", compose.Part([smallest]))
+    assert not composer._fragment("戈", own)
+
+
 def test_strokes_come_out_at_the_width_of_a_real_glyph(composer: compose.Composer) -> None:
     ratios = []
     for char in "何謌林話縫":

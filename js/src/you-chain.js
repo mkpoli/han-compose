@@ -2,6 +2,7 @@ import { backwards, derived, fitted, mapped, partInk, partOf, placed, rings, seg
 import { nativeStroke, strokeDonor } from './stroke-donors.js'
 import { outlineDigest } from './sha256.js'
 import { drawingChain } from './chain-corrections.js'
+import measuredFaces from './you-chain-faces.json' with { type: 'json' }
 
 const key = '#(-㇝x1㇇)'
 
@@ -16,16 +17,11 @@ export const isYouChain = node => typeof node === 'string' && (node === key || d
 // The join is measured on the top bar of each pinned font. In faces that
 // leave the descending stroke open, lift its cap to meet the rising entry.
 /** @typedef {{ range: number[], bottom: number, top: number, offset: number[] }} Lift */
-/** @typedef {{ digest: string, join: number[], lift?: Lift, normal?: number, dx?: number, dy?: number }} FaceSpec */
+/** `room` is the width `乀` leaves between its head and the bar's left end for the entry, of the cut's width, in
+ *  the faces whose outlines are drawn with a pen of even width or a serif. The written faces keep their own. */
+/** @typedef {{ digest: string, join: number[], lift?: Lift, normal?: number, dx?: number, dy?: number, room?: number }} FaceSpec */
 /** @type {Record<string, FaceSpec>} */
-const faces = {
-  sans: { digest: '8b123e3ca5d0eb7924c9a14d7dcf5982f52ebc79c329347738e59c37343e6aac', join: [238, 700], normal: 0.90, dx: 26 / 163, dy: 33 / 152, lift: { range: [0, 12], bottom: 350, top: 643, offset: [8, 39] } },
-  serif: { digest: '86a008042f8ebd2d74e7ff3778dd4f0e24de475601fe8ec5a8b44fce9b0397b3', join: [265, 717] },
-  fangsong: { digest: 'e36142f5efedd52ad519f1267258909d84257af84dad8dc407496bd0a2c48b3a', join: [359, 606], lift: { range: [0, 17], bottom: 305, top: 457, offset: [12, 132] } },
-  regular: { digest: '8fb4ee9e664e6ce36092ce2f519383667f998f4a1fdfca0d4a19806667ce534d', join: [268, 603] },
-  'pen-writing': { digest: '398d3e4fb7d885c4b1bf299f9fb91bb022324392c47158fd61b89e5c9437dbe2', join: [313, 638], lift: { range: [4, 18], bottom: 320, top: 578, offset: [10, 41] } },
-  woodblock: { digest: 'ebf3d82b16c38be7d8247590416c12493f10aaae6d34c41ae212dca27a294601', join: [285, 819] },
-}
+const faces = measuredFaces
 
 /** @param {string} chain @param {string} style */
 export function youChainDonors(chain, style) {
@@ -105,6 +101,11 @@ const STEPS = 160
 /** The gaps between the bar and `乀`, as shares of the cut's height: up to the first the stroke is
  *  carried into the bar, and from the second on the stroke is the short `丶` of 欢, which stands apart from the bar. */
 const TOUCHING = 0.02, APART = 0.075
+/** The rows the hanging tip of a woodblock bar may take beside `乀`, as a share of all: more is an entry. */
+const TIP = 0.02
+/** The least bar left of `乀`, as a share of the cut's width: a neighbour's stroke cut a shorter one off (友).
+ *  The written faces start `乀` this close themselves. */
+const FREE = 0.06
 
 /** The outline that carries a tracked stroke's head on to height `y`, each edge the way it runs there.
  * @param {number[][]} track @param {number} y0 @param {number} step @param {number} y */
@@ -161,7 +162,7 @@ function descendingHead(piece) {
     // The run widens at once where the stroke enters the bar.
     const recent = track[Math.max(0, track.length - 6)]
     if (next[1] - next[0] > 1.8 * (recent[2] - recent[1]) + 0.02 * w) {
-      entered = beside > 0 && rows[at].some(([l]) => l > next[1])
+      entered = beside > TIP * STEPS && rows[at].some(([l]) => l > next[1])
       break
     }
     if (rows[at].some(([, r]) => r < next[0])) beside++
@@ -246,16 +247,14 @@ function flushEntry(track, reach) {
   return [[x, y], end, [end[0] + ax * thick, end[1] + ay * thick], [x + ax * thick, y + ay * thick]]
 }
 
-/** The width `乀` leaves between its head and the bar's left end for the entry, of the cut's width, in the
- *  faces whose outlines are drawn with a pen of even width or a serif. The written faces keep their own. */
-/** @type {Record<string, number>} */
-const ROOM = { sans: 0.2, serif: 0.2, woodblock: 0.14 }
-
 /** Attach the face's rising entry onto a native positional cut of `又` (R of 叹, B of 受, L of 欢), at
  *  the head of its own descending stroke. The entry ends just past the bar's left end, clear of the part
  *  beside it. A cut its face already draws with the entry is returned as it is.
- *  @param {import('./compose.js').Composer} composer @param {any} cut */
-export function youHookPiece(composer, cut) {
+ *  @param {import('./compose.js').Composer} composer @param {any} cut
+ *  @param {{ apart?: boolean, within?: boolean }} [place] `apart`: `乀` may be a short `丶` below the bar, as on
+ *    the left of 欢; `within`: the entry stays under the bar where
+ *    its least length allows, as beside the enclosing stroke of 反 */
+export function youHookPiece(composer, cut, { apart = true, within = false } = {}) {
   let piece = cut
   if (!piece?.contours?.length || [key, '又', '㇀', '㇝', '㇇'].some(char => composer.excluded(char))) return null
   const face = faces[composer.fontStyle]
@@ -269,21 +268,22 @@ export function youHookPiece(composer, cut) {
   let head = descendingHead(piece)
   if (!head) return null
   if (head.hooked) return piece
+  if (head.left === null ? !apart : face.room && head.x - head.left < FREE * bw) return null
   // A Gothic such as Malgun starts 乀 well in from the bar's end and hangs the entry in the room between.
-  const room = (ROOM[composer.fontStyle] ?? 0) * Math.min(bw, 0.8 * bh)
+  const room = (face.room ?? 0) * Math.min(bw, 0.8 * bh)
   if (head.left !== null && head.x - head.left < room) {
     piece = headMoved(piece, head, room - (head.x - head.left))
     head = descendingHead(piece) ?? head
   }
   const dxOf = face.dx ?? 24 / 163, dyOf = face.dy ?? 34 / 152
   // A narrow cut stands close to its neighbour: the entry keeps to the bar's end.
-  const past = 0.0625 * Math.min(1, bw / bh) ** 4 * Math.min(bw, bh)
+  const past = within ? 0 : 0.0625 * Math.min(1, bw / bh) ** 4 * Math.min(bw, bh)
   const [left, bottom, right, top] = stroke.box
   const long = Math.hypot(right - left, top - bottom)
   if (!(long > 0)) return null
   const reaching = (/** @type {number} */ dx) => {
     // The entry rises as steeply as on the standalone glyph, or more to keep the length of a stroke.
-    const dy = Math.max(ROOM[composer.fontStyle] ? (head.left === null ? 0.15 : 0.21) * bh : 0, Math.min(0.28 * bh, dx * dyOf / dxOf * 0.89))
+    const dy = Math.max(face.room ? (head.left === null ? 0.15 : 0.21) * bh : 0, Math.min(0.28 * bh, dx * dyOf / dxOf * 0.89))
     const normal = face.normal
       ? face.normal * (head.thick ? Math.min(1.05, Math.max(0.7, head.thick / 75)) : 0.95)
       : Math.sqrt(Math.hypot(dx, dy) / long)

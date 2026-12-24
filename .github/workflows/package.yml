@@ -55,7 +55,7 @@ jobs:
     outputs:
       published: ${{ steps.publish.outputs.published }}
   # SITES_TOKEN starts each site's own `han-compose.yml`: a fine-grained token with Actions write on
-  # the sites and nothing else. Without it a site takes the package on its own hourly run.
+  # the sites and nothing else. Without it a site takes the package on its own daily run.
   notify:
     needs: publish
     if: needs.publish.outputs.published == 'true'
