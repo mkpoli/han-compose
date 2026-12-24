@@ -283,6 +283,12 @@ function barHeight(glyph, box) {
   return read.length ? 1 - read.reduce((sum, [a, b]) => sum + (a + b) / 2, 0) / read.length / RASTER : null
 }
 
+/** How high the bar of a 円 stands in it, null for any other drawing. @param {Glyph} glyph */
+export function yenBar(glyph) {
+  const box = union(glyph.contours.map(c => pointsBox(c.light)))
+  return drawsYen(glyph, box) ? barHeight(glyph, box) : null
+}
+
 /** The stretches of ink among `count` cells, as [start, end) pairs.
  * @param {(i: number) => number} at @param {number} count */
 function inkRuns(at, count) {
@@ -377,3 +383,107 @@ export function danDot(dan) {
  *  there, and what it covers need not.
  * @param {number[]} room @param {number[]} box */
 export const openedRoom = (room, box) => [room[0], Math.min(room[1], box[1]), Math.max(room[2], box[2]), room[3]]
+
+/** Which way each contour runs, as the sign of its area. @param {Contour[]} contours */
+const turnsOf = contours => contours.map(({ light: p }) => {
+  let sum = 0
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length
+    sum += p[i] * p[j + 1] - p[j] * p[i + 1]
+  }
+  return Math.sign(sum)
+})
+
+/** The stem of 円 between its roof and its bar in one weight master: where its middle stands and how
+ * thick it is. @param {Contour[]} contours @param {'light' | 'heavy'} master @param {number} bar
+ * @returns {number[] | null} */
+function yenStem(contours, master, bar) {
+  const box = union(contours.map(c => pointsBox(c[master]))), mask = fill(rings(contours, contours.map(c => c[master]), 6), 4 * RASTER, box)
+  const row = Math.trunc((1 - bar) / 2 * 4 * RASTER), runs = inkRuns(col => mask[(row + 8) * 4 * RASTER + col], 4 * RASTER)
+  if (runs.length !== 3) return null
+  const cell = (box[2] - box[0]) / (4 * RASTER)
+  return [box[0] + (runs[1][0] + runs[1][1]) / 2 * cell, (runs[1][1] - runs[1][0]) * cell]
+}
+
+/** 円 as its frame and the 丄 inside it, for a view that addresses them apart. A face that writes 円
+ * in strokes is divided between them; one that draws it in a single outline takes its own `frame`
+ * 冂 and has the bar and the stem drawn where 円 has them. Null where neither can be read.
+ * @param {Glyph} yen @param {Glyph | null} frame @param {Glyph | null} stroke 一 of the face
+ * @returns {Contour[][] | null} */
+export function splitYen(yen, frame, stroke) {
+  const boxes = yen.contours.map(c => pointsBox(c.light)), box = union(boxes), turns = turnsOf(yen.contours)
+  const tall = boxes.map(b => b[3] - b[1] > 0.6 * (box[3] - box[1]))
+  if (turns.every(t => t === turns[0]) && tall.includes(true) && tall.includes(false)) {
+    return [true, false].map(side => yen.contours.filter((_, i) => tall[i] === side))
+  }
+  const bar = yenBar(yen)
+  if (bar === null || !frame || !stroke) return null
+  const from = union(frame.contours.map(c => pointsBox(c.light)))
+  const moved = (/** @type {Contour} */ c, /** @type {number[]} */ a, /** @type {number[]} */ b) => {
+    const at = (/** @type {ArrayLike<number>} */ p) => Float64Array.from(p, (v, i) => b[i % 2] + (v - a[i % 2]) * (b[i % 2 + 2] - b[i % 2]) / (a[i % 2 + 2] - a[i % 2]))
+    return { ...c, light: at(c.light), heavy: at(c.heavy) }
+  }
+  const legs = frame.contours.map(c => moved(c, from, box))
+  const placed = { part: makePart(legs), source: box, target: box, weight: [0, 0] }
+  const y = box[1] + bar * (box[3] - box[1]), level = wallBar(stroke, [placed], box, y, 1)
+  const light = yenStem(yen.contours, 'light', bar), heavy = yenStem(yen.contours, 'heavy', bar)
+  if (!level || !light || !heavy) return null
+  // The stem hangs from the middle of the roof above it.
+  const mask = fill(rings(legs, legs.map(c => c.light), 6), RASTER, box), col = Math.trunc((light[0] - box[0]) / (box[2] - box[0]) * RASTER)
+  const roof = inkRuns(row => mask[row * RASTER + col], RASTER)[0]
+  if (!roof) return null
+  const top = box[3] - (roof[0] + roof[1]) / 2 / RASTER * (box[3] - box[1])
+  const sides = (/** @type {number} */ thick) => Float64Array.from([light[0] - thick / 2, y, light[0] - thick / 2, top, light[0] + thick / 2, top, light[0] + thick / 2, y])
+  const ops = [['M', 1], ['L', 1], ['L', 1], ['L', 1]]
+  // Wound as the frame is, so that they add to it.
+  const [turn] = turnsOf([legs.reduce((a, b) => a.light.length > b.light.length ? a : b)])
+  const wound = (/** @type {Contour} */ c) => {
+    if (turnsOf([c])[0] === turn) return c
+    const back = (/** @type {ArrayLike<number>} */ p) => Float64Array.from(p, (_, i) => p[p.length - 2 - (i - i % 2) + i % 2])
+    return { ...c, light: back(c.light), heavy: back(c.heavy) }
+  }
+  return [legs, [...level.part.contours.map((/** @type {Contour} */ c) => moved(c, level.part.box, level.target)),
+    { ops, light: sides(light[1]), heavy: sides(heavy[1]) }].map(wound)]
+}
+
+/** 龶 as the strokes above its lowest bar and that bar, for 𦬒 over 𰀃, which divide it so. Null
+ * where no line between the two lowest bars crosses the stem alone.
+ * @param {Glyph} glyph @returns {Contour[][] | null} */
+export function splitLowestBar(glyph) {
+  const boxes = glyph.contours.map(c => pointsBox(c.light)), box = union(boxes), size = 4 * RASTER
+  const width = box[2] - box[0], height = box[3] - box[1]
+  const inked = (/** @type {'light' | 'heavy'} */ master) => fill(rings(glyph.contours, glyph.contours.map(c => c[master]), 6), size, box)
+  const light = inked('light'), heavy = inked('heavy')
+  // The gap over the lowest bar, read on either side of the stem.
+  const gaps = [0.25, 0.75].map(at => {
+    const runs = inkRuns(row => light[row * size + Math.trunc(at * size)], size)
+    return runs.length < 2 ? null : [runs[runs.length - 2][1], runs[runs.length - 1][0]].map(row => box[3] - row / size * height)
+  })
+  const [left, right] = gaps
+  if (!left || !right) return null
+  for (const share of [0.5, 0.6, 0.4, 0.7, 0.3, 0.8, 0.2]) for (const lean of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45]) {
+    const a = left[1] + (share - lean) * (left[0] - left[1]), b = right[1] + (share + lean) * (right[0] - right[1])
+    const line = (/** @type {number} */ x) => a + (b - a) * (x - box[0] - 0.25 * width) / (0.5 * width)
+    const [thin, thick] = [light, heavy].map(ink => {
+      const runs = inkRuns(col => ink[Math.trunc((box[3] - line(box[0] + (col + 0.5) / size * width)) / height * size) * size + col], size)
+      return runs.length === 1 ? runs[0].map(col => box[0] + col / size * width) : null
+    })
+    if (!thin || !thick) continue
+    // What lies past the line is drawn up into the stem, whose two halves overlap by a little, so
+    // that neither a seam nor a sliver shows.
+    const lap = 0.01 * height
+    return [1, -1].map(side => glyph.contours.map(c => {
+      const held = (/** @type {ArrayLike<number>} */ p, /** @type {number[]} */ [x0, x1]) => {
+        const out = Float64Array.from(p)
+        for (let i = 0; i < p.length; i += 2) {
+          if (side * p[i + 1] >= side * line(p[i]) - lap) continue
+          out[i] = Math.max(x0, Math.min(x1, p[i]))
+          out[i + 1] = line(out[i]) - side * lap
+        }
+        return out
+      }
+      return { ...c, light: held(c.light, thin), heavy: held(c.heavy, thick) }
+    }))
+  }
+  return null
+}

@@ -71,7 +71,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
@@ -4573,6 +4573,15 @@ export class Composer {
         walk(stacked.base, base, false)
         return
       }
+      const yen = editable.yenLeafParts(node, region, atRoot)
+      if (yen) {
+        const held = yen.filter(p => p.rccGroup), stack = held.length < yen.length && yenTwin(node)
+        // Under another part, that part keeps the box its stack on 円 gives it.
+        if (stack) { walk(stack.twin, region, atRoot); out.pop() }
+        const boxes = rccLeafBoxes(held, stack ? new Set(held.map(p => p.rccLeaf)).size : leafTexts(node).length)
+        for (const box of boxes) out.push({ index: out.length, box, empty: false })
+        return
+      }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
       const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
@@ -6134,9 +6143,12 @@ export class Composer {
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
     const crown = Array.isArray(node) ? node[CROWN] : undefined
-    const lid = this.separate ? null : jiongLid(node)
-    if (lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
-      && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
+    if (this.separate) {
+      const apart = this.yenLeafParts(node, region, atRoot)
+      if (apart) return apart
+    }
+    const lid = this.separate ? null : this.drawnLid(node)
+    if (lid) return this.node(lid, region, atRoot, sideBySide)
     const onFoot = this.yenFootParts(node, region, atRoot)
     if (onFoot) return onFoot
     const shrine = shrineJadeParts(this, node, region)
@@ -10050,6 +10062,75 @@ export class Composer {
     }
   }
 
+  /** What a lid under 冂 or 𰀃 draws (`jiongLid`), where this face has every part of it. */
+  drawnLid(node) {
+    const lid = jiongLid(node)
+    return lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
+      && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch)) ? lid : null
+  }
+
+  /** A lid under 冂 or 𰀃, or a stack on ⿵冂亠, drawn as `drawNode` draws it in one piece but with
+   *  every written operand apart. Null where the drawing cannot be divided among them. */
+  yenLeafParts(node, region, atRoot) {
+    const twin = yenTwin(node), lid = this.drawnLid(twin ? node[2] : node)
+    if (!twin && !lid || twin && ['冂', '亠', '丄', '円', '一', '丶', '𦬒', '𰀃'].some(ch => this.excluded(ch))) return null
+    let parts
+    try { parts = this.node(twin ? twin.twin : lid, region, atRoot) } catch (error) {
+      if (error instanceof LookupError) return null
+      throw error
+    }
+    const over = twin ? node[1] === '𦬒' : lid[0] === '⿱'
+    const yen = parts.at(-1), foot = twin ? twin.foot : over ? lid[2] : lid
+    if (parts.some(p => p.leafParts) || !yen || (twin || over) && parts.length < 2) return null
+    // Which operands are written below the frame: 亠 is one, ⿱丶㇐ is two.
+    let holder = node
+    while (holder[0] === '⿱') {
+      holder = holder[2]
+      if (holder[1] === '𦬒') return null
+    }
+    const written = Array.isArray(holder[2]) ? 2 : 1, base = twin && over ? 1 : 0
+    const group = { key: keyOf(twin && !over ? holder : node) }
+    const own = (part, rccLeaf) => Object.assign(part, { rccGroup: group, rccLeaf })
+    if (foot === '円') {
+      const divided = part => {
+        const pieces = splitYen(part, this.glyph('冂'), this.glyph('一'))
+        return pieces ? ['冂', '丄'].map((name, i) => [derived(part, pieces[i]), `${name} from 円`]) : [[part, 'glyph 円']]
+      }
+      if (!yen.part?.contours?.length || divided(yen.part).length < 2) return null
+      Object.assign(own(yen, base), { rccLeafCount: 2, leafParts: divided })
+      parts = parts.slice(0, -1)
+      parts.push(yen)
+    } else {
+      let drawn = parts.slice(over && !twin ? 1 : 0)
+      if (twin) {
+        const box = drawnBox(yen), bar = yen.part?.contours?.length ? yenBar(yen.part) : null, frame = this.glyph('冂')
+        if (bar === null || !frame) return null
+        const outer = [placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
+        const inner = this.topFrameInner('⿵', foot.slice(1), outer, box, bar)
+        if (!inner) return null
+        drawn = [...outer, ...inner]
+        parts = [...parts.slice(0, -1), ...drawn]
+      }
+      if (drawn.length !== 3) return null
+      own(drawn[0], base)
+      own(drawn[1], base + 1)
+      own(drawn[2], base + written)
+    }
+    if (over && !twin) own(parts[0], 0)
+    if (over && twin) {
+      const at = parts.length - (foot === '円' ? 2 : 4), cross = parts[at]
+      const divided = part => {
+        const pieces = splitLowestBar(part)
+        // Bars too close to part stay together with the strokes of 𦬒.
+        return pieces ? ['𦬒', '𰀃'].map((name, i) => [derived(part, pieces[i]), `${name} from 龶`]) : [[part, '𦬒 from 龶']]
+      }
+      if (at < 1 || !cross.part?.contours?.length) return null
+      for (const part of parts.slice(0, at)) own(part, 0)
+      Object.assign(own(cross, 0), { rccLeafCount: 2, leafParts: divided })
+    }
+    return parts
+  }
+
   /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
    *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
   yenFootParts(node, region, atRoot) {
@@ -10106,6 +10187,8 @@ export class Composer {
           const own = at >= 0 ? cutContours(dan, [at]) : null
           const dotGlyph = own ?? (!this.excluded('丶') ? this.glyph('丶') : null)
           if (barGlyph && dotGlyph) {
+            // A frame stretched to a flat cell keeps its stems, which moves its legs: settle them first.
+            for (const p of outer) if (!p.stemStretched && p.origin?.startsWith('glyph ') && applyStemPreservingStretch(p, this.fontStyle)) p.stemStretched = true
             const barCy = barAt === null ? ry0 + 0.48 * rh : outerBox[1] + barAt * outerH
             const bar = wallBar(barGlyph, outer, outerBox, barCy, Math.min(1, outerH / 760))
             if (!bar) return null

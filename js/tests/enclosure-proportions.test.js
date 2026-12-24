@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid, openedRoom, yenCells, yenTwin } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, openedRoom, splitLowestBar, splitYen, yenCells, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -203,4 +203,32 @@ it('finds a foot written as 円 and leaves one written as 月', () => {
 
 it('lets a part under ⿸ out over the open sides only', () => {
   expect(openedRoom([364, 15, 811, 622], [315, -51, 886, 655])).toEqual([364, -51, 886, 622])
+})
+
+it('divides 円 and 龶 between the operands that write them', () => {
+  const glyph = boxes => {
+    const contours = boxes.map(([a, b, c, d]) => {
+      const light = [a, b, a, d, c, d, c, b]
+      return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light, heavy: light }
+    })
+    return { box: [0, 0, 800, 900], contours }
+  }
+  const frame = [[0, 0, 60, 900], [740, 0, 800, 900]], inner = [[0, 420, 800, 460], [370, 420, 430, 860]]
+  const written = splitYen(glyph([...frame, ...inner]), null, null)
+  expect(written.map(part => part.length)).toEqual([2, 2])
+  const [above, below] = splitLowestBar(glyph([[0, 0, 800, 60], [100, 300, 700, 360], [100, 600, 700, 660], [370, 0, 430, 900]]))
+  const span = part => part.flatMap(c => [...c.light].filter((_, i) => i % 2))
+  expect(Math.min(...span(above))).toBeGreaterThan(60)
+  expect(Math.max(...span(below))).toBeLessThan(300)
+})
+
+it('draws 丄 and 亠 under 冂 alike whether or not the operands stay apart', async () => {
+  const drawn = { 冂: character('冂', [[0, 0, 60, 800], [740, 0, 800, 800], [0, 740, 800, 800]]),
+    円: character('円', [[0, 0, 60, 800], [740, 0, 800, 800], [0, 740, 800, 800], [0, 380, 800, 420], [370, 380, 430, 800]]),
+    一: character('一', [[0, 380, 800, 420]]), 丶: character('丶', [[300, 300, 500, 500]]),
+    亠: character('亠', [[0, 380, 800, 420], [370, 420, 430, 600]]), 丄: character('丄', [[0, 0, 800, 40], [370, 0, 430, 600]]) }
+  for (const sequence of ['⿵冂丄', '⿵冂亠']) {
+    const apart = await compose(await makeSource(sequence, drawn), sequence, { separate: true })
+    expect([...new Set(apart.parts.map(p => p.leaf))]).toEqual([0, 1])
+  }
 })
