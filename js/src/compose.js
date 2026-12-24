@@ -708,6 +708,8 @@ export const UNPREDICTABLE = ['⿻', '㇯', '〾', '⿾', '⿼', '⿽', '⿴', '
 export const composableDescription = description => ![...description].some(char => UNPREDICTABLE.includes(char))
 /** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
 const OPEN_SEAT_TOUCH = 0.005
+/** The least share of its size a part moved clear within its seat keeps: a smaller one goes into the opening. */
+const SEAT_KEPT = 0.85
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
@@ -9677,6 +9679,12 @@ export class Composer {
         // A seat that is trusted only for its open sides still keeps clear of the strokes above it (虍).
         const touches = op === '⿸' && room && within(box, inset) < C.ROOM_TRUST
           && this.collide(groups[0], [this.place(source, box, this.ink(drawn.h), `learned ${drawn.h}`)], frameOf, 256) > OPEN_SEAT_TOUCH
+        // One that only grazes the frame is moved clear within the seat the layout gave it: the whole
+        // opening of a slanting stroke is far narrower and taller (口 in 右).
+        if (touches && !useSingleCavity && within(box, room) >= C.ROOM_TRUST && stretchOf(source.box, box) <= C.STRETCH) {
+          const seated = [this.place(source, box, this.ink(drawn.h), `learned ${drawn.h}`)]
+          if (this.movedClear(groups[0], seated, box, frameOf, stem)) { groups.push(seated); continue }
+        }
         if (room && (useSingleCavity || touches || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
@@ -13478,6 +13486,12 @@ export class Composer {
     return fitInside(outer, inner, region, stem, C, options)
   }
   collide(outer, inner, region, size) { return this.partial ? 0 : collision(outer, inner, region, size) }
+  /** Moves `inner` clear of `outer` within its own seat `box`; whether that parts them at nearly the same size. */
+  movedClear(outer, inner, box, region, stem) {
+    const wide = inner[0].target[2] - inner[0].target[0]
+    this.fit(outer, inner, region, stem, this.C, { size: 256, room: box })
+    return inner[0].target[2] - inner[0].target[0] >= SEAT_KEPT * wide && this.collide(outer, inner, region, 256) <= OPEN_SEAT_TOUCH
+  }
 
   // The two mouths of 吅 flank 尤 below the bar. In corner notation
   // the right mouth (over the hook) precedes the left one.
