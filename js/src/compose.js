@@ -45,6 +45,7 @@ import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
+import { holds, passed, sweptFoot } from './swept-foot.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -6408,6 +6409,9 @@ export class Composer {
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
+      // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
+      const hung = !glyph && node === '𦉫' ? this.barredFrame(node, region) : null
+      if (hung) return hung
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
@@ -9188,22 +9192,30 @@ export class Composer {
     return this.excluded(like) ? null : like
   }
 
+  /** The operand whose record the learned layout reads for `child` at `i` under `op`. */
+  layoutKey(op, i, child) {
+    const place = this.slot(op, i), raw = keyOf(child)
+    // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
+    // the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing its base (术).
+    const like = this.shapeProxy(child) || this.formProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
+    const resolved = like || this.renderKey(child)
+    const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
+    // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
+    // then its normalized/spelled character, then that character's positional forms in `place`.
+    const candidates = [...(like ? [] : [raw]), normalized, ...this.formsIn(normalized, place), ...(like ? [] : this.formsIn(raw, place))]
+    return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
+  }
+
+  /** Whether the learned layout has a usual box for `child` at `i` under `op`; without one its box is a guess. */
+  laidOut(op, i, child) {
+    return !!this.rec(this.layoutKey(op, i, child))?.u?.[this.slot(op, i)]
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
     const places = [this.slot(op, 0), this.slot(op, 1)]
-    const keys = children.map((child, i) => {
-      const place = places[i], raw = keyOf(child)
-      // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
-      // the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing its base (术).
-      const like = this.shapeProxy(child) || this.formProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
-      const resolved = like || this.renderKey(child)
-      const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
-      // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
-      // then its normalized/spelled character, then that character's positional forms in `place`.
-      const candidates = [...(like ? [] : [raw]), normalized, ...this.formsIn(normalized, place), ...(like ? [] : this.formsIn(raw, place))]
-      return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
-    })
+    const keys = children.map((child, i) => this.layoutKey(op, i, child))
     const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
     const records = given.map((record, i) => this.withUsual(keys[i], places[i], record))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
@@ -9339,7 +9351,7 @@ export class Composer {
     let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region) {
-      const unseenOuter = C.COVERING.includes(op) && !this.rec(keyOf(children[0]))?.u?.[this.slot(op, 0)]
+      const unseenOuter = C.COVERING.includes(op) && !this.laidOut(op, 0, children[0])
       const jiongBarInner = op === '⿵' && children[0] === '冂' && (children[1] === '亠'
         || (Array.isArray(children[1]) && children[1][0] === '⿱' && children[1].length === 3
           && children[1][1] === '丶' && (children[1][2] === '㇐' || children[1][2] === '一')))
@@ -9517,7 +9529,7 @@ export class Composer {
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
       // beyond STRETCH is no form for that place (示's square glyph in a left column); 身 also takes
       // the left column's narrow form from 射, 躬 or 躭.
-      const unseenEnclosed = C.COVERING.includes(op) && i === 1 && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+      const unseenEnclosed = C.COVERING.includes(op) && i === 1 && opening && !this.laidOut(op, 1, child)
         && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
       if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
@@ -9584,7 +9596,7 @@ export class Composer {
             : null
           const kept = kanaCavity || (op !== '⿴' && typeof child === 'string')
             ? null : this.keptRoom(op, children[0], groups[0], box)
-          const unseenInner = !kanaCavity && !useSingleCavity && C.COVERING.includes(op) && !kept && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+          const unseenInner = !kanaCavity && !useSingleCavity && C.COVERING.includes(op) && !kept && opening && !this.laidOut(op, 1, child)
           const undersized = unseenInner && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
@@ -9639,7 +9651,7 @@ export class Composer {
       if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : sweptPart(groups[0][0], box[0] - C.FACING[0], C, tail)
+        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
         if (swept) {
           groups[0] = swept
           const opening = this.room(op, groups[0], frameOf)
@@ -10433,7 +10445,7 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = sweptPart(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
   }
 
@@ -13825,7 +13837,8 @@ export class Composer {
   settleSweeps() {
     let resized = false
     // The pair is kept `ROOM_MARGIN` of the stroke the drawing is weighted to apart. `fitInside`
-    // clears half of `ROOM_MARGIN` of the width it is given, so it is given two strokes.
+    // clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell, so it is given two
+    // strokes and what keeps the rounding from closing the gap.
     const C = this.C, stroke = this.stroke[0], margin = C.ROOM_MARGIN * stroke
     const plain = p => ({ ...p, flips: undefined })
     for (const [outer, inner] of this.sweeps) {
@@ -13845,7 +13858,7 @@ export class Composer {
       if (!near(frame, held, region, margin, SETTLE_SIZE)) continue
       // A cell of slack lets a part that is clear where it stands pass at its own size.
       const limit = [stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell]
-      if (!fitInside(frame, held, region, 2 * stroke, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
+      if (!fitInside(frame, held, region, 2 * stroke + cell / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
       // A placement under a cell from where the part stood is the raster's rounding, not a move.
       const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
       if (shift < cell) continue
@@ -15993,6 +16006,8 @@ export function sweptPart(p, edge, C, tail = null) {
   const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
     return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
+  // A counter pressed apart from the outline round it would fill in.
+  if (contours.some((c, k) => k !== sweep && holds(pts, passed(c, p.part.contours[k].ops)))) return null
   let lowMin = Infinity, lowMax = -Infinity
   for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
   if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
@@ -16029,6 +16044,10 @@ export function sweptPart(p, edge, C, tail = null) {
   return [placed(strokes, strokes.box, pressedBox, p.native, `swept ${p.origin}`, p.weight),
     placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
+
+/** A glyph's foot drawn out under the part it holds, by following its ink from the tip
+ *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
+const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of

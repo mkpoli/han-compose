@@ -97,23 +97,24 @@ class Table:
         return mean, np.sqrt(np.maximum(square / n - mean ** 2, 0)), n
 
 
+def table_key(composer: C.Composer, place: str, kid: str, table: Table) -> str:
+    """The operand whose entry `table` reads for `kid` in `place`. A bare radical (言, 金) or
+    spelled-out character (⿰女馬) has no entry in a place where characters write its positional form
+    (訁, 釒) or its character (媽), and is read as that."""
+    if table.usual(place, kid)[2] > 0:
+        return kid
+    named = kid if len(kid) == 1 else composer.by_sequence.get(kid, kid)
+    return next((alt for alt in (named, *composer.alternatives(named, place)) if table.usual(place, alt)[2] > 0), kid)
+
+
 def features(composer: C.Composer, op: str, kids: list[str], table: Table, cache: dict,
              own: list[np.ndarray] | None = None) -> list[float]:
     out = [1.0 if op == known else 0.0 for known in OPS]
     for i, kid in enumerate(kids):
         place = C.slot(op, i)
+        if own is None:
+            kid = table_key(composer, place, kid, table)
         mean, spread, n = table.usual(place, kid, None if own is None else own[i])
-        if n == 0 and own is None:
-            # A bare radical (言, 金) or spelled-out character (⿰女馬) has no table entry in a
-            # place where characters write its positional form (訁, 釒) or its character (媽).
-            named = kid if len(kid) == 1 else composer.by_sequence.get(kid, kid)
-            for alt in (named, *composer.alternatives(named, place)):
-                if alt == kid:
-                    continue
-                alt_mean, alt_spread, alt_n = table.usual(place, alt)
-                if alt_n > 0:
-                    kid, mean, spread, n = alt, alt_mean, alt_spread, alt_n
-                    break
         out += [*(mean / 1000), *(spread / 100), math.log1p(n) / 5, math.log1p(outlines(composer, kid)) / 3,
                 *shape(composer, kid, cache)]
     return out
@@ -158,6 +159,11 @@ class LayoutModel:
     def table_for(self, char: str | None = None) -> str:
         """The table the model that never saw `char` reads, "all" for any other character."""
         return str(self.fold_of[char]) if char in self.fold_of else "all"
+
+    def saw(self, composer: C.Composer, place: str, kid: str, char: str | None = None) -> bool:
+        """Whether `predict` reads an entry for `kid` in `place`; without one its box is a guess."""
+        table = self.tables[self.table_for(char)]
+        return table.usual(place, table_key(composer, place, kid, table))[2] > 0
 
     def predict(self, composer: C.Composer, op: str, kids: list[str], char: str | None = None) -> list[tuple]:
         """Both operands' boxes in the em; `char`, being redrawn to test, is laid out by the model
