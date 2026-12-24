@@ -1424,6 +1424,10 @@ export declare class Composer {
     /** The character a form is laid out as in `place` where the layout has no usual box for the form
      *  itself (`LAYOUT_ALIASES`: 𤣩 below as 王), or null. */
     layoutAlias(child: any, place: any): any;
+    /** The operand whose record the learned layout reads for `child` at `i` under `op`. */
+    layoutKey(op: any, i: any, child: any): any;
+    /** Whether the learned layout has a usual box for `child` at `i` under `op`; without one its box is a guess. */
+    laidOut(op: any, i: any, child: any): boolean;
     /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
      *  no character of its own, and is read as the character it is a shape of (`like`). */
     predict(op: any, children: any): number[][];
