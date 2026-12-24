@@ -6332,6 +6332,9 @@ export class Composer {
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
+      // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
+      const hung = !glyph && encoded === '𦉫' ? this.barredFrame(encoded, region) : null
+      if (hung) return hung
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
