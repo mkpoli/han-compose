@@ -117,9 +117,11 @@ def _is_dotted(node: object) -> bool:
 
 
 def yen_twin(node: object) -> tuple[object, object] | None:
-    """A stack standing on ⿵冂亠, with 円 in its place, and the foot it is to stand on: ⿱𥫗⿱龶⿵冂亠
-    as 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. None for any
+    """⿵冂亠, or a stack standing on it, with 円 in its place, and the foot it is to stand on:
+    ⿱𥫗⿱龶⿵冂亠 as 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. None for any
     other node."""
+    if _is_dotted(node):
+        return "円", node
     if type(node) is not tuple or len(node) != 3 or node[0] != "⿱":
         return None
     below = jiong_lid(node[2]) or node[2]
@@ -320,6 +322,26 @@ def on_yen(old: tuple[Master, Master], box: Box, yen: tuple[Master, Master],
         return [low + (p - start) * (high - low) / (end - start) for p in drawn]
 
     return master(0), master(1)
+
+
+def yen_bar(rings: list[np.ndarray], box: Box) -> float | None:
+    """How high the bar of a 円 stands in it, None for any other drawing."""
+    return _bar_height(rings, box) if draws_yen(rings, box) else None
+
+
+def yen_spread(own: Box, cell: Box) -> Box:
+    """The seat of a 円 at the foot of a stack whose cut is narrower than its cell: the few characters
+    standing on 円 tell little of its width, which is set midway between theirs and the cell's."""
+    if cell[2] - cell[0] <= own[2] - own[0]:
+        return own[0], cell[1], own[2], cell[3]
+    width, middle = float(np.sqrt((own[2] - own[0]) * (cell[2] - cell[0]))), (cell[0] + cell[2]) / 2
+    return middle - width / 2, cell[1], middle + width / 2, cell[3]
+
+
+def dot_share(strokes: float) -> float:
+    """The share of the counter over a bar its dot is high: more where the counter is only a few
+    strokes high, so that the dot is still read as one."""
+    return 0.72 + 0.24 * max(0.0, min(1.0, (4 - strokes) / 3))
 
 
 def dan_dot(points: list[np.ndarray]) -> int | None:

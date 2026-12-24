@@ -619,12 +619,65 @@ it('cuts the frame and the bay from the native enclosure with the most room', ()
   const small = [[560, 200, 860, 260], [680, 200, 740, 700]], wide = [[380, 110, 930, 180], [620, 110, 690, 820]]
   const glyphs = Object.fromEntries([['small', small], ['wide', wide], ['bare', []]]
     .map(([name, inner]) => [name, partOf(character('', [...frame, ...inner]).G)]))
-  const cut = names => Composer.prototype.cutSweptFrame.call(
+  const cut = (/** @type {string[]} */ names, merged = false) => Composer.prototype.cutSweptFrame.call(
     { glyph: h => glyphs[h], ink: () => 1, face: [0, 0, 1000, 1000] },
-    glyphs.bare, names.map(h => ({ h })), [0, 0, 1000, 1000], true, 0.30)
+    glyphs.bare, names.map(h => ({ h })), [0, 0, 1000, 1000], true, 0.30, merged)
   const { parts: [part], room } = cut(['small', 'wide'])
   expect(part.origin).toBe('host wide')
   expect(part.part.contours).toHaveLength(frame.length)
   expect(room.map(Math.round)).toEqual([380, 110, 930, 820])
   expect(cut(['bare'])).toBeNull()
+  // A host that draws the bar and one leg joined to the floor has fewer contours than the frame alone.
+  const joined = [[100, 0, 170, 640], [280, 0, 960, 70]]
+  glyphs.joined = partOf(character('', [...joined, ...wide]).G)
+  expect(cut(['joined'])).toBeNull()
+  expect(cut(['joined'], true).room.map(Math.round)).toEqual([380, 110, 930, 820])
+  // A curved counter stays with the frame stroke around it, even past the frame's left edge.
+  const contour = (/** @type {number[]} */ light) => ({ ...glyphs.bare.contours[0], light, heavy: light })
+  const bare = glyphs.bare
+  glyphs.countered = { ...bare, box: [0, 0, 1000, 1000], contours: [
+    contour([0, 0, 1000, 0, 1000, 100, 100, 100, 100, 500, 500, 500, 500, 1000, 0, 1000]),
+    contour([350, 600, 350, 900, 600, 750, 350, 600]), contour([600, 400, 900, 400, 900, 900, 600, 900])] }
+  const countered = cut(['countered'], true)
+  expect(countered.parts[0].part.contours).toHaveLength(2)
+  expect(countered.room.map(Math.round)).toEqual([600, 400, 900, 900])
+  // A host is passed over where strokes of the part inside stand in for the frame's missing ones.
+  glyphs.few = partOf(character('', [...joined, [380, 110, 420, 180], [530, 110, 570, 300], [750, 110, 900, 820]]).G)
+  expect(cut(['few'], true)).toBeNull()
+  // A dot over the frame's bar is the frame's, though it starts right of the others.
+  glyphs.dotted = partOf(character('', [[100, 0, 170, 640], [40, 640, 460, 720], [350, 740, 420, 800], [280, 0, 960, 70], [560, 110, 930, 180], [700, 110, 760, 820]]).G)
+  glyphs.bare = partOf(character('', [...frame, [60, 740, 120, 800], [200, 740, 260, 800], [350, 740, 420, 800]]).G)
+  const dotted = cut(['dotted'], true)
+  expect(dotted.parts[0].part.contours).toHaveLength(4)
+  expect(dotted.room.map(Math.round)).toEqual([560, 110, 930, 820])
+  glyphs.bare = bare
+  // One whose bar runs on over the bay is joined to the part inside too.
+  glyphs.fused = partOf(character('', [[40, 640, 800, 720], ...frame.slice(1), ...wide]).G)
+  expect(cut(['fused'], true)).toBeNull()
+})
+
+it('frames an encoded character drawn in parts from its own drawing, and leaves a dot alone', async () => {
+  const src = source('sans', {})
+  await compose(src, '⿺𡕚自', { fontStyle: 'sans' })
+  const tried = [], frame = { parts: [], room: [300, 100, 900, 900] }
+  const composer = (/** @type {boolean} */ separate, inner = '自') => {
+    tried.length = 0
+    const c = new Composer(src.store(), { fontStyle: 'sans', separate })
+    c.hosted = true
+    c.hostsOf = () => [{ h: '甲', ok: ['夫'] }, { h: '乙', ok: ['夫'] }, { h: '丙', ok: ['自'] }]
+    c.cutOf = () => null
+    c.bySequence = key => key === `⿺𡕚${inner}` ? '丙' : undefined
+    c.cutSweptFrame = (_, [host]) => { tried.push(host.h); return frame }
+    c.seatInNativeBay = () => ({ room: frame.room })
+    return c
+  }
+  const hooked = (/** @type {boolean} */ separate, inner = '自') =>
+    composer(separate, inner).hookFrame(['⿺', '𡕚', inner], [0, 0, 1000, 1000], true)
+  expect(hooked(true).room).toEqual(frame.room)
+  expect(tried).toEqual(['丙'])
+  // Drawn whole, the character needs no frame; the dot of 尤 has no bay to fill.
+  expect(hooked(false)).toBeNull()
+  expect(hooked(true, '丶')).toBeNull()
+  // The boxes shown ahead of the drawing are those of its parts.
+  expect(composer(false).sketched('⿺𡕚自').at(-1).box).toEqual(frame.room)
 })

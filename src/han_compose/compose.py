@@ -54,7 +54,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
-from . import door_frames, stroke_check, yu_forms
+from . import door_frames, flat_doors, stroke_check, yu_forms
 from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
 from ._raster import grown_mask as _grown_mask
@@ -69,15 +69,18 @@ from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
 from .yen_forms import (
     dan_dot,
+    dot_share,
     draws_yen,
     is_dot_bar,
     jiong_lid,
     on_yen,
     opened_room,
     wall_bar,
+    yen_bar,
     yen_cells,
     yen_foot,
     yen_points,
+    yen_spread,
     yen_twin,
 )
 
@@ -2074,13 +2077,19 @@ BAR_COUNTS = {"一": 1, "二": 2, "𠄠": 2, "三": 3}
 BAR_HEIGHTS = {1: (0.54,), 2: (0.68, 0.38), 3: (0.74, 0.52, 0.3)}
 BAR_HEIGHTS_OPEN_ABOVE = {1: (0.56,), 2: (0.76, 0.44), 3: (0.82, 0.58, 0.34)}
 #: Characters that are frames crossed by bars already: the frames, and how many bars.
-BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2)}
+BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2), "𠕁": (["𦉫"], 1)}
+#: Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋).
+BAR_HELD = "𠕁"
+#: The note that says the same of the first of two bars across 𦉫: it crosses the inner stems alone.
+HELD_NOTE = "_xx_,"
 #: Where the two inner stems of 𦉫 stand across the frame, and their feet, as shares of its size.
 INNER_STEMS, INNER_STEM_FOOT = (0.36, 0.64), 0.04
 #: How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing.
 STEM_PRESS = 0.72
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
+#: How far inside the frame a held bar starts and ends, as a share of a 丨's width.
+HELD_INSET = 0.4
 #: The space between two frames in a row, as a share of a frame's width.
 FRAME_GAP = 0.24
 #: The least share of the region each cell of a divided opening takes.
@@ -3777,6 +3786,12 @@ class Composer:
         cache_key = (place, operand, "stroke") if stroke_grain else (place, operand)
         return self._memo(self._strokes, cache_key, count)
 
+    def _door_agrees(self, node: Node, char: str) -> bool:
+        """Whether `char`'s glyph can stand for `node`, or lend its cut of it, keeping a flat door
+        the node asks for (`flat_doors.flat_door_agrees`). Only the part asked for counts: 掮 lends
+        its 扌 whatever door its 肩 has."""
+        return flat_doors.flat_door_agrees(self._style_name, key(node), char)
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -4387,7 +4402,7 @@ class Composer:
         def weighed(candidates: list, facing: bool = False, empty_slot: bool = False) -> list[tuple[tuple, Host, int]]:
             scored = []
             for (char, tree, path, i), alien in candidates:
-                if char in self.exclude:
+                if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 here = tree
                 for step in path:
@@ -4715,7 +4730,7 @@ class Composer:
                 here = here[1 + step]
             if len(here) != len(children) + 1:
                 continue
-            same = [key(t) in w for t, w in zip(here[1:], wanted)]
+            same = [key(t) in w and self._door_agrees(c, char) for t, w, c in zip(here[1:], wanted, children)]
             if len(children) > 2 and not any(same):
                 # Three operands all unlike the teacher's are better shared as `SHARES` has it.
                 continue
@@ -5611,6 +5626,10 @@ class Composer:
             isinstance(node, tuple)
             and yu_forms.yu_glyph_disagrees(node, encoded, style or "sans")
         )
+        door_mismatch = (
+            isinstance(node, tuple) and encoded is not None
+            and not self._door_agrees(node, encoded)
+        )
         # 𥩚 (U+25A5A) draws ⿰立玄 (with final dot 丶) across faces, not the Kangxi taboo form ⿰立𤣥.
         taboo_xuan_mismatch = (
             isinstance(node, tuple)
@@ -5632,7 +5651,7 @@ class Composer:
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
-                         or yu_mismatch or taboo_xuan_mismatch)):
+                         or yu_mismatch or door_mismatch or taboo_xuan_mismatch)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
@@ -5676,6 +5695,10 @@ class Composer:
                 return [self._place(glyph, region, self.ink(encoded) if native_ink is None else native_ink, f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
+            # The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
+            hung = self._barred_frame(encoded, region) if node == "𦉫" and (glyph is None or self._foreign(encoded)) else None
+            if hung is not None:
+                return hung
             # A character whose sequence leads back to itself is not expanded again.
             self._expanding.add(encoded)
             try:
@@ -5818,6 +5841,10 @@ class Composer:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
+            if not plain and node.note == HELD_NOTE and children == ["𦉫", "二"]:
+                barred = self._barred_frames([BAR_HELD, "一"], region)
+                if barred is not None:
+                    return barred
             return self._overlay(children, region, plain=plain)
         if op == "⿺":
             sibling = self._form_sibling(op, children, region, at_root)
@@ -6139,6 +6166,14 @@ class Composer:
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
             if part is not None and child == "円" and self._yen_fits(box):
                 part = None
+            if (part is None and child == "円" and op == "⿱" and i == 1 and region is None and self.font.own("靑")
+                    and not self._yen_fits(box) and (yen := self._yen_for_feet()) is not None
+                    and yen[1][2] - yen[1][0] < box[2] - box[0]):
+                # With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.
+                seat, tall = yen_spread(yen[1], box), (box[3] - box[1]) / (yen[1][3] - yen[1][1])
+                if max(tall, self._stretch(yen[1], seat)) <= STRETCH:
+                    groups.append([Placed(yen[0], yen[1], seat, native=self.ink("靑"), origin="learned 靑")])
+                    continue
             if (part is not None and op in ENCLOSE and i == 0 and isinstance(child, str) and self.font.own(child)
                     and self._stretch(part[0].pieces[part[1]].box, box) > ENCLOSING_STRETCH):
                 # An enclosing part every host draws squeezed (夂 atop 口 in 咎, for 処) is drawn
@@ -6282,7 +6317,8 @@ class Composer:
             same_slot = not host_op or slot(host_op, k) == slot(op, i)
             if region is None and op in AXIS and drawn.whole and same_slot and not HOST_SNAP < self._stretch(source.box, box) <= HOST_EXTENT:
                 across = 1 - AXIS[op]
-                box = tuple(source.box[k] if k % 2 == across else box[k] for k in range(4))
+                box = (yen_spread(source.box, box) if child == "円" and op == "⿱"
+                       else tuple(source.box[k] if k % 2 == across else box[k] for k in range(4)))
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
                 glyph_fn = getattr(self.font, "glyph", None)
                 own = glyph_fn(child) if glyph_fn is not None and isinstance(child, str) and child not in self.exclude else None
@@ -6593,7 +6629,8 @@ class Composer:
             found = []
             for written in self.alternatives(child, slot(op, i)):
                 for char, tree, path, k in hosts.get((slot(op, i), written), [])[:TRANSPLANT_HOSTS]:
-                    if path or char in self.exclude or tree[0] != op or len(tree) != len(children) + 1:
+                    if (path or char in self.exclude or tree[0] != op or len(tree) != len(children) + 1
+                            or not self._door_agrees(child, char)):
                         continue
                     others = [n for j, n in enumerate(tree[1:]) if j != k]
                     ratio = abs(math.log(max(sum(self.ink(n) for n in others), 1) / max(want, 1)))
@@ -6826,7 +6863,8 @@ class Composer:
             glyph = None if name in self.exclude else self.font.glyph(name)
             return None if glyph is None else Placed(glyph, glyph.box, box, native=self.ink(name), origin=f"glyph {name}")
 
-        own = whole(ch)
+        # Frame and stems of the face's own design go before another design's 𦉫.
+        own = None if ch == "𦉫" and self._foreign(ch) else whole(ch)
         if own is not None:
             return [own]
         if ch in self.exclude or ch not in ("⺆", "𦉫"):
@@ -6871,10 +6909,15 @@ class Composer:
             frames += drawn
         bx0, by0, bx1, by1 = bar.box
         sx = w / max(bx1 - bx0, 1)
-        scale = np.array([sx, min(1.0, math.sqrt(sx))])
+        # A held bar runs from the middle of one outer leg to the middle of the other.
+        leg = self.font.glyph("丨")
+        inset = BAR_REACH * w + (0 if leg is None else (leg.box[2] - leg.box[0]) * HELD_INSET)
         contours = []
-        for share in (BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]:
-            shift = np.array([x0, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
+        for k, share in enumerate((BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]):
+            held = whole == BAR_HELD and k == 0
+            start = x0 + inset if held else x0
+            scale = np.array([(w - 2 * inset) / max(bx1 - bx0, 1) if held else sx, min(1.0, math.sqrt(sx))])
+            shift = np.array([start, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
             contours += [Contour(c.ops, c.light * scale + shift, c.heavy * scale + shift,
                                  None if c.width is None else (c.width[0] * scale[0], c.width[1] * scale[1]),
                                  foreign=c.foreign, scaled=(c.scaled[0] * scale[0], c.scaled[1] * scale[1]),
@@ -7513,7 +7556,7 @@ class Composer:
                 # rising on the left of 鹽): it does not stand for the sequence elsewhere.
                 continue
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
-                if char in self.exclude:
+                if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 if under_halberd(place, tree, path):
                     continue
@@ -7575,7 +7618,7 @@ class Composer:
                     # character held nowhere else is built from its own parts (⿱土龰).
                     continue
                 for host_char, tree_, path, i in hosts[(place, written)][:INSTANCE_HOSTS]:
-                    if host_char in self.exclude:
+                    if host_char in self.exclude or not self._door_agrees(char, host_char):
                         continue
                     if under_halberd(place, tree_, path):
                         continue
@@ -8085,10 +8128,6 @@ class Composer:
         if not cells or (yen := self._yen_for_feet()) is None:
             return
 
-        def masters(part: Part) -> tuple:
-            light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
-            return (_rings(part.contours, light), light), (_rings(part.contours, heavy), heavy)
-
         frame = _ink_box(placed)
         width, height = frame[2] - frame[0], frame[3] - frame[1]
         for x0, y0, x1, y1 in cells:
@@ -8115,7 +8154,7 @@ class Composer:
             if cut is None or cut[2] is not None:
                 continue
             old, top = whole.split(cut[0])
-            drawn = on_yen(masters(old), cut[1], masters(yen[0]), yen[1])
+            drawn = on_yen(_masters(old), cut[1], _masters(yen[0]), yen[1])
             if drawn is None:
                 continue
             foot = [replace(c, light=light, heavy=heavy, width=old.contours[0].width, weigh=None)
@@ -8126,8 +8165,8 @@ class Composer:
             low.part = swapped
 
     def _yen_foot_parts(self, node: Node, region: Box, at_root: bool) -> list[Placed] | None:
-        """A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
-        strokes above the foot are that glyph's, and the new foot fills the box of the one it had."""
+        """⿵冂亠 as large as 円, and a stack on it with the strokes and the proportions of its twin on
+        円 (⿱艹⿱龶⿵冂亠 beside 菁), whose foot gives the new one its box, its bar and its weight."""
         twin = yen_twin(node)
         if twin is None or self.exclude & {"冂", "亠", "丄", "円", "一", "丶", "𦬒", "𰀃"}:
             return None
@@ -8141,23 +8180,37 @@ class Composer:
         floor = min(p.target[1] for p in parts)
         for at, whole in enumerate(parts):
             contours = whole.part.contours
-            if whole.target[1] == floor and whole.origin.startswith("glyph ") and (cut := yen_foot(
-                    [c.light for c in contours], [_rings([c], [c.light]) for c in contours])) is not None:
+            if whole.target[1] != floor or not contours:
+                continue
+            light = [c.light for c in contours]
+            if whole.origin.startswith("glyph ") and (cut := yen_foot(light, [_rings([c], [c.light]) for c in contours])) is not None:
+                (old, top), box, bar = whole.part.split(cut[0]), cut[1], cut[2]
+                break
+            if (bar := yen_bar(_rings(contours, light), whole.part.box)) is not None:
+                old, top, box = whole.part, None, whole.part.box
                 break
         else:
             return None
-        held, box, bar = cut
-        box = mapped(box, whole.source, whole.target)
-        top = whole.part.split(held)[1]
+        if bar is None and (own := self._yen_for_feet()) is not None:
+            # A 月 there becomes the 円 of the face, whose bar then stands where 円 has it.
+            bar = yen_bar(_rings(own[0].contours, [c.light for c in own[0].contours]), own[1])
         frame = self.font.glyph("冂")
         if frame is None:
             return None
-        outer = [Placed(frame, frame.box, box, native=self.ink("冂"), origin="glyph 冂")]
-        inner = self._jiong_bar_inner(list(twin[1][1:]), outer, box, bar)
+        seat = mapped(box, whole.source, whole.target)
+        drawn = on_yen(_masters(old), box, _masters(frame), frame.box)
+        if drawn is None:
+            outer = [Placed(frame, frame.box, seat, native=self.ink("冂"), origin="glyph 冂")]
+        else:
+            part = Part([replace(c, light=thin, heavy=thick, width=old.contours[0].width, weigh=None)
+                         for c, thin, thick in zip(frame.contours, *drawn)])
+            outer = [replace(whole, part=part, source=part.box, target=mapped(part.box, whole.source, whole.target), origin="glyph 冂")]
+        inner = self._jiong_bar_inner(list(twin[1][1:]), outer, seat, bar)
         if inner is None:
             return None
-        above = replace(whole, part=top, source=top.box, target=mapped(top.box, whole.source, whole.target))
-        return [*parts[:at], above, *parts[at + 1:], *outer, *inner]
+        above = [] if top is None else [
+            replace(whole, part=top, source=top.box, target=mapped(top.box, whole.source, whole.target))]
+        return [*parts[:at], *above, *parts[at + 1:], *outer, *inner]
 
     def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box,
                          bar_at: float | None = None) -> list[Placed] | None:
@@ -8216,7 +8269,7 @@ class Composer:
             uh = max(ry1 - by1, 1.0)
             dot_w = max(dot_glyph.box[2] - dot_glyph.box[0], 1.0)
             dot_h = max(dot_glyph.box[3] - dot_glyph.box[1], 1.0)
-            scale = (min((0.45 * rw) / dot_w, (0.72 * uh) / dot_h, 1.15) if own is not None
+            scale = (min((0.45 * rw) / dot_w, (dot_share(uh / self.font.stem[1][0]) * uh) / dot_h, 1.15) if own is not None
                      else min((0.38 * rw) / dot_w, (0.58 * uh) / dot_h))
             w, h = dot_w * scale, dot_h * scale
             cx, cy = (rx0 + rx1) / 2.0, by1 + 0.52 * uh
@@ -8673,6 +8726,12 @@ def _ink_box(group: list[Placed]) -> Box:
              for placed in group for c in placed.contours()]
     return (min(b[0] for b in boxes), min(b[1] for b in boxes),
             max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _masters(part: Part) -> tuple:
+    """A part's rings and points in both weight masters, light first."""
+    light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
+    return (_rings(part.contours, light), light), (_rings(part.contours, heavy), heavy)
 
 
 def _shrunk(box: Box, share: float) -> Box:
@@ -9372,17 +9431,31 @@ def _segments(ops: list[tuple[str, int, bool]], points: np.ndarray) -> list[tupl
     return out
 
 
+def _backwards(segments: list[tuple[str, list[np.ndarray]]]) -> list[tuple[str, list[np.ndarray]]]:
+    """A contour's segments drawn the other way round: the same outline, wound oppositely."""
+    ends = [points[-1] for _, points in segments]
+    out = [("M", [ends[0]]), ("L", [ends[-1]])]
+    for k in range(len(segments) - 1, 0, -1):
+        kind, points = segments[k]
+        out.append((kind, [*points[-2::-1], ends[k - 1]]))
+    return out
+
+
 def svg_path(placed: list[Placed], cut: bool = False) -> str:
     """The composed outlines as one SVG path, in a 1000 × 1000 box with y down from the em's top.
-    Fill it with the nonzero rule: strokes and parts overlap. `cut` gives the path of what ㇯ takes
+    Fill it with the nonzero rule: strokes and parts overlap. A part whose largest outline runs
+    anticlockwise (y up) is drawn backwards, so that every part winds alike and no crossing cancels
+    out, whichever font a glyph came from. `cut` gives the path of what ㇯ takes
     away instead, to mask out of the ink; it is empty where nothing is taken."""
     flip = lambda p: f"{p[0]:.1f} {ASCENT - p[1]:.1f}"
     out = []
     for item in placed:
         if item.cut != cut:
             continue
-        for contour, points in zip(item.part.contours, item.contours()):
-            out.extend(kind + " ".join(map(flip, pts)) for kind, pts in _segments(contour.ops, points))
+        drawn = item.contours()
+        turn = _backwards if max(map(_signed_area, drawn), key=abs, default=0) > 0 else list
+        for contour, points in zip(item.part.contours, drawn):
+            out.extend(kind + " ".join(map(flip, pts)) for kind, pts in turn(_segments(contour.ops, points)))
             out.append("Z")
     return "".join(out)
 

@@ -22,13 +22,13 @@ ES modules with type declarations. The font mixer uses Clipper to unite overlapp
 ## Draw a sequence
 
 The composer reads an *export*: a folder of static files holding one font style's parts and layout.
-Five are public ([Exports](#exports)), and `compose` fetches only the files a sequence needs.
+Six are public ([Exports](#exports)), and `compose` fetches only the files a sequence needs.
 
 ```js
 import { writeFile } from 'node:fs/promises'
 import { compose, drawingSvg, fromUrl } from 'han-compose'
 
-const source = fromUrl('https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/')
+const source = fromUrl('https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/')
 
 const drawing = await compose(source, '⿰亻哥')
 await writeFile('out.svg', drawingSvg(drawing))
@@ -49,12 +49,12 @@ One source serves any number of sequences and keeps what it has loaded.
 
 ```js
 const EXPORTS = {
-  sans: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
-  serif: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-serif-compose-layout-v4-serif-f7/',
-  woodblock: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-woodblock-compose-layout-v4-woodblock-f7/',
-  fangsong: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://ids-input-composer.mkpoli.workers.dev/bc98276861c0-pen-writing-compose-layout-v4-pen-writing-f7/',
+  sans: 'https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/',
+  serif: 'https://composer.glyphatlas.org/bdfd736a5724-serif-compose-layout-v4-serif-f7+siblings/',
+  woodblock: 'https://composer.glyphatlas.org/bb670569f8ae-woodblock-compose-layout-v4-woodblock-f7/',
+  fangsong: 'https://composer.glyphatlas.org/bb670569f8ae-fangsong-compose-layout-v4-fangsong-f7/',
+  regular: 'https://composer.glyphatlas.org/bb670569f8ae-regular-compose-layout-v4-regular-f7/',
+  'pen-writing': 'https://composer.glyphatlas.org/bb670569f8ae-pen-writing-compose-layout-v4-pen-writing-f7/',
 }
 
 // `fontStyle` names the export's style. It defaults to 'sans'.
@@ -138,7 +138,7 @@ before it, whose promise rejects with an `AbortError`, as does a drawing that ou
 import { composerPreview, drawingSvg } from 'han-compose'
 
 const preview = composerPreview({
-  base: 'https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/',
+  base: 'https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/',
 })
 preview.warm() // start the Worker and read the export before the first drawing
 
@@ -259,7 +259,7 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 bun install
 bun run check                 # the types the declarations are made from
 bun run test                  # the engine, its loader, the Worker, the bundled outlines
-bun examples/draw-to-svg.js https://ids-input-composer.mkpoli.workers.dev/bdfd736a5724-sans-compose-layout-v4-f7/ '⿰木口' > out.svg
+bun examples/draw-to-svg.js https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/ '⿰木口' > out.svg
 bun examples/bundled-script.js '𗀀' > tangut.svg
 COMPOSER_EXPORT=~/exports/serif bun run parity:check   # an export written with export-web --parity N --held-out M
 ```
