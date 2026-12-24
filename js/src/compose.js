@@ -4575,8 +4575,8 @@ export class Composer {
       }
       const yen = editable.yenLeafParts(node, region, atRoot)
       if (yen) {
-        const held = yen.filter(p => p.rccGroup), stack = held.length < yen.length && yenTwin(node)
-        // Under another part, that part keeps the box its stack on 円 gives it.
+        // Under another part, which may hold a lid of its own, that part keeps the box its stack on 円 gives it.
+        const held = yen.filter(p => p.rccGroup && p.rccGroup === yen.at(-1).rccGroup), stack = held.length < yen.length && yenTwin(node)
         if (stack) { walk(stack.twin, region, atRoot); out.pop() }
         const boxes = rccLeafBoxes(held, stack ? new Set(held.map(p => p.rccLeaf)).size : leafTexts(node).length)
         for (const box of boxes) out.push({ index: out.length, box, empty: false })

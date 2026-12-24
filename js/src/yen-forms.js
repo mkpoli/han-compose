@@ -412,9 +412,11 @@ function yenStem(contours, master, bar) {
  * @returns {Contour[][] | null} */
 export function splitYen(yen, frame, stroke) {
   const boxes = yen.contours.map(c => pointsBox(c.light)), box = union(boxes), turns = turnsOf(yen.contours)
-  const tall = boxes.map(b => b[3] - b[1] > 0.6 * (box[3] - box[1]))
-  if (turns.every(t => t === turns[0]) && tall.includes(true) && tall.includes(false)) {
-    return [true, false].map(side => yen.contours.filter((_, i) => tall[i] === side))
+  // The legs, and a roof where it is a stroke of its own.
+  const [width, height] = [box[2] - box[0], box[3] - box[1]]
+  const outer = boxes.map(b => b[3] - b[1] > 0.6 * height || (b[2] - b[0] > 0.6 * width && b[1] > box[1] + 0.75 * height))
+  if (turns.every(t => t === turns[0]) && outer.includes(true) && outer.includes(false)) {
+    return [true, false].map(side => yen.contours.filter((_, i) => outer[i] === side))
   }
   const bar = yenBar(yen)
   if (bar === null || !frame || !stroke) return null

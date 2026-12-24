@@ -213,9 +213,9 @@ it('divides 円 and 龶 between the operands that write them', () => {
     })
     return { box: [0, 0, 800, 900], contours }
   }
-  const frame = [[0, 0, 60, 900], [740, 0, 800, 900]], inner = [[0, 420, 800, 460], [370, 420, 430, 860]]
+  const frame = [[0, 0, 60, 900], [740, 0, 800, 900], [0, 840, 800, 900]], inner = [[0, 420, 800, 460], [370, 420, 430, 860]]
   const written = splitYen(glyph([...frame, ...inner]), null, null)
-  expect(written.map(part => part.length)).toEqual([2, 2])
+  expect(written.map(part => part.length)).toEqual([3, 2])
   const [above, below] = splitLowestBar(glyph([[0, 0, 800, 60], [100, 300, 700, 360], [100, 600, 700, 660], [370, 0, 430, 900]]))
   const span = part => part.flatMap(c => [...c.light].filter((_, i) => i % 2))
   expect(Math.min(...span(above))).toBeGreaterThan(60)
@@ -231,4 +231,6 @@ it('draws 丄 and 亠 under 冂 alike whether or not the operands stay apart', a
     const apart = await compose(await makeSource(sequence, drawn), sequence, { separate: true })
     expect([...new Set(apart.parts.map(p => p.leaf))]).toEqual([0, 1])
   }
+  const stacked = await makeSource('⿱⿵冂亠⿵冂亠', drawn)
+  expect(new Composer(stacked.store(), { separate: true }).sketch('⿱⿵冂亠⿵冂亠')).toHaveLength(4)
 })
