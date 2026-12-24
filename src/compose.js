@@ -4613,7 +4613,7 @@ export class Composer {
         walk(node[2], (atRoot && metricKeSeat(node, this.fontStyle, frame.frame)) || frame.room, false)
         return
       }
-      const hooked = this.hookFrame(node, region, atRoot)
+      const hooked = editable.hookFrame(node, region, atRoot)
       if (hooked) {
         for (const part of hooked.parts) out.push({ index: out.length, box: part.target, empty: false })
         walk(node[2], hooked.room, false)
@@ -5306,7 +5306,9 @@ export class Composer {
     const learned = explicit || outer === '乚' || !this.hosted ? 0 : this.hostsOf(outer, '⿺0', true)
       .filter(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h)).length
     if (learned > FEW_CUTS) return null
-    if (this.bySequence(keyOf(node))) return null
+    // An encoded character is drawn whole, unless its parts are wanted apart. A dot (尤) fills no bay.
+    const whole = this.bySequence(keyOf(node))
+    if (whole && (!this.separate || DOTS.has(node[2]))) return null
     // Resolve the face's own stroke cuts (or atomic native component form, e.g. Regular/Fangsong 𲋄)
     // before considering a fallback outline. For ⿺𲋄X, lift the sweeping-floor 半包圍 frame directly
     // from native 𫗀 (falling back to 𫖿) so Sans/Serif/Woodblock/Pen-writing also sweep underneath
@@ -5352,7 +5354,8 @@ export class Composer {
       const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)))
       // A dense part takes a wider bay than a light one: the hosts nearest its ink come first.
       const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
-      const nearest = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
+      // The character's own drawing, where it is among them, is the frame itself.
+      const nearest = hosts.map(h => ({ h, d: h.h === whole ? -1 : apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
       // Of the three nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
       let best = null, tried = 0
       for (const h of nearest.slice(0, 24)) {
@@ -5361,6 +5364,7 @@ export class Composer {
         const seat = this.seatInNativeBay(node[2], outer, native, region)
         const size = (seat.room[2] - seat.room[0]) * (seat.room[3] - seat.room[1])
         if (!best || size > best.size * 1.02) best = { native, seat, size }
+        if (h.h === whole) { tried = 3; break }
         if (++tried === 3) break
       }
       // One or two hosts are no choice either, and leave it to a cut the face exports.
