@@ -109,7 +109,7 @@ const MAX_LOG_CHARS = 8000
 function logLine(entry) {
   if (!entry || typeof entry !== 'object') return asText(entry)
   const { at, level, text } = /** @type {Record<string, unknown>} */ (entry)
-  if (typeof text !== 'string') return JSON.stringify(entry)
+  if (typeof text !== 'string') return asText(entry)
   return [typeof at === 'number' ? `${at.toFixed(1)}s` : '', typeof level === 'string' ? level : '', text].filter(Boolean).join(' ')
 }
 const MAX_CELL_CHARS = 500
