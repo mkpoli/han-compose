@@ -234,3 +234,16 @@ it('draws 丄 and 亠 under 冂 alike whether or not the operands stay apart', a
   const stacked = await makeSource('⿱⿵冂亠⿵冂亠', drawn)
   expect(new Composer(stacked.store(), { separate: true }).sketch('⿱⿵冂亠⿵冂亠')).toHaveLength(4)
 })
+
+test('円 at the foot of a stack stands midway between its cut and its cell, and never past the cut', () => {
+  expect(yenSpread([200, 0, 600, 400], [0, 10, 900, 500])).toEqual([150, 10, 750, 500])
+  expect(yenSpread([200, 0, 600, 400], [300, 10, 500, 500])).toEqual([200, 10, 600, 500])
+})
+
+test('⿵冂亠 has 円 for its twin, and the strokes over a foot part into the operands written there', () => {
+  expect(yenTwin(['⿵', '冂', ['⿱', '丶', '㇐']])).toEqual({ twin: '円', foot: ['⿵', '冂', ['⿱', '丶', '㇐']] })
+  const box = (x0, y0, x1, y1) => ({ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: [x0, y0, x0, y1, x1, y1, x1, y0], heavy: [x0, y0, x0, y1, x1, y1, x1, y0] })
+  const head = [box(0, 850, 900, 900), box(200, 800, 250, 950)], body = [box(100, 700, 800, 740), box(0, 500, 900, 540), box(430, 500, 470, 780)]
+  expect(splitStack([...head, ...body])).toEqual([[0, 1], [2, 3, 4]])
+  expect(splitStack([...head, ...body, box(430, 700, 470, 900)])).toBeNull()
+})

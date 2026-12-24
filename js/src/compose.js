@@ -71,7 +71,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenSpread, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
@@ -9668,7 +9668,9 @@ export class Composer {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
+          const asked = box
           box = [0, 1, 2, 3].map(k => k % 2 === across ? source.box[k] : box[k])
+          if (child === '円' && op === '⿱') box = yenSpread(source.box, asked)
         }
       }
       // Never thicken a single horizontal bar (一, ㇐) vertically past its donor stroke height in a stack.
@@ -10243,7 +10245,7 @@ export class Composer {
     const frame = this.glyph('冂'), old = yen.part, seat = tightBox(old)
     if (!frame) return null
     const contours = onYen(old, { top: [], foot: old.contours.map((_, i) => i), box: seat }, { contours: frame.contours, box: tightBox(frame) })
-    const part = contours && derived(old, contours)
+    const part = contours && derived(frame, contours)
     const outer = [part ? { ...yen, part, source: part.box, target: mapped(part.box, yen.source, yen.target), origin: 'glyph 冂' }
       : placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
     const inner = this.topFrameInner('⿵', foot.slice(1), outer, box, bar)
@@ -10302,7 +10304,7 @@ export class Composer {
             const uh = Math.max(ry1 - by1, 1)
             const dotW = Math.max(dotGlyph.box[2] - dotGlyph.box[0], 1)
             const dotH = Math.max(dotGlyph.box[3] - dotGlyph.box[1], 1)
-            const scale = own ? Math.min((0.45 * rw) / dotW, (0.72 * uh) / dotH, 1.15) : Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
+            const scale = own ? Math.min((0.45 * rw) / dotW, (dotShare(uh / this.stem0[1][0]) * uh) / dotH, 1.15) : Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
             const w = dotW * scale, h = dotH * scale
             const cx = (rx0 + rx1) / 2, cy = by1 + 0.52 * uh
             const dotPart = placed(dotGlyph, dotGlyph.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink('丶'), 'glyph 丶')

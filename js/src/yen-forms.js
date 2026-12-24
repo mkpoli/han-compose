@@ -516,3 +516,15 @@ export function splitStack(contours) {
   if (middle(upper) < low[3] - 0.3 * (low[3] - low[1]) || high[2] - high[0] < 0.6 * (low[2] - low[0])) return null
   return [upper, [...lower]]
 }
+
+/** The seat of a 円 at the foot of a stack whose cut is narrower than its cell: the few characters
+ * standing on 円 tell little of its width, which is set midway between theirs and the cell's.
+ * @param {number[]} own the cut @param {number[]} cell @returns {number[]} */
+export function yenSpread(own, cell) {
+  const width = Math.sqrt((own[2] - own[0]) * (cell[2] - cell[0])), middle = (cell[0] + cell[2]) / 2
+  return cell[2] - cell[0] > own[2] - own[0] ? [middle - width / 2, cell[1], middle + width / 2, cell[3]] : [own[0], cell[1], own[2], cell[3]]
+}
+
+/** The share of the counter over a bar its dot is high: more where the counter is only a few
+ * strokes high, so that the dot is still read as one. @param {number} strokes @returns {number} */
+export const dotShare = strokes => 0.72 + 0.24 * Math.max(0, Math.min(1, (4 - strokes) / 3))
