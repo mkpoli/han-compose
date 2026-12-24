@@ -426,7 +426,9 @@ export function splitYen(yen, frame, stroke) {
     const at = (/** @type {ArrayLike<number>} */ p) => Float64Array.from(p, (v, i) => b[i % 2] + (v - a[i % 2]) * (b[i % 2 + 2] - b[i % 2]) / (a[i % 2 + 2] - a[i % 2]))
     return { ...c, light: at(c.light), heavy: at(c.heavy) }
   }
-  const legs = frame.contours.map(c => moved(c, from, box))
+  // As thick as the legs and the roof of 円 are.
+  const legs = onYen(yen, { top: [], foot: yen.contours.map((_, i) => i), box }, { contours: frame.contours, box: from })
+    ?? frame.contours.map(c => moved(c, from, box))
   const placed = { part: makePart(legs), source: box, target: box, weight: [0, 0] }
   const y = box[1] + bar * (box[3] - box[1]), level = wallBar(stroke, [placed], box, y, 1)
   const light = yenStem(yen.contours, 'light', bar), heavy = yenStem(yen.contours, 'heavy', bar)
@@ -514,7 +516,7 @@ export function splitStack(contours) {
   const low = union([...lower].map(i => boxes[i])), high = union(upper.map(i => boxes[i]))
   // The upper operand spans the width and lies above the bars of the lower.
   if (middle(upper) < low[3] - 0.3 * (low[3] - low[1]) || high[2] - high[0] < 0.6 * (low[2] - low[0])) return null
-  return [upper, [...lower]]
+  return [upper, [...lower].sort((a, b) => a - b)]
 }
 
 /** The seat of a 円 at the foot of a stack whose cut is narrower than its cell: the few characters

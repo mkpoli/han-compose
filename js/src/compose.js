@@ -4594,8 +4594,9 @@ export class Composer {
       if (yen) {
         // Under another part, which may hold a lid of its own, that part keeps the box its stack on 円 gives it.
         const held = yen.filter(p => p.rccGroup && p.rccGroup === yen.at(-1).rccGroup), stack = held.length < yen.length && yenTwin(node)
-        if (stack) { walk(stack.twin, region, atRoot); out.pop() }
-        const boxes = rccLeafBoxes(held, stack ? new Set(held.map(p => p.rccLeaf)).size : leafTexts(node).length)
+        const count = new Set(held.flatMap(p => Array.from({ length: p.rccLeafCount ?? 1 }, (_, i) => p.rccLeaf + i))).size, start = out.length
+        if (stack) { walk(stack.twin, region, atRoot); out.length = start + leafTexts(node).length - count }
+        const boxes = rccLeafBoxes(held, stack ? count : leafTexts(node).length)
         for (const box of boxes) out.push({ index: out.length, box, empty: false })
         return
       }
@@ -9439,6 +9440,15 @@ export class Composer {
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       if (part && child === '円' && this.yenFits(box)) part = null
+      if (!part && child === '円' && op === '⿱' && i === 1 && !region && this.glyphRecord('靑')?.v === 1 && !this.yenFits(box)) {
+        // With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.
+        const yen = this.yenForFeet(), seat = yen && yenSpread(yen.box, box)
+        if (yen && yen.box[2] - yen.box[0] < box[2] - box[0]
+          && Math.max((box[3] - box[1]) / (yen.box[3] - yen.box[1]), stretchOf(yen.box, seat)) <= C.STRETCH) {
+          groups.push([placed(derived(yen.glyph, yen.contours, yen.box), yen.box, seat, this.ink('靑'), 'learned 靑')])
+          continue
+        }
+      }
       const door = op === '⿸' && i === 1 && groups[0].length === 1 && this.doorForm(op, children[0])
       if (door && !tianLength(child)) {
         const seat = underDoor(box, /** @type {any} */ (doorFrame(this.fontStyle, children[0])), groups[0][0].source, groups[0][0].target)
@@ -10089,8 +10099,8 @@ export class Composer {
     if (['円', '靑'].some(ch => this.excluded(ch))) return null
     const qing = this.glyph('靑'), own = this.drawnGlyph('円')
     const cut = qing && yenFoot(qing)
-    if (cut && cut.bar !== null) return { contours: cut.foot.map(i => qing.contours[i]), box: cut.box }
-    return own && { contours: own.contours, box: tightBox(own) }
+    if (cut && cut.bar !== null) return { glyph: qing, contours: cut.foot.map(i => qing.contours[i]), box: cut.box }
+    return own && { glyph: own, contours: own.contours, box: tightBox(own) }
   }
 
   /** Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
@@ -10166,7 +10176,10 @@ export class Composer {
       ;[base, base + 1, base + written].forEach((leaf, i) => own(below[i], leaf))
     }
     // The bar over 冂 is the frame's own: 𰀃 is written with it.
-    if (!stacked && above.length) above = above.map(part => own(part, 0))
+    if (!grass && holder[1] === '𰀃') {
+      if (above.length < (stacked ? 2 : 1)) return null
+      own(above.at(-1), 0)
+    }
     if (grass) {
       const cross = above.at(-1)
       const divided = part => {
