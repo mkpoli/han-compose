@@ -100,6 +100,18 @@ export function autolink(link) {
 export const MAX_BODY_CHARS = 65000
 const MAX_DOCUMENT_CHARS = 20000
 const MAX_LOG_CHARS = 8000
+
+/**
+ * One line of the console output. The sites send each message as `{ at, level, text }`, with `at` in
+ * seconds since the page opened.
+ * @param {unknown} entry @returns {string}
+ */
+function logLine(entry) {
+  if (!entry || typeof entry !== 'object') return asText(entry)
+  const { at, level, text } = /** @type {Record<string, unknown>} */ (entry)
+  if (typeof text !== 'string') return JSON.stringify(entry)
+  return [typeof at === 'number' ? `${at.toFixed(1)}s` : '', typeof level === 'string' ? level : '', text].filter(Boolean).join(' ')
+}
 const MAX_CELL_CHARS = 500
 
 /** `text` cut to `limit`, and whether it had to be. @param {string} text @param {number} limit */
@@ -185,7 +197,7 @@ export function issueBody(report, attachments) {
   const rows = (fromRare(report.context) ? [...RARE_ENVIRONMENT, ...ENVIRONMENT] : ENVIRONMENT).map(([key, name]) => `| ${name} | ${cell(report.context[key])} |`)
   parts.push(['## Environment', '', '| Fact | Value |', '| --- | --- |', ...rows].join('\n'))
 
-  const lines = Array.isArray(report.context.console) ? report.context.console.map(asText) : []
+  const lines = Array.isArray(report.context.console) ? report.context.console.map(logLine) : []
   const log = clip(lines.length ? lines.join('\n') : 'No console output was captured.', MAX_LOG_CHARS)
   const logParts = [fenced(log.clipped ? `${log.text}\n…` : log.text)]
   if (log.clipped) logParts.push(`_The console output was cut at ${MAX_LOG_CHARS} characters._`)
