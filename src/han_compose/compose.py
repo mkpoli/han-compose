@@ -9244,17 +9244,31 @@ def _segments(ops: list[tuple[str, int, bool]], points: np.ndarray) -> list[tupl
     return out
 
 
+def _backwards(segments: list[tuple[str, list[np.ndarray]]]) -> list[tuple[str, list[np.ndarray]]]:
+    """A contour's segments drawn the other way round: the same outline, wound oppositely."""
+    ends = [points[-1] for _, points in segments]
+    out = [("M", [ends[0]]), ("L", [ends[-1]])]
+    for k in range(len(segments) - 1, 0, -1):
+        kind, points = segments[k]
+        out.append((kind, [*points[-2::-1], ends[k - 1]]))
+    return out
+
+
 def svg_path(placed: list[Placed], cut: bool = False) -> str:
     """The composed outlines as one SVG path, in a 1000 × 1000 box with y down from the em's top.
-    Fill it with the nonzero rule: strokes and parts overlap. `cut` gives the path of what ㇯ takes
+    Fill it with the nonzero rule: strokes and parts overlap. A part whose largest outline runs
+    anticlockwise (y up) is drawn backwards, so that every part winds alike and no crossing cancels
+    out, whichever font a glyph came from. `cut` gives the path of what ㇯ takes
     away instead, to mask out of the ink; it is empty where nothing is taken."""
     flip = lambda p: f"{p[0]:.1f} {ASCENT - p[1]:.1f}"
     out = []
     for item in placed:
         if item.cut != cut:
             continue
-        for contour, points in zip(item.part.contours, item.contours()):
-            out.extend(kind + " ".join(map(flip, pts)) for kind, pts in _segments(contour.ops, points))
+        drawn = item.contours()
+        turn = _backwards if max(map(_signed_area, drawn), key=abs, default=0) > 0 else list
+        for contour, points in zip(item.part.contours, drawn):
+            out.extend(kind + " ".join(map(flip, pts)) for kind, pts in turn(_segments(contour.ops, points)))
             out.append("Z")
     return "".join(out)
 
