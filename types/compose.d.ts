@@ -76,6 +76,10 @@ export declare class Composer {
     _hostEr: WeakMap<object, Map<string, boolean>>;
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut matches 小 (hooked) vs 𡭔 (hookless) (`hostXiaoAgrees`). */
     _hostXiao: WeakMap<object, Map<string, boolean>>;
+    /** @type {WeakMap<object, boolean>} Whether a host's cut for 円 is one (`hostYenAgrees`). */
+    _hostYen: WeakMap<object, boolean>;
+    /** @type {any} 円 opened out from this face's 靑 (`yenGlyph`). */
+    _yen: any;
     /** @type {{ mid: number, margin: number } | null | undefined} The lean between 兹's head and 茲's in this face (`headScale`). */
     _headScale: {
         mid: number;
@@ -290,7 +294,7 @@ export declare class Composer {
         base: any;
         cell: any;
         layers: any;
-    }, region: any): any;
+    }, region: any): any[];
     /**
      * The base of a pyramid, drawn as a cell: a plain component fits its box with the wider stretch
      * a cell allows, so a wide, short base row fills its width. Anything else is drawn as usual.
@@ -376,6 +380,14 @@ export declare class Composer {
     /** Whether a host's cut, drawn for `node`, matches 小 (hooked) vs 𡭔 (hookless) (`xiaoAgreesIn`).
      *  @param {any} h @param {any} node */
     hostXiaoAgrees(h: any, node: any): boolean | undefined;
+    /** Whether a host's cut, drawn for a 円, is one: a face writing 青 with 月 has none to give.
+     *  @param {any} h @param {any} node */
+    hostYenAgrees(h: any, node: any): boolean | undefined;
+    /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
+     *  takes the foot of 靑 as cut. @param {number[]} box */
+    yenFits(box: number[]): boolean;
+    /** 円 of a face without one, opened out from the foot of its own 靑 to the size of its 冂. */
+    yenGlyph(): any;
     /**
      * This face's own 兹 and 茲 read by `headLean`: the lean between their heads and how far from it a
      * head is read as either, or null where the two do not stand apart (a face whose bars slope or whose
@@ -1060,7 +1072,7 @@ export declare class Composer {
     /** Two syllables in one block, set at the split the manuscript's blocks keep: the upper takes
      *  the top 54%, the lower the rest, and the lower reaches a little into the upper's band so the
      *  pair closes up rather than standing apart as two characters. @param {(string | any[])[]} children @param {number[]} region */
-    hangulBlock(children: (string | any[])[], region: number[]): any;
+    hangulBlock(children: (string | any[])[], region: number[]): any[];
     /** A run of conjoining jamo that no glyph spells, stood in its syllable's 配置: the initial
      *  above a horizontal vowel or beside a vertical one, the final below, and the 아래아 a dot of
      *  its own under the initial. Every letter is drawn from its own outline, so the run carries the
@@ -1070,7 +1082,7 @@ export declare class Composer {
     /** A syllable carrying tone marks: it keeps only the part of the box the marks leave free, at the
      *  right, and the marks stand at the left as the tone of the syllable is written.
      *  @param {string} base @param {string} tones @param {number[]} region */
-    toneLeaf(base: string, tones: string, region: number[], cell?: boolean): any;
+    toneLeaf(base: string, tones: string, region: number[], cell?: boolean): any[];
     /** The brush exports have no 𮇇. The two upper strokes of their own 米
      * sit on either side of the tall stem of their enclosing 木. */
     brushRiceFrame(rice: any, [left, right]: [any, any]): {
@@ -1290,7 +1302,7 @@ export declare class Composer {
      *  that writes them so (攸, 修, 條, 倏 …) and keep that character's spacing; X takes the room the
      *  host's own right column fills. Cut one by one, 丨 came from any middle column and was stretched
      *  to the full height and width of its cell. Null without such a host. */
-    personBarRow(node: any, region: any): any;
+    personBarRow(node: any, region: any): any[] | null;
     /** A row writing an enclosing description laid out where a donor drew the same row: the donor's
      *  row frame gives the row's width, its cuts give each operand's share, and each operand is drawn
      *  from its own description. The rows the learned boxes would draw for such a description are the
@@ -1468,9 +1480,18 @@ export declare class Composer {
     /** The enclosing operand as `shares` draws it over `region`: its designed form where it has one,
      *  its own drawing otherwise. */
     enclosing(op: any, children: any, region: any): any;
+    /** The 円 a part of this face stands on: the foot of its 靑 where that is one, or its own glyph. */
+    yenForFeet(): any;
+    /** Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
+     *  (箐 and 精 in several faces), its foot becomes 円, so that every face draws what is written. */
+    standOnYen(tree: any, parts: any): void;
+    /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
+     *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
+    yenFootParts(node: any, region: any, atRoot: any): any;
     /** Simple top frames keep the incoming in their opening, including a bar's full width.
-     *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat. */
-    topFrameInner(op: any, children: any, outer: any, region: any): any;
+     *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat.
+     *  `barAt` is how high in 冂 a bar under a dot stands, where a glyph tells it. */
+    topFrameInner(op: any, children: any, outer: any, region: any, barAt?: null): any;
     /** Rearrange the interior without changing the established visible size at the same em. */
     preserveEnclosureInk(tree: any, rendered: any, parts: any, cellRegion?: null): void;
     /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
@@ -1650,7 +1671,7 @@ export declare class Composer {
      * Another left part (女 in 𪦩) is drawn as it is elsewhere into the room of 徽's 彳, and another
      * right part (力 in ⿲彳⿱山糸力) into the room of its 攵.
      */
-    huiFrame(node: any, region: any): any;
+    huiFrame(node: any, region: any): any[] | null;
     /** `side` in the room of 徽's 彳, ending at `right`: cut from a character that draws it on the
      *  left, else as it is drawn alone. */
     huiSidePart(side: any, room: any, right?: any): any;
@@ -1842,7 +1863,7 @@ export declare class Composer {
         rooms: (any[] | null)[];
     } | null;
     /** A side-by-side pair in the two cells a stroke down the middle of an opening makes (山's in 幽). */
-    cells(op: any, outer: any, region: any, inner: any): any;
+    cells(op: any, outer: any, region: any, inner: any): any[] | null;
     /** ⿾ its operand mirrored left to right, ⿿ turned half round, about the region's centre. */
     flipped(op: any, child: any, region: any, atRoot: any): any;
     /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
