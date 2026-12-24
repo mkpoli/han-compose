@@ -74,6 +74,7 @@ import { xiaoHook } from './xiao-forms.js'
 import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
+import { flatDoorAgrees } from './flat-doors.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -3333,6 +3334,12 @@ export class Composer {
     }
     return this._hostYen.get(h)
   }
+  /** Whether a host's cut, drawn for `node`, keeps the flat door the node asks for (`flatDoorAgrees`).
+   *  @param {any} h @param {any} node */
+  hostDoorAgrees(h, node) { return this.doorAgrees(keyOf(node), h.h) }
+  /** `flatDoorAgrees` in the face the records were drawn from, whatever style the caller names.
+   *  @param {string} key @param {string} char */
+  doorAgrees(key, char) { return flatDoorAgrees(this.data.manifest?.style ?? this.fontStyle, key, char) }
   /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
    *  takes the foot of 靑 as cut. @param {number[]} box */
   yenFits(box) {
@@ -6311,6 +6318,7 @@ export class Composer {
     }
     const yuMismatch = Array.isArray(node) && yuGlyphDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)
     if (yuMismatch) encoded = null
+    if (Array.isArray(node) && encoded && !this.doorAgrees(key, encoded)) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -8807,7 +8815,7 @@ export class Composer {
         return count => {
           while (kept.length < count && next < rows.length) {
             const row = rows[next++]
-            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node) && this.hostXiaoAgrees(row[4], node) && this.hostYenAgrees(row[4], node)) kept.push(row)
+            if (this.hostGrassAgrees(row[4], node) && this.hostErAgrees(row[4], node) && this.hostXiaoAgrees(row[4], node) && this.hostYenAgrees(row[4], node) && this.hostDoorAgrees(row[4], node)) kept.push(row)
           }
           return kept.slice(0, count)
         }
@@ -9910,7 +9918,7 @@ export class Composer {
         if (op === '⿺' && j === 0 && children.length === 2) {
           const own = this.own(ch)
           const innerH = this.hostsOf(keyOf(swapped[2]), this.slot(op, 1))
-            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]) && this.hostXiaoAgrees(h, swapped[2]) && this.hostYenAgrees(h, swapped[2]))
+            .find(h => h.h === ch && !h.d && h.op === op && h.i === 1 && this.hostErAgrees(h, swapped[2]) && this.hostXiaoAgrees(h, swapped[2]) && this.hostYenAgrees(h, swapped[2]) && this.hostDoorAgrees(h, swapped[2]))
           if (!own || !innerH) continue
           const innerPiece = this.pieceFor(keyOf(swapped[2]), this.pieceOf(innerH))
           if (!innerPiece) continue
@@ -9943,7 +9951,7 @@ export class Composer {
         for (const [i, operand] of swapped.slice(1).entries()) {
           const h = this.hostsOf(keyOf(operand), this.slot(op, i))
             .find(h => h.h === ch && !h.d && h.op === op && h.i === i && (!i || same(h.fr, entries[0].fr))
-              && this.hostErAgrees(h, swapped[i + 1]) && this.hostXiaoAgrees(h, swapped[i + 1]) && this.hostYenAgrees(h, swapped[i + 1]))
+              && this.hostErAgrees(h, swapped[i + 1]) && this.hostXiaoAgrees(h, swapped[i + 1]) && this.hostYenAgrees(h, swapped[i + 1]) && this.hostDoorAgrees(h, swapped[i + 1]))
           if (!h) break
           entries.push(h)
         }
@@ -9977,7 +9985,7 @@ export class Composer {
       for (const written of this.alternatives(children[i], this.slot(op, i)))
         for (const h of upTo(this.hostsOf(written, this.slot(op, i)), C.TRANSPLANT_HOSTS)) {
           if (h.d || this.excluded(h.h) || h.op !== op || h.ok.length !== children.length - 1
-              || !this.hostErAgrees(h, children[i]) || !this.hostXiaoAgrees(h, children[i]) || !this.hostYenAgrees(h, children[i])) continue
+              || !this.hostErAgrees(h, children[i]) || !this.hostXiaoAgrees(h, children[i]) || !this.hostYenAgrees(h, children[i]) || !this.hostDoorAgrees(h, children[i])) continue
           found.push([Math.abs(Math.log(Math.max(h.si, 1) / Math.max(want, 1))), h])
         }
       found.sort((a, b) => a[0] - b[0])
@@ -11367,7 +11375,7 @@ export class Composer {
           if (isLeaf && need && cut.count > need + (C.EXTRA_OUTLINES ?? 2)) continue
           const s = stretchOf(cut.box, region)
           // Read last: a host's grass heads load its record (`hostGrassAgrees`).
-          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node) && this.hostXiaoAgrees(h, node) && this.hostYenAgrees(h, node)) best = [s, h]
+          if (s <= C.STRETCH && (!best || s < best[0]) && this.hostGrassAgrees(h, node) && this.hostErAgrees(h, node) && this.hostXiaoAgrees(h, node) && this.hostYenAgrees(h, node) && this.hostDoorAgrees(h, node)) best = [s, h]
         }
       }
     }
