@@ -6905,12 +6905,16 @@ class Composer:
             row = None if bar is None else self._inner_stems(FOUR_LEGS, region, y0, y1, min(1.0, w / (bar.box[2] - bar.box[0])))
             if row is None:
                 return None
-            sweep = self.font.glyph("㇓") if name == "廾" and "㇓" not in self.exclude else None
-            if sweep is not None:
+            if name == "廾":
+                sweep = None if "㇓" in self.exclude else self.font.glyph("㇓")
+                if sweep is None:
+                    return None
                 row[0] = Placed(sweep, sweep.box, (x0, y0, row[0].target[2], y1), native=self.ink("㇓"), origin="glyph ㇓")
             half, cy = (bar.box[3] - bar.box[1]) / 2, y0 + BAR_HEIGHTS[1][0] * h
             crossing = Placed(bar, bar.box, (x0, cy - half, x1, cy + half), native=self.ink("一"), origin="glyph 一")
-            return [row[0], row[3], crossing, row[1], row[2]] if first else [row[1], row[2], row[0], row[3], crossing]
+            # Written ⿰〢〢 and 一, the bar alone is the other operand.
+            own, across = (row, [crossing]) if "一" in children else ([row[0], row[3], crossing], [row[1], row[2]])
+            return [*own, *across] if first else [*across, *own]
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
         if host is None:
@@ -6921,7 +6925,9 @@ class Composer:
         stems = self._inner_stems(INNER_STEMS, frame, y0 + INNER_STEM_FOOT * h, top, press)
         if stems is None:
             return None
-        return [*host, *stems] if first else [*stems, *host]
+        # The bar across ⺆ belongs to 卄, those of 冄 to 冄.
+        own, across = (host, stems) if through else (host[:-1], [host[-1], *stems])
+        return [*own, *across] if first else [*across, *own]
 
     def _barred_frames(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames
@@ -8731,13 +8737,13 @@ def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
             return "卄", "legs", at == 0
         if not isinstance(host, str):
             continue
-        if host in ("冂", "⺆") and other in ("卄", "艹"):
+        if host in ("冂", "⺆") and other == "卄":
             return host, "hung", at == 0
         if other != "〢" and key(other) != "⿰丨丨":
             continue
         if host == "冄":
             return host, "through", at == 0
-        if host in ("廾", "卄", "艹"):
+        if host in ("廾", "卄"):
             return host, "legs", at == 0
     return None
 

@@ -895,10 +895,10 @@ function stemPair(children) {
     const host = children[at], other = children[1 - at], first = at === 0
     if (other === '一' && keyOf(host) === '⿰〢〢') return { host: '卄', way: 'legs', first }
     if (typeof host !== 'string') continue
-    if ((host === '冂' || host === '⺆') && (other === '卄' || other === '艹')) return { host, way: 'hung', first }
+    if ((host === '冂' || host === '⺆') && other === '卄') return { host, way: 'hung', first }
     if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
     if (host === '冄') return { host, way: 'through', first }
-    if (host === '廾' || host === '卄' || host === '艹') return { host, way: 'legs', first }
+    if (host === '廾' || host === '卄') return { host, way: 'legs', first }
   }
   return null
 }
@@ -12900,20 +12900,31 @@ export class Composer {
     const found = stemPair(children)
     if (!found || this.excluded(found.host)) return null
     const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    // Each operand is one leaf in several strokes, but for a pair written ⿰: two leaves, sharing its strokes.
+    const laid = (own, across) => {
+      const groups = found.first ? [own, across] : [across, own]
+      if (this.separate) groups.forEach((group, i) => {
+        const each = Array.isArray(children[i]) ? group.length / 2 : group.length
+        group.forEach((part, k) => { if (k % each) part.sameLeaf = true })
+      })
+      return groups.flat()
+    }
     if (found.way === 'legs') {
       // Four in a row, crossed by one bar; the first of 廾's legs sweeps left (㇓).
       const bar = this.excluded('一') ? null : this.glyph('一')
       const press = bar && Math.min(1, w / (bar.box[2] - bar.box[0]))
       const row = bar && this.innerStems(FOUR_LEGS, region, y0, y1, press)
       if (!row) return null
-      const sweep = found.host === '廾' && !this.excluded('㇓') ? this.glyph('㇓') : null
-      if (sweep) {
+      if (found.host === '廾') {
+        const sweep = this.excluded('㇓') ? null : this.glyph('㇓')
+        if (!sweep) return null
         const right = row[0].target[2]
         row[0] = placed(sweep, sweep.box, [x0, y0, right, y1], this.ink('㇓'), 'glyph ㇓')
       }
       const half = (bar.box[3] - bar.box[1]) / 2, cy = y0 + BAR_HEIGHTS[1][0] * h
       const crossing = placed(bar, bar.box, [x0, cy - half, x1, cy + half], this.ink('一'), 'glyph 一')
-      return found.first ? [row[0], row[3], crossing, row[1], row[2]] : [row[1], row[2], row[0], row[3], crossing]
+      // Written ⿰〢〢 and 一, the bar alone is the other operand.
+      return children.includes('一') ? laid(row, [crossing]) : laid([row[0], row[3], crossing], [row[1], row[2]])
     }
     const through = found.way === 'through'
     const host = this.barredFrames(through ? ['冂', '二'] : [found.host, '一'], [x0, y0, x1, through ? y1 - STEM_RISE * h : y1])
@@ -12921,7 +12932,8 @@ export class Composer {
     const frame = [x0 + BAR_REACH * w, y0, x1 - BAR_REACH * w, y1]
     const press = Math.min(1, (frame[2] - frame[0]) / (host[0].source[2] - host[0].source[0]))
     const stems = this.innerStems(INNER_STEMS.at, frame, y0 + INNER_STEMS.foot * h, through ? y1 : inkBounds([host[0]])[3] - 0.06 * h, press)
-    return stems && (found.first ? [...host, ...stems] : [...stems, ...host])
+    // The bar across ⺆ belongs to 卄, those of 冄 to 冄.
+    return stems && (through ? laid(host, stems) : laid(host.slice(0, -1), [...host.slice(-1), ...stems]))
   }
 
   /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
