@@ -54,7 +54,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
-from . import door_frames, stroke_check, yu_forms
+from . import door_frames, flat_doors, stroke_check, yu_forms
 from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
 from ._raster import grown_mask as _grown_mask
@@ -3796,6 +3796,7 @@ class Composer:
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
+                    or not flat_doors.flat_door_agrees(self._style_name, key(child), char)
                     or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
@@ -5615,6 +5616,10 @@ class Composer:
             isinstance(node, tuple)
             and yu_forms.yu_glyph_disagrees(node, encoded, style or "sans")
         )
+        door_mismatch = (
+            isinstance(node, tuple) and encoded is not None
+            and not flat_doors.flat_door_agrees(self._style_name, key(node), encoded)
+        )
         # 𥩚 (U+25A5A) draws ⿰立玄 (with final dot 丶) across faces, not the Kangxi taboo form ⿰立𤣥.
         taboo_xuan_mismatch = (
             isinstance(node, tuple)
@@ -5636,7 +5641,7 @@ class Composer:
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
-                         or yu_mismatch or taboo_xuan_mismatch)):
+                         or yu_mismatch or door_mismatch or taboo_xuan_mismatch)):
                 glyph = None
             # A glyph that would be squeezed out of shape is drawn from its sequence instead, whose
             # parts come from characters that draw them in such a box (鮮 flat on top as ⿰魚羊).
