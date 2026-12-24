@@ -708,8 +708,9 @@ export declare class Composer {
     } | null;
     /** The frame and the bay of the whole ⿺ among `hosts` that leaves its inner part the most room,
      *  taken from the host's own outline: the stroke that runs under the part, and the contours left of
-     *  it. `edge` is the share of the width the host's inner part has to start beyond. */
-    cutSweptFrame(own: any, hosts: any, region: any, atRoot: any, edge?: number): {
+     *  it. `edge` is the share of the width the host's inner part has to start beyond, and `merged` takes
+     *  hosts that draw the frame in fewer contours than the glyph alone. */
+    cutSweptFrame(own: any, hosts: any, region: any, atRoot: any, edge?: number, merged?: boolean): {
         parts: {
             part: any;
             source: any;
