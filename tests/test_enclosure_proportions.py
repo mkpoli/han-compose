@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from han_compose import compose as C
-from han_compose.yen_forms import draws_yen, jiong_lid, opened_room, yen_cells, yen_twin
+from han_compose.yen_forms import draws_yen, jiong_lid, opened_room, yen_cells, yen_spread, yen_twin
 
 
 def rectangle(x0, y0, x1, y1):
@@ -216,3 +216,10 @@ def test_a_foot_written_as_yen_is_found_and_one_written_as_yue_is_not():
 
 def test_a_part_under_a_corner_is_let_out_over_the_open_sides_only():
     assert opened_room((364, 15, 811, 622), (315, -51, 886, 655)) == (364, -51, 886, 622)
+
+
+def test_yen_at_a_foot_stands_midway_between_its_cut_and_its_cell() -> None:
+    assert yen_spread((200, 0, 600, 400), (0, 10, 900, 500)) == (150, 10, 750, 500)
+    assert yen_spread((200, 0, 600, 400), (300, 10, 500, 500)) == (200, 10, 600, 500)
+    dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
+    assert yen_twin(dotted) == ("円", dotted)

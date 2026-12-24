@@ -8,7 +8,7 @@ needs no account: the Worker takes what the browser collected and has it filed a
 The issue is opened by `.github/workflows/file-report.yml`, the repository's own action, so the
 `github-actions[bot]` is its author and the report names the person behind it. The Worker dispatches
 the report to that run, which files the issue; the Worker finds the issue on GitHub and answers the
-dialog with it. For a workshop report, a second job then photographs the drawing from the site and
+dialog with it. For a workshop report, a second job then photographs the drawing and
 adds it to the issue. A compendium report carries its own drawing, which the Worker stores.
 
 Each issue is labelled with the site it came from, `from: ids-input` or `from: rare-compendium`.
@@ -116,7 +116,7 @@ than charged to the reporter.
 `repository_dispatch` with `event_type: report` carries the report's text fields, the report's key
 and whether there is a drawing to take: the reporter sent one, the report has a share link and its
 context does not say `site: "rare"`. The image itself does not travel, because the action
-photographs the drawing from the site. A compendium report's image is stored by the Worker before the
+photographs the drawing itself. A compendium report's image is stored by the Worker before the
 dispatch, which carries its address as `image` (or `imageFailed` when it could not be stored).
 
 GitHub takes a payload under 64 KB, so a report whose fields come to more than 30 KB is answered
@@ -135,7 +135,8 @@ the issues labelled `report`: once before dispatching, which is how a report sen
 issue, then six seconds after the dispatch and every four from there. Only the end of a body counts,
 since a reporter's text inside it may quote any mark.
 
-The `draw` job runs when the dispatch says `drawing`, which a compendium report never does. It opens the report's `link` in Chromium, in
+The `draw` job runs when the dispatch says `drawing`, which a compendium report never does. It builds the workshop from
+`ids-input`'s `main`, serves it on the runner and opens the page of the report's `link` there in Chromium, in
 the face the report's `context` names (`sans`, `serif`, `fangsong` or `klee`; the link carries the
 sequence alone), photographs the preview once it has settled on a drawing or on a failure to
 compose, commits the picture to `bug-attachments` and rewrites the issue's body to show it.

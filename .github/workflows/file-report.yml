@@ -28,6 +28,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun workers/reports/intake/file.js
   # The workshop's drawing is photographed from its share link and added to the issue once it exists.
+  # The page is served from a build of the workshop's `main`, since the site turns away browsers like
+  # the runner's.
   # A report from the rare compendium carries its own drawing, so the endpoint sets no `drawing`.
   draw:
     needs: file
@@ -46,8 +48,20 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Install Chromium
         run: bunx playwright-core install --with-deps --only-shell chromium
+      - uses: actions/checkout@v4
+        with:
+          repository: mkpoli/ids-input
+          path: workshop
+          persist-credentials: false
+      - name: Build the workshop
+        working-directory: workshop
+        run: bun install --frozen-lockfile && bun run build:demo
       - name: Add the drawing
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ needs.file.outputs.number }}
-        run: bun workers/reports/intake/draw.js
+          WORKSHOP_ORIGIN: http://127.0.0.1:4173
+        run: |
+          (cd workshop && exec bunx vite preview demo --host 127.0.0.1 --port 4173 --strictPort) &
+          curl --silent --show-error --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused "$WORKSHOP_ORIGIN/"
+          bun workers/reports/intake/draw.js

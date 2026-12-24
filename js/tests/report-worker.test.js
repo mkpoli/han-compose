@@ -5,7 +5,7 @@ import { PER_DAY, PER_HOUR, TOTAL_PER_DAY, checkRate, dedupeKey, findDuplicate, 
 import { toBase64 } from '../../workers/reports/src/github.js'
 import { handle as handleReport, originAllowed } from '../../workers/reports/src/index.js'
 import { fileReport } from '../../workers/reports/intake/file.js'
-import { drawReport } from '../../workers/reports/intake/draw.js'
+import { drawReport, workshopPage } from '../../workers/reports/intake/draw.js'
 
 /** The endpoint with its looks for the filed issue a millisecond apart. */
 const handle = (request, env, total = 1000) => handleReport(request, env, { first: 1, every: 1, total })
@@ -256,6 +256,12 @@ describe('report bodies', () => {
     expect(body).toContain('<details><summary>Console output</summary>')
     expect(body).toContain('TypeError: x is not a function')
     expect(body).toContain('```json\n{"root":{}}\n```')
+  })
+  it('writes each console message with its time and level', () => {
+    const console = [{ at: 1.234, level: 'error', text: 'TypeError: x is not a function' }, { text: 'bare' }, { toString: null }]
+    const body = issueBody(emptyReport({ context: { console } }), noAttachments)
+    expect(body).toContain('```\n1.2s error TypeError: x is not a function\nbare\n{"toString":null}\n```')
+    expect(body).not.toContain('[object Object]')
   })
   it('names the reporter, or says there is none', () => {
     // Neutralised so the contact does not notify anyone.
@@ -858,5 +864,16 @@ describe('reports from two sites', () => {
     const fields = { symptom: 'x', context: rareContext }
     await fileReport({ key: 'a'.repeat(64), image: 'https://evil.example/a.png', report: fields }, run)
     expect(stub.calls[0].body.body).not.toContain('evil.example')
+  })
+})
+
+describe('workshopPage', () => {
+  it('opens the link in the workshop the run serves, whatever the path', () => {
+    const local = 'http://127.0.0.1:4173'
+    expect(workshopPage(new URL(`${SITE}/%E2%BF%B0?a=1#s=abc`), local)).toBe(`${local}/%E2%BF%B0?a=1#s=abc`)
+    expect(new URL(workshopPage(new URL(`${SITE}//evil.example/x`), local)).origin).toBe(local)
+  })
+  it('opens the link itself when no workshop is served', () => {
+    expect(workshopPage(new URL(`${SITE}/#s=abc`))).toBe(`${SITE}/#s=abc`)
   })
 })
