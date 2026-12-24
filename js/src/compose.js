@@ -12715,7 +12715,7 @@ export class Composer {
     // Only the seam against X needs clearance; the shared donor owns the 亻/丨 gap.
     if (!native) {
       const columns = [[...renGroup, ...gunGroup], rightGroup]
-      this.space(0, columns)
+      this.space(0, columns, false, true, [['⿰', '亻', '丨'], right])
       if (!this.partial && columnClearance[this.fontStyle]) this.columns.push(columns)
     }
     return this.flatten(groups)

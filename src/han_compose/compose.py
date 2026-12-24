@@ -7864,7 +7864,7 @@ class Composer:
             part.target = mapped(part.target, box_a, to)
         return True
 
-    def _space(self, axis: int, groups: list[list[Placed]], children: Sequence[Node]) -> None:
+    def _space(self, axis: int, groups: list[list[Placed]], children: Sequence[Node] = ()) -> None:
         """Neighbouring parts moved apart where they face each other closer than `FACING`, the gap
         nineteen in twenty drawn characters keep: each gives up half the shortfall on its facing side."""
         if axis == 0 and getattr(getattr(self.font, "style", None), "name", None) in COLUMN_CLEARANCE:
@@ -7872,7 +7872,8 @@ class Composer:
         for k, (a, b) in enumerate(pairwise(groups)):
             if axis == 1 and a and b and self._connect_stems_to_bar(a, b):
                 continue
-            reach = DOOR_REACH if axis == 0 and flat_doors.holds_flat_door(self._style_name, key(children[k + 1])) else 0
+            right = key(children[k + 1]) if axis == 0 and children else ""
+            reach = DOOR_REACH if flat_doors.holds_flat_door(self._style_name, right) else 0.0
             self._spaced.append((axis, a, b, reach))
             gaps = _facing_gaps(a, b, axis)
             if gaps is None:
