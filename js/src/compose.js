@@ -150,6 +150,10 @@ const siblingForm = (part, form, place) => {
   return (FORM_PLACES.get(form) ?? []).some(([base, where]) => where === place && own.some(([mine]) => mine === base))
 }
 
+/** The most cuts of a hook frame a face can export and still leave the drawing without one that fits:
+ *  faces export 13 or more of 鬼, which beat a borrowed frame, and at most 3 of the others. */
+const FEW_CUTS = 3
+
 /** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
  *  Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
 const FRAGMENT = 1 / 3
@@ -5278,7 +5282,11 @@ export class Composer {
     if (explicit && (outer.note || outer[0] !== '⿱')) return null
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
-    if (!explicit && outer !== '乚' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h))) return null
+    // The face's own cuts of the frame serve where there are enough to choose from; a few come after a
+    // whole native frame, and before a pressed one.
+    const learned = explicit || outer === '乚' || !this.hosted ? 0 : this.hostsOf(outer, '⿺0', true)
+      .filter(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h)).length
+    if (learned > FEW_CUTS) return null
     if (this.bySequence(keyOf(node))) return null
     // Resolve the face's own stroke cuts (or atomic native component form, e.g. Regular/Fangsong 𲋄)
     // before considering a fallback outline. For ⿺𲋄X, lift the sweeping-floor 半包圍 frame directly
@@ -5327,21 +5335,22 @@ export class Composer {
       const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
       const nearest = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
       // Of the three nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
-      // 虎 takes no host with joined strokes: those give it the foot 几 for 儿.
       let best = null, tried = 0
       for (const h of nearest.slice(0, 24)) {
-        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30, outer !== '虎')
+        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30, true)
         if (!native) continue
         const seat = this.seatInNativeBay(node[2], outer, native, region)
         const size = (seat.room[2] - seat.room[0]) * (seat.room[3] - seat.room[1])
         if (!best || size > best.size * 1.02) best = { native, seat, size }
         if (++tried === 3) break
       }
-      if (best) {
+      // One or two hosts are no choice either, and leave it to a cut the face exports.
+      if (best && !(learned && tried < 3)) {
         return { parts: best.native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true,
           ...best.seat, previous: best.native.room }
       }
     }
+    if (learned) return null
     const outerInk = partInk(glyph)
     const innerInk = node[2] === '首' ? 0 : this.ink(node[2])
     const bodyShare = outerInk > 0 && innerInk > 0
