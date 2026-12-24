@@ -264,6 +264,9 @@ it('moves a part that grazes its frame clear within its seat', async () => {
   expect(x1 - x0).toBeGreaterThan(500)
   expect(y1 - y0).toBeLessThan(401)
   expect(c.movedClear(at('田', face), at('口', seat), seat, face, 80)).toBe(false)
+  // The free place on the far side of a wide frame is no seat of its own.
+  const low = [180, 0, 480, 300]
+  expect(c.movedClear(at('田', [0, -120, 520, 880]), at('口', low), low, face, 80)).toBe(false)
   const walls = [...at('田', [0, -120, 300, 880]), ...at('田', [700, -120, 1000, 880])]
   expect(c.movedClear(walls, at('口', seat), seat, face, 80)).toBe(false)
 })

@@ -9005,9 +9005,13 @@ def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
 
 
 def _moved_clear(outer: list[Placed], inner: list[Placed], box: Box, region: Box, stem: float) -> bool:
-    """Moves `inner` clear of `outer` within its own seat `box`; whether that parts them at nearly the same size."""
+    """Moves `inner` clear of `outer` within a tenth of its own seat `box`; whether that parts them at nearly the same size."""
     wide = inner[0].target[2] - inner[0].target[0]
-    _fit_inside(outer, inner, region, stem, size=256, room=box)
+    pad_x, pad_y = 0.1 * (box[2] - box[0]), 0.1 * (box[3] - box[1])
+    bounds = (max(region[0], box[0] - pad_x), max(region[1], box[1] - pad_y),
+              min(region[2], box[2] + pad_x), min(region[3], box[3] + pad_y))
+    if not _fit_inside(outer, inner, region, stem, size=256, room=box, bounds=bounds):
+        return False
     kept = inner[0].target[2] - inner[0].target[0] >= SEAT_KEPT * wide
     return kept and _collision(outer, inner, region, 256) <= OPEN_SEAT_TOUCH
 

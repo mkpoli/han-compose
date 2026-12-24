@@ -13486,10 +13486,14 @@ export class Composer {
     return fitInside(outer, inner, region, stem, C, options)
   }
   collide(outer, inner, region, size) { return this.partial ? 0 : collision(outer, inner, region, size) }
-  /** Moves `inner` clear of `outer` within its own seat `box`; whether that parts them at nearly the same size. */
+  /** Moves `inner` clear of `outer` within a tenth of its own seat `box`; whether that parts them at nearly the same size. */
   movedClear(outer, inner, box, region, stem) {
     const wide = inner[0].target[2] - inner[0].target[0]
-    this.fit(outer, inner, region, stem, this.C, { size: 256, room: box })
+    if (this.partial) return true
+    const padX = 0.1 * (box[2] - box[0]), padY = 0.1 * (box[3] - box[1])
+    const bounds = [Math.max(region[0], box[0] - padX), Math.max(region[1], box[1] - padY),
+      Math.min(region[2], box[2] + padX), Math.min(region[3], box[3] + padY)]
+    if (!fitInside(outer, inner, region, stem, this.C, { size: 256, room: box, bounds })) return false
     return inner[0].target[2] - inner[0].target[0] >= SEAT_KEPT * wide && this.collide(outer, inner, region, 256) <= OPEN_SEAT_TOUCH
   }
 

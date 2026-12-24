@@ -243,3 +243,8 @@ def test_a_part_that_would_shrink_much_is_not_moved_clear():
     face, seat = (0, -120, 1000, 880), (180, 0, 780, 400)
     walls = [placed((0, -120, 300, 880)), placed((700, -120, 1000, 880))]
     assert not C._moved_clear(walls, [placed(seat)], seat, face, 80)
+
+
+def test_a_part_is_not_moved_clear_to_a_place_far_from_its_seat():
+    face, seat = (0, -120, 1000, 880), (180, 0, 480, 300)
+    assert not C._moved_clear([placed((0, -120, 520, 880))], [placed(seat)], seat, face, 80)
