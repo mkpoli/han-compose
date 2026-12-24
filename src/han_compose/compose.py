@@ -3781,6 +3781,12 @@ class Composer:
         cache_key = (place, operand, "stroke") if stroke_grain else (place, operand)
         return self._memo(self._strokes, cache_key, count)
 
+    def _door_agrees(self, node: Node, char: str) -> bool:
+        """Whether `char`'s glyph can stand for `node`, or lend its cut of it, keeping a flat door
+        the node asks for (`flat_doors.flat_door_agrees`). Only the part asked for counts: 掮 lends
+        its 扌 whatever door its 肩 has."""
+        return flat_doors.flat_door_agrees(self._style_name, key(node), char)
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -3796,7 +3802,6 @@ class Composer:
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
-                    or not flat_doors.flat_door_agrees(self._style_name, key(child), char)
                     or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
@@ -4392,7 +4397,7 @@ class Composer:
         def weighed(candidates: list, facing: bool = False, empty_slot: bool = False) -> list[tuple[tuple, Host, int]]:
             scored = []
             for (char, tree, path, i), alien in candidates:
-                if char in self.exclude:
+                if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 here = tree
                 for step in path:
@@ -4720,7 +4725,7 @@ class Composer:
                 here = here[1 + step]
             if len(here) != len(children) + 1:
                 continue
-            same = [key(t) in w for t, w in zip(here[1:], wanted)]
+            same = [key(t) in w and self._door_agrees(c, char) for t, w, c in zip(here[1:], wanted, children)]
             if len(children) > 2 and not any(same):
                 # Three operands all unlike the teacher's are better shared as `SHARES` has it.
                 continue
@@ -5618,7 +5623,7 @@ class Composer:
         )
         door_mismatch = (
             isinstance(node, tuple) and encoded is not None
-            and not flat_doors.flat_door_agrees(self._style_name, key(node), encoded)
+            and not self._door_agrees(node, encoded)
         )
         # 𥩚 (U+25A5A) draws ⿰立玄 (with final dot 丶) across faces, not the Kangxi taboo form ⿰立𤣥.
         taboo_xuan_mismatch = (
@@ -6602,7 +6607,8 @@ class Composer:
             found = []
             for written in self.alternatives(child, slot(op, i)):
                 for char, tree, path, k in hosts.get((slot(op, i), written), [])[:TRANSPLANT_HOSTS]:
-                    if path or char in self.exclude or tree[0] != op or len(tree) != len(children) + 1:
+                    if (path or char in self.exclude or tree[0] != op or len(tree) != len(children) + 1
+                            or not self._door_agrees(child, char)):
                         continue
                     others = [n for j, n in enumerate(tree[1:]) if j != k]
                     ratio = abs(math.log(max(sum(self.ink(n) for n in others), 1) / max(want, 1)))
@@ -7527,7 +7533,7 @@ class Composer:
                 # rising on the left of 鹽): it does not stand for the sequence elsewhere.
                 continue
             for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
-                if char in self.exclude:
+                if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 if under_halberd(place, tree, path):
                     continue
@@ -7589,7 +7595,7 @@ class Composer:
                     # character held nowhere else is built from its own parts (⿱土龰).
                     continue
                 for host_char, tree_, path, i in hosts[(place, written)][:INSTANCE_HOSTS]:
-                    if host_char in self.exclude:
+                    if host_char in self.exclude or not self._door_agrees(char, host_char):
                         continue
                     if under_halberd(place, tree_, path):
                         continue
