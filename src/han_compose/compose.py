@@ -3565,7 +3565,8 @@ class Composer:
             upper_parts = [Placed(part, part.box, target, native=self.ink(source), origin=f"kin {source}")]
         else:
             upper_parts = self._node(own[1], (room[0], room[1], left, room[3]))
-        return placed
+        return placed + self._settled(upper_parts, Placed(top, top.box, room), placed)
+
     def _settled(self, upper: list[Placed], kin_top: Placed, lower: list[Placed]) -> list[Placed]:
         """An upper part drawn into a kin's upper room, its foot lowered as far as it stands short of
         the lower part where the kin's own upper part stands: 𡗗's 人 ends above 夊 where 來's
