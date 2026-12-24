@@ -186,7 +186,7 @@ A drawing reports the widths it was brought to as `stroke`.
 
 - A part is placed by its `source` and `target` boxes, and its contours stay in the glyph's own
   units. Code that changes where a part stands changes `target`.
-- Code that rewrites the contours themselves (`_swept` and `sweptPart`, which map a glyph into its
+- Code that rewrites the contours themselves (`_swept`, `_swept_foot`, `sweptPart` and `sweptFoot`, which map a glyph into its
   cell and return parts at scale 1) scales the `width` they carry by the same factors. Left at the
   glyph's own width, a foot swept in a half-size cell was read as already thick enough and came out
   lighter than the strokes beside it.
