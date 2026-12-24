@@ -96,6 +96,8 @@ const held = (shard, key) => shard && Object.hasOwn(shard, key) ? shard[key] : n
 
 /** What the table answers for a key whose record holds no sequence and describes no character. */
 const NEITHER = Object.freeze({})
+/** How many answers the identity table remembers. */
+const SPELLINGS = 65536
 /** The identity table as a lookup: a key's `{ e, s }` as its record holds them, `NEITHER` for a
  *  record with neither, and null for a key that has no record, which is what reading the record
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
@@ -119,6 +121,9 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const known = new Map()
   return key => {
     if (!known.has(key)) {
+      // Finding what a description names asks for many spellings; a host that keeps the table for
+      // long (`kept`) would hold them all.
+      if (known.size >= SPELLINGS) known.clear()
       const e = described.get(key), s = sequenceOf.get(key)
       known.set(key, e === undefined && s === undefined ? (recorded.has(key) ? NEITHER : null)
         : { ...(e === undefined ? {} : { e }), ...(s === undefined ? {} : { s }) })
@@ -131,8 +136,15 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
  * A source of the export's files. `read(name)` answers a file's bytes (an ArrayBuffer) by its name
  * in the export (`manifest.json`, `layout.json`, `g/07/07a3.json`), or null where there is no such
  * file; `fromUrl` builds one over HTTP.
+ *
+ * `kept` holds the export's files as they were parsed, by name, for a host that builds a source per
+ * request: a file found there is neither read nor parsed again. It is given finished values alone,
+ * never a pending read, so sources of different requests may share it, and it may forget any of them.
+ * It belongs to one export. A shard the export lacks is not kept.
+ * @param {(name: string) => Promise<ArrayBuffer | null>} read
+ * @param {{ concurrency?: number, kept?: { get(name: string): any, set(name: string, value: any): unknown } | null }} [options]
  */
-export function createSource(read, { concurrency = 32 } = {}) {
+export function createSource(read, { concurrency = 32, kept = null } = {}) {
   let ready = null
   // At most `concurrency` files are asked for at once; the rest wait their turn.
   let active = 0
@@ -154,10 +166,18 @@ export function createSource(read, { concurrency = 32 } = {}) {
     if (!isModel(name)) return bytes ? JSON.parse(await unpack(bytes)) : {}
     if (!bytes) throw new Error(`${name}: missing`)
     const value = JSON.parse(await unpack(bytes))
-    if (name === model().layout.path) layout = readLayout(value)
-    else identity = readIdentity(value)
     // The layout and the table are kept as they are read, not their text beside them.
-    return true
+    return name === model().layout.path ? readLayout(value) : readIdentity(value)
+  }
+  const settle = (name, value) => {
+    if (name === model().layout.path) layout = value
+    else if (name === model().identity.path) identity = value
+    files.set(name, isModel(name) ? true : value)
+  }
+  const fetched = async name => {
+    const bytes = await limited(name), value = await parsed(name, bytes)
+    if (bytes) kept?.set(name, value)
+    settle(name, value)
   }
   const source = {
     manifest: null,
@@ -165,10 +185,11 @@ export function createSource(read, { concurrency = 32 } = {}) {
     get layout() { return layout },
     ready() {
       ready ??= (async () => {
-        source.manifest = JSON.parse(await unpack(await read('manifest.json')))
+        source.manifest = kept?.get('manifest.json') ?? JSON.parse(await unpack(await read('manifest.json')))
         if (source.manifest.format !== FORMAT) throw new Error(`The composer export's format ${source.manifest.format} is not read here.`)
         const { BINARY, TERNARY, UNARY } = source.manifest.constants
         operators = new Set([...BINARY, ...TERNARY, ...UNARY])
+        kept?.set('manifest.json', source.manifest)
       })().catch(error => { ready = null; throw error })
       return ready
     },
@@ -180,7 +201,9 @@ export function createSource(read, { concurrency = 32 } = {}) {
     load(names) {
       return Promise.all([...names].map(name => {
         if (files.has(name)) return null
-        if (!loading.has(name)) loading.set(name, limited(name).then(bytes => parsed(name, bytes)).then(value => { files.set(name, value) })
+        const known = loading.has(name) ? undefined : kept?.get(name)
+        if (known !== undefined) return settle(name, known)
+        if (!loading.has(name)) loading.set(name, fetched(name)
           // A drawing that needs the layout or the table cannot be made without it, whether the file
           // could not be fetched or could not be read: the page then draws what it holds itself.
           // A failed shard keeps `unavailable` unset so the export itself is not marked down, while
@@ -242,8 +265,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
 
 /** A source over HTTP: `base` is the folder holding the export, `suffix` what each name carries there
  *  (`.gz`). `load` reads a Unicode shard of the package for a character the export lacks, where a
- *  host serves those files itself; without it the package's own copy is read. */
-export function fromUrl(base, { suffix = '', fetch: get = download, load } = {}) {
+ *  host serves those files itself; without it the package's own copy is read. `kept` is `createSource`'s. */
+export function fromUrl(base, { suffix = '', fetch: get = download, load, kept = null } = {}) {
   const root = base.endsWith('/') ? base : `${base}/`
   return unicodeSource({ ...(load ? { load } : {}), fallback: createSource(async name => {
     const response = await get(`${root}${name}${suffix}`)
@@ -252,7 +275,7 @@ export function fromUrl(base, { suffix = '', fetch: get = download, load } = {})
     if (response.status === 404 && /^[gp]\//.test(name)) return null
     if (!response.ok) throw new Error(`${name}: ${response.status}`)
     return await response.arrayBuffer()
-  }) })
+  }, { kept }) })
 }
 
 // A drawing asks for files as it needs them: each round loads those the pass before found missing.
