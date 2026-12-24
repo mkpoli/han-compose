@@ -5576,7 +5576,7 @@ class Composer:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot."""
         parts = self._node_parts(node, region, at_root, regroup)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
-            own = None if node[2] in self.exclude else self.font.glyph(node[2])
+            own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
         return parts
@@ -5592,7 +5592,10 @@ class Composer:
         scale = DOT_SIZE * min(width, height) / max(w, h)
         middle = min((box[0] + box[2]) / 2, region[2] - w * scale / 2)
         target = (middle - w * scale / 2, box[3] - h * scale, middle + w * scale / 2, box[3])
-        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}")
+        # A brush dot's width is no stem's: balanced by it, Pen's comes out a hairline.
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}",
+                      fixed=style in ("regular", "fangsong", "pen-writing"))
 
     def _node_parts(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region`; at the root, the whole character, laid out in the em. A row or
