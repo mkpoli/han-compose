@@ -89,7 +89,7 @@ def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
 
     def composer(unseen):
         table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0 if unseen else 1, 0))
-        layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
+        layout = SimpleNamespace(predict=lambda *args: [squashed, inner], tables={"all": table}, table_for=lambda _: "all")
         return SimpleNamespace(exclude=set(), face=face, layout=layout,
                                _KANGXI_YU=frozenset(),
                                _form_proxy=lambda *args: None, _barred_proxy=lambda *args: None,
@@ -109,7 +109,7 @@ def test_unseen_undersized_inner_takes_the_shrunk_opening(monkeypatch):
     outer = placed((40, 420, 960, 840), "glyph 𰀃")
     font = SimpleNamespace(glyph=lambda ch: None, own=lambda _: True, stem=((80, 80), (80, 80)))
     table = SimpleNamespace(usual=lambda slot, key: (0, 0, 0, 0))
-    layout = SimpleNamespace(table=table)
+    layout = SimpleNamespace(tables={"all": table}, table_for=lambda _: "all")
 
     def node(child, box):
         if child == "亠":

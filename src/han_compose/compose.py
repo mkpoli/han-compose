@@ -5993,8 +5993,7 @@ class Composer:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
         if op in ENCLOSE and region is None:
-            unseen_outer = (op in COVERING and hasattr(self.layout, "table")
-                            and self.layout.table.usual(slot(op, 0), keys[0])[2] == 0)
+            unseen_outer = op in COVERING and _never_laid_out(self.layout, slot(op, 0), keys[0], tested)
             jiong_bar_inner = (op == "⿵" and keys[0] == "冂"
                                and keys[1] in ("亠", "⿱丶㇐", "⿱丶一"))
             face_w, face_h = self.face[2] - self.face[0], self.face[3] - self.face[1]
@@ -6151,8 +6150,8 @@ class Composer:
                         if room is not None:
                             box = _moved_into(box, room)
                     opening = self._room(op, groups[0], region or self.face)
-                    unseen_inner = (op in COVERING and room is None and opening is not None and hasattr(self.layout, "table")
-                                    and self.layout.table.usual(slot(op, 1), key(child))[2] == 0)
+                    unseen_inner = (op in COVERING and room is None and opening is not None
+                                    and _never_laid_out(self.layout, slot(op, 1), key(child), next(iter(self.exclude)) if len(self.exclude) == 1 else None))
                     undersized = unseen_inner and (_area(box) < 0.35 * _area(opening) or _within(box, opening) < ROOM_TRUST)
                     inner_box = _shrunk(opening, OPENING_SHARE) if undersized else box
                     # Drawn into its learned box, then kept clear of the enclosing strokes (面
@@ -8642,6 +8641,12 @@ def _ink_box(group: list[Placed]) -> Box:
              for placed in group for c in placed.contours()]
     return (min(b[0] for b in boxes), min(b[1] for b in boxes),
             max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _never_laid_out(layout: object, place: str, part: str, tested: str | None) -> bool:
+    """Whether the learned layout saw no character with `part` in `place`, so that its box is a guess;
+    `tested` is read from the table that never saw it."""
+    return layout.tables[layout.table_for(tested)].usual(place, part)[2] == 0
 
 
 def _shrunk(box: Box, share: float) -> Box:
