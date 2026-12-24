@@ -2072,13 +2072,19 @@ BAR_COUNTS = {"一": 1, "二": 2, "𠄠": 2, "三": 3}
 BAR_HEIGHTS = {1: (0.54,), 2: (0.68, 0.38), 3: (0.74, 0.52, 0.3)}
 BAR_HEIGHTS_OPEN_ABOVE = {1: (0.56,), 2: (0.76, 0.44), 3: (0.82, 0.58, 0.34)}
 #: Characters that are frames crossed by bars already: the frames, and how many bars.
-BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2)}
+BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2), "𠕁": (["𦉫"], 1)}
+#: Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋).
+BAR_HELD = "𠕁"
+#: The note that says the same of the first of two bars across 𦉫: it crosses the inner stems alone.
+HELD_NOTE = "_xx_,"
 #: Where the two inner stems of 𦉫 stand across the frame, and their feet, as shares of its size.
 INNER_STEMS, INNER_STEM_FOOT = (0.36, 0.64), 0.04
 #: How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing.
 STEM_PRESS = 0.72
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
+#: How far inside the frame a held bar starts and ends, as a share of a 丨's width.
+HELD_INSET = 0.4
 #: The space between two frames in a row, as a share of a frame's width.
 FRAME_GAP = 0.24
 #: The least share of the region each cell of a divided opening takes.
@@ -5816,6 +5822,10 @@ class Composer:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
             plain = not isinstance(node, Noted) or node.note.strip() in ("", ":", "x")
+            if not plain and node.note == HELD_NOTE and children == ["𦉫", "二"]:
+                barred = self._barred_frames([BAR_HELD, "一"], region)
+                if barred is not None:
+                    return barred
             return self._overlay(children, region, plain=plain)
         if op == "⿺":
             sibling = self._form_sibling(op, children, region, at_root)
@@ -6865,10 +6875,15 @@ class Composer:
             frames += drawn
         bx0, by0, bx1, by1 = bar.box
         sx = w / max(bx1 - bx0, 1)
-        scale = np.array([sx, min(1.0, math.sqrt(sx))])
+        # A held bar runs from the middle of one outer leg to the middle of the other.
+        leg = self.font.glyph("丨")
+        inset = BAR_REACH * w + (0 if leg is None else (leg.box[2] - leg.box[0]) * HELD_INSET)
         contours = []
-        for share in (BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]:
-            shift = np.array([x0, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
+        for k, share in enumerate((BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]):
+            held = whole == BAR_HELD and k == 0
+            start = x0 + inset if held else x0
+            scale = np.array([(w - 2 * inset) / max(bx1 - bx0, 1) if held else sx, min(1.0, math.sqrt(sx))])
+            shift = np.array([start, y0 + share * h]) - np.array([bx0, (by0 + by1) / 2]) * scale
             contours += [Contour(c.ops, c.light * scale + shift, c.heavy * scale + shift,
                                  None if c.width is None else (c.width[0] * scale[0], c.width[1] * scale[1]),
                                  foreign=c.foreign, scaled=(c.scaled[0] * scale[0], c.scaled[1] * scale[1]),
