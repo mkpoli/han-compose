@@ -137,12 +137,13 @@ const isDotted = node => Array.isArray(node) && !noted(node) && node[0] === '⿵
   && !noted(node[2]) && node[2][0] === '⿱' && node[2][1] === '丶' && (node[2][2] === '㇐' || node[2][2] === '一')
 
 /**
- * A stack standing on ⿵冂亠, with 円 in its place, and the foot it is to stand on: ⿱𥫗⿱龶⿵冂亠 as
- * 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. Null for any other node.
+ * ⿵冂亠, or a stack standing on it, with 円 in its place, and the foot it is to stand on:
+ * ⿱𥫗⿱龶⿵冂亠 as 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. Null for any other node.
  * @param {any} node
  * @returns {{ twin: any, foot: any } | null}
  */
 export function yenTwin(node) {
+  if (isDotted(node)) return { twin: '円', foot: node }
   if (!Array.isArray(node) || noted(node) || node.length !== 3 || node[0] !== '⿱') return null
   const below = jiongLid(node[2]) ?? node[2]
   if (node[1] === '𦬒' && Array.isArray(below) && below.length === 3 && below[0] === '⿱' && below[1] === '一'
@@ -488,4 +489,30 @@ export function splitLowestBar(glyph) {
     }))
   }
   return null
+}
+
+/** The strokes a glyph writes above its foot as those of the lower of two operands and those of the
+ * upper: what touches the lowest of them, and the rest. Null where the two touch or do not stand
+ * one over the other.
+ * @param {Contour[]} contours @returns {number[][] | null} the upper's and the lower's contours */
+export function splitStack(contours) {
+  if (contours.length < 2) return null
+  const boxes = contours.map(c => pointsBox(c.light)), box = union(boxes), size = 2 * RASTER
+  const inks = contours.map(c => fill(rings([c], [c.light], 6), size, box))
+  const lower = new Set([boxes.reduce((low, b, i) => b[1] < boxes[low][1] ? i : low, 0)])
+  for (let grew = true; grew;) {
+    grew = false
+    for (let i = 0; i < contours.length; i++) {
+      if (lower.has(i) || ![...lower].some(j => inks[i].some((/** @type {number} */ v, /** @type {number} */ k) => v && inks[j][k]))) continue
+      lower.add(i)
+      grew = true
+    }
+  }
+  const upper = contours.flatMap((_, i) => lower.has(i) ? [] : [i])
+  if (!upper.length) return null
+  const middle = (/** @type {number[]} */ held) => { const b = union(held.map(i => boxes[i])); return (b[1] + b[3]) / 2 }
+  const low = union([...lower].map(i => boxes[i])), high = union(upper.map(i => boxes[i]))
+  // The upper operand spans the width and lies above the bars of the lower.
+  if (middle(upper) < low[3] - 0.3 * (low[3] - low[1]) || high[2] - high[0] < 0.6 * (low[2] - low[0])) return null
+  return [upper, [...lower]]
 }
