@@ -66,6 +66,20 @@ from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
+from .yen_forms import STRETCH as YEN_STRETCH
+from .yen_forms import (
+    dan_dot,
+    draws_yen,
+    is_dot_bar,
+    jiong_lid,
+    on_yen,
+    opened_room,
+    wall_bar,
+    yen_cells,
+    yen_foot,
+    yen_points,
+    yen_twin,
+)
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
 
@@ -1314,6 +1328,11 @@ class Part:
         return boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
 
 
+def _winding(part: Part) -> float:
+    """The direction the largest outline of `part` runs, as a sign."""
+    return float(np.sign(max((_signed_area(c.light) for c in part.contours), key=abs)))
+
+
 def _bottom_dots(part: Part) -> list[Box]:
     """Bounds of small outer contours sitting in the bottom band of `part` (the dots of 魚, 糹, …)."""
     if not part.contours:
@@ -2121,6 +2140,8 @@ INSTANCE_HOSTS = 12
 ROOM_MARGIN = 0.4
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
+#: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
+OPEN_SEAT_TOUCH = 0.005
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -3771,6 +3792,7 @@ class Composer:
             if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
                     (_has_top_er(child) and not self._er_agrees(piece, child))
                     or (_has_xiao(child) and not self._xiao_agrees(piece, child))
+                    or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
                     for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
@@ -5013,6 +5035,7 @@ class Composer:
                     composed, whole = raster(placed, 96), raster([alone], 96)
                     if (composed & whole).sum() < HELD_AGREE * max((composed | whole).sum(), 1):
                         placed = [alone]
+        self._stand_on_yen(tree, placed)
         if self._beside is not None:
             # The character as it is laid out in the whole face, carried into what its marks leave:
             # whatever placed its parts (a glyph, hosts, the learned layout), it shrinks as one.
@@ -5388,12 +5411,36 @@ class Composer:
         chen, gun = self.font.glyph("辰"), self.font.glyph("丨")
         return self._bridge_chen_to_2e77e(chen, gun) if chen and gun else None
 
+    def _yen_glyph(self) -> Part | None:
+        """円 of a face without one, opened out from the foot of its own 靑 to the size of its 冂."""
+        if self.font.own("円") or any(ch in self.exclude for ch in ("円", "靑", "冂")):
+            return None
+        if not (self.font.own("靑") and self.font.own("冂")):
+            return None
+        if not hasattr(self, "_yen_opened"):
+            qing, frame = self.font.glyph("靑"), self.font.glyph("冂")
+            drawn = qing is not None and frame is not None and qing.contours and frame.contours
+            opened = yen_points([c.light for c in qing.contours], [c.box for c in qing.contours], frame.box) if drawn else None
+            self._yen_opened = opened and Part([
+                replace(qing.contours[i], light=qing.contours[i].light + shift, heavy=qing.contours[i].heavy + shift,
+                        width=qing.contours[i].width, weigh=None)
+                for i, shift in opened])
+        return self._yen_opened
+
+    def _yen_fits(self, box: Box) -> bool:
+        """Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat
+        cell takes the foot of 靑 as cut."""
+        own = self._yen_glyph()
+        return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
+        if char == "円" and (yen := self._yen_glyph()) is not None:
+            return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
         from .stroke_donors import stroke_donor
@@ -5516,6 +5563,12 @@ class Composer:
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
         text = key(node)
         style = getattr(getattr(self.font, "style", None), "name", None)
+        lid = jiong_lid(node)
+        if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
+                and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):
+            return self._node(lid, region, at_root)
+        if (on_foot := self._yen_foot_parts(node, region, at_root)) is not None:
+            return on_foot
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
         recorded = recorded_chain_char(text)
@@ -5727,6 +5780,7 @@ class Composer:
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
             out = self._node(child, region, at_root)
+            self._stand_on_yen(child, out)
             for item in out:
                 axes = (0,) if op == "⿾" else (0, 1)
                 def reflect(points, item=item, axes=axes):
@@ -5801,6 +5855,9 @@ class Composer:
             transplanted = self._transplant(op, children)
             if transplanted is not None:
                 return transplanted
+        if op == "⿵" and children[0] == "冂" and is_dot_bar(children[1]):
+            # No host holds 丶㇐ in 冂: a template would lend it 亠 from another part.
+            return self._shares(op, children, region, at_root)
         own_frame = self._lower_right_frame(op, children[0], region) is not None or self._door_form(op, children[0]) is not None
         found = None if unknown or own_frame else self._template(op, children, region, absolute=at_root)
         if found is None:
@@ -5940,10 +5997,19 @@ class Composer:
         if region is not None:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
-        if op in ENCLOSE and region is None and _area(boxes[0]) < ENCLOSING_LEAST * _area(self.face):
-            # An enclosing part spans most of a character; a smaller box is the network guessing at
-            # a shape it was never shown (⿷ around ⿱甶儿 in 鬼).
-            boxes[0] = self.face
+        if op in ENCLOSE and region is None:
+            unseen_outer = (op in COVERING and hasattr(self.layout, "table")
+                            and self.layout.table.usual(slot(op, 0), keys[0])[2] == 0)
+            jiong_bar_inner = (op == "⿵" and keys[0] == "冂"
+                               and keys[1] in ("亠", "⿱丶㇐", "⿱丶一"))
+            face_w, face_h = self.face[2] - self.face[0], self.face[3] - self.face[1]
+            outer_w, outer_h = boxes[0][2] - boxes[0][0], boxes[0][3] - boxes[0][1]
+            if (_area(boxes[0]) < ENCLOSING_LEAST * _area(self.face)
+                    or (unseen_outer and (outer_w < 0.85 * face_w or outer_h < 0.85 * face_h))
+                    or (jiong_bar_inner and outer_h < 0.80 * face_h)):
+                # An enclosing part spans most of a character; a smaller box is the network guessing at
+                # a shape it was never shown (⿷ around ⿱甶儿 in 鬼).
+                boxes[0] = self.face
         if op in COVERING:
             # An enclosing part closed on three sides holds the part it encloses: a network box for
             # 乃 that stops above 子 is 乃 squeezed atop another part (盈), not wrapped round one
@@ -6037,6 +6103,11 @@ class Composer:
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
             has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
+            if i == 1 and op == "⿵":
+                jiong_inner = self._jiong_bar_inner(children, groups[0], region or self.face)
+                if jiong_inner is not None:
+                    groups.append(jiong_inner)
+                    continue
             single_cavity = (
                 self._single_closed_cavity(groups[0], region or self.face)
                 if op == "⿴" and i == 1 and not has_kept_room else None
@@ -6066,6 +6137,8 @@ class Composer:
                     _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
+            if part is not None and child == "円" and self._yen_fits(box):
+                part = None
             if (part is not None and op in ENCLOSE and i == 0 and isinstance(child, str) and self.font.own(child)
                     and self._stretch(part[0].pieces[part[1]].box, box) > ENCLOSING_STRETCH):
                 # An enclosing part every host draws squeezed (夂 atop 口 in 咎, for 処) is drawn
@@ -6082,13 +6155,24 @@ class Composer:
                         room = self._enclosed_room(op, children[0], groups[0])
                         if room is not None:
                             box = _moved_into(box, room)
+                    opening = self._room(op, groups[0], region or self.face)
+                    unseen_inner = (op in COVERING and room is None and opening is not None and hasattr(self.layout, "table")
+                                    and self.layout.table.usual(slot(op, 1), key(child))[2] == 0)
+                    undersized = unseen_inner and (_area(box) < 0.35 * _area(opening) or _within(box, opening) < ROOM_TRUST)
+                    inner_box = _shrunk(opening, OPENING_SHARE) if undersized else box
                     # Drawn into its learned box, then kept clear of the enclosing strokes (面
                     # beside 麦's sweep in 麺), growing up to the opening where that is larger
                     # (目 fills the room under 龵 in 看).
-                    groups.append(self._node(child, box))
-                    opening = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
-                    # The opening already includes stroke clearance from _room.
-                    limit = box if use_single_cavity or opening is None or _area(opening) <= _area(box) else opening
+                    if use_single_cavity:
+                        groups.append(self._node(child, box))
+                        opening = single_cavity
+                        limit = box
+                    else:
+                        placed_inner = self._node(child, inner_box)
+                        _cap_flat_inner(placed_inner, inner_box)
+                        groups.append(placed_inner)
+                        # The opening already includes stroke clearance from _room.
+                        limit = inner_box if undersized or opening is None or _area(opening) <= _area(inner_box) else opening
                     if outer_hosted and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
@@ -6124,6 +6208,10 @@ class Composer:
                         groups.append(placed)
                     else:
                         group = self._node(child, box)
+                        if op == "⿱" and isinstance(child, str) and len(group) == 1 and group[0].origin == f"glyph {child}":
+                            stretch = _wide_band_stretch(group[0].source, box)
+                            if stretch > STRETCH:
+                                group[0].target = fitted(group[0].source, box, stretch)
                         groups.append(self._fill_cell(child, group, box, children) if op in AXIS and self._narrow_row(children) else group)
                 continue
             drawn, k = part
@@ -6161,8 +6249,13 @@ class Composer:
                 continue
             if op in ENCLOSE and i == 1:
                 room = single_cavity if use_single_cavity else self._room(op, groups[0], region or self.face)
-                room = room if use_single_cavity else (room and _shrunk(room, OPENING_SHARE))
-                if room is not None and (use_single_cavity or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
+                inset = room and _shrunk(room, OPENING_SHARE)
+                room = room if use_single_cavity else (room and (opened_room(room, box) if op == "⿸" else inset))
+                # A seat that is trusted only for its open sides still keeps clear of the strokes above it (虍).
+                touches = (op == "⿸" and room is not None and _within(box, inset) < ROOM_TRUST
+                           and _collision(groups[0], [self._place(source, box, self.ink(drawn.char), f"learned {drawn.char}")],
+                                          region or self.face, 256) > OPEN_SEAT_TOUCH)
+                if room is not None and (use_single_cavity or touches or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
                     # opening, from the host that best fits the opening, its proportions kept
@@ -6191,6 +6284,12 @@ class Composer:
                 across = 1 - AXIS[op]
                 box = tuple(source.box[k] if k % 2 == across else box[k] for k in range(4))
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
+                glyph_fn = getattr(self.font, "glyph", None)
+                own = glyph_fn(child) if glyph_fn is not None and isinstance(child, str) and child not in self.exclude else None
+                own_stretch = _wide_band_stretch(own.box, box) if op == "⿱" and own is not None else STRETCH
+                if own is not None and self._stretch(own.box, box) <= own_stretch:
+                    groups.append([Placed(own, own.box, fitted(own.box, box, own_stretch), native=self.ink(child), origin=f"glyph {child}")])
+                    continue
                 return None
             groups.append([Placed(source, source.box, box, native=self.ink(drawn.char), origin=f"learned {drawn.char}")])
             if i == 0:
@@ -7967,6 +8066,173 @@ class Composer:
         swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
         return None if swept is None else (swept, boxes[1])
 
+    def _yen_for_feet(self) -> tuple[Part, Box] | None:
+        """The 円 a part of this face stands on: the foot of its 靑 where that is one, or its own glyph."""
+        if self.exclude & {"円", "靑"}:
+            return None
+        qing = self.font.glyph("靑")
+        if qing is not None:
+            cut = yen_foot([c.light for c in qing.contours], [_rings([c], [c.light]) for c in qing.contours])
+            if cut is not None and cut[2] is not None:
+                return qing.split(cut[0])[0], cut[1]
+        own = self._leaf_glyph("円")
+        return (own, own.box) if own is not None else None
+
+    def _stand_on_yen(self, tree: Node, placed: list[Placed]) -> None:
+        """Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
+        (箐 and 精 in several faces), its foot becomes 円, so that every face draws what is written."""
+        cells = yen_cells(tree)
+        if not cells or (yen := self._yen_for_feet()) is None:
+            return
+
+        def masters(part: Part) -> tuple:
+            light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
+            return (_rings(part.contours, light), light), (_rings(part.contours, heavy), heavy)
+
+        frame = _ink_box(placed)
+        width, height = frame[2] - frame[0], frame[3] - frame[1]
+        for x0, y0, x1, y1 in cells:
+            held: list[tuple[float, int, int]] = []
+            for n, p in enumerate(placed):
+                if p.cut:
+                    continue
+                for i, contour in enumerate(p.part.contours):
+                    box = mapped(contour.box, p.source, p.target)
+                    across = ((box[0] + box[2]) / 2 - frame[0]) / width
+                    # A cover's outline reaches past the cell it shelters (广 beside the foot of 靑).
+                    if (x0 < across < x1 and ((box[1] + box[3]) / 2 - frame[1]) / height > y0
+                            and (box[3] - frame[1]) / height < y1):
+                        held.append((box[1], n, i))
+            held.sort()
+            # The lowest frame is the foot: what a neighbour or a crossing stroke puts below it is passed over.
+            cut = None
+            for at, (_, n, _) in enumerate(held):
+                low, whole = placed[n], placed[n].part
+                cut = yen_foot([c.light for c in whole.contours], [_rings([c], [c.light]) for c in whole.contours],
+                               [i for _, m, i in held[at:] if m == n])
+                if cut is not None:
+                    break
+            if cut is None or cut[2] is not None:
+                continue
+            old, top = whole.split(cut[0])
+            drawn = on_yen(masters(old), cut[1], masters(yen[0]), yen[1])
+            if drawn is None:
+                continue
+            foot = [replace(c, light=light, heavy=heavy, width=old.contours[0].width, weigh=None)
+                    for c, light, heavy in zip(yen[0].contours, *drawn)]
+            swapped = Part([*top.contours, *foot])
+            if low.source == whole.box:
+                low.target, low.source = mapped(swapped.box, low.source, low.target), swapped.box
+            low.part = swapped
+
+    def _yen_foot_parts(self, node: Node, region: Box, at_root: bool) -> list[Placed] | None:
+        """A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
+        strokes above the foot are that glyph's, and the new foot fills the box of the one it had."""
+        twin = yen_twin(node)
+        if twin is None or self.exclude & {"冂", "亠", "丄", "円", "一", "丶", "𦬒", "𰀃"}:
+            return None
+        try:
+            parts = self._node(twin[0], region, at_root)
+        except LookupError:
+            return None
+        if twin[1] == "円":
+            return parts
+        # The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
+        floor = min(p.target[1] for p in parts)
+        for at, whole in enumerate(parts):
+            contours = whole.part.contours
+            if whole.target[1] == floor and whole.origin.startswith("glyph ") and (cut := yen_foot(
+                    [c.light for c in contours], [_rings([c], [c.light]) for c in contours])) is not None:
+                break
+        else:
+            return None
+        held, box, bar = cut
+        box = mapped(box, whole.source, whole.target)
+        top = whole.part.split(held)[1]
+        frame = self.font.glyph("冂")
+        if frame is None:
+            return None
+        outer = [Placed(frame, frame.box, box, native=self.ink("冂"), origin="glyph 冂")]
+        inner = self._jiong_bar_inner(list(twin[1][1:]), outer, box, bar)
+        if inner is None:
+            return None
+        above = replace(whole, part=top, source=top.box, target=mapped(top.box, whole.source, whole.target))
+        return [*parts[:at], above, *parts[at + 1:], *outer, *inner]
+
+    def _jiong_bar_inner(self, children: list[Node], outer: list[Placed], region: Box,
+                         bar_at: float | None = None) -> list[Placed] | None:
+        """Inside 冂, seat ⿱丶㇐ / ⿱丶一 with a middle wall-to-wall crossbar and a centered dot in the
+        upper compartment (matching 箐/丹), and seat 亠 as a middle crossbar reaching up to 冂's top bar (円).
+        `bar_at` is how high in 冂 the bar under a dot stands, where a glyph tells it."""
+        if len(children) != 2 or children[0] != "冂" or not outer:
+            return None
+        child = children[1]
+        dot_bar = (isinstance(child, tuple) and len(child) == 3 and child[0] == "⿱"
+                   and child[1] == "丶" and child[2] in ("㇐", "一"))
+        if not dot_bar and child != "亠":
+            return None
+        room = self._room("⿵", outer, region)
+        if room is None:
+            return None
+        outer_box = (min(p.target[0] for p in outer), min(p.target[1] for p in outer),
+                     max(p.target[2] for p in outer), max(p.target[3] for p in outer))
+        outer_w = max(outer_box[2] - outer_box[0], 1.0)
+        outer_h = max(outer_box[3] - outer_box[1], 1.0)
+        rx0, ry0, rx1, ry1 = room
+        rw, rh = rx1 - rx0, ry1 - ry0
+        if not (rw > 0 and rh > 0):
+            return None
+        stem_v = self.font.stem[0][0] * (outer_w / 800.0)
+        pad = min(0.65 * stem_v, 0.14 * outer_w)
+        bx0 = max(outer_box[0] + 0.30 * stem_v, rx0 - pad)
+        bx1 = min(outer_box[2] - 0.30 * stem_v, rx1 + pad)
+        if dot_bar:
+            bar_char = self._face_stroke(child[2])
+            plain = self.font.glyph("一") if "一" not in self.exclude else None
+            bar_glyph = (plain or self.font.glyph(bar_char)) if bar_char not in self.exclude else None
+            # The dot of 丹 is drawn for such an opening; 丶 pressed into it would be thin.
+            dan = None if self.exclude & {"丶", "丹"} else self.font.glyph("丹")
+            at = dan_dot([c.light for c in dan.contours]) if dan is not None else None
+            own = dan.split([at])[0] if at is not None else None
+            dot_glyph = own or (self.font.glyph("丶") if "丶" not in self.exclude else None)
+            if bar_glyph is None or dot_glyph is None:
+                return None
+            bar_cy = ry0 + 0.48 * rh if bar_at is None else outer_box[1] + bar_at * outer_h
+            stroke, (scale_x, scale_y) = bar_glyph.contours, outer[0].scale
+            light, heavy = ([c.light for c in stroke], [c.heavy for c in stroke])
+            bar = wall_bar((_rings(stroke, light), light), (_rings(stroke, heavy), heavy),
+                           [ring for p in outer for ring in _rings(p.part.contours, p.contours())],
+                           outer_box, bar_cy, min(1.0, outer_h / 760.0), scale_y / scale_x)
+            if bar is None:
+                return None
+            thin, thick, bar_box = bar
+            if np.sign(_signed_area(thin)) != _winding(outer[0].part):
+                # Ink overlapping the other way round cancels out.
+                thin, thick = thin[::-1], thick[::-1]
+            ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 3
+            bar_part = Part([replace(stroke[0], ops=ops, light=thin, heavy=thick)])
+            bar_part = Placed(bar_part, bar_part.box, bar_box, native=self.ink(bar_char), origin=f"glyph {bar_char}", fixed=True)
+            by1 = bar_box[3]
+            uh = max(ry1 - by1, 1.0)
+            dot_w = max(dot_glyph.box[2] - dot_glyph.box[0], 1.0)
+            dot_h = max(dot_glyph.box[3] - dot_glyph.box[1], 1.0)
+            scale = (min((0.45 * rw) / dot_w, (0.72 * uh) / dot_h, 1.15) if own is not None
+                     else min((0.38 * rw) / dot_w, (0.58 * uh) / dot_h))
+            w, h = dot_w * scale, dot_h * scale
+            cx, cy = (rx0 + rx1) / 2.0, by1 + 0.52 * uh
+            dot_part = Placed(dot_glyph, dot_glyph.box, (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0), native=self.ink("丶"), origin="glyph 丶")
+            return [dot_part, bar_part]
+        if child == "亠" and "亠" not in self.exclude:
+            lid_glyph = self.font.glyph("亠")
+            if lid_glyph is None:
+                return None
+            stem_h = self.font.stem[1][0] * (outer_h / 800.0)
+            by0 = ry0 + 0.44 * rh
+            style_name = getattr(getattr(self.font, "style", None), "name", None)
+            top_y = ry1 - 0.04 * rh if style_name in ("fangsong", "regular") else min(outer_box[3] - 0.25 * stem_h, ry1 + 0.15 * stem_h)
+            return [Placed(lid_glyph, lid_glyph.box, (bx0, by0, bx1, top_y), native=self.ink("亠"), origin="glyph 亠")]
+        return None
+
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
@@ -8001,6 +8267,10 @@ class Composer:
             outer = designed or (
                 [Placed(door, door.box, region, native=self.ink(children[0]), origin=f"host {children[0]}")]
                 if door is not None else self._node(children[0], region))
+            if op == "⿵":
+                jiong_inner = self._jiong_bar_inner(children, outer, region)
+                if jiong_inner is not None:
+                    return outer + jiong_inner
             single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
             under = self._swept_under(children, outer, region) if op == "⿺" else None
             if under is not None:
@@ -8011,6 +8281,8 @@ class Composer:
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
                                                  min(room[2], held[2]), min(room[3], held[3]))
                 room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
+
+            fallback = room is None
             fit_bounds = room
             if room is None:
                 x0, y0, x1, y1 = INSIDE[op]
@@ -8037,14 +8309,19 @@ class Composer:
                 room = (room[0] + 0.03 * rw, floor_y, room[2] - 0.015 * rw, top_y)
                 # Pad bounds by one raster cell so 64x64 grid quantization does not shrink inner below room.
                 fit_bounds = (room[0] - 0.02 * rw, floor_y - 0.02 * rh, room[2] + 0.02 * rw, top_y + 0.02 * rh)
-            host = self._host("⿱", 0, children[1], [children[0]], room) if designed is not None else None
+            covering_room = _shrunk(room, OPENING_SHARE) if not fallback and single_cavity is None and op in COVERING else None
+            inner_room = covering_room or room
+            host = self._host("⿱", 0, children[1], [children[0]], inner_room) if designed is not None else None
             if host is not None:
                 drawn, k = host
                 source = drawn.pieces[k]
-                inner = [Placed(source, source.box, fitted(source.box, room), native=self.ink(drawn.char), origin=f"host {drawn.char}")]
+                inner = [Placed(source, source.box, fitted(source.box, inner_room), native=self.ink(drawn.char), origin=f"host {drawn.char}")]
             else:
-                inner = self._node(children[1], room)
-            if op == "⿽":
+                inner = self._node(children[1], inner_room)
+            _cap_flat_inner(inner, inner_room)
+            if covering_room is not None:
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=covering_room)
+            elif op == "⿽":
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room, bounds=fit_bounds)
             elif single_cavity is not None:
                 anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2)
@@ -8630,6 +8907,32 @@ def _visible_inside(group: list[Placed], region: Box, size: int = 256) -> bool:
         if not fill(_rings(p.part.contours, points), size, region).any():
             return False
     return True
+
+
+def _wide_band_stretch(source: Box, target: Box) -> float:
+    """A square-ish standalone glyph placed into a wide vertical-stack (`⿱`) band may widen up to
+    `CELL_STRETCH` so it fills the band width instead of pinching narrower than its sibling."""
+    sw = max(source[2] - source[0], 1.0)
+    sh = max(source[3] - source[1], 1.0)
+    sx = (target[2] - target[0]) / sw
+    sy = (target[3] - target[1]) / sh
+    return max(STRETCH, CELL_STRETCH) if sw / sh >= 0.65 and sx > sy else STRETCH
+
+
+def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
+    """Keep a naturally wide, flat single glyph (such as `亠`, `一`, `冖`) from stretching vertically
+    to fill an enclosure opening taller than its own proportions."""
+    if len(inner) != 1:
+        return
+    p = inner[0]
+    sw = max(p.source[2] - p.source[0], 1.0)
+    sh = max(p.source[3] - p.source[1], 1.0)
+    if sw / sh < 1.5:
+        return
+    sx = (p.target[2] - p.target[0]) / sw
+    sy = (p.target[3] - p.target[1]) / sh
+    if sy > sx * 1.15:
+        p.target = fitted(p.source, room, 1.15)
 
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,

@@ -1700,7 +1700,8 @@ def add_siblings(composer: C.Composer, out: Path, root: Path | None = None, dry_
 
 
 def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
-    """Ship the release's own source attributions and licence texts with its cuts."""
+    """Ship the release's own attributions and licence texts with its cuts. A format 2.0 release names
+    its fonts in `fonts.json` alone and holds no `sources.json`."""
     import re
     import shutil
 
@@ -1708,7 +1709,8 @@ def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
     if cutter is None:
         return None
     root = cutter.release_dir
-    paths = [root / name for name in ("README.md", "fonts.json", "sources.json")]
+    credits = "sources.json" if (root / "sources.json").exists() else "fonts.json"
+    paths = [root / name for name in dict.fromkeys(("README.md", "fonts.json", credits))]
     paths.extend(sorted((root / "LICENSES").glob("*.txt")))
     texts = []
     for path in paths:
@@ -1720,7 +1722,7 @@ def _decompose_notice(composer: C.Composer, out: Path) -> dict | None:
     tag = root.name if re.fullmatch(r"v\d+\.\d+\.\d+", root.name) else "v0.1.0"
     return {"fields": ["p/ hosts[].c", "parity"], "name": f"han-decompose {tag}",
             "url": f"https://github.com/mkpoli/han-decompose/releases/tag/{tag}",
-            "sources": "han-decompose/sources.json", "texts": texts}
+            "sources": f"han-decompose/{credits}", "texts": texts}
 
 
 def _write_manifest(out: Path, manifest: dict) -> None:

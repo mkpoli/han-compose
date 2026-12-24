@@ -305,6 +305,11 @@ def test_export_notices_and_input_fingerprint(release, tmp_path):
     assert (out / "han-decompose/LICENSES/source.txt").read_text() == "Source licence"
     assert len(notice["texts"]) == 4
     assert W._decompose_notice(SimpleNamespace(decompose=None), out) is None
+    # Format 2.0 releases hold no sources.json.
+    (tmp_path / "sources.json").unlink()
+    notice = W._decompose_notice(SimpleNamespace(decompose=cutter), tmp_path / "out2")
+    assert notice["sources"] == "han-decompose/fonts.json"
+    assert "han-decompose/sources.json" not in notice["texts"]
     before = cutter.fingerprint()
     updated = write([row(0, "0")])
     with pytest.raises(ValueError, match="release changed"):
