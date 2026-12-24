@@ -3332,7 +3332,10 @@ export class Composer {
   }
   /** Whether a host's cut, drawn for `node`, keeps the flat door the node asks for (`flatDoorAgrees`).
    *  @param {any} h @param {any} node */
-  hostDoorAgrees(h, node) { return flatDoorAgrees(this.fontStyle, keyOf(node), h.h) }
+  hostDoorAgrees(h, node) { return this.doorAgrees(keyOf(node), h.h) }
+  /** `flatDoorAgrees` in the face the records were drawn from, whatever style the caller names.
+   *  @param {string} key @param {string} char */
+  doorAgrees(key, char) { return flatDoorAgrees(this.data.manifest?.style ?? this.fontStyle, key, char) }
   /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
    *  takes the foot of 靑 as cut. @param {number[]} box */
   yenFits(box) {
@@ -6270,7 +6273,7 @@ export class Composer {
     }
     const yuMismatch = Array.isArray(node) && yuGlyphDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)
     if (yuMismatch) encoded = null
-    if (Array.isArray(node) && encoded && !flatDoorAgrees(this.fontStyle, key, encoded)) encoded = null
+    if (Array.isArray(node) && encoded && !this.doorAgrees(key, encoded)) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
