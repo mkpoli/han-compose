@@ -655,3 +655,25 @@ it('cuts the frame and the bay from the native enclosure with the most room', ()
   glyphs.fused = partOf(character('', [[40, 640, 800, 720], ...frame.slice(1), ...wide]).G)
   expect(cut(['fused'], true)).toBeNull()
 })
+
+it('frames an encoded character drawn in parts from its own drawing, and leaves a dot alone', async () => {
+  const src = source('sans', {})
+  await compose(src, '⿺𡕚自', { fontStyle: 'sans' })
+  const tried = [], frame = { parts: [], room: [300, 100, 900, 900] }
+  const hooked = (/** @type {boolean} */ separate, inner = '自') => {
+    tried.length = 0
+    const c = new Composer(src.store(), { fontStyle: 'sans', separate })
+    c.hosted = true
+    c.hostsOf = () => [{ h: '甲', ok: ['夫'] }, { h: '乙', ok: ['夫'] }, { h: '丙', ok: ['自'] }]
+    c.cutOf = () => null
+    c.bySequence = key => key === `⿺𡕚${inner}` ? '丙' : undefined
+    c.cutSweptFrame = (_, [host]) => { tried.push(host.h); return frame }
+    c.seatInNativeBay = () => ({ room: frame.room })
+    return c.hookFrame(['⿺', '𡕚', inner], [0, 0, 1000, 1000], true)
+  }
+  expect(hooked(true).room).toEqual(frame.room)
+  expect(tried).toEqual(['丙'])
+  // Drawn whole, the character needs no frame; the dot of 尤 has no bay to fill.
+  expect(hooked(false)).toBeNull()
+  expect(hooked(true, '丶')).toBeNull()
+})
