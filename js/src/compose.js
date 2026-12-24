@@ -832,13 +832,19 @@ const BAR_COUNTS = Object.freeze({ 一: 1, 二: 2, 𠄠: 2, 三: 3 })
 const BAR_HEIGHTS = Object.freeze({ 1: [0.54], 2: [0.68, 0.38], 3: [0.74, 0.52, 0.3] })
 const BAR_HEIGHTS_OPEN_ABOVE = Object.freeze({ 1: [0.56], 2: [0.76, 0.44], 3: [0.82, 0.58, 0.34] })
 /** Characters that are frames crossed by bars already: the frames, and how many bars. */
-const BARRED_CHARACTERS = Object.freeze({ 册: [['⺆', '⺆'], 1], 冊: [['𦉫'], 1], 冄: [['冂'], 2] })
+const BARRED_CHARACTERS = Object.freeze({ 册: [['⺆', '⺆'], 1], 冊: [['𦉫'], 1], 冄: [['冂'], 2], 𠕁: [['𦉫'], 1] })
+/** Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋). */
+const BAR_HELD = '𠕁'
+/** The note that says the same of the first of two bars across 𦉫: it crosses the inner stems alone. */
+const HELD_NOTE = '_xx_,'
 /** The feet of the two inner stems of 𦉫, as shares of the frame's height, and where they stand across it. */
 const INNER_STEMS = Object.freeze({ at: [0.36, 0.64], foot: 0.04 })
 /** How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing. */
 const STEM_PRESS = 0.72
 /** How far a bar runs past the outer legs, as a share of the region's width. */
 const BAR_REACH = 0.1
+/** How far inside the frame a held bar starts and ends, as a share of a 丨's width. */
+const HELD_INSET = 0.4
 /** The space between two frames in a row, as a share of a frame's width. */
 const FRAME_GAP = 0.24
 
@@ -863,9 +869,9 @@ function barredFrameParts(children) {
     if (!bars) continue
     const other = children[1 - at]
     const known = typeof other === 'string' && Object.hasOwn(BARRED_CHARACTERS, other) ? BARRED_CHARACTERS[other] : null
-    if (known && bars + known[1] <= 3) return { frames: known[0], bars: bars + known[1], barsFirst: at === 0, whole: other }
+    if (known && bars + known[1] <= 3) return { frames: known[0], bars: bars + known[1], barsFirst: at === 0, whole: other, held: other === BAR_HELD }
     const frames = openFrames(other)
-    if (frames) return { frames, bars, barsFirst: at === 0, whole: null }
+    if (frames) return { frames, bars, barsFirst: at === 0, whole: null, held: false }
   }
   return null
 }
@@ -12518,6 +12524,10 @@ export class Composer {
       const barred = this.barredFrames(children, region)
       if (barred) return barred
     }
+    if (note === HELD_NOTE && children[0] === '𦉫' && children[1] === '二') {
+      const barred = this.barredFrames([BAR_HELD, '一'], region)
+      if (barred) return barred
+    }
     if (note) {
       const parameterized = parameterizedOverlay(this, children, note, region)
       if (parameterized) return parameterized
@@ -12668,9 +12678,14 @@ export class Composer {
     const frames = drawn.flat()
     const [bx0, by0, bx1, by1] = bar.box, sx = w / Math.max(bx1 - bx0, 1), sy = Math.min(1, Math.sqrt(sx))
     const heights = (found.frames[0] === '凵' ? BAR_HEIGHTS_OPEN_ABOVE : BAR_HEIGHTS)[found.bars]
-    const contours = heights.flatMap(share => {
+    const wide = [x0, sx]
+    // A held bar runs from the middle of one outer leg to the middle of the other.
+    const leg = this.glyph('丨')?.box, inset = leg ? (leg[2] - leg[0]) * HELD_INSET : 0
+    const heldFrom = left + inset, heldWidth = x1 - BAR_REACH * w - inset - heldFrom
+    const contours = heights.flatMap((share, k) => {
       const cy = y0 + share * h
-      const move = points => points.map((v, i) => i % 2 ? cy + (v - (by0 + by1) / 2) * sy : x0 + (v - bx0) * sx)
+      const [from, sx] = found.held && k === 0 ? [heldFrom, heldWidth / Math.max(bx1 - bx0, 1)] : wide
+      const move = points => points.map((v, i) => i % 2 ? cy + (v - (by0 + by1) / 2) * sy : from + (v - bx0) * sx)
       return bar.contours.map(c => {
         const baked = c.scaled ?? [1, 1]
         return { ...c, light: move(c.light), heavy: move(c.heavy), scaled: [baked[0] * sx, baked[1] * sy],
