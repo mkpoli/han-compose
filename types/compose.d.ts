@@ -383,6 +383,12 @@ export declare class Composer {
     /** Whether a host's cut, drawn for a 円, is one: a face writing 青 with 月 has none to give.
      *  @param {any} h @param {any} node */
     hostYenAgrees(h: any, node: any): boolean | undefined;
+    /** Whether a host's cut, drawn for `node`, keeps the flat door the node asks for (`flatDoorAgrees`).
+     *  @param {any} h @param {any} node */
+    hostDoorAgrees(h: any, node: any): boolean;
+    /** `flatDoorAgrees` in the face the records were drawn from, whatever style the caller names.
+     *  @param {string} key @param {string} char */
+    doorAgrees(key: string, char: string): boolean;
     /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
      *  takes the foot of 靑 as cut. @param {number[]} box */
     yenFits(box: number[]): boolean;
