@@ -660,7 +660,7 @@ it('frames an encoded character drawn in parts from its own drawing, and leaves 
   const src = source('sans', {})
   await compose(src, '⿺𡕚自', { fontStyle: 'sans' })
   const tried = [], frame = { parts: [], room: [300, 100, 900, 900] }
-  const hooked = (/** @type {boolean} */ separate, inner = '自') => {
+  const composer = (/** @type {boolean} */ separate, inner = '自') => {
     tried.length = 0
     const c = new Composer(src.store(), { fontStyle: 'sans', separate })
     c.hosted = true
@@ -669,11 +669,15 @@ it('frames an encoded character drawn in parts from its own drawing, and leaves 
     c.bySequence = key => key === `⿺𡕚${inner}` ? '丙' : undefined
     c.cutSweptFrame = (_, [host]) => { tried.push(host.h); return frame }
     c.seatInNativeBay = () => ({ room: frame.room })
-    return c.hookFrame(['⿺', '𡕚', inner], [0, 0, 1000, 1000], true)
+    return c
   }
+  const hooked = (/** @type {boolean} */ separate, inner = '自') =>
+    composer(separate, inner).hookFrame(['⿺', '𡕚', inner], [0, 0, 1000, 1000], true)
   expect(hooked(true).room).toEqual(frame.room)
   expect(tried).toEqual(['丙'])
   // Drawn whole, the character needs no frame; the dot of 尤 has no bay to fill.
   expect(hooked(false)).toBeNull()
   expect(hooked(true, '丶')).toBeNull()
+  // The boxes shown ahead of the drawing are those of its parts.
+  expect(composer(false).sketched('⿺𡕚自').at(-1).box).toEqual(frame.room)
 })

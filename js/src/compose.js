@@ -4613,7 +4613,7 @@ export class Composer {
         walk(node[2], (atRoot && metricKeSeat(node, this.fontStyle, frame.frame)) || frame.room, false)
         return
       }
-      const hooked = this.hookFrame(node, region, atRoot)
+      const hooked = editable.hookFrame(node, region, atRoot)
       if (hooked) {
         for (const part of hooked.parts) out.push({ index: out.length, box: part.target, empty: false })
         walk(node[2], hooked.room, false)
