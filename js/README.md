@@ -22,7 +22,7 @@ ES modules with type declarations. The font mixer uses Clipper to unite overlapp
 ## Draw a sequence
 
 The composer reads an *export*: a folder of static files holding one font style's parts and layout.
-Five are public ([Exports](#exports)), and `compose` fetches only the files a sequence needs.
+Six are public ([Exports](#exports)), and `compose` fetches only the files a sequence needs.
 
 ```js
 import { writeFile } from 'node:fs/promises'
