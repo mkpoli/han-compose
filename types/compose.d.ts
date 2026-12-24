@@ -1492,8 +1492,35 @@ export declare class Composer {
     /** Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
      *  (箐 and 精 in several faces), its foot becomes 円, so that every face draws what is written. */
     standOnYen(tree: any, parts: any): void;
-    /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
-     *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
+    /** What a lid under 冂 or 𰀃 draws (`jiongLid`), where this face has every part of it. */
+    drawnLid(node: any): any;
+    /** A lid under 冂 or 𰀃, or a stack on ⿵冂亠, drawn as `drawNode` draws it in one piece but with
+     *  every written operand apart. Null where the drawing cannot be divided among them. */
+    yenLeafParts(node: any, region: any, atRoot: any): any;
+    /** The operands above the foot of `stack`, apart: the strokes of the whole drawing where they can be
+     *  told from one another, else each as it is drawn alone, together filling the same box. */
+    yenAbove(twin: any, stack: any, region: any, atRoot: any): any;
+    /** Whether every part a lid under 冂 or a stack on one is drawn from may be used. */
+    yenAllowed(): boolean;
+    /** ⿵冂亠, or a stack on it, as its twin on 円 is drawn whole (⿱艹⿱龶⿵冂亠 beside 菁): the parts
+     *  above the foot, the box the foot fills, how high in it the bar stands, and the 円 itself. Null
+     *  where the lowest part neither is a 円 nor stands on one. */
+    yenStack(twin: any, region: any, atRoot: any): {
+        parts: any;
+        before: any;
+        after: any;
+        top: any;
+        box: any[];
+        bar: number | null;
+        yen: any;
+    } | null;
+    /** The 円 of `stack` as 冂, with its legs and roof as thick, round the operands of a dotted foot. */
+    dottedFoot(foot: any, { box, bar, yen }: {
+        bar: any;
+        box: any;
+        yen: any;
+    }): any;
+    /** ⿵冂亠 as large as 円, and a stack on it with the strokes and the proportions of its twin. */
     yenFootParts(node: any, region: any, atRoot: any): any;
     /** Simple top frames keep the incoming in their opening, including a bar's full width.
      *  丹 holds it below its crossing bar; the empty corner beside its upper dot is not a seat.

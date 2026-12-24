@@ -158,6 +158,9 @@ for (let f = 0; f < FILES; f++) {
   writeFileSync(join(out, 's', `${f.toString(16).padStart(2, '0')}.bin`), bytes)
 }
 const { paths: _p, record: _r, constants_note: _n, ...kept } = manifest
+// The pack holds no sibling cuts, so its manifest names none.
+const { siblings: _s, ...packed } = manifest.files
+kept.files = packed
 const plain = identity.plain.split('\n').filter(k => base.has(k))
 const meta = deflateRawSync(Buffer.from(JSON.stringify({ manifest: kept, kin, variants, plain, undrawn: identity.undrawn ?? null, files: FILES, chunks: CHUNKS, top, unit })), { level: 9 })
 const layoutBytes = deflateRawSync(Buffer.from(JSON.stringify(layout)), { level: 9 })

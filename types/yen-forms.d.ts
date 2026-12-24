@@ -32,8 +32,8 @@ export declare function yenFromQing(glyph: Glyph | null | undefined, frame: numb
  */
 export declare function jiongLid(node: any): any;
 /**
- * A stack standing on ⿵冂亠, with 円 in its place, and the foot it is to stand on: ⿱𥫗⿱龶⿵冂亠 as
- * 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. Null for any other node.
+ * ⿵冂亠, or a stack standing on it, with 円 in its place, and the foot it is to stand on:
+ * ⿱𥫗⿱龶⿵冂亠 as 箐 is written. 𦬒 over 𰀃 draws the strokes of 艹 over 龶 over 冂 and is read so. Null for any other node.
  * @param {any} node
  * @returns {{ twin: any, foot: any } | null}
  */
@@ -74,6 +74,8 @@ export declare function onYen(glyph: Glyph, cut: {
     contours: Contour[];
     box: number[];
 }): Contour[] | null;
+/** How high the bar of a 円 stands in it, null for any other drawing. @param {Glyph} glyph */
+export declare function yenBar(glyph: Glyph): number | null;
 /**
  * The bar of 円 for a frame already placed: a plain stroke as thick and as sloped as the face's own
  * 一, without its serif, from the middle of one leg to the middle of the other.
@@ -100,3 +102,25 @@ export declare function danDot(dan: Glyph): number;
  *  there, and what it covers need not.
  * @param {number[]} room @param {number[]} box */
 export declare const openedRoom: (room: number[], box: number[]) => number[];
+/** 円 as its frame and the 丄 inside it, for a view that addresses them apart. A face that writes 円
+ * in strokes is divided between them; one that draws it in a single outline takes its own `frame`
+ * 冂 and has the bar and the stem drawn where 円 has them. Null where neither can be read.
+ * @param {Glyph} yen @param {Glyph | null} frame @param {Glyph | null} stroke 一 of the face
+ * @returns {Contour[][] | null} */
+export declare function splitYen(yen: Glyph, frame: Glyph | null, stroke: Glyph | null): Contour[][] | null;
+/** 龶 as the strokes above its lowest bar and that bar, for 𦬒 over 𰀃, which divide it so. Null
+ * where no line between the two lowest bars crosses the stem alone.
+ * @param {Glyph} glyph @returns {Contour[][] | null} */
+export declare function splitLowestBar(glyph: Glyph): Contour[][] | null;
+/** The strokes a glyph writes above its foot as those of the lower of two operands and those of the
+ * upper: what touches the lowest of them, and the rest. Null where the two touch or do not stand
+ * one over the other.
+ * @param {Contour[]} contours @returns {number[][] | null} the upper's and the lower's contours */
+export declare function splitStack(contours: Contour[]): number[][] | null;
+/** The seat of a 円 at the foot of a stack whose cut is narrower than its cell: the few characters
+ * standing on 円 tell little of its width, which is set midway between theirs and the cell's.
+ * @param {number[]} own the cut @param {number[]} cell @returns {number[]} */
+export declare function yenSpread(own: number[], cell: number[]): number[];
+/** The share of the counter over a bar its dot is high: more where the counter is only a few
+ * strokes high, so that the dot is still read as one. @param {number} strokes @returns {number} */
+export declare const dotShare: (strokes: number) => number;
