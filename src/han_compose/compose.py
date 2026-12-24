@@ -5681,7 +5681,7 @@ class Composer:
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
-            hung = self._barred_frame(encoded, region) if encoded == "𦉫" and (glyph is None or self._foreign(encoded)) else None
+            hung = self._barred_frame(encoded, region) if node == "𦉫" and (glyph is None or self._foreign(encoded)) else None
             if hung is not None:
                 return hung
             # A character whose sequence leads back to itself is not expanded again.

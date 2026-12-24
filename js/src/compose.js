@@ -6333,7 +6333,7 @@ export class Composer {
       }
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
-      const hung = !glyph && encoded === '𦉫' ? this.barredFrame(encoded, region) : null
+      const hung = !glyph && node === '𦉫' ? this.barredFrame(node, region) : null
       if (hung) return hung
       this.expanding.add(encoded)
       try {
