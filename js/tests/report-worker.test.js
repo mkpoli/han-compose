@@ -257,6 +257,12 @@ describe('report bodies', () => {
     expect(body).toContain('TypeError: x is not a function')
     expect(body).toContain('```json\n{"root":{}}\n```')
   })
+  it('writes each console message with its time and level', () => {
+    const console = [{ at: 1.234, level: 'error', text: 'TypeError: x is not a function' }, { text: 'bare' }, { toString: null }]
+    const body = issueBody(emptyReport({ context: { console } }), noAttachments)
+    expect(body).toContain('```\n1.2s error TypeError: x is not a function\nbare\n{"toString":null}\n```')
+    expect(body).not.toContain('[object Object]')
+  })
   it('names the reporter, or says there is none', () => {
     // Neutralised so the contact does not notify anyone.
     expect(issueBody(report, noAttachments)).toContain('@\u200bsomeone')
