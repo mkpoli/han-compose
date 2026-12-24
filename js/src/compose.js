@@ -45,6 +45,7 @@ import { alphabeticLines, alphabeticBlockParts, lettersOnly } from './alphabetic
 import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
+import { holds, sweptFoot } from './swept-foot.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -9472,7 +9473,7 @@ export class Composer {
       if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : sweptPart(groups[0][0], box[0] - C.FACING[0], C, tail)
+        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
         if (swept) {
           groups[0] = swept
           const opening = this.room(op, groups[0], frameOf)
@@ -10007,7 +10008,7 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = sweptPart(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
   }
 
@@ -13384,7 +13385,8 @@ export class Composer {
   settleSweeps() {
     let resized = false
     // The pair is kept `ROOM_MARGIN` of the stroke the drawing is weighted to apart. `fitInside`
-    // clears half of `ROOM_MARGIN` of the width it is given, so it is given two strokes.
+    // clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell, so it is given two
+    // strokes and what keeps the rounding from closing the gap.
     const C = this.C, stroke = this.stroke[0], margin = C.ROOM_MARGIN * stroke
     const plain = p => ({ ...p, flips: undefined })
     for (const [outer, inner] of this.sweeps) {
@@ -13404,7 +13406,7 @@ export class Composer {
       if (!near(frame, held, region, margin, SETTLE_SIZE)) continue
       // A cell of slack lets a part that is clear where it stands pass at its own size.
       const limit = [stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell]
-      if (!fitInside(frame, held, region, 2 * stroke, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
+      if (!fitInside(frame, held, region, 2 * stroke + cell / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
       // A placement under a cell from where the part stood is the raster's rounding, not a move.
       const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
       if (shift < cell) continue
@@ -15522,6 +15524,8 @@ export function sweptPart(p, edge, C, tail = null) {
   const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
     return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
+  // A counter pressed apart from the outline round it would fill in.
+  if (contours.some((c, k) => k !== sweep && holds(pts, c))) return null
   let lowMin = Infinity, lowMax = -Infinity
   for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
   if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
@@ -15558,6 +15562,10 @@ export function sweptPart(p, edge, C, tail = null) {
   return [placed(strokes, strokes.box, pressedBox, p.native, `swept ${p.origin}`, p.weight),
     placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
+
+/** A glyph's foot drawn out under the part it holds, by following its ink from the tip
+ *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
+const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of
