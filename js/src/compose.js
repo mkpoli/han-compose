@@ -151,6 +151,10 @@ const siblingForm = (part, form, place) => {
   return (FORM_PLACES.get(form) ?? []).some(([base, where]) => where === place && own.some(([mine]) => mine === base))
 }
 
+/** The most cuts of a hook frame a face can export and still leave the drawing without one that fits:
+ *  faces export 13 or more of 鬼, which beat a borrowed frame, and at most 3 of the others. */
+const FEW_CUTS = 3
+
 /** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
  *  Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
 const FRAGMENT = 1 / 3
@@ -4813,6 +4817,10 @@ export class Composer {
     if (written.includes('𤣥')) {
       list = list.filter(h => h.h !== '𥩚')
     }
+    // 䏕 holds 王 in its J form only; Sans and Serif draw 壬, as in its G, K and T forms.
+    if (written === '王' && (this.fontStyle === 'sans' || this.fontStyle === 'serif')) {
+      list = list.filter(h => h.h !== '䏕')
+    }
     // TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use REGULAR_MEN (闸) instead.
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
@@ -5192,13 +5200,14 @@ export class Composer {
 
   /** The frame and the bay of the whole ⿺ among `hosts` that leaves its inner part the most room,
    *  taken from the host's own outline: the stroke that runs under the part, and the contours left of
-   *  it. `edge` is the share of the width the host's inner part has to start beyond. */
-  cutSweptFrame(own, hosts, region, atRoot, edge = 0.38) {
+   *  it. `edge` is the share of the width the host's inner part has to start beyond, and `merged` takes
+   *  hosts that draw the frame in fewer contours than the glyph alone. */
+  cutSweptFrame(own, hosts, region, atRoot, edge = 0.38, merged = false) {
     const need = own.contours.length
     let best = null
     for (const h of hosts.slice(0, 6)) {
       const host = this.glyph(h.h)
-      if (!host?.contours?.length || host.contours.length <= need) continue
+      if (!host?.contours?.length || (!merged && host.contours.length <= need)) continue
       const [hx0, hy0, hx1, hy1] = host.box
       const hw = hx1 - hx0, hh = hy1 - hy0
       if (!(hw > 0 && hh > 0)) continue
@@ -5206,16 +5215,46 @@ export class Composer {
       const sweeps = boxes.map((b, i) => [b, i]).filter(([b]) =>
         b[2] >= hx1 - 0.12 * hw && b[1] <= hy0 + 0.10 * hh && (b[2] - b[0]) >= 0.40 * hw)
       if (sweeps.length !== 1) continue
+      const splits = (left, inner) => {
+        // A frame drawn as one contour (尢) has nothing left of the part but itself.
+        const maxLeftCx = left.length ? Math.max(...left.map(x => x.cx)) : hx0
+        const minInnerCx = Math.min(...inner.map(x => x.cx))
+        if (maxLeftCx > hx0 + (edge < 0.38 ? 0.60 : 0.48) * hw || minInnerCx - maxLeftCx < 0.12 * hw) return false
+        return !inner.some(x => x.b[0] < hx0 + edge * hw || x.b[1] < hy0 + 0.04 * hh)
+      }
       const sweepIdx = sweeps[0][1]
       const others = boxes.map((b, i) => ({ i, b, cx: (b[0] + b[2]) / 2 })).filter(x => x.i !== sweepIdx)
       others.sort((a, b) => a.cx - b.cx)
-      const left = others.slice(0, need - 1), inner = others.slice(need - 1)
-      if (left.length < need - 1 || !inner.length) continue
-      // A frame drawn as one contour (尢) has nothing left of the part but itself.
-      const maxLeftCx = left.length ? Math.max(...left.map(x => x.cx)) : hx0
-      const minInnerCx = Math.min(...inner.map(x => x.cx))
-      if (maxLeftCx > hx0 + 0.48 * hw || minInnerCx - maxLeftCx < 0.12 * hw) continue
-      if (inner.some(x => x.b[0] < hx0 + edge * hw || x.b[1] < hy0 + 0.04 * hh)) continue
+      let left = others.slice(0, need - 1), inner = others.slice(need - 1)
+      // A host can draw the frame's strokes joined (見 in 𧠕), which leaves fewer contours, its counters
+      // among them: then what starts and ends on the left is the frame's.
+      const parted = left.length === need - 1 && inner.length && splits(left, inner)
+      if (!parted && merged) {
+        left = others.filter(x => x.b[0] < hx0 + 0.30 * hw && x.b[2] <= hx0 + 0.48 * hw)
+        // A counter goes with the stroke around it, wherever it stands. The control points of a curved
+        // one can lie outside the stroke, so most of its points decide.
+        const around = [sweepIdx, ...left.map(x => x.i)].map(i => host.contours[i].light)
+        const held = (/** @type {number[]} */ light) => around.some(ring => {
+          const within = light.filter((x, i) => !(i % 2) && inside([x, light[i + 1]], ring))
+          return within.length > light.length / 4
+        })
+        // So does a stroke that ends short of the frame's own shoulder (the right dot of 光).
+        const shoulder = Math.max(...around.map(ring => Math.max(...ring.filter((x, i) => !(i % 2) && ring[i + 1] > hy0 + 0.40 * hh))))
+        left = others.filter(x => left.includes(x) || x.b[2] <= shoulder || held(host.contours[x.i].light))
+        inner = others.filter(x => !left.includes(x))
+      }
+      if (!parted && !(merged && left.length < need - 1 && inner.length && splits(left, inner))) continue
+      // A frame with ink in the bay has kept a stroke of the part inside: it rises over the bay, or
+      // stands on the floor short of the hook. Clean floors reach 0.17 of the height at most, and
+      // those with a stroke left on them 0.26 or more, in all six faces.
+      if (edge < 0.38 && [sweepIdx, ...left.map(x => x.i)].some(k => {
+        const { light } = host.contours[k]
+        return light.some((v, i) => {
+          if (i % 2) return false
+          const x = (v - hx0) / hw, y = (light[i + 1] - hy0) / hh
+          return y > 0.40 ? x > 0.62 : y > 0.20 && x > 0.52 && x < 0.86
+        })
+      })) continue
       const room = union(inner.map(x => x.b))
       const roomArea = (room[2] - room[0]) * (room[3] - room[1])
       if (!best || roomArea > best.roomArea) {
@@ -5262,7 +5301,11 @@ export class Composer {
     if (explicit && (outer.note || outer[0] !== '⿱')) return null
     if (!explicit && (this.excluded(outer) || this.forced(outer) || lowerLeftFrames.has(outer) ||
         outer === '几' || outer === '乙' || outer === '木' || outer === '爪' || ENCLOSURE_TAILS[outer] || enclosureEntry('⿺', outer, this.fontStyle))) return null
-    if (!explicit && outer !== '乚' && this.hosted && this.hostsOf(outer, '⿺0', true).some(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h))) return null
+    // The face's own cuts of the frame serve where there are enough to choose from; a few come after a
+    // whole native frame, and before a pressed one.
+    const learned = explicit || outer === '乚' || !this.hosted ? 0 : this.hostsOf(outer, '⿺0', true)
+      .filter(h => !this.excluded(h.h) && !h.ok?.every(o => DOTS.has(o)) && this.cutOf(h)).length
+    if (learned > FEW_CUTS) return null
     if (this.bySequence(keyOf(node))) return null
     // Resolve the face's own stroke cuts (or atomic native component form, e.g. Regular/Fangsong 𲋄)
     // before considering a fallback outline. For ⿺𲋄X, lift the sweeping-floor 半包圍 frame directly
@@ -5310,21 +5353,23 @@ export class Composer {
       // A dense part takes a wider bay than a light one: the hosts nearest its ink come first.
       const inked = this.ink(node[2]), apart = h => Math.abs(Math.log((h.si || 1) / (inked || 1)))
       const nearest = hosts.map(h => ({ h, d: apart(h) })).sort((a, b) => a.d - b.d).map(x => x.h)
-      // Of the nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
+      // Of the three nearest hosts that can be cut, the one whose tip and stem let the part stand largest.
       let best = null, tried = 0
       for (const h of nearest.slice(0, 24)) {
-        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30)
+        const native = this.cutSweptFrame(glyph, [h], region, atRoot, 0.30, true)
         if (!native) continue
         const seat = this.seatInNativeBay(node[2], outer, native, region)
         const size = (seat.room[2] - seat.room[0]) * (seat.room[3] - seat.room[1])
         if (!best || size > best.size * 1.02) best = { native, seat, size }
         if (++tried === 3) break
       }
-      if (best) {
+      // One or two hosts are no choice either, and leave it to a cut the face exports.
+      if (best && !(learned && tried < 3)) {
         return { parts: best.native.parts, openStem: false, weighs: Boolean(this.C.PART_STEMS), expanded: true,
           ...best.seat, previous: best.native.room }
       }
     }
+    if (learned) return null
     const outerInk = partInk(glyph)
     const innerInk = node[2] === '首' ? 0 : this.ink(node[2])
     const bodyShare = outerInk > 0 && innerInk > 0
