@@ -5693,6 +5693,10 @@ class Composer:
                 return [self._place(glyph, region, self.ink(encoded) if native_ink is None else native_ink, f"glyph {encoded}")]
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
+            # The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
+            hung = self._barred_frame(encoded, region) if node == "𦉫" and (glyph is None or self._foreign(encoded)) else None
+            if hung is not None:
+                return hung
             # A character whose sequence leads back to itself is not expanded again.
             self._expanding.add(encoded)
             try:
@@ -6853,7 +6857,8 @@ class Composer:
             glyph = None if name in self.exclude else self.font.glyph(name)
             return None if glyph is None else Placed(glyph, glyph.box, box, native=self.ink(name), origin=f"glyph {name}")
 
-        own = whole(ch)
+        # Frame and stems of the face's own design go before another design's 𦉫.
+        own = None if ch == "𦉫" and self._foreign(ch) else whole(ch)
         if own is not None:
             return [own]
         if ch in self.exclude or ch not in ("⺆", "𦉫"):
