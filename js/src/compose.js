@@ -4810,6 +4810,10 @@ export class Composer {
     if (written.includes('𤣥')) {
       list = list.filter(h => h.h !== '𥩚')
     }
+    // 䏕 holds 王 in its J form only; Sans and Serif draw 壬, as in its G, K and T forms.
+    if (written === '王' && (this.fontStyle === 'sans' || this.fontStyle === 'serif')) {
+      list = list.filter(h => h.h !== '䏕')
+    }
     // TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use REGULAR_MEN (闸) instead.
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
