@@ -74,7 +74,7 @@ def yen_points(points: list[np.ndarray], boxes: list[Box], frame: Box) -> list[t
     width = sum(b - a for a, b in spans)
     grow_upper = BAR * (frame[3] - frame[1]) - (y1 - (floor + under) / 2)
     grow_lower = grow_y - grow_upper
-    if not (width > 0 and upper[1] > upper[0] and lower[1] > lower[0]
+    if not (all(b > a for a, b in spans) and upper[1] > upper[0] and lower[1] > lower[0]
             and grow_x >= 0 and grow_upper >= 0 and grow_lower >= 0):
         return None
 
@@ -257,7 +257,8 @@ def yen_cells(node: object, cell: Box = (0.0, 0.0, 1.0, 1.0)) -> list[Box]:
         return cell[0] + a * width, cell[1] + b * height, cell[0] + c * width, cell[1] + d * height
 
     twin = yen_twin(node)
-    stands = op == "⿱" and (children[last] == "円" or jiong_lid(children[last]) == "円" or (twin is not None and twin[1] == "円"))
+    stands = op in ("⿱", "⿳") and (
+        children[last] == "円" or jiong_lid(children[last]) == "円" or (twin is not None and twin[1] == "円"))
     out: list[Box] = []
     for i, child in enumerate(children):
         if i == last and stands:

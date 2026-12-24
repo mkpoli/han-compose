@@ -5417,7 +5417,8 @@ class Composer:
             return None
         if not hasattr(self, "_yen_opened"):
             qing, frame = self.font.glyph("靑"), self.font.glyph("冂")
-            opened = yen_points([c.light for c in qing.contours], [c.box for c in qing.contours], frame.box)
+            drawn = qing is not None and frame is not None and qing.contours and frame.contours
+            opened = yen_points([c.light for c in qing.contours], [c.box for c in qing.contours], frame.box) if drawn else None
             self._yen_opened = opened and Part([
                 replace(qing.contours[i], light=qing.contours[i].light + shift, heavy=qing.contours[i].heavy + shift,
                         width=qing.contours[i].width, weigh=None)

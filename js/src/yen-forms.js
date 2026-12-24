@@ -92,7 +92,7 @@ export function yenFromQing(glyph, frame) {
   const width = spansX.reduce((sum, [a, b]) => sum + b - a, 0)
   const bar = frame[3] - BAR * (frame[3] - frame[1])
   const growUpper = (frame[3] - bar) - (y1 - (floor + under) / 2), growLower = growY - growUpper
-  if (!(width > 0 && upper[1] > upper[0] && lower[1] > lower[0] && growX >= 0 && growUpper >= 0 && growLower >= 0)) return null
+  if (!(spansX.every(([a, b]) => b > a) && upper[1] > upper[0] && lower[1] > lower[0] && growX >= 0 && growUpper >= 0 && growLower >= 0)) return null
   const share = (/** @type {number} */ v, /** @type {number[]} */ [a, b]) => Math.max(0, Math.min(1, (v - a) / (b - a)))
   const shift = (/** @type {number} */ x, /** @type {number} */ y) => {
     // The hook stays whole under the right leg.
@@ -112,6 +112,9 @@ export function yenFromQing(glyph, frame) {
   })
 }
 
+/** Whether a node's operator carries a modifier, which says how its parts are drawn. @param {any} node */
+const noted = node => Boolean(node.note)
+
 /**
  * What a lid under 冂 or 𰀃 draws, in every face: ⿵冂丄 is 円 and ⿵冂亠 holds a dot over a bar;
  * under 𰀃 each stands below 一. Null for any other description.
@@ -119,9 +122,9 @@ export function yenFromQing(glyph, frame) {
  * @returns {any}
  */
 export function jiongLid(node) {
-  if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿵' || (node[1] !== '冂' && node[1] !== '𰀃')) return null
+  if (!Array.isArray(node) || noted(node) || node.length !== 3 || node[0] !== '⿵' || (node[1] !== '冂' && node[1] !== '𰀃')) return null
   const child = node[2]
-  const dotBar = Array.isArray(child) && child.length === 3 && child[0] === '⿱' && child[1] === '丶'
+  const dotBar = Array.isArray(child) && !noted(child) && child.length === 3 && child[0] === '⿱' && child[1] === '丶'
     && (child[2] === '㇐' || child[2] === '一')
   if (child !== '亠' && child !== '丄' && !dotBar) return null
   const foot = child === '丄' ? '円' : ['⿵', '冂', dotBar ? child : DOT_BAR]
@@ -130,8 +133,8 @@ export function jiongLid(node) {
 }
 
 /** Whether a node is a dot over a bar inside 冂. @param {any} node */
-const isDotted = node => Array.isArray(node) && node[0] === '⿵' && node[1] === '冂' && Array.isArray(node[2])
-  && node[2][0] === '⿱' && node[2][1] === '丶' && (node[2][2] === '㇐' || node[2][2] === '一')
+const isDotted = node => Array.isArray(node) && !noted(node) && node[0] === '⿵' && node[1] === '冂' && Array.isArray(node[2])
+  && !noted(node[2]) && node[2][0] === '⿱' && node[2][1] === '丶' && (node[2][2] === '㇐' || node[2][2] === '一')
 
 /**
  * A stack standing on ⿵冂亠, with 円 in its place, and the foot it is to stand on: ⿱𥫗⿱龶⿵冂亠 as
@@ -140,7 +143,7 @@ const isDotted = node => Array.isArray(node) && node[0] === '⿵' && node[1] ===
  * @returns {{ twin: any, foot: any } | null}
  */
 export function yenTwin(node) {
-  if (!Array.isArray(node) || node.length !== 3 || node[0] !== '⿱') return null
+  if (!Array.isArray(node) || noted(node) || node.length !== 3 || node[0] !== '⿱') return null
   const below = jiongLid(node[2]) ?? node[2]
   if (node[1] === '𦬒' && Array.isArray(below) && below.length === 3 && below[0] === '⿱' && below[1] === '一'
     && (below[2] === '円' || isDotted(below[2]))) {
@@ -210,7 +213,7 @@ export function yenCells(node, cell = [0, 0, 1, 1]) {
   const [op, ...children] = node, last = children.length - 1
   const within = (/** @type {number[]} */ [a, b, c, d]) => [cell[0] + a * (cell[2] - cell[0]), cell[1] + b * (cell[3] - cell[1]),
     cell[0] + c * (cell[2] - cell[0]), cell[1] + d * (cell[3] - cell[1])]
-  const stands = op === '⿱' && (children[last] === '円' || jiongLid(children[last]) === '円' || yenTwin(node)?.foot === '円')
+  const stands = (op === '⿱' || op === '⿳') && (children[last] === '円' || jiongLid(children[last]) === '円' || yenTwin(node)?.foot === '円')
   return children.flatMap((child, i) => {
     if (i === last && stands) return [within([0, 0, 1, 0.75])]
     if (op === '⿰' || op === '⿲') return yenCells(child, within(i === 0 ? [0, 0, 0.5, 1] : i === last ? [0.4, 0, 1, 1] : [0.25, 0, 0.75, 1]))

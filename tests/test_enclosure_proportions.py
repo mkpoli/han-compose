@@ -92,7 +92,7 @@ def test_unseen_covering_outer_expands_to_the_face_and_oversized_stays():
         layout = SimpleNamespace(predict=lambda *args: [squashed, inner], table=table)
         return SimpleNamespace(exclude=set(), face=face, layout=layout,
                                _KANGXI_YU=frozenset(),
-                               _form_proxy=lambda *args: None,
+                               _form_proxy=lambda *args: None, _barred_proxy=lambda *args: None,
                                _form_bases=lambda *args: (), _lower_right_frame=lambda *args: None)
 
     boxes = C.Composer._learned_boxes(composer(True), "⿵", ["𰀃", "亠"], None)
@@ -213,6 +213,7 @@ def test_a_foot_written_as_yen_is_found_and_one_written_as_yue_is_not():
     assert yen_cells("箐") == []
     assert len(yen_cells(("⿻", ("⿱", "𥫗", qing), "木"))) == 1
     assert len(yen_cells(("〾", ("⿸", ("⿱", "𥫗", qing), "木")))) == 1
+    assert yen_cells(("⿳", "艹", "龶", "円")) == [(0, 0, 1, 0.75)]
 
 
 def test_a_part_under_a_corner_is_let_out_over_the_open_sides_only():

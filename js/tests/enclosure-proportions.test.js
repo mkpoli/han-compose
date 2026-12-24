@@ -197,6 +197,8 @@ it('finds a foot written as 円 and leaves one written as 月', () => {
   expect(yenCells('箐')).toEqual([])
   expect(yenCells(['⿻', ['⿱', '𥫗', qing], '木'])).toHaveLength(1)
   expect(yenCells(['〾', ['⿸', ['⿱', '𥫗', qing], '木']])).toHaveLength(1)
+  expect(yenCells(['⿳', '艹', '龶', '円'])).toEqual([[0, 0, 1, 0.75]])
+  expect(jiongLid(Object.assign(['⿵', '冂', '丄'], { note: '1' }))).toBeNull()
 })
 
 it('lets a part under ⿸ out over the open sides only', () => {
