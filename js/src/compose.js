@@ -9106,22 +9106,30 @@ export class Composer {
     return this.excluded(like) ? null : like
   }
 
+  /** The operand whose record the learned layout reads for `child` at `i` under `op`. */
+  layoutKey(op, i, child) {
+    const place = this.slot(op, i), raw = keyOf(child)
+    // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
+    // the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing its base (术).
+    const like = this.shapeProxy(child) || this.formProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
+    const resolved = like || this.renderKey(child)
+    const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
+    // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
+    // then its normalized/spelled character, then that character's positional forms in `place`.
+    const candidates = [...(like ? [] : [raw]), normalized, ...this.formsIn(normalized, place), ...(like ? [] : this.formsIn(raw, place))]
+    return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
+  }
+
+  /** Whether the learned layout has a usual box for `child` at `i` under `op`; without one its box is a guess. */
+  laidOut(op, i, child) {
+    return !!this.rec(this.layoutKey(op, i, child))?.u?.[this.slot(op, i)]
+  }
+
   /** Both operands' boxes in the em, as the learned layout sets them. A construct that is drawn has
    *  no character of its own, and is read as the character it is a shape of (`like`). */
   predict(op, children) {
     const places = [this.slot(op, 0), this.slot(op, 1)]
-    const keys = children.map((child, i) => {
-      const place = places[i], raw = keyOf(child)
-      // A positional form the layout has hardly seen in its place is laid out as its base: ⿱X朩 takes
-      // the boxes of ⿱X木, and a compound built with one (⿺朩丶) as the character writing its base (术).
-      const like = this.shapeProxy(child) || this.formProxy(child) || this.formBases(op, i, child)[0] || this.strokeProxy(child, place) || this.layoutAlias(child, place)
-      const resolved = like || this.renderKey(child)
-      const normalized = resolved === '⺿' || resolved === '⻀' || resolved === '卝' ? '艹' : resolved
-      // Match Python's lookup order: literal key first (unless `like` maps it to a construct or a base form),
-      // then its normalized/spelled character, then that character's positional forms in `place`.
-      const candidates = [...(like ? [] : [raw]), normalized, ...this.formsIn(normalized, place), ...(like ? [] : this.formsIn(raw, place))]
-      return candidates.find(alt => this.rec(alt, false)?.u?.[place]) ?? normalized
-    })
+    const keys = children.map((child, i) => this.layoutKey(op, i, child))
     const given = children.map((child, i) => this.subtreeRecord(child, this.rec(keys[i])))
     const records = given.map((record, i) => this.withUsual(keys[i], places[i], record))
     const { boxes, spread } = forwardWithSpread(this.layout, features(this.layout, op, records, places))
@@ -9257,7 +9265,7 @@ export class Composer {
     let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region) {
-      const unseenOuter = C.COVERING.includes(op) && !this.rec(keyOf(children[0]))?.u?.[this.slot(op, 0)]
+      const unseenOuter = C.COVERING.includes(op) && !this.laidOut(op, 0, children[0])
       const jiongBarInner = op === '⿵' && children[0] === '冂' && (children[1] === '亠'
         || (Array.isArray(children[1]) && children[1][0] === '⿱' && children[1].length === 3
           && children[1][1] === '丶' && (children[1][2] === '㇐' || children[1][2] === '一')))
@@ -9426,7 +9434,7 @@ export class Composer {
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
       // beyond STRETCH is no form for that place (示's square glyph in a left column); 身 also takes
       // the left column's narrow form from 射, 躬 or 躭.
-      const unseenEnclosed = C.COVERING.includes(op) && i === 1 && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+      const unseenEnclosed = C.COVERING.includes(op) && i === 1 && opening && !this.laidOut(op, 1, child)
         && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
       if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
         && !(op === '⿰' && i === 0 && keyOf(child) === '身' && this.hasLeftBody(child))
@@ -9493,7 +9501,7 @@ export class Composer {
             : null
           const kept = kanaCavity || (op !== '⿴' && typeof child === 'string')
             ? null : this.keptRoom(op, children[0], groups[0], box)
-          const unseenInner = !kanaCavity && !useSingleCavity && C.COVERING.includes(op) && !kept && opening && !this.rec(keyOf(child))?.u?.[this.slot(op, 1)]
+          const unseenInner = !kanaCavity && !useSingleCavity && C.COVERING.includes(op) && !kept && opening && !this.laidOut(op, 1, child)
           const undersized = unseenInner && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
           const tight = !kept && opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST
           const grid = tight ? this.gridTree(child) : null
