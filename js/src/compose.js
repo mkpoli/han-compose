@@ -71,7 +71,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, openedRoom, wallBar, yenCells, yenFoot, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenSpread, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
@@ -4590,6 +4590,16 @@ export class Composer {
         walk(stacked.base, base, false)
         return
       }
+      const yen = editable.yenLeafParts(node, region, atRoot)
+      if (yen) {
+        // Under another part, which may hold a lid of its own, that part keeps the box its stack on 円 gives it.
+        const held = yen.filter(p => p.rccGroup && p.rccGroup === yen.at(-1).rccGroup), stack = held.length < yen.length && yenTwin(node)
+        const count = new Set(held.flatMap(p => Array.from({ length: p.rccLeafCount ?? 1 }, (_, i) => p.rccLeaf + i))).size, start = out.length
+        if (stack) { walk(stack.twin, region, atRoot); out.length = start + leafTexts(node).length - count }
+        const boxes = rccLeafBoxes(held, stack ? count : leafTexts(node).length)
+        for (const box of boxes) out.push({ index: out.length, box, empty: false })
+        return
+      }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
       const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
@@ -6196,9 +6206,12 @@ export class Composer {
 
   drawNode(node, region, atRoot = false, sideBySide = false, regroup = true) {
     const crown = Array.isArray(node) ? node[CROWN] : undefined
-    const lid = this.separate ? null : jiongLid(node)
-    if (lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
-      && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch))) return this.node(lid, region, atRoot, sideBySide)
+    if (this.separate) {
+      const apart = this.yenLeafParts(node, region, atRoot)
+      if (apart) return apart
+    }
+    const lid = this.separate ? null : this.drawnLid(node)
+    if (lid) return this.node(lid, region, atRoot, sideBySide)
     const onFoot = this.yenFootParts(node, region, atRoot)
     if (onFoot) return onFoot
     const shrine = shrineJadeParts(this, node, region)
@@ -9431,6 +9444,15 @@ export class Composer {
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       if (part && child === '円' && this.yenFits(box)) part = null
+      if (!part && child === '円' && op === '⿱' && i === 1 && !region && this.glyphRecord('靑')?.v === 1 && !this.yenFits(box)) {
+        // With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.
+        const yen = this.yenForFeet(), seat = yen && yenSpread(yen.box, box)
+        if (yen && yen.box[2] - yen.box[0] < box[2] - box[0]
+          && Math.max((box[3] - box[1]) / (yen.box[3] - yen.box[1]), stretchOf(yen.box, seat)) <= C.STRETCH) {
+          groups.push([placed(derived(yen.glyph, yen.contours, yen.box), yen.box, seat, this.ink('靑'), 'learned 靑')])
+          continue
+        }
+      }
       const door = op === '⿸' && i === 1 && groups[0].length === 1 && this.doorForm(op, children[0])
       if (door && !tianLength(child)) {
         const seat = underDoor(box, /** @type {any} */ (doorFrame(this.fontStyle, children[0])), groups[0][0].source, groups[0][0].target)
@@ -9660,7 +9682,9 @@ export class Composer {
         const s = stretchOf(source.box, box)
         if (!(C.HOST_SNAP < s && s <= C.HOST_EXTENT)) {
           const across = 1 - this.AXIS[op]
+          const asked = box
           box = [0, 1, 2, 3].map(k => k % 2 === across ? source.box[k] : box[k])
+          if (child === '円' && op === '⿱') box = yenSpread(source.box, asked)
         }
       }
       // Never thicken a single horizontal bar (一, ㇐) vertically past its donor stroke height in a stack.
@@ -10079,8 +10103,8 @@ export class Composer {
     if (['円', '靑'].some(ch => this.excluded(ch))) return null
     const qing = this.glyph('靑'), own = this.drawnGlyph('円')
     const cut = qing && yenFoot(qing)
-    if (cut && cut.bar !== null) return { contours: cut.foot.map(i => qing.contours[i]), box: cut.box }
-    return own && { contours: own.contours, box: tightBox(own) }
+    if (cut && cut.bar !== null) return { glyph: qing, contours: cut.foot.map(i => qing.contours[i]), box: cut.box }
+    return own && { glyph: own, contours: own.contours, box: tightBox(own) }
   }
 
   /** Wherever `tree` stands a part on 円 and the glyph or the cut drawing it stands on 月 instead
@@ -10113,30 +10137,147 @@ export class Composer {
     }
   }
 
-  /** A stack on ⿵冂亠 whose twin on 円 is a character of the font (⿱艹⿱龶⿵冂亠 beside 菁): the
-   *  strokes above the foot are that glyph's, and the new foot fills the box of the one it had. */
-  yenFootParts(node, region, atRoot) {
-    const twin = this.separate ? null : yenTwin(node)
-    if (!twin || ['冂', '亠', '丄', '円', '一', '丶', '𦬒', '𰀃'].some(ch => this.excluded(ch))) return null
+  /** What a lid under 冂 or 𰀃 draws (`jiongLid`), where this face has every part of it. */
+  drawnLid(node) {
+    const lid = jiongLid(node)
+    return lid && !['冂', '𰀃', '亠', '丄', '円', '一', '丶'].some(ch => this.excluded(ch))
+      && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch)) ? lid : null
+  }
+
+  /** A lid under 冂 or 𰀃, or a stack on ⿵冂亠, drawn as `drawNode` draws it in one piece but with
+   *  every written operand apart. Null where the drawing cannot be divided among them. */
+  yenLeafParts(node, region, atRoot) {
+    const stacked = yenTwin(node), lid = this.drawnLid(stacked ? node[2] : node)
+    if (!stacked && !lid || !this.yenAllowed()) return null
+    const grass = Boolean(stacked) && node[1] === '𦬒', foot = stacked ? stacked.foot : lid[0] === '⿱' ? lid[2] : lid
+    const twin = stacked ?? yenTwin(lid) ?? { twin: lid, foot }
+    const whole = Object.create(this)
+    whole.separate = false
+    const stack = whole.yenStack(twin, region, atRoot)
+    if (!stack) return null
+    let above = this.yenAbove(twin.twin, stack, region, atRoot)
+    if (!above) return null
+    // Which operands are written below the frame: 亠 is one, ⿱丶㇐ is two.
+    let holder = node
+    while (holder[0] === '⿱') {
+      holder = holder[2]
+      if (holder[1] === '𦬒') return null
+    }
+    const written = Array.isArray(holder[2]) ? 2 : 1, joined = grass || !stacked
+    const base = grass ? 1 : 0, group = { key: keyOf(joined ? node : holder) }
+    const own = (part, rccLeaf) => Object.assign(part, { rccGroup: group, rccLeaf })
+    let below
+    if (foot === '円') {
+      const divided = part => {
+        const pieces = splitYen(part, this.glyph('冂'), this.glyph('一'))
+        return pieces ? ['冂', '丄'].map((name, i) => [derived(part, pieces[i]), `${name} from 円`]) : [[part, 'glyph 円']]
+      }
+      if (divided(stack.yen.part).length < 2) return null
+      below = [Object.assign(own({ ...stack.yen }, base), { rccLeafCount: 2, leafParts: divided })]
+    } else {
+      below = this.dottedFoot(foot, stack)
+      if (below?.length !== 3) return null
+      ;[base, base + 1, base + written].forEach((leaf, i) => own(below[i], leaf))
+    }
+    // The bar over 冂 is the frame's own: 𰀃 is written with it.
+    if (!grass && holder[1] === '𰀃') {
+      if (above.length < (stacked ? 2 : 1)) return null
+      own(above.at(-1), 0)
+    }
+    if (grass) {
+      const cross = above.at(-1)
+      const divided = part => {
+        const pieces = splitLowestBar(part)
+        // Bars too close to part stay together with the strokes of 𦬒.
+        return pieces ? ['𦬒', '𰀃'].map((name, i) => [derived(part, pieces[i]), `${name} from 龶`]) : [[part, '𦬒 from 龶']]
+      }
+      if (above.length < 2) return null
+      above = above.map(part => own(part, 0))
+      Object.assign(above.at(-1), { rccLeafCount: 2, leafParts: divided })
+      if (!cross.part?.contours?.length) return null
+    }
+    return [...above, ...below]
+  }
+
+  /** The operands above the foot of `stack`, apart: the strokes of the whole drawing where they can be
+   *  told from one another, else each as it is drawn alone, together filling the same box. */
+  yenAbove(twin, stack, region, atRoot) {
+    const over = [...stack.before, ...(stack.top ? [stack.top] : []), ...stack.after]
+    if (!Array.isArray(twin) || !over.length) return over
+    const operands = [twin[1], ...(Array.isArray(twin[2]) ? [twin[2][1]] : [])]
+    if (operands.every(child => typeof child === 'string')) {
+      if (over.length === operands.length) return over
+      if (over.length === 1 && operands.length === 2) {
+        const [whole] = over, sides = splitStack(whole.part.contours)
+        if (sides) return sides.map(held => {
+          const part = cutContours(whole.part, held)
+          return { ...whole, part, source: part.box, target: mapped(part.box, whole.source, whole.target) }
+        })
+      }
+    }
+    let apart
+    try { apart = this.node(twin, region, atRoot) } catch (error) {
+      if (error instanceof LookupError) return null
+      throw error
+    }
+    apart = apart.slice(0, -1)
+    if (!apart.length) return null
+    const from = bounds(apart), to = bounds(over)
+    for (const part of apart) part.target = mapped(part.target, from, to)
+    return apart
+  }
+
+  /** Whether every part a lid under 冂 or a stack on one is drawn from may be used. */
+  yenAllowed() {
+    return !['冂', '亠', '丄', '円', '一', '丶', '𦬒', '𰀃'].some(ch => this.excluded(ch))
+  }
+
+  /** ⿵冂亠, or a stack on it, as its twin on 円 is drawn whole (⿱艹⿱龶⿵冂亠 beside 菁): the parts
+   *  above the foot, the box the foot fills, how high in it the bar stands, and the 円 itself. Null
+   *  where the lowest part neither is a 円 nor stands on one. */
+  yenStack(twin, region, atRoot) {
     let parts
     try { parts = this.node(twin.twin, region, atRoot) } catch (error) {
       if (error instanceof LookupError) return null
       throw error
     }
-    if (twin.foot === '円') return parts
+    if (parts.some(p => p.leafParts || !p.part?.contours?.length)) return null
     // The foot is the lowest part's: 呂 over 円 has a lower 口 that is none.
     const floor = Math.min(...parts.map(p => p.target[1]))
-    const at = parts.findIndex(p => p.target[1] === floor && p.origin.startsWith('glyph ') && yenFoot(p.part))
+    const at = parts.findIndex(p => p.target[1] === floor && (p.origin.startsWith('glyph ') && yenFoot(p.part) || yenBar(p.part) !== null))
     if (at < 0) return null
-    const whole = parts[at], cut = yenFoot(whole.part)
-    const seat = box => mapped(box, whole.source, whole.target)
-    const box = seat(cut.box), top = cutContours(whole.part, cut.top)
-    const frame = this.glyph('冂')
+    const whole = parts[at], cut = yenFoot(whole.part), seat = box => mapped(box, whole.source, whole.target)
+    const piece = part => ({ ...whole, part, source: part.box, target: seat(part.box) })
+    if (!cut) return { parts, before: parts.slice(0, at), after: parts.slice(at + 1), top: null, box: seat(tightBox(whole.part)), bar: yenBar(whole.part), yen: whole }
+    const own = this.yenForFeet()
+    // A 月 there becomes the 円 of the face, whose bar then stands where 円 has it.
+    const contours = cut.bar !== null ? cut.foot.map(i => whole.part.contours[i]) : own && onYen(whole.part, cut, own)?.slice(cut.top.length)
+    if (!contours) return null
+    return { parts, before: parts.slice(0, at), after: parts.slice(at + 1), top: piece(cutContours(whole.part, cut.top)),
+      box: seat(cut.box), bar: cut.bar ?? yenBar(own), yen: piece(derived(whole.part, contours)) }
+  }
+
+  /** The 円 of `stack` as 冂, with its legs and roof as thick, round the operands of a dotted foot. */
+  dottedFoot(foot, { box, bar, yen }) {
+    const frame = this.glyph('冂'), old = yen.part, seat = tightBox(old)
     if (!frame) return null
-    const outer = [placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
-    const inner = this.topFrameInner('⿵', twin.foot.slice(1), outer, box, cut.bar)
-    if (!inner) return null
-    return [...parts.slice(0, at), { ...whole, part: top, source: top.box, target: seat(top.box) }, ...parts.slice(at + 1), ...outer, ...inner]
+    const contours = onYen(old, { top: [], foot: old.contours.map((_, i) => i), box: seat }, { contours: frame.contours, box: tightBox(frame) })
+    const part = contours && derived(frame, contours)
+    const outer = [part ? { ...yen, part, source: part.box, target: mapped(part.box, yen.source, yen.target), origin: 'glyph 冂' }
+      : placed(frame, tightBox(frame), box, this.ink('冂'), 'glyph 冂')]
+    const inner = this.topFrameInner('⿵', foot.slice(1), outer, box, bar)
+    return inner && [...outer, ...inner]
+  }
+
+  /** ⿵冂亠 as large as 円, and a stack on it with the strokes and the proportions of its twin. */
+  yenFootParts(node, region, atRoot) {
+    const twin = this.separate ? null : yenTwin(node)
+    if (!twin || !this.yenAllowed()) return null
+    const stack = this.yenStack(twin, region, atRoot)
+    if (!stack) return null
+    if (twin.foot === '円') return stack.parts
+    const foot = this.dottedFoot(twin.foot, stack)
+    return foot && [...stack.before, ...(stack.top ? [stack.top] : []), ...stack.after, ...foot]
   }
 
   /** Simple top frames keep the incoming in their opening, including a bar's full width.
@@ -10169,6 +10310,8 @@ export class Composer {
           const own = at >= 0 ? cutContours(dan, [at]) : null
           const dotGlyph = own ?? (!this.excluded('丶') ? this.glyph('丶') : null)
           if (barGlyph && dotGlyph) {
+            // A frame stretched to a flat cell keeps its stems, which moves its legs: settle them first.
+            for (const p of outer) if (!p.stemStretched && p.origin?.startsWith('glyph ') && applyStemPreservingStretch(p, this.fontStyle)) p.stemStretched = true
             const barCy = barAt === null ? ry0 + 0.48 * rh : outerBox[1] + barAt * outerH
             const bar = wallBar(barGlyph, outer, outerBox, barCy, Math.min(1, outerH / 760))
             if (!bar) return null
@@ -10178,7 +10321,7 @@ export class Composer {
             const uh = Math.max(ry1 - by1, 1)
             const dotW = Math.max(dotGlyph.box[2] - dotGlyph.box[0], 1)
             const dotH = Math.max(dotGlyph.box[3] - dotGlyph.box[1], 1)
-            const scale = own ? Math.min((0.45 * rw) / dotW, (0.72 * uh) / dotH, 1.15) : Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
+            const scale = own ? Math.min((0.45 * rw) / dotW, (dotShare(uh / this.stem0[1][0]) * uh) / dotH, 1.15) : Math.min((0.38 * rw) / dotW, (0.58 * uh) / dotH)
             const w = dotW * scale, h = dotH * scale
             const cx = (rx0 + rx1) / 2, cy = by1 + 0.52 * uh
             const dotPart = placed(dotGlyph, dotGlyph.box, [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], this.ink('丶'), 'glyph 丶')

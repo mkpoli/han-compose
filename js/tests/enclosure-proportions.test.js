@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid, openedRoom, yenCells, yenTwin } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, openedRoom, splitLowestBar, splitStack, splitYen, yenCells, yenSpread, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -203,4 +203,47 @@ it('finds a foot written as 円 and leaves one written as 月', () => {
 
 it('lets a part under ⿸ out over the open sides only', () => {
   expect(openedRoom([364, 15, 811, 622], [315, -51, 886, 655])).toEqual([364, -51, 886, 622])
+})
+
+it('divides 円 and 龶 between the operands that write them', () => {
+  const glyph = boxes => {
+    const contours = boxes.map(([a, b, c, d]) => {
+      const light = [a, b, a, d, c, d, c, b]
+      return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light, heavy: light }
+    })
+    return { box: [0, 0, 800, 900], contours }
+  }
+  const frame = [[0, 0, 60, 900], [740, 0, 800, 900], [0, 840, 800, 900]], inner = [[0, 420, 800, 460], [370, 420, 430, 860]]
+  const written = splitYen(glyph([...frame, ...inner]), null, null)
+  expect(written.map(part => part.length)).toEqual([3, 2])
+  const [above, below] = splitLowestBar(glyph([[0, 0, 800, 60], [100, 300, 700, 360], [100, 600, 700, 660], [370, 0, 430, 900]]))
+  const span = part => part.flatMap(c => [...c.light].filter((_, i) => i % 2))
+  expect(Math.min(...span(above))).toBeGreaterThan(60)
+  expect(Math.max(...span(below))).toBeLessThan(300)
+})
+
+it('draws 丄 and 亠 under 冂 alike whether or not the operands stay apart', async () => {
+  const drawn = { 冂: character('冂', [[0, 0, 60, 800], [740, 0, 800, 800], [0, 740, 800, 800]]),
+    円: character('円', [[0, 0, 60, 800], [740, 0, 800, 800], [0, 740, 800, 800], [0, 380, 800, 420], [370, 380, 430, 800]]),
+    一: character('一', [[0, 380, 800, 420]]), 丶: character('丶', [[300, 300, 500, 500]]),
+    亠: character('亠', [[0, 380, 800, 420], [370, 420, 430, 600]]), 丄: character('丄', [[0, 0, 800, 40], [370, 0, 430, 600]]) }
+  for (const sequence of ['⿵冂丄', '⿵冂亠']) {
+    const apart = await compose(await makeSource(sequence, drawn), sequence, { separate: true })
+    expect([...new Set(apart.parts.map(p => p.leaf))]).toEqual([0, 1])
+  }
+  const stacked = await makeSource('⿱⿵冂亠⿵冂亠', drawn)
+  expect(new Composer(stacked.store(), { separate: true }).sketch('⿱⿵冂亠⿵冂亠')).toHaveLength(4)
+})
+
+it('円 at the foot of a stack stands midway between its cut and its cell, and never past the cut', () => {
+  expect(yenSpread([200, 0, 600, 400], [0, 10, 900, 500])).toEqual([150, 10, 750, 500])
+  expect(yenSpread([200, 0, 600, 400], [300, 10, 500, 500])).toEqual([200, 10, 600, 500])
+})
+
+it('⿵冂亠 has 円 for its twin, and the strokes over a foot part into the operands written there', () => {
+  expect(yenTwin(['⿵', '冂', ['⿱', '丶', '㇐']])).toEqual({ twin: '円', foot: ['⿵', '冂', ['⿱', '丶', '㇐']] })
+  const box = (x0, y0, x1, y1) => ({ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: [x0, y0, x0, y1, x1, y1, x1, y0], heavy: [x0, y0, x0, y1, x1, y1, x1, y0] })
+  const head = [box(0, 850, 900, 900), box(200, 800, 250, 950)], body = [box(100, 700, 800, 740), box(0, 500, 900, 540), box(430, 500, 470, 780)]
+  expect(splitStack([...head, ...body])).toEqual([[0, 1], [2, 3, 4]])
+  expect(splitStack([...head, ...body, box(430, 700, 470, 900)])).toBeNull()
 })
