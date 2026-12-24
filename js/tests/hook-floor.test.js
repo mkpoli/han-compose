@@ -641,6 +641,16 @@ it('cuts the frame and the bay from the native enclosure with the most room', ()
   const countered = cut(['countered'], true)
   expect(countered.parts[0].part.contours).toHaveLength(2)
   expect(countered.room.map(Math.round)).toEqual([600, 400, 900, 900])
+  // A host is passed over where strokes of the part inside stand in for the frame's missing ones.
+  glyphs.few = partOf(character('', [...joined, [380, 110, 420, 180], [530, 110, 570, 300], [750, 110, 900, 820]]).G)
+  expect(cut(['few'], true)).toBeNull()
+  // A dot over the frame's bar is the frame's, though it starts right of the others.
+  glyphs.dotted = partOf(character('', [[100, 0, 170, 640], [40, 640, 460, 720], [350, 740, 420, 800], [280, 0, 960, 70], [560, 110, 930, 180], [700, 110, 760, 820]]).G)
+  glyphs.bare = partOf(character('', [...frame, [60, 740, 120, 800], [200, 740, 260, 800], [350, 740, 420, 800]]).G)
+  const dotted = cut(['dotted'], true)
+  expect(dotted.parts[0].part.contours).toHaveLength(4)
+  expect(dotted.room.map(Math.round)).toEqual([560, 110, 930, 820])
+  glyphs.bare = bare
   // One whose bar runs on over the bay is joined to the part inside too.
   glyphs.fused = partOf(character('', [[40, 640, 800, 720], ...frame.slice(1), ...wide]).G)
   expect(cut(['fused'], true)).toBeNull()

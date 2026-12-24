@@ -5231,14 +5231,22 @@ export class Composer {
           const within = light.filter((x, i) => !(i % 2) && inside([x, light[i + 1]], ring))
           return within.length > light.length / 4
         })
-        left = others.filter(x => left.includes(x) || held(host.contours[x.i].light))
+        // So does a stroke that ends short of the frame's own shoulder (the right dot of 光).
+        const shoulder = Math.max(...around.map(ring => Math.max(...ring.filter((x, i) => !(i % 2) && ring[i + 1] > hy0 + 0.40 * hh))))
+        left = others.filter(x => left.includes(x) || x.b[2] <= shoulder || held(host.contours[x.i].light))
         inner = others.filter(x => !left.includes(x))
       }
       if (!parted && !(merged && left.length < need - 1 && inner.length && splits(left, inner))) continue
-      // A frame stroke that rises over the bay is joined to the part inside as well.
+      // A frame with ink in the bay has kept a stroke of the part inside: it rises over the bay, or
+      // stands on the floor short of the hook. Clean floors reach 0.17 of the height at most, and
+      // those with a stroke left on them 0.26 or more, in all six faces.
       if (edge < 0.38 && [sweepIdx, ...left.map(x => x.i)].some(k => {
         const { light } = host.contours[k]
-        return light.some((x, i) => !(i % 2) && x > hx0 + 0.62 * hw && light[i + 1] > hy0 + 0.40 * hh)
+        return light.some((v, i) => {
+          if (i % 2) return false
+          const x = (v - hx0) / hw, y = (light[i + 1] - hy0) / hh
+          return y > 0.40 ? x > 0.62 : y > 0.20 && x > 0.52 && x < 0.86
+        })
       })) continue
       const room = union(inner.map(x => x.b))
       const roomArea = (room[2] - room[0]) * (room[3] - room[1])
