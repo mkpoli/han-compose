@@ -28,8 +28,8 @@ DRAWN = 1.5
 #: The strokes a level foot stands above the lowest point of the glyph, and those over which it leaves
 #: the pressed strokes, or the share of a short one's length.
 LIFT, BLEND, LEAVES = 0.25, 2, 0.6
-#: The share of the foot its first slope is read over.
-NIB = 0.2
+#: The share of the foot its first slope is read over, and the slope from which a straight foot's is a stem's.
+NIB, UPRIGHT = 0.2, 4
 #: The cells other ink keeps off the foot of a ㇏.
 CLEAR = 5
 #: In its own thicknesses, how far its tip stands over the foot of a hook and how thick it is still before
@@ -156,7 +156,12 @@ def foot_line(outline: list[np.ndarray], foot: Foot, mask: np.ndarray, corner: t
                                     else np.flatnonzero(body >= SWOLLEN * most)[0])
     if shoulder < 3:
         return plain
-    return Spine(points[0, 0] - cell[0] / 2, plain.end, _measured(points[:shoulder + 1]), float(thick[shoulder]))
+    line = _measured(points[:shoulder + 1])
+    across, up = _point_at(line, np.array([NIB * line[-1, 2]]))[0][0] - line[0, :2]
+    # A straight foot that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
+    if style not in LEVEL and -up > UPRIGHT * across:
+        return plain
+    return Spine(points[0, 0] - cell[0] / 2, plain.end, line, float(thick[shoulder]))
 
 
 def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float | None) -> np.ndarray:

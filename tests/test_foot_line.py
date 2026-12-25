@@ -7,7 +7,7 @@ from han_compose._raster import fill
 
 from han_compose.compose import Contour, Part, Placed, _swept_foot
 from han_compose.foot_line import Spine, finer, foot_line, foot_map
-from han_compose.swept_foot import SIZE, foot_of
+from han_compose.swept_foot import SIZE, Foot, foot_of
 
 # A stroke 60 thick falling at 35° from a stem to the lower right corner of the em, its end cut square.
 THICK, SLOPE, COS = 60, math.tan(math.radians(35)), math.cos(math.radians(35))
@@ -76,6 +76,21 @@ def test_the_underside_of_a_straight_foot_runs_to_its_toe_without_a_dip():
     a, b, c = (under[k:under[:, 1].argmin() - 1 + k] for k in range(3))
     turn = (b - a)[:, 1] * (c - a)[:, 0] - (c - a)[:, 1] * (b - a)[:, 0]
     assert len(turn) and turn.max() < 1
+
+
+def test_a_straight_foot_that_begins_in_the_stem_turning_into_it_has_no_line():
+    def lined(style, falls):
+        # Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.
+        runs = [(120, 134 if i < 40 else 130) for i in range(100)]
+        for i, by in enumerate(falls):
+            runs[99 - i] = (120 - by, 130 - by)
+        empty = np.zeros((160, 160), dtype=bool)
+        aside = np.array([[-9.0, 0], [-5, 0], [-5, 5]])
+        return foot_line([aside], Foot(60, 160, 159, runs, empty), empty, (0, 160), (1, 1), style).line
+
+    assert lined("regular", (8, 6, 4, 2)) is not None
+    assert lined("regular", (110, 70, 30)) is None
+    assert lined("sans", (110, 70, 30)) is not None
 
 
 def test_it_stands_at_the_same_place_whether_its_weight_is_drawn_in_or_still_to_come():

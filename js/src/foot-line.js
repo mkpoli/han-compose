@@ -14,9 +14,10 @@ export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 
  *  foot's fall its shank keeps (`shank`); the most its toe is drawn out where it leaves the shank
  *  (`drawn`); the strokes a level foot stands above the lowest point of the
  *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`); the share of the foot
- *  its first slope is read over (`nib`); the cells other ink keeps off it (`clear`); and, in its own
- *  thicknesses, how far its tip stands over the foot of a hook and how thick it is still before the
- *  hook (`hook`, `even`), and how far the top edge of a hook climbs toward the tip (`climb`). */
+ *  its first slope is read over (`nib`), and the slope from which a straight foot's is a stem's
+ *  (`upright`); the cells other ink keeps off it (`clear`); and, in its own thicknesses, how far its
+ *  tip stands over the foot of a hook and how thick it is still before the hook (`hook`, `even`), and
+ *  how far the top edge of a hook climbs toward the tip (`climb`). */
 const LINE = {
   step: 12,
   smooth: 3,
@@ -30,6 +31,7 @@ const LINE = {
   lift: 0.25,
   blend: 2,
   nib: 0.2,
+  upright: 4,
   clear: 5,
   hook: 1.2,
   climb: 0.35,
@@ -171,12 +173,11 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
       ? body.findLastIndex((t) => t >= LINE.full * most)
       : body.findIndex((t) => t >= LINE.swollen * most))
   if (!(shoulder >= 3)) return plain
-  return {
-    turn: points[0][0] - cell[0] / 2,
-    end: plain.end,
-    line: measured(points.slice(0, shoulder + 1)),
-    thick: thick[shoulder]
-  }
+  const line = measured(points.slice(0, shoulder + 1)),
+    [x, y] = pointAt(line, LINE.nib * line.at(-1)[2])
+  // A straight foot that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
+  if (!(style in LEVEL) && line[0][1] - y > LINE.upright * (x - line[0][0])) return plain
+  return { turn: points[0][0] - cell[0] / 2, end: plain.end, line, thick: thick[shoulder] }
 }
 
 /** The line a foot runs from `from` along `[ux, uy]` to `to`, bending to the slope of its face. */
