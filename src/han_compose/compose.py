@@ -7989,11 +7989,11 @@ class Composer:
 
     def _clear_pressed(self, placed: list[Placed]) -> None:
         """What stands over a swept foot is drawn in from its left where the strokes pressed beside it,
-        which can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING`. Runs on the
-        weighted parts."""
+        which can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING`. Runs once
+        any weight is on the parts."""
         drawn = {id(p) for p in placed}
         for outer, inner in self._held_over:
-            if not all(id(p) in drawn for p in (*outer, *inner)):
+            if not inner or not all(id(p) in drawn for p in (*outer, *inner)):
                 continue
             spare = SQUEEZE * (max(p.target[2] for p in inner) - min(p.target[0] for p in inner))
             # A stroke that hung over its edge is met only once it has moved.
@@ -8197,7 +8197,7 @@ class Composer:
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
-        holds. None where `outer` is no single glyph or has no foot to sweep."""
+        holds. None where `outer` is no single part taken whole from a glyph, or has no foot to sweep."""
         if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith(("glyph", "instance"))
                 or (isinstance(children[0], str) and "\u31c0" <= children[0] <= "\u31ef")):
             return None

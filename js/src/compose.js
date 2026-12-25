@@ -10479,7 +10479,7 @@ export class Composer {
 
   /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
    *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
-   *  Null where `outer` is no single glyph or cut, the layout places nothing, or the glyph has no foot to
+   *  Null where `outer` is no single part taken whole from a glyph, the layout places nothing, or the glyph has no foot to
    *  sweep. */
   sweptUnder(children, outer, region) {
     if (!this.layout?.ops.includes('⿺') || !this.hosted || this.partial) return null
@@ -13916,8 +13916,8 @@ export class Composer {
   }
 
   /** What stands over a swept foot is drawn in from its left where the strokes pressed beside it, which
-   *  can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING` (`_clear_pressed`). Runs on
-   *  the weighted parts. */
+   *  can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING` (`_clear_pressed`). Runs once
+   *  any weight is on the parts. */
   clearPressed(out) {
     const drawn = new Set(out)
     for (const [outer, inner] of this.sweeps) {
