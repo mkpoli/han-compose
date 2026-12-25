@@ -33,3 +33,10 @@ local('does not flatten a top to the proportion of a foot', async () => {
   const [top, bottom] = (await draw('⿰⿱丰女攵')).parts
   expect(top.box[3] / bottom.box[3]).toBeGreaterThan(0.9)
 })
+
+local('cuts the parts a sibling shares from the sibling, and draws the part that differs', async () => {
+  const { origins } = await draw('⿱冖⿰彳⿳亠吕夂')
+  expect(origins.slice(-3)).toEqual(['host 𡕨', 'host 𡕨', 'glyph 夂'])
+  // 𣊽 holds 夂 where ⿰昬⿱攴山 holds 攴.
+  expect((await draw('⿰昬⿱攴山')).parts).toHaveLength(3)
+})

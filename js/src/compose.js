@@ -11381,9 +11381,9 @@ export class Composer {
   }
 
   /** The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for ⿰⿱𫜹⺝攵,
-   *  𡕨 for ⿳亠吕夂). Its proportions are a designer's, and its strokes another face's, so each
-   *  operand is drawn as any other is, from the cut that suits its box best. A pair the learned layout
-   *  knows in both places is left to it.
+   *  𡕨 for ⿳亠吕夂). The operands it shares with `node` are cut from it, as they were designed to
+   *  stand together; cuts of other characters set in the same boxes run into each other. A pair the
+   *  learned layout knows in both places is left to it.
    *  @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingSeats(node, region, sites, group) {
     const op = node[0], children = node.slice(1)

@@ -130,9 +130,12 @@ def test_a_fallback_sibling_lends_its_proportions() -> None:
     group = C.Composer._SIBLING_GROUPS[1]
     assert not comp.font.own("𡕨")
     lid, middle, foot = comp._sibling_seats(("⿳", "亠", "吕", "夂"), comp.face, group)
-    assert foot.origin == "glyph 夂"
+    assert [p.origin for p in (lid, middle, foot)] == ["host 𡕨", "host 𡕨", "glyph 夂"]
     width = comp.face[2] - comp.face[0]
     assert min(p.target[2] - p.target[0] for p in (lid, foot)) > 0.85 * width > middle.target[2] - middle.target[0]
+    # 𣊽 holds 夂 where ⿰昬⿱攴山 holds 攴.
+    seats = comp._sibling_seats(("⿰", "昬", ("⿱", "攴", "山")), comp.face, group)
+    assert seats is None or len(seats) == 3
     # The layout knows 鹿 on the left and 攵 on the right, and needs no sibling.
     assert comp._sibling_seats(("⿰", "鹿", "攵"), comp.face, group) is None
 

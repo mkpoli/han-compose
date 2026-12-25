@@ -7486,10 +7486,10 @@ class Composer:
 
     def _sibling_seats(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
         """The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for
-        ⿰⿱𫜹⺝攵, 𡕨 for ⿳亠吕夂). Its proportions are a designer's, and its strokes another face's,
-        so each operand is drawn as any other is, from the cut that suits its box best. A pair the
-        learned layout knows in both places is left to it, and a style that takes no hosts from a
-        fallback face takes no seats."""
+        ⿰⿱𫜹⺝攵, 𡕨 for ⿳亠吕夂). The operands it shares with `node` are cut from it, as they were
+        designed to stand together; cuts of other characters set in the same boxes run into
+        each other. A pair the learned layout knows in both places is left to it, and a style that takes
+        no hosts from a fallback face takes no seats."""
         op, children = node[0], list(node[1:])
         sites = self._sibling_sites(node, group) if op in AXIS else None
         if sites is None or getattr(getattr(self.font, "style", None), "own_hosts", False):
@@ -7499,6 +7499,7 @@ class Composer:
                 self.layout.saw(self, slot(op, i), key(child), tested) for i, child in enumerate(children)):
             return None
         wanted = {path[0] for path, _ in sites if len(path) == 1}
+        changed = {path[0] for path, _ in sites}
         for repl in self._sibling_leaves(sites, group):
             tree: Node = node
             for (path, _), ch in zip(sites, repl):
@@ -7522,12 +7523,12 @@ class Composer:
                     if leaf is not None:
                         parts.append(leaf)
                         continue
-                    cut = self._host(op, i, child, others, seat)
-                    if cut is None:
+                    # An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
+                    if i in changed:
                         parts.extend(self._node(child, seat))
                         continue
-                    piece = cut[0].pieces[cut[1]]
-                    parts.append(Placed(piece, piece.box, fitted(piece.box, seat), native=self.ink(cut[0].char), origin=f"host {cut[0].char}"))
+                    piece = host.pieces[i]
+                    parts.append(Placed(piece, piece.box, seat, native=self.ink(char), origin=f"host {char}"))
                 return parts
         return None
 
