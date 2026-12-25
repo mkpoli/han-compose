@@ -7029,8 +7029,10 @@ class Composer:
         if frame is None or node[1] in self.exclude or TICK_HOST in self.exclude:
             return None
         # A stack that is a character the face draws (囟) is that character's glyph, with its head as drawn.
+        # One that is being drawn from its parts takes the tick.
         named = self.by_sequence.get(key(node)) if key(node) not in self.spelled else None
-        if named is not None and named not in self.exclude and self.font.glyph(named) is not None and not self._foreign(named):
+        if (named is not None and named not in self._expanding and named not in self.exclude
+                and self.font.glyph(named) is not None and not self._foreign(named)):
             return self._node_parts(node, region, at_root, regroup)
         tick, host = self._cut_stroke(TICK), self.font.glyph(TICK_HOST)
         if tick is None or host is None:

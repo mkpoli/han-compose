@@ -39,6 +39,14 @@ for (const [style, name] of Object.entries(faces)) {
     expect(tick[1] + tick[3]).toBeGreaterThan(frame[1])
   })
 
+  present(`stands a short tick on the frame of 囟 and 囱 drawn from their parts in ${style}`, async () => {
+    for (const sequence of ['⿱㇒龱', '⿱㇒⿴囗夊']) {
+      const [tick, frame] = (await draw(sequence)).map(p => p.box)
+      expect(tick[2]).toBeLessThan(0.35 * frame[2])
+      expect(tick[1] + tick[3]).toBeGreaterThan(frame[1])
+    }
+  })
+
   present(`draws the stems across 冄 as heavy as its legs, each with its operand, in ${style}`, async () => {
     const parts = await draw('⿰镸⿻冄〢')
     expect(parts.map(p => p.leaf)).toEqual([0, 1, 1, 2, 2])

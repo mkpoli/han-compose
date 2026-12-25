@@ -13027,8 +13027,9 @@ export class Composer {
     const frame = !this.hosted ? null : tickedFrame(node, isFrame)
     if (!frame || [node[1], TICK_HOST].some(ch => this.excluded(ch)) || this.forced(node[1])) return null
     // A stack that is a character the face draws (囟) is that character's glyph, with its head as drawn.
+    // One whose parts are kept apart, or that is being drawn from its parts, takes the tick.
     const written = keyOf(node), named = this.spelled.has(written) ? null : this.bySequence(written)
-    if (named && this.drawnGlyph(named)) {
+    if (named && !this.separate && !this.expanding.has(named) && this.drawnGlyph(named)) {
       this.fallen.add(node)
       return null
     }
@@ -13126,6 +13127,7 @@ export class Composer {
     const crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
     // Bars in a narrow box keep their length, which reaches both legs.
     crossing.balanceBox = [bx0, bars.box[1], bx1, bars.box[3]]
+    crossing.lengthOnly = true
     // The frames of one character (册) are one leaf, and so are the strokes that draw one frame.
     if (this.separate) drawn.forEach((parts, i) => parts.forEach((part, k) => { if (k || (i && found.whole)) part.sameLeaf = true }))
     return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]

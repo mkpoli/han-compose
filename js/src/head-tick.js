@@ -53,7 +53,8 @@ export function seatTick({ region, legs, draw, tick, host, ink, bar }) {
   const under = inkAcross(frame, 0, left + w * SEAT.foot)
   if (!under) return null
   const foot = under[1] - SEAT.sink * bar * sy
-  if (foot <= y0) return null
+  // Ink that starts in the lower half of the box is no top bar.
+  if (foot - y0 < (box[3] - y0) / 2) return null
   const grown = [x0, y0, x1, y0 + (box[3] - y0) ** 2 / (foot - y0)]
   for (const part of frame) {
     part.target = mapped(part.target, box, grown)

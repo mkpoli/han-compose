@@ -57,7 +57,8 @@ def seat_tick(region, legs, draw, tick, host, ink: float, bar: float):
     if under is None:
         return None
     foot = under[1] - SINK * bar * sy
-    if foot <= y0:
+    # Ink that starts in the lower half of the box is no top bar.
+    if foot - y0 < (box[3] - y0) / 2:
         return None
     grown = (x0, y0, x1, y0 + (box[3] - y0) ** 2 / (foot - y0))
     for part in frame:
