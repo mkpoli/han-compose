@@ -22,7 +22,12 @@ CURL, HIGH = 0.3, 0.5
 #: The growth over the last `LOOK` columns that ends the foot at a stem or a crossing.
 LOOK, GROW, SLACK = 6, 1.5, 2.5
 #: The foot's least length, and the least one without a hook rises toward its head.
-LEAST, RISE = 0.12, 0.08
+LEAST, RISE = 0.12, 0.07
+#: The thickness, in feet, at which a stroke that never meets another has turned up into its own stem.
+STEEP = 3
+#: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
+#: how far from its tip it is thickest, where a dot is thickest at its end.
+FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
 
 
 @dataclass
@@ -70,13 +75,35 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
             break
+        # A stem can stand within the tip's columns, where it is far taller than any hook (机).
+        if runs and height(run) > HIGH * n:
+            joined = True
+            break
         if tip - c >= TIP * n and height(run) > GROW * min(map(height, runs[-LOOK:])) + SLACK:
             joined = True
             break
         runs.append(run)
     # The growth is noticed a few columns after it begins.
     length = len(runs) - 2
-    # One that leaves no other stroke is a dot (心) or stands apart (八).
+    if not joined or length > 0.9 * n:
+        skip, thin, up = _round(0.1 * n), np.inf, None
+        for i, run in enumerate(runs):
+            if i >= skip:
+                thin = min(thin, height(run))
+            if i >= TIP * n and height(run) > STEEP * thin + SLACK:
+                up = i
+                break
+        if up is not None:
+            joined, length = True, up
+        elif not joined and len(runs) >= FREE[0] * n and runs[0][1] - runs[-1][1] >= FREE[1] * n \
+                and int(np.argmax([height(r) for r in runs])) >= FAT * len(runs):
+            # A ㇏ drawn as a stroke of its own (长) begins beside the strokes it leaves.
+            gap, start, (top, bottom) = _round(BESIDE * n), tip - len(runs) + 1, runs[-1]
+            left = max(0, start - gap)
+            joined = bool(mask[max(0, top - gap):bottom + gap + 1, left:start].any()
+                          or mask[max(0, top - gap):top, left:start + gap].any())
+            length = len(runs)
+    # One that leaves no other stroke is a dot (心) or stands apart.
     if not joined or not LEAST * n <= length <= 0.9 * n:
         return None
     body = runs[:length]

@@ -8,14 +8,18 @@ import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, run
  *  end may change the foot's thickness freely (`tip`); the share of the foot whose end carries more
  *  than the ink followed, and the height it may stand to (`curl`, `high`); the growth over the last
  *  `look` columns that ends the foot at a stem or a crossing (`grow`, `slack`); its least length, and
- *  the least a foot without a hook rises toward its head (`least`, `rise`). */
+ *  the least a foot without a hook rises toward its head (`least`, `rise`); the thickness, in feet, at which
+ *  a stroke that never meets another has turned up into its own stem (`steep`); the length and rise of a
+ *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
+ *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`). */
 const FOOT = {
-  size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.08,
+  size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
  *  leaves: the column it starts at, the column its hook starts at, and the cells it covers. */
-function footOf(mask) {
+export function footOf(mask) {
   const n = FOOT.size
   const run = (c, near) => {
     // The lowest run of the column, or the lowest one touching the run beside it.
@@ -39,6 +43,8 @@ function footOf(mask) {
   for (let c = tip; c >= 0; c--) {
     const next = run(c, runs.at(-1))
     if (!next) break
+    // A stem can stand within the tip's columns, where it is far taller than any hook (机).
+    if (runs.length && height(next) > FOOT.high * n) { joined = true; break }
     if (tip - c >= FOOT.tip * n) {
       const thin = Math.min(...runs.slice(-FOOT.look).map(height))
       if (height(next) > FOOT.grow * thin + FOOT.slack) { joined = true; break }
@@ -46,8 +52,26 @@ function footOf(mask) {
     runs.push(next)
   }
   // The growth is noticed a few columns after it begins.
-  const length = runs.length - 2
-  // One that leaves no other stroke is a dot (心) or stands apart (八).
+  let length = runs.length - 2
+  if (!joined || length > 0.9 * n) {
+    const skip = Math.round(0.1 * n)
+    let thin = Infinity
+    const up = runs.findIndex((r, i) => {
+      if (i >= skip) thin = Math.min(thin, height(r))
+      return i >= FOOT.tip * n && height(r) > FOOT.steep * thin + FOOT.slack
+    })
+    if (up >= 0) { joined = true; length = up }
+    else if (!joined && runs.length >= FOOT.free[0] * n && runs[0][1] - runs.at(-1)[1] >= FOOT.free[1] * n
+      && runs.map(height).indexOf(Math.max(...runs.map(height))) >= FOOT.fat * runs.length) {
+      // A ㇏ drawn as a stroke of its own (长) begins beside the strokes it leaves.
+      const gap = Math.round(FOOT.beside * n), start = tip - runs.length + 1, [top, bottom] = runs.at(-1)
+      for (let r = Math.max(0, top - gap); r <= Math.min(n - 1, bottom + gap); r++) {
+        for (let c = Math.max(0, start - gap); c < (r < top ? start + gap : start); c++) if (mask[r * n + c]) joined = true
+      }
+      length = runs.length
+    }
+  }
+  // One that leaves no other stroke is a dot (心) or stands apart.
   if (!joined || length < FOOT.least * n || length > 0.9 * n) return null
   const body = runs.slice(0, length), floor = Math.min(...body.slice(Math.round(0.1 * n)).map(height))
   let hook = 0
