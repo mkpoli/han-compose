@@ -8537,11 +8537,11 @@ class Composer:
         lo, span = region[axis], region[axis + 2] - region[axis]
         across_boxes = None
         interlock = None
+        tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
         if (not self._reference_only and op in ("⿳", "⿲") and len(children) == 3
                 and self.layout is not None
                 and not any(isinstance(c, str) and c.startswith("\u2b1a") for c in children)):
             bin_op = "⿱" if axis == 1 else "⿰"
-            tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
             p01 = self.layout.predict(self, bin_op, [key(children[0]), key(children[1])], tested)
             p12 = self.layout.predict(self, bin_op, [key(children[1]), key(children[2])], tested)
             if p01 and p12:
