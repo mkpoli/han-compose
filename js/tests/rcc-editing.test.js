@@ -24,4 +24,8 @@ it('keeps an operand drawn from several pieces one leaf', () => {
   const group = { key: '⿵冂丄' }, parts = [{}, { sameLeaf: true }, {}, { rccGroup: group, rccLeaf: 0 }, { rccGroup: group, rccLeaf: 1 }]
   numberRccLeaves(['⿱', '𦬒', ['⿱', '木', ['⿵', '冂', '丄']]], parts, keyOf, leafTexts)
   expect(parts.map(p => p.leaf)).toEqual([0, 0, 1, 2, 3])
+  // A grid drawn column by column has its owners told before.
+  const grid = [{ leaf: 0 }, { leaf: 0, sameLeaf: true }, { leaf: 2 }, { leaf: 1 }, { rccGroup: group, rccLeaf: 0 }]
+  numberRccLeaves(['⿲', '가', ['⿱', '口', '口'], ['⿵', '冂', '丄']], grid, keyOf, leafTexts)
+  expect(grid.map(p => p.leaf)).toEqual([0, 0, 2, 1, 3])
 })
