@@ -129,4 +129,57 @@ describe('a foot redrawn along its centre line', () => {
     expect(curve.ops[0][0]).toBe('M')
     expect([...curve.light.slice(0, 2)]).toEqual([0, 0])
   })
+
+  test('keeps its own weight in a cell half as wide', () => {
+    const outline = (points) => ({
+      ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
+      light: Float64Array.from(points.flat()),
+      heavy: Float64Array.from(points.flat())
+    })
+    const bar = [
+      [300, 590],
+      [900, 590],
+      [900, 640],
+      [300, 640]
+    ]
+    const contours = [outline(stem), outline(bar), outline(stroke)]
+    const p = {
+      part: { contours },
+      source: box,
+      target: [300, box[1], 650, box[3]],
+      native: 1000,
+      origin: 'x',
+      weight: [0, 0]
+    }
+    const parts = sweptFoot(
+      p,
+      475,
+      {
+        STEM_SPAN: 90,
+        STEM_CURVE: [
+          [60, 30],
+          [40, 20]
+        ]
+      },
+      'sans'
+    )
+    const drawn = parts
+      .flatMap(drawnContours)
+      .sort(
+        (a, b) => Math.max(...b.filter((_, i) => i % 2 === 0)) - Math.max(...a.filter((_, i) => i % 2 === 0))
+      )[0]
+    for (const x of [600, 620, 640]) {
+      const ys = []
+      for (let i = 0; i < drawn.length; i += 2) {
+        const [ax, ay, bx, by] = [
+          drawn[i],
+          drawn[i + 1],
+          drawn[(i + 2) % drawn.length],
+          drawn[(i + 3) % drawn.length]
+        ]
+        if (ax <= x !== bx <= x) ys.push(ay + ((x - ax) / (bx - ax)) * (by - ay))
+      }
+      expect(Math.abs(Math.max(...ys) - Math.min(...ys) - THICK)).toBeLessThan(1)
+    }
+  })
 })

@@ -133,15 +133,29 @@ export function sweptFoot(p, edge, C, style) {
   const contours = drawnContours(p), boxes = contours.map(pointsBox)
   const x0 = Math.min(...boxes.map(b => b[0])), y0 = Math.min(...boxes.map(b => b[1]))
   const x1 = Math.max(...boxes.map(b => b[2])), y1 = Math.max(...boxes.map(b => b[3]))
-  const n = FOOT.size, w = x1 - x0, h = y1 - y0
-  if (!(w > 0 && h > 0) || edge <= x0 + w / 4) return null
-  const mask = fill(groupRings([p]), n, [x0, y0, x1, y1]), foot = footOf(mask)
-  if (!foot) return null
-  const spine = footLine(groupRings([p], 12), foot, mask, [x0, y0, x1, y1], [w / n, h / n], style)
-  const { turn, end } = spine
+  const n = FOOT.size
+  if (!(x1 > x0 && y1 > y0) || edge <= x0 + (x1 - x0) / 4) return null
+  const [sx, sy] = scaleOf(p)
+  const look = p => {
+    const contours = drawnContours(p), box = pointsBox(contours.flatMap(pts => [...pts]))
+    const cell = [(box[2] - box[0]) / n, (box[3] - box[1]) / n]
+    const mask = fill(groupRings([p]), n, box), foot = footOf(mask)
+    return foot && { p, contours, box, cell, foot, spine: footLine(groupRings([p], 12), foot, mask, box, cell, style) }
+  }
+  // Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so the
+  // line is taken from the glyph at its own proportions, as heavy as its level strokes are.
+  let seen = look(p)
+  if (seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
+    const middle = (p.target[0] + p.target[2]) / 2, half = (p.source[2] - p.source[0]) * sy / 2
+    const own = look({ ...p, target: [middle - half, p.target[1], middle + half, p.target[3]], weight: [p.weight[1], p.weight[1]] })
+    if (own?.spine.line) seen = own
+  }
+  if (!seen) return null
+  const { foot, spine, box, cell } = seen, { turn, end } = spine
+  const squeeze = (x1 - x0) / (box[2] - box[0]), leaves = x0 + (turn - box[0]) * squeeze
   const onFoot = (x, y) => {
     if (x <= turn) return false
-    const c = Math.min(foot.tip, Math.floor((x - x0) / w * n)), r = Math.min(n - 1, Math.max(0, Math.floor((y1 - y) / h * n)))
+    const c = Math.min(foot.tip, Math.floor((x - box[0]) / cell[0])), r = Math.min(n - 1, Math.max(0, Math.floor((box[3] - y) / cell[1])))
     for (let i = Math.max(0, r - 3); i <= Math.min(n - 1, r + 3); i++) {
       for (let j = Math.max(0, c - 3); j <= Math.min(n - 1, c + 3); j++) if (foot.cells[i * n + j]) return true
     }
@@ -158,32 +172,37 @@ export function sweptFoot(p, edge, C, style) {
     const beside = (i, step) => { do i = (i + step + count) % count; while (!drawn[i]); return on[i] }
     return on.map((is, i) => is || (!drawn[i] && pts[2 * i] > turn && beside(i, -1) && beside(i, 1)))
   }
-  const marks = contours.map((pts, k) => marked(pts, p.part.contours[k].ops))
+  const marks = seen.contours.map((pts, k) => marked(pts, p.part.contours[k].ops))
   // The stroke the foot belongs to holds its tip; what only touches the foot is pressed with the rest.
   const reach = contours.map((pts, k) => marks[k].reduce((far, on, i) => on ? Math.max(far, pts[2 * i]) : far, -Infinity))
   const sweep = reach.indexOf(Math.max(...reach))
-  if (!(reach[sweep] > turn)) return null
+  if (!(reach[sweep] > leaves)) return null
   let head = -Infinity
   contours.forEach((pts, k) => marks[k].forEach((on, i) => { if (k !== sweep || !on) head = Math.max(head, pts[2 * i]) }))
   if (head <= edge) return null
   edge = Math.max(edge, x0 + FOOT.kept * (head - x0))
   const pressed = (edge - x0) / (head - x0)
   const press = x => x0 + (x - x0) * pressed
-  const [sx, sy] = scaleOf(p)
   // A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
-  const own = boxes[sweep], stem = turn - own[0] <= C.STEM_SPAN * 1.5 * sx
+  const own = boxes[sweep], stem = leaves - own[0] <= C.STEM_SPAN * 1.5 * sx
   const shift = stem ? press(own[0]) - own[0] : 0, narrow = stem ? 1 : pressed
   const moved = stem ? x => x + shift : press
   // The foot bends between the points it was drawn with.
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
   const flipped = (p.flips ?? []).filter(f => f.x)
-  const reaches = ([x]) => flipped.reduce((at, f) => 2 * f.about[0] - at, (x - cx) * sx + gx) > turn
+  const reaches = ([x]) => flipped.reduce((at, f) => 2 * f.about[0] - at, (x - cx) * sx + gx) > leaves
   const outlines = p.part.contours.map((c, k) => k === sweep ? finer(c, [sx, sy], reaches) : c)
-  contours[sweep] = drawnContours({ ...p, part: { ...p.part, contours: outlines } })[sweep]
-  marks[sweep] = marked(contours[sweep], outlines[sweep].ops)
+  const [stood, shape] = [p, seen.p].map(q => drawnContours({ ...q, part: { ...q.part, contours: outlines } })[sweep])
+  contours[sweep] = stood
+  marks[sweep] = marked(shape, outlines[sweep].ops)
   const points = []
-  marks[sweep].forEach((on, i) => { if (on) points.push([contours[sweep][2 * i], contours[sweep][2 * i + 1]]) })
+  let right = -Infinity
+  marks[sweep].forEach((on, i) => {
+    if (!on) return
+    points.push([shape[2 * i], shape[2 * i + 1]])
+    right = Math.max(right, stood[2 * i])
+  })
   // A hook keeps its shape, and the foot before it is drawn out along its own height, leaving the
   // stem at its own slope.
   const from = moved(turn), length = end - turn, swell = (end - from) / length - (narrow + 1) / 2
@@ -191,7 +210,7 @@ export function sweptFoot(p, edge, C, style) {
     const u = (x - turn) / length
     return from + length * (narrow * u + (1 - narrow) * u * u / 2 + swell * u * u * (3 - 2 * u))
   }
-  const redraw = footMap(spine, { press: (x, y) => [moved(x), y], pressed: narrow, out, points, style })
+  const redraw = footMap(spine, { press: (x, y) => [moved(x0 + (x - box[0]) * squeeze), y], pressed: narrow * squeeze, out, points, style, right })
   if (!redraw) return null
   const inside = boxes.map((b, k) => k !== sweep && b[0] >= own[0] && b[1] >= own[1] && b[2] <= own[2] && b[3] <= own[3]
     && holds(contours[sweep], passed(contours[k], p.part.contours[k].ops)))
@@ -210,8 +229,9 @@ export function sweptFoot(p, edge, C, style) {
     }
     for (let i = 0; i < light.length; i += 2) {
       const x = pts[i], y = pts[i + 1], [lx, ly] = stand(c.light, i), [hx, hy] = stand(c.heavy, i)
-      const [mx, my, ux, uy] = !moves ? [x, y, 1, 0] : k === sweep && marks[k][i / 2] ? redraw(x, y) : [moved(x), y, 1, 0]
-      const wide = ((hx - lx) * ux - (hy - ly) * uy) * narrowed, tall = (hx - lx) * uy + (hy - ly) * ux
+      const bends = moves && k === sweep && marks[k][i / 2], across = (hx - lx) / (bends ? squeeze : 1)
+      const [mx, my, ux, uy] = !moves ? [x, y, 1, 0] : bends ? redraw(shape[i], shape[i + 1], [moved(x), y]) : [moved(x), y, 1, 0]
+      const wide = (across * ux - (hy - ly) * uy) * narrowed * (bends ? squeeze : 1), tall = across * uy + (hy - ly) * ux
       // At the weight it is drawn at, the point stands where it was sent.
       light[i] = mx - p.weight[0] * wide
       light[i + 1] = my - p.weight[1] * tall

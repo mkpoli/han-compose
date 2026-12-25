@@ -80,3 +80,16 @@ def test_a_segment_only_its_heavy_outline_brings_onto_the_foot_is_cut_and_so_is_
     curve = [("Q", [np.array([50.0, 60.0]), np.array([100.0, 0.0])]), ("L", [np.array([0.0, 0.0])])]
     ops, light, _ = finer(curve, curve, np.ones(2), lambda points: points[:, 0] > -1)
     assert ops[0][0] == "moveTo" and light[0].tolist() == [0, 0]
+
+
+def test_it_keeps_its_own_weight_in_a_cell_half_as_wide():
+    bar = np.array([[300, 590], [900, 590], [900, 640], [300, 640]], dtype=float)
+    part = Part([Contour([("lineTo" if i else "moveTo", 1, False) for i in range(len(ring))], ring, ring.copy(), (60.0, 40.0))
+                 for ring in (STEM, bar, STROKE)])
+    placed = Placed(part, (300.0, LOW, 1000.0, 640.0), (300.0, LOW, 650.0, 640.0), (0.0, 0.0), 1000, "x")
+    drawn = max((c for p in _swept_foot(placed, 475, "sans") for c in p.contours()), key=lambda c: c[:, 0].max())
+    a, b = drawn, np.roll(drawn, -1, axis=0)
+    for x in (600, 620, 640):
+        over = (a[:, 0] <= x) != (b[:, 0] <= x)
+        ys = a[over, 1] + (x - a[over, 0]) / (b[over, 0] - a[over, 0]) * (b[over, 1] - a[over, 1])
+        assert abs(np.ptp(ys) - THICK) < 1
