@@ -4138,6 +4138,7 @@ export class Composer {
         }
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial) this.clearPressed(out)
       if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
@@ -10551,7 +10552,6 @@ export class Composer {
       const kanaInset = singleCavity && children[0] === '囗' && isKanaStack(children[1])
       let room = kanaInset ? shrunk(singleCavity, 0.90) : (singleCavity ?? this.room(op, outer, region))
       // Over a swept foot the part stands where the layout puts it, inside the opening.
-      const beside = held && room ? room[0] : -Infinity
       if (held) {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
         room = cut[0] < cut[2] && cut[1] < cut[3] ? cut : room ?? held
@@ -10626,8 +10626,6 @@ export class Composer {
           : op === '⿽' ? { room, bounds: fitBounds }
           : bottomBounds ? { room, anchor: centre(room), bounds: bottomBounds }
           : undefined)
-      // The fit can grow it out of the opening, toward the strokes pressed beside it as far as they go.
-      if (held) squeeze(inner, 0, Math.max(0, beside - union(inner.map(p => p.target))[0]), 0)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
         const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
@@ -13917,6 +13915,18 @@ export class Composer {
     return resized
   }
 
+  /** What stands over a swept foot is drawn in from its left where the strokes pressed beside it, which
+   *  can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING` (`_clear_pressed`). Runs on
+   *  the weighted parts. */
+  clearPressed(out) {
+    const drawn = new Set(out)
+    for (const [outer, inner] of this.sweeps) {
+      if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p) || p.flips?.length)) continue
+      const [x0, , x1] = bounds(inner), short = PRESSED_CLEAR * this.C.FACING[0] - pressedGap(outer, inner)
+      if (short > 0) squeeze(inner, 0, Math.min(short, this.C.SQUEEZE * (x1 - x0)), 0)
+    }
+  }
+
   /** The height a cut keeps in a stack band the layout has no usual box for: the height its own
    *  proportion gives at the band's width, where the band is taller than `HOST_EXTENT` times that;
    *  zero where the band already fits it. */
@@ -15948,6 +15958,28 @@ function facing(a, b, axis, size = 250) {
   gaps.sort((x, y) => x - y)
   const n = gaps.length, median = n % 2 ? gaps[(n - 1) / 2] : (gaps[n / 2 - 1] + gaps[n / 2]) / 2
   return { median: median * 1000 / size, min: gaps[0] * 1000 / size }
+}
+
+/** The gap what stands over a swept foot keeps to the strokes pressed beside it, in facing gaps, and the
+ *  lines above its own it is measured on, of 250 in the em. */
+const PRESSED_CLEAR = 0.4, PRESSED_LINES = 7
+
+/** The least gap from the ink of a swept glyph to the left edge of the part it holds, on its own line
+ *  and the lines of a facing gap above it, in font units (`_pressed_gap`). */
+export function pressedGap(outer, inner, size = 250) {
+  const ma = fill(groupRings(outer), size, EM_BOX), mb = fill(groupRings(inner), size, EM_BOX)
+  let least = Infinity
+  for (let r = 0; r < size; r++) {
+    let left = 0
+    while (left < size && !mb[r * size + left]) left++
+    if (left === size) continue
+    for (let up = 0; up <= Math.min(r, PRESSED_LINES); up++) {
+      let last = left - 1
+      while (last >= 0 && !ma[(r - up) * size + last]) last--
+      if (last >= 0) least = Math.min(least, Math.hypot(left - last, up))
+    }
+  }
+  return least * 1000 / size
 }
 
 /** The least gap a row with a swept part keeps in any direction, in least gaps of the face. */

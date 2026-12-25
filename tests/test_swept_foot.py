@@ -48,13 +48,19 @@ def test_an_outer_part_cut_whole_from_a_character_is_swept_as_its_glyph_is(monke
     assert c._swept_under(["反", "口"], [outer], part.box) == (([outer], held) if swept else None)
 
 
+def box(x0, y0, x1, y1):
+    contour = compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, *[np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)] * 2)
+    part = compose.Part([contour])
+    return [compose.Placed(part, part.box, part.box)]
+
+
+def test_the_foot_under_the_held_part_is_no_stroke_beside_it():
+    outer = box(100, 100, 400, 800) + box(400, 100, 900, 160)
+    assert abs(compose._pressed_gap(outer, box(440, 300, 800, 700)) - 40) < 5
+
+
 def test_a_row_is_as_near_as_the_next_line_brings_it():
     # A bar over the head of a stroke: no line holds both, and 40 apart across and 20 down.
-    def box(*b):
-        x0, y0, x1, y1 = b
-        contour = compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, *[np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)] * 2)
-        part = compose.Part([contour])
-        return [compose.Placed(part, part.box, part.box)]
     assert abs(compose._reached(box(100, 500, 400, 540), box(440, 100, 480, 480)) - np.hypot(40, 20)) < 7
     assert compose._reached(box(100, 100, 400, 540), box(380, 100, 480, 480)) <= 0
 

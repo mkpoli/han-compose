@@ -2179,6 +2179,10 @@ FACING = (72.0, 53.0)
 FACING_LEAST = (12.0, 12.0)
 #: The least gap a row with a swept part keeps in any direction, in least gaps of the face.
 SWEPT_CLEAR = 2
+#: The gap what stands over a swept foot keeps to the strokes pressed beside it, in facing gaps.
+PRESSED_CLEAR = 0.4
+#: The lines above its own that gap is measured on, of 250 in the em.
+PRESSED_LINES = 7
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
@@ -2680,6 +2684,7 @@ class Composer:
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    _held_over: list = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5015,6 +5020,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._held_over.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
@@ -5063,11 +5069,13 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._held_over = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._held_over]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
+        self._clear_pressed(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -7979,6 +7987,19 @@ class Composer:
             if gaps is not None and least[axis] > gaps.min():
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
 
+    def _clear_pressed(self, placed: list[Placed]) -> None:
+        """What stands over a swept foot is drawn in from its left where the strokes pressed beside it,
+        which can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING`. Runs on the
+        weighted parts."""
+        drawn = {id(p) for p in placed}
+        for outer, inner in self._held_over:
+            if not all(id(p) in drawn for p in (*outer, *inner)):
+                continue
+            short = PRESSED_CLEAR * FACING[0] - _pressed_gap(outer, inner)
+            if short > 0:
+                width = max(p.target[2] for p in inner) - min(p.target[0] for p in inner)
+                _squeeze(inner, 0, min(short, SQUEEZE * width), 0.0)
+
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
         """How much a part from `source` changes its proportions in `target`."""
@@ -8403,7 +8424,6 @@ class Composer:
             if under is not None:
                 outer, held = under
             room = single_cavity or self._room(op, outer, region)
-            beside = room[0] if under is not None and room is not None else -math.inf
             if under is not None:
                 # Over a swept foot the part stands where the layout puts it, inside the opening.
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
@@ -8456,9 +8476,7 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             elif under is not None:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room)
-                # The fit can move it out of the opening, toward the strokes pressed beside it as far
-                # as they go.
-                _squeeze(inner, 0, max(0.0, beside - min(p.target[0] for p in inner)), 0.0)
+                self._held_over.append((outer, inner))
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -9538,6 +9556,22 @@ def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -
     mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
     gaps = _mask_gaps(ma, mb, axis)
     return gaps * EM / size if gaps is not None else None
+
+
+def _pressed_gap(outer: list[Placed], inner: list[Placed], size: int = 250) -> float:
+    """The least gap from the ink of a swept glyph to the left edge of the part it holds, on its
+    own line and the lines of a facing gap above it, in font units."""
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    ma, mb = (np.asarray(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box), bool)
+              for group in (outer, inner))
+    least = math.inf
+    for r in np.flatnonzero(mb.any(axis=1)):
+        left = int(mb[r].argmax())
+        for up in range(min(int(r), PRESSED_LINES) + 1):
+            before = np.flatnonzero(ma[r - up, :left])
+            if len(before):
+                least = min(least, math.hypot(left - int(before[-1]), up))
+    return least * EM / size
 
 
 def _reached(a: list[Placed], b: list[Placed], size: int = 250) -> float:

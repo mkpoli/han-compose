@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { footOf } from '../src/swept-foot.js'
-import { reached } from '../src/compose.js'
+import { pressedGap, reached } from '../src/compose.js'
 
 const n = 160
 /** A mask of the cells `inside(column, row)` answers true for, row 0 at the top. */
@@ -35,13 +35,19 @@ describe('the foot of a glyph', () => {
   })
 })
 
+const box = (x0, y0, x1, y1) => {
+  const points = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1]), ops = ['M', 'L', 'L', 'L'].map(op => [op, 1, false])
+  const at = [x0, y0, x1, y1]
+  return [{ part: { contours: [{ ops, light: points, heavy: points }], box: at }, source: at, target: at, weight: [0, 0] }]
+}
+
 test('a row is as near as the next line brings it', () => {
   // A bar over the head of a stroke: no line holds both, and 40 apart across and 20 down.
-  const box = (x0, y0, x1, y1) => {
-    const points = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1]), ops = ['M', 'L', 'L', 'L'].map(op => [op, 1, false])
-    const at = [x0, y0, x1, y1]
-    return [{ part: { contours: [{ ops, light: points, heavy: points }], box: at }, source: at, target: at, weight: [0, 0] }]
-  }
   expect(Math.abs(reached(box(100, 500, 400, 540), box(440, 100, 480, 480)) - Math.hypot(40, 20))).toBeLessThan(7)
   expect(reached(box(100, 100, 400, 540), box(380, 100, 480, 480))).toBeLessThanOrEqual(0)
+})
+
+test('the foot under the held part is no stroke beside it', () => {
+  const outer = [...box(100, 100, 400, 800), ...box(400, 100, 900, 160)]
+  expect(Math.abs(pressedGap(outer, box(440, 300, 800, 700)) - 40)).toBeLessThan(5)
 })
