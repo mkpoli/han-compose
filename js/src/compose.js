@@ -11358,9 +11358,8 @@ export class Composer {
           const seat = mapped(this.pieceOf(hosts[i]).box, hosts[i].fr, region)
           const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? parts.at(-1) : null) : null
           if (leaf) { parts.push(leaf); continue }
-          const cut = this.host(op, i, child, others, seat)
-          if (cut) parts.push(placed(cut.piece, cut.piece.box, fitted(cut.piece.box, seat, this.C.STRETCH), this.ink(cut.record.h), `host ${cut.record.h}`))
-          else parts.push(...this.node(child, seat))
+          const piece = this.pieceOf(hosts[i])
+          parts.push(placed(piece, piece.box, seat, this.ink(named), `host ${named}`))
         }
         return parts
       }
