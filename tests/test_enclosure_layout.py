@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -949,3 +950,19 @@ def test_an_outer_drawn_as_its_kin_keeps_its_upper_part(monkeypatch):
     monkeypatch.setattr(c, "ink", lambda *args: 1.0)
     parts = c._kin_outer("⿺", "足", ("走", ("⿱", "土", "龰"), ("⿱", "口", "龰")), "羽", (0, 0, 100, 100), (50, 20, 100, 100))
     assert [p.origin for p in parts] == ["kin 赴", "kin 足"]
+
+
+def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.ink = lambda *_: 1.0
+    points = np.array([(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)])
+    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
+    own = compose.Part([compose.Contour(ops, points, points)])
+    region = (0, 0, 900, 900)
+    small = compose.Placed(own, own.box, (600, 600, 800, 750), origin="learned 尤")
+    assert c._lone_dot(small, own, "丶", region) is small
+    x0, y0, x1, y1 = c._lone_dot(replace(small, target=(420, 130, 800, 780)), own, "丶", region).target
+    assert x1 - x0 == pytest.approx(compose.DOT_SIZE * 900)
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
+    assert y1 == 780
+    assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
