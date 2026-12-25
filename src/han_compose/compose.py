@@ -62,6 +62,8 @@ from ._raster import ring as _ring
 from ._raster import room as _mask_room
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
+from .swept_foot import SIZE as FOOT_SIZE
+from .swept_foot import foot_of, holds, passed
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -3567,7 +3569,8 @@ class Composer:
             upper_parts = [Placed(part, part.box, target, native=self.ink(source), origin=f"kin {source}")]
         else:
             upper_parts = self._node(own[1], (room[0], room[1], left, room[3]))
-        return placed
+        return placed + self._settled(upper_parts, Placed(top, top.box, room), placed)
+
     def _settled(self, upper: list[Placed], kin_top: Placed, lower: list[Placed]) -> list[Placed]:
         """An upper part drawn into a kin's upper room, its foot lowered as far as it stands short of
         the lower part where the kin's own upper part stands: 𡗗's 人 ends above 夊 where 來's
@@ -5575,6 +5578,31 @@ class Composer:
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
+        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot."""
+        parts = self._node_parts(node, region, at_root, regroup)
+        if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
+            own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
+            if own is not None:
+                parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        return parts
+
+    def _lone_dot(self, dot: Placed, own: Part, char: str, region: Box) -> Placed:
+        """The dot a ⿺ holds (⿺光丶, ⿺元丶), redrawn from the face's own where it was drawn larger than
+        a face draws one (尤, 犬): in the glyph's proportions, at the head of the box it filled and in
+        its middle. A bay is given to a part to fill, and a dot that fills one is a heavy slanting stroke."""
+        box, width, height = _ink_box([dot]), region[2] - region[0], region[3] - region[1]
+        if box[2] - box[0] <= DOT_MOST * width and box[3] - box[1] <= DOT_MOST * height:
+            return dot
+        w, h = own.box[2] - own.box[0], own.box[3] - own.box[1]
+        scale = DOT_SIZE * min(width, height) / max(w, h)
+        middle = min((box[0] + box[2]) / 2, region[2] - w * scale / 2)
+        target = (middle - w * scale / 2, box[3] - h * scale, middle + w * scale / 2, box[3])
+        # A brush dot's width is no stem's: balanced by it, Pen's comes out a hairline.
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}",
+                      fixed=style in ("regular", "fangsong", "pen-writing"))
+
+    def _node_parts(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region`; at the root, the whole character, laid out in the em. A row or
         column of three is also drawn as each pairing of its neighbours (⿲氵木目 as ⿰氵⿰木目 and
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
@@ -5899,6 +5927,9 @@ class Composer:
                 box = mapped(host.layout[i], (0, 0, 1, 1), (0.0, ASCENT - EM, EM, ASCENT) if at_root else region)
             else:
                 box = mapped(piece.box, host.frame, region)
+            if op == "⿺" and i == 1 and not same[0] and self._swept_under(children, groups[0], region) is not None:
+                # The teacher's enclosing part gives no place over a glyph's own foot.
+                return self._shares(op, children, region, at_root)
             if op in ENCLOSE and i == 1 and not same[0]:
                 # The teacher's room was left by another enclosing part: the room is found in this one.
                 box = self._room(op, groups[0], region) or box
@@ -6024,8 +6055,7 @@ class Composer:
             frame = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
             boxes = [mapped(b, frame, region) for b in boxes]
         if op in ENCLOSE and region is None:
-            unseen_outer = (op in COVERING and hasattr(self.layout, "table")
-                            and self.layout.table.usual(slot(op, 0), keys[0])[2] == 0)
+            unseen_outer = op in COVERING and not self.layout.saw(self, slot(op, 0), predict_keys[0], tested)
             jiong_bar_inner = (op == "⿵" and keys[0] == "冂"
                                and keys[1] in ("亠", "⿱丶㇐", "⿱丶一"))
             face_w, face_h = self.face[2] - self.face[0], self.face[3] - self.face[1]
@@ -6191,8 +6221,9 @@ class Composer:
                         if room is not None:
                             box = _moved_into(box, room)
                     opening = self._room(op, groups[0], region or self.face)
-                    unseen_inner = (op in COVERING and room is None and opening is not None and hasattr(self.layout, "table")
-                                    and self.layout.table.usual(slot(op, 1), key(child))[2] == 0)
+                    unseen_inner = (op in COVERING and room is None and opening is not None
+                                    and not self.layout.saw(self, slot(op, 1), key(child),
+                                                            next(iter(self.exclude)) if len(self.exclude) == 1 else None))
                     undersized = unseen_inner and (_area(box) < 0.35 * _area(opening) or _within(box, opening) < ROOM_TRUST)
                     inner_box = _shrunk(opening, OPENING_SHARE) if undersized else box
                     # Drawn into its learned box, then kept clear of the enclosing strokes (面
@@ -6252,7 +6283,8 @@ class Composer:
             drawn, k = part
             source = drawn.pieces[k]
             if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
-                swept = _swept(groups[0][0], box[0] - FACING[0])
+                edge = box[0] - FACING[0]
+                swept = _swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)
                 if swept is not None:
                     # The part fills the room the sweep leaves, within its learned box's right and top.
                     groups[0] = swept
@@ -8141,6 +8173,20 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
+        """A glyph round the lower left of another part inside a larger description, swept under it as
+        it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
+        holds. None where `outer` is no single glyph or has no foot to sweep."""
+        if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith("glyph")
+                or (isinstance(children[0], str) and "\u31c0" <= children[0] <= "\u31ef")):
+            return None
+        boxes = self._learned_boxes("⿺", [key(c) for c in children], region)
+        if boxes is None:
+            return None
+        edge = boxes[1][0] - FACING[0]
+        swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
+        return None if swept is None else (swept, boxes[1])
+
     def _yen_for_feet(self) -> tuple[Part, Box] | None:
         """The 円 a part of this face stands on: the foot of its 靑 where that is one, or its own glyph."""
         if self.exclude & {"円", "靑"}:
@@ -8357,7 +8403,16 @@ class Composer:
                 if jiong_inner is not None:
                     return outer + jiong_inner
             single_cavity = self._single_closed_cavity(outer, region) if op == "⿴" else None
+            under = self._swept_under(children, outer, region) if op == "⿺" else None
+            if under is not None:
+                outer, held = under
             room = single_cavity or self._room(op, outer, region)
+            if under is not None:
+                # Over a swept foot the part stands where the layout puts it, inside the opening.
+                cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
+                                                 min(room[2], held[2]), min(room[3], held[3]))
+                room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
+
             fallback = room is None
             fit_bounds = room
             if room is None:
@@ -8402,6 +8457,8 @@ class Composer:
             elif single_cavity is not None:
                 anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2)
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
+            elif under is not None:
+                _fit_inside(outer, inner, region, self.font.stem[0][0], room=room)
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -8821,6 +8878,106 @@ def _replaced(tree: Node, path: tuple, node: Node) -> Node:
     return renoded(tree, kids)
 
 
+#: A dot held by ⿺: the share of the cell it may measure before it is redrawn, and the share its longer
+#: side then takes.
+DOT_MOST, DOT_SIZE = 0.32, 0.23
+LONE_DOTS = ("丶", "㇔")
+
+
+def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
+    """A glyph round the lower left of another part: everything but its foot (`foot_of`) pressed left
+    of `edge`, the foot drawn out from where it leaves the pressed strokes to where the glyph ended.
+    None where the glyph has no foot falling or turning to its lower right."""
+    contours = placed.contours()
+    boxes = [(c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max()) for c in contours]
+    x0, y0, x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+    w, h = x1 - x0, y1 - y0
+    if not (w > 0 and h > 0) or edge <= x0 + w / 4:
+        return None
+    n = FOOT_SIZE
+    foot = foot_of(fill(_rings(placed.part.contours, contours), n, (x0, y0, x1, y1)))
+    if foot is None:
+        return None
+    turn, end = x0 + foot.start * w / n, x0 + foot.end * w / n
+    near = np.pad(foot.cells, 3)
+    near = np.lib.stride_tricks.sliding_window_view(near, (7, 7)).any(axis=(2, 3))
+
+    def marked(contour: Contour, points: np.ndarray) -> np.ndarray:
+        right = points[:, 0] > turn
+        col = np.clip(np.floor((points[:, 0] - x0) / w * n), 0, foot.tip).astype(int)
+        row = np.clip(np.floor((y1 - points[:, 1]) / h * n), 0, n - 1).astype(int)
+        on = right & near[row, col]
+        # A control point can stand well off the curve it bends: it goes with the points it runs between.
+        drawn = np.array([i == count and not implied for _, count, implied in contour.ops for i in range(1, count + 1)])
+        ends = np.flatnonzero(drawn)
+        if not len(ends):
+            return on
+        at = np.arange(len(points))
+        before = ends[(np.searchsorted(ends, at) - 1) % len(ends)]
+        after = ends[np.searchsorted(ends, at, side="right") % len(ends)]
+        return on | (~drawn & right & on[before] & on[after])
+
+    marks = [marked(c, points) for c, points in zip(placed.part.contours, contours)]
+    # The stroke the foot belongs to holds its tip; what only touches the foot is pressed with the rest.
+    reach = [points[on, 0].max() if on.any() else -np.inf for points, on in zip(contours, marks)]
+    sweep = int(np.argmax(reach))
+    if not reach[sweep] > turn:
+        return None
+    others = [points[~on, 0] if k == sweep else points[:, 0] for k, (points, on) in enumerate(zip(contours, marks))]
+    head = max((x.max() for x in others if len(x)), default=-np.inf)
+    if head <= edge:
+        return None
+    edge = max(edge, x0 + SWEEP_PRESSED * (head - x0))
+    pressed = (edge - x0) / (head - x0)
+
+    def press(x):
+        return x0 + (x - x0) * pressed
+
+    # The foot leaves the pressed strokes at their own slope, runs out flatter, and keeps the shape of
+    # its end.
+    # A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
+    own = boxes[sweep]
+    stem = turn - own[0] <= STEM_SPAN * 1.5 * placed.scale[0]
+    shift = press(own[0]) - own[0] if stem else 0.0
+    start, length = turn + shift if stem else press(turn), end - turn
+    swell = (end - start) / length - (pressed + 1) / 2
+
+    def drawn_out(x: np.ndarray) -> np.ndarray:
+        u = (x - turn) / length
+        return np.where(x >= end, x, start + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u)))
+
+    inside = [k != sweep and b[0] >= own[0] and b[1] >= own[1] and b[2] <= own[2] and b[3] <= own[3]
+              and holds(contours[sweep], passed(contours[k], placed.part.contours[k].ops)) for k, b in enumerate(boxes)]
+    scale = np.array(placed.scale)
+    centre = np.array([(placed.source[0] + placed.source[2]) / 2, (placed.source[1] + placed.source[3]) / 2])
+    goal = np.array([(placed.target[0] + placed.target[2]) / 2, (placed.target[1] + placed.target[3]) / 2])
+
+    def bake(k: int, moves: bool) -> Contour:
+        # The contours stand at the size they are drawn at, so the widths they state are the scaled ones.
+        c, x = placed.part.contours[k], contours[k][:, 0]
+        narrow = np.array([pressed if moves and not stem else 1.0, 1.0])
+        light = (c.light - centre) * scale + goal
+        if moves:
+            rest = np.full_like(x, shift) if stem else press(x) - x
+            light[:, 0] += np.where(marks[k], drawn_out(x) - x, rest) if k == sweep else rest
+        heavy = light + (c.heavy - c.light) * scale * narrow
+        by = scale * narrow
+        width = None if c.width is None else (c.width[0] * by[0], c.width[1] * by[1])
+        return Contour(c.ops, light, heavy, width, kindred=c.kindred, foreign=c.foreign,
+                       scaled=(c.scaled[0] * by[0], c.scaled[1] * by[1]))
+
+    origin = f"swept {placed.origin}"
+    drawn = Part([bake(k, True) for k in range(len(contours)) if k == sweep or inside[k]])
+    parts = [Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, origin)]
+    kept = [k for k in range(len(contours)) if k != sweep and not inside[k]]
+    if kept:
+        # Pressed by their target box, so that weighting thickens their stems back.
+        strokes = Part([bake(k, False) for k in kept])
+        box = strokes.box
+        parts.insert(0, Placed(strokes, box, (press(box[0]), box[1], press(box[2]), box[3]), placed.weight, placed.native, origin))
+    return parts
+
+
 def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     """A glyph drawn round the lower left of another part as a designer draws it there: its strokes
     pressed left of `edge`, where the other part starts, and the stroke that sweeps along its foot
@@ -8836,6 +8993,9 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     if len(sweeps) != 1 or len(contours) < 2:
         return None
     sweep = sweeps[0]
+    # A counter pressed apart from the outline round it would fill in.
+    if any(holds(contours[sweep], passed(c, placed.part.contours[k].ops)) for k, c in enumerate(contours) if k != sweep):
+        return None
     low = contours[sweep][contours[sweep][:, 1] <= y0 + 0.2 * (y1 - y0)]
     if not len(low) or low[:, 0].max() - low[:, 0].min() < SWEEP_FOOT * (x1 - x0):
         return None

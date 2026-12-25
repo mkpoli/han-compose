@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -140,8 +141,8 @@ def test_learned_anchor_only_applies_to_hosted_refit_bare_fallback(monkeypatch, 
     c = compose.Composer(SimpleNamespace(own=lambda _: False, stem=((4, 4),)), {})
     c._faces[None] = ((0, 0, 100, 100), set())
     boxes = [(0, 0, 100, 100), (0, 0, 25, 25)]
-    c.layout = SimpleNamespace(predict=lambda *args: list(boxes))
-    source = SimpleNamespace(box=(0, 0, 100, 10) if mode == "bare-refit" else (0, 0, 40, 40))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda *args: list(boxes))
+    source = SimpleNamespace(contours=[], box=(0, 0, 100, 10) if mode == "bare-refit" else (0, 0, 40, 40))
     host = compose.Host("donor", [source], c.face, 0)
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs:
                         None if i == 1 and mode == "missing-host" else (host, 0))
@@ -160,7 +161,8 @@ def test_learned_anchor_only_applies_to_hosted_refit_bare_fallback(monkeypatch, 
     expected = (106.25, 106.25) if nested else (12.5, 12.5)
     assert kwargs.get("anchor") == (expected if mode == "bare-refit" else None)
     if mode == "bare-refit":
-        assert target == compose._shrunk(opening, compose.OPENING_SHARE)
+        seat = (100, 100, 112.5, 112.5) if nested else boxes[1]
+        assert target == compose.opened_room(opening, seat)
         assert kwargs["room"] == target
 
 
@@ -173,7 +175,7 @@ def compound_corner_fixture(monkeypatch, inner_top=50.4, spy_fit=True):
     inner = compose.Part([rectangle((20, 40, 80, inner_top))])
     c = compose.Composer(SimpleNamespace(own=lambda _: False, stem=((4, 4),)), {})
     c._faces[None] = (CORNER_FACE, set())
-    c.layout = SimpleNamespace(predict=lambda *args: [outer.box, inner.box])
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda *args: [outer.box, inner.box])
     hosts = [compose.Host("outer", [outer], CORNER_FACE, 0), compose.Host("inner", [inner], CORNER_FACE, 0)]
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs: (hosts[i], 0))
     monkeypatch.setattr(c, "_room", lambda op, outer, region: region)
@@ -622,7 +624,7 @@ def test_an_enclosure_drawn_as_its_kin_is_laid_out_as_the_kin():
     unknown, kin_boxes = [(0, 0, 1000, 1000), (400, 300, 900, 800)], [(0, 0, 1000, 1000), (480, 60, 950, 790)]
     square = compose.Part([rectangle((0, 0, 1000, 1000))])
     c = compose.Composer(SimpleNamespace(own=lambda _: True, has=lambda _: True, glyph=lambda _: square, stem=((80, 80), (80, 80))), {})
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: asked.append(keys) or list(kin_boxes if keys[0] == "麥" else unknown))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: asked.append(keys) or list(kin_boxes if keys[0] == "麥" else unknown))
     c._host = lambda *args, **kwargs: None
     c._kin = lambda op, outer: ("麥", ("⿱", "來", "夊"), outer)
     outer_boxes, inner_boxes = [], []
@@ -642,7 +644,7 @@ def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_i
     # ⿽𬼂丶 along the foot, so 頁 keeps its place beside 日 above the dot rising at the foot's right.
     c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
     stack = [(40, 420, 960, 840), (40, -80, 960, 380)]
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: list(stack))
     drawn = []
 
     def node(tree, box):
@@ -668,7 +670,7 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
     # Serif/regular 𬼂 leans its upper stroke past inner_box[0], while its foot sweeps to the right.
     c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
     stack = [(40, 420, 960, 840), (40, -80, 960, 460)]
-    c.layout = SimpleNamespace(predict=lambda _c, op, keys, tested: list(stack))
+    c.layout = SimpleNamespace(saw=lambda *args: True, predict=lambda _c, op, keys, tested: list(stack))
 
     def node(tree, box):
         if tree == "日":
@@ -935,3 +937,32 @@ def test_shang_jiong_penetrate_allows_vertical_penetration():
     assert lower.target[0] > outer.target[0]
     assert lower.target[2] < outer.target[2]
     assert lower.target[1] > outer.target[1]
+
+
+def test_an_outer_drawn_as_its_kin_keeps_its_upper_part(monkeypatch):
+    top, lower = compose.Part([rectangle((0, 60, 100, 100))]), compose.Part([rectangle((0, 0, 100, 50))])
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.__dict__["_index"] = ({(compose.slot("⿺", 0), "走"): [("赴",)]}, None)
+    c.kvg = SimpleNamespace(entries={"赴"})
+    monkeypatch.setattr(c, "_ranked", lambda *args, **kwargs: [])
+    monkeypatch.setattr(c, "_kin_cut", lambda *args: SimpleNamespace(pieces=(top, lower)))
+    monkeypatch.setattr(c, "_upper", lambda *args: (top, "足"))
+    monkeypatch.setattr(c, "ink", lambda *args: 1.0)
+    parts = c._kin_outer("⿺", "足", ("走", ("⿱", "土", "龰"), ("⿱", "口", "龰")), "羽", (0, 0, 100, 100), (50, 20, 100, 100))
+    assert [p.origin for p in parts] == ["kin 赴", "kin 足"]
+
+
+def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.ink = lambda *_: 1.0
+    points = np.array([(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)])
+    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
+    own = compose.Part([compose.Contour(ops, points, points)])
+    region = (0, 0, 900, 900)
+    small = compose.Placed(own, own.box, (600, 600, 800, 750), origin="learned 尤")
+    assert c._lone_dot(small, own, "丶", region) is small
+    x0, y0, x1, y1 = c._lone_dot(replace(small, target=(420, 130, 800, 780)), own, "丶", region).target
+    assert x1 - x0 == pytest.approx(compose.DOT_SIZE * 900)
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
+    assert y1 == 780
+    assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
