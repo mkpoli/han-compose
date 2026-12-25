@@ -31,7 +31,12 @@ def falling_top(node, is_stroke) -> tuple | None:
     a stack over a stroke chain: 烏 and 島 are recorded in full, their 丿 the short tick on a bird's head."""
     if type(node) is not tuple or node[0] not in ("⿱", "⿳") or node[1] not in FALLS:
         return None
-    if all(is_stroke(child) or isinstance(child, str) and child in SWEEPS for child in node[2:]):
+    def bare(child) -> bool:
+        if isinstance(child, tuple):
+            return child[0] in ("⿱", "⿳") and all(map(bare, child[1:]))
+        return is_stroke(child) or isinstance(child, str) and child in SWEEPS
+
+    if all(map(bare, node[2:])):
         return None
     if any(_holds_chain(child) for child in node[2:]):
         return None

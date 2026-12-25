@@ -28,7 +28,9 @@ const holdsChain = node => Array.isArray(node) ? node.some(holdsChain) : typeof 
 export function fallingTop(node, isStroke) {
   if (!Array.isArray(node) || /** @type {any} */ (node).note || !['⿱', '⿳'].includes(node[0]) || !FALLS.has(node[1])) return null
   const covered = node.slice(2)
-  if (covered.every(child => SWEEPS.has(child) || isStroke(child)) || covered.some(holdsChain)) return null
+  /** @param {any} child @returns {boolean} */
+  const bare = child => Array.isArray(child) ? '⿱⿳'.includes(child[0]) && child.slice(1).every(bare) : SWEEPS.has(child) || isStroke(child)
+  if (covered.every(bare) || covered.some(holdsChain)) return null
   return [node[0], '㇒', ...covered]
 }
 

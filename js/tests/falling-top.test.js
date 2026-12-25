@@ -15,6 +15,7 @@ it('names the stroke at the head of a stack, and leaves strokes on their own', (
   expect(fallingTop(['⿳', '丿', '车', '一'], isStroke)).toEqual(['⿳', '㇒', '车', '一'])
   expect(fallingTop(['⿳', '丿', '丿', '丿'], isStroke)).toBeNull()
   expect(fallingTop(['⿱', '丿', '乀'], isStroke)).toBeNull()
+  expect(fallingTop(['⿱', '丿', ['⿱', '丿', '丿']], isStroke)).toBeNull()
   expect(fallingTop(['⿱', '木', '丿'], isStroke)).toBeNull()
   expect(fallingTop(['⿰', '丿', '木'], isStroke)).toBeNull()
   expect(fallingTop(['⿱', '丿', ['⿹', '#(-𠃌㇉)', '一']], isStroke)).toBeNull()

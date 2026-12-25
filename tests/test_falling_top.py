@@ -19,6 +19,7 @@ def test_only_a_stroke_heading_a_part_is_renamed() -> None:
     assert falling_top(("⿳", "丿", "车", "一"), stroke) == ("⿳", "㇒", "车", "一")
     assert falling_top(("⿳", "丿", "丿", "丿"), stroke) is None
     assert falling_top(("⿱", "丿", "乀"), stroke) is None
+    assert falling_top(("⿱", "丿", ("⿱", "丿", "丿")), stroke) is None
     assert falling_top(("⿰", "丿", "木"), stroke) is None
     assert falling_top(("⿱", "丿", ("⿹", "#(-𠃌㇉)", "一")), stroke) is None
 
