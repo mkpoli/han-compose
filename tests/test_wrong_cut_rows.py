@@ -24,17 +24,17 @@ def _composer(style: str) -> compose.Composer:
     return composer
 
 
-@pytest.mark.parametrize(("style", "sequence", "host"), [
+@pytest.mark.parametrize(("style", "sequence", "host", "path"), [
     # 畐's first 一 is one outline with 勹 in Zhuque's 匐.
-    ("fangsong", "⿹勹龍", "匐"),
+    ("fangsong", "⿹勹龍", "匐", ()),
     # The lower right 龍 of Kureedo's 𪚥 is cut below its first stroke.
-    ("pen-writing", "⿱雲⿱龍龍", "𪚥"),
+    ("pen-writing", "⿱雲⿱龍龍", "𪚥", (1,)),
     # 魚's fourth 灬 dot is one outline with 𣶒 in Plangothic's 𬵞.
-    ("sans", "⿰舌𣶒", "𬵞"),
+    ("sans", "⿰舌𣶒", "𬵞", ()),
 ])
-def test_a_listed_host_gives_no_part(style: str, sequence: str, host: str) -> None:
+def test_a_listed_host_gives_no_part(style: str, sequence: str, host: str, path: tuple) -> None:
     composer = _composer(style)
-    assert composer.wrong_cuts.get(host)
+    assert composer.wrong_cut(host, compose.parse(composer.sequences[host]), path)
     assert all(part.origin.split()[-1] != host for part in composer.compose(sequence))
 
 

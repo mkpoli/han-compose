@@ -53,7 +53,7 @@ def test_a_broken_cut_is_left_out(place, operand, host):
 
 @pytest.mark.parametrize(("place", "operand", "host"), [
     ("R", "債", "𡢻"),
-    ("B", "门", "𮦅"),
+    ("B", "门", "𮦅"),  # its dot, left stem and hook
     ("⿸1", "𰀂", "疟"),
     pytest.param("R", "肅", "橚", marks=_missed(FALSE_ALARM)),
     pytest.param("R", "肅", "蟰", marks=_missed(FALSE_ALARM)),
