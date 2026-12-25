@@ -363,6 +363,9 @@ const CELL_TOP = 0.28
 const CUT_STRETCH = 1.1
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
+/** Leaves from which a column is dense; how much narrower than usual a single part stands beside one;
+ *  and the most of the width such parts take together. */
+const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.5
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
 const IVD_KEYS = Object.keys(IVD_FORMS)
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
@@ -4213,6 +4216,25 @@ export class Composer {
     return supported && leaves >= CELL_LEAVES
   }
 
+  /** The shares of a row's width where single parts stand beside a dense one (月 beside 戊 round ten
+   *  parts): each takes a little less than the width the font usually gives it on that side, and no
+   *  more than an equal share; the rest goes to the dense parts. Null for any other row. */
+  sideShares(kids) {
+    const leaves = (/** @type {any} */ node) => Array.isArray(node) ? node.slice(1).reduce((n, kid) => n + leaves(kid), 0) : 1
+    const dense = kids.map(kid => leaves(kid) >= CELL_DENSE), count = dense.filter(Boolean).length
+    if (!count || !kids.every((kid, i) => dense[i] || leaves(kid) === 1)) return null
+    const equal = 1 / kids.length
+    const widths = kids.map((kid, i) => {
+      if (dense[i] || (i > 0 && i < kids.length - 1)) return dense[i] ? 0 : equal
+      const side = i ? 1 : 0, usual = this.rec(this.layoutKey('⿰', side, kid))?.u?.[this.slot('⿰', side)]?.[0]
+      return usual ? Math.min(equal, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : equal
+    })
+    const taken = widths.reduce((a, b) => a + b, 0)
+    if (!(taken > 0)) return null
+    const scale = Math.min(1, CELL_SIDES / taken)
+    return widths.map((w, i) => dense[i] ? (1 - taken * scale) / count : w * scale)
+  }
+
   /** The parts of `tree` drawn in cells: one glyph (or empty slot) per leaf, in a cell its operator
    *  gives it. An alignment axis below the top shares its cells by the ink of its parts, or by leaf
    *  count when it holds an empty slot; an enclosure always shares by leaf count. Parts keep the
@@ -4447,7 +4469,8 @@ export class Composer {
         // The top of a stacked description is one part over many; the reference design gives it
         // less than a third of the height.
         const topShare = depth === 0 && this.AXIS[op] === 1 && kids.length === 2 && leaves(kids[0]) === 1 ? [CELL_TOP, 1 - CELL_TOP] : null
-        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare, true)
+        const sides = depth === 0 && this.AXIS[op] === 0 ? this.sideShares(kids) : null
+        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare ?? sides, true)
         // The middle row of a three-row description is inset across, as in the reference.
         if (op === '⿳' && kids.length === 3) {
           const b = boxes[1], w = b[2] - b[0]
