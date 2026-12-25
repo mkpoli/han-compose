@@ -16,9 +16,16 @@ export const HALBERD_FRAMES = {
 /** The parts 戊 holds as strokes of its own: 戌, 戍 and 成 seat them where no other part goes. */
 const OWN_STROKES = new Set(['一', '㇐', '丶', '㇔', '𠃌', '㇆'])
 
-/** Whether `node` is 戊 round a part. @param {any} node */
-export const holdsInHalberd = node => Array.isArray(node) && node[0] === '⿵' && !node.note && node.length === 3
+/** Whether `node` is 戊 round a part. @param {any} node @returns {boolean} */
+export const holdsInHalberd = node => Array.isArray(node) && node[0] === '⿵' && !(/** @type {any} */ (node).note) && node.length === 3
   && node[1] === '戊' && !OWN_STROKES.has(node[2])
+
+/** From this many parts on, what 戊 holds is dense. */
+const DENSE = 5
+/** @param {any} node @returns {number} */
+const parts = node => Array.isArray(node) ? node.slice(1).reduce((n, child) => n + parts(child), 0) : 1
+/** Whether `node` is so full that 戊 opens wider round it. @param {any} node */
+export const isDense = node => parts(node) >= DENSE
 
 /** How far the edge of the seat moves out for a dense part, as a share of the frame's width. */
 const OPENED = 0.10

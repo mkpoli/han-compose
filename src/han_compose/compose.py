@@ -60,6 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .halberd_frame import HALBERD_FRAMES, OWN_STROKES, is_dense, opened_across
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -5891,6 +5892,13 @@ class Composer:
             penetrated = self._shang_jiong_penetrate(children, region)
             if penetrated is not None:
                 return penetrated
+            halberd = self._halberd_frame(children, region)
+            if halberd is not None:
+                frame, room = halberd
+                inner = self._node(children[1], room)
+                _fit_inside([frame], inner, region, self.font.stem[0][0], room=room,
+                            anchor=((room[0] + room[2]) / 2, (room[1] + room[3]) / 2), bounds=room)
+                return [frame, *inner]
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -6826,6 +6834,29 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _halberd_frame(self, children: list[Node], region: Box) -> tuple[Placed, Box] | None:
+        """戊 as it stands round another part, and the room it leaves that part, wider for a dense one;
+        None where the face's donor is not to be used."""
+        form = HALBERD_FRAMES.get(self._style_name)
+        if (form is None or children[0] != "戊" or len(children) != 2 or children[1] in OWN_STROKES
+                or {"戊", form.char} & set(self.exclude)):
+            return None
+        from .stroke_donors import _digest
+        glyph = self.font.glyph(form.char)
+        if glyph is None or _digest(glyph) != form.digest:
+            return None
+        piece, seat = Part([glyph.contours[i] for i in form.contours]), form.seat
+        if is_dense(children[1]):
+            x0, _, x1, _ = piece.box
+
+            def opened(points: np.ndarray) -> np.ndarray:
+                return np.column_stack([x0 + opened_across(seat[2], (points[:, 0] - x0) / (x1 - x0)) * (x1 - x0), points[:, 1]])
+
+            piece = Part([replace(c, light=opened(c.light), heavy=opened(c.heavy), width=c.width, weigh=None) for c in piece.contours])
+            seat = (seat[0], seat[1], float(opened_across(seat[2], np.array(seat[2]))), seat[3])
+        frame = Placed(piece, piece.box, fitted(piece.box, region, STRETCH), native=self.ink(form.char), origin=f"host {form.char}")
+        return frame, mapped(seat, (0.0, 0.0, 1.0, 1.0), frame.target)
 
     def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical

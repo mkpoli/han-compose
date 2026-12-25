@@ -116,7 +116,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
-import { HALBERD_FRAMES, holdsInHalberd, openedAcross } from './halberd-frame.js'
+import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
@@ -4473,7 +4473,7 @@ export class Composer {
             counters.forEach((p, i) => emitCell(p, kids[i]))
             return
           }
-          const enclosure = this.halberdFrame(node, region, true) ?? this.woodFrame(node, region) ?? this.lowerLeftFrame(node, region) ?? this.rightTopFrame(node, region)
+          const enclosure = this.halberdFrame(node, region, Math.max(this.C.STRETCH, CELL_STRETCH)) ?? this.woodFrame(node, region) ?? this.lowerLeftFrame(node, region) ?? this.rightTopFrame(node, region)
           let outer = enclosure?.frame, room = enclosure?.room
           if (room && enclosureEntry(op, kids[0], this.fontStyle) === KE_BAI) room = this.baiSeat(kids[1], room) ?? room
           if (!outer) {
@@ -10148,22 +10148,21 @@ export class Composer {
   }
 
   /** 戊 as it stands round another part, and the room it leaves that part; null where the face's
-   *  donor is not to be used. A `dense` part gets a wider opening.
-   *  @param {any} node @param {number[]} region */
-  halberdFrame(node, region, dense = false) {
+   *  donor is not to be used. A dense part gets a wider opening. `stretch` is the most the frame
+   *  may change its proportions. @param {any} node @param {number[]} region */
+  halberdFrame(node, region, stretch = this.C.STRETCH) {
     if (!holdsInHalberd(node) || this.excluded('戊')) return null
     const form = HALBERD_FRAMES[this.fontStyle]
     const record = form && !this.excluded(form.char) ? this.glyphRecord(form.char) : null
     if (!record || outlineDigest(record.p) !== form.digest) return null
     const glyph = partOf(record)
     let piece = derived(glyph, form.contours.map(i => glyph.contours[i])), seat = form.seat
-    if (dense) {
+    if (isDense(node[2])) {
       const [x0, , x1] = piece.box, across = openedAcross(seat[2])
       const open = (/** @type {ArrayLike<number>} */ points) => Float64Array.from(points, (v, i) => i % 2 ? v : x0 + across((v - x0) / (x1 - x0)) * (x1 - x0))
       piece = derived(glyph, piece.contours.map((/** @type {any} */ c) => ({ ...c, light: open(c.light), heavy: open(c.heavy) })))
       seat = [seat[0], seat[1], across(seat[2]), seat[3]]
     }
-    const stretch = dense ? Math.max(this.C.STRETCH, CELL_STRETCH) : this.C.STRETCH
     const frame = placed(piece, piece.box, fitted(piece.box, region, stretch), this.ink(form.char), `host ${form.char}`)
     return { frame, room: mapped(seat, [0, 0, 1, 1], frame.target) }
   }
