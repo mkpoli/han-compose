@@ -10478,11 +10478,11 @@ export class Composer {
 
   /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
    *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
-   *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
+   *  Null where `outer` is no single glyph or cut, the layout places nothing, or the glyph has no foot to
    *  sweep. */
   sweptUnder(children, outer, region) {
     if (!this.layout?.ops.includes('⿺') || !this.hosted || this.partial) return null
-    if (outer.length !== 1 || !outer[0].origin.startsWith('glyph')) return null
+    if (outer.length !== 1 || !/^(glyph|instance)/.test(outer[0].origin)) return null
     // A single CJK stroke (such as ㇉ in Noto Serif CJK) may carry several overlapping contours;
     // sweeping splits them apart as if it were a multi-stroke enclosure.
     if (typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])) return null
