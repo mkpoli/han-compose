@@ -864,7 +864,7 @@ const INNER_SHORT = Object.freeze({ head: 0.05, foot: 0.09 })
 /** How far a bar runs past the outer legs, as a share of the region's width. */
 const BAR_REACH = 0.1
 /** How far inside the frame a held bar starts and ends, as a share of a 丨's width. */
-const HELD_INSET = 0.4
+const HELD_INSET = 0.6
 /** The same at the right, where a brush ends its bar in a raised knob. */
 const HELD_INSET_RIGHT = 0.8
 /** The space between two frames in a row, as a share of a frame's width. */
@@ -6449,8 +6449,12 @@ export class Composer {
       }
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
-      const hung = !glyph && node === '𦉫' ? this.barredFrame(node, region) : null
-      if (hung) return hung
+      // So does the bar 艹 lays across them in 𠕁.
+      const hung = glyph ? null : node === '𦉫' ? this.barredFrame(node, region) : node === BAR_HELD ? this.heldFrame(region) : null
+      if (hung) {
+        if (this.separate) for (const part of hung.slice(1)) part.sameLeaf = true
+        return hung
+      }
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
@@ -13045,8 +13049,7 @@ export class Composer {
   /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
    *  level in equal cells, and each bar runs through every leg and past the outer two, as in 册 and
    *  冄. A character that is such frames and bars already takes the new bars among its own (⿻册一). */
-  barredFrames(children, region) {
-    const found = barredFrameParts(children)
+  barredFrames(children, region, found = barredFrameParts(children)) {
     if (!found || this.excluded('一') || (found.whole && this.excluded(found.whole))) return null
     const bar = this.glyph('一')
     if (!bar) return null
@@ -13077,6 +13080,13 @@ export class Composer {
     const bars = derived(bar, contours)
     const crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
     return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]
+  }
+
+  /** 𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill `region`. */
+  heldFrame(region) {
+    const [frames, bars] = BARRED_CHARACTERS[BAR_HELD], out = BAR_REACH / (1 - 2 * BAR_REACH) * (region[2] - region[0])
+    return this.barredFrames([], [region[0] - out, region[1], region[2] + out, region[3]],
+      { frames, bars, barsFirst: false, whole: BAR_HELD, held: true })
   }
 
   /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by

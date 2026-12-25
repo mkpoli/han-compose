@@ -2101,7 +2101,7 @@ HOOK_CLEAR = 0.2
 #: How far a bar runs past the outer legs, as a share of the region's width.
 BAR_REACH = 0.1
 #: How far inside the frame a held bar starts and ends, as a share of a 丨's width.
-HELD_INSET = 0.4
+HELD_INSET = 0.6
 #: The same at the right, where a brush ends its bar in a raised knob.
 HELD_INSET_RIGHT = 0.8
 #: The space between two frames in a row, as a share of a frame's width.
@@ -5742,7 +5742,10 @@ class Composer:
             if tree is None:
                 raise LookupError(f"No glyph or sequence draws {encoded}.")
             # The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
-            hung = self._barred_frame(encoded, region) if node == "𦉫" and (glyph is None or self._foreign(encoded)) else None
+            # So does the bar 艹 lays across them in 𠕁.
+            hung = None
+            if node in ("𦉫", BAR_HELD) and (glyph is None or self._foreign(encoded)):
+                hung = self._barred_frame(encoded, region) if node == "𦉫" else self._held_frame(region)
             if hung is not None:
                 return hung
             # A character whose sequence leads back to itself is not expanded again.
@@ -7074,12 +7077,19 @@ class Composer:
         own, across = (host, stems) if through else (host[:-1], [host[-1], *stems])
         return [*own, *across] if first else [*across, *own]
 
-    def _barred_frames(self, children: list[Node], region: Box) -> list[Placed] | None:
+    def _held_frame(self, region: Box) -> list[Placed] | None:
+        """𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill
+        `region`."""
+        frames, bars = BARRED_CHARACTERS[BAR_HELD]
+        out = BAR_REACH / (1 - 2 * BAR_REACH) * (region[2] - region[0])
+        return self._barred_frames([], (region[0] - out, region[1], region[2] + out, region[3]), (frames, bars, False, BAR_HELD))
+
+    def _barred_frames(self, children: list[Node], region: Box, found: tuple | None = None) -> list[Placed] | None:
         """Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames
         stand level in equal cells, and each bar runs through every leg and past the outer two, as in
         册 and 冄. A character that is such frames and bars already takes the new bars among its own
         (⿻册一). None for any other overlay."""
-        found = _barred_frame_parts(children)
+        found = found or _barred_frame_parts(children)
         if found is None:
             return None
         names, count, bars_first, whole = found
