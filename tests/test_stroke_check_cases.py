@@ -36,7 +36,6 @@ FALSE_ALARM = "a fine cut the check rejects"
 
 @pytest.mark.parametrize(("place", "operand", "host"), [
     ("T", "債", "𲛴"),  # 貝's left foot drawn into 女
-    ("B", "门", "𮦅"),
     ("⿺1", "眞", "𮨰"),
     ("⿸1", "𰀂", "谑"),
     ("B", "夨", "𩫀"),
@@ -54,6 +53,8 @@ def test_a_broken_cut_is_left_out(place, operand, host):
 
 @pytest.mark.parametrize(("place", "operand", "host"), [
     ("R", "債", "𡢻"),
+    ("B", "门", "𮦅"),
+    ("⿸1", "𰀂", "疟"),
     pytest.param("R", "肅", "橚", marks=_missed(FALSE_ALARM)),
     pytest.param("R", "肅", "蟰", marks=_missed(FALSE_ALARM)),
     pytest.param("R", "肅", "㩋", marks=_missed(FALSE_ALARM)),
@@ -62,7 +63,6 @@ def test_a_broken_cut_is_left_out(place, operand, host):
     pytest.param("M", "𠮛", "𩱩", marks=_missed(FALSE_ALARM)),
     pytest.param("M", "𠮛", "𱧾", marks=_missed(FALSE_ALARM)),
     pytest.param("M", "𠮛", "𱫱", marks=_missed(FALSE_ALARM)),
-    pytest.param("⿸1", "𰀂", "疟", marks=_missed(FALSE_ALARM)),
     pytest.param("T", "亦", "帟", marks=_missed(FALSE_ALARM)),
     pytest.param("T", "眉", "𮚯", marks=_missed(FALSE_ALARM)),
 ])

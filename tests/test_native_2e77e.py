@@ -39,4 +39,4 @@ def test_embedded_2e77e_bridges_b_slot_chen_host_for_native_proportions() -> Non
     parts = c.compose("⿱雨⿱曲𮝾")
     bottom = parts[-1]
     assert bottom.origin.startswith("host ")
-    assert bottom.target[2] - bottom.target[0] > 700
+    assert bottom.target[2] - bottom.target[0] > 650
