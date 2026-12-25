@@ -7095,7 +7095,9 @@ export class Composer {
     let piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
     const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
-    if (held.length) piece.held = union(held)
+    // 𭰲 holds 氵 beside its 冂 as well as 并 inside, so its other strokes mark no seat; the part is
+    // fitted to the frame's opening.
+    if (held.length && char !== '𭰲') piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
     if (digest === WOODBLOCK_JI_HASH) piece.held = [274, 47, 646, 681]
     if (wangSpec) piece.held = wangSpec.held
@@ -7564,9 +7566,6 @@ export class Composer {
   seatInDesignedFrame(op, children, groups) {
     if (!enclosureEntry(op, children[0], this.fontStyle)) return
     if (this.gateSeat(op, children)) return
-    // 𭰲 holds 氵 beside its 冂 as well as 并 inside, so its other strokes mark no seat; the part
-    // stays where the frame's opening put it.
-    if (children[0] === '冂') return
     const frame = groups[0]?.find(p => p.part?.held)
     if (!frame || !groups[1]?.length) return
     let room = mapped(frame.part.held, frame.source, frame.target)
