@@ -116,6 +116,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
+import { HALBERD_FRAMES, holdsInHalberd, openedAcross } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
@@ -1962,6 +1963,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    if (holdsInHalberd(node) && HALBERD_FRAMES[style]) out.add(HALBERD_FRAMES[style].char)
     if (node === '&VR-5902-02;') out.add('夊')
     if (node === '&VR-5902-06;') { out.add('文'); out.add('吝'); out.add('夊') }
     for (const group of SIBLING_VARIANT_GROUPS) {
@@ -4471,7 +4473,7 @@ export class Composer {
             counters.forEach((p, i) => emitCell(p, kids[i]))
             return
           }
-          const enclosure = this.woodFrame(node, region) ?? this.lowerLeftFrame(node, region) ?? this.rightTopFrame(node, region)
+          const enclosure = this.halberdFrame(node, region, true) ?? this.woodFrame(node, region) ?? this.lowerLeftFrame(node, region) ?? this.rightTopFrame(node, region)
           let outer = enclosure?.frame, room = enclosure?.room
           if (room && enclosureEntry(op, kids[0], this.fontStyle) === KE_BAI) room = this.baiSeat(kids[1], room) ?? room
           if (!outer) {
@@ -4491,8 +4493,10 @@ export class Composer {
               emitCell(mouth, kids[1])
               return
             }
+            const held = out.length
             walk(kids[1], [(room[0] - f[0]) / width, 1 - (room[3] - f[1]) / height,
               (room[2] - f[0]) / width, 1 - (room[1] - f[1]) / height], depth + 1)
+            if (holdsInHalberd(node) && enclosure) this.fitHalberd({ frame: outer, room }, out.slice(held), region)
             if (op === '⿴' && kids[0] === '囗' && kids[1] === '〇') {
               const zero = out.at(-1)
               zero.target = enclosedZeroTarget(zero, room)
@@ -6597,6 +6601,12 @@ export class Composer {
     if (op === '⿵' && !node.note) {
       const penetrated = this.shangJiongPenetrate(children, region)
       if (penetrated) return penetrated
+      const halberd = this.halberdFrame(node, region)
+      if (halberd) {
+        const inner = this.node(children[1], halberd.room)
+        this.fitHalberd(halberd, inner, region)
+        return [halberd.frame, ...inner]
+      }
     }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -10135,6 +10145,32 @@ export class Composer {
     if (!(Math.abs(target - gap) > 1)) return
     const shift = gap - target
     for (const part of below) part.target = [part.target[0], part.target[1] + shift, part.target[2], part.target[3] + shift]
+  }
+
+  /** 戊 as it stands round another part, and the room it leaves that part; null where the face's
+   *  donor is not to be used. A `dense` part gets a wider opening.
+   *  @param {any} node @param {number[]} region */
+  halberdFrame(node, region, dense = false) {
+    if (!holdsInHalberd(node) || this.excluded('戊')) return null
+    const form = HALBERD_FRAMES[this.fontStyle]
+    const record = form && !this.excluded(form.char) ? this.glyphRecord(form.char) : null
+    if (!record || outlineDigest(record.p) !== form.digest) return null
+    const glyph = partOf(record)
+    let piece = derived(glyph, form.contours.map(i => glyph.contours[i])), seat = form.seat
+    if (dense) {
+      const [x0, , x1] = piece.box, across = openedAcross(seat[2])
+      const open = (/** @type {ArrayLike<number>} */ points) => Float64Array.from(points, (v, i) => i % 2 ? v : x0 + across((v - x0) / (x1 - x0)) * (x1 - x0))
+      piece = derived(glyph, piece.contours.map((/** @type {any} */ c) => ({ ...c, light: open(c.light), heavy: open(c.heavy) })))
+      seat = [seat[0], seat[1], across(seat[2]), seat[3]]
+    }
+    const stretch = dense ? Math.max(this.C.STRETCH, CELL_STRETCH) : this.C.STRETCH
+    const frame = placed(piece, piece.box, fitted(piece.box, region, stretch), this.ink(form.char), `host ${form.char}`)
+    return { frame, room: mapped(seat, [0, 0, 1, 1], frame.target) }
+  }
+
+  /** The part 戊 holds, moved clear of its strokes. @param {{ frame: any, room: number[] }} halberd @param {any[]} inner @param {number[]} region */
+  fitHalberd({ frame, room }, inner, region) {
+    this.fit([frame], inner, region, this.stem0[0][0], this.C, { room, anchor: centre(room), bounds: room })
   }
 
   /** The enclosing operand as `shares` draws it over `region`: its designed form where it has one,
