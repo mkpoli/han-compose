@@ -288,13 +288,47 @@ export function footMap(
   }
   // A short foot has left them well before its end begins.
   const over = Math.min(LINE.blend * thick, LINE.leaves * (line.at(-1)[0] - turn))
-  return (x, y, [px, py] = press(x, y)) => {
+  const blended = (x, y, [px, py] = press(x, y)) => {
     const [fx, fy, ux, uy] = map(x, y),
       t = Math.min(1, Math.max(0, (x - turn) / over)),
       w = t * t * (3 - 2 * t)
     const size = Math.hypot(lerp(1, ux, w), w * uy)
     return [lerp(px, fx, w), lerp(py, fy, w), lerp(1, ux, w) / size, (w * uy) / size]
   }
+  if (!straight) return blended
+  // The shank of a straight foot is thinnest where it leaves the pressed strokes, and drawn out it
+  // would dip there before its toe.
+  const under = (x, y) => x >= turn && against(line, x, y)[1] < 0
+  const fill = filled(points.filter(([x, y]) => under(x, y)).map(([x, y]) => blended(x, y)))
+  return (x, y, pressedTo) => {
+    const at = blended(x, y, pressedTo)
+    if (under(x, y)) at[1] += fill(at[0])
+    return at
+  }
+}
+
+/** How far down each x of an underside moves for it to run to its lowest point without a dip. */
+function filled(under) {
+  const rows = under.map(([x, y]) => [x, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (!rows.length) return () => 0
+  const lowest = rows.reduce((best, [, y], i) => (y < rows[best][1] ? i : best), 0)
+  const hull = []
+  for (const row of rows.slice(0, lowest + 1)) {
+    while (hull.length > 1) {
+      const [[ax, ay], [bx, by]] = hull.slice(-2)
+      if ((by - ay) * (row[0] - ax) < (row[1] - ay) * (bx - ax)) break
+      hull.pop()
+    }
+    hull.push(row)
+  }
+  const height = (list, x) => {
+    const k = list.findIndex((q) => q[0] >= x)
+    if (k <= 0) return list.at(k)[1]
+    const [ax, ay] = list[k - 1],
+      [bx, by] = list[k]
+    return lerp(ay, by, (x - ax) / (bx - ax))
+  }
+  return (x) => (x <= rows[0][0] || x >= rows[lowest][0] ? 0 : Math.min(0, height(hull, x) - height(rows, x)))
 }
 
 /** A contour with every segment that runs past `turn` cut into short ones, in both masters, so that

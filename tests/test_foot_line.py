@@ -6,7 +6,7 @@ import numpy as np
 from han_compose._raster import fill
 
 from han_compose.compose import Contour, Part, Placed, _swept_foot
-from han_compose.foot_line import finer, foot_line, foot_map
+from han_compose.foot_line import Spine, finer, foot_line, foot_map
 from han_compose.swept_foot import SIZE, foot_of
 
 # A stroke 60 thick falling at 35° from a stem to the lower right corner of the em, its end cut square.
@@ -64,6 +64,18 @@ def test_the_toe_of_a_straight_foot_is_drawn_out_with_its_shank():
 
     assert rate(end - 20) > 1.2 and rate(end + 10) > 1.2
     assert rate(950) < rate(end + 10)
+
+
+def test_the_underside_of_a_straight_foot_runs_to_its_toe_without_a_dip():
+    # A shank half as thick as its toe.
+    lower = np.column_stack([XS, top(XS) - THICK / COS * np.minimum(1, 0.5 + np.maximum(0, XS - 500) / 500)])
+    foot = np.vstack([UPPER, [1000, top(1000)], lower[::-1]])
+    line = np.array([[x, top(x) - THICK / COS / 3, (x - 300) / COS] for x in (300, 1000)])
+    redraw = foot_map(Spine(300, 1000, line, THICK), lambda x: 300 + (x - 300) * 0.4, 0.4, lambda x: x, foot, "regular")
+    under = redraw(lower)[0]
+    a, b, c = (under[k:under[:, 1].argmin() - 1 + k] for k in range(3))
+    turn = (b - a)[:, 1] * (c - a)[:, 0] - (c - a)[:, 1] * (b - a)[:, 0]
+    assert len(turn) and turn.max() < 1
 
 
 def test_it_stands_at_the_same_place_whether_its_weight_is_drawn_in_or_still_to_come():
