@@ -135,6 +135,8 @@ export declare class Composer {
     spaced: any[];
     interlocked: any[];
     joints: any[];
+    /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
+    fallen: WeakSet<object>;
     sweeps: any[];
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
     carried: number;
