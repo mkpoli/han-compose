@@ -13024,9 +13024,12 @@ export class Composer {
     }
     const frame = !this.hosted ? null : tickedFrame(node, isFrame)
     if (!frame || [node[1], TICK_HOST].some(ch => this.excluded(ch)) || this.forced(node[1])) return null
-    // A stack that is a character the face draws (囟) is that character's glyph.
+    // A stack that is a character the face draws (囟) is that character's glyph, with its head as drawn.
     const written = keyOf(node), named = this.spelled.has(written) ? null : this.bySequence(written)
-    if (named && this.drawnGlyph(named)) return null
+    if (named && this.drawnGlyph(named)) {
+      this.fallen.add(node)
+      return null
+    }
     const tick = this.cutStroke(TICK), host = this.glyph(TICK_HOST)
     if (!tick || !host) return null
     const barred = frame[0] === '⿻' || BARRED_CHARACTERS[frame] !== undefined

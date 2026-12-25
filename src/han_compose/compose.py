@@ -60,8 +60,8 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
-from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
+from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -5594,7 +5594,7 @@ class Composer:
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
-        ticked = self._head_tick(node, region)
+        ticked = self._head_tick(node, region, at_root, regroup)
         if ticked is not None:
             return ticked
         fallen = (None if not self.hosted or any(fall in self.exclude for fall in FALLS)
@@ -7012,7 +7012,7 @@ class Composer:
         return [Placed(stem, stem.box, (x - half, foot, x + half, top(x) if callable(top) else top), native=self.ink("丨"),
                        origin="glyph 丨", balance_box=self.face) for x in at]
 
-    def _head_tick(self, node: Node, region: Box) -> list[Placed] | None:
+    def _head_tick(self, node: Node, region: Box, at_root: bool, regroup: bool) -> list[Placed] | None:
         """A falling stroke over a frame drawn as the short tick the face gives 舟 (`head_tick`), or None for
         any other node and where the face's 舟 has no cut or is excluded."""
         def is_frame(child: Node) -> bool:
@@ -7028,10 +7028,10 @@ class Composer:
         frame = ticked_frame(node, is_frame) if self.hosted else None
         if frame is None or node[1] in self.exclude or TICK_HOST in self.exclude:
             return None
-        # A stack that is a character the face draws (囟) is that character's glyph.
+        # A stack that is a character the face draws (囟) is that character's glyph, with its head as drawn.
         named = self.by_sequence.get(key(node)) if key(node) not in self.spelled else None
         if named is not None and named not in self.exclude and self.font.glyph(named) is not None and not self._foreign(named):
-            return None
+            return self._node_parts(node, region, at_root, regroup)
         tick, host = self._cut_stroke(TICK), self.font.glyph(TICK_HOST)
         if tick is None or host is None:
             return None
