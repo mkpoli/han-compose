@@ -3500,7 +3500,15 @@ class Composer:
                     cx, cy = (dot_box[0] + dot_box[2]) / 2, (dot_box[1] + dot_box[3]) / 2
                     dot_box = (cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2)
                 below = tucked_sweep + self._node(foot_node[2], dot_box)
-        parts = below + self._node(outer[1], (box[0], top[1], right, top[3]))
+        above = self._node(outer[1], (box[0], top[1], right, top[3]))
+        # The compact 日 above this foot shares the enclosed operand's crown.
+        if above and outer[1] == "日" and key(foot_node) == "⿽𬼂丶":
+            bounds = _ink_box(above)
+            share = {"woodblock": 0.82, "serif": 0.88}.get(self._style_name, 1.0)
+            crown = min(bounds[3], inner_box[3])
+            seat = (bounds[0], crown - (bounds[3] - bounds[1]) * share, bounds[2], crown)
+            above = [replace(p, target=mapped(p.target, bounds, seat)) for p in above]
+        parts = below + above
         # A lower part rising at the right leaves the enclosed part only the room above it.
         room = self._room(op, parts, region)
         if room is None:

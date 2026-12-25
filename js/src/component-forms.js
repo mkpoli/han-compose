@@ -21,6 +21,7 @@ import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import describedSweepForms from './described-sweep-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
@@ -237,6 +238,13 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   const map = styles[style] ??= new Map()
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
+}
+// Native 赱 foot and dot for ⿽𬼂丶 (R+1C14): continuous static feet and matched VF grafts.
+for (const [style, { groups, inkLengths, donors }] of Object.entries(describedSweepForms)) {
+  const form = { ...formOf(groups), donors, ink: inkLengths.reduce((sum, length) => sum + length, 0) }
+  // Use each fitted group's ink length when matching surrounding glyph weights.
+  form.parts.forEach((part, i) => { part.inkLength = inkLengths[i] })
+  ;(styles[style] ??= new Map()).set('⿽𬼂丶', form)
 }
 // Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
 for (const [style, groups] of Object.entries(u26222Fangsong)) {

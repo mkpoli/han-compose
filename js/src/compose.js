@@ -6672,7 +6672,8 @@ export class Composer {
         return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
       }
     }
-    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
+    const describedSweepRoot = op === '⿺' && children.length === 2 && Array.isArray(children[0]) && !children[0].note && children[0][0] === '⿱' && children[0].length === 3
+    if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle) || describedSweepRoot) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
       // cut with, so each operand is drawn from its own glyph.
       const learned = this.learned(op, children, atRoot ? null : region, !this.bySequence(keyOf(node)), crown)
@@ -7478,24 +7479,36 @@ export class Composer {
     const low = lowTop > rawLow[1] ? [rawLow[0], rawLow[1], rawLow[2], lowTop] : rawLow
     const above = this.node(outer[1], [box[0], top[1], right, top[3]])
     const footNode = outer[2]
-    const rawBelow = this.node(footNode, low)
-    let below = this.tuckSweepUpper(rawBelow, low, innerBox[0], right) ?? rawBelow
-    // For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
-    if (below !== rawBelow && Array.isArray(footNode) && !footNode.note && footNode[0] === '⿽' && footNode.length === 3) {
-      const tuckedSweep = this.tuckSweepUpper(this.node(footNode[1], low), low, innerBox[0], right)
-      if (tuckedSweep) {
-        const sweepY0 = Math.min(...tuckedSweep.map(p => p.target[1]))
-        const sweepY1 = Math.max(...tuckedSweep.map(p => p.target[3]))
-        const dotRoom = this.room('⿽', tuckedSweep, [low[0], Math.max(low[1], sweepY0), right, Math.min(low[3], sweepY1)])
-        let dotBox = dotRoom || [low[0], low[1] + (low[3] - low[1]) * 0.35, Math.min(right, low[0] + (right - low[0]) * 0.55), low[3]]
-        const maxW = (right - low[0]) * 0.45, maxH = (low[3] - low[1]) * 0.48
-        const dw = dotBox[2] - dotBox[0], dh = dotBox[3] - dotBox[1]
-        if (dw > maxW || dh > maxH) {
-          const nw = Math.min(dw, maxW), nh = Math.min(dh, maxH)
-          const cx = (dotBox[0] + dotBox[2]) / 2, cy = (dotBox[1] + dotBox[3]) / 2
-          dotBox = [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
+    // The compact 日 above this foot shares the enclosed operand's crown.
+    if (above.length && outer[1] === '日' && keyOf(footNode) === '⿽𬼂丶') {
+      const bounds = union(above.map(drawnBox))
+      const share = this.fontStyle === 'woodblock' ? 0.82 : this.fontStyle === 'serif' ? 0.88 : 1
+      const crown = Math.min(bounds[3], innerBox[3])
+      const seat = [bounds[0], crown - (bounds[3] - bounds[1]) * share, bounds[2], crown]
+      for (const p of above) p.target = targetFor(p, mapped(drawnBox(p), bounds, seat))
+    }
+    const footForm = this.declaredParts(keyOf(footNode), low)
+    let below = footForm
+    if (!below) {
+      const rawBelow = this.node(footNode, low)
+      below = this.tuckSweepUpper(rawBelow, low, innerBox[0], right) ?? rawBelow
+      // For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
+      if (below !== rawBelow && Array.isArray(footNode) && !footNode.note && footNode[0] === '⿽' && footNode.length === 3) {
+        const tuckedSweep = this.tuckSweepUpper(this.node(footNode[1], low), low, innerBox[0], right)
+        if (tuckedSweep) {
+          const sweepY0 = Math.min(...tuckedSweep.map(p => p.target[1]))
+          const sweepY1 = Math.max(...tuckedSweep.map(p => p.target[3]))
+          const dotRoom = this.room('⿽', tuckedSweep, [low[0], Math.max(low[1], sweepY0), right, Math.min(low[3], sweepY1)])
+          let dotBox = dotRoom || [low[0], low[1] + (low[3] - low[1]) * 0.35, Math.min(right, low[0] + (right - low[0]) * 0.55), low[3]]
+          const maxW = (right - low[0]) * 0.45, maxH = (low[3] - low[1]) * 0.48
+          const dw = dotBox[2] - dotBox[0], dh = dotBox[3] - dotBox[1]
+          if (dw > maxW || dh > maxH) {
+            const nw = Math.min(dw, maxW), nh = Math.min(dh, maxH)
+            const cx = (dotBox[0] + dotBox[2]) / 2, cy = (dotBox[1] + dotBox[3]) / 2
+            dotBox = [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
+          }
+          below = [...tuckedSweep, ...this.node(footNode[2], dotBox)]
         }
-        below = [...tuckedSweep, ...this.node(footNode[2], dotBox)]
       }
     }
     // A separated drawing keeps reading order, the upper operand first.
