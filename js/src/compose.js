@@ -9766,8 +9766,8 @@ export class Composer {
           box = [cx - srcW / 2, box[1], cx + srcW / 2, box[3]]
         }
         // It starts under the ink above it: predicted boxes may overlap, as those of 日 and 丨 do.
-        if (i === 1) {
-          const size = 250, unit = (EM_BOX[3] - EM_BOX[1]) / size, ink = fill(groupRings(groups[0]), size, EM_BOX)
+        if (i > 0) {
+          const size = 250, unit = (EM_BOX[3] - EM_BOX[1]) / size, ink = fill(groupRings(groups.flat()), size, EM_BOX)
           const from = Math.max(0, Math.floor((box[0] - EM_BOX[0]) / unit)), to = Math.min(size, Math.ceil((box[2] - EM_BOX[0]) / unit))
           let low = -1
           for (let r = 0; r < size; r++) for (let c = from; c < to; c++) if (ink[r * size + c]) { low = r; break }
@@ -11431,19 +11431,20 @@ export class Composer {
         const changed = new Set(sites.map(({ path }) => path[0]))
         /** @type {any[][]} */
         const groups = []
+        let described = false
         for (let i = 0; i < children.length; i++) {
           const child = children[i], others = children.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i)
           const seat = mapped(this.pieceOf(hosts[i]).box, hosts[i].fr, region)
           const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? groups.at(-1)?.at(-1) : null) : null
           if (leaf) { groups.push([leaf]); continue }
           // An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
-          if (changed.has(i)) { groups.push(this.node(child, seat)); continue }
+          if (changed.has(i)) { described = true; groups.push(this.node(child, seat)); continue }
           const piece = this.pieceOf(hosts[i])
           groups.push([placed(piece, piece.box, seat, this.ink(named), `host ${named}`)])
         }
         // A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
         // beside 彳), so the row is spaced as any other.
-        if ([...changed].some(i => !wanted.has(i))) this.space(this.AXIS[op], groups, true, true, children)
+        if (described) this.space(this.AXIS[op], groups, true, true, children)
         return groups.flat()
       }
     }

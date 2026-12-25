@@ -7517,6 +7517,7 @@ class Composer:
                 if host is None or len(host.pieces) != len(children):
                     continue
                 groups: list[list[Placed]] = []
+                described = False
                 for i, child in enumerate(children):
                     others = children[:i] + children[i + 1:]
                     seat = mapped(host.pieces[i].box, host.frame, region)
@@ -7526,13 +7527,14 @@ class Composer:
                         continue
                     # An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
                     if i in changed:
+                        described = True
                         groups.append(self._node(child, seat))
                         continue
                     piece = host.pieces[i]
                     groups.append([Placed(piece, piece.box, seat, native=self.ink(char), origin=f"host {char}")])
                 # A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
                 # beside 彳), so the row is spaced as any other.
-                if changed - wanted:
+                if described:
                     self._space(AXIS[op], groups)
                 return [p for group in groups for p in group]
         return None
