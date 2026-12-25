@@ -95,24 +95,24 @@ def test_it_keeps_its_own_weight_in_a_cell_half_as_wide():
         assert abs(np.ptp(ys) - THICK) < 1
 
 
-def ends_in_a_hook(middle, tall):
-    """Whether a stroke 700 long with this middle line and height, leaving a stem, ends in a hook."""
-    x = np.linspace(300, 1000, 71)
-    ring = np.vstack([np.column_stack([x, middle + tall / 2]), np.column_stack([x, middle - tall / 2])[::-1]])
+def ends_in_a_hook(ring, style):
     low = ring[:, 1].min()
     stem = np.array([[300, low], [360, low], [360, 620], [300, 620]])
     mask = fill([ring, stem], SIZE, (300, low, 1000, 620))
-    return foot_line([ring, stem], foot_of(mask), mask, (300, 620), (700 / SIZE, (620 - low) / SIZE), "woodblock").line is None
-
-
-ALONG = np.linspace(0, 1, 71)
+    return foot_line([ring, stem], foot_of(mask), mask, (300, 620), (700 / SIZE, (620 - low) / SIZE), style).line is None
 
 
 def test_a_stroke_that_swells_as_it_comes_down_is_no_hook():
     # 长 in Woodblock: a hairline at its head, more than twice as thick where its end begins.
-    assert not ends_in_a_hook(560 - 480 * ALONG ** 0.8, np.interp(ALONG, [0, 0.5, 0.67, 1], [20, 45, 110, 6]))
+    along = np.linspace(0, 1, 71)
+    x, middle, tall = 300 + 700 * along, 560 - 480 * along ** 0.8, np.interp(along, [0, 0.5, 0.67, 1], [20, 45, 110, 6])
+    ring = np.vstack([np.column_stack([x, middle + tall / 2]), np.column_stack([x, middle - tall / 2])[::-1]])
+    assert not ends_in_a_hook(ring, "woodblock")
 
 
 def test_a_hook_lower_than_the_stroke_it_ends_is_still_one():
-    # 气 in Sans: the stroke comes down steeply, and the tip turns up less high than its end begins.
-    assert ends_in_a_hook(np.interp(ALONG, [0, 0.6, 0.85, 1], [560, 330, 100, 150]), np.interp(ALONG, [0, 0.85, 1], [60, 60, 110]))
+    # 气 in Sans: a short foot under a steep stem, whose hook turns up less high than the foot begins.
+    ring = np.array([[849, 620], [871, 186], [880, 140], [893, 97], [906, 70], [928, 50], [945, 50], [954, 66], [958, 101],
+                     [963, 140], [998, 112], [998, 85], [989, 39], [976, 16], [950, 0], [919, 0], [893, 12], [871, 27],
+                     [818, 232], [814, 620]], float)
+    assert ends_in_a_hook(ring, "sans")

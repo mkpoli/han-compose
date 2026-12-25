@@ -183,51 +183,35 @@ describe('a foot redrawn along its centre line', () => {
     }
   })
 
-  // Whether a stroke 700 long with this middle line and height, leaving a stem, ends in a hook.
-  const between = (at, t) => {
-    const k = Math.max(
-        1,
-        at.findIndex(([a]) => a >= t)
-      ),
-      [a, u] = at[k - 1],
-      [b, v] = at[k]
-    return u + ((v - u) * (t - a)) / (b - a)
-  }
-  const endsInAHook = (middle, tall) => {
-    const edge = (side) =>
-      Array.from({ length: 71 }, (_, i) => [300 + 10 * i, middle(i / 70) + (side * between(tall, i / 70)) / 2])
-    const ring = [...edge(1), ...edge(-1).reverse()],
-      floor = Math.min(...ring.map((p) => p[1]))
-    const outline = [ring.flat(), [300, floor, 360, floor, 360, 620, 300, 620]],
+  const endsInAHook = (ring, style) => {
+    const floor = Math.min(...ring.map((p) => p[1])),
       frame = [300, floor, 1000, 620]
-    const ink = fill(outline, n, frame)
-    return !footLine(outline, footOf(ink), ink, frame, [700 / n, (620 - floor) / n], 'woodblock').line
+    const outline = [ring.flat(), [300, floor, 360, floor, 360, 620, 300, 620]],
+      ink = fill(outline, n, frame)
+    return !footLine(outline, footOf(ink), ink, frame, [700 / n, (620 - floor) / n], style).line
   }
 
   test('takes no stroke that swells as it comes down for a hook', () => {
     // 长 in Woodblock: a hairline at its head, more than twice as thick where its end begins.
-    const tall = [
-      [0, 20],
-      [0.5, 45],
-      [0.67, 110],
-      [1, 6]
-    ]
-    expect(endsInAHook((t) => 560 - 480 * t ** 0.8, tall)).toBe(false)
+    const at = [0, 0.5, 0.67, 1],
+      tall = [20, 45, 110, 6]
+    const tallAt = (t) => {
+      const k = Math.max(
+        1,
+        at.findIndex((a) => a >= t)
+      )
+      return tall[k - 1] + ((tall[k] - tall[k - 1]) * (t - at[k - 1])) / (at[k] - at[k - 1])
+    }
+    const edge = (side) =>
+      Array.from({ length: 71 }, (_, i) => [300 + 10 * i, 560 - 480 * (i / 70) ** 0.8 + (side * tallAt(i / 70)) / 2])
+    expect(endsInAHook([...edge(1), ...edge(-1).reverse()], 'woodblock')).toBe(false)
   })
 
   test('keeps a hook lower than the stroke it ends', () => {
-    // 气 in Sans: the stroke comes down steeply, and the tip turns up less high than its end begins.
-    const middle = [
-      [0, 560],
-      [0.6, 330],
-      [0.85, 100],
-      [1, 150]
-    ]
-    const tall = [
-      [0, 60],
-      [0.85, 60],
-      [1, 110]
-    ]
-    expect(endsInAHook((t) => between(middle, t), tall)).toBe(true)
+    // 气 in Sans: a short foot under a steep stem, whose hook turns up less high than the foot begins.
+    const ring = [849, 620, 871, 186, 880, 140, 893, 97, 906, 70, 928, 50, 945, 50, 954, 66, 958, 101, 963, 140]
+    ring.push(998, 112, 998, 85, 989, 39, 976, 16, 950, 0, 919, 0, 893, 12, 871, 27, 818, 232, 814, 620)
+    const points = Array.from({ length: ring.length / 2 }, (_, i) => ring.slice(2 * i, 2 * i + 2))
+    expect(endsInAHook(points, 'sans')).toBe(true)
   })
 })
