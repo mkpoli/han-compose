@@ -60,7 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
-from .halberd_frame import HALBERD_FRAMES, OWN_STROKES, is_dense, opened_across, room_for
+from .halberd_frame import HALBERD_FRAMES, OWN_STROKES, aired_box, is_dense, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -5899,6 +5899,8 @@ class Composer:
             if halberd is not None:
                 frame, room = halberd
                 inner = self._node(children[1], room)
+                if len(inner) == 2:
+                    inner[1] = replace(inner[1], target=aired_box(children[1], room, inner[0].target, inner[1].target))
                 _fit_inside([frame], inner, region, self.font.stem[0][0], room=room,
                             anchor=((room[0] + room[2]) / 2, (room[1] + room[3]) / 2), bounds=room)
                 return [frame, *inner]

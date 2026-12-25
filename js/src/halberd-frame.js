@@ -31,6 +31,8 @@ export const isDense = node => parts(node) >= DENSE
  *  air between two stacked parts as a share of their width; and the share of the height left over that
  *  goes under the part. 咸 keeps its 口 near its own shape and a little below the middle. */
 const TALLER = 1.4, BOX_TALLER = 1.15, STACK_AIR = 0.12, UNDER = 0.25
+/** The tallest shape a box takes in any face, and how far a box alone stands in from each side of the seat. */
+const BOX_TALLEST = 1.25, BOX_INSET = 0.05
 const BOXES = new Set('口囗日曰田目回')
 /** The most height `node` takes, as a share of its width.
  *  @param {any} node @param {(leaf: string) => number[] | undefined} boxOf @returns {number} */
@@ -38,7 +40,8 @@ const tallness = (node, boxOf) => {
   if (!Array.isArray(node)) {
     if (OWN_STROKES.has(node) && node !== '一') return 0.3
     const box = boxOf(node)
-    return (BOXES.has(node) ? BOX_TALLER : TALLER) * (box ? (box[3] - box[1]) / (box[2] - box[0]) : 1)
+    const natural = box ? (box[3] - box[1]) / (box[2] - box[0]) : 1
+    return BOXES.has(node) ? Math.min(BOX_TALLER * natural, BOX_TALLEST) : TALLER * natural
   }
   const kids = node.slice(1).map(kid => tallness(kid, boxOf))
   if (node[0] === '⿱' || node[0] === '⿳') return kids.reduce((a, b) => a + b, STACK_AIR * (kids.length - 1))
@@ -48,10 +51,21 @@ const tallness = (node, boxOf) => {
 /** The room `node` takes of a seat: a dense part all of it, a simple one no more height than its own
  *  shape asks for. @param {any} node @param {number[]} room @param {(leaf: string) => number[] | undefined} boxOf */
 export const roomFor = (node, room, boxOf) => {
+  if (BOXES.has(node)) {
+    const inset = BOX_INSET * (room[2] - room[0])
+    room = [room[0] + inset, room[1], room[2] - inset, room[3]]
+  }
   const height = room[3] - room[1], wanted = isDense(node) ? height : tallness(node, boxOf) * (room[2] - room[0])
   if (wanted >= height) return room
   const foot = room[1] + UNDER * (height - wanted)
   return [room[0], foot, room[2], foot + wanted]
+}
+
+/** The box under another part, with its top lowered where the two nearly meet.
+ *  @param {any} node @param {number[]} room @param {number[]} upper @param {number[]} lower */
+export const airedBox = (node, room, upper, lower) => {
+  if (!Array.isArray(node) || node[0] !== '⿱' || !BOXES.has(node[2])) return lower
+  return [lower[0], lower[1], lower[2], Math.min(lower[3], upper[1] - STACK_AIR * (room[2] - room[0]))]
 }
 
 /** How far the edge of the seat moves out for a dense part, as a share of the frame's width. */

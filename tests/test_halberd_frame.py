@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import compose_ids
 from han_compose import compose as C
-from han_compose.halberd_frame import HALBERD_FRAMES, is_dense, opened_across, room_for
+from han_compose.halberd_frame import HALBERD_FRAMES, aired_box, is_dense, opened_across, room_for
 
 
 def test_both_engines_cut_the_same_frames() -> None:
@@ -31,7 +31,11 @@ def test_an_opened_frame_keeps_its_order_and_width() -> None:
 def test_only_a_dense_part_takes_the_whole_height() -> None:
     seat, square = (0.0, 0.0, 100.0, 200.0), lambda _: (0.0, 0.0, 100.0, 100.0)
     x0, y0, x1, y1 = room_for("口", seat, square)
-    assert (x0, x1) == (0, 100) and y1 - y0 == pytest.approx(115) and y0 < 200 - y1
+    assert (x0, x1) == (5, 95) and y1 - y0 == pytest.approx(103.5) and y0 < 200 - y1
+    tall = room_for("口", seat, lambda _: (0.0, 0.0, 100.0, 140.0))
+    assert (tall[3] - tall[1]) / (tall[2] - tall[0]) == pytest.approx(1.25)
+    assert aired_box(("⿱", "一", "口"), seat, (0, 90, 100, 100), (0, 0, 100, 88)) == (0, 0, 100, 78)
+    assert aired_box(("⿱", "一", "女"), seat, (0, 90, 100, 100), (0, 0, 100, 88)) == (0, 0, 100, 88)
     assert room_for("女", seat, square)[3] - room_for("女", seat, square)[1] == pytest.approx(140)
     dense = ("⿱", ("⿲", "糹", "言", "糹"), ("⿲", "長", "馬", "長"))
     assert is_dense(dense) and room_for(dense, seat, square) == seat

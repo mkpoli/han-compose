@@ -116,7 +116,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
-import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor } from './halberd-frame.js'
+import { airedBox, HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
@@ -6604,6 +6604,7 @@ export class Composer {
       const halberd = this.halberdFrame(node, region)
       if (halberd) {
         const inner = this.node(children[1], halberd.room)
+        if (inner.length === 2) inner[1].target = airedBox(children[1], halberd.room, inner[0].target, inner[1].target)
         this.fitHalberd(halberd, inner, region)
         return [halberd.frame, ...inner]
       }

@@ -58,6 +58,8 @@ def is_dense(node: object) -> bool:
 #: between two stacked parts as a share of their width; and the share of the height left over that goes
 #: under the part. 咸 keeps its 口 near its own shape and a little below the middle.
 TALLER, BOX_TALLER, STACK_AIR, UNDER = 1.4, 1.15, 0.12, 0.25
+#: The tallest shape a box takes in any face, and how far a box alone stands in from each side of the seat.
+BOX_TALLEST, BOX_INSET = 1.25, 0.05
 BOXES = frozenset("口囗日曰田目回")
 
 
@@ -68,7 +70,7 @@ def _tallness(node: object, box_of: Callable[[str], Box | None]) -> float:
             return 0.3
         box = box_of(node)
         natural = (box[3] - box[1]) / (box[2] - box[0]) if box is not None else 1.0
-        return (BOX_TALLER if node in BOXES else TALLER) * natural
+        return min(BOX_TALLER * natural, BOX_TALLEST) if node in BOXES else TALLER * natural
     kids = [_tallness(kid, box_of) for kid in node[1:]]
     if node[0] in "⿱⿳":
         return sum(kids) + STACK_AIR * (len(kids) - 1)
@@ -79,12 +81,22 @@ def _tallness(node: object, box_of: Callable[[str], Box | None]) -> float:
 def room_for(node: object, room: Box, box_of: Callable[[str], Box | None]) -> Box:
     """The room `node` takes of a seat: a dense part all of it, a simple one no more height than its own
     shape asks for."""
+    if isinstance(node, str) and node in BOXES:
+        inset = BOX_INSET * (room[2] - room[0])
+        room = (room[0] + inset, room[1], room[2] - inset, room[3])
     height = room[3] - room[1]
     wanted = height if is_dense(node) else _tallness(node, box_of) * (room[2] - room[0])
     if wanted >= height:
         return room
     foot = room[1] + UNDER * (height - wanted)
     return room[0], foot, room[2], foot + wanted
+
+
+def aired_box(node: object, room: Box, upper: Box, lower: Box) -> Box:
+    """The box under another part, with its top lowered where the two nearly meet."""
+    if not isinstance(node, tuple) or node[0] != "⿱" or not isinstance(node[2], str) or node[2] not in BOXES:
+        return lower
+    return lower[0], lower[1], lower[2], min(lower[3], upper[1] - STACK_AIR * (room[2] - room[0]))
 
 
 def opened_across(edge: float, share: np.ndarray) -> np.ndarray:
