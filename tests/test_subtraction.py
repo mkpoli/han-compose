@@ -171,6 +171,21 @@ def test_kanjivg_names_the_strokes_to_leave_out():
     assert cutter.less("馬", "灬") is None
 
 
+def test_a_dot_is_the_right_leg_of_eight_where_no_dot_is_named():
+    cutter, glyph = kanjivg_cutter([{0}, {1}, {2}, {3}])
+    entry = cutter.entries["鹿"]
+    entry.root.groups[1].element = "八"
+    entry.types = ["㇐", "㇑", "㇒", "㇏"]
+    assert cutter.less("鹿", "丶").contours == glyph.contours[:3]
+    assert cutter.less("鹿", "乀").contours == glyph.contours[:3]
+    # 六: the dot is the head's own, which KanjiVG names ㇑a.
+    entry.root.groups[0].element = "亠"
+    assert cutter.less("鹿", "丶") is None
+    # 菱: the one ㇏ is no leg of 八.
+    entry.root.groups[0].element, entry.root.groups[1].element = "广", "夂"
+    assert cutter.less("鹿", "丶") is None
+
+
 def test_an_outline_holding_strokes_of_both_sides_is_not_cut():
     cutter, _ = kanjivg_cutter([{0}, {1, 2}, {2}, {3}])
     assert cutter.less("鹿", "比") is None
@@ -289,7 +304,7 @@ def test_what_a_port_reads_is_every_name_kanjivg_takes_out_and_the_outlines_that
 
 def test_a_stroke_is_listed_by_its_type_and_by_the_character_written_for_it():
     cutter, _ = typed_cutter(["㇒", "㇐a", "㇑", "㇔/㇏"])
-    assert cutter.taken("兵") == {"㇐": [1], "一": [1], "㇑": [2], "丨": [2], "㇒": [0], "丿": [0], "㇔": [3], "丶": [3], "㇏": [3]}
+    assert cutter.taken("兵") == {"㇐": [1], "一": [1], "㇑": [2], "丨": [2], "㇒": [0], "丿": [0], "㇔": [3], "丶": [3], "㇏": [3], "乀": [3]}
     # A type the character has twice, or a stroke sharing its outline, is not listed.
     cutter, _ = typed_cutter(["㇐", "㇑", "㇐b", "㇔"], [{0}, {1}, {2, 3}, {3}])
     assert cutter.taken("兵") == {"㇑": [1], "丨": [1]}
