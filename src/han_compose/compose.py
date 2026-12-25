@@ -6600,6 +6600,22 @@ class Composer:
                     return char
         return None
 
+    def _stack_with_odd_base(self, op: str, j: int, tree: tuple, char: str) -> Host | None:
+        """The cut of a stack whose operand `j` lends only its box (`_form_sibling`): it may be drawn
+        unlike its fellows, as 棊's 木 keeps its bar between the legs of 其, but holds all its strokes.
+        The operands above and below it are drawn, and are held to their fellows."""
+        if op not in ("⿱", "⿳"):
+            return None
+        host = self._host_node(char, tree, (), strict=False)
+        if host is None or len(host.pieces) != len(tree) - 1:
+            return None
+        if self._strokes_kept(host.pieces[j], slot(op, j), tree[j + 1], char) and all(
+                self._counted(piece, op, k, operand, char)
+                and (not isinstance(operand, str) or self._like_fellows(piece, slot(op, k), operand, char))
+                for k, (piece, operand) in enumerate(zip(host.pieces, tree[1:])) if k != j):
+            return host
+        return None
+
     def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
         """A row or ⿺ enclosure with one operand written in a positional form the learned layout
         has hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that
@@ -6619,7 +6635,7 @@ class Composer:
                     char = self.by_sequence.get("⿺⿻十儿丶")
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
-                host = self._host_node(char, swapped, ())
+                host = self._host_node(char, swapped, ()) or self._stack_with_odd_base(op, j, swapped, char)
                 if host is None or len(host.pieces) != len(children):
                     continue
                 boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]

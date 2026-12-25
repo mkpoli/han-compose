@@ -49,7 +49,7 @@ def test_zhu_under_qi_takes_the_room_of_mu_in_qi_mu(style: str) -> None:
     # 棊 writes 木 under 其: its 其 stays where its designer put it, and 朩 takes 木's room, its bar
     # kept between 其's legs as 木's is.
     composer = _composer(style)
-    host = composer._host_node("棊", ("⿱", "其", "木"), ())
+    host = composer._host_node("棊", ("⿱", "其", "木"), (), strict=False)
     qi, form = composer.compose("⿱其朩")
     assert qi.origin == "teacher 棊" and qi.source == qi.target == host.pieces[0].box
     base = host.pieces[1].box
