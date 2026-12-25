@@ -1,5 +1,7 @@
 """The foot of a glyph found from its mask; `js/tests/swept-foot.test.js` holds the same cases."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -39,6 +41,7 @@ def test_an_outer_part_cut_whole_from_a_character_is_swept_as_its_glyph_is(monke
     part = compose.Part([contour])
     outer = compose.Placed(part, part.box, part.box, origin=origin)
     c = compose.Composer(None, {})
+    c.font = SimpleNamespace(style=SimpleNamespace(name="sans"))
     c.layout, held = object(), (650, 200, 900, 700)
     c._learned_boxes = lambda op, keys, region: [part.box, held]
     monkeypatch.setattr(compose, "_swept_foot", lambda placed, edge, style: [placed])
