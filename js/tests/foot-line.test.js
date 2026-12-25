@@ -182,4 +182,32 @@ describe('a foot redrawn along its centre line', () => {
       expect(Math.abs(Math.max(...ys) - Math.min(...ys) - THICK)).toBeLessThan(1)
     }
   })
+
+  test('takes no stroke that swells as it comes down for a hook', () => {
+    // 长 in Woodblock: a hairline at its head, more than twice as thick where its end begins.
+    const at = [
+      [0, 20],
+      [0.5, 45],
+      [0.67, 110],
+      [1, 6]
+    ]
+    const tallAt = (t) => {
+      const k = Math.max(
+          1,
+          at.findIndex(([a]) => a >= t)
+        ),
+        [a, u] = at[k - 1],
+        [b, v] = at[k]
+      return u + ((v - u) * (t - a)) / (b - a)
+    }
+    const edge = (side) =>
+      Array.from({ length: 71 }, (_, i) => [300 + 10 * i, 560 - 480 * (i / 70) ** 0.8 + (side * tallAt(i / 70)) / 2])
+    const ring = [...edge(1), ...edge(-1).reverse()],
+      floor = Math.min(...ring.map((p) => p[1]))
+    const outline = [ring.flat(), [300, floor, 360, floor, 360, 620, 300, 620]],
+      frame = [300, floor, 1000, 620]
+    const ink = fill(outline, n, frame)
+    const spine = footLine(outline, footOf(ink), ink, frame, [700 / n, (620 - floor) / n], 'woodblock')
+    expect(spine.line).toBeDefined()
+  })
 })

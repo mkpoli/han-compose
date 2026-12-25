@@ -15,7 +15,7 @@ export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 
  *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`); the share of the foot
  *  its first slope is read over (`nib`); the cells other ink keeps off it (`clear`); and, in its own
  *  thicknesses, how far its tip stands over the foot of a hook and how thick it is still before the
- *  hook (`hook`, `even`). */
+ *  hook (`hook`, `even`); the outer share of the foot's end the top of a hook stands in (`out`). */
 const LINE = {
   step: 12,
   smooth: 3,
@@ -30,6 +30,7 @@ const LINE = {
   nib: 0.2,
   clear: 5,
   hook: 1.2,
+  out: 0.8,
   even: 1.6
 }
 
@@ -128,15 +129,14 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
   if (foot.end <= foot.tip) return plain
   const usual = thick.slice().sort((a, b) => a - b)[thick.length >> 1]
   // A ㇂ whose hook thickens it little by little (武). A brush swells into it; in a face of even weight
-  // it is a hook from where it has grown.
+  // it is a hook from where it has grown. A ㇏ still coming down at its end is highest where that end
+  // begins (长, 瓜), and has no hook.
   const half = points.length >> 1,
     tops = foot.runs.slice(0, Math.max(1, Math.round(foot.runs.length / 3))).map((run) => run[0])
   const top = Math.min(...tops),
     before = points.slice(half, points.length - tops.indexOf(top)).map((q) => q[1])
-  // The thickness where it runs lowest counts too: a hairline it leaves (长's 一) is thinner than the foot.
-  const lowest = Math.min(...before),
-    own = Math.max(usual, thick[half + before.indexOf(lowest)])
-  if (y1 - top * cell[1] > lowest + LINE.hook * own) {
+  const out = tops.indexOf(top) < LINE.out * tops.length
+  if (out && y1 - top * cell[1] > Math.min(...before) + LINE.hook * usual) {
     const grown = style === 'sans' ? thick.findIndex((t, i) => i >= half && t > LINE.even * usual) : -1
     return grown > 0 ? { ...plain, end: points[grown - 1][0] } : plain
   }
