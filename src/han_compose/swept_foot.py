@@ -28,15 +28,19 @@ STEEP = 3
 #: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
 #: how far from its tip it is thickest, where a dot is thickest at its end.
 FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
+#: The least of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题.
+KEPT = 0.52
 
 
 @dataclass
 class Foot:
-    """The column the foot starts at, the column its hook starts at, its tip's, and its cells."""
+    """The column the foot starts at, the column its hook starts at, its tip's, the rows it takes in each
+    column from the tip, and its cells."""
 
     start: int
     end: int
     tip: int
+    runs: list[tuple[int, int]]
     cells: np.ndarray
 
 
@@ -137,7 +141,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
                 return None
             cells[y, x] = True
             queue.append((y, x))
-    return Foot(start, tip + 1 - hook, tip, cells)
+    return Foot(start, tip + 1 - hook, tip, body, cells)
 
 
 def passed(points: np.ndarray, ops: list[tuple[str, int, bool]]) -> np.ndarray:
