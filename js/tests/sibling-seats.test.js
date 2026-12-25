@@ -40,3 +40,9 @@ local('cuts the parts a sibling shares from the sibling, and draws the part that
   // 𣊽 holds 夂 where ⿰昬⿱攴山 holds 攴.
   expect((await draw('⿰昬⿱攴山')).parts).toHaveLength(3)
 })
+
+local('gives a flat top the most its cut may stretch, and the rest to the part below', async () => {
+  const [top, stem] = (await draw('⿰⿱罒丨禺')).parts
+  expect(top.box[3]).toBeLessThan(0.75 * top.box[2])
+  expect(stem.box[3]).toBeGreaterThan(1.5 * top.box[3])
+})

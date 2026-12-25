@@ -11412,19 +11412,22 @@ export class Composer {
         if (!hosts.every(Boolean)) continue
         const wanted = new Set(sites.filter(({ path }) => path.length === 1).map(({ path }) => path[0]))
         const changed = new Set(sites.map(({ path }) => path[0]))
-        /** @type {any[]} */
-        const parts = []
+        /** @type {any[][]} */
+        const groups = []
         for (let i = 0; i < children.length; i++) {
           const child = children[i], others = children.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i)
           const seat = mapped(this.pieceOf(hosts[i]).box, hosts[i].fr, region)
-          const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? parts.at(-1) : null) : null
-          if (leaf) { parts.push(leaf); continue }
+          const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? groups.at(-1)?.at(-1) : null) : null
+          if (leaf) { groups.push([leaf]); continue }
           // An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
-          if (changed.has(i)) { parts.push(...this.node(child, seat)); continue }
+          if (changed.has(i)) { groups.push(this.node(child, seat)); continue }
           const piece = this.pieceOf(hosts[i])
-          parts.push(placed(piece, piece.box, seat, this.ink(named), `host ${named}`))
+          groups.push([placed(piece, piece.box, seat, this.ink(named), `host ${named}`)])
         }
-        return parts
+        // A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
+        // beside 彳), so the row is spaced as any other.
+        if ([...changed].some(i => !wanted.has(i))) this.space(this.AXIS[op], groups, true, true, children)
+        return groups.flat()
       }
     }
     return null

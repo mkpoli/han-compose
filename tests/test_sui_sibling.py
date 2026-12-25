@@ -140,6 +140,30 @@ def test_a_fallback_sibling_lends_its_proportions() -> None:
     assert comp._sibling_seats(("⿰", "鹿", "攵"), comp.face, group) is None
 
 
+def test_a_row_seated_from_a_sibling_keeps_its_parts_apart() -> None:
+    parts = compose_ids._composer("serif").compose("⿱冖⿰彳⿳亠吕夂")
+    left, lid = parts[1], parts[2]
+    assert lid.target[0] > left.target[2]
+
+
+def test_a_bar_that_reaches_its_neighbour_is_shortened_whole() -> None:
+    def contour(*points):
+        points = np.array(points, float)
+        return C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(points) - 1), points, points.copy())
+
+    def group(*contours):
+        part = C.Part(list(contours))
+        return [C.Placed(part, part.box, part.box, origin="glyph x")]
+
+    stem = contour((120, 0), (200, 0), (200, 800), (120, 800))
+    bar = contour((100, 300), (460, 300), (520, 320), (470, 380), (440, 330), (100, 330))
+    a, b = group(stem, bar), group(contour((500, 0), (850, 0), (850, 800), (500, 800)))
+    assert C.yield_facing(a, b, *C._facing_masks(a, b), C.FACING_BOX, 16, 80)
+    shift = a[0].part.contours[1].light - bar.light
+    assert shift[1, 0] < -20
+    assert np.allclose(shift[1:5, 0], shift[1, 0]) and np.allclose(shift[[0, 5]], 0)
+
+
 def _signed_area(points) -> float:
     x, y = points[:, 0], points[:, 1]
     return float(np.sum(x * np.roll(y, -1) - y * np.roll(x, -1)))

@@ -60,6 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .contextual_yield import SPREAD, yield_facing
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -7515,21 +7516,25 @@ class Composer:
                 host = self._host_node(char, lookup, (), strict=False)
                 if host is None or len(host.pieces) != len(children):
                     continue
-                parts: list[Placed] = []
+                groups: list[list[Placed]] = []
                 for i, child in enumerate(children):
                     others = children[:i] + children[i + 1:]
                     seat = mapped(host.pieces[i].box, host.frame, region)
-                    leaf = self._place_sibling_leaf(op, i, child, others, seat, parts[-1] if i else None) if i in wanted else None
+                    leaf = self._place_sibling_leaf(op, i, child, others, seat, groups[-1][-1] if i else None) if i in wanted else None
                     if leaf is not None:
-                        parts.append(leaf)
+                        groups.append([leaf])
                         continue
                     # An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
                     if i in changed:
-                        parts.extend(self._node(child, seat))
+                        groups.append(self._node(child, seat))
                         continue
                     piece = host.pieces[i]
-                    parts.append(Placed(piece, piece.box, seat, native=self.ink(char), origin=f"host {char}"))
-                return parts
+                    groups.append([Placed(piece, piece.box, seat, native=self.ink(char), origin=f"host {char}")])
+                # A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
+                # beside 彳), so the row is spaced as any other.
+                if changed - wanted:
+                    self._space(AXIS[op], groups)
+                return [p for group in groups for p in group]
         return None
 
     def _place_sibling_leaf(
@@ -8012,6 +8017,12 @@ class Composer:
             # The median misses one stroke reaching its neighbour (the foot of 艹 on the head of
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
+            # One bar that runs into its neighbour gives way alone, before either part is squeezed.
+            if (axis == 0 and gaps.min() < least and np.median(gaps) - gaps.min() >= SPREAD
+                    and yield_facing(a, b, *_facing_masks(a, b), FACING_BOX, least, self.font.stem[0][0])):
+                gaps = _facing_gaps(a, b, axis)
+                if gaps is None:
+                    continue
             short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
             if short <= 0:
                 continue
@@ -9525,14 +9536,20 @@ def _apart(a: list[Placed], b: list[Placed], axis: int, short: float) -> None:
     _squeeze(second, axis, min(half, limit(second)), 0.0)
 
 
+#: The em two facing groups are filled over.
+FACING_BOX = (0.0, float(ASCENT - EM), float(EM), float(ASCENT))
+
+
+def _facing_masks(a: list[Placed], b: list[Placed], size: int = 250) -> tuple[np.ndarray, np.ndarray]:
+    """The ink of two groups over the em, as laid out."""
+    return tuple(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, FACING_BOX) for group in (a, b))
+
+
 def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -> np.ndarray | None:
     """The gaps between two groups along their facing edges, in font units: per row (side by
     side) or column (stacked) where both have ink, from the end of the first to the start of the
     second. `a` is the left or upper group. None where fewer than five lines hold both."""
-    box = (0.0, ASCENT - EM, EM, ASCENT)
-    ma = fill([r for p in a for r in _rings(p.part.contours, p.contours())], size, box)
-    mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
-    gaps = _mask_gaps(ma, mb, axis)
+    gaps = _mask_gaps(*_facing_masks(a, b, size), axis)
     return gaps * EM / size if gaps is not None else None
 
 
