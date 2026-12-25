@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { drawsYen, jiongLid, openedRoom, splitLowestBar, splitStack, splitYen, yenCells, yenSpread, yenTwin } from '../src/yen-forms.js'
+import { drawsYen, jiongLid, openedRoom, splitLowestBar, splitStack, splitYen, yenCells, yenSpread, yenStanding, yenTwin } from '../src/yen-forms.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
 const makeSource = async (seq, extraGlyphs = {}, extraHosts = {}) => {
@@ -246,4 +246,25 @@ it('⿵冂亠 has 円 for its twin, and the strokes over a foot part into the op
   const head = [box(0, 850, 900, 900), box(200, 800, 250, 950)], body = [box(100, 700, 800, 740), box(0, 500, 900, 540), box(430, 500, 470, 780)]
   expect(splitStack([...head, ...body])).toEqual([[0, 1], [2, 3, 4]])
   expect(splitStack([...head, ...body, box(430, 700, 470, 900)])).toBeNull()
+})
+
+it('reads a stack on a plain 円, written either way, as one on its 円', () => {
+  const twin = ['⿱', '𥫗', ['⿱', '龶', '円']]
+  expect(yenStanding(twin)).toEqual({ twin, foot: '円' })
+  expect(yenStanding(['⿱', '𥫗', ['⿱', '龶', ['⿵', '冂', '丄']]])).toEqual({ twin, foot: '円' })
+  expect(yenStanding(['⿱', '龶', '月'])).toBeNull()
+})
+
+it('keeps the operands of a stack on 円 apart in the proportions of its glyph', async () => {
+  const src = await makeSource('冂', { 冂: character('冂', [[100, 0, 180, 800], [820, 0, 900, 800], [100, 730, 900, 800]]) })
+  const contours = [[100, 560, 900, 610], [100, 440, 900, 490], [250, 0, 310, 380], [690, 0, 750, 380], [250, 330, 750, 380],
+    [250, 180, 750, 220], [470, 180, 530, 380]].map(([a, b, c, d]) => {
+    const light = [a, b, c, b, c, d, a, d]
+    return { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light, heavy: light }
+  })
+  const box = [100, 0, 900, 610]
+  const c = new Composer(src.store(), { fontStyle: 'sans', separate: true })
+  c.node = () => [{ part: { contours, box }, source: box, target: box, origin: 'glyph 靑' }]
+  const parts = c.yenLeafParts(['⿱', '龶', '円'], box, true)
+  expect(parts.map(p => p.target)).toEqual([[100, 440, 900, 610], [250, 0, 750, 380]])
 })
