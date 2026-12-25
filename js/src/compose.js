@@ -76,7 +76,7 @@ import { xiaoHook } from './xiao-forms.js'
 import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenSpread, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
-import { flatDoorAgrees } from './flat-doors.js'
+import { flatDoorAgrees, holdsFlatDoor } from './flat-doors.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -575,6 +575,9 @@ const STYLE_FACING_LEAST = {
   'pen-writing': [25, 24],
 }
 const DEFAULT_FACING_LEAST = [12, 12]
+/** How far above and below a row the bar of a 戸 written on the right keeps the least gap (`DOOR_REACH`
+ *  in `compose.py`): the bar ends in a corner beside the one of 口, which no single row shows meeting. */
+const DOOR_REACH = 32
 /** Characters whose middle horizontal the font runs out past its right vertical: the textbooks
  *  end 丑's third stroke inside that vertical. Their own glyph and any host cut of them are drawn
  *  with the bar cut back to the vertical. A glyph the cut cannot be made in (a brush outline
@@ -3342,6 +3345,9 @@ export class Composer {
   /** `flatDoorAgrees` in the face the records were drawn from, whatever style the caller names.
    *  @param {string} key @param {string} char */
   doorAgrees(key, char) { return flatDoorAgrees(this.data.manifest?.style ?? this.fontStyle, key, char) }
+
+  /** Whether the part `node` is drawn with 戸. */
+  holdsFlatDoor(node) { return Boolean(node) && holdsFlatDoor(this.data.manifest?.style ?? this.fontStyle, keyOf(node)) }
   /** Whether `box` is near enough the shape of the 円 opened out from 靑 to take it whole; a flat cell
    *  takes the foot of 靑 as cut. @param {number[]} box */
   yenFits(box) {
@@ -12726,7 +12732,7 @@ export class Composer {
     // Only the seam against X needs clearance; the shared donor owns the 亻/丨 gap.
     if (!native) {
       const columns = [[...renGroup, ...gunGroup], rightGroup]
-      this.space(0, columns)
+      this.space(0, columns, false, true, [['⿰', '亻', '丨'], right])
       if (!this.partial && columnClearance[this.fontStyle]) this.columns.push(columns)
     }
     return this.flatten(groups)
@@ -13978,12 +13984,13 @@ export class Composer {
         continue
       }
       if (closed) continue
-      let gaps = facing(a, b, axis)
+      const reach = axis === 0 && this.holdsFlatDoor(children[k + 1]) ? DOOR_REACH : 0
+      let gaps = facing(a, b, axis, reach)
       if (!gaps) continue
-      this.spaced.push([axis, a, b])
+      this.spaced.push([axis, a, b, reach])
       if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
           && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
-        gaps = facing(a, b, axis) ?? gaps
+        gaps = facing(a, b, axis, reach) ?? gaps
       }
       const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
       if (short <= 0) continue
@@ -13995,11 +14002,11 @@ export class Composer {
    *  `space` measures them as laid out, and a part weighted afterwards grows into the gap. */
   clear(out) {
     const drawn = new Set(out)
-    for (const [axis, a, b] of this.spaced) {
+    for (const [axis, a, b, reach] of this.spaced) {
       const parts = [...a, ...b]
       if (!parts.every(p => drawn.has(p) && !p.fixed && !p.cut)) continue
       if (!parts.some(p => p.weight?.some(Boolean))) continue
-      const gaps = facing(a, b, axis)
+      const gaps = facing(a, b, axis, reach)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
     }
@@ -15878,10 +15885,10 @@ export function keepOpen(part) {
 
 /** The median gap between two groups along their facing edges, and the nearest gap, in font units
  *  (`_facing`). The median keeps one tapered stroke from widening every gap; the nearest tells
- *  whether one part reaches into the other anyway. */
-function facing(a, b, axis, size = 250) {
+ *  whether one part reaches into the other anyway, looking `reach` units to either side of each line. */
+function facing(a, b, axis, reach = 0, size = 250) {
   const ma = fill(groupRings(a), size, EM_BOX), mb = fill(groupRings(b), size, EM_BOX)
-  const gaps = []
+  const gaps = [], ends = [], starts = []
   for (let line = 0; line < size; line++) {
     // Side by side: per row, the last ink of the first and the first of the second, along columns.
     let lastA = -1, firstB = -1
@@ -15890,12 +15897,22 @@ function facing(a, b, axis, size = 250) {
       if (ma[i]) lastA = k
       if (mb[i] && firstB < 0) firstB = k
     }
+    ends.push(lastA)
+    starts.push(firstB)
     if (lastA >= 0 && firstB >= 0) gaps.push(firstB - lastA)
   }
   if (gaps.length < 5) return null
+  const near = Math.round(reach * size / 1000)
+  let min = Infinity
+  for (let line = 0; line < size; line++) {
+    if (ends[line] < 0) continue
+    for (let at = Math.max(0, line - near); at <= Math.min(size - 1, line + near); at++) {
+      if (starts[at] >= 0) min = Math.min(min, starts[at] - ends[line])
+    }
+  }
   gaps.sort((x, y) => x - y)
   const n = gaps.length, median = n % 2 ? gaps[(n - 1) / 2] : (gaps[n / 2 - 1] + gaps[n / 2]) / 2
-  return { median: median * 1000 / size, min: gaps[0] * 1000 / size }
+  return { median: median * 1000 / size, min: min * 1000 / size }
 }
 
 /**

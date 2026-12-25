@@ -34,3 +34,20 @@ it('reads the list of the face the records come from', () => {
   expect(composer('serif').doorAgrees('⿰口肩', '𭈞')).toBe(true)
   expect(composer('fangsong').hostDoorAgrees({ h: '搧' }, '扇')).toBe(true)
 })
+
+// 口 as a block whose top right corner stands under the end of a bar, a row or two below it.
+const placed = (x0, y0, x1, y1) => ({
+  part: { contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]), heavy: Float64Array.from([x0, y0, x0, y1, x1, y1, x1, y0]) }], box: [x0, y0, x1, y1] },
+  source: [x0, y0, x1, y1], target: [x0, y0, x1, y1], weight: [0, 0],
+})
+const room = (style, right) => {
+  const composer = new Composer({ manifest: { style, constants }, rec: () => null, hosts: () => [], places: () => [] })
+  const left = [placed(80, 100, 340, 720)], bar = [placed(320, 740, 960, 780), placed(420, 0, 960, 600)]
+  composer.space(0, [left, bar], false, true, ['口', right])
+  return bar[0].target[0] - left[0].target[2]
+}
+
+it('keeps the bar of 戸 clear of a corner just below its end', () => {
+  expect(room('serif', '扇')).toBeGreaterThan(0)
+  expect(room('serif', '扁')).toBe(-20)
+})

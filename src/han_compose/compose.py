@@ -42,7 +42,7 @@ import os
 import re
 import unicodedata
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache, cached_property, lru_cache
 from itertools import combinations, pairwise
@@ -2174,6 +2174,9 @@ FACING = (72.0, 53.0)
 #: Least gap two neighbouring parts keep at their closest strokes, side by side and stacked, where
 #: a style measures none of its own (`Style.facing_least`).
 FACING_LEAST = (12.0, 12.0)
+#: How far above and below a row the bar of a 戸 written on the right keeps the least gap: the bar
+#: ends in a corner beside the one of 口, which no single row shows meeting.
+DOOR_REACH = 32.0
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
@@ -5056,7 +5059,8 @@ class Composer:
             # whatever placed its parts (a glyph, hosts, the learned layout), it shrinks as one.
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
-            self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair), reach)
+                            for axis, *pair, reach in self._spaced]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
@@ -5963,7 +5967,7 @@ class Composer:
                 target = fitted(source.box, box)
             groups.append([Placed(source, source.box, target, native=self.ink(drawn.char), origin=f"host {drawn.char}")])
         if op in AXIS:
-            self._space(AXIS[op], groups)
+            self._space(AXIS[op], groups, children)
         elif not same[0]:
             if op == "⿽" and inner_room is not None:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
@@ -6388,7 +6392,7 @@ class Composer:
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
-            self._space(AXIS[op], groups)
+            self._space(AXIS[op], groups, children)
         _fit_under_cover(op, children, groups)
         placed = [p for group in groups for p in group]
         if (region is None and op in ENCLOSE and outer_hosted and inner_fitted
@@ -7896,22 +7900,24 @@ class Composer:
             part.target = mapped(part.target, box_a, to)
         return True
 
-    def _space(self, axis: int, groups: list[list[Placed]]) -> None:
+    def _space(self, axis: int, groups: list[list[Placed]], children: Sequence[Node] = ()) -> None:
         """Neighbouring parts moved apart where they face each other closer than `FACING`, the gap
         nineteen in twenty drawn characters keep: each gives up half the shortfall on its facing side."""
         if axis == 0 and getattr(getattr(self.font, "style", None), "name", None) in COLUMN_CLEARANCE:
             self._columns.append(groups)
-        for a, b in pairwise(groups):
+        for k, (a, b) in enumerate(pairwise(groups)):
             if axis == 1 and a and b and self._connect_stems_to_bar(a, b):
                 continue
-            self._spaced.append((axis, a, b))
+            right = key(children[k + 1]) if axis == 0 and children else ""
+            reach = DOOR_REACH if flat_doors.holds_flat_door(self._style_name, right) else 0.0
+            self._spaced.append((axis, a, b, reach))
             gaps = _facing_gaps(a, b, axis)
             if gaps is None:
                 continue
             # The median misses one stroke reaching its neighbour (the foot of 艹 on the head of
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
-            short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
+            short = max(FACING[axis] - float(np.median(gaps)), least - _nearest(a, b, reach, gaps))
             if short <= 0:
                 continue
             _apart(a, b, axis, short)
@@ -7921,14 +7927,17 @@ class Composer:
         `_space` measures them as laid out, and a part weighted afterwards grows into the gap."""
         drawn = {id(p) for p in placed}
         least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)
-        for axis, a, b in self._spaced:
+        for axis, a, b, reach in self._spaced:
             if not all(id(p) in drawn and not p.fixed and not p.cut for p in (*a, *b)):
                 continue
             if not any(any(p.weight) for p in (*a, *b)):
                 continue
             gaps = _facing_gaps(a, b, axis)
-            if gaps is not None and least[axis] > gaps.min():
-                _apart(a, b, axis, least[axis] - float(gaps.min()))
+            if gaps is None:
+                continue
+            nearest = _nearest(a, b, reach, gaps)
+            if least[axis] > nearest:
+                _apart(a, b, axis, least[axis] - nearest)
 
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
@@ -8586,7 +8595,7 @@ class Composer:
         joined = (axis == 0 and self._narrow_row(children)
                   and self._join_corner_strokes(children, groups, region))
         if not sweeping and not joined:
-            self._space(axis, groups)
+            self._space(axis, groups, children)
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
@@ -9422,6 +9431,21 @@ def _apart(a: list[Placed], b: list[Placed], axis: int, short: float) -> None:
     limit = lambda group: SQUEEZE * (max(p.target[axis + 2] for p in group) - min(p.target[axis] for p in group))
     _squeeze(first, axis, 0.0, -min(half, limit(first)))
     _squeeze(second, axis, min(half, limit(second)), 0.0)
+
+
+def _nearest(a: list[Placed], b: list[Placed], reach: float, gaps: np.ndarray, size: int = 250) -> float:
+    """The nearest of `gaps`, or, for two groups side by side, the nearest the end of the first on one
+    row comes to the start of the second on another up to `reach` units above or below."""
+    near = round(reach * size / EM)
+    if not near:
+        return float(gaps.min())
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    ma = fill([r for p in a for r in _rings(p.part.contours, p.contours())], size, box)
+    mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
+    ends = np.where(ma.any(axis=1), size - 1 - ma[:, ::-1].argmax(axis=1), -math.inf)
+    starts = np.where(mb.any(axis=1), mb.argmax(axis=1), math.inf)
+    return min(float((starts[max(0, d):size + min(0, d)] - ends[max(0, -d):size - max(0, d)]).min())
+               for d in range(-near, near + 1)) * EM / size
 
 
 def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -> np.ndarray | None:

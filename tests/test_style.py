@@ -558,7 +558,7 @@ def test_weighted_parts_keep_the_styles_least_gap() -> None:
     def spaced(weight: float) -> tuple[float, float, float]:
         composer = compose.Composer(SimpleNamespace(style=SimpleNamespace(facing_least=(24.0, 24.0))), {})
         left, right = block(100, 400, weight), block(420, 700, weight)
-        composer._spaced.append((0, [left], [right]))
+        composer._spaced.append((0, [left], [right], 0.0))
         composer._clear([left, right])
         return left.target[2], right.target[0], float(compose._facing_gaps([left], [right], 0).min())
 
