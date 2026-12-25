@@ -385,16 +385,17 @@ function inkRuns(glyph, wanted, stem, first, loose) {
     return out
   }
   const outline = pathsOf(glyph.contours)
-  /** The ink of a stroke that stands on another, ending in the straight line between where that one's edge is
+  /** The ink of a dot that stands on another stroke, ending in the straight line between where that one's edge is
    *  bare on either side: a cell of the grid is too coarse for an edge. @param {Paths} gone @param {number[]} cells @returns {Paths} */
   const level = (gone, cells) => {
     const wide = Math.round(stem / unit), foot = cells.reduce((low, i) => Math.max(low, (i / GRID) | 0), 0)
     const across = cells.filter(i => ((i / GRID) | 0) > foot - 3).map(i => i % GRID)
     const ends = [Math.min(...across) - 4, Math.max(...across) + 4].map(x => {
+      if (x < 0 || x >= GRID) return null
       let y = foot + 1
       while (y <= foot + wide && !ink[y * GRID + x]) y++
       while (y > foot - wide && ink[(y - 1) * GRID + x]) y--
-      if (x < 0 || x >= GRID || Math.abs(y - foot) >= wide) return null
+      if (Math.abs(y - foot) >= wide) return null
       const X = (frame[0] + (x + 0.5) * unit) * SCALE, Y = (frame[3] - y * unit) * SCALE, near = /** @type {number[]} */ ([])
       for (const path of outline) path.forEach((a, k) => {
         const b = path[(k + 1) % path.length]
@@ -432,7 +433,10 @@ function inkRuns(glyph, wanted, stem, first, loose) {
     const marksIn = (/** @type {Uint8Array} */ mask, most = loose ? 0.7 : kind === '丶' ? 0.3 : 0.45, hooks = false) => piecesIn(mask).filter(mark => mark.cells.length * unit * unit > stem * stem * 0.6 && mark.held < most && (kind !== '丶' || mark.long < side * (loose ? 0.5 : 0.36) && (hooks || !mark.hook)))
     let marks = marksIn(alone)
     // A small piece of ink drawn apart that slants as a dot does is one (the legs of 灬).
-    if (!marks.length && kind === '丶') marks = piecesIn(ink.map((v, i) => v && !taken[i] ? 1 : 0)).filter(at => at.held === 0 && at.long < side * 0.36 && at.cells.filter(i => own[i]).length > at.cells.length * 0.6)
+    if (!marks.length && kind === '丶') {
+      marks = piecesIn(ink.map((v, i) => v && !taken[i] ? 1 : 0)).filter(at => at.held === 0 && at.long < side * 0.36 && at.cells.filter(i => own[i]).length > at.cells.length * 0.6)
+      if (marks.length) alone = new Uint8Array(ink.length)
+    }
     if (!marks.length && kind === '丶') {
       // The dot of 亠 stands over everything else and ends in the bar under it (髙); a wedge runs in no direction.
       const bars = lineOf('一'), stems = marksIn(ink.map((v, i) => v && !taken[i] && !bars[i] ? 1 : 0), 0.7, true), top = (ink.indexOf(1) / GRID) | 0
@@ -441,7 +445,7 @@ function inkRuns(glyph, wanted, stem, first, loose) {
         if (foot - Math.min(...at.cells.map(i => (i / GRID) | 0)) < wide * 0.75) return false
         // The bar goes on to either side of it: the tip of a stroke has nothing beyond it (瓜).
         const across = at.cells.filter(i => ((i / GRID) | 0) > foot - 3).map(i => i % GRID)
-        if (![Math.min(...across) - 4, Math.max(...across) + 4].every(side => Array.from({ length: wide }, (_, k) => bars[(foot + k) * GRID + side]).some(Boolean))) return false
+        if (![Math.min(...across) - 4, Math.max(...across) + 4].every(side => side >= 0 && side < GRID && Array.from({ length: wide }, (_, k) => bars[(foot + k) * GRID + side]).some(Boolean))) return false
         for (let y = foot + 1; y < GRID; y++) if (!ink[y * GRID + x]) return (y - foot) * unit < stem * 2
         return false
       }
@@ -493,7 +497,7 @@ function inkRuns(glyph, wanted, stem, first, loose) {
     const [shape] = isolines().size([GRID, GRID]).thresholds([0.5])(/** @type {any} */ (field))
     const gone = shape.coordinates.flatMap(polygon => polygon.map(ring => ring.slice(0, -1).map(([x, y]) => ({ X: Math.round((frame[0] + x * unit) * SCALE), Y: Math.round((frame[3] - y * unit) * SCALE) }))))
     // A pixel's edge lies inside the ink's: the ink within a pixel or two of the stroke is the stroke's.
-    out.push({ took: stroke, how: /** @type {const} */ ('cut'), gone: level(combined(grown(gone, unit * 1.6), [], ctUnion), mark.cells) })
+    out.push({ took: stroke, how: /** @type {const} */ ('cut'), gone: kind === '丶' ? level(combined(grown(gone, unit * 1.6), [], ctUnion), mark.cells) : combined(grown(gone, unit * 1.6), [], ctUnion) })
   }
   return out
 }
