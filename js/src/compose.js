@@ -10171,7 +10171,7 @@ export class Composer {
   yenLeafParts(node, region, atRoot) {
     const stacked = yenTwin(node) ?? (this.yenApart ? null : yenStanding(node)), lid = this.drawnLid(stacked ? node[2] : node)
     if (!stacked && !lid || !this.yenAllowed()) return null
-    const grass = Boolean(stacked) && node[1] === '𦬒', foot = stacked ? stacked.foot : lid[0] === '⿱' ? lid[2] : lid
+    const grass = Boolean(stacked) && node[1] === '𦬒' && node[2][1] === '𰀃', foot = stacked ? stacked.foot : lid[0] === '⿱' ? lid[2] : lid
     const twin = stacked ?? yenTwin(lid) ?? { twin: lid, foot }
     const whole = Object.create(this)
     whole.separate = false
