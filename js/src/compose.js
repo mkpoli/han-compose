@@ -5001,11 +5001,15 @@ export class Composer {
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
     if (dotted) markDottedHe(parts, this)
+    // An operand drawn from several pieces is still one leaf: how they number the operands of its own
+    // description says nothing of the one written.
+    if (this.separate && typeof node === 'string') parts.forEach((part, i) => {
+      if (i) part.sameLeaf = true
+      for (const name of ['rccGroup', 'rccLeaf', 'rccLeafCount', 'leafParts', 'leafSpan']) delete part[name]
+    })
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
-    // An operand drawn from several pieces is still one leaf, and the groups inside it are none of the description's.
-    if (this.separate && typeof node === 'string') parts.forEach((part, i) => { if (i) part.sameLeaf = true; delete part.rccGroup })
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))

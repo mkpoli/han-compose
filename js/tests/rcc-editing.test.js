@@ -37,6 +37,6 @@ it('keeps an operand drawn from several pieces one leaf', () => {
   numberRccLeaves(['⿱', '木', ['⿵', '冂', '丄']], none, keyOf, leafTexts)
   expect(none.map(p => p.leaf)).toEqual([0, 0, 0, 1])
   // A group drawn inside an operand is not one the description writes.
-  Object.assign(composer, { constructed: () => [{ rccGroup: group, rccLeaf: 0 }, { rccGroup: group, rccLeaf: 1 }, {}] })
-  expect(composer.node('𦬒', [0, 0, 1000, 1000]).map(p => p.rccGroup)).toEqual([undefined, undefined, undefined])
+  Object.assign(composer, { constructed: () => [{ rccGroup: group, rccLeaf: 0, rccLeafCount: 2, leafParts: () => [] }, { leafSpan: 2 }] })
+  expect(composer.node('𦬒', [0, 0, 1000, 1000])).toEqual([{}, { sameLeaf: true }])
 })
