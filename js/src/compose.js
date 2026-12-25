@@ -158,6 +158,8 @@ const siblingForm = (part, form, place) => {
  *  faces export 13 or more of 鬼, which beat a borrowed frame, and at most 3 of the others. */
 const FEW_CUTS = 3
 
+/** How far past the most its cut may stretch the band of a top may be and still be cut down to it. */
+const TOP_OVER = 1.35
 /** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
  *  Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
 const FRAGMENT = 1 / 3
@@ -9754,6 +9756,18 @@ export class Composer {
         if (srcH > 0 && boxH > srcH) {
           const cy = (box[1] + box[3]) / 2
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
+        }
+      }
+      // A flat top cut (罒 in 遝) that would be drawn too tall for its band stops at the most it may stretch,
+      // and the part below takes the rest: without the band, the stack would share its height by ink
+      // alone and draw the top taller still.
+      if (op === '⿱' && i === 0 && children.length === 2 && typeof child === 'string') {
+        const tallest = C.STRETCH * (box[2] - box[0]) * (source.box[3] - source.box[1]) / Math.max(source.box[2] - source.box[0], 1)
+        const over = (box[3] - box[1]) / tallest
+        if (over > 1 && over <= TOP_OVER) {
+          const low = box[3] - tallest * 0.999
+          boxes[1] = [boxes[1][0], boxes[1][1], boxes[1][2], boxes[1][3] + low - box[1]]
+          box = [box[0], low, box[2], box[3]]
         }
       }
       const hostStretch = op in this.AXIS ? stretchOf(source.box, box) : 0
