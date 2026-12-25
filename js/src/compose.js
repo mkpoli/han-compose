@@ -5004,6 +5004,8 @@ export class Composer {
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
+    // An operand drawn from several pieces is still one leaf.
+    if (this.separate && typeof node === 'string') for (const part of parts.slice(1)) part.sameLeaf = true
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))

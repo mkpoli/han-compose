@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test'
-import { keyOf, leafTexts } from '../src/compose.js'
+import { Composer, keyOf, leafTexts } from '../src/compose.js'
 import { numberRccLeaves, rccLeafBoxes } from '../src/rcc-forms.js'
 
 it('preserves operand ownership through repeated records and intervening ordinary leaves', () => {
@@ -14,4 +14,14 @@ it('preserves operand ownership through repeated records and intervening ordinar
   numberRccLeaves(tree, parts, keyOf, leafTexts)
   expect(parts.map(p => p.leaf)).toEqual([1, 0, 0, 2, 4, 3, 3])
   expect(rccLeafBoxes(a, 2)).toEqual([[1, 1, 3, 4], [0, 0, 1, 2]])
+})
+
+it('keeps an operand drawn from several pieces one leaf', () => {
+  const composer = Object.assign(Object.create(Composer.prototype), { separate: true, exclude: new Set(), fontStyle: 'sans' })
+  Object.assign(composer, { reviewedParts: () => null, constructed: () => [{ origin: 'host 芹' }, { origin: 'host 奉' }] })
+  expect(composer.node('𦬒', [0, 0, 1000, 1000]).map(p => p.sameLeaf)).toEqual([undefined, true])
+
+  const group = { key: '⿵冂丄' }, parts = [{}, { sameLeaf: true }, {}, { rccGroup: group, rccLeaf: 0 }, { rccGroup: group, rccLeaf: 1 }]
+  numberRccLeaves(['⿱', '𦬒', ['⿱', '木', ['⿵', '冂', '丄']]], parts, keyOf, leafTexts)
+  expect(parts.map(p => p.leaf)).toEqual([0, 0, 1, 2, 3])
 })
