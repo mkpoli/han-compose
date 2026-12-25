@@ -4998,7 +4998,7 @@ export class Composer {
   node(node, region, atRoot = false, sideBySide = false) {
     const fallen = this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
       ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
-    if (fallen) {
+    if (fallen && (node[1] === '㇒' || this.glyph('㇒'))) {
       this.fallen.add(fallen)
       const parts = this.node(fallen, region, atRoot, sideBySide)
       seatFallingTop(parts, fallen, this.cutStroke(FALLING_TOP), this.ink('㇒'))

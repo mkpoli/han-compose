@@ -20,6 +20,7 @@ def test_only_a_stroke_heading_a_part_is_renamed() -> None:
     assert falling_top(("⿳", "丿", "丿", "丿"), stroke) is None
     assert falling_top(("⿱", "丿", "乀"), stroke) is None
     assert falling_top(("⿰", "丿", "木"), stroke) is None
+    assert falling_top(("⿱", "丿", ("⿹", "#(-𠃌㇉)", "一")), stroke) is None
 
 
 @pytest.mark.parametrize("style", ["serif", "fangsong"])

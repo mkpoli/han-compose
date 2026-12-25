@@ -5579,7 +5579,7 @@ class Composer:
         falling stroke at the head of a stack drawn as one is there."""
         fallen = (None if any(fall in self.exclude for fall in FALLS)
                   else falling_top(node, lambda child: _is_stroke(_unwrap_variant(child))))
-        if fallen is not None:
+        if fallen is not None and (node[1] == "㇒" or self._leaf_glyph("㇒") is not None):
             from .stroke_donors import stroke_donor
 
             parts = self._node_parts(fallen, region, at_root, regroup)

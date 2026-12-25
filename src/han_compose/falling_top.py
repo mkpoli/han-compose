@@ -21,12 +21,19 @@ UPRIGHT, HEAD, BAR = 0.5, 0.15, -0.12
 FOOT, FOOT_WIDTH = (0.02, 0.07), 0.2
 
 
+def _holds_chain(node) -> bool:
+    return any(map(_holds_chain, node)) if isinstance(node, tuple) else isinstance(node, str) and "#(" in node
+
+
 def falling_top(node, is_stroke) -> tuple | None:
     """The stack `node` with the stroke at its head named ㇒, as the faces' cuts of it are, or None
-    where no falling stroke heads it. Strokes on their own (彡, 乂) keep their description."""
+    where no falling stroke heads it. Strokes on their own (彡, 乂) keep their description, and so does
+    a stack over a stroke chain: 烏 and 島 are recorded in full, their 丿 the short tick on a bird's head."""
     if type(node) is not tuple or node[0] not in ("⿱", "⿳") or node[1] not in FALLS:
         return None
     if all(is_stroke(child) or isinstance(child, str) and child in SWEEPS for child in node[2:]):
+        return None
+    if any(_holds_chain(child) for child in node[2:]):
         return None
     return (node[0], "㇒", *node[2:])
 

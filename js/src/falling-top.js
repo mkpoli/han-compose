@@ -18,12 +18,18 @@ const FALL = { width: 0.74, height: 0.17, tall: [0.2, 0.36], upright: 0.5, head:
  *  for it to be one upright. */
 const FOOT = { at: [0.02, 0.07], width: 0.2 }
 
+/** @param {any} node @returns {boolean} */
+const holdsChain = node => Array.isArray(node) ? node.some(holdsChain) : typeof node === 'string' && node.includes('#(')
+
 /** The stack `node` with the stroke at its head named ㇒, as the faces' cuts of it are, or null where
- *  no falling stroke heads it. Strokes on their own (彡, 乂) keep their description.
+ *  no falling stroke heads it. Strokes on their own (彡, 乂) keep their description, and so does a stack
+ *  over a stroke chain: 烏 and 島 are recorded in full, their 丿 the short tick on a bird's head.
  *  @param {any} node @param {(node: any) => boolean} isStroke @returns {any[] | null} */
 export function fallingTop(node, isStroke) {
   if (!Array.isArray(node) || /** @type {any} */ (node).note || !['⿱', '⿳'].includes(node[0]) || !FALLS.has(node[1])) return null
-  return node.slice(2).every(child => SWEEPS.has(child) || isStroke(child)) ? null : [node[0], '㇒', ...node.slice(2)]
+  const covered = node.slice(2)
+  if (covered.every(child => SWEEPS.has(child) || isStroke(child)) || covered.some(holdsChain)) return null
+  return [node[0], '㇒', ...covered]
 }
 
 /** The least and greatest coordinate along the other axis of the ink of `parts` at `value` on `axis`.
