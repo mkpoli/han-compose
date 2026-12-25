@@ -158,3 +158,19 @@ def test_side_slot_forms_keep_the_width_of_the_slot() -> None:
             assert comp.compose(f"⿰{left}夊")[1].target == pytest.approx(slot, abs=1)
             hooked = comp.compose(f"⿰{left}&VR-5902-02;")[1].target
             assert hooked[2] - hooked[0] >= 0.89 * (slot[2] - slot[0])
+
+
+@pytest.mark.parametrize("face", ["sans", "serif"])
+@pytest.mark.parametrize("leaf", ["夊", "&VR-5902-02;"])
+def test_head_of_sui_clears_the_foot_above_it(face: str, leaf: str) -> None:
+    top, sui = compose_ids._composer(face).compose(f"⿱𦣻{leaf}")
+    assert top.origin == sui.origin == "host 夏"
+    na = max(sui.part.contours, key=lambda c: c.box[2])
+    for master in ("light", "heavy"):
+        pts = getattr(na, master)
+        x0, y1 = pts[:, 0].min(), pts[:, 1].max()
+        assert y1 < C.Composer._underside(top.part, master, x0, x0 + 40)
+    if face == "serif" and leaf != "夊":
+        hook = sui.part.contours[-1].light
+        x0, x1, y1 = hook[:, 0].min(), hook[:, 0].max(), hook[:, 1].max()
+        assert y1 < C.Composer._underside(top.part, "light", x0, x1)
