@@ -10551,6 +10551,7 @@ export class Composer {
       const kanaInset = singleCavity && children[0] === '囗' && isKanaStack(children[1])
       let room = kanaInset ? shrunk(singleCavity, 0.90) : (singleCavity ?? this.room(op, outer, region))
       // Over a swept foot the part stands where the layout puts it, inside the opening.
+      const beside = held && room ? room[0] : -Infinity
       if (held) {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
         room = cut[0] < cut[2] && cut[1] < cut[3] ? cut : room ?? held
@@ -10625,6 +10626,8 @@ export class Composer {
           : op === '⿽' ? { room, bounds: fitBounds }
           : bottomBounds ? { room, anchor: centre(room), bounds: bottomBounds }
           : undefined)
+      // The fit can grow it out of the opening, toward the strokes pressed beside it as far as they go.
+      if (held) squeeze(inner, 0, Math.max(0, beside - union(inner.map(p => p.target))[0]), 0)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)
         const unframed = inner.filter(p => p.stemOverlay && !p.stemOverlay.overlay.frame)
@@ -14027,11 +14030,14 @@ export class Composer {
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
-      if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
+      const swept = axis === 0 && [...a, ...b].some(p => p.origin?.startsWith('swept'))
+      if (axis === 0 && !swept && gaps.min < least && gaps.median - gaps.min >= 25
           && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
-      const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
+      let short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
+      // The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
+      if (swept) short = Math.max(short, SWEPT_CLEAR * least - reached(a, b))
       if (short <= 0) continue
       apart(a, b, axis, short, C.SQUEEZE)
     }
@@ -15942,6 +15948,28 @@ function facing(a, b, axis, size = 250) {
   gaps.sort((x, y) => x - y)
   const n = gaps.length, median = n % 2 ? gaps[(n - 1) / 2] : (gaps[n / 2 - 1] + gaps[n / 2]) / 2
   return { median: median * 1000 / size, min: gaps[0] * 1000 / size }
+}
+
+/** The least gap a row with a swept part keeps in any direction, in least gaps of the face. */
+const SWEPT_CLEAR = 2
+
+/** The least distance from the right edge of one group to the left edge of the next in any direction,
+ *  in font units; nothing or under where they overlap (`_reached`). */
+export function reached(a, b, size = 250) {
+  const right = new Array(size).fill(-1), left = new Array(size).fill(-1)
+  const ma = fill(groupRings(a), size, EM_BOX), mb = fill(groupRings(b), size, EM_BOX)
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    if (ma[r * size + c]) right[r] = c
+    if (mb[r * size + c] && left[r] < 0) left[r] = c
+  }
+  let least = Infinity
+  for (let r = 0; r < size; r++) for (let q = 0; q < size && right[r] >= 0; q++) {
+    if (left[q] < 0) continue
+    const across = left[q] - right[r], apart = Math.abs(q - r)
+    if (across > 0) least = Math.min(least, Math.hypot(across, apart))
+    else least = Math.min(least, apart || across)
+  }
+  return least * 1000 / size
 }
 
 /**

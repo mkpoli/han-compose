@@ -2177,6 +2177,8 @@ FACING = (72.0, 53.0)
 #: Least gap two neighbouring parts keep at their closest strokes, side by side and stacked, where
 #: a style measures none of its own (`Style.facing_least`).
 FACING_LEAST = (12.0, 12.0)
+#: The least gap a row with a swept part keeps in any direction, in least gaps of the face.
+SWEPT_CLEAR = 2
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
@@ -7956,6 +7958,9 @@ class Composer:
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
             short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
+            if axis == 0 and any(p.origin.startswith("swept") for p in (*a, *b)):
+                # The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
+                short = max(short, SWEPT_CLEAR * least - _reached(a, b))
             if short <= 0:
                 continue
             _apart(a, b, axis, short)
@@ -8398,6 +8403,7 @@ class Composer:
             if under is not None:
                 outer, held = under
             room = single_cavity or self._room(op, outer, region)
+            beside = room[0] if under is not None and room is not None else -math.inf
             if under is not None:
                 # Over a swept foot the part stands where the layout puts it, inside the opening.
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
@@ -8450,6 +8456,9 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             elif under is not None:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room)
+                # The fit can move it out of the opening, toward the strokes pressed beside it as far
+                # as they go.
+                _squeeze(inner, 0, max(0.0, beside - min(p.target[0] for p in inner)), 0.0)
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -9529,6 +9538,21 @@ def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -
     mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
     gaps = _mask_gaps(ma, mb, axis)
     return gaps * EM / size if gaps is not None else None
+
+
+def _reached(a: list[Placed], b: list[Placed], size: int = 250) -> float:
+    """The least distance from the right edge of one group to the left edge of the next in any
+    direction, in font units; nothing or under where they overlap."""
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    ma, mb = (np.asarray(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box), bool)
+              for group in (a, b))
+    rows, under = np.flatnonzero(ma.any(axis=1)), np.flatnonzero(mb.any(axis=1))
+    if not (len(rows) and len(under)):
+        return math.inf
+    across = mb.argmax(axis=1)[under][None] - (size - 1 - ma[:, ::-1].argmax(axis=1))[rows][:, None]
+    lines = abs(under[None] - rows[:, None])
+    far = np.where(across > 0, np.hypot(across, lines), np.where(lines > 0, lines, across))
+    return float(far.min()) * EM / size
 
 
 # ------------------------------------------------------------------ output
