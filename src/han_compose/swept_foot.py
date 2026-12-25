@@ -101,7 +101,9 @@ def foot_of(mask: np.ndarray) -> Foot | None:
             gap, start, (top, bottom) = _round(BESIDE * n), tip - len(runs) + 1, runs[-1]
             left = max(0, start - gap)
             joined = bool(mask[max(0, top - gap):bottom + gap + 1, left:start].any()
-                          or mask[max(0, top - gap):top, left:start + gap].any())
+                          # Past the head only the ink clear above the stroke is another's.
+                          or any(mask[max(0, top - gap):min(top, runs[tip - c][0]), c].any()
+                                 for c in range(start, start + gap)))
             length = len(runs)
     # One that leaves no other stroke is a dot (心) or stands apart.
     if not joined or not LEAST * n <= length <= 0.9 * n:

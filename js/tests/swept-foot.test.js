@@ -14,6 +14,8 @@ describe('the foot of a glyph', () => {
     expect(footOf(mask((c, r) => sweep(c, r) || bar(c, r)))?.start).toBe(60)
     expect(footOf(mask((c, r) => dot(c, r) || bar(c, r)))).toBeNull()
     expect(footOf(mask(sweep))).toBeNull()
+    // The upper edge of its own tapered head is no other stroke.
+    expect(footOf(mask((c, r) => sweep(c, r) && Math.abs(r - (80 + 0.6 * (c - 60))) <= 0.5 + c - 60))).toBeNull()
   })
 
   test('a stem within the columns of the tip ends the foot', () => {

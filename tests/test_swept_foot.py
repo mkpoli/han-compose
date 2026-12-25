@@ -19,6 +19,8 @@ def test_a_sweep_that_is_a_stroke_of_its_own_is_a_foot_and_a_dot_is_none():
     assert foot_of(sweep | BAR).start == 60
     assert foot_of(dot | BAR) is None
     assert foot_of(sweep) is None
+    # The upper edge of its own tapered head is no other stroke.
+    assert foot_of(sweep & (abs(R - (80 + 0.6 * (C - 60))) <= 0.5 + C - 60)) is None
 
 
 def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():

@@ -66,7 +66,10 @@ export function footOf(mask) {
       // A ㇏ drawn as a stroke of its own (长) begins beside the strokes it leaves.
       const gap = Math.round(FOOT.beside * n), start = tip - runs.length + 1, [top, bottom] = runs.at(-1)
       for (let r = Math.max(0, top - gap); r <= Math.min(n - 1, bottom + gap); r++) {
-        for (let c = Math.max(0, start - gap); c < (r < top ? start + gap : start); c++) if (mask[r * n + c]) joined = true
+        for (let c = Math.max(0, start - gap); c < start + gap; c++) {
+          // Past the head only the ink clear above the stroke is another's.
+          if (mask[r * n + c] && (c < start || r < Math.min(top, runs[tip - c][0]))) joined = true
+        }
       }
       length = runs.length
     }
