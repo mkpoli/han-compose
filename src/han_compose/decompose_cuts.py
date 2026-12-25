@@ -109,9 +109,10 @@ def _outline_to_part(
 STRAY_AREA, STRAY_PAST = 0.15, 0.5
 
 
-def _area(contour: C.Contour) -> float:
-    x, y = contour.light[:, 0], contour.light[:, 1]
-    return abs(float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum())) / 2
+def _area(contours: Sequence[C.Contour]) -> float:
+    """The ink of the outlines, less their counters, which run the other way round."""
+    return abs(sum(float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum())
+                   for x, y in (c.light.T for c in contours))) / 2
 
 
 def _outline_box(contours: Sequence[C.Contour]) -> np.ndarray:
@@ -122,33 +123,34 @@ def _outline_box(contours: Sequence[C.Contour]) -> np.ndarray:
 def without_stray_tips(pieces: Sequence[C.Part], node: tuple, glyph: C.Part, outlines) -> list[C.Part]:
     """The pieces of a cut through fused strokes, less the tips of a neighbour's strokes left on them:
     TW-Kai's 槬 gives 木 the left end of 大's bar. A tip is a small outline the glyph does not have,
-    it lies past the rest of its piece, and the piece has more outlines than its operand (`outlines`
+    it lies past the rest of its piece towards a neighbour, and the piece has more outlines than its operand (`outlines`
     counts a character's). A severed stroke of the operand's own (忄's right dot) is one of its count."""
     axis = C.AXIS.get(node[0])
     if axis is None:
         return list(pieces)
     whole = [_outline_box([c]) for c in glyph.contours]
 
-    def stray(contour: C.Contour, others: list[C.Contour]) -> bool:
+    def stray(contour: C.Contour, others: list[C.Contour], before: bool, after: bool) -> bool:
         box = _outline_box([contour])
         if any(np.abs(box - other).max() <= 2 for other in whole):
             return False
         rest = _outline_box(others)
-        within = max(0.0, min(box[axis + 2], rest[axis + 2]) - max(box[axis], rest[axis]))
-        return (within <= (1 - STRAY_PAST) * (box[axis + 2] - box[axis])
-                and _area(contour) < STRAY_AREA * sum(map(_area, others)))
+        # How far it reaches past the rest, on a side where the piece has a neighbour.
+        past = max(rest[axis] - box[axis] if before else 0.0, box[axis + 2] - rest[axis + 2] if after else 0.0)
+        return (past >= STRAY_PAST * (box[axis + 2] - box[axis])
+                and _area([contour]) < STRAY_AREA * _area(others))
 
     clean = []
-    for piece, operand in zip(pieces, node[1:]):
+    for at, (piece, operand) in enumerate(zip(pieces, node[1:])):
         known = [outlines(leaf) for leaf in C._leaves(operand)]
         kept = list(piece.contours)
-        # Smallest first, and never below the operand's own count.
-        for contour in sorted(piece.contours, key=_area):
-            if not all(known) or len(kept) <= max(1, sum(known)):
+        # Smallest first and again after each removal, never below the operand's own count.
+        while all(known) and len(kept) > max(1, sum(known)):
+            tip = next((c for c in sorted(kept, key=lambda c: _area([c]))
+                        if stray(c, [o for o in kept if o is not c], at > 0, at < len(pieces) - 1)), None)
+            if tip is None:
                 break
-            others = [c for c in kept if c is not contour]
-            if stray(contour, others):
-                kept = others
+            kept = [c for c in kept if c is not tip]
         clean.append(piece if len(kept) == len(piece.contours) else C.Part(kept))
     return clean
 
@@ -505,8 +507,10 @@ class DecomposeCutter:
             raise ValueError("han-decompose release changed; create a new composer")
         return hashlib.sha256(json.dumps([sorted(self.sha_to_font_id.items()), self.revision], sort_keys=True).encode()).hexdigest()
 
-    def _outlines(self, char: str) -> int:
-        """How many outlines the face draws `char` in, 0 where it has no glyph."""
+    def _outlines(self, char: str, host: str) -> int:
+        """How many outlines the font file that draws `host` has for `char`, 0 where it lacks it."""
+        if self.font.source_sha256(char) != self.font.source_sha256(host):
+            return 0
         found = self.font.glyph(char)
         return 0 if found is None else len(found.contours)
 
@@ -561,7 +565,7 @@ class DecomposeCutter:
                         pieces_out.append(C.Part([glyph.contours[i] for i in cut.indices]))
                 if not ok:
                     continue
-                pieces = without_stray_tips(pieces_out, node, glyph, self._outlines)
+                pieces = without_stray_tips(pieces_out, node, glyph, lambda leaf: self._outlines(leaf, char))
             else:
                 sets = [set(cut.indices) for cut in candidate]
                 used = set().union(*sets)

@@ -475,3 +475,14 @@ def test_a_neighbours_tip_left_on_a_cut_is_removed():
     assert kept(tree) == [1, 1]
     assert kept(C.parse("⿰忄大")) == [2, 1]
     assert D.without_stray_tips(cut, tree, glyph, count)[0].contours[0] is body
+
+    # A second tip behind the first goes too; the same outline on the side away from 大 stays.
+    near, far = box(320, 560, 360, 600), box(350, 560, 410, 600)
+    assert len(D.without_stray_tips([C.Part([body, near, far]), cut[1]], tree, glyph, count)[0].contours) == 1
+    outer = box(-60, 560, 10, 600)
+    assert len(D.without_stray_tips([C.Part([body, outer]), cut[1]], tree, glyph, count)[0].contours) == 2
+    # The counter of 口 is no ink, so a stroke of 16% of its ink is no tip.
+    ring, hole = box(0, 0, 600, 600), box(40, 40, 560, 560)
+    hole.light = hole.light[::-1]
+    stroke = C.Part([ring, hole, box(590, 400, 800, 470)])
+    assert len(D.without_stray_tips([stroke, cut[1]], C.parse("⿰口大"), glyph, {"口": 2, "大": 1}.get)[0].contours) == 3
