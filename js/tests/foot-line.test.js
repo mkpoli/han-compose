@@ -64,6 +64,19 @@ describe('a foot redrawn along its centre line', () => {
     expect((by - ay) / (bx - ax)).toBeLessThan(-0.1)
   })
 
+  test('draws the toe of a straight foot out with its shank', () => {
+    const { spine, map } = redrawn('regular'),
+      end = spine.line.at(-1)[0]
+    const rate = (x) => {
+      const [ax, ay] = map(x, top(x)),
+        [bx, by] = map(x + 10, top(x + 10))
+      return (Math.hypot(bx - ax, by - ay) * COS) / 10
+    }
+    expect(rate(end - 20)).toBeGreaterThan(1.2)
+    expect(rate(end + 10)).toBeGreaterThan(1.2)
+    expect(rate(950)).toBeLessThan(rate(end + 10))
+  })
+
   test('stands at the same place whether its weight is drawn in or still to come', () => {
     const outline = (points) => ({
       ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),

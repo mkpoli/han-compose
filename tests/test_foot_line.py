@@ -55,6 +55,17 @@ def test_it_runs_straight_to_its_toe_in_a_face_that_draws_one():
     assert (by - ay) / (bx - ax) < -0.1
 
 
+def test_the_toe_of_a_straight_foot_is_drawn_out_with_its_shank():
+    spine, redraw, _ = redrawn("regular")
+    end = spine.line[-1, 0]
+
+    def rate(x):
+        return np.hypot(*np.diff(redraw(np.array([[x, top(x)], [x + 10, top(x + 10)]]))[0], axis=0)[0]) * COS / 10
+
+    assert rate(end - 20) > 1.2 and rate(end + 10) > 1.2
+    assert rate(950) < rate(end + 10)
+
+
 def test_it_stands_at_the_same_place_whether_its_weight_is_drawn_in_or_still_to_come():
     def outline(points, share):
         heavy = points + [20, 30]
