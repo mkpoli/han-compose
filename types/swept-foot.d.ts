@@ -1,3 +1,11 @@
+/** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
+ *  leaves: the column it starts at, the column its hook starts at, and the cells it covers. */
+export declare function footOf(mask: any): {
+    start: number;
+    end: number;
+    tip: number;
+    cells: Uint8Array<ArrayBuffer>;
+} | null;
 /**
  * A glyph round the lower left of another part: everything but its foot pressed left of `edge`, the
  * foot drawn out from where it leaves the pressed strokes to where the glyph ended. Null where the
