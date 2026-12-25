@@ -24,8 +24,8 @@ FULL, SWOLLEN, TOE = 0.93, 0.85, 0.7
 #: level foot and a straight one, and the share of a straight foot's fall its shank keeps.
 BEND, SHANK = (1.6, 1.2), 0.85
 #: The strokes a level foot stands above the lowest point of the glyph, and those over which it leaves
-#: the pressed strokes.
-LIFT, BLEND = 0.25, 2
+#: the pressed strokes, or the share of a short one's length.
+LIFT, BLEND, LEAVES = 0.25, 2, 0.6
 #: The share of the foot its first slope is read over.
 NIB = 0.2
 #: The cells other ink keeps off the foot of a ㇏.
@@ -177,14 +177,15 @@ def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float | Non
 
 
 def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: float, out: Callable[[np.ndarray], np.ndarray],
-             points: np.ndarray, style: str) -> Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]] | None:
+             points: np.ndarray, style: str, right: float | None = None) -> Callable[..., tuple[np.ndarray, np.ndarray]] | None:
     """The map that redraws a foot: points to where they go, and the turn (its cosine and sine) its
     strokes make there. `press` maps the x of the strokes the foot leaves and `pressed` is how far it
-    narrows them; `points` are the foot's own, which end as far right as they did. A foot before a hook
+    narrows them; `points` are the foot's own, which end as far right as they did, or at `right`. The map
+    takes where the pressed strokes stand as well, when `press` does not say it. A foot before a hook
     is drawn out along `out`, at its own height, and the hook stands where it did."""
     line, thick = spine.line, spine.thick
     if line is None:
-        def plain(at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        def plain(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
             x = np.where(at[:, 0] >= spine.end, at[:, 0], out(at[:, 0]))
             return np.column_stack([x, at[:, 1]]), np.tile([1.0, 0.0], (len(at), 1))
 
@@ -214,7 +215,7 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
 
     # The end turns with the stroke: the line is laid again until the foot reaches as far right and as
     # low as it did.
-    edge = np.array([points[:, 0].max(), points[:, 1].min() + (0 if level is None else LIFT * thick)])
+    edge = np.array([points[:, 0].max() if right is None else right, points[:, 1].min() + (0 if level is None else LIFT * thick)])
     to = line[-1, :2].copy()
     for _ in range(6):
         target = _bent(start, way, to, level)
@@ -223,11 +224,15 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
         if to[0] <= start[0] + thick:
             return None
 
-    def redraw(at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    # A short foot has left them well before its end begins.
+    over = min(BLEND * thick, LEAVES * (line[-1, 0] - spine.turn))
+
+    def redraw(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         moved, turned = drawn(target, *_against(line, at))
-        t = np.clip((at[:, 0] - spine.turn) / (BLEND * thick), 0, 1)
+        t = np.clip((at[:, 0] - spine.turn) / over, 0, 1)
         w = (t * t * (3 - 2 * t))[:, None]
-        left = np.column_stack([press(at[:, 0]), at[:, 1]])
+        if left is None:
+            left = np.column_stack([press(at[:, 0]), at[:, 1]])
         turned = (1 - w) * [1.0, 0.0] + w * turned
         return left + (moved - left) * w, turned / np.hypot(turned[:, :1], turned[:, 1:])
 

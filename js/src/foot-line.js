@@ -24,6 +24,7 @@ const LINE = {
   toe: 0.7,
   bend: [1.6, 1.2],
   shank: 0.85,
+  leaves: 0.6,
   lift: 0.25,
   blend: 2,
   nib: 0.2,
@@ -221,7 +222,10 @@ function bent([ax, ay], [ux, uy], [bx, by], level) {
  * are the foot's own, which end as far right as they did. A foot before a hook is drawn out along
  * `out`, at its own height, and the hook stands where it did.
  */
-export function footMap({ turn, end, line, thick }, { press, pressed, out, points, style }) {
+export function footMap(
+  { turn, end, line, thick },
+  { press, pressed, out, points, style, right = Math.max(...points.map((p) => p[0])) }
+) {
   if (!line) return (x, y) => [x >= end ? x : out(x), y, 1, 0]
   if (!points.length) return null
   const length = line.at(-1)[2],
@@ -254,7 +258,6 @@ export function footMap({ turn, end, line, thick }, { press, pressed, out, point
   }
   // The end turns with the stroke: the line is laid again until the foot reaches as far right and as
   // low as it did.
-  const right = Math.max(...points.map((p) => p[0]))
   const low = Math.min(...points.map((p) => p[1])) + (level === undefined ? 0 : LINE.lift * thick)
   let map,
     to = line.at(-1).slice(0, 2)
@@ -268,13 +271,13 @@ export function footMap({ turn, end, line, thick }, { press, pressed, out, point
     ]
     if (to[0] <= from[0] + thick) return null
   }
-  const over = LINE.blend * thick
-  return (x, y) => {
+  // A short foot has left them well before its end begins.
+  const over = Math.min(LINE.blend * thick, LINE.leaves * (line.at(-1)[0] - turn))
+  return (x, y, [px, py] = press(x, y)) => {
     const [fx, fy, ux, uy] = map(x, y),
       t = Math.min(1, Math.max(0, (x - turn) / over)),
       w = t * t * (3 - 2 * t)
-    const [px, py] = press(x, y),
-      size = Math.hypot(lerp(1, ux, w), w * uy)
+    const size = Math.hypot(lerp(1, ux, w), w * uy)
     return [lerp(px, fx, w), lerp(py, fy, w), lerp(1, ux, w) / size, (w * uy) / size]
   }
 }
