@@ -73,7 +73,7 @@ import { grassPairs, connectedGrass, contextualGrass } from './grass-forms.js'
 import { headLean } from './head-forms.js'
 import { TOP_ER_DONORS, cutTopErDonor, erCurved, erFoot } from './er-forms.js'
 import { xiaoHook } from './xiao-forms.js'
-import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenSpread, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
+import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, splitStack, wallBar, yenBar, yenCells, splitLowestBar, splitYen, yenFoot, yenSpread, yenStanding, yenFromQing, yenSources, yenTwin } from './yen-forms.js'
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
@@ -4593,9 +4593,14 @@ export class Composer {
         return
       }
       const yen = editable.yenLeafParts(node, region, atRoot)
+      if (yen && !yen.at(-1).rccGroup) {
+        // A stack on a plain 円 is one part to an operand.
+        for (const part of yen) out.push({ index: out.length, box: part.target, empty: false })
+        return
+      }
       if (yen) {
         // Under another part, which may hold a lid of its own, that part keeps the box its stack on 円 gives it.
-        const held = yen.filter(p => p.rccGroup && p.rccGroup === yen.at(-1).rccGroup), stack = held.length < yen.length && yenTwin(node)
+        const held = yen.filter(p => p.rccGroup && p.rccGroup === yen.at(-1).rccGroup), stack = held.length < yen.length && (yenTwin(node) ?? yenStanding(node))
         const count = new Set(held.flatMap(p => Array.from({ length: p.rccLeafCount ?? 1 }, (_, i) => p.rccLeaf + i))).size, start = out.length
         if (stack) { walk(stack.twin, region, atRoot); out.length = start + leafTexts(node).length - count }
         const boxes = rccLeafBoxes(held, stack ? count : leafTexts(node).length)
@@ -10161,10 +10166,10 @@ export class Composer {
       && ['円', '一', '丶'].filter(ch => keyOf(lid).includes(ch)).every(ch => this.drawnGlyph(ch)) ? lid : null
   }
 
-  /** A lid under 冂 or 𰀃, or a stack on ⿵冂亠, drawn as `drawNode` draws it in one piece but with
+  /** A lid under 冂 or 𰀃, or a stack on 円 or ⿵冂亠, drawn as `drawNode` draws it in one piece but with
    *  every written operand apart. Null where the drawing cannot be divided among them. */
   yenLeafParts(node, region, atRoot) {
-    const stacked = yenTwin(node), lid = this.drawnLid(stacked ? node[2] : node)
+    const stacked = yenTwin(node) ?? (this.yenApart ? null : yenStanding(node)), lid = this.drawnLid(stacked ? node[2] : node)
     if (!stacked && !lid || !this.yenAllowed()) return null
     const grass = Boolean(stacked) && node[1] === '𦬒', foot = stacked ? stacked.foot : lid[0] === '⿱' ? lid[2] : lid
     const twin = stacked ?? yenTwin(lid) ?? { twin: lid, foot }
@@ -10180,6 +10185,7 @@ export class Composer {
       holder = holder[2]
       if (holder[1] === '𦬒') return null
     }
+    if (holder === '円') return above.length + 1 === leafTexts(node).length ? [...above, stack.yen] : null
     const written = Array.isArray(holder[2]) ? 2 : 1, joined = grass || !stacked
     const base = grass ? 1 : 0, group = { key: keyOf(joined ? node : holder) }
     const own = (part, rccLeaf) => Object.assign(part, { rccGroup: group, rccLeaf })
@@ -10233,7 +10239,9 @@ export class Composer {
       }
     }
     let apart
-    try { apart = this.node(twin, region, atRoot) } catch (error) {
+    const alone = Object.create(this)
+    alone.yenApart = true
+    try { apart = alone.node(twin, region, atRoot) } catch (error) {
       if (error instanceof LookupError) return null
       throw error
     }
