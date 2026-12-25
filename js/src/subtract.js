@@ -416,6 +416,7 @@ function inkRuns(glyph, wanted, stem, first, loose) {
         return false
       }
       marks = stems.filter(at => ((at.cells.reduce((a, b) => Math.min(a, b)) / GRID) | 0) <= top + 3 && ends(at))
+      if (marks.length) alone = new Uint8Array(ink.length)
     }
     if (!marks.length && kind === '丶') { alone = apart(others); marks = marksIn(alone) }
     if (!marks.length) return null
@@ -440,7 +441,7 @@ function inkRuns(glyph, wanted, stem, first, loose) {
       if (same.length === 1) return mark
       const along = cells.map(i => kind === '一' ? i % GRID : (i / GRID) | 0)
       return { ...mark, cells, cx: same.reduce((sum, at) => sum + at.cx * at.cells.length, 0) / cells.length, cy: same.reduce((sum, at) => sum + at.cy * at.cells.length, 0) / cells.length,
-        long: (along.reduce((a, b) => Math.max(a, b)) - along.reduce((a, b) => Math.min(a, b))) * unit }
+        long: kind === '丶' ? Math.max(...same.map(at => at.long)) : (along.reduce((a, b) => Math.max(a, b)) - along.reduce((a, b) => Math.min(a, b))) * unit }
     })
     // The clearest stroke of its kind; of several about as long, the one written last.
     const most = Math.max(...strokes.map(mark => mark.long)), clear = strokes.filter(at => at.long > most * 0.5)
@@ -580,7 +581,7 @@ export function likeContours(glyph, part) {
     if (home !== undefined) groups.get(home)?.push(k)
   })
   const all = [...groups.values()]
-  if (all.length < 2 || all.length > 14) return null
+  if (all.length < 2 || all.length > 12) return null
   const inks = all.map(members => fill(rings(members.map(k => glyph.contours[k]), members.map(k => glyph.contours[k].light), STEPS), size, glyph.box))
   const wanted = fill(rings(part.contours, part.contours.map(c => c.light), STEPS), small, part.box), [gx, gy, hx, hy] = glyph.box
   const shape = (part.box[2] - part.box[0]) / Math.max(part.box[3] - part.box[1], 1)
@@ -593,7 +594,7 @@ export function likeContours(glyph, part) {
   }
   const wide = near(wanted), many = wanted.reduce((sum, v) => sum + (v ? 1 : 0), 0)
   // How much of each lies on or beside the other, strokes being a little apart in another place.
-  /** @type {{ score: number, chosen: number[], box: number[] }[]} */
+  /** @type {{ score: number, chosen: number[] }[]} */
   const sets = []
   for (let set = 1; set < 2 ** all.length - 1; set++) {
     const chosen = all.flatMap((_, g) => set >> g & 1 ? [g] : []), box = [Infinity, Infinity, -Infinity, -Infinity]
@@ -610,13 +611,13 @@ export function likeContours(glyph, part) {
     const wideDrawn = near(drawn)
     for (let i = 0; i < drawn.length; i++) { if (drawn[i]) { count++; if (wide[i]) onPart++ } if (wanted[i] && wideDrawn[i]) onDrawn++ }
     const score = Math.min(onPart / Math.max(count, 1), onDrawn / Math.max(many, 1))
-    if (score > 0.57) sets.push({ score, chosen, box })
+    if (score > 0.57) sets.push({ score, chosen })
   }
-  const best = sets.reduce((a, b) => b.score > a.score ? b : a, { score: 0, chosen: /** @type {number[]} */ ([]), box: [0, 0, 0, 0] })
+  const best = sets.reduce((a, b) => b.score > a.score ? b : a, { score: 0, chosen: /** @type {number[]} */ ([]) })
   if (best.score < 0.65) return null
-  // A stroke more that fits about as well is of the part too, and so is what lies among its contours.
-  const { box } = sets.filter(at => at.score > best.score - 0.08 && best.chosen.every(g => at.chosen.includes(g))).reduce((a, b) => b.chosen.length > a.chosen.length ? b : a, best)
-  const found = all.flatMap(members => { const b = boxes[members[0]]; return b[0] >= box[0] && b[1] >= box[1] && b[2] <= box[2] && b[3] <= box[3] ? members : [] })
+  // A stroke more that fits about as well is of the part too.
+  const { chosen } = sets.filter(at => at.score > best.score - 0.08 && best.chosen.every(g => at.chosen.includes(g))).reduce((a, b) => b.chosen.length > a.chosen.length ? b : a, best)
+  const found = chosen.flatMap(g => all[g])
   return found.length < glyph.contours.length ? found : null
 }
 
