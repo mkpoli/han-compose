@@ -7094,7 +7094,10 @@ export class Composer {
     }
     let piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
-    const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
+    // A part standing clear of the frame is its neighbour, as 氵 is in 𭰲, and is not held.
+    const [left, foot, right, top] = union(contours.map(c => pointsBox(c.light)))
+    const others = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
+    const held = others.filter(b => b[0] < right && b[2] > left && b[1] < top && b[3] > foot)
     if (held.length) piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
     if (digest === WOODBLOCK_JI_HASH) piece.held = [274, 47, 646, 681]
@@ -7595,6 +7598,11 @@ export class Composer {
       if (p.flips) p.flips = p.flips.map(flip => ({
         ...flip, about: mapped([...flip.about, ...flip.about], box, seat).slice(0, 2),
       }))
+    }
+    // Straight legs need more air beside a part than 𭰲 leaves the pointed bars of 并.
+    if (children[0] === '冂' && !this.partial) {
+      const region = union(groups[0].map(p => p.target))
+      this.fit(groups[0], groups[1], region, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
     }
     if (op === '⿺' && !bai && !this.partial) {
       const fitRegion = union([...groups[0].map(p => p.target), room])
@@ -9426,13 +9434,6 @@ export class Composer {
       if (span > 0 && (boxes[0][3] - boxes[0][1]) / span > LEARNED_TOP && ink < LEARNED_INK * (ink + other)
         && this.ruleOn('learned-short-stack-fallback')) return null
     }
-    // 𭰲 (⿰氵⿵冂并) keeps about a fifth of a stem between the water and the frame; a described
-    // ⿰氵⿵冂… tends to close it to nothing.
-    const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵' && this.ruleOn('water-frame')
-    if (waterFrame) {
-      const gap = 0.02 * (this.face[2] - this.face[0]), b = boxes[1]
-      if (b[2] - b[0] > gap * 4) { b[0] = b[0] + gap; b[2] = Math.min(b[2] + gap, this.face[2]) }
-    }
     // 王 as the left part of a compound body takes its combining form and a narrow column.
     const wangLeft = !region && op === '⿰' && children[0] === '王' && this.ruleOn('wang-left')
     if (wangLeft) {
@@ -9821,7 +9822,7 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
-    if (op === '⿰' && children.length === 2 && !even && !waterFrame && !wangLeft && !this.partial) {
+    if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
     if (op in this.AXIS) this.space(this.AXIS[op], groups, Boolean(region), this.AXIS[op] === 0 || !this.isCover(children[0]), children)
@@ -9833,32 +9834,9 @@ export class Composer {
       this.containUnderCover(op, children, groups)
       this.joinUnderCover(op, children, groups)
     }
-    // 𭰲 (⿰氵⿵冂并) sets the water at 5–31% and the frame at 33–93% of the face; a described
-    // row stretched the frame wider. Keep the reference's shares and the gap between them.
-    if (waterFrame) {
-      const a = union(groups[0].map(p => p.target)), b = union(groups[1].map(p => p.target))
-      const want = 0.02 * (this.face[2] - this.face[0]), gap = b[0] - a[2]
-      if (gap < want) {
-        const d = want - gap
-        for (const p of groups[1]) p.target = [p.target[0] + d, p.target[1], p.target[2] + d, p.target[3] + d]
-      }
-      const frame = union(groups[1].map(p => p.target)), left = frame[0], cy = (frame[1] + frame[3]) / 2
-      const sx = 0.88, sy = 0.93
-      for (const p of groups[1]) p.target = [left + (p.target[0] - left) * sx, cy + (p.target[1] - cy) * sy, left + (p.target[2] - left) * sx, cy + (p.target[3] - cy) * sy]
-      // The inner keeps top and bottom gaps the described row closed.
-      const innerParts = groups[1].filter(p => !p.origin.startsWith('host 𭰲'))
-      if (innerParts.length) {
-        const box = union(innerParts.map(p => p.target)), cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2
-        const lift = 0.02 * (this.face[3] - this.face[1]), split = 0.013 * (this.face[3] - this.face[1])
-        for (const p of innerParts) {
-          const upper = (p.target[1] + p.target[3]) / 2 > cy
-          p.target = [cx + (p.target[0] - cx) * 0.90, cy + (p.target[1] - cy) * 0.90 + lift + (upper ? split : -split), cx + (p.target[2] - cx) * 0.90, cy + (p.target[3] - cy) * 0.90 + lift + (upper ? split : -split)]
-        }
-      }
-    }
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
-    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !waterFrame) this.columns.push(groups)
+    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
     return this.flatten(groups)
   }
 
@@ -11165,33 +11143,9 @@ export class Composer {
     this.containUnderCover(op, children, groups)
     this.joinUnderCover(op, children, groups)
     if (op === '⿳') fitCanopyHead(this, children, groups, region)
-    // 𭰲 (⿰氵⿵冂并) sets the water at 5–31% and the frame at 33–93% of the face; a described
-    // row stretched the frame wider. Keep the reference's shares and the gap between them.
-    const waterFrame = op === '⿰' && children[0] === '氵' && Array.isArray(children[1]) && children[1][0] === '⿵'
-    if (waterFrame) {
-      const a = union(groups[0].map(p => p.target)), b = union(groups[1].map(p => p.target))
-      const want = 0.02 * (this.face[2] - this.face[0]), gap = b[0] - a[2]
-      if (gap < want) {
-        const d = want - gap
-        for (const p of groups[1]) p.target = [p.target[0] + d, p.target[1], p.target[2] + d, p.target[3] + d]
-      }
-      const frame = union(groups[1].map(p => p.target)), left = frame[0], cy = (frame[1] + frame[3]) / 2
-      const sx = 0.88, sy = 0.93
-      for (const p of groups[1]) p.target = [left + (p.target[0] - left) * sx, cy + (p.target[1] - cy) * sy, left + (p.target[2] - left) * sx, cy + (p.target[3] - cy) * sy]
-      // The inner keeps top and bottom gaps the described row closed.
-      const innerParts = groups[1].filter(p => !p.origin.startsWith('host 𭰲'))
-      if (innerParts.length) {
-        const box = union(innerParts.map(p => p.target)), cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2
-        const lift = 0.02 * (this.face[3] - this.face[1]), split = 0.013 * (this.face[3] - this.face[1])
-        for (const p of innerParts) {
-          const upper = (p.target[1] + p.target[3]) / 2 > cy
-          p.target = [cx + (p.target[0] - cx) * 0.90, cy + (p.target[1] - cy) * 0.90 + lift + (upper ? split : -split), cx + (p.target[2] - cx) * 0.90, cy + (p.target[3] - cy) * 0.90 + lift + (upper ? split : -split)]
-        }
-      }
-    }
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
-    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !waterFrame && !compactYan && !sweepingPair && !joinedCorner) this.columns.push(groups)
+    if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !compactYan && !sweepingPair && !joinedCorner) this.columns.push(groups)
     return this.flatten(groups)
   }
 
