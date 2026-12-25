@@ -5,8 +5,35 @@ import { reconnectStroke } from './stroke-donors.js'
 import { contourDigest, outlineDigest } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed, union } from './geometry.js'
 
+// Five fits inside the hook. Its usable counter differs across the five outlines.
+const guqinFiveBoxes = {
+  sans: [300, -13, 721, 227],
+  serif: [270, 3, 691, 243],
+  fangsong: [325, 10, 715, 216],
+  regular: [284, 2, 705, 242],
+  'pen-writing': [279, -2, 700, 238],
+}
+
+function guqinCells(style) {
+  // The Pen export's second master has lighter strokes.
+  const direction = style === 'pen-writing' ? -1 : 1
+  const leaf = (ch, box, amount) => [[ch, box, null, [direction * amount, direction * amount]]]
+  return [
+    leaf('大', [105, 434, 485, 808], 0.12),
+    leaf('七', [524, 656, 855, 840], 0.5),
+    leaf('六', [505, 421, 887, 633], 0.5),
+    leaf('勹', [102, -96, 881, 397], -0.30),
+    leaf('五', guqinFiveBoxes[style], 0.25),
+  ]
+}
+
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
 const specimens = {
+  // Guqin
+  '〾⿱⿰大⿱七六⿵勹五': {
+    styles: ['sans', 'serif', 'fangsong', 'regular', 'pen-writing'],
+    cells: guqinCells,
+  },
   // 壥
   '⿰土㕓': {
     styles: ['fangsong'],
@@ -64,7 +91,8 @@ export const containsSpecimen = (key, style) => Object.entries(specimens).some((
 export function specimenFor(node, style, keyOf) {
   if (!Array.isArray(node) || !roots.has(node[0])) return null
   const spec = specimens[keyOf(node)]
-  return spec?.styles.includes(style) ? spec.cells : null
+  if (!spec?.styles.includes(style)) return null
+  return typeof spec.cells === 'function' ? spec.cells(style) : spec.cells
 }
 
 // Per-face layout for JYN00001 (⿹⿺㇉一卄): use native 与's upper hook+bar (dropping its lower 一)
