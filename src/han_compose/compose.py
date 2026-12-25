@@ -7960,13 +7960,14 @@ class Composer:
                 continue
             self._spaced.append((axis, a, b))
             gaps = _facing_gaps(a, b, axis)
-            if gaps is None:
+            swept = axis == 0 and any(p.origin.startswith("swept") for p in (*a, *b))
+            if gaps is None and not swept:
                 continue
             # The median misses one stroke reaching its neighbour (the foot of 艹 on the head of
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
-            short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
-            if axis == 0 and any(p.origin.startswith("swept") for p in (*a, *b)):
+            short = 0.0 if gaps is None else max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
+            if swept:
                 # The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
                 short = max(short, SWEPT_CLEAR * least - _reached(a, b))
             if short <= 0:

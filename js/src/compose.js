@@ -14045,14 +14045,14 @@ export class Composer {
       }
       if (closed) continue
       let gaps = facing(a, b, axis)
-      if (!gaps) continue
-      this.spaced.push([axis, a, b])
       const swept = axis === 0 && [...a, ...b].some(p => p.origin?.startsWith('swept'))
+      if (!gaps && !swept) continue
+      this.spaced.push([axis, a, b])
       if (axis === 0 && !swept && gaps.min < least && gaps.median - gaps.min >= 25
           && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
-      let short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
+      let short = gaps ? Math.max(C.FACING[axis] - gaps.median, least - gaps.min) : 0
       // The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
       if (swept) short = Math.max(short, SWEPT_CLEAR * least - reached(a, b))
       if (short <= 0) continue
