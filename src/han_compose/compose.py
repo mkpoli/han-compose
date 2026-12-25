@@ -2079,7 +2079,8 @@ BAR_HEIGHTS = {1: (0.54,), 2: (0.68, 0.38), 3: (0.74, 0.52, 0.3)}
 BAR_HEIGHTS_OPEN_ABOVE = {1: (0.56,), 2: (0.76, 0.44), 3: (0.82, 0.58, 0.34)}
 #: Characters that are frames crossed by bars already: the frames, and how many bars.
 BARRED_CHARACTERS = {"册": (["⺆", "⺆"], 1), "冊": (["𦉫"], 1), "冄": (["冂"], 2), "𠕁": (["𦉫"], 1)}
-#: The characters a falling stroke stands on as a short tick, besides those written ⿴囗.
+#: The characters a falling stroke stands on as a short tick, besides those written ⿴囗. 罒 has a crown
+#: of its own (衆).
 TICKED_FRAMES = frozenset("冂⺆𦉫冊冄𠕁囗")
 #: Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋).
 BAR_HELD = "𠕁"
@@ -7002,7 +7003,7 @@ class Composer:
         any other node and where the face's 舟 has no cut or is excluded."""
         def is_frame(child: Node) -> bool:
             if isinstance(child, str):
-                return child in TICKED_FRAMES or self.sequences.get(child, "").startswith("⿴囗")
+                return child in TICKED_FRAMES or child not in ("罒", "四") and self.sequences.get(child, "").startswith("⿴囗")
             if child[0] in ("⿵", "⿴"):
                 return is_frame(child[1])
             if child[0] != OVERLAY or isinstance(child, Noted):
@@ -7012,6 +7013,10 @@ class Composer:
 
         frame = ticked_frame(node, is_frame) if self.hosted else None
         if frame is None or node[1] in self.exclude or TICK_HOST in self.exclude:
+            return None
+        # A stack that is a character the face draws (囟) is that character's glyph.
+        named = self.by_sequence.get(key(node)) if key(node) not in self.spelled else None
+        if named is not None and named not in self.exclude and self.font.glyph(named) is not None and not self._foreign(named):
             return None
         tick, host = self._cut_stroke(TICK), self.font.glyph(TICK_HOST)
         if tick is None or host is None:

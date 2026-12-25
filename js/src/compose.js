@@ -841,7 +841,8 @@ const BAR_HEIGHTS = Object.freeze({ 1: [0.54], 2: [0.68, 0.38], 3: [0.74, 0.52, 
 const BAR_HEIGHTS_OPEN_ABOVE = Object.freeze({ 1: [0.56], 2: [0.76, 0.44], 3: [0.82, 0.58, 0.34] })
 /** Characters that are frames crossed by bars already: the frames, and how many bars. */
 const BARRED_CHARACTERS = Object.freeze({ 册: [['⺆', '⺆'], 1], 冊: [['𦉫'], 1], 冄: [['冂'], 2], 𠕁: [['𦉫'], 1] })
-/** The characters a falling stroke stands on as a short tick, besides those written ⿴囗. */
+/** The characters a falling stroke stands on as a short tick, besides those written ⿴囗. 罒
+ *  has a crown of its own (衆). */
 const TICKED_FRAMES = new Set(['冂', '⺆', '𦉫', '冊', '冄', '𠕁', '囗'])
 /** Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋). */
 const BAR_HELD = '𠕁'
@@ -12972,7 +12973,7 @@ export class Composer {
    *  and where the face's 舟 has no cut or is excluded. */
   headTick(node, region) {
     const isFrame = child => {
-      if (typeof child === 'string') return TICKED_FRAMES.has(child) || this.sequenceOf(child)?.startsWith('⿴囗') === true
+      if (typeof child === 'string') return TICKED_FRAMES.has(child) || !['罒', '四'].includes(child) && this.sequenceOf(child)?.startsWith('⿴囗') === true
       if (child[0] === '⿵' || child[0] === '⿴') return isFrame(child[1])
       if (child[0] !== '⿻' || child.note) return false
       if (stemPair(child.slice(1))?.way === 'hung') return true
@@ -12981,6 +12982,9 @@ export class Composer {
     }
     const frame = !this.hosted ? null : tickedFrame(node, isFrame)
     if (!frame || [node[1], TICK_HOST].some(ch => this.excluded(ch)) || this.forced(node[1])) return null
+    // A stack that is a character the face draws (囟) is that character's glyph.
+    const written = keyOf(node), named = this.spelled.has(written) ? null : this.bySequence(written)
+    if (named && this.drawnGlyph(named)) return null
     const tick = this.cutStroke(TICK), host = this.glyph(TICK_HOST)
     if (!tick || !host) return null
     const barred = frame[0] === '⿻' || BARRED_CHARACTERS[frame] !== undefined
