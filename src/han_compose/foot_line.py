@@ -23,6 +23,8 @@ FULL, SWOLLEN, TOE = 0.93, 0.85, 0.7
 #: How far past the corner of its two directions the bend reaches, in lengths of the way to it, for a
 #: level foot and a straight one, and the share of a straight foot's fall its shank keeps.
 BEND, SHANK = (1.6, 1.2), 0.85
+#: The most the toe of a straight foot is drawn out where it leaves the shank.
+DRAWN = 1.5
 #: The strokes a level foot stands above the lowest point of the glyph, and those over which it leaves
 #: the pressed strokes, or the share of a short one's length.
 LIFT, BLEND, LEAVES = 0.25, 2, 0.6
@@ -207,13 +209,18 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
     way /= math.hypot(*way)
     start = np.array([float(press(line[:1, 0])[0]), line[0, 1]])
     along, off = _against(line, points)
+    # The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
+    # own length by its tip: at once, it would stand under the shank as a bump.
+    past = max(1.0, float((along - length).max()))
 
     def drawn(target: np.ndarray, along: np.ndarray, off: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         whole = target[-1, 2]
         u = along / length
-        swell = whole / length - (lead + 1) / 2
-        s = np.where(along >= length, whole + along - length, np.where(
-            along <= 0, along * lead, length * (lead * u + (1 - lead) * u * u / 2 + swell * u * u * (3 - 2 * u))))
+        last = min(DRAWN, max(1.0, 2 * whole / length - lead)) if level is None else 1.0
+        swell = whole / length - (lead + last) / 2
+        v = np.clip((along - length) / past, 0, 1)
+        s = np.where(along >= length, whole + along - length + past * (last - 1) * (v - v * v / 2), np.where(
+            along <= 0, along * lead, length * (lead * u + (last - lead) * u * u / 2 + swell * u * u * (3 - 2 * u))))
         (_, own), (centre, new) = _point_at(line, along), _point_at(target, s)
         moved = centre + off[:, None] * np.column_stack([-new[:, 1], new[:, 0]])
         return moved, np.column_stack([(own * new).sum(axis=1), own[:, 0] * new[:, 1] - own[:, 1] * new[:, 0]])

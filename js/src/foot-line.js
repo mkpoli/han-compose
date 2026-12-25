@@ -11,7 +11,8 @@ export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 
  *  begins (`full`), or of a straight foot's where its toe begins (`swollen`), and the most of the foot
  *  that end may take (`toe`); how far past the corner of its two directions the bend reaches, in
  *  lengths of the way to it, for a level foot and a straight one (`bend`); the share of a straight
- *  foot's fall its shank keeps (`shank`); the strokes a level foot stands above the lowest point of the
+ *  foot's fall its shank keeps (`shank`); the most its toe is drawn out where it leaves the shank
+ *  (`drawn`); the strokes a level foot stands above the lowest point of the
  *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`); the share of the foot
  *  its first slope is read over (`nib`); the cells other ink keeps off it (`clear`); and, in its own
  *  thicknesses, how far its tip stands over the foot of a hook and how thick it is still before the
@@ -24,6 +25,7 @@ const LINE = {
   toe: 0.7,
   bend: [1.6, 1.2],
   shank: 0.85,
+  drawn: 1.5,
   leaves: 0.6,
   lift: 0.25,
   blend: 2,
@@ -243,15 +245,23 @@ export function footMap(
   const aim = [((1 + pressed) / 2) * ahead[0], ahead[1]],
     first = aim.map((v) => v / Math.hypot(...aim))
   const from = press(start[0], start[1])
-  const level = LEVEL[style]
+  const level = LEVEL[style],
+    straight = level === undefined
+  // The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
+  // own length by its tip: at once, it would stand under the shank as a bump.
+  const past = Math.max(1, ...points.map(([x, y]) => against(line, x, y)[0] - length))
   const along = (target) => {
     const whole = target.at(-1)[2],
-      swell = whole / length - (lead + 1) / 2
+      last = straight ? Math.min(LINE.drawn, Math.max(1, (2 * whole) / length - lead)) : 1,
+      swell = whole / length - (lead + last) / 2
     return (s) => {
-      if (s >= length) return whole + s - length
+      if (s >= length) {
+        const u = Math.min(1, (s - length) / past)
+        return whole + s - length + past * (last - 1) * (u - (u * u) / 2)
+      }
       if (s <= 0) return s * lead
       const u = s / length
-      return length * (lead * u + ((1 - lead) * u * u) / 2 + swell * u * u * (3 - 2 * u))
+      return length * (lead * u + ((last - lead) * u * u) / 2 + swell * u * u * (3 - 2 * u))
     }
   }
   const drawn = (target, scale) => (x, y) => {
