@@ -28,3 +28,8 @@ local('leaves a pair the layout knows to the layout', async () => {
   const { origins } = await draw('⿰鹿攵')
   expect(origins).toEqual(['learned 麒', 'learned 斁'])
 })
+
+local('does not flatten a top to the proportion of a foot', async () => {
+  const [top, bottom] = (await draw('⿰⿱丰女攵')).parts
+  expect(top.box[3] / bottom.box[3]).toBeGreaterThan(0.9)
+})

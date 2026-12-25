@@ -9637,8 +9637,9 @@ export class Composer {
       // An operand the layout has no usual box for has no learned evidence for its band: the network
       // reads its shape alone and can stretch a flat top far past the proportion the font draws it
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
-      // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
-      if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
+      // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it). A cut borrowed from the foot
+      // of another character (丰 in 𡵞) is as flat as a foot is, which says nothing of a top.
+      if ((!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i)) && op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
         && !this.fromCuts.has(box) && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
