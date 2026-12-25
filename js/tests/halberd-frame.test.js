@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor, airedBox } from '../src/halberd-frame.js'
+import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor, airedBox, insetBox } from '../src/halberd-frame.js'
 
 describe('戊 round another part', () => {
   test('a frame and a seat for every face', () => {
@@ -26,10 +26,12 @@ describe('戊 round another part', () => {
   test('only a dense part takes the whole height', () => {
     const seat = [0, 0, 100, 200], square = () => [0, 0, 100, 100]
     const mouth = roomFor('口', seat, square)
-    expect(mouth[3] - mouth[1]).toBeCloseTo(103.5)
+    expect(mouth[3] - mouth[1]).toBeCloseTo(115)
     expect(mouth[1]).toBeLessThan(200 - mouth[3])
     const tall = roomFor('口', seat, () => [0, 0, 100, 140])
     expect((tall[3] - tall[1]) / (tall[2] - tall[0])).toBeCloseTo(1.25)
+    expect(insetBox('口', [0, 0, 100, 200])).toEqual([5, 10, 95, 190])
+    expect(insetBox('女', [0, 0, 100, 200])).toEqual([0, 0, 100, 200])
     expect(airedBox(['⿱', '一', '口'], seat, [0, 90, 100, 100], [0, 0, 100, 88])).toEqual([0, 0, 100, 78])
     expect(airedBox(['⿱', '一', '女'], seat, [0, 90, 100, 100], [0, 0, 100, 88])).toEqual([0, 0, 100, 88])
     const woman = roomFor('女', seat, square)
