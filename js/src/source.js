@@ -163,13 +163,14 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
 
 /**
  * The export at `base` as a source, its own Unicode fallback reading its shards where the host says
- * they are. A caller drawing many sequences from one export keeps this and hands it to `sourceFor`.
+ * they are. A caller drawing many sequences from one export keeps this and hands it to `sourceFor`; one
+ * that may not keep it, as a Worker may not between requests, hands it `kept` (`createSource`).
  * @param {string | undefined} base
- * @param {{ loaders?: Record<string, string>, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response> }} [options]
+ * @param {{ loaders?: Record<string, string>, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response>, kept?: { get(name: string): any, set(name: string, value: any): unknown } | null }} [options]
  */
-export function exportSource(base, { loaders = {}, fetch: get, read } = {}) {
+export function exportSource(base, { loaders = {}, fetch: get, read, kept = null } = {}) {
   const shards = bundledLoader(UNICODE, true, loaders, read)
-  return fromUrl(base, { ...(get ? { fetch: get } : {}), ...(shards ? { load: shards } : {}) })
+  return fromUrl(base, { kept, ...(get ? { fetch: get } : {}), ...(shards ? { load: shards } : {}) })
 }
 
 /** The path a Unicode overlay reads stands for each of its shards. */
