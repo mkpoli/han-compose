@@ -15,7 +15,7 @@ export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 
  *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`); the share of the foot
  *  its first slope is read over (`nib`); the cells other ink keeps off it (`clear`); and, in its own
  *  thicknesses, how far its tip stands over the foot of a hook and how thick it is still before the
- *  hook (`hook`, `even`); the outer share of the foot's end the top of a hook stands in (`out`). */
+ *  hook (`hook`, `even`), and how far the top edge of a hook climbs toward the tip (`climb`). */
 const LINE = {
   step: 12,
   smooth: 3,
@@ -30,7 +30,7 @@ const LINE = {
   nib: 0.2,
   clear: 5,
   hook: 1.2,
-  out: 0.8,
+  climb: 0.35,
   even: 1.6
 }
 
@@ -129,14 +129,15 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
   if (foot.end <= foot.tip) return plain
   const usual = thick.slice().sort((a, b) => a - b)[thick.length >> 1]
   // A ㇂ whose hook thickens it little by little (武). A brush swells into it; in a face of even weight
-  // it is a hook from where it has grown. A ㇏ still coming down at its end is highest where that end
-  // begins (长, 瓜), and has no hook.
+  // it is a hook from where it has grown. The top edge of a ㇏ still coming down at its
+  // end climbs nowhere (长, 瓜): it has no hook.
   const half = points.length >> 1,
     tops = foot.runs.slice(0, Math.max(1, Math.round(foot.runs.length / 3))).map((run) => run[0])
   const top = Math.min(...tops),
     before = points.slice(half, points.length - tops.indexOf(top)).map((q) => q[1])
-  const out = tops.indexOf(top) < LINE.out * tops.length
-  if (out && y1 - top * cell[1] > Math.min(...before) + LINE.hook * usual) {
+  const rows = foot.runs.slice(0, Math.ceil(foot.runs.length / 2)).map((run) => run[0]),
+    climb = Math.max(...rows.map((row, i) => Math.max(...rows.slice(i)) - row))
+  if (climb * cell[1] > LINE.climb * usual && y1 - top * cell[1] > Math.min(...before) + LINE.hook * usual) {
     const grown = style === 'sans' ? thick.findIndex((t, i) => i >= half && t > LINE.even * usual) : -1
     return grown > 0 ? { ...plain, end: points[grown - 1][0] } : plain
   }
