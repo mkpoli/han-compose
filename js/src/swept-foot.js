@@ -93,7 +93,7 @@ export function footOf(mask) {
   if (!hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
   // The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
   // resting on a ㇏ nearer its head (火) is no part of it.
-  const start = tip - length + 1, zone = hook ? length : Math.round(length * FOOT.curl)
+  const start = tip - length + 1, zone = hook || Math.round(length * FOOT.curl)
   const cells = new Uint8Array(n * n), queue = []
   body.forEach(([top, bottom], i) => {
     for (let r = top; r <= bottom; r++) {
@@ -113,8 +113,9 @@ export function footOf(mask) {
       queue.push(to)
     }
   }
-  // Ink that comes back over the whole foot closes a box on it (络's 口, 皿).
-  if (hook) {
+  // Ink that stands at the tip and comes back over the whole foot closes a box on it (络's 口); a base
+  // that runs out past the box is a foot still (皿).
+  if (body.slice(0, Math.round(FOOT.least * n)).some(r => height(r) > FOOT.grow * floor + FOOT.slack) && hook) {
     let r = body.at(-1)[0]
     while (r >= 0 && cells[r * n + start]) r--
     for (; r >= 0; r--) if (cells[r * n + start]) return null

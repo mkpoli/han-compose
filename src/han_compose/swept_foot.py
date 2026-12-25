@@ -125,7 +125,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.
     start = tip - length + 1
-    zone = length if hook else _round(length * CURL)
+    zone = hook or _round(length * CURL)
     cells = np.zeros((n, n), dtype=bool)
     queue = []
     for i, (top, bottom) in enumerate(body):
@@ -144,8 +144,9 @@ def foot_of(mask: np.ndarray) -> Foot | None:
                 return None
             cells[y, x] = True
             queue.append((y, x))
-    # Ink that comes back over the whole foot closes a box on it (络's 口, 皿).
-    if hook:
+    # Ink that stands at the tip and comes back over the whole foot closes a box on it (络's 口); a base
+    # that runs out past the box is a foot still (皿).
+    if hook and any(height(r) > GROW * floor + SLACK for r in body[:_round(LEAST * n)]):
         above = cells[:body[-1][0] + 1, start][::-1]
         if above[np.argmin(above):].any() and not above.all():
             return None
