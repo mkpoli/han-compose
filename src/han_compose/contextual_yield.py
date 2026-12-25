@@ -60,11 +60,19 @@ def _draw_back(group: list[Placed], right: bool, profile: np.ndarray, top: float
         def moved(c: Contour) -> Contour:
             x, y = tx0 + (c.light[:, 0] - left) * sx, ty0 + (c.light[:, 1] - low) * sy
             back = np.minimum(np.interp((top - y) / unit - 0.5, rows, profile), cap)
-            shift = back * np.clip(((x - (tx1 - zone)) if right else (tx0 + zone - x)) / max(zone, 1.0), 0, 1)
-            shift[back < 0.5] = 0
+            into = np.clip(((x - (tx1 - zone)) if right else (tx0 + zone - x)) / max(zone, 1.0), 0, 1)
+            shift = np.where(back < 0.5, 0, back * into)
             end = _bar_end(c.light, right, sx, sy)
             if end is not None:
-                shift[end] = back[end].max() if back[end].max() >= 0.5 else 0
+                # The end moves as far as its tip would: a bar that stops short of the zone stays.
+                whole = back[end].max() * into[end].max()
+                if whole >= 0.5:
+                    # The shaft gives way to the end moving into it, or the outline would fold over itself.
+                    reach = BAR_END * np.ptp(c.light[:, 1]) * sy
+                    shift = np.maximum(shift, whole - np.abs((x.max() - reach if right else x.min() + reach) - x))
+                    shift[end] = whole
+                else:
+                    shift[end] = 0
             if not shift.any():
                 return c
             by = np.column_stack([(-shift if right else shift) / sx, np.zeros(len(shift))])

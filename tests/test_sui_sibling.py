@@ -16,6 +16,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 import compose_ids
 from han_compose import compose as C
+from han_compose import contextual_yield
 
 
 @pytest.fixture(scope="module")
@@ -162,6 +163,29 @@ def test_a_bar_that_reaches_its_neighbour_is_shortened_whole() -> None:
     shift = a[0].part.contours[1].light - bar.light
     assert shift[1, 0] < -20
     assert np.allclose(shift[1:5, 0], shift[1, 0]) and np.allclose(shift[[0, 5]], 0)
+
+
+def _drawn_back(bars: list[list[tuple[float, float]]], wall: float) -> list[np.ndarray]:
+    """`bars` drawn back from a wall at `wall` that they run into."""
+    contours = [C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(b) - 1),
+                          np.array(b, float), np.array(b, float)) for b in bars]
+    part = C.Part(contours)
+    placed = C.Placed(part, part.box, part.box, origin="glyph test")
+    rows = np.zeros(100)
+    rows[62:72] = max(max(x for x, _ in b) for b in bars) - wall
+    contextual_yield._draw_back([placed], True, rows, 1000, 10, 80)
+    return [c.light for c in placed.part.contours]
+
+
+def test_a_bar_that_ends_far_from_the_neighbour_stays() -> None:
+    wing, reaching = [(100, 300), (280, 300), (280, 340), (100, 340)], [(300, 300), (560, 300), (560, 340), (300, 340)]
+    left, right = _drawn_back([wing, reaching], 520)
+    assert left.tolist() == [list(p) for p in wing] and right[:, 0].max() < 530
+
+
+def test_a_shortened_bar_does_not_fold_over_itself() -> None:
+    bar = _drawn_back([[(100, 300), (405, 300), (415, 300), (520, 300), (520, 360), (100, 360)]], 460)[0]
+    assert (np.diff(bar[:4, 0]) >= 0).all() and bar[3, 0] < 480
 
 
 def _signed_area(points) -> float:

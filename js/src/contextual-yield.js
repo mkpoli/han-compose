@@ -155,24 +155,32 @@ function retractGroup(group, side, profile, stem) {
       let outH = null
 
       const end = barEnd(srcL, side, sx, sy)
-      let whole = 0
+      /** How far a point at `tx` is into the zone the drawing back is spread over, from 0 to 1. @param {number} tx */
+      const into = tx => Math.min(1, Math.max(0, side === 'right'
+        ? (tx - anchor) / Math.max(tx1 - anchor, 1)
+        : (anchor - tx) / Math.max(anchor - tx0, 1)))
+      // A bar's end moves as far as its tip would: one that stops short of the zone stays.
+      let whole = 0, tip = 0
       if (end != null) {
         for (let i = 0; i < srcL.length; i += 2) {
-          if (side === 'right' ? srcL[i] >= end : srcL[i] <= end) whole = Math.max(whole, Math.min(sampleProfile(profile, ty0 + (srcL[i + 1] - sy0) * sy), cap))
+          if (side === 'right' ? srcL[i] < end : srcL[i] > end) continue
+          whole = Math.max(whole, Math.min(sampleProfile(profile, ty0 + (srcL[i + 1] - sy0) * sy), cap))
+          tip = Math.max(tip, into(tx0 + (srcL[i] - sx0) * sx))
         }
+        whole *= tip
+        if (whole < 0.5) whole = 0
       }
+      const stop = end == null ? 0 : tx0 + (end - sx0) * sx
       for (let i = 0; i < srcL.length; i += 2) {
         const tx = tx0 + (srcL[i] - sx0) * sx
         const ty = ty0 + (srcL[i + 1] - sy0) * sy
         const ending = end != null && (side === 'right' ? srcL[i] >= end : srcL[i] <= end)
-        const d = ending ? whole : Math.min(sampleProfile(profile, ty), cap)
-        if (d < 0.5) continue
-        const frac = ending ? 1 : side === 'right'
-          ? (tx - anchor) / Math.max(tx1 - anchor, 1)
-          : (anchor - tx) / Math.max(anchor - tx0, 1)
-        if (frac <= 0) continue
-        const clamped = Math.min(frac, 1)
-        const deltaTx = (side === 'right' ? -1 : 1) * d * clamped
+        const d = Math.min(sampleProfile(profile, ty), cap)
+        let by = ending ? whole : d < 0.5 ? 0 : d * into(tx)
+        // The shaft gives way to the end moving into it, or the outline would fold over itself.
+        if (whole && !ending) by = Math.max(by, whole - Math.abs(stop - tx))
+        if (by <= 0) continue
+        const deltaTx = (side === 'right' ? -1 : 1) * by
         const deltaSx = deltaTx / sx
         if (!outL) {
           outL = Float64Array.from(srcL)
