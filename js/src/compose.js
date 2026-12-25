@@ -46,6 +46,7 @@ import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
+import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { seatLoneDot } from './lone-dot.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
@@ -2461,6 +2462,8 @@ export class Composer {
     this.spaced = []
     this.interlocked = []
     this.joints = []
+    /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
+    this.fallen = new WeakSet()
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
@@ -4993,6 +4996,14 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    const fallen = this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
+      ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
+    if (fallen) {
+      this.fallen.add(fallen)
+      const parts = this.node(fallen, region, atRoot, sideBySide)
+      seatFallingTop(parts, fallen, this.cutStroke(FALLING_TOP), this.ink('㇒'))
+      return parts
+    }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
     const ge = woodblockGeParts(this, keyOf(node), region)
