@@ -60,6 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -5574,7 +5575,17 @@ class Composer:
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
-        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot."""
+        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
+        falling stroke at the head of a stack drawn as one is there."""
+        fallen = (None if not self.hosted or any(fall in self.exclude for fall in FALLS)
+                  else falling_top(node, lambda child: _is_stroke(_unwrap_variant(child))))
+        if fallen is not None and (node[1] == "㇒" or self._leaf_glyph("㇒") is not None):
+            from .stroke_donors import stroke_donor
+
+            parts = self._node_parts(fallen, region, at_root, regroup)
+            seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
+                             stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
+            return parts
         parts = self._node_parts(node, region, at_root, regroup)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])

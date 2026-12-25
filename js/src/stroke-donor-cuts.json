@@ -362,6 +362,13 @@
             ]
           ]
         }
+      },
+      "㇒T": {
+        "host": "采",
+        "digest": "5cab28de23e9625144f57100b6e982c8f701d9a1bb0992be5f0a4905df64fc78",
+        "contours": [
+          3
+        ]
       }
     },
     "regular": {
@@ -409,6 +416,13 @@
             ]
           ]
         }
+      },
+      "㇒T": {
+        "host": "采",
+        "digest": "72083eb65422958761e36757b75a8a43e13b2847744a4d32009e6df05296b500",
+        "contours": [
+          3
+        ]
       }
     },
     "woodblock": {
@@ -655,6 +669,40 @@
             ]
           ]
         }
+      },
+      "㇒T": {
+        "host": "采",
+        "digest": "c67c422cc83bb93501bb5ec60acf4df2a15095d77eed9950f717a70fcbd5d681",
+        "contours": [
+          2
+        ]
+      }
+    },
+    "sans": {
+      "㇒T": {
+        "host": "采",
+        "digest": "2950cae11fa7aeceb44f069059198157df520942c5adfaa571882f95d88e05ff",
+        "contours": [
+          5
+        ]
+      }
+    },
+    "serif": {
+      "㇒T": {
+        "host": "采",
+        "digest": "ba34869dad4a30523a23ed9ca6f0c4d5056885885971dec9dfe1333b6979f349",
+        "contours": [
+          0
+        ]
+      }
+    },
+    "pen-writing": {
+      "㇒T": {
+        "host": "采",
+        "digest": "106b7d9d05a16c91d9cc63f8fe7d8cb4acba42377cf4b6f1e410032161a7e015",
+        "contours": [
+          0
+        ]
       }
     }
   }
