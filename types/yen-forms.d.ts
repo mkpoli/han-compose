@@ -42,6 +42,15 @@ export declare function yenTwin(node: any): {
     foot: any;
 } | null;
 /**
+ * A stack standing on 円, written 円 or ⿵冂丄, in the shape `yenTwin` returns. Null for any other node.
+ * @param {any} node
+ * @returns {{ twin: any[], foot: string } | null}
+ */
+export declare function yenStanding(node: any): {
+    twin: any[];
+    foot: string;
+} | null;
+/**
  * The 円 or 月 a glyph stands on: the contours above it and of it, the box its frame fills (from
  * the shoulder, where a leg sweeps out) and how high in it the bar of 円 stands, null under 月.
  * `among` names the contours the foot may be made of, all unless given; it holds the lowest of them.

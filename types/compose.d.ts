@@ -1498,7 +1498,7 @@ export declare class Composer {
     standOnYen(tree: any, parts: any): void;
     /** What a lid under 冂 or 𰀃 draws (`jiongLid`), where this face has every part of it. */
     drawnLid(node: any): any;
-    /** A lid under 冂 or 𰀃, or a stack on ⿵冂亠, drawn as `drawNode` draws it in one piece but with
+    /** A lid under 冂 or 𰀃, or a stack on 円 or ⿵冂亠, drawn as `drawNode` draws it in one piece but with
      *  every written operand apart. Null where the drawing cannot be divided among them. */
     yenLeafParts(node: any, region: any, atRoot: any): any;
     /** The operands above the foot of `stack`, apart: the strokes of the whole drawing where they can be
