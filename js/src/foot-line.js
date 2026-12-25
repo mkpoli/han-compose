@@ -5,7 +5,7 @@ import { rings, segments } from './geometry.js'
 
 /** The slope a foot runs out at in each face, as the face's own 处, 翅, 近 and 起 end theirs; a face
  *  that is not named runs straight to its toe, as Fangsong and Regular do. */
-const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 }
+export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 }
 /** The spacing of the points an outline is redrawn by (`step`); the columns the line is smoothed over
  *  (`smooth`); the share of its greatest thickness the foot keeps up to its shoulder, where its end
  *  begins (`full`), or of a straight foot's where its toe begins (`swollen`), and the most of the foot

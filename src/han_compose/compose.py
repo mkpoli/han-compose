@@ -61,7 +61,7 @@ from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
-from .foot_line import finer, foot_line, foot_map
+from .foot_line import LEVEL, finer, foot_line, foot_map
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import KEPT as FOOT_KEPT
@@ -8878,9 +8878,10 @@ def _swept_foot(placed: Placed, edge: float, style: str) -> list[Placed] | None:
         return placed, contours, low[0], high[1], cell, foot, spine
 
     # Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so the
-    # line is taken from the glyph at its own proportions, as heavy as its level strokes are.
+    # line is taken from the glyph at its own proportions, as heavy as its level strokes are. The long
+    # toe of a face that ends in one narrows with the cell.
     seen = look(placed)
-    if seen and seen[-1].line is not None and (abs(scale[0] / scale[1] - 1) > 0.01 or placed.weight[0] != placed.weight[1]):
+    if style in LEVEL and seen and seen[-1].line is not None and (abs(scale[0] / scale[1] - 1) > 0.01 or placed.weight[0] != placed.weight[1]):
         middle, half = (placed.target[0] + placed.target[2]) / 2, (placed.source[2] - placed.source[0]) * scale[1] / 2
         own = look(replace(placed, target=(middle - half, placed.target[1], middle + half, placed.target[3]),
                            weight=(placed.weight[1], placed.weight[1])))
