@@ -2,7 +2,7 @@
 // The foot of a glyph (㇏, ㇟, ㇂) drawn out under the part it holds, wherever its outline runs: a
 // stroke of its own, or one stretch of an outline that joins every stroke of the glyph.
 import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, runsBack, scaleOf } from './geometry.js'
-import { finer, footLine, footMap } from './foot-line.js'
+import { LEVEL, finer, footLine, footMap } from './foot-line.js'
 
 /** Cells across the glyph's box (`size`); the share of the width the tip must reach and of the height
  *  its foot is looked for in (`reach`, `low`); the columns from the tip over which a hook or a tapered
@@ -143,9 +143,10 @@ export function sweptFoot(p, edge, C, style) {
     return foot && { p, contours, box, cell, foot, spine: footLine(groupRings([p], 12), foot, mask, box, cell, style) }
   }
   // Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so the
-  // line is taken from the glyph at its own proportions, as heavy as its level strokes are.
+  // line is taken from the glyph at its own proportions, as heavy as its level strokes are. The long
+  // toe of a face that ends in one narrows with the cell.
   let seen = look(p)
-  if (seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
+  if (style in LEVEL && seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
     const middle = (p.target[0] + p.target[2]) / 2, half = (p.source[2] - p.source[0]) * sy / 2
     const own = look({ ...p, target: [middle - half, p.target[1], middle + half, p.target[3]], weight: [p.weight[1], p.weight[1]] })
     if (own?.spine.line) seen = own
