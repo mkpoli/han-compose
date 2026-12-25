@@ -33,6 +33,8 @@ CLEAR = 5
 #: In its own thicknesses, how far its tip stands over the foot of a hook and how thick it is still before
 #: the hook.
 HOOK, EVEN = 1.2, 1.6
+# The outer share of the foot's end the top of a hook stands in.
+OUT = 0.8
 
 
 @dataclass
@@ -121,11 +123,12 @@ def foot_line(outline: list[np.ndarray], foot: Foot, mask: np.ndarray, corner: t
         return plain
     usual = np.sort(thick)[count >> 1]
     # A ㇂ whose hook thickens it little by little (武). A brush swells into it; in a face of even
-    # weight it is a hook from where it has grown.
+    # weight it is a hook from where it has grown. A ㇏ still coming down at its end is highest where
+    # that end begins (长, 瓜), and has no hook.
     half, tops = count >> 1, [top for top, _ in foot.runs[:max(1, _round(len(foot.runs) / 3))]]
     before = points[half:count - tops.index(min(tops)), 1]
-    # The thickness where it runs lowest counts too: a hairline it leaves (长's 一) is thinner than the foot.
-    if y1 - min(tops) * cell[1] > before.min() + HOOK * max(usual, thick[half + before.argmin()]):
+    out = tops.index(min(tops)) < OUT * len(tops)
+    if out and y1 - min(tops) * cell[1] > before.min() + HOOK * usual:
         grown = np.flatnonzero(thick[half:] > EVEN * usual) + half if style == "sans" else []
         return Spine(plain.turn, points[grown[0] - 1, 0]) if len(grown) and grown[0] > 0 else plain
     # The foot of a ㇏ starts clear of the strokes that touch it (根's ㇒, 长's ㇀), and right of where the

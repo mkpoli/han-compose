@@ -93,3 +93,16 @@ def test_it_keeps_its_own_weight_in_a_cell_half_as_wide():
         over = (a[:, 0] <= x) != (b[:, 0] <= x)
         ys = a[over, 1] + (x - a[over, 0]) / (b[over, 0] - a[over, 0]) * (b[over, 1] - a[over, 1])
         assert abs(np.ptp(ys) - THICK) < 1
+
+
+def test_a_stroke_that_swells_as_it_comes_down_is_no_hook():
+    # 长 in Woodblock: a hairline at its head, more than twice as thick where its end begins.
+    x = np.linspace(300, 1000, 71)
+    along = (x - 300) / 700
+    middle, tall = 560 - 480 * along ** 0.8, np.interp(along, [0, 0.5, 0.67, 1], [20, 45, 110, 6])
+    ring = np.vstack([np.column_stack([x, middle + tall / 2]), np.column_stack([x, middle - tall / 2])[::-1]])
+    low = ring[:, 1].min()
+    stem = np.array([[300, low], [360, low], [360, 620], [300, 620]])
+    mask = fill([ring, stem], SIZE, (300, low, 1000, 620))
+    spine = foot_line([ring, stem], foot_of(mask), mask, (300, 620), (700 / SIZE, (620 - low) / SIZE), "woodblock")
+    assert spine.line is not None
