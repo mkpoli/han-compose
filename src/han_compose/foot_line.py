@@ -241,7 +241,7 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
     # A short foot has left them well before its end begins.
     over = min(BLEND * thick, LEAVES * (line[-1, 0] - spine.turn))
 
-    def redraw(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    def blended(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         moved, turned = drawn(target, *_against(line, at))
         t = np.clip((at[:, 0] - spine.turn) / over, 0, 1)
         w = (t * t * (3 - 2 * t))[:, None]
@@ -250,7 +250,45 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
         turned = (1 - w) * [1.0, 0.0] + w * turned
         return left + (moved - left) * w, turned / np.hypot(turned[:, :1], turned[:, 1:])
 
+    if level is not None:
+        return blended
+
+    # The shank of a straight foot is thinnest where it leaves the pressed strokes, and drawn out it
+    # would dip there before its toe.
+    def under(at: np.ndarray) -> np.ndarray:
+        return (at[:, 0] >= spine.turn) & (_against(line, at)[1] < 0)
+
+    fill = _filled(blended(points)[0][under(points)])
+
+    def redraw(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+        to, turned = blended(at, left)
+        to[:, 1] += np.where(under(at), fill(to[:, 0]), 0.0)
+        return to, turned
+
     return redraw
+
+
+def _filled(under: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+    """How far down each x of an underside moves for it to run to its lowest point without a dip."""
+    if not len(under):
+        return np.zeros_like
+    rows = under[np.lexsort((under[:, 1], under[:, 0]))]
+    rows = rows[:rows[:, 1].argmin() + 1]
+    hull: list[np.ndarray] = []
+    for row in rows:
+        while len(hull) > 1:
+            a, b = hull[-2:]
+            if (b[1] - a[1]) * (row[0] - a[0]) < (row[1] - a[1]) * (b[0] - a[0]):
+                break
+            hull.pop()
+        hull.append(row)
+    line = np.array(hull)
+
+    def fill(x: np.ndarray) -> np.ndarray:
+        down = np.interp(x, line[:, 0], line[:, 1]) - np.interp(x, rows[:, 0], rows[:, 1])
+        return np.where((x > rows[0, 0]) & (x < rows[-1, 0]), np.minimum(0.0, down), 0.0)
+
+    return fill
 
 
 def _divided(points: np.ndarray, t: float) -> tuple[np.ndarray, np.ndarray]:

@@ -77,6 +77,21 @@ describe('a foot redrawn along its centre line', () => {
     expect(rate(950)).toBeLessThan(rate(end + 10))
   })
 
+  test('runs along the underside of a straight foot to its toe without a dip', () => {
+    // A shank half as thick as its toe.
+    const swollen = (x) => tall * Math.min(1, 0.5 + Math.max(0, x - 500) / 500)
+    const foot = [...xs.map((x) => [x, top(x)]), [1000, top(1000)], ...xs.map((x) => [x, top(x) - swollen(x)]).reverse()]
+    const line = [300, 1000].map((x) => [x, top(x) - tall / 3, (x - 300) / COS])
+    const spine = { turn: 300, end: 1000, line, thick: THICK }
+    const map = footMap(spine, { press: (x, y) => [300 + (x - 300) * 0.4, y], pressed: 0.4, points: foot, style: 'regular' })
+    const under = xs.map((x) => map(x, top(x) - swollen(x))),
+      lowest = under.reduce((best, p, i) => (p[1] < under[best][1] ? i : best), 0)
+    for (let i = 1; i < lowest; i++) {
+      const [[ax, ay], [bx, by], [cx, cy]] = under.slice(i - 1, i + 2)
+      expect((by - ay) * (cx - ax) - (cy - ay) * (bx - ax)).toBeLessThan(1)
+    }
+  })
+
   test('stands at the same place whether its weight is drawn in or still to come', () => {
     const outline = (points) => ({
       ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
