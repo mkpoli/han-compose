@@ -1,0 +1,30 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { expect, it } from 'bun:test'
+import { compose, createSource } from '../src/loader.js'
+
+const serif = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/serif-bdfd736-siblings-b1b061e')
+const local = it.if(existsSync(join(serif, 'manifest.json')))
+
+/** @param {string} sequence */
+const draw = async sequence => {
+  const source = createSource(async name => {
+    if (!existsSync(join(serif, name))) return null
+    const bytes = readFileSync(join(serif, name))
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await source.ready()
+  return compose(source, sequence, { fontStyle: 'serif' })
+}
+
+local('seats parts as a sibling of a fallback face does', async () => {
+  const { parts } = await draw('⿱吅⿸厂⿰⿱𫜹⺝攵')
+  const [body, tap] = parts.slice(-2)
+  // 𢼿 gives 攵 about half of the row; 散, whose cut fits it otherwise, a third.
+  expect(tap.box[2]).toBeGreaterThan(0.45 * (tap.box[0] + tap.box[2] - body.box[0]))
+})
+
+local('leaves a pair the layout knows to the layout', async () => {
+  const { origins } = await draw('⿰鹿攵')
+  expect(origins).toEqual(['learned 麒', 'learned 斁'])
+})

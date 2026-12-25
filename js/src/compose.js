@@ -11319,8 +11319,50 @@ export class Composer {
     for (const group of SIBLING_VARIANT_GROUPS) {
       const sites = siblingGroupSites(node, group)
       if (!sites) continue
-      const found = this.siblingForGroup(node, region, sites, group)
+      const found = this.siblingForGroup(node, region, sites, group) ?? this.siblingSeats(node, region, sites, group)
       if (found) return found
+    }
+    return null
+  }
+
+  /** A sibling's operands as its cuts are filed: as characters where they have one (復 as ⿰彳复),
+   *  and under the twin spelling of a radical (紋 as ⿰糸文). @param {any} sibTree */
+  siblingTwin(sibTree) {
+    const collapsed = sibTree.slice(1).map((/** @type {any} */ child) => Array.isArray(child)
+      ? this.bySequence(keyOf(child)) ?? child : SIBLING_RADICAL_TWINS[child] ?? child)
+    return Object.assign([sibTree[0], ...collapsed], sibTree.note ? { note: sibTree.note } : {})
+  }
+
+  /** The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for ⿰⿱𫜹⺝攵,
+   *  𡕨 for ⿳亠吕夂). Its proportions are a designer's, and its strokes another face's, so each
+   *  operand is drawn as any other is, from the cut that suits its box best. A pair the learned layout
+   *  knows in both places is left to it.
+   *  @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
+  siblingSeats(node, region, sites, group) {
+    const op = node[0], children = node.slice(1)
+    if (!(op in this.AXIS)) return null
+    if (children.length === 2 && children.every((/** @type {any} */ child, /** @type {number} */ i) => this.laidOut(op, i, child))) return null
+    for (const { sibTree } of siblingGroupCandidates(node, sites, group)) {
+      for (const tree of [sibTree, this.siblingTwin(sibTree)]) {
+        const named = this.bySequence(keyOf(tree))
+        if (!named || this.excluded(named) || this.own(named)) continue
+        const hosts = tree.slice(1).map((/** @type {any} */ child, /** @type {number} */ i) =>
+          this.hostsOf(keyOf(child), this.slot(op, i), true).find(h => h.h === named && h.d === 0 && h.op === op && h.fr && this.cutOf(h)))
+        if (!hosts.every(Boolean)) continue
+        const wanted = new Set(sites.filter(({ path }) => path.length === 1).map(({ path }) => path[0]))
+        /** @type {any[]} */
+        const parts = []
+        for (let i = 0; i < children.length; i++) {
+          const child = children[i], others = children.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i)
+          const seat = mapped(this.pieceOf(hosts[i]).box, hosts[i].fr, region)
+          const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? parts.at(-1) : null) : null
+          if (leaf) { parts.push(leaf); continue }
+          const cut = this.host(op, i, child, others, seat)
+          if (cut) parts.push(placed(cut.piece, cut.piece.box, fitted(cut.piece.box, seat, this.C.STRETCH), this.ink(cut.record.h), `host ${cut.record.h}`))
+          else parts.push(...this.node(child, seat))
+        }
+        return parts
+      }
     }
     return null
   }
@@ -11395,11 +11437,7 @@ export class Composer {
   /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingForGroup(node, region, sites, group) {
     for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
-      // A host's cuts are filed under its operands as characters where they have one (復 as ⿰彳复),
-      // and under the twin spelling of a radical (紋 as ⿰糸文).
-      const collapsed = sibTree.slice(1).map((/** @type {any} */ child) => Array.isArray(child)
-        ? this.bySequence(keyOf(child)) ?? child : SIBLING_RADICAL_TWINS[child] ?? child)
-      const twinTree = Object.assign([sibTree[0], ...collapsed], sibTree.note ? { note: sibTree.note } : {})
+      const twinTree = this.siblingTwin(sibTree)
       let sibChar = null
       /** @type {any[]} */
       let rootHosts = []

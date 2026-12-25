@@ -125,6 +125,18 @@ def test_ai_and_fu_collapsed_depth2_sibling_hosts_and_serif_wen(sans_composer: C
             assert width >= 850, (seq, width)
 
 
+def test_a_fallback_sibling_lends_its_proportions() -> None:
+    comp = compose_ids._composer("serif")
+    group = C.Composer._SIBLING_GROUPS[1]
+    assert not comp.font.own("𡕨")
+    lid, middle, foot = comp._sibling_seats(("⿳", "亠", "吕", "夂"), comp.face, group)
+    assert foot.origin == "glyph 夂"
+    width = comp.face[2] - comp.face[0]
+    assert min(p.target[2] - p.target[0] for p in (lid, foot)) > 0.85 * width > middle.target[2] - middle.target[0]
+    # The layout knows 鹿 on the left and 攵 on the right, and needs no sibling.
+    assert comp._sibling_seats(("⿰", "鹿", "攵"), comp.face, group) is None
+
+
 def _signed_area(points) -> float:
     x, y = points[:, 0], points[:, 1]
     return float(np.sum(x * np.roll(y, -1) - y * np.roll(x, -1)))

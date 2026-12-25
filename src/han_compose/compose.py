@@ -7414,8 +7414,79 @@ class Composer:
             return None
         for group in self._SIBLING_GROUPS:
             result = self._sibling_for_group(node, region, group)
+            if result is None:
+                result = self._sibling_seats(node, region, group)
             if result is not None:
                 return result
+        return None
+
+    @staticmethod
+    def _sibling_sites(node: tuple, group: tuple[str, ...]) -> list[tuple[tuple[int, ...], str]] | None:
+        """The one or two leaves of `group` in `node` or its operands; None when there are none or more."""
+        sites: list[tuple[tuple[int, ...], str]] = []
+        for i, child in enumerate(node[1:]):
+            if isinstance(child, str) and child in group:
+                sites.append(((i,), child))
+            elif isinstance(child, tuple) and len(child) >= 3:
+                for j, grand in enumerate(child[1:]):
+                    if isinstance(grand, str) and grand in group:
+                        sites.append(((i, j), grand))
+        return sites if 1 <= len(sites) <= 2 else None
+
+    @staticmethod
+    def _sibling_leaves(sites: list, group: tuple[str, ...]) -> list[tuple[str, ...]]:
+        """The leaves a sibling may write at `sites`, alike ones first."""
+        leaves: list[tuple[str, ...]] = [(f,) * len(sites) for f in group]
+        if len(sites) == 2:
+            leaves.extend((a, b) for a in group for b in group if a != b)
+        written = tuple(leaf for _, leaf in sites)
+        return [found for found in leaves if found != written]
+
+    def _sibling_seats(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
+        """The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for
+        ⿰⿱𫜹⺝攵, 𡕨 for ⿳亠吕夂). Its proportions are a designer's, and its strokes another face's,
+        so each operand is drawn as any other is, from the cut that suits its box best. A pair the
+        learned layout knows in both places is left to it, and a style that takes no hosts from a
+        fallback face takes no seats."""
+        op, children = node[0], list(node[1:])
+        sites = self._sibling_sites(node, group) if op in AXIS else None
+        if sites is None or getattr(getattr(self.font, "style", None), "own_hosts", False):
+            return None
+        tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+        if len(children) == 2 and self.layout is not None and all(
+                self.layout.saw(self, slot(op, i), key(child), tested) for i, child in enumerate(children)):
+            return None
+        wanted = {path[0] for path, _ in sites if len(path) == 1}
+        for repl in self._sibling_leaves(sites, group):
+            tree: Node = node
+            for (path, _), ch in zip(sites, repl):
+                tree = _replaced(tree, path, ch)
+            twin = (tree[0], *(
+                self.by_sequence.get(key(c), c) if isinstance(c, tuple) else self._SIBLING_RADICAL_TWINS.get(c, c)
+                for c in tree[1:]
+            ))
+            for lookup in (tree, twin):
+                char = self.by_sequence.get(key(lookup))
+                if not char or char in self.exclude or self.font.own(char):
+                    continue
+                host = self._host_node(char, lookup, (), strict=False)
+                if host is None or len(host.pieces) != len(children):
+                    continue
+                parts: list[Placed] = []
+                for i, child in enumerate(children):
+                    others = children[:i] + children[i + 1:]
+                    seat = mapped(host.pieces[i].box, host.frame, region)
+                    leaf = self._place_sibling_leaf(op, i, child, others, seat, parts[-1] if i else None) if i in wanted else None
+                    if leaf is not None:
+                        parts.append(leaf)
+                        continue
+                    cut = self._host(op, i, child, others, seat)
+                    if cut is None:
+                        parts.extend(self._node(child, seat))
+                        continue
+                    piece = cut[0].pieces[cut[1]]
+                    parts.append(Placed(piece, piece.box, fitted(piece.box, seat), native=self.ink(cut[0].char), origin=f"host {cut[0].char}"))
+                return parts
         return None
 
     def _place_sibling_leaf(
@@ -7458,23 +7529,10 @@ class Composer:
         return Placed(g, g.box, fitted(g.box, target, stretch=2.3), native=self.ink(ink_key), origin=f"glyph {want}")
 
     def _sibling_for_group(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
-        sites: list[tuple[tuple[int, ...], str]] = []
-        for i, child in enumerate(node[1:]):
-            if isinstance(child, str) and child in group:
-                sites.append(((i,), child))
-            elif isinstance(child, tuple) and len(child) >= 3:
-                for j, grand in enumerate(child[1:]):
-                    if isinstance(grand, str) and grand in group:
-                        sites.append(((i, j), grand))
-        if not sites or len(sites) > 2:
+        sites = self._sibling_sites(node, group)
+        if sites is None:
             return None
-        candidates: list[tuple[str, ...]] = [(f,) * len(sites) for f in group]
-        if len(sites) == 2:
-            candidates.extend((a, b) for a in group for b in group if a != b)
-        orig = tuple(leaf for _, leaf in sites)
-        for repl in candidates:
-            if repl == orig:
-                continue
+        for repl in self._sibling_leaves(sites, group):
             sib_tree: Node = node
             for (path, _), ch in zip(sites, repl):
                 sib_tree = _replaced(sib_tree, path, ch)
