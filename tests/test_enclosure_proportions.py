@@ -223,3 +223,28 @@ def test_yen_at_a_foot_stands_midway_between_its_cut_and_its_cell() -> None:
     assert yen_spread((200, 0, 600, 400), (300, 10, 500, 500)) == (200, 10, 600, 500)
     dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
     assert yen_twin(dotted) == ("円", dotted)
+
+
+def test_a_part_that_grazes_its_frame_is_moved_clear_within_its_seat():
+    face, seat = (0, -120, 1000, 880), (180, 0, 780, 400)
+    frame, inner = [placed((100, -100, 200, 700))], [placed(seat)]
+    assert C._collision(frame, inner, face, 256) > C.OPEN_SEAT_TOUCH
+    assert C._moved_clear(frame, inner, seat, face, 80)
+    x0, y0, x1, y1 = inner[0].target
+    assert x0 > 200 and x1 - x0 > 500 and y1 - y0 < 401
+
+
+def test_a_part_with_no_free_place_is_not_moved_clear():
+    face = (0, -120, 1000, 880)
+    assert not C._moved_clear([placed(face)], [placed((180, 0, 780, 400))], (180, 0, 780, 400), face, 80)
+
+
+def test_a_part_that_would_shrink_much_is_not_moved_clear():
+    face, seat = (0, -120, 1000, 880), (180, 0, 780, 400)
+    walls = [placed((0, -120, 300, 880)), placed((700, -120, 1000, 880))]
+    assert not C._moved_clear(walls, [placed(seat)], seat, face, 80)
+
+
+def test_a_part_is_not_moved_clear_to_a_place_far_from_its_seat():
+    face, seat = (0, -120, 1000, 880), (180, 0, 480, 300)
+    assert not C._moved_clear([placed((0, -120, 520, 880))], [placed(seat)], seat, face, 80)

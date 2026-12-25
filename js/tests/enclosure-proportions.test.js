@@ -247,3 +247,26 @@ it('⿵冂亠 has 円 for its twin, and the strokes over a foot part into the op
   expect(splitStack([...head, ...body])).toEqual([[0, 1], [2, 3, 4]])
   expect(splitStack([...head, ...body, box(430, 700, 470, 900)])).toBeNull()
 })
+
+it('moves a part that grazes its frame clear within its seat', async () => {
+  const src = await makeSource('⿲𠂇口田', {
+    𠂇: character('𠂇', [[100, -100, 200, 700]]), 口: character('口', [[180, 0, 780, 400]]),
+    田: character('田', [[0, -120, 1000, 880]]),
+  })
+  const c = new Composer(src.store(), { fontStyle: 'sans' })
+  const face = [0, -120, 1000, 880], seat = [180, 0, 780, 400]
+  const at = (char, box) => [c.place(c.glyph(char), box, 1, char)]
+  const frame = at('𠂇', [100, -100, 200, 700]), inner = at('口', seat)
+  expect(c.collide(frame, inner, face, 256)).toBeGreaterThan(0.005)
+  expect(c.movedClear(frame, inner, seat, face, 80)).toBe(true)
+  const [x0, y0, x1, y1] = inner[0].target
+  expect(x0).toBeGreaterThan(200)
+  expect(x1 - x0).toBeGreaterThan(500)
+  expect(y1 - y0).toBeLessThan(401)
+  expect(c.movedClear(at('田', face), at('口', seat), seat, face, 80)).toBe(false)
+  // The free place on the far side of a wide frame is no seat of its own.
+  const low = [180, 0, 480, 300]
+  expect(c.movedClear(at('田', [0, -120, 520, 880]), at('口', low), low, face, 80)).toBe(false)
+  const walls = [...at('田', [0, -120, 300, 880]), ...at('田', [700, -120, 1000, 880])]
+  expect(c.movedClear(walls, at('口', seat), seat, face, 80)).toBe(false)
+})

@@ -2151,6 +2151,8 @@ ROOM_MARGIN = 0.4
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
 OPEN_SEAT_TOUCH = 0.005
+#: The least share of its size a part moved clear within its seat keeps: a smaller one goes into the opening.
+SEAT_KEPT = 0.85
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -6315,6 +6317,14 @@ class Composer:
                 touches = (op == "⿸" and room is not None and _within(box, inset) < ROOM_TRUST
                            and _collision(groups[0], [self._place(source, box, self.ink(drawn.char), f"learned {drawn.char}")],
                                           region or self.face, 256) > OPEN_SEAT_TOUCH)
+                # One that only grazes the frame is moved clear within the seat the layout gave it: the whole
+                # opening of a slanting stroke is far narrower and taller (口 in 右).
+                if (touches and not use_single_cavity and _within(box, room) >= ROOM_TRUST
+                        and self._stretch(source.box, box) <= STRETCH):
+                    seated = [self._place(source, box, self.ink(drawn.char), f"learned {drawn.char}")]
+                    if _moved_clear(groups[0], seated, box, region or self.face, self.font.stem[0][0]):
+                        groups.append(seated)
+                        continue
                 if room is not None and (use_single_cavity or touches or _within(box, room) < ROOM_TRUST or self._stretch(source.box, box) > STRETCH):
                     # The box reaches well into the enclosing part's ink, or would pull the part out
                     # of shape, as for an operator seldom cut (⿴口口): the part goes into the
@@ -9023,6 +9033,18 @@ def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
     sy = (p.target[3] - p.target[1]) / sh
     if sy > sx * 1.15:
         p.target = fitted(p.source, room, 1.15)
+
+
+def _moved_clear(outer: list[Placed], inner: list[Placed], box: Box, region: Box, stem: float) -> bool:
+    """Moves `inner` clear of `outer` within a tenth of its own seat `box`; whether that parts them at nearly the same size."""
+    wide = inner[0].target[2] - inner[0].target[0]
+    pad_x, pad_y = 0.1 * (box[2] - box[0]), 0.1 * (box[3] - box[1])
+    bounds = (max(region[0], box[0] - pad_x), max(region[1], box[1] - pad_y),
+              min(region[2], box[2] + pad_x), min(region[3], box[3] + pad_y))
+    if not _fit_inside(outer, inner, region, stem, size=256, room=box, bounds=bounds):
+        return False
+    kept = inner[0].target[2] - inner[0].target[0] >= SEAT_KEPT * wide
+    return kept and _collision(outer, inner, region, 256) <= OPEN_SEAT_TOUCH
 
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
