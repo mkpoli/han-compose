@@ -3794,6 +3794,12 @@ class Composer:
         its 扌 whatever door its 肩 has."""
         return flat_doors.flat_door_agrees(self._style_name, key(node), char)
 
+    def _shape_agrees(self, piece: Part, node: Node) -> bool:
+        """Whether a piece draws the 儿, 小 or 円 its operand writes, not the shape a face may put there."""
+        return not ((_has_top_er(node) and not self._er_agrees(piece, node))
+                    or (_has_xiao(node) and not self._xiao_agrees(piece, node))
+                    or (node == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box)))
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -3806,11 +3812,8 @@ class Composer:
             found = self._cut_host(char, tree, path, strict)
             if found is None or not strict:
                 return found
-            if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
-                    (_has_top_er(child) and not self._er_agrees(piece, child))
-                    or (_has_xiao(child) and not self._xiao_agrees(piece, child))
-                    or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
-                    for child, piece in zip(here[1:], found.pieces)):
+            if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and not all(
+                    self._shape_agrees(piece, child) for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
 
@@ -6601,17 +6604,16 @@ class Composer:
         return None
 
     def _stack_with_odd_base(self, op: str, j: int, tree: tuple, char: str) -> Host | None:
-        """The cut of a stack whose operand `j` lends only its box (`_form_sibling`): it may be drawn
-        unlike its fellows, as 棊's 木 keeps its bar between the legs of 其, but holds all its strokes.
-        The operands above and below it are drawn, and are held to their fellows."""
+        """The cut of a stack whose operand `j` is not drawn, only stood in for (`_form_sibling`): it may
+        be unlike its fellows, as 棊's 木 keeps its bar between the legs of 其, but holds all its strokes.
+        The operands above and below it are drawn, and pass the checks of any host."""
         if op not in ("⿱", "⿳"):
             return None
         host = self._host_node(char, tree, (), strict=False)
         if host is None or len(host.pieces) != len(tree) - 1:
             return None
         if self._strokes_kept(host.pieces[j], slot(op, j), tree[j + 1], char) and all(
-                self._counted(piece, op, k, operand, char)
-                and (not isinstance(operand, str) or self._like_fellows(piece, slot(op, k), operand, char))
+                self._counted(piece, op, k, operand, char) and self._shape_agrees(piece, operand)
                 for k, (piece, operand) in enumerate(zip(host.pieces, tree[1:])) if k != j):
             return host
         return None
