@@ -46,3 +46,10 @@ local('gives a flat top the most its cut may stretch, and the rest to the part b
   expect(top.box[3]).toBeLessThan(0.75 * top.box[2])
   expect(stem.box[3]).toBeGreaterThan(1.5 * top.box[3])
 })
+
+local('keeps a lone stem at its stroke width and under the ink above it', async () => {
+  const [, top, stem] = (await draw('⿰氵⿱日丨')).parts
+  expect(stem.box[2]).toBeLessThan(120)
+  expect(stem.box[1]).toBeGreaterThan(top.box[1] + 0.8 * top.box[3])
+  expect(stem.box[3]).toBeGreaterThan(top.box[3])
+})

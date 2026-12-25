@@ -9758,6 +9758,23 @@ export class Composer {
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
         }
       }
+      // Nor widen a lone stem past its donor's: it is as wide as its stroke.
+      if (this.AXIS[op] === 1 && (child === '丨' || child === '㇑')) {
+        const srcW = source.box[2] - source.box[0]
+        if (srcW > 0 && box[2] - box[0] > srcW) {
+          const cx = (box[0] + box[2]) / 2
+          box = [cx - srcW / 2, box[1], cx + srcW / 2, box[3]]
+        }
+        // It starts under the ink above it: predicted boxes may overlap, as those of 日 and 丨 do.
+        if (i === 1) {
+          const size = 250, unit = (EM_BOX[3] - EM_BOX[1]) / size, ink = fill(groupRings(groups[0]), size, EM_BOX)
+          const from = Math.max(0, Math.floor((box[0] - EM_BOX[0]) / unit)), to = Math.min(size, Math.ceil((box[2] - EM_BOX[0]) / unit))
+          let low = -1
+          for (let r = 0; r < size; r++) for (let c = from; c < to; c++) if (ink[r * size + c]) { low = r; break }
+          const under = low < 0 ? Infinity : EM_BOX[3] - (low + 1) * unit, top = under - this.facingLeast(1)
+          if (under < box[3] && top - box[1] > 0.5 * (box[3] - box[1])) box = [box[0], box[1], box[2], top]
+        }
+      }
       // A flat top cut (罒 in 遝) that would be drawn too tall for its band stops at the most it may stretch,
       // and the part below takes the rest: without the band, the stack would share its height by ink
       // alone and draw the top taller still.
