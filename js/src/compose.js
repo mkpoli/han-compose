@@ -6606,9 +6606,6 @@ export class Composer {
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
     if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown)
-    // A form written only at the left of a character has no foot to hold a part on: 𧾷 stands beside 羽,
-    // where 足 sweeps under it (䟳).
-    if (op === '⿺' && !node.note && LEFT_FORMS.has(children[0])) return this.node(['⿰', ...children], region, atRoot)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
@@ -7994,11 +7991,14 @@ export class Composer {
     return valid ? { owners, split } : null
   }
 
-  /** Two identical reflections or half-turns restore the subtree, before lookup and layout. */
+  /** The tree as it is looked up and laid out: two identical reflections or half-turns restore the subtree,
+   *  and a form written only at the left has no foot to hold a part on (𧾷 stands beside 羽, where 足 sweeps
+   *  under it in 䟳). */
   cancelTransforms(node) {
     if (!Array.isArray(node)) return node
     const kids = node.slice(1).map(child => this.cancelTransforms(child))
     if ((node[0] === MIRROR || node[0] === ROTATE) && Array.isArray(kids[0]) && kids[0][0] === node[0]) return kids[0][1]
+    if (node[0] === '⿺' && !node.note && LEFT_FORMS.has(kids[0])) return ['⿰', ...kids]
     return Object.assign([node[0], ...kids], node.note ? { note: node.note } : {})
   }
 

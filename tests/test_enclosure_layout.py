@@ -968,20 +968,8 @@ def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
     assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
 
 
-@pytest.mark.parametrize(("outer", "op"), [("𧾷", "⿰"), ("扌", "⿰"), ("足", "⿺")])
-def test_a_form_written_only_at_the_left_stands_beside_the_part_it_is_given(monkeypatch, outer, op):
-    c = compose.Composer(SimpleNamespace(own=lambda _: True, has=lambda _: True, glyph=lambda _: None), {})
-    c.__dict__["_index"] = ({}, None)
-    seen = []
-    monkeypatch.setattr(c, "_form_sibling", lambda op, *_: seen.append(op) or [])
-    node = c._node
-
-    def spy(tree, *args, **kwargs):
-        if type(tree) is tuple and tree[0] == "⿰":
-            seen.append("⿰")
-            return []
-        return node(tree, *args, **kwargs)
-
-    monkeypatch.setattr(c, "_node", spy)
-    c._node_parts(("⿺", outer, "羽"), (0, 0, 1000, 1000))
-    assert seen[0] == op
+def test_a_form_written_only_at_the_left_stands_beside_the_part_it_is_given():
+    settle = compose.Composer(SimpleNamespace(own=lambda _: True), {})._cancel_transforms
+    assert settle(("⿰", "口", ("⿺", "𧾷", "羽"))) == ("⿰", "口", ("⿰", "𧾷", "羽"))
+    assert settle(("⿺", "扌", "丶")) == ("⿰", "扌", "丶")
+    assert settle(("⿺", "足", "羽")) == ("⿺", "足", "羽")

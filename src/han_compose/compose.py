@@ -4959,12 +4959,16 @@ class Composer:
         return renoded(node, (self._normalize_repeated_grids(child) for child in node[1:]))
 
     def _cancel_transforms(self, node: Node) -> Node:
-        """Cancel paired mirrors and half-turns before glyph lookup and layout."""
+        """The tree as it is looked up and laid out: paired mirrors and half-turns cancel, and a form
+        written only at the left has no foot to hold a part on (𧾷 stands beside 羽, where 足 sweeps
+        under it in 䟳)."""
         if isinstance(node, str):
             return node
         kids = tuple(self._cancel_transforms(child) for child in node[1:])
         if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0]:
             return kids[0][1]
+        if node[0] == "⿺" and not isinstance(node, Noted) and kids[0] in LEFT_FORMS:
+            return ("⿰", *kids)
         return renoded(node, kids)
 
     def _standalone_expanded_overlay(self, node: Node) -> Node:
@@ -5885,10 +5889,6 @@ class Composer:
                 if barred is not None:
                     return barred
             return self._overlay(children, region, plain=plain)
-        if op == "⿺" and not isinstance(node, Noted) and children[0] in LEFT_FORMS:
-            # A form written only at the left of a character has no foot to hold a part on: 𧾷 stands
-            # beside 羽, where 足 sweeps under it (䟳).
-            return self._node(("⿰", *children), region, at_root)
         if op == "⿺":
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:
