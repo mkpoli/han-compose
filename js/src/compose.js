@@ -7094,10 +7094,7 @@ export class Composer {
     }
     let piece = derived(glyph, contours)
     // Where the designed character sets what the frame holds: 巴's box in 爬.
-    // A part standing clear of the frame is its neighbour, as 氵 is in 𭰲, and is not held.
-    const [left, foot, right, top] = union(contours.map(c => pointsBox(c.light)))
-    const others = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
-    const held = others.filter(b => b[0] < right && b[2] > left && b[1] < top && b[3] > foot)
+    const held = glyph.contours.filter((_, i) => !indices.includes(i)).map(c => pointsBox(c.light))
     if (held.length) piece.held = union(held)
     if (digest === REGULAR_MEN_HASH) piece.held = [305, 80, 685, 535]
     if (digest === WOODBLOCK_JI_HASH) piece.held = [274, 47, 646, 681]
@@ -7567,6 +7564,9 @@ export class Composer {
   seatInDesignedFrame(op, children, groups) {
     if (!enclosureEntry(op, children[0], this.fontStyle)) return
     if (this.gateSeat(op, children)) return
+    // 𭰲 holds 氵 beside its 冂 as well as 并 inside, so its other strokes mark no seat; the part
+    // stays where the frame's opening put it.
+    if (children[0] === '冂') return
     const frame = groups[0]?.find(p => p.part?.held)
     if (!frame || !groups[1]?.length) return
     let room = mapped(frame.part.held, frame.source, frame.target)
@@ -7598,11 +7598,6 @@ export class Composer {
       if (p.flips) p.flips = p.flips.map(flip => ({
         ...flip, about: mapped([...flip.about, ...flip.about], box, seat).slice(0, 2),
       }))
-    }
-    // Straight legs need more air beside a part than 𭰲 leaves the pointed bars of 并.
-    if (children[0] === '冂' && !this.partial) {
-      const region = union(groups[0].map(p => p.target))
-      this.fit(groups[0], groups[1], region, this.stem0[0][0], this.C, { size: 128, room, anchor: centre(room), bounds: room })
     }
     if (op === '⿺' && !bai && !this.partial) {
       const fitRegion = union([...groups[0].map(p => p.target), room])
