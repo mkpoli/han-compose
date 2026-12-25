@@ -449,6 +449,8 @@ FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
 ROOF_OUTERS = frozenset({"入", "人", "𠆢", "八"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
+#: Forms a component takes at the left of a character and nowhere else.
+LEFT_FORMS = frozenset("𧾷⻊𤣩牜扌礻衤訁釒钅飠饣糹纟氵亻忄犭讠")
 
 
 def _leaf_chars(node: Node) -> tuple[str, ...]:
@@ -5883,6 +5885,10 @@ class Composer:
                 if barred is not None:
                     return barred
             return self._overlay(children, region, plain=plain)
+        if op == "⿺" and not isinstance(node, Noted) and children[0] in LEFT_FORMS:
+            # A form written only at the left of a character has no foot to hold a part on: 𧾷 stands
+            # beside 羽, where 足 sweeps under it (䟳).
+            return self._node(("⿰", *children), region, at_root)
         if op == "⿺":
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:

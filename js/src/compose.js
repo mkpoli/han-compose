@@ -292,6 +292,8 @@ const FILLED_TOP_FRAMES = new Map([
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
+// Forms a component takes at the left of a character and nowhere else.
+const LEFT_FORMS = new Set('𧾷⻊𤣩牜扌礻衤訁釒钅飠饣糹纟氵亻忄犭讠')
 const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
@@ -6604,6 +6606,9 @@ export class Composer {
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
     if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown)
+    // A form written only at the left of a character has no foot to hold a part on: 𧾷 stands beside 羽,
+    // where 足 sweeps under it (䟳).
+    if (op === '⿺' && !node.note && LEFT_FORMS.has(children[0])) return this.node(['⿰', ...children], region, atRoot)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
