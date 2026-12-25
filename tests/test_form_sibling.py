@@ -42,6 +42,13 @@ def test_a_form_narrows_until_it_crosses_its_neighbours_no_more_than_the_part_it
         form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0)
     assert (y0, y1) == (0, 400)
     assert 100 <= x0 <= 150 and x0 + x1 == pytest.approx(1000)
+    # Asked to stand clear of the legs it is narrowed further; where nothing is wide enough, there is no box.
+    wide = compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0, compose.FORM_CLEAR)
+    assert wide is not None and wide[0] >= 100 + (compose.FORM_CLEAR - 1) * 1000 / compose.FORM_SIZE
+    wall = Part([square(480, 150, 520, 1000)])
+    assert compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(wall, wall.box, wall.box)], 0, compose.FORM_CLEAR) is None
 
 
 @pytest.mark.parametrize("style", ["sans", "serif"])

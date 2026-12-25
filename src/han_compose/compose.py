@@ -2199,6 +2199,9 @@ CROSSING_SIZE = 64
 #: for (`_no_more_crossing`), and the raster its crossings are counted on.
 FORM_NARROW = 0.05
 FORM_SIZE = 128
+#: The cells of that raster the form keeps clear of its neighbours where the base is drawn unlike its
+#: fellows (`_stack_with_odd_base`).
+FORM_CLEAR = 3
 #: Fewest characters the learned layout saw writing a positional form in a place for it to lay
 #: that form out there itself; below it, the form stands where its base does (`_form_sibling`).
 FORM_LEARNED = 3
@@ -6637,7 +6640,10 @@ class Composer:
                     char = self.by_sequence.get("⿺⿻十儿丶")
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
-                host = self._host_node(char, swapped, ()) or self._stack_with_odd_base(op, j, swapped, char)
+                host = self._host_node(char, swapped, ())
+                odd = host is None
+                if odd:
+                    host = self._stack_with_odd_base(op, j, swapped, char)
                 if host is None or len(host.pieces) != len(children):
                     continue
                 boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]
@@ -6664,7 +6670,9 @@ class Composer:
                     continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
+                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op], FORM_CLEAR if odd else 0)
+                if target is None:
+                    continue
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
         return best_enclose[1] if best_enclose is not None else None
@@ -9328,13 +9336,16 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
     return best_scale
 
 
-def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
+def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int, clear: int = 0) -> Box | None:
     """The box of `base` narrowed along `across` about its centre, a `FORM_NARROW` share at a time,
     until `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which
     spans its box, stays between 其's legs as 木's shorter bar does in 棊. Never past `STRETCH`; the
-    least crossing found where no width crosses as little."""
+    least crossing found where no width crosses as little. With `clear` it stands that many cells
+    clear of `others` but for what `base` crosses, and there is no box where no width does."""
     ink = raster(others, FORM_SIZE)
     allowed = int((raster([base], FORM_SIZE) & ink).sum())
+    if clear:
+        ink = _grown_mask(ink, clear)
     box, best, least = base.target, base.target, None
     middle, half = (box[across] + box[across + 2]) / 2, (box[across + 2] - box[across]) / 2
     for step in range(round(1 / FORM_NARROW)):
@@ -9349,7 +9360,7 @@ def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: in
             return target
         if least is None or crossing < least:
             best, least = target, crossing
-    return best
+    return None if clear else best
 
 
 def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float], least: float = 0.0) -> None:
