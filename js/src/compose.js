@@ -13922,8 +13922,15 @@ export class Composer {
     const drawn = new Set(out)
     for (const [outer, inner] of this.sweeps) {
       if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p) || p.flips?.length)) continue
-      const [x0, , x1] = bounds(inner), short = PRESSED_CLEAR * this.C.FACING[0] - pressedGap(outer, inner)
-      if (short > 0) squeeze(inner, 0, Math.min(short, this.C.SQUEEZE * (x1 - x0)), 0)
+      const [x0, , x1] = bounds(inner)
+      let spare = this.C.SQUEEZE * (x1 - x0)
+      // A stroke that hung over its edge is met only once it has moved.
+      for (let pass = 0; pass < 3; pass++) {
+        const short = Math.min(spare, PRESSED_CLEAR * this.C.FACING[0] - pressedGap(outer, inner))
+        if (!(short > 0)) break
+        squeeze(inner, 0, short, 0)
+        spare -= short
+      }
     }
   }
 

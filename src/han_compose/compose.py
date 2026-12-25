@@ -7995,10 +7995,14 @@ class Composer:
         for outer, inner in self._held_over:
             if not all(id(p) in drawn for p in (*outer, *inner)):
                 continue
-            short = PRESSED_CLEAR * FACING[0] - _pressed_gap(outer, inner)
-            if short > 0:
-                width = max(p.target[2] for p in inner) - min(p.target[0] for p in inner)
-                _squeeze(inner, 0, min(short, SQUEEZE * width), 0.0)
+            spare = SQUEEZE * (max(p.target[2] for p in inner) - min(p.target[0] for p in inner))
+            # A stroke that hung over its edge is met only once it has moved.
+            for _ in range(3):
+                short = min(spare, PRESSED_CLEAR * FACING[0] - _pressed_gap(outer, inner))
+                if short <= 0:
+                    break
+                _squeeze(inner, 0, short, 0.0)
+                spare -= short
 
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
