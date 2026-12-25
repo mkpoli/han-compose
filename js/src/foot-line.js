@@ -223,6 +223,7 @@ function bent([ax, ay], [ux, uy], [bx, by], level) {
  */
 export function footMap({ turn, end, line, thick }, { press, pressed, out, points, style }) {
   if (!line) return (x, y) => [x >= end ? x : out(x), y, 1, 0]
+  if (!points.length) return null
   const length = line.at(-1)[2],
     start = line[0],
     on = pointAt(line, LINE.nib * length)
@@ -281,8 +282,11 @@ export function footMap({ turn, end, line, thick }, { press, pressed, out, point
 /** A contour with every segment that runs past `turn` cut into short ones, in both masters, so that
  *  the outline can bend between the points it was drawn with. */
 export function finer(c, scale, reaches) {
-  const light = segments(c.ops, c.light),
-    heavy = segments(c.ops, c.heavy)
+  // A contour that opens on a curve starts at its last point.
+  const [light, heavy] = [c.light, c.heavy].map((points) => {
+    const drawn = segments(c.ops, points)
+    return drawn[0][0] === 'M' ? drawn : [['M', [drawn.at(-1)[1].at(-1)]], ...drawn]
+  })
   const ops = [],
     out = [[], []]
   const push = (kind, a, b) => {
@@ -293,21 +297,22 @@ export function finer(c, scale, reaches) {
   let last = null
   const add = (kind, a, b) => {
     const whole = [last[0], ...a],
-      n = whole.some(reaches)
-        ? Math.max(
-            1,
-            Math.ceil(
-              whole.reduce(
-                (sum, q, i) =>
-                  i
-                    ? sum +
-                      Math.hypot((q[0] - whole[i - 1][0]) * scale[0], (q[1] - whole[i - 1][1]) * scale[1])
-                    : 0,
-                0
-              ) / LINE.step
+      n =
+        whole.some(reaches) || [last[1], ...b].some(reaches)
+          ? Math.max(
+              1,
+              Math.ceil(
+                whole.reduce(
+                  (sum, q, i) =>
+                    i
+                      ? sum +
+                        Math.hypot((q[0] - whole[i - 1][0]) * scale[0], (q[1] - whole[i - 1][1]) * scale[1])
+                      : 0,
+                  0
+                ) / LINE.step
+              )
             )
-          )
-        : 1
+          : 1
     let rest = [whole, [last[1], ...b]]
     for (let k = n; k >= 1; k--) {
       const cut = rest.map((points) => divided(points, 1 / k))

@@ -189,6 +189,8 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
             return np.column_stack([x, at[:, 1]]), np.tile([1.0, 0.0], (len(at), 1))
 
         return plain
+    if not len(points):
+        return None
     length, level = line[-1, 2], LEVEL.get(style)
     # The slope of its first stretch: a brush enters the stroke with a nib.
     ahead = _point_at(line, np.array([NIB * length]))[0][0] - line[0, :2]
@@ -253,6 +255,9 @@ def finer(light: list[tuple[str, list[np.ndarray]]], heavy: list[tuple[str, list
     ops: list[tuple[str, int, bool]] = []
     out: tuple[list, list] = ([], [])
     pairs = [(kind, np.array(a), np.array(b)) for (kind, a), (_, b) in zip(light, heavy)]
+    if pairs[0][0] != "M":
+        # A contour that opens on a curve starts at its last point.
+        pairs.insert(0, ("M", pairs[-1][1][-1:], pairs[-1][2][-1:]))
     first = pairs[0][1][0], pairs[0][2][0]
     if math.hypot(*(pairs[-1][1][-1] - first[0])) > 1e-6:
         pairs.append(("L", first[0][None], first[1][None]))
@@ -260,7 +265,7 @@ def finer(light: list[tuple[str, list[np.ndarray]]], heavy: list[tuple[str, list
     for kind, a, b in pairs:
         rest = [a, b] if kind == "M" else [np.vstack([last[0], a]), np.vstack([last[1], b])]
         count = 1
-        if kind != "M" and reaches(rest[0]).any():
+        if kind != "M" and any(reaches(side).any() for side in rest):
             count = max(1, math.ceil(np.hypot(*(np.diff(rest[0], axis=0) * scale).T).sum() / STEP))
         for k in range(count, 0, -1):
             ops.append((_NAMES[kind], len(a), False))

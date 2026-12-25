@@ -8947,10 +8947,11 @@ def _swept_foot(placed: Placed, edge: float, style: str) -> list[Placed] | None:
             to, turned = np.column_stack([moved(at[:, 0]), at[:, 1]]), np.tile([1.0, 0.0], (len(at), 1))
             if k == sweep and marks[k].any():
                 to[marks[k]], turned[marks[k]] = redraw(at[marks[k]])
-            light += to - at
             swells = np.column_stack([swells[:, 0] * turned[:, 0] - swells[:, 1] * turned[:, 1],
-                                      swells[:, 0] * turned[:, 1] + swells[:, 1] * turned[:, 0]])
-        heavy = light + swells * narrowed
+                                      swells[:, 0] * turned[:, 1] + swells[:, 1] * turned[:, 0]]) * narrowed
+            # At the weight it is drawn at, the point stands where it was sent.
+            light = to - swells * np.array(placed.weight)
+        heavy = light + swells
         by = scale * narrowed
         width = None if c.width is None else (c.width[0] * by[0], c.width[1] * by[1])
         return Contour(c.ops, light, heavy, width, kindred=c.kindred, foreign=c.foreign,

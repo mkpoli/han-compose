@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { fill } from '../src/geometry.js'
-import { footLine, footMap } from '../src/foot-line.js'
-import { footOf } from '../src/swept-foot.js'
+import { drawnContours, fill } from '../src/geometry.js'
+import { finer, footLine, footMap } from '../src/foot-line.js'
+import { footOf, sweptFoot } from '../src/swept-foot.js'
 
 // A stroke 60 thick falling at 35° from a stem to the lower right corner of the em, its end cut square.
 const THICK = 60,
@@ -62,5 +62,71 @@ describe('a foot redrawn along its centre line', () => {
     const [ax, ay] = map(800, top(800)),
       [bx, by] = map(900, top(900))
     expect((by - ay) / (bx - ax)).toBeLessThan(-0.1)
+  })
+
+  test('stands at the same place whether its weight is drawn in or still to come', () => {
+    const outline = (points) => ({
+      ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
+      light: Float64Array.from(points.flat()),
+      heavy: Float64Array.from(points.flatMap(([x, y]) => [x + 20, y + 30]))
+    })
+    const bar = [
+      [300, 590],
+      [900, 590],
+      [900, 640],
+      [300, 640]
+    ]
+    const contours = [outline(stem), outline(bar), outline(stroke)]
+    const half = contours.map((c) => {
+      const mid = c.light.map((v, i) => (v + c.heavy[i]) / 2)
+      return { ...c, light: mid, heavy: mid }
+    })
+    const swept = (contours, weight) => {
+      const p = { part: { contours }, source: box, target: box, native: 1000, origin: 'x', weight }
+      return sweptFoot(
+        p,
+        650,
+        {
+          STEM_SPAN: 90,
+          STEM_CURVE: [
+            [60, 30],
+            [40, 20]
+          ]
+        },
+        'sans'
+      )
+        .flatMap(drawnContours)
+        .flatMap((points) => [...points])
+    }
+    const drawn = swept(contours, [0.5, 0.5]),
+      baked = swept(half, [0, 0])
+    expect(drawn.length).toBe(baked.length)
+    expect(Math.max(...drawn.map((v, i) => Math.abs(v - baked[i])))).toBeLessThan(0.5)
+  })
+
+  test('cuts a segment that only its heavy outline brings onto the foot, and one a contour opens on', () => {
+    const line = {
+      ops: [
+        ['M', 1, false],
+        ['L', 1, false]
+      ],
+      light: Float64Array.of(0, 0, 0, 90),
+      heavy: Float64Array.of(50, 0, 50, 90)
+    }
+    expect(finer(line, [1, 1], ([x]) => x > 40).ops.length).toBeGreaterThan(8)
+    const curve = finer(
+      {
+        ops: [
+          ['Q', 2, false],
+          ['L', 1, false]
+        ],
+        light: Float64Array.of(50, 60, 100, 0, 0, 0),
+        heavy: Float64Array.of(50, 60, 100, 0, 0, 0)
+      },
+      [1, 1],
+      () => true
+    )
+    expect(curve.ops[0][0]).toBe('M')
+    expect([...curve.light.slice(0, 2)]).toEqual([0, 0])
   })
 })

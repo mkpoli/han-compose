@@ -211,10 +211,12 @@ export function sweptFoot(p, edge, C, style) {
     for (let i = 0; i < light.length; i += 2) {
       const x = pts[i], y = pts[i + 1], [lx, ly] = stand(c.light, i), [hx, hy] = stand(c.heavy, i)
       const [mx, my, ux, uy] = !moves ? [x, y, 1, 0] : k === sweep && marks[k][i / 2] ? redraw(x, y) : [moved(x), y, 1, 0]
-      light[i] = lx + mx - x
-      light[i + 1] = ly + my - y
-      heavy[i] = light[i] + ((hx - lx) * ux - (hy - ly) * uy) * narrowed
-      heavy[i + 1] = light[i + 1] + (hx - lx) * uy + (hy - ly) * ux
+      const wide = ((hx - lx) * ux - (hy - ly) * uy) * narrowed, tall = (hx - lx) * uy + (hy - ly) * ux
+      // At the weight it is drawn at, the point stands where it was sent.
+      light[i] = mx - p.weight[0] * wide
+      light[i + 1] = my - p.weight[1] * tall
+      heavy[i] = light[i] + wide
+      heavy[i + 1] = light[i + 1] + tall
     }
     const width = c.width ?? [0, 1].map(axis => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * p.native / 1000)
     const baked = c.scaled ?? [1, 1]
