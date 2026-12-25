@@ -456,3 +456,22 @@ def test_default_release_picks_highest_semver(tmp_path, monkeypatch):
         d.mkdir()
         (d / "fonts.json").write_text("{}")
     assert D.default_release() == tmp_path / "v0.10.0"
+
+
+def test_a_neighbours_tip_left_on_a_cut_is_removed():
+    """TW-Kai's 槬 cut through 大 gives 木 the left end of 大's bar; 忄's own severed dot stays."""
+    def box(x0, y0, x1, y1):
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        return C.Contour([("moveTo", 1, False), *[("lineTo", 1, False)] * 3], pts, pts, None)
+
+    tree, body, tip, bar = C.parse("⿰木大"), box(0, 0, 320, 800), box(310, 560, 410, 600), box(410, 560, 900, 600)
+    glyph = C.Part([body, box(310, 560, 900, 600)])
+    count = {"木": 1, "大": 1, "忄": 2}.get
+    cut = [C.Part([body, tip]), C.Part([bar])]
+
+    def kept(tree):
+        return [len(piece.contours) for piece in D.without_stray_tips(cut, tree, glyph, count)]
+
+    assert kept(tree) == [1, 1]
+    assert kept(C.parse("⿰忄大")) == [2, 1]
+    assert D.without_stray_tips(cut, tree, glyph, count)[0].contours[0] is body

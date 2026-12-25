@@ -104,6 +104,55 @@ def _outline_to_part(
     return C.Part(contours) if contours else None
 
 
+#: A severed outline is a stray tip under this share of the rest of its piece, and with at least this
+#: share of its width past the rest.
+STRAY_AREA, STRAY_PAST = 0.15, 0.5
+
+
+def _area(contour: C.Contour) -> float:
+    x, y = contour.light[:, 0], contour.light[:, 1]
+    return abs(float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum())) / 2
+
+
+def _outline_box(contours: Sequence[C.Contour]) -> np.ndarray:
+    pts = np.vstack([c.light for c in contours])
+    return np.concatenate([pts.min(axis=0), pts.max(axis=0)])
+
+
+def without_stray_tips(pieces: Sequence[C.Part], node: tuple, glyph: C.Part, outlines) -> list[C.Part]:
+    """The pieces of a cut through fused strokes, less the tips of a neighbour's strokes left on them:
+    TW-Kai's 槬 gives 木 the left end of 大's bar. A tip is a small outline the glyph does not have,
+    it lies past the rest of its piece, and the piece has more outlines than its operand (`outlines`
+    counts a character's). A severed stroke of the operand's own (忄's right dot) is one of its count."""
+    axis = C.AXIS.get(node[0])
+    if axis is None:
+        return list(pieces)
+    whole = [_outline_box([c]) for c in glyph.contours]
+
+    def stray(contour: C.Contour, others: list[C.Contour]) -> bool:
+        box = _outline_box([contour])
+        if any(np.abs(box - other).max() <= 2 for other in whole):
+            return False
+        rest = _outline_box(others)
+        within = max(0.0, min(box[axis + 2], rest[axis + 2]) - max(box[axis], rest[axis]))
+        return (within <= (1 - STRAY_PAST) * (box[axis + 2] - box[axis])
+                and _area(contour) < STRAY_AREA * sum(map(_area, others)))
+
+    clean = []
+    for piece, operand in zip(pieces, node[1:]):
+        known = [outlines(leaf) for leaf in C._leaves(operand)]
+        kept = list(piece.contours)
+        # Smallest first, and never below the operand's own count.
+        for contour in sorted(piece.contours, key=_area):
+            if not all(known) or len(kept) <= max(1, sum(known)):
+                break
+            others = [c for c in kept if c is not contour]
+            if stray(contour, others):
+                kept = others
+        clean.append(piece if len(kept) == len(piece.contours) else C.Part(kept))
+    return clean
+
+
 OutlineSpec = tuple[tuple[str, tuple[int, ...]], ...]
 
 
@@ -456,6 +505,11 @@ class DecomposeCutter:
             raise ValueError("han-decompose release changed; create a new composer")
         return hashlib.sha256(json.dumps([sorted(self.sha_to_font_id.items()), self.revision], sort_keys=True).encode()).hexdigest()
 
+    def _outlines(self, char: str) -> int:
+        """How many outlines the face draws `char` in, 0 where it has no glyph."""
+        found = self.font.glyph(char)
+        return 0 if found is None else len(found.contours)
+
     def host_node(self, char: str, tree: tuple, path: tuple) -> C.Host | None:
         """Return the best complete partition before the composer's shape checks."""
         return next(self.host_nodes(char, tree, path), None)
@@ -507,7 +561,7 @@ class DecomposeCutter:
                         pieces_out.append(C.Part([glyph.contours[i] for i in cut.indices]))
                 if not ok:
                     continue
-                pieces = pieces_out
+                pieces = without_stray_tips(pieces_out, node, glyph, self._outlines)
             else:
                 sets = [set(cut.indices) for cut in candidate]
                 used = set().union(*sets)
