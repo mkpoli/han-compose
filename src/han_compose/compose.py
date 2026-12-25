@@ -9340,8 +9340,9 @@ def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: in
     """The box of `base` narrowed along `across` about its centre, a `FORM_NARROW` share at a time,
     until `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which
     spans its box, stays between 其's legs as 木's shorter bar does in 棊. Never past `STRETCH`; the
-    least crossing found where no width crosses as little. With `clear` it stands that many cells
-    clear of `others` but for what `base` crosses, and there is no box where no width does."""
+    least crossing found where no width crosses as little. With `clear` the ink within that many
+    cells of `others` counts as theirs for `form`, so that it stands clear of them, and there is no box
+    where no width does."""
     ink = raster(others, FORM_SIZE)
     allowed = int((raster([base], FORM_SIZE) & ink).sum())
     if clear:
