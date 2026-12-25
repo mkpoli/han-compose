@@ -52,8 +52,12 @@ export function seatTick({ region, legs, draw, tick, host, ink, bar }) {
   // The tick meets the bar at its foot, on the left; a brush-drawn bar rises to the right of it.
   const under = inkAcross(frame, 0, left + w * SEAT.foot)
   if (!under) return null
-  const foot = under[1] - SEAT.sink * bar * sy, top = foot + h
-  const grown = [x0, y0, x1, y0 + (box[3] - y0) * (y1 - y0) / (top - y0)]
-  for (const part of frame) part.target = mapped(part.target, box, grown)
+  const foot = under[1] - SEAT.sink * bar * sy
+  if (foot <= y0) return null
+  const grown = [x0, y0, x1, y0 + (box[3] - y0) ** 2 / (foot - y0)]
+  for (const part of frame) {
+    part.target = mapped(part.target, box, grown)
+    if (part.flips) part.flips = part.flips.map((/** @type {any} */ flip) => ({ ...flip, about: mapped([...flip.about, ...flip.about], box, grown).slice(0, 2) }))
+  }
   return [{ ...placed(tick, tick.box, [left, y1 - h, left + w, y1], ink, `cut ${TICK_HOST}`), balanceBox: host }, ...frame]
 }

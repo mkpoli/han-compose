@@ -12964,13 +12964,13 @@ export class Composer {
     const legs = inkAcross([lone], 1, sy0 + INNER_STEMS.legs * h)
     if (!legs) return frame
     const leg = legs[1] - this.strokeWidth('冂', 0), clear = at(stem.target[2]) + HOOK_CLEAR * (leg - at(stem.target[2]))
-    const inHook = (x, y) => y < sy0 + 0.35 * h && x < leg && x > at((stem.target[0] + tx0) / 2)
+    const inHook = (light, i) => light[i + 1] < sy0 + 0.35 * h && light[i] < leg && light[i] > at((stem.target[0] + tx0) / 2)
     let tip = leg
-    for (const c of frame.part.contours) c.light.forEach((x, i) => { if (i % 2 === 0 && inHook(x, c.light[i + 1])) tip = Math.min(tip, x) })
+    for (const c of frame.part.contours) c.light.forEach((x, i) => { if (i % 2 === 0 && inHook(c.light, i)) tip = Math.min(tip, x) })
     if (!(tip < clear) || !(clear < leg)) return frame
     const share = (leg - clear) / (leg - tip)
-    const draw = points => points.map((v, i) => i % 2 === 0 && inHook(v, points[i + 1]) ? leg - (leg - v) * share : v)
-    const part = derived(frame.part, frame.part.contours.map(c => ({ ...c, light: draw(c.light), heavy: draw(c.heavy) })), frame.part.box)
+    const draw = (points, light) => points.map((v, i) => i % 2 === 0 && inHook(light, i) ? leg - (leg - v) * share : v)
+    const part = derived(frame.part, frame.part.contours.map(c => ({ ...c, light: draw(c.light, c.light), heavy: draw(c.heavy, c.light) })), frame.part.box)
     return { ...frame, part }
   }
 
@@ -12996,8 +12996,10 @@ export class Composer {
   /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top` (or `top(x)`), as heavy as the stems
    *  of the face's own 冊 at `press` of its width. Null where 丨 is excluded or missing. */
   innerStems(shares, box, foot, top, press) {
-    const stem = this.excluded('丨') ? null : this.glyph('丨')
-    if (!stem) return null
+    const upright = this.excluded('丨') ? null : this.glyph('丨')
+    if (!upright) return null
+    // Drawn in beside a neighbour, a stem would bend; the row is spaced whole.
+    const stem = { ...upright, rigid: true }
     // Weighting draws a part at a power of its scale, so the narrowing is what that power brings to 冊's stem.
     const C = this.C, kin = !this.excluded('冊') && this.glyph('冊')
     const lighter = kin ? Math.min(1, this.strokeWidth('冊', 0) / this.strokeWidth('丨', 0)) : 1
@@ -13032,7 +13034,9 @@ export class Composer {
     }
     const tick = this.cutStroke(TICK), host = this.glyph(TICK_HOST)
     if (!tick || !host) return null
-    const barred = frame[0] === '⿻' || BARRED_CHARACTERS[frame] !== undefined
+    let outer = frame
+    while (outer[0] === '⿵' || outer[0] === '⿴') outer = outer[1]
+    const barred = outer[0] === '⿻' || BARRED_CHARACTERS[outer] !== undefined
     const reach = barred ? BAR_REACH * (region[2] - region[0]) : 0
     return seatTick({ region, legs: [region[0] + reach, region[2] - reach], draw: box => this.node(frame, box), tick, host: host.box,
       ink: this.ink(TICK_HOST), bar: this.strokeWidth(TICK_HOST, 1) })
@@ -13106,7 +13110,7 @@ export class Composer {
     const heights = (found.frames[0] === '凵' ? BAR_HEIGHTS_OPEN_ABOVE : BAR_HEIGHTS)[found.bars]
     const wide = [x0, sx]
     // A held bar runs from the middle of one outer leg to the middle of the other.
-    const leg = this.glyph('丨')?.box, legWidth = leg ? leg[2] - leg[0] : 0, inset = legWidth * HELD_INSET
+    const leg = this.glyph('丨')?.box, legWidth = leg ? (leg[2] - leg[0]) * Math.min(1, sx) : 0, inset = legWidth * HELD_INSET
     const heldFrom = left + inset, heldWidth = x1 - BAR_REACH * w - legWidth * HELD_INSET_RIGHT - heldFrom
     const contours = heights.flatMap((share, k) => {
       const cy = y0 + share * h
@@ -13120,6 +13124,10 @@ export class Composer {
     })
     const bars = derived(bar, contours)
     const crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
+    // Bars in a narrow box keep their length, which reaches both legs.
+    crossing.balanceBox = [bx0, bars.box[1], bx1, bars.box[3]]
+    // The frames of one character (册) are one leaf, and so are the strokes that draw one frame.
+    if (this.separate) drawn.forEach((parts, i) => parts.forEach((part, k) => { if (k || (i && found.whole)) part.sameLeaf = true }))
     return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]
   }
 

@@ -6961,13 +6961,13 @@ class Composer:
             return frame
         share = (leg - clear) / (leg - tip)
 
-        def draw(points: np.ndarray) -> np.ndarray:
+        def draw(points: np.ndarray, light: np.ndarray) -> np.ndarray:
             out = points.copy()
-            hook = in_hook(points)
+            hook = in_hook(light)
             out[hook, 0] = leg - (leg - points[hook, 0]) * share
             return out
 
-        part = Part([Contour(c.ops, draw(c.light), draw(c.heavy), c.width, foreign=c.foreign, scaled=c.scaled,
+        part = Part([Contour(c.ops, draw(c.light, c.light), draw(c.heavy, c.light), c.width, foreign=c.foreign, scaled=c.scaled,
                              kindred=c.kindred) for c in frame.part.contours])
         return replace(frame, part=part)
 
@@ -7035,7 +7035,10 @@ class Composer:
         tick, host = self._cut_stroke(TICK), self.font.glyph(TICK_HOST)
         if tick is None or host is None:
             return None
-        barred = frame[0] == OVERLAY or frame in BARRED_CHARACTERS
+        outer = frame
+        while isinstance(outer, tuple) and outer[0] in ("⿵", "⿴"):
+            outer = outer[1]
+        barred = outer[0] == OVERLAY or outer in BARRED_CHARACTERS
         reach = BAR_REACH * (region[2] - region[0]) if barred else 0
         return seat_tick(region, (region[0] + reach, region[2] - reach), lambda box: self._node(frame, box), tick, host.box,
                          self.ink(TICK_HOST), self._stroke_width(TICK_HOST, 1))
@@ -7122,8 +7125,8 @@ class Composer:
         bx0, by0, bx1, by1 = bar.box
         sx = w / max(bx1 - bx0, 1)
         # A held bar runs from the middle of one outer leg to the middle of the other.
-        leg = self.font.glyph("丨")
-        leg_width = 0 if leg is None else leg.box[2] - leg.box[0]
+        leg = None if "丨" in self.exclude else self.font.glyph("丨")
+        leg_width = 0 if leg is None else (leg.box[2] - leg.box[0]) * min(1.0, sx)
         inset, right = BAR_REACH * w + leg_width * HELD_INSET, BAR_REACH * w + leg_width * HELD_INSET_RIGHT
         contours = []
         for k, share in enumerate((BAR_HEIGHTS_OPEN_ABOVE if names[0] == "凵" else BAR_HEIGHTS)[count]):
@@ -7136,7 +7139,9 @@ class Composer:
                                  foreign=c.foreign, scaled=(c.scaled[0] * scale[0], c.scaled[1] * scale[1]),
                                  kindred=c.kindred) for c in bar.contours]
         bars = Part(contours)
-        crossing = Placed(bars, bars.box, bars.box, native=self.ink("一"), origin="glyph 一")
+        # Bars in a narrow box keep their length, which reaches both legs.
+        crossing = Placed(bars, bars.box, bars.box, native=self.ink("一"), origin="glyph 一",
+                          balance_box=(bx0, bars.box[1], bx1, bars.box[3]))
         return [crossing, *frames] if bars_first else [*frames, crossing]
 
     def _stem_seated(self, children: list[Node], region: Box) -> Node | None:

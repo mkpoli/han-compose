@@ -54,4 +54,9 @@ for (const [style, name] of Object.entries(faces)) {
     const [, last, , second, third] = parts.map(p => p.box[0] + p.box[2] / 2)
     expect(Math.abs((third - second) - (last - third))).toBeLessThan(6)
   })
+
+  present(`keeps every stroke of a barred frame with its operand in ${style}`, async () => {
+    expect(new Set((await draw('⿰⿻𦉫一⿻冄〢')).map(p => p.leaf))).toEqual(new Set([0, 1, 2, 3]))
+    expect(new Set((await draw('⿰氵⿱丿𠕁')).map((p, i) => p.leaf ?? i))).toEqual(new Set([0, 1, 2]))
+  })
 }

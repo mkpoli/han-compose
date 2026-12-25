@@ -56,8 +56,10 @@ def seat_tick(region, legs, draw, tick, host, ink: float, bar: float):
     under = ink_across(frame, 0, left + w * FOOT)
     if under is None:
         return None
-    top = under[1] - SINK * bar * sy + h
-    grown = (x0, y0, x1, y0 + (box[3] - y0) * (y1 - y0) / (top - y0))
+    foot = under[1] - SINK * bar * sy
+    if foot <= y0:
+        return None
+    grown = (x0, y0, x1, y0 + (box[3] - y0) ** 2 / (foot - y0))
     for part in frame:
         part.target = mapped(part.target, box, grown)
     return [Placed(tick, tick.box, (left, y1 - h, left + w, y1), native=ink, origin=f"cut {TICK_HOST}", balance_box=host), *frame]
