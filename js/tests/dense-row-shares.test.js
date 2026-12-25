@@ -26,6 +26,8 @@ describe('a row of single parts and a dense one', () => {
     const [moon, dense, halberd] = shares('月', DENSE, '戈')
     expect(dense).toBeCloseTo(0.5)
     expect(moon).toBeLessThan(halberd)
+    const [left, middle] = shares('月', '月', DENSE)
+    expect(middle).toBeCloseTo(left)
   })
   it('leaves other rows alone', () => {
     expect(shares('月', ['⿱', '口', '心'])).toBeNull()

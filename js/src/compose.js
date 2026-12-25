@@ -4225,9 +4225,9 @@ export class Composer {
     if (!count || !kids.every((kid, i) => dense[i] || leaves(kid) === 1)) return null
     const equal = 1 / kids.length
     const widths = kids.map((kid, i) => {
-      if (dense[i] || (i > 0 && i < kids.length - 1)) return dense[i] ? 0 : equal
-      const side = i ? 1 : 0, usual = this.rec(this.layoutKey('⿰', side, kid))?.u?.[this.slot('⿰', side)]?.[0]
-      return usual ? Math.min(equal, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : equal
+      if (dense[i]) return 0
+      const side = i === kids.length - 1 ? 1 : 0, usual = this.rec(this.layoutKey('⿰', side, kid), false)?.u?.[this.slot('⿰', side)]?.[0]
+      return usual && usual[2] > usual[0] ? Math.min(equal, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : equal
     })
     const taken = widths.reduce((a, b) => a + b, 0)
     if (!(taken > 0)) return null
