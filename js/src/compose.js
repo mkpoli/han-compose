@@ -13534,7 +13534,11 @@ export class Composer {
       const part = found && (found.some(f => f.gone) ? carve(at.part, joined(found.map(f => f.gone)), thin) : withoutNamed(at.part, [{ touches: found.map(f => f.at), cut: null }], thin))
       if (part) {
         this.tookOut(node, found[0].how, found.map(f => f.took).join(''))
-        return whole.filter(p => !p.cut).map(p => p === at ? { ...p, part } : p)
+        const left = whole.filter(p => !p.cut).map(p => p === at ? { ...p, part } : p)
+        if (!atRoot || typeof base !== 'string' || !isComponentForm(base, this.fontStyle)) return left
+        // A form cut from a character stands where that one writes it (half of an em to the right); what is left of it stands alone, in the middle.
+        const target = union(left.map(p => p.target)), by = (region[0] + region[2] - target[0] - target[2]) / 2
+        return left.map(p => ({ ...p, target: [p.target[0] + by, p.target[1], p.target[2] + by, p.target[3]] }))
       }
     }
     let gone = '', rough = false
