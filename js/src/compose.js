@@ -116,7 +116,7 @@ import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
 import { fullFormOf } from './full-forms.js'
-import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross } from './halberd-frame.js'
+import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
@@ -8328,8 +8328,9 @@ export class Composer {
     if (grid) return grid.tree
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
-    // A filled frame shares its opening between its existing content and the new operand.
-    if (node[0] === '⿵' && node.length === 3) {
+    // A filled frame shares its opening between its existing content and the new operand. A note
+    // names a place in the frame as written, so a noted frame stays whole.
+    if (node[0] === '⿵' && node.length === 3 && !node.note) {
       const outer = node[1]
       let filled = null
       if (outer === '戌' || this.ruleOn('top-enclosure-layout')) {
@@ -10164,7 +10165,7 @@ export class Composer {
       seat = [seat[0], seat[1], across(seat[2]), seat[3]]
     }
     const frame = placed(piece, piece.box, fitted(piece.box, region, stretch), this.ink(form.char), `host ${form.char}`)
-    return { frame, room: mapped(seat, [0, 0, 1, 1], frame.target) }
+    return { frame, room: roomFor(node[2], mapped(seat, [0, 0, 1, 1], frame.target), leaf => this.glyph(leaf)?.box) }
   }
 
   /** The part 戊 holds, moved clear of its strokes. @param {{ frame: any, room: number[] }} halberd @param {any[]} inner @param {number[]} region */

@@ -27,6 +27,33 @@ const parts = node => Array.isArray(node) ? node.slice(1).reduce((n, child) => n
 /** Whether `node` is so full that 戊 opens wider round it. @param {any} node */
 export const isDense = node => parts(node) >= DENSE
 
+/** How much taller than natural a part may stand, and a box, whose upright sides show it soonest; the
+ *  air between two stacked parts as a share of their width; and the share of the height left over that
+ *  goes under the part. 咸 keeps its 口 near its own shape and a little below the middle. */
+const TALLER = 1.4, BOX_TALLER = 1.15, STACK_AIR = 0.12, UNDER = 0.25
+const BOXES = new Set('口囗日曰田目回')
+/** The most height `node` takes, as a share of its width.
+ *  @param {any} node @param {(leaf: string) => number[] | undefined} boxOf @returns {number} */
+const tallness = (node, boxOf) => {
+  if (!Array.isArray(node)) {
+    if (OWN_STROKES.has(node) && node !== '一') return 0.3
+    const box = boxOf(node)
+    return (BOXES.has(node) ? BOX_TALLER : TALLER) * (box ? (box[3] - box[1]) / (box[2] - box[0]) : 1)
+  }
+  const kids = node.slice(1).map(kid => tallness(kid, boxOf))
+  if (node[0] === '⿱' || node[0] === '⿳') return kids.reduce((a, b) => a + b, STACK_AIR * (kids.length - 1))
+  // Parts side by side are drawn narrower, so that 如 is about as tall as it is wide.
+  return TALLER
+}
+/** The room `node` takes of a seat: a dense part all of it, a simple one no more height than its own
+ *  shape asks for. @param {any} node @param {number[]} room @param {(leaf: string) => number[] | undefined} boxOf */
+export const roomFor = (node, room, boxOf) => {
+  const height = room[3] - room[1], wanted = isDense(node) ? height : tallness(node, boxOf) * (room[2] - room[0])
+  if (wanted >= height) return room
+  const foot = room[1] + UNDER * (height - wanted)
+  return [room[0], foot, room[2], foot + wanted]
+}
+
 /** How far the edge of the seat moves out for a dense part, as a share of the frame's width. */
 const OPENED = 0.10
 

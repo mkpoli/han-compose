@@ -6,9 +6,12 @@ full part, and that part's box is the seat it gives."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import NamedTuple
 
 import numpy as np
+
+Box = tuple[float, float, float, float]
 
 
 class HalberdFrame(NamedTuple):
@@ -49,6 +52,39 @@ def _parts(node: object) -> int:
 def is_dense(node: object) -> bool:
     """Whether `node` is so full that 戊 opens wider round it."""
     return _parts(node) >= DENSE
+
+
+#: How much taller than natural a part may stand, and a box, whose upright sides show it soonest; the air
+#: between two stacked parts as a share of their width; and the share of the height left over that goes
+#: under the part. 咸 keeps its 口 near its own shape and a little below the middle.
+TALLER, BOX_TALLER, STACK_AIR, UNDER = 1.4, 1.15, 0.12, 0.25
+BOXES = frozenset("口囗日曰田目回")
+
+
+def _tallness(node: object, box_of: Callable[[str], Box | None]) -> float:
+    """The most height `node` takes, as a share of its width."""
+    if not isinstance(node, tuple):
+        if node in OWN_STROKES and node != "一":
+            return 0.3
+        box = box_of(node)
+        natural = (box[3] - box[1]) / (box[2] - box[0]) if box is not None else 1.0
+        return (BOX_TALLER if node in BOXES else TALLER) * natural
+    kids = [_tallness(kid, box_of) for kid in node[1:]]
+    if node[0] in "⿱⿳":
+        return sum(kids) + STACK_AIR * (len(kids) - 1)
+    # Parts side by side are drawn narrower, so that 如 is about as tall as it is wide.
+    return TALLER
+
+
+def room_for(node: object, room: Box, box_of: Callable[[str], Box | None]) -> Box:
+    """The room `node` takes of a seat: a dense part all of it, a simple one no more height than its own
+    shape asks for."""
+    height = room[3] - room[1]
+    wanted = height if is_dense(node) else _tallness(node, box_of) * (room[2] - room[0])
+    if wanted >= height:
+        return room
+    foot = room[1] + UNDER * (height - wanted)
+    return room[0], foot, room[2], foot + wanted
 
 
 def opened_across(edge: float, share: np.ndarray) -> np.ndarray:

@@ -60,7 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
-from .halberd_frame import HALBERD_FRAMES, OWN_STROKES, is_dense, opened_across
+from .halberd_frame import HALBERD_FRAMES, OWN_STROKES, is_dense, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -439,6 +439,9 @@ SPLIT_FRAMES = frozenset({"𦥑"})
 #: Filled ⿵ frames whose existing interior shares the opening above the new operand.
 FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
     "戌": ("戊", "一"),
+    "戍": ("戊", "丶"),
+    "成": ("戊", "𠃌"),
+    "咸": ("戊", "𠮛"),
     "内": ("冂", "人"),
     "冈": ("冂", "㐅"),
     "夙": ("𠘨", "歹"),
@@ -6856,7 +6859,12 @@ class Composer:
             piece = Part([replace(c, light=opened(c.light), heavy=opened(c.heavy), width=c.width, weigh=None) for c in piece.contours])
             seat = (seat[0], seat[1], float(opened_across(seat[2], np.array(seat[2]))), seat[3])
         frame = Placed(piece, piece.box, fitted(piece.box, region, STRETCH), native=self.ink(form.char), origin=f"host {form.char}")
-        return frame, mapped(seat, (0.0, 0.0, 1.0, 1.0), frame.target)
+
+        def box_of(leaf: str) -> Box | None:
+            leaf_glyph = self._leaf_glyph(leaf)
+            return None if leaf_glyph is None else leaf_glyph.box
+
+        return frame, room_for(children[1], mapped(seat, (0.0, 0.0, 1.0, 1.0), frame.target), box_of)
 
     def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical

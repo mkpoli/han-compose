@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross } from '../src/halberd-frame.js'
+import { HALBERD_FRAMES, holdsInHalberd, isDense, openedAcross, roomFor } from '../src/halberd-frame.js'
 
 describe('戊 round another part', () => {
   test('a frame and a seat for every face', () => {
@@ -21,5 +21,15 @@ describe('戊 round another part', () => {
     expect(at[100]).toBe(1)
     for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThan(at[i - 1])
     expect(across(0.63)).toBeCloseTo(0.73)
+  })
+
+  test('only a dense part takes the whole height', () => {
+    const seat = [0, 0, 100, 200], square = () => [0, 0, 100, 100]
+    const mouth = roomFor('口', seat, square)
+    expect(mouth[3] - mouth[1]).toBeCloseTo(115)
+    expect(mouth[1]).toBeLessThan(200 - mouth[3])
+    const woman = roomFor('女', seat, square)
+    expect(woman[3] - woman[1]).toBeCloseTo(140)
+    expect(roomFor(['⿱', ['⿲', '糹', '言', '糹'], ['⿲', '長', '馬', '長']], seat, square)).toEqual(seat)
   })
 })

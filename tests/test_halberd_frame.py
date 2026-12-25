@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import compose_ids
 from han_compose import compose as C
-from han_compose.halberd_frame import HALBERD_FRAMES, opened_across
+from han_compose.halberd_frame import HALBERD_FRAMES, is_dense, opened_across, room_for
 
 
 def test_both_engines_cut_the_same_frames() -> None:
@@ -28,11 +28,20 @@ def test_an_opened_frame_keeps_its_order_and_width() -> None:
     assert at[0] == 0 and at[-1] == 1 and (np.diff(at) > 0).all()
 
 
+def test_only_a_dense_part_takes_the_whole_height() -> None:
+    seat, square = (0.0, 0.0, 100.0, 200.0), lambda _: (0.0, 0.0, 100.0, 100.0)
+    x0, y0, x1, y1 = room_for("口", seat, square)
+    assert (x0, x1) == (0, 100) and y1 - y0 == pytest.approx(115) and y0 < 200 - y1
+    assert room_for("女", seat, square)[3] - room_for("女", seat, square)[1] == pytest.approx(140)
+    dense = ("⿱", ("⿲", "糹", "言", "糹"), ("⿲", "長", "馬", "長"))
+    assert is_dense(dense) and room_for(dense, seat, square) == seat
+
+
 @pytest.mark.parametrize("style", ["woodblock", "fangsong", "regular", "pen-writing"])
-@pytest.mark.parametrize("seq", ["⿵戊口", "⿵戊女", "⿵戊言"])
-def test_the_part_inside_fills_the_seat_clear_of_the_frame(style: str, seq: str) -> None:
+@pytest.mark.parametrize(("seq", "least"), [("⿵戊口", 0.3), ("⿵戊女", 0.38), ("⿵戊言", 0.45)])
+def test_the_part_inside_fills_the_seat_clear_of_the_frame(style: str, seq: str, least: float) -> None:
     frame, *inner = compose_ids._composer(style).compose(seq)
     assert frame.origin == f"host {HALBERD_FRAMES[style].char}"
     top, bottom = max(p.target[3] for p in inner), min(p.target[1] for p in inner)
-    assert top - bottom > 0.45 * (frame.target[3] - frame.target[1])
+    assert top - bottom > least * (frame.target[3] - frame.target[1])
     assert C._collision([frame], inner, (0.0, -120.0, 1000.0, 880.0), size=256) < 0.005
