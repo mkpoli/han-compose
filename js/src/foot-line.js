@@ -250,9 +250,10 @@ export function footMap(
   // The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
   // own length by its tip: at once, it would stand under the shank as a bump.
   const past = Math.max(1, ...points.map(([x, y]) => against(line, x, y)[0] - length))
+  const stretch = (right - from[0]) / Math.max(1, Math.max(...points.map((p) => p[0])) - start[0]),
+    last = straight ? Math.min(LINE.drawn, Math.max(1, 2 * stretch - lead)) : 1
   const along = (target) => {
     const whole = target.at(-1)[2],
-      last = straight ? Math.min(LINE.drawn, Math.max(1, (2 * whole) / length - lead)) : 1,
       swell = whole / length - (lead + last) / 2
     return (s) => {
       if (s >= length) {

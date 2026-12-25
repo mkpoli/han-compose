@@ -212,11 +212,13 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
     # The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
     # own length by its tip: at once, it would stand under the shank as a bump.
     past = max(1.0, float((along - length).max()))
+    far = points[:, 0].max() if right is None else right
+    stretch = (far - start[0]) / max(1.0, points[:, 0].max() - line[0, 0])
+    last = min(DRAWN, max(1.0, 2 * stretch - lead)) if level is None else 1.0
 
     def drawn(target: np.ndarray, along: np.ndarray, off: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         whole = target[-1, 2]
         u = along / length
-        last = min(DRAWN, max(1.0, 2 * whole / length - lead)) if level is None else 1.0
         swell = whole / length - (lead + last) / 2
         v = np.clip((along - length) / past, 0, 1)
         s = np.where(along >= length, whole + along - length + past * (last - 1) * (v - v * v / 2), np.where(
@@ -227,7 +229,7 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
 
     # The end turns with the stroke: the line is laid again until the foot reaches as far right and as
     # low as it did.
-    edge = np.array([points[:, 0].max() if right is None else right, points[:, 1].min() + (0 if level is None else LIFT * thick)])
+    edge = np.array([far, points[:, 1].min() + (0 if level is None else LIFT * thick)])
     to = line[-1, :2].copy()
     for _ in range(6):
         target = _bent(start, way, to, level)
