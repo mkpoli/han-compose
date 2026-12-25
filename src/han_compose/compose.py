@@ -8124,7 +8124,7 @@ class Composer:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
         holds. None where `outer` is no single glyph or has no foot to sweep."""
-        if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith("glyph")
+        if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith(("glyph", "instance"))
                 or (isinstance(children[0], str) and "\u31c0" <= children[0] <= "\u31ef")):
             return None
         boxes = self._learned_boxes("⿺", [key(c) for c in children], region)

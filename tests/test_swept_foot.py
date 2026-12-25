@@ -1,7 +1,9 @@
 """The foot of a glyph found from its mask; `js/tests/swept-foot.test.js` holds the same cases."""
 
 import numpy as np
+import pytest
 
+from han_compose import compose
 from han_compose.swept_foot import SIZE, foot_of
 
 R, C = np.mgrid[:SIZE, :SIZE]
@@ -28,3 +30,16 @@ def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():
     hook = (R >= 145) & low & (C >= 125) | (C >= 125) & (C < 137) & (R >= 10) & low | (C >= 150) & (R >= 120) & low
     foot = foot_of(hook | (R >= 10) & (R < 22) & (C >= 60) & (C < 137))
     assert foot is not None and foot.start >= 137
+
+
+@pytest.mark.parametrize("origin, swept", [("glyph 反", True), ("instance 䡊", True), ("learned 飯", False)])
+def test_an_outer_part_cut_whole_from_a_character_is_swept_as_its_glyph_is(monkeypatch, origin, swept):
+    # 反 in ⿰饣⿺反口 is taken from 䡊, where it fits the narrow cell better than the glyph does.
+    contour = compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, *[np.array([(400, 0), (900, 0), (900, 800), (400, 800)], float)] * 2)
+    part = compose.Part([contour])
+    outer = compose.Placed(part, part.box, part.box, origin=origin)
+    c = compose.Composer(None, {})
+    c.layout, held = object(), (650, 200, 900, 700)
+    c._learned_boxes = lambda op, keys, region: [part.box, held]
+    monkeypatch.setattr(compose, "_swept_foot", lambda placed, edge: [placed])
+    assert c._swept_under(["反", "口"], [outer], part.box) == (([outer], held) if swept else None)
