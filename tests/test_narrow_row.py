@@ -307,3 +307,14 @@ def test_ternary_stack_compact_foot_reads_four_tuple_host_index(monkeypatch):
     assert len(boxes) == 3
     foot_box = boxes[2][1]
     assert foot_box[3] - foot_box[1] < 250.0
+
+
+def test_a_two_part_row_reads_the_layout_tables(monkeypatch):
+    c = composer({'A': square(400), 'B': square(400)})
+    c.layout = SimpleNamespace(tables={}, table_for=lambda tested: tested)
+    monkeypatch.setattr(c, '_host', lambda *args: None)
+    monkeypatch.setattr(c, '_space', lambda *args: None)
+    boxes = []
+    monkeypatch.setattr(c, '_row', lambda child, box, *rest: boxes.append(child) or [])
+    c._shares('⿰', ['A', 'B'], (0.0, 0.0, 1000.0, 1000.0))
+    assert boxes == ['A', 'B']
