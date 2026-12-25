@@ -388,3 +388,24 @@ it('geometrically cuts native outer frame and inner bay from an uncut ⿺0 host 
   expect(out.parts[0].box[2] / 1000).toBeGreaterThan(0.85)
   expect(out.parts[1].box[0] / 1000).toBeGreaterThan(0.50)
 })
+
+it('cuts the frame of an encoded ⿺ from its own drawing when its parts are wanted apart', async () => {
+  const outer = character('风', [[40, -80, 160, 800], [140, 730, 820, 800], [740, -70, 960, 800]])
+  const frame = [[40, -80, 160, 800], [140, 730, 460, 800], [420, -70, 960, 40]]
+  const entries = {
+    风: outer, 只: character('只', [[200, 100, 800, 750]]),
+    // 飐 leaves its part more room than 飑, the character asked for.
+    飐: character('飐', [...frame, [560, 100, 940, 480], [720, 480, 780, 840]]),
+    飑: { ...character('飑', [...frame, [600, 140, 920, 480], [720, 480, 780, 820]]), s: '⿺风只' },
+    '⿺风只': { e: '飑' },
+  }
+  const input = {
+    ...files,
+    ...shards('g', Object.entries({ ...records, ...entries })),
+    ...shards('p', [['⿺0\t风', [{ h: '飐', i: 0, op: '⿺', ok: ['占'], v: 1 }, { h: '飑', i: 0, op: '⿺', ok: ['只'], v: 1 }]]]),
+  }
+  const apart = await compose(sourceOf(input), '⿺风只', { fontStyle: 'sans', separate: true })
+  expect(apart.parts.map(p => p.origin)).toEqual(['host 飑', 'glyph 只'])
+  const whole = await compose(sourceOf(input), '⿺风只', { fontStyle: 'sans' })
+  expect(whole.parts.map(p => p.origin)).toEqual(['glyph 飑'])
+})

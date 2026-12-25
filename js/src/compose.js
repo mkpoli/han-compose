@@ -5201,7 +5201,9 @@ export class Composer {
     const outer = node[1]
     if (typeof outer !== 'string' || this.excluded(outer) || this.forced(outer)) return null
     const enc = this.bySequence(keyOf(node))
-    if (enc && !this.excluded(enc)) return null
+    const whole = enc && !this.excluded(enc) ? enc : null
+    // An encoded character is drawn whole, unless its parts are wanted apart.
+    if (whole && !this.separate) return null
     // A host whose ⿺ is nested (𫁽 ⿱𥫗⿺尺八) draws more than the enclosure: only a whole ⿺ is cut.
     const hosts = this.hostsOf(outer, '⿺0', true).filter(h => !h.d && !this.excluded(h.h))
     if (!hosts.length) return null
@@ -5211,7 +5213,9 @@ export class Composer {
     // A glyph whose foot sweeps under the part by itself (見, 堯) makes the frame from its own ink.
     const middle = (region[0] + region[2]) / 2
     if (sweptPart(placed(own, own.box, region, 0, outer), middle - this.C.FACING[0], this.C, this.tailForm(outer))) return null
-    return this.cutSweptFrame(own, hosts, region, atRoot)
+    // The character's own drawing, where it can be cut, is the frame itself.
+    const itself = hosts.filter(h => h.h === whole)
+    return (itself.length ? this.cutSweptFrame(own, itself, region, atRoot, 0.30, true) : null) ?? this.cutSweptFrame(own, hosts, region, atRoot)
   }
 
   /** The frame and the bay of the whole ⿺ among `hosts` that leaves its inner part the most room,
