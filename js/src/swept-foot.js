@@ -46,8 +46,13 @@ export function footOf(mask) {
   for (let c = tip; c >= 0; c--) {
     const next = run(c, runs.at(-1))
     if (!next) break
-    // A stem can stand within the tip's columns, where it is far taller than any hook (机).
+    // A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
+    // over the one that has come down to the foot (流).
     if (runs.length && height(next) > FOOT.high * n) { joined = true; break }
+    if (runs.length) {
+      const peak = Math.max(...runs.map(height))
+      if (height(next) > peak && peak > FOOT.grow * height(runs.at(-1)) + FOOT.slack) { joined = true; break }
+    }
     if (tip - c >= FOOT.tip * n) {
       const thin = Math.min(...runs.slice(-FOOT.look).map(height))
       if (height(next) > FOOT.grow * thin + FOOT.slack) { joined = true; break }
@@ -107,6 +112,12 @@ export function footOf(mask) {
       cells[to] = 1
       queue.push(to)
     }
+  }
+  // Ink that comes back over the whole foot closes a box on it (络's 口, 皿).
+  if (hook) {
+    let r = body.at(-1)[0]
+    while (r >= 0 && cells[r * n + start]) r--
+    for (; r >= 0; r--) if (cells[r * n + start]) return null
   }
   return { start, end: tip + 1 - hook, tip, runs: body, cells }
 }

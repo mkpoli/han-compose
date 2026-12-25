@@ -79,10 +79,13 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
             break
-        # A stem can stand within the tip's columns, where it is far taller than any hook (机).
-        if runs and height(run) > HIGH * n:
-            joined = True
-            break
+        # A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
+        # over the one that has come down to the foot (流).
+        if runs:
+            peak = max(map(height, runs))
+            if height(run) > HIGH * n or height(run) > peak > GROW * height(runs[-1]) + SLACK:
+                joined = True
+                break
         if tip - c >= TIP * n and height(run) > GROW * min(map(height, runs[-LOOK:])) + SLACK:
             joined = True
             break
@@ -141,6 +144,11 @@ def foot_of(mask: np.ndarray) -> Foot | None:
                 return None
             cells[y, x] = True
             queue.append((y, x))
+    # Ink that comes back over the whole foot closes a box on it (络's 口, 皿).
+    if hook:
+        above = cells[:body[-1][0] + 1, start][::-1]
+        if above[np.argmin(above):].any() and not above.all():
+            return None
     return Foot(start, tip + 1 - hook, tip, body, cells)
 
 

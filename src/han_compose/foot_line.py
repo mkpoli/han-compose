@@ -122,7 +122,7 @@ def foot_line(outline: list[np.ndarray], foot: Foot, mask: np.ndarray, corner: t
     usual = np.sort(thick)[count >> 1]
     # A ㇂ whose hook thickens it little by little (武). A brush swells into it; in a face of even
     # weight it is a hook from where it has grown.
-    half, tops = count >> 1, [top for top, _ in foot.runs[:max(1, _round(len(foot.runs) / 6))]]
+    half, tops = count >> 1, [top for top, _ in foot.runs[:max(1, _round(len(foot.runs) / 3))]]
     before = points[half:count - tops.index(min(tops)), 1]
     if y1 - min(tops) * cell[1] > before.min() + HOOK * usual:
         grown = np.flatnonzero(thick[half:] > EVEN * usual) + half if style == "sans" else []

@@ -129,7 +129,7 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
   // A ㇂ whose hook thickens it little by little (武). A brush swells into it; in a face of even weight
   // it is a hook from where it has grown.
   const half = points.length >> 1,
-    tops = foot.runs.slice(0, Math.max(1, Math.round(foot.runs.length / 6))).map((run) => run[0])
+    tops = foot.runs.slice(0, Math.max(1, Math.round(foot.runs.length / 3))).map((run) => run[0])
   const top = Math.min(...tops),
     before = points.slice(half, points.length - tops.indexOf(top)).map((q) => q[1])
   if (y1 - top * cell[1] > Math.min(...before) + LINE.hook * usual) {
