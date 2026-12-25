@@ -165,6 +165,15 @@ def test_a_bar_that_reaches_its_neighbour_is_shortened_whole() -> None:
     assert np.allclose(shift[1:5, 0], shift[1, 0]) and np.allclose(shift[[0, 5]], 0)
 
 
+@pytest.mark.parametrize("seq, stem", [("⿰⿱丰丨刂", 1), ("⿰⿱罒丨禺", 1), ("⿳艹日丨", 2)])
+def test_a_lone_stem_starts_under_the_ink_above_it(seq: str, stem: int) -> None:
+    parts = compose_ids._composer("fangsong").compose(seq)
+    above, own = C._facing_masks(parts[:stem], [parts[stem]], 1000)
+    columns = own.any(0)
+    assert np.flatnonzero(own.any(1))[0] > np.flatnonzero(above[:, columns].any(1))[-1]
+    assert parts[stem].target[2] - parts[stem].target[0] <= 1.1 * (parts[stem].source[2] - parts[stem].source[0])
+
+
 def _drawn_back(bars: list[list[tuple[float, float]]], wall: float) -> list[np.ndarray]:
     """`bars` drawn back from a wall at `wall` that they run into."""
     contours = [C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(b) - 1),

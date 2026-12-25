@@ -5943,6 +5943,8 @@ class Composer:
                 box = self._room(op, groups[0], region) or box
                 inner_room = box
             if same[i]:
+                if AXIS.get(op) == 1 and child in ("丨", "㇑"):
+                    box = self._stem_seat(piece.box, box, groups)
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
@@ -6357,6 +6359,8 @@ class Composer:
                 across = 1 - AXIS[op]
                 box = (yen_spread(source.box, box) if child == "円" and op == "⿱"
                        else tuple(source.box[k] if k % 2 == across else box[k] for k in range(4)))
+            if AXIS.get(op) == 1 and child in ("丨", "㇑"):
+                box = self._stem_seat(source.box, box, groups)
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
                 glyph_fn = getattr(self.font, "glyph", None)
                 own = glyph_fn(child) if glyph_fn is not None and isinstance(child, str) and child not in self.exclude else None
@@ -6409,6 +6413,29 @@ class Composer:
                 and _collision(groups[0], groups[1], self.face, size=256) <= COLLIDE):
             return _FittedEnclosure(placed)
         return placed
+
+    def _stem_seat(self, source: Box, box: Box, above: list[list[Placed]]) -> Box:
+        """The box of a lone stem in a stack: never wider than its donor's, as it is as wide as its
+        stroke, and starting under the ink of `above`, which a predicted box may reach into (日 and 丨)."""
+        width = source[2] - source[0]
+        if 0 < width < box[2] - box[0]:
+            middle = (box[0] + box[2]) / 2
+            box = (middle - width / 2, box[1], middle + width / 2, box[3])
+        held = [p for group in above for p in group]
+        if not held:
+            return box
+        ink = _facing_masks(held, [])[0]
+        size = ink.shape[0]
+        unit = (FACING_BOX[3] - FACING_BOX[1]) / size
+        start = max(0, math.floor((box[0] - FACING_BOX[0]) / unit))
+        rows = np.flatnonzero(ink[:, start:max(start, math.ceil((box[2] - FACING_BOX[0]) / unit))].any(1))
+        if not len(rows):
+            return box
+        under = FACING_BOX[3] - (int(rows[-1]) + 1) * unit
+        top = under - getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[1]
+        if under < box[3] and top - box[1] > 0.4 * (box[3] - box[1]):
+            box = (box[0], box[1], box[2], top)
+        return box
 
     def _pair_horizontal_donors(self, children: list[Node], boxes: list[Box],
                                 groups: list[list[Placed]], region: Box | None) -> None:

@@ -9772,7 +9772,7 @@ export class Composer {
           let low = -1
           for (let r = 0; r < size; r++) for (let c = from; c < to; c++) if (ink[r * size + c]) { low = r; break }
           const under = low < 0 ? Infinity : EM_BOX[3] - (low + 1) * unit, top = under - this.facingLeast(1)
-          if (under < box[3] && top - box[1] > 0.5 * (box[3] - box[1])) box = [box[0], box[1], box[2], top]
+          if (under < box[3] && top - box[1] > 0.4 * (box[3] - box[1])) box = [box[0], box[1], box[2], top]
         }
       }
       // A flat top cut (罒 in 遝) that would be drawn too tall for its band stops at the most it may stretch,
