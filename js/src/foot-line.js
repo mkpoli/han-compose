@@ -133,7 +133,10 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
     tops = foot.runs.slice(0, Math.max(1, Math.round(foot.runs.length / 3))).map((run) => run[0])
   const top = Math.min(...tops),
     before = points.slice(half, points.length - tops.indexOf(top)).map((q) => q[1])
-  if (y1 - top * cell[1] > Math.min(...before) + LINE.hook * usual) {
+  // The thickness where it runs lowest counts too: a hairline it leaves (长's 一) is thinner than the foot.
+  const lowest = Math.min(...before),
+    own = Math.max(usual, thick[half + before.indexOf(lowest)])
+  if (y1 - top * cell[1] > lowest + LINE.hook * own) {
     const grown = style === 'sans' ? thick.findIndex((t, i) => i >= half && t > LINE.even * usual) : -1
     return grown > 0 ? { ...plain, end: points[grown - 1][0] } : plain
   }
