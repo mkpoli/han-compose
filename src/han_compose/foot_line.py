@@ -124,7 +124,8 @@ def foot_line(outline: list[np.ndarray], foot: Foot, mask: np.ndarray, corner: t
     # weight it is a hook from where it has grown.
     half, tops = count >> 1, [top for top, _ in foot.runs[:max(1, _round(len(foot.runs) / 3))]]
     before = points[half:count - tops.index(min(tops)), 1]
-    if y1 - min(tops) * cell[1] > before.min() + HOOK * usual:
+    # The thickness where it runs lowest counts too: a hairline it leaves (长's 一) is thinner than the foot.
+    if y1 - min(tops) * cell[1] > before.min() + HOOK * max(usual, thick[half + before.argmin()]):
         grown = np.flatnonzero(thick[half:] > EVEN * usual) + half if style == "sans" else []
         return Spine(plain.turn, points[grown[0] - 1, 0]) if len(grown) and grown[0] > 0 else plain
     # The foot of a ㇏ starts clear of the strokes that touch it (根's ㇒, 长's ㇀), and right of where the
