@@ -5573,6 +5573,31 @@ class Composer:
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
+        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot."""
+        parts = self._node_parts(node, region, at_root, regroup)
+        if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
+            own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
+            if own is not None:
+                parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        return parts
+
+    def _lone_dot(self, dot: Placed, own: Part, char: str, region: Box) -> Placed:
+        """The dot a ⿺ holds (⿺光丶, ⿺元丶), redrawn from the face's own where it was drawn larger than
+        a face draws one (尤, 犬): in the glyph's proportions, at the head of the box it filled and in
+        its middle. A bay is given to a part to fill, and a dot that fills one is a heavy slanting stroke."""
+        box, width, height = _ink_box([dot]), region[2] - region[0], region[3] - region[1]
+        if box[2] - box[0] <= DOT_MOST * width and box[3] - box[1] <= DOT_MOST * height:
+            return dot
+        w, h = own.box[2] - own.box[0], own.box[3] - own.box[1]
+        scale = DOT_SIZE * min(width, height) / max(w, h)
+        middle = min((box[0] + box[2]) / 2, region[2] - w * scale / 2)
+        target = (middle - w * scale / 2, box[3] - h * scale, middle + w * scale / 2, box[3])
+        # A brush dot's width is no stem's: balanced by it, Pen's comes out a hairline.
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}",
+                      fixed=style in ("regular", "fangsong", "pen-writing"))
+
+    def _node_parts(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region`; at the root, the whole character, laid out in the em. A row or
         column of three is also drawn as each pairing of its neighbours (⿲氵木目 as ⿰氵⿰木目 and
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
@@ -8774,6 +8799,12 @@ def _replaced(tree: Node, path: tuple, node: Node) -> Node:
     kids = list(tree[1:])
     kids[path[0]] = _replaced(kids[path[0]], path[1:], node)
     return renoded(tree, kids)
+
+
+#: A dot held by ⿺: the share of the cell it may measure before it is redrawn, and the share its longer
+#: side then takes.
+DOT_MOST, DOT_SIZE = 0.32, 0.23
+LONE_DOTS = ("丶", "㇔")
 
 
 def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
