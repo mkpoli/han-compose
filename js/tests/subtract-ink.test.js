@@ -49,6 +49,18 @@ describe('contours drawn as a part is', () => {
     expect(likeContours(partOf([...frame, ...inner]), part)?.toSorted((a, b) => a - b)).toEqual([3, 4, 5, 6])
   })
 
+  it('leaves what an enclosure holds', () => {
+    const wall = [box(0, 0, 60, 900), box(840, 0, 900, 900), box(60, 0, 840, 60), box(60, 840, 840, 900)], held = box(300, 300, 600, 600), beside = box(-300, 0, -200, 900)
+    expect(likeContours(partOf([beside, ...wall, held]), partOf(wall))?.toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4])
+  })
+
+  it('is soon done with a glyph of many contours', () => {
+    const many = Array.from({ length: 12 }, (_, i) => box(i % 4 * 250, (i >> 2) * 250, i % 4 * 250 + 200, (i >> 2) * 250 + 60 + i * 9))
+    const began = performance.now()
+    likeContours(partOf(many), partOf([box(0, 0, 900, 60), box(0, 840, 900, 900), box(400, 60, 460, 840)]))
+    expect(performance.now() - began).toBeLessThan(1500)
+  })
+
   it('finds none where the glyph has no such part', () => {
     expect(likeContours(partOf([...frame, box(300, 300, 600, 600)]), part)).toBeNull()
   })
