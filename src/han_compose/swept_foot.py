@@ -28,15 +28,19 @@ STEEP = 3
 #: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
 #: how far from its tip it is thickest, where a dot is thickest at its end.
 FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
+#: The least of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题.
+KEPT = 0.52
 
 
 @dataclass
 class Foot:
-    """The column the foot starts at, the column its hook starts at, its tip's, and its cells."""
+    """The column the foot starts at, the column its hook starts at, its tip's, the rows it takes in each
+    column from the tip, and its cells."""
 
     start: int
     end: int
     tip: int
+    runs: list[tuple[int, int]]
     cells: np.ndarray
 
 
@@ -75,10 +79,13 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
             break
-        # A stem can stand within the tip's columns, where it is far taller than any hook (机).
-        if runs and height(run) > HIGH * n:
-            joined = True
-            break
+        # A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
+        # over the one that has come down to the foot (流).
+        if runs:
+            peak = max(map(height, runs))
+            if height(run) > HIGH * n or height(run) > peak > GROW * height(runs[-1]) + SLACK:
+                joined = True
+                break
         if tip - c >= TIP * n and height(run) > GROW * min(map(height, runs[-LOOK:])) + SLACK:
             joined = True
             break
@@ -118,7 +125,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.
     start = tip - length + 1
-    zone = length if hook else _round(length * CURL)
+    zone = hook or _round(length * CURL)
     cells = np.zeros((n, n), dtype=bool)
     queue = []
     for i, (top, bottom) in enumerate(body):
@@ -137,7 +144,13 @@ def foot_of(mask: np.ndarray) -> Foot | None:
                 return None
             cells[y, x] = True
             queue.append((y, x))
-    return Foot(start, tip + 1 - hook, tip, cells)
+    # Ink that stands at the tip and comes back over the whole foot closes a box on it (络's 口); a base
+    # that runs out past the box is a foot still (皿).
+    if hook and any(height(r) > GROW * floor + SLACK for r in body[:_round(LEAST * n)]):
+        above = cells[:body[-1][0] + 1, start][::-1]
+        if above[np.argmin(above):].any() and not above.all():
+            return None
+    return Foot(start, tip + 1 - hook, tip, body, cells)
 
 
 def passed(points: np.ndarray, ops: list[tuple[str, int, bool]]) -> np.ndarray:

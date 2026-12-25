@@ -2,6 +2,7 @@
 // The foot of a glyph (㇏, ㇟, ㇂) drawn out under the part it holds, wherever its outline runs: a
 // stroke of its own, or one stretch of an outline that joins every stroke of the glyph.
 import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, runsBack, scaleOf } from './geometry.js'
+import { finer, footLine, footMap } from './foot-line.js'
 
 /** Cells across the glyph's box (`size`); the share of the width the tip must reach and of the height
  *  its foot is looked for in (`reach`, `low`); the columns from the tip over which a hook or a tapered
@@ -11,14 +12,16 @@ import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, run
  *  the least a foot without a hook rises toward its head (`least`, `rise`); the thickness, in feet, at which
  *  a stroke that never meets another has turned up into its own stem (`steep`); the length and rise of a
  *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
- *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`). */
+ *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); the least
+ *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
- *  leaves: the column it starts at, the column its hook starts at, and the cells it covers. */
+ *  leaves: the column it starts at, the column its hook starts at, the rows it takes in each column
+ *  from the tip, and the cells it covers. */
 export function footOf(mask) {
   const n = FOOT.size
   const run = (c, near) => {
@@ -43,8 +46,13 @@ export function footOf(mask) {
   for (let c = tip; c >= 0; c--) {
     const next = run(c, runs.at(-1))
     if (!next) break
-    // A stem can stand within the tip's columns, where it is far taller than any hook (机).
+    // A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
+    // over the one that has come down to the foot (流).
     if (runs.length && height(next) > FOOT.high * n) { joined = true; break }
+    if (runs.length) {
+      const peak = Math.max(...runs.map(height))
+      if (height(next) > peak && peak > FOOT.grow * height(runs.at(-1)) + FOOT.slack) { joined = true; break }
+    }
     if (tip - c >= FOOT.tip * n) {
       const thin = Math.min(...runs.slice(-FOOT.look).map(height))
       if (height(next) > FOOT.grow * thin + FOOT.slack) { joined = true; break }
@@ -85,7 +93,7 @@ export function footOf(mask) {
   if (!hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
   // The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
   // resting on a ㇏ nearer its head (火) is no part of it.
-  const start = tip - length + 1, zone = hook ? length : Math.round(length * FOOT.curl)
+  const start = tip - length + 1, zone = hook || Math.round(length * FOOT.curl)
   const cells = new Uint8Array(n * n), queue = []
   body.forEach(([top, bottom], i) => {
     for (let r = top; r <= bottom; r++) {
@@ -105,23 +113,32 @@ export function footOf(mask) {
       queue.push(to)
     }
   }
-  return { start, end: tip + 1 - hook, tip, cells }
+  // Ink that stands at the tip and comes back over the whole foot closes a box on it (络's 口); a base
+  // that runs out past the box is a foot still (皿).
+  if (body.slice(0, Math.round(FOOT.least * n)).some(r => height(r) > FOOT.grow * floor + FOOT.slack) && hook) {
+    let r = body.at(-1)[0]
+    while (r >= 0 && cells[r * n + start]) r--
+    for (; r >= 0; r--) if (cells[r * n + start]) return null
+  }
+  return { start, end: tip + 1 - hook, tip, runs: body, cells }
 }
 
 /**
  * A glyph round the lower left of another part: everything but its foot pressed left of `edge`, the
- * foot drawn out from where it leaves the pressed strokes to where the glyph ended. Null where the
- * glyph has no foot falling or turning to its lower right.
+ * foot redrawn at its own weight along a line of the face's (`style`) from where it leaves the pressed
+ * strokes to where the glyph ended. Null where the glyph has no foot falling or turning to its lower
+ * right.
  */
-export function sweptFoot(p, edge, C) {
+export function sweptFoot(p, edge, C, style) {
   const contours = drawnContours(p), boxes = contours.map(pointsBox)
   const x0 = Math.min(...boxes.map(b => b[0])), y0 = Math.min(...boxes.map(b => b[1]))
   const x1 = Math.max(...boxes.map(b => b[2])), y1 = Math.max(...boxes.map(b => b[3]))
   const n = FOOT.size, w = x1 - x0, h = y1 - y0
   if (!(w > 0 && h > 0) || edge <= x0 + w / 4) return null
-  const foot = footOf(fill(groupRings([p]), n, [x0, y0, x1, y1]))
+  const mask = fill(groupRings([p]), n, [x0, y0, x1, y1]), foot = footOf(mask)
   if (!foot) return null
-  const turn = x0 + foot.start * w / n, end = x0 + foot.end * w / n
+  const spine = footLine(groupRings([p], 12), foot, mask, [x0, y0, x1, y1], [w / n, h / n], style)
+  const { turn, end } = spine
   const onFoot = (x, y) => {
     if (x <= turn) return false
     const c = Math.min(foot.tip, Math.floor((x - x0) / w * n)), r = Math.min(n - 1, Math.max(0, Math.floor((y1 - y) / h * n)))
@@ -131,16 +148,17 @@ export function sweptFoot(p, edge, C) {
     return false
   }
   // A control point can stand well off the curve it bends: it goes with the points it runs between.
-  const marks = contours.map((pts, k) => {
+  const marked = (pts, ops) => {
     const count = pts.length / 2, on = [], drawn = []
-    for (const [, points, implied] of p.part.contours[k].ops) {
+    for (const [, points, implied] of ops) {
       for (let i = 1; i <= points; i++) drawn.push(i === points && !implied)
     }
     for (let i = 0; i < count; i++) on.push(onFoot(pts[2 * i], pts[2 * i + 1]))
     if (!drawn.includes(true)) return on
     const beside = (i, step) => { do i = (i + step + count) % count; while (!drawn[i]); return on[i] }
     return on.map((is, i) => is || (!drawn[i] && pts[2 * i] > turn && beside(i, -1) && beside(i, 1)))
-  })
+  }
+  const marks = contours.map((pts, k) => marked(pts, p.part.contours[k].ops))
   // The stroke the foot belongs to holds its tip; what only touches the foot is pressed with the rest.
   const reach = contours.map((pts, k) => marks[k].reduce((far, on, i) => on ? Math.max(far, pts[2 * i]) : far, -Infinity))
   const sweep = reach.indexOf(Math.max(...reach))
@@ -148,31 +166,40 @@ export function sweptFoot(p, edge, C) {
   let head = -Infinity
   contours.forEach((pts, k) => marks[k].forEach((on, i) => { if (k !== sweep || !on) head = Math.max(head, pts[2 * i]) }))
   if (head <= edge) return null
-  edge = Math.max(edge, x0 + C.SWEEP_PRESSED * (head - x0))
+  edge = Math.max(edge, x0 + FOOT.kept * (head - x0))
   const pressed = (edge - x0) / (head - x0)
   const press = x => x0 + (x - x0) * pressed
-  // The foot leaves the pressed strokes at their own slope, runs out flatter, and keeps the shape of
-  // its end.
   const [sx, sy] = scaleOf(p)
   // A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
   const own = boxes[sweep], stem = turn - own[0] <= C.STEM_SPAN * 1.5 * sx
-  const shift = stem ? press(own[0]) - own[0] : 0
-  const from = stem ? turn + shift : press(turn), length = end - turn
-  const swell = (end - from) / length - (pressed + 1) / 2
-  const drawnOut = x => {
-    if (x >= end) return x
-    const u = (x - turn) / length
-    return from + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u))
-  }
-  const inside = boxes.map((b, k) => k !== sweep && b[0] >= own[0] && b[1] >= own[1] && b[2] <= own[2] && b[3] <= own[3]
-    && holds(contours[sweep], passed(contours[k], p.part.contours[k].ops)))
+  const shift = stem ? press(own[0]) - own[0] : 0, narrow = stem ? 1 : pressed
+  const moved = stem ? x => x + shift : press
+  // The foot bends between the points it was drawn with.
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
+  const flipped = (p.flips ?? []).filter(f => f.x)
+  const reaches = ([x]) => flipped.reduce((at, f) => 2 * f.about[0] - at, (x - cx) * sx + gx) > turn
+  const outlines = p.part.contours.map((c, k) => k === sweep ? finer(c, [sx, sy], reaches) : c)
+  contours[sweep] = drawnContours({ ...p, part: { ...p.part, contours: outlines } })[sweep]
+  marks[sweep] = marked(contours[sweep], outlines[sweep].ops)
+  const points = []
+  marks[sweep].forEach((on, i) => { if (on) points.push([contours[sweep][2 * i], contours[sweep][2 * i + 1]]) })
+  // A hook keeps its shape, and the foot before it is drawn out along its own height, leaving the
+  // stem at its own slope.
+  const from = moved(turn), length = end - turn, swell = (end - from) / length - (narrow + 1) / 2
+  const out = x => {
+    const u = (x - turn) / length
+    return from + length * (narrow * u + (1 - narrow) * u * u / 2 + swell * u * u * (3 - 2 * u))
+  }
+  const redraw = footMap(spine, { press: (x, y) => [moved(x), y], pressed: narrow, out, points, style })
+  if (!redraw) return null
+  const inside = boxes.map((b, k) => k !== sweep && b[0] >= own[0] && b[1] >= own[1] && b[2] <= own[2] && b[3] <= own[3]
+    && holds(contours[sweep], passed(contours[k], p.part.contours[k].ops)))
   // The contours stand at the size they are drawn at, so the widths they state are the scaled ones.
   const bake = (k, moves) => {
-    const c = p.part.contours[k], pts = contours[k]
+    const c = outlines[k], pts = contours[k]
     const light = new Float64Array(c.light.length), heavy = new Float64Array(c.light.length)
-    const narrow = moves && !stem ? pressed : 1
+    const narrowed = moves ? narrow : 1
     const stand = (points, i) => {
       let x = (points[i] - cx) * sx + gx, y = (points[i + 1] - cy) * sy + gy
       for (const f of p.flips ?? []) {
@@ -182,18 +209,19 @@ export function sweptFoot(p, edge, C) {
       return [x, y]
     }
     for (let i = 0; i < light.length; i += 2) {
-      const on = k === sweep && marks[k][i / 2], x = pts[i]
-      const dx = !moves ? 0 : on ? drawnOut(x) - x : stem ? shift : press(x) - x
-      const [lx, ly] = stand(c.light, i), [hx, hy] = stand(c.heavy, i)
-      light[i] = lx + dx
-      heavy[i] = light[i] + (hx - lx) * narrow
-      light[i + 1] = ly
-      heavy[i + 1] = hy
+      const x = pts[i], y = pts[i + 1], [lx, ly] = stand(c.light, i), [hx, hy] = stand(c.heavy, i)
+      const [mx, my, ux, uy] = !moves ? [x, y, 1, 0] : k === sweep && marks[k][i / 2] ? redraw(x, y) : [moved(x), y, 1, 0]
+      const wide = ((hx - lx) * ux - (hy - ly) * uy) * narrowed, tall = (hx - lx) * uy + (hy - ly) * ux
+      // At the weight it is drawn at, the point stands where it was sent.
+      light[i] = mx - p.weight[0] * wide
+      light[i + 1] = my - p.weight[1] * tall
+      heavy[i] = light[i] + wide
+      heavy[i + 1] = light[i + 1] + tall
     }
     const width = c.width ?? [0, 1].map(axis => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * p.native / 1000)
     const baked = c.scaled ?? [1, 1]
-    return { ops: c.ops, light, heavy, width: [width[0] * sx * narrow, width[1] * sy],
-      scaled: [baked[0] * sx * narrow, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
+    return { ops: c.ops, light, heavy, width: [width[0] * sx * narrowed, width[1] * sy],
+      scaled: [baked[0] * sx * narrowed, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
   }
   const rest = contours.map((_, k) => k).filter(k => k !== sweep && !inside[k])
   const drawn = derived(p.part, contours.map((_, k) => k).filter(k => k === sweep || inside[k]).map(k => bake(k, true)))

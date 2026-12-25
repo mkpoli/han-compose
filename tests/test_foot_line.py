@@ -1,0 +1,82 @@
+"""A swept foot redrawn along its centre line; `js/tests/foot-line.test.js` holds the same cases."""
+
+import math
+
+import numpy as np
+from han_compose._raster import fill
+
+from han_compose.compose import Contour, Part, Placed, _swept_foot
+from han_compose.foot_line import finer, foot_line, foot_map
+from han_compose.swept_foot import SIZE, foot_of
+
+# A stroke 60 thick falling at 35° from a stem to the lower right corner of the em, its end cut square.
+THICK, SLOPE, COS = 60, math.tan(math.radians(35)), math.cos(math.radians(35))
+XS = np.linspace(300, 1000 - THICK * COS * SLOPE, 71)
+
+
+def top(x):
+    return 560 - (x - 300) * SLOPE
+
+
+UPPER = np.column_stack([XS, top(XS)])
+STROKE = np.vstack([UPPER, [1000, top(1000)], (UPPER - [0, THICK / COS])[::-1]])
+LOW = STROKE[:, 1].min()
+STEM = np.array([[300, LOW], [360, LOW], [360, 620], [300, 620]])
+
+
+def redrawn(style):
+    mask = fill([STROKE, STEM], SIZE, (300, LOW, 1000, 620))
+    spine = foot_line([STROKE, STEM], foot_of(mask), mask, (300, 620), (700 / SIZE, (620 - LOW) / SIZE), style)
+    points = STROKE[STROKE[:, 0] > spine.turn]
+    return spine, foot_map(spine, lambda x: x * 0.5, 0.5, lambda x: x * 0.5, points, style), points
+
+
+def test_the_foot_keeps_its_weight_and_its_reach_and_runs_out_level():
+    spine, redraw, points = redrawn("sans")
+    drawn, _ = redraw(points)
+    assert abs(drawn[:, 0].max() - 1000) < 0.5
+    assert drawn[:, 1].min() > LOW
+    x = np.arange(spine.turn + 2.5 * THICK, 930, 20)
+    # The two points across the stroke from each other.
+    above, _ = redraw(np.column_stack([x, top(x)]))
+    below, _ = redraw(np.column_stack([x - THICK * SLOPE * COS, top(x) - THICK * COS]))
+    assert (abs(np.hypot(*(above - below).T) - THICK) < 2).all()
+    # Bent evenly from its own slope to level at the tip.
+    x = np.array([500, 600, 700, 800, 900, 940])
+    run = redraw(np.column_stack([x + 20, top(x + 20)]))[0] - redraw(np.column_stack([x, top(x)]))[0]
+    slopes = run[:, 1] / run[:, 0]
+    assert (np.diff(slopes) > 0).all()
+    assert abs(slopes[-1]) < 0.06
+
+
+def test_it_runs_straight_to_its_toe_in_a_face_that_draws_one():
+    _, redraw, _ = redrawn("regular")
+    (ax, ay), (bx, by) = redraw(np.array([[800, top(800)], [900, top(900)]]))[0]
+    assert (by - ay) / (bx - ax) < -0.1
+
+
+def test_it_stands_at_the_same_place_whether_its_weight_is_drawn_in_or_still_to_come():
+    def outline(points, share):
+        heavy = points + [20, 30]
+        ops = [("lineTo" if i else "moveTo", 1, False) for i in range(len(points))]
+        middle = (points + heavy) / 2
+        return Contour(ops, *((points, heavy) if share else (middle, middle.copy())), (60.0, 40.0))
+
+    bar = np.array([[300, 590], [900, 590], [900, 640], [300, 640]], dtype=float)
+
+    def swept(share):
+        box = (300.0, LOW, 1000.0, 620.0)
+        placed = Placed(Part([outline(ring, share) for ring in (STEM, bar, STROKE)]), box, box, (share, share), 1000, "x")
+        return np.vstack([c for part in _swept_foot(placed, 650, "sans") for c in part.contours()])
+
+    drawn, baked = swept(0.5), swept(0.0)
+    assert drawn.shape == baked.shape
+    assert abs(drawn - baked).max() < 0.5
+
+
+def test_a_segment_only_its_heavy_outline_brings_onto_the_foot_is_cut_and_so_is_one_a_contour_opens_on():
+    line, heavy = ([("M", [np.array([x, 0.0])]), ("L", [np.array([x, 90.0])])] for x in (0.0, 50.0))
+    assert len(finer(line, heavy, np.ones(2), lambda points: points[:, 0] > 40)[0]) > 8
+    curve = [("Q", [np.array([50.0, 60.0]), np.array([100.0, 0.0])]), ("L", [np.array([0.0, 0.0])])]
+    ops, light, _ = finer(curve, curve, np.ones(2), lambda points: points[:, 0] > -1)
+    assert ops[0][0] == "moveTo" and light[0].tolist() == [0, 0]
