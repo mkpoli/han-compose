@@ -23,7 +23,7 @@ describe('a stroke taken out of joined ink', () => {
     for (const dot of Object.values(dots)) {
       const left = without(over(dot), '丶')
       expect(left.contours).toHaveLength(1)
-      expect(Math.abs(left.box[3] - 760)).toBeLessThan(12)
+      expect(Math.abs(left.box[3] - 760)).toBeLessThan(1)
       expect([left.box[0], left.box[1], left.box[2]]).toEqual([100, 100, 900])
     }
   })
