@@ -1742,11 +1742,29 @@ function mapContourToBox(c, target) {
   return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
 }
 
+/** The lowest ink of one master of `part` between `x0` and `x1`; Infinity where it has none.
+ *  @param {any} part @param {'light' | 'heavy'} master @param {number} x0 @param {number} x1 */
+function undersideOf(part, master, x0, x1) {
+  let low = Infinity
+  for (const { [master]: pts } of part?.contours ?? []) {
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = (i + 2) % pts.length
+      const ax = pts[i], ay = pts[i + 1], bx = pts[j], by = pts[j + 1]
+      const from = Math.max(x0, Math.min(ax, bx)), to = Math.min(x1, Math.max(ax, bx))
+      if (from > to) continue
+      const at = (/** @type {number} */ x) => ay + (by - ay) * (x - ax) / (bx - ax)
+      low = ax === bx ? Math.min(low, ay, by) : Math.min(low, at(from), at(to))
+    }
+  }
+  return low
+}
+
 /** Redraw 夊 (hookless or Serif-hooked) directly from a host's native 夂 cut by extending
  *  its right-falling ㇏ stroke smoothly up-left across the ㇇ horizontal bar while preserving
- *  native width, foot position, and horizontal stroke thickness.
- *  @param {any} zhiPart @param {boolean} hooked @param {any} serifSuiDonor @param {string} style */
-function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
+ *  native width, foot position, and horizontal stroke thickness. The head stops short of `above`, the
+ *  host's own cut over the slot.
+ *  @param {any} zhiPart @param {boolean} hooked @param {any} serifSuiDonor @param {string} style @param {any} [above] */
+function zhiToSui(zhiPart, hooked, serifSuiDonor, style, above) {
   if (!zhiPart || zhiPart.contours.length < 3) return null
   const [gx0, gy0, gx1, gy1] = zhiPart.box
   const gw = Math.max(gx1 - gx0, 1), gh = Math.max(gy1 - gy0, 1)
@@ -1769,34 +1787,43 @@ function zhiToSui(zhiPart, hooked, serifSuiDonor, style) {
   const [nx0, ny0, nx1, ny1] = boxes[naI]
   const barY1 = boxes[barI][3]
   const rise = hooked && style === 'sans' ? 0.08 : 0.14
-  const targetNy1 = Math.min(gy1 - 0.02 * gh, Math.max(ny1, barY1 + rise * gh))
-  const dy = targetNy1 - ny1
+  const dy = Math.min(gy1 - 0.02 * gh, Math.max(ny1, barY1 + rise * gh)) - ny1
   if (dy <= 1) return null
   let dx = -dy * (nx1 - nx0) / Math.max(ny1 - ny0, 1) * 0.75
   // The tick needs room between the head of ㇏ and the slot's left edge.
   if (hooked && style === 'sans') dx = Math.min(0, Math.max(dx, gx0 + 0.17 * gw - nx0))
-  const extend = (/** @type {Float64Array} */ pts) => {
+  // Under a low foot the head keeps its reach to the left, where it crosses ㇒, and gives up height,
+  // each master as much as its own weight needs.
+  const crested = hooked && style === 'serif'
+  const from = nx0 + dx - (crested ? 0.13 * gw : 0), to = nx0 + dx + 0.08 * gw
+  const na = zhiPart.contours[naI]
+  const riseOf = (/** @type {'light' | 'heavy'} */ master) => Math.min(dy, Math.max(-0.35 * dy,
+    undersideOf(above, master, from, to) - pointsBox(na[master])[3] - (crested ? 0.09 : 0.02) * gh))
+  const up = { light: riseOf('light'), heavy: riseOf('heavy') }
+  const extend = (/** @type {Float64Array} */ pts, /** @type {number} */ lift) => {
     const out = new Float64Array(pts.length)
     const span = Math.max(ny1 - ny0, 1)
     for (let i = 0; i < pts.length; i += 2) {
       const t = Math.max(0, Math.min(1, (pts[i + 1] - ny0) / span))
       out[i] = pts[i] + t * dx
-      out[i + 1] = pts[i + 1] + t * dy
+      out[i + 1] = pts[i + 1] + t * lift
     }
     return out
   }
-  const na = zhiPart.contours[naI]
   const next = zhiPart.contours.slice()
-  next[naI] = { ...na, light: extend(na.light), heavy: extend(na.heavy) }
+  next[naI] = { ...na, light: extend(na.light, up.light), heavy: extend(na.heavy, up.heavy) }
   if (hooked) {
-    const newNx0 = nx0 + dx, newNy1 = ny1 + dy
+    const newNx0 = nx0 + dx
     if (style === 'serif') {
       const hook = suiHookContour(serifSuiDonor)
       if (!hook) return null
       const hookW = 0.20 * gw, hookH = 0.24 * gh
       const tx0 = Math.max(gx0, newNx0 - 0.13 * gw)
-      const ty1 = Math.min(gy1, newNy1 + 0.07 * gh)
-      next.push(mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1]))
+      const seated = (/** @type {number} */ lift) => {
+        const ty1 = Math.min(gy1, ny1 + lift + 0.07 * gh)
+        return mapContourToBox(hook, [tx0, ty1 - hookH, tx0 + hookW, ty1])
+      }
+      next.push({ ...seated(up.light), heavy: seated(up.heavy).heavy })
     } else if (style === 'sans') {
       next.splice(naI, 1, ...sansHookedNa(next[naI], 0.09 * gw))
     }
@@ -11452,7 +11479,7 @@ export class Composer {
             const suiDonor = (want === '&VR-5902-02;' && this.fontStyle === 'serif')
               ? this.hookDonor('夊') : null
             const redrawn = (origSib === '夂' && (want === '夊' || want === '&VR-5902-02;'))
-              ? zhiToSui(piece, want === '&VR-5902-02;', suiDonor, this.fontStyle) : null
+              ? zhiToSui(piece, want === '&VR-5902-02;', suiDonor, this.fontStyle, node[0] === '⿱' && i ? cut ? cut.pieces[i - 1] : this.pieceOf(rootHosts[i - 1]) : null) : null
             if (redrawn) {
               placedParts.push(placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), ink, `host ${sibChar}`))
             } else {
@@ -11489,7 +11516,7 @@ export class Composer {
                 const suiDonor = (entry.want === '&VR-5902-02;' && this.fontStyle === 'serif')
                   ? this.hookDonor('夊') : null
                 const redrawn = (entry.origSib === '夂' && (entry.want === '夊' || entry.want === '&VR-5902-02;'))
-                  ? zhiToSui(subPiece, entry.want === '&VR-5902-02;', suiDonor, this.fontStyle) : null
+                  ? zhiToSui(subPiece, entry.want === '&VR-5902-02;', suiDonor, this.fontStyle, subOp === '⿱' && j ? cut ? subHosts[j - 1] : this.pieceOf(subHosts[j - 1]) : null) : null
                 if (redrawn) {
                   placedParts.push(placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), ink, `host ${sibChar}`))
                 } else {
