@@ -9222,14 +9222,19 @@ export class Composer {
     // parts it knows in that place. Such a top keeps the box of its cuts. The part under it stands on the
     // foot of those cuts' hosts and reaches halfway from the network's top to where the hosts' lower
     // parts reach, overlap included (天 in 奏 rises 223 units into 𡗗, 氺 in 泰 higher). It keeps the
-    // proportions the network gave it where that narrows it.
+    // proportions the network gave it where that narrows it. Both edges between the two move as far as the
+    // network moves them from the hosts' lower parts to this one: 勹 stands half as tall over 大 in 𡗛,
+    // and a third over 背.
     if (op === '⿱' && children.length === 2 && records[0] !== given[0]) {
       const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
       if (!hosts.length) return boxes
+      const mean = (/** @type {(h: any, i: number) => number} */ at) => hosts.reduce((sum, h, i) => sum + at(h, i), 0) / hosts.length
+      const own = hosts.map(h => this.boxesOver(op, records[0], h.ok, places) ?? boxes)
+      const foot = mean((_, i) => boxes[0][1] - own[i][0][1]), head = mean((_, i) => boxes[1][3] - own[i][1][3])
       boxes[0] = records[0].u[places[0]][0].slice()
+      boxes[0][1] += foot
       this.fromCuts.add(boxes[0])
-      const mean = (/** @type {(h: any) => number} */ at) => hosts.reduce((sum, h) => sum + at(h), 0) / hosts.length
-      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + y1) / 2
+      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + head + y1) / 2
       if (!(top > bottom)) return boxes
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
       boxes[1] = [middle - half, bottom, middle + half, top]
@@ -9241,6 +9246,15 @@ export class Composer {
       return blendByUncertainty(boxes, this.inkShareBoxes(this.AXIS[op], children), spread)
     }
     return boxes
+  }
+
+  /** The network's boxes for the top `record` over a host's own lower part, or null where the host does
+   *  not name one part the layout knows.
+   *  @param {string} op @param {any} record @param {string[] | undefined} others @param {string[]} places */
+  boxesOver(op, record, others, places) {
+    if (others?.length !== 1) return null
+    const key = this.layoutKey(op, 1, others[0]), lower = this.subtreeRecord(others[0], this.rec(key))
+    return lower ? forwardWithSpread(this.layout, features(this.layout, op, [record, this.withUsual(key, places[1], lower)], places)).boxes : null
   }
 
   /**
