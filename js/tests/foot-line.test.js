@@ -92,6 +92,19 @@ describe('a foot redrawn along its centre line', () => {
     }
   })
 
+  test('takes no line from a straight foot that begins in the stem turning into it', () => {
+    const lined = (style, falls) => {
+      // Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.
+      const runs = Array.from({ length: 100 }, (_, i) => [120, i < 40 ? 134 : 130])
+      falls.forEach((by, i) => (runs[99 - i] = [120 - by, 130 - by]))
+      const foot = { runs, tip: 159, end: 160 }
+      return footLine([], foot, new Uint8Array(160 * 160), [0, 0, 160, 160], [1, 1], style).line
+    }
+    expect(lined('regular', [8, 6, 4, 2])).toBeDefined()
+    expect(lined('regular', [110, 70, 30])).toBeUndefined()
+    expect(lined('sans', [110, 70, 30])).toBeDefined()
+  })
+
   test('stands at the same place whether its weight is drawn in or still to come', () => {
     const outline = (points) => ({
       ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
