@@ -61,6 +61,7 @@ from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -5591,10 +5592,20 @@ class Composer:
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
-        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot."""
+        """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
+        falling stroke at the head of a stack drawn as one is there."""
         ticked = self._head_tick(node, region)
         if ticked is not None:
             return ticked
+        fallen = (None if not self.hosted or any(fall in self.exclude for fall in FALLS)
+                  else falling_top(node, lambda child: _is_stroke(_unwrap_variant(child))))
+        if fallen is not None and (node[1] == "㇒" or self._leaf_glyph("㇒") is not None):
+            from .stroke_donors import stroke_donor
+
+            parts = self._node_parts(fallen, region, at_root, regroup)
+            seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
+                             stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
+            return parts
         parts = self._node_parts(node, region, at_root, regroup)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
@@ -7451,10 +7462,27 @@ class Composer:
             kindred=c.kindred,
         )
 
-    def _zhi_to_sui(self, zhi_part: Part, hooked: bool) -> Part | None:
+    @staticmethod
+    def _underside(part: Part | None, master: str, x0: float, x1: float) -> float:
+        """The lowest ink of one master of `part` between `x0` and `x1`; infinite where it has none."""
+        low = float("inf")
+        for c in part.contours if part is not None else ():
+            pts = getattr(c, master)
+            for (ax, ay), (bx, by) in zip(pts, np.roll(pts, -1, axis=0)):
+                start, end = max(x0, min(ax, bx)), min(x1, max(ax, bx))
+                if start > end:
+                    continue
+                if ax == bx:
+                    low = min(low, ay, by)
+                else:
+                    low = min(low, *(ay + (by - ay) * (x - ax) / (bx - ax) for x in (start, end)))
+        return float(low)
+
+    def _zhi_to_sui(self, zhi_part: Part, hooked: bool, above: Part | None = None) -> Part | None:
         """Redraw 夊 (hookless or hooked) directly from a host's native 夂 cut by extending
         its right-falling ㇏ stroke smoothly up-left across the ㇇ horizontal bar while preserving
-        the host's native width, foot position, and horizontal stroke thickness."""
+        the host's native width, foot position, and horizontal stroke thickness. The head stops
+        short of `above`, the host's own cut over the slot."""
         if len(zhi_part.contours) < 3:
             return None
         gx0, gy0, gx1, gy1 = zhi_part.box
@@ -7487,19 +7515,29 @@ class Composer:
         if hooked and self._style_name == "sans":
             # The tick needs room between the head of ㇏ and the slot's left edge.
             dx = min(0.0, max(dx, gx0 + 0.17 * gw - nx0))
+        # Under a low foot the head keeps its reach to the left, where it crosses ㇒, and gives up
+        # height, each master as much as its own weight needs.
+        crested = hooked and self._style_name == "serif"
+        start, end = nx0 + dx - (0.13 * gw if crested else 0.0), nx0 + dx + 0.08 * gw
 
-        def _extend(pts: np.ndarray) -> np.ndarray:
+        def _rise_of(master: str) -> float:
+            room = self._underside(above, master, start, end) - float(getattr(na, master)[:, 1].max())
+            return min(dy, max(-0.35 * dy, room - (0.09 if crested else 0.02) * gh))
+
+        up_light, up_heavy = _rise_of("light"), _rise_of("heavy")
+
+        def _extend(pts: np.ndarray, lift: float) -> np.ndarray:
             out = pts.copy()
             t = np.clip((out[:, 1] - ny0) / max(ny1 - ny0, 1.0), 0.0, 1.0)
             out[:, 0] = out[:, 0] + t * dx
-            out[:, 1] = out[:, 1] + t * dy
+            out[:, 1] = out[:, 1] + t * lift
             return out
 
         new_contours = list(zhi_part.contours)
         new_contours[na_i] = Contour(
             ops=na.ops,
-            light=_extend(na.light),
-            heavy=_extend(na.heavy),
+            light=_extend(na.light, up_light),
+            heavy=_extend(na.heavy, up_heavy),
             width=na.width,
             foreign=na.foreign,
             scaled=na.scaled,
@@ -7507,7 +7545,6 @@ class Composer:
         )
         if hooked:
             new_nx0 = nx0 + dx
-            new_ny1 = ny1 + dy
             if self._style_name == "serif":
                 hook = self._sui_hook_contour(None if "夊" in self.exclude else self._leaf_glyph("夊"))
                 if hook is None:
@@ -7515,8 +7552,12 @@ class Composer:
                 hook_w = 0.20 * gw
                 hook_h = 0.24 * gh
                 tx0 = max(gx0, new_nx0 - 0.13 * gw)
-                ty1 = min(gy1, new_ny1 + 0.07 * gh)
-                new_contours.append(self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1)))
+
+                def _seated(lift: float) -> Contour:
+                    ty1 = min(gy1, ny1 + lift + 0.07 * gh)
+                    return self._map_contour_to_box(hook, (tx0, ty1 - hook_h, tx0 + hook_w, ty1))
+
+                new_contours.append(replace(_seated(up_light), heavy=_seated(up_heavy).heavy))
             elif self._style_name == "sans":
                 new_contours[na_i:na_i + 1] = self._sans_hooked_na(new_contours[na_i], 0.09 * gw)
         return Part(contours=new_contours)
@@ -7693,7 +7734,7 @@ class Composer:
                     _, want, orig_sib = entries[0]
                     if want == orig_sib:
                         placed_parts.append(Placed(piece, piece.box, mapped(piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
-                    elif orig_sib == "夂" and want in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(piece, want == "&VR-5902-02;")) is not None:
+                    elif orig_sib == "夂" and want in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(piece, want == "&VR-5902-02;", root_host.pieces[i - 1] if node[0] == "⿱" and i else None)) is not None:
                         placed_parts.append(Placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), native=ink, origin=f"host {sib_char}"))
                     else:
                         target = mapped(piece.box, frame, region)
@@ -7720,7 +7761,7 @@ class Composer:
                         pair = by_j.get(j)
                         if not pair or pair[0] == pair[1]:
                             placed_parts.append(Placed(sub_piece, sub_piece.box, mapped(sub_piece.box, frame, region), native=ink, origin=f"host {sib_char}"))
-                        elif pair[1] == "夂" and pair[0] in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(sub_piece, pair[0] == "&VR-5902-02;")) is not None:
+                        elif pair[1] == "夂" and pair[0] in ("夊", "&VR-5902-02;") and (redrawn := self._zhi_to_sui(sub_piece, pair[0] == "&VR-5902-02;", sub_pieces[j - 1] if node_sub[0] == "⿱" and j else None)) is not None:
                             placed_parts.append(Placed(redrawn, redrawn.box, mapped(redrawn.box, frame, region), native=ink, origin=f"host {sib_char}"))
                         else:
                             want = pair[0]

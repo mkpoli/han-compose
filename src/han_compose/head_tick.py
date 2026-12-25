@@ -7,9 +7,10 @@ import math
 
 import numpy as np
 
+from .falling_top import FALLS
+
 #: The stroke of `stroke-donor-cuts.json` cut at the head of 舟, and the character it is cut from.
 TICK, TICK_HOST = "㇒F", "舟"
-FALLS = frozenset("丿㇒")
 #: Where the middle of the tick stands across the frame, how far along the tick its foot is, and how far
 #: the foot sinks into the bar, as a share of the bar.
 ACROSS, FOOT, SINK = 0.42, 0.15, 0.5
