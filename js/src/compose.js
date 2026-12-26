@@ -3044,7 +3044,7 @@ export class Composer {
       return haNine[this.fontStyle]
     if (this.fontStyle === 'fangsong' && (!glyph || glyph.v === 0)) {
       const cut = Object.hasOwn(fangsongComponents, ch) && fangsongComponents[ch]
-      if (cut && !this.excluded(ch) && !this.excluded(cut.host)) return cut.glyph
+      if (cut && ![ch, cut.host].flat().some(donor => this.excluded(donor))) return cut.glyph
     }
     // A Fangsong drawing takes no outline another face drew where its own font can draw the
     // character from a sequence, a host or a designed cut: the record its font lacks (v 0) stays
@@ -5984,7 +5984,7 @@ export class Composer {
     for (let i = 0; i < chars.length; i++) {
       const ch = chars[i]
       const target = mapped(boxes[i], [0, 0, 1, 1], inkFrame)
-      const useFoot = ch === '龰' && ['fangsong', 'woodblock'].includes(this.fontStyle) && !this.own('龰') && !this.excluded('足')
+      const useFoot = ch === '龰' && ['fangsong', 'woodblock'].includes(this.fontStyle) && (!this.own('龰') || this.glyphRecord('龰') === fangsongComponents.龰.glyph) && !this.excluded('足')
       const arrowCut = ch === '矢' && (this.data || this._customHost) ? this.host('⿰', 0, '矢', ['口'], target) : null
       let base
       if (arrowCut) {
