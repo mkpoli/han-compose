@@ -1209,7 +1209,9 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48, in
       if (best.c1 <= prev.c0 || prev.c1 <= best.c0) {
         const g0 = Math.min(best.c1, prev.c1), g1 = Math.max(best.c0, prev.c0)
         const rLo = Math.min(best.r0, prev.r0), rHi = Math.max(best.r1, prev.r1)
-        return sum(rLo, rHi, g0, g1) > 0
+        if (sum(rLo, rHi, g0, g1) > 0) return true
+        // Boxes that lie corner to corner can also be parted by a stroke between their rows.
+        if (infer) return false
       }
       if (best.r1 <= prev.r0 || prev.r1 <= best.r0) {
         const g0 = Math.min(best.r1, prev.r1), g1 = Math.max(best.r0, prev.r0)

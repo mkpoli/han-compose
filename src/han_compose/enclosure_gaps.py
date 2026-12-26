@@ -90,11 +90,10 @@ def enclosure_gaps(ink: np.ndarray, grown: np.ndarray, op: str, sides: str) -> l
         return best
 
     def parted(a: Gap, b: Gap) -> bool:
-        if a.c1 <= b.c0 or b.c1 <= a.c0:
-            return inked(min(a.r0, b.r0), max(a.r1, b.r1), min(a.c1, b.c1), max(a.c0, b.c0))
-        if a.r1 <= b.r0 or b.r1 <= a.r0:
-            return inked(min(a.r1, b.r1), max(a.r0, b.r0), min(a.c0, b.c0), max(a.c1, b.c1))
-        return False
+        # Boxes that lie corner to corner can be parted by a stroke either way.
+        beside, above = a.c1 <= b.c0 or b.c1 <= a.c0, a.r1 <= b.r0 or b.r1 <= a.r0
+        return (beside and inked(min(a.r0, b.r0), max(a.r1, b.r1), min(a.c1, b.c1), max(a.c0, b.c0))
+                or above and inked(min(a.r1, b.r1), max(a.r0, b.r0), min(a.c0, b.c0), max(a.c1, b.c1)))
 
     blocked = grown.astype(bool)
     gaps: list[Gap] = []

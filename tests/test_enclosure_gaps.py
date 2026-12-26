@@ -46,6 +46,8 @@ def centres(ink: np.ndarray, op: str, sides: str) -> list[tuple[str, str]]:
     # Two gaps of one column, the lower a little to the left, as in 戌.
     ((LEFT, RIGHT, TOP, (4, 44, 28, 31), (22, 25, 4, 25), (22, 44, 22, 25)), "⿵", "LRT",
      [("top", "left"), ("foot", "left"), ("middle", "right")]),
+    # Two gaps corner to corner, parted only by the bar between their rows.
+    ((LEFT, RIGHT, TOP, ACROSS, (7, 22, 25, 41), (25, 44, 7, 23)), "⿵", "LRT", [("top", "left"), ("foot", "right")]),
     ((LEFT, TOP, FOOT, ACROSS), "⿷", "LBT", [("top", "middle"), ("foot", "middle")]),
 ])
 def test_the_gaps_are_counted_in_order(bars, op, sides, expected):

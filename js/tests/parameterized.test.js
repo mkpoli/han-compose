@@ -397,6 +397,8 @@ describe('parameterized indexed enclosures', () => {
     expect(middles[0][1]).toBeGreaterThan(middles[1][1])
     expect(middles[1][0]).toBeLessThan(middles[0][0])
     expect(middles[2][0]).toBeGreaterThan(30)
+    // Two gaps corner to corner, parted only by the bar between their rows.
+    expect(rooms('⿵', [left, right, top, [22, 25, 4, 44], [7, 22, 25, 41], [25, 44, 7, 23]])).toHaveLength(2)
   })
 
   it('places ⿵[0]⺵丶, ⿵[1]⺵丶, and ⿵[2]⺵丶 in left, middle, and right bays', async () => {
