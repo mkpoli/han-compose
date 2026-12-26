@@ -13,9 +13,9 @@ const hosts = {
   麪: glyph([0, 500, 420, 1000], [0, 0, 460, 480], [500, 0, 1000, 950]),
 }
 const REGION = [0, 0, 1000, 1000]
-const composer = ({ cuts = { 麩: [[0], [1]], 麪: [[0], [1]] }, host = null, excluded = [] } = {}) => ({
+const composer = ({ cuts = { 麩: [[0], [1]], 麪: [[0], [1]] }, host = null, excluded = [], forced = [] } = {}) => ({
   partial: false, C: {}, data: { kin: () => ({ cuts: { '⿺0\t麥': cuts }, KIN_NARROW: 0.8 }) },
-  slot: (op, i) => `${op}${i}`, excluded: c => excluded.includes(c), host: () => host, glyph: c => hosts[c], ink: () => 1,
+  slot: (op, i) => `${op}${i}`, excluded: c => excluded.includes(c), forced: c => forced.includes(c), host: () => host, glyph: c => hosts[c], ink: () => 1,
 })
 const column = (options, node = ['⿺', '麥', '羽']) => Composer.prototype.columnHost.call(composer(options), node, REGION)
 
@@ -25,12 +25,15 @@ test('the column comes from the host whose other part reaches least over it', ()
   expect(parts[0].target).toEqual([0, 0, 460, 1000])
   // The held part takes that host's width and the height such parts have among the hosts.
   expect(room).toEqual([500, 0, 1000, 950])
+  // A cut that names no outline of its host is passed over.
+  expect(column({ cuts: { 麩: [[0], [1]], 麪: [[], []] } }).parts[0].origin).toBe('kin 麩')
   expect(column({ excluded: ['麪'] }).parts[0].origin).toBe('kin 麩')
 })
 
 test('a character some host draws round its part, or drawn as wide as the glyph, is no column', () => {
   expect(column({ host: {} })).toBeNull()
   expect(column({ cuts: { 麩: [[0], [2]] } })).toBeNull()
+  expect(column({ forced: ['麥'] })).toBeNull()
   expect(column({}, ['⿺', '走', '羽'])).toBeNull()
   expect(column({}, ['⿰', '麥', '羽'])).toBeNull()
 })

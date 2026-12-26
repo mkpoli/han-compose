@@ -6680,7 +6680,12 @@ export class Composer {
       return [...llHost.parts, ...inner]
     }
     const column = this.columnHost(node, region ?? this.face)
-    if (column) return [...column.parts, ...this.node(node[2], column.room)]
+    if (column) {
+      const columns = [column.parts, this.node(node[2], column.room)]
+      this.space(0, columns)
+      if (!this.partial && columnClearance[this.fontStyle]) this.columns.push(columns)
+      return columns.flat()
+    }
     // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
     // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
     // own ink leaves, as a surround construct's does.
@@ -7383,8 +7388,8 @@ export class Composer {
    *  the given part takes that part's width and the height such parts have among the hosts. Null where a
    *  host draws the character round its part, or the table cuts none. */
   columnHost([op, outer, inner], region) {
-    if (op !== '⿺' || typeof outer !== 'string' || this.partial || this.excluded(outer)) return null
-    const place = this.slot(op, 0), table = this.data.kin?.(), cuts = table?.cuts[`${place}\t${outer}`]
+    if (op !== '⿺' || typeof outer !== 'string' || this.partial || this.excluded(outer) || this.forced(outer)) return null
+    const place = this.slot(op, 0), table = this.data.kin?.(), cuts = table?.cuts?.[`${place}\t${outer}`]
     if (!cuts || this.host(op, 0, outer, [inner], region)) return null
     const most = table.KIN_NARROW ?? this.C.KIN_NARROW ?? 0.8
     let best = null, low = Infinity, high = -Infinity
@@ -7392,8 +7397,10 @@ export class Composer {
       const glyph = cuts[h] && !this.excluded(h) ? this.glyph(h) : null
       if (!glyph) continue
       const own = new Set(cuts[h].flat()), pick = wanted => derived(glyph, glyph.contours.filter((_, k) => own.has(k) === wanted))
-      const rest = pick(false), column = kanjivgCut(pick(true)), [x0, , x1] = glyph.box
-      if (!rest.contours.length || column.box[2] - x0 >= most * (x1 - x0)) continue
+      const rest = pick(false), whole = pick(true), [x0, , x1] = glyph.box
+      if (!rest.contours.length || !whole.contours.length) continue
+      const column = kanjivgCut(whole)
+      if (column.box[2] - x0 >= most * (x1 - x0)) continue
       const target = mapped(column.box, glyph.box, region), room = mapped(rest.box, glyph.box, region)
       low = Math.min(low, room[1])
       high = Math.max(high, room[3])

@@ -969,14 +969,17 @@ def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
 
 
 def test_a_character_the_face_writes_in_rows_is_a_column_unless_several_hosts_hold_a_part_on_it():
-    def beside(owned, held, outer="麥"):
-        face = SimpleNamespace(font=SimpleNamespace(own=owned.__contains__), _index=({("⿺0", "麥"): held}, None))
+    def beside(owned, held, outer="麥", exclude=()):
+        held = [(char, (), (), 0) for char in held]
+        face = SimpleNamespace(exclude=set(exclude), font=SimpleNamespace(own=owned.__contains__), _index=({("⿺0", "麥"): held}, None))
         return compose.Composer._stands_beside(face, outer)
 
     assert {"麩", "麪", "麵"} <= set(compose.written_both_ways()["麥"])
     assert beside("麩麪麵", [])
-    assert beside("麩麪麵", ["one"])
-    assert not beside("麩麪麵", ["one", "two", "three"])
+    assert beside("麩麪麵", "甲")
+    assert not beside("麩麪麵", "甲乙丙")
+    assert beside("麩麪麵", "甲乙丙", exclude="甲")
+    assert not beside("麩麪麵", [], exclude="麩")
     assert not beside("麩麪", [])
     assert not beside("麩麪麵", [], "足")
     assert not beside("麩麪麵", [], ("⿱", "來", "夂"))

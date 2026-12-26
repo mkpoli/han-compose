@@ -3417,8 +3417,8 @@ class Composer:
         """Whether a character another region writes round a part with ⿺ stands beside it in this
         face, all but a stray few: 麥 in every face but Sans and Serif, whose 麩, 麪 and 麵 are rows."""
         chars = written_both_ways().get(outer, ()) if isinstance(outer, str) else ()
-        return (sum(map(self.font.own, chars)) >= KIN_OUTER_HOSTS
-                and len(self._index[0].get(("⿺0", outer), [])) < KIN_OUTER_HOSTS)
+        return (sum(self.font.own(char) for char in chars if char not in self.exclude) >= KIN_OUTER_HOSTS
+                and sum(entry[0] not in self.exclude for entry in self._index[0].get(("⿺0", outer), [])) < KIN_OUTER_HOSTS)
 
     def _drawn_out(self, outer: list[Placed], box: Box, region: Box) -> tuple[list[Placed], Box] | None:
         """A bare glyph at the lower left with its foot drawn out under the part in `box`, and the room
@@ -3431,7 +3431,10 @@ class Composer:
         if swept is None:
             return None
         opening = self._room("⿺", swept, region)
-        return swept, box if opening is None else (opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3]))
+        if opening is not None:
+            cut = opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3])
+            box = cut if cut[0] < cut[2] and cut[1] < cut[3] else opening
+        return swept, box
 
     def _tuck_sweep_upper(self, parts: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed] | None:
         """Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
