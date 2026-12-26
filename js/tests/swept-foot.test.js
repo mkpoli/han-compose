@@ -23,4 +23,12 @@ describe('the foot of a glyph', () => {
     const foot = footOf(mask((c, r) => hook(c, r) || (r >= 10 && r < 22 && c >= 60 && c < 137)))
     expect(foot?.start).toBeGreaterThanOrEqual(137)
   })
+
+  test('a foot flat right of its stem climbs beyond it, a bar does not', () => {
+    const stem = (c, r) => c >= 76 && c < 85 && r >= 60 && r < 150
+    const flat = (c, r) => c >= 76 && r >= 140 && r < 150
+    const climbing = (c, r) => c >= 40 && c < 76 && Math.abs(r - (145 - 0.9 * (76 - c))) <= 5
+    expect(footOf(mask((c, r) => stem(c, r) || flat(c, r) || climbing(c, r)))?.start).toBeGreaterThanOrEqual(85)
+    expect(footOf(mask((c, r) => stem(c, r) || (r >= 140 && r < 150)))).toBeNull()
+  })
 })
