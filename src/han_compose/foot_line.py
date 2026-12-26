@@ -30,6 +30,8 @@ DRAWN = 1.5
 LIFT, BLEND, LEAVES = 0.25, 2, 0.6
 #: The share of the foot its first slope is read over, and the slope from which a straight foot's is a stem's.
 NIB, UPRIGHT = 0.2, 4
+#: In how many steps the end of a level line and of a straight one is found, and how much of the way each goes.
+SETTLES = ((6, 1.0), (12, 0.4))
 #: The cells other ink keeps off the foot of a ㇏.
 CLEAR = 5
 #: In its own thicknesses, how far its tip stands over the foot of a hook and how thick it is still before
@@ -233,13 +235,15 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
         return moved, np.column_stack([(own * new).sum(axis=1), own[:, 0] * new[:, 1] - own[:, 1] * new[:, 0]])
 
     # The end turns with the stroke: the line is laid again until the foot reaches as far right and as
-    # low as it did.
+    # low as it did. A straight foot's toe goes on down its slope, and carries its end past where the
+    # line was moved to: its line is moved in shorter steps.
     edge = np.array([far, points[:, 1].min() + (0 if level is None else LIFT * thick)])
     to = line[-1, :2].copy()
-    for _ in range(6):
+    times, share = SETTLES[level is None]
+    for _ in range(times):
         target = _bent(start, way, to, level)
         moved, _ = drawn(target, along, off)
-        to = to + edge - [moved[:, 0].max(), moved[:, 1].min()]
+        to = to + share * (edge - [moved[:, 0].max(), moved[:, 1].min()])
         if to[0] <= start[0] + thick:
             return None
 

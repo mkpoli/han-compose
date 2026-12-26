@@ -17,7 +17,8 @@ export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 
  *  its first slope is read over (`nib`), and the slope from which a straight foot's is a stem's
  *  (`upright`); the cells other ink keeps off it (`clear`); and, in its own thicknesses, how far its
  *  tip stands over the foot of a hook and how thick it is still before the hook (`hook`, `even`), and
- *  how far the top edge of a hook climbs toward the tip (`climb`). */
+ *  how far the top edge of a hook climbs toward the tip (`climb`). The end of a level line and of a
+ *  straight one is found in so many steps, each so much of the way (`settles`). */
 const LINE = {
   step: 12,
   smooth: 3,
@@ -32,6 +33,10 @@ const LINE = {
   blend: 2,
   nib: 0.2,
   upright: 4,
+  settles: [
+    [6, 1],
+    [12, 0.4]
+  ],
   clear: 5,
   hook: 1.2,
   climb: 0.35,
@@ -273,17 +278,19 @@ export function footMap(
     return [cx - off * uy, cy + off * ux, tx * ux + ty * uy, tx * uy - ty * ux]
   }
   // The end turns with the stroke: the line is laid again until the foot reaches as far right and as
-  // low as it did.
+  // low as it did. A straight foot's toe goes on down its slope, and carries its end past where the line
+  // was moved to: its line is moved in shorter steps.
   const low = Math.min(...points.map((p) => p[1])) + (level === undefined ? 0 : LINE.lift * thick)
   let map,
     to = line.at(-1).slice(0, 2)
-  for (let i = 0; i < 6; i++) {
+  const [times, share] = LINE.settles[straight ? 1 : 0]
+  for (let i = 0; i < times; i++) {
     const target = bent(from, first, to, level)
     map = drawn(target, along(target))
     const moved = points.map(([x, y]) => map(x, y))
     to = [
-      to[0] + right - Math.max(...moved.map((p) => p[0])),
-      to[1] + low - Math.min(...moved.map((p) => p[1]))
+      to[0] + share * (right - Math.max(...moved.map((p) => p[0]))),
+      to[1] + share * (low - Math.min(...moved.map((p) => p[1])))
     ]
     if (to[0] <= from[0] + thick) return null
   }

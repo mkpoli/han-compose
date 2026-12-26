@@ -92,6 +92,15 @@ describe('a foot redrawn along its centre line', () => {
     }
   })
 
+  test('comes as low as it was where its toe is longer than its shank', () => {
+    const line = [300, 600].map((x) => [x, top(x) - tall / 2, (x - 300) / COS])
+    const map = footMap(
+      { turn: 300, end: 1000, line, thick: THICK },
+      { press: (x, y) => [300 + (x - 300) * 0.8, y], pressed: 0.8, points: stroke, style: 'regular' }
+    )
+    expect(Math.abs(Math.min(...stroke.map(([x, y]) => map(x, y)[1])) - low)).toBeLessThan(1)
+  })
+
   test('takes no line from a straight foot that begins in the stem turning into it', () => {
     const lined = (style, falls) => {
       // Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.

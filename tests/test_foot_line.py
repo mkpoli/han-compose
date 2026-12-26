@@ -78,6 +78,12 @@ def test_the_underside_of_a_straight_foot_runs_to_its_toe_without_a_dip():
     assert len(turn) and turn.max() < 1
 
 
+def test_a_straight_foot_comes_as_low_as_it_was_where_its_toe_is_longer_than_its_shank():
+    line = np.array([[x, top(x) - THICK / COS / 2, (x - 300) / COS] for x in (300, 600)])
+    redraw = foot_map(Spine(300, 1000, line, THICK), lambda x: 300 + (x - 300) * 0.8, 0.8, lambda x: x, STROKE, "regular")
+    assert abs(redraw(STROKE)[0][:, 1].min() - LOW) < 1
+
+
 def test_a_straight_foot_that_begins_in_the_stem_turning_into_it_has_no_line():
     def lined(style, falls):
         # Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.
