@@ -54,3 +54,8 @@ test('an outline that ends without a hook closes round no other part', () => {
   expect(sweptPart(glyph([flat, ...inside]), 450, constants)).toBeNull()
   expect(sweptPart(glyph([hooked, ...inside]), 450, constants)?.[0].origin).toBe('enclosure glyph X')
 })
+
+test('a foot with nothing over it but its own stem has no strokes to press', () => {
+  const foot = outline([0, 0, 1000, 0, 1000, 320, 950, 320, 950, 60, 80, 60, 80, 200, 0, 200])
+  expect(sweptPart(glyph([box(0, 100, 300, 1000), foot]), 260, { ...constants, STEM_SPAN: 300 })).toBeNull()
+})

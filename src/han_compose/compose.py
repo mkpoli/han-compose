@@ -3429,6 +3429,8 @@ class Composer:
         does not sweep under the part."""
         if len(outer) != 1 or not outer[0].origin.startswith("glyph"):
             return None
+        if "\u31c0" <= outer[0].origin.removeprefix("glyph ") <= "\u31ef":
+            return None  # A single stroke (㇃) sweeps already.
         swept = _lower_left_sweep(outer[0], box)
         if swept is None:
             return None
@@ -9043,7 +9045,7 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     # Its right end is the end of its foot. A stroke whose right end stands higher is an arm (豸, 身)
     # or a bar across the glyph (母).
     tip = contours[sweep][contours[sweep][:, 0] >= x1 - SWEEP_TIP[0] * (x1 - x0)]
-    if tip[:, 1].min() > y0 + SWEEP_TIP[1] * (y1 - y0):
+    if not len(tip) or tip[:, 1].min() > y0 + SWEEP_TIP[1] * (y1 - y0):
         return None
     # A counter pressed apart from the outline round it would fill in.
     if any(holds(contours[sweep], passed(c, placed.part.contours[k].ops)) for k, c in enumerate(contours) if k != sweep):
@@ -9094,6 +9096,9 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
 
     # A stem that is a stroke of its own over the foot (巴 in Noto Serif) keeps its width and moves with it.
     stems = {k for k, b in enumerate(boxes) if k != sweep and b[0] >= left and b[2] <= turn and b[1] < foot_box[3] < b[3]}
+    # A foot with nothing over it but its own stem has no strokes to press.
+    if len(stems) == len(contours) - 1:
+        return None
     # The other strokes pressed by their target box, so that weighting thickens their stems back.
     strokes = Part([at(c, lambda p: p) for k, c in enumerate(placed.part.contours) if k != sweep and k not in stems])
     box = strokes.box

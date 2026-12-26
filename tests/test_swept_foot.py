@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from han_compose import compose
 from han_compose.compose import Contour, Part, Placed, _swept
 from han_compose.swept_foot import SIZE, foot_of
 
@@ -71,3 +72,14 @@ def test_a_stroke_whose_right_end_stands_high_over_the_foot_is_an_arm():
     # 豸: the stroke falls to a hook at the foot, and an arm of it reaches the right edge above.
     body = outline((0, 0), (600, 0), (600, 640), (1000, 640), (1000, 720), (0, 720))
     assert _swept(glyph(body, box(100, 760, 900, 1000)), 450) is None
+
+
+def test_a_sweep_that_stops_short_of_the_right_edge_is_no_foot():
+    foot = outline((0, 0), (900, 0), (900, 320), (850, 320), (850, 60), (80, 60), (80, 200), (0, 200))
+    assert _swept(glyph(foot, box(40, 400, 1000, 1000)), 450) is None
+
+
+def test_a_foot_with_nothing_over_it_but_its_own_stem_has_no_strokes_to_press(monkeypatch):
+    foot = outline((0, 0), (1000, 0), (1000, 320), (950, 320), (950, 60), (80, 60), (80, 200), (0, 200))
+    monkeypatch.setattr(compose, "STEM_SPAN", 300)
+    assert _swept(glyph(box(0, 100, 300, 1000), foot), 260) is None
