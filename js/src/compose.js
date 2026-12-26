@@ -4138,6 +4138,7 @@ export class Composer {
         }
       }
       if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial) this.clearPressed(out)
       if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
@@ -10478,11 +10479,11 @@ export class Composer {
 
   /** A glyph round the lower left of another part, pressed left and its foot drawn out under that
    *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
-   *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
+   *  Null where `outer` is no single part taken whole from a glyph, the layout places nothing, or the glyph has no foot to
    *  sweep. */
   sweptUnder(children, outer, region) {
     if (!this.layout?.ops.includes('⿺') || !this.hosted || this.partial) return null
-    if (outer.length !== 1 || !outer[0].origin.startsWith('glyph')) return null
+    if (outer.length !== 1 || !/^(glyph|instance)/.test(outer[0].origin)) return null
     // A single CJK stroke (such as ㇉ in Noto Serif CJK) may carry several overlapping contours;
     // sweeping splits them apart as if it were a multi-stroke enclosure.
     if (typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])) return null
@@ -13914,6 +13915,25 @@ export class Composer {
     return resized
   }
 
+  /** What stands over a swept foot is drawn in from its left where the strokes pressed beside it, which
+   *  can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING` (`_clear_pressed`). Runs once
+   *  any weight is on the parts. */
+  clearPressed(out) {
+    const drawn = new Set(out)
+    for (const [outer, inner] of this.sweeps) {
+      if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p) || p.flips?.length)) continue
+      const [x0, , x1] = bounds(inner)
+      let spare = this.C.SQUEEZE * (x1 - x0)
+      // A stroke that hung over its edge is met only once it has moved.
+      for (let pass = 0; pass < 3; pass++) {
+        const short = Math.min(spare, PRESSED_CLEAR * this.C.FACING[0] - pressedGap(outer, inner))
+        if (!(short > 0)) break
+        squeeze(inner, 0, short, 0)
+        spare -= short
+      }
+    }
+  }
+
   /** The height a cut keeps in a stack band the layout has no usual box for: the height its own
    *  proportion gives at the band's width, where the band is taller than `HOST_EXTENT` times that;
    *  zero where the band already fits it. */
@@ -14025,13 +14045,16 @@ export class Composer {
       }
       if (closed) continue
       let gaps = facing(a, b, axis)
-      if (!gaps) continue
+      const swept = axis === 0 && [...a, ...b].some(p => p.origin?.startsWith('swept'))
+      if (!gaps && !swept) continue
       this.spaced.push([axis, a, b])
-      if (axis === 0 && gaps.min < least && gaps.median - gaps.min >= 25
+      if (axis === 0 && !swept && gaps.min < least && gaps.median - gaps.min >= 25
           && yieldFacingProtrusions(a, b, { least, stem: this.stem0[0][0] })) {
         gaps = facing(a, b, axis) ?? gaps
       }
-      const short = Math.max(C.FACING[axis] - gaps.median, least - gaps.min)
+      let short = gaps ? Math.max(C.FACING[axis] - gaps.median, least - gaps.min) : 0
+      // The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
+      if (swept) short = Math.max(short, SWEPT_CLEAR * least - reached(a, b))
       if (short <= 0) continue
       apart(a, b, axis, short, C.SQUEEZE)
     }
@@ -15942,6 +15965,50 @@ function facing(a, b, axis, size = 250) {
   gaps.sort((x, y) => x - y)
   const n = gaps.length, median = n % 2 ? gaps[(n - 1) / 2] : (gaps[n / 2 - 1] + gaps[n / 2]) / 2
   return { median: median * 1000 / size, min: gaps[0] * 1000 / size }
+}
+
+/** The gap what stands over a swept foot keeps to the strokes pressed beside it, in facing gaps, and the
+ *  lines above its own it is measured on, of 250 in the em. */
+const PRESSED_CLEAR = 0.4, PRESSED_LINES = 7
+
+/** The least gap from the ink of a swept glyph to the left edge of the part it holds, on its own line
+ *  and the lines of a facing gap above it, in font units (`_pressed_gap`). */
+export function pressedGap(outer, inner, size = 250) {
+  const ma = fill(groupRings(outer), size, EM_BOX), mb = fill(groupRings(inner), size, EM_BOX)
+  let least = Infinity
+  for (let r = 0; r < size; r++) {
+    let left = 0
+    while (left < size && !mb[r * size + left]) left++
+    if (left === size) continue
+    for (let up = 0; up <= Math.min(r, PRESSED_LINES); up++) {
+      let last = left - 1
+      while (last >= 0 && !ma[(r - up) * size + last]) last--
+      if (last >= 0) least = Math.min(least, Math.hypot(left - last, up))
+    }
+  }
+  return least * 1000 / size
+}
+
+/** The least gap a row with a swept part keeps in any direction, in least gaps of the face. */
+const SWEPT_CLEAR = 2
+
+/** The least distance from the right edge of one group to the left edge of the next in any direction,
+ *  in font units; nothing or under where they overlap (`_reached`). */
+export function reached(a, b, size = 250) {
+  const right = new Array(size).fill(-1), left = new Array(size).fill(-1)
+  const ma = fill(groupRings(a), size, EM_BOX), mb = fill(groupRings(b), size, EM_BOX)
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    if (ma[r * size + c]) right[r] = c
+    if (mb[r * size + c] && left[r] < 0) left[r] = c
+  }
+  let least = Infinity
+  for (let r = 0; r < size; r++) for (let q = 0; q < size && right[r] >= 0; q++) {
+    if (left[q] < 0) continue
+    const across = left[q] - right[r], apart = Math.abs(q - r)
+    if (across > 0) least = Math.min(least, Math.hypot(across, apart))
+    else least = Math.min(least, apart || across)
+  }
+  return least * 1000 / size
 }
 
 /**

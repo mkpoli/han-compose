@@ -1,7 +1,11 @@
 """The foot of a glyph found from its mask; `js/tests/swept-foot.test.js` holds the same cases."""
 
-import numpy as np
+from types import SimpleNamespace
 
+import numpy as np
+import pytest
+
+from han_compose import compose
 from han_compose.swept_foot import SIZE, foot_of
 
 R, C = np.mgrid[:SIZE, :SIZE]
@@ -28,6 +32,37 @@ def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():
     hook = (R >= 145) & low & (C >= 125) | (C >= 125) & (C < 137) & (R >= 10) & low | (C >= 150) & (R >= 120) & low
     foot = foot_of(hook | (R >= 10) & (R < 22) & (C >= 60) & (C < 137))
     assert foot is not None and foot.start >= 137
+
+
+@pytest.mark.parametrize("origin, swept", [("glyph 反", True), ("instance 䡊", True), ("learned 飯", False)])
+def test_an_outer_part_cut_whole_from_a_character_is_swept_as_its_glyph_is(monkeypatch, origin, swept):
+    # 反 in ⿰饣⿺反口 is taken from 䡊, where it fits the narrow cell better than the glyph does.
+    contour = compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, *[np.array([(400, 0), (900, 0), (900, 800), (400, 800)], float)] * 2)
+    part = compose.Part([contour])
+    outer = compose.Placed(part, part.box, part.box, origin=origin)
+    c = compose.Composer(None, {})
+    c.font = SimpleNamespace(style=SimpleNamespace(name="sans"))
+    c.layout, held = object(), (650, 200, 900, 700)
+    c._learned_boxes = lambda op, keys, region: [part.box, held]
+    monkeypatch.setattr(compose, "_swept_foot", lambda placed, edge, style: [placed])
+    assert c._swept_under(["反", "口"], [outer], part.box) == (([outer], held) if swept else None)
+
+
+def box(x0, y0, x1, y1):
+    contour = compose.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, *[np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)] * 2)
+    part = compose.Part([contour])
+    return [compose.Placed(part, part.box, part.box)]
+
+
+def test_the_foot_under_the_held_part_is_no_stroke_beside_it():
+    outer = box(100, 100, 400, 800) + box(400, 100, 900, 160)
+    assert abs(compose._pressed_gap(outer, box(440, 300, 800, 700)) - 40) < 5
+
+
+def test_a_row_is_as_near_as_the_next_line_brings_it():
+    # A bar over the head of a stroke: no line holds both, and 40 apart across and 20 down.
+    assert abs(compose._reached(box(100, 500, 400, 540), box(440, 100, 480, 480)) - np.hypot(40, 20)) < 7
+    assert compose._reached(box(100, 100, 400, 540), box(380, 100, 480, 480)) <= 0
 
 
 def test_a_stem_over_a_low_hook_ends_the_foot_and_a_closed_box_has_none():

@@ -71,13 +71,14 @@ def fake_composer(placed):
         _cancel_transforms = _normalize_repeated_grids = _standalone_repeated_grid = lambda self, tree: tree
         _standalone_pyramid = _standalone_expanded_overlay = lambda self, tree: tree
         face=(0,0,100,100);by_sequence={'⿷匚斤':'匠'};reuse=True;exclude={'匠'}  # noqa: RUF012 - read-only fixtures on a stand-in class
-        standalone=True;hosted=True;weighted=True;guide=None;rerank=False;_beside=None;_beside_rows={};_columns=[];_spaced=[];_shared_frames=set();_shared_off=False  # noqa: RUF012 - cleared by compose, never shared between tests
+        standalone=True;hosted=True;weighted=True;guide=None;rerank=False;_beside=None;_beside_rows={};_columns=[];_spaced=[];_held_over=[];_shared_frames=set();_shared_off=False  # noqa: RUF012 - cleared by compose, never shared between tests
         font=NS(own=lambda ch:True)
         def _respelled(self,t):return t
         def _node(self,*a,**kw):return placed
         def _instances(self,*a,**kw):calls.append('instances');return [(None,None,'甲')]*C.HELD_OFTEN
         def _unhosted(self,*a):return False
         def _alone(self,*a,**kw):calls.append('alone');return replacement
+        def _clear_pressed(self,p):pass
         def _balance(self,p):calls.append(('balance',p))
         def _clear(self,p):pass
     return Fake(),replacement,calls
