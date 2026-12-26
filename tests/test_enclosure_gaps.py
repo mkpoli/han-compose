@@ -1,6 +1,12 @@
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import compose_ids
 from han_compose._raster import grown_mask
 from han_compose.enclosure_gaps import enclosure_gaps, gap_index
 
@@ -51,3 +57,25 @@ def test_a_frame_open_on_a_closed_side_has_no_gap():
 @pytest.mark.parametrize(("note", "index"), [("0", 0), ("12", 12), ("-1", None), ("x", None), ("1:", None), ("", None), ("１", None)])
 def test_only_a_plain_number_names_a_gap(note, index):
     assert gap_index(note) == index
+
+
+def lies(seq: str, style: str) -> list[tuple[float, float]]:
+    """The middle of each held part, as shares of the frame's box, y up."""
+    frame, *held = compose_ids._composer(style).compose(seq)
+    x0, y0, x1, y1 = frame.target
+    return [(((p.target[0] + p.target[2]) / 2 - x0) / (x1 - x0), ((p.target[1] + p.target[3]) / 2 - y0) / (y1 - y0)) for p in held]
+
+
+@pytest.mark.parametrize("style", ["sans", "woodblock", "fangsong"])
+def test_a_part_goes_in_the_gap_its_number_names(style):
+    (_, upper), = lies("⿴[0]日丶", style)
+    (_, lower), = lies("⿴[1]日丶", style)
+    assert upper > 0.55 > 0.5 > lower
+    (left, _), (middle, _), (right, _) = (lies(f"⿵[{k}]⺵丶", style)[0] for k in range(3))
+    assert left < 0.35 < middle < 0.65 < right
+
+
+@pytest.mark.parametrize("style", ["sans", "woodblock", "fangsong"])
+def test_nested_numbers_are_counted_on_the_bare_frame(style):
+    (_, mouth), (_, bar) = lies("⿴[1]⿴[0]日口一", style)
+    assert mouth > 0.55 and bar < 0.45
