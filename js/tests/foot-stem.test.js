@@ -1,7 +1,7 @@
 // The foot of a glyph is drawn out under a part only where it rises by a stem at its left, and a part
 // inside a larger character is framed as the face frames it at full size.
 import { expect, test } from 'bun:test'
-import { Composer, sweptPart } from '../src/compose.js'
+import { Composer, formsRow, sweptPart } from '../src/compose.js'
 import { placed } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
 
@@ -58,4 +58,11 @@ test('an outline that ends without a hook closes round no other part', () => {
 test('a foot with nothing over it but its own stem has no strokes to press', () => {
   const foot = outline([0, 0, 1000, 0, 1000, 320, 950, 320, 950, 60, 80, 60, 80, 200, 0, 200])
   expect(sweptPart(glyph([box(0, 100, 300, 1000), foot]), 260, { ...constants, STEM_SPAN: 300 })).toBeNull()
+})
+
+test('a whole glyph stands beside the part it holds only where the two form a row', () => {
+  const at = (...targets) => targets.map(target => ({ origin: 'glyph X', target }))
+  expect(formsRow(at([49, 32, 447, 727], [483, -120, 948, 879]))).toBe(true)
+  expect(formsRow(at([49, 32, 948, 879], [483, 100, 700, 500]))).toBe(false)
+  expect(formsRow(at([49, 32, 447, 727]))).toBe(false)
 })

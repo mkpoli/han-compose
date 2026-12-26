@@ -6723,7 +6723,7 @@ export class Composer {
     if (gated || (!atRoot && this.hosted && this.layout?.ops.includes(op) && op === '⿺'
       && this.hasHosts(op, children) && this.lacksFoot(children, region))) {
       const laid = this.learned(op, children, null, true, crown)?.flat()
-      if (laid?.length && (gated || !isBareGlyph(laid.slice(0, 1)))) {
+      if (laid?.length && (gated || !isBareGlyph(laid.slice(0, 1)) || formsRow(laid))) {
         const whole = union(laid.map(p => p.target))
         return laid.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
       }
@@ -16185,6 +16185,12 @@ const widest = contours => {
 
 /** Whether a part is drawn as one whole glyph of its own. */
 const isBareGlyph = group => group.length === 1 && group[0].origin.startsWith('glyph')
+
+/** Whether the first part ends left of the middle of the others, as in a row. */
+export const formsRow = ([outer, ...held]) => {
+  const box = held.length ? union(held.map(p => p.target)) : null
+  return !!box && outer.target[2] <= (box[0] + box[2]) / 2
+}
 
 /** How far right the strokes over a drawn-out foot may stand: up to `edge`. Where that leaves them under
  *  a quarter of the glyph they keep the share a sweep presses them to. */

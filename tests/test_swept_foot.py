@@ -3,7 +3,7 @@
 import numpy as np
 
 from han_compose import compose
-from han_compose.compose import Contour, Part, Placed, _swept
+from han_compose.compose import Contour, Part, Placed, _forms_row, _swept
 from han_compose.swept_foot import SIZE, foot_of
 
 R, C = np.mgrid[:SIZE, :SIZE]
@@ -83,3 +83,12 @@ def test_a_foot_with_nothing_over_it_but_its_own_stem_has_no_strokes_to_press(mo
     foot = outline((0, 0), (1000, 0), (1000, 320), (950, 320), (950, 60), (80, 60), (80, 200), (0, 200))
     monkeypatch.setattr(compose, "STEM_SPAN", 300)
     assert _swept(glyph(box(0, 100, 300, 1000), foot), 260) is None
+
+
+def test_a_whole_glyph_stands_beside_the_part_it_holds_only_where_the_two_form_a_row():
+    def at(*targets):
+        return [Placed(Part([box(0, 0, 1, 1)]), (0, 0, 1, 1), t, native=1000, origin="glyph X") for t in targets]
+
+    assert _forms_row(at((49, 32, 447, 727), (483, -120, 948, 879)))
+    assert not _forms_row(at((49, 32, 948, 879), (483, 100, 700, 500)))
+    assert not _forms_row(at((49, 32, 447, 727)))

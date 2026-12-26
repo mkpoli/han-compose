@@ -5959,7 +5959,7 @@ class Composer:
             # A lower-left part whose own glyph has no foot to draw out is laid out at full size and set into
             # its cell whole, where a character of the face shows how it stands with another: 麵 for 麥.
             laid = self._learned(op, children)
-            if laid and not _is_bare_glyph(laid[:1]):
+            if laid and (not _is_bare_glyph(laid[:1]) or _forms_row(laid)):
                 lows, highs = zip(*((p.target[:2], p.target[2:]) for p in laid))
                 whole = (*map(min, zip(*lows)), *map(max, zip(*highs)))
                 for p in laid:
@@ -9011,6 +9011,12 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
 def _is_bare_glyph(group: list[Placed]) -> bool:
     """Whether a part is drawn as one whole glyph of its own."""
     return len(group) == 1 and group[0].origin.startswith("glyph")
+
+
+def _forms_row(parts: list[Placed]) -> bool:
+    """Whether the first part ends left of the middle of the others, as in a row."""
+    held = [p.target for p in parts[1:]]
+    return bool(held) and parts[0].target[2] <= (min(b[0] for b in held) + max(b[2] for b in held)) / 2
 
 
 def _lower_left_sweep(glyph: Placed, box: Box) -> list[Placed] | None:
