@@ -145,14 +145,6 @@ export const RULES = Object.freeze([
     description: 'Hard-coded 28% left column and 𤣩 glyph swap for root ⿰王… compounds.',
   },
   {
-    id: 'water-frame',
-    category: 'layout',
-    ops: ['⿰', '⿵'],
-    witnesses: ['⿰氵⿵冂并'],
-    retirable: true,
-    description: 'Hard-coded gap and 0.88×0.93 frame scale for ⿰氵⿵… compounds (𭰲).',
-  },
-  {
     id: 'gao-mouth',
     category: 'layout',
     ops: ['⿳', '⿵'],
