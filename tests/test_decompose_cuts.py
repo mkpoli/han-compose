@@ -486,3 +486,20 @@ def test_a_neighbours_tip_left_on_a_cut_is_removed():
     hole.light = hole.light[::-1]
     stroke = C.Part([ring, hole, box(590, 400, 800, 470)])
     assert len(D.without_stray_tips([stroke, cut[1]], C.parse("⿰口大"), glyph, {"口": 2, "大": 1}.get)[0].contours) == 3
+
+    # Stacked, the upper piece meets its neighbour at its foot: y runs upwards.
+    upper, lower = box(0, 400, 800, 800), box(100, 0, 700, 330)
+    foot, head = box(380, 330, 420, 410), box(380, 790, 420, 860)
+    stack, joined = C.parse("⿱木大"), C.Part([upper, box(100, 0, 700, 410)])
+    assert len(D.without_stray_tips([C.Part([upper, foot]), C.Part([lower])], stack, joined, count)[0].contours) == 1
+    assert len(D.without_stray_tips([C.Part([upper, head]), C.Part([lower])], stack, joined, count)[0].contours) == 2
+
+
+def test_outline_counts_come_from_the_design_of_the_host():
+    """TW-Kai is one design in several files; a glyph of another design tells nothing of its outlines."""
+    files = {"木": "kai", "𣘺": "kai-b", "鿰": "other", "大": None}
+    font = SimpleNamespace(source_sha256=files.get, glyph=lambda char: SimpleNamespace(contours=[1, 2]))
+    cutter = D.DecomposeCutter(font, None, {}, designs={"kai": "tw-kai", "kai-b": "tw-kai", "other": "jigmo"})
+    assert cutter._outlines("木", "𣘺") == 2
+    assert cutter._outlines("鿰", "𣘺") == 0
+    assert cutter._outlines("大", "大") == 0
