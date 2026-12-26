@@ -10525,15 +10525,22 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], this.pressedEdge(outer[0], held), this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part, and
+   *  no less than the share of the glyph a sweep presses them to, where the layout wants the part farther left. */
+  pressedEdge(glyph, box) {
+    const [x0, , x1] = drawnBox(glyph)
+    return Math.max(box[0] - this.C.FACING[0], x0 + this.C.SWEEP_PRESSED * (x1 - x0))
   }
 
   /** The glyph `outer` draws at the lower left with its foot drawn out under the part in `box`, and that
    *  box cut to the room the foot leaves it. Null where the glyph has no foot to draw out. */
   footUnder(outer, group, box, region) {
     if (typeof outer === 'string' && /[\u31C0-\u31EF]/.test(outer)) return null
-    const swept = lowerLeftSweep(group[0], box[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(outer)))
+    const swept = lowerLeftSweep(group[0], this.pressedEdge(group[0], box), this.C, this.tailForm(keyOf(outer)))
     if (!swept) return null
     const opening = this.room('⿺', swept, region)
     const cut = opening && [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
@@ -16124,6 +16131,9 @@ export function sweptPart(p, edge, C, tail = null) {
   // `turn` and `end`, where the foot is drawn out.
   const dx = pts.map((x, i) => i % 2 ? 0 : x <= turn ? shift : x <= end ? start + (x - turn) * (end - start) / (end - turn) - x : 0)
   const drawnOut = points => points.map((value, i) => value + dx[i])
+  // A stem that is a stroke of its own over the foot (巴 in Noto Serif) keeps its width and moves with it.
+  const stems = boxes.map((b, k) => k !== sweep && b[0] >= left && b[2] <= turn && b[1] < boxes[sweep][3] && b[3] > boxes[sweep][3])
+  const moved = points => points.map((value, i) => i % 2 ? value : value + shift)
   const [sx, sy] = scaleOf(p)
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
@@ -16137,10 +16147,10 @@ export function sweptPart(p, edge, C, tail = null) {
     return { ops: c.ops, light: map(c.light), heavy: map(c.heavy), width: [own[0] * sx, own[1] * sy],
       scaled: [baked[0] * sx, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
   }
-  const strokes = derived(p.part, p.part.contours.filter((_, k) => k !== sweep).map(c => at(c, q => q)))
+  const strokes = derived(p.part, p.part.contours.filter((_, k) => k !== sweep && !stems[k]).map(c => at(c, q => q)))
   const box = strokes.box
   const pressedBox = [x0 + (box[0] - x0) * pressed, box[1], x0 + (box[2] - x0) * pressed, box[3]]
-  const drawn = derived(p.part, [at(p.part.contours[sweep], drawnOut)])
+  const drawn = derived(p.part, [at(p.part.contours[sweep], drawnOut), ...p.part.contours.filter((_, k) => stems[k]).map(c => at(c, moved))])
   return [placed(strokes, strokes.box, pressedBox, p.native, `swept ${p.origin}`, p.weight),
     placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
