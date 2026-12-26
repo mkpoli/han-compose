@@ -335,3 +335,32 @@ def test_a_part_the_layout_reads_under_another_name_counts_as_seen(monkeypatch) 
     model = SimpleNamespace(tables={"all": L.Table.of(ROWS)}, table_for=lambda _: "all")
     assert all(L.LayoutModel.saw(model, c, place, kid) for place, kid in (("L", "人"), ("L", "亻"), ("R", "⿰口丁")))
     assert not L.LayoutModel.saw(model, c, "L", "龍")
+
+
+@pytest.mark.parametrize(("inner", "room", "origin"), [
+    ("一", (30, 0, 60, 60), "glyph 一"),
+    ("一", (0, 0, 90, 12), "teacher donor"),
+    ("B", (30, 0, 60, 60), "teacher donor"),
+])
+def test_a_stroke_of_a_teacher_is_not_squeezed_into_another_enclosing_parts_room(monkeypatch, inner, room, origin):
+    c, boxes, _, _, _ = teacher_composer(monkeypatch, "⿸", 0, 25)
+    points = np.array([(0, 0), (100, 0), (100, 10), (0, 10)], dtype=float)
+    bar = C.Part([C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, points, points.copy())])
+    teacher = C.Host("donor", [SimpleNamespace(box=boxes[0]), bar], c.face, 10)
+    monkeypatch.setattr(c, "_template", lambda *args, **kwargs: (teacher, [False, True]))
+    monkeypatch.setattr(c, "_room", lambda *args, **kwargs: room)
+    monkeypatch.setattr(c, "_shares", lambda *args, **kwargs: pytest.fail("shared"))
+    monkeypatch.setattr(c, "_host", lambda *args, **kwargs: None)
+    c.font = SimpleNamespace(glyph=lambda _: bar, stem=[[10.0]])
+    seen = []
+    monkeypatch.setattr(C, "_fit_inside", lambda outer, held, *args, **kwargs: seen.append(held[0].origin) or True)
+    c._node(("⿸", "A", inner), c.face, at_root=True)
+    assert seen[0] == origin
+
+
+def test_an_enclosing_stroke_of_a_teacher_fills_its_place_at_any_proportions(monkeypatch):
+    c, _, source, _, _ = teacher_composer(monkeypatch, "⿸", 1, 25)
+    teacher = C.Host("donor", [source, SimpleNamespace(box=(30, 0, 100, 70))], c.face, 10)
+    monkeypatch.setattr(c, "_template", lambda *args, **kwargs: (teacher, [True, False]))
+    result = c._node(("⿸", "丿", "B"), (0, 0, 300, 900))
+    assert result[0].origin == "teacher donor" and result[0].target == (0, 0, 300, 900)

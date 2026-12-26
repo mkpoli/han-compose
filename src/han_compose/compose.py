@@ -5948,7 +5948,11 @@ class Composer:
                 # The teacher's room was left by another enclosing part: the room is found in this one.
                 box = self._room(op, groups[0], region) or box
                 inner_room = box
-            if same[i]:
+                # A stroke squeezed into that room becomes a wedge: 一 of 与 in ⿺⿱止口一.
+                squeezed = _is_stroke(child) and self._stretch(piece.box, box) > STRETCH
+            else:
+                squeezed = False
+            if same[i] and not squeezed:
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
