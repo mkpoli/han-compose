@@ -89,6 +89,28 @@ function sampleProfile(profile, ty) {
   return profile[i] * (1 - t) + profile[i + 1] * t
 }
 
+/** The widest a bar's serif is, in heights of the bar with it. */
+const BAR_END = 1.8
+/**
+ * Where the end of a horizontal bar starts on `side`, in the contour's own units, or null for a contour
+ * that is no bar. A bar gives way by growing shorter: its serif moves whole, as squeezing the
+ * tip alone would blunt it.
+ * @param {ArrayLike<number>} points
+ * @param {'right' | 'left'} side
+ * @param {number} sx
+ * @param {number} sy
+ */
+function barEnd(points, side, sx, sy) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (let i = 0; i < points.length; i += 2) {
+    x0 = Math.min(x0, points[i]); x1 = Math.max(x1, points[i])
+    y0 = Math.min(y0, points[i + 1]); y1 = Math.max(y1, points[i + 1])
+  }
+  const reach = BAR_END * (y1 - y0) * sy / sx
+  if (x1 - x0 < 2 * reach) return null
+  return side === 'right' ? x1 - reach : x0 + reach
+}
+
 /**
  * Retract protruding points of `group` horizontally along its facing side (`side === 'right'`
  * pulls right-facing tips leftward; `side === 'left'` pushes left-facing tips rightward).
@@ -132,17 +154,33 @@ function retractGroup(group, side, profile, stem) {
       /** @type {Float64Array | null} */
       let outH = null
 
+      const end = barEnd(srcL, side, sx, sy)
+      /** How far a point at `tx` is into the zone the drawing back is spread over, from 0 to 1. @param {number} tx */
+      const into = tx => Math.min(1, Math.max(0, side === 'right'
+        ? (tx - anchor) / Math.max(tx1 - anchor, 1)
+        : (anchor - tx) / Math.max(anchor - tx0, 1)))
+      // A bar's end moves as far as its tip would: one that stops short of the zone stays.
+      let whole = 0, tip = 0
+      if (end != null) {
+        for (let i = 0; i < srcL.length; i += 2) {
+          if (side === 'right' ? srcL[i] < end : srcL[i] > end) continue
+          whole = Math.max(whole, Math.min(sampleProfile(profile, ty0 + (srcL[i + 1] - sy0) * sy), cap))
+          tip = Math.max(tip, into(tx0 + (srcL[i] - sx0) * sx))
+        }
+        whole *= tip
+        if (whole < 0.5) whole = 0
+      }
+      const stop = end == null ? 0 : tx0 + (end - sx0) * sx
       for (let i = 0; i < srcL.length; i += 2) {
         const tx = tx0 + (srcL[i] - sx0) * sx
         const ty = ty0 + (srcL[i + 1] - sy0) * sy
+        const ending = end != null && (side === 'right' ? srcL[i] >= end : srcL[i] <= end)
         const d = Math.min(sampleProfile(profile, ty), cap)
-        if (d < 0.5) continue
-        const frac = side === 'right'
-          ? (tx - anchor) / Math.max(tx1 - anchor, 1)
-          : (anchor - tx) / Math.max(anchor - tx0, 1)
-        if (frac <= 0) continue
-        const clamped = Math.min(frac, 1)
-        const deltaTx = (side === 'right' ? -1 : 1) * d * clamped
+        let by = ending ? whole : d < 0.5 ? 0 : d * into(tx)
+        // The shaft gives way to the end moving into it, or the outline would fold over itself.
+        if (whole && !ending) by = Math.max(by, whole - Math.abs(stop - tx))
+        if (by <= 0) continue
+        const deltaTx = (side === 'right' ? -1 : 1) * by
         const deltaSx = deltaTx / sx
         if (!outL) {
           outL = Float64Array.from(srcL)

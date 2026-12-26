@@ -158,6 +158,8 @@ const siblingForm = (part, form, place) => {
  *  faces export 13 or more of 鬼, which beat a borrowed frame, and at most 3 of the others. */
 const FEW_CUTS = 3
 
+/** How far past the most its cut may stretch the band of a top may be and still be cut down to it. */
+const TOP_OVER = 1.35
 /** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
  *  Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
 const FRAGMENT = 1 / 3
@@ -9680,8 +9682,9 @@ export class Composer {
       // An operand the layout has no usual box for has no learned evidence for its band: the network
       // reads its shape alone and can stretch a flat top far past the proportion the font draws it
       // with. Keep the cut's own proportion along the stack and give the rest to the operand below
-      // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it).
-      if (op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
+      // (卝 over 干, as 咩 and 羋 set the cap wide and the body below it). A cut borrowed from the foot
+      // of another character (丰 in 𡵞) is as flat as a foot is, which says nothing of a top.
+      if ((!drawn.op || drawn.i == null || this.slot(drawn.op, drawn.i) === this.slot(op, i)) && op in this.AXIS && this.AXIS[op] === 1 && children.length === 2 && i === 0
         && !this.fromCuts.has(box) && !isComponentForm(keyOf(child), this.fontStyle) && !this.rec(this.strokeProxy(child, this.slot(op, 0)) ?? keyOf(child))?.u?.[this.slot(op, 0)]) {
         const natural = this.cutBand(box, source.box)
         if (natural > 0 && natural < box[3] - box[1]) {
@@ -9753,6 +9756,35 @@ export class Composer {
         if (srcH > 0 && boxH > srcH) {
           const cy = (box[1] + box[3]) / 2
           box = [box[0], cy - srcH / 2, box[2], cy + srcH / 2]
+        }
+      }
+      // Nor widen a lone stem past its donor's: it is as wide as its stroke.
+      if (this.AXIS[op] === 1 && (child === '丨' || child === '㇑')) {
+        const srcW = source.box[2] - source.box[0]
+        if (srcW > 0 && box[2] - box[0] > srcW) {
+          const cx = (box[0] + box[2]) / 2
+          box = [cx - srcW / 2, box[1], cx + srcW / 2, box[3]]
+        }
+        // It starts under the ink above it: predicted boxes may overlap, as those of 日 and 丨 do.
+        if (i > 0) {
+          const size = 250, unit = (EM_BOX[3] - EM_BOX[1]) / size, ink = fill(groupRings(groups.flat()), size, EM_BOX)
+          const from = Math.max(0, Math.floor((box[0] - EM_BOX[0]) / unit)), to = Math.min(size, Math.ceil((box[2] - EM_BOX[0]) / unit))
+          let low = -1
+          for (let r = 0; r < size; r++) for (let c = from; c < to; c++) if (ink[r * size + c]) { low = r; break }
+          const under = low < 0 ? Infinity : EM_BOX[3] - (low + 1) * unit, top = under - this.facingLeast(1)
+          if (under < box[3] && top - box[1] > 0.4 * (box[3] - box[1])) box = [box[0], box[1], box[2], top]
+        }
+      }
+      // A flat top cut (罒 in 遝) that would be drawn too tall for its band stops at the most it may stretch,
+      // and the part below takes the rest: without the band, the stack would share its height by ink
+      // alone and draw the top taller still.
+      if (op === '⿱' && i === 0 && children.length === 2 && typeof child === 'string') {
+        const tallest = C.STRETCH * (box[2] - box[0]) * (source.box[3] - source.box[1]) / Math.max(source.box[2] - source.box[0], 1)
+        const over = (box[3] - box[1]) / tallest
+        if (over > 1 && over <= TOP_OVER) {
+          const low = box[3] - tallest * 0.999
+          boxes[1] = [boxes[1][0], boxes[1][1], boxes[1][2], boxes[1][3] + low - box[1]]
+          box = [box[0], low, box[2], box[3]]
         }
       }
       const hostStretch = op in this.AXIS ? stretchOf(source.box, box) : 0
@@ -11365,8 +11397,56 @@ export class Composer {
     for (const group of SIBLING_VARIANT_GROUPS) {
       const sites = siblingGroupSites(node, group)
       if (!sites) continue
-      const found = this.siblingForGroup(node, region, sites, group)
+      const found = this.siblingForGroup(node, region, sites, group) ?? this.siblingSeats(node, region, sites, group)
       if (found) return found
+    }
+    return null
+  }
+
+  /** A sibling's operands as its cuts are filed: as characters where they have one (復 as ⿰彳复),
+   *  and under the twin spelling of a radical (紋 as ⿰糸文). @param {any} sibTree */
+  siblingTwin(sibTree) {
+    const collapsed = sibTree.slice(1).map((/** @type {any} */ child) => Array.isArray(child)
+      ? this.bySequence(keyOf(child)) ?? child : SIBLING_RADICAL_TWINS[child] ?? child)
+    return Object.assign([sibTree[0], ...collapsed], sibTree.note ? { note: sibTree.note } : {})
+  }
+
+  /** The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for ⿰⿱𫜹⺝攵,
+   *  𡕨 for ⿳亠吕夂). The operands it shares with `node` are cut from it, as they were designed to
+   *  stand together; cuts of other characters set in the same boxes run into each other. A pair the
+   *  learned layout knows in both places is left to it.
+   *  @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
+  siblingSeats(node, region, sites, group) {
+    const op = node[0], children = node.slice(1)
+    if (!(op in this.AXIS)) return null
+    if (children.length === 2 && children.every((/** @type {any} */ child, /** @type {number} */ i) => this.laidOut(op, i, child))) return null
+    for (const { sibTree } of siblingGroupCandidates(node, sites, group)) {
+      for (const tree of [sibTree, this.siblingTwin(sibTree)]) {
+        const named = this.bySequence(keyOf(tree))
+        if (!named || this.excluded(named) || this.own(named)) continue
+        const hosts = tree.slice(1).map((/** @type {any} */ child, /** @type {number} */ i) =>
+          this.hostsOf(keyOf(child), this.slot(op, i), true).find(h => h.h === named && h.d === 0 && h.op === op && h.fr && this.cutOf(h)))
+        if (!hosts.every(Boolean)) continue
+        const wanted = new Set(sites.filter(({ path }) => path.length === 1).map(({ path }) => path[0]))
+        const changed = new Set(sites.map(({ path }) => path[0]))
+        /** @type {any[][]} */
+        const groups = []
+        let described = false
+        for (let i = 0; i < children.length; i++) {
+          const child = children[i], others = children.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i)
+          const seat = mapped(this.pieceOf(hosts[i]).box, hosts[i].fr, region)
+          const leaf = wanted.has(i) ? this.placeSiblingLeaf(op, i, child, others, seat, i ? groups.at(-1)?.at(-1) : null) : null
+          if (leaf) { groups.push([leaf]); continue }
+          // An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
+          if (changed.has(i)) { described = true; groups.push(this.node(child, seat)); continue }
+          const piece = this.pieceOf(hosts[i])
+          groups.push([placed(piece, piece.box, seat, this.ink(named), `host ${named}`)])
+        }
+        // A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
+        // beside 彳), so the row is spaced as any other.
+        if (described) this.space(this.AXIS[op], groups, true, true, children)
+        return groups.flat()
+      }
     }
     return null
   }
@@ -11441,11 +11521,7 @@ export class Composer {
   /** @param {any} node @param {number[]} region @param {{ path: number[], leaf: string }[]} sites @param {readonly string[]} group */
   siblingForGroup(node, region, sites, group) {
     for (const { sibTree, repl } of siblingGroupCandidates(node, sites, group)) {
-      // A host's cuts are filed under its operands as characters where they have one (復 as ⿰彳复),
-      // and under the twin spelling of a radical (紋 as ⿰糸文).
-      const collapsed = sibTree.slice(1).map((/** @type {any} */ child) => Array.isArray(child)
-        ? this.bySequence(keyOf(child)) ?? child : SIBLING_RADICAL_TWINS[child] ?? child)
-      const twinTree = Object.assign([sibTree[0], ...collapsed], sibTree.note ? { note: sibTree.note } : {})
+      const twinTree = this.siblingTwin(sibTree)
       let sibChar = null
       /** @type {any[]} */
       let rootHosts = []

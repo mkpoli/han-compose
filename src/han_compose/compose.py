@@ -60,6 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .contextual_yield import SPREAD, yield_facing
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -5948,6 +5949,8 @@ class Composer:
                 box = self._room(op, groups[0], region) or box
                 inner_room = box
             if same[i]:
+                if AXIS.get(op) == 1 and child in ("丨", "㇑"):
+                    box = self._stem_seat(piece.box, box, groups)
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
@@ -6362,6 +6365,8 @@ class Composer:
                 across = 1 - AXIS[op]
                 box = (yen_spread(source.box, box) if child == "円" and op == "⿱"
                        else tuple(source.box[k] if k % 2 == across else box[k] for k in range(4)))
+            if AXIS.get(op) == 1 and child in ("丨", "㇑"):
+                box = self._stem_seat(source.box, box, groups)
             if op in AXIS and self._stretch(source.box, box) > STRETCH:
                 glyph_fn = getattr(self.font, "glyph", None)
                 own = glyph_fn(child) if glyph_fn is not None and isinstance(child, str) and child not in self.exclude else None
@@ -6414,6 +6419,29 @@ class Composer:
                 and _collision(groups[0], groups[1], self.face, size=256) <= COLLIDE):
             return _FittedEnclosure(placed)
         return placed
+
+    def _stem_seat(self, source: Box, box: Box, above: list[list[Placed]]) -> Box:
+        """The box of a lone stem in a stack: never wider than its donor's, as it is as wide as its
+        stroke, and starting under the ink of `above`, which a predicted box may reach into (日 and 丨)."""
+        width = source[2] - source[0]
+        if 0 < width < box[2] - box[0]:
+            middle = (box[0] + box[2]) / 2
+            box = (middle - width / 2, box[1], middle + width / 2, box[3])
+        held = [p for group in above for p in group]
+        if not held:
+            return box
+        ink = _facing_masks(held, [])[0]
+        size = ink.shape[0]
+        unit = (FACING_BOX[3] - FACING_BOX[1]) / size
+        start = max(0, math.floor((box[0] - FACING_BOX[0]) / unit))
+        rows = np.flatnonzero(ink[:, start:max(start, math.ceil((box[2] - FACING_BOX[0]) / unit))].any(1))
+        if not len(rows):
+            return box
+        under = FACING_BOX[3] - (int(rows[-1]) + 1) * unit
+        top = under - getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[1]
+        if under < box[3] and top - box[1] > 0.4 * (box[3] - box[1]):
+            box = (box[0], box[1], box[2], top)
+        return box
 
     def _pair_horizontal_donors(self, children: list[Node], boxes: list[Box],
                                 groups: list[list[Placed]], region: Box | None) -> None:
@@ -7482,8 +7510,86 @@ class Composer:
             return None
         for group in self._SIBLING_GROUPS:
             result = self._sibling_for_group(node, region, group)
+            if result is None:
+                result = self._sibling_seats(node, region, group)
             if result is not None:
                 return result
+        return None
+
+    @staticmethod
+    def _sibling_sites(node: tuple, group: tuple[str, ...]) -> list[tuple[tuple[int, ...], str]] | None:
+        """The one or two leaves of `group` in `node` or its operands; None when there are none or more."""
+        sites: list[tuple[tuple[int, ...], str]] = []
+        for i, child in enumerate(node[1:]):
+            if isinstance(child, str) and child in group:
+                sites.append(((i,), child))
+            elif isinstance(child, tuple) and len(child) >= 3:
+                for j, grand in enumerate(child[1:]):
+                    if isinstance(grand, str) and grand in group:
+                        sites.append(((i, j), grand))
+        return sites if 1 <= len(sites) <= 2 else None
+
+    @staticmethod
+    def _sibling_leaves(sites: list, group: tuple[str, ...]) -> list[tuple[str, ...]]:
+        """The leaves a sibling may write at `sites`, alike ones first."""
+        leaves: list[tuple[str, ...]] = [(f,) * len(sites) for f in group]
+        if len(sites) == 2:
+            leaves.extend((a, b) for a in group for b in group if a != b)
+        written = tuple(leaf for _, leaf in sites)
+        return [found for found in leaves if found != written]
+
+    def _sibling_seats(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
+        """The operands of `node` in the boxes of a sibling only a fallback face draws (𢼿 for
+        ⿰⿱𫜹⺝攵, 𡕨 for ⿳亠吕夂). The operands it shares with `node` are cut from it, as they were
+        designed to stand together; cuts of other characters set in the same boxes run into
+        each other. A pair the learned layout knows in both places is left to it, and a style that takes
+        no hosts from a fallback face takes no seats."""
+        op, children = node[0], list(node[1:])
+        sites = self._sibling_sites(node, group) if op in AXIS else None
+        if sites is None or getattr(getattr(self.font, "style", None), "own_hosts", False):
+            return None
+        tested = next(iter(self.exclude)) if len(self.exclude) == 1 else None
+        if len(children) == 2 and self.layout is not None and all(
+                self.layout.saw(self, slot(op, i), key(child), tested) for i, child in enumerate(children)):
+            return None
+        wanted = {path[0] for path, _ in sites if len(path) == 1}
+        changed = {path[0] for path, _ in sites}
+        for repl in self._sibling_leaves(sites, group):
+            tree: Node = node
+            for (path, _), ch in zip(sites, repl):
+                tree = _replaced(tree, path, ch)
+            twin = (tree[0], *(
+                self.by_sequence.get(key(c), c) if isinstance(c, tuple) else self._SIBLING_RADICAL_TWINS.get(c, c)
+                for c in tree[1:]
+            ))
+            for lookup in (tree, twin):
+                char = self.by_sequence.get(key(lookup))
+                if not char or char in self.exclude or self.font.own(char):
+                    continue
+                host = self._host_node(char, lookup, (), strict=False)
+                if host is None or len(host.pieces) != len(children):
+                    continue
+                groups: list[list[Placed]] = []
+                described = False
+                for i, child in enumerate(children):
+                    others = children[:i] + children[i + 1:]
+                    seat = mapped(host.pieces[i].box, host.frame, region)
+                    leaf = self._place_sibling_leaf(op, i, child, others, seat, groups[-1][-1] if i else None) if i in wanted else None
+                    if leaf is not None:
+                        groups.append([leaf])
+                        continue
+                    # An operand that holds the leaf deeper is the sibling's with the other leaf (⿱夂山 for ⿱攴山).
+                    if i in changed:
+                        described = True
+                        groups.append(self._node(child, seat))
+                        continue
+                    piece = host.pieces[i]
+                    groups.append([Placed(piece, piece.box, seat, native=self.ink(char), origin=f"host {char}")])
+                # A part drawn from its own description was not designed to stand in this seat (亠 of ⿳亠吕夂
+                # beside 彳), so the row is spaced as any other.
+                if described:
+                    self._space(AXIS[op], groups)
+                return [p for group in groups for p in group]
         return None
 
     def _place_sibling_leaf(
@@ -7526,23 +7632,10 @@ class Composer:
         return Placed(g, g.box, fitted(g.box, target, stretch=2.3), native=self.ink(ink_key), origin=f"glyph {want}")
 
     def _sibling_for_group(self, node: tuple, region: Box, group: tuple[str, ...]) -> list[Placed] | None:
-        sites: list[tuple[tuple[int, ...], str]] = []
-        for i, child in enumerate(node[1:]):
-            if isinstance(child, str) and child in group:
-                sites.append(((i,), child))
-            elif isinstance(child, tuple) and len(child) >= 3:
-                for j, grand in enumerate(child[1:]):
-                    if isinstance(grand, str) and grand in group:
-                        sites.append(((i, j), grand))
-        if not sites or len(sites) > 2:
+        sites = self._sibling_sites(node, group)
+        if sites is None:
             return None
-        candidates: list[tuple[str, ...]] = [(f,) * len(sites) for f in group]
-        if len(sites) == 2:
-            candidates.extend((a, b) for a in group for b in group if a != b)
-        orig = tuple(leaf for _, leaf in sites)
-        for repl in candidates:
-            if repl == orig:
-                continue
+        for repl in self._sibling_leaves(sites, group):
             sib_tree: Node = node
             for (path, _), ch in zip(sites, repl):
                 sib_tree = _replaced(sib_tree, path, ch)
@@ -7979,6 +8072,12 @@ class Composer:
             # The median misses one stroke reaching its neighbour (the foot of 艹 on the head of
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
+            # One bar that runs into its neighbour gives way alone, before either part is squeezed.
+            if (axis == 0 and gaps.min() < least and np.median(gaps) - gaps.min() >= SPREAD
+                    and yield_facing(a, b, *_facing_masks(a, b), FACING_BOX, least, self.font.stem[0][0])):
+                gaps = _facing_gaps(a, b, axis)
+                if gaps is None:
+                    continue
             short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
             if short <= 0:
                 continue
@@ -9496,14 +9595,20 @@ def _apart(a: list[Placed], b: list[Placed], axis: int, short: float) -> None:
     _squeeze(second, axis, min(half, limit(second)), 0.0)
 
 
+#: The em two facing groups are filled over.
+FACING_BOX = (0.0, float(ASCENT - EM), float(EM), float(ASCENT))
+
+
+def _facing_masks(a: list[Placed], b: list[Placed], size: int = 250) -> tuple[np.ndarray, np.ndarray]:
+    """The ink of two groups over the em, as laid out."""
+    return tuple(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, FACING_BOX) for group in (a, b))
+
+
 def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -> np.ndarray | None:
     """The gaps between two groups along their facing edges, in font units: per row (side by
     side) or column (stacked) where both have ink, from the end of the first to the start of the
     second. `a` is the left or upper group. None where fewer than five lines hold both."""
-    box = (0.0, ASCENT - EM, EM, ASCENT)
-    ma = fill([r for p in a for r in _rings(p.part.contours, p.contours())], size, box)
-    mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
-    gaps = _mask_gaps(ma, mb, axis)
+    gaps = _mask_gaps(*_facing_masks(a, b, size), axis)
     return gaps * EM / size if gaps is not None else None
 
 

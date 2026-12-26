@@ -6,6 +6,7 @@ import numpy as np
 
 from han_compose import compose as C
 
+STEM = ((80.0, 80.0), (80.0, 80.0))
 OPS = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
 
 
@@ -19,7 +20,7 @@ def _placed(*rects: tuple[float, float, float, float]) -> C.Placed:
 
 
 def _composer() -> C.Composer:
-    return C.Composer(SimpleNamespace(glyph=lambda _: None, has=lambda _: False), {}, weighted=False)
+    return C.Composer(SimpleNamespace(glyph=lambda _: None, has=lambda _: False, stem=STEM), {}, weighted=False)
 
 
 def test_one_stroke_reaching_its_neighbour_is_moved_clear() -> None:
@@ -55,7 +56,7 @@ def test_each_style_measures_its_own_least_gap() -> None:
 def test_a_styles_least_gap_is_the_one_kept() -> None:
     left = _placed((100, 0, 300, 800), (300, 380, 500, 420))
     right = _placed((500, 0, 800, 800))
-    composer = C.Composer(SimpleNamespace(style=SimpleNamespace(facing_least=(28.0, 24.0)), glyph=lambda _: None, has=lambda _: False),
+    composer = C.Composer(SimpleNamespace(style=SimpleNamespace(facing_least=(28.0, 24.0)), glyph=lambda _: None, has=lambda _: False, stem=STEM),
                           {}, weighted=False)
     composer._space(0, [[left], [right]])
     assert C._facing_gaps([left], [right], 0).min() >= 28

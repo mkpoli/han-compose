@@ -16,6 +16,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 import compose_ids
 from han_compose import compose as C
+from han_compose import contextual_yield
 
 
 @pytest.fixture(scope="module")
@@ -123,6 +124,77 @@ def test_ai_and_fu_collapsed_depth2_sibling_hosts_and_serif_wen(sans_composer: C
             sui_part = comp.compose(seq)[-1]
             width = sui_part.target[2] - sui_part.target[0]
             assert width >= 850, (seq, width)
+
+
+def test_a_fallback_sibling_lends_its_proportions() -> None:
+    comp = compose_ids._composer("serif")
+    group = C.Composer._SIBLING_GROUPS[1]
+    assert not comp.font.own("𡕨")
+    lid, middle, foot = comp._sibling_seats(("⿳", "亠", "吕", "夂"), comp.face, group)
+    assert [p.origin for p in (lid, middle, foot)] == ["host 𡕨", "host 𡕨", "glyph 夂"]
+    width = comp.face[2] - comp.face[0]
+    assert min(p.target[2] - p.target[0] for p in (lid, foot)) > 0.85 * width > middle.target[2] - middle.target[0]
+    # 𣊽 holds 夂 where ⿰昬⿱攴山 holds 攴.
+    seats = comp._sibling_seats(("⿰", "昬", ("⿱", "攴", "山")), comp.face, group)
+    assert seats is None or len(seats) == 3
+    # The layout knows 鹿 on the left and 攵 on the right, and needs no sibling.
+    assert comp._sibling_seats(("⿰", "鹿", "攵"), comp.face, group) is None
+
+
+def test_a_row_seated_from_a_sibling_keeps_its_parts_apart() -> None:
+    parts = compose_ids._composer("serif").compose("⿱冖⿰彳⿳亠吕夂")
+    left, lid = parts[1], parts[2]
+    assert lid.target[0] > left.target[2]
+
+
+def test_a_bar_that_reaches_its_neighbour_is_shortened_whole() -> None:
+    def contour(*points):
+        points = np.array(points, float)
+        return C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(points) - 1), points, points.copy())
+
+    def group(*contours):
+        part = C.Part(list(contours))
+        return [C.Placed(part, part.box, part.box, origin="glyph x")]
+
+    stem = contour((120, 0), (200, 0), (200, 800), (120, 800))
+    bar = contour((100, 300), (460, 300), (520, 320), (470, 380), (440, 330), (100, 330))
+    a, b = group(stem, bar), group(contour((500, 0), (850, 0), (850, 800), (500, 800)))
+    assert C.yield_facing(a, b, *C._facing_masks(a, b), C.FACING_BOX, 16, 80)
+    shift = a[0].part.contours[1].light - bar.light
+    assert shift[1, 0] < -20
+    assert np.allclose(shift[1:5, 0], shift[1, 0]) and np.allclose(shift[[0, 5]], 0)
+
+
+@pytest.mark.parametrize("seq, stem", [("⿰⿱丰丨刂", 1), ("⿰⿱罒丨禺", 1), ("⿳艹日丨", 2)])
+def test_a_lone_stem_starts_under_the_ink_above_it(seq: str, stem: int) -> None:
+    parts = compose_ids._composer("fangsong").compose(seq)
+    above, own = C._facing_masks(parts[:stem], [parts[stem]], 1000)
+    columns = own.any(0)
+    assert np.flatnonzero(own.any(1))[0] > np.flatnonzero(above[:, columns].any(1))[-1]
+    assert parts[stem].target[2] - parts[stem].target[0] <= 1.1 * (parts[stem].source[2] - parts[stem].source[0])
+
+
+def _drawn_back(bars: list[list[tuple[float, float]]], wall: float) -> list[np.ndarray]:
+    """`bars` drawn back from a wall at `wall` that they run into."""
+    contours = [C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(b) - 1),
+                          np.array(b, float), np.array(b, float)) for b in bars]
+    part = C.Part(contours)
+    placed = C.Placed(part, part.box, part.box, origin="glyph test")
+    rows = np.zeros(100)
+    rows[62:72] = max(max(x for x, _ in b) for b in bars) - wall
+    contextual_yield._draw_back([placed], True, rows, 1000, 10, 80)
+    return [c.light for c in placed.part.contours]
+
+
+def test_a_bar_that_ends_far_from_the_neighbour_stays() -> None:
+    wing, reaching = [(100, 300), (280, 300), (280, 340), (100, 340)], [(300, 300), (560, 300), (560, 340), (300, 340)]
+    left, right = _drawn_back([wing, reaching], 520)
+    assert left.tolist() == [list(p) for p in wing] and right[:, 0].max() < 530
+
+
+def test_a_shortened_bar_does_not_fold_over_itself() -> None:
+    bar = _drawn_back([[(100, 300), (405, 300), (415, 300), (520, 300), (520, 360), (100, 360)]], 460)[0]
+    assert (np.diff(bar[:4, 0]) >= 0).all() and bar[3, 0] < 480
 
 
 def _signed_area(points) -> float:
