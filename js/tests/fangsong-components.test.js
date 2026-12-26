@@ -22,6 +22,22 @@ it('uses brush components when a FangSong export has only a fallback glyph', () 
   expect(composer('fangsong', record).glyphRecord('⺀')).toBe(record.G)
 })
 
+it('puts 辵 together from the foot of 從 and 彡 in FangSong, and leaves it out where either is held back', () => {
+  const missing = (...exclude) => composer('fangsong', null, exclude)
+  const foot = missing().glyphRecord('龰'), walk = missing().glyphRecord('辵')
+  expect(foot.p).toHaveLength(1)
+  expect(walk.p).toHaveLength(4)
+  // The foot reaches under the whole width, below 彡.
+  const [foots, hairs] = [missing().glyph('辵').contours.slice(3), missing().glyph('辵').contours.slice(0, 3)]
+  const lows = contours => Math.min(...contours.flatMap(c => [...c.light].filter((_, i) => i % 2)))
+  expect(lows(hairs)).toBeGreaterThan(lows(foots) + 400)
+  expect(missing('從').glyphRecord('龰')).toBeNull()
+  expect(missing('從').glyphRecord('辵')).toBeNull()
+  expect(missing('彡').glyphRecord('辵')).toBeNull()
+  expect(missing('彡').glyphRecord('龰')).toBe(foot)
+  expect(composer('regular', null).glyphRecord('辵')).toBeNull()
+})
+
 it('expands 𢀛 to ⿱工口 when an export lacks a record for it', () => {
   const pen = composer('pen-writing', null)
   expect(pen.sequenceOf('𢀛')).toBe('⿱工口')

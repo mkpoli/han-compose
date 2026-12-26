@@ -1908,6 +1908,12 @@ def side_enclosures(part: Part, op: str) -> list[tuple[Part, Part]]:
 
 
 # The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇).
+#: 龰 and 辵 of Zhuque Fangsong, put together from its own 從 and 彡 (`Composer._assembled`).
+WALK_FORMS = {
+    "龰": (("從", 5, (0,), None, None),),
+    "辵": (("彡", 3, (0, 1, 2), (255, 367, 748, 800), (0.0075, 0.7278)),
+          ("從", 5, (0,), (53, -110, 950, 331), (-0.1048, 0.0642))),
+}
 STROKE_IDEOGRAPHS = frozenset("一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」")
 VERTICAL_STROKES = frozenset("丨亅丿㇑㇚㇒㇓")
 HORIZONTAL_STROKES = frozenset("一㇐㇀")
@@ -2699,6 +2705,7 @@ class Composer:
     _shared_off: bool = field(default=False, init=False, repr=False)
     _root_ranks: list[float] = field(default_factory=list, init=False, repr=False)
     _expanding: set[str] = field(default_factory=set, init=False, repr=False)
+    _walk_forms: dict[str, Part | None] = field(default_factory=dict, init=False, repr=False)
     _inks: dict[str, float] = field(default_factory=dict, init=False, repr=False)
     _ink_values: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
     _aspects: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
@@ -2959,7 +2966,7 @@ class Composer:
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
             name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
-            if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
+            if name is not None and name not in seen and name not in self.exclude and self._face_glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
         if node not in self.exclude:
@@ -2993,13 +3000,16 @@ class Composer:
         self._reference_context()
         if isinstance(node, tuple):
             encoded = self.by_sequence.get(key(node))
-            if encoded is not None and encoded not in self.exclude and self.font.glyph(encoded) is not None:
+            if encoded is not None and encoded not in self.exclude and self._face_glyph(encoded) is not None:
                 return self.crossings(encoded, axis, seen)
             counts = [self.crossings(n, axis, seen) for n in node[1:]]
             split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
             along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
             return sum(counts) if along else max(counts)
         if node not in self.exclude:
+            # What is excluded decides whether a form put together serves, so its count is not kept.
+            if (walk := self._walk_form(node)) is not None:
+                return _crossings(walk, axis)
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
                 if glyph is not None:
@@ -3019,7 +3029,7 @@ class Composer:
         if not isinstance(node, tuple) or self._rate_metric(node) is not None:
             return False
         encoded = self.by_sequence.get(key(node))
-        return encoded is None or encoded in self.exclude or self.font.glyph(encoded) is None
+        return encoded is None or encoded in self.exclude or self._face_glyph(encoded) is None
 
     def _unknown_aligned(self, node: Node, axis: int | None = None) -> bool:
         """An unreadable linear compound, optionally expanding along a particular axis."""
@@ -3038,7 +3048,7 @@ class Composer:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
         if isinstance(node, str):
-            glyph = self.font.glyph(node) if node not in self.exclude else None
+            glyph = self._face_glyph(node) if node not in self.exclude else None
             if glyph is not None:
                 return max(glyph.box[2] - glyph.box[0], 1) / max(glyph.box[3] - glyph.box[1], 1)
             if node in self.sequences and node not in seen:
@@ -3114,7 +3124,7 @@ class Composer:
         encoded = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
         if isinstance(node, tuple) and (encoded is None or encoded in self.exclude):
             return self._sketch(node)
-        return None if encoded in self.exclude else self.font.glyph(encoded)
+        return None if encoded in self.exclude else self._face_glyph(encoded)
 
     def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
         """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
@@ -5502,12 +5512,49 @@ class Composer:
             return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
+        if (walk := self._walk_form(char)) is not None:
+            return walk
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
         if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
             return glyph
         return self._cut_stroke(char) or glyph
+
+    def _face_glyph(self, char: str) -> Part | None:
+        """The font's glyph of `char`, or the one put together for it (`_walk_form`)."""
+        return self._walk_form(char) or self.font.glyph(char)
+
+    def _walk_form(self, char: str) -> Part | None:
+        """龰 and 辵 in Fangsong, whose font draws neither: the foot of its 從, alone and under its 彡
+        (`js/`'s `fangsong-components.json`). None for any other character or face."""
+        if char not in WALK_FORMS or self._style_name != "fangsong" or self.font.own(char):
+            return None
+        if char not in self._walk_forms:
+            self._walk_forms[char] = self._assembled(WALK_FORMS[char])
+        if any(name in self.exclude for name in (char, *(donor for donor, *_ in WALK_FORMS[char]))):
+            return None
+        return self._walk_forms[char]
+
+    def _assembled(self, pieces: tuple) -> Part | None:
+        """One glyph of pieces of the font's own, each (character, how many contours it has, those
+        taken, their box in the new glyph, their weight). None where the font draws one otherwise."""
+        contours = []
+        for donor, size, taken, box, weight in pieces:
+            glyph = self.font.glyph(donor) if self.font.own(donor) else None
+            if glyph is None or len(glyph.contours) != size:
+                return None
+            piece = Part([glyph.contours[k] for k in taken])
+            if box is None:
+                contours += piece.contours
+                continue
+            (x0, y0, x1, y1), (u0, v0, u1, v1) = piece.box, box
+            scale = np.array([(u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0)])
+            for c in piece.contours:
+                grown = c.heavy - c.light
+                light = (c.light - (x0, y0)) * scale + (u0, v0) + grown * weight * scale
+                contours.append(Contour(c.ops, light, light + grown * scale, c.width))
+        return Part(contours)
 
     def _you_chain(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """The Korean hooked 又 drawn from the face's 又 and ㇀ (`js/`'s `youChainParts`)."""
@@ -5614,7 +5661,8 @@ class Composer:
         """Whether only a fallback font of another design draws `char`."""
         style = getattr(self.font, "style", None)
         own = getattr(self.font, "own", None)
-        return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
+        return (style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
+                and self._walk_form(char) is None)
 
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
@@ -5718,7 +5766,7 @@ class Composer:
             and ("𤣥" in key(node) or "㇯玄丶" in key(node) or "𤣥" in key(self._joined(node)))
         )
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
-            glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
+            glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self._face_glyph(encoded)
             tree = node if isinstance(node, tuple) else None
             if tree is None and encoded in self.sequences and encoded not in self.exclude:
                 try:
@@ -6237,7 +6285,7 @@ class Composer:
             # meet the cover's bar through a turning stroke and leave a wedge (定's 𤴓 cut from 是).
             if (i == 1 and op == "⿱" and isinstance(children[0], str) and children[0] in COVER_ROOTS
                     and isinstance(child, str) and child not in self.exclude and child in self.sequences):
-                own = self.font.glyph(child)
+                own = self._face_glyph(child)
                 if own is not None and self._stretch(own.box, box) <= STRETCH:
                     groups.append([self._place(own, box, self.ink(child), f"glyph {child}")])
                     continue
@@ -6276,7 +6324,7 @@ class Composer:
                     if under is not None:
                         groups[0], box = under
                     elif (op == "⿺" and _is_bare_glyph(groups[0]) and not _is_stroke(children[0]) and isinstance(child, str)
-                            and child not in self.exclude and self.font.glyph(child) is not None):
+                            and child not in self.exclude and self._face_glyph(child) is not None):
                         return self._footless_row(children, region or self.face)
                     room = None
                     if outer_hosted and (op == "⿴" or not isinstance(child, str)):
@@ -6318,7 +6366,7 @@ class Composer:
                         self._descend_enclosure_stem(groups[0], groups[1], region or self.face)
                     inner_fitted = (feasible and region is None and outer_hosted and self.reuse and self.standalone is not None
                                     and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
-                                    and groups[1][0].part is self.font.glyph(child))
+                                    and groups[1][0].part is self._face_glyph(child))
                 else:
                     kin = self._kin(op, child) if op in ENCLOSE and i == 0 else None
                     placed = None
@@ -6390,7 +6438,7 @@ class Composer:
                         groups.append(self._node(child, room))
                         inner_fitted = (region is None and outer_hosted and self.reuse and self.standalone is not None
                                         and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
-                                        and groups[1][0].part is self.font.glyph(child))
+                                        and groups[1][0].part is self._face_glyph(child))
                         anchor = anchor or ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
                     else:
                         groups.append([self._place(source, room, self.ink(drawn.char), f"learned {drawn.char}")])
@@ -6680,7 +6728,7 @@ class Composer:
                 if found is not None:
                     form, native, origin = found[0].pieces[found[1]], self.ink(found[0].char), f"host {found[0].char}"
                 else:
-                    form, native, origin = self.font.glyph(child), self.ink(child), f"glyph {child}"
+                    form, native, origin = self._face_glyph(child), self.ink(child), f"glyph {child}"
                 if op == "⿺":
                     if form is not None:
                         outer_group = [Placed(form, form.box, boxes[j], native=native, origin=origin)]
@@ -6783,7 +6831,7 @@ class Composer:
         self._reference_context()
         if isinstance(node, str):
             if node not in self.exclude:
-                glyph = self._leaf_glyph(node) if node == "𮝾" else self.font.glyph(node)
+                glyph = self._leaf_glyph(node) if node == "𮝾" else self._face_glyph(node)
                 return len(glyph.contours) if glyph else 0
             if node in self.sequences and node not in seen:
                 try:
@@ -6793,7 +6841,7 @@ class Composer:
             return 0
         name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
         if name is not None and name not in seen and name not in self.exclude:
-            glyph = self.font.glyph(name)
+            glyph = self._face_glyph(name)
             if glyph is not None:
                 return len(glyph.contours)
         counts = [self._outlines(n, seen) for n in node[1:]]
@@ -6859,7 +6907,7 @@ class Composer:
             em = (0.0, ASCENT - EM, EM, ASCENT)
             out = []
             for child in children:
-                glyph = self.font.glyph(child) if isinstance(child, str) else None
+                glyph = self._face_glyph(child) if isinstance(child, str) else None
                 out.extend(self._node(child, mapped(glyph.box, em, region) if glyph is not None else region))
             return out
         # Teachers sharing more of the operands first.
@@ -8120,7 +8168,7 @@ class Composer:
             group[0].target = fitted(group[0].source, box, ROW_STRETCH)
         elif (id(children) in self._beside_rows and len(group) > 1 and isinstance(child, str)
               and child not in self.exclude and not (self.hosted and self._foreign(child))
-              and (glyph := self.font.glyph(child)) is not None
+              and (glyph := self._face_glyph(child)) is not None
               and _covered([p.target for p in group if not p.cut]) < CELL_FILLED * _area(box)):
             limit = ROW_STRETCH if _can_fill_stroke(child, box) else STRETCH
             return [Placed(glyph, glyph.box, fitted(glyph.box, box, limit), native=self.ink(child), origin=f"glyph {child}")]
