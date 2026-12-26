@@ -5039,6 +5039,12 @@ export class Composer {
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
     if (dotted) markDottedHe(parts, this)
+    // An operand drawn from several pieces is still one leaf: how they number the operands of its own
+    // description says nothing of the one written.
+    if (this.separate && typeof node === 'string') parts.forEach((part, i) => {
+      if (i) part.sameLeaf = true
+      for (const name of ['rccGroup', 'rccLeaf', 'rccLeafCount', 'leafParts', 'leafSpan']) delete part[name]
+    })
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)

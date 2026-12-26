@@ -74,10 +74,13 @@ export function numberRccLeaves(tree, parts, keyOf, leafTexts) {
     const first = partIndex
     while (partIndex < parts.length && !parts[partIndex].rccGroup) partIndex++
     // What a subtraction leaves is one piece for all of its leaves.
-    const plain = parts.slice(first, partIndex), span = (/** @type {any} */ part) => part.leafSpan ?? 1
+    const plain = parts.slice(first, partIndex), span = (/** @type {any} */ part) => part.sameLeaf ? 0 : part.leafSpan ?? 1
+    // Owners already told, as of a grid drawn out of order, stand.
+    if (plain.some(part => part.sameLeaf) && plain.every(part => part.leaf !== undefined)) return
     if (plain.reduce((sum, part) => sum + span(part), 0) === endLeaf - firstPlainLeaf) {
-      let leaf = firstPlainLeaf
-      for (const part of plain) { part.leaf = leaf; leaf += span(part) }
+      // A further piece belongs with the piece before it, whatever that one spans.
+      let leaf = firstPlainLeaf, last = parts[first - 1]?.leaf ?? leaf
+      for (const part of plain) { if (!part.sameLeaf) last = leaf; part.leaf = last; leaf += span(part) }
     }
   }
   const visit = (/** @type {any} */ node) => {
