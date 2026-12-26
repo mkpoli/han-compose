@@ -5252,8 +5252,10 @@ export class Composer {
     const own = this.glyph(outer)
     if (!own?.contours?.length) return null
     // A glyph whose foot sweeps under the part by itself (見, 堯) makes the frame from its own ink.
-    const middle = (region[0] + region[2]) / 2
-    if (sweptPart(placed(own, own.box, region, 0, outer), middle - this.C.FACING[0], this.C, this.tailForm(outer))) return null
+    // So is one drawn as a single outline with its counters (尺): it does not tell which contours of a
+    // host are its own.
+    const middle = (region[0] + region[2]) / 2, whole = placed(own, own.box, region, 0, outer)
+    if (isOneOutline(whole) || sweptPart(whole, middle - this.C.FACING[0], this.C, this.tailForm(outer))) return null
     return this.cutSweptFrame(own, hosts, region, atRoot)
   }
 
@@ -6715,11 +6717,15 @@ export class Composer {
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
-    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true, crown)?.flat()
-      if (gate) {
-        const whole = union(gate.map(p => p.target))
-        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
+    // So is a lower-left part whose own glyph has no foot to draw out, where a character of the face
+    // shows how it stands with another: 麵 for 麥.
+    const gated = !atRoot && this.hosted && this.layout?.ops.includes(op) && !!this.gateSeat(op, children)
+    if (gated || (!atRoot && this.hosted && this.layout?.ops.includes(op) && op === '⿺'
+      && this.hasHosts(op, children) && this.lacksFoot(children, region))) {
+      const laid = this.learned(op, children, null, true, crown)?.flat()
+      if (laid?.length && (gated || !isBareGlyph(laid.slice(0, 1)) || formsRow(laid))) {
+        const whole = union(laid.map(p => p.target))
+        return laid.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
       }
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
@@ -9627,6 +9633,14 @@ export class Composer {
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= ownStretch)) {
+          let bay = opening
+          if (op === '⿺' && i === 1 && isBareGlyph(groups[0]) && !isStroke(children[0])) {
+            const under = this.footUnder(children[0], groups[0], box, frameOf)
+            if (!under) return this.footlessRow(children, frameOf)
+            groups[0] = under.swept
+            box = under.box
+            bay = this.room(op, groups[0], frameOf)
+          }
           const group = [placed(own, own.box, fitted(own.box, box, ownStretch), this.ink(child), `glyph ${child}`)]
           if (own.fixed) group[0].fixed = true
           if (region && op === '⿱' && i === 0 && child === '山' && children[1] === '糸') group[0].weightReach = SHAN_REACH
@@ -9640,10 +9654,10 @@ export class Composer {
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
             && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
-              const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+              const limit = !bay || area(bay) <= area(box) ? box : shrunk(bay, C.OPENING_SHARE)
               this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
             } else {
-              const fitRoom = opening && within(box, opening) >= C.ROOM_TRUST ? opening : box
+              const fitRoom = bay && within(box, bay) >= C.ROOM_TRUST ? bay : box
               this.fit(groups[0], group, frameOf, stem, C, { room: fitRoom, anchor: centre(fitRoom), bounds: fitRoom })
             }
           }
@@ -9727,24 +9741,11 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
-        const tail = this.tailForm(keyOf(children[0]))
-        const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
-        if (swept) {
-          groups[0] = swept
-          const opening = this.room(op, groups[0], frameOf)
-          if (opening) {
-            const cut = [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
-            if (cut[0] < cut[2] && cut[1] < cut[3]) box = cut
-          }
-        } else {
-          // This row places the foot of an enclosure. Its clearance belongs to the enclosure.
-          const count = this.columns.length
-          const pair = this.node(['⿰', ...children], frameOf)
-          this.columns.length = count
-          return pair
-        }
+      if (op === '⿺' && i === 1 && isBareGlyph(groups[0]) && !isStroke(children[0])) {
+        const under = this.footUnder(children[0], groups[0], box, frameOf)
+        if (!under) return this.footlessRow(children, frameOf)
+        groups[0] = under.swept
+        box = under.box
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
         if (useSingleCavity && stretchOf(source.box, box) > C.STRETCH) {
@@ -10527,8 +10528,36 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held, this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** The glyph `outer` draws at the lower left with its foot drawn out under the part in `box`, and that
+   *  box cut to the room the foot leaves it. Null where the glyph has no foot to draw out. */
+  footUnder(outer, group, box, region) {
+    if (typeof outer === 'string' && /[\u31C0-\u31EF]/.test(outer)) return null
+    const swept = lowerLeftSweep(group[0], box, this.C, this.tailForm(keyOf(outer)))
+    if (!swept) return null
+    const opening = this.room('⿺', swept, region)
+    const cut = opening && [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
+    return { swept, box: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : box }
+  }
+
+  /** The parts of a ⿺ whose outer glyph has no foot to draw out, side by side. The clearance of this
+   *  row belongs to the enclosure. */
+  footlessRow(children, region) {
+    const count = this.columns.length
+    const pair = this.node(['⿰', ...children], region)
+    this.columns.length = count
+    return pair
+  }
+
+  /** Whether an outer part under ⿺ inside a larger character would be its whole glyph, with no foot to
+   *  draw out under the part it holds (麥 in several faces). */
+  lacksFoot(children, region) {
+    if (typeof children[0] !== 'string' || isStroke(children[0]) || this.partial) return false
+    const outer = this.enclosing('⿺', children, region)
+    return isBareGlyph(outer) && !this.sweptUnder(children, outer, region)
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
@@ -16055,6 +16084,13 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
   return false
 }
 
+// The right end of a sweeping stroke, as a share of its glyph's width, and how high over the glyph's
+// foot it may stand, as a share of the height.
+const SWEEP_TIP = [0.05, 0.25]
+// The least height of the hook a one-outline frame ends in, as a share of the height: 色's rises 0.11
+// of it, 立's flat end 0.08.
+const SWEEP_HOOK = 0.09
+
 /**
  * A glyph drawn round the lower left of another part as a designer draws it there (`_swept`): its
  * strokes pressed left of `edge`, the stroke sweeping along its foot drawn out under the other part.
@@ -16071,17 +16107,31 @@ export function sweptPart(p, edge, C, tail = null) {
     && b[3] - b[1] >= C.SWEEP_RISE * (y1 - y0)).map(([, k]) => k)
   if (sweeps.length !== 1 || contours.length < 2) return null
   const sweep = sweeps[0], pts = contours[sweep]
+  // Its right end is the end of its foot. A stroke whose right end stands higher is an arm (豸, 身) or
+  // a bar across the glyph (母).
+  let tip = Infinity, hook = -Infinity
+  for (let i = 0; i < pts.length; i += 2) if (pts[i] >= x1 - SWEEP_TIP[0] * (x1 - x0)) {
+    tip = Math.min(tip, pts[i + 1])
+    hook = Math.max(hook, pts[i + 1])
+  }
+  if (tip > y0 + SWEEP_TIP[1] * (y1 - y0)) return null
   // A glyph drawn as one outline with its counters (Klee One's 电) has no separate stroke to sweep:
   // the outline already runs round the lower left, and pressing its counters apart would lose the
   // 日. Press the whole glyph, counters and all.
-  const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
-  if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
-    return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
+  if (isOneOutline(p, contours, sweep)) {
+    // Its foot ends in a hook. An outline that ends flat or in a dot (立, 虫) closes round no other part.
+    if (hook - tip < SWEEP_HOOK * (y1 - y0)) return null
+    const enclosure = pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail)
+    return enclosure && [enclosure]
+  }
   // A counter pressed apart from the outline round it would fill in.
   if (contours.some((c, k) => k !== sweep && holds(pts, passed(c, p.part.contours[k].ops)))) return null
   let lowMin = Infinity, lowMax = -Infinity
   for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
   if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
+  // It rises by a stem at its left. A stroke that rises at its right alone (乃's hook) hangs from the others.
+  const stemEnd = boxes[sweep][0] + (boxes[sweep][2] - boxes[sweep][0]) / 4
+  if (!pts.some((x, i) => i % 2 === 0 && x <= stemEnd && pts[i + 1] - boxes[sweep][1] >= C.SWEEP_RISE / 2 * (y1 - y0))) return null
   const head = Math.max(...boxes.filter((_, k) => k !== sweep).map(b => b[2]))
   if (head <= edge || edge <= x0 + (x1 - x0) / 4) return null
   edge = Math.max(edge, x0 + C.SWEEP_PRESSED * (head - x0))
@@ -16095,6 +16145,11 @@ export function sweptPart(p, edge, C, tail = null) {
   // `turn` and `end`, where the foot is drawn out.
   const dx = pts.map((x, i) => i % 2 ? 0 : x <= turn ? shift : x <= end ? start + (x - turn) * (end - start) / (end - turn) - x : 0)
   const drawnOut = points => points.map((value, i) => value + dx[i])
+  // A stem that is a stroke of its own over the foot (巴 in Noto Serif) keeps its width and moves with it.
+  const stems = boxes.map((b, k) => k !== sweep && b[0] >= left && b[2] <= turn && b[1] < boxes[sweep][3] && b[3] > boxes[sweep][3])
+  // A foot with nothing over it but its own stem has no strokes to press.
+  if (boxes.every((_, k) => k === sweep || stems[k])) return null
+  const moved = points => points.map((value, i) => i % 2 ? value : value + shift)
   const [sx, sy] = scaleOf(p)
   const cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
@@ -16108,17 +16163,50 @@ export function sweptPart(p, edge, C, tail = null) {
     return { ops: c.ops, light: map(c.light), heavy: map(c.heavy), width: [own[0] * sx, own[1] * sy],
       scaled: [baked[0] * sx, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
   }
-  const strokes = derived(p.part, p.part.contours.filter((_, k) => k !== sweep).map(c => at(c, q => q)))
+  const strokes = derived(p.part, p.part.contours.filter((_, k) => k !== sweep && !stems[k]).map(c => at(c, q => q)))
   const box = strokes.box
   const pressedBox = [x0 + (box[0] - x0) * pressed, box[1], x0 + (box[2] - x0) * pressed, box[3]]
-  const drawn = derived(p.part, [at(p.part.contours[sweep], drawnOut)])
+  const drawn = derived(p.part, [at(p.part.contours[sweep], drawnOut), ...p.part.contours.filter((_, k) => stems[k]).map(c => at(c, moved))])
   return [placed(strokes, strokes.box, pressedBox, p.native, `swept ${p.origin}`, p.weight),
     placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
 
-/** A glyph's foot drawn out under the part it holds, by following its ink from the tip
+/** Whether every other contour of a part is a counter within contour `outer`, the widest where none is named. */
+function isOneOutline(p, contours = drawnContours(p), outer = widest(contours)) {
+  // A contour of fewer than three points makes no ring.
+  const [around, ...inner] = [outer, ...contours.keys()].map(k => rings([p.part.contours[k]], [contours[k]])[0])
+  return contours.length > 1 && !!around && inner.every((ring, k) => k === outer || !ring || insideRing(ring, around))
+}
+
+/** The index of the contour that spans the most of the width. */
+const widest = contours => {
+  const spans = contours.map(pointsBox).map(b => b[2] - b[0])
+  return spans.indexOf(Math.max(...spans))
+}
+
+/** Whether a part is drawn as one whole glyph of its own. */
+const isBareGlyph = group => group.length === 1 && group[0].origin.startsWith('glyph')
+
+/** Whether the first part ends left of the middle of the others, as in a row. */
+export const formsRow = ([outer, ...held]) => {
+  const box = held.length ? union(held.map(p => p.target)) : null
+  return !!box && outer.target[2] <= (box[0] + box[2]) / 2
+}
+
+/** How far right the strokes over a drawn-out foot may stand: up to `edge`. Where that leaves them under
+ *  a quarter of the glyph they keep the share a sweep presses them to. */
+const pressedEdge = (p, edge, C) => {
+  const [x0, , x1] = union(drawnContours(p).map(pointsBox))
+  return edge > x0 + (x1 - x0) / 4 ? edge : x0 + C.SWEEP_PRESSED * (x1 - x0)
+}
+
+/** A glyph's foot drawn out under the part it holds in `box`, by following its ink from the tip
  *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
-const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
+const lowerLeftSweep = (p, box, C, tail) => {
+  const edge = box[0] - C.FACING[0], pressed = pressedEdge(p, edge, C)
+  const drawn = at => sweptFoot(p, at, C) ?? sweptPart(p, at, C, tail)
+  return drawn(edge) ?? (pressed > edge ? drawn(pressed) : null)
+}
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of
