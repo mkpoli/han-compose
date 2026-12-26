@@ -9631,7 +9631,7 @@ export class Composer {
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= ownStretch)) {
           let bay = opening
-          if (op === '⿺' && i === 1 && isBareGlyph(groups[0])) {
+          if (op === '⿺' && i === 1 && isBareGlyph(groups[0]) && !isStroke(children[0])) {
             const under = this.footUnder(children[0], groups[0], box, frameOf)
             if (!under) return this.footlessRow(children, frameOf)
             groups[0] = under.swept

@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from han_compose.compose import Contour, Part, Placed, _swept
 from han_compose.swept_foot import SIZE, foot_of
 
 R, C = np.mgrid[:SIZE, :SIZE]
@@ -36,3 +37,31 @@ def test_a_foot_flat_right_of_its_stem_climbs_beyond_it_and_a_bar_does_not():
     foot = foot_of(stem | flat & (C >= 76) | climbing)
     assert foot is not None and foot.start >= 85
     assert foot_of(stem | flat) is None
+
+
+def outline(*points):
+    points = np.array(points, float)
+    return Contour([("moveTo", 1, False), *[("lineTo", 1, False)] * (len(points) - 1), ("closePath", 0, False)], points, points.copy(), (80.0, 40.0))
+
+
+def box(x0, y0, x1, y1):
+    return outline((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+
+
+def glyph(*contours):
+    part = Part(list(contours))
+    return Placed(part, part.box, part.box, native=1000, origin="glyph X")
+
+
+def test_a_stroke_that_rises_at_its_right_alone_is_no_foot():
+    # 乃: the hook at the foot of its right side points left.
+    hook = outline((350, 0), (1000, 0), (1000, 600), (920, 600), (920, 60), (350, 60))
+    assert _swept(glyph(box(0, 0, 80, 1000), box(0, 920, 800, 1000), hook), 450) is None
+
+
+def test_a_stem_drawn_as_a_stroke_of_its_own_keeps_its_width_over_the_foot():
+    # 巴 in Noto Serif: the stem overlaps the turn of the foot.
+    foot = outline((0, 0), (1000, 0), (1000, 320), (950, 320), (950, 60), (80, 60), (80, 200), (0, 200))
+    swept = _swept(glyph(box(0, 100, 80, 1000), box(40, 920, 800, 1000), box(720, 400, 800, 1000), foot), 450)
+    assert [len(p.part.contours) for p in swept] == [2, 2]
+    assert any((c.light[:, 0].min(), c.light[:, 0].max()) == (0, 80) for c in swept[1].part.contours)

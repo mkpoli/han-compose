@@ -3426,7 +3426,7 @@ class Composer:
         does not sweep under the part."""
         if len(outer) != 1 or not outer[0].origin.startswith("glyph"):
             return None
-        edge = box[0] - FACING[0]
+        edge = _pressed_edge(outer[0], box)
         swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
         if swept is None:
             return None
@@ -5950,6 +5950,17 @@ class Composer:
         sibling = None if op == "⿺" else self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
+        if (not at_root and op == "⿺" and self.hosted and self.layout is not None and op in self.layout.ops
+                and self._lacks_foot(children, region)):
+            # A lower-left part whose own glyph has no foot to draw out is laid out at full size and set into
+            # its cell whole, where a character of the face shows how it stands with another: 麵 for 麥.
+            laid = self._learned(op, children)
+            if laid and not _is_bare_glyph(laid[:1]):
+                lows, highs = zip(*((p.target[:2], p.target[2:]) for p in laid))
+                whole = (*map(min, zip(*lows)), *map(max, zip(*highs)))
+                for p in laid:
+                    p.target = mapped(p.target, whole, region)
+                return laid
         if self.hosted and self.layout is not None and len(children) == 2 and (
                 op in self.layout.ops if at_root else op in ("⿰", "⿱") and not unknown):
             learned = self._learned(op, children, None if at_root else region)
@@ -6260,6 +6271,9 @@ class Composer:
                     under = self._drawn_out(groups[0], box, region or self.face) if op == "⿺" else None
                     if under is not None:
                         groups[0], box = under
+                    elif (op == "⿺" and _is_bare_glyph(groups[0]) and not _is_stroke(children[0]) and isinstance(child, str)
+                            and child not in self.exclude and self.font.glyph(child) is not None):
+                        return self._footless_row(children, region or self.face)
                     room = None
                     if outer_hosted and (op == "⿴" or not isinstance(child, str)):
                         # The network places a compound or closed-box part it never saw enclosed by
@@ -6336,13 +6350,7 @@ class Composer:
                 if under is not None:
                     groups[0], box = under
                 else:
-                    # A part drawn alone that does not sweep under the other (瓜, whose last stroke
-                    # falls short of 交 in 㼎) stands beside it.
-                    # The enclosure owns the clearance of this substitute row.
-                    count = len(self._columns)
-                    pair = self._node(("⿰", *children), region or self.face)
-                    del self._columns[count:]
-                    return pair
+                    return self._footless_row(children, region or self.face)
             if op in ENCLOSE and i == 1 and all(p.origin.startswith("glyph") for p in groups[0]):
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
@@ -8200,6 +8208,22 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _footless_row(self, children: list[Node], region: Box) -> list[Placed]:
+        """The parts of a ⿺ whose outer glyph does not sweep under the other (瓜, whose last stroke falls
+        short of 交 in 㼎), side by side. The clearance of this row belongs to the enclosure."""
+        count = len(self._columns)
+        pair = self._node(("⿰", *children), region)
+        del self._columns[count:]
+        return pair
+
+    def _lacks_foot(self, children: list[Node], region: Box) -> bool:
+        """Whether an outer part under ⿺ inside a larger character would be its whole glyph, with no foot
+        to draw out under the part it holds (麥 in several faces)."""
+        if not isinstance(children[0], str):
+            return False
+        outer = self._node(children[0], region)
+        return _is_bare_glyph(outer) and self._swept_under(children, outer, region) is None
+
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
@@ -8210,7 +8234,7 @@ class Composer:
         boxes = self._learned_boxes("⿺", [key(c) for c in children], region)
         if boxes is None:
             return None
-        edge = boxes[1][0] - FACING[0]
+        edge = _pressed_edge(outer[0], boxes[1])
         swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
         return None if swept is None else (swept, boxes[1])
 
@@ -8981,6 +9005,20 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
     return parts
 
 
+def _is_bare_glyph(group: list[Placed]) -> bool:
+    """Whether a part is drawn as one whole glyph of its own."""
+    return len(group) == 1 and group[0].origin.startswith("glyph")
+
+
+def _pressed_edge(glyph: Placed, box: Box) -> float:
+    """How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part.
+    Where that leaves them under a quarter of the glyph, which no sweep takes, they keep the share a
+    sweep presses them to."""
+    points = np.concatenate([c[:, 0] for c in glyph.contours()])
+    x0, x1, edge = points.min(), points.max(), box[0] - FACING[0]
+    return edge if edge > x0 + (x1 - x0) / 4 else x0 + SWEEP_PRESSED * (x1 - x0)
+
+
 def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     """A glyph drawn round the lower left of another part as a designer draws it there: its strokes
     pressed left of `edge`, where the other part starts, and the stroke that sweeps along its foot
@@ -9001,6 +9039,11 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
         return None
     low = contours[sweep][contours[sweep][:, 1] <= y0 + 0.2 * (y1 - y0)]
     if not len(low) or low[:, 0].max() - low[:, 0].min() < SWEEP_FOOT * (x1 - x0):
+        return None
+    # It rises by a stem at its left. A stroke that rises at its right alone (乃's hook) hangs from the others.
+    foot_box = boxes[sweep]
+    stem = contours[sweep][contours[sweep][:, 0] <= foot_box[0] + (foot_box[2] - foot_box[0]) / 4]
+    if stem[:, 1].max() - foot_box[1] < SWEEP_RISE / 2 * (y1 - y0):
         return None
     head = max(b[2] for k, b in enumerate(boxes) if k != sweep)
     if head <= edge or edge <= x0 + (x1 - x0) / 4:
@@ -9038,11 +9081,14 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
         return Contour(c.ops, move((c.light - centre) * scale + goal), move((c.heavy - centre) * scale + goal), width,
                        kindred=c.kindred, foreign=c.foreign, scaled=(c.scaled[0] * scale[0], c.scaled[1] * scale[1]))
 
+    # A stem that is a stroke of its own over the foot (巴 in Noto Serif) keeps its width and moves with it.
+    stems = {k for k, b in enumerate(boxes) if k != sweep and b[0] >= left and b[2] <= turn and b[1] < foot_box[3] < b[3]}
     # The other strokes pressed by their target box, so that weighting thickens their stems back.
-    strokes = Part([at(c, lambda p: p) for k, c in enumerate(placed.part.contours) if k != sweep])
+    strokes = Part([at(c, lambda p: p) for k, c in enumerate(placed.part.contours) if k != sweep and k not in stems])
     box = strokes.box
     pressed_box = (x0 + (box[0] - x0) * pressed, box[1], x0 + (box[2] - x0) * pressed, box[3])
-    drawn = Part([at(placed.part.contours[sweep], drawn_out)])
+    drawn = Part([at(placed.part.contours[sweep], drawn_out),
+                  *(at(placed.part.contours[k], lambda p: p + np.array([shift, 0.0])) for k in sorted(stems))])
     return [Placed(strokes, strokes.box, pressed_box, placed.weight, placed.native, f"swept {placed.origin}"),
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
 
