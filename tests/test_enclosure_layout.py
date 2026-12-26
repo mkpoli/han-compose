@@ -966,3 +966,10 @@ def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
     assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
     assert y1 == 780
     assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
+
+
+def test_a_form_written_only_at_the_left_stands_beside_the_part_it_is_given():
+    settle = compose.Composer(SimpleNamespace(own=lambda _: True), {})._cancel_transforms
+    assert settle(("⿰", "口", ("⿺", "𧾷", "羽"))) == ("⿰", "口", ("⿰", "𧾷", "羽"))
+    assert settle(("⿺", "扌", "丶")) == ("⿰", "扌", "丶")
+    assert settle(("⿺", "足", "羽")) == ("⿺", "足", "羽")

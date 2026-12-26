@@ -449,6 +449,8 @@ FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
 ROOF_OUTERS = frozenset({"入", "人", "𠆢", "八"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
+#: Forms a component takes at the left of a character and nowhere else.
+LEFT_FORMS = frozenset("𧾷⻊𤣩牜扌礻衤訁釒钅飠饣糹纟氵亻忄犭讠")
 
 
 def _leaf_chars(node: Node) -> tuple[str, ...]:
@@ -4963,12 +4965,16 @@ class Composer:
         return renoded(node, (self._normalize_repeated_grids(child) for child in node[1:]))
 
     def _cancel_transforms(self, node: Node) -> Node:
-        """Cancel paired mirrors and half-turns before glyph lookup and layout."""
+        """The tree as it is looked up and laid out: paired mirrors and half-turns cancel, and a form
+        written only at the left has no foot to hold a part on (𧾷 stands beside 羽, where 足 sweeps
+        under it in 䟳)."""
         if isinstance(node, str):
             return node
         kids = tuple(self._cancel_transforms(child) for child in node[1:])
         if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0]:
             return kids[0][1]
+        if node[0] == "⿺" and not isinstance(node, Noted) and kids[0] in LEFT_FORMS:
+            return ("⿰", *kids)
         return renoded(node, kids)
 
     def _standalone_expanded_overlay(self, node: Node) -> Node:

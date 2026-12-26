@@ -292,6 +292,8 @@ const FILLED_TOP_FRAMES = new Map([
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
+// Forms a component takes at the left of a character and nowhere else.
+const LEFT_FORMS = new Set('𧾷⻊𤣩牜扌礻衤訁釒钅飠饣糹纟氵亻忄犭讠')
 const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
@@ -7989,11 +7991,14 @@ export class Composer {
     return valid ? { owners, split } : null
   }
 
-  /** Two identical reflections or half-turns restore the subtree, before lookup and layout. */
+  /** The tree as it is looked up and laid out: two identical reflections or half-turns restore the subtree,
+   *  and a form written only at the left has no foot to hold a part on (𧾷 stands beside 羽, where 足 sweeps
+   *  under it in 䟳). */
   cancelTransforms(node) {
     if (!Array.isArray(node)) return node
     const kids = node.slice(1).map(child => this.cancelTransforms(child))
     if ((node[0] === MIRROR || node[0] === ROTATE) && Array.isArray(kids[0]) && kids[0][0] === node[0]) return kids[0][1]
+    if (node[0] === '⿺' && !node.note && LEFT_FORMS.has(kids[0])) return ['⿰', ...kids]
     return Object.assign([node[0], ...kids], node.note ? { note: node.note } : {})
   }
 
