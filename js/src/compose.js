@@ -10529,11 +10529,12 @@ export class Composer {
     return swept ? { swept, held } : null
   }
 
-  /** How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part, and
-   *  no less than the share of the glyph a sweep presses them to, where the layout wants the part farther left. */
+  /** How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part. Where
+   *  that leaves them under a quarter of the glyph, which no sweep takes, they keep the share a sweep presses them to. */
   pressedEdge(glyph, box) {
     const [x0, , x1] = drawnBox(glyph)
-    return Math.max(box[0] - this.C.FACING[0], x0 + this.C.SWEEP_PRESSED * (x1 - x0))
+    const edge = box[0] - this.C.FACING[0]
+    return edge > x0 + (x1 - x0) / 4 ? edge : x0 + this.C.SWEEP_PRESSED * (x1 - x0)
   }
 
   /** The glyph `outer` draws at the lower left with its foot drawn out under the part in `box`, and that
