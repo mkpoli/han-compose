@@ -110,16 +110,17 @@ STRAY_AREA, STRAY_PAST = 0.15, 0.5
 
 
 def _area(contours: Sequence[C.Contour]) -> float:
-    """The ink of the outlines, less their counters: outlines inside another that run the other way."""
+    """The ink of the outlines, less their counters. An outline that runs against the one directly
+    around it turns ink into counter or back, so the inner 口 of 回 is ink again."""
     signed = [float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum()) / 2 for x, y in (c.light.T for c in contours)]
     boxes = [_outline_box([c]) for c in contours]
-
-    def counter(k: int) -> bool:
-        return any(signed[k] * signed[o] < 0 and abs(signed[k]) < abs(signed[o])
-                   and (boxes[k][:2] >= boxes[o][:2]).all() and (boxes[k][2:] <= boxes[o][2:]).all()
-                   for o in range(len(contours)) if o != k)
-
-    return sum(-abs(area) if counter(k) else abs(area) for k, area in enumerate(signed))
+    ink: dict[int, bool] = {}
+    # Largest first, so what lies around an outline is settled before it; the last found is the closest.
+    for k in sorted(range(len(contours)), key=lambda k: -abs(signed[k])):
+        around = [o for o in ink if abs(signed[o]) > abs(signed[k])
+                  and (boxes[k][:2] >= boxes[o][:2]).all() and (boxes[k][2:] <= boxes[o][2:]).all()]
+        ink[k] = ink[around[-1]] == (signed[k] * signed[around[-1]] > 0) if around else True
+    return sum(abs(signed[k]) if solid else -abs(signed[k]) for k, solid in ink.items())
 
 
 def _outline_box(contours: Sequence[C.Contour]) -> np.ndarray:

@@ -486,6 +486,13 @@ def test_a_neighbours_tip_left_on_a_cut_is_removed():
     hole.light = hole.light[::-1]
     stroke = C.Part([ring, hole, box(590, 400, 800, 470)])
     assert len(D.without_stray_tips([stroke, cut[1]], C.parse("⿰口大"), glyph, {"口": 2, "大": 1}.get)[0].contours) == 3
+    # The inner 口 of 回 is ink again.
+    inner, core = box(100, 100, 500, 500), box(140, 140, 460, 460)
+    core.light = core.light[::-1]
+    double = C.Part([ring, hole, inner, core, box(590, 280, 650, 320)])
+    joined = C.Part([ring, hole, inner, core, box(590, 280, 900, 320)])
+    parts = D.without_stray_tips([double, C.Part([box(650, 280, 900, 320)])], C.parse("⿰回大"), joined, {"回": 4, "大": 1}.get)
+    assert [len(piece.contours) for piece in parts] == [4, 1]
 
     # Stacked, the upper piece meets its neighbour at its foot: y runs upwards.
     upper, lower = box(0, 400, 800, 800), box(100, 0, 700, 330)
