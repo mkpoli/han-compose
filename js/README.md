@@ -95,7 +95,8 @@ The [interactive font mixer](examples/font-mixer/) has a five-pole pad, independ
 | `d` | The SVG path of the ink, nonzero fill. |
 | `parts` | Each drawn part: its path `d`, its `box` as `[x, y, width, height]`, its `origin` (`learned 倡`, `glyph 口`), and `cut: true` on a piece `㇯` takes away. |
 | `slots` | Each empty slot (`⬚`), in reading order, with its `box`. |
-| `cut` | The path of what `㇯` takes away, to mask out of `d` as `drawingSvg` does. |
+| `cut` | The path of what `㇯` takes away beside the ink that is left, to mask out of `d` as `drawingSvg` does; empty in most drawings. |
+| `subtractions` | Each `㇯` whose second operand the character does not name once: its `sequence`, what it `took` (`㇏` for the 丶 of `㇯眞丶`), and `how`: `exact`, `similar` for a stroke like it, `cut` for a place cut out of the ink, `none` where nothing goes, as with an index past every like part. Absent where there is none. |
 | `stroke` | The stroke widths the drawing is weighted to, across x and y. |
 | `kanjivg` | `true` when a part was cut along KanjiVG's component groups or drawn with a hand form read from it. The drawing is then CC BY-SA 3.0. |
 | `approximate` | The operators the drawing used that have only an approximate rule, among `⿼ ⿽ ⿾ ⿿ ㇯ 〾`. |

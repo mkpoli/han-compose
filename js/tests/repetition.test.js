@@ -433,7 +433,7 @@ it('reports subtraction as approximate when its native form is unavailable or se
   }
   for (const options of [{ fontStyle: 'pen-writing' }, { fontStyle: 'sans', separate: true }]) {
     const drawing = await compose(source, '㇯鹿比', options)
-    expect(drawing.cut).not.toBe('')
+    expect([drawing.cut, drawing.subtractions?.map(at => at.sequence)]).toEqual(['', ['㇯鹿比']])
     expect(drawing.approximate).toContain('㇯')
   }
   const native = await compose(source, '㇯鹿比', { fontStyle: 'sans' })
