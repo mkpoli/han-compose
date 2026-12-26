@@ -55,3 +55,22 @@ test('a host band that ends below its foot leaves the lower box to the network',
   const [, plainUnder] = composer(cuts).predict('⿱', ['𡗗', '石'])
   expect(under.map(Math.round)).toEqual(plainUnder.map(Math.round))
 })
+
+test('such a top gives way as far as the network moves it from the parts its hosts hold', () => {
+  // The more outlines the lower part has, the higher this network sets the seam between the two.
+  const bent = data.slice(), lowerCount = 1 + 81 + 9
+  bent[lowerCount * 8 + 1] = 0.3
+  bent[lowerCount * 8 + 7] = 0.3
+  const seam = { ...layout, seeds: [[{ w: { rows, cols: 8, data: bent }, b: new Float32Array(8) }]] }
+  const records = /** @type {Record<string, any>} */ ({ 勹: { ...character('勹', box), o: 1, f: zero },
+    大: { ...character('大', box), o: 1, f: zero }, 背: { ...character('背', box), o: 5, f: zero } })
+  const held = [{ ...cut('𡗛', [90, 364, 855, 848]), ok: ['大'], fr: [49, -75, 962, 848], g: -70 }]
+  const c = new Composer({ manifest: { constants, spelled: [] }, layout: seam, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  const over = c.predict('⿱', ['勹', '大']), dense = c.predict('⿱', ['勹', '背'])
+  expect(over[0].map(Math.round)).toEqual([90, 364, 855, 848])
+  const raised = 300 * (Math.log1p(5) - Math.log1p(1)) / 3
+  expect(dense[0][1]).toBeCloseTo(364 + raised, 3)
+  // The head of the part below rises with the foot of the top.
+  expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
+})
