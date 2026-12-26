@@ -60,6 +60,7 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -820,8 +821,8 @@ MODIFIER_LONGEST = 64
 
 class Noted(tuple):
     """A node whose operator carries a zi.tools modifier, `note`. The modifier says how the operands
-    lie on each other or which occurrence ㇯ removes. Only subtraction reads a numeric index.
-    The node, written with its modifier, is no character's sequence."""
+    lie on each other or which occurrence ㇯ removes. On an enclosure a number names the gap of the frame to
+    fill. The node, written with its modifier, is no character's sequence."""
 
     note: str
 
@@ -5887,6 +5888,10 @@ class Composer:
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:
                 return sibling
+        if op in ENCLOSE and isinstance(node, Noted):
+            seated = self._gap_enclosure(op, children, node.note, region)
+            if seated is not None:
+                return seated
         if op == "⿵" and not isinstance(node, Noted):
             penetrated = self._shang_jiong_penetrate(children, region)
             if penetrated is not None:
@@ -7886,6 +7891,56 @@ class Composer:
         r0, r1, c0, c1 = best
         w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
         return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
+
+    def _gaps(self, op: str, outer: list[Placed], region: Box, size: int = 48) -> list[Box]:
+        """The gaps of the placed frame that `op` closes, as a numbered enclosure counts them."""
+        ink = fill([ring for p in outer for ring in _rings(p.part.contours, p.contours())], size, region)
+        w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
+        margin = max(1, round(ROOM_MARGIN * self.font.stem[0][0] / w))
+        return [(region[0] + g.c0 * w, region[3] - g.r1 * h, region[0] + g.c1 * w, region[3] - g.r0 * h)
+                for g in enclosure_gaps(ink, _grown_mask(ink, margin), op, ENCLOSE[op])]
+
+    def _gap_enclosure(self, op: str, children: list[Node], note: str, region: Box) -> list[Placed] | None:
+        """⿴[k], ⿵[k], ⿶[k], ⿷[k] and ⿼[k]: the second part in gap `k` of the first. None where the
+        modifier is no number, the frame has no such gap, or its only gap is the one asked for."""
+        index = gap_index(note)
+        if index is None or len(children) != 2:
+            return None
+        chain = self._gap_chain(Noted((op, *children), note), region)
+        if chain is not None:
+            return chain
+        outer = self._node(children[0], region)
+        gaps = self._gaps(op, outer, region)
+        if index >= len(gaps) or len(gaps) == 1:
+            return None
+        return [*outer, *self._node(children[1], gaps[index])]
+
+    def _gap_chain(self, node: Node, region: Box) -> list[Placed] | None:
+        """Numbered enclosures nested over one frame (⿴[1]⿴[0]日口一): every gap is measured on the bare
+        frame, so that a part already placed opens no gap for the next. None for any other node, or
+        where two parts ask for one gap or a gap is missing."""
+        slots: list[tuple[str, int, Node]] = []
+        while isinstance(node, Noted) and node[0] in ENCLOSE and len(node) == 3:
+            index = gap_index(node.note)
+            if index is None:
+                return None
+            slots.append((node[0], index, node[2]))
+            node = node[1]
+        if len(slots) < 2 or not isinstance(node, str) or node in self.exclude or (glyph := self.font.glyph(node)) is None:
+            return None
+        frame = self._place(glyph, region, self.ink(node), f"glyph {node}")
+        gaps = {op: self._gaps(op, [frame], frame.target) for op in {op for op, _, _ in slots}}
+        if any(index >= len(gaps[op]) for op, index, _ in slots):
+            return None
+        rooms = [gaps[op][index] for op, index, _ in slots]
+        if any(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+               for i, a in enumerate(rooms) for b in rooms[:i]):
+            return None
+        self._shared_frames.add(id(frame))
+        out = [frame]
+        for (_, _, child), room in reversed(list(zip(slots, rooms))):
+            out.extend(self._node(child, _shrunk(room, OPENING_SHARE)))
+        return out
 
     def _connect_stems_to_bar(self, a: list[Placed], b: list[Placed]) -> bool:
         """When stacked operands place sparse vertical stem bottoms (丨) directly over a wide flat

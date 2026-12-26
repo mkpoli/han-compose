@@ -1077,6 +1077,26 @@ export function parameterizedOverlay(composer, children, note, region) {
   return layoutMatrixOverlay(composer, children, parsed, region)
 }
 
+/** The share of a frame at its open side in which no pocket begins. */
+const MOUTH = 0.15
+
+/** Boxes line by line: those that share at least half of the wider one's extent from `a0` to `a1`
+ *  stand in one line, ordered along `b0` and `b1` within it.
+ *  @template {Record<string, any>} T
+ *  @param {T[]} rooms @param {string} a0 @param {string} a1 @param {string} b0 @param {string} b1 @returns {T[]} */
+function inLines(rooms, a0, a1, b0, b1) {
+  const mid = (/** @type {T} */ r, /** @type {string} */ x, /** @type {string} */ y) => r[x] + r[y]
+  /** @type {T[][]} */
+  const lines = []
+  for (const room of [...rooms].sort((p, q) => mid(p, a0, a1) - mid(q, a0, a1) || mid(p, b0, b1) - mid(q, b0, b1))) {
+    const line = lines.find(([first]) => Math.min(first[a1], room[a1]) - Math.max(first[a0], room[a0])
+      >= 0.5 * Math.max(first[a1] - first[a0], room[a1] - room[a0]))
+    if (line) line.push(room)
+    else lines.push([room])
+  }
+  return lines.flatMap(line => line.sort((p, q) => mid(p, b0, b1) - mid(q, b0, b1)))
+}
+
 /**
  * Find all distinct ink-separated enclosed/semi-enclosed pockets of `outer` for `op`,
  * ordered according to Bai-IDS §6.6.
@@ -1130,6 +1150,14 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48, in
   const directions = /** @type {const} */ (['L', 'R', 'T', 'B'])
   const open = infer && sides.length === 3 ? directions.find(s => !sides.includes(s)) : null
 
+  /** Whether a box lies in the outermost strip of the open side, where only stroke tips stand
+   *  round it. @param {{ r0: number, r1: number, c0: number, c1: number }} room */
+  const atMouth = ({ r0, r1, c0, c1 }) => {
+    const down = MOUTH * (inkBottom + 1 - inkTop), across = MOUTH * (inkRight + 1 - inkLeft)
+    return op === '⿵' ? r0 > inkBottom + 1 - down : op === '⿶' ? r1 < inkTop + down
+      : op === '⿷' ? c0 > inkRight + 1 - across : op === '⿼' ? c1 < inkLeft + across : false
+  }
+
   /** @type {{ area: number, r0: number, r1: number, c0: number, c1: number, blocked: number }[]} */
   const rooms = []
   const heights = new Int32Array(size)
@@ -1181,7 +1209,9 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48, in
       if (best.c1 <= prev.c0 || prev.c1 <= best.c0) {
         const g0 = Math.min(best.c1, prev.c1), g1 = Math.max(best.c0, prev.c0)
         const rLo = Math.min(best.r0, prev.r0), rHi = Math.max(best.r1, prev.r1)
-        return sum(rLo, rHi, g0, g1) > 0
+        if (sum(rLo, rHi, g0, g1) > 0) return true
+        // Boxes that lie corner to corner can also be parted by a stroke between their rows.
+        if (infer) return false
       }
       if (best.r1 <= prev.r0 || prev.r1 <= best.r0) {
         const g0 = Math.min(best.r1, prev.r1), g1 = Math.max(best.r0, prev.r0)
@@ -1193,13 +1223,14 @@ export function indexedEnclosureRooms(composer, op, outer, region, size = 48, in
     if (separated) rooms.push(best)
   }
 
+  rooms.splice(0, rooms.length, ...rooms.filter(room => !atMouth(room)))
   if (!rooms.length) return []
 
   // Sort pockets in Bai-IDS §6.6 order.
   if (op === '⿵' || op === '⿶') {
-    rooms.sort((a, b) => (a.c0 + a.c1) - (b.c0 + b.c1) || (a.r0 + a.r1) - (b.r0 + b.r1))
+    rooms.splice(0, rooms.length, ...inLines(rooms, 'c0', 'c1', 'r0', 'r1'))
   } else if (op === '⿷' || op === '⿼') {
-    rooms.sort((a, b) => (a.r0 + a.r1) - (b.r0 + b.r1) || (a.c0 + a.c1) - (b.c0 + b.c1))
+    rooms.splice(0, rooms.length, ...inLines(rooms, 'r0', 'r1', 'c0', 'c1'))
   } else {
     // ⿴: cluster into columns; for 3+ columns, center first, then left, then right (top to bottom within each column).
     /** @type {{ rooms: typeof rooms, c0: number, c1: number }[]} */
