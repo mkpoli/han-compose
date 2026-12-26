@@ -7,6 +7,10 @@ import pytest
 from han_compose import compose as C
 
 
+# What `_learned` asks of a composer that these parts have none of.
+NOTHING_SPECIAL = {'_split_frame': lambda *args: None, '_barred_proxy': lambda k: None, '_form_proxy': lambda k: None, '_KANGXI_YU': ()}
+
+
 def rectangle(x0, y0, x1, y1):
     points = np.array([(x0,y0),(x1,y0),(x1,y1),(x0,y1)], dtype=float)
     return C.Part([C.Contour([('moveTo',1,False)]+[('lineTo',1,False)]*3, points, points.copy())])
@@ -27,9 +31,9 @@ def learned(monkeypatch, *, outer=True, bare=True, nested=False, collision=0, re
     def select(op, i, *args, **kwargs):
         return (host,0) if i==0 and outer else ((inner_host,0) if i==1 and refit else None)
     c = NS(exclude={'匠'}, face=(0,0,100,100), font=font, reuse=True, standalone=True,
-        layout=NS(predict=lambda *args:[(0,0,100,100),(25,25,75,75)]),
+        layout=NS(saw=lambda *args:True, predict=lambda *args:[(0,0,100,100),(25,25,75,75)]),
         _host=select, _node=node, _room=lambda *args:(25,25,75,75) if refit else None,
-        _kin=lambda *args:None, _enclosed_room=lambda *args:None, _stretch=C.Composer._stretch, ink=lambda ch:1)
+        _kin=lambda *args:None, _enclosed_room=lambda *args:None, _stretch=C.Composer._stretch, ink=lambda ch:1, **NOTHING_SPECIAL)
     c._learned_boxes = lambda *args: C.Composer._learned_boxes(c, *args)
     c._form_bases = lambda *args: []
     if excluded:
@@ -80,6 +84,7 @@ def fake_composer(placed):
         def _alone(self,*a,**kw):calls.append('alone');return replacement
         def _balance(self,p):calls.append(('balance',p))
         def _clear(self,p):pass
+        def _stand_on_yen(self,tree,placed):pass
     return Fake(),replacement,calls
 
 
@@ -112,7 +117,8 @@ def real_geometry(opening=(49,49,51,51), predicted=(120,20,140,40)):
     host=C.Host('甲',[outer],(0,0,100,100),0)
     font=NS(own=lambda ch:False,glyph=lambda ch:inner,stem=((5,8),(5,8)))
     c=NS(exclude={"匠"},face=(0,0,100,100),font=font,reuse=True,standalone=True,_enclosed_room=lambda *args:None,
-         layout=NS(predict=lambda *args:[(0,0,100,100),predicted]),
+         **NOTHING_SPECIAL,
+         layout=NS(saw=lambda *args:True, predict=lambda *args:[(0,0,100,100),predicted]),
          _host=lambda op,i,*args,**kwargs:(host,0) if i==0 else None,
          _node=lambda child,box:[C.Placed(inner,inner.box,box,origin='glyph '+child)],
          _room=lambda *args:opening,_stretch=C.Composer._stretch,ink=lambda ch:1)

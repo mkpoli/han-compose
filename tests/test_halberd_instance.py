@@ -16,6 +16,7 @@ class _FakeHost:
 
 def _make_composer(hosts_by_slot):
     comp = object.__new__(C.Composer)
+    comp.font = None
     comp.hosted = True
     comp.exclude = set()
     comp.by_sequence = {}
