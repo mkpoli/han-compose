@@ -42,6 +42,13 @@ def test_a_form_narrows_until_it_crosses_its_neighbours_no_more_than_the_part_it
         form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0)
     assert (y0, y1) == (0, 400)
     assert 100 <= x0 <= 150 and x0 + x1 == pytest.approx(1000)
+    # Asked to stand clear of the legs it is narrowed further; where nothing is wide enough, there is no box.
+    wide = compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0, compose.FORM_CLEAR)
+    assert wide is not None and wide[0] >= 100 + (compose.FORM_CLEAR - 1) * 1000 / compose.FORM_SIZE
+    wall = Part([square(480, 150, 520, 1000)])
+    assert compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(wall, wall.box, wall.box)], 0, compose.FORM_CLEAR) is None
 
 
 @pytest.mark.parametrize("style", ["sans", "serif"])
@@ -49,7 +56,7 @@ def test_zhu_under_qi_takes_the_room_of_mu_in_qi_mu(style: str) -> None:
     # 棊 writes 木 under 其: its 其 stays where its designer put it, and 朩 takes 木's room, its bar
     # kept between 其's legs as 木's is.
     composer = _composer(style)
-    host = composer._host_node("棊", ("⿱", "其", "木"), ())
+    host = composer._host_node("棊", ("⿱", "其", "木"), (), strict=False)
     qi, form = composer.compose("⿱其朩")
     assert qi.origin == "teacher 棊" and qi.source == qi.target == host.pieces[0].box
     base = host.pieces[1].box

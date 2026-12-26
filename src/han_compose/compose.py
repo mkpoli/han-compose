@@ -2199,6 +2199,9 @@ CROSSING_SIZE = 64
 #: for (`_no_more_crossing`), and the raster its crossings are counted on.
 FORM_NARROW = 0.05
 FORM_SIZE = 128
+#: The cells of that raster the form keeps clear of its neighbours where the base is drawn unlike its
+#: fellows (`_stack_with_odd_base`).
+FORM_CLEAR = 3
 #: Fewest characters the learned layout saw writing a positional form in a place for it to lay
 #: that form out there itself; below it, the form stands where its base does (`_form_sibling`).
 FORM_LEARNED = 3
@@ -3794,6 +3797,12 @@ class Composer:
         its 扌 whatever door its 肩 has."""
         return flat_doors.flat_door_agrees(self._style_name, key(node), char)
 
+    def _shape_agrees(self, piece: Part, node: Node) -> bool:
+        """Whether a piece draws the 儿, 小 or 円 its operand writes, not the shape a face may put there."""
+        return not ((_has_top_er(node) and not self._er_agrees(piece, node))
+                    or (_has_xiao(node) and not self._xiao_agrees(piece, node))
+                    or (node == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box)))
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -3806,11 +3815,8 @@ class Composer:
             found = self._cut_host(char, tree, path, strict)
             if found is None or not strict:
                 return found
-            if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and any(
-                    (_has_top_er(child) and not self._er_agrees(piece, child))
-                    or (_has_xiao(child) and not self._xiao_agrees(piece, child))
-                    or (child == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box))
-                    for child, piece in zip(here[1:], found.pieces)):
+            if isinstance(here, tuple) and len(here) - 1 == len(found.pieces) and not all(
+                    self._shape_agrees(piece, child) for child, piece in zip(here[1:], found.pieces)):
                 return None
             return found
 
@@ -6600,6 +6606,21 @@ class Composer:
                     return char
         return None
 
+    def _stack_with_odd_base(self, op: str, j: int, tree: tuple, char: str) -> Host | None:
+        """The cut of a stack whose operand `j` is not drawn, only stood in for (`_form_sibling`): it may
+        be unlike its fellows, as 棊's 木 keeps its bar between the legs of 其, but holds all its strokes.
+        The operands above and below it are drawn, and pass the checks of any host."""
+        if op not in ("⿱", "⿳"):
+            return None
+        host = self._host_node(char, tree, (), strict=False)
+        if host is None or len(host.pieces) != len(tree) - 1:
+            return None
+        if self._strokes_kept(host.pieces[j], slot(op, j), tree[j + 1], char) and all(
+                self._counted(piece, op, k, operand, char) and self._shape_agrees(piece, operand)
+                for k, (piece, operand) in enumerate(zip(host.pieces, tree[1:])) if k != j):
+            return host
+        return None
+
     def _form_sibling(self, op: str, children: list[Node], region: Box, at_root: bool) -> list[Placed] | None:
         """A row or ⿺ enclosure with one operand written in a positional form the learned layout
         has hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that
@@ -6620,6 +6641,9 @@ class Composer:
                 if char is None or char in self.exclude or not self.font.own(char):
                     continue
                 host = self._host_node(char, swapped, ())
+                odd = host is None
+                if odd:
+                    host = self._stack_with_odd_base(op, j, swapped, char)
                 if host is None or len(host.pieces) != len(children):
                     continue
                 boxes = [piece.box if at_root else mapped(piece.box, host.frame, region) for piece in host.pieces]
@@ -6646,7 +6670,9 @@ class Composer:
                     continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
+                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op], FORM_CLEAR if odd else 0)
+                if target is None:
+                    continue
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
         return best_enclose[1] if best_enclose is not None else None
@@ -9310,13 +9336,17 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
     return best_scale
 
 
-def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int) -> Box:
+def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int, clear: int = 0) -> Box | None:
     """The box of `base` narrowed along `across` about its centre, a `FORM_NARROW` share at a time,
     until `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which
     spans its box, stays between 其's legs as 木's shorter bar does in 棊. Never past `STRETCH`; the
-    least crossing found where no width crosses as little."""
+    least crossing found where no width crosses as little. With `clear` the ink within that many
+    cells of `others` counts as theirs for `form`, so that it stands clear of them, and there is no box
+    where no width does."""
     ink = raster(others, FORM_SIZE)
     allowed = int((raster([base], FORM_SIZE) & ink).sum())
+    if clear:
+        ink = _grown_mask(ink, clear)
     box, best, least = base.target, base.target, None
     middle, half = (box[across] + box[across + 2]) / 2, (box[across + 2] - box[across]) / 2
     for step in range(round(1 / FORM_NARROW)):
@@ -9331,7 +9361,7 @@ def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: in
             return target
         if least is None or crossing < least:
             best, least = target, crossing
-    return best
+    return None if clear else best
 
 
 def _settle_columns(rows: list, placed: list[Placed], clearance: tuple[float, float], least: float = 0.0) -> None:
