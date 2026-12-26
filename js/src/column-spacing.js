@@ -35,10 +35,11 @@ export function settleColumns(rows, parts, style, least = 0) {
 function columnPair(left, right, widths, [broad, nearest], least) {
   const parts = [...left, ...right]
   /** @param {any[]} group */
+  // A bar measured only for its length (`lengthOnly`) is spaced like any stroke.
   const unsharedBalance = group => {
     const counts = new Map()
-    for (const p of group) if (p.balanceBox) counts.set(p.balanceBox, (counts.get(p.balanceBox) ?? 0) + 1)
-    return group.some(p => p.balanceBox && (counts.get(p.balanceBox) ?? 0) < 2)
+    for (const p of group) if (p.balanceBox && !p.lengthOnly) counts.set(p.balanceBox, (counts.get(p.balanceBox) ?? 0) + 1)
+    return group.some(p => p.balanceBox && !p.lengthOnly && (counts.get(p.balanceBox) ?? 0) < 2)
   }
   if (!left.length || !right.length || unsharedBalance(left) || unsharedBalance(right) || parts.some(p => !widths.has(p) || p.fixed || p.cut || p.flips ||
     p.nativeAspect || p.weightLimit || p.finishOutline || p.empty !== undefined || p.operandOnly)) return
