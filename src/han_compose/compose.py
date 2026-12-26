@@ -1199,6 +1199,21 @@ def regional_sequences() -> dict[str, list[tuple[str, str]]]:
     return out
 
 
+@cache
+def written_both_ways() -> dict[str, tuple[str, ...]]:
+    """The characters one region writes ⿺XY and the sequence drawn here ⿰XY, by X: 麩, 麪 and more
+    than fifty others for 麥."""
+    out: dict[str, list[str]] = {}
+    for char, forms in regional_sequences().items():
+        drawn, *others = [text for text, _ in forms]
+        for text in others:
+            if drawn.startswith("⿰") and text == "⿺" + drawn[1:]:
+                outer = parse(text)[1]
+                if isinstance(outer, str):
+                    out.setdefault(outer, []).append(char)
+    return {outer: tuple(chars) for outer, chars in out.items()}
+
+
 def spelled_nodes() -> set[str]:
     """The nodes written out inside `data/vocab/han-ids-drawn.tsv`'s sequences: each is composed
     from its operands, never drawn as the character it describes (実's ⿻三人, not 春's 𡗗)."""
@@ -3397,6 +3412,26 @@ class Composer:
             if other != outer and count >= KIN_OUTER_HOSTS and (best is None or count > best[0]):
                 best = (count, other, tree)
         return None if best is None else (best[1], best[2], own)
+
+    def _stands_beside(self, outer: Node) -> bool:
+        """Whether a character another region writes round a part with ⿺ stands beside it in this
+        face, all but a stray few: 麥 in every face but Sans and Serif, whose 麩, 麪 and 麵 are rows."""
+        chars = written_both_ways().get(outer, ()) if isinstance(outer, str) else ()
+        return (sum(map(self.font.own, chars)) >= KIN_OUTER_HOSTS
+                and len(self._index[0].get(("⿺0", outer), [])) < KIN_OUTER_HOSTS)
+
+    def _drawn_out(self, outer: list[Placed], box: Box, region: Box) -> tuple[list[Placed], Box] | None:
+        """A bare glyph at the lower left with its foot drawn out under the part in `box`, and the room
+        the sweep leaves that part, within its learned box's right and top. None for a glyph that
+        does not sweep under the part."""
+        if len(outer) != 1 or not outer[0].origin.startswith("glyph"):
+            return None
+        edge = box[0] - FACING[0]
+        swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
+        if swept is None:
+            return None
+        opening = self._room("⿺", swept, region)
+        return swept, box if opening is None else (opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3]))
 
     def _tuck_sweep_upper(self, parts: list[Placed], low: Box, inner_left: float, limit: float) -> list[Placed] | None:
         """Horizontally tuck a sweeping foot whose upper stroke leans past `limit` (serif/regular 𬼂):
@@ -5642,6 +5677,8 @@ class Composer:
             return parts
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
+        if type(node) is tuple and node[0] == "⿺" and self.hosted and self._stands_beside(node[1]):
+            return self._node(("⿰", *node[1:]), region, at_root)
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
         if encoded is None and type(node) is tuple and key(node) not in self.spelled:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
@@ -6217,6 +6254,9 @@ class Composer:
                 part = None
             if part is None:
                 if op in ENCLOSE and i == 1:
+                    under = self._drawn_out(groups[0], box, region or self.face) if op == "⿺" else None
+                    if under is not None:
+                        groups[0], box = under
                     room = None
                     if outer_hosted and (op == "⿴" or not isinstance(child, str)):
                         # The network places a compound or closed-box part it never saw enclosed by
@@ -6289,14 +6329,9 @@ class Composer:
             drawn, k = part
             source = drawn.pieces[k]
             if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
-                edge = box[0] - FACING[0]
-                swept = _swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)
-                if swept is not None:
-                    # The part fills the room the sweep leaves, within its learned box's right and top.
-                    groups[0] = swept
-                    opening = self._room(op, groups[0], region or self.face)
-                    if opening is not None:
-                        box = (opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3]))
+                under = self._drawn_out(groups[0], box, region or self.face)
+                if under is not None:
+                    groups[0], box = under
                 else:
                     # A part drawn alone that does not sweep under the other (瓜, whose last stroke
                     # falls short of 交 in 㼎) stands beside it.

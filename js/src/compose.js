@@ -6679,6 +6679,8 @@ export class Composer {
       this.sweeps.push([llHost.parts, inner])
       return [...llHost.parts, ...inner]
     }
+    const column = this.columnHost(node, region ?? this.face)
+    if (column) return [...column.parts, ...this.node(node[2], column.room)]
     // A cut form round a part (a stroke chain such as the frame of 马, or a declared frame such as
     // ⿴尸一 / ⿴尸〢) has no character that places what it holds, so the part fills the room the form's
     // own ink leaves, as a surround construct's does.
@@ -7373,6 +7375,34 @@ export class Composer {
       if (char !== outer && count >= table.KIN_OUTER_HOSTS && (!best || count > best.count)) best = { count, char }
     }
     return best && { char: best.char, own }
+  }
+
+  /** A character written with ⿺ that the face draws as a column instead, beside the part it is given:
+   *  麥 has no sweep in a woodblock face, whose 麪 and 麩 stand it left of their other part. The kin table's
+   *  cuts part the two. The column comes from the host whose other part reaches least over it, and
+   *  the given part takes that part's width and the height such parts have among the hosts. Null where a
+   *  host draws the character round its part, or the table cuts none. */
+  columnHost([op, outer, inner], region) {
+    if (op !== '⿺' || typeof outer !== 'string' || this.partial || this.excluded(outer)) return null
+    const place = this.slot(op, 0), table = this.data.kin?.(), cuts = table?.cuts[`${place}\t${outer}`]
+    if (!cuts || this.host(op, 0, outer, [inner], region)) return null
+    const most = table.KIN_NARROW ?? this.C.KIN_NARROW ?? 0.8
+    let best = null, low = Infinity, high = -Infinity
+    for (const h of Object.keys(cuts).sort()) {
+      const glyph = cuts[h] && !this.excluded(h) ? this.glyph(h) : null
+      if (!glyph) continue
+      const own = new Set(cuts[h].flat()), pick = wanted => derived(glyph, glyph.contours.filter((_, k) => own.has(k) === wanted))
+      const rest = pick(false), column = kanjivgCut(pick(true)), [x0, , x1] = glyph.box
+      if (!rest.contours.length || column.box[2] - x0 >= most * (x1 - x0)) continue
+      const target = mapped(column.box, glyph.box, region), room = mapped(rest.box, glyph.box, region)
+      low = Math.min(low, room[1])
+      high = Math.max(high, room[3])
+      const over = target[2] - room[0]
+      if (!best || over < best.over) best = { h, column, target, room, over }
+    }
+    if (!best) return null
+    return { parts: [placed(best.column, best.column.box, best.target, this.ink(best.h), `kin ${best.h}`)],
+      room: [best.room[0], low, best.room[2], high] }
   }
 
   /** An enclosing part drawn as its kin's (`_kin_outer`): 足 round 羽 in 䟳 as 走's sweep, cut from a
