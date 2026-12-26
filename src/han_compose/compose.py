@@ -2176,6 +2176,9 @@ SWEEP_PRESSED = 0.4
 SWEEP_END = 0.12
 #: The least share of its part's height a sweep rises by.
 SWEEP_RISE = 0.3
+#: The right end of a sweep, as a share of its part's width, and how high over the part's foot it may
+#: stand, as a share of the height.
+SWEEP_TIP = 0.05, 0.25
 #: The least share of its part's width a sweep runs along the foot, in its lowest fifth: 毛's 乚 runs
 #: 0.62 of 毛, 九's 0.34; 瓜's last stroke falls to the right at 0.12 and does not sweep.
 SWEEP_FOOT = 0.3
@@ -3426,8 +3429,7 @@ class Composer:
         does not sweep under the part."""
         if len(outer) != 1 or not outer[0].origin.startswith("glyph"):
             return None
-        edge = _pressed_edge(outer[0], box)
-        swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
+        swept = _lower_left_sweep(outer[0], box)
         if swept is None:
             return None
         opening = self._room("⿺", swept, region)
@@ -8234,8 +8236,7 @@ class Composer:
         boxes = self._learned_boxes("⿺", [key(c) for c in children], region)
         if boxes is None:
             return None
-        edge = _pressed_edge(outer[0], boxes[1])
-        swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
+        swept = _lower_left_sweep(outer[0], boxes[1])
         return None if swept is None else (swept, boxes[1])
 
     def _yen_for_feet(self) -> tuple[Part, Box] | None:
@@ -9010,13 +9011,18 @@ def _is_bare_glyph(group: list[Placed]) -> bool:
     return len(group) == 1 and group[0].origin.startswith("glyph")
 
 
-def _pressed_edge(glyph: Placed, box: Box) -> float:
-    """How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part.
-    Where that leaves them under a quarter of the glyph, which no sweep takes, they keep the share a
-    sweep presses them to."""
+def _lower_left_sweep(glyph: Placed, box: Box) -> list[Placed] | None:
+    """A glyph's foot drawn out under the part it holds in `box`, by following its ink from the tip
+    (`_swept_foot`), or by the one stroke that sweeps where no such foot is found. The strokes over the
+    foot stand up to the part. Where that leaves them under a quarter of the glyph they keep the share
+    a sweep presses them to."""
     points = np.concatenate([c[:, 0] for c in glyph.contours()])
     x0, x1, edge = points.min(), points.max(), box[0] - FACING[0]
-    return edge if edge > x0 + (x1 - x0) / 4 else x0 + SWEEP_PRESSED * (x1 - x0)
+    swept = _swept_foot(glyph, edge) or _swept(glyph, edge)
+    if swept is None and edge <= x0 + (x1 - x0) / 4:
+        edge = x0 + SWEEP_PRESSED * (x1 - x0)
+        swept = _swept_foot(glyph, edge) or _swept(glyph, edge)
+    return swept
 
 
 def _swept(placed: Placed, edge: float) -> list[Placed] | None:
@@ -9034,6 +9040,11 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     if len(sweeps) != 1 or len(contours) < 2:
         return None
     sweep = sweeps[0]
+    # Its right end is the end of its foot. A stroke whose right end stands higher is an arm (豸, 身)
+    # or a bar across the glyph (母).
+    tip = contours[sweep][contours[sweep][:, 0] >= x1 - SWEEP_TIP[0] * (x1 - x0)]
+    if tip[:, 1].min() > y0 + SWEEP_TIP[1] * (y1 - y0):
+        return None
     # A counter pressed apart from the outline round it would fill in.
     if any(holds(contours[sweep], passed(c, placed.part.contours[k].ops)) for k, c in enumerate(contours) if k != sweep):
         return None

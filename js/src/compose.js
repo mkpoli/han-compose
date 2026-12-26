@@ -10525,23 +10525,15 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = lowerLeftSweep(outer[0], this.pressedEdge(outer[0], held), this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held, this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
-  }
-
-  /** How far right the strokes over a drawn-out foot may stand beside a part in `box`: up to the part. Where
-   *  that leaves them under a quarter of the glyph, which no sweep takes, they keep the share a sweep presses them to. */
-  pressedEdge(glyph, box) {
-    const [x0, , x1] = drawnBox(glyph)
-    const edge = box[0] - this.C.FACING[0]
-    return edge > x0 + (x1 - x0) / 4 ? edge : x0 + this.C.SWEEP_PRESSED * (x1 - x0)
   }
 
   /** The glyph `outer` draws at the lower left with its foot drawn out under the part in `box`, and that
    *  box cut to the room the foot leaves it. Null where the glyph has no foot to draw out. */
   footUnder(outer, group, box, region) {
     if (typeof outer === 'string' && /[\u31C0-\u31EF]/.test(outer)) return null
-    const swept = lowerLeftSweep(group[0], this.pressedEdge(group[0], box), this.C, this.tailForm(keyOf(outer)))
+    const swept = lowerLeftSweep(group[0], box, this.C, this.tailForm(keyOf(outer)))
     if (!swept) return null
     const opening = this.room('⿺', swept, region)
     const cut = opening && [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
@@ -16089,6 +16081,13 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
   return false
 }
 
+// The right end of a sweeping stroke, as a share of its glyph's width, and how high over the glyph's
+// foot it may stand, as a share of the height.
+const SWEEP_TIP = [0.05, 0.25]
+// The least height of the hook a one-outline frame ends in, as a share of the height: 色's rises 0.11
+// of it, 立's flat end 0.08.
+const SWEEP_HOOK = 0.09
+
 /**
  * A glyph drawn round the lower left of another part as a designer draws it there (`_swept`): its
  * strokes pressed left of `edge`, the stroke sweeping along its foot drawn out under the other part.
@@ -16105,12 +16104,25 @@ export function sweptPart(p, edge, C, tail = null) {
     && b[3] - b[1] >= C.SWEEP_RISE * (y1 - y0)).map(([, k]) => k)
   if (sweeps.length !== 1 || contours.length < 2) return null
   const sweep = sweeps[0], pts = contours[sweep]
+  // Its right end is the end of its foot. A stroke whose right end stands higher is an arm (豸, 身) or
+  // a bar across the glyph (母).
+  let tip = Infinity, hook = -Infinity
+  for (let i = 0; i < pts.length; i += 2) if (pts[i] >= x1 - SWEEP_TIP[0] * (x1 - x0)) {
+    tip = Math.min(tip, pts[i + 1])
+    hook = Math.max(hook, pts[i + 1])
+  }
+  if (tip > y0 + SWEEP_TIP[1] * (y1 - y0)) return null
   // A glyph drawn as one outline with its counters (Klee One's 电) has no separate stroke to sweep:
   // the outline already runs round the lower left, and pressing its counters apart would lose the
   // 日. Press the whole glyph, counters and all.
   const sweepRing = rings([p.part.contours[sweep]], [pts])[0]
   if (contours.every((c, k) => k === sweep || insideRing(rings([p.part.contours[k]], [c])[0], sweepRing)))
-    return [pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail) ?? { ...p, origin: `enclosure ${p.origin}` }]
+  {
+    // Its foot ends in a hook. An outline that ends flat or in a dot (立, 虫) closes round no other part.
+    if (hook - tip < SWEEP_HOOK * (y1 - y0)) return null
+    const enclosure = pressedEnclosure(p, sweep, ENCLOSURE_SHARE, tail)
+    return enclosure && [enclosure]
+  }
   // A counter pressed apart from the outline round it would fill in.
   if (contours.some((c, k) => k !== sweep && holds(pts, passed(c, p.part.contours[k].ops)))) return null
   let lowMin = Infinity, lowMax = -Infinity
@@ -16159,9 +16171,20 @@ export function sweptPart(p, edge, C, tail = null) {
 /** Whether a part is drawn as one whole glyph of its own. */
 const isBareGlyph = group => group.length === 1 && group[0].origin.startsWith('glyph')
 
-/** A glyph's foot drawn out under the part it holds, by following its ink from the tip
+/** How far right the strokes over a drawn-out foot may stand: up to `edge`. Where that leaves them under
+ *  a quarter of the glyph they keep the share a sweep presses them to. */
+const pressedEdge = (p, edge, C) => {
+  const [x0, , x1] = drawnBox(p)
+  return edge > x0 + (x1 - x0) / 4 ? edge : x0 + C.SWEEP_PRESSED * (x1 - x0)
+}
+
+/** A glyph's foot drawn out under the part it holds in `box`, by following its ink from the tip
  *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
-const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
+const lowerLeftSweep = (p, box, C, tail) => {
+  const edge = box[0] - C.FACING[0], pressed = pressedEdge(p, edge, C)
+  const drawn = at => sweptFoot(p, at, C) ?? sweptPart(p, at, C, tail)
+  return drawn(edge) ?? (pressed > edge ? drawn(pressed) : null)
+}
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of

@@ -40,3 +40,17 @@ test('an outer part lacks a foot where its whole glyph is all there is to draw',
   expect(lacks([{ origin: 'kin 麪' }], null)).toBe(false)
   expect(lacks([{ origin: 'glyph 麥' }], null, ['⿱', '來', '夂'])).toBe(false)
 })
+
+test('a stroke whose right end stands high over the foot is an arm', () => {
+  // 豸: the stroke falls to a hook at the foot, and an arm of it reaches the right edge above.
+  const body = outline([0, 0, 600, 0, 600, 640, 1000, 640, 1000, 720, 0, 720])
+  expect(sweptPart(glyph([body, box(100, 760, 900, 1000)]), 450, constants)).toBeNull()
+})
+
+test('an outline that ends without a hook closes round no other part', () => {
+  const inside = [box(100, 500, 300, 700), box(400, 500, 500, 700)]
+  const flat = outline([0, 0, 1000, 0, 1000, 60, 600, 60, 600, 1000, 0, 1000])
+  const hooked = outline([0, 0, 1000, 0, 1000, 300, 940, 300, 940, 60, 600, 60, 600, 1000, 0, 1000])
+  expect(sweptPart(glyph([flat, ...inside]), 450, constants)).toBeNull()
+  expect(sweptPart(glyph([hooked, ...inside]), 450, constants)?.[0].origin).toBe('enclosure glyph X')
+})

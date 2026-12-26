@@ -65,3 +65,9 @@ def test_a_stem_drawn_as_a_stroke_of_its_own_keeps_its_width_over_the_foot():
     swept = _swept(glyph(box(0, 100, 80, 1000), box(40, 920, 800, 1000), box(720, 400, 800, 1000), foot), 450)
     assert [len(p.part.contours) for p in swept] == [2, 2]
     assert any((c.light[:, 0].min(), c.light[:, 0].max()) == (0, 80) for c in swept[1].part.contours)
+
+
+def test_a_stroke_whose_right_end_stands_high_over_the_foot_is_an_arm():
+    # 豸: the stroke falls to a hook at the foot, and an arm of it reaches the right edge above.
+    body = outline((0, 0), (600, 0), (600, 640), (1000, 640), (1000, 720), (0, 720))
+    assert _swept(glyph(body, box(100, 760, 900, 1000)), 450) is None
