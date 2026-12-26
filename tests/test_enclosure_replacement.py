@@ -78,6 +78,7 @@ def fake_composer(placed):
         def _instances(self,*a,**kw):calls.append('instances');return [(None,None,'甲')]*C.HELD_OFTEN
         def _unhosted(self,*a):return False
         def _alone(self,*a,**kw):calls.append('alone');return replacement
+        def _clear_pressed(self,p):pass
         def _balance(self,p):calls.append(('balance',p))
         def _clear(self,p):pass
     return Fake(),replacement,calls
