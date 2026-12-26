@@ -43,6 +43,9 @@ def centres(ink: np.ndarray, op: str, sides: str) -> list[tuple[str, str]]:
      [("middle", "middle"), ("middle", "left"), ("middle", "right")]),
     ((LEFT, RIGHT, TOP, DOWN), "⿵", "LRT", [("middle", "left"), ("middle", "right")]),
     ((LEFT, RIGHT, FOOT, DOWN), "⿶", "LRB", [("middle", "left"), ("middle", "right")]),
+    # Two gaps of one column, the lower a little to the left, as in 戌.
+    ((LEFT, RIGHT, TOP, (4, 44, 28, 31), (22, 25, 4, 25), (22, 44, 22, 25)), "⿵", "LRT",
+     [("top", "left"), ("foot", "left"), ("middle", "right")]),
     ((LEFT, TOP, FOOT, ACROSS), "⿷", "LBT", [("top", "middle"), ("foot", "middle")]),
 ])
 def test_the_gaps_are_counted_in_order(bars, op, sides, expected):
@@ -73,6 +76,13 @@ def test_a_part_goes_in_the_gap_its_number_names(style):
     assert upper > 0.55 > 0.5 > lower
     (left, _), (middle, _), (right, _) = (lies(f"⿵[{k}]⺵丶", style)[0] for k in range(3))
     assert left < 0.35 < middle < 0.65 < right
+
+
+@pytest.mark.parametrize("style", ["sans", "serif", "woodblock", "fangsong", "regular", "pen-writing"])
+def test_the_gaps_of_xu_are_counted_from_the_top(style):
+    c = compose_ids._composer(style)
+    above, below = c._gaps("⿵", c._node("戌", (0, -120, 1000, 880)), (0, -120, 1000, 880))[:2]
+    assert above[1] > below[3] and max(above[2], below[2]) < 600
 
 
 @pytest.mark.parametrize("style", ["sans", "woodblock", "fangsong"])

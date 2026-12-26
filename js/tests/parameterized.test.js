@@ -7,6 +7,7 @@ import {
   parseEnclosureIndex,
   parseOverlayModifier,
   findHorizontals,
+  indexedEnclosureRooms,
   settleStemOverlays,
 } from '../src/parameterized.js'
 import { character, files, shards } from './fixtures/small-export.js'
@@ -380,6 +381,22 @@ describe('parameterized indexed enclosures', () => {
     const topDot = top.parts.find(p => p.origin === 'glyph 丶').box
     const botDot = bot.parts.find(p => p.origin === 'glyph 丶').box
     expect(centerY(topDot)).toBeLessThan(centerY(botDot) - 150)
+  })
+
+  it('counts the gaps of one column from the top, though the lower one lies further left (戌)', () => {
+    const size = 48
+    /** @param {number[][]} bars rows and columns of 48, from the top left */
+    const rooms = (op, bars) => indexedEnclosureRooms({ ENCLOSE: { '⿵': 'LRT', '⿷': 'LBT' }, C: { ROOM_MARGIN: 0 }, stem0: [[1]] }, op,
+      bars.map(([r0, r1, c0, c1]) => {
+        const points = Float64Array.from([c0, size - r1, c1, size - r1, c1, size - r0, c0, size - r0])
+        const piece = makePart([{ ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]], light: points, heavy: points }])
+        return placed(piece, piece.box, piece.box, 0, 'test')
+      }), [0, 0, size, size])
+    const left = [4, 44, 4, 7], right = [4, 44, 41, 44], top = [4, 7, 4, 44]
+    const middles = rooms('⿵', [left, right, top, [4, 44, 28, 31], [22, 25, 4, 25], [22, 44, 22, 25]]).map(b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+    expect(middles[0][1]).toBeGreaterThan(middles[1][1])
+    expect(middles[1][0]).toBeLessThan(middles[0][0])
+    expect(middles[2][0]).toBeGreaterThan(30)
   })
 
   it('places ⿵[0]⺵丶, ⿵[1]⺵丶, and ⿵[2]⺵丶 in left, middle, and right bays', async () => {

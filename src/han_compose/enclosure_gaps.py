@@ -2,6 +2,7 @@
 counts them. The counterpart of `indexedEnclosureRooms` in js/src/parameterized.js."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -10,6 +11,8 @@ _INDEX = re.compile(r"[0-9]+")
 #: A gap under this share of the largest one is the space between two strokes, and no gap to fill.
 _LEAST_SHARE = 0.16
 _MOST_TRIES = 24
+#: The share of a frame at its open side in which no gap begins: only stroke tips stand round a box there.
+_MOUTH = 0.15
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,13 @@ def enclosure_gaps(ink: np.ndarray, grown: np.ndarray, op: str, sides: str) -> l
                  "T": (0, gap.r0, gap.c0, gap.c1), "B": (gap.r1, size, gap.c0, gap.c1)}
         return all(inked(*walls[side]) for side in sides)
 
+    top, foot, left_edge, right_edge = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    down, across = _MOUTH * (foot - top), _MOUTH * (right_edge - left_edge)
+
+    def at_mouth(gap: Gap) -> bool:
+        return (op == "⿵" and gap.r0 > foot - down or op == "⿶" and gap.r1 < top + down
+                or op == "⿷" and gap.c0 > right_edge - across or op == "⿼" and gap.c1 < left_edge + across)
+
     def largest(blocked: np.ndarray) -> Gap | None:
         best: Gap | None = None
         heights = [0] * size
@@ -95,16 +105,34 @@ def enclosure_gaps(ink: np.ndarray, grown: np.ndarray, op: str, sides: str) -> l
         blocked[gap.r0:gap.r1, gap.c0:gap.c1] = True
         if all(parted(gap, other) for other in gaps):
             gaps.append(gap)
-    return _in_order(gaps, op)
+    return _in_order([gap for gap in gaps if not at_mouth(gap)], op)
+
+
+def _in_lines(gaps: list[Gap], over: Callable[[Gap], tuple[int, int]],
+              along: Callable[[Gap], tuple[int, int]]) -> list[Gap]:
+    """Gaps line by line: those that share at least half of the wider one's extent `over` the lines
+    stand in one, ordered `along` it."""
+    lines: list[list[Gap]] = []
+    for gap in sorted(gaps, key=lambda g: (sum(over(g)), sum(along(g)))):
+        a0, a1 = over(gap)
+        for line in lines:
+            b0, b1 = over(line[0])
+            if min(a1, b1) - max(a0, b0) >= 0.5 * max(a1 - a0, b1 - b0):
+                line.append(gap)
+                break
+        else:
+            lines.append([gap])
+    return [gap for line in lines for gap in sorted(line, key=lambda g: sum(along(g)))]
 
 
 def _in_order(gaps: list[Gap], op: str) -> list[Gap]:
-    """Left to right for ⿵ and ⿶, top to bottom for ⿷ and ⿼. For ⿴ by columns, each from the top:
-    of three or more columns the middle one comes first."""
+    """By columns from the left for ⿵ and ⿶, each from the top; by rows from the top for ⿷ and ⿼, each
+    from the left. For ⿴ by columns, each from the top: of three or more columns the middle one
+    comes first."""
     if op in "⿵⿶":
-        return sorted(gaps, key=lambda g: (g.across, g.down))
+        return _in_lines(gaps, lambda g: (g.c0, g.c1), lambda g: (g.r0, g.r1))
     if op in "⿷⿼":
-        return sorted(gaps, key=lambda g: (g.down, g.across))
+        return _in_lines(gaps, lambda g: (g.r0, g.r1), lambda g: (g.c0, g.c1))
     columns: list[list[Gap]] = []
     for gap in sorted(gaps, key=lambda g: g.across):
         for column in columns:
