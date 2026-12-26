@@ -9741,7 +9741,7 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && isBareGlyph(groups[0])) {
+      if (op === '⿺' && i === 1 && isBareGlyph(groups[0]) && !isStroke(children[0])) {
         const under = this.footUnder(children[0], groups[0], box, frameOf)
         if (!under) return this.footlessRow(children, frameOf)
         groups[0] = under.swept
@@ -10555,7 +10555,7 @@ export class Composer {
   /** Whether an outer part under ⿺ inside a larger character would be its whole glyph, with no foot to
    *  draw out under the part it holds (麥 in several faces). */
   lacksFoot(children, region) {
-    if (typeof children[0] !== 'string' || this.partial) return false
+    if (typeof children[0] !== 'string' || isStroke(children[0]) || this.partial) return false
     const outer = this.enclosing('⿺', children, region)
     return isBareGlyph(outer) && !this.sweptUnder(children, outer, region)
   }
@@ -16173,8 +16173,9 @@ export function sweptPart(p, edge, C, tail = null) {
 
 /** Whether every other contour of a part is a counter within contour `outer`, the widest where none is named. */
 function isOneOutline(p, contours = drawnContours(p), outer = widest(contours)) {
-  const ringOf = k => rings([p.part.contours[k]], [contours[k]])[0], around = ringOf(outer)
-  return contours.length > 1 && contours.every((_, k) => k === outer || insideRing(ringOf(k), around))
+  // A contour of fewer than three points makes no ring.
+  const [around, ...inner] = [outer, ...contours.keys()].map(k => rings([p.part.contours[k]], [contours[k]])[0])
+  return contours.length > 1 && !!around && inner.every((ring, k) => k === outer || !ring || insideRing(ring, around))
 }
 
 /** The index of the contour that spans the most of the width. */

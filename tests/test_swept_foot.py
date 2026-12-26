@@ -3,7 +3,7 @@
 import numpy as np
 
 from han_compose import compose
-from han_compose.compose import Contour, Part, Placed, _forms_row, _swept
+from han_compose.compose import Composer, Contour, Part, Placed, _forms_row, _swept
 from han_compose.swept_foot import SIZE, foot_of
 
 R, C = np.mgrid[:SIZE, :SIZE]
@@ -92,3 +92,11 @@ def test_a_whole_glyph_stands_beside_the_part_it_holds_only_where_the_two_form_a
     assert _forms_row(at((49, 32, 447, 727), (483, -120, 948, 879)))
     assert not _forms_row(at((49, 32, 948, 879), (483, 100, 700, 500)))
     assert not _forms_row(at((49, 32, 447, 727)))
+
+
+def test_a_single_stroke_holds_its_part_without_a_foot(monkeypatch):
+    monkeypatch.setattr(Composer, "_node", lambda self, node, region: [glyph(box(0, 0, 80, 1000), box(80, 0, 1000, 80))])
+    monkeypatch.setattr(Composer, "_swept_under", lambda self, children, outer, region: None)
+    composer = Composer.__new__(Composer)
+    assert composer._lacks_foot(["麥", "青"], (0, 0, 1000, 1000))
+    assert not composer._lacks_foot(["𠃊", "青"], (0, 0, 1000, 1000))

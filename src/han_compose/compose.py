@@ -6349,7 +6349,7 @@ class Composer:
                 continue
             drawn, k = part
             source = drawn.pieces[k]
-            if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
+            if op == "⿺" and i == 1 and _is_bare_glyph(groups[0]) and not _is_stroke(children[0]):
                 under = self._drawn_out(groups[0], box, region or self.face)
                 if under is not None:
                     groups[0], box = under
@@ -8223,7 +8223,7 @@ class Composer:
     def _lacks_foot(self, children: list[Node], region: Box) -> bool:
         """Whether an outer part under ⿺ inside a larger character would be its whole glyph, with no foot
         to draw out under the part it holds (麥 in several faces)."""
-        if not isinstance(children[0], str):
+        if not isinstance(children[0], str) or _is_stroke(children[0]):
             return False
         outer = self._node(children[0], region)
         return _is_bare_glyph(outer) and self._swept_under(children, outer, region) is None

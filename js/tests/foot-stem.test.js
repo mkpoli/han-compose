@@ -39,6 +39,8 @@ test('an outer part lacks a foot where its whole glyph is all there is to draw',
   expect(lacks([{ origin: 'glyph 麥' }], { swept: [], held: [] })).toBe(false)
   expect(lacks([{ origin: 'kin 麪' }], null)).toBe(false)
   expect(lacks([{ origin: 'glyph 麥' }], null, ['⿱', '來', '夂'])).toBe(false)
+  // A single stroke holds the part as it is written.
+  expect(lacks([{ origin: 'glyph 𠃊' }], null, '𠃊')).toBe(false)
 })
 
 test('a stroke whose right end stands high over the foot is an arm', () => {
@@ -65,4 +67,9 @@ test('a whole glyph stands beside the part it holds only where the two form a ro
   expect(formsRow(at([49, 32, 447, 727], [483, -120, 948, 879]))).toBe(true)
   expect(formsRow(at([49, 32, 948, 879], [483, 100, 700, 500]))).toBe(false)
   expect(formsRow(at([49, 32, 447, 727]))).toBe(false)
+})
+
+test('a contour of two points does not stop a foot from being read', () => {
+  const foot = outline([0, 0, 1000, 0, 1000, 320, 950, 320, 950, 60, 80, 60, 80, 200, 0, 200])
+  expect(() => sweptPart(glyph([outline([100, 500, 200, 500]), foot]), 260, constants)).not.toThrow()
 })
