@@ -41,6 +41,7 @@ import math
 import os
 import re
 import unicodedata
+import weakref
 from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -9907,19 +9908,27 @@ def _stroke_sign(part: Part) -> tuple:
 
 #: The most drawings `_stroke_drawing` keeps: an export weighs hundreds of thousands of pieces.
 STROKE_DRAWINGS = 8192
-_stroke_drawings: OrderedDict[tuple[int, int], tuple[Part, stroke_check.Drawing]] = OrderedDict()
+_stroke_drawings: OrderedDict[tuple[int, int], tuple[weakref.ref[Part], stroke_check.Drawing]] = OrderedDict()
 
 
 def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
-    """A part drawn in a frame of the aspect `key` names, the latest `STROKE_DRAWINGS` kept (each
-    with its part, so that no other part takes its id)."""
-    found = _stroke_drawings.get((id(part), key))
-    if found is not None:
-        _stroke_drawings.move_to_end((id(part), key))
+    """A part drawn in a frame of the aspect `key` names, the latest `STROKE_DRAWINGS` kept as
+    long as their parts are. A part held here would hold its whole font, which its outlines read their
+    heavy points from, and another part can take the id of one that is gone."""
+    at = id(part), key
+    found = _stroke_drawings.get(at)
+    if found is not None and found[0]() is part:
+        _stroke_drawings.move_to_end(at)
         return found[1]
+
+    def forget(gone: weakref.ref) -> None:
+        if (kept := _stroke_drawings.get(at)) is not None and kept[0] is gone:
+            del _stroke_drawings[at]
+
     rings = _rings(part.contours, [c.light for c in part.contours], steps=2)
     drawing = stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
-    _stroke_drawings[(id(part), key)] = (part, drawing)
+    _stroke_drawings[at] = (weakref.ref(part, forget), drawing)
+    _stroke_drawings.move_to_end(at)
     if len(_stroke_drawings) > STROKE_DRAWINGS:
         _stroke_drawings.popitem(last=False)
     return drawing
