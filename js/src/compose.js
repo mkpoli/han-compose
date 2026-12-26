@@ -6715,11 +6715,14 @@ export class Composer {
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
-    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true, crown)?.flat()
-      if (gate) {
-        const whole = union(gate.map(p => p.target))
-        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
+    // So is a lower-left part whose own glyph has no foot to draw out, where a character of the face
+    // shows how it stands with another: 麵 for 麥.
+    if (!atRoot && this.hosted && this.layout?.ops.includes(op)
+      && (this.gateSeat(op, children) || (op === '⿺' && this.hasHosts(op, children) && this.lacksFoot(children, region)))) {
+      const laid = this.learned(op, children, null, true, crown)?.flat()
+      if (laid?.length && !isBareGlyph(laid.slice(0, 1))) {
+        const whole = union(laid.map(p => p.target))
+        return laid.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
       }
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
@@ -9627,6 +9630,14 @@ export class Composer {
         // The left column is where a square glyph loses its form; a right or upper operand keeps
         // its own glyph, which the box's size matches.
         if (own && (i > 0 || stretchOf(own.box, box) <= ownStretch)) {
+          let bay = opening
+          if (op === '⿺' && i === 1 && isBareGlyph(groups[0])) {
+            const under = this.footUnder(children[0], groups[0], box, frameOf)
+            if (!under) return this.footlessRow(children, frameOf)
+            groups[0] = under.swept
+            box = under.box
+            bay = this.room(op, groups[0], frameOf)
+          }
           const group = [placed(own, own.box, fitted(own.box, box, ownStretch), this.ink(child), `glyph ${child}`)]
           if (own.fixed) group[0].fixed = true
           if (region && op === '⿱' && i === 0 && child === '山' && children[1] === '糸') group[0].weightReach = SHAN_REACH
@@ -9640,10 +9651,10 @@ export class Composer {
           } else if (i === 1 && op in this.ENCLOSE && !groups[0]?.some(p => p.part?.held)
             && !(op === '⿹' && children[0] === '勹') && this.collide(groups[0], group, frameOf, 64) > (ownParts ? C.COLLIDE : 0)) {
             if (C.CLEARED.includes(op)) {
-              const limit = !opening || area(opening) <= area(box) ? box : shrunk(opening, C.OPENING_SHARE)
+              const limit = !bay || area(bay) <= area(box) ? box : shrunk(bay, C.OPENING_SHARE)
               this.fit(groups[0], group, frameOf, stem, C, { room: limit, anchor: centre(limit) })
             } else {
-              const fitRoom = opening && within(box, opening) >= C.ROOM_TRUST ? opening : box
+              const fitRoom = bay && within(box, bay) >= C.ROOM_TRUST ? bay : box
               this.fit(groups[0], group, frameOf, stem, C, { room: fitRoom, anchor: centre(fitRoom), bounds: fitRoom })
             }
           }
@@ -9727,24 +9738,11 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
-        const tail = this.tailForm(keyOf(children[0]))
-        const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
-        if (swept) {
-          groups[0] = swept
-          const opening = this.room(op, groups[0], frameOf)
-          if (opening) {
-            const cut = [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
-            if (cut[0] < cut[2] && cut[1] < cut[3]) box = cut
-          }
-        } else {
-          // This row places the foot of an enclosure. Its clearance belongs to the enclosure.
-          const count = this.columns.length
-          const pair = this.node(['⿰', ...children], frameOf)
-          this.columns.length = count
-          return pair
-        }
+      if (op === '⿺' && i === 1 && isBareGlyph(groups[0])) {
+        const under = this.footUnder(children[0], groups[0], box, frameOf)
+        if (!under) return this.footlessRow(children, frameOf)
+        groups[0] = under.swept
+        box = under.box
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
         if (useSingleCavity && stretchOf(source.box, box) > C.STRETCH) {
@@ -10529,6 +10527,34 @@ export class Composer {
     const held = mapped(boxes[1], frame, region)
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** The glyph `outer` draws at the lower left with its foot drawn out under the part in `box`, and that
+   *  box cut to the room the foot leaves it. Null where the glyph has no foot to draw out. */
+  footUnder(outer, group, box, region) {
+    if (typeof outer === 'string' && /[\u31C0-\u31EF]/.test(outer)) return null
+    const swept = lowerLeftSweep(group[0], box[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(outer)))
+    if (!swept) return null
+    const opening = this.room('⿺', swept, region)
+    const cut = opening && [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
+    return { swept, box: cut && cut[0] < cut[2] && cut[1] < cut[3] ? cut : box }
+  }
+
+  /** The parts of a ⿺ whose outer glyph has no foot to draw out, side by side. The clearance of this
+   *  row belongs to the enclosure. */
+  footlessRow(children, region) {
+    const count = this.columns.length
+    const pair = this.node(['⿰', ...children], region)
+    this.columns.length = count
+    return pair
+  }
+
+  /** Whether an outer part under ⿺ inside a larger character would be its whole glyph, with no foot to
+   *  draw out under the part it holds (麥 in several faces). */
+  lacksFoot(children, region) {
+    if (typeof children[0] !== 'string' || this.partial) return false
+    const outer = this.enclosing('⿺', children, region)
+    return isBareGlyph(outer) && !this.sweptUnder(children, outer, region)
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
@@ -16082,6 +16108,9 @@ export function sweptPart(p, edge, C, tail = null) {
   let lowMin = Infinity, lowMax = -Infinity
   for (let i = 0; i < pts.length; i += 2) if (pts[i + 1] <= y0 + 0.2 * (y1 - y0)) { lowMin = Math.min(lowMin, pts[i]); lowMax = Math.max(lowMax, pts[i]) }
   if (lowMax < lowMin || lowMax - lowMin < C.SWEEP_FOOT * (x1 - x0)) return null
+  // It rises by a stem at its left. A stroke that rises at its right alone (乃's hook) hangs from the others.
+  const stemEnd = boxes[sweep][0] + (boxes[sweep][2] - boxes[sweep][0]) / 4
+  if (!pts.some((x, i) => i % 2 === 0 && x <= stemEnd && pts[i + 1] - boxes[sweep][1] >= C.SWEEP_RISE / 2 * (y1 - y0))) return null
   const head = Math.max(...boxes.filter((_, k) => k !== sweep).map(b => b[2]))
   if (head <= edge || edge <= x0 + (x1 - x0) / 4) return null
   edge = Math.max(edge, x0 + C.SWEEP_PRESSED * (head - x0))
@@ -16115,6 +16144,9 @@ export function sweptPart(p, edge, C, tail = null) {
   return [placed(strokes, strokes.box, pressedBox, p.native, `swept ${p.origin}`, p.weight),
     placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
+
+/** Whether a part is drawn as one whole glyph of its own. */
+const isBareGlyph = group => group.length === 1 && group[0].origin.startsWith('glyph')
 
 /** A glyph's foot drawn out under the part it holds, by following its ink from the tip
  *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
