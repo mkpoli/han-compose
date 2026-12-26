@@ -9693,7 +9693,7 @@ export class Composer {
       if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
+        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail, this.fontStyle)
         if (swept) {
           groups[0] = swept
           const opening = this.room(op, groups[0], frameOf)
@@ -10490,7 +10490,7 @@ export class Composer {
     // Boxes the layout leaves empty place nothing, as `learned` reads them.
     if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
     const held = mapped(boxes[1], frame, region)
-    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])), this.fontStyle)
     return swept ? { swept, held } : null
   }
 
@@ -16081,7 +16081,7 @@ export function sweptPart(p, edge, C, tail = null) {
 
 /** A glyph's foot drawn out under the part it holds, by following its ink from the tip
  *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
-const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
+const lowerLeftSweep = (p, edge, C, tail, style) => sweptFoot(p, edge, C, style) ?? sweptPart(p, edge, C, tail)
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of
