@@ -6825,10 +6825,11 @@ export class Composer {
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
       const sweeps = this.sweeps.length, gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
-        // The parts returned are copies: a pair recorded here would be fitted for nothing.
-        this.sweeps.length = sweeps
         const whole = union(gate.map(p => p.target))
-        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
+        const set = new Map(gate.map(p => [p, { ...p, target: mapped(p.target, whole, region) }]))
+        // A pair recorded for fitting names the parts as they are set here.
+        for (let k = sweeps; k < this.sweeps.length; k++) this.sweeps[k] = this.sweeps[k].map(group => group.map(p => set.get(p) ?? p))
+        return [...set.values()]
       }
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
@@ -9950,7 +9951,7 @@ export class Composer {
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
     // The thickened bars and hook of a gate reach what stands in it, which is then fitted again.
     // 天 has a fitting of its own (`clearGate`).
-    if (op === '⿵' && GATES.has(children[0]) && !groups[1].some(p => p.gated)) this.sweeps.push(groups)
+    if (op === '⿵' && GATES.has(children[0]) && !groups[1].some(p => p.gated && p.gate === groups[0][0]?.gate)) this.sweeps.push(groups)
     return this.flatten(groups)
   }
 
