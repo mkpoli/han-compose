@@ -6,7 +6,7 @@ import numpy as np
 from han_compose._raster import fill
 
 from han_compose.compose import Contour, Part, Placed, _swept_foot
-from han_compose.foot_line import Spine, finer, foot_line, foot_map
+from han_compose.foot_line import finer, foot_line, foot_map
 from han_compose.swept_foot import SIZE, Foot, foot_of
 
 # A stroke 60 thick falling at 35° from a stem to the lower right corner of the em, its end cut square.
@@ -49,42 +49,7 @@ def test_the_foot_keeps_its_weight_and_its_reach_and_runs_out_level():
     assert abs(slopes[-1]) < 0.06
 
 
-def test_it_runs_straight_to_its_toe_in_a_face_that_draws_one():
-    _, redraw, _ = redrawn("regular")
-    (ax, ay), (bx, by) = redraw(np.array([[800, top(800)], [900, top(900)]]))[0]
-    assert (by - ay) / (bx - ax) < -0.1
-
-
-def test_the_toe_of_a_straight_foot_is_drawn_out_with_its_shank():
-    spine, redraw, _ = redrawn("regular")
-    end = spine.line[-1, 0]
-
-    def rate(x):
-        return np.hypot(*np.diff(redraw(np.array([[x, top(x)], [x + 10, top(x + 10)]]))[0], axis=0)[0]) * COS / 10
-
-    assert rate(end - 20) > 1.2 and rate(end + 10) > 1.2
-    assert rate(950) < rate(end + 10)
-
-
-def test_the_underside_of_a_straight_foot_runs_to_its_toe_without_a_dip():
-    # A shank half as thick as its toe.
-    lower = np.column_stack([XS, top(XS) - THICK / COS * np.minimum(1, 0.5 + np.maximum(0, XS - 500) / 500)])
-    foot = np.vstack([UPPER, [1000, top(1000)], lower[::-1]])
-    line = np.array([[x, top(x) - THICK / COS / 3, (x - 300) / COS] for x in (300, 1000)])
-    redraw = foot_map(Spine(300, 1000, line, THICK), lambda x: 300 + (x - 300) * 0.4, 0.4, lambda x: x, foot, "regular")
-    under = redraw(lower)[0]
-    a, b, c = (under[k:under[:, 1].argmin() - 1 + k] for k in range(3))
-    turn = (b - a)[:, 1] * (c - a)[:, 0] - (c - a)[:, 1] * (b - a)[:, 0]
-    assert len(turn) and turn.max() < 1
-
-
-def test_a_straight_foot_comes_as_low_as_it_was_where_its_toe_is_longer_than_its_shank():
-    line = np.array([[x, top(x) - THICK / COS / 2, (x - 300) / COS] for x in (300, 600)])
-    redraw = foot_map(Spine(300, 1000, line, THICK), lambda x: 300 + (x - 300) * 0.8, 0.8, lambda x: x, STROKE, "regular")
-    assert abs(redraw(STROKE)[0][:, 1].min() - LOW) < 1
-
-
-def test_a_straight_foot_that_begins_in_the_stem_turning_into_it_has_no_line():
+def test_a_brush_stroke_that_begins_in_the_stem_turning_into_it_has_no_line():
     def lined(style, falls):
         # Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.
         runs = [(120, 134 if i < 40 else 130) for i in range(100)]

@@ -12,26 +12,23 @@ import numpy as np
 
 from .swept_foot import Foot
 
-#: The slope a foot runs out at in each face, as the face's own 处, 翅, 近 and 起 end theirs; a face
-#: that is not named runs straight to its toe, as Fangsong and Regular do.
+#: The slope a foot runs out at in each face, as the face's own 处, 翅, 近 and 起 end theirs. A
+#: face that is not named (Fangsong, Regular) draws its ㇏ as one brush stroke: `brush_stroke`.
 LEVEL = {"sans": 0.0, "serif": 0.0, "woodblock": 0.05, "pen-writing": -0.09}
 #: The spacing of the points an outline is redrawn by, and the columns the line is smoothed over.
 STEP, SMOOTH = 12, 3
 #: The share of its greatest thickness the foot keeps up to its shoulder, where its end begins, or a
-#: straight foot's where its toe begins, and the most of the foot that end may take.
+#: brush stroke's where its heel begins, and the most of the foot that end may take.
 FULL, SWOLLEN, TOE = 0.93, 0.85, 0.7
-#: How far past the corner of its two directions the bend reaches, in lengths of the way to it, for a
-#: level foot and a straight one, and the share of a straight foot's fall its shank keeps.
-BEND, SHANK = (1.6, 1.2), 0.85
-#: The most the toe of a straight foot is drawn out where it leaves the shank.
-DRAWN = 1.5
-#: The strokes a level foot stands above the lowest point of the glyph, and those over which it leaves
+#: How far past the corner of its two directions the bend reaches, in lengths of the way to it.
+BEND = 1.6
+#: The strokes a foot stands above the lowest point of the glyph, and those over which it leaves
 #: the pressed strokes, or the share of a short one's length.
 LIFT, BLEND, LEAVES = 0.25, 2, 0.6
-#: The share of the foot its first slope is read over, and the slope from which a straight foot's is a stem's.
+#: The share of the foot its first slope is read over, and the slope from which a brush stroke's is a stem's.
 NIB, UPRIGHT = 0.2, 4
-#: In how many steps the end of a level line and of a straight one is found, and how much of the way each goes.
-SETTLES = ((6, 1.0), (12, 0.4))
+#: In how many steps the end of the line is found.
+SETTLES = 6
 #: The cells other ink keeps off the foot of a ㇏.
 CLEAR = 5
 #: In its own thicknesses, how far its tip stands over the foot of a hook and how thick it is still before
@@ -57,14 +54,14 @@ def _round(value: float) -> int:
     return math.floor(value + 0.5)
 
 
-def _measured(points) -> np.ndarray:
+def measured(points) -> np.ndarray:
     """`(x, y, along)` of each point of a line."""
     points = np.asarray(points, dtype=float)
     steps = np.hypot(*np.diff(points, axis=0).T)
     return np.column_stack([points, np.concatenate(([0.0], np.cumsum(steps)))])
 
 
-def _point_at(line: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def point_at(line: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The points and the directions of a line `s` along it, straight on past its ends."""
     k = np.clip(np.searchsorted(line[:, 2], s, side="left"), 1, len(line) - 1)
     a, b = line[k - 1], line[k]
@@ -73,7 +70,7 @@ def _point_at(line: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return a[:, :2] + ahead * (s - a[:, 2])[:, None], ahead
 
 
-def _against(line: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def against(line: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """How far along a line each point stands, and how far to its left."""
     a, length = line[:-1], np.diff(line[:, 2])
     ahead = np.diff(line[:, :2], axis=0) / length[:, None]
@@ -151,26 +148,25 @@ def foot_line(outline: list[np.ndarray], foot: Foot, mask: np.ndarray, corner: t
     body = thick[least:-2]
     if not len(body):
         return plain
-    # A cut end begins where the thickness falls off, a toe where the shank has swollen to it. The line
+    # A cut end begins where the thickness falls off, a heel where the shank has swollen to it. The line
     # is smoothed over the shoulder too: it is read clear of it.
     most = body.max()
     shoulder = least - SMOOTH + int(np.flatnonzero(body >= FULL * most)[-1] if style in LEVEL
                                     else np.flatnonzero(body >= SWOLLEN * most)[0])
     if shoulder < 3:
         return plain
-    line = _measured(points[:shoulder + 1])
-    across, up = _point_at(line, np.array([NIB * line[-1, 2]]))[0][0] - line[0, :2]
-    # A straight foot that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
+    line = measured(points[:shoulder + 1])
+    across, up = point_at(line, np.array([NIB * line[-1, 2]]))[0][0] - line[0, :2]
+    # A brush stroke that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
     if style not in LEVEL and -up > UPRIGHT * across:
         return plain
     return Spine(points[0, 0] - cell[0] / 2, plain.end, line, float(thick[shoulder]))
 
 
-def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float | None) -> np.ndarray:
+def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float) -> np.ndarray:
     """The line a foot runs from `start` along `way` to `to`, bending to the slope of its face."""
     span = to - start
-    slope = min(0.0, SHANK * span[1] / span[0]) if level is None else level
-    out = np.array([1.0, slope]) / math.hypot(1, slope)
+    out = np.array([1.0, level]) / math.hypot(1, level)
     # The corner of the two directions.
     cross = way[0] * out[1] - way[1] * out[0]
     reach = (span[0] * out[1] - span[1] * out[0]) / cross if cross > 0.02 else -1.0
@@ -178,7 +174,7 @@ def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float | Non
     u = 1 - t
     if reach > 0 and reach * way[0] < 0.7 * span[0]:
         corner = start + reach * way
-        meets = corner + min(math.hypot(*(to - corner)), BEND[level is None] * reach) * out
+        meets = corner + min(math.hypot(*(to - corner)), BEND * reach) * out
         points = u * u * start + 2 * u * t * corner + t * t * meets
         if math.hypot(*(to - meets)) > 1:
             points = np.vstack([points, to])
@@ -187,7 +183,7 @@ def _bent(start: np.ndarray, way: np.ndarray, to: np.ndarray, level: float | Non
         # second.
         third = math.hypot(*span) / 3
         points = u**3 * start + 3 * u * u * t * (start + third * way) + 3 * u * t * t * (to - third * out) + t**3 * to
-    return _measured(points)
+    return measured(points)
 
 
 def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: float, out: Callable[[np.ndarray], np.ndarray],
@@ -206,44 +202,36 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
         return plain
     if not len(points):
         return None
-    length, level = line[-1, 2], LEVEL.get(style)
+    length, level = line[-1, 2], LEVEL[style]
     # The slope of its first stretch: a brush enters the stroke with a nib.
-    ahead = _point_at(line, np.array([NIB * length]))[0][0] - line[0, :2]
+    ahead = point_at(line, np.array([NIB * length]))[0][0] - line[0, :2]
     ahead /= math.hypot(*ahead)
     lead = math.hypot(pressed * ahead[0], ahead[1])
     # The bend begins where the strokes are still pressed, halfway to the slope the foot had.
     way = np.array([(1 + pressed) / 2 * ahead[0], ahead[1]])
     way /= math.hypot(*way)
     start = np.array([float(press(line[:1, 0])[0]), line[0, 1]])
-    along, off = _against(line, points)
-    # The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
-    # own length by its tip: at once, it would stand under the shank as a bump.
-    past = max(1.0, float((along - length).max()))
+    along, off = against(line, points)
     far = points[:, 0].max() if right is None else right
-    stretch = (far - start[0]) / max(1.0, points[:, 0].max() - line[0, 0])
-    last = min(DRAWN, max(1.0, 2 * stretch - lead)) if level is None else 1.0
 
     def drawn(target: np.ndarray, along: np.ndarray, off: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         whole = target[-1, 2]
         u = along / length
-        swell = whole / length - (lead + last) / 2
-        v = np.clip((along - length) / past, 0, 1)
-        s = np.where(along >= length, whole + along - length + past * (last - 1) * (v - v * v / 2), np.where(
-            along <= 0, along * lead, length * (lead * u + (last - lead) * u * u / 2 + swell * u * u * (3 - 2 * u))))
-        (_, own), (centre, new) = _point_at(line, along), _point_at(target, s)
+        swell = whole / length - (lead + 1) / 2
+        s = np.where(along >= length, whole + along - length, np.where(
+            along <= 0, along * lead, length * (lead * u + (1 - lead) * u * u / 2 + swell * u * u * (3 - 2 * u))))
+        (_, own), (centre, new) = point_at(line, along), point_at(target, s)
         moved = centre + off[:, None] * np.column_stack([-new[:, 1], new[:, 0]])
         return moved, np.column_stack([(own * new).sum(axis=1), own[:, 0] * new[:, 1] - own[:, 1] * new[:, 0]])
 
     # The end turns with the stroke: the line is laid again until the foot reaches as far right and as
-    # low as it did. A straight foot's toe goes on down its slope, and carries its end past where the
-    # line was moved to: its line is moved in shorter steps.
-    edge = np.array([far, points[:, 1].min() + (0 if level is None else LIFT * thick)])
+    # low as it did.
+    edge = np.array([far, points[:, 1].min() + LIFT * thick])
     to = line[-1, :2].copy()
-    times, share = SETTLES[level is None]
-    for _ in range(times):
+    for _ in range(SETTLES):
         target = _bent(start, way, to, level)
         moved, _ = drawn(target, along, off)
-        to = to + share * (edge - [moved[:, 0].max(), moved[:, 1].min()])
+        to = to + edge - [moved[:, 0].max(), moved[:, 1].min()]
         if to[0] <= start[0] + thick:
             return None
 
@@ -251,7 +239,7 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
     over = min(BLEND * thick, LEAVES * (line[-1, 0] - spine.turn))
 
     def blended(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
-        moved, turned = drawn(target, *_against(line, at))
+        moved, turned = drawn(target, *against(line, at))
         t = np.clip((at[:, 0] - spine.turn) / over, 0, 1)
         w = (t * t * (3 - 2 * t))[:, None]
         if left is None:
@@ -259,48 +247,10 @@ def foot_map(spine: Spine, press: Callable[[np.ndarray], np.ndarray], pressed: f
         turned = (1 - w) * [1.0, 0.0] + w * turned
         return left + (moved - left) * w, turned / np.hypot(turned[:, :1], turned[:, 1:])
 
-    if level is not None:
-        return blended
-
-    # The shank of a straight foot is thinnest where it leaves the pressed strokes, and drawn out it
-    # would dip there before its toe.
-    def under(at: np.ndarray) -> np.ndarray:
-        return (at[:, 0] >= spine.turn) & (_against(line, at)[1] < 0)
-
-    fill = _filled(blended(points)[0][under(points)])
-
-    def redraw(at: np.ndarray, left: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
-        to, turned = blended(at, left)
-        to[:, 1] += np.where(under(at), fill(to[:, 0]), 0.0)
-        return to, turned
-
-    return redraw
+    return blended
 
 
-def _filled(under: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
-    """How far down each x of an underside moves for it to run to its lowest point without a dip."""
-    if not len(under):
-        return np.zeros_like
-    rows = under[np.lexsort((under[:, 1], under[:, 0]))]
-    rows = rows[:rows[:, 1].argmin() + 1]
-    hull: list[np.ndarray] = []
-    for row in rows:
-        while len(hull) > 1:
-            a, b = hull[-2:]
-            if (b[1] - a[1]) * (row[0] - a[0]) < (row[1] - a[1]) * (b[0] - a[0]):
-                break
-            hull.pop()
-        hull.append(row)
-    line = np.array(hull)
-
-    def fill(x: np.ndarray) -> np.ndarray:
-        down = np.interp(x, line[:, 0], line[:, 1]) - np.interp(x, rows[:, 0], rows[:, 1])
-        return np.where((x > rows[0, 0]) & (x < rows[-1, 0]), np.minimum(0.0, down), 0.0)
-
-    return fill
-
-
-def _divided(points: np.ndarray, t: float) -> tuple[np.ndarray, np.ndarray]:
+def divided(points: np.ndarray, t: float) -> tuple[np.ndarray, np.ndarray]:
     """A Bézier curve cut in two at `t`."""
     left, right = [points[0]], [points[-1]]
     while len(points) > 1:
@@ -311,7 +261,7 @@ def _divided(points: np.ndarray, t: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 #: A segment's command as `Contour.ops` names it.
-_NAMES = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+NAMES = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
 
 
 def finer(light: list[tuple[str, list[np.ndarray]]], heavy: list[tuple[str, list[np.ndarray]]], scale: np.ndarray,
@@ -334,12 +284,12 @@ def finer(light: list[tuple[str, list[np.ndarray]]], heavy: list[tuple[str, list
         if kind != "M" and any(reaches(side).any() for side in rest):
             count = max(1, math.ceil(np.hypot(*(np.diff(rest[0], axis=0) * scale).T).sum() / STEP))
         for k in range(count, 0, -1):
-            ops.append((_NAMES[kind], len(a), False))
+            ops.append((NAMES[kind], len(a), False))
             for side in (0, 1):
                 if kind == "M":
                     out[side].extend(rest[side])
                     continue
-                piece, rest[side] = _divided(rest[side], 1 / k)
+                piece, rest[side] = divided(rest[side], 1 / k)
                 out[side].extend(piece[1:])
         last = a[-1], b[-1]
     return ops, np.array(out[0]), np.array(out[1])

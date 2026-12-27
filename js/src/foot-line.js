@@ -1,42 +1,35 @@
 // @ts-nocheck
 // The centre line of a swept foot, and the outline redrawn along a new one: every point keeps its
 // distance from the line, so the stroke keeps its weight however far it is drawn out.
-import { rings, segments } from './geometry.js'
+import { segments } from './geometry.js'
 
-/** The slope a foot runs out at in each face, as the face's own 处, 翅, 近 and 起 end theirs; a face
- *  that is not named runs straight to its toe, as Fangsong and Regular do. */
+/** The slope a foot runs out at in each face, as the face's own 处, 翅, 近 and 起 end theirs. A face that
+ *  is not named (Fangsong, Regular) draws its ㇏ as one brush stroke: `brush-stroke.js`. */
 export const LEVEL = { sans: 0, serif: 0, woodblock: 0.05, 'pen-writing': -0.09 }
 /** The spacing of the points an outline is redrawn by (`step`); the columns the line is smoothed over
  *  (`smooth`); the share of its greatest thickness the foot keeps up to its shoulder, where its end
- *  begins (`full`), or of a straight foot's where its toe begins (`swollen`), and the most of the foot
+ *  begins (`full`), or of a brush stroke's where its heel begins (`swollen`), and the most of the foot
  *  that end may take (`toe`); how far past the corner of its two directions the bend reaches, in
- *  lengths of the way to it, for a level foot and a straight one (`bend`); the share of a straight
- *  foot's fall its shank keeps (`shank`); the most its toe is drawn out where it leaves the shank
- *  (`drawn`); the strokes a level foot stands above the lowest point of the
- *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`); the share of the foot
- *  its first slope is read over (`nib`), and the slope from which a straight foot's is a stem's
- *  (`upright`); the cells other ink keeps off it (`clear`); and, in its own thicknesses, how far its
- *  tip stands over the foot of a hook and how thick it is still before the hook (`hook`, `even`), and
- *  how far the top edge of a hook climbs toward the tip (`climb`). The end of a level line and of a
- *  straight one is found in so many steps, each so much of the way (`settles`). */
+ *  lengths of the way to it (`bend`); the strokes a foot stands above the lowest point of the
+ *  glyph (`lift`), and those over which it leaves the pressed strokes (`blend`), or the share of a short
+ *  one's length (`leaves`); the share of the foot its first slope is read over (`nib`), and the slope from
+ *  which a brush stroke's is a stem's (`upright`); the cells other ink keeps off it (`clear`); and, in its
+ *  own thicknesses, how far its tip stands over the foot of a hook and how thick it is still before the
+ *  hook (`hook`, `even`), and how far the top edge of a hook climbs toward the tip (`climb`). The end of
+ *  the line is found in so many steps (`settles`). */
 const LINE = {
   step: 12,
   smooth: 3,
   full: 0.93,
   swollen: 0.85,
   toe: 0.7,
-  bend: [1.6, 1.2],
-  shank: 0.85,
-  drawn: 1.5,
+  bend: 1.6,
   leaves: 0.6,
   lift: 0.25,
   blend: 2,
   nib: 0.2,
   upright: 4,
-  settles: [
-    [6, 1],
-    [12, 0.4]
-  ],
+  settles: 6,
   clear: 5,
   hook: 1.2,
   climb: 0.35,
@@ -46,7 +39,7 @@ const LINE = {
 const lerp = (a, b, t) => a + (b - a) * t
 
 /** `[x, y, along]` of each point of a line. */
-function measured(points) {
+export function measured(points) {
   let along = 0
   return points.map(([x, y], i) => {
     if (i) along += Math.hypot(x - points[i - 1][0], y - points[i - 1][1])
@@ -55,7 +48,7 @@ function measured(points) {
 }
 
 /** The point and the direction of a line `s` along it, straight on past its ends. */
-function pointAt(line, s) {
+export function pointAt(line, s) {
   let k = 1
   while (k < line.length - 1 && line[k][2] < s) k++
   const [ax, ay, a] = line[k - 1],
@@ -65,7 +58,7 @@ function pointAt(line, s) {
 }
 
 /** How far along a line a point stands, and how far to its left. */
-function against(line, x, y) {
+export function against(line, x, y) {
   let best = Infinity,
     out = null
   for (let k = 1; k < line.length; k++) {
@@ -169,7 +162,7 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
   const least = Math.floor(points.length * (1 - LINE.toe)),
     body = thick.slice(least, -2),
     most = Math.max(...body)
-  // A cut end begins where the thickness falls off, a toe where the shank has swollen to it. The line
+  // A cut end begins where the thickness falls off, a heel where the shank has swollen to it. The line
   // is smoothed over the shoulder too: it is read clear of it.
   const shoulder =
     least -
@@ -180,18 +173,16 @@ export function footLine(outline, foot, mask, [x0, , , y1], cell, style) {
   if (!(shoulder >= 3)) return plain
   const line = measured(points.slice(0, shoulder + 1)),
     [x, y] = pointAt(line, LINE.nib * line.at(-1)[2])
-  // A straight foot that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
+  // A brush stroke that begins as an upright is the end of a stem turning into it (𤝂's 𠃊), and no ㇏.
   if (!(style in LEVEL) && line[0][1] - y > LINE.upright * (x - line[0][0])) return plain
   return { turn: points[0][0] - cell[0] / 2, end: plain.end, line, thick: thick[shoulder] }
 }
 
 /** The line a foot runs from `from` along `[ux, uy]` to `to`, bending to the slope of its face. */
 function bent([ax, ay], [ux, uy], [bx, by], level) {
-  const straight = level === undefined
-  const slope = straight ? Math.min(0, (LINE.shank * (by - ay)) / (bx - ax)) : level
-  const length = Math.hypot(1, slope),
+  const length = Math.hypot(1, level),
     vx = 1 / length,
-    vy = slope / length
+    vy = level / length
   // The corner of the two directions.
   const cross = ux * vy - uy * vx
   const reach = cross > 0.02 ? ((bx - ax) * vy - (by - ay) * vx) / cross : -1
@@ -200,7 +191,7 @@ function bent([ax, ay], [ux, uy], [bx, by], level) {
   if (reach > 0 && ax + reach * ux < lerp(ax, bx, 0.7)) {
     corner = [ax + reach * ux, ay + reach * uy]
     const left = Math.hypot(bx - corner[0], by - corner[1]),
-      after = Math.min(left, LINE.bend[straight ? 1 : 0] * reach)
+      after = Math.min(left, LINE.bend * reach)
     meets = [corner[0] + after * vx, corner[1] + after * vy]
   }
   const points = [],
@@ -251,24 +242,15 @@ export function footMap(
   const aim = [((1 + pressed) / 2) * ahead[0], ahead[1]],
     first = aim.map((v) => v / Math.hypot(...aim))
   const from = press(start[0], start[1])
-  const level = LEVEL[style],
-    straight = level === undefined
-  // The toe of a straight foot goes on swelling as the shank it leaves was drawn out, and comes to its
-  // own length by its tip: at once, it would stand under the shank as a bump.
-  const past = Math.max(1, ...points.map(([x, y]) => against(line, x, y)[0] - length))
-  const stretch = (right - from[0]) / Math.max(1, Math.max(...points.map((p) => p[0])) - start[0]),
-    last = straight ? Math.min(LINE.drawn, Math.max(1, 2 * stretch - lead)) : 1
+  const level = LEVEL[style]
   const along = (target) => {
     const whole = target.at(-1)[2],
-      swell = whole / length - (lead + last) / 2
+      swell = whole / length - (lead + 1) / 2
     return (s) => {
-      if (s >= length) {
-        const u = Math.min(1, (s - length) / past)
-        return whole + s - length + past * (last - 1) * (u - (u * u) / 2)
-      }
+      if (s >= length) return whole + s - length
       if (s <= 0) return s * lead
       const u = s / length
-      return length * (lead * u + ((last - lead) * u * u) / 2 + swell * u * u * (3 - 2 * u))
+      return length * (lead * u + ((1 - lead) * u * u) / 2 + swell * u * u * (3 - 2 * u))
     }
   }
   const drawn = (target, scale) => (x, y) => {
@@ -278,19 +260,17 @@ export function footMap(
     return [cx - off * uy, cy + off * ux, tx * ux + ty * uy, tx * uy - ty * ux]
   }
   // The end turns with the stroke: the line is laid again until the foot reaches as far right and as
-  // low as it did. A straight foot's toe goes on down its slope, and carries its end past where the line
-  // was moved to: its line is moved in shorter steps.
-  const low = Math.min(...points.map((p) => p[1])) + (level === undefined ? 0 : LINE.lift * thick)
+  // low as it did.
+  const low = Math.min(...points.map((p) => p[1])) + LINE.lift * thick
   let map,
     to = line.at(-1).slice(0, 2)
-  const [times, share] = LINE.settles[straight ? 1 : 0]
-  for (let i = 0; i < times; i++) {
+  for (let i = 0; i < LINE.settles; i++) {
     const target = bent(from, first, to, level)
     map = drawn(target, along(target))
     const moved = points.map(([x, y]) => map(x, y))
     to = [
-      to[0] + share * (right - Math.max(...moved.map((p) => p[0]))),
-      to[1] + share * (low - Math.min(...moved.map((p) => p[1])))
+      to[0] + right - Math.max(...moved.map((p) => p[0])),
+      to[1] + low - Math.min(...moved.map((p) => p[1]))
     ]
     if (to[0] <= from[0] + thick) return null
   }
@@ -303,40 +283,7 @@ export function footMap(
     const size = Math.hypot(lerp(1, ux, w), w * uy)
     return [lerp(px, fx, w), lerp(py, fy, w), lerp(1, ux, w) / size, (w * uy) / size]
   }
-  if (!straight) return blended
-  // The shank of a straight foot is thinnest where it leaves the pressed strokes, and drawn out it
-  // would dip there before its toe.
-  const under = (x, y) => x >= turn && against(line, x, y)[1] < 0
-  const fill = filled(points.filter(([x, y]) => under(x, y)).map(([x, y]) => blended(x, y)))
-  return (x, y, pressedTo) => {
-    const at = blended(x, y, pressedTo)
-    if (under(x, y)) at[1] += fill(at[0])
-    return at
-  }
-}
-
-/** How far down each x of an underside moves for it to run to its lowest point without a dip. */
-function filled(under) {
-  const rows = under.map(([x, y]) => [x, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  if (!rows.length) return () => 0
-  const lowest = rows.reduce((best, [, y], i) => (y < rows[best][1] ? i : best), 0)
-  const hull = []
-  for (const row of rows.slice(0, lowest + 1)) {
-    while (hull.length > 1) {
-      const [[ax, ay], [bx, by]] = hull.slice(-2)
-      if ((by - ay) * (row[0] - ax) < (row[1] - ay) * (bx - ax)) break
-      hull.pop()
-    }
-    hull.push(row)
-  }
-  const height = (list, x) => {
-    const k = list.findIndex((q) => q[0] >= x)
-    if (k <= 0) return list.at(k)[1]
-    const [ax, ay] = list[k - 1],
-      [bx, by] = list[k]
-    return lerp(ay, by, (x - ax) / (bx - ax))
-  }
-  return (x) => (x <= rows[0][0] || x >= rows[lowest][0] ? 0 : Math.min(0, height(hull, x) - height(rows, x)))
+  return blended
 }
 
 /** A contour with every segment that runs past `turn` cut into short ones, in both masters, so that

@@ -2,6 +2,7 @@
 // The foot of a glyph (㇏, ㇟, ㇂) drawn out under the part it holds, wherever its outline runs: a
 // stroke of its own, or one stretch of an outline that joins every stroke of the glyph.
 import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, runsBack, scaleOf } from './geometry.js'
+import { contourOf, cutStroke, edgesAt, strokeMap } from './brush-stroke.js'
 import { LEVEL, finer, footLine, footMap } from './foot-line.js'
 
 /** Cells across the glyph's box (`size`); the share of the width the tip must reach and of the height
@@ -146,12 +147,18 @@ export function sweptFoot(p, edge, C, style) {
   // line is taken from the glyph at its own proportions, as heavy as its level strokes are. The long
   // toe of a face that ends in one narrows with the cell.
   let seen = look(p)
+  // The pen draws a ㇏ free of all but the strokes it crosses (反, 足) as one stroke too.
+  if (style === 'pen-writing' && seen?.spine.line) {
+    const parts = sweptStroke(p, edge, C, LEVEL[style])
+    if (parts) return parts
+  }
   if (style in LEVEL && seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
     const middle = (p.target[0] + p.target[2]) / 2, half = (p.source[2] - p.source[0]) * sy / 2
     const own = look({ ...p, target: [middle - half, p.target[1], middle + half, p.target[3]], weight: [p.weight[1], p.weight[1]] })
     if (own?.spine.line) seen = own
   }
   if (!seen) return null
+  if (!(style in LEVEL) && seen.spine.line) return sweptStroke(p, edge, C)
   const { foot, spine, box, cell } = seen, { turn, end } = spine
   const squeeze = (x1 - x0) / (box[2] - box[0]), leaves = x0 + (turn - box[0]) * squeeze
   const onFoot = (x, y) => {
@@ -256,6 +263,53 @@ export function sweptFoot(p, edge, C, style) {
     parts.unshift(placed(strokes, box, [press(box[0]), box[1], press(box[2]), box[3]], p.native, `swept ${p.origin}`, p.weight))
   }
   return parts
+}
+
+/** `sweptFoot` for a ㇏ that is one brush stroke: cut out whole and laid out by itself. `level` is the slope
+ *  it comes round to; a face that has one takes only a ㇏ free of all but the strokes it crosses. */
+function sweptStroke(p, edge, C, level = null) {
+  const [sx, sy] = scaleOf(p), cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
+  const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
+  const place = ([x, y]) => {
+    x = (x - cx) * sx + gx; y = (y - cy) * sy + gy
+    for (const f of p.flips ?? []) { if (f.x) x = 2 * f.about[0] - x; if (f.y) y = 2 * f.about[1] - y }
+    return [x, y]
+  }
+  const stand = (l, h) => place([l[0] + (h[0] - l[0]) * p.weight[0], l[1] + (h[1] - l[1]) * p.weight[1]])
+  const cut = cutStroke(p.part.contours, stand)
+  if (!cut || !cut.rest.length || (level !== null && !cut.whole)) return null
+  const base = p.part.contours[0], stroke = contourOf(cut.stroke, base, true), rest = cut.rest.map(loop => contourOf(loop, base))
+  const x0 = Math.min(...[stroke, ...rest].flatMap(c => c.drawn.map(q => q[0]))), head = Math.max(...rest.flatMap(c => c.drawn.map(q => q[0])))
+  if (head <= edge) return null
+  edge = Math.max(edge, x0 + FOOT.kept * (head - x0))
+  const pressed = (edge - x0) / (head - x0), press = x => x0 + (x - x0) * pressed
+  const from = Math.min(...stroke.drawn.map(q => q[0])), right = Math.max(...stroke.drawn.map(q => q[0]))
+  const map = strokeMap(stroke.drawn, press(from), right, level)
+  const laid = stroke.drawn.map(at => map(...at))
+  // A stem that stands on the ㇏ ends within it.
+  for (const { drawn, rests } of rest) for (const i of rests) {
+    const last = drawn.length - 1, [top, bottom] = edgesAt(laid, press(drawn[i][0])), y = (top + bottom) / 2
+    if (!(top > bottom)) continue
+    // The sides that came down to it come no lower; a loop's last point is its first.
+    const beside = [i - 1, i + 1].flatMap(k => k <= 0 || k >= last ? [0, last] : [k]).filter(k => !rests.has(k))
+    drawn[i] = [drawn[i][0], y]
+    for (const k of beside) drawn[k] = [drawn[k][0], Math.max(drawn[k][1], y)]
+  }
+  const bake = (c, moves) => {
+    const light = new Float64Array(c.light.length), heavy = new Float64Array(c.light.length)
+    c.drawn.forEach((at, i) => {
+      const l = place([c.light[2 * i], c.light[2 * i + 1]]), h = place([c.heavy[2 * i], c.heavy[2 * i + 1]]), wide = h[0] - l[0], tall = h[1] - l[1]
+      const [x, y, ux, uy] = moves ? laid[i] : [...at, 1, 0], w = wide * ux - tall * uy, t = wide * uy + tall * ux
+      light[2 * i] = x - p.weight[0] * w; light[2 * i + 1] = y - p.weight[1] * t
+      heavy[2 * i] = light[2 * i] + w; heavy[2 * i + 1] = light[2 * i + 1] + t
+    })
+    const width = c.width ?? [0, 1].map(axis => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * p.native / 1000), baked = c.scaled ?? [1, 1]
+    return { ops: c.ops, light, heavy, width: [width[0] * sx, width[1] * sy], scaled: [baked[0] * sx, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
+  }
+  const drawn = derived(p.part, [bake(stroke, true)]), others = derived(p.part, rest.map(c => bake(c, false))), box = others.box
+  drawn.reverse = others.reverse = runsBack(p)
+  return [placed(others, box, [press(box[0]), box[1], press(box[2]), box[3]], p.native, `swept ${p.origin}`, p.weight),
+    placed(drawn, drawn.box, drawn.box.slice(), p.native, `swept ${p.origin}`, p.weight)]
 }
 
 /** The points an outline passes through, without the control points that bend it; all of them where it

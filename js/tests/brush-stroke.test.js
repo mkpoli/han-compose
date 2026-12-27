@@ -1,0 +1,82 @@
+import { describe, expect, test } from 'bun:test'
+import { drawnContours } from '../src/geometry.js'
+import { sweptFoot } from '../src/swept-foot.js'
+import strokes from './fixtures/swept-strokes.json'
+
+// `fixtures/swept-strokes.json`: the glyph each face puts round the lower left of ⿺X口, as it is placed, and
+// where 口 starts (`edge`).
+const C = {
+  STEM_SPAN: 90,
+  STEM_CURVE: [
+    [70, 0],
+    [40, 0]
+  ]
+}
+const pairs = (points) =>
+  Array.from({ length: points.length / 2 }, (_, i) => [points[2 * i], points[2 * i + 1]])
+const right = (ring) => Math.max(...ring.map((p) => p[0]))
+const swept = (style, { edge, source, target, weight, native, contours }) =>
+  sweptFoot({ part: { contours }, source, target, weight, native, origin: 'x' }, edge, C, style)
+    .flatMap(drawnContours)
+    .map(pairs)
+
+/** The ㇏ of a drawing read down a hundred columns of the outline that holds its tip, from the share `from`
+ *  of its width, short of its cut end: the greatest turn of its upper edge in degrees from one stretch of four
+ *  columns to the next, the greatest rise of that edge in shares of the width, and the deepest dip on either
+ *  side of its thickest column, in shares of its thickness. */
+function measured(rings, from) {
+  const ring = rings.reduce((a, b) => (right(b) > right(a) ? b : a)),
+    x0 = Math.min(...ring.map((p) => p[0])),
+    column = (right(ring) - x0) / 100
+  const rows = Array.from({ length: 100 }, (_, i) => {
+    const x = x0 + (i + 0.5) * column,
+      ys = []
+    ring.forEach(([bx, by], j) => {
+      const [ax, ay] = ring.at(j - 1)
+      if (ax <= x !== bx <= x) ys.push(ay + ((x - ax) / (bx - ax)) * (by - ay))
+    })
+    return [Math.max(...ys), Math.min(...ys)]
+  })
+  const way = (i) => Math.atan2(rows[i + 4][0] - rows[i][0], 4 * column)
+  let turn = 0,
+    rise = 0,
+    lowest = Infinity
+  for (let i = from; i < 84; i++) turn = Math.max(turn, (Math.abs(way(i + 4) - way(i)) * 180) / Math.PI)
+  for (let i = from; i < 92; i++) {
+    lowest = Math.min(lowest, rows[i][0])
+    rise = Math.max(rise, (rows[i][0] - lowest) / (100 * column))
+  }
+  const thick = rows.slice(from, 92).map(([top, low], i) => (top - low) * Math.cos(way(from + i - 2))),
+    most = Math.max(...thick),
+    heel = thick.indexOf(most)
+  const dips = (list) => {
+    let high = 0
+    return Math.max(0, ...list.map((t) => (high = Math.max(high, t)) - t))
+  }
+  return {
+    turn,
+    rise,
+    dip: Math.max(dips(thick.slice(0, heel + 1)), dips(thick.slice(heel).reverse())) / most,
+    heel: (from + heel) / 100
+  }
+}
+
+describe('a ㇏ drawn out under another part', () => {
+  for (const [style, glyphs] of Object.entries(strokes))
+    for (const [char, glyph] of Object.entries(glyphs))
+      test(`is one written stroke in ${style} ${char}`, () => {
+        // The brush faces draw it as an outline of its own, read from its crossing on, and so does the pen where
+        // it is free of other strokes; the others join it to the strokes on its left.
+        const brush = style === 'fangsong' || style === 'regular',
+          whole = brush || (style === 'pen-writing' && !'之休'.includes(char)),
+          { turn, rise, dip, heel } = measured(swept(style, glyph), whole ? 30 : 60)
+        expect(turn).toBeLessThan(8)
+        expect(dip).toBeLessThan(0.05)
+        // Woodblock's own ㇏ turns up to its end.
+        expect(rise).toBeLessThan(style === 'woodblock' ? 0.05 : 0.01)
+        if (brush) {
+          expect(heel).toBeGreaterThan(0.55)
+          expect(heel).toBeLessThan(0.8)
+        }
+      })
+})

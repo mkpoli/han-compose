@@ -57,51 +57,7 @@ describe('a foot redrawn along its centre line', () => {
     expect(Math.abs(slopes.at(-1))).toBeLessThan(0.06)
   })
 
-  test('runs straight to its toe in a face that draws one', () => {
-    const { map } = redrawn('regular')
-    const [ax, ay] = map(800, top(800)),
-      [bx, by] = map(900, top(900))
-    expect((by - ay) / (bx - ax)).toBeLessThan(-0.1)
-  })
-
-  test('draws the toe of a straight foot out with its shank', () => {
-    const { spine, map } = redrawn('regular'),
-      end = spine.line.at(-1)[0]
-    const rate = (x) => {
-      const [ax, ay] = map(x, top(x)),
-        [bx, by] = map(x + 10, top(x + 10))
-      return (Math.hypot(bx - ax, by - ay) * COS) / 10
-    }
-    expect(rate(end - 20)).toBeGreaterThan(1.2)
-    expect(rate(end + 10)).toBeGreaterThan(1.2)
-    expect(rate(950)).toBeLessThan(rate(end + 10))
-  })
-
-  test('runs along the underside of a straight foot to its toe without a dip', () => {
-    // A shank half as thick as its toe.
-    const swollen = (x) => tall * Math.min(1, 0.5 + Math.max(0, x - 500) / 500)
-    const foot = [...xs.map((x) => [x, top(x)]), [1000, top(1000)], ...xs.map((x) => [x, top(x) - swollen(x)]).reverse()]
-    const line = [300, 1000].map((x) => [x, top(x) - tall / 3, (x - 300) / COS])
-    const spine = { turn: 300, end: 1000, line, thick: THICK }
-    const map = footMap(spine, { press: (x, y) => [300 + (x - 300) * 0.4, y], pressed: 0.4, points: foot, style: 'regular' })
-    const under = xs.map((x) => map(x, top(x) - swollen(x))),
-      lowest = under.reduce((best, p, i) => (p[1] < under[best][1] ? i : best), 0)
-    for (let i = 1; i < lowest; i++) {
-      const [[ax, ay], [bx, by], [cx, cy]] = under.slice(i - 1, i + 2)
-      expect((by - ay) * (cx - ax) - (cy - ay) * (bx - ax)).toBeLessThan(1)
-    }
-  })
-
-  test('comes as low as it was where its toe is longer than its shank', () => {
-    const line = [300, 600].map((x) => [x, top(x) - tall / 2, (x - 300) / COS])
-    const map = footMap(
-      { turn: 300, end: 1000, line, thick: THICK },
-      { press: (x, y) => [300 + (x - 300) * 0.8, y], pressed: 0.8, points: stroke, style: 'regular' }
-    )
-    expect(Math.abs(Math.min(...stroke.map(([x, y]) => map(x, y)[1])) - low)).toBeLessThan(1)
-  })
-
-  test('takes no line from a straight foot that begins in the stem turning into it', () => {
+  test('takes no line from a brush stroke that begins in the stem turning into it', () => {
     const lined = (style, falls) => {
       // Columns 60 to 159 of the mask, from the tip: a level foot swelling to its toe.
       const runs = Array.from({ length: 100 }, (_, i) => [120, i < 40 ? 134 : 130])

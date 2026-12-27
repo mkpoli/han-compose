@@ -1,0 +1,63 @@
+"""A ㇏ drawn out as one written stroke; `js/tests/brush-stroke.test.js` holds the same cases.
+
+`js/tests/fixtures/swept-strokes.json` holds the glyph each face puts round the lower left of ⿺X口, as it is
+placed, and where 口 starts (`edge`)."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from han_compose.compose import Contour, Part, Placed, _swept_foot
+from han_compose.foot_line import NAMES
+
+STROKES = json.loads((Path(__file__).parents[1] / "js/tests/fixtures/swept-strokes.json").read_text())
+CASES = [(style, char) for style, glyphs in STROKES.items() for char in glyphs]
+
+
+def placed(style, char):
+    glyph = STROKES[style][char]
+    contours = [Contour([(NAMES.get(kind, kind), count, bool(implied)) for kind, count, implied in c["ops"]],
+                        np.array(c["light"], float).reshape(-1, 2), np.array(c["heavy"], float).reshape(-1, 2),
+                        tuple(c.get("width") or (70.0, 40.0))) for c in glyph["contours"]]
+    return Placed(Part(contours), tuple(glyph["source"]), tuple(glyph["target"]), tuple(glyph["weight"]), glyph["native"], "x")
+
+
+def measured(rings, start):
+    """The ㇏ of a drawing read down a hundred columns of the outline that holds its tip, from the share
+    `start` of its width, short of its cut end: the greatest turn of its upper edge in degrees from one
+    stretch of four columns to the next, the greatest rise of that edge in shares of the width, the deepest
+    dip on either side of its thickest column, in shares of its thickness, and where that column stands."""
+    ring = max(rings, key=lambda points: points[:, 0].max())
+    a, b = np.roll(ring, 1, axis=0), ring
+    column = np.ptp(ring[:, 0]) / 100
+    rows = []
+    for x in ring[:, 0].min() + (np.arange(100) + 0.5) * column:
+        over = (a[:, 0] <= x) != (b[:, 0] <= x)
+        ys = a[over, 1] + (x - a[over, 0]) / (b[over, 0] - a[over, 0]) * (b[over, 1] - a[over, 1])
+        rows.append((ys.max(), ys.min()))
+    top, low = np.array(rows).T
+    way = np.arctan2(top[4:] - top[:-4], 4 * column)
+    turn = np.degrees(abs(way[4:] - way[:-4])[start:84].max())
+    rise = (top[start:92] - np.minimum.accumulate(top[start:92])).max() / (100 * column)
+    thick = (top - low)[start:92] * np.cos(way[start - 2:90])
+    heel = int(thick.argmax())
+    sides = thick[:heel + 1], thick[heel:][::-1]
+    dip = max((np.maximum.accumulate(side) - side).max() for side in sides) / thick[heel]
+    return turn, rise, dip, (start + heel) / 100
+
+
+@pytest.mark.parametrize(("style", "char"), CASES)
+def test_it_is_one_written_stroke(style, char):
+    # The brush faces draw it as an outline of its own, read from its crossing on, and so does the pen where
+    # it is free of other strokes; the others join it to the strokes on its left.
+    brush = style in ("fangsong", "regular")
+    whole = brush or style == "pen-writing" and char not in "之休"
+    rings = [ring for part in _swept_foot(placed(style, char), STROKES[style][char]["edge"], style) for ring in part.contours()]
+    turn, rise, dip, heel = measured(rings, 30 if whole else 60)
+    assert turn < 8
+    assert dip < 0.05
+    # Woodblock's own ㇏ turns up to its end.
+    assert rise < (0.05 if style == "woodblock" else 0.01)
+    assert not brush or 0.55 < heel < 0.8
