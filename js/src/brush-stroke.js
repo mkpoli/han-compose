@@ -19,7 +19,8 @@ import { against, measured, pointAt } from './foot-line.js'
  *  the share of it its end is looked for in (`end`) and of its thickness the cut there begins below (`full`); the columns its bend is read in, and
  *  the degrees it may turn down over them (`look`, `bulge`);
  *  the slopes between which its thickness turns from hanging from that edge to standing square to it (`steep`),
- *  and the share of a stroke of even weight round which it turns so (`even`). */
+ *  and the share of a stroke of even weight round which it turns so (`even`);
+ *  how late along its way a face that ends level comes round to that (`settle`). */
 const BRUSH = {
   corner: 25, nick: 9,
   cross: 2.6, off: 0.4, bent: 40, level: 22,
@@ -27,7 +28,7 @@ const BRUSH = {
   toe: 0.15, widest: 0.25, square: 0.5, straight: 1.3,
   under: 0.4, rest: 0.1,
   heel: 0.72, moved: 0.3,
-  step: 12, columns: 160, smooth: 3, slope: 16, end: 0.2, full: 0.9, look: 20, bulge: 20, steep: [1.5, 3], even: 0.4,
+  step: 12, columns: 160, smooth: 3, slope: 16, end: 0.2, full: 0.9, look: 20, bulge: 20, steep: [1.5, 3], even: 0.4, settle: 1.3,
 }
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -358,7 +359,7 @@ export function strokeMap(points, from, right, level = null, alone = false) {
   const y0 = drawn[0]
   // A face whose ㇏ ends level comes round to that slope along its way.
   const goal = drawn.slice()
-  if (level !== null) for (let i = 1; i < count; i++) goal[i] = goal[i - 1] + lerp(drawn[i] - drawn[i - 1], level * stretch * cell, (i / (count - 1)) ** 2)
+  if (level !== null) for (let i = 1; i < count; i++) goal[i] = goal[i - 1] + lerp(drawn[i] - drawn[i - 1], level * stretch * cell, (i / (count - 1)) ** BRUSH.settle)
   // A point hangs from the edge above it, or stands square to it where the edge comes down steeply. A stroke
   // of even weight comes round to standing square, and one no other is joined to (`alone`) does all along.
   const line = measured(drawn.map((y, i) => [at(i), y]))

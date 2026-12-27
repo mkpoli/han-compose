@@ -36,6 +36,8 @@ COLUMNS, SMOOTH, SLOPE = 160, 3, 16
 STEEP = 1.5, 3
 #: The share of a stroke of even weight round which it turns so.
 EVEN = 0.4
+#: How late along its way a face that ends level comes round to that.
+SETTLE = 1.3
 #: The share of it its end is looked for in, and of its thickness the cut there begins below.
 END, FULL = 0.2, 0.9
 #: The columns its bend is read in, and the degrees it may turn down over them.
@@ -537,7 +539,7 @@ def stroke_map(points: np.ndarray, start: float, right: float,
     # A face whose ㇏ ends level comes round to that slope along its way.
     goal = drawn
     if level is not None:
-        t = (np.arange(1, count) / (count - 1)) ** 2
+        t = (np.arange(1, count) / (count - 1)) ** SETTLE
         goal = drawn[0] + np.concatenate(([0.0], np.cumsum(_lerp(np.diff(drawn), level * stretch * cell, t))))
     y0, fall = drawn[0], 1.0
     line = measured(np.column_stack([at, drawn]))

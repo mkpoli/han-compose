@@ -9347,12 +9347,23 @@ def _swept_stroke(placed: Placed, edge: float, level: float | None = None,
         most = 0
         for x, y in points:
             edges = edges_at(outline, x)
-            if edges and edges[0] > edges[1] and y <= edges[0] - 1:
-                most = max(most, 2 if y < edges[1] - 1 else 1)
+            if edges and edges[0] > edges[1] and y <= edges[0] - FOOT_TOUCH:
+                most = max(most, 2 if y < edges[1] - FOOT_TOUCH else 1)
         return most
 
-    if alone and any(reach(np.column_stack([press(at[:, 0]), at[:, 1]]), laid) > reach(at, as_placed[3]) for *_, at, _ in rest):
-        return None
+    def meets(points: np.ndarray, outline: np.ndarray) -> bool:
+        """Whether the ㇏ comes upon a stroke below its own head."""
+        high = outline[:, 1].max() - 2 * FOOT_TOUCH
+        for x, y in outline:
+            edges = edges_at(points, x) if y < high else None
+            if edges and edges[1] - FOOT_TOUCH / 2 < y < edges[0] + FOOT_TOUCH / 2:
+                return True
+        return False
+
+    for *_, at, _ in rest if alone else ():
+        now = np.column_stack([press(at[:, 0]), at[:, 1]])
+        if reach(now, laid) > reach(at, as_placed[3]) if meets(at, as_placed[3]) else meets(now, laid):
+            return None
     # A head that comes to stand just short of a stroke above it is drawn up into it.
     if level is not None:
         top, start, end = laid[:, 1].max(), press(stood.min()), stood.max()

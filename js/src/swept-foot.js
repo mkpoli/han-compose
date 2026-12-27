@@ -301,9 +301,20 @@ function sweptStroke(p, edge, C, level = null, tip = null, alone = false) {
   // How far down a stroke reaches: above the ㇏, into it, or past it.
   const reach = (points, outline) => Math.max(0, ...points.map(([x, y]) => {
     const [top, bottom] = edgesAt(outline, x)
-    return !(top > bottom) || y > top - 1 ? 0 : y < bottom - 1 ? 2 : 1
+    return !(top > bottom) || y > top - FOOT.touch ? 0 : y < bottom - FOOT.touch ? 2 : 1
   }))
-  if (alone && rest.some(c => reach(c.drawn.map(([x, y]) => [press(x), y]), laid) > reach(c.drawn, asPlaced.drawn))) return null
+  // Whether the ㇏ comes upon a stroke below its own head.
+  const meets = (points, outline) => {
+    const high = Math.max(...outline.map(q => q[1])) - 2 * FOOT.touch
+    return outline.some(([x, y]) => {
+      const [top, bottom] = edgesAt(points, x)
+      return y < high && y < top + FOOT.touch / 2 && y > bottom - FOOT.touch / 2
+    })
+  }
+  if (alone && rest.some(c => {
+    const now = c.drawn.map(([x, y]) => [press(x), y])
+    return meets(c.drawn, asPlaced.drawn) ? reach(now, laid) > reach(c.drawn, asPlaced.drawn) : meets(now, laid)
+  })) return null
   // A head that comes to stand just short of a stroke above it is drawn up into it.
   if (level !== null) {
     const top = Math.max(...laid.map(q => q[1])), x = Math.max(...laid.filter(q => q[1] > top - FOOT.touch).map(q => q[0]))
