@@ -313,7 +313,7 @@ def test_fused_corner_loses_left_side_and_preserves_native_bottom_and_master():
         assert len(edge) == 2 and np.ptp(edge) == 0
 
 
-@pytest.mark.parametrize("index", [1, 2])
+@pytest.mark.parametrize("index", [0, 1])
 @requires_overlap
 def test_indexed_fused_day_removes_the_requested_bar(index):
     from shapely.geometry import Point, Polygon
@@ -323,8 +323,8 @@ def test_indexed_fused_day_removes_the_requested_bar(index):
     contours = placed[0].part.contours
     ink = overlap_subtract._contours_to_polygon(contours)
     assert ink.contains(Point(400, 760))
-    assert ink.contains(Point(400, 400)) == (index == 2)
-    assert ink.contains(Point(400, 40)) == (index == 1)
+    assert ink.contains(Point(400, 400)) == (index == 1)
+    assert ink.contains(Point(400, 40)) == (index == 0)
     assert len(ink.interiors) == 1
     assert sorted(np.sign(C._signed_area(t.light)) for t in contours) == [-1, 1]
     for t in contours:
@@ -337,9 +337,9 @@ def test_index_precedes_sequence_matching_and_counts_matching_stroke_types_only(
     c = _composer("日", bars, ["M0 0"] * 4, ["㇑", "㇕a", "㇐a", "㇐b"], "⿴囗一")
     c.kvg._owners["日"] = [{0, 1}, {2}, {3}]
     assert c.kvg.less("日", "一") is None
-    assert c.compose("㇯[1]日一")[0].part.contours == [bars[0], bars[2]]
-    assert c.compose("㇯[2]日一")[0].part.contours == bars[:2]
-    for index in (0, 3):
+    assert c.compose("㇯[0]日一")[0].part.contours == [bars[0], bars[2]]
+    assert c.compose("㇯[1]日一")[0].part.contours == bars[:2]
+    for index in (2, 3):
         assert any(item.cut for item in c.compose(f"㇯[{index}]日一"))
 
 
@@ -348,7 +348,7 @@ def test_second_sweep_is_the_fourth_stroke_of_pig():
     c = _composer("豕", contours, ["M0 0"] * 7, list("㇐㇒㇁㇒㇒㇒㇏"))
     c.kvg._owners["豕"] = [{i} for i in range(7)]
     assert c.kvg.less("豕", "丿") is None
-    assert c.compose("㇯[2]豕丿")[0].part.contours == contours[:3] + contours[4:]
+    assert c.compose("㇯[1]豕丿")[0].part.contours == contours[:3] + contours[4:]
 
 
 def test_index_of_repeated_components_is_chosen_before_cleanliness():

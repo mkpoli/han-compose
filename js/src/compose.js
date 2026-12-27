@@ -731,6 +731,9 @@ const lacks = node => node === null || (Array.isArray(node) && (node[0] === SUBT
  *  in brackets after it (㇯[1]王一 takes the middle 一), 0 where none is written, NaN for a note
  *  that is no index. @param {any[]} node @returns {number} */
 const takenIndex = node => !node.note ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
+/** The same among the strokes the export numbers, from one (`name@1`), 0 where no index is written.
+ *  @param {any[]} node @returns {number} */
+const strokeNumber = node => node.note ? takenIndex(node) + 1 : 0
 /** A glyph without strokes its record names: whole contours where all of them are, else cut out.
  *  @param {any} glyph @param {{ touches: number[], cut: any[] | null }[]} found @param {number} thin */
 function withoutNamed(glyph, found, thin) {
@@ -13459,13 +13462,20 @@ export class Composer {
     return out
   }
 
+  /** Whether the export numbers several of the part taken out in the character. @param {any[]} children @returns {boolean} */
+  numbers([first, taken]) {
+    const base = typeof first === 'string' ? first : this.bySequence(keyOf(first))
+    const lo = base && typeof taken === 'string' ? this.glyphRecord(base)?.lo : null
+    return Boolean(lo) && Object.keys(lo).some(name => name.startsWith(`${taken}@`))
+  }
+
   /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
    *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
-   *  `kanjivg_cuts.Cutter.taken_overlap`, including 1-based indexed cuts `name@k`), fitted to the
+   *  `kanjivg_cuts.Cutter.taken_overlap`, including cuts numbered from one, `name@k`), fitted to the
    *  region inside the host glyph's box. Null where the export lists none. Part by part, the
    *  drawing is the one part that is left, as it is for a remainder.
-   *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
+   *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] The number of the stroke, from one; 0 for none written. */
   less(children, region, index = 0) {
     const [first, taken] = children
     if (!this.hosted || typeof taken !== 'string' || Number.isNaN(index) || index < 0) return null
@@ -13573,20 +13583,31 @@ export class Composer {
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
    *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
-   *  and 1-based indexed occurrences), else what is left of its description, else the glyph
+   *  and numbered occurrences), else what is left of its description, else the glyph
    *  without the strokes most like it (`erased`). */
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
     const index = takenIndex(node)
-    if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
+    // A written 0 takes the first of several strokes; a stroke named once has no numbered cut.
+    const numbered = !Number.isNaN(index) && node.note ? this.less(children, region, strokeNumber(node)) : null
+    // Of several the export numbers, the first has no cut: what a bare ㇯ takes may be another.
+    const uncut = node.note && index === 0 && !numbered && this.numbers(children)
+    if (children[0] === '豕' && children[1] === '㇒' && !node.note) {
       // The left-falling stroke of 𧰧, which every face leaves out alike.
       const native = this.pigStroke(region) ?? this.less(children, region, 2)
       if (native) return native
     }
     // A stroke named once in the character goes from its own outlines, and the rest keeps its shape.
-    const own = index === 0 && typeof children[1] === 'string' && strokesOf(children[1])?.length === 1 ? this.less(children, region, 0) : null
-    const left = own ?? this.toldAs(node, () => this.remainder(node, region, atRoot)) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
-      ?? (index === 0 ? this.lessFree(children, region) : null)
+    // A numbered one is the character's own by its writing order, whatever its description names.
+    const single = typeof children[1] === 'string' && strokesOf(children[1])?.length === 1
+    if (single && uncut) {
+      this.tookOut(node, 'none', '')
+      return this.node(children[0], region, atRoot)
+    }
+    const own = !single ? null : numbered ?? (index === 0 ? this.less(children, region, 0) : null)
+    const bare = index === 0 && !uncut
+    const left = own ?? this.toldAs(node, () => this.remainder(node, region, atRoot)) ?? numbered ?? (bare ? this.less(children, region) : null)
+      ?? (bare ? this.lessFree(children, region) : null)
     if (left) {
       // One part stands for every leaf of the subtraction. Of several, which leaf each draws is not
       // known, and a span of none keeps them from being counted as a leaf apiece.
@@ -13644,7 +13665,7 @@ export class Composer {
    * @param {any[]} node @param {number[]} region @param {boolean} [atRoot] @returns {any[]}
    */
   erased(node, region, atRoot = false) {
-    const taken = [], indices = []
+    const taken = [], indices = [], number = strokeNumber(node) || 0
     let base = node
     while (Array.isArray(base) && base[0] === SUBTRACT) { taken.push(base[2]); indices.push(takenIndex(base) || 0); base = base[1] }
     const indexed = indices.some(Boolean)
@@ -13654,8 +13675,8 @@ export class Composer {
     const glyph = char && !this.excluded(char) ? this.glyph(char) : null
     const grass = glyph && taken.length === 1 && GRASS.has(taken[0]) ? withoutGrass(glyph, true) : null
     if (grass?.length) return [placed(derived(glyph, grass, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
-    if (glyph && indexed && strokes?.length === 1) {
-      const named = namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { index: indices[0] })
+    if (glyph && number && strokes?.length === 1) {
+      const named = namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { index: number })
       const part = this.hosted && named && withoutNamed(glyph, named, this.stem0[1][0] * 0.4)
       if (part) return [placed(part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
     }
@@ -13730,7 +13751,7 @@ export class Composer {
       if (by === 'name') {
         const found = this.hosted && namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { first })
         const part = found && withoutNamed(glyph, found, thin)
-        return part ? { part, how: found.every(at => at.how === 'exact') ? 'exact' : 'similar', near: found.some(at => at.near), took: found.map(at => at.name.replace(/@(\d+)$/, '[$1]')).join('') } : null
+        return part ? { part, how: found.every(at => at.how === 'exact') ? 'exact' : 'similar', near: found.some(at => at.near), took: found.map(at => at.name.replace(/@(\d+)$/, (_, k) => `[${k - 1}]`)).join('') } : null
       }
       const found = by === 'shape' ? shapedStrokes(glyph, strokes, first) : inkStrokes(glyph, strokes, this.stem0[0][0], first)
       const whole = found?.flatMap(at => at.at ?? [])
@@ -13971,7 +13992,7 @@ export class Composer {
     if (tree.slice(1).every((child, i) => draw(child, tree[0], i, `${i}`))) return out
     // The character's own glyph without what KanjiVG names so comes before a drawing of what is
     // left of its description, as `Composer._without` has it.
-    const named = taken.length === 1 ? this.less([base, taken[0][0]], region ?? this.face, taken[0][1]) : null
+    const named = taken.length === 1 ? this.less([base, taken[0][0]], region ?? this.face, strokeNumber(node)) : null
     if (named) return named
     // A stroke of the character's own goes from its outlines, and the rest keeps its shape.
     const strokes = taken.map(([part, index]) => index === 0 ? strokesOf(part) : null)
