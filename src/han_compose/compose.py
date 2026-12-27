@@ -2193,6 +2193,10 @@ FACING = (72.0, 53.0)
 FACING_LEAST = (12.0, 12.0)
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
+# The room kept around the hook of 冂, in stem widths, and the share of the frame's height, from its foot,
+# in which its hook and its legs' ends lie.
+HOOK_ROOM = 0.4
+HOOK_SHARE = 0.3
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
 #: width the character's density calls for even when the box is a fraction of its own.
 WEIGHT_GROWTH = 3.0
@@ -2697,6 +2701,7 @@ class Composer:
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    _hooked: list = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5035,6 +5040,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._hooked.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
@@ -5083,11 +5089,13 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._hooked = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._hooked]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
+        self._clear_hooks(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -6010,7 +6018,7 @@ class Composer:
                 target = fitted(source.box, box)
             groups.append([Placed(source, source.box, target, native=self.ink(drawn.char), origin=f"host {drawn.char}")])
         if op in AXIS:
-            self._space(AXIS[op], groups)
+            self._space(AXIS[op], groups, children)
         elif not same[0]:
             if op == "⿽" and inner_room is not None:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
@@ -6436,7 +6444,7 @@ class Composer:
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
-            self._space(AXIS[op], groups)
+            self._space(AXIS[op], groups, children)
         _fit_under_cover(op, children, groups)
         placed = [p for group in groups for p in group]
         if (region is None and op in ENCLOSE and outer_hosted and inner_fitted
@@ -8203,14 +8211,17 @@ class Composer:
             part.target = mapped(part.target, box_a, to)
         return True
 
-    def _space(self, axis: int, groups: list[list[Placed]]) -> None:
+    def _space(self, axis: int, groups: list[list[Placed]], children: Sequence[Node] = ()) -> None:
         """Neighbouring parts moved apart where they face each other closer than `FACING`, the gap
         nineteen in twenty drawn characters keep: each gives up half the shortfall on its facing side."""
         if axis == 0 and getattr(getattr(self.font, "style", None), "name", None) in COLUMN_CLEARANCE:
             self._columns.append(groups)
+        under_hook = axis == 1 and len(children) == 2 and key(children[0]) == "冂"
         for a, b in pairwise(groups):
             if axis == 1 and a and b and self._connect_stems_to_bar(a, b):
                 continue
+            if under_hook and a and b:
+                self._hooked.append((a, b))
             self._spaced.append((axis, a, b))
             gaps = _facing_gaps(a, b, axis)
             if gaps is None:
@@ -8222,6 +8233,24 @@ class Composer:
             if short <= 0:
                 continue
             _apart(a, b, axis, short)
+
+    def _clear_frame_hook(self, a: list[Placed], b: list[Placed], size: int = 250) -> None:
+        """The hook at the foot of 冂 kept clear, in every direction, of what stands below it (勹 in
+        ⿱冂勹), which may reach up into the opening."""
+        scale = EM / size
+        least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[1]
+        reach = max(least, HOOK_ROOM * self.font.stem[0][0]) / scale
+        box = (0.0, ASCENT - EM, EM, ASCENT)
+        # A part gives way by growing shorter, so ink below its top moves less than asked.
+        for _ in range(5):
+            above, below = (fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box)
+                            for group in (a, b))
+            ink = _ink_box(a)
+            foot = math.floor((ASCENT - ink[1] - HOOK_SHARE * (ink[3] - ink[1])) / scale)
+            push = _clearing_drop(above, below, reach, foot)
+            if not push:
+                return
+            _apart(a, b, 1, push * scale)
 
     def _clear(self, placed: list[Placed]) -> None:
         """The style's least gap kept between neighbouring parts once they carry their weights:
@@ -8236,6 +8265,13 @@ class Composer:
             gaps = _facing_gaps(a, b, axis)
             if gaps is not None and least[axis] > gaps.min():
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
+
+    def _clear_hooks(self, placed: list[Placed]) -> None:
+        """The hook of each 冂 kept clear once the parts carry their weights and stand in their places."""
+        drawn = {id(p) for p in placed}
+        for a, b in self._hooked:
+            if all(id(p) in drawn for p in (*a, *b)):
+                self._clear_frame_hook(a, b)
 
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
@@ -8893,7 +8929,7 @@ class Composer:
         joined = (axis == 0 and self._narrow_row(children)
                   and self._join_corner_strokes(children, groups, region))
         if not sweeping and not joined:
-            self._space(axis, groups)
+            self._space(axis, groups, children)
         _fit_under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
@@ -9757,6 +9793,23 @@ def _apart(a: list[Placed], b: list[Placed], axis: int, short: float) -> None:
     limit = lambda group: SQUEEZE * (max(p.target[axis + 2] for p in group) - min(p.target[axis] for p in group))
     _squeeze(first, axis, 0.0, -min(half, limit(first)))
     _squeeze(second, axis, min(half, limit(second)), 0.0)
+
+
+def _clearing_drop(above: np.ndarray, below: np.ndarray, reach: float, foot: int) -> int:
+    """How many cells `below` goes down until no ink of it lies within `reach` cells, in any
+    direction, of the ink `above` has from row `foot` on."""
+    size, span = above.shape[0], math.ceil(reach)
+    padded = np.pad(above.astype(bool) & (np.arange(size) >= foot)[:, None], span)
+    near = np.zeros((size, size), bool)
+    for dy in range(-span, span + 1):
+        for dx in range(-span, span + 1):
+            if math.hypot(dx, dy) < reach:
+                near |= padded[span + dy:span + dy + size, span + dx:span + dx + size]
+    ink = below.astype(bool)
+    drop = 0
+    while drop < size and bool((ink[:size - drop] & near[drop:]).any()):
+        drop += 1
+    return drop
 
 
 def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -> np.ndarray | None:

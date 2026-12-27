@@ -14633,7 +14633,7 @@ export class Composer {
         if (held) this.centreUnderArch(a, b)
       }
     }
-    for (const [a, b] of this.hooked) if ([...a, ...b].every(p => drawn.has(p) && !p.fixed)) this.clearFrameHook(a, b)
+    for (const [a, b] of this.hooked) if ([...a, ...b].every(p => drawn.has(p))) this.clearFrameHook(a, b)
   }
 
   /** The shallow 𦉪十 under 羔口. In the single-outline faces the frame's two legs
