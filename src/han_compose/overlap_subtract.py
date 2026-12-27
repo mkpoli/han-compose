@@ -289,6 +289,9 @@ def subtract_strokes(
     # The thin upper arm of a ㇏ is little beside its heavy foot, and can stay with the bar it starts from (又).
     closer = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop, arm=ARM)
     if closer is not None and _only_an_arm(kept, closer, stroke_guides, drop_indices, ink):
+        # The arm of another stroke: the lines do not lie on their strokes here (挿), and the first cut is as wrong.
+        if _bares_another(kept, closer, stroke_guides, drop_indices, ink):
+            return None
         kept = closer
     return _polygon_to_contours(_without_spurs(kept, ink), font, shared_contours)
 
@@ -300,11 +303,14 @@ def _without_spurs(kept, ink):
 
     width = 2 * ink.area / ink.length
     edge = ink.difference(kept)
-    edge = unary_union([g for g in _polygons(edge) if g.area > 0.004 * ink.area]).buffer(1)
+    edge = unary_union([g for g in _polygons(edge) if g.area > 0.004 * ink.area]).buffer(0.05)
     # A right angle is built up again, a sharper point is not.
     body = kept.buffer(-SPUR * width, join_style="mitre").buffer(SPUR * width, join_style="mitre", mitre_limit=1.5)
     for thin in _polygons(kept.difference(body)):
         if thin.area > (0.5 * width) ** 2 or thin.area < 1 or not thin.intersects(edge):
+            continue
+        box = np.asarray(thin.minimum_rotated_rectangle.exterior.coords)
+        if np.linalg.norm(np.diff(box[:3], axis=0), axis=1).max() > width:
             continue
         less = kept.difference(thin.buffer(0.01, join_style="mitre"))
         # The tip that reaches other ink belongs to a bar that goes on there.
@@ -350,14 +356,35 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
             return False
         # A stroke that stays runs through none of it: the crossing itself is not given away. One that
         # only starts or ends in the corner the arm springs from (又) may reach a stroke's width into it.
+        through = 0
         for line in stay:
             corner = len(line) and any(piece.distance(Point(end)) < STEP for end in (line[0], line[-1]))
-            if np.count_nonzero(contains_xy(piece, *line.T)) * STEP > (1.0 if corner else 0.5) * width:
+            inside = np.count_nonzero(contains_xy(piece, *line.T)) * STEP
+            through += 0 if corner else inside
+            if inside > width or through > 0.5 * width:
                 return False
         if (lengths.max() < 1.5 * lengths.min() or abs(axis @ along[at, 2:]) < 0.9
                 or 1.2 * away > cKDTree(others).query(middle)[0]):
             return False
     return True
+
+
+def _bares_another(kept, closer, guides: list[np.ndarray], drop: set[int], ink) -> bool:
+    """Whether a stroke that stays has ink beside its line in `kept` and for a stroke's width none in `closer`."""
+    import shapely
+
+    from . import _overlap_cut as oc
+
+    width = 2 * ink.area / ink.length
+    for i, guide in enumerate(guides):
+        line = oc._resample_polyline(guide, step=STEP) if i not in drop and len(guide) > 1 else guide[:0]
+        points = shapely.points(line[~np.isnan(line[:, 0])])
+        run = 0
+        for lost in (shapely.distance(kept, points) < width) & (shapely.distance(closer, points) >= width):
+            run = run + 1 if lost else 0
+            if run * STEP > width:
+                return True
+    return False
 
 
 def _polygons(geometry) -> list:

@@ -504,6 +504,12 @@ def test_an_arm_is_taken_only_where_nothing_else_goes():
     assert not only(kept, kept.difference(box(100, -10, 196, 10)), guides, {0}, ink)
     specks = [box(177.5, -90 + 9 * i, 182.5, -85 + 9 * i) for i in range(20)]
     assert not only(kept, kept.difference(unary_union([box(60, -10, 168, 10), *specks])), guides, {0}, ink)
+    # Two crossings given away in part are as bad as one.
+    posts = [box(76, -20, 84, 20), box(136, -20, 144, 20)]
+    crossed = unary_union([ink, *posts])
+    left = crossed.difference(box(0, -10, 20, 10))
+    lines = [*guides, np.array([[80.0, -20.0], [80.0, 20.0]]), np.array([[140.0, -20.0], [140.0, 20.0]])]
+    assert not only(left, left.difference(box(60, -3, 168, 5)), lines, {0}, crossed)
     for nothing in (np.empty((0, 2)), np.full((2, 2), np.nan), np.array([[7.0, 5.0], [7.0, 5.0]])):
         assert not only(kept, kept.difference(box(60, -10, 168, 10)), [nothing, guides[1]], {0}, ink)
 
@@ -523,6 +529,25 @@ def test_a_splinter_goes_only_beside_the_cut():
     # A taper that reaches the next stroke is the bar going on.
     joined = unary_union([bar, Polygon([(400, 10), (400, 30), (430, 20)]), box(430.5, -100, 480, 140)])
     assert overlap_subtract._without_spurs(joined, unary_union([joined, box(400, 21, 430, 140)])).contains(Point(405, 20))
+    # Nor is a hairline longer than a stroke is wide, and what stood apart cuts no edge.
+    hair = unary_union([box(0, 0, 40, 400), box(40, 200, 140, 202)])
+    assert overlap_subtract._without_spurs(hair, unary_union([hair, box(140, 180, 180, 240)])).contains(Point(135, 201))
+    apart = unary_union([bar, serif])
+    assert overlap_subtract._without_spurs(apart, unary_union([apart, box(-40, 10, -0.5, 60)])).equals(apart)
     # A thin stroke that ends at the cut is no splinter.
     thin = unary_union([box(0, 0, 40, 400), box(40, 200, 400, 208)])
     assert overlap_subtract._without_spurs(thin, unary_union([thin, gone.buffer(100)])).equals(thin)
+
+
+@requires_overlap
+def test_an_arm_that_is_another_strokes_is_known_by_its_line():
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    # Two bars; the line of the lower one lies just under the upper bar (挿).
+    upper, lower = box(0, 300, 400, 340), box(0, 200, 400, 240)
+    ink = unary_union([upper, lower, box(180, 0, 220, 400)])
+    guides = [np.array([[0.0, 345.0], [400.0, 345.0]]), np.array([[0.0, 285.0], [400.0, 285.0]]), np.array([[200.0, 400.0], [200.0, 0.0]])]
+    bares = overlap_subtract._bares_another
+    assert bares(ink, ink.difference(box(220, 300, 400, 340)), guides, {1}, ink)
+    assert not bares(ink, ink.difference(box(220, 200, 400, 240)), guides, {1}, ink)
