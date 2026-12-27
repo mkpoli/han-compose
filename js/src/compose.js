@@ -7923,7 +7923,7 @@ export class Composer {
   strokeEnclosure(children, region) {
     const [outer, inner] = children
     if (this.partial || typeof outer !== 'string' || !this.stroked(outer)
-      || (!isStroke(unwrapVariant(outer)) && this.hostsOf(outer, '⿸0').length) || this.host('⿸', 0, outer, [inner], region)) return null
+      || (!isStroke(unwrapVariant(outer)) && this.hostsOf(outer, '⿸0', true, false).length) || this.host('⿸', 0, outer, [inner], region)) return null
     const glyph = this.drawnGlyph(outer, true)
     if (!glyph) return null
     const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
