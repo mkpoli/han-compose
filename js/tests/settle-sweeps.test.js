@@ -23,6 +23,13 @@ it('a part that nearly touches a swept foot stands clear of it, inside the box i
   expect(box[3] - box[1]).toBeGreaterThan(600)
 })
 
+it('a small part on the foot is made as small as it must be', () => {
+  const inner = part([[500, 95, 580, 180]], 'learned 扣')
+  const pair = [[part([[0, 0, 1000, 100], [0, 0, 100, 1000]], 'swept glyph 人')], [inner]]
+  Composer.prototype.settleSweeps.call({ C: constants, stroke: [40, 40], sweeps: [pair] })
+  expect(drawnBox(inner)[1]).toBeGreaterThanOrEqual(132)
+})
+
 it('a part that stands clear is left where it is', () => {
   expect(settled(150).box).toEqual([500, 150, 900, 800])
 })

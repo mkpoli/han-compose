@@ -27,6 +27,13 @@ def test_a_part_that_nearly_touches_a_swept_foot_stands_clear_inside_the_box_it_
     assert box[2] <= 910 and box[3] <= 810 and box[3] - box[1] > 600
 
 
+def test_a_small_part_on_the_foot_is_made_as_small_as_it_must_be():
+    outer = [part([(0, 0, 1000, 100), (0, 0, 100, 1000)], "swept glyph 人")]
+    inner = [part([(500, 95, 580, 180)], "learned 扣")]
+    assert C._settle_sweeps([[outer, inner]], outer + inner, 40)
+    assert C._ink_box(inner)[1] >= 132
+
+
 def test_a_part_that_stands_clear_is_left_where_it_is():
     white, box, resized = settled(150)
     assert tuple(box) == (500, 150, 900, 800) and not resized

@@ -9691,12 +9691,12 @@ def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
                 room: Box | None = None, anchor: tuple[float, float] | None = None,
-                bounds: Box | None = None) -> bool:
+                bounds: Box | None = None, floor: float = 0.45) -> bool:
     """The enclosed parts moved and scaled, together and in proportion, to the largest size at which
     their ink fits the enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, at the
     place nearest where they stand. Their own outline is fitted, not their box, so a part may tuck
     under a roof or into a corner its box would overlap. Given a `room`, they grow no larger than it.
-    An `anchor` sets the preferred centre without changing the scale search.
+    An `anchor` sets the preferred centre without changing the scale search, which ends above `floor`.
     Return True when the raster search selects and applies a free placement; False
     means no placement was found. Full-ink visibility and bounds require a separate check."""
     w = (region[2] - region[0]) / size
@@ -9717,7 +9717,7 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     blocked = np.fft.rfft2(ink.astype(float), s=(2 * size, 2 * size))
     top = 1.6 if room is None else min(1.6, (room[2] - room[0]) / max(x1 - x0, 1), (room[3] - room[1]) / max(y1 - y0, 1))
-    for scale in np.arange(top, 0.45, -0.05):
+    for scale in np.arange(top, floor, -0.05):
         hw, hh = (x1 - x0) * scale / 2, (y1 - y0) * scale / 2
         box = (cx - hw, cy - hh, cx + hw, cy + hh)
         # The inner ink, scaled about its centre, rasterised in the region's grid.
@@ -9791,7 +9791,7 @@ def _settle_sweeps(pairs: list[list[list[Placed]]], placed: list[Placed], stem: 
         # its cells along rows and columns, which is √2 short of the way to a slanted foot.
         room = tuple(f(p.target[k] for p in inner) for k, f in enumerate((min, min, max, max)))
         before = [p.target for p in inner]
-        if not _fit_inside(outer, inner, region, (2 * margin * math.sqrt(2) + cell) / ROOM_MARGIN, size=SETTLE_SIZE,
+        if not _fit_inside(outer, inner, region, (2 * margin * math.sqrt(2) + cell) / ROOM_MARGIN, size=SETTLE_SIZE, floor=0.34,
                            room=room, bounds=(stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell)):
             continue
         # A placement under a cell from where the part stood is the grid's rounding, not a move.
