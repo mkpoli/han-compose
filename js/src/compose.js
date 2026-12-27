@@ -7915,12 +7915,15 @@ export class Composer {
    * ⿸ whose upper-left operand is a bare stroke no character is described with there (丿, 丶, 丨).
    * Such a stroke's glyph runs across the whole face and encloses nothing, so the layout a real
    * enclosure gets sets it over the cell and its operand wherever the stroke leaves room. Here the
-   * stroke goes to the upper left and the operand, drawn smaller, to the lower right.
+   * stroke goes to the upper left and the operand, drawn smaller, to the lower right. A frame
+   * characters of the face hold at the upper left is no stroke, though it be drawn as one outline
+   * (虍 in the Woodblock face).
    * @param {(string | any[])[]} children @param {number[]} region
    */
   strokeEnclosure(children, region) {
     const [outer, inner] = children
-    if (this.partial || typeof outer !== 'string' || !this.stroked(outer) || this.host('⿸', 0, outer, [inner], region)) return null
+    if (this.partial || typeof outer !== 'string' || !this.stroked(outer)
+      || (!isStroke(unwrapVariant(outer)) && this.hostsOf(outer, '⿸0').length) || this.host('⿸', 0, outer, [inner], region)) return null
     const glyph = this.drawnGlyph(outer, true)
     if (!glyph) return null
     const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0

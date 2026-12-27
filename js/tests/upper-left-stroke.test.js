@@ -31,6 +31,19 @@ const rect = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {num
   shape([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
 
 describe('a bare stroke at the upper left of ⿸', () => {
+  it('is no frame drawn as one outline that characters of the face hold there', async () => {
+    // 永 is one box in the small export, as 虍 is one outline in the Woodblock face.
+    const input = source()
+    await compose(input, '⿸永口')
+    await compose(input, '⿸丨口')
+    const composer = new Composer(input.store()), region = composer.face
+    expect(composer.strokeEnclosure(['永', '口'], region)?.[0].origin).toBe('glyph 永')
+    composer.hostsOf = (/** @type {string} */ key, /** @type {string} */ place) => key === '永' && place === '⿸0' ? [{ h: '厃' }] : []
+    composer.host = () => null
+    expect(composer.strokeEnclosure(['永', '口'], region)).toBeNull()
+    expect(composer.strokeEnclosure(['丨', '口'], region)?.[0].origin).toBe('glyph 丨')
+  })
+
   it('runs a falling stroke through the corner of a box', async () => {
     const { stroke, rest, all } = await boxes('⿸丿口')
     // The stroke is 久's own first stroke, not the full-height 丿 squeezed.
