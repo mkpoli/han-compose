@@ -5235,10 +5235,10 @@ class Composer:
         if self.weighted:
             balance_upright(placed, self._balance)
             self._clear(placed)
-        # A part made smaller over a swept foot is weighted again at the size it now stands.
-        if self._sweeps and _settle_sweeps(self._sweeps, placed, self.font.stem[0][0]) and self.weighted:
-            self._balance(placed)
-            _settle_sweeps(self._sweeps, placed, self.font.stem[0][0])
+            # A part made smaller over a swept foot is weighted again at the size it now stands.
+            if self._sweeps and _settle_sweeps(self._sweeps, placed, self.font.stem[0][0]):
+                self._balance(placed)
+                _settle_sweeps(self._sweeps, placed, self.font.stem[0][0])
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
