@@ -39,9 +39,9 @@ export const HOLLOWS = {
 }
 /** The least share of the box's side a hollow takes for its edges to be brought to another's. */
 const HOLLOW = 0.15
-/** The most one side of an edge is stretched or squeezed for that: 广 without its dot is a head at least
- *  twice as flat as a whole one, and must not be taken for one. */
-const STRETCH = 1.7
+/** The most one side of an edge is stretched or squeezed for that: 广 without its dot has a head
+ *  half as high as a whole one, and must not be taken for one. */
+const STRETCH = 1.5
 /** `LIMIT` once the hollows are brought together: nothing is left then but a difference in strokes. */
 const FOLDED_LIMIT = 0.5
 /** The most of either drawing's ink left uncovered then: a thin bar's loss is too thin for a patch. */
@@ -388,7 +388,9 @@ export function kept(piece, own, others, drawing, aspect, { few, agree, share },
   const alike = (part, limit) => {
     const reference = drawing(part, key)
     if (agrees(me, reference, limit)) return true
-    const theirs = room && cell ? hollow(reference.mask, cell) : null
+    // A lost dot leaves a flat head as well: a piece with fewer outlines than its fellow has lost one.
+    const outlines = (/** @type {any} */ p) => p?.contours?.length ?? 0
+    const theirs = room && cell && outlines(piece) >= outlines(part) ? hollow(reference.mask, cell) : null
     const moves = room && theirs ? folds(room, theirs) : null
     return !!moves && !!refolded && matches(me, refolded(part, key, moves))
   }
