@@ -54,9 +54,9 @@ def _run(column: np.ndarray, near: tuple[int, int] | None) -> tuple[int, int] | 
     return None
 
 
-def foot_of(mask: np.ndarray) -> Foot | None:
+def foot_of(mask: np.ndarray, flat: bool = False) -> Foot | None:
     """The foot of a `SIZE` square mask (row 0 at the top) from its tip to the stem or the crossing it
-    leaves."""
+    leaves. `flat` admits a known foot whose end runs nearly horizontal (Woodblock 足)."""
     n = SIZE
     mask = mask.astype(bool)
     for tip in range(n - 1, int(np.ceil(REACH * n)) - 1, -1):
@@ -113,7 +113,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     hook = 0
     if any(height(r) > 2.2 * floor + SLACK and r[0] < body[-1][0] for r in body[:_round(TIP * n)]):
         hook = 1 + max((i for i, r in enumerate(body) if i < length / 2 and height(r) > GROW * floor + SLACK), default=-1)
-    if not hook and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
+    if not flat and not hook and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
         return None
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.

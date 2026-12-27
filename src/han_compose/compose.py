@@ -9149,7 +9149,7 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
     if not (w > 0 and h > 0) or edge <= x0 + w / 4:
         return None
     n = FOOT_SIZE
-    foot = foot_of(fill(_rings(placed.part.contours, contours), n, (x0, y0, x1, y1)))
+    foot = foot_of(fill(_rings(placed.part.contours, contours), n, (x0, y0, x1, y1)), flat=placed.origin == "glyph 足")
     if foot is None:
         return None
     turn, end = x0 + foot.start * w / n, x0 + foot.end * w / n

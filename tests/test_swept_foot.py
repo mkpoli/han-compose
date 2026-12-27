@@ -28,3 +28,12 @@ def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():
     hook = (R >= 145) & low & (C >= 125) | (C >= 125) & (C < 137) & (R >= 10) & low | (C >= 150) & (R >= 120) & low
     foot = foot_of(hook | (R >= 10) & (R < 22) & (C >= 60) & (C < 137))
     assert foot is not None and foot.start >= 137
+
+
+def test_a_known_flat_foot_still_needs_a_stem_or_crossing():
+    flat = (C >= 60) & (R >= 140) & (R < 150)
+    joined = flat | (C >= 60) & (C < 80) & (R >= 20) & (R < 150)
+    assert foot_of(joined) is None
+    foot = foot_of(joined, flat=True)
+    assert foot is not None and foot.start >= 80
+    assert foot_of(flat, flat=True) is None

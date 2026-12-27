@@ -18,8 +18,9 @@ const FOOT = {
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
- *  leaves: the column it starts at, the column its hook starts at, and the cells it covers. */
-export function footOf(mask) {
+ *  leaves: the column it starts at, the column its hook starts at, and the cells it covers.
+ *  `flat` admits a known foot whose end runs nearly horizontal (Woodblock 足). */
+export function footOf(mask, flat = false) {
   const n = FOOT.size
   const run = (c, near) => {
     // The lowest run of the column, or the lowest one touching the run beside it.
@@ -82,7 +83,7 @@ export function footOf(mask) {
     hook = body.findLastIndex((r, i) => i < length / 2 && height(r) > FOOT.grow * floor + FOOT.slack) + 1
   }
   const middle = ([top, bottom]) => (top + bottom) / 2
-  if (!hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
+  if (!flat && !hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
   // The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
   // resting on a ㇏ nearer its head (火) is no part of it.
   const start = tip - length + 1, zone = hook ? length : Math.round(length * FOOT.curl)
@@ -119,7 +120,7 @@ export function sweptFoot(p, edge, C) {
   const x1 = Math.max(...boxes.map(b => b[2])), y1 = Math.max(...boxes.map(b => b[3]))
   const n = FOOT.size, w = x1 - x0, h = y1 - y0
   if (!(w > 0 && h > 0) || edge <= x0 + w / 4) return null
-  const foot = footOf(fill(groupRings([p]), n, [x0, y0, x1, y1]))
+  const foot = footOf(fill(groupRings([p]), n, [x0, y0, x1, y1]), p.origin === 'glyph 足')
   if (!foot) return null
   const turn = x0 + foot.start * w / n, end = x0 + foot.end * w / n
   const onFoot = (x, y) => {

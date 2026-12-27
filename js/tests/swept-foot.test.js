@@ -23,4 +23,12 @@ describe('the foot of a glyph', () => {
     const foot = footOf(mask((c, r) => hook(c, r) || (r >= 10 && r < 22 && c >= 60 && c < 137)))
     expect(foot?.start).toBeGreaterThanOrEqual(137)
   })
+
+  test('a known flat foot still needs a stem or crossing', () => {
+    const flat = (c, r) => c >= 60 && r >= 140 && r < 150
+    const joined = mask((c, r) => flat(c, r) || (c >= 60 && c < 80 && r >= 20 && r < 150))
+    expect(footOf(joined)).toBeNull()
+    expect(footOf(joined, true)?.start).toBeGreaterThanOrEqual(80)
+    expect(footOf(mask(flat), true)).toBeNull()
+  })
 })
