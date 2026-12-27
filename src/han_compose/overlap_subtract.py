@@ -27,6 +27,8 @@ ARM = 1.2
 STEP = 4.0
 #: Half the thickness of a splinter beside a cut, in stroke widths.
 SPUR = 0.25
+#: The share of the ink straight ahead of an arm's end that must be gone for the arm to go on in it.
+AHEAD = 0.25
 
 
 def available() -> bool:
@@ -321,7 +323,7 @@ def _without_spurs(kept, ink):
 def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) -> bool:
     """Whether all that `closer` lacks of `kept` is an arm of the dropped strokes beyond a crossing: long
     pieces of ink that run along them, clearly nearer to them than to any other stroke, and apart from
-    the ink already gone by the stroke that crosses."""
+    the ink already gone by the stroke that crosses, on whose far side they go on in it."""
     from scipy.spatial import cKDTree
     from shapely import contains_xy
     from shapely.geometry import Point
@@ -363,9 +365,32 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
             if inside > width or through > 0.5 * width:
                 return False
         if (lengths.max() < 1.5 * lengths.min() or abs(axis @ along[at, 2:]) < 0.9
-                or 1.2 * away > cKDTree(others).query(middle)[0]):
+                or 1.2 * away > cKDTree(others).query(middle)[0]
+                or not _goes_on(piece, gone, axis, width)):
             return False
     return True
+
+
+def _goes_on(piece, gone: list, axis: np.ndarray, width: float) -> bool:
+    """Whether `piece` points with one of its ends at ink that is `gone`, across a stroke's width or two.
+    The line of a stroke can lie on its neighbour, which then runs beside the gone ink (the ㇏ of 捧
+    beside the 一 below it)."""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+
+    points = np.asarray(piece.exterior.coords)
+    gone = unary_union(gone)
+    along, over = points @ axis, points @ [-axis[1], axis[0]]
+    length = np.ptp(along)
+    half = 0.35 * min(np.ptp(over), width) + 0.5
+    for way in (axis, -axis):
+        forth = points @ way
+        middle = points[forth > forth.max() - 0.35 * length].mean(axis=0)
+        end = middle + way * (forth.max() - middle @ way)
+        ahead = LineString([end, end + way * 2.2 * width]).buffer(half, cap_style="flat")
+        if ahead.intersection(gone).area >= AHEAD * ahead.area:
+            return True
+    return False
 
 
 def _bares_another(kept, closer, guides: list[np.ndarray], drop: set[int], ink) -> bool:

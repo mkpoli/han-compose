@@ -496,7 +496,7 @@ def test_an_arm_is_taken_only_where_nothing_else_goes():
     from shapely.ops import unary_union
 
     ink = unary_union([box(0, -10, 200, 10), box(170, -100, 190, 100)])
-    kept = ink.difference(box(0, -10, 20, 10))
+    kept = ink.difference(box(0, -10, 50, 10))
     guides = [np.array([[0.0, 0.0], [200.0, 0.0]]), np.array([[180.0, -100.0], [180.0, 100.0]])]
     only = overlap_subtract._only_an_arm
     assert only(kept, kept.difference(box(60, -10, 168, 10)), guides, {0}, ink)
@@ -507,11 +507,16 @@ def test_an_arm_is_taken_only_where_nothing_else_goes():
     # Two crossings given away in part are as bad as one.
     posts = [box(76, -20, 84, 20), box(136, -20, 144, 20)]
     crossed = unary_union([ink, *posts])
-    left = crossed.difference(box(0, -10, 20, 10))
+    left = crossed.difference(box(0, -10, 50, 10))
     lines = [*guides, np.array([[80.0, -20.0], [80.0, 20.0]]), np.array([[140.0, -20.0], [140.0, 20.0]])]
     assert not only(left, left.difference(box(60, -3, 168, 5)), lines, {0}, crossed)
     for nothing in (np.empty((0, 2)), np.full((2, 2), np.nan), np.array([[7.0, 5.0], [7.0, 5.0]])):
         assert not only(kept, kept.difference(box(60, -10, 168, 10)), [nothing, guides[1]], {0}, ink)
+    # A bar beside the gone one does not go on in it, though the line lies on it (捧 less its lower 一).
+    beside = unary_union([ink, box(0, 40, 200, 60)])
+    left = beside.difference(box(0, -10, 168, 10))
+    line = [np.array([[0.0, 44.0], [200.0, 44.0]]), guides[1]]
+    assert not only(left, left.difference(box(60, 40, 168, 60)), line, {0}, beside)
 
 
 @requires_overlap
