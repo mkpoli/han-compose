@@ -23,7 +23,7 @@ const inkOnly = drawing => ({ ...drawing, parts: drawing.parts.map(({ leaf: _lea
 
 const cases = [
   ['⿴排', '⿲扌{inner}非'], ['⿴墨', '⿳黒{inner}土'], ['⿸早', '⿱日⿰十{inner}'],
-  ['⿹好', '⿰⿱女{inner}子'], ['⿷厘', '⿸厂⿱{inner}里'], ['⿺道', '⿺辶⿰首{inner}'],
+  ['⿸排', '⿰扌⿱非{inner}'], ['⿹好', '⿰⿱女{inner}子'], ['⿷厘', '⿸厂⿱{inner}里'], ['⿺道', '⿺辶⿰首{inner}'],
 ]
 
 it('stands an enclosed part between the parts of its enclosing character', async () => {
@@ -49,7 +49,7 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   await compose(source, '⿴排木')
   const c = new Composer(source.store())
   // Strokes spell a frame; 礼 is written round other characters; 木 has no sequence.
-  for (const text of ['⿹勹木', '⿸厂木', '⿺匕木', '⿵排木', '⿸排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
+  for (const text of ['⿹勹木', '⿸厂木', '⿺匕木', '⿵排木', '⿺礼木', '⿺好木', '⿴木口', '⿴⿰扌非木'])
     expect(c.splitEnclosure(c.parse(text))).toBeNull()
   // A numbered pocket is placed by its number, and 𬺰 has neither glyph nor sequence here.
   expect(c.splitBetween(c.parse('⿴[1]排木'))).toBeNull()
@@ -63,4 +63,21 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   for (const text of ['⿹好木', '⿸早木', '⿺道木']) await compose(written, text)
   const held = new Composer(written.store())
   for (const text of ['⿹好木', '⿸早木', '⿺道木']) expect(held.splitEnclosure(held.parse(text))).toBeNull()
+})
+
+it('holds the part in a right half that characters are written round', async () => {
+  const written = { 广: 708, 疒: 1066, 㕧: 1, 尸: 398, 羊: 2 }
+  const spelled = { 扩: '⿰扌广', 疒: '⿰冫广', 㕧: '⿰口尸', 垟: '⿰土羊' }
+  const source = fixture()
+  await compose(source, '⿴排木')
+  const c = Object.assign(new Composer(source.store()), { sequenceOf: ch => spelled[ch] ?? null, drawnGlyph: () => ({}) })
+  c.data = { places: ch => written[ch] ? ['⿸0'] : [], hosts: ch => Array(written[ch]) }
+  const split = node => c.splitBetween(node)
+  expect(split(['⿸', '扩', '木'])).toEqual({ tree: ['⿰', '扌', ['⿸', '广', '木']], innerIndex: 2 })
+  // One character written round the whole says less than hundreds round its right half.
+  expect(split(['⿸', '㕧', '毛'])?.tree).toEqual(['⿰', '口', ['⿸', '尸', '毛']])
+  // 疒 is a frame of its own, however it is spelled.
+  expect(split(['⿸', '疒', '木'])).toBeNull()
+  // A part that few characters are written round stands above.
+  expect(split(['⿸', '垟', '工'])?.tree).toEqual(['⿰', '土', ['⿱', '羊', '工']])
 })

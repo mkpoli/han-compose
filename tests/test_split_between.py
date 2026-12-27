@@ -24,7 +24,7 @@ def fixture(sequences=SEQUENCES):
 
 
 CASES = [("⿴排", "⿲扌{inner}非"), ("⿴墨", "⿳黒{inner}土"), ("⿸早", "⿱日⿰十{inner}"),
-         ("⿹好", "⿰⿱女{inner}子"), ("⿷厘", "⿸厂⿱{inner}里"), ("⿺礼", "⿰礻⿺乚{inner}"),
+         ("⿸排", "⿰扌⿱非{inner}"), ("⿹好", "⿰⿱女{inner}子"), ("⿷厘", "⿸厂⿱{inner}里"), ("⿺礼", "⿰礻⿺乚{inner}"),
          ("⿺道", "⿺辶⿰首{inner}")]
 
 
@@ -42,7 +42,6 @@ def test_an_enclosed_part_stands_between_the_parts_of_its_enclosing_character(pr
     "⿸厂木",
     "⿺匕木",
     "⿵排木",   # no layout for this operator
-    "⿸排木",
     "⿴木口",   # no sequence
     "⿺好木",   # 子 is written round nothing
 ])
@@ -58,6 +57,19 @@ def test_a_character_written_round_others_keeps_its_room():
         tree = compose.parse(text)
         assert c._respelled(tree) == tree
     assert c._respelled(compose.parse("⿴排口")) == compose.parse("⿲扌口非")
+
+
+def test_a_right_half_written_round_others_holds_the_part():
+    frames = {chr(0xE100 + i): f"⿸非{ch}" for i, ch in enumerate("木口日十女")}
+    c = fixture({**SEQUENCES, **frames, "\uE001": "⿸排木"})
+    assert c._respelled(compose.parse("⿸排口")) == compose.parse("⿰扌⿸非口")
+    # A frame of its own stays whole, however it is spelled.
+    more = {chr(0xE200 + i): f"⿸排{ch}" for i, ch in enumerate("木口日十女子")}
+    whole = compose.parse("⿸排口")
+    assert fixture({**SEQUENCES, **frames, **more})._respelled(whole) == whole
+    # A part that few characters are written round stands above.
+    few = fixture({**SEQUENCES, "\uE100": "⿸非木"})
+    assert few._respelled(whole) == compose.parse("⿰扌⿱非口")
 
 
 def test_nested_walk_cycle_stays_unchanged():

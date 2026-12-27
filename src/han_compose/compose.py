@@ -2182,6 +2182,8 @@ INSTANCE_HOSTS = 12
 #: An enclosed part's room stays this many stroke widths clear of the enclosing part's ink: drawn
 #: parts come within half a stroke of it (枼 under the sweep of 尸 in 屟, 合 inside 匸 in 匼).
 ROOM_MARGIN = 0.4
+#: The least number of characters written round a part for it to be read as a frame.
+FRAME_HOSTS = 5
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -5050,7 +5052,8 @@ class Composer:
         """An enclosure round a character that two parts spell (`outer`) and no character is
         written round: a whole character leaves no room inside it, so the enclosed part stands
         between its two parts or beside the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as
-        ⿱日⿰十一). A character ending in a part that characters are written round on the lower
+        ⿱日⿰十一, ⿸𰮤言 as ⿰月⿱龹言). A right half that more characters are written round than
+        round the whole holds the part itself (⿸㕧毛 as ⿰口⿸尸毛). A character ending in a part that characters are written round on the lower
         left holds the enclosed part there, whatever is written round the whole (⿺礼X as
         ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole, as does a
         character with a part the font cannot draw, and one whose pocket the sequence numbers."""
@@ -5060,6 +5063,10 @@ class Composer:
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
+        if (op, head) == ("⿸", "⿰") and isinstance(second, str) and not _is_stroke(first) and not _is_stroke(second):
+            held = len(self._written_round.get((op, second), ()))
+            if held >= FRAME_HOSTS and held > len(self._written_round.get((op, node[1]), ())):
+                return ("⿰", first, ("⿸", second, inner))
         if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
             return node
         if (op, head) == ("⿴", "⿰"):
@@ -5068,6 +5075,8 @@ class Composer:
             return ("⿳", first, inner, second)
         if (op, head) == ("⿸", "⿱"):
             return ("⿱", first, ("⿰", second, inner))
+        if (op, head) == ("⿸", "⿰"):
+            return ("⿰", first, ("⿱", second, inner))
         if (op, head) == ("⿹", "⿰"):
             return ("⿰", ("⿱", first, inner), second)
         if (op, head) == ("⿷", "⿸"):
