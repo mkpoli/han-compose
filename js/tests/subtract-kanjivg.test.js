@@ -360,7 +360,7 @@ describe('a subtraction KanjiVG names', () => {
 
   it('looks for a stroke in the components before it guesses in the ink', async () => {
     // 𢆰 is one outline with no stroke named, and is 一 over 幺, whose dot is.
-    const joined = character('兵', [[100, 100, 900, 760]]), part = character('幺', [[100, 300, 700, 760], [720, 100, 900, 260]])
+    const joined = character('兵', [[100, 400, 900, 460]]), part = character('幺', [[100, 300, 700, 760], [720, 100, 900, 260]])
     const input = { ...files, ...shards('g', Object.entries({ ...records, 兵: { ...joined, s: '⿱一幺' }, 幺: { ...part, G: { ...part.G, ls: { 丶: [1], '㇔': [1] } } }, 一: character('一', [[100, 400, 900, 460]]), 丶: character('丶', [[450, 350, 550, 450]]) })) }
     const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
     const drawn = await compose(source, '㇯兵丶')
