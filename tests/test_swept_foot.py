@@ -37,3 +37,29 @@ def test_a_stem_over_a_low_hook_ends_the_foot_and_a_closed_box_has_none():
     assert foot is not None and foot.start >= 137
     box = (C >= 60) & (R >= 97) & ((C < 72) | (C >= 148) | (R < 109) | (R >= 148))
     assert foot_of(box | (R < 97) & (C >= 60) & (C < 72)) is None
+
+
+def test_a_foot_level_as_far_as_its_stem_is_one_where_the_stroke_rises_past_it_and_a_bar_is_none():
+    level = (C >= 60) & (R >= 140) & (R < 150)
+    stem = (C >= 80) & (C < 92) & (R >= 20) & (R < 150)
+    # 足: the ㇏ climbs to its head left of the stem. 土: the bar goes on level.
+    climbs = (C >= 40) & (C < 80) & (R >= 60 + C) & (R < 70 + C)
+    foot = foot_of(level & (C >= 80) | stem | climbs)
+    assert foot is not None and foot.start >= 92
+    assert foot_of(level | stem) is None
+    assert foot_of(level & (C >= 80) | stem) is None
+    # A stroke that stands apart above the bar is none of it.
+    assert foot_of(level | stem | (C >= 20) & (C < 60) & (R >= 120) & (R < 130)) is None
+    assert foot_of((C >= 92) & (R >= 140) & (R < 150) | (C >= 80) & (C < 92) & (R >= 140) | (C >= 40) & (C < 80) & (R >= 120) & (R < 130)) is None
+
+
+def test_a_hairline_that_breaks_off_at_the_tip_is_passed_over_and_a_wider_break_is_not():
+    sweep = falling(4 + 12 * np.minimum(1, U / 0.4))
+
+    def broken(first, last):
+        return foot_of(BAR | sweep & ((C < first) | (C > last)))
+
+    assert broken(158, 158).tip == 157
+    assert broken(157, 158).start == 60
+    assert broken(155, 158) is None
+    assert broken(140, 140) is None

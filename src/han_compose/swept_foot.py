@@ -34,6 +34,10 @@ KEPT = 0.52
 TOUCH = 12
 #: How far from the foot's end, in shares of its length, its ㇏ may end.
 OFF = 0.15
+#: The widest stem a foot is followed across to its head.
+STEM = 0.15
+#: The columns from the tip within which a hairline may break off.
+RETRY = 3
 
 
 @dataclass
@@ -62,6 +66,28 @@ def _run(column: np.ndarray, near: tuple[int, int] | None) -> tuple[int, int] | 
     return None
 
 
+def _beyond(mask: np.ndarray, column: int, near: tuple[int, int]) -> float:
+    """Twice the height (as a row) a foot that ends at `near` rises to on the other side of the stem it
+    runs into at `column`: a ㇏ can run level as far as that stem and rise to its head past it (足),
+    where a bar (土) stays level. Infinite where nothing goes on past the stem."""
+    across, high, beside = 0, np.inf, near
+    for c in range(column, -1, -1):
+        # Behind the stem the stroke comes out as much higher as it climbed there.
+        run = _run(mask[:, c], (near[0] - (across if high == np.inf else 0), near[1]))
+        if run is None or run[0] > beside[1] + 1 or run[1] < beside[0] - 1:
+            break
+        beside = run
+        if run[1] - run[0] + 1 > GROW * (near[1] - near[0] + 1) + SLACK:
+            across += 1
+            if high < np.inf or across > STEM * SIZE:
+                break
+            continue
+        near = run
+        if across:
+            high = min(high, sum(run))
+    return high
+
+
 def foot_of(mask: np.ndarray) -> Foot | None:
     """The foot of a `SIZE` square mask (row 0 at the top) from its tip to the stem or the crossing it
     leaves."""
@@ -75,6 +101,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         return None
     runs: list[tuple[int, int]] = []
     joined = False
+    last = tip - RETRY
 
     def height(run: tuple[int, int]) -> int:
         return run[1] - run[0] + 1
@@ -82,7 +109,15 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     for c in range(tip, -1, -1):
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
-            break
+            if c <= last:
+                break
+            # The hairline a brush leaves at the tip can fall between the cells (疌): the foot starts behind it.
+            runs.clear()
+            continue
+        if not runs:
+            if run[1] < (1 - LOW) * n:
+                break
+            tip = c
         # A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
         # over the one that has come down to the foot (流).
         if runs:
@@ -124,7 +159,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     hook = 0
     if any(height(r) > 2.2 * floor + SLACK and r[0] < body[-1][0] for r in body[:_round(TIP * n)]):
         hook = 1 + max((i for i, r in enumerate(body) if i < length / 2 and height(r) > GROW * floor + SLACK), default=-1)
-    if not hook and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
+    if not hook and (sum(body[_round(0.1 * n)]) - min(sum(body[-1]), _beyond(mask, tip - length, body[-1]))) / 2 < RISE * n:
         return None
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.

@@ -24,6 +24,28 @@ describe('the foot of a glyph', () => {
     expect(foot?.start).toBeGreaterThanOrEqual(137)
   })
 
+  test('a foot level as far as its stem is one where the stroke rises past it, a bar is none', () => {
+    const level = (c, r) => c >= 60 && r >= 140 && r < 150, stem = (c, r) => c >= 80 && c < 92 && r >= 20 && r < 150
+    // 足: the ㇏ climbs to its head left of the stem. 土: the bar goes on level.
+    const climbs = (c, r) => c >= 40 && c < 80 && r >= 100 + (c - 40) && r < 110 + (c - 40)
+    expect(footOf(mask((c, r) => (level(c, r) && c >= 80) || stem(c, r) || climbs(c, r)))?.start).toBeGreaterThanOrEqual(92)
+    expect(footOf(mask((c, r) => level(c, r) || stem(c, r)))).toBeNull()
+    expect(footOf(mask((c, r) => (level(c, r) && c >= 80) || stem(c, r)))).toBeNull()
+    // A stroke that stands apart above the bar is none of it.
+    const apart = (c, r) => c >= 20 && c < 60 && r >= 120 && r < 130
+    expect(footOf(mask((c, r) => level(c, r) || stem(c, r) || apart(c, r)))).toBeNull()
+    const below = (c, r) => (c >= 92 && r >= 140 && r < 150) || (c >= 80 && c < 92 && r >= 140) || (c >= 40 && c < 80 && r >= 120 && r < 130)
+    expect(footOf(mask(below))).toBeNull()
+  })
+
+  test('a hairline that breaks off at the tip is passed over, a wider break is not', () => {
+    const broken = (from, to) => footOf(mask((c, r) => bar(c, r) || (sweep(c, r) && (c < from || c > to))))
+    expect(broken(158, 158)?.tip).toBe(157)
+    expect(broken(157, 158)?.start).toBe(60)
+    expect(broken(155, 158)).toBeNull()
+    expect(broken(140, 140)).toBeNull()
+  })
+
   test('a stem over a low hook ends the foot, and a closed box has none', () => {
     // 流: a stem no taller than half the glyph, close beside its hook. 口: a bar between two stems.
     const low = (c, r) => (r >= 145 && c >= 125) || (c >= 125 && c < 137 && r >= 85) || (c >= 150 && r >= 115)
