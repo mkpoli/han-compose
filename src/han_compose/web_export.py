@@ -49,6 +49,7 @@ import json
 import random
 import subprocess
 import zlib
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -1876,15 +1877,17 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
-    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
-    none."""
+    describe the drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds what differs from that, a sequence's own character or null for none,
+    and the character of every sequence that several share."""
     characters = sorted(sequences)
     undrawn = [c for c in characters if sequences[c] not in described]
     undrawn_set = set(undrawn)
     implied = {sequences[character]: character for character in characters if character not in undrawn_set}
+    drawn = [sequences[character] for character in characters if character not in undrawn_set]
+    shared = {sequence for sequence, count in Counter(drawn).items() if count > 1}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
-               if implied.get(sequence) != described.get(sequence)}
+               if sequence in shared or implied.get(sequence) != described.get(sequence)}
     out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
            "plain": "\n".join(sorted(plain))}
     if undrawn:
@@ -1897,7 +1900,11 @@ def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
     undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
-    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
+    described: dict[str, str] = {}
+    for character, sequence in sequences.items():
+        if character not in undrawn and (sequence not in described
+                                         or C.common_rank(character) < C.common_rank(described[sequence])):
+            described[sequence] = character
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)
