@@ -14521,6 +14521,7 @@ export class Composer {
       const a = groups[k], b = groups[k + 1]
       if (axis === 1 && a?.length && b?.length && this.connectStemsToBar(a, b)) continue
       const closed = axis === 1 && a?.length && b?.length && this.closed(b, a, nested ? CLOSED_NESTED : 1)
+      const underHook = axis === 1 && k === 0 && children.length === 2 && keyOf(children[0]) === '冂'
       if (axis === 1 && yieldEnabled
           && isInterlockedVerticalPair(a, b, { facingY: C.FACING[1], stem: this.stem0[0][0] })) {
         const stem = this.stem0[0][0], laid = b.map(p => [p.part, p.target])
@@ -14556,13 +14557,14 @@ export class Composer {
           overlap = inkOverlap(a, b)
         }
         this.interlocked.push([a, b, overlap, held])
-        if (k === 0 && children.length === 2 && keyOf(children[0]) === '冂') {
+        if (underHook) {
           this.hooked.push([a, b])
           this.clearFrameHook(a, b)
         }
         continue
       }
       if (closed) continue
+      if (underHook) this.hooked.push([a, b])
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
@@ -14602,23 +14604,15 @@ export class Composer {
    *  @param {any[]} a @param {any[]} b */
   clearFrameHook(a, b) {
     const size = 250, scale = 1000 / size
-    const least = Math.max(this.facingLeast(1), HOOK_ROOM * this.stem0[0][0])
-    // A push past what a part may give up leaves the rest to a second one.
-    for (let pass = 0; pass < 2; pass++) {
+    const reach = Math.max(this.facingLeast(1), HOOK_ROOM * this.stem0[0][0]) / scale
+    // A part gives way by growing shorter, so ink below its top moves less than asked.
+    for (let pass = 0; pass < 5; pass++) {
       const ma = fill(groupRings(a), size, EM_BOX), mb = fill(groupRings(b), size, EM_BOX)
       const box = inkBounds(a)
-      const foot = box[1] + HOOK_SHARE * (box[3] - box[1])
-      let gap = Infinity
-      for (let x = 0; x < size; x++) {
-        let last = -1, first = -1
-        for (let y = 0; y < size; y++) {
-          if (ma[y * size + x]) last = y
-          if (mb[y * size + x] && first < 0) first = y
-        }
-        if (last >= 0 && first >= 0 && EM_BOX[3] - last * scale <= foot) gap = Math.min(gap, (first - last - 1) * scale)
-      }
-      if (gap >= least) return
-      apart(a, b, 1, least - gap, this.C.SQUEEZE)
+      const foot = Math.floor((EM_BOX[3] - box[1] - HOOK_SHARE * (box[3] - box[1])) / scale)
+      const push = clearingDrop(ma, mb, size, reach, foot)
+      if (!push) return
+      apart(a, b, 1, push * scale, this.C.SQUEEZE)
     }
   }
 
@@ -16486,6 +16480,27 @@ export function keepOpen(part) {
   part.weight = full.map(w => Math.min(w, 0))
 }
 
+
+/** How many cells `below` goes down until no ink of it lies within `reach` cells of the ink `above` has from
+ *  row `foot` on, in any direction.
+ *  @param {Uint8Array} above @param {Uint8Array} below @param {number} size @param {number} reach
+ *  @param {number} foot */
+function clearingDrop(above, below, size, reach, foot) {
+  const span = Math.ceil(reach), rows = []
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (below[y * size + x]) rows.push([x, y])
+  // The rows each column keeps free around the ink above.
+  const near = new Uint8Array(size * size)
+  for (let y = Math.max(foot, 0); y < size; y++) for (let x = 0; x < size; x++) {
+    if (!above[y * size + x]) continue
+    for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
+      const u = x + dx, v = y + dy
+      if (u >= 0 && u < size && v >= 0 && v < size && Math.hypot(dx, dy) < reach) near[v * size + u] = 1
+    }
+  }
+  let drop = 0
+  while (drop < size && rows.some(([x, y]) => y + drop < size && near[(y + drop) * size + x])) drop++
+  return drop
+}
 
 /** The median gap between two groups along their facing edges, and the nearest gap, in font units
  *  (`_facing`). The median keeps one tapered stroke from widening every gap; the nearest tells

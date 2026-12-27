@@ -29,3 +29,10 @@ it('leaves a part alone that stands clear of the hook', () => {
   clear(a, b)
   expect([a[0].target, b[0].target]).toEqual(before)
 })
+
+it('measures the gap sideways too', () => {
+  // The head stands beside the tip of the hook, 8 units off and never below it.
+  const a = frame(), b = [placed(rect(80, 200, 850, 260), rect(530, 200, 592, 440))]
+  clear(a, b)
+  expect(Math.hypot(8, a[0].target[1] - b[0].target[3])).toBeGreaterThanOrEqual(20)
+})
