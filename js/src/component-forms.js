@@ -24,6 +24,7 @@ import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
+import openKouChongForms from './open-kou-chong-forms.json' with { type: 'json' }
 import slantedShanForms from './slanted-shan-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
@@ -258,6 +259,10 @@ for (const [style, groups] of Object.entries(slantedShanForms)) {
   const map = styles[style] ??= new Map()
   map.set('㇯屿与', entry)
   map.set('㇯岐支', entry)
+}
+// 𭕿: 䖝 without the upper bar of its 口, for the faces whose font has no 𭕿.
+for (const [style, { donor, contours }] of Object.entries(openKouChongForms)) {
+  ;(styles[style] ??= new Map()).set('𭕿', { ...formOf([contours]), atomic: true, donors: [donor], rootBox: constants.face })
 }
 // Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
 const GATE_LEFT_SPECS = [
