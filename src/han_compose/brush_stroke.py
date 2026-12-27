@@ -140,13 +140,13 @@ def _loop_of(light, heavy, stand: Stand) -> Loop:
     for (kind, a), (_, b) in zip(light, heavy):
         points = [(l, h, stand(l, h)) for l, h in zip(map(_pair, a), map(_pair, b))]
         # A segment that goes nowhere has no direction to turn from.
-        if kind == "M" or not (kind == "L" and last and _apart(points[0][0], last) < 1e-6):
-            last = points[-1][0]
+        if kind == "M" or not (kind == "L" and last and max(_apart(points[0][m], last[m]) for m in (0, 1)) < 1e-6):
+            last = points[-1]
             if kind != "M":
                 loop.append(Segment(kind, points))
     if light[0][0] == "M":
         l, h = _pair(light[0][1][0]), _pair(heavy[0][1][0])
-        if _apart(l, last) > 1e-6:
+        if max(_apart(l, last[0]), _apart(h, last[1])) > 1e-6:
             loop.append(Segment("L", [(l, h, stand(l, h))]))
     # A corner between two strokes can be nicked by a short piece: it is the point their edges meet in.
     i = 0
@@ -212,9 +212,9 @@ def cut_stroke(contours: Sequence[tuple], stand: Stand) -> Cut | None:
     tip = max((n for n in every if n.at[1] < _lerp(min(ys), max(ys), 0.4)), key=lambda n: n.at[0])
 
     def leaves(by: int) -> Node | None:
-        n = corner(tip, by)
-        while n and n is not tip and _apart(n.at, tip.at) < TOE * across:
-            n = corner(n, by)
+        n = step(tip, by)
+        while n is not tip and not (joint(n) and _apart(n.at, tip.at) >= TOE * across):
+            n = step(n, by)
         return None if n is tip else n
 
     # The outline comes down to the tip from `a` and goes back up to `b`.

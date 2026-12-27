@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { drawnContours } from '../src/geometry.js'
+import { cutStroke } from '../src/brush-stroke.js'
 import { sweptFoot } from '../src/swept-foot.js'
 import strokes from './fixtures/swept-strokes.json'
 
@@ -79,4 +80,56 @@ describe('a ㇏ drawn out under another part', () => {
           expect(heel).toBeLessThan(0.8)
         }
       })
+
+  const outline = (light, heavy = light) => ({
+    ops: light.map((_, i) => [i ? 'L' : 'M', 1, false]),
+    light: Float64Array.from(light.flat()),
+    heavy: Float64Array.from(heavy.flat())
+  })
+
+  test('is looked for once round an outline', () => {
+    // Corners only beside the tip, and two edges on one line.
+    const notched = [
+      [0, 0],
+      [1000, 0],
+      [1000, 20],
+      [980, 20],
+      [980, 40],
+      [1000, 40],
+      [1000, 1000],
+      [0, 1000]
+    ]
+    expect(cutStroke([outline(notched)], (l) => l).rest).toEqual([])
+    const level = [
+      [500, 500],
+      [520, 380],
+      [600, 0],
+      [400, 0],
+      [480, 620],
+      [0, 620],
+      [0, 1000],
+      [900, 1000],
+      [900, 500]
+    ]
+    expect(() => cutStroke([outline(level)], (l) => l)).not.toThrow()
+  })
+
+  test('keeps a point that only the heavy outline moves', () => {
+    const light = [
+        [0, 0],
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100]
+      ],
+      heavy = [
+        [0, 0],
+        [50, -100],
+        [100, 0],
+        [100, 100],
+        [0, 100]
+      ]
+    const { stroke } = cutStroke([outline(light, heavy)], (_, h) => h)
+    expect(Math.min(...stroke.map((seg) => seg.d.at(-1)[1]))).toBe(-100)
+  })
 })

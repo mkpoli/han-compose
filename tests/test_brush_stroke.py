@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from han_compose.brush_stroke import cut_stroke
 from han_compose.compose import Contour, Part, Placed, _swept_foot
 from han_compose.foot_line import NAMES
 
@@ -61,3 +62,25 @@ def test_it_is_one_written_stroke(style, char):
     # Woodblock's own ㇏ turns up to its end.
     assert rise < (0.05 if style == "woodblock" else 0.01)
     assert not brush or 0.55 < heel < 0.8
+
+
+def outline(points):
+    return [("L" if i else "M", [np.array(point, float)]) for i, point in enumerate(points)]
+
+
+@pytest.mark.parametrize("points", [
+    # Corners only beside the tip.
+    [(0, 0), (1000, 0), (1000, 20), (980, 20), (980, 40), (1000, 40), (1000, 1000), (0, 1000)],
+    # Two edges on one line.
+    [(500, 500), (520, 380), (600, 0), (400, 0), (480, 620), (0, 620), (0, 1000), (900, 1000), (900, 500)],
+])
+def test_it_is_looked_for_once_round_an_outline(points):
+    cut = cut_stroke([(outline(points), outline(points))], lambda light, heavy: light)
+    assert cut is None or cut.stroke
+
+
+def test_a_point_that_only_the_heavy_outline_moves_is_kept():
+    light = [(0, 0), (0, 0), (100, 0), (100, 100), (0, 100)]
+    heavy = [(0, 0), (50, -100), (100, 0), (100, 100), (0, 100)]
+    cut = cut_stroke([(outline(light), outline(heavy))], lambda light, heavy: heavy)
+    assert min(segment.points[-1][2][1] for segment in cut.stroke) == -100

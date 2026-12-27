@@ -41,15 +41,15 @@ function loopOf(c, stand) {
   let last = null
   light.forEach(([kind, l], i) => {
     const h = heavy[i][1]
-    if (kind === 'M') { last = l[0]; return }
+    if (kind === 'M') { last = [l[0], h[0]]; return }
     const seg = { kind, l, h, d: l.map((q, k) => stand(q, h[k])) }
     // A segment that goes nowhere has no direction to turn from.
-    if (kind === 'L' && last && Math.hypot(l[0][0] - last[0], l[0][1] - last[1]) < 1e-6) return
+    if (kind === 'L' && last && size(minus(l[0], last[0])) < 1e-6 && size(minus(h[0], last[1])) < 1e-6) return
     loop.push(seg)
-    last = l.at(-1)
+    last = [l.at(-1), h.at(-1)]
   })
   const first = light[0][0] === 'M' ? [light[0][1][0], heavy[0][1][0]] : null
-  if (first && Math.hypot(first[0][0] - last[0], first[0][1] - last[1]) > 1e-6) loop.push({ kind: 'L', l: [first[0]], h: [first[1]], d: [stand(...first)] })
+  if (first && first.some((q, m) => size(minus(q, last[m])) > 1e-6)) loop.push({ kind: 'L', l: [first[0]], h: [first[1]], d: [stand(...first)] })
   // A corner between two strokes can be nicked by a short piece: it is the point their edges meet in.
   for (let i = 0; i < loop.length && loop.length > 4; i++) {
     const seg = loop[i], before = loop.at(i - 1), after = loop[(i + 1) % loop.length], from = before.d.at(-1), to = seg.d.at(-1)
@@ -97,7 +97,11 @@ export function cutStroke(contours, stand) {
   const tip = all.filter(n => n.at[1] < lerp(low, high, 0.4)).reduce((far, n) => n.at[0] > far.at[0] ? n : far)
   // The outline comes down to the tip from `a` and goes back up to `b`.
   const xs = all.map(n => n.at[0]), across = Math.max(...xs) - Math.min(...xs), foot = BRUSH.toe * across
-  const leaves = by => { let n = tip; do n = corner(n, by); while (n && n !== tip && size(minus(n.at, tip.at)) < foot); return n === tip ? null : n }
+  const leaves = by => {
+    let n = step(tip, by)
+    while (n !== tip && !(joint(n) && size(minus(n.at, tip.at)) >= foot)) n = step(n, by)
+    return n === tip ? null : n
+  }
   let a = leaves(-1), b = leaves(1)
   if (!a && !b) return { stroke: loops[tip.k], rest: loops.filter((_, k) => k !== tip.k), whole: true }
   if (!a || !b || a === b) return null
@@ -114,7 +118,7 @@ export function cutStroke(contours, stand) {
   // The sections of outline that are the ㇏'s, each from a corner to the next; the corners the other strokes
   // go on from where their outline runs into one; and the cut ends that run in under a stroke.
   const own = [[a, b]], leaps = new Map([[a, b]]), under = new Map()
-  let thick = wide * Math.abs(Math.sin(Math.acos(cosine(minus(a.at, b.at), a.out))))
+  let thick = wide * Math.abs(Math.sin(Math.acos(Math.max(-1, Math.min(1, cosine(minus(a.at, b.at), a.out))))))
   const near = (m, n) => m && n && m !== n && size(minus(m.at, n.at)) <= BRUSH.cross * thick
   const up = d && corner(d, 1), down = c && corner(c, -1)
   // An edge of its head is one line, on the way the ㇏ runs.
