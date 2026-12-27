@@ -6821,8 +6821,9 @@ export class Composer {
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
     if (ownTian) return ownTian
-    // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
-    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
+    // 門, 门 or 鬥 with what it holds, inside a larger character, is laid out at full size and set
+    // into its cell whole: plain shares leave the held part a small room under the bars.
+    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && op === '⿵' && GATES.has(children[0])) {
       const sweeps = this.sweeps.length, gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
         const whole = union(gate.map(p => p.target))
