@@ -469,3 +469,23 @@ def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():
     assert owners[0] == {0, 1, 2}
     assert owners[1] == {0, 1, 2}
     assert owners[2] == {3}
+
+
+def test_last_stroke_is_not_the_left_one_its_radical_variants_name():
+    contours = [_rect_contour(x, 0, x + 50, 800) for x in (0, 200, 400)]
+    c = _composer("殳", contours, ["M0 0"] * 3, list("㇒㇇㇏"))
+    c.kvg.entries["殳"].root = K.Group("殳", None, [1, 2], groups=[K.Group("丿", None, [0])])
+    c.bases["乀"] = c.bases["乁"] = ("丿",)
+    c.kvg._owners["殳"] = [{i} for i in range(3)]
+    assert c.kvg.less("殳", "乀").contours == contours[:2]
+    assert c.kvg.less("殳", "丿").contours == contours[1:]
+    assert c.kvg.less("殳", "乁") is None
+
+
+def test_stroke_goes_from_the_component_that_names_it():
+    c = _composer("幺", [_rect_contour(x, 0, x + 50, 800) for x in (0, 400)], ["M0 0"] * 2, list("㇒㇔"), "⿰丿丶")
+    c.sequences = {"𢆰": "⿱一幺"}
+    c.kvg._owners["幺"] = [{0}, {1}]
+    assert c._lent_by_part("𢆰", "丶") == ("⿱", "一", (C.SUBTRACT, "幺", "丶"))
+    assert c._lent_by_part("𢆰", "亅") is None
+    assert c._lent_by_part("幺", "丶") is None
