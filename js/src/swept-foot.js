@@ -16,10 +16,10 @@ import { LEVEL, finer, footLine, footMap } from './foot-line.js'
  *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); the least
  *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`); the gap in units below which a head and the stroke
  *  above it are closed up (`touch`); how far from the foot's end, in shares of its length, its ㇏ may end (`off`); the widest stem a
- *  foot is followed across to its head (`stem`). */
+ *  foot is followed across to its head (`stem`); the columns from the tip within which a hairline may break off (`retry`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15, stem: 0.15,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15, stem: 0.15, retry: 3,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
@@ -45,10 +45,19 @@ export function footOf(mask) {
   }
   if (tip < FOOT.reach * n) return null
   let joined = false
-  const runs = [], height = ([top, bottom]) => bottom - top + 1
+  const last = tip - FOOT.retry, runs = [], height = ([top, bottom]) => bottom - top + 1
   for (let c = tip; c >= 0; c--) {
     const next = run(c, runs.at(-1))
-    if (!next) break
+    if (!next) {
+      if (c <= last) break
+      // The hairline a brush leaves at the tip can fall between the cells (疌): the foot starts behind it.
+      runs.length = 0
+      continue
+    }
+    if (!runs.length) {
+      if (next[1] < (1 - FOOT.low) * n) break
+      tip = c
+    }
     // A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
     // over the one that has come down to the foot (流).
     if (runs.length && height(next) > FOOT.high * n) { joined = true; break }

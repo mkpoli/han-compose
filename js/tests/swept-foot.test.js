@@ -36,6 +36,14 @@ describe('the foot of a glyph', () => {
     expect(footOf(mask((c, r) => level(c, r) || stem(c, r) || apart(c, r)))).toBeNull()
   })
 
+  test('a hairline that breaks off at the tip is passed over, a wider break is not', () => {
+    const broken = (from, to) => footOf(mask((c, r) => bar(c, r) || (sweep(c, r) && (c < from || c > to))))
+    expect(broken(158, 158)?.tip).toBe(157)
+    expect(broken(157, 158)?.start).toBe(60)
+    expect(broken(155, 158)).toBeNull()
+    expect(broken(140, 140)).toBeNull()
+  })
+
   test('a stem over a low hook ends the foot, and a closed box has none', () => {
     // 流: a stem no taller than half the glyph, close beside its hook. 口: a bar between two stems.
     const low = (c, r) => (r >= 145 && c >= 125) || (c >= 125 && c < 137 && r >= 85) || (c >= 150 && r >= 115)

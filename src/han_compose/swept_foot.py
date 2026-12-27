@@ -36,6 +36,8 @@ TOUCH = 12
 OFF = 0.15
 #: The widest stem a foot is followed across to its head.
 STEM = 0.15
+#: The columns from the tip within which a hairline may break off.
+RETRY = 3
 
 
 @dataclass
@@ -98,6 +100,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         return None
     runs: list[tuple[int, int]] = []
     joined = False
+    last = tip - RETRY
 
     def height(run: tuple[int, int]) -> int:
         return run[1] - run[0] + 1
@@ -105,7 +108,15 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     for c in range(tip, -1, -1):
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
-            break
+            if c <= last:
+                break
+            # The hairline a brush leaves at the tip can fall between the cells (疌): the foot starts behind it.
+            runs.clear()
+            continue
+        if not runs:
+            if run[1] < (1 - LOW) * n:
+                break
+            tip = c
         # A stem can stand within the tip's columns, where it is far taller than any hook (机), or stands
         # over the one that has come down to the foot (流).
         if runs:

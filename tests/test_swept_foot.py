@@ -50,3 +50,15 @@ def test_a_foot_level_as_far_as_its_stem_is_one_where_the_stroke_rises_past_it_a
     assert foot_of(level & (C >= 80) | stem) is None
     # A stroke that stands apart above the bar is none of it.
     assert foot_of(level | stem | (C >= 20) & (C < 60) & (R >= 120) & (R < 130)) is None
+
+
+def test_a_hairline_that_breaks_off_at_the_tip_is_passed_over_and_a_wider_break_is_not():
+    sweep = falling(4 + 12 * np.minimum(1, U / 0.4))
+
+    def broken(first, last):
+        return foot_of(BAR | sweep & ((C < first) | (C > last)))
+
+    assert broken(158, 158).tip == 157
+    assert broken(157, 158).start == 60
+    assert broken(155, 158) is None
+    assert broken(140, 140) is None
