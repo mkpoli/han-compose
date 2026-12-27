@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from math import ceil, hypot
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -304,6 +305,20 @@ def _widen(p: Placed, room: list[float]) -> None:
     p.target = (x0 - by * left / (left + right), y0, x1 + by * right / (left + right), y1)
 
 
+@contextmanager
+def _clearly(groups: list[list[Placed]], i: int) -> Iterator[None]:
+    """Change the one part of a stack's group `i`, unless that brings it up against the part over or
+    under it: 朩 narrowed between the legs of 其 stays between them."""
+    group = groups[i]
+    was, beside = group[0].target, [groups[k] for k in (i - 1, i + 1) if 0 <= k < len(groups)]
+    gaps = [ink_gap(group, other) for other in beside]
+    yield
+    for other, gap in zip(beside, gaps, strict=True):
+        if ink_gap(group, other) < min(LEAST, gap):
+            group[0].target = was
+            return
+
+
 def own_widths(levels: list[Level], own: Callable[[str, str, int], list[tuple[float, float]]]) -> None:
     """Keep the width of each part within what the font's own characters give it in that place.
     `own` gives the (width, centre) of the part's cuts there, as shares of the row or stack they were
@@ -319,7 +334,8 @@ def own_widths(levels: list[Level], own: Callable[[str, str, int], list[tuple[fl
             p, cuts = group[0], own(node[i + 1], node[0], i)
             if len(cuts) < WITNESSES_LEAST:
                 if axis == 1:
-                    _widen(p, frame)
+                    with _clearly(groups, i):
+                        _widen(p, frame)
                 continue
             widths = sorted(width for width, _ in cuts)
 
@@ -342,7 +358,8 @@ def own_widths(levels: list[Level], own: Callable[[str, str, int], list[tuple[fl
                 continue
             centres, half = sorted(centre for _, centre in cuts), to * wide / 2
             x = max(frame[0] + half, min(frame[2] - half, frame[0] + wide * centres[len(centres) // 2]))
-            p.target = (x - half, p.target[1], x + half, p.target[3])
+            with _clearly(groups, i):
+                p.target = (x - half, p.target[1], x + half, p.target[3])
 
 
 def centre_tops(levels: list[Level]) -> None:

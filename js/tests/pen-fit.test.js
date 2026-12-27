@@ -82,6 +82,16 @@ describe('Pen seats', () => {
     expect([left.target[2], right.target[0]].map(Math.round)).toEqual([400, 420])
   })
 
+  test('a part narrowed between the legs over it stays between them', () => {
+    for (const [leg, width] of [[200, 480], [490, 810]]) {
+      const square = (x0, y0, x1, y1) => contour([x0, y0], [x1, y0], [x1, y1], [x0, y1])
+      const box = [0, leg, 1000, 800], lines = [square(0, 500, 1000, 800), square(0, leg, 200, 500), square(800, leg, 1000, 500)]
+      const top = placed({ contours: lines, box }, box, box, 0, 'glyph 其'), foot = bar(0, 0, 100, 100, [260, 0, 740, 440])
+      ownWidths(levelsOf(['⿱', '其', '朩'], [top, foot]), part => part === '朩' ? Array(6).fill([0.9, 0.5]) : [])
+      expect(foot.target[2] - foot.target[0]).toBeCloseTo(width, 5)
+    }
+  })
+
   test('a top stands over the middle of the bar it covers', () => {
     const top = bar(100, 600, 500, 800), beam = bar(200, 540, 900, 580), foot = bar(0, 0, 60, 400)
     centreTops([{ node: ['⿱', '吅', '厂'], axis: 1, groups: [[top], [beam, foot]] }])

@@ -101,6 +101,17 @@ def test_part_takes_the_width_of_its_cuts():
     assert (left.target[2], right.target[0]) == pytest.approx((400, 420))
 
 
+@pytest.mark.parametrize("leg, width", [(200, 480), (490, 810)])
+def test_part_narrowed_between_the_legs_over_it_stays_there(leg, width):
+    """朩 between the legs of 其."""
+    boxes = ((0, 500, 1000, 800), (0, leg, 200, 500), (800, leg, 1000, 500))
+    lines = [contour((x0, y0), (x1, y0), (x1, y1), (x0, y1)) for x0, y0, x1, y1 in boxes]
+    top = Placed(Part(lines), (0, leg, 1000, 800), (0, leg, 1000, 800))
+    foot = bar(0, 0, 100, 100, target=(260, 0, 740, 440))
+    own_widths(levels_of(("⿱", "其", "朩"), [top, foot]), lambda part, *_: [(0.9, 0.5)] * 6 if part == "朩" else [])
+    assert foot.target[2] - foot.target[0] == pytest.approx(width)
+
+
 def test_top_stands_over_the_bar_it_covers():
     top, beam, foot = bar(100, 600, 500, 800), bar(200, 540, 900, 580), bar(0, 0, 60, 400)
     centre_tops([Level(("⿱", "吅", "厂"), 1, [[top], [beam, foot]])])

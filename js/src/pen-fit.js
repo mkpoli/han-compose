@@ -228,6 +228,16 @@ function widen(p, room) {
   p.target = [x0 - by * left / slack, y0, x1 + by * right / slack, y1]
 }
 
+/** Change the one part of a stack's group `i`, unless that brings it up against the part over or
+ *  under it: 朩 narrowed between the legs of 其 stays between them.
+ *  @param {any[][]} groups @param {number} i @param {() => void} change */
+function clearly(groups, i, change) {
+  const [p] = groups[i], was = p.target, beside = [groups[i - 1], groups[i + 1]].filter(Boolean)
+  const gaps = beside.map(other => inkGap(groups[i], other))
+  change()
+  if (beside.some((other, k) => { const gap = inkGap(groups[i], other); return gap < SEAM.least && gap < gaps[k] })) p.target = was
+}
+
 /** Keep the width of each part within what the font's own characters give it in that place.
  *  @param {Level[]} levels
  *  @param {(part: string, op: string, index: number) => number[][]} own The [width, centre] of the part's
@@ -240,7 +250,7 @@ export function ownWidths(levels, own) {
       if (Array.isArray(node[i + 1]) || group.length !== 1) return
       const [p] = group, cuts = own(node[i + 1], node[0], i)
       if (cuts.length < WITNESSES.least) {
-        if (axis === 1) widen(p, frame)
+        if (axis === 1) clearly(groups, i, () => widen(p, frame))
         return
       }
       const widths = cuts.map(cut => cut[0]).sort((a, b) => a - b)
@@ -260,7 +270,7 @@ export function ownWidths(levels, own) {
       if (!groups.some((other, k) => k !== i && extent(other, 0) > 0.95 * wide)) return
       const centres = cuts.map(cut => cut[1]).sort((a, b) => a - b), half = to * wide / 2
       const x = Math.max(frame[0] + half, Math.min(frame[2] - half, frame[0] + wide * centres[centres.length >> 1]))
-      p.target = [x - half, p.target[1], x + half, p.target[3]]
+      clearly(groups, i, () => { p.target = [x - half, p.target[1], x + half, p.target[3]] })
     })
   }
 }
