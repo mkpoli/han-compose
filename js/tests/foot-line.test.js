@@ -174,7 +174,7 @@ describe('a foot redrawn along its centre line', () => {
       .sort(
         (a, b) => Math.max(...b.filter((_, i) => i % 2 === 0)) - Math.max(...a.filter((_, i) => i % 2 === 0))
       )[0]
-    for (const x of [600, 620, 640]) {
+    const edges = (x) => {
       const ys = []
       for (let i = 0; i < drawn.length; i += 2) {
         const [ax, ay, bx, by] = [
@@ -185,7 +185,15 @@ describe('a foot redrawn along its centre line', () => {
         ]
         if (ax <= x !== bx <= x) ys.push(ay + ((x - ax) / (bx - ax)) * (by - ay))
       }
-      expect(Math.abs(Math.max(...ys) - Math.min(...ys) - THICK)).toBeLessThan(1)
+      return [Math.max(...ys), Math.min(...ys)]
+    }
+    for (const x of [600, 607, 614]) {
+      const [top, low] = edges(x),
+        before = edges(x - 5),
+        after = edges(x + 5)
+      // Read down a column, a stroke on a slope is taller than it is thick.
+      const slope = (after[0] + after[1] - before[0] - before[1]) / 20
+      expect(Math.abs((top - low) / Math.hypot(1, slope) - THICK)).toBeLessThan(0.05 * THICK)
     }
   })
 
@@ -209,13 +217,18 @@ describe('a foot redrawn along its centre line', () => {
       return tall[k - 1] + ((tall[k] - tall[k - 1]) * (t - at[k - 1])) / (at[k] - at[k - 1])
     }
     const edge = (side) =>
-      Array.from({ length: 71 }, (_, i) => [300 + 10 * i, 560 - 480 * (i / 70) ** 0.8 + (side * tallAt(i / 70)) / 2])
+      Array.from({ length: 71 }, (_, i) => [
+        300 + 10 * i,
+        560 - 480 * (i / 70) ** 0.8 + (side * tallAt(i / 70)) / 2
+      ])
     expect(endsInAHook([...edge(1), ...edge(-1).reverse()], 'woodblock')).toBe(false)
   })
 
   test('keeps a hook lower than the stroke it ends', () => {
     // 气 in Sans: a short foot under a steep stem, whose hook turns up less high than the foot begins.
-    const ring = [849, 620, 871, 186, 880, 140, 893, 97, 906, 70, 928, 50, 945, 50, 954, 66, 958, 101, 963, 140]
+    const ring = [
+      849, 620, 871, 186, 880, 140, 893, 97, 906, 70, 928, 50, 945, 50, 954, 66, 958, 101, 963, 140
+    ]
     ring.push(998, 112, 998, 85, 989, 39, 976, 16, 950, 0, 919, 0, 893, 12, 871, 27, 818, 232, 814, 620)
     const points = Array.from({ length: ring.length / 2 }, (_, i) => ring.slice(2 * i, 2 * i + 2))
     expect(endsInAHook(points, 'sans')).toBe(true)

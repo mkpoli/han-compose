@@ -51,10 +51,10 @@ def measured(rings, start):
 
 @pytest.mark.parametrize(("style", "char"), CASES)
 def test_it_is_one_written_stroke(style, char):
-    # The brush faces draw it as an outline of its own, read from its crossing on, and so does the pen where
-    # it is free of other strokes; the others join it to the strokes on its left.
+    # The brush faces draw it as an outline of its own, read from its crossing on, and so do the others where
+    # it is free of other strokes; else they join it to the strokes on its left.
     brush = style in ("fangsong", "regular")
-    whole = brush or style == "pen-writing" and char not in "之休"
+    whole = brush or (char not in "之休" if style == "pen-writing" else style != "woodblock" and char in "反攵")
     rings = [ring for part in _swept_foot(placed(style, char), STROKES[style][char]["edge"], style) for ring in part.contours()]
     turn, rise, dip, heel = measured(rings, 30 if whole else 60)
     assert turn < 8
@@ -77,6 +77,12 @@ def outline(points):
 def test_it_is_looked_for_once_round_an_outline(points):
     cut = cut_stroke([(outline(points), outline(points))], lambda light, heavy: light)
     assert cut is None or cut.stroke
+
+
+def test_an_outline_of_a_single_point_is_passed_over():
+    stroke, dot = outline([(0, 100), (500, 0), (500, 40), (0, 140)]), outline([(50, 50), (50, 50)])
+    assert cut_stroke([(stroke, stroke), (dot, dot)], lambda light, heavy: light).rest == []
+    assert cut_stroke([(dot, dot)], lambda light, heavy: light) is None
 
 
 def test_a_point_that_only_the_heavy_outline_moves_is_kept():

@@ -2,7 +2,7 @@
 // The foot of a glyph (㇏, ㇟, ㇂) drawn out under the part it holds, wherever its outline runs: a
 // stroke of its own, or one stretch of an outline that joins every stroke of the glyph.
 import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, runsBack, scaleOf } from './geometry.js'
-import { contourOf, cutStroke, edgesAt, strokeMap } from './brush-stroke.js'
+import { bulges, contourOf, cutStroke, edgesAt, strokeMap } from './brush-stroke.js'
 import { LEVEL, finer, footLine, footMap } from './foot-line.js'
 
 /** Cells across the glyph's box (`size`); the share of the width the tip must reach and of the height
@@ -14,10 +14,11 @@ import { LEVEL, finer, footLine, footMap } from './foot-line.js'
  *  a stroke that never meets another has turned up into its own stem (`steep`); the length and rise of a
  *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
  *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); the least
- *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`). */
+ *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`); the gap in units below which a head and the stroke
+ *  above it are closed up (`touch`); how far from the foot's end, in shares of its length, its ㇏ may end (`off`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
@@ -147,9 +148,10 @@ export function sweptFoot(p, edge, C, style) {
   // line is taken from the glyph at its own proportions, as heavy as its level strokes are. The long
   // toe of a face that ends in one narrows with the cell.
   let seen = look(p)
-  // The pen draws a ㇏ free of all but the strokes it crosses (反, 足) as one stroke too.
-  if (style === 'pen-writing' && seen?.spine.line) {
-    const parts = sweptStroke(p, edge, C, LEVEL[style])
+  // The pen draws a ㇏ free of all but the strokes it crosses (反, 足) as one stroke too, Sans and Serif one
+  // that is an outline of its own.
+  if (['sans', 'serif', 'pen-writing'].includes(style) && seen?.spine.line) {
+    const parts = sweptStroke(p, edge, C, LEVEL[style], seen.spine.line.at(-1), style !== 'pen-writing')
     if (parts) return parts
   }
   if (style in LEVEL && seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
@@ -266,26 +268,48 @@ export function sweptFoot(p, edge, C, style) {
 }
 
 /** `sweptFoot` for a ㇏ that is one brush stroke: cut out whole and laid out by itself. `level` is the slope
- *  it comes round to; a face that has one takes only a ㇏ free of all but the strokes it crosses. */
-function sweptStroke(p, edge, C, level = null) {
+ *  it comes round to; a face that has one takes only a ㇏ that ends at the glyph's own foot (`tip`), free of all
+ *  but the strokes it crosses, or with `alone` one that no other stroke is joined to or comes to stand in. */
+function sweptStroke(p, edge, C, level = null, tip = null, alone = false) {
   const [sx, sy] = scaleOf(p), cx = (p.source[0] + p.source[2]) / 2, cy = (p.source[1] + p.source[3]) / 2
   const gx = (p.target[0] + p.target[2]) / 2, gy = (p.target[1] + p.target[3]) / 2
-  const place = ([x, y]) => {
+  const placing = sx => ([x, y]) => {
     x = (x - cx) * sx + gx; y = (y - cy) * sy + gy
     for (const f of p.flips ?? []) { if (f.x) x = 2 * f.about[0] - x; if (f.y) y = 2 * f.about[1] - y }
     return [x, y]
   }
-  const stand = (l, h) => place([l[0] + (h[0] - l[0]) * p.weight[0], l[1] + (h[1] - l[1]) * p.weight[1]])
-  const cut = cutStroke(p.part.contours, stand)
-  if (!cut || !cut.rest.length || (level !== null && !cut.whole)) return null
-  const base = p.part.contours[0], stroke = contourOf(cut.stroke, base, true), rest = cut.rest.map(loop => contourOf(loop, base))
-  const x0 = Math.min(...[stroke, ...rest].flatMap(c => c.drawn.map(q => q[0]))), head = Math.max(...rest.flatMap(c => c.drawn.map(q => q[0])))
+  const standing = (place, weight) => (l, h) => place([l[0] + (h[0] - l[0]) * weight[0], l[1] + (h[1] - l[1]) * weight[1]])
+  const cut = cutStroke(p.part.contours, standing(placing(sx), p.weight))
+  if (!cut || !cut.rest.length || (level !== null && !cut.whole) || (alone && cut.rest.length >= p.part.contours.length)) return null
+  // Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so a face of
+  // even weight gives its ㇏ at the glyph's own proportions, as heavy as its level strokes are.
+  const even = level !== null && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1]), wide = even ? sy : sx
+  const base = p.part.contours[0], asPlaced = contourOf(cut.stroke, base, true), own = standing(placing(wide), [p.weight[1], p.weight[1]])
+  const stroke = even ? { ...asPlaced, drawn: asPlaced.drawn.map((_, i) => own(asPlaced.light.slice(2 * i, 2 * i + 2), asPlaced.heavy.slice(2 * i, 2 * i + 2))) } : asPlaced
+  const rest = cut.rest.map(loop => contourOf(loop, base))
+  const x0 = Math.min(...[asPlaced, ...rest].flatMap(c => c.drawn.map(q => q[0]))), head = Math.max(...rest.flatMap(c => c.drawn.map(q => q[0])))
   if (head <= edge) return null
   edge = Math.max(edge, x0 + FOOT.kept * (head - x0))
   const pressed = (edge - x0) / (head - x0), press = x => x0 + (x - x0) * pressed
-  const from = Math.min(...stroke.drawn.map(q => q[0])), right = Math.max(...stroke.drawn.map(q => q[0]))
-  const map = strokeMap(stroke.drawn, press(from), right, level)
+  const from = Math.min(...asPlaced.drawn.map(q => q[0])), right = Math.max(...asPlaced.drawn.map(q => q[0]))
+  // The ㇏ of another part of the glyph (豕 in 逐) is not its foot, and one that starts as a bar (入) or climbs
+  // from its head (过) is more than a ㇏.
+  if (tip && Math.abs(edgesAt(asPlaced.drawn, right - 0.02 * (right - from))[0] - tip[1]) > FOOT.off * (right - from)) return null
+  if (alone && bulges(stroke.drawn)) return null
+  const map = strokeMap(stroke.drawn, press(from), right, level, alone)
   const laid = stroke.drawn.map(at => map(...at))
+  // How far down a stroke reaches: above the ㇏, into it, or past it.
+  const reach = (points, outline) => Math.max(0, ...points.map(([x, y]) => {
+    const [top, bottom] = edgesAt(outline, x)
+    return !(top > bottom) || y > top - 1 ? 0 : y < bottom - 1 ? 2 : 1
+  }))
+  if (alone && rest.some(c => reach(c.drawn.map(([x, y]) => [press(x), y]), laid) > reach(c.drawn, asPlaced.drawn))) return null
+  // A head that comes to stand just short of a stroke above it is drawn up into it.
+  if (level !== null) {
+    const top = Math.max(...laid.map(q => q[1])), x = Math.max(...laid.filter(q => q[1] > top - FOOT.touch).map(q => q[0]))
+    const gaps = rest.map(c => edgesAt(c.drawn.map(q => [press(q[0]), q[1]]), x)[1] - top).filter(gap => gap > 0 && gap < FOOT.touch)
+    if (gaps.length) for (const q of laid) q[1] += 2 * Math.min(...gaps) * Math.min(1, Math.max(0, (right - q[0]) / (right - press(from)))) ** 3
+  }
   // A stem that stands on the ㇏ ends within it.
   for (const { drawn, rests } of rest) for (const i of rests) {
     const last = drawn.length - 1, [top, bottom] = edgesAt(laid, press(drawn[i][0])), y = (top + bottom) / 2
@@ -296,15 +320,16 @@ function sweptStroke(p, edge, C, level = null) {
     for (const k of beside) drawn[k] = [drawn[k][0], Math.max(drawn[k][1], y)]
   }
   const bake = (c, moves) => {
+    const across = moves ? wide : sx, place = placing(across)
     const light = new Float64Array(c.light.length), heavy = new Float64Array(c.light.length)
     c.drawn.forEach((at, i) => {
-      const l = place([c.light[2 * i], c.light[2 * i + 1]]), h = place([c.heavy[2 * i], c.heavy[2 * i + 1]]), wide = h[0] - l[0], tall = h[1] - l[1]
-      const [x, y, ux, uy] = moves ? laid[i] : [...at, 1, 0], w = wide * ux - tall * uy, t = wide * uy + tall * ux
+      const l = place([c.light[2 * i], c.light[2 * i + 1]]), h = place([c.heavy[2 * i], c.heavy[2 * i + 1]]), broad = h[0] - l[0], tall = h[1] - l[1]
+      const [x, y, ux, uy] = moves ? laid[i] : [...at, 1, 0], w = broad * ux - tall * uy, t = broad * uy + tall * ux
       light[2 * i] = x - p.weight[0] * w; light[2 * i + 1] = y - p.weight[1] * t
       heavy[2 * i] = light[2 * i] + w; heavy[2 * i + 1] = light[2 * i + 1] + t
     })
     const width = c.width ?? [0, 1].map(axis => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * p.native / 1000), baked = c.scaled ?? [1, 1]
-    return { ops: c.ops, light, heavy, width: [width[0] * sx, width[1] * sy], scaled: [baked[0] * sx, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
+    return { ops: c.ops, light, heavy, width: [width[0] * across, width[1] * sy], scaled: [baked[0] * across, baked[1] * sy], foreign: c.foreign, kindred: c.kindred }
   }
   const drawn = derived(p.part, [bake(stroke, true)]), others = derived(p.part, rest.map(c => bake(c, false))), box = others.box
   drawn.reverse = others.reverse = runsBack(p)

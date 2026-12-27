@@ -98,10 +98,17 @@ def test_it_keeps_its_own_weight_in_a_cell_half_as_wide():
     placed = Placed(part, (300.0, LOW, 1000.0, 640.0), (300.0, LOW, 650.0, 640.0), (0.0, 0.0), 1000, "x")
     drawn = max((c for p in _swept_foot(placed, 475, "sans") for c in p.contours()), key=lambda c: c[:, 0].max())
     a, b = drawn, np.roll(drawn, -1, axis=0)
-    for x in (600, 620, 640):
+
+    def edges(x):
         over = (a[:, 0] <= x) != (b[:, 0] <= x)
         ys = a[over, 1] + (x - a[over, 0]) / (b[over, 0] - a[over, 0]) * (b[over, 1] - a[over, 1])
-        assert abs(np.ptp(ys) - THICK) < 1
+        return ys.max(), ys.min()
+
+    for x in (600, 607, 614):
+        (top, low), before, after = edges(x), edges(x - 5), edges(x + 5)
+        # Read down a column, a stroke on a slope is taller than it is thick.
+        slope = (sum(after) - sum(before)) / 20
+        assert abs((top - low) / np.hypot(1, slope) - THICK) < 0.05 * THICK
 
 
 def ends_in_a_hook(ring, style):

@@ -34,6 +34,12 @@ HEEL, MOVED = 0.72, 0.3
 COLUMNS, SMOOTH, SLOPE = 160, 3, 16
 #: The slopes between which its thickness turns from hanging from that edge to standing square to it.
 STEEP = 1.5, 3
+#: The share of a stroke of even weight round which it turns so.
+EVEN = 0.4
+#: The share of it its end is looked for in, and of its thickness the cut there begins below.
+END, FULL = 0.2, 0.9
+#: The columns its bend is read in, and the degrees it may turn down over them.
+LOOK, BULGE = 20, 20
 
 Point = tuple[float, float]
 #: A point in the light master, in the heavy one and as drawn.
@@ -179,7 +185,10 @@ def cut_stroke(contours: Sequence[tuple], stand: Stand) -> Cut | None:
     """The ㇏ of a glyph cut out of the strokes it crosses. `contours` are each one's segments in the light
     and the heavy master, and `stand` places a point of the two where it is drawn. None where the ㇏'s edges
     are not found on both sides of a stroke it crosses."""
-    loops = [_loop_of(light, heavy, stand) for light, heavy in contours]
+    # An outline of a single point draws nothing.
+    loops = [loop for loop in [_loop_of(light, heavy, stand) for light, heavy in contours] if loop]
+    if not loops:
+        return None
     nodes: list[list[Node]] = []
     for k, loop in enumerate(loops):
         ring = []
@@ -461,8 +470,18 @@ def edges_at(points: np.ndarray, x: float) -> tuple[float, float] | None:
     return y.max(), y.min()
 
 
+def bulges(points: np.ndarray) -> bool:
+    """Whether the upper edge of a stroke turns down on its way, where a ㇏ only ever comes level."""
+    x0, wide = points[:, 0].min(), np.ptp(points[:, 0])
+    tops, lows = np.array([edges_at(points, x0 + (i + 0.5) / LOOK * wide) for i in range(LOOK)]).T
+    # Its cut ends, about as wide as it is thick, are no guide.
+    cap = math.ceil(1.2 * (tops - lows)[int(0.75 * LOOK)] / wide * LOOK)
+    way = np.degrees(np.arctan(np.diff(tops[cap:-2]) * LOOK / wide))
+    return bool((np.maximum.accumulate(way) - way > BULGE).any())
+
+
 def stroke_map(points: np.ndarray, start: float, right: float,
-               level: float | None = None) -> Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]:
+               level: float | None = None, alone: bool = False) -> Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]:
     """The map that lays out a ㇏, to where its points go and the turn (its cosine and sine) its strokes make
     there: its upper edge stretched evenly from where its head stands (`start`) to where its tip does
     (`right`), and its own thickness hung from that edge, the heel moved toward the tip as far as the faces
@@ -495,7 +514,14 @@ def stroke_map(points: np.ndarray, start: float, right: float,
     thick = rows[:, 1] / np.hypot(1, slope(x0 + (np.arange(n) + 0.5) * cell))
     third = math.ceil(n / 3)
     heel = third + int(np.argmax(thick[third:]))
-    span, wide, share = right - start, xr - x0, (heel + 0.5) / n
+    # A stroke that ends in a cut keeps the cut as wide as it was.
+    cut = 0.0
+    if level is not None:
+        body = thick[-math.floor(END * n + 0.5):].max()
+        cut = cell * int(np.argmax(thick[::-1] >= FULL * body))
+    right -= cut
+    span, wide = right - start, xr - cut - x0
+    share = (heel + 0.5) * cell / wide
     stretch = span / wide
     to = max(share, _lerp(share, HEEL, min(1.0, max(0.0, (stretch - 1) / MOVED))))
     late = (1 - to) / (1 - share)
@@ -504,7 +530,9 @@ def stroke_map(points: np.ndarray, start: float, right: float,
         u = (x - x0) / wide
         t = u / share
         body = share * t * (1 - t) * (1 - t) + to * t * t * (3 - 2 * t) - share * late * t * t * (1 - t)
-        return np.where(u >= share, right - (1 - u) / (1 - share) * (1 - to) * span, start + span * np.where(t <= 0, u, body))
+        return np.where(u >= 1, right + x - x0 - wide,
+                        np.where(u >= share, right - (1 - u) / (1 - share) * (1 - to) * span,
+                                 start + span * np.where(t <= 0, u, body)))
 
     # A face whose ㇏ ends level comes round to that slope along its way.
     goal = drawn
@@ -523,6 +551,10 @@ def stroke_map(points: np.ndarray, start: float, right: float,
         return (np.column_stack([X, y0 + (top(own, goal) - y0) * fall]), was, now,
                 np.column_stack([np.cos(turned), np.sin(turned)]))
 
+    def eased(t: np.ndarray) -> np.ndarray:
+        t = np.clip(t, 0, 1)
+        return t * t * (3 - 2 * t)
+
     def laid(at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         # A point hangs from the edge above it, or stands square to it where the edge comes down steeply.
         above, was, now, turned = edge_at(at[:, 0])
@@ -531,11 +563,26 @@ def stroke_map(points: np.ndarray, start: float, right: float,
         square, steep, _, leant = edge_at(foot[:, 0])
         (dx, dy), (ux, uy) = (at - foot).T, leant.T
         square += np.column_stack([dx * ux - dy * uy, dx * uy + dy * ux])
-        t = np.clip((-steep - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
-        w = (t * t * (3 - 2 * t))[:, None]
+        w = eased((-steep - STEEP[0]) / (STEEP[1] - STEEP[0]))
+        # A stroke of even weight comes round to standing square, and one no other is joined to does all along.
+        if alone:
+            w = np.ones_like(w)
+        elif level is not None:
+            w = np.maximum(w, eased((at[:, 0] - x0) / wide / EVEN - 0.5))
+        w = w[:, None]
         turned = _lerp(turned, leant, w)
         return _lerp(above, square, w), turned / np.hypot(turned[:, :1], turned[:, 1:])
 
     for _ in range(12):
         fall *= (y0 - low) / (y0 - laid(points)[0][:, 1].min())
-    return laid
+    if level is None:
+        return laid
+    # A head that starts within another stroke leans with the edge and still reaches as high.
+    short = max(0.0, points[:, 1].max() - laid(points)[0][:, 1].max())
+
+    def lifted(at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        stood, turned = laid(at)
+        stood[:, 1] += short * np.clip(1 - (stood[:, 0] - start) / span, 0, 1) ** 3
+        return stood, turned
+
+    return lifted

@@ -66,10 +66,14 @@ describe('a ㇏ drawn out under another part', () => {
   for (const [style, glyphs] of Object.entries(strokes))
     for (const [char, glyph] of Object.entries(glyphs))
       test(`is one written stroke in ${style} ${char}`, () => {
-        // The brush faces draw it as an outline of its own, read from its crossing on, and so does the pen where
-        // it is free of other strokes; the others join it to the strokes on its left.
+        // The brush faces draw it as an outline of its own, read from its crossing on, and so do the others where
+        // it is free of other strokes; else they join it to the strokes on its left.
         const brush = style === 'fangsong' || style === 'regular',
-          whole = brush || (style === 'pen-writing' && !'之休'.includes(char)),
+          whole =
+            brush ||
+            (style === 'pen-writing'
+              ? !'之休'.includes(char)
+              : style !== 'woodblock' && '反攵'.includes(char)),
           { turn, rise, dip, heel } = measured(swept(style, glyph), whole ? 30 : 60)
         expect(turn).toBeLessThan(8)
         expect(dip).toBeLessThan(0.05)
@@ -112,6 +116,38 @@ describe('a ㇏ drawn out under another part', () => {
       [900, 500]
     ]
     expect(() => cutStroke([outline(level)], (l) => l)).not.toThrow()
+  })
+
+  test('passes over an outline of a single point', () => {
+    const stroke = [
+      [0, 100],
+      [500, 0],
+      [500, 40],
+      [0, 140]
+    ]
+    expect(
+      cutStroke(
+        [
+          outline(stroke),
+          outline([
+            [50, 50],
+            [50, 50]
+          ])
+        ],
+        (l) => l
+      ).rest
+    ).toEqual([])
+    expect(
+      cutStroke(
+        [
+          outline([
+            [50, 50],
+            [50, 50]
+          ])
+        ],
+        (l) => l
+      )
+    ).toBeNull()
   })
 
   test('keeps a point that only the heavy outline moves', () => {

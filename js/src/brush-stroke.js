@@ -16,7 +16,10 @@ import { against, measured, pointAt } from './foot-line.js'
  *  drawn-out ㇏ stands (`heel`), as in the faces' own 处, 翅, 赵 and 是, and the stretch by which it has moved
  *  there (`moved`). The longest piece its outline is bent by (`step`); the columns its edge is read at
  *  (`columns`) and smoothed over (`smooth`), and those either side its slope is read over (`slope`);
- *  the slopes between which its thickness turns from hanging from that edge to standing square to it (`steep`). */
+ *  the share of it its end is looked for in (`end`) and of its thickness the cut there begins below (`full`); the columns its bend is read in, and
+ *  the degrees it may turn down over them (`look`, `bulge`);
+ *  the slopes between which its thickness turns from hanging from that edge to standing square to it (`steep`),
+ *  and the share of a stroke of even weight round which it turns so (`even`). */
 const BRUSH = {
   corner: 25, nick: 9,
   cross: 2.6, off: 0.4, bent: 40, level: 22,
@@ -24,7 +27,7 @@ const BRUSH = {
   toe: 0.15, widest: 0.25, square: 0.5, straight: 1.3,
   under: 0.4, rest: 0.1,
   heel: 0.72, moved: 0.3,
-  step: 12, columns: 160, smooth: 3, slope: 16, steep: [1.5, 3],
+  step: 12, columns: 160, smooth: 3, slope: 16, end: 0.2, full: 0.9, look: 20, bulge: 20, steep: [1.5, 3], even: 0.4,
 }
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -76,7 +79,9 @@ const lineTo = at => ({ kind: 'L', l: [at.l], h: [at.h], d: [at.d] })
  *  (`rest`), and whether it was joined to nothing but a stroke it crosses, a stem or one it hangs from
  *  (`whole`). Null where its edges are not found on both sides of a stroke it crosses. */
 export function cutStroke(contours, stand) {
-  const loops = contours.map(c => loopOf(c, stand))
+  // An outline of a single point draws nothing.
+  const loops = contours.map(c => loopOf(c, stand)).filter(loop => loop.length)
+  if (!loops.length) return null
   const nodes = loops.map((loop, k) => loop.map((seg, i) => {
     const at = seg.d.at(-1), from = seg.d.length > 1 ? seg.d.at(-2) : loop.at(i - 1).d.at(-1), to = loop[(i + 1) % loop.length].d[0]
     const into = minus(at, from), out = minus(to, at)
@@ -290,10 +295,25 @@ export function edgesAt(points, x) {
   return [top, bottom]
 }
 
+/** Whether the upper edge of a stroke turns down on its way, where a ㇏ only ever comes level. */
+export function bulges(points) {
+  const xs = points.map(q => q[0]), x0 = Math.min(...xs), wide = Math.max(...xs) - x0, n = BRUSH.look
+  const edges = Array.from({ length: n }, (_, i) => edgesAt(points, x0 + (i + 0.5) / n * wide)), tops = edges.map(at => at[0])
+  // Its cut ends, about as wide as it is thick, are no guide.
+  const [top, bottom] = edges[Math.floor(0.75 * n)], cap = Math.ceil(1.2 * (top - bottom) / wide * n)
+  let flattest = -Infinity
+  return tops.slice(cap, n - 2).some((y, i, all) => {
+    if (!i) return false
+    const way = Math.atan((y - all[i - 1]) * n / wide) * 180 / Math.PI
+    flattest = Math.max(flattest, way)
+    return flattest - way > BRUSH.bulge
+  })
+}
+
 /** The map that lays out a ㇏: its upper edge stretched evenly from where its head stands (`from`) to where
  *  its tip does (`right`), and its own thickness hung from that edge, the heel moved toward the tip as far as
  *  the faces have it. It comes down as low as it did. */
-export function strokeMap(points, from, right, level = null) {
+export function strokeMap(points, from, right, level = null, alone = false) {
   const xs = points.map(q => q[0]), x0 = Math.min(...xs), xr = Math.max(...xs), low = Math.min(...points.map(q => q[1]))
   const n = BRUSH.columns, cell = (xr - x0) / n
   const rows = Array.from({ length: n }, (_, i) => {
@@ -321,10 +341,16 @@ export function strokeMap(points, from, right, level = null) {
   }
   const thick = rows.map((row, i) => row[1] / Math.hypot(1, slope(x0 + (i + 0.5) * cell)))
   const heel = x0 + (thick.reduce((best, t, i) => i >= n / 3 && t > thick[best] ? i : best, Math.ceil(n / 3)) + 0.5) * cell
-  const span = right - from, wide = xr - x0, stretch = span / wide, share = (heel - x0) / wide
+  // A stroke that ends in a cut keeps the cut as wide as it was.
+  const body = Math.max(...thick.slice(-Math.round(BRUSH.end * n)))
+  let cut = 0
+  if (level !== null) while (thick[n - 1 - cut] < BRUSH.full * body) cut++
+  cut *= cell; right -= cut
+  const span = right - from, wide = xr - cut - x0, stretch = span / wide, share = (heel - x0) / wide
   const to = Math.max(share, lerp(share, BRUSH.heel, Math.min(1, Math.max(0, (stretch - 1) / BRUSH.moved)))), late = (1 - to) / (1 - share)
   const across = x => {
     const u = (x - x0) / wide
+    if (u >= 1) return right + x - x0 - wide
     if (u >= share) return right - (1 - u) / (1 - share) * (1 - to) * span
     const t = u / share
     return from + span * (t <= 0 ? u : share * t * (1 - t) * (1 - t) + to * t * t * (3 - 2 * t) - share * late * t * t * (1 - t))
@@ -333,7 +359,8 @@ export function strokeMap(points, from, right, level = null) {
   // A face whose ㇏ ends level comes round to that slope along its way.
   const goal = drawn.slice()
   if (level !== null) for (let i = 1; i < count; i++) goal[i] = goal[i - 1] + lerp(drawn[i] - drawn[i - 1], level * stretch * cell, (i / (count - 1)) ** 2)
-  // A point hangs from the edge above it, or stands square to it where the edge comes down steeply.
+  // A point hangs from the edge above it, or stands square to it where the edge comes down steeply. A stroke
+  // of even weight comes round to standing square, and one no other is joined to (`alone`) does all along.
   const line = measured(drawn.map((y, i) => [at(i), y]))
   let fall = 1, map
   for (let i = 0; i < 12; i++) {
@@ -344,7 +371,8 @@ export function strokeMap(points, from, right, level = null) {
         return { X, Y: y0 + (top(own, goal) - y0) * fall, hung: (top(x) - y) * Math.hypot(1, is) / Math.hypot(1, was), was, ux: Math.cos(turned), uy: Math.sin(turned) }
       }
       const [ex, ey] = pointAt(line, against(line, x, y)[0]), square = laid([ex, ey]), under = laid([x, y])
-      const [flat, steep] = BRUSH.steep, t = Math.min(1, Math.max(0, (-square.was - flat) / (steep - flat))), w = t * t * (3 - 2 * t)
+      const [flat, steep] = BRUSH.steep, eased = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
+      const w = alone ? 1 : Math.max(eased((-square.was - flat) / (steep - flat)), level === null ? 0 : eased((x - x0) / wide / BRUSH.even - 0.5))
       const dx = x - ex, dy = y - ey, to = [square.X + dx * square.ux - dy * square.uy, square.Y + dx * square.uy + dy * square.ux]
       const [ux, uy] = unit([lerp(under.ux, square.ux, w), lerp(under.uy, square.uy, w)])
       return [lerp(under.X, to[0], w), lerp(under.Y - under.hung, to[1], w), ux, uy]
@@ -352,5 +380,11 @@ export function strokeMap(points, from, right, level = null) {
     const reached = Math.min(...points.map(([x, y]) => map(x, y)[1]))
     fall *= (y0 - low) / (y0 - reached)
   }
-  return map
+  if (level === null) return map
+  // A head that starts within another stroke leans with the edge and still reaches as high.
+  const short = Math.max(0, Math.max(...points.map(q => q[1])) - Math.max(...points.map(([x, y]) => map(x, y)[1])))
+  return (x, y) => {
+    const [X, Y, ux, uy] = map(x, y)
+    return [X, Y + short * Math.min(1, Math.max(0, 1 - (X - from) / span)) ** 3, ux, uy]
+  }
 }
