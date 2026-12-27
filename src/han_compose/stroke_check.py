@@ -252,7 +252,7 @@ def kept(piece: object, own: object | None, others: Sequence[object], drawing: C
         if agrees(me, reference, limit):
             return True
         # A lost dot leaves a flat head as well: a piece with fewer outlines than its fellow has lost one.
-        whole = len(getattr(piece, "contours", ())) >= len(getattr(part, "contours", ()))
+        whole = len(getattr(piece, "contours", None) or ()) >= len(getattr(part, "contours", None) or ())
         theirs = hollow(reference.mask, cell) if room is not None and whole else None
         moves = folds(room, theirs) if theirs is not None else None
         return moves is not None and matches(me, refolded(part, key, moves))
