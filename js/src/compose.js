@@ -10113,7 +10113,7 @@ export class Composer {
   /** `form`, or the face's own glyph of `child` where a cut from under a wide part is too flat for the room
    *  between two legs, with the box of `base` narrowed until it stands clear of `above` (`_stood_clear`). */
   stoodClear(form, source, child, base, above) {
-    const C = this.C, own = this.excluded(child) ? null : this.glyph(child)
+    const C = this.C, own = this.excluded(child) || !this.own(child) ? null : this.glyph(child)
     for (let clear = this.staticFace ? FORM_CLEAR : FORM_CLEAR_THIN; clear >= FORM_CLEAR; clear--) {
       for (const [part, box] of own ? [[form, source], [own, own.box]] : [[form, source]]) {
         const target = noMoreCrossing(part, base, above, 0, C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH, clear, box)

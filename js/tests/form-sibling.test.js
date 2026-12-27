@@ -67,7 +67,7 @@ describe('a positional form in the room of the part it stands for', () => {
       [0, 480, 1000, 580],
       [450, -120, 550, 880]
     ])
-    const face = { C: constants, staticFace: true, excluded: () => false, glyph: () => glyph, ink: () => 1, stoodClear: Composer.prototype.stoodClear }
+    const face = { C: constants, staticFace: true, excluded: () => false, own: () => true, glyph: () => glyph, ink: () => 1, stoodClear: Composer.prototype.stoodClear }
     const drawn = (child, boxes) => {
       const top = part(boxes)
       const groups = [[placed(top, top.box, top.box, 0, '')], [placed(flat, flat.box, flat.box, 0, 'host X')]]
@@ -78,6 +78,10 @@ describe('a positional form in the room of the part it stands for', () => {
     expect(foot.origin).toBe('glyph 朩')
     expect(foot.target[0]).toBeGreaterThan(240)
     expect(foot.target[2]).toBeLessThan(760)
+    // A glyph borrowed from another face does not take the cut's place.
+    face.own = () => false
+    expect(drawn('朩', legs).origin).toBe('host X')
+    face.own = () => true
     // Another part, and a touch at the stem, are left as laid out.
     expect(drawn('口', legs).target).toEqual(flat.box)
     expect(drawn('朩', [...legs, [480, 160, 520, 880]]).target).toEqual(flat.box)
