@@ -161,6 +161,13 @@ def test_a_surround_that_lost_or_took_a_stroke_is_still_left_out():
     assert not surround_kept(cover(500, extra=[rect(250, 0, 900, W)]), others)
 
 
+def test_a_surround_that_lost_its_dot_is_not_taken_for_one_with_a_flat_head():
+    roof, leg, dot = rect(100, 740, 900, 800), rect(100, -100, 160, 800), rect(470, 800, 530, 890)
+    others = [compose.Part([roof, leg, dot]) for _ in range(5)]
+    assert surround_kept(compose.Part([roof, leg, dot]), others)
+    assert not surround_kept(compose.Part([roof, leg]), others)
+
+
 def test_the_hollow_of_a_surround():
     mask = drawing(cover(500), 0).mask
     left, top, right, bottom = stroke_check.hollow(mask, stroke_check.HOLLOWS["⿸0"])
