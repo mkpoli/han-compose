@@ -506,3 +506,23 @@ def test_an_arm_is_taken_only_where_nothing_else_goes():
     assert not only(kept, kept.difference(unary_union([box(60, -10, 168, 10), *specks])), guides, {0}, ink)
     for nothing in (np.empty((0, 2)), np.full((2, 2), np.nan), np.array([[7.0, 5.0], [7.0, 5.0]])):
         assert not only(kept, kept.difference(box(60, -10, 168, 10)), [nothing, guides[1]], {0}, ink)
+
+
+@requires_overlap
+def test_a_splinter_goes_only_beside_the_cut():
+    from shapely.geometry import Point, Polygon, box
+    from shapely.ops import unary_union
+
+    bar, gone = box(0, 0, 400, 40), box(400, -100, 440, 140)
+    beside = Polygon([(385, 40), (400, 40), (400, 58)])
+    serif = Polygon([(0, 40), (15, 40), (0, 58)])
+    kept = unary_union([bar, beside, serif])
+    left = overlap_subtract._without_spurs(kept, unary_union([kept, gone]))
+    assert not left.contains(Point(398, 48))
+    assert left.contains(Point(2, 48)) and left.contains(Point(395, 20))
+    # A taper that reaches the next stroke is the bar going on.
+    joined = unary_union([bar, Polygon([(400, 10), (400, 30), (430, 20)]), box(430.5, -100, 480, 140)])
+    assert overlap_subtract._without_spurs(joined, unary_union([joined, box(400, 21, 430, 140)])).contains(Point(405, 20))
+    # A thin stroke that ends at the cut is no splinter.
+    thin = unary_union([box(0, 0, 40, 400), box(40, 200, 400, 208)])
+    assert overlap_subtract._without_spurs(thin, unary_union([thin, gone.buffer(100)])).equals(thin)

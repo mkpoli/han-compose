@@ -25,6 +25,8 @@ from . import compose as C
 ARM = 1.2
 #: The distance between two points of a centreline, in units of the em.
 STEP = 4.0
+#: Half the thickness of a splinter beside a cut, in stroke widths.
+SPUR = 0.25
 
 
 def available() -> bool:
@@ -288,7 +290,27 @@ def subtract_strokes(
     closer = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop, arm=ARM)
     if closer is not None and _only_an_arm(kept, closer, stroke_guides, drop_indices, ink):
         kept = closer
-    return _polygon_to_contours(kept, font, shared_contours)
+    return _polygon_to_contours(_without_spurs(kept, ink), font, shared_contours)
+
+
+def _without_spurs(kept, ink):
+    """`kept` without the splinters a cut leaves on its edge: thinner than half a stroke, no longer than
+    one, and leading nowhere. The same shape away from the cut is the font's own."""
+    from shapely.ops import unary_union
+
+    width = 2 * ink.area / ink.length
+    edge = ink.difference(kept)
+    edge = unary_union([g for g in _polygons(edge) if g.area > 0.004 * ink.area]).buffer(1)
+    # A right angle is built up again, a sharper point is not.
+    body = kept.buffer(-SPUR * width, join_style="mitre").buffer(SPUR * width, join_style="mitre", mitre_limit=1.5)
+    for thin in _polygons(kept.difference(body)):
+        if thin.area > (0.5 * width) ** 2 or thin.area < 1 or not thin.intersects(edge):
+            continue
+        less = kept.difference(thin.buffer(0.01, join_style="mitre"))
+        # The tip that reaches other ink belongs to a bar that goes on there.
+        if len(_polygons(less)) == len(_polygons(kept)) and len(_polygons(thin.buffer(2).intersection(less))) == 1:
+            kept = less
+    return kept
 
 
 def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) -> bool:
@@ -297,6 +319,7 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
     the ink already gone by the stroke that crosses."""
     from scipy.spatial import cKDTree
     from shapely import contains_xy
+    from shapely.geometry import Point
 
     from . import _overlap_cut as oc
 
@@ -312,6 +335,7 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
     along = np.vstack([np.zeros((0, 4)), *(np.column_stack([p, oc._polyline_tangents(p)]) for i, p in lines if i in drop and len(p) > 1)])
     others = np.vstack([np.zeros((0, 2)), *(p for i, p in lines if i not in drop)])
     along, others = along[~np.isnan(along).any(axis=1)], others[~np.isnan(others[:, 0])]
+    stay = [p[~np.isnan(p[:, 0])] for i, p in lines if i not in drop]
     if not len(along) or not len(others):
         return False
     for piece in lacking:
@@ -324,9 +348,12 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
         # At a crossing the two touch in a corner at most; an edge in common is a cut through one stroke.
         if any(g.boundary.intersection(piece.buffer(1)).length > 0.5 * width for g in gone):
             return False
-        # A stroke that stays runs through none of it: the crossing itself is not given away.
-        if np.count_nonzero(contains_xy(piece, *others.T)) * STEP > 0.5 * width:
-            return False
+        # A stroke that stays runs through none of it: the crossing itself is not given away. One that
+        # only starts or ends in the corner the arm springs from (又) may reach a stroke's width into it.
+        for line in stay:
+            corner = len(line) and any(piece.distance(Point(end)) < STEP for end in (line[0], line[-1]))
+            if np.count_nonzero(contains_xy(piece, *line.T)) * STEP > (1.0 if corner else 0.5) * width:
+                return False
         if (lengths.max() < 1.5 * lengths.min() or abs(axis @ along[at, 2:]) < 0.9
                 or 1.2 * away > cKDTree(others).query(middle)[0]):
             return False
