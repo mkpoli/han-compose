@@ -98,7 +98,8 @@ export function footOf(mask) {
   const beyond = () => {
     let near = body.at(-1), across = 0, high = Infinity
     for (let c = tip - length; c >= 0; c--) {
-      const next = run(c, [near[0] - across, near[1]])
+      // Behind the stem the stroke comes out as much higher as it climbed there.
+      const next = run(c, [near[0] - (high < Infinity ? 0 : across), near[1]])
       if (!next) break
       if (height(next) > FOOT.grow * height(near) + FOOT.slack) {
         if (high < Infinity || ++across > FOOT.stem * n) break

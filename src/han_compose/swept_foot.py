@@ -70,7 +70,8 @@ def _beyond(mask: np.ndarray, column: int, near: tuple[int, int]) -> float:
     where a bar (土) stays level. Infinite where nothing goes on past the stem."""
     across, high = 0, np.inf
     for c in range(column, -1, -1):
-        run = _run(mask[:, c], (near[0] - across, near[1]))
+        # Behind the stem the stroke comes out as much higher as it climbed there.
+        run = _run(mask[:, c], (near[0] - (across if high == np.inf else 0), near[1]))
         if run is None:
             break
         if run[1] - run[0] + 1 > GROW * (near[1] - near[0] + 1) + SLACK:

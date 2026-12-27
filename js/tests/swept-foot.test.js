@@ -31,6 +31,9 @@ describe('the foot of a glyph', () => {
     expect(footOf(mask((c, r) => (level(c, r) && c >= 80) || stem(c, r) || climbs(c, r)))?.start).toBeGreaterThanOrEqual(92)
     expect(footOf(mask((c, r) => level(c, r) || stem(c, r)))).toBeNull()
     expect(footOf(mask((c, r) => (level(c, r) && c >= 80) || stem(c, r)))).toBeNull()
+    // A stroke that stands apart above the bar is none of it.
+    const apart = (c, r) => c >= 20 && c < 60 && r >= 120 && r < 130
+    expect(footOf(mask((c, r) => level(c, r) || stem(c, r) || apart(c, r)))).toBeNull()
   })
 
   test('a stem over a low hook ends the foot, and a closed box has none', () => {
