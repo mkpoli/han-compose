@@ -365,6 +365,9 @@ describe('a subtraction KanjiVG names', () => {
     const lo = Object.fromEntries([0, 1, 2].map(k => [`㇐@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
     const source = sourceOver(null, { ...strokes, s: '⿱一八', G: { ...strokes.G, lo } })
     const drawn = await Promise.all([0, 1, 2].map(k => compose(source, `㇯[${k}]兵一`)))
+    // The bars stand at 700, 400 and 100: each index leaves the other two.
+    const left = await Promise.all([0, 1, 2].map(k => compose(sourceOver({ 八: [k] }, strokes), '㇯兵八')))
+    expect(drawn.map(d => d.d)).toEqual(left.map(d => d.d))
     expect(new Set(drawn.map(d => d.d)).size).toBe(3)
     for (const d of drawn) expect(d.approximate ?? []).not.toContain('㇯')
   })
