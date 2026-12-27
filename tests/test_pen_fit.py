@@ -11,7 +11,7 @@ BOX = (60.0, -60.0, 940.0, 800.0)
 
 
 def contour(*points):
-    ops = [("M" if i == 0 else "L", 1, False) for i in range(len(points))]
+    ops = [("moveTo" if i == 0 else "lineTo", 1, False) for i in range(len(points))]
     light = np.array(points, float)
     return Contour(ops, light, light.copy(), (50.0, 50.0))
 
