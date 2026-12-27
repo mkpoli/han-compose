@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -48,6 +49,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { seatLoneDot } from './lone-dot.js'
+import { TICK, TICK_HOST, inkAcross, seatTick, tickedFrame } from './head-tick.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
 // when it draws: the learned layout, each character's glyph, and every host of each operand in each
@@ -363,6 +365,9 @@ const CELL_TOP = 0.28
 const CUT_STRETCH = 1.1
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
+/** Leaves from which a column is dense; how much narrower than usual a single part stands beside one;
+ *  and the most of the width such parts take together. */
+const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.5
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
 const IVD_KEYS = Object.keys(IVD_FORMS)
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
@@ -726,6 +731,41 @@ const lacks = node => node === null || (Array.isArray(node) && (node[0] === SUBT
  *  in brackets after it (㇯[1]王一 takes the middle 一), 0 where none is written, NaN for a note
  *  that is no index. @param {any[]} node @returns {number} */
 const takenIndex = node => !node.note ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
+/** A glyph without strokes its record names: whole contours where all of them are, else cut out.
+ *  @param {any} glyph @param {{ touches: number[], cut: any[] | null }[]} found @param {number} thin */
+function withoutNamed(glyph, found, thin) {
+  const whole = new Set(found.filter(at => !at.cut).flatMap(at => at.touches)), shared = found.filter(at => at.cut)
+  if (shared.length === 1 && !whole.size) {
+    const kept = [...glyph.contours.filter((_, k) => !shared[0].touches.includes(k)), ...shared[0].cut]
+    return kept.length ? derived(glyph, kept, glyph.box) : null
+  }
+  const rest = glyph.contours.filter((_, k) => !whole.has(k))
+  if (!rest.length) return null
+  if (!shared.length) return derived(glyph, rest, glyph.box)
+  // Only the contours a stroke is drawn in are cut: a stem crossing it apart from them stays whole.
+  const hit = new Set(shared.flatMap(at => at.touches).map(k => glyph.contours[k]))
+  const reached = rest.filter(contour => hit.has(contour)), apart = rest.filter(contour => !hit.has(contour))
+  if (!reached.length) return derived(glyph, apart, glyph.box)
+  const cut = carve(derived(glyph, reached, glyph.box), joined(shared.map(at => lost(at.touches.map(k => glyph.contours[k]), at.cut))), thin, true)
+  const kept = cut && [...apart, ...cut.contours]
+  return kept?.length ? derived(glyph, kept, glyph.box) : null
+}
+/** The contours of `part`, drawn in `from`, carried into `to`, wound as a glyph that is `reverse` or not. */
+function carried(part, from, to, reverse) {
+  const at = [0, 1].map(axis => (to[axis + 2] - to[axis]) / Math.max(from[axis + 2] - from[axis], 1))
+  const move = points => points.map((v, i) => to[i % 2] + (v - from[i % 2]) * at[i % 2])
+  const moved = part.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) }))
+  return Boolean(part.reverse) === reverse ? moved : moved.map(turned)
+}
+/** A contour run the other way, drawn with lines. */
+function turned(contour) {
+  const [light] = rings([contour], [contour.light], 10), [heavy] = rings([contour], [contour.heavy], 10)
+  if (!light || !heavy) return contour
+  const back = ring => Float64Array.from({ length: ring.length }, (_, i) => ring[ring.length - 2 - (i - i % 2) + i % 2])
+  return { ...contour, ops: Array.from({ length: light.length / 2 }, (_, i) => [i ? 'L' : 'M', 1]), light: back(light), heavy: back(heavy) }
+}
+/** Placed parts as one part, where they are drawn. */
+const partIn = parts => makePart(parts.flatMap(p => carried(p.part, p.source, p.target, false)))
 /** `[SUBTRACT, from, part]` taking the part at `index`. @param {any} from @param {any} part @param {number} index */
 const subtraction = (from, part, index) => Object.assign([SUBTRACT, from, part], index ? { note: String(index) } : {})
 // Walk the left branch from the frame outwards, preserving operand order.
@@ -841,18 +881,32 @@ const BAR_HEIGHTS = Object.freeze({ 1: [0.54], 2: [0.68, 0.38], 3: [0.74, 0.52, 
 const BAR_HEIGHTS_OPEN_ABOVE = Object.freeze({ 1: [0.56], 2: [0.76, 0.44], 3: [0.82, 0.58, 0.34] })
 /** Characters that are frames crossed by bars already: the frames, and how many bars. */
 const BARRED_CHARACTERS = Object.freeze({ 册: [['⺆', '⺆'], 1], 冊: [['𦉫'], 1], 冄: [['冂'], 2], 𠕁: [['𦉫'], 1] })
+/** The characters a falling stroke stands on as a short tick, besides those written ⿴囗. 罒
+ *  has a crown of its own (衆). */
+const TICKED_FRAMES = new Set(['冂', '⺆', '𦉫', '冊', '冄', '𠕁', '囗'])
 /** Those whose own bar ends at the outer legs, above any bar laid across the frame (⿻𠕁一, 𠕋). */
 const BAR_HELD = '𠕁'
 /** The note that says the same of the first of two bars across 𦉫: it crosses the inner stems alone. */
 const HELD_NOTE = '_xx_,'
-/** The feet of the two inner stems of 𦉫, as shares of the frame's height, and where they stand across it. */
-const INNER_STEMS = Object.freeze({ at: [0.36, 0.64], foot: 0.04 })
-/** How far such a stem is narrowed from a freestanding 丨, before the frame's own narrowing. */
-const STEM_PRESS = 0.72
+/** Where the two inner stems of 𦉫 stand between the outer edges of its legs, their feet, as a share of the
+ *  frame's height, and how high the legs are read: over the sweep of ⺆. */
+const INNER_STEMS = Object.freeze({ at: [0.355, 0.655], foot: 0.04, legs: 0.75 })
+/** How much of the space between the right inner stem and the leg beside it the leg's hook leaves clear. */
+const HOOK_CLEAR = 0.2
+/** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
+const STEM_RISE = 0.13
+/** Where four legs in a row stand (卌), as shares of the width, and how far the inner two stop short of
+ *  the outer ones at the head and the foot in the brush-drawn faces, as shares of the height. */
+const FOUR_LEGS = Object.freeze([0.2, 0.41, 0.62, 0.83])
+/** How high the bar crosses them, as a share of the height. */
+const FOUR_LEGS_BAR = 0.46
+const INNER_SHORT = Object.freeze({ head: 0.05, foot: 0.09 })
 /** How far a bar runs past the outer legs, as a share of the region's width. */
 const BAR_REACH = 0.1
 /** How far inside the frame a held bar starts and ends, as a share of a 丨's width. */
-const HELD_INSET = 0.4
+const HELD_INSET = 0.6
+/** The same at the right, where a brush ends its bar in a raised knob. */
+const HELD_INSET_RIGHT = 0.8
 /** The space between two frames in a row, as a share of a frame's width. */
 const FRAME_GAP = 0.24
 
@@ -880,6 +934,24 @@ function barredFrameParts(children) {
     if (known && bars + known[1] <= 3) return { frames: known[0], bars: bars + known[1], barsFirst: at === 0, whole: other, held: other === BAR_HELD }
     const frames = openFrames(other)
     if (frames) return { frames, bars, barsFirst: at === 0, whole: null, held: false }
+  }
+  return null
+}
+
+/** Two stems laid over a part whose legs they stand between, or null: the part, and how the stems
+ *  meet it. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨), rise through 冄 (𨱸), or
+ *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too. `first` says the part is written first.
+ *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs', first: boolean } | null} */
+function stemPair(children) {
+  if (children.length !== 2) return null
+  for (const at of [0, 1]) {
+    const host = children[at], other = children[1 - at], first = at === 0
+    if (other === '一' && keyOf(host) === '⿰〢〢') return { host: '卄', way: 'legs', first }
+    if (typeof host !== 'string') continue
+    if ((host === '冂' || host === '⺆') && other === '卄') return { host, way: 'hung', first }
+    if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
+    if (host === '冄') return { host, way: 'through', first }
+    if (host === '廾' || host === '卄') return { host, way: 'legs', first }
   }
   return null
 }
@@ -2474,6 +2546,10 @@ export class Composer {
     // operand list (`narrowRow`).
     this.beside = new WeakSet()
     this.approximate = new Set()
+    /** The sequence being drawn, as `keyOf` writes it. */
+    this.writtenKey = ''
+    /** What each subtraction took out where its record does not name the part once (`tookOut`). @type {Map<string, { sequence: string, how: 'exact' | 'similar' | 'cut' | 'none', took: string }>} */
+    this.subtractions = new Map()
     this.coverCache = new Map()
     // Characters whose glyph the export lacks and whose sequence stands in for it.
     this.missingGlyphs = new Set()
@@ -4038,6 +4114,7 @@ export class Composer {
   /** What one drawing gathers as it goes, emptied before it starts. */
   resetDrawing() {
     this.approximate.clear()
+    this.subtractions.clear()
     this.nativeEnclosures.clear()
     this.columns.length = 0
     this.spaced.length = 0
@@ -4049,6 +4126,7 @@ export class Composer {
 
   compose(sequence, marks = '') {
     this.resetDrawing()
+    this.writtenKey = keyOf(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
@@ -4211,6 +4289,25 @@ export class Composer {
     }
     walk(tree)
     return supported && leaves >= CELL_LEAVES
+  }
+
+  /** The shares of a row's width where single parts stand beside a dense one (月 beside 戊 round ten
+   *  parts): each takes a little less than the width the font usually gives it on that side, and no
+   *  more than an equal share; the rest goes to the dense parts. Null for any other row. */
+  sideShares(kids) {
+    const leaves = (/** @type {any} */ node) => Array.isArray(node) ? node.slice(1).reduce((n, kid) => n + leaves(kid), 0) : 1
+    const dense = kids.map(kid => leaves(kid) >= CELL_DENSE), count = dense.filter(Boolean).length
+    if (!count || !kids.every((kid, i) => dense[i] || leaves(kid) === 1)) return null
+    const equal = 1 / kids.length
+    const widths = kids.map((kid, i) => {
+      if (dense[i]) return 0
+      const side = i === kids.length - 1 ? 1 : 0, usual = this.rec(this.layoutKey('⿰', side, kid), false)?.u?.[this.slot('⿰', side)]?.[0]
+      return usual && usual[2] > usual[0] ? Math.min(equal, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : equal
+    })
+    const taken = widths.reduce((a, b) => a + b, 0)
+    if (!(taken > 0)) return null
+    const scale = Math.min(1, CELL_SIDES / taken)
+    return widths.map((w, i) => dense[i] ? (1 - taken * scale) / count : w * scale)
   }
 
   /** The parts of `tree` drawn in cells: one glyph (or empty slot) per leaf, in a cell its operator
@@ -4447,7 +4544,8 @@ export class Composer {
         // The top of a stacked description is one part over many; the reference design gives it
         // less than a third of the height.
         const topShare = depth === 0 && this.AXIS[op] === 1 && kids.length === 2 && leaves(kids[0]) === 1 ? [CELL_TOP, 1 - CELL_TOP] : null
-        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare, true)
+        const sides = depth === 0 && this.AXIS[op] === 0 ? this.sideShares(kids) : null
+        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare ?? sides, true)
         // The middle row of a three-row description is inset across, as in the reference.
         if (op === '⿳' && kids.length === 3) {
           const b = boxes[1], w = b[2] - b[0]
@@ -5023,6 +5121,8 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    const ticked = this.headTick(node, region)
+    if (ticked) return ticked
     const fallen = !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
       ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
     if (fallen && (node[1] === '㇒' || this.glyph('㇒'))) {
@@ -5039,6 +5139,12 @@ export class Composer {
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
     if (dotted) markDottedHe(parts, this)
+    // An operand drawn from several pieces is still one leaf: how they number the operands of its own
+    // description says nothing of the one written.
+    if (this.separate && typeof node === 'string') parts.forEach((part, i) => {
+      if (i) part.sameLeaf = true
+      for (const name of ['rccGroup', 'rccLeaf', 'rccLeafCount', 'leafParts', 'leafSpan']) delete part[name]
+    })
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
@@ -6259,6 +6365,8 @@ export class Composer {
       const apart = this.yenLeafParts(node, region, atRoot)
       if (apart) return apart
     }
+    const spared = this.lessNative(node, region) ?? this.lessSeated(node, region, atRoot)
+    if (spared) return spared
     const lid = this.separate ? null : this.drawnLid(node)
     if (lid) return this.node(lid, region, atRoot, sideBySide)
     const onFoot = this.yenFootParts(node, region, atRoot)
@@ -6452,8 +6560,12 @@ export class Composer {
       }
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
-      const hung = !glyph && node === '𦉫' ? this.barredFrame(node, region) : null
-      if (hung) return hung
+      // So does the bar 艹 lays across them in 𠕁.
+      const hung = glyph ? null : node === '𦉫' ? this.barredFrame(node, region) : node === BAR_HELD ? this.heldFrame(region) : null
+      if (hung) {
+        if (this.separate) for (const part of hung.slice(1)) part.sameLeaf = true
+        return hung
+      }
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
@@ -9129,7 +9241,8 @@ export class Composer {
     if (raw === BOAT_VERTICAL_KEY && !this.excluded('舟')) return this.ruleOn('shape-proxy') ? '舟' : null
     // Frames crossed by bars are laid out as the character that is such frames crossed by one.
     const barred = child[0] === '⿻' && !child.note ? barredFrameParts(child.slice(1)) : null
-    const like = !barred || barred.frames[0] === '凵' ? null : barred.frames[0] === '𦉫' ? '冊' : barred.frames.length > 1 ? '册' : null
+    const stems = child[0] === '⿻' && !child.note ? stemPair(child.slice(1)) : null
+    const like = stems ? (stems.way === 'legs' ? '卌' : '冊') : !barred || barred.frames[0] === '凵' ? null : barred.frames[0] === '𦉫' ? '冊' : barred.frames.length > 1 ? '册' : null
     if (like && !this.excluded(like)) return this.ruleOn('shape-proxy') ? like : null
     if ((raw === '⿻火丷' || raw === '⿻丷火') && !this.excluded('癶')) return this.ruleOn('shape-proxy') ? '癶' : null
     const yiHost = yiCrossDonor(child, this.fontStyle)
@@ -12750,7 +12863,7 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
-    const barred = nonTrivialNote ? null : this.barredFrames(children, region)
+    const barred = nonTrivialNote ? null : this.barredFrames(children, region) ?? this.stemsBetween(children, region)
     if (barred) return barred
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
     if (seated) return this.node(seated, region)
@@ -12858,24 +12971,152 @@ export class Composer {
     if (this.excluded(ch) || (ch !== '⺆' && ch !== '𦉫')) return null
     const frame = whole('冂', box)
     if (!frame || ch === '⺆') return frame && [frame]
-    const stem = this.excluded('丨') ? null : this.glyph('丨')
-    if (!stem) return null
-    const w = box[2] - box[0], h = box[3] - box[1]
-    const top = inkBounds([frame])[3] - 0.06 * h, half = (stem.box[2] - stem.box[0]) * STEM_PRESS * Math.min(1, w / (frame.source[2] - frame.source[0])) / 2
-    return [frame, ...INNER_STEMS.at.map(share => {
-      const x = box[0] + share * w
-      const inner = placed(stem, stem.box, [x - half, box[1] + INNER_STEMS.foot * h, x + half, top], this.ink('丨'), 'glyph 丨')
-      // Weighted by itself a bare stem is brought back to a freestanding one's width.
-      inner.fixed = true
+    const h = box[3] - box[1]
+    const press = Math.min(1, (box[2] - box[0]) / (frame.source[2] - frame.source[0]))
+    const stems = this.innerStems(INNER_STEMS.at, this.between(frame, box), box[1] + INNER_STEMS.foot * h, this.hangFrom(frame), press)
+    return stems && [this.clearHook(frame, stems[1]), ...stems]
+  }
+
+  /** `frame` with the hook of its right leg drawn in to stop short of the stem beside it, as in 冊. */
+  clearHook(frame, stem) {
+    const [sx0, sy0, sx1, sy1] = frame.source, [tx0, , tx1] = frame.target, h = sy1 - sy0
+    const at = x => sx0 + (x - tx0) * (sx1 - sx0) / (tx1 - tx0)
+    const lone = placed(frame.part, frame.source, frame.source, frame.native, frame.origin)
+    const legs = inkAcross([lone], 1, sy0 + INNER_STEMS.legs * h)
+    if (!legs) return frame
+    const leg = legs[1] - this.strokeWidth('冂', 0), clear = at(stem.target[2]) + HOOK_CLEAR * (leg - at(stem.target[2]))
+    const inHook = (light, i) => light[i + 1] < sy0 + 0.35 * h && light[i] < leg && light[i] > at((stem.target[0] + tx0) / 2)
+    let tip = leg
+    for (const c of frame.part.contours) c.light.forEach((x, i) => { if (i % 2 === 0 && inHook(c.light, i)) tip = Math.min(tip, x) })
+    if (!(tip < clear) || !(clear < leg)) return frame
+    const share = (leg - clear) / (leg - tip)
+    const draw = (points, light) => points.map((v, i) => i % 2 === 0 && inHook(light, i) ? leg - (leg - v) * share : v)
+    const part = derived(frame.part, frame.part.contours.map(c => ({ ...c, light: draw(c.light, c.light), heavy: draw(c.heavy, c.light) })), frame.part.box)
+    return { ...frame, part }
+  }
+
+  /** How wide the face draws the uprights (`axis` 0) or the bars (1) of the glyph of `ch`. */
+  strokeWidth(ch, axis) {
+    const [base, slope] = this.C.STEM_CURVE[axis]
+    return this.glyph(ch)?.contours[0]?.width?.[axis] ?? base + slope * this.ink(ch) / 1000
+  }
+
+  /** The height at which a stem at `x` hangs from the top bar of `frame`: inside the bar, whose top a brush
+   *  draws rising to the right. */
+  hangFrom(frame) {
+    const [, y0, , y1] = frame.target, bar = this.strokeWidth('冂', 1) * (y1 - y0) / (frame.source[3] - frame.source[1])
+    return x => (inkAcross([frame], 0, x)?.[1] ?? y1) - 0.6 * bar
+  }
+
+  /** `box` from the outer edge of one leg of `frame` to that of the other. */
+  between(frame, box) {
+    const [, y0, , y1] = frame.target, legs = inkAcross([frame], 1, y0 + INNER_STEMS.legs * (y1 - y0))
+    return legs ? [legs[0], box[1], legs[1], box[3]] : box
+  }
+
+  /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top` (or `top(x)`), as heavy as the stems
+   *  of the face's own 冊 at `press` of its width. Null where 丨 is excluded or missing. */
+  innerStems(shares, box, foot, top, press) {
+    const upright = this.excluded('丨') ? null : this.glyph('丨')
+    if (!upright) return null
+    // Drawn in beside a neighbour, a stem would bend; the row is spaced whole.
+    const stem = { ...upright, rigid: true }
+    // Weighting draws a part at a power of its scale, so the narrowing is what that power brings to 冊's stem.
+    const C = this.C, kin = !this.excluded('冊') && this.glyph('冊')
+    const lighter = kin ? Math.min(1, this.strokeWidth('冊', 0) / this.strokeWidth('丨', 0)) : 1
+    const half = (stem.box[2] - stem.box[0]) * press * lighter ** (1 / (C.PART_STEMS?.[0] ?? 1)) / 2
+    return shares.map(share => {
+      const x = box[0] + share * (box[2] - box[0])
+      const inner = placed(stem, stem.box, [x - half, foot, x + half, typeof top === 'number' ? top : top(x)], this.ink('丨'), 'glyph 丨')
+      // A bare stem in a box of its own is brought to a freestanding one's width.
+      inner.balanceBox = C.face
       return inner
-    })]
+    })
+  }
+
+  /** A falling stroke over a frame drawn as the short tick the face gives 舟, or null for any other node
+   *  and where the face's 舟 has no cut or is excluded. */
+  headTick(node, region) {
+    const isFrame = child => {
+      if (typeof child === 'string') return TICKED_FRAMES.has(child) || !['罒', '四'].includes(child) && this.sequenceOf(child)?.startsWith('⿴囗') === true
+      if (child[0] === '⿵' || child[0] === '⿴') return isFrame(child[1])
+      if (child[0] !== '⿻' || child.note) return false
+      if (stemPair(child.slice(1))?.way === 'hung') return true
+      const barred = barredFrameParts(child.slice(1))
+      return Boolean(barred && barred.frames.length === 1 && barred.frames[0] !== '凵')
+    }
+    const frame = !this.hosted ? null : tickedFrame(node, isFrame)
+    if (!frame || [node[1], TICK_HOST].some(ch => this.excluded(ch)) || this.forced(node[1])) return null
+    // A stack that is a character the face draws (囟) is that character's glyph, with its head as drawn.
+    // One whose parts are kept apart, or that is being drawn from its parts, takes the tick.
+    const written = keyOf(node), named = this.spelled.has(written) ? null : this.bySequence(written)
+    if (named && !this.separate && !this.expanding.has(named) && this.drawnGlyph(named)) {
+      this.fallen.add(node)
+      return null
+    }
+    const tick = this.cutStroke(TICK), host = this.glyph(TICK_HOST)
+    if (!tick || !host) return null
+    let outer = frame
+    while (outer[0] === '⿵' || outer[0] === '⿴') outer = outer[1]
+    const barred = outer[0] === '⿻' || BARRED_CHARACTERS[outer] !== undefined
+    const reach = barred ? BAR_REACH * (region[2] - region[0]) : 0
+    return seatTick({ region, legs: [region[0] + reach, region[2] - reach], draw: box => this.node(frame, box), tick, host: host.box,
+      ink: this.ink(TICK_HOST), bar: this.strokeWidth(TICK_HOST, 1) })
+  }
+
+  /** Two stems laid over a part whose legs they stand between (`stemPair`), which are otherwise
+   *  spread over its full width and land on the legs. */
+  stemsBetween(children, region) {
+    const found = stemPair(children)
+    if (!found || this.excluded(found.host)) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    // Each operand is one leaf in several strokes, but for a pair written ⿰: two leaves, sharing its strokes.
+    const laid = (own, across) => {
+      const groups = found.first ? [own, across] : [across, own]
+      if (this.separate) groups.forEach((group, i) => {
+        const each = Array.isArray(children[i]) ? group.length / 2 : group.length
+        group.forEach((part, k) => { if (k % each) part.sameLeaf = true })
+      })
+      return groups.flat()
+    }
+    if (found.way === 'legs') {
+      // Four in a row, crossed by one bar; the first of 廾's legs sweeps left (㇓).
+      const bar = this.excluded('一') ? null : this.glyph('一')
+      const press = bar && Math.min(1, w / (bar.box[2] - bar.box[0]))
+      const short = this.fontStyle === 'sans' || this.fontStyle === 'serif' ? 0 : h
+      const outer = bar && this.innerStems([FOUR_LEGS[0], FOUR_LEGS[3]], region, y0, y1, press)
+      const inner = bar && this.innerStems(FOUR_LEGS.slice(1, 3), region, y0 + INNER_SHORT.foot * short, y1 - INNER_SHORT.head * short, press)
+      if (!outer || !inner) return null
+      const row = [outer[0], ...inner, outer[1]]
+      if (found.host === '廾') {
+        // A face with no ㇓ has the same stroke as ㇒.
+        const stroke = ['㇓', '㇒'].find(ch => !this.excluded(ch) && this.glyph(ch))
+        if (!stroke) return null
+        const sweep = this.glyph(stroke)
+        const right = row[0].target[2]
+        row[0] = placed(sweep, sweep.box, [x0, y0, right, y1], this.ink(stroke), `glyph ${stroke}`)
+      }
+      const half = (bar.box[3] - bar.box[1]) / 2, cy = y0 + FOUR_LEGS_BAR * h
+      const crossing = placed(bar, bar.box, [x0, cy - half, x1, cy + half], this.ink('一'), 'glyph 一')
+      // Written ⿰〢〢 and 一, the bar alone is the other operand.
+      return children.includes('一') ? laid(row, [crossing]) : laid([row[0], row[3], crossing], [row[1], row[2]])
+    }
+    const through = found.way === 'through'
+    const under = [x0, y0, x1, through ? y1 - STEM_RISE * h : y1]
+    const host = this.barredFrames(through ? ['冂', '二'] : [found.host, '一'], under)
+    if (!host) return null
+    const frame = [x0 + BAR_REACH * w, y0, x1 - BAR_REACH * w, y1]
+    const press = Math.min(1, (frame[2] - frame[0]) / (host[0].source[2] - host[0].source[0]))
+    const stems = this.innerStems(INNER_STEMS.at, this.between(host[0], frame), y0 + INNER_STEMS.foot * h, through ? y1 : this.hangFrom(host[0]), press)
+    // The bar across ⺆ belongs to 卄, those of 冄 to 冄.
+    if (stems) host[0] = this.clearHook(host[0], stems[1])
+    return stems && (through ? laid(host, stems) : laid(host.slice(0, -1), [...host.slice(-1), ...stems]))
   }
 
   /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
    *  level in equal cells, and each bar runs through every leg and past the outer two, as in 册 and
    *  冄. A character that is such frames and bars already takes the new bars among its own (⿻册一). */
-  barredFrames(children, region) {
-    const found = barredFrameParts(children)
+  barredFrames(children, region, found = barredFrameParts(children)) {
     if (!found || this.excluded('一') || (found.whole && this.excluded(found.whole))) return null
     const bar = this.glyph('一')
     if (!bar) return null
@@ -12891,8 +13132,8 @@ export class Composer {
     const heights = (found.frames[0] === '凵' ? BAR_HEIGHTS_OPEN_ABOVE : BAR_HEIGHTS)[found.bars]
     const wide = [x0, sx]
     // A held bar runs from the middle of one outer leg to the middle of the other.
-    const leg = this.glyph('丨')?.box, inset = leg ? (leg[2] - leg[0]) * HELD_INSET : 0
-    const heldFrom = left + inset, heldWidth = x1 - BAR_REACH * w - inset - heldFrom
+    const leg = this.glyph('丨')?.box, legWidth = leg ? (leg[2] - leg[0]) * Math.min(1, sx) : 0, inset = legWidth * HELD_INSET
+    const heldFrom = left + inset, heldWidth = x1 - BAR_REACH * w - legWidth * HELD_INSET_RIGHT - heldFrom
     const contours = heights.flatMap((share, k) => {
       const cy = y0 + share * h
       const [from, sx] = found.held && k === 0 ? [heldFrom, heldWidth / Math.max(bx1 - bx0, 1)] : wide
@@ -12905,7 +13146,19 @@ export class Composer {
     })
     const bars = derived(bar, contours)
     const crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
+    // Bars in a narrow box keep their length, which reaches both legs.
+    crossing.balanceBox = [bx0, bars.box[1], bx1, bars.box[3]]
+    crossing.lengthOnly = true
+    // The frames of one character (册) are one leaf, and so are the strokes that draw one frame.
+    if (this.separate) drawn.forEach((parts, i) => parts.forEach((part, k) => { if (k || (i && found.whole)) part.sameLeaf = true }))
     return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]
+  }
+
+  /** 𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill `region`. */
+  heldFrame(region) {
+    const [frames, bars] = BARRED_CHARACTERS[BAR_HELD], out = BAR_REACH / (1 - 2 * BAR_REACH) * (region[2] - region[0])
+    return this.barredFrames([], [region[0] - out, region[1], region[2] + out, region[3]],
+      { frames, bars, barsFirst: false, whole: BAR_HELD, held: true })
   }
 
   /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
@@ -13320,16 +13573,19 @@ export class Composer {
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
    *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
-   *  and 1-based indexed occurrences), else what is left of its description, else the second
-   *  operand cut out of it. */
+   *  and 1-based indexed occurrences), else what is left of its description, else the glyph
+   *  without the strokes most like it (`erased`). */
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
     const index = takenIndex(node)
     if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
-      const native = this.pigStroke(region)
+      // The left-falling stroke of 𧰧, which every face leaves out alike.
+      const native = this.pigStroke(region) ?? this.less(children, region, 2)
       if (native) return native
     }
-    const left = this.remainder(node, region, atRoot) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
+    // A stroke named once in the character goes from its own outlines, and the rest keeps its shape.
+    const own = index === 0 && typeof children[1] === 'string' && strokesOf(children[1])?.length === 1 ? this.less(children, region, 0) : null
+    const left = own ?? this.toldAs(node, () => this.remainder(node, region, atRoot)) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
       ?? (index === 0 ? this.lessFree(children, region) : null)
     if (left) {
       // One part stands for every leaf of the subtraction. Of several, which leaf each draws is not
@@ -13337,12 +13593,322 @@ export class Composer {
       for (const p of left) p.leafSpan = left.length === 1 ? leafTexts(node).length : 0
       return left
     }
-    // A character with no description the part can be found in: the part is laid over it and cut out.
-    this.approximate.add(SUBTRACT)
-    const out = this.node(children[0], region, atRoot)
-    const cut = this.node(children[1], region)
-    for (const p of cut) p.cut = true
-    return [...out, ...cut]
+    if (leafTexts(node).some(isEmpty)) {
+      // A description still being written shows the slot left to fill.
+      this.approximate.add(SUBTRACT)
+      return [...this.node(children[0], region, atRoot), ...this.node(children[1], region).filter(p => p.empty !== undefined)]
+    }
+    const out = this.toldAs(node, () => this.erased(node, region, atRoot))
+    for (const p of out) p.leafSpan = out.length === 1 ? leafTexts(node).length : 0
+    return out
+  }
+
+  /** What has been noted of the drawing so far; calling the result forgets what a drawing given up noted since. */
+  drawingState() {
+    const lists = ['columns', 'spaced', 'interlocked', 'joints', 'sweeps'].map(name => [name, [...this[name]]])
+    const sets = ['approximate', 'missingGlyphs', 'nativeEnclosures'].map(name => [name, new Set(this[name])])
+    const maps = ['subtractions', 'resolutions'].map(name => [name, new Map(this[name])])
+    return () => { for (const [name, held] of [...lists, ...sets, ...maps]) this[name] = held }
+  }
+
+  /** `draw` with what it took out of the parts of `node` told of `node` itself, unless they were written so. */
+  toldAs(node, draw) {
+    const before = new Map(this.subtractions), out = draw()
+    const inner = [...this.subtractions.values()].filter(at => !before.has(at.sequence) && !this.writtenKey.includes(at.sequence))
+    if (!inner.length) return out
+    for (const at of inner) this.subtractions.delete(at.sequence)
+    const own = this.writtenKey.includes(keyOf(node)) && this.subtractions.has(keyOf(node))
+    if (!own) this.tookOut(node, ['none', 'cut', 'similar', 'exact'].find(how => inner.some(at => at.how === how)), inner.map(at => at.took).join(''))
+    return out
+  }
+
+  /** Tell what a subtraction took out where it is not the part as written: `how` is `similar` for a
+   *  stroke or part like it, `cut` for a place in the ink where it would sit, `none` where nothing went. */
+  tookOut(node, how, took) {
+    // A character written out while drawing (𧰧 as ㇯豕㇒) is told as it was written.
+    const encoded = at => {
+      if (!Array.isArray(at)) return at
+      const name = this.spelled.has(keyOf(at)) ? null : this.bySequence(keyOf(at))
+      return name ?? mapOperands(at, encoded)
+    }
+    const own = keyOf(node), sequence = this.writtenKey.includes(own) ? own : keyOf(mapOperands(node, encoded))
+    this.subtractions.set(sequence, { sequence, how, took })
+    if (how !== 'exact') this.approximate.add(SUBTRACT)
+  }
+
+  /**
+   * ㇯ where the character's record does not name the part once and for all. Its strokes are looked for in the
+   * character, then in each component of its description, down to their strokes: first by name, then by
+   * the shape of the contours, then in the ink. Only a part that is no few strokes, or that is
+   * nowhere in the ink, is cut out where its own outline sits best.
+   * @param {any[]} node @param {number[]} region @param {boolean} [atRoot] @returns {any[]}
+   */
+  erased(node, region, atRoot = false) {
+    const taken = [], indices = []
+    let base = node
+    while (Array.isArray(base) && base[0] === SUBTRACT) { taken.push(base[2]); indices.push(takenIndex(base) || 0); base = base[1] }
+    const indexed = indices.some(Boolean)
+    const char = typeof base === 'string' ? base : this.spelled.has(keyOf(base)) ? null : this.bySequence(keyOf(base))
+    const wanted = taken.map(part => strokesOf(part) ?? this.strokesIn(part))
+    const strokes = wanted.every(Boolean) ? wanted.flat() : null
+    const glyph = char && !this.excluded(char) ? this.glyph(char) : null
+    const grass = glyph && taken.length === 1 && GRASS.has(taken[0]) ? withoutGrass(glyph, true) : null
+    if (grass?.length) return [placed(derived(glyph, grass, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
+    if (glyph && indexed && strokes?.length === 1) {
+      const named = namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { index: indices[0] })
+      const part = this.hosted && named && withoutNamed(glyph, named, this.stem0[1][0] * 0.4)
+      if (part) return [placed(part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
+    }
+    if (glyph && strokes && !indexed) for (const by of ['name', 'shape', 'ink']) {
+      const left = this.erase(char, strokes, by)
+      if (!left) continue
+      this.tookOut(node, left.how, left.took)
+      return [placed(left.part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
+    }
+    // A character the face draws from its description (Fangsong 帀 as ⿱一巾) gives the part up there.
+    const sequence = !glyph && typeof base === 'string' && !this.excluded(base) ? this.sequenceOf(base) : null
+    let tree = Array.isArray(base) ? base : null
+    if (sequence && sequence !== base) try { tree = this.parse(sequence) } catch { /* drawn some other way */ }
+    if (Array.isArray(tree) && tree[0] !== SUBTRACT) {
+      let rest = tree, held = true
+      for (let k = taken.length - 1; k >= 0 && held; k--) [rest, held] = this.without(rest, keyOf(taken[k]), taken[k], indices[k])
+      if (held && rest !== null && leafTexts(rest).some(leaf => leaf !== EMPTY)) return this.opened(rest, region, atRoot)
+    }
+    if (Array.isArray(base)) {
+      // Written out: the last operand that holds the part gives it.
+      const lent = !indexed && strokes && this.lentStroke(base, strokes)
+      if (lent) { this.tookOut(node, lent.how, lent.took); return this.node(lent.tree, region, atRoot) }
+    }
+    // Of several strokes, each goes from the last operand that has it (the hook of 𡨴 is 亅, its bar the foot of 皿).
+    const peeled = !indexed && strokes && strokes.length > 1 && Array.isArray(tree) && tree[0] !== SUBTRACT ? this.peeled(tree, strokes) : null
+    if (peeled) { this.tookOut(node, peeled.how, peeled.took); return this.node(peeled.tree, region, atRoot) }
+    const whole = glyph ? [placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)] : this.node(base, region, atRoot).map(p => ({ ...p }))
+    const thin = this.stem0[1][0] * 0.4
+    let gone = ''
+    for (const [k, part] of taken.entries()) {
+      // An index past every like part names nothing to take.
+      if (indices[k]) continue
+      const back = this.drawingState()
+      let own
+      try { own = this.node(part, this.face).filter(p => p.empty === undefined && p.part?.contours.length) } finally { back() }
+      if (!own.length || !whole.length) continue
+      const drawn = partIn(own), at = whole.reduce((best, p) => p.part?.contours.length > (best.part?.contours.length ?? 0) ? p : best)
+      const left = carve(at.part, seated(at.part, drawn), thin)
+      if (left) { at.part = left; gone += keyOf(part) }
+    }
+    this.tookOut(node, gone ? 'cut' : 'none', gone)
+    return whole
+  }
+
+  /** The plain strokes a character's description leads to, last first, or null. @param {any} part @returns {string[] | null} */
+  strokesIn(part, depth = SUBTRACT_DEPTH) {
+    const known = strokesOf(part)
+    if (known || depth === 0) return known
+    let tree = part
+    if (typeof part === 'string') {
+      const sequence = this.sequenceOf(part)
+      if (!sequence || sequence === part) return null
+      try { tree = this.parse(sequence) } catch { return null }
+    }
+    if (!Array.isArray(tree) || tree[0] === SUBTRACT) return null
+    const each = tree.slice(1).map(child => this.strokesIn(child, depth - 1))
+    return each.every(Boolean) ? each.reverse().flat() : null
+  }
+
+  /**
+   * A character's glyph without `strokes`, looked for `by` name, shape or ink in the character itself
+   * and then in the components of its description, last written first; the component is drawn from
+   * its own glyph in its place, the rest from the character's outlines.
+   * @param {string} char @param {string[]} strokes @param {string} by @param {number} [depth] @param {boolean} [first] Whether the first of several alike goes, as a description counts them.
+   * @returns {{ part: any, how: string, took: string } | null}
+   */
+  erase(char, strokes, by, depth = SUBTRACT_DEPTH, first = false) {
+    const glyph = this.excluded(char) ? null : this.glyph(char)
+    if (!glyph) return null
+    const thin = this.stem0[1][0] * 0.4
+    const own = () => {
+      if (by === 'name') {
+        const found = this.hosted && namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { first })
+        const part = found && withoutNamed(glyph, found, thin)
+        return part ? { part, how: found.every(at => at.how === 'exact') ? 'exact' : 'similar', near: found.some(at => at.near), took: found.map(at => at.name.replace(/@(\d+)$/, '[$1]')).join('') } : null
+      }
+      const found = by === 'shape' ? shapedStrokes(glyph, strokes, first) : inkStrokes(glyph, strokes, this.stem0[0][0], first)
+      const whole = found?.flatMap(at => at.at ?? [])
+      const part = !found ? null : whole.length ? withoutNamed(glyph, [{ touches: whole, cut: null }], thin) : carve(glyph, joined(found.map(at => at.gone)), thin)
+      return part ? { part, how: found[0].how, near: true, took: found.map(at => at.took).join('') } : null
+    }
+    return own() ?? (depth > 0 ? this.eraseWithin(char, glyph, strokes, by, depth) : null)
+  }
+
+  /** `erase` in the components of a character. */
+  eraseWithin(char, glyph, strokes, by, depth) {
+    const sequence = this.sequenceOf(char)
+    if (!sequence || sequence.startsWith(SUBTRACT)) return null
+    let tree
+    try { tree = this.parse(sequence) } catch { return null }
+    if (!Array.isArray(tree)) return null
+    for (let i = tree.length - 1; i > 0; i--) {
+      const child = tree[i], name = typeof child === 'string' ? child : this.bySequence(keyOf(child))
+      if (!name || name === char || strokesOf(name)) continue
+      const entry = this.hostsOf(keyOf(child), this.slot(tree[0], i - 1), true).find(h => h.h === char && h.k)
+      if (!entry) continue
+      const left = this.erase(name, strokes, by, depth - 1)
+      if (!left) continue
+      const from = this.glyph(name).box, piece = this.pieceOf(entry), room = tightBox(piece)
+      const part = derived(glyph, [...glyph.contours.filter((_, k) => !entry.k.includes(k)), ...carried(left.part, from, room, Boolean(glyph.reverse))], glyph.box)
+      return { ...left, part, took: `${name}${left.took}` }
+    }
+    return null
+  }
+
+  /** A description with each of `strokes` taken out of the last operand that is it or holds it, or null.
+   *  @returns {{ tree: any, how: string, took: string } | null} */
+  peeled(tree, strokes) {
+    let rest = tree, how = 'exact', took = ''
+    const take = (at, stroke, depth = SUBTRACT_DEPTH) => {
+      if (typeof at === 'string') {
+        if (isEmpty(at)) return null
+        const known = strokesOf(at)
+        if (known) return known.length === 1 && sameStroke(known[0], stroke) ? { tree: null, how: 'exact', took: at } : null
+        for (const by of ['name', 'shape', 'ink']) {
+          const left = this.erase(at, [stroke], by)
+          if (left) return { ...left, tree: [SUBTRACT, at, stroke] }
+        }
+        // A component the face has no glyph for is looked into where it is drawn from its own description.
+        const sequence = depth > 0 && !this.excluded(at) && !this.glyph(at) ? this.sequenceOf(at) : null
+        if (!sequence || sequence === at) return null
+        try { at = this.parse(sequence) } catch { return null }
+        if (!Array.isArray(at)) return null
+        depth--
+      }
+      if (at[0] === SUBTRACT && !at.note) {
+        // Another stroke of an operand that has given one: they are looked for together.
+        const gone = [stroke]
+        let from = at
+        for (; Array.isArray(from) && from[0] === SUBTRACT && !from.note; from = from[1]) gone.unshift(from[2])
+        if (typeof from !== 'string' || !gone.every(part => strokesOf(part)?.length === 1)) return null
+        for (const by of ['name', 'shape', 'ink']) {
+          const left = this.erase(from, gone, by)
+          if (left) return { ...left, took: stroke, tree: [SUBTRACT, at, stroke] }
+        }
+        return null
+      }
+      // Mirrored or turned, an operand's strokes are others.
+      if (at[0] === SUBTRACT || at.note || at.length === 2) return null
+      for (let i = at.length - 1; i > 0; i--) {
+        const left = take(at[i], stroke, depth)
+        if (!left) continue
+        const kept = [...at.slice(1, i), ...(left.tree === null ? [] : [left.tree]), ...at.slice(i + 1)]
+        if (kept.length === at.length - 1) return { ...left, tree: [at[0], ...kept] }
+        // One operand fewer: a row or stack of three goes on as one of two.
+        const op = kept.length === 2 ? { '⿲': '⿰', '⿳': '⿱' }[at[0]] : null
+        return kept.length === 1 ? { ...left, tree: kept[0] } : op ? { ...left, tree: [op, ...kept] } : null
+      }
+      return null
+    }
+    for (const stroke of strokes) {
+      const left = Array.isArray(rest) ? take(rest, stroke) : null
+      if (!left || left.tree === null) return null
+      rest = left.tree
+      took += left.took
+      how = ['cut', 'similar', 'exact'].find(name => name === how || name === left.how)
+    }
+    return { tree: rest, how, took }
+  }
+
+  /** A description with the strokes taken out of the last operand that names them, else of the last
+   *  that draws them, or null. @returns {{ tree: any[], how: string, took: string } | null} */
+  lentStroke(tree, strokes) {
+    for (const by of ['name', 'shape', 'ink']) {
+      const search = at => {
+        if (typeof at === 'string') {
+          const left = isEmpty(at) || strokesOf(at) ? null : this.erase(at, strokes, by)
+          return left && { ...left, tree: strokes.reduce((rest, stroke) => [SUBTRACT, rest, stroke], at) }
+        }
+        if (at[0] === SUBTRACT) return null
+        for (let i = at.length - 1; i > 0; i--) {
+          const left = search(at[i])
+          if (left) return { ...left, tree: Object.assign([...at.slice(0, i), left.tree, ...at.slice(i + 1)], at.note ? { note: at.note } : {}) }
+        }
+        return null
+      }
+      const found = search(tree)
+      if (found) return found
+    }
+    return null
+  }
+
+  /**
+   * A description whose operands hold a subtraction, where a character is written the same without it
+   * (愼 for ⿰忄㇯眞丶): that character's own outlines, the strokes gone from the operand they are taken
+   * out of. Null where the character's record does not name them inside that operand.
+   * @param {any} node @param {number[]} region
+   */
+  lessNative(node, region) {
+    if (!this.hosted || !Array.isArray(node) || node.note || node[0] === SUBTRACT || !node.slice(1).some(child => Array.isArray(child) && child[0] === SUBTRACT)) return null
+    const baseOf = child => { while (Array.isArray(child) && child[0] === SUBTRACT) child = child[1]; return child }
+    const plain = [node[0], ...node.slice(1).map(baseOf)], char = this.spelled.has(keyOf(plain)) ? null : this.bySequence(keyOf(plain))
+    if (!char || this.excluded(char) || subtracts(plain)) return null
+    const glyph = this.glyph(char), record = this.glyphRecord(char)
+    if (!glyph || !record || !this.own(char)) return null
+    const names = listing(record, glyph.contours.length, cut => partOf(cut).contours), frame = fitted(glyph.box, region, this.C.STRETCH), out = [], told = []
+    for (let i = 1; i < node.length; i++) {
+      const entry = this.hostsOf(keyOf(plain[i]), this.slot(node[0], i - 1), true).find(h => h.h === char && h.k)
+      if (!entry) return null
+      const piece = this.pieceOf(entry)
+      let part = piece
+      if (node[i] !== plain[i]) {
+        const taken = []
+        let at = node[i]
+        for (; Array.isArray(at) && at[0] === SUBTRACT; at = at[1]) { if (at.note) return null; taken.push(at[2]) }
+        const strokes = taken.map(strokesOf)
+        if (!strokes.every(Boolean)) return null
+        // Of several alike the one goes that goes where the operand stands alone.
+        const first = typeof plain[i] === 'string' && taken.every(part => this.count(plain[i], keyOf(part)) > 0)
+        const found = namedStrokes(names, strokes.flat(), glyph.contours, { allowed: touches => touches.every(k => entry.k.includes(k)), first })
+        const inside = derived(glyph, entry.k.map(k => glyph.contours[k]), piece.box)
+        part = found && withoutNamed(inside, found.map(at => ({ ...at, touches: at.touches.map(k => entry.k.indexOf(k)) })), this.stem0[1][0] * 0.4)
+        if (!part) return null
+        part = derived(glyph, part.contours, piece.box)
+        if (!first || found.some(at => at.near)) told.push([node[i], found])
+      }
+      out.push(Object.assign(placed(part, piece.box, mapped(piece.box, glyph.box, frame), this.ink(char), `host ${char}`),
+        node[i] === plain[i] ? {} : { leafSpan: leafTexts(node[i]).length }))
+    }
+    for (const [at, found] of told) this.tookOut(at, found.every(f => f.how === 'exact') ? 'exact' : 'similar', found.map(f => f.stroke).join(''))
+    return out
+  }
+
+  /**
+   * A row or stack whose operands hold a subtraction, laid out as it is with those operands whole
+   * (⿰忄眞 for ⿰忄㇯眞丶), so that what stands beside keeps its form. Null where an operand is not one
+   * part of its own glyph there.
+   * @param {any} node @param {number[]} region @param {boolean} [atRoot]
+   */
+  lessSeated(node, region, atRoot = false) {
+    if (!this.hosted || !Array.isArray(node) || node.note || !'⿰⿱⿲⿳'.includes(node[0])) return null
+    const less = child => Array.isArray(child) && child[0] === SUBTRACT
+    if (!node.slice(1).some(less) || leafTexts(node).some(isEmpty)) return null
+    const plain = [node[0], ...node.slice(1).map(child => { while (less(child)) child = child[1]; return child })]
+    if (plain.slice(1).some((child, i) => less(node[i + 1]) && typeof child !== 'string')) return null
+    const back = this.drawingState()
+    const seated = () => {
+      const parts = this.node(plain, region, atRoot)
+      if (parts.length !== plain.length - 1) return null
+      const out = []
+      for (const [i, part] of parts.entries()) {
+        const child = node[i + 1]
+        if (!less(child)) { out.push(part); continue }
+        const left = part.origin === `glyph ${plain[i + 1]}` ? this.subtracted(child, part.target, false) : null
+        if (left?.length !== 1 || left[0].origin !== part.origin || left[0].source.some((v, k) => Math.abs(v - part.source[k]) > 1)) return null
+        out.push({ ...part, part: left[0].part, leafSpan: leafTexts(child).length })
+      }
+      return out
+    }
+    let out = null
+    try { out = seated() } catch (error) { if (!(error instanceof LookupError)) throw error }
+    if (!out) back()
+    return out
   }
 
   /**
@@ -13407,6 +13973,19 @@ export class Composer {
     // left of its description, as `Composer._without` has it.
     const named = taken.length === 1 ? this.less([base, taken[0][0]], region ?? this.face, taken[0][1]) : null
     if (named) return named
+    // A stroke of the character's own goes from its outlines, and the rest keeps its shape.
+    const strokes = taken.map(([part, index]) => index === 0 ? strokesOf(part) : null)
+    if (strokes.every(Boolean)) for (const by of ['name', 'shape']) {
+      const left = this.erase(base, strokes.reverse().flat(), by, 0, true)
+      // Of strokes named alike the first is the one a description without an index means.
+      if (left?.near) this.tookOut(node, left.how, left.took)
+      if (left) return [placed(left.part, glyph.box, frame, this.ink(base), `glyph ${base}`)]
+    }
+    return this.opened(tree, region, atRoot)
+  }
+
+  /** What is left of a description, the place of each part taken out (null) left empty. */
+  opened(tree, region, atRoot) {
     /** @param {any} at @returns {any} */
     const open = at => at === null ? GONE : Array.isArray(at) ? mapOperands(at, open) : at
     return this.node(open(tree), region, atRoot).filter(part => !Number.isNaN(part.empty))

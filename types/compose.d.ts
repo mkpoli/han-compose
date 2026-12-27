@@ -121,6 +121,14 @@ export declare class Composer {
     expanding: Set<any>;
     beside: WeakSet<WeakKey>;
     approximate: Set<any>;
+    /** The sequence being drawn, as `keyOf` writes it. */
+    writtenKey: string;
+    /** What each subtraction took out where its record does not name the part once (`tookOut`). @type {Map<string, { sequence: string, how: 'exact' | 'similar' | 'cut' | 'none', took: string }>} */
+    subtractions: Map<string, {
+        sequence: string;
+        how: 'exact' | 'similar' | 'cut' | 'none';
+        took: string;
+    }>;
     coverCache: Map<any, any>;
     missingGlyphs: Set<any>;
     pyramids: WeakMap<WeakKey, any>;
@@ -569,6 +577,10 @@ export declare class Composer {
      *  node is an axis or an enclosure this layout splits without approximation. A description this
      *  dense has no designed host forms; drawn in place, its parts overlap each other. */
     cellsFor(tree: any, marks?: string): boolean;
+    /** The shares of a row's width where single parts stand beside a dense one (月 beside 戊 round ten
+     *  parts): each takes a little less than the width the font usually gives it on that side, and no
+     *  more than an equal share; the rest goes to the dense parts. Null for any other row. */
+    sideShares(kids: any): any;
     /** The parts of `tree` drawn in cells: one glyph (or empty slot) per leaf, in a cell its operator
      *  gives it. An alignment axis below the top shares its cells by the ink of its parts, or by leaf
      *  count when it holds an empty slot; an enclosure always shares by leaf count. Parts keep the
@@ -1865,10 +1877,36 @@ export declare class Composer {
     /** One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one with
      *  no 𦉫 sets two stems (丨) in 冂. Null where the glyphs are excluded or missing. */
     barredFrame(ch: any, box: any): any;
+    /** `frame` with the hook of its right leg drawn in to stop short of the stem beside it, as in 冊. */
+    clearHook(frame: any, stem: any): any;
+    /** How wide the face draws the uprights (`axis` 0) or the bars (1) of the glyph of `ch`. */
+    strokeWidth(ch: any, axis: any): any;
+    /** The height at which a stem at `x` hangs from the top bar of `frame`: inside the bar, whose top a brush
+     *  draws rising to the right. */
+    hangFrom(frame: any): (x: any) => number;
+    /** `box` from the outer edge of one leg of `frame` to that of the other. */
+    between(frame: any, box: any): any;
+    /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top` (or `top(x)`), as heavy as the stems
+     *  of the face's own 冊 at `press` of its width. Null where 丨 is excluded or missing. */
+    innerStems(shares: any, box: any, foot: any, top: any, press: any): any;
+    /** A falling stroke over a frame drawn as the short tick the face gives 舟, or null for any other node
+     *  and where the face's 舟 has no cut or is excluded. */
+    headTick(node: any, region: any): any;
+    /** Two stems laid over a part whose legs they stand between (`stemPair`), which are otherwise
+     *  spread over its full width and land on the legs. */
+    stemsBetween(children: any, region: any): any;
     /** Frames open to one side, crossed by horizontal bars (⿻⿰冂冂𠄠, the left of 𠛹): the frames stand
      *  level in equal cells, and each bar runs through every leg and past the outer two, as in 册 and
      *  冄. A character that is such frames and bars already takes the new bars among its own (⿻册一). */
-    barredFrames(children: any, region: any): any[] | null;
+    barredFrames(children: any, region: any, found?: {
+        frames: any;
+        bars: any;
+        barsFirst: boolean;
+        whole: any;
+        held: boolean;
+    } | null): any[] | null;
+    /** 𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill `region`. */
+    heldFrame(region: any): any[] | null;
     /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
      *  two stacked dots along the left sweep and two stacked ticks along the right sweep, drawn from
      *  each face's own 人 and 丷 contours so the four dots never pile on top of each other. */
@@ -1958,9 +1996,93 @@ export declare class Composer {
     })[] | null;
     /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
      *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
-     *  and 1-based indexed occurrences), else what is left of its description, else the second
-     *  operand cut out of it. */
-    subtracted(node: any, region: any, atRoot: any): any[];
+     *  and 1-based indexed occurrences), else what is left of its description, else the glyph
+     *  without the strokes most like it (`erased`). */
+    subtracted(node: any, region: any, atRoot: any): any;
+    /** What has been noted of the drawing so far; calling the result forgets what a drawing given up noted since. */
+    drawingState(): () => void;
+    /** `draw` with what it took out of the parts of `node` told of `node` itself, unless they were written so. */
+    toldAs(node: any, draw: any): any;
+    /** Tell what a subtraction took out where it is not the part as written: `how` is `similar` for a
+     *  stroke or part like it, `cut` for a place in the ink where it would sit, `none` where nothing went. */
+    tookOut(node: any, how: any, took: any): void;
+    /**
+     * ㇯ where the character's record does not name the part once and for all. Its strokes are looked for in the
+     * character, then in each component of its description, down to their strokes: first by name, then by
+     * the shape of the contours, then in the ink. Only a part that is no few strokes, or that is
+     * nowhere in the ink, is cut out where its own outline sits best.
+     * @param {any[]} node @param {number[]} region @param {boolean} [atRoot] @returns {any[]}
+     */
+    erased(node: any[], region: number[], atRoot?: boolean): any[];
+    /** The plain strokes a character's description leads to, last first, or null. @param {any} part @returns {string[] | null} */
+    strokesIn(part: any, depth?: number): string[] | null;
+    /**
+     * A character's glyph without `strokes`, looked for `by` name, shape or ink in the character itself
+     * and then in the components of its description, last written first; the component is drawn from
+     * its own glyph in its place, the rest from the character's outlines.
+     * @param {string} char @param {string[]} strokes @param {string} by @param {number} [depth] @param {boolean} [first] Whether the first of several alike goes, as a description counts them.
+     * @returns {{ part: any, how: string, took: string } | null}
+     */
+    erase(char: string, strokes: string[], by: string, depth?: number, first?: boolean): {
+        part: any;
+        how: string;
+        took: string;
+    } | null;
+    /** `erase` in the components of a character. */
+    eraseWithin(char: any, glyph: any, strokes: any, by: any, depth: any): {
+        how: string;
+        part: {
+            contours: any[];
+            box: number[];
+        };
+        took: string;
+    } | null;
+    /** A description with each of `strokes` taken out of the last operand that is it or holds it, or null.
+     *  @returns {{ tree: any, how: string, took: string } | null} */
+    peeled(tree: any, strokes: any): {
+        tree: any;
+        how: string;
+        took: string;
+    } | null;
+    /** A description with the strokes taken out of the last operand that names them, else of the last
+     *  that draws them, or null. @returns {{ tree: any[], how: string, took: string } | null} */
+    lentStroke(tree: any, strokes: any): {
+        tree: any[];
+        how: string;
+        took: string;
+    } | null;
+    /**
+     * A description whose operands hold a subtraction, where a character is written the same without it
+     * (愼 for ⿰忄㇯眞丶): that character's own outlines, the strokes gone from the operand they are taken
+     * out of. Null where the character's record does not name them inside that operand.
+     * @param {any} node @param {number[]} region
+     */
+    lessNative(node: any, region: number[]): (({
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    } & {
+        leafSpan?: undefined;
+    }) | ({
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    } & {
+        leafSpan: number;
+    }))[] | null;
+    /**
+     * A row or stack whose operands hold a subtraction, laid out as it is with those operands whole
+     * (⿰忄眞 for ⿰忄㇯眞丶), so that what stands beside keeps its form. Null where an operand is not one
+     * part of its own glyph there.
+     * @param {any} node @param {number[]} region @param {boolean} [atRoot]
+     */
+    lessSeated(node: any, region: number[], atRoot?: boolean): any[] | null;
     /**
      * What is left of a character when parts are taken out of it (㇯馬灬, ㇯㇯卿𠂎卩, ㇯[1]王一), drawn from the
      * character's own outlines: each part that stays is the cut the export made of it in that
@@ -1974,6 +2096,8 @@ export declare class Composer {
      * @returns {any[] | null}
      */
     remainder(node: any[], region: number[], atRoot?: boolean): any[] | null;
+    /** What is left of a description, the place of each part taken out (null) left empty. */
+    opened(tree: any, region: any, atRoot: any): any;
     /**
      * A description with a part written `key` taken out, as [description, whether it was found, how
      * many more to pass]: the parts written `key` are counted in reading order, into the characters

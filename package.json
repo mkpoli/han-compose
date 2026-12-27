@@ -193,6 +193,7 @@
       "default": "./src/document-view.js"
     },
     "./package.json": "./package.json",
+    "./exports.json": "./examples/font-mixer/exports.json",
     "./normalization": {
       "types": "./types/normalization.d.ts",
       "default": "./src/normalization.js"
@@ -324,5 +325,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "9cf89ce2bfd682484b5c66694e23796cedf2c57b"
+  "gitHead": "87574c3773d441d1eb6f8220a38ae0d9c4a3855c"
 }

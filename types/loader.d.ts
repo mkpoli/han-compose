@@ -123,5 +123,10 @@ export declare function compose(source: any, sequence: any, { exclude, face, sep
     origins: any;
     kanjivg: any;
     approximate: any[];
+    subtractions?: {
+        sequence: string;
+        how: 'exact' | 'similar' | 'cut' | 'none';
+        took: string;
+    }[] | undefined;
     cells?: boolean | undefined;
 }>;

@@ -30,5 +30,10 @@ export declare function composeMixed(sources: Partial<Record<FontStyle, Paramete
     origins: any;
     kanjivg: any;
     approximate: any[];
+    subtractions?: {
+        sequence: string;
+        how: 'exact' | 'similar' | 'cut' | 'none';
+        took: string;
+    }[] | undefined;
     cells?: boolean | undefined;
 }>;
