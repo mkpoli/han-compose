@@ -5420,11 +5420,14 @@ export class Composer {
           return y > 0.40 ? x > 0.62 : y > 0.20 && x > 0.52 && x < 0.86
         })
       })) continue
+      const keep = new Set([sweepIdx, ...left.map(x => x.i)])
+      const part = derived(host, host.contours.filter((_, i) => keep.has(i)))
+      // A low component host (Serif 龰 for 人) cannot supply a full-height ⿺ frame.
+      // Compare native heights so nested cells and naturally short frames keep their scale.
+      if (part.box[3] - part.box[1] < 0.7 * (own.box[3] - own.box[1])) continue
       const room = union(inner.map(x => x.b))
       const roomArea = (room[2] - room[0]) * (room[3] - room[1])
       if (!best || roomArea > best.roomArea) {
-        const keep = new Set([sweepIdx, ...left.map(x => x.i)])
-        const part = derived(host, host.contours.filter((_, i) => keep.has(i)))
         best = { host, h: h.h, part, room, roomArea }
       }
     }
