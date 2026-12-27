@@ -37,7 +37,7 @@ import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import { mianTuBase, mianTuCanonical, mianTuParts } from './mian-tu-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
+import { aspectOf, drawingOf, HOLLOWS, kept as strokesHeld, PEERS as STROKE_PEERS, refoldedDrawing } from './stroke-check.js'
 import { compatibilityIdeograph, grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
@@ -9718,7 +9718,8 @@ export class Composer {
       if (!verdicts.has(key)) {
         const others = peers.filter(p => p.host !== host).slice(0, STROKE_PEERS).map(p => p.piece)
         // A piece with no outlines read is left to the checks that know it.
-        verdicts.set(key, piece.contours.length === 0 || strokesHeld(piece, own, others, drawingOf, aspectOf(piece), rule))
+        verdicts.set(key, piece.contours.length === 0 || strokesHeld(piece, own, others, drawingOf, aspectOf(piece), rule,
+          HOLLOWS[place] ?? null, refoldedDrawing))
       }
       return verdicts.get(key)
     }).map(({ row }) => row)

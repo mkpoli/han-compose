@@ -3947,7 +3947,8 @@ class Composer:
             glyph = self.font.glyph(operand)
         own = glyph if glyph is not None and glyph.contours else None
         return stroke_check.kept(piece, own, others, _stroke_drawing, _aspect_of(piece),
-                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE)
+                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE,
+                                 stroke_check.HOLLOWS.get(place), _refolded_drawing)
 
     def _fellows(self, place: str, operand: str) -> list[tuple[str, np.ndarray, Part]]:
         """Up to `TYPICAL_HOSTS` pieces of an operand in a place, one per host, cut without the checks
@@ -11607,6 +11608,12 @@ def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
     if len(_stroke_drawings) > STROKE_DRAWINGS:
         _stroke_drawings.popitem(last=False)
     return drawing
+
+
+def _refolded_drawing(part: Part, key: int, moves) -> stroke_check.Drawing:
+    """`_stroke_drawing` of a surround with the hollow it leaves moved as `moves` says."""
+    rings = stroke_check.folded(_rings(part.contours, [c.light for c in part.contours], steps=2), part.box, moves)
+    return stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
 
 
 def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bool:

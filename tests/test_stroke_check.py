@@ -122,3 +122,48 @@ def test_a_piece_has_no_vote_from_another_cut_of_its_own_host(monkeypatch):
     assert compose._stroke_sign(piece) != compose._stroke_sign(compose.Part(whole))
     assert c._strokes_kept(piece, "B", "貝")
     assert not c._strokes_kept(piece, "B", "貝", "甲")
+
+
+def cover(head, *, leg=0, extra=(), left=100):
+    """A 虍-like surround `head` high in a box 1000 high: a roof, a leg down its left, and a bar and a
+    stem that hang from the roof, with `extra` strokes."""
+    top = 900
+    return compose.Part([rect(left, top - W, 900, top), rect(left, -100 + leg, left + W, top),
+                         rect(300, top - head, 850, top - head + W), rect(500, top - head, 500 + W, top), *extra])
+
+
+RULE = (compose.TYPICAL_FEW, compose.TYPICAL_AGREE, compose.TYPICAL_SHARE)
+
+
+def refolded(part, key, moves):
+    rings = stroke_check.folded(compose._rings(part.contours, [c.light for c in part.contours], steps=2), part.box, moves)
+    return stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
+
+
+def surround_kept(piece, others, place="⿸0"):
+    return stroke_check.kept(piece, None, others, drawing, compose._aspect_of(piece), *RULE,
+                             stroke_check.HOLLOWS.get(place), refolded)
+
+
+def test_a_surround_with_a_lower_head_agrees_with_its_fellows():
+    others = [cover(350) for _ in range(5)]
+    assert not surround_kept(cover(500), others, "⿰0")
+    assert surround_kept(cover(500), others)
+    assert surround_kept(cover(270), others)
+
+
+def test_a_surround_that_lost_or_took_a_stroke_is_still_left_out():
+    others = [cover(350) for _ in range(5)]
+    lost = cover(500)
+    lost = compose.Part(lost.contours[:2] + lost.contours[3:])
+    assert not surround_kept(lost, others)
+    # 虖 cut with the bar of 乎: a stroke across the foot of the hollow.
+    assert not surround_kept(cover(500, extra=[rect(250, 0, 900, W)]), others)
+
+
+def test_the_hollow_of_a_surround():
+    mask = drawing(cover(500), 0).mask
+    left, top, right, bottom = stroke_check.hollow(mask, stroke_check.HOLLOWS["⿸0"])
+    assert abs(left - W / 800) < 0.03 and abs(top - 0.5) < 0.03 and (right, bottom) == (1.0, 1.0)
+    assert stroke_check.hollow(np.ones((64, 64), bool), (2, 2)) is None
+    assert stroke_check.hollow(np.zeros((64, 64), bool), (2, 2)) is None
