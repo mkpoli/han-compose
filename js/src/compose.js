@@ -169,6 +169,8 @@ const siblingForm = (part, form, place) => {
 /** The most cuts of a hook frame a face can export and still leave the drawing without one that fits:
  *  faces export 13 or more of 鬼, which beat a borrowed frame, and at most 3 of the others. */
 const FEW_CUTS = 3
+/** The least height of a lower-left frame cut from another character, in heights of its own glyph. */
+const FRAME_HEIGHT = 0.7
 
 /** The share of a component's own outline points under which a cut with fewer outlines is a scrap of it.
  *  Sound cuts of 77 common components keep 0.36 or more in all six faces; the scraps keep 0.32 or less. */
@@ -5565,13 +5567,14 @@ export class Composer {
           return y > 0.40 ? x > 0.62 : y > 0.20 && x > 0.52 && x < 0.86
         })
       })) continue
+      const keep = new Set([sweepIdx, ...left.map(x => x.i)])
+      const part = derived(host, host.contours.filter((_, i) => keep.has(i)))
+      // A host that draws the frame in one half of itself (人 at the foot of 龰) lends none as tall as
+      // the glyph.
+      if (part.box[3] - part.box[1] < FRAME_HEIGHT * (own.box[3] - own.box[1])) continue
       const room = union(inner.map(x => x.b))
       const roomArea = (room[2] - room[0]) * (room[3] - room[1])
-      if (!best || roomArea > best.roomArea) {
-        const keep = new Set([sweepIdx, ...left.map(x => x.i)])
-        const part = derived(host, host.contours.filter((_, i) => keep.has(i)))
-        best = { host, h: h.h, part, room, roomArea }
-      }
+      if (!best || roomArea > best.roomArea) best = { host, h: h.h, part, room, roomArea }
     }
     if (!best) return null
     const frame = atRoot ? this.face : best.host.box
