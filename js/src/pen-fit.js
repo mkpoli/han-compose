@@ -119,12 +119,12 @@ export function settleSeams(spaced, out) {
       if (gap > 0 && gap < JOIN.reach) reach(b, 1, 1, gap + JOIN.into)
       continue
     }
-    if (axis === 0 && gap < SEAM.tight) for (const [group, other, side] of /** @type {[any[], any[], number][]} */ ([[a, b, 1], [b, a, -1]])) {
+    for (let pass = 0; axis === 0 && gap < SEAM.tight && pass < 3; pass++) for (const [group, other, side] of /** @type {[any[], any[], number][]} */ ([[a, b, 1], [b, a, -1]])) {
       if (!isStack(group)) continue
       const each = group.map(p => inkGap([p], other)), near = Math.min(...each), i = each.indexOf(near)
       const rest = Math.min(...each.filter((_, k) => k !== i))
       if (rest - near < HOLE) continue
-      reach([group[i]], 0, side, -Math.min(rest - near - 8, SEAM.tight + 4 - near, 1.4 * SEAM.change * extent([group[i]], 0)))
+      reach([group[i]], 0, side, -Math.min(rest - near - 8, Math.max(SEAM.tight + 4 - near, 10), SEAM.change * extent([group[i]], 0)))
       gap = inkGap(a, b)
     }
     const loose = SEAM.loose[axis], aim = SEAM.aim[axis]
@@ -174,23 +174,142 @@ export function keepSlope(out) {
   }
 }
 
-/** Widen a part of a stack drawn narrower than its glyph, where the rest of the stack is much wider.
- *  @param {any[][]} spaced @param {any[]} out */
-export function fillStacks(spaced, out) {
-  const drawn = new Set(out), done = new Set()
-  for (const [axis, a, b] of spaced) {
-    if (axis !== 1 || ![...a, ...b].every((/** @type {any} */ p) => drawn.has(p) && !p.fixed && !p.cut && !p.sharedFrame)) continue
-    const room = union([...a, ...b].map(p => p.target))
-    for (const group of [a, b]) {
-      const [p] = group
-      if (group.length > 1 || done.has(p) || loneUpright(p)) continue
-      const [x0, y0, x1, y1] = p.target, wide = x1 - x0
-      const squeezed = (y1 - y0) / (p.source[3] - p.source[1]) / (wide / (p.source[2] - p.source[0]))
-      const left = x0 - room[0], right = room[2] - x1, slack = left + right
-      if (squeezed < 1.15 || wide > 0.85 * (room[2] - room[0])) continue
-      done.add(p)
-      const by = Math.min(0.2 * wide, wide * (squeezed - 1), 0.6 * slack)
-      p.target = [x0 - by * left / slack, y0, x1 + by * right / slack, y1]
+/** How many of the font's cuts of a part tell its width in a place, and the fewest that do. */
+export const WITNESSES = { most: 24, least: 5 }
+/** A row gives a part no more than this share of its width to reach its own. */
+const YIELD = 0.08
+/** How far the ink may be from the face's edges and still be brought to them, as a share of the face;
+ *  and how far apart the heads and the feet of a row's halves stand at most, in font units. */
+const LINES = { fill: 0.09, apart: 15, change: 0.1 }
+/** The share of what stands under a top that the top is centred over. */
+const UNDER = 0.2
+/** @type {Record<string, number>} */
+const AXES = { '⿰': 0, '⿲': 0, '⿱': 1, '⿳': 1 }
+
+/** @typedef {{ node: any[], axis: number, groups: any[][] }} Level One row or stack and the parts of each operand. */
+
+/** Whether the parts may move: none keeps a seat something else gave it, and none is laid across another.
+ *  @param {any} tree @param {any[]} out @returns {boolean} */
+export const movable = (tree, out) => !out.some(p => p.fixed || p.cut || p.sharedFrame || p.empty !== undefined) && !JSON.stringify(tree).includes('⿻')
+
+/** The rows and stacks of a drawing, inner ones first; none where a leaf is not drawn as one part of its
+ *  own, or the parts are not `movable`.
+ *  @param {any} tree @param {any[]} out @returns {Level[]} */
+export function levelsOf(tree, out) {
+  if (!movable(tree, out)) return []
+  /** @type {Level[]} */
+  const levels = []
+  let at = 0
+  /** @param {any} node @returns {any[]} */
+  const walk = node => {
+    if (!Array.isArray(node)) return [out[at++]]
+    const groups = node.slice(1).map(walk)
+    if (Object.hasOwn(AXES, node[0])) levels.push({ node, axis: AXES[node[0]], groups })
+    return groups.flat()
+  }
+  walk(tree)
+  return at === out.length ? levels : []
+}
+const boxOf = (/** @type {any[]} */ group) => union(group.map(p => p.target))
+
+/** Widen a part of a stack drawn narrower than its glyph, where the rest of the stack is much wider
+ *  and no character of the font tells its width. @param {any} p @param {number[]} room */
+function widen(p, room) {
+  if (loneUpright(p)) return
+  const [x0, y0, x1, y1] = p.target, wide = x1 - x0
+  const squeezed = (y1 - y0) / (p.source[3] - p.source[1]) / (wide / (p.source[2] - p.source[0]))
+  const left = x0 - room[0], right = room[2] - x1, slack = left + right
+  if (squeezed < 1.15 || wide > 0.85 * (room[2] - room[0])) return
+  const by = Math.min(0.2 * wide, wide * (squeezed - 1), 0.6 * slack)
+  p.target = [x0 - by * left / slack, y0, x1 + by * right / slack, y1]
+}
+
+/** Keep the width of each part within what the font's own characters give it in that place.
+ *  @param {Level[]} levels
+ *  @param {(part: string, op: string, index: number) => number[][]} own The [width, centre] of the part's
+ *  cuts there, as shares of the row or stack they were cut from. */
+export function ownWidths(levels, own) {
+  for (const { node, axis, groups } of levels) {
+    if (isTriple(node)) continue
+    const frame = boxOf(groups.flat()), wide = frame[2] - frame[0]
+    groups.forEach((group, i) => {
+      if (Array.isArray(node[i + 1]) || group.length !== 1) return
+      const [p] = group, cuts = own(node[i + 1], node[0], i)
+      if (cuts.length < WITNESSES.least) {
+        if (axis === 1) widen(p, frame)
+        return
+      }
+      const widths = cuts.map(cut => cut[0]).sort((a, b) => a - b)
+      const at = (/** @type {number} */ f) => widths[Math.floor(f * (widths.length - 1) + 0.5)]
+      const share = extent(group, 0) / wide
+      // The learned width of a stacked part answers to what stands with it: only a clear miss is mended.
+      const to = axis ? Math.max(0.9 * at(0.1), Math.min(at(0.9), share)) : Math.max(at(0.25), Math.min(at(0.75), share))
+      if (Math.abs(to - share) < 0.02) return
+      if (axis === 0) {
+        if (groups.length !== 2) return
+        const by = Math.max(-YIELD, Math.min(YIELD, to - share)) * wide
+        reach(group, 0, i ? -1 : 1, by)
+        reach(groups[1 - i], 0, i ? 1 : -1, -by)
+        return
+      }
+      // The widest part of a stack is what the others are measured against.
+      if (!groups.some((other, k) => k !== i && extent(other, 0) > 0.95 * wide)) return
+      const centres = cuts.map(cut => cut[1]).sort((a, b) => a - b), half = to * wide / 2
+      const x = Math.max(frame[0] + half, Math.min(frame[2] - half, frame[0] + wide * centres[centres.length >> 1]))
+      p.target = [x - half, p.target[1], x + half, p.target[3]]
+    })
+  }
+}
+
+/** Centre the top of a stack over the strokes right under it: 吅 over the bar of 厂, whose foot sweeps left.
+ *  @param {Level[]} levels */
+export function centreTops(levels) {
+  for (const { node, axis, groups } of levels) {
+    if (axis !== 1 || isTriple(node)) continue
+    const [top, below] = groups, box = boxOf(top), frame = boxOf(groups.flat())
+    if (box[2] - box[0] > 0.9 * (frame[2] - frame[0])) continue
+    const [, y0, , y1] = boxOf(below), line = y1 - UNDER * (y1 - y0)
+    let lo = Infinity, hi = -Infinity
+    for (const [x, y] of samples(below)) if (y > line) {
+      lo = Math.min(lo, x)
+      hi = Math.max(hi, x)
     }
+    // Only strokes wider than the top tell where its middle is.
+    if (!(hi - lo >= box[2] - box[0])) continue
+    const by = Math.max(frame[0] - box[0], Math.min(frame[2] - box[2], (lo + hi - box[0] - box[2]) / 2))
+    for (const p of top) p.target = [p.target[0] + by, p.target[1], p.target[2] + by, p.target[3]]
+  }
+}
+
+/** Under a cover each half of a row rises to it by itself. @param {Level[]} levels */
+export function riseToCover(levels) {
+  for (const { node, axis, groups } of levels) if (axis === 1 && !isTriple(node)) for (let i = 1; i < groups.length; i++) {
+    const row = levels.find(level => level.node === node[i + 1])
+    if (row?.axis === 0) for (const half of row.groups) {
+      const gap = inkGap(groups[i - 1], half)
+      if (gap > SEAM.loose[1]) reach(half, 1, 1, Math.min(gap - SEAM.aim[1], SEAM.change * extent(half, 1)))
+    }
+  }
+}
+
+/** Bring the ink to the edges of the face, as the font's own characters stand.
+ *  @param {any[]} out @param {number[]} face */
+export function fillFace(out, face) {
+  if (!out.length) return
+  const box = boxOf(out)
+  const to = box.map((v, i) => Math.abs(face[i] - v) <= LINES.fill * (face[i % 2 + 2] - face[i % 2]) ? face[i] : v)
+  for (const p of out) p.target = mapped(p.target, box, to)
+}
+
+/** Bring the heads and feet of two stacks side by side to common lines. @param {Level[]} levels */
+export function settleLines(levels) {
+  const root = levels.at(-1)
+  if (root?.axis !== 0 || !root.groups.every(group => group.length > 1)) return
+  for (const side of [-1, 1]) {
+    const ends = root.groups.map(group => side * boxOf(group)[side < 0 ? 1 : 3]), line = Math.max(...ends)
+    root.groups.forEach((group, i) => {
+      const off = line - ends[i] - LINES.apart
+      if (off > 0 && off < LINES.change * extent(group, 1)) reach(group, 1, side, off)
+    })
   }
 }

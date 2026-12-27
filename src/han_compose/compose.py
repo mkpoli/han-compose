@@ -65,7 +65,19 @@ from .contextual_yield import SPREAD, yield_facing
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
-from .pen_fit import fill_stacks, keep_slope, seat_triple, settle_seams
+from .pen_fit import (
+    WITNESSES_MOST,
+    centre_tops,
+    fill_face,
+    keep_slope,
+    levels_of,
+    movable,
+    own_widths,
+    rise_to_cover,
+    seat_triple,
+    settle_lines,
+    settle_seams,
+)
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -3823,6 +3835,26 @@ class Composer:
                     or (_has_xiao(node) and not self._xiao_agrees(piece, node))
                     or (node == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box)))
 
+    def _own_shares(self, part: Node, op: str, index: int) -> list[tuple[float, float]]:
+        """The width and centre of a part in one place of the font's own characters, as shares of the row
+        or stack it is cut from (`ownShares`)."""
+        out: list[tuple[float, float]] = []
+        if not self.hosted:
+            return out
+        for char, tree, path, i in self._index[0].get((slot(op, index), key(part)), ())[:3 * WITNESSES_MOST]:
+            if len(out) == WITNESSES_MOST:
+                break
+            if char in self.exclude or not self.font.own(char):
+                continue
+            host = self._host_node(char, tree, path)
+            if host is None or not host.pieces[i].contours:
+                continue
+            left, _, right, _ = host.frame
+            x0, _, x1, _ = host.pieces[i].box
+            if right > left:
+                out.append(((x1 - x0) / (right - left), ((x0 + x1) / 2 - left) / (right - left)))
+        return out
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -5091,11 +5123,13 @@ class Composer:
         if pen:
             one = tree[1] if isinstance(tree, tuple) and isinstance(tree[1], str) else None
             own = self.font.glyph(one) if one and one not in self.exclude and self.font.has(one) else None
-            fill_stacks(self._spaced, placed, self._shared_frames)
+            own_widths(levels_of(tree, placed, self._shared_frames), self._own_shares)
             seat_triple(tree, placed, self._beside or self.face, self.face, own.box if own else None)
         if self.weighted:
             self._balance(placed)
-            self._clear(placed)
+            # Pen's parts reach into each other: `settle_seams` measures the distance of the strokes themselves.
+            if not pen:
+                self._clear(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -5106,7 +5140,13 @@ class Composer:
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if pen:
+            levels = levels_of(tree, placed, self._shared_frames)
+            centre_tops(levels)
+            rise_to_cover(levels)
             settle_seams(self._spaced, placed, self._shared_frames)
+            if movable(tree, placed, self._shared_frames):
+                fill_face(placed, self._beside or self.face)
+            settle_lines(levels)
             keep_slope(placed, self._shared_frames)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)

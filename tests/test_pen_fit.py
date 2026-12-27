@@ -4,7 +4,20 @@ import numpy as np
 import pytest
 
 from han_compose.compose import STYLES, Contour, Part, Placed
-from han_compose.pen_fit import fill_stacks, ink_gap, is_triple, keep_slope, seat_triple, settle_seams
+from han_compose.pen_fit import (
+    Level,
+    centre_tops,
+    fill_face,
+    ink_gap,
+    is_triple,
+    keep_slope,
+    levels_of,
+    own_widths,
+    rise_to_cover,
+    seat_triple,
+    settle_lines,
+    settle_seams,
+)
 
 FACE = (65.0, -88.0, 949.0, 799.0)
 BOX = (60.0, -60.0, 940.0, 800.0)
@@ -74,6 +87,36 @@ def test_squeezed_part_takes_its_width_back():
     """吕 under the wide 亠 of R+0751; a part in its own proportions keeps its width."""
     for tall, wider in ((600, True), (300, False)):
         lid, low = bar(100, 640, 900, 800), bar(0, 0, 600, 600, target=(400, 20, 700, 20 + tall))
-        fill_stacks([(1, [lid], [low])], [lid, low])
+        own_widths(levels_of(("⿱", "罒", "日"), [lid, low]), lambda *_: [])
         assert (low.target[2] - low.target[0] > 300) == wider
         assert low.target[0] >= 100 and low.target[2] <= 900
+
+
+def test_part_takes_the_width_of_its_cuts():
+    top, low = bar(0, 0, 100, 100, target=(20, 500, 980, 800)), bar(0, 0, 100, 100, target=(0, 0, 1000, 480))
+    own_widths(levels_of(("⿱", "吅", "厂"), [top, low]), lambda part, *_: [(0.7, 0.5)] * 6 if part == "吅" else [])
+    assert top.target == pytest.approx((150, 500, 850, 800))
+    left, right = bar(0, 0, 100, 100, target=(0, 0, 450, 800)), bar(0, 0, 100, 100, target=(470, 0, 1000, 800))
+    own_widths(levels_of(("⿰", "彳", "复"), [left, right]), lambda part, *_: [(0.4, 0.2)] * 6 if part == "彳" else [])
+    assert (left.target[2], right.target[0]) == pytest.approx((400, 420))
+
+
+def test_top_stands_over_the_bar_it_covers():
+    top, beam, foot = bar(100, 600, 500, 800), bar(200, 540, 900, 580), bar(0, 0, 60, 400)
+    centre_tops([Level(("⿱", "吅", "厂"), 1, [[top], [beam, foot]])])
+    assert top.target == pytest.approx((350, 600, 750, 800))
+
+
+def test_each_half_rises_to_its_cover():
+    lid, left, right = bar(0, 700, 900, 800), bar(0, 0, 400, 600), bar(430, 0, 900, 676)
+    rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [lid, left, right]))
+    assert (left.target[3], right.target[3]) == pytest.approx((672, 676))
+
+
+def test_two_stacks_share_their_lines_and_fill_the_face():
+    out = [bar(80, 400, 450, 760), bar(80, -40, 450, 380), bar(480, 400, 930, 790), bar(480, -80, 930, 380)]
+    fill_face(out, FACE)
+    settle_lines(levels_of(("⿰", ("⿱", "民", "日"), ("⿱", "攴", "山")), out))
+    assert (out[0].target[0], out[3].target[1], out[2].target[2], out[2].target[3]) == pytest.approx(FACE)
+    assert out[2].target[3] - out[0].target[3] <= 15.01
+    assert out[1].target[1] - out[3].target[1] <= 15.01

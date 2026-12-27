@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import replace
 from math import ceil, hypot
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
@@ -28,6 +28,24 @@ JOIN_REACH, JOIN_INTO = 90.0, 14.0
 FARTHEST = 400.0
 #: The least a slope is worth restoring, over the part's width.
 LEAN = 6.0
+#: How many of the font's cuts of a part tell its width in a place, and the fewest that do.
+WITNESSES_MOST, WITNESSES_LEAST = 24, 5
+#: A row gives a part no more than this share of its width to reach its own.
+YIELD = 0.08
+#: How far the ink may be from the face's edges and still be brought to them, as a share of the face;
+#: and how far apart the heads and the feet of a row's halves stand at most, in font units.
+FILL, APART, LINE_CHANGE = 0.09, 15.0, 0.1
+#: The share of what stands under a top that the top is centred over.
+UNDER = 0.2
+AXES = {"⿰": 0, "⿲": 0, "⿱": 1, "⿳": 1}
+
+
+class Level(NamedTuple):
+    """One row or stack and the parts of each of its operands."""
+
+    node: tuple
+    axis: int
+    groups: list[list[Placed]]
 
 
 def is_triple(tree: Any) -> bool:
@@ -159,7 +177,9 @@ def settle_seams(spaced: list[tuple], placed: list[Placed], framed: Collection[i
             if 0 < gap < JOIN_REACH:
                 _reach(b, 1, 1, gap + JOIN_INTO)
             continue
-        if axis == 0 and gap < TIGHT:
+        for _ in range(3):
+            if axis != 0 or gap >= TIGHT:
+                break
             for group, other, side in ((a, b, 1), (b, a, -1)):
                 if not _is_stack(group):
                     continue
@@ -169,7 +189,7 @@ def settle_seams(spaced: list[tuple], placed: list[Placed], framed: Collection[i
                 rest = min(space for k, space in enumerate(each) if k != i)
                 if rest - near < HOLE:
                     continue
-                _reach([group[i]], 0, side, -min(rest - near - 8, TIGHT + 4 - near, 1.4 * CHANGE * _extent([group[i]], 0)))
+                _reach([group[i]], 0, side, -min(rest - near - 8, max(TIGHT + 4 - near, 10), CHANGE * _extent([group[i]], 0)))
                 gap = ink_gap(a, b)
         for _ in range(3):
             want = gap - AIM[axis] if gap > LOOSE[axis] else gap - LEAST - 4 if gap < LEAST else 0.0
@@ -227,22 +247,149 @@ def keep_slope(placed: list[Placed], framed: Collection[int] = ()) -> None:
                        for c in p.part.contours])
 
 
-def fill_stacks(spaced: list[tuple], placed: list[Placed], framed: Collection[int] = ()) -> None:
-    """Widen a part of a stack drawn narrower than its glyph, where the rest of the stack is much wider."""
-    drawn, done = {id(p) for p in placed}, set()
-    for axis, a, b in spaced:
-        if axis != 1 or not all(id(p) in drawn and id(p) not in framed and not p.fixed and not p.cut for p in (*a, *b)):
+
+def movable(tree: Any, placed: list[Placed], framed: Collection[int] = ()) -> bool:
+    """Whether the parts may move: none keeps a seat something else gave it, and none is laid across another."""
+    return "⿻" not in str(tree) and not any(p.fixed or p.cut or id(p) in framed or not p.part.contours for p in placed)
+
+
+def levels_of(tree: Any, placed: list[Placed], framed: Collection[int] = ()) -> list[Level]:
+    """The rows and stacks of a drawing, inner ones first; none where a leaf is not drawn as one part
+    of its own, or the parts are not `movable`."""
+    if not movable(tree, placed, framed):
+        return []
+    levels: list[Level] = []
+    leaves = iter(placed)
+
+    def walk(node: Any) -> list[Placed]:
+        if not isinstance(node, tuple):
+            return [next(leaves)]
+        groups = [walk(child) for child in node[1:]]
+        if node[0] in AXES:
+            levels.append(Level(node, AXES[node[0]], groups))
+        return [p for group in groups for p in group]
+
+    try:
+        whole = walk(tree)
+    except StopIteration:
+        return []
+    return levels if len(whole) == len(placed) else []
+
+
+def _widen(p: Placed, room: list[float]) -> None:
+    """Widen a part of a stack drawn narrower than its glyph, where the rest of the stack is much wider
+    and no character of the font tells its width."""
+    if _lone_upright(p):
+        return
+    x0, y0, x1, y1 = p.target
+    wide, (sx, sy) = x1 - x0, p.scale
+    squeezed, left, right = sy / sx, x0 - room[0], room[2] - x1
+    if squeezed < 1.15 or wide > 0.85 * (room[2] - room[0]):
+        return
+    by = min(0.2 * wide, wide * (squeezed - 1), 0.6 * (left + right))
+    p.target = (x0 - by * left / (left + right), y0, x1 + by * right / (left + right), y1)
+
+
+def own_widths(levels: list[Level], own: Callable[[str, str, int], list[tuple[float, float]]]) -> None:
+    """Keep the width of each part within what the font's own characters give it in that place.
+    `own` gives the (width, centre) of the part's cuts there, as shares of the row or stack they were
+    cut from."""
+    for node, axis, groups in levels:
+        if is_triple(node):
             continue
-        room = _union([*a, *b])
-        for group in (a, b):
-            p = group[0]
-            if len(group) > 1 or id(p) in done or _lone_upright(p):
+        frame = _union([p for group in groups for p in group])
+        wide = frame[2] - frame[0]
+        for i, group in enumerate(groups):
+            if isinstance(node[i + 1], tuple) or len(group) != 1:
                 continue
-            x0, y0, x1, y1 = p.target
-            wide, (sx, sy) = x1 - x0, p.scale
-            squeezed, left, right = sy / sx, x0 - room[0], room[2] - x1
-            if squeezed < 1.15 or wide > 0.85 * (room[2] - room[0]):
+            p, cuts = group[0], own(node[i + 1], node[0], i)
+            if len(cuts) < WITNESSES_LEAST:
+                if axis == 1:
+                    _widen(p, frame)
                 continue
-            done.add(id(p))
-            by = min(0.2 * wide, wide * (squeezed - 1), 0.6 * (left + right))
-            p.target = (x0 - by * left / (left + right), y0, x1 + by * right / (left + right), y1)
+            widths = sorted(width for width, _ in cuts)
+
+            def at(f: float, widths: list[float] = widths) -> float:
+                return widths[int(f * (len(widths) - 1) + 0.5)]
+
+            share = _extent(group, 0) / wide
+            # The learned width of a stacked part answers to what stands with it: only a clear miss is mended.
+            to = max(0.9 * at(0.1), min(at(0.9), share)) if axis else max(at(0.25), min(at(0.75), share))
+            if abs(to - share) < 0.02:
+                continue
+            if axis == 0:
+                if len(groups) == 2:
+                    by = max(-YIELD, min(YIELD, to - share)) * wide
+                    _reach(group, 0, -1 if i else 1, by)
+                    _reach(groups[1 - i], 0, 1 if i else -1, -by)
+                continue
+            # The widest part of a stack is what the others are measured against.
+            if not any(k != i and _extent(other, 0) > 0.95 * wide for k, other in enumerate(groups)):
+                continue
+            centres, half = sorted(centre for _, centre in cuts), to * wide / 2
+            x = max(frame[0] + half, min(frame[2] - half, frame[0] + wide * centres[len(centres) // 2]))
+            p.target = (x - half, p.target[1], x + half, p.target[3])
+
+
+def centre_tops(levels: list[Level]) -> None:
+    """Centre the top of a stack over the strokes right under it: 吅 over the bar of 厂, whose foot
+    sweeps left."""
+    for node, axis, groups in levels:
+        if axis != 1 or is_triple(node):
+            continue
+        top, below = groups[0], groups[1]
+        box, frame = _union(top), _union([p for group in groups for p in group])
+        if box[2] - box[0] > 0.9 * (frame[2] - frame[0]):
+            continue
+        _, y0, _, y1 = _union(below)
+        points = _samples(below)
+        near = points[points[:, 1] > y1 - UNDER * (y1 - y0), 0]
+        # Only strokes wider than the top tell where its middle is.
+        if not len(near) or near.max() - near.min() < box[2] - box[0]:
+            continue
+        by = max(frame[0] - box[0], min(frame[2] - box[2], float(near.min() + near.max() - box[0] - box[2]) / 2))
+        for p in top:
+            p.target = (p.target[0] + by, p.target[1], p.target[2] + by, p.target[3])
+
+
+def rise_to_cover(levels: list[Level]) -> None:
+    """Under a cover each half of a row rises to it by itself."""
+    for node, axis, groups in levels:
+        if axis != 1 or is_triple(node):
+            continue
+        for i in range(1, len(groups)):
+            row = next((level for level in levels if level.node is node[i + 1]), None)
+            if row is None or row.axis != 0:
+                continue
+            for half in row.groups:
+                gap = ink_gap(groups[i - 1], half)
+                if gap > LOOSE[1]:
+                    _reach(half, 1, 1, min(gap - AIM[1], CHANGE * _extent(half, 1)))
+
+
+def fill_face(placed: list[Placed], face: Box) -> None:
+    """Bring the ink to the edges of the face, as the font's own characters stand."""
+    from .compose import mapped
+
+    if not placed:
+        return
+    box = tuple(_union(placed))
+    to = tuple(face[i] if abs(face[i] - v) <= FILL * (face[i % 2 + 2] - face[i % 2]) else v for i, v in enumerate(box))
+    for p in placed:
+        p.target = mapped(p.target, box, to)
+
+
+def settle_lines(levels: list[Level]) -> None:
+    """Bring the heads and feet of two stacks side by side to common lines."""
+    if not levels:
+        return
+    root = levels[-1]
+    if root.axis != 0 or any(len(group) < 2 for group in root.groups):
+        return
+    for side in (-1, 1):
+        ends = [side * _union(group)[1 if side < 0 else 3] for group in root.groups]
+        line = max(ends)
+        for group, end in zip(root.groups, ends):
+            off = line - end - APART
+            if 0 < off < LINE_CHANGE * _extent(group, 1):
+                _reach(group, 1, side, off)

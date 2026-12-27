@@ -1,5 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
-import { fillStacks, keepSlope, seatTriple, settleSeams } from './pen-fit.js'
+import { WITNESSES, centreTops, fillFace, keepSlope, levelsOf, movable, ownWidths, riseToCover, seatTriple, settleLines, settleSeams } from './pen-fit.js'
 import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -4211,13 +4211,14 @@ export class Composer {
       if (penSeats) {
         const one = Array.isArray(tree) && typeof tree[1] === 'string' ? tree[1] : null
         const part = one && !this.excluded(one) ? this.drawnGlyph(one) : null
-        fillStacks(this.spaced, out)
+        ownWidths(levelsOf(tree, out), (part, op, i) => this.ownShares(part, op, i))
         seatTriple(tree, out, this.face, this.C.face, part?.box ?? null)
       }
       if (!this.partial && this.weighted) {
         this.balance(out)
         for (const part of out) keepOpen(part)
-        this.clear(out)
+        // Pen's parts reach into each other: `settleSeams` measures the distance of the strokes themselves.
+        if (!penSeats) this.clear(out)
         // A part made smaller over a swept foot is weighted again at the size it now stands.
         if (this.settleSweeps()) {
           this.balance(out)
@@ -4259,7 +4260,12 @@ export class Composer {
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
       if (penSeats) {
+        const levels = levelsOf(tree, out)
+        centreTops(levels)
+        riseToCover(levels)
         settleSeams(this.spaced, out)
+        if (movable(tree, out)) fillFace(out, this.face)
+        settleLines(levels)
         keepSlope(out)
       }
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
@@ -5118,6 +5124,18 @@ export class Composer {
   lentDots(h, glyph, { part, place }) {
     const beside = this.hostsOf(part, place).find(o => o.h === h.h && o.d === h.d && o.k)
     return beside?._dots ? strayDots(glyph, beside, beside._dots).filter(i => h.k.includes(i)) : []
+  }
+
+  /** The width and centre of a part in one place of the font's own characters, as shares of the row or
+   *  stack it is cut from (`_own_shares`). */
+  ownShares(part, op, index) {
+    const out = []
+    for (const h of this.hostsOf(part, this.slot(op, index), false, false)) {
+      if (out.length === WITNESSES.most) break
+      const wide = h.b && h.fr && h.v === 1 && !this.excluded(h.h) ? h.fr[2] - h.fr[0] : 0
+      if (wide > 0) out.push([(h.b[2] - h.b[0]) / wide, ((h.b[0] + h.b[2]) / 2 - h.fr[0]) / wide])
+    }
+    return out
   }
 
   finishPenParts(parts) {

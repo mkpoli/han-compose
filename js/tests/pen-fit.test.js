@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { placed, union } from '../src/geometry.js'
-import { fillStacks, inkGap, isTriple, keepSlope, seatTriple, settleSeams } from '../src/pen-fit.js'
+import {
+  centreTops, fillFace, inkGap, isTriple, keepSlope, levelsOf, ownWidths, riseToCover, seatTriple, settleLines, settleSeams,
+} from '../src/pen-fit.js'
 
 const contour = (...points) => {
   const light = Float64Array.from(points.flat())
@@ -55,7 +57,7 @@ describe('Pen seats', () => {
   test('a part squeezed below its proportions takes width back inside its stack', () => {
     for (const [tall, wider] of [[600, true], [300, false]]) {
       const lid = bar(100, 640, 900, 800), low = bar(0, 0, 600, 600, [400, 20, 700, 20 + tall])
-      fillStacks([[1, [lid], [low]]], [lid, low])
+      ownWidths(levelsOf(['⿱', '罒', '日'], [lid, low]), () => [])
       expect(low.target[2] - low.target[0] > 300).toBe(wider)
       expect(low.target[0]).toBeGreaterThanOrEqual(100)
       expect(low.target[2]).toBeLessThanOrEqual(900)
@@ -69,5 +71,38 @@ describe('Pen seats', () => {
     const [, y0, , y1] = part.part.contours[0].light
     // 80 across 800 is a slope of .1, and stays .1 at half the width.
     expect((y1 - y0) / 400).toBeCloseTo(0.1, 5)
+  })
+
+  test('a part takes the width its cuts have in that place', () => {
+    const top = bar(0, 0, 100, 100, [20, 500, 980, 800]), low = bar(0, 0, 100, 100, [0, 0, 1000, 480])
+    ownWidths(levelsOf(['⿱', '吅', '厂'], [top, low]), part => part === '吅' ? Array(6).fill([0.7, 0.5]) : [])
+    expect(top.target.map(Math.round)).toEqual([150, 500, 850, 800])
+    const left = bar(0, 0, 100, 100, [0, 0, 450, 800]), right = bar(0, 0, 100, 100, [470, 0, 1000, 800])
+    ownWidths(levelsOf(['⿰', '彳', '复'], [left, right]), part => part === '彳' ? Array(6).fill([0.4, 0.2]) : [])
+    expect([left.target[2], right.target[0]].map(Math.round)).toEqual([400, 420])
+  })
+
+  test('a top stands over the middle of the bar it covers', () => {
+    const top = bar(100, 600, 500, 800), beam = bar(200, 540, 900, 580), foot = bar(0, 0, 60, 400)
+    centreTops([{ node: ['⿱', '吅', '厂'], axis: 1, groups: [[top], [beam, foot]] }])
+    expect(top.target.map(Math.round)).toEqual([350, 600, 750, 800])
+  })
+
+  test('each half of a row rises to its cover', () => {
+    const lid = bar(0, 700, 900, 800), left = bar(0, 0, 400, 600), right = bar(430, 0, 900, 676)
+    riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [lid, left, right]))
+    expect([left.target[3], right.target[3]].map(Math.round)).toEqual([672, 676])
+  })
+
+  test('two stacks side by side share a head and a foot line, and fill the face', () => {
+    const out = [bar(80, 400, 450, 760), bar(80, -40, 450, 380), bar(480, 400, 930, 790), bar(480, -80, 930, 380)]
+    fillFace(out, FACE)
+    settleLines(levelsOf(['⿰', ['⿱', '民', '日'], ['⿱', '攴', '山']], out))
+    const [left, right] = [out.slice(0, 2), out.slice(2)].map(group => union(group.map(p => p.target)))
+    expect(right[3]).toBeCloseTo(799, 3)
+    expect(right[1]).toBeCloseTo(-88, 3)
+    expect(right[3] - left[3]).toBeLessThanOrEqual(15.01)
+    expect(left[1] - right[1]).toBeLessThanOrEqual(15.01)
+    expect([left[0], right[2]].map(Math.round)).toEqual([65, 949])
   })
 })
