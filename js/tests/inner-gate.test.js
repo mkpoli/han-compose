@@ -12,14 +12,18 @@ const seat = parts => {
   return [(inner[0] - x) / width, (inner[1] - y) / height, inner[2] / width, inner[3] / height]
 }
 
-it('seats a part in 門, 门 and 鬥 inside a larger character as it does where the gate stands alone', async () => {
+const gated = () => {
   // The layout sets the part low and wide, where the plain shares set it in the middle.
   Composer.prototype.predict = function (op, children) {
     return op === '⿵' ? [this.face.slice(), [150, -60, 850, 400]] : predict.call(this, op, children)
   }
   const glyphs = { ...records, 門: records.口, 门: records.口, 鬥: records.口 }
   const input = { ...files, ...shards('g', Object.entries(glyphs)) }
-  const source = createSource(async key => input[key] === undefined ? null : Uint8Array.from(Buffer.from(input[key])).buffer)
+  return createSource(async key => input[key] === undefined ? null : Uint8Array.from(Buffer.from(input[key])).buffer)
+}
+
+it('seats a part in 門, 门 and 鬥 inside a larger character as it does where the gate stands alone', async () => {
+  const source = gated()
   for (const gate of ['門', '门', '鬥']) {
     const alone = seat((await compose(source, `⿵${gate}永`)).parts)
     for (const larger of [`⿰扌⿵${gate}永`, `⿱木⿵${gate}永`]) {
@@ -28,4 +32,11 @@ it('seats a part in 門, 门 and 鬥 inside a larger character as it does where 
       seat(parts).forEach((edge, k) => expect(Math.abs(edge - alone[k])).toBeLessThan(0.05))
     }
   }
+})
+
+it('keeps a mirrored part inside its gate', async () => {
+  const [, gate, inner] = (await compose(gated(), '⿰扌⿵門⿾木')).parts
+  const xs = [...inner.d.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => Number(m[1]))
+  expect(Math.min(...xs)).toBeGreaterThan(gate.box[0])
+  expect(Math.max(...xs)).toBeLessThan(gate.box[0] + gate.box[2])
 })

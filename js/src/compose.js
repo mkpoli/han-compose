@@ -6824,13 +6824,15 @@ export class Composer {
     // 門, 门 or 鬥 with what it holds, inside a larger character, is laid out at full size and set
     // into its cell whole: plain shares leave the held part a small room under the bars.
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && op === '⿵' && GATES.has(children[0])) {
-      const sweeps = this.sweeps.length, gate = this.learned(op, children, null, true, crown)?.flat()
+      const gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
+        // The parts themselves move: joints, columns and pairs to be cleared name them already.
         const whole = union(gate.map(p => p.target))
-        const set = new Map(gate.map(p => [p, { ...p, target: mapped(p.target, whole, region) }]))
-        // A pair recorded for fitting names the parts as they are set here.
-        for (let k = sweeps; k < this.sweeps.length; k++) this.sweeps[k] = this.sweeps[k].map(group => group.map(p => set.get(p) ?? p))
-        return [...set.values()]
+        for (const p of gate) {
+          p.target = mapped(p.target, whole, region)
+          if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], whole, region).slice(0, 2) }))
+        }
+        return gate
       }
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
