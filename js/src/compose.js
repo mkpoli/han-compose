@@ -507,6 +507,10 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** The gap kept under the hook of 冂, in stem widths, and the share of the frame's height, from its foot,
+ *  in which its hook and its legs' ends lie. */
+const HOOK_ROOM = 0.4
+const HOOK_SHARE = 0.3
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
@@ -2564,6 +2568,8 @@ export class Composer {
     this.columns = []
     this.spaced = []
     this.interlocked = []
+    /** The parts under a hooked frame, kept clear of its hook. @type {[any[], any[]][]} */
+    this.hooked = []
     this.joints = []
     /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
     this.fallen = new WeakSet()
@@ -4119,6 +4125,7 @@ export class Composer {
     this.columns.length = 0
     this.spaced.length = 0
     this.interlocked.length = 0
+    this.hooked.length = 0
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
@@ -9270,7 +9277,7 @@ export class Composer {
     }
     if (this._probingSubtrees.has(raw)) return baseRec
     this._probingSubtrees.add(raw)
-    const cols = this.columns.length, sp = this.spaced.length, il = this.interlocked.length, jts = this.joints.length, sw = this.sweeps.length
+    const cols = this.columns.length, sp = this.spaced.length, il = this.interlocked.length, hk = this.hooked.length, jts = this.joints.length, sw = this.sweeps.length
     const prevTrace = this.ruleTrace
     this.ruleTrace = null
     let measured = null
@@ -9284,6 +9291,7 @@ export class Composer {
       this.columns.length = cols
       this.spaced.length = sp
       this.interlocked.length = il
+      this.hooked.length = hk
       this.joints.length = jts
       this.sweeps.length = sw
       this.ruleTrace = prevTrace
@@ -13605,7 +13613,7 @@ export class Composer {
 
   /** What has been noted of the drawing so far; calling the result forgets what a drawing given up noted since. */
   drawingState() {
-    const lists = ['columns', 'spaced', 'interlocked', 'joints', 'sweeps'].map(name => [name, [...this[name]]])
+    const lists = ['columns', 'spaced', 'interlocked', 'hooked', 'joints', 'sweeps'].map(name => [name, [...this[name]]])
     const sets = ['approximate', 'missingGlyphs', 'nativeEnclosures'].map(name => [name, new Set(this[name])])
     const maps = ['subtractions', 'resolutions'].map(name => [name, new Map(this[name])])
     return () => { for (const [name, held] of [...lists, ...sets, ...maps]) this[name] = held }
@@ -14548,6 +14556,10 @@ export class Composer {
           overlap = inkOverlap(a, b)
         }
         this.interlocked.push([a, b, overlap, held])
+        if (k === 0 && children.length === 2 && keyOf(children[0]) === '冂') {
+          this.hooked.push([a, b])
+          this.clearFrameHook(a, b)
+        }
         continue
       }
       if (closed) continue
@@ -14585,6 +14597,31 @@ export class Composer {
     return balanceUnderArch(a, b, ARCH_BALANCE_MOST * (x1 - x0))
   }
 
+  /** The hook at the foot of 冂 kept clear of what stands below it (勹 in ⿱冂勹): a part that reaches
+   *  up into the opening is fitted to the legs alone and may end against the hook.
+   *  @param {any[]} a @param {any[]} b */
+  clearFrameHook(a, b) {
+    const size = 250, scale = 1000 / size
+    const least = Math.max(this.facingLeast(1), HOOK_ROOM * this.stem0[0][0])
+    // A push past what a part may give up leaves the rest to a second one.
+    for (let pass = 0; pass < 2; pass++) {
+      const ma = fill(groupRings(a), size, EM_BOX), mb = fill(groupRings(b), size, EM_BOX)
+      const box = inkBounds(a)
+      const foot = box[1] + HOOK_SHARE * (box[3] - box[1])
+      let gap = Infinity
+      for (let x = 0; x < size; x++) {
+        let last = -1, first = -1
+        for (let y = 0; y < size; y++) {
+          if (ma[y * size + x]) last = y
+          if (mb[y * size + x] && first < 0) first = y
+        }
+        if (last >= 0 && first >= 0 && EM_BOX[3] - last * scale <= foot) gap = Math.min(gap, (first - last - 1) * scale)
+      }
+      if (gap >= least) return
+      apart(a, b, 1, least - gap, this.C.SQUEEZE)
+    }
+  }
+
   /** An arch and what it holds are fitted as laid out; heavier strokes can bring them back together.
    *  A static face draws its parts only as heavy as its own strokes, so any contact there is a new one,
    *  and the strokes are then parted until a gap shows between them, the held part staying between the sweeps. */
@@ -14602,6 +14639,7 @@ export class Composer {
         if (held) this.centreUnderArch(a, b)
       }
     }
+    for (const [a, b] of this.hooked) if ([...a, ...b].every(p => drawn.has(p) && !p.fixed)) this.clearFrameHook(a, b)
   }
 
   /** The shallow 𦉪十 under 羔口. In the single-outline faces the frame's two legs
