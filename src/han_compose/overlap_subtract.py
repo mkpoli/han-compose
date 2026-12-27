@@ -378,7 +378,8 @@ def _bares_another(kept, closer, guides: list[np.ndarray], drop: set[int], ink) 
     width = 2 * ink.area / ink.length
     for i, guide in enumerate(guides):
         line = oc._resample_polyline(guide, step=STEP) if i not in drop and len(guide) > 1 else guide[:0]
-        points = shapely.points(line[~np.isnan(line[:, 0])])
+        # A gap in the line has no distance to anything, and ends the run.
+        points = shapely.points(line)
         run = 0
         for lost in (shapely.distance(kept, points) < width) & (shapely.distance(closer, points) >= width):
             run = run + 1 if lost else 0

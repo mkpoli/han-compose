@@ -551,3 +551,6 @@ def test_an_arm_that_is_another_strokes_is_known_by_its_line():
     bares = overlap_subtract._bares_another
     assert bares(ink, ink.difference(box(220, 300, 400, 340)), guides, {1}, ink)
     assert not bares(ink, ink.difference(box(220, 200, 400, 240)), guides, {1}, ink)
+    # Two short ends do not add up across a gap in the line.
+    ends = np.array([[230.0, 345.0], [250.0, 345.0], [np.nan, np.nan], [350.0, 345.0], [370.0, 345.0]])
+    assert not bares(ink, ink.difference(box(220, 300, 400, 340)), [ends, *guides[1:]], {1}, ink)
