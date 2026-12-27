@@ -173,6 +173,14 @@ describe('a surround', () => {
     expect(holds(makePart(strokes(500).filter((_, i) => i !== 2)))).toBe(false)
     expect(holds(cover(500, rect(250, 0, 900, W)))).toBe(false)
   })
+  it('is not taken for one with a flat head when it lost its dot', () => {
+    const roof = rect(100, 740, 900, 800), leg = rect(100, -100, 160, 800), dot = rect(470, 800, 530, 890)
+    const fellows = [1, 2, 3, 4, 5].map(() => makePart([roof, leg, dot]))
+    const held = (piece) =>
+      kept(piece, null, fellows, drawing, aspectOf(piece), rule, HOLLOWS['⿸0'], refoldedDrawing)
+    expect(held(makePart([roof, leg, dot]))).toBe(true)
+    expect(held(makePart([roof, leg]))).toBe(false)
+  })
   it('leaves a hollow where it holds its part', () => {
     const [left, top, right, bottom] = hollow(drawing(cover(500), 0).mask, HOLLOWS['⿸0'])
     expect(Math.abs(left - W / 800)).toBeLessThan(0.03)

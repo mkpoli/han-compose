@@ -39,8 +39,9 @@ export const HOLLOWS = {
 }
 /** The least share of the box's side a hollow takes for its edges to be brought to another's. */
 const HOLLOW = 0.15
-/** The most one side of an edge is stretched or squeezed for that. */
-const STRETCH = 2.5
+/** The most one side of an edge is stretched or squeezed for that: 广 without its dot is a head at least
+ *  twice as flat as a whole one, and must not be taken for one. */
+const STRETCH = 1.7
 /** `LIMIT` once the hollows are brought together: nothing is left then but a difference in strokes. */
 const FOLDED_LIMIT = 0.5
 /** The most of either drawing's ink left uncovered then: a thin bar's loss is too thin for a patch. */
