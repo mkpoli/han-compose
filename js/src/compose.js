@@ -368,6 +368,9 @@ const CELL_STRETCH = 4
 /** Leaves from which a column is dense; how much narrower than usual a single part stands beside one;
  *  and the most of the width such parts take together. */
 const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.5
+/** The least outline length of a component, above that of 卜 and 艹; and the share of the cell below
+ *  which an opening holds none. */
+const COMPONENT_INK = 4000, FOOT_ROOM = 0.1
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
 const IVD_KEYS = Object.keys(IVD_FORMS)
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
@@ -9679,6 +9682,8 @@ export class Composer {
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
       // beyond STRETCH is no form for that place (示's square glyph in a left column); 身 also takes
       // the left column's narrow form from 射, 躬 or 躭.
+      if (!part && op === '⿺' && i === 1 && ownParts && typeof child === 'string' && this.glyph(child) && !this.excluded(child)
+        && this.leavesNoRoom(children, groups[0], box, frameOf)) return this.footlessRow(children, frameOf)
       const unseenEnclosed = C.COVERING.includes(op) && i === 1 && opening && !this.laidOut(op, 1, child)
         && (area(box) < 0.35 * area(opening) || within(box, opening) < C.ROOM_TRUST)
       if (!part && (ownParts || tianLength(child)) && typeof child === 'string' && !this.excluded(child)
@@ -9810,11 +9815,7 @@ export class Composer {
             if (cut[0] < cut[2] && cut[1] < cut[3]) box = cut
           }
         } else {
-          // This row places the foot of an enclosure. Its clearance belongs to the enclosure.
-          const count = this.columns.length
-          const pair = this.node(['⿰', ...children], frameOf)
-          this.columns.length = count
-          return pair
+          return this.footlessRow(children, frameOf)
         }
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
@@ -10577,6 +10578,26 @@ export class Composer {
     const held = mapped(boxes[1], frame, region)
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** Whether the outer glyph of a lower-left surround, drawn whole, has neither a foot to draw out
+   *  under the other part nor an opening for it (林 beside 両). A stroke or a small mark such as 卜
+   *  stays where the layout seats it.
+   *  @param {string[]} children @param {any[]} outer @param {number[]} box @param {number[]} region */
+  leavesNoRoom(children, outer, box, region) {
+    if (outer.length !== 1 || outer[0].origin !== `glyph ${children[0]}` || children.some(ch => isStroke(ch) || this.ink(ch) < COMPONENT_INK)) return false
+    if (lowerLeftSweep(outer[0], box[0] - this.C.FACING[0], this.C, this.tailForm(children[0]))) return false
+    const room = this.room('⿺', outer, region)
+    return Boolean(room) && area(room) < FOOT_ROOM * area(region)
+  }
+
+  /** A lower-left surround whose outer glyph has no foot to draw out under the other part: the two
+   *  stand side by side. The row's clearance belongs to the enclosure. */
+  footlessRow(children, region) {
+    const count = this.columns.length
+    const pair = this.node(['⿰', ...children], region)
+    this.columns.length = count
+    return pair
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
