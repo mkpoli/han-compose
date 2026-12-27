@@ -366,5 +366,10 @@ describe('a subtraction KanjiVG names', () => {
     const drawn = await compose(source, '㇯兵丶')
     expect(drawn.d).toBe((await compose(source, '⿱一㇯幺丶')).d)
     expect(drawn.subtractions?.map(at => at.how)).not.toContain('cut')
+    // A component no glyph draws leaves the character as it is, with the place guessed.
+    const without = { ...records, 兵: { ...joined, s: '⿱兲幺' }, 幺: { ...part, G: { ...part.G, ls: { 丶: [1], '㇔': [1] } } }, 丶: character('丶', [[450, 350, 550, 450]]) }
+    const bare = { ...files, ...shards('g', Object.entries(without)) }
+    const other = createSource(async name => bare[name] === undefined ? null : new Uint8Array(Buffer.from(bare[name])).buffer)
+    expect((await compose(other, '㇯兵丶')).d).toBeTruthy()
   })
 })

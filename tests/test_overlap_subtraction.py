@@ -489,3 +489,8 @@ def test_stroke_goes_from_the_component_that_names_it():
     assert c._lent_by_part("𢆰", "丶") == ("⿱", "一", (C.SUBTRACT, "幺", "丶"))
     assert c._lent_by_part("𢆰", "亅") is None
     assert c._lent_by_part("幺", "丶") is None
+    # 乀 is the ㇏ a component names, and a turned component has other strokes.
+    c.kvg.entries["幺"].types[1] = "㇏"
+    assert c._lent_by_part("𢆰", "乀") == ("⿱", "一", (C.SUBTRACT, "幺", "乀"))
+    c.sequences = {"𢆰": "⿿幺"}
+    assert c._lent_by_part("𢆰", "乀") is None

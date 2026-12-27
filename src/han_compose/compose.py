@@ -5903,7 +5903,10 @@ class Composer:
             # gives it up: 𢆰 is 一 over 幺, whose dot is known.
             lent = self._lent_by_part(name, children[1]) if name is not None and index is None and self.hosted else None
             if lent is not None:
-                return self._node(lent, region, at_root)
+                try:
+                    return self._node(lent, region, at_root)
+                except LookupError:
+                    pass  # A component cannot be drawn by itself.
             out = self._node(children[0], region, at_root)
             taken = self._node(children[1], region)
             for item in taken:
@@ -8253,17 +8256,18 @@ class Composer:
         """`char`'s description with the stroke `taken` taken out of the last component that names
         it, or None where none does."""
         sequence = self.sequences.get(char)
-        if not _is_stroke(taken) or not sequence or sequence == char or SUBTRACT in sequence:
+        if not (_is_stroke(taken) or taken in ("乀", "乁")) or not sequence or sequence == char or SUBTRACT in sequence:
             return None
 
         def lend(node: Node) -> Node | None:
             if isinstance(node, str):
                 return None if _is_stroke(node) or self._without(node, taken) is None else (SUBTRACT, node, taken)
+            if isinstance(node, Noted) or len(node) == 2:
+                return None  # Mirrored or turned, an operand's strokes are others.
             for i in range(len(node) - 1, 0, -1):
                 less = lend(node[i])
                 if less is not None:
-                    parts = (*node[:i], less, *node[i + 1:])
-                    return Noted(parts, node.note) if isinstance(node, Noted) else parts
+                    return (*node[:i], less, *node[i + 1:])
             return None
 
         try:
