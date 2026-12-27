@@ -64,6 +64,50 @@ def test_zhu_under_qi_takes_the_room_of_mu_in_qi_mu(style: str) -> None:
     assert base[0] < form.target[0] and form.target[2] < base[2]
 
 
+def test_too_flat_a_form_gives_way_to_the_faces_own_glyph() -> None:
+    # The flat cut cannot be narrowed to the room between the legs within STRETCH; the squarer glyph can.
+    legs = Part([square(0, 150, 240, 1000), square(760, 150, 1000, 1000)])
+    flat = Part([square(0, 250, 1000, 300), square(450, 0, 550, 250)])
+    glyph = Part([square(0, 600, 1000, 700), square(450, 0, 550, 1000)])
+
+    class Fake:
+        exclude: set = set()
+
+        class font:
+            static = True
+            own = staticmethod(lambda char: True)
+            glyph = staticmethod(lambda char: glyph)
+
+        ink = staticmethod(lambda char: 1.0)
+        _stood_clear = compose.Composer._stood_clear
+
+    def drawn(child: str, top: list[Contour]) -> Placed:
+        groups = [[Placed(Part(top), Part(top).box, Part(top).box)], [Placed(flat, flat.box, flat.box, origin="host X")]]
+        compose.Composer._clear_of_legs(Fake(), "⿱", ["其", child], groups)
+        return groups[1][0]
+
+    foot = drawn("朩", legs.contours)
+    assert foot.origin == "glyph 朩" and foot.target[0] > 240 and foot.target[2] < 760
+    # Another part, and a touch at the stem, are left as laid out.
+    assert drawn("口", legs.contours).target == flat.box
+    assert drawn("朩", [*legs.contours, square(480, 280, 520, 1000)]).target == flat.box
+
+
+@pytest.mark.parametrize("style", ["sans", "serif", "woodblock", "fangsong", "regular", "pen-writing"])
+def test_the_bar_of_zhu_stands_clear_of_the_legs_above_it(style: str) -> None:
+    for sequence in ("⿱其朩", "⿱共朩", "⿱夫朩"):
+        above, foot = _composer(style).compose(sequence)
+        size = 512
+        ink = compose.raster([above], size)
+        assert not (compose._grown_mask(ink, 1) & compose.raster([foot], size)).any(), sequence
+
+
+def test_fangsong_draws_zhu_as_its_tea_does() -> None:
+    # The face has no 朩: crossing its 十 with its 八 draws another shape.
+    for sequence in ("朩", "⿱其朩", "⿱田朩"):
+        assert _composer("fangsong").compose(sequence)[-1].origin.endswith(" 茶"), sequence
+
+
 def test_a_form_the_layout_has_seen_there_is_laid_out_by_it() -> None:
     composer = _composer("sans")
     # 訂 writes 言 beside 丁, but 訁 on the left is common enough for the layout to place itself.

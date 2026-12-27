@@ -147,6 +147,13 @@ for (const [where, base, form] of POSITIONAL_FORMS) {
   if (!FORM_PLACES.has(form)) FORM_PLACES.set(form, [])
   FORM_PLACES.get(form).push([base, where])
 }
+/** The parts whose bar meets the legs of the part above them in a stack, and the share of their width,
+ *  about the middle, where a touch is the stem's and no narrowing clears it (`BARRED_FEET`, `LEGLESS`). */
+const BARRED_FEET = new Set(['木', '朩'])
+const LEGLESS = 0.4
+/** The least cells of the form raster such a part keeps clear of those legs, and the cells asked for first
+ *  in a variable face, whose strokes are still thin when they are laid out. */
+const FORM_CLEAR = 3, FORM_CLEAR_THIN = 5
 /** Whether `form` is the positional form in `place` of a base that `part` is written for only elsewhere:
  *  氺, 水 at the bottom, is not 氵 on the left. Exports built before the composer kept them apart list it.
  *  @param {string} part @param {string} form @param {string} place */
@@ -2436,23 +2443,30 @@ export function clearUpward(outer, inner, region, stem, size = 96) {
 /** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
  *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
  *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
- *  `stretch`; the least crossing found where no width crosses as little. */
-export function noMoreCrossing(form, base, others, across, narrow, size, stretch) {
-  const ink = raster(others, size)
+ *  `stretch`; the least crossing found where no width crosses as little. With `clear` it stands
+ *  that many cells clear of `others` instead, and there is no box where no width does. `source` is the
+ *  box of `form` carried into the one found. */
+export function noMoreCrossing(form, base, others, across, narrow, size, stretch, clear = 0, source = form.box) {
+  const ink = clear ? grown(raster(others, size), size, clear) : raster(others, size)
   const crossing = mask => { let n = 0; for (let i = 0; i < mask.length; i++) if (mask[i] && ink[i]) n++; return n }
-  const allowed = crossing(raster([base], size))
+  const allowed = clear ? 0 : crossing(raster([base], size))
   const box = base.target, middle = (box[across] + box[across + 2]) / 2, half = (box[across + 2] - box[across]) / 2
   let best = box.slice(), least = null
   for (let step = 0; step < Math.round(1 / narrow); step++) {
     const share = 1 - step * narrow, target = box.slice()
     target[across] = middle - half * share
     target[across + 2] = middle + half * share
-    if (stretchOf(form.box, target) > stretch) break
-    const crossed = crossing(raster([placed(form, form.box, target, 0, '')], size))
+    if (stretchOf(source, target) > stretch) {
+      // Too wide yet for the form's proportions, or already too narrow for them.
+      const along = 1 - across, ratio = b => (b[across + 2] - b[across]) / Math.max(b[along + 2] - b[along], 1)
+      if (clear && ratio(target) > ratio(source)) continue
+      break
+    }
+    const crossed = crossing(raster([placed(form, source, target, 0, '')], size))
     if (crossed <= allowed) return target
     if (least === null || crossed < least) { best = target; least = crossed }
   }
-  return best
+  return clear ? null : best
 }
 
 /** The place of the first part under each operator of two parts set apart. */
@@ -9941,6 +9955,7 @@ export class Composer {
       this.containUnderCover(op, children, groups)
       this.joinUnderCover(op, children, groups)
     }
+    this.clearOfLegs(op, children, groups)
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
@@ -10071,6 +10086,43 @@ export class Composer {
     return null
   }
 
+  /** 木 or 朩 at the foot of a stack, whose bar runs into or against the legs of the part above it (其,
+   *  共), narrowed about its centre until it stands clear of them: as it was cut, or in the face's own
+   *  glyph where that cut is too flat. Left as laid out where neither does, and where it meets no legs
+   *  (`_clear_of_legs`). */
+  clearOfLegs(op, children, groups) {
+    const child = children.at(-1), last = groups.at(-1)
+    if (op !== '⿱' || !BARRED_FEET.has(child) || last.length !== 1 || last[0].cut) return
+    const size = this.C.FORM_SIZE ?? 128, cells = this.staticFace ? FORM_CLEAR : FORM_CLEAR_THIN
+    const [foot] = last, above = groups.slice(0, -1).flat()
+    const ink = grown(raster(above, size), size, cells), mask = raster([foot], size)
+    const middle = (foot.target[0] + foot.target[2]) / 2, half = (foot.target[2] - foot.target[0]) / 2
+    let met = false
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || !ink[i]) continue
+      if (Math.abs((i % size + 0.5) * 1000 / size - middle) < LEGLESS * half) return
+      met = true
+    }
+    if (!met) return
+    const stood = this.stoodClear(foot.part, foot.source, child, foot, above)
+    if (!stood) return
+    if (stood.part === foot.part) foot.target = stood.target
+    else last[0] = placed(stood.part, stood.part.box, stood.target, this.ink(child), `glyph ${child}`)
+  }
+
+  /** `form`, or the face's own glyph of `child` where a cut from under a wide part is too flat for the room
+   *  between two legs, with the box of `base` narrowed until it stands clear of `above` (`_stood_clear`). */
+  stoodClear(form, source, child, base, above) {
+    const C = this.C, own = this.excluded(child) ? null : this.glyph(child)
+    for (let clear = this.staticFace ? FORM_CLEAR : FORM_CLEAR_THIN; clear >= FORM_CLEAR; clear--) {
+      for (const [part, box] of own ? [[form, source], [own, own.box]] : [[form, source]]) {
+        const target = noMoreCrossing(part, base, above, 0, C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH, clear, box)
+        if (target) return { part, target }
+      }
+    }
+    return null
+  }
+
   /** A row or ⿺ enclosure with one operand written in a positional form the learned layout has
    *  hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that writes the
    *  base form instead (棊 for ⿱其朩, 朮/术 for ⿺朩丶, `_form_sibling`): its other operands as its
@@ -10139,7 +10191,15 @@ export class Composer {
         const found = this.host(op, j, child, siblings, boxes[j], atRoot)
         const drawn = found ? found.piece : this.glyph(child)
         if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
-        const target = noMoreCrossing(drawn, standIn, kept, 1 - this.AXIS[op], C.FORM_NARROW ?? 0.05, C.FORM_SIZE ?? 128, C.STRETCH)
+        // The bar of a stacked form stands clear of the legs above it where some width lets it; where
+        // none does, it crosses them no more than the base.
+        const across = 1 - this.AXIS[op], narrow = C.FORM_NARROW ?? 0.05, size = C.FORM_SIZE ?? 128
+        const stood = this.AXIS[op] === 1 ? this.stoodClear(drawn, drawn.box, child, standIn, kept) : null
+        if (stood && stood.part !== drawn) {
+          kept.splice(j, 0, placed(stood.part, stood.part.box, stood.target, this.ink(child), `glyph ${child}`))
+          return this.flatten(kept)
+        }
+        const target = stood?.target ?? noMoreCrossing(drawn, standIn, kept, across, narrow, size, C.STRETCH)
         kept.splice(j, 0, found ? placed(drawn, drawn.box, target, this.ink(found.record.h), `host ${found.record.h}`)
           : placed(drawn, drawn.box, target, this.ink(child), `glyph ${child}`))
         return this.flatten(kept)

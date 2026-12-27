@@ -1169,7 +1169,8 @@ def drawn_sequences(style: str) -> dict[str, str]:
     sequences = japanese_sequences()
     if style == "fangsong":
         # Zhuque draws both with 柬. Indexing the Japanese forms lets 練 donate 柬 to ⿰山東.
-        sequences.update({"練": "⿰糹柬", "煉": "⿰火柬"})
+        # It has no 朩 of its own, and draws 茶 with one: the Japanese form, with 木, hides its only donor.
+        sequences.update({"練": "⿰糹柬", "煉": "⿰火柬", "茶": "⿱𦫸朩"})
     return sequences
 
 
@@ -2215,9 +2216,13 @@ CROSSING_SIZE = 64
 #: for (`_no_more_crossing`), and the raster its crossings are counted on.
 FORM_NARROW = 0.05
 FORM_SIZE = 128
-#: The cells of that raster the form keeps clear of its neighbours where the base is drawn unlike its
-#: fellows (`_stack_with_odd_base`).
-FORM_CLEAR = 3
+#: The least cells of that raster 木 or 朩 at the foot of a stack keeps clear of the legs above it, and the
+#: cells asked for first in a variable face, whose strokes are still thin when they are laid out.
+FORM_CLEAR, FORM_CLEAR_THIN = 3, 5
+#: The parts whose bar meets those legs, and the share of their width, about the middle, where a touch is
+#: the stem's and no narrowing clears it.
+BARRED_FEET = ("木", "朩")
+LEGLESS = 0.4
 #: Fewest characters the learned layout saw writing a positional form in a place for it to lay
 #: that form out there itself; below it, the form stands where its base does (`_form_sibling`).
 FORM_LEARNED = 3
@@ -6438,6 +6443,7 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
+        self._clear_of_legs(op, children, groups)
         placed = [p for group in groups for p in group]
         if (region is None and op in ENCLOSE and outer_hosted and inner_fitted
                 and _visible_inside(groups[1], self.face)
@@ -6700,12 +6706,49 @@ class Composer:
                     continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op], FORM_CLEAR if odd else 0)
+                # The bar of a stacked form stands clear of the legs above it where some width lets it;
+                # where none does, it crosses them no more than the base, unless the base is an odd one.
+                stood = self._stood_clear(form, form.box, child, stand_in, kept) if AXIS[op] == 1 else None
+                target = stood[1] if stood is not None else None
+                if stood is not None and stood[0] is not form:
+                    form, native, origin = stood[0], self.ink(child), f"glyph {child}"
+                if target is None and not odd:
+                    target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
                 if target is None:
                     continue
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))
                 return kept
         return best_enclose[1] if best_enclose is not None else None
+
+    def _clear_of_legs(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
+        """木 or 朩 at the foot of a stack, whose bar runs into or against the legs of the part above it (其,
+        共), narrowed about its centre until it stands clear of them: as it was cut, or in the face's own
+        glyph where that cut is too flat. Left as laid out where neither does, and where it meets no legs."""
+        child = children[-1]
+        if op != "⿱" or child not in BARRED_FEET or len(groups[-1]) != 1 or groups[-1][0].cut:
+            return
+        foot, above = groups[-1][0], [p for group in groups[:-1] for p in group]
+        clear = FORM_CLEAR if self.font.static else FORM_CLEAR_THIN
+        met = np.nonzero((_grown_mask(raster(above, FORM_SIZE), clear) & raster([foot], FORM_SIZE)).any(0))[0]
+        middle, half = (foot.target[0] + foot.target[2]) / 2, (foot.target[2] - foot.target[0]) / 2
+        if not len(met) or (np.abs((met + 0.5) * EM / FORM_SIZE - middle) < LEGLESS * half).any():
+            return
+        stood = self._stood_clear(foot.part, foot.source, child, foot, above)
+        if stood is not None and stood[0] is foot.part:
+            foot.target = stood[1]
+        elif stood is not None:
+            groups[-1][0] = Placed(stood[0], stood[0].box, stood[1], native=self.ink(child), origin=f"glyph {child}")
+
+    def _stood_clear(self, form: Part, source: Box, child: Node, base: Placed, above: list[Placed]) -> tuple[Part, Box] | None:
+        """`form`, or the face's own glyph of `child` where a cut from under a wide part is too flat for the
+        room between two legs, with the box of `base` narrowed until it stands clear of `above`."""
+        own = self.font.glyph(child) if isinstance(child, str) and child not in self.exclude and self.font.own(child) else None
+        for clear in range(FORM_CLEAR if self.font.static else FORM_CLEAR_THIN, FORM_CLEAR - 1, -1):
+            for part, box in ((form, source), (own, own.box if own is not None else None)):
+                target = _no_more_crossing(part, base, above, 0, clear, box) if part is not None else None
+                if target is not None:
+                    return part, target
+        return None
 
     def _transplant(self, op: str, children: list[Node]) -> list[Placed] | None:
         """A whole character's operands each taken unscaled, where a designer put them in the em, from
@@ -9599,15 +9642,17 @@ def _clear_upward(outer: list[Placed], inner: list[Placed], region: Box, stem: f
     return best_scale
 
 
-def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int, clear: int = 0) -> Box | None:
+def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: int, clear: int = 0,
+                      source: Box | None = None) -> Box | None:
     """The box of `base` narrowed along `across` about its centre, a `FORM_NARROW` share at a time,
     until `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which
     spans its box, stays between 其's legs as 木's shorter bar does in 棊. Never past `STRETCH`; the
     least crossing found where no width crosses as little. With `clear` the ink within that many
     cells of `others` counts as theirs for `form`, so that it stands clear of them, and there is no box
-    where no width does."""
+    where no width does. `source` is the box of `form` carried into the one found, its own by default."""
+    source = source or form.box
     ink = raster(others, FORM_SIZE)
-    allowed = int((raster([base], FORM_SIZE) & ink).sum())
+    allowed = 0 if clear else int((raster([base], FORM_SIZE) & ink).sum())
     if clear:
         ink = _grown_mask(ink, clear)
     box, best, least = base.target, base.target, None
@@ -9617,9 +9662,12 @@ def _no_more_crossing(form: Part, base: Placed, others: list[Placed], across: in
         target = list(box)
         target[across], target[across + 2] = middle - half * share, middle + half * share
         target = tuple(target)
-        if Composer._stretch(form.box, target) > STRETCH:
+        if Composer._stretch(source, target) > STRETCH:
+            if clear and source[across + 2] - source[across] < (target[across + 2] - target[across]) * (
+                    source[3 - across] - source[1 - across]) / max(target[3 - across] - target[1 - across], 1):
+                continue  # Too wide yet for the form's proportions.
             break
-        crossing = int((raster([Placed(form, form.box, target)], FORM_SIZE) & ink).sum())
+        crossing = int((raster([Placed(form, source, target)], FORM_SIZE) & ink).sum())
         if crossing <= allowed:
             return target
         if least is None or crossing < least:

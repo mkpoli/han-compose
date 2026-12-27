@@ -54,6 +54,35 @@ describe('a positional form in the room of the part it stands for', () => {
     expect(x0 + x1).toBeCloseTo(1000)
   })
 
+  it('stands clear of the legs above it, in its own glyph where the cut is too flat', () => {
+    const legs = [
+      [0, 150, 240, 880],
+      [760, 150, 1000, 880]
+    ]
+    const flat = part([
+      [0, 130, 1000, 180],
+      [450, -120, 550, 130]
+    ])
+    const glyph = part([
+      [0, 480, 1000, 580],
+      [450, -120, 550, 880]
+    ])
+    const face = { C: constants, staticFace: true, excluded: () => false, glyph: () => glyph, ink: () => 1, stoodClear: Composer.prototype.stoodClear }
+    const drawn = (child, boxes) => {
+      const top = part(boxes)
+      const groups = [[placed(top, top.box, top.box, 0, '')], [placed(flat, flat.box, flat.box, 0, 'host X')]]
+      Composer.prototype.clearOfLegs.call(face, '⿱', ['其', child], groups)
+      return groups[1][0]
+    }
+    const foot = drawn('朩', legs)
+    expect(foot.origin).toBe('glyph 朩')
+    expect(foot.target[0]).toBeGreaterThan(240)
+    expect(foot.target[2]).toBeLessThan(760)
+    // Another part, and a touch at the stem, are left as laid out.
+    expect(drawn('口', legs).target).toEqual(flat.box)
+    expect(drawn('朩', [...legs, [480, 160, 520, 880]]).target).toEqual(flat.box)
+  })
+
   // 棊 writes 木 under 其; ⿱其朩 keeps 棊's 其 where it stands and puts 朩 in 木's room.
   const glyph = part([...LEGS, ...BASE])
   const entry = (i, ok, k, b) => ({
