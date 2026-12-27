@@ -469,3 +469,22 @@ def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():
     assert owners[0] == {0, 1, 2}
     assert owners[1] == {0, 1, 2}
     assert owners[2] == {3}
+
+
+@requires_overlap
+def test_thin_upper_arm_goes_with_its_heavy_foot():
+    from shapely.geometry import Point, Polygon
+    from shapely.ops import unary_union
+
+    # 又: ㇇ along the top and down to the left, crossed by a ㇏ that starts at the bar's left end.
+    hook = Polygon([(100, 800), (720, 800), (720, 750), (180, 80), (100, 150), (590, 740), (100, 740)])
+    leg = Polygon([(100, 770), (130, 800), (440, 440), (620, 270), (1000, 120), (980, 60), (700, 20), (380, 400)])
+    ink = unary_union([hook, leg])
+    guides = [np.array([[100, 770], [680, 770], [130, 120]], float), np.array([[110, 780], [420, 410], [640, 190], [960, 80]], float)]
+    font = _dummy_font()
+    fused = overlap_subtract._polygon_to_contours(ink, font, [_rect_contour(100, 20, 1000, 800)])
+    kept = overlap_subtract._contours_to_polygon(overlap_subtract.subtract_strokes(fused, guides, {1}, font))
+    arm = Point(235, 620)
+    assert ink.contains(arm)
+    assert not kept.contains(arm)
+    assert all(kept.contains(Point(p)) for p in ((400, 770), (560, 640), (200, 180)))

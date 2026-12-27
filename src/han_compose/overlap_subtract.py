@@ -13,9 +13,16 @@ Requires the optional `[overlap]` dependencies (`shapely`, `scipy`,
 
 from __future__ import annotations
 
+import math
+from functools import lru_cache
+
 import numpy as np
 
 from . import compose as C
+
+#: The area, in squares of the stroke width, from which the second look at a cut holds a stroke to run
+#: through a piece of ink.
+ARM = 1.2
 
 
 def available() -> bool:
@@ -268,15 +275,76 @@ def subtract_strokes(
     if not available() or not shared_contours or not stroke_guides or not drop_indices:
         return None
 
-    from shapely.ops import unary_union
-
-    from . import _overlap_cut as oc
-
     ink = _contours_to_polygon(shared_contours)
     if ink.is_empty or ink.area <= 1.0:
         return None
 
-    res = oc.extract_strokes_guided(ink, stroke_guides, raster_size=raster_size)
+    kept = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop)
+    if kept is None:
+        return None
+    # The thin upper arm of a ㇏ is little beside its heavy foot, and can stay with the bar it starts from (又).
+    closer = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop, arm=ARM)
+    if closer is not None and _only_an_arm(kept, closer, stroke_guides, drop_indices, ink):
+        kept = closer
+    return _polygon_to_contours(kept, font, shared_contours)
+
+
+def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) -> bool:
+    """Whether all that `closer` lacks of `kept` is an arm of the dropped strokes beyond a crossing: long
+    pieces of ink that run along them, clearly nearer to them than to any other stroke, and apart from
+    the ink already gone by the stroke that crosses."""
+    from scipy.spatial import cKDTree
+
+    from . import _overlap_cut as oc
+
+    speck, width = 0.004 * ink.area, 2 * ink.area / ink.length
+    gone = [g for g in _polygons(ink.difference(kept)) if g.area > speck]
+    if closer.difference(kept).area > speck:
+        return False
+    lacking = [g for g in _polygons(kept.difference(closer)) if g.area > speck]
+    lines = [(i, oc._resample_polyline(g, step=4.0)) for i, g in enumerate(guides)]
+    along = np.vstack([np.column_stack([p, oc._polyline_tangents(p)]) for i, p in lines if i in drop and len(p) > 1])
+    others = np.vstack([p for i, p in lines if i not in drop])
+    along, others = along[~np.isnan(along).any(axis=1)], others[~np.isnan(others[:, 0])]
+    if not gone or not lacking or not len(along) or not len(others):
+        return False
+    for piece in lacking:
+        box = np.asarray(piece.minimum_rotated_rectangle.exterior.coords)
+        sides = np.diff(box[:3], axis=0)
+        lengths = np.linalg.norm(sides, axis=1)
+        axis = sides[lengths.argmax()] / lengths.max()
+        middle = np.asarray(piece.representative_point().coords[0])
+        away, at = cKDTree(along[:, :2]).query(middle)
+        # At a crossing the two touch in a corner at most; an edge in common is a cut through one stroke.
+        if any(g.boundary.intersection(piece.buffer(1)).length > 0.5 * width for g in gone):
+            return False
+        if (lengths.max() < 1.5 * lengths.min() or abs(axis @ along[at, 2:]) < 0.9
+                or 1.2 * away > cKDTree(others).query(middle)[0]):
+            return False
+    return True
+
+
+def _polygons(geometry) -> list:
+    return [g for g in getattr(geometry, "geoms", [geometry]) if g.geom_type == "Polygon" and not g.is_empty]
+
+
+@lru_cache(maxsize=4)
+def _extracted(ink, guides: tuple[bytes, ...], raster_size: int, arm: float):
+    """The strokes of `ink`, kept for the next stroke taken out of the same glyph."""
+    from . import _overlap_cut as oc
+
+    return oc.extract_strokes_guided(
+        ink, [np.frombuffer(g).reshape(-1, 2) for g in guides], raster_size=raster_size, arm=arm
+    )
+
+
+def _kept(ink, stroke_guides: list[np.ndarray], drop_indices: set[int], raster_size: int,
+          allow_partial_drop: bool, arm: float = math.inf):
+    """`ink` without the strokes at `drop_indices`, or None."""
+    from shapely.ops import unary_union
+
+    guides = tuple(np.ascontiguousarray(g, dtype=float).tobytes() for g in stroke_guides)
+    res = _extracted(ink, guides, raster_size, arm)
     if any(i < 0 or i >= len(res.strokes) for i in drop_indices):
         return None
     if not allow_partial_drop and any(res.strokes[i].polygon.is_empty for i in drop_indices):
@@ -306,7 +374,4 @@ def subtract_strokes(
         if big:
             kept = unary_union(big).buffer(0)
 
-    if kept.is_empty or kept.area <= 1.0:
-        return None
-
-    return _polygon_to_contours(kept, font, shared_contours)
+    return None if kept.is_empty or kept.area <= 1.0 else kept
