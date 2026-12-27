@@ -533,6 +533,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       parts: ink.map(p => ({ ...(p.leaf === undefined ? {} : { leaf: p.leaf }), ...(p.operandOnly ? { operandOnly: true } : {}), origin: p.origin, box: svgBox(drawnBox(p)), d: svgPath([p]), cut: Boolean(p.cut), ...(p.part.strokes ? { strokes: p.part.strokes.map(([id, contours]) => [id, [...contours]]) } : {}) })), origins: ink.map(p => p.origin),
       kanjivg: Boolean(composer.handForms) || drawn.some(p => p.part.kv),
       approximate: [...new Set([...extraOperators(composer.cancelTransforms(tree), composer), ...composer.approximate, ...(composer.nativeEnclosures.size ? modifiedOperators(tree, composer.nativeEnclosures) : modified)])],
+      ...(composer.subtractions.size ? { subtractions: [...composer.subtractions.values()] } : {}),
       ...(cells ? { cells: true } : {}) }
     if (!prepared.emoji.length) return result
     let leaves = null

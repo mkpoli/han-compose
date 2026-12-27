@@ -21,10 +21,13 @@ describe('Unicode fallback outlines', () => {
       expect(drawn.origins).toEqual([...text].slice(1).map(c => `glyph ${c}`))
     }
   })
-  it('composes cuts, nested operators and empty slots with fallback paths', async () => {
+  it('composes subtractions, nested operators and empty slots with fallback paths', async () => {
     const local = source()
-    const cut = await compose(local, '㇯〇〆', { separate: true })
-    expect(cut.cut.length).toBeGreaterThan(20)
+    const whole = await compose(local, '㇯〇〆', { separate: true })
+    expect([whole.cut, whole.subtractions.map(at => at.how)]).toEqual(['', ['cut']])
+    // The slot still to fill stays open.
+    const open = await compose(local, '㇯〇⬚', { separate: true })
+    expect([open.slots.length, open.subtractions]).toEqual([1, undefined])
     const draft = await compose(local, '⿰〇⿱ӂ⬚', { separate: true })
     expect(draft.parts).toHaveLength(2)
     expect(draft.slots).toHaveLength(1)
