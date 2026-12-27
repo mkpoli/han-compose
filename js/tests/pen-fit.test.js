@@ -1,0 +1,73 @@
+import { describe, expect, test } from 'bun:test'
+import { placed, union } from '../src/geometry.js'
+import { fillStacks, inkGap, isTriple, keepSlope, seatTriple, settleSeams } from '../src/pen-fit.js'
+
+const contour = (...points) => {
+  const light = Float64Array.from(points.flat())
+  return { ops: points.map((_, i) => [i ? 'L' : 'M', 1]), light, heavy: light }
+}
+const bar = (x0, y0, x1, y1, target = [x0, y0, x1, y1]) =>
+  placed({ contours: [contour([x0, y0], [x1, y0], [x1, y1], [x0, y1])], box: [x0, y0, x1, y1] }, [x0, y0, x1, y1], target, 0, 'glyph test')
+const FACE = [65, -88, 949, 799]
+
+describe('Pen seats', () => {
+  test('a triple is one part over a pair of itself', () => {
+    expect(isTriple(['⿱', '友', ['⿰', '友', '友']])).toBe(true)
+    expect(isTriple(['⿱', ['⿰', '木', '寸'], ['⿰', ['⿰', '木', '寸'], ['⿰', '木', '寸']]])).toBe(true)
+    expect(isTriple(['⿱', '友', ['⿰', '友', '又']])).toBe(false)
+    expect(isTriple(['⿰', '友', ['⿱', '友', '友']])).toBe(false)
+  })
+
+  test('the pair of a triple spans the character and the top is narrower', () => {
+    const box = [60, -60, 940, 800]
+    const out = [bar(...box, [65, 390, 949, 799]), bar(...box, [200, -80, 490, 230]), bar(...box, [510, -80, 800, 230])]
+    expect(seatTriple(['⿱', '友', ['⿰', '友', '友']], out, FACE, FACE, box)).toBe(true)
+    const [top, left, right] = out.map(p => p.target), pair = union([left, right])
+    expect(pair[2] - pair[0]).toBeGreaterThan(860)
+    expect(top[2] - top[0]).toBeLessThan(0.85 * (pair[2] - pair[0]))
+    expect((top[0] + top[2]) / 2).toBeCloseTo((pair[0] + pair[2]) / 2, 3)
+    expect(left[2]).toBeLessThan(right[0])
+  })
+
+  test('a form of one weight in a triple gives way to the cut beside it', () => {
+    const box = [60, -60, 940, 800], out = [bar(...box), { ...bar(...box), fixed: true }, { ...bar(...box), fixed: true }]
+    seatTriple(['⿱', '天', ['⿰', '天', '天']], out, FACE, FACE, box)
+    expect(out.every(p => !p.fixed && p.part === out[0].part)).toBe(true)
+  })
+
+  test('a row that touches is parted, a loose one drawn together, the outer edges kept', () => {
+    for (const [left, right] of [[480, 484], [400, 480]]) {
+      const a = bar(60, 0, left, 700), b = bar(right, 0, 940, 700)
+      settleSeams([[0, [a], [b]]], [a, b])
+      const gap = inkGap([a], [b])
+      expect(gap).toBeGreaterThanOrEqual(12)
+      expect(gap).toBeLessThanOrEqual(45)
+      expect([a.target[0], b.target[2]]).toEqual([60, 940])
+    }
+  })
+
+  test('a lone upright reaches the stroke over it', () => {
+    const lid = bar(100, 400, 900, 700), stem = bar(480, -80, 540, 360)
+    settleSeams([[1, [lid], [stem]]], [lid, stem])
+    expect(stem.target.map(Math.round)).toEqual([480, -80, 540, 414])
+  })
+
+  test('a part squeezed below its proportions takes width back inside its stack', () => {
+    for (const [tall, wider] of [[600, true], [300, false]]) {
+      const lid = bar(100, 640, 900, 800), low = bar(0, 0, 600, 600, [400, 20, 700, 20 + tall])
+      fillStacks([[1, [lid], [low]]], [lid, low])
+      expect(low.target[2] - low.target[0] > 300).toBe(wider)
+      expect(low.target[0]).toBeGreaterThanOrEqual(100)
+      expect(low.target[2]).toBeLessThanOrEqual(900)
+    }
+  })
+
+  test('a narrowed part keeps the slope of its bars', () => {
+    const lines = [0, 300].map(y => contour([0, y], [800, y + 80], [800, y + 130], [0, y + 50]))
+    const part = placed({ contours: lines, box: [0, 0, 800, 430] }, [0, 0, 800, 430], [0, 0, 400, 430], 0, 'glyph 罒')
+    keepSlope([part])
+    const [, y0, , y1] = part.part.contours[0].light
+    // 80 across 800 is a slope of .1, and stays .1 at half the width.
+    expect((y1 - y0) / 400).toBeCloseTo(0.1, 5)
+  })
+})

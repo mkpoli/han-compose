@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { fillStacks, keepSlope, seatTriple, settleSeams } from './pen-fit.js'
 import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -4206,6 +4207,13 @@ export class Composer {
           }
         }
       }
+      const penSeats = this.fontStyle === 'pen-writing' && !this.partial
+      if (penSeats) {
+        const one = Array.isArray(tree) && typeof tree[1] === 'string' ? tree[1] : null
+        const part = one && !this.excluded(one) ? this.drawnGlyph(one) : null
+        fillStacks(this.spaced, out)
+        seatTriple(tree, out, this.face, this.C.face, part?.box ?? null)
+      }
       if (!this.partial && this.weighted) {
         this.balance(out)
         for (const part of out) keepOpen(part)
@@ -4250,6 +4258,10 @@ export class Composer {
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
+      if (penSeats) {
+        settleSeams(this.spaced, out)
+        keepSlope(out)
+      }
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)

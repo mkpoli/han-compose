@@ -65,6 +65,7 @@ from .contextual_yield import SPREAD, yield_facing
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .pen_fit import fill_stacks, keep_slope, seat_triple, settle_seams
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -345,8 +346,8 @@ STYLES = {
         (Source("GenZuiSans-Regular.ttf",
                 "https://github.com/mkpoli/GenZui/releases/download/sans-v0.105/GenZuiSans-Regular.ttf",
                 "121871ee522380b1f591fc6871850416cb74e075a534438eb5180b43094ebe0f", OFL),),
-        # Kureedo's stems measured at 400; the static font has no weight axis to thin them.
-        ((70.0, 0.0), (70.0, 0.0)),
+        # Fitted on 1,500 of its ideographs (`calibrate`).
+        ((57.93, -1.089), (53.56, -1.341)),
         heavy=400,
         kindred=False,
         part_stems=(0.328, 0.368),
@@ -5086,6 +5087,12 @@ class Composer:
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
+        pen = getattr(getattr(self.font, "style", None), "name", None) == "pen-writing"
+        if pen:
+            one = tree[1] if isinstance(tree, tuple) and isinstance(tree[1], str) else None
+            own = self.font.glyph(one) if one and one not in self.exclude and self.font.has(one) else None
+            fill_stacks(self._spaced, placed, self._shared_frames)
+            seat_triple(tree, placed, self._beside or self.face, self.face, own.box if own else None)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
@@ -5098,6 +5105,9 @@ class Composer:
         if self._columns and SUBTRACT not in sequence:
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
+        if pen:
+            settle_seams(self._spaced, placed, self._shared_frames)
+            keep_slope(placed, self._shared_frames)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
         return placed
