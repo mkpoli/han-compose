@@ -230,7 +230,7 @@ describe('interlock-preserving vertical spacing (interlock-space.js)', () => {
       resolveInterlockCollision(top, [lower], { stem: 80 })
       const overlap = inkOverlap(top, [lower])
       const clear = () => Composer.prototype.clearInterlocks.call(
-        /** @type {any} */ ({ interlocked: [[top, [lower], overlap]], stem0: [[80]] }), [...top, lower])
+        /** @type {any} */ ({ interlocked: [[top, [lower], overlap]], hooked: [], stem0: [[80]] }), [...top, lower])
       lower.weight = [0.05, 0.05]
       const before = lower.target.slice(), points = Array.from(lower.part.contours[0].light)
       clear()

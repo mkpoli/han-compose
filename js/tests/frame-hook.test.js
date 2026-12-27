@@ -36,3 +36,10 @@ it('measures the gap sideways too', () => {
   clear(a, b)
   expect(Math.hypot(8, a[0].target[1] - b[0].target[3])).toBeGreaterThanOrEqual(20)
 })
+
+it('leaves a part turned upside down as it stands', () => {
+  const a = frame(), b = [{ ...placed(rect(80, 322, 850, 360), rect(200, 200, 260, 360)), flips: [{ x: true, y: true, about: [465, 360] }] }]
+  const before = b[0].target.slice()
+  clear(a, b)
+  expect(b[0].target).toEqual(before)
+})

@@ -14556,15 +14556,16 @@ export class Composer {
           if (resolveInterlockCollision(a, b, { stem, centred: true })) this.centreUnderArch(a, b)
           overlap = inkOverlap(a, b)
         }
-        this.interlocked.push([a, b, overlap, held])
         if (underHook) {
           this.hooked.push([a, b])
           this.clearFrameHook(a, b)
+          overlap = Math.min(overlap, inkOverlap(a, b))
         }
+        this.interlocked.push([a, b, overlap, held])
         continue
       }
-      if (closed) continue
       if (underHook) this.hooked.push([a, b])
+      if (closed) continue
       let gaps = facing(a, b, axis)
       if (!gaps) continue
       this.spaced.push([axis, a, b])
@@ -14603,6 +14604,8 @@ export class Composer {
    *  up into the opening is fitted to the legs alone and may end against the hook.
    *  @param {any[]} a @param {any[]} b */
   clearFrameHook(a, b) {
+    // `apart` gives way at the undrawn side of a part turned upside down.
+    if ([...a, ...b].some(p => p.flips?.some(f => f.y))) return
     const size = 250, scale = 1000 / size
     const reach = Math.max(this.facingLeast(1), HOOK_ROOM * this.stem0[0][0]) / scale
     // A part gives way by growing shorter, so ink below its top moves less than asked.
