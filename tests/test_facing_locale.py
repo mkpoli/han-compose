@@ -22,7 +22,7 @@ def run(same=(), facing=(), native=(), japanese=(), excluded=(), invalid=(), cou
         return NS(char=ch,pieces=pieces,whole=True)
     c=NS(hosted=True,_index=(entries,{}),font=NS(own=lambda ch:ch in native,style=NS(own_hosts=own_hosts)),exclude=set(excluded),
          japanese=set(japanese),ink=lambda node:100,alternatives=lambda node,place:['化'],
-         _host_node=host,_outlines=lambda node:3,_native_shapes=lambda rows:rows)
+         _host_node=host,_outlines=lambda node:3,_native_shapes=lambda rows:rows,_door_agrees=lambda node,char:True)
     result=C.Composer._ranked(c,'⿱',1,'化',['艹'],BOX)
     return [h.char for _,h,_ in result],calls,result
 

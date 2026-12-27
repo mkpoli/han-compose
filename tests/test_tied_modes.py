@@ -13,7 +13,8 @@ def item(char, count, box=(0, 0, 100, 100)):
 
 def composer(native=(), japanese=()):
     return NS(standalone=object(), hosted=True, font=NS(own=lambda ch: ch in native),
-              japanese=set(japanese), ink=lambda ch: 1, _stretch=C.Composer._stretch)
+              japanese=set(japanese), ink=lambda ch: 1, _stretch=C.Composer._stretch,
+              _door_agrees=lambda node, char: True)
 
 
 @pytest.fixture

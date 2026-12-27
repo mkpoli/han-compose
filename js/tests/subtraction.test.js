@@ -125,9 +125,9 @@ describe('a part taken out of a character', () => {
     expect(span(first.parts)[0]).toBeGreaterThan(450)
   })
 
-  it('cuts the part out where the index passes every like part', async () => {
+  it('cuts the ink where the index passes every like part', async () => {
     const drawn = await compose(sourceOf(base, cuts), '㇯[2]椛木', { layout: 'composed' })
-    expect(drawn.cut).not.toBe('')
+    expect([drawn.cut, drawn.subtractions?.length]).toEqual(['', 1])
     expect(drawn.approximate).toContain('㇯')
   })
 
@@ -195,15 +195,15 @@ describe('a part taken out of a character', () => {
     expect(parts.every(part => part.leaf === undefined)).toBe(true)
   })
 
-  it('cuts the part out of a character that has no description, and says so', async () => {
+  it('cuts the ink of a character that has no description, and says so', async () => {
     const drawn = await compose(sourceOf(base, cuts), '㇯永口', { layout: 'composed' })
-    expect(drawn.cut).not.toBe('')
+    expect([drawn.cut, drawn.subtractions?.length]).toEqual(['', 1])
     expect(drawn.approximate).toContain('㇯')
   })
 
-  it('cuts the part out of a character whose description does not hold it', async () => {
+  it('cuts the ink of a character whose description does not hold the part', async () => {
     const drawn = await compose(sourceOf(base, cuts), '㇯杏三', { layout: 'composed' })
-    expect(drawn.cut).not.toBe('')
+    expect([drawn.cut, drawn.subtractions?.length]).toEqual(['', 1])
     expect(drawn.approximate).toContain('㇯')
   })
 
