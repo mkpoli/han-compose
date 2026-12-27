@@ -104,6 +104,68 @@ def _outline_to_part(
     return C.Part(contours) if contours else None
 
 
+#: A severed outline is a stray tip under this share of the rest of its piece, and with at least this
+#: share of its width past the rest.
+STRAY_AREA, STRAY_PAST = 0.15, 0.5
+
+
+def _area(contours: Sequence[C.Contour]) -> float:
+    """The ink of the outlines, less their counters. An outline that runs against the one directly
+    around it turns ink into counter or back, so the inner 口 of 回 is ink again."""
+    signed = [float((x * np.roll(y, -1) - y * np.roll(x, -1)).sum()) / 2 for x, y in (c.light.T for c in contours)]
+    boxes = [_outline_box([c]) for c in contours]
+    ink: dict[int, bool] = {}
+    # Largest first, so what lies around an outline is settled before it; the last found is the closest.
+    for k in sorted(range(len(contours)), key=lambda k: -abs(signed[k])):
+        around = [o for o in ink if abs(signed[o]) > abs(signed[k])
+                  and (boxes[k][:2] >= boxes[o][:2]).all() and (boxes[k][2:] <= boxes[o][2:]).all()]
+        ink[k] = ink[around[-1]] == (signed[k] * signed[around[-1]] > 0) if around else True
+    return sum(abs(signed[k]) if solid else -abs(signed[k]) for k, solid in ink.items())
+
+
+def _outline_box(contours: Sequence[C.Contour]) -> np.ndarray:
+    pts = np.vstack([c.light for c in contours])
+    return np.concatenate([pts.min(axis=0), pts.max(axis=0)])
+
+
+def without_stray_tips(pieces: Sequence[C.Part], node: tuple, glyph: C.Part, outlines) -> list[C.Part]:
+    """The pieces of a cut through fused strokes, less the tips of a neighbour's strokes left on them:
+    TW-Kai's 槬 gives 木 the left end of 大's bar. A tip is a small outline the glyph does not have,
+    it lies past the rest of its piece towards a neighbour, and the piece has more outlines than its operand (`outlines`
+    counts a character's). A severed stroke of the operand's own (忄's right dot) is one of its count."""
+    axis = C.AXIS.get(node[0])
+    if axis is None:
+        return list(pieces)
+    whole = [_outline_box([c]) for c in glyph.contours]
+
+    def stray(contour: C.Contour, others: list[C.Contour], low: bool, high: bool) -> bool:
+        box = _outline_box([contour])
+        if any(np.abs(box - other).max() <= 2 for other in whole):
+            return False
+        rest = _outline_box(others)
+        # How far it reaches past the rest, on a side where the piece has a neighbour.
+        past = max(rest[axis] - box[axis] if low else 0.0, box[axis + 2] - rest[axis + 2] if high else 0.0)
+        return (past > 0 and past >= STRAY_PAST * (box[axis + 2] - box[axis])
+                and _area([contour]) < STRAY_AREA * _area(others))
+
+    clean = []
+    for at, (piece, operand) in enumerate(zip(pieces, node[1:])):
+        known = [outlines(leaf) for leaf in C._leaves(operand)]
+        kept = list(piece.contours)
+        # Pieces run left to right, and top to bottom while y runs upwards.
+        first, last = at == 0, at == len(pieces) - 1
+        low, high = (not last, not first) if axis else (not first, not last)
+        # Smallest first and again after each removal, never below the operand's own count.
+        while all(known) and len(kept) > max(1, sum(known)):
+            tip = next((k for k in sorted(range(len(kept)), key=lambda k: _area([kept[k]]))
+                        if stray(kept[k], [*kept[:k], *kept[k + 1:]], low, high)), None)
+            if tip is None:
+                break
+            del kept[tip]
+        clean.append(piece if len(kept) == len(piece.contours) else C.Part(kept))
+    return clean
+
+
 OutlineSpec = tuple[tuple[str, tuple[int, ...]], ...]
 
 
@@ -331,6 +393,8 @@ class DecomposeCutter:
     font_roots: dict[str, Path] = field(default_factory=dict)
     cuts: Candidates = field(default_factory=dict)
     revision: dict[str, tuple[int, int] | None] = field(default_factory=dict)
+    #: The design each font file belongs to; a design may be split over several files.
+    designs: dict[str | None, str | None] = field(default_factory=dict)
 
     @classmethod
     def of(
@@ -404,7 +468,8 @@ class DecomposeCutter:
             return None
 
         primary_dir = release_dir if release_dir.is_dir() else next(iter(font_roots.values()))
-        cutter = cls(font, primary_dir, sha_to_font_id, font_roots=font_roots)
+        designs = {row.get("sha256"): row.get("design") for row in meta_rows if row.get("design")}
+        cutter = cls(font, primary_dir, sha_to_font_id, font_roots=font_roots, designs=designs)
         cutter.revision = cutter._file_revisions()
 
         v1_cuts = (
@@ -455,6 +520,14 @@ class DecomposeCutter:
         if self._file_revisions() != self.revision:
             raise ValueError("han-decompose release changed; create a new composer")
         return hashlib.sha256(json.dumps([sorted(self.sha_to_font_id.items()), self.revision], sort_keys=True).encode()).hexdigest()
+
+    def _outlines(self, char: str, host: str) -> int:
+        """How many outlines `char` has in the design that draws `host`, 0 where that design lacks it."""
+        drawn, held = (self.designs.get(sha, sha) for sha in map(self.font.source_sha256, (char, host)))
+        if drawn is None or drawn != held:
+            return 0
+        found = self.font.glyph(char)
+        return 0 if found is None else len(found.contours)
 
     def host_node(self, char: str, tree: tuple, path: tuple) -> C.Host | None:
         """Return the best complete partition before the composer's shape checks."""
@@ -507,7 +580,7 @@ class DecomposeCutter:
                         pieces_out.append(C.Part([glyph.contours[i] for i in cut.indices]))
                 if not ok:
                     continue
-                pieces = pieces_out
+                pieces = without_stray_tips(pieces_out, node, glyph, lambda leaf: self._outlines(leaf, char))
             else:
                 sets = [set(cut.indices) for cut in candidate]
                 used = set().union(*sets)
