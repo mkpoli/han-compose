@@ -70,12 +70,13 @@ def _beyond(mask: np.ndarray, column: int, near: tuple[int, int]) -> float:
     """Twice the height (as a row) a foot that ends at `near` rises to on the other side of the stem it
     runs into at `column`: a ㇏ can run level as far as that stem and rise to its head past it (足),
     where a bar (土) stays level. Infinite where nothing goes on past the stem."""
-    across, high = 0, np.inf
+    across, high, beside = 0, np.inf, near
     for c in range(column, -1, -1):
         # Behind the stem the stroke comes out as much higher as it climbed there.
         run = _run(mask[:, c], (near[0] - (across if high == np.inf else 0), near[1]))
-        if run is None:
+        if run is None or run[0] > beside[1] + 1 or run[1] < beside[0] - 1:
             break
+        beside = run
         if run[1] - run[0] + 1 > GROW * (near[1] - near[0] + 1) + SLACK:
             across += 1
             if high < np.inf or across > STEM * SIZE:

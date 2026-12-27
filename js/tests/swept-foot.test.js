@@ -34,6 +34,8 @@ describe('the foot of a glyph', () => {
     // A stroke that stands apart above the bar is none of it.
     const apart = (c, r) => c >= 20 && c < 60 && r >= 120 && r < 130
     expect(footOf(mask((c, r) => level(c, r) || stem(c, r) || apart(c, r)))).toBeNull()
+    const below = (c, r) => (c >= 92 && r >= 140 && r < 150) || (c >= 80 && c < 92 && r >= 140) || (c >= 40 && c < 80 && r >= 120 && r < 130)
+    expect(footOf(mask(below))).toBeNull()
   })
 
   test('a hairline that breaks off at the tip is passed over, a wider break is not', () => {

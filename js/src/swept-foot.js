@@ -105,11 +105,12 @@ export function footOf(mask) {
   // A ㇏ can run level as far as the stem that stands on it and rise to its head on the other side (足),
   // where a bar (土) stays level.
   const beyond = () => {
-    let near = body.at(-1), across = 0, high = Infinity
+    let near = body.at(-1), beside = near, across = 0, high = Infinity
     for (let c = tip - length; c >= 0; c--) {
       // Behind the stem the stroke comes out as much higher as it climbed there.
       const next = run(c, [near[0] - (high < Infinity ? 0 : across), near[1]])
-      if (!next) break
+      if (!next || next[0] > beside[1] + 1 || next[1] < beside[0] - 1) break
+      beside = next
       if (height(next) > FOOT.grow * height(near) + FOOT.slack) {
         if (high < Infinity || ++across > FOOT.stem * n) break
         continue

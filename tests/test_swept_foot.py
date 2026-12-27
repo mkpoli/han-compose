@@ -50,6 +50,7 @@ def test_a_foot_level_as_far_as_its_stem_is_one_where_the_stroke_rises_past_it_a
     assert foot_of(level & (C >= 80) | stem) is None
     # A stroke that stands apart above the bar is none of it.
     assert foot_of(level | stem | (C >= 20) & (C < 60) & (R >= 120) & (R < 130)) is None
+    assert foot_of((C >= 92) & (R >= 140) & (R < 150) | (C >= 80) & (C < 92) & (R >= 140) | (C >= 40) & (C < 80) & (R >= 120) & (R < 130)) is None
 
 
 def test_a_hairline_that_breaks_off_at_the_tip_is_passed_over_and_a_wider_break_is_not():
