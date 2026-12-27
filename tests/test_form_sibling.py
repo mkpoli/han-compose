@@ -83,13 +83,12 @@ def test_too_flat_a_form_gives_way_to_the_faces_own_glyph() -> None:
 
     def drawn(child: str, top: list[Contour]) -> Placed:
         groups = [[Placed(Part(top), Part(top).box, Part(top).box)], [Placed(flat, flat.box, flat.box, origin="host X")]]
-        compose.Composer._clear_of_legs(Fake(), "⿱", ["其", child], groups)
+        compose.Composer._clear_of_legs(Fake(), child, groups)
         return groups[1][0]
 
     foot = drawn("朩", legs.contours)
     assert foot.origin == "glyph 朩" and foot.target[0] > 240 and foot.target[2] < 760
-    # Another part, and a touch at the stem, are left as laid out.
-    assert drawn("口", legs.contours).target == flat.box
+    # A touch at the stem is left as laid out.
     assert drawn("朩", [*legs.contours, square(480, 280, 520, 1000)]).target == flat.box
 
 

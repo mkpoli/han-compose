@@ -6443,7 +6443,8 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
-        self._clear_of_legs(op, children, groups)
+        if op == "⿱" and children[-1] in BARRED_FEET:
+            self._clear_of_legs(children[-1], groups)
         placed = [p for group in groups for p in group]
         if (region is None and op in ENCLOSE and outer_hosted and inner_fitted
                 and _visible_inside(groups[1], self.face)
@@ -6720,12 +6721,11 @@ class Composer:
                 return kept
         return best_enclose[1] if best_enclose is not None else None
 
-    def _clear_of_legs(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
+    def _clear_of_legs(self, child: Node, groups: list[list[Placed]]) -> None:
         """木 or 朩 at the foot of a stack, whose bar runs into or against the legs of the part above it (其,
         共), narrowed about its centre until it stands clear of them: as it was cut, or in the face's own
         glyph where that cut is too flat. Left as laid out where neither does, and where it meets no legs."""
-        child = children[-1]
-        if op != "⿱" or child not in BARRED_FEET or len(groups[-1]) != 1 or groups[-1][0].cut:
+        if len(groups[-1]) != 1 or groups[-1][0].cut:
             return
         foot, above = groups[-1][0], [p for group in groups[:-1] for p in group]
         clear = FORM_CLEAR if self.font.static else FORM_CLEAR_THIN
