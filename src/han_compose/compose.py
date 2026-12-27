@@ -8260,7 +8260,7 @@ class Composer:
         stroke = float(self.font.width(density, 0))
         margin, drawn, resized = ROOM_MARGIN * stroke, {id(p) for p in placed}, False
         for outer, inner in self._gates:
-            if not outer or not inner or not all(id(p) in drawn and not p.fixed and not p.cut for p in (*outer, *inner)):
+            if not outer or not inner or not all(id(p) in drawn and not p.cut for p in (*outer, *inner)):
                 continue
             stood = _ink_box(inner)
             # The raster covers the part and twice the margin round it, square so that its cells are.

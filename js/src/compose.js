@@ -6823,8 +6823,10 @@ export class Composer {
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true, crown)?.flat()
+      const sweeps = this.sweeps.length, gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
+        // The parts returned are copies: a pair recorded here would be fitted for nothing.
+        this.sweeps.length = sweeps
         const whole = union(gate.map(p => p.target))
         return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
       }
@@ -9947,7 +9949,8 @@ export class Composer {
     this.recordJoints(op, groups)
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
     // The thickened bars and hook of a gate reach what stands in it, which is then fitted again.
-    if (op === '⿵' && GATES.has(children[0])) this.sweeps.push(groups)
+    // 天 has a fitting of its own (`clearGate`).
+    if (op === '⿵' && GATES.has(children[0]) && !groups[1].some(p => p.gated)) this.sweeps.push(groups)
     return this.flatten(groups)
   }
 
