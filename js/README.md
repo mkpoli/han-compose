@@ -120,6 +120,7 @@ nothing may be taken from.
 | | |
 |---|---|
 | `⿰亻哥` `⿵門⿰亻哥` | The operators `⿰ ⿱ ⿲ ⿳ ⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺ ⿻`, up to 24 in a sequence and 8 deep. |
+| `⿴[1]日丶` `⿵[1]戌口` | A number after `⿴ ⿵ ⿶ ⿷ ⿼` names the gap of the frame to fill, from 0. `⿵ ⿶` count columns from the left, each from the top; `⿷ ⿼` count rows from the top, each from the left; `⿴` counts columns from the top, with the middle one first where there are three or more. |
 | `⿼叵口` `⿾可` `㇯口丨` | `⿼ ⿽`, the reflection `⿾`, the half-turn `⿿`, the subtraction `㇯` and `〾`. |
 | `⿰又⿱丿⿹⿴#(-𠃌㇉)丶灬` | The face’s 鸡 supplies 又 and the bird frame. The four dots come from 鳮 or, in FangSong, 鴨. Other zi.tools chains can use strokes joined from the face. |
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |

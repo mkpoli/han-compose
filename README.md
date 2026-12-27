@@ -31,6 +31,12 @@ from a designed glyph. A side-by-side pair overlaid on a part with one stem down
 is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
 〾 draws its operand as it is.
 
+A number after ⿴ ⿵ ⿶ ⿷ ⿼ names the gap of the frame to fill, from 0, as in ⿴[1]日丶. ⿵ and ⿶ count
+columns from the left, each from the top; ⿷ and ⿼ count rows from the top, each from the left; ⿴
+counts columns from the top, with the middle one first where there are three or more. The order for ⿴,
+and that of ⿵ from left to right, follow section 6.6 of the
+[Bai-IDS introduction](https://nightfurysl2001.github.io/bai-ids/#6.6); the rest extends it.
+
 ㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
 Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
 the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
