@@ -11,10 +11,11 @@ import { derived, drawnContours, fill, groupRings, grown, placed, pointsBox, run
  *  the least a foot without a hook rises toward its head (`least`, `rise`); the thickness, in feet, at which
  *  a stroke that never meets another has turned up into its own stem (`steep`); the length and rise of a
  *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
- *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`). */
+ *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); how many cells inward a
+ *  broken hairline at the tip may restart (`retry`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, retry: 3,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
@@ -39,10 +40,19 @@ export function footOf(mask) {
   }
   if (tip < FOOT.reach * n) return null
   let joined = false
+  const retry = tip - FOOT.retry
   const runs = [], height = ([top, bottom]) => bottom - top + 1
   for (let c = tip; c >= 0; c--) {
     const next = run(c, runs.at(-1))
-    if (!next) break
+    if (!next) {
+      // A hairline at the tip can fall between cells (Woodblock 疌).
+      if (c > retry) { runs.length = 0; continue }
+      break
+    }
+    if (!runs.length) {
+      if (next[1] < (1 - FOOT.low) * n) break
+      tip = c
+    }
     // A stem can stand within the tip's columns, where it is far taller than any hook (机).
     if (runs.length && height(next) > FOOT.high * n) { joined = true; break }
     if (tip - c >= FOOT.tip * n) {
@@ -82,7 +92,9 @@ export function footOf(mask) {
     hook = body.findLastIndex((r, i) => i < length / 2 && height(r) > FOOT.grow * floor + FOOT.slack) + 1
   }
   const middle = ([top, bottom]) => (top + bottom) / 2
-  if (!hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
+  // A long level foot can leave a stem too (疌); its whole run stays at the glyph's bottom.
+  const level = length >= FOOT.free[0] * n && body.every(r => r[0] >= (1 - FOOT.low) * n)
+  if (!hook && !level && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
   // The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
   // resting on a ㇏ nearer its head (火) is no part of it.
   const start = tip - length + 1, zone = hook ? length : Math.round(length * FOOT.curl)

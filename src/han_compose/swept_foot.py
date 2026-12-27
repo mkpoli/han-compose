@@ -28,6 +28,8 @@ STEEP = 3
 #: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
 #: how far from its tip it is thickest, where a dot is thickest at its end.
 FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
+#: How many cells inward a broken hairline at the tip may restart.
+RETRY = 3
 
 
 @dataclass
@@ -67,6 +69,7 @@ def foot_of(mask: np.ndarray) -> Foot | None:
         return None
     runs: list[tuple[int, int]] = []
     joined = False
+    retry = tip - RETRY
 
     def height(run: tuple[int, int]) -> int:
         return run[1] - run[0] + 1
@@ -74,7 +77,15 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     for c in range(tip, -1, -1):
         run = _run(mask[:, c], runs[-1] if runs else None)
         if run is None:
+            # A hairline at the tip can fall between cells (Woodblock 疌).
+            if c > retry:
+                runs.clear()
+                continue
             break
+        if not runs:
+            if run[1] < (1 - LOW) * n:
+                break
+            tip = c
         # A stem can stand within the tip's columns, where it is far taller than any hook (机).
         if runs and height(run) > HIGH * n:
             joined = True
@@ -113,7 +124,9 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     hook = 0
     if any(height(r) > 2.2 * floor + SLACK and r[0] < body[-1][0] for r in body[:_round(TIP * n)]):
         hook = 1 + max((i for i, r in enumerate(body) if i < length / 2 and height(r) > GROW * floor + SLACK), default=-1)
-    if not hook and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
+    # A long level foot can leave a stem too (疌); its whole run stays at the glyph's bottom.
+    level = length >= FREE[0] * n and all(r[0] >= (1 - LOW) * n for r in body)
+    if not hook and not level and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
         return None
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.
