@@ -2,12 +2,14 @@
 
 The bar is the first part of the stroke 𠃍, so no stroke can be left out for it. Each face's own 䖝
 is opened instead: the outline turns down into the two counters of 口 where the bar ran, and every
-other point stays the font's. The Fangsong font has no 䖝 of its own and gives the one inside 虱.
+other point stays the font's. The Fangsong font has no 䖝 of its own and gives the one inside 虱,
+thinned to the weight a 䖝 of full size has there.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +55,23 @@ def _pen_writing(cs: list[list[Op]]) -> list[Op]:
             _to(left[2]), *left[3:8], _to(body[68]), *body[69:90], ("closePath", ())]
 
 
+def _thinned(contour: list[Any], by: tuple[float, float]) -> list[Any]:
+    """A clockwise `[ops, points]` with each point moved into the ink by `by`, along x and y."""
+    ops, flat = contour
+    points = list(zip(flat[::2], flat[1::2]))
+    n, out = len(points), []
+    for i, (x, y) in enumerate(points):
+        # The nearest points that differ, so that a doubled point has a direction too.
+        px, py = next(points[(i - k) % n] for k in range(1, n) if points[(i - k) % n] != (x, y))
+        qx, qy = next(points[(i + k) % n] for k in range(1, n) if points[(i + k) % n] != (x, y))
+        a, b = math.hypot(x - px, y - py), math.hypot(qx - x, qy - y)
+        ax, ay, bx, by_ = (y - py) / a, (px - x) / a, (qy - y) / b, (x - qx) / b
+        # Both edges move by the full amount where they meet at a corner; a sharp tip moves by twice it at most.
+        share = 1 / max(0.5, 1 + ax * bx + ay * by_)
+        out += [round(x + by[0] * (ax + bx) * share, 2), round(y + by[1] * (ay + by_) * share, 2)]
+    return [ops, out]
+
+
 FACES = {"woodblock": ("䖝", _woodblock), "fangsong": ("虱", _fangsong),
          "regular": ("䖝", _regular), "pen-writing": ("䖝", _pen_writing)}
 
@@ -65,7 +84,10 @@ def build() -> dict[str, dict[str, Any]]:
         pen = DecomposingRecordingPen(glyphs)
         glyphs[font.getBestCmap()[ord(donor)]].draw(pen)
         contour = opened(_split_contours(pen.value))
-        out[style] = {"donor": donor, "contours": _contours_to_compact([contour], float(font["head"].unitsPerEm))}
+        contours = _contours_to_compact([contour], float(font["head"].unitsPerEm))
+        if style == "fangsong":
+            contours = [_thinned(c, (6.0, 1.5)) for c in contours]
+        out[style] = {"donor": donor, "contours": contours}
     return out
 
 

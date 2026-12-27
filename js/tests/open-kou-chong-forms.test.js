@@ -1,6 +1,6 @@
 // 𭕿 is 䖝 without the upper bar of its 口. Four faces have no glyph of it and draw it from their own 䖝.
 import { expect, it } from 'bun:test'
-import { componentParts, isComponentForm } from '../src/component-forms.js'
+import { componentParts, isComponentForm, isNativeForm } from '../src/component-forms.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import { EM_BOX, raster } from '../src/geometry.js'
 
@@ -12,6 +12,8 @@ it('draws 𭕿 from the 䖝 of the four faces that lack it', () => {
     expect(parts?.length).toBe(1)
     for (let i = 0; i < 4; i++) expect(parts[0].target[i]).toBeCloseTo(constants.face[i], 4)
     expect(componentParts('𭕿', constants.face, style, true, new Set([donor]))).toBeNull()
+    // Native, so that the export's own description of 𭕿 draws it where the donor is left out.
+    expect(isNativeForm('𭕿', style)).toBe(true)
 
     // Beside the central stem a column meets the top stroke, the lower bar of 口 and the base, and no upper bar.
     const size = 400, mask = raster(parts, size)
