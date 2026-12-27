@@ -38,6 +38,12 @@ describe('a lower-left frame inside a stack', () => {
     expect(composer('⿺').framedFoot(['是', '扌'], drawn(round, 'host 題'), region)).toBeNull()
   })
 
+  it('leaves a frame with a corrected form as it was drawn', () => {
+    const c = composer('⿺')
+    c.forced = () => true
+    expect(c.framedFoot(['是', '扌'], drawn(whole, 'glyph 是'), region)).toBeNull()
+  })
+
   it('takes no 是 from a character that does not draw it round a part', () => {
     expect(composer('⿰').framedFoot(['是', '扌'], drawn(whole, 'glyph 是'), region)).toBeNull()
     expect(composer(null).framedFoot(['是', '扌'], drawn(whole, 'glyph 是'), region)).toBeNull()

@@ -10866,7 +10866,8 @@ export class Composer {
    *  @param {any[]} children @param {any[]} outer @param {number[]} region */
   framedFoot(children, outer, region) {
     const [frame] = children
-    if (typeof frame !== 'string' || isStroke(frame) || this.excluded(frame)) return null
+    // A forced frame (蓮) keeps the form its own drawing was given.
+    if (typeof frame !== 'string' || isStroke(frame) || this.excluded(frame) || this.forced(frame)) return null
     const held = this.heldBox(children, region)
     if (!held) return null
     const opens = (/** @type {any[]} */ parts) => {
