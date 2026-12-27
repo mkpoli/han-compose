@@ -10652,7 +10652,7 @@ export class Composer {
       // as it is at the root, from the box the layout gives the part it holds (⿺几力 under 助).
       const under = op === '⿺' ? this.sweptUnder(children, outer, region) : null
       // Nor has a glyph without a foot more room for the part in a stack than at the root (⿱艹⿺両林).
-      if (op === '⿺' && !under && children.every(ch => typeof ch === 'string')) {
+      if (op === '⿺' && !under && this.layout?.ops.includes(op) && children.every(ch => typeof ch === 'string')) {
         const [, held] = this.learnedBoxes(op, children, region) ?? []
         if (held && this.leavesNoRoom(children, outer, held, region)) return this.footlessRow(children, region)
       }
