@@ -24,6 +24,7 @@ import numpy as np
 
 from . import compose as C
 from ._raster import nearest_distances
+from .vocab import read_rows
 
 KVG = "{http://kanjivg.tagaini.net}"
 KANJIVG_URL = "https://github.com/KanjiVG/kanjivg/releases/download/r20260714/kanjivg-20260714.xml.gz"
@@ -463,6 +464,24 @@ class Cutter:
         every = set(self.entries[char].root.all_strokes())
         return [s for s in sorted(found, key=max, reverse=True) if s != every]
 
+    @cached_property
+    def _first_cut_rows(self) -> dict[str, list[str]]:
+        """character → what `data/vocab/han-first-cuts.tsv` lists as taken out of it in this style's font."""
+        style = getattr(getattr(self.c.font, "style", None), "name", None)
+        out: dict[str, list[str]] = {}
+        for name, char, taken, *_ in read_rows("han-first-cuts.tsv"):
+            if name == style:
+                out.setdefault(char, []).append(taken)
+        return out
+
+    def _first_cuts(self, char: str) -> set[frozenset[int]]:
+        """The sets of strokes whose first cut stays as it is, by whatever name they are taken."""
+        out = set()
+        for row in self._first_cut_rows.get(char, ()):
+            taken, _, k = row.partition("@")
+            out |= {frozenset(gone) for gone in self._candidates(char, taken, int(k) if k else None)[:1]}
+        return out
+
     def less(self, char: str, taken: str, index: int | None = None) -> C.Part | None:
         """Drop whole outlines for a named component or unique stroke. Of repeated components,
         take the last clean one unless a one-based occurrence was requested."""
@@ -537,7 +556,8 @@ class Cutter:
             guides = [strokes_em[s] for s in ordered]
             drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
             cut = overlap_subtract.subtract_strokes(
-                shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop
+                shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop,
+                refine=frozenset(gone) not in self._first_cuts(char),
             )
             if cut:
                 return C.Part(untouched + cut)
@@ -616,6 +636,7 @@ class Cutter:
         canonical: dict[frozenset[int], str] = {}
         strokes_em = self._strokes_em(entry, glyph.box)
         every = set(entry.root.all_strokes())
+        first_cuts = self._first_cuts(char)
 
         def cut_for(gone: set[int]) -> tuple[list[int], list[C.Contour]] | None:
             key = frozenset(gone)
@@ -641,7 +662,7 @@ class Cutter:
                 guides = [strokes_em[s] for s in ordered]
                 drop_local = {idx for idx, s in enumerate(ordered) if s in gone}
                 cut = overlap_subtract.subtract_strokes(
-                    shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop
+                    shared, guides, drop_local, self.c.font, allow_partial_drop=had_pure_drop, refine=key not in first_cuts
                 )
                 result = (untouched_idx, cut) if cut else None
             cache[key] = result

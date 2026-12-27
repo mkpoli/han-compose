@@ -272,9 +272,11 @@ def subtract_strokes(
     font: C.Font,
     raster_size: int = 384,
     allow_partial_drop: bool = False,
+    refine: bool = True,
 ) -> list[C.Contour] | None:
     """Subtract `drop_indices` from `shared_contours` using overlapping stroke reconstruction.
 
+    `refine` False leaves the first cut as it is, with any arm beyond a crossing and any splinter.
     Returns the surviving union polygon(s) as `compose.Contour` objects, or `None`
     if optional dependencies are missing or reconstruction yields no valid ink.
     """
@@ -288,6 +290,8 @@ def subtract_strokes(
     kept = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop)
     if kept is None:
         return None
+    if not refine:
+        return _polygon_to_contours(kept, font, shared_contours)
     # The thin upper arm of a ㇏ is little beside its heavy foot, and can stay with the bar it starts from (又).
     closer = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop, arm=ARM)
     # Where the lines do not lie on their strokes the arm can be another's (挿): the first cut stays.
