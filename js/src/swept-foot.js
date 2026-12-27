@@ -15,10 +15,11 @@ import { LEVEL, finer, footLine, footMap } from './foot-line.js'
  *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
  *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); the least
  *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`); the gap in units below which a head and the stroke
- *  above it are closed up (`touch`); how far from the foot's end, in shares of its length, its ㇏ may end (`off`). */
+ *  above it are closed up (`touch`); how far from the foot's end, in shares of its length, its ㇏ may end (`off`); the widest stem a
+ *  foot is followed across to its head (`stem`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15, stem: 0.15,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
@@ -92,7 +93,23 @@ export function footOf(mask) {
     hook = body.findLastIndex((r, i) => i < length / 2 && height(r) > FOOT.grow * floor + FOOT.slack) + 1
   }
   const middle = ([top, bottom]) => (top + bottom) / 2
-  if (!hook && middle(body[Math.round(0.1 * n)]) - middle(body.at(-1)) < FOOT.rise * n) return null
+  // A ㇏ can run level as far as the stem that stands on it and rise to its head on the other side (足),
+  // where a bar (土) stays level.
+  const beyond = () => {
+    let near = body.at(-1), across = 0, high = Infinity
+    for (let c = tip - length; c >= 0; c--) {
+      const next = run(c, [near[0] - across, near[1]])
+      if (!next) break
+      if (height(next) > FOOT.grow * height(near) + FOOT.slack) {
+        if (high < Infinity || ++across > FOOT.stem * n) break
+        continue
+      }
+      near = next
+      if (across) high = Math.min(high, middle(next))
+    }
+    return high
+  }
+  if (!hook && middle(body[Math.round(0.1 * n)]) - Math.min(middle(body.at(-1)), beyond()) < FOOT.rise * n) return null
   // The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
   // resting on a ㇏ nearer its head (火) is no part of it.
   const start = tip - length + 1, zone = hook || Math.round(length * FOOT.curl)
