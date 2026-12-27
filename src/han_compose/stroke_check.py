@@ -35,9 +35,9 @@ HOLLOWS = {"⿴0": (1, 1), "⿵0": (1, 2), "⿶0": (1, 0), "⿷0": (2, 1), "⿼0
            "⿸0": (2, 2), "⿹0": (0, 2), "⿺0": (2, 0), "⿽0": (0, 0)}
 #: The least share of the box's side a hollow takes for its edges to be brought to another's.
 HOLLOW = 0.15
-#: The most one side of an edge is stretched or squeezed for that: 广 without its dot is a head at least
-#: twice as flat as a whole one, and must not be taken for one.
-STRETCH = 1.7
+#: The most one side of an edge is stretched or squeezed for that: 广 without its dot has a head half
+#: as high as a whole one, and must not be taken for one.
+STRETCH = 1.5
 #: `LIMIT` once the hollows are brought together: nothing is left then but a difference in strokes.
 FOLDED_LIMIT = 0.5
 #: The most of either drawing's ink left uncovered then: a thin bar's loss is too thin for a patch.
@@ -251,7 +251,9 @@ def kept(piece: object, own: object | None, others: Sequence[object], drawing: C
         reference = drawing(part, key)
         if agrees(me, reference, limit):
             return True
-        theirs = hollow(reference.mask, cell) if room is not None else None
+        # A lost dot leaves a flat head as well: a piece with fewer outlines than its fellow has lost one.
+        whole = len(getattr(piece, "contours", ())) >= len(getattr(part, "contours", ()))
+        theirs = hollow(reference.mask, cell) if room is not None and whole else None
         moves = folds(room, theirs) if theirs is not None else None
         return moves is not None and matches(me, refolded(part, key, moves))
 
