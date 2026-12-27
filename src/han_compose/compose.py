@@ -2197,6 +2197,9 @@ ROOM_MARGIN = 0.4
 CORNER_FRAMES = frozenset("厂广尸户戶戸疒麻厤厭产歹𠃜屵庚")
 #: Spelled-out halves that have a named cut-bearing component even when not folded via a standalone glyph.
 COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
+#: The least white between a swept foot and the part it holds, in shares of the smaller side of the glyph
+#: it belongs to, and the grid it is measured on.
+SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -2739,6 +2742,8 @@ class Composer:
     _reference_only: bool = field(default=False, init=False, repr=False)
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
+    #: Swept feet with the parts they hold, settled once the drawing is weighted.
+    _sweeps: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
@@ -5174,6 +5179,7 @@ class Composer:
         beside the drawing takes a margin the character shrinks out of, and none takes part in its
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
+        self._sweeps = []
         self._spaced.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
@@ -5223,11 +5229,16 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._sweeps = [[[carried.get(id(p), p) for p in group] for group in pair] for pair in self._sweeps]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             balance_upright(placed, self._balance)
             self._clear(placed)
+        # A part made smaller over a swept foot is weighted again at the size it now stands.
+        if self._sweeps and _settle_sweeps(self._sweeps, placed, self.font.stem[0][0]) and self.weighted:
+            self._balance(placed)
+            _settle_sweeps(self._sweeps, placed, self.font.stem[0][0])
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -6510,6 +6521,7 @@ class Composer:
                 if swept is not None:
                     # The part fills the room the sweep leaves, within its learned box's right and top.
                     groups[0] = swept
+                    getattr(self, "_sweeps", []).append(groups)
                     opening = self._room(op, groups[0], region or self.face)
                     if opening is not None:
                         box = (opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3]))
@@ -9033,6 +9045,7 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             elif under is not None:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room)
+                getattr(self, "_sweeps", []).append([outer, inner])
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -9752,6 +9765,43 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
                         cx + (t[2] - cx) * scale + dx, cy + (t[3] - cy) * scale + dy)
         return True
     return False
+
+
+def _settle_sweeps(pairs: list[list[list[Placed]]], placed: list[Placed], stem: float) -> bool:
+    """A part held over a swept foot is fitted on a coarse grid, before the drawing is weighted. Where its
+    ink then stands within `ROOM_MARGIN` of a stroke or `SWEEP_CLEAR` of the foot, it is fitted again, no
+    larger than it stood and inside the box its ink stood in. Returns whether a part was made smaller."""
+    drawn, resized = {id(p) for p in placed}, False
+    for outer, inner in (pair[:2] for pair in pairs if len(pair) > 1):
+        if not outer or not inner or any(id(p) not in drawn for p in (*outer, *inner)):
+            continue
+        foot, stood = _ink_box(outer), _ink_box(inner)
+        margin = max(ROOM_MARGIN * stem, SWEEP_CLEAR * min(foot[2] - foot[0], foot[3] - foot[1]))
+        # The grid covers the part and twice the margin round it, square so that its cells are.
+        side = max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
+        cx, cy, cell = (stood[0] + stood[2]) / 2, (stood[1] + stood[3]) / 2, side / SETTLE_SIZE
+        region = (cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2)
+        ink, held = (fill([r for p in group for r in _rings(p.part.contours, p.contours())], SETTLE_SIZE, region)
+                     for group in (outer, inner))
+        reach = math.ceil(margin / cell)
+        near = np.lib.stride_tricks.sliding_window_view(np.pad(ink, reach), (2 * reach + 1,) * 2).any(axis=(2, 3))
+        if not (near & held).any():
+            continue
+        # `_fit_inside` clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell, and counts
+        # its cells along rows and columns, which is √2 short of the way to a slanted foot.
+        room = tuple(f(p.target[k] for p in inner) for k, f in enumerate((min, min, max, max)))
+        before = [p.target for p in inner]
+        if not _fit_inside(outer, inner, region, (2 * margin * math.sqrt(2) + cell) / ROOM_MARGIN, size=SETTLE_SIZE,
+                           room=room, bounds=(stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell)):
+            continue
+        # A placement under a cell from where the part stood is the grid's rounding, not a move.
+        if max(abs(a - b) for p, old in zip(inner, before) for a, b in zip(p.target, old)) < cell:
+            for p, old in zip(inner, before):
+                p.target = old
+            continue
+        width = max(p.target[2] for p in inner) - min(p.target[0] for p in inner)
+        resized |= width < 0.98 * (room[2] - room[0])
+    return resized
 
 
 # Tenth-percentile and nearest clearances relative to a native pair's width (`calibrate-columns`).

@@ -408,6 +408,9 @@ const SETTLE_SIZE = 96
 const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
 /** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
 const COMPOUND_HALVES = new Map([['⿻丷夫', '龹'], ['⿻火二', '龹']])
+/** The least white between a swept foot and the part it holds, in shares of the smaller side of
+ *  the glyph it belongs to. */
+const SWEEP_CLEAR = 0.032
 /** The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇). */
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」')
 const VERTICAL_STROKES = new Set('丨亅丿㇑㇚㇒㇓')
@@ -4276,7 +4279,10 @@ export class Composer {
           this.settleSweeps()
         }
       }
-      if (!this.partial && this.staticFace) this.staticBalance(out)
+      if (!this.partial && this.staticFace) {
+        this.staticBalance(out)
+        this.settleSweeps()
+      }
       if (!this.partial && (this.weighted || this.staticFace)) this.clearInterlocks(out)
       this.settleJoints()
       const construct = CONSTRUCTS[sequence]
@@ -9997,6 +10003,7 @@ export class Composer {
         const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
         if (swept) {
           groups[0] = swept
+          this.sweeps.push(groups)
           const opening = this.room(op, groups[0], frameOf)
           if (opening) {
             const cut = [Math.max(opening[0], box[0]), Math.max(opening[1], box[1]), Math.min(opening[2], box[2]), Math.min(opening[3], box[3])]
@@ -14793,7 +14800,7 @@ export class Composer {
 
   /** A part held over a swept foot is fitted before the drawing is weighted. In a small cell
    *  `balance` thickens both and the clearance closes: where the part's ink then comes within
-   *  `ROOM_MARGIN` of a stroke of the swept glyph's, the part is fitted again, no larger than it
+   *  `ROOM_MARGIN` of a stroke of the swept glyph's, or `SWEEP_CLEAR` of a foot drawn out under it, the part is fitted again, no larger than it
    *  stood and inside the box its ink stood in. Returns whether a part was made smaller, so that the
    *  caller can weight it again at its new size. Runs before `settleJoints`, which closes a stack
    *  on the ink this leaves. */
@@ -14801,17 +14808,20 @@ export class Composer {
     let resized = false
     // The pair is kept `ROOM_MARGIN` of the stroke the drawing is weighted to apart. `fitInside`
     // clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell, so it is given two
-    // strokes and what keeps the rounding from closing the gap.
-    const C = this.C, stroke = this.stroke[0], margin = C.ROOM_MARGIN * stroke
+    // strokes and what keeps the rounding from closing the gap. It counts its cells along rows and
+    // columns, which is √2 short of the way to a slanted foot.
+    const C = this.C, stroke = this.stroke[0]
     const plain = p => ({ ...p, flips: undefined })
     for (const [outer, inner] of this.sweeps) {
-      if (!outer.length || !inner.length) continue
+      if (!outer?.length || !inner?.length) continue
       // A mirror over the whole pair leaves its parts where they stand to each other, and
       // `fitInside` moves targets, which are the unmirrored boxes: fit the pair without it. A pair
       // whose parts are mirrored apart is left as it is.
       const flips = JSON.stringify(outer[0].flips ?? [])
       if ([...outer, ...inner].some(p => JSON.stringify(p.flips ?? []) !== flips)) continue
       const frame = outer.map(plain), held = inner.map(plain)
+      const foot = outer.some(p => p.origin.startsWith('swept')) ? inkBounds(frame) : null
+      const margin = Math.max(C.ROOM_MARGIN * stroke, foot ? SWEEP_CLEAR * Math.min(foot[2] - foot[0], foot[3] - foot[1]) : 0)
       const [bx0, by0, bx1, by1] = bounds(held), width = bx1 - bx0, height = by1 - by0
       // The raster covers the part and twice the margin round it, square so that its cells are:
       // ink further off cannot come within the margin of a part that stays inside its box.
@@ -14821,7 +14831,7 @@ export class Composer {
       if (!near(frame, held, region, margin, SETTLE_SIZE)) continue
       // A cell of slack lets a part that is clear where it stands pass at its own size.
       const limit = [stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell]
-      if (!fitInside(frame, held, region, 2 * stroke + cell / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
+      if (!fitInside(frame, held, region, (2 * margin * (foot ? Math.SQRT2 : 1) + cell) / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
       // A placement under a cell from where the part stood is the raster's rounding, not a move.
       const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
       if (shift < cell) continue
