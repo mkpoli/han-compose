@@ -488,3 +488,21 @@ def test_thin_upper_arm_goes_with_its_heavy_foot():
     assert ink.contains(arm)
     assert not kept.contains(arm)
     assert all(kept.contains(Point(p)) for p in ((400, 770), (560, 640), (200, 180)))
+
+
+@requires_overlap
+def test_an_arm_is_taken_only_where_nothing_else_goes():
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    ink = unary_union([box(0, -10, 200, 10), box(170, -100, 190, 100)])
+    kept = ink.difference(box(0, -10, 20, 10))
+    guides = [np.array([[0.0, 0.0], [200.0, 0.0]]), np.array([[180.0, -100.0], [180.0, 100.0]])]
+    only = overlap_subtract._only_an_arm
+    assert only(kept, kept.difference(box(60, -10, 168, 10)), guides, {0}, ink)
+    # The crossing belongs to the upright too, and many specks are no speck.
+    assert not only(kept, kept.difference(box(100, -10, 196, 10)), guides, {0}, ink)
+    specks = [box(177.5, -90 + 9 * i, 182.5, -85 + 9 * i) for i in range(20)]
+    assert not only(kept, kept.difference(unary_union([box(60, -10, 168, 10), *specks])), guides, {0}, ink)
+    for nothing in (np.empty((0, 2)), np.full((2, 2), np.nan), np.array([[7.0, 5.0], [7.0, 5.0]])):
+        assert not only(kept, kept.difference(box(60, -10, 168, 10)), [nothing, guides[1]], {0}, ink)

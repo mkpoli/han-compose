@@ -23,6 +23,8 @@ from . import compose as C
 #: The area, in squares of the stroke width, from which the second look at a cut holds a stroke to run
 #: through a piece of ink.
 ARM = 1.2
+#: The distance between two points of a centreline, in units of the em.
+STEP = 4.0
 
 
 def available() -> bool:
@@ -294,6 +296,7 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
     pieces of ink that run along them, clearly nearer to them than to any other stroke, and apart from
     the ink already gone by the stroke that crosses."""
     from scipy.spatial import cKDTree
+    from shapely import contains_xy
 
     from . import _overlap_cut as oc
 
@@ -301,12 +304,15 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
     gone = [g for g in _polygons(ink.difference(kept)) if g.area > speck]
     if closer.difference(kept).area > speck:
         return False
-    lacking = [g for g in _polygons(kept.difference(closer)) if g.area > speck]
-    lines = [(i, oc._resample_polyline(g, step=4.0)) for i, g in enumerate(guides)]
-    along = np.vstack([np.column_stack([p, oc._polyline_tangents(p)]) for i, p in lines if i in drop and len(p) > 1])
-    others = np.vstack([p for i, p in lines if i not in drop])
+    less = kept.difference(closer)
+    lacking = [g for g in _polygons(less) if g.area > speck]
+    if not gone or not lacking or less.area - sum(g.area for g in lacking) > speck:
+        return False
+    lines = [(i, oc._resample_polyline(g, step=STEP)) for i, g in enumerate(guides) if len(g) > 1]
+    along = np.vstack([np.zeros((0, 4)), *(np.column_stack([p, oc._polyline_tangents(p)]) for i, p in lines if i in drop and len(p) > 1)])
+    others = np.vstack([np.zeros((0, 2)), *(p for i, p in lines if i not in drop)])
     along, others = along[~np.isnan(along).any(axis=1)], others[~np.isnan(others[:, 0])]
-    if not gone or not lacking or not len(along) or not len(others):
+    if not len(along) or not len(others):
         return False
     for piece in lacking:
         box = np.asarray(piece.minimum_rotated_rectangle.exterior.coords)
@@ -317,6 +323,9 @@ def _only_an_arm(kept, closer, guides: list[np.ndarray], drop: set[int], ink) ->
         away, at = cKDTree(along[:, :2]).query(middle)
         # At a crossing the two touch in a corner at most; an edge in common is a cut through one stroke.
         if any(g.boundary.intersection(piece.buffer(1)).length > 0.5 * width for g in gone):
+            return False
+        # A stroke that stays runs through none of it: the crossing itself is not given away.
+        if np.count_nonzero(contains_xy(piece, *others.T)) * STEP > 0.5 * width:
             return False
         if (lengths.max() < 1.5 * lengths.min() or abs(axis @ along[at, 2:]) < 0.9
                 or 1.2 * away > cKDTree(others).query(middle)[0]):
