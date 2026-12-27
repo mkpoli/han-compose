@@ -2164,6 +2164,10 @@ INSTANCE_HOSTS = 12
 #: An enclosed part's room stays this many stroke widths clear of the enclosing part's ink: drawn
 #: parts come within half a stroke of it (枼 under the sweep of 尸 in 屟, 合 inside 匸 in 匼).
 ROOM_MARGIN = 0.4
+#: Frames whose upper half is filled and whose right leg ends in a hook: what they hold is fitted by its ink.
+GATES = frozenset("門门鬥")
+#: The raster a part held in such a frame is refitted on once the drawing is weighted.
+SETTLE_SIZE = 96
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -2697,6 +2701,8 @@ class Composer:
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    #: Each gate (`GATES`) with what stands in it, fitted again once the drawing is weighted.
+    _gates: list = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5035,6 +5041,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._gates.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
@@ -5083,11 +5090,16 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._gates = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._gates]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
+            # A part made smaller in a gate is weighted again at the size it now stands.
+            if self._settle_gates(placed):
+                self._balance(placed)
+                self._settle_gates(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -6438,6 +6450,8 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
+        if op == "⿵" and children[0] in GATES:
+            self._gates.append((groups[0], groups[1]))
         placed = [p for group in groups for p in group]
         if (region is None and op in ENCLOSE and outer_hosted and inner_fitted
                 and _visible_inside(groups[1], self.face)
@@ -8237,6 +8251,41 @@ class Composer:
             if gaps is not None and least[axis] > gaps.min():
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
 
+    def _settle_gates(self, placed: list[Placed]) -> bool:
+        """What stands in a gate (`GATES`) fitted again once both carry their weights: the thickened
+        bars and hook reach the part, which is moved clear of them by `ROOM_MARGIN` of a stroke, no
+        larger than it stood and inside the box its ink stood in. Whether a part was made smaller, so
+        that the caller can weight it again at its new size."""
+        density = sum(self.ink("", p.part) * (p.scale[0] + p.scale[1]) / 2 for p in placed)
+        stroke = float(self.font.width(density, 0))
+        margin, drawn, resized = ROOM_MARGIN * stroke, {id(p) for p in placed}, False
+        for outer, inner in self._gates:
+            if not outer or not inner or not all(id(p) in drawn and not p.fixed and not p.cut for p in (*outer, *inner)):
+                continue
+            stood = _ink_box(inner)
+            # The raster covers the part and twice the margin round it, square so that its cells are.
+            side = max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
+            cx, cy, cell = (stood[0] + stood[2]) / 2, (stood[1] + stood[3]) / 2, side / SETTLE_SIZE
+            region = (cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2)
+            if not _near(outer, inner, region, margin, SETTLE_SIZE):
+                continue
+            # A cell of slack lets a part that is clear where it stands pass at its own size.
+            limit = (stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell)
+            held = [replace(p) for p in inner]
+            box = _target_box(held)
+            # `_fit_inside` clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell.
+            if not _fit_inside(outer, held, region, 2 * stroke + cell / ROOM_MARGIN, size=SETTLE_SIZE, room=box, bounds=limit):
+                continue
+            # A placement under a cell from where the part stood is the raster's rounding, not a move.
+            if max(abs(a - b) for p, q in zip(held, inner) for a, b in zip(p.target, q.target)) < cell:
+                continue
+            for p, q in zip(held, inner):
+                q.target = p.target
+            now = _target_box(held)
+            if now[2] - now[0] < 0.98 * (box[2] - box[0]) or now[3] - now[1] < 0.98 * (box[3] - box[1]):
+                resized = True
+        return resized
+
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
         """How much a part from `source` changes its proportions in `target`."""
@@ -9296,6 +9345,22 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     drawn = Part([at(placed.part.contours[sweep], drawn_out)])
     return [Placed(strokes, strokes.box, pressed_box, placed.weight, placed.native, f"swept {placed.origin}"),
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
+
+
+def _target_box(group: list[Placed]) -> Box:
+    """The box a group of placed parts was fitted into."""
+    return (min(p.target[0] for p in group), min(p.target[1] for p in group),
+            max(p.target[2] for p in group), max(p.target[3] for p in group))
+
+
+def _near(outer: list[Placed], inner: list[Placed], region: Box, reach: float, size: int = 64) -> bool:
+    """Whether the inner parts' ink comes within `reach` of the enclosing part's."""
+    a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
+    b = fill([r for p in inner for r in _rings(p.part.contours, p.contours())], size, region)
+    rows, cols = np.nonzero(a)
+    across = math.ceil(reach * size / (region[2] - region[0]))
+    down = math.ceil(reach * size / (region[3] - region[1]))
+    return any(b[max(0, r - down): r + down + 1, max(0, c - across): c + across + 1].any() for r, c in zip(rows, cols))
 
 
 def _collision(outer: list[Placed], inner: list[Placed], region: Box, size: int = 64) -> float:

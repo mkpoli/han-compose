@@ -394,6 +394,8 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+/** Frames whose upper half is filled and whose right leg ends in a hook: what they hold is fitted by its ink. */
+const GATES = new Set(['門', '门', '鬥'])
 /** The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇). */
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」')
 const VERTICAL_STROKES = new Set('丨亅丿㇑㇚㇒㇓')
@@ -9944,6 +9946,8 @@ export class Composer {
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
+    // The thickened bars and hook of a gate reach what stands in it, which is then fitted again.
+    if (op === '⿵' && GATES.has(children[0])) this.sweeps.push(groups)
     return this.flatten(groups)
   }
 
