@@ -202,7 +202,10 @@ def cut_stroke(contours: Sequence[tuple], stand: Stand) -> Cut | None:
         nodes.append(ring)
     # The ink lies on one side of every outline, which the largest one tells.
     areas = [sum(_wedge(ring[i - 1].at, n.at) for i, n in enumerate(ring)) for ring in nodes]
-    side = math.copysign(1, max(areas, key=abs))
+    largest = max(areas, key=abs)
+    if abs(largest) < 1:
+        return None
+    side = math.copysign(1, largest)
 
     def joint(n: Node) -> bool:
         return n.turn * side < -CORNER

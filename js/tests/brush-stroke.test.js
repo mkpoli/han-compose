@@ -118,6 +118,24 @@ describe('a ㇏ drawn out under another part', () => {
     expect(() => cutStroke([outline(level)], (l) => l)).not.toThrow()
   })
 
+  test('finds no stroke where the points of the outline enclose nothing', () => {
+    for (const points of [
+      [0, 0, 50, 100, 100, 0, 50, -100, 0, 0],
+      [0, 100, 100, 100, 100, 0, 0, 0, 0, 100]
+    ]) {
+      const loop = {
+        ops: [
+          ['M', 1, false],
+          ['Q', 2, false],
+          ['Q', 2, false]
+        ],
+        light: points,
+        heavy: points
+      }
+      expect(cutStroke([loop], (l) => l)).toBeNull()
+    }
+  })
+
   test('passes over an outline of a single point', () => {
     const stroke = [
       [0, 100],

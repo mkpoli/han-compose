@@ -90,7 +90,9 @@ export function cutStroke(contours, stand) {
   }))
   // The ink lies on one side of every outline, which the largest one tells.
   const areas = nodes.map(ring => ring.reduce((sum, { at }, i) => sum + ring.at(i - 1).at[0] * at[1] - at[0] * ring.at(i - 1).at[1], 0))
-  const side = Math.sign(areas.reduce((most, area) => Math.abs(area) > Math.abs(most) ? area : most, 0))
+  const largest = areas.reduce((most, area) => Math.abs(area) > Math.abs(most) ? area : most, 0)
+  if (Math.abs(largest) < 1) return null
+  const side = Math.sign(largest)
   const joint = n => n.turn * side < -BRUSH.corner
   const step = (n, by) => nodes[n.k][(n.i + by + nodes[n.k].length) % nodes[n.k].length]
   // The next corner between two strokes along the outline, either way.

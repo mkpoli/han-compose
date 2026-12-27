@@ -85,6 +85,16 @@ def test_an_outline_of_a_single_point_is_passed_over():
     assert cut_stroke([(dot, dot)], lambda light, heavy: light) is None
 
 
+@pytest.mark.parametrize("points", [
+    [(0, 0), (50, 100), (100, 0), (50, -100), (0, 0)],
+    [(0, 100), (100, 100), (100, 0), (0, 0), (0, 100)],
+])
+def test_no_stroke_is_found_where_the_points_enclose_nothing(points):
+    a, b, c, d, e = (np.array(point, float) for point in points)
+    loop = [("M", [a]), ("Q", [b, c]), ("Q", [d, e])]
+    assert cut_stroke([(loop, loop)], lambda light, heavy: light) is None
+
+
 def test_a_point_that_only_the_heavy_outline_moves_is_kept():
     light = [(0, 0), (0, 0), (100, 0), (100, 100), (0, 100)]
     heavy = [(0, 0), (50, -100), (100, 0), (100, 100), (0, 100)]
