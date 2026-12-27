@@ -12,11 +12,24 @@ import numpy as np
 if TYPE_CHECKING:
     from .compose import Box, Placed
 
-#: The font's own triples (森 晶 轟 焱 毳 姦 犇 磊), as shares of the face: the lower pair spans it, .465
-#: of its height, and the top is narrower. A part keeps its own proportions within the stretch.
-PAIR, TOP, OVERLAP, STRETCH, SLACK = 0.465, 0.8, 0.01, 1.3, 0.45
-#: The ink the font's full characters cover, in the face every drawing starts from.
-INK = (57.0, -92.0, 942.0, 806.0)
+class Triple(NamedTuple):
+    """The fonts' own triples (森 晶 轟 焱 毳 姦 犇 磊): the ink they cover, in the face every drawing starts
+    from, and as shares of it the height of the lower pair, which spans it, and the most width of the
+    narrower top. A part keeps its own proportions within `stretch`, the top within `top_stretch`."""
+
+    ink: tuple[float, float, float, float]
+    pair: float
+    top: float
+    overlap: float
+    top_stretch: float
+    stretch: float = 1.3
+    slack: float = 0.45
+
+
+TRIPLES = {
+    "pen-writing": Triple((57.0, -92.0, 942.0, 806.0), 0.515, 0.84, 0.015, 1.65),
+    "regular": Triple((89.0, -56.0, 915.0, 800.0), 0.52, 0.72, 0.02, 1.6),
+}
 #: The ink distance between neighbours, in font units: the font's own characters stand 7 to 53 apart
 #: in nine of ten, 26 in a row and 24 in a stack in the middle.
 LEAST, LOOSE, AIM, CHANGE = 12.0, (45.0, 36.0), (32.0, 24.0), 0.12
@@ -60,7 +73,8 @@ def _union(group: list[Placed]) -> list[float]:
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
 
 
-def seat_triple(tree: Any, placed: list[Placed], face: Box, whole: Box, own: Box | None) -> bool:
+def seat_triple(tree: Any, placed: list[Placed], face: Box, whole: Box, own: Box | None,
+                style: str = "pen-writing") -> bool:
     """Seat the three groups of a triple as the font seats its own. `own` is the ink box of the part
     written alone."""
     from .compose import mapped
@@ -74,16 +88,16 @@ def seat_triple(tree: Any, placed: list[Placed], face: Box, whole: Box, own: Box
         for p in placed:
             if p.fixed:
                 p.part, p.source, p.native, p.origin, p.fixed = cut.part, cut.source, cut.native, cut.origin, False
-    n = len(placed) // 3
-    x0, y0, x1, y1 = mapped(INK, whole, face)
+    n, triple = len(placed) // 3, TRIPLES[style]
+    x0, y0, x1, y1 = mapped(triple.ink, whole, face)
     w, h = (own[2] - own[0], own[3] - own[1]) if own else (1.0, 1.0)
     tall = y1 - y0
-    low = PAIR * tall
-    high = tall - low + OVERLAP * tall
+    low = triple.pair * tall
+    high = tall - low + triple.overlap * tall
     middle, cell = (x0 + x1) / 2, (x1 - x0) / 2
-    top = min(TOP * (x1 - x0), w * high / h * STRETCH)
-    each = min(cell - 4, w * low / h * STRETCH)
-    slack = (cell - each) * SLACK
+    top = min(triple.top * (x1 - x0), w * high / h * triple.top_stretch)
+    each = min(cell - 4, w * low / h * triple.stretch)
+    slack = (cell - each) * triple.slack
     seats = ((middle - top / 2, y1 - high, middle + top / 2, y1),
              (x0 + slack, y0, x0 + slack + each, y0 + low),
              (x1 - slack - each, y0, x1 - slack, y0 + low))
@@ -91,7 +105,7 @@ def seat_triple(tree: Any, placed: list[Placed], face: Box, whole: Box, own: Box
         group = placed[i * n:i * n + n]
         source = tuple(_union(group))
         # A flat part such as 一 is not drawn up to fill its seat.
-        kept = min(seat[3] - seat[1], h * (seat[2] - seat[0]) / w * STRETCH)
+        kept = min(seat[3] - seat[1], h * (seat[2] - seat[0]) / w * triple.stretch)
         at = (seat[1] + seat[3]) / 2
         for p in group:
             p.target = mapped(p.target, source, (seat[0], at - kept / 2, seat[2], at + kept / 2))
@@ -367,11 +381,11 @@ def rise_to_cover(levels: list[Level]) -> None:
                     _reach(half, 1, 1, min(gap - AIM[1], CHANGE * _extent(half, 1)))
 
 
-def fill_face(placed: list[Placed], face: Box) -> None:
-    """Bring the ink to the edges of the face, as the font's own characters stand."""
+def fill_face(tree: Any, placed: list[Placed], face: Box, framed: Collection[int] = ()) -> None:
+    """Bring the ink of a row or a stack to the edges of the face, as the font's own characters stand."""
     from .compose import mapped
 
-    if not placed:
+    if not isinstance(tree, tuple) or tree[0] not in AXES or len(placed) < 2 or not movable(tree, placed, framed):
         return
     box = tuple(_union(placed))
     to = tuple(face[i] if abs(face[i] - v) <= FILL * (face[i % 2 + 2] - face[i % 2]) else v for i, v in enumerate(box))

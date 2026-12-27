@@ -115,8 +115,9 @@ def test_each_half_rises_to_its_cover():
 
 def test_two_stacks_share_their_lines_and_fill_the_face():
     out = [bar(80, 400, 450, 760), bar(80, -40, 450, 380), bar(480, 400, 930, 790), bar(480, -80, 930, 380)]
-    fill_face(out, FACE)
-    settle_lines(levels_of(("⿰", ("⿱", "民", "日"), ("⿱", "攴", "山")), out))
+    tree = ("⿰", ("⿱", "民", "日"), ("⿱", "攴", "山"))
+    fill_face(tree, out, FACE)
+    settle_lines(levels_of(tree, out))
     assert (out[0].target[0], out[3].target[1], out[2].target[2], out[2].target[3]) == pytest.approx(FACE)
     assert out[2].target[3] - out[0].target[3] <= 15.01
     assert out[1].target[1] - out[3].target[1] <= 15.01

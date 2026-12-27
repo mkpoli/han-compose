@@ -96,8 +96,9 @@ describe('Pen seats', () => {
 
   test('two stacks side by side share a head and a foot line, and fill the face', () => {
     const out = [bar(80, 400, 450, 760), bar(80, -40, 450, 380), bar(480, 400, 930, 790), bar(480, -80, 930, 380)]
-    fillFace(out, FACE)
-    settleLines(levelsOf(['⿰', ['⿱', '民', '日'], ['⿱', '攴', '山']], out))
+    const tree = ['⿰', ['⿱', '民', '日'], ['⿱', '攴', '山']]
+    fillFace(tree, out, FACE)
+    settleLines(levelsOf(tree, out))
     const [left, right] = [out.slice(0, 2), out.slice(2)].map(group => union(group.map(p => p.target)))
     expect(right[3]).toBeCloseTo(799, 3)
     expect(right[1]).toBeCloseTo(-88, 3)

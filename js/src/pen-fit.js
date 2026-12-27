@@ -1,11 +1,14 @@
 /** How Pen Writing seats its parts, after its font's own characters (`pen_fit.py`). */
 import { derived, groupRings, mapped, union } from './geometry.js'
 
-/** The font's own triples (森 晶 轟 焱 毳 姦 犇 磊), as shares of the face: the lower pair spans it, .465
- *  of its height, and the top is narrower. A part keeps its own proportions within `STRETCH`. */
-const TRIPLE = { pair: 0.465, top: 0.8, overlap: 0.01, stretch: 1.3, slack: 0.45 }
-/** The ink the font's full characters cover, in the face every drawing starts from. */
-const INK = [57, -92, 942, 806]
+/** The fonts' own triples (森 晶 轟 焱 毳 姦 犇 磊): the ink they cover, in the face every drawing starts
+ *  from, and as shares of it the height of the lower pair, which spans it, and the most width of the
+ *  narrower top. A part keeps its own proportions within `stretch`, the top within `topStretch`.
+ *  @type {Record<string, { ink: number[], pair: number, top: number, overlap: number, topStretch: number, stretch: number, slack: number }>} */
+export const TRIPLES = {
+  'pen-writing': { ink: [57, -92, 942, 806], pair: 0.515, top: 0.84, overlap: 0.015, topStretch: 1.65, stretch: 1.3, slack: 0.45 },
+  regular: { ink: [89, -56, 915, 800], pair: 0.52, top: 0.72, overlap: 0.02, topStretch: 1.6, stretch: 1.3, slack: 0.45 }
+}
 /** The ink distance between neighbours, in font units: the font's own characters stand 7 to 53
  *  apart in nine of ten, 26 in a row and 24 in a stack in the middle. */
 const SEAM = { least: 12, loose: [45, 36], aim: [32, 24], tight: 14, change: 0.12 }
@@ -28,25 +31,26 @@ export const isTriple = tree => Array.isArray(tree) && tree.length === 3 && tree
 /** Seat the three groups of a triple as the font seats its own.
  *  @param {any} tree @param {any[]} out @param {number[]} face @param {number[]} whole
  *  @param {number[] | null} own The ink box of the part written alone. */
-export function seatTriple(tree, out, face, whole, own) {
+export function seatTriple(tree, out, face, whole, own, style = 'pen-writing') {
+  const triple = TRIPLES[style]
   if (!isTriple(tree) || !out.length || out.length % 3 || out.some(p => p.cut || p.empty !== undefined)) return false
   // A bundled form has one weight, too thin at a third of the character: a cut of the same part that
   // takes weight stands in for it.
   const cut = out.length === 3 && out.find(p => !p.fixed)
   if (cut) for (const p of out) if (p.fixed)
     Object.assign(p, { part: cut.part, source: cut.source, native: cut.native, origin: cut.origin, fixed: false })
-  const n = out.length / 3, [x0, y0, x1, y1] = mapped(INK, whole, face)
+  const n = out.length / 3, [x0, y0, x1, y1] = mapped(triple.ink, whole, face)
   const w = own ? own[2] - own[0] : 1, h = own ? own[3] - own[1] : 1
-  const tall = y1 - y0, low = TRIPLE.pair * tall, high = tall - low + TRIPLE.overlap * tall
+  const tall = y1 - y0, low = triple.pair * tall, high = tall - low + triple.overlap * tall
   const middle = (x0 + x1) / 2, cell = (x1 - x0) / 2
-  const wide = (/** @type {number} */ room, /** @type {number} */ height) => Math.min(room, w * height / h * TRIPLE.stretch)
-  const top = wide(TRIPLE.top * (x1 - x0), high), each = wide(cell - 4, low), slack = (cell - each) * TRIPLE.slack
+  const top = Math.min(triple.top * (x1 - x0), w * high / h * triple.topStretch)
+  const each = Math.min(cell - 4, w * low / h * triple.stretch), slack = (cell - each) * triple.slack
   const seats = [[middle - top / 2, y1 - high, middle + top / 2, y1],
     [x0 + slack, y0, x0 + slack + each, y0 + low], [x1 - slack - each, y0, x1 - slack, y0 + low]]
   seats.forEach((seat, i) => {
     const group = out.slice(i * n, i * n + n), from = union(group.map(p => p.target))
     // A flat part such as 一 is not drawn up to fill its seat.
-    const kept = Math.min(seat[3] - seat[1], h * (seat[2] - seat[0]) / w * TRIPLE.stretch), at = (seat[1] + seat[3]) / 2
+    const kept = Math.min(seat[3] - seat[1], h * (seat[2] - seat[0]) / w * triple.stretch), at = (seat[1] + seat[3]) / 2
     const to = [seat[0], at - kept / 2, seat[2], at + kept / 2]
     for (const p of group) p.target = mapped(p.target, from, to)
   })
@@ -292,10 +296,10 @@ export function riseToCover(levels) {
   }
 }
 
-/** Bring the ink to the edges of the face, as the font's own characters stand.
- *  @param {any[]} out @param {number[]} face */
-export function fillFace(out, face) {
-  if (!out.length) return
+/** Bring the ink of a row or a stack to the edges of the face, as the font's own characters stand.
+ *  @param {any} tree @param {any[]} out @param {number[]} face */
+export function fillFace(tree, out, face) {
+  if (!Array.isArray(tree) || !Object.hasOwn(AXES, tree[0]) || out.length < 2 || !movable(tree, out)) return
   const box = boxOf(out)
   const to = box.map((v, i) => Math.abs(face[i] - v) <= LINES.fill * (face[i % 2 + 2] - face[i % 2]) ? face[i] : v)
   for (const p of out) p.target = mapped(p.target, box, to)

@@ -1,5 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
-import { WITNESSES, centreTops, fillFace, keepSlope, levelsOf, movable, ownWidths, riseToCover, seatTriple, settleLines, settleSeams } from './pen-fit.js'
+import { TRIPLES, WITNESSES, centreTops, fillFace, keepSlope, levelsOf, ownWidths, riseToCover, seatTriple, settleLines, settleSeams } from './pen-fit.js'
 import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -4208,11 +4208,11 @@ export class Composer {
         }
       }
       const penSeats = this.fontStyle === 'pen-writing' && !this.partial
-      if (penSeats) {
+      if (penSeats) ownWidths(levelsOf(tree, out), (part, op, i) => this.ownShares(part, op, i))
+      if (Object.hasOwn(TRIPLES, this.fontStyle) && !this.partial) {
         const one = Array.isArray(tree) && typeof tree[1] === 'string' ? tree[1] : null
         const part = one && !this.excluded(one) ? this.drawnGlyph(one) : null
-        ownWidths(levelsOf(tree, out), (part, op, i) => this.ownShares(part, op, i))
-        seatTriple(tree, out, this.face, this.C.face, part?.box ?? null)
+        seatTriple(tree, out, this.face, this.C.face, part?.box ?? null, this.fontStyle)
       }
       if (!this.partial && this.weighted) {
         this.balance(out)
@@ -4264,7 +4264,7 @@ export class Composer {
         centreTops(levels)
         riseToCover(levels)
         settleSeams(this.spaced, out)
-        if (movable(tree, out)) fillFace(out, this.face)
+        fillFace(tree, out, this.face)
         settleLines(levels)
         keepSlope(out)
       }
