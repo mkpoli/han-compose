@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from han_compose.brush_stroke import cut_stroke
+from han_compose.brush_stroke import cut_stroke, stroke_map
 from han_compose.compose import Contour, Part, Placed, _swept_foot
 from han_compose.foot_line import NAMES
 
@@ -83,6 +83,13 @@ def test_an_outline_of_a_single_point_is_passed_over():
     stroke, dot = outline([(0, 100), (500, 0), (500, 40), (0, 140)]), outline([(50, 50), (50, 50)])
     assert cut_stroke([(stroke, stroke), (dot, dot)], lambda light, heavy: light).rest == []
     assert cut_stroke([(dot, dot)], lambda light, heavy: light) is None
+
+
+def test_a_broad_flat_head_is_kept_as_it_is():
+    stroke = np.array([(0, 380), (43, 372), (40, 340), (72, 290), (180, 150), (260, 75), (350, 20), (350, 12), (225, 8), (85, 205), (22, 340), (0, 372)], float)
+    left, corner, neck = stroke_map(stroke, 0, 460)(stroke)[0][:3]
+    assert np.hypot(*(corner - left)) == pytest.approx(np.hypot(43, 8), rel=0.05)
+    assert np.hypot(*(corner - neck)) == pytest.approx(np.hypot(3, 32), rel=0.05)
 
 
 @pytest.mark.parametrize("points", [

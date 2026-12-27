@@ -38,6 +38,8 @@ STEEP = 1.5, 3
 EVEN = 0.4
 #: How late along its way a face that ends level comes round to that.
 SETTLE = 1.3
+#: The slope up to which the edge of a head is flat, and from which its side is cut square.
+FLAT, SHEER = 0.4, 8
 #: The share of it its end is looked for in, and of its thickness the cut there begins below.
 END, FULL = 0.2, 0.9
 #: The columns its bend is read in, and the degrees it may turn down over them.
@@ -499,6 +501,14 @@ def stroke_map(points: np.ndarray, start: float, right: float,
         rows[i] = top, top - bottom
     # The rounded or cut ends are no guide to the edge.
     first, skip = int(np.argmax(rows[:n >> 2, 0])), math.floor(0.02 * n + 0.5)
+    # Nor is a flat head cut off square (瓜): the edge begins below its corner, and the head turns with that.
+    capped = 0.0
+    falls = -np.diff(rows[:, 0]) / cell
+    if level is None and falls[first] < FLAT:
+        down = [i for i in range(first + 1, n >> 2) if falls[i] > SHEER]
+        if down:
+            first = down[0] + 1
+            capped = (first + 0.5) * cell
     raw = rows[first:n - skip, 0]
     count = len(raw)
     near = [min(SMOOTH, i, count - 1 - i) for i in range(count)]
@@ -564,11 +574,13 @@ def stroke_map(points: np.ndarray, start: float, right: float,
         # A point hangs from the edge above it, or stands square to it where the edge comes down steeply.
         above, was, now, turned = edge_at(at[:, 0])
         above[:, 1] -= (top(at[:, 0]) - at[:, 1]) * np.hypot(1, now) / np.hypot(1, was)
-        foot = point_at(line, against(line, at)[0])[0]
+        foot = point_at(line, np.maximum(0.0 if capped else -np.inf, against(line, at)[0]))[0]
         square, steep, _, leant = edge_at(foot[:, 0])
         (dx, dy), (ux, uy) = (at - foot).T, leant.T
         square += np.column_stack([dx * ux - dy * uy, dx * uy + dy * ux])
         w = eased((-steep - STEEP[0]) / (STEEP[1] - STEEP[0]))
+        if capped:
+            w = np.maximum(w, eased(2 - (at[:, 0] - x0) / capped))
         # A stroke of even weight comes round to standing square, and one no other is joined to does all along.
         if alone:
             w = np.ones_like(w)

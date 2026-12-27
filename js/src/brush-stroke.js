@@ -28,7 +28,7 @@ const BRUSH = {
   toe: 0.15, widest: 0.25, square: 0.5, straight: 1.3,
   under: 0.4, rest: 0.1,
   heel: 0.72, moved: 0.3,
-  step: 12, columns: 160, smooth: 3, slope: 16, end: 0.2, full: 0.9, look: 20, bulge: 20, steep: [1.5, 3], even: 0.4, settle: 1.3,
+  step: 12, columns: 160, smooth: 3, slope: 16, end: 0.2, full: 0.9, look: 20, bulge: 20, steep: [1.5, 3], even: 0.4, settle: 1.3, flat: 0.4, sheer: 8,
 }
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -324,7 +324,11 @@ export function strokeMap(points, from, right, level = null, alone = false) {
     return [top, top - bottom]
   })
   // The rounded or cut ends are no guide to the edge.
-  const skip = Math.round(0.02 * n), first = rows.slice(0, n >> 2).reduce((best, row, i) => row[0] > rows[best][0] ? i : best, 0)
+  const skip = Math.round(0.02 * n)
+  let capped = 0, first = rows.slice(0, n >> 2).reduce((best, row, i) => row[0] > rows[best][0] ? i : best, 0)
+  // Nor is a flat head cut off square (瓜): the edge begins below its corner, and the head turns with that.
+  const falls = i => (rows[i][0] - rows[i + 1][0]) / cell
+  if (level === null && falls(first) < BRUSH.flat) for (let i = first + 1; i < n >> 2; i++) if (falls(i) > BRUSH.sheer) { first = i + 1; capped = (first + 0.5) * cell; break }
   const drawn = rows.slice(first, n - skip).map(row => row[0]).map((_, i, all) => {
     const near = Math.min(BRUSH.smooth, i, all.length - 1 - i)
     let sum = 0
@@ -373,9 +377,9 @@ export function strokeMap(points, from, right, level = null, alone = false) {
         const turned = Math.atan(is) - Math.atan(was)
         return { X, Y: y0 + (top(own, goal) - y0) * fall, hung: (top(x) - y) * Math.hypot(1, is) / Math.hypot(1, was), was, ux: Math.cos(turned), uy: Math.sin(turned) }
       }
-      const [ex, ey] = pointAt(line, against(line, x, y)[0]), square = laid([ex, ey]), under = laid([x, y])
+      const [ex, ey] = pointAt(line, Math.max(capped ? 0 : -Infinity, against(line, x, y)[0])), square = laid([ex, ey]), under = laid([x, y])
       const [flat, steep] = BRUSH.steep, eased = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t) }
-      const w = alone ? 1 : Math.max(eased((-square.was - flat) / (steep - flat)), level === null ? 0 : eased((x - x0) / wide / BRUSH.even - 0.5))
+      const w = alone ? 1 : Math.max(eased((-square.was - flat) / (steep - flat)), capped && eased(2 - (x - x0) / capped), level === null ? 0 : eased((x - x0) / wide / BRUSH.even - 0.5))
       const dx = x - ex, dy = y - ey, to = [square.X + dx * square.ux - dy * square.uy, square.Y + dx * square.uy + dy * square.ux]
       const [ux, uy] = unit([lerp(under.ux, square.ux, w), lerp(under.uy, square.uy, w)])
       return [lerp(under.X, to[0], w), lerp(under.Y - under.hung, to[1], w), ux, uy]

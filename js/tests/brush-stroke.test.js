@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { drawnContours } from '../src/geometry.js'
-import { cutStroke } from '../src/brush-stroke.js'
+import { cutStroke, strokeMap } from '../src/brush-stroke.js'
 import { sweptFoot } from '../src/swept-foot.js'
 import strokes from './fixtures/swept-strokes.json'
 
@@ -116,6 +116,27 @@ describe('a ㇏ drawn out under another part', () => {
       [900, 500]
     ]
     expect(() => cutStroke([outline(level)], (l) => l)).not.toThrow()
+  })
+
+  test('keeps a broad flat head as it is', () => {
+    const stroke = [
+        [0, 380],
+        [43, 372],
+        [40, 340],
+        [72, 290],
+        [180, 150],
+        [260, 75],
+        [350, 20],
+        [350, 12],
+        [225, 8],
+        [85, 205],
+        [22, 340],
+        [0, 372]
+      ],
+      map = strokeMap(stroke, 0, 460),
+      [left, corner, neck] = stroke.slice(0, 3).map(([x, y]) => map(x, y))
+    expect(Math.hypot(corner[0] - left[0], corner[1] - left[1]) / Math.hypot(43, 8)).toBeCloseTo(1, 1)
+    expect(Math.hypot(corner[0] - neck[0], corner[1] - neck[1]) / Math.hypot(3, 32)).toBeCloseTo(1, 1)
   })
 
   test('finds no stroke where the points of the outline enclose nothing', () => {
