@@ -67,6 +67,12 @@ def test_a_right_half_that_is_a_frame_holds_the_part():
     assert c._respelled(whole) == whole
 
 
+def test_a_corner_pair_is_split_though_a_character_is_written_round_it():
+    """謄 is written ⿸𰮤言, and 言 stands under the right half of 𰮤 there as well."""
+    c = fixture({**SEQUENCES, "\uE102": "⿸排木"})
+    assert c._respelled(compose.parse("⿸排口")) == compose.parse("⿰扌⿱非口")
+
+
 def test_nested_walk_cycle_stays_unchanged():
     c = fixture({**SEQUENCES, "\uE005": "⿺道木"})
     tree = compose.parse("⿺\uE005口")

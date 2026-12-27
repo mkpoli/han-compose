@@ -5063,8 +5063,9 @@ class Composer:
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
-        if (op, head) == ("⿸", "⿰") and second in CORNER_FRAMES and node[1] not in CORNER_FRAMES and not _is_stroke(first):
-            return ("⿰", first, ("⿸", second, inner))
+        # Characters written round the pair (謄 as ⿸𰮤言) stand the same way, so they do not make it a frame.
+        if (op, head) == ("⿸", "⿰") and node[1] not in CORNER_FRAMES and not (_is_stroke(first) or _is_stroke(second)):
+            return ("⿰", first, ("⿸" if second in CORNER_FRAMES else "⿱", second, inner))
         if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
             return node
         if (op, head) == ("⿴", "⿰"):
@@ -5073,8 +5074,6 @@ class Composer:
             return ("⿳", first, inner, second)
         if (op, head) == ("⿸", "⿱"):
             return ("⿱", first, ("⿰", second, inner))
-        if (op, head) == ("⿸", "⿰"):
-            return ("⿰", first, ("⿱", second, inner))
         if (op, head) == ("⿹", "⿰"):
             return ("⿰", ("⿱", first, inner), second)
         if (op, head) == ("⿷", "⿸"):
