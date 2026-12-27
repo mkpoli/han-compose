@@ -59,17 +59,12 @@ def test_a_character_written_round_others_keeps_its_room():
     assert c._respelled(compose.parse("⿴排口")) == compose.parse("⿲扌口非")
 
 
-def test_a_right_half_written_round_others_holds_the_part():
-    frames = {chr(0xE100 + i): f"⿸非{ch}" for i, ch in enumerate("木口日十女")}
-    c = fixture({**SEQUENCES, **frames, "\uE001": "⿸排木"})
-    assert c._respelled(compose.parse("⿸排口")) == compose.parse("⿰扌⿸非口")
-    # A frame of its own stays whole, however it is spelled.
-    more = {chr(0xE200 + i): f"⿸排{ch}" for i, ch in enumerate("木口日十女子")}
-    whole = compose.parse("⿸排口")
-    assert fixture({**SEQUENCES, **frames, **more})._respelled(whole) == whole
-    # A part that few characters are written round stands above.
-    few = fixture({**SEQUENCES, "\uE100": "⿸非木"})
-    assert few._respelled(whole) == compose.parse("⿰扌⿱非口")
+def test_a_right_half_that_is_a_frame_holds_the_part():
+    c = fixture({**SEQUENCES, "\uE100": "⿰扌厂", "疒": "⿰冫广", "\uE101": "⿸疒木"})
+    assert c._respelled(compose.parse("⿸\uE100口")) == compose.parse("⿰扌⿸厂口")
+    # 疒 is a frame of its own, however it is spelled.
+    whole = compose.parse("⿸疒口")
+    assert c._respelled(whole) == whole
 
 
 def test_nested_walk_cycle_stays_unchanged():

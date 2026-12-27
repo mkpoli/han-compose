@@ -65,19 +65,19 @@ it('keeps frames, attested enclosures and other operators as they are', async ()
   for (const text of ['⿹好木', '⿸早木', '⿺道木']) expect(held.splitEnclosure(held.parse(text))).toBeNull()
 })
 
-it('holds the part in a right half that characters are written round', async () => {
-  const written = { 广: 708, 疒: 1066, 㕧: 1, 尸: 398, 羊: 2 }
-  const spelled = { 扩: '⿰扌广', 疒: '⿰冫广', 㕧: '⿰口尸', 垟: '⿰土羊' }
+it('holds the part in a right half that is a frame', async () => {
+  const written = { 疒: ['⿸0'], 㕧: ['⿸0'], 倝: ['⿸0'] }
+  const spelled = { 扩: '⿰扌广', 疒: '⿰冫广', 㕧: '⿰口尸', 垟: '⿰土羊', 倝: '⿰𠦝人' }
   const source = fixture()
   await compose(source, '⿴排木')
   const c = Object.assign(new Composer(source.store()), { sequenceOf: ch => spelled[ch] ?? null, drawnGlyph: () => ({}) })
-  c.data = { places: ch => written[ch] ? ['⿸0'] : [], hosts: ch => Array(written[ch]) }
+  c.data = { places: ch => written[ch] ?? [] }
   const split = node => c.splitBetween(node)
   expect(split(['⿸', '扩', '木'])).toEqual({ tree: ['⿰', '扌', ['⿸', '广', '木']], innerIndex: 2 })
-  // One character written round the whole says less than hundreds round its right half.
   expect(split(['⿸', '㕧', '毛'])?.tree).toEqual(['⿰', '口', ['⿸', '尸', '毛']])
-  // 疒 is a frame of its own, however it is spelled.
+  // 疒 is a frame of its own, however it is spelled, and characters are written round 倝.
   expect(split(['⿸', '疒', '木'])).toBeNull()
-  // A part that few characters are written round stands above.
+  expect(split(['⿸', '倝', '羽'])).toBeNull()
+  // Any other right half stands above the part.
   expect(split(['⿸', '垟', '工'])?.tree).toEqual(['⿰', '土', ['⿱', '羊', '工']])
 })
