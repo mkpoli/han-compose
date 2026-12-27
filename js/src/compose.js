@@ -14820,7 +14820,7 @@ export class Composer {
       const flips = JSON.stringify(outer[0].flips ?? [])
       if ([...outer, ...inner].some(p => JSON.stringify(p.flips ?? []) !== flips)) continue
       const frame = outer.map(plain), held = inner.map(plain)
-      const foot = outer.some(p => p.origin.startsWith('swept')) ? inkBounds(frame) : null
+      const foot = outer.some(p => p.origin?.startsWith('swept')) ? inkBounds(frame) : null
       const margin = Math.max(C.ROOM_MARGIN * stroke, foot ? SWEEP_CLEAR * Math.min(foot[2] - foot[0], foot[3] - foot[1]) : 0)
       const [bx0, by0, bx1, by1] = bounds(held), width = bx1 - bx0, height = by1 - by0
       // The raster covers the part and twice the margin round it, square so that its cells are:

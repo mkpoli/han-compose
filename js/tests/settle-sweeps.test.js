@@ -36,6 +36,7 @@ it('a part that stands clear is left where it is', () => {
 
 it('a frame that is no swept foot asks for the clearance of a stroke only', () => {
   expect(settled(125, 'host 起').box).toEqual([500, 125, 900, 800])
+  expect(settled(125, null).box).toEqual([500, 125, 900, 800])
   expect(settled(125).white).toBeGreaterThanOrEqual(32)
 })
 
