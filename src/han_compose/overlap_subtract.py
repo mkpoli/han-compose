@@ -298,7 +298,7 @@ def subtract_strokes(
 
 def _without_spurs(kept, ink):
     """`kept` without the splinters a cut leaves on its edge: thinner than half a stroke, no longer than
-    one, and leading nowhere. The same shape away from the cut is the font's own."""
+    two and a half are wide, and leading nowhere. The same shape away from the cut is the font's own."""
     from shapely.ops import unary_union
 
     width = 2 * ink.area / ink.length
@@ -310,7 +310,7 @@ def _without_spurs(kept, ink):
         if thin.area > (0.5 * width) ** 2 or thin.area < 1 or not thin.intersects(edge):
             continue
         box = np.asarray(thin.minimum_rotated_rectangle.exterior.coords)
-        if np.linalg.norm(np.diff(box[:3], axis=0), axis=1).max() > width:
+        if np.linalg.norm(np.diff(box[:3], axis=0), axis=1).max() > 2.5 * width:
             continue
         less = kept.difference(thin.buffer(0.01, join_style="mitre"))
         # The tip that reaches other ink belongs to a bar that goes on there.
