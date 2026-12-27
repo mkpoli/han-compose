@@ -288,10 +288,9 @@ def subtract_strokes(
         return None
     # The thin upper arm of a ㇏ is little beside its heavy foot, and can stay with the bar it starts from (又).
     closer = _kept(ink, stroke_guides, drop_indices, raster_size, allow_partial_drop, arm=ARM)
-    if closer is not None and _only_an_arm(kept, closer, stroke_guides, drop_indices, ink):
-        # The arm of another stroke: the lines do not lie on their strokes here (挿), and the first cut is as wrong.
-        if _bares_another(kept, closer, stroke_guides, drop_indices, ink):
-            return None
+    # Where the lines do not lie on their strokes the arm can be another's (挿): the first cut stays.
+    if (closer is not None and _only_an_arm(kept, closer, stroke_guides, drop_indices, ink)
+            and not _bares_another(kept, closer, stroke_guides, drop_indices, ink)):
         kept = closer
     return _polygon_to_contours(_without_spurs(kept, ink), font, shared_contours)
 
