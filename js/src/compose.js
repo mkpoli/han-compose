@@ -10651,6 +10651,11 @@ export class Composer {
       // A glyph round the lower left of another part is swept under it inside a larger description
       // as it is at the root, from the box the layout gives the part it holds (⿺几力 under 助).
       const under = op === '⿺' ? this.sweptUnder(children, outer, region) : null
+      // Nor has a glyph without a foot more room for the part in a stack than at the root (⿱艹⿺両林).
+      if (op === '⿺' && !under && children.every(ch => typeof ch === 'string')) {
+        const [, held] = this.learnedBoxes(op, children, region) ?? []
+        if (held && this.leavesNoRoom(children, outer, held, region)) return this.footlessRow(children, region)
+      }
       if (under) outer = under.swept
       const held = under?.held ?? null
       const singleCavity = op === '⿴' ? this.singleClosedCavity(outer, region) : null
