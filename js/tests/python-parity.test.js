@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { commands, makePart, placed } from '../src/geometry.js'
+import { inkOverlap } from '../src/interlock-space.js'
 import { character, constants } from './fixtures/small-export.js'
 
 const box = [[100, 0, 900, 800]]
@@ -108,6 +109,17 @@ test('closed raises a part no further than the ink allows where no level bar joi
   const roofed = peak(440)
   expect(composer.closed(roofed, over(100, 500, 160, 500, 160, 740, 840, 740, 840, 500, 900, 500, 900, 800, 100, 800))).toBe(true)
   expect(roofed[0].target[3]).toBeCloseTo(620, 0)
+})
+
+test('closed lets no part into a short slanted stroke', () => {
+  const poly = pts => ({ ops: commands('M' + 'L'.repeat(pts.length / 2 - 1)), light: Float64Array.from(pts), heavy: Float64Array.from(pts) })
+  const above = [placed(makePart([poly([100, 500, 180, 500, 180, 800, 100, 800]), poly([300, 500, 800, 700, 800, 750, 300, 550])]), [100, 500, 800, 800], [100, 500, 800, 800], 0, 'above')]
+  const below = top => [{ ...placed(makePart([poly([350, 280, 510, top, 590, top, 750, 280])]), [350, 280, 750, top], [350, 280, 750, top], 0, 'peak'), gap: -200 }]
+  const low = below(560)
+  if (composer.closed(low, above)) expect(inkOverlap(above, low)).toBe(0)
+  const inside = below(610)
+  expect(composer.closed(inside, above)).toBe(false)
+  expect(inside[0].target[3]).toBe(610)
 })
 
 test('shares keeps a character’s own piece proportions when every operand comes from that character', () => {
