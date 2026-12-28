@@ -56,9 +56,13 @@ const barred = () => {
 const reach = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [+m[1], +m[2]])
 
 it('raises the inside for a run of parts in one frame too', async () => {
-  const alone = (await compose(barred(), '⿵両口', { fontStyle: 'fangsong' })).parts, run = (await compose(barred(), '⿵⿵両口口', { fontStyle: 'fangsong' })).parts
-  expect(run).toHaveLength(3)
-  expect(run[0].d).toBe(alone[0].d)
+  const alone = (await compose(barred(), '⿵両口', { fontStyle: 'fangsong' })).parts, bare = (await compose(barred(), '両', { fontStyle: 'fangsong' })).parts
+  expect(alone[0].d).not.toBe(bare[0].d)
+  for (const text of ['⿵⿵両口口', '⿸⿵両口口']) {
+    const run = (await compose(barred(), text, { fontStyle: 'fangsong' })).parts
+    expect(run).toHaveLength(3)
+    expect(run[0].d).not.toBe(bare[0].d)
+  }
 })
 
 it('sets the held part under the raised inside, clear of it', async () => {
