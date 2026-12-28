@@ -7364,6 +7364,10 @@ class Composer:
         bar = self.font.glyph("一")
         if at is None or bar is None:
             return None
+        # A face without 𠀃 or 且 has no such frame, and one beside it (且) could be taken for it.
+        if (self.font.glyph("𠀃") is None and not self._stand_frame(region)
+                or any("𠀃" in key(child) for child in children)):
+            return None
         stand = ("⿴", "𠀃", "三")
         kept = [*children[:at], stand, *children[at + 2:]]
         parts = (self._node(stand, region) if len(kept) == 1

@@ -95,4 +95,8 @@ test('冂 gives up its hook only for 三 with a 一 right under it', () => {
   expect(stand('⿱', [['⿵', '冂', '二'], '一'])).toBeNull()
   expect(stand('⿱', [barred, '八'])).toBeNull()
   expect(stand('⿱', ['一', barred])).toBeNull()
+  // A second frame of the same kind beside it, and a face with neither 𠀃 nor 且.
+  expect(stand('⿳', [['⿴', '𠀃', '三'], barred, '一'])).toBeNull()
+  const bare = composer({ exclude: ['且'] })
+  expect(bare.barredStand(['⿱', barred, '一'], [barred, '一'], REGION, true)).toBeNull()
 })

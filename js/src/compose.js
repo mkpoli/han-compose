@@ -13414,9 +13414,8 @@ export class Composer {
       }
     }
     const bars = derived(bar, contours), crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
-    crossing.balanceBox = [bx0, bars.box[1], bx1, bars.box[3]]
-    crossing.lengthOnly = true
-    crossing.weightLimit = [0, 0]
+    // The bars stay as thick as they are drawn.
+    crossing.fixed = true
     return [...frame, crossing]
   }
 
@@ -13427,6 +13426,8 @@ export class Composer {
     if (node.note || (node[0] !== '⿱' && node[0] !== '⿳')) return null
     const at = children.findIndex((child, i) => Array.isArray(child) && !child.note && keyOf(child) === '⿵冂三' && children[i + 1] === '一')
     if (at < 0 || ['冂', '三', '一', '𠀃'].some(ch => this.excluded(ch))) return null
+    // A face without 𠀃 or 且 has no such frame, and one beside it (且) could be taken for it.
+    if (!this.glyph('𠀃') && !this.standFrame(region) || children.some(child => keyOf(child).includes('𠀃'))) return null
     const stand = ['⿴', '𠀃', '三'], kept = [...children.slice(0, at), stand, ...children.slice(at + 2)]
     const parts = kept.length === 1 ? this.node(stand, region) : this.node([kept.length === 2 ? '⿱' : '⿳', ...kept], region, atRoot)
     const found = parts.findIndex((p, i) => p.origin === 'glyph 𠀃' && parts[i + 1]?.origin === 'glyph 一')
