@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { bopomofoSource } from '../src/bopomofo.js'
-import { Composer } from '../src/compose.js'
+import { matchLetters } from '../src/compose.js'
 import { tangutSource } from '../src/tangut.js'
 import { unicodeSource } from '../src/unicode.js'
 import { pathRings, pointsBox, union } from '../src/geometry.js'
@@ -74,9 +74,9 @@ const strokeOf = part => {
 }
 
 it('leaves what a subtraction takes away out of the stroke letters are brought to', () => {
-  const { matchLetters } = Composer.prototype, square = size => ({ contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(0, 0, 0, 500, size, 500, size, 0), heavy: Float64Array.of(-9, 0, -9, 500, size + 9, 500, size + 9, 0) }] })
+  const square = size => ({ contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(0, 0, 0, 500, size, 500, size, 0), heavy: Float64Array.of(-9, 0, -9, 500, size + 9, 500, size + 9, 0) }] })
   const part = (size, origin, cut) => ({ part: square(size), source: [0, 0, size, 500], target: [0, 0, size, 500], weight: [0, 0], origin, cut })
-  const weigh = cut => { const group = [part(60, 'glyph 丨', false), part(200, 'glyph 口', cut), part(40, 'glyph ㄅ', false)]; matchLetters.call({ C: {}, stem0: [[60], [60]] }, group); return group[2].weight[0] }
+  const weigh = cut => { const group = [part(60, 'glyph 丨', false), part(200, 'glyph 口', cut), part(40, 'glyph ㄅ', false)]; matchLetters(group, {}, [[60], [60]]); return group[2].weight[0] }
   expect(weigh(true)).toBeLessThan(weigh(false))
 })
 

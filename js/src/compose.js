@@ -289,6 +289,42 @@ export function drawnStroke(part) {
   const width = ends ? (half - Math.sqrt(Math.max(0, half * half - 4 * ends * area))) / (2 * ends) : area / half
   return { width, length: half, area }
 }
+/** Bopomofo letters brought to the stroke of the Han parts beside them (`_match_letters`).
+ *  A letter is a few long strokes, often slanted: the law a Han part's stems follow leaves it light
+ *  or heavy, so its weight is worked out from the stroke it is drawn with. */
+export function matchLetters(group, C, stem) {
+  const inked = group.filter(p => p.empty === undefined && !p.cut && p.part?.contours?.length)
+  const isLetter = p => /^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin ?? '')
+  const letters = inked.filter(p => isLetter(p) && !p.fixed)
+  if (!letters.length) return
+  const han = inked.filter(p => !isLetter(p))
+  const strokes = (han.length ? han : letters).map(drawnStroke)
+  const total = strokes.reduce((sum, s) => sum + s.length, 0)
+  const common = strokes.reduce((sum, s) => sum + s.width * s.length, 0) / total
+    * (han.length ? LETTER_STROKE * Math.min(1, stem[1][0] / stem[0][0]) ** LETTER_CONTRAST : 1)
+  for (const p of letters) {
+    const [x0, y0, x1, y1] = p.target, room = Math.min(x1 - x0, y1 - y0) > 3 * common ? (x1 - x0) * (y1 - y0) : Infinity
+    // The box a letter of this stroke would fill: its lines keep their length as they widen.
+    const { width, area } = drawnStroke(p)
+    const goal = common * Math.min(1, Math.sqrt(LETTER_FULL * room * width / (area * common)))
+    const at = w => { p.weight = [w, w]; return drawnStroke(p).width }
+    let [low, high] = [0, 1], [light, heavy] = [at(low), at(high)]
+    // The bundled constants a drawing without an export reads state no growth: Python's.
+    const growth = C.WEIGHT_GROWTH ?? 3
+    const [least, most] = heavy > light ? [-0.6, growth] : [-growth, 0.6]
+    for (let step = 0; step < 3 && Math.abs(heavy - light) > 0.01; step++) {
+      const next = Math.min(most, Math.max(least, low + (goal - light) * (high - low) / (heavy - light)))
+      if (next === high) break
+      ;[low, light, high, heavy] = [high, heavy, next, at(next)]
+    }
+    p.weight = [high, high]
+    // One bar drawn long is thinned past what its weight allows by the height of its box.
+    if (p.origin === 'glyph ㄧ' && heavy > goal) {
+      const middle = (y0 + y1) / 2, half = (y1 - y0) / 2 * goal / heavy
+      p.target = [x0, middle - half, x1, middle + half]
+    }
+  }
+}
 /** Whether `parts` spell one Bopomofo syllable: 一 beside a letter is the ㄧ it looks like. @param {(string | any[])[]} parts */
 const isBopomofoSyllable = parts => parts.some(isBopomofoLetter) && parts.every(part => part === '一' || isBopomofoLetter(part))
 
@@ -16809,44 +16845,7 @@ export class Composer {
     for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
       if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
     }
-    this.matchLetters(group)
-  }
-
-  /** Bopomofo letters brought to the stroke of the Han parts beside them (`Composer._match_letters`).
-   *  A letter is a few long strokes, often slanted: the law a Han part's stems follow leaves it light
-   *  or heavy, so its weight is worked out from the stroke it is drawn with. */
-  matchLetters(group) {
-    const inked = group.filter(p => p.empty === undefined && !p.cut && p.part?.contours?.length)
-    const isLetter = p => /^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin ?? '')
-    const letters = inked.filter(p => isLetter(p) && !p.fixed)
-    if (!letters.length) return
-    const han = inked.filter(p => !isLetter(p))
-    const strokes = (han.length ? han : letters).map(drawnStroke)
-    const total = strokes.reduce((sum, s) => sum + s.length, 0)
-    const common = strokes.reduce((sum, s) => sum + s.width * s.length, 0) / total
-      * (han.length ? LETTER_STROKE * Math.min(1, this.stem0[1][0] / this.stem0[0][0]) ** LETTER_CONTRAST : 1)
-    for (const p of letters) {
-      const [x0, y0, x1, y1] = p.target, room = Math.min(x1 - x0, y1 - y0) > 3 * common ? (x1 - x0) * (y1 - y0) : Infinity
-      // The box a letter of this stroke would fill: its lines keep their length as they widen.
-      const { width, area } = drawnStroke(p)
-      const goal = common * Math.min(1, Math.sqrt(LETTER_FULL * room * width / (area * common)))
-      const at = w => { p.weight = [w, w]; return drawnStroke(p).width }
-      let [low, high] = [0, 1], [light, heavy] = [at(low), at(high)]
-      // The bundled constants a drawing without an export reads state no growth: Python's.
-      const growth = this.C.WEIGHT_GROWTH ?? 3
-      const [least, most] = heavy > light ? [-0.6, growth] : [-growth, 0.6]
-      for (let step = 0; step < 3 && Math.abs(heavy - light) > 0.01; step++) {
-        const next = Math.min(most, Math.max(least, low + (goal - light) * (high - low) / (heavy - light)))
-        if (next === high) break
-        ;[low, light, high, heavy] = [high, heavy, next, at(next)]
-      }
-      p.weight = [high, high]
-      // One bar drawn long is thinned past what its weight allows by the height of its box.
-      if (p.origin === 'glyph ㄧ' && heavy > goal) {
-        const middle = (y0 + y1) / 2, half = (y1 - y0) / 2 * goal / heavy
-        p.target = [x0, middle - half, x1, middle + half]
-      }
-    }
+    matchLetters(group, C, stem)
   }
 
   /** Parts of one character held within the font's own spread of a common stroke width

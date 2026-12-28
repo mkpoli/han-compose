@@ -1784,7 +1784,7 @@ class Font:
         return heavy, width
 
 
-#: How near a letter's stroke comes to the stroke of the Han parts beside it (`Composer._match_letters`),
+#: How near a letter's stroke comes to the stroke of the Han parts beside it (`_match_letters`),
 #: and the power of the face's own contrast (its 一 over its 丨) it follows: a letter has one stroke
 #: width, and beside Han parts with thin horizontals it is drawn lighter than their uprights.
 LETTER_STROKE, LETTER_CONTRAST = 0.9, 0.15
@@ -1836,6 +1836,46 @@ def _eased(light: np.ndarray, heavy: np.ndarray, rounds: int = 200) -> np.ndarra
         if worst < 0.05:
             break
     return light + out
+
+
+def _match_letters(placed: list[Placed], stem: tuple) -> None:
+    """Bopomofo letters brought to the stroke of the Han parts beside them. A letter is a few
+    long strokes, often slanted: the law a Han part's stems follow leaves it light or heavy, so
+    its weight is worked out from the stroke it is drawn with."""
+    inked = [p for p in placed if p.part.contours and not p.cut]
+    is_letter = lambda p: p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:])
+    letters = [p for p in inked if is_letter(p) and not p.fixed]
+    if not letters:
+        return
+    han = [p for p in inked if not is_letter(p)]
+    strokes = [_drawn_stroke(p) for p in han or letters]
+    common = sum(w * n for w, n, _ in strokes) / sum(n for _, n, _ in strokes)
+    if han:
+        common *= LETTER_STROKE * min(1.0, stem[1][0] / stem[0][0]) ** LETTER_CONTRAST
+    for p in letters:
+        w, h = p.target[2] - p.target[0], p.target[3] - p.target[1]
+        room = w * h if min(w, h) > 3 * common else math.inf
+        # The box a letter of this stroke would fill: its lines keep their length as they widen.
+        width, _, area = _drawn_stroke(p)
+        goal = common * min(1.0, math.sqrt(LETTER_FULL * room * width / (area * common)))
+        def at(w: float) -> float:
+            p.weight = (w, w)
+            return _drawn_stroke(p)[0]
+        low, high = 0.0, 1.0
+        light, heavy = at(low), at(high)
+        least, most = (-0.6, WEIGHT_GROWTH) if heavy > light else (-WEIGHT_GROWTH, 0.6)
+        for _ in range(3):
+            if abs(heavy - light) <= 0.01:
+                break
+            following = min(most, max(least, low + (goal - light) * (high - low) / (heavy - light)))
+            if following == high:
+                break
+            low, light, high, heavy = high, heavy, following, at(following)
+        p.weight = (high, high)
+        if p.origin == "glyph ㄧ" and heavy > goal:
+            # One bar drawn long is thinned past what its weight allows by the height of its box.
+            middle, half = (p.target[1] + p.target[3]) / 2, h / 2 * goal / heavy
+            p.target = (p.target[0], middle - half, p.target[2], middle + half)
 
 
 def _mean_stroke(contours: list[Contour]) -> float:
@@ -5776,46 +5816,7 @@ class Composer:
                     weight = list(p.weight)
                     weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
                     p.weight = (weight[0], weight[1])
-        self._match_letters(placed)
-
-    def _match_letters(self, placed: list[Placed]) -> None:
-        """Bopomofo letters brought to the stroke of the Han parts beside them. A letter is a few
-        long strokes, often slanted: the law a Han part's stems follow leaves it light or heavy, so
-        its weight is worked out from the stroke it is drawn with."""
-        inked = [p for p in placed if p.part.contours and not p.cut]
-        is_letter = lambda p: p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:])
-        letters = [p for p in inked if is_letter(p) and not p.fixed]
-        if not letters:
-            return
-        han = [p for p in inked if not is_letter(p)]
-        strokes = [_drawn_stroke(p) for p in han or letters]
-        common = sum(w * n for w, n, _ in strokes) / sum(n for _, n, _ in strokes)
-        if han:
-            common *= LETTER_STROKE * min(1.0, self.font.stem[1][0] / self.font.stem[0][0]) ** LETTER_CONTRAST
-        for p in letters:
-            w, h = p.target[2] - p.target[0], p.target[3] - p.target[1]
-            room = w * h if min(w, h) > 3 * common else math.inf
-            # The box a letter of this stroke would fill: its lines keep their length as they widen.
-            width, _, area = _drawn_stroke(p)
-            goal = common * min(1.0, math.sqrt(LETTER_FULL * room * width / (area * common)))
-            def at(w: float) -> float:
-                p.weight = (w, w)
-                return _drawn_stroke(p)[0]
-            low, high = 0.0, 1.0
-            light, heavy = at(low), at(high)
-            least, most = (-0.6, WEIGHT_GROWTH) if heavy > light else (-WEIGHT_GROWTH, 0.6)
-            for _ in range(3):
-                if abs(heavy - light) <= 0.01:
-                    break
-                following = min(most, max(least, low + (goal - light) * (high - low) / (heavy - light)))
-                if following == high:
-                    break
-                low, light, high, heavy = high, heavy, following, at(following)
-            p.weight = (high, high)
-            if p.origin == "glyph ㄧ" and heavy > goal:
-                # One bar drawn long is thinned past what its weight allows by the height of its box.
-                middle, half = (p.target[1] + p.target[3]) / 2, h / 2 * goal / heavy
-                p.target = (p.target[0], middle - half, p.target[2], middle + half)
+        _match_letters(placed, self.font.stem)
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
