@@ -2520,7 +2520,8 @@ export class Composer {
     this._xiaoScale = undefined
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     this._heads = new Map()
-    this.spelled = new Set(m.spelled)
+    this.listedSpelled = new Set(m.spelled)
+    this.spelled = this.listedSpelled
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
     this.rooms = m.rooms ?? {}
     this.AXIS = c.AXIS
@@ -4120,8 +4121,18 @@ export class Composer {
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
     // Drawn in separate parts, a form is still the one operand its sequence writes.
-    if (this.separate && Object.hasOwn(SELECTOR_FORMS, node)) return node
+    if (Object.hasOwn(SELECTOR_FORMS, node) && (this.separate || this.excluded(node))) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
+  }
+
+  /** `spelled` for a drawing of `node`: the export's list, and the sequence of each form with a
+   *  variation selector that also names the plain character (龍 U+E0102 as ⿰𦚏𳑳). Such a form is
+   *  composed, never drawn as that character. */
+  spelledFor(node, out = this.listedSpelled) {
+    if (Array.isArray(node)) return node.slice(1).reduce((held, child) => this.spelledFor(child, held), out)
+    if (typeof node !== 'string' || !Object.hasOwn(SELECTOR_FORMS, node)) return out
+    const tree = this.parse(SELECTOR_FORMS[node]), key = keyOf(tree)
+    return this.spelledFor(tree, this.bySequence(key) === [...node][0] ? new Set([...out, key]) : out)
   }
 
   /** What one drawing gathers as it goes, emptied before it starts. */
@@ -4140,6 +4151,7 @@ export class Composer {
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
+    this.spelled = this.spelledFor(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))

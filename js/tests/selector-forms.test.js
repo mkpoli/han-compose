@@ -43,3 +43,16 @@ it('draws the form in the face\'s own strokes where only another typeface has it
   const parts = await draw({ ...own, [FORM]: { ...other, G: { ...other.G, v: 0 } } }, FORM)
   expect(parts.map(p => p.d)).toEqual((await draw(own, FORM)).map(p => p.d))
 })
+
+it('composes a form whose sequence also names the plain character', async () => {
+  const named = { ...own, 巷: { ...own.巷, s: '⿱共㔾' }, '⿱共㔾': { e: '巷' } }
+  expect((await draw(named, '⿱共㔾')).map(p => p.origin)).toEqual(['glyph 巷'])
+  for (const separate of [false, true]) {
+    const parts = await draw(named, `⿰石${FORM}`, { separate })
+    expect(parts.map(p => p.origin)).toEqual(['glyph 石', 'glyph 共', 'glyph 㔾'])
+  }
+})
+
+it('leaves an excluded form undrawn', async () => {
+  await expect(draw(own, `⿰石${FORM}`, { exclude: [FORM] })).rejects.toThrow(`No glyph or sequence draws ${FORM}.`)
+})

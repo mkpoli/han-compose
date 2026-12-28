@@ -4976,13 +4976,17 @@ class Composer:
     def _written_out(self, node: Node) -> Node:
         """`node` with each form of `selector_forms` written out as its sequence, where the font has
         no glyph for it or only a fallback of another design has, so its parts are laid out as the
-        same sequence written by hand is."""
+        same sequence written by hand is. A sequence that also names the plain character (龍 U+E0102
+        as ⿰𦚏𳑳) is composed for the length of the drawing, never drawn as that character."""
         if isinstance(node, tuple):
-            return (node[0], *(self._written_out(child) for child in node[1:]))
+            return renoded(node, (self._written_out(child) for child in node[1:]))
         sequence = selector_forms().get(node)
         if sequence is None or node in self.exclude or (self.font.glyph(node) is not None and not self._foreign(node)):
             return node
-        return self._written_out(parse(sequence))
+        tree = parse(sequence)
+        if self.by_sequence.get(key(tree)) == node[0]:
+            self.spelled = self.spelled | {key(tree)}
+        return self._written_out(tree)
 
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
@@ -5062,6 +5066,7 @@ class Composer:
             return marked(self, key(tree), marks)
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
+        self.spelled = spelled_nodes()
         tree = self._written_out(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(

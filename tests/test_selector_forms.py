@@ -17,10 +17,15 @@ class Font:
         return char if char in self.held else None
 
 
-def written(node: compose.Node, held: list[str], exclude: frozenset[str] = frozenset()) -> compose.Node:
+def composer_of(held: list[str], exclude: frozenset[str] = frozenset(), named: dict[str, str] | None = None) -> compose.Composer:
     composer = compose.Composer.__new__(compose.Composer)
     composer.font, composer.exclude = Font(held), exclude
-    return composer._written_out(node)
+    composer.by_sequence, composer.spelled = named or {}, set()
+    return composer
+
+
+def written(node: compose.Node, held: list[str], exclude: frozenset[str] = frozenset()) -> compose.Node:
+    return composer_of(held, exclude)._written_out(node)
 
 
 def test_a_form_without_a_glyph_is_written_out() -> None:
@@ -29,6 +34,21 @@ def test_a_form_without_a_glyph_is_written_out() -> None:
 
 def test_a_form_with_a_glyph_and_the_plain_character_stay() -> None:
     assert written(("⿰", "巷", FORM), [FORM]) == ("⿰", "巷", FORM)
+
+
+def test_an_excluded_form_stays() -> None:
+    assert written(("⿰", "石", FORM), ["石", "巷"], frozenset({FORM})) == ("⿰", "石", FORM)
+
+
+def test_an_operator_keeps_its_modifier() -> None:
+    tree = compose.parse("⿻[1]木口")
+    assert compose.key(written(tree, ["木", "口"])) == "⿻[1]木口"
+
+
+def test_a_sequence_that_names_the_plain_character_is_composed() -> None:
+    composer = composer_of(["巷"], named={"⿱共㔾": "巷"})
+    composer._written_out(("⿰", "石", FORM))
+    assert "⿱共㔾" in composer.spelled
 
 
 def test_a_form_of_a_form_is_written_out_too() -> None:
