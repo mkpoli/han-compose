@@ -41,6 +41,8 @@ const DOT_SEAT = [90, 200, 320, 430], BESIDE_DOT = [330, 90, 920, 910]
 const ALTAR_STYLES = new Set(['woodblock', 'fangsong', 'regular'])
 /** Styles whose fonts have no Bopomofo of their own design; TW-Kai's brush letters stand in. */
 const BORROWED_LETTERS = new Set(['woodblock', 'fangsong'])
+/** How far TW-Kai's glyphs are lifted in its own style, in thousandths of an em (`y_shift` in `compose.py`). */
+const BORROWED_LIFT = 79.2
 /** The mean stroke width of each font's ideographs, twice their area over their outline length, as a
  *  line over that length in ems (`STROKES` in `text.py`). Bopomofo letters are drawn to it. */
 const STROKES = { sans: [79.2, -1.67], serif: [51.3, -0.72], woodblock: [48.9, -0.84], fangsong: [56.7, -1.17], regular: [61.3, -1.97], 'pen-writing': [52.8, -1.07] }
@@ -50,7 +52,8 @@ const MOST_GROWN = 22, THINNEST = 0.22
 const LETTER = /^(?:glyph )?[\u3105-\u312F\u31A0-\u31BF]$/u
 /** What stands in the place of a character that cannot be drawn: an empty frame. */
 const MISSING = 'M80 80L920 80L920 920L80 920ZM130 130L130 870L870 870L870 130Z'
-const MARKS = 'sources/text-marks/outlines.json.gz'
+/** The bundled files a text reads itself: each style's punctuation and Latin letters, and TW-Kai's Bopomofo. */
+const MARKS = 'sources/text-marks/outlines.json.gz', LETTERS = 'sources/bopomofo/outlines.json.gz'
 
 const numbers = args => args.trim() ? args.trim().split(/[\s,]+/).map(Number) : []
 const sum = values => values.reduce((a, b) => a + b, 0)
@@ -165,9 +168,7 @@ function unitEnd(chars, at) {
   if (at >= chars.length) return null
   const operands = arity(chars[at])
   if (!operands) {
-    const whole = customAt(chars, at) ?? hangulClusterAt(chars, at)
-    if (whole) return whole.end
-    at++
+    at = (customAt(chars, at) ?? hangulClusterAt(chars, at))?.end ?? at + 1
     while (at < chars.length && extendsLast(chars[at])) at++
     return at
   }
@@ -181,13 +182,16 @@ function unitEnd(chars, at) {
   return at
 }
 
+/** A letter or a kana written with a combining mark, as the one character it is where there is one. */
+const accented = unit => /^[\0-\u30FF].*[\u0300-\u036F\u3099\u309A]$/u.test(unit) && !arity([...unit][0]) ? unit.normalize('NFC') : unit
+
 /** The characters and descriptions of a line, in order; an operator without its operands stands
  *  alone. @param {string} line @returns {string[]} */
 export function textUnits(line) {
   const chars = [...line], out = []
   for (let at = 0; at < chars.length;) {
     const end = unitEnd(chars, at) ?? at + 1
-    out.push(chars.slice(at, end).join(''))
+    out.push(accented(chars.slice(at, end).join('')))
     at = end
   }
   return out
@@ -207,25 +211,25 @@ function runs(line) {
 }
 
 /** Whether a character takes its own width instead of a full cell: letters, digits, curly quotes. */
-const isNarrow = text => [...text].length === 1 && (text.codePointAt(0) < 0x2000 && text !== '·' || '“”‘’'.includes(text))
+const isNarrow = text => text.codePointAt(0) < 0x2000 && text !== '·' || '“”‘’'.includes(text)
 const shifted = ([a, b, c, d, e, f], dx, dy, scale = 1) => [a * scale, b * scale, c * scale, d * scale, e * scale + dx, f * scale + dy]
 
 /** Draws the characters of a text from one export in one style, each once. */
 class Setter {
-  constructor(source, fontStyle, loadMarks) {
+  constructor(source, fontStyle, read) {
     this.exported = source
     this.style = fontStyle
     this.tall = TALL[fontStyle] ?? 0
-    this.loadMarks = loadMarks
+    this.read = read
     /** @type {Map<string, { text: string, d: string, cut: string, kanjivg: boolean }>} */
     this.glyphs = new Map()
     this.missing = []
     // A style without letters of its own takes TW-Kai's.
-    this.letters = BORROWED_LETTERS.has(fontStyle) ? bopomofoSource({ fallback: source, style: 'fangsong' }) : source
+    this.letters = BORROWED_LETTERS.has(fontStyle) ? bopomofoSource({ fallback: source, style: 'fangsong', ...(read ? { load: () => read(LETTERS) } : {}) }) : source
   }
 
   async draw(texts) {
-    this.marks = (await this.loadMarks()).faces?.[this.style] ?? {}
+    this.marks = (await (this.read ?? pageLoader)(MARKS)).faces?.[this.style] ?? {}
     const wanted = [...new Set(texts)].filter(text => !/^[ \t\u3000]$/u.test(text)), failed = new Set()
     await eachLimited(wanted, 8, async text => {
       let drawn = null
@@ -240,7 +244,7 @@ class Setter {
 
   /** The source one character or sequence draws from. */
   sourceOf(text) {
-    return sourceFor(text, { exported: this.letters, fontStyle: this.style, remote: true, traits: { ...traitsOf(text), bopomofo: false } })
+    return sourceFor(text, { exported: this.letters, fontStyle: this.style, remote: true, read: this.read, traits: { ...traitsOf(text), bopomofo: false } })
   }
 
   /** A character as the font sets it, at its own place in the em. */
@@ -253,7 +257,9 @@ class Setter {
       if (store.missing.size) { await source.load(store.missing); continue }
       if (!record?.G) break
       const part = partOf(record.G)
-      return this.evened(char, [{ d: svgPath([placedPart(part, part.box, part.box, partInk(part), '')]), origin: `glyph ${char}` }], '', false)
+      const d = svgPath([placedPart(part, part.box, part.box, partInk(part), '')])
+      const seated = BORROWED_LETTERS.has(this.style) && LETTER.test(char) ? movedPath(d, 1, 0, -BORROWED_LIFT) : d
+      return this.evened(char, [{ d: seated, origin: `glyph ${char}` }], '', false)
     }
     return this.described(char)
   }
@@ -401,20 +407,20 @@ function colourOf(value) {
  *
  * `size` is the pixels of one character; `leading`, `spacing` and `margin` are in characters: from
  * line to line, between two characters, and round the whole. `wrap` breaks lines longer than that
- * many characters. `marks` answers the punctuation file's parsed JSON for a host that serves
- * `sources/text-marks/outlines.json.gz` elsewhere.
+ * many characters. `read` answers a bundled file's parsed JSON by its path under the package's
+ * `data/` (`sources/text-marks/outlines.json.gz`), for a host that serves those files elsewhere.
  * @param {ReturnType<typeof import('./source.js').exportSource>} source
  * @param {string} text
- * @param {{ fontStyle?: string, title?: string, vertical?: boolean, size?: number, wrap?: number, leading?: number, spacing?: number, margin?: number, ink?: string, background?: string | null, marks?: () => Promise<any> }} [options]
+ * @param {{ fontStyle?: string, title?: string, vertical?: boolean, size?: number, wrap?: number, leading?: number, spacing?: number, margin?: number, ink?: string, background?: string | null, read?: (path: string) => Promise<any> }} [options]
  * @returns {Promise<TextDrawing>}
  */
-export async function composeText(source, text, { fontStyle = 'sans', title = '', vertical = false, size = 64, wrap = 0, leading = 0, spacing = 0, margin = 1, ink = '#000000', background = '#ffffff', marks = () => pageLoader(MARKS) } = {}) {
+export async function composeText(source, text, { fontStyle = 'sans', title = '', vertical = false, size = 64, wrap = 0, leading = 0, spacing = 0, margin = 1, ink = '#000000', background = '#ffffff', read } = {}) {
   if (!(size > 0) || !(wrap >= 0) || !(leading >= 0) || !(margin >= 0)) throw new RangeError('size must be positive, and wrap, leading and margin may not be negative.')
   if (!Object.hasOwn(STROKES, fontStyle)) throw new RangeError(`${fontStyle} is not one of ${Object.keys(STROKES).join(', ')}.`)
   ink = colourOf(ink)
   background = background ? colourOf(background) : null
   const written = text.replaceAll('\r\n', '\n').replace(/^\n+|\n+$/g, '').split('\n')
-  const setter = new Setter(source, fontStyle, marks), all = [...written, title].flatMap(runs)
+  const setter = new Setter(source, fontStyle, read), all = [...written, title].flatMap(runs)
   await setter.draw(all.flatMap(([base, gloss]) => [...textUnits(base), ...textUnits(gloss ?? '')]))
   const lines = written.flatMap(line => {
     const cells = cellsOf(setter, line, vertical, spacing)

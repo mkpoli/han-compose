@@ -138,6 +138,7 @@ page.missing      // characters that could not be drawn; an empty frame stands i
 | `wrap` | Breaks lines longer than this many characters. Closing marks hang at the end of a line, and opening brackets go with what they open. |
 | `leading`, `spacing`, `margin` | In characters: from line to line (1.5, or 1.75 with glosses), between characters (0), around the page (1). |
 | `ink`, `background` | `#rrggbb`; a `background` of `null` is transparent. |
+| `read` | Answers a bundled file's parsed JSON by its path under the package's `data/`, for a host that serves those files elsewhere, as a Worker does. |
 
 `{base|gloss}` sets a small gloss above its base, or to its right in a column. Bopomofo letters in a
 sequence fill the part they stand in and take the stroke width of the style's characters. On the command line:

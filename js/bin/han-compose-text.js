@@ -19,7 +19,9 @@ const usage = 'usage: han-compose-text TEXT|FILE|- --out FILE.svg|FILE.png [--st
 function fail(message) { console.error(message); process.exit(2) }
 
 const text = /** @type {const} */ ({ type: 'string' })
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: text, style: { ...text, default: 'sans' }, title: text, vertical: { type: 'boolean' }, size: text, wrap: text, leading: text, spacing: text, export: text } })
+// `--spacing -0.1`: a negative number is a value here, never an option.
+const args = process.argv.slice(2).reduce((/** @type {string[]} */ out, arg) => out.at(-1) === '--spacing' ? [...out.slice(0, -1), `--spacing=${arg}`] : [...out, arg], [])
+const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { out: text, style: { ...text, default: 'sans' }, title: text, vertical: { type: 'boolean' }, size: text, wrap: text, leading: text, spacing: text, export: text } })
 const { out, style = 'sans' } = values, [given] = positionals
 if (positionals.length !== 1 || !out || !/\.(?:svg|png)$/i.test(out)) fail(usage)
 const base = values.export ?? PUBLIC_EXPORTS[style]

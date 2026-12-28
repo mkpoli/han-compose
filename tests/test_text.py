@@ -23,9 +23,6 @@ class _Setter(T.Setter):
 
     _described = _plain
 
-    def close(self):
-        pass
-
 
 @pytest.fixture
 def set_text(monkeypatch):
@@ -40,6 +37,7 @@ def _at(drawing):
 def test_units():
     assert T.units("清⿰日⿳ㄇㄧㄥ，⿻[2]木口葛\U000e0100a") == ["清", "⿰日⿳ㄇㄧㄥ", "，", "⿻[2]木口", "葛\U000e0100", "a"]
     assert T.units("⿰木{53}⿻[x]木口⿰[2]") == ["⿰木{53}", "⿻[x]木口", "⿰[2", "]"]
+    assert T.units("⿰#(HSg)\ufe00木e\u0301か\u3099") == ["⿰#(HSg)\ufe00木", "\u00e9", "が"]
     assert T.units("⿰日") == ["⿰", "日"]
     assert T.units("⿰&CDP-8B7C;#(木)口") == ["⿰&CDP-8B7C;#(木)", "口"]
 

@@ -208,8 +208,10 @@ def draw_text(
     if out.suffix.lower() not in (".svg", ".png"):
         raise typer.BadParameter("--out must end in .svg or .png.")
     _collect_less()
-    body = sys.stdin.read() if source == "-" else source
-    if source != "-" and "\n" not in source and len(source) < 200 and Path(source).is_file():
+    body = source
+    if source == "-":
+        body = sys.stdin.read()
+    elif "\n" not in source and len(source.encode()) < 256 and Path(source).is_file():
         body = Path(source).read_text(encoding="utf-8")
     drawing = text.set_text(_composer(style), body, title=title, vertical=vertical, size=size, wrap=wrap, leading=leading, spacing=spacing)
     if out.suffix.lower() == ".png":

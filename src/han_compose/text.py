@@ -12,8 +12,10 @@ import math
 import re
 import struct
 import zlib
+from copy import copy
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from unicodedata import normalize
 
 import numpy as np
 
@@ -300,11 +302,8 @@ def _unit(chars: str, at: int) -> int | None:
         return None
     arity = ARITY.get(chars[at])
     if arity is None:
-        if (named := _NAMED.match(chars, at)) is not None:
-            return named.end()
-        if (jamo := C._jamo_run(chars, at)) is not None:
-            return jamo
-        at += 1
+        named = _NAMED.match(chars, at)
+        at = named.end() if named else C._jamo_run(chars, at) or at + 1
         while at < len(chars) and _extends(chars[at]):
             at += 1
         return at
@@ -318,12 +317,17 @@ def _unit(chars: str, at: int) -> int | None:
     return at
 
 
+def _accented(unit: str) -> str:
+    """A letter or a kana written with a combining mark, as the one character it is where there is one."""
+    return normalize("NFC", unit) if ord(unit[0]) < 0x3100 and re.search("[\u0300-\u036f\u3099\u309a]$", unit) else unit
+
+
 def units(line: str) -> list[str]:
     """The characters and descriptions of a line, in order; an operator without its operands stands alone."""
     out, at = [], 0
     while at < len(line):
         end = _unit(line, at) or at + 1
-        out.append(line[at:end])
+        out.append(_accented(line[at:end]))
         at = end
     return out
 
@@ -343,7 +347,7 @@ def runs(line: str) -> list[tuple[str, str | None]]:
 
 def _is_narrow(text: str) -> bool:
     """Whether a character takes its own width instead of a full cell: letters, digits, curly quotes."""
-    return len(text) == 1 and (ord(text) < 0x2000 and text != "·" or text in "“”‘’")
+    return ord(text[0]) < 0x2000 and text != "·" or text in "“”‘’"
 
 
 def _shifted(matrix: Matrix, dx: float, dy: float, scale: float = 1.0) -> Matrix:
@@ -374,7 +378,7 @@ class Setter:
         self.tall = TALL.get(self.style, 0.0)
         self.glyphs: dict[str, Glyph] = {}
         self.missing: list[str] = []
-        self._borrowed: C.Fallback | None = None
+        self._lent = False
 
     def glyph(self, text: str) -> Glyph:
         if text not in self.glyphs:
@@ -421,31 +425,25 @@ class Setter:
         if part is None:
             return None
         drawn = self._drawn(char, [C.Placed(part, part.box, part.box, origin=f"glyph {char}")])
+        if self._lent and _LETTER.fullmatch(char):
+            # Seated as TW-Kai seats it in its own style.
+            return replace(drawn, d=_moved(drawn.d, 1.0, 0.0, self.composer.font.style.y_shift - C.STYLES["regular"].y_shift))
         return replace(drawn, d=mark_path(self.style, char, drawn.d))
 
     def _lend_letters(self, text: str) -> None:
-        """Let TW-Kai's Bopomofo answer in a style without letters of its own."""
-        if self._borrowed is not None or self.style not in BORROWED_LETTERS or not _LETTER.search(text):
+        """Draw with TW-Kai's Bopomofo in a style without letters of its own: from a copy of the composer
+        and its font, since both keep what they have measured and serve other drawings too."""
+        if self._lent or self.style not in BORROWED_LETTERS or not _LETTER.search(text):
             return
-        font = self.composer.font
+        own, font = self.composer, copy(self.composer.font)
         font.family  # the first fallback's stroke widths, settled before another stands before it
-        self._borrowed = C.Fallback(C.font_file(None, "regular"), C.EM, family="TW-Kai")
-        self._borrowed.cmap = {point: name for point, name in self._borrowed.cmap.items()
-                               if 0x3105 <= point <= 0x312F or 0x31A0 <= point <= 0x31BF or chr(point) in "丨一"}
-        self._forget_letters()
-        font.fallbacks.insert(0, self._borrowed)
-
-    def _forget_letters(self) -> None:
-        parts = self.composer.font._parts
-        for char in [key for key in parts if _LETTER.fullmatch(key)]:
-            del parts[char]
-
-    def close(self) -> None:
-        """Take the lent letters back: the font serves other drawings too."""
-        if self._borrowed is not None:
-            self.composer.font.fallbacks.remove(self._borrowed)
-            self._forget_letters()
-            self._borrowed = None
+        borrowed = C.Fallback(C.font_file(None, "regular"), C.EM, family="TW-Kai")
+        borrowed.cmap = {point: name for point, name in borrowed.cmap.items()
+                         if 0x3105 <= point <= 0x312F or 0x31A0 <= point <= 0x31BF or chr(point) in "丨一"}
+        font.fallbacks, font._parts, font._families = [borrowed, *font.fallbacks], {}, dict(font._families)
+        self.composer, self._lent = replace(own, font=font, exclude=set(own.exclude)), True
+        # What characters are written with does not depend on the font.
+        vars(self.composer).update(by_sequence=own.by_sequence, _index=own._index)
 
     def _described(self, sequence: str) -> Glyph:
         self._lend_letters(sequence)
@@ -589,13 +587,10 @@ def set_text(composer: C.Composer, text: str, *, title: str = "", vertical: bool
     ink, background = _colour(ink), _colour(background) if background else None
     setter = Setter(composer)
     lines = []
-    try:
-        for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
-            cells = _cells(setter, line, vertical, spacing)
-            lines.extend(_wrapped(cells, wrap * (1 + (setter.tall if vertical else 0)), spacing) if wrap else [cells])
-        title_cells = _cells(setter, title, vertical, spacing)
-    finally:
-        setter.close()
+    for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
+        cells = _cells(setter, line, vertical, spacing)
+        lines.extend(_wrapped(cells, wrap * (1 + (setter.tall if vertical else 0)), spacing) if wrap else [cells])
+    title_cells = _cells(setter, title, vertical, spacing)
     has_gloss = any(gloss is not None for line in [title, *text.split("\n")] for _, gloss in runs(line))
     room = GLOSS_ROOM if has_gloss else 0.0
     leading = leading or LEADING + room / 2

@@ -13,6 +13,7 @@ describe('a text', () => {
   it('splits into characters and descriptions', () => {
     expect(textUnits('清⿰日⿳ㄇㄧㄥ，⿻[2]木口葛󠄀a')).toEqual(['清', '⿰日⿳ㄇㄧㄥ', '，', '⿻[2]木口', '葛󠄀', 'a'])
     expect(textUnits('⿰木{53}⿻[x]木口⿰[2]')).toEqual(['⿰木{53}', '⿻[x]木口', '⿰[2', ']'])
+    expect(textUnits('⿰#(HSg)\uFE00木e\u0301か\u3099')).toEqual(['⿰#(HSg)\uFE00木', '\u00E9', 'が'])
     expect(textUnits('⿰日')).toEqual(['⿰', '日'])
     expect(textUnits('⿰&CDP-8B7C;#(木)口')).toEqual(['⿰&CDP-8B7C;#(木)', '口'])
   })
