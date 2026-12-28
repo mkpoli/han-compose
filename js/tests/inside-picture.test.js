@@ -24,3 +24,13 @@ it('leaves a mark beside the drawing where it stands', async () => {
   expect(beside).toBeDefined()
   expect(beside).toBe(await draw('⿰亻文〪'))
 })
+
+it('keeps the drawing out of the margin of a mark that stands outside it', async () => {
+  const source = sourceFor('⿰亻东゛', { base: exports.woodblock, fontStyle: 'woodblock' })
+  await source.ready()
+  const { parts } = await compose(source, '⿰亻东゛', { fontStyle: 'woodblock' })
+  const ys = parts.filter(part => !part.origin?.startsWith('mark ')).flatMap(part => [...part.d.matchAll(/-?[\d.]+[ ,](-?[\d.]+)/g)].map(match => Number(match[1])))
+  expect(parts.some(part => part.origin?.startsWith('mark '))).toBe(true)
+  expect(Math.min(...ys)).toBeGreaterThan(0)
+  expect(Math.max(...ys)).toBeLessThan(1000)
+})

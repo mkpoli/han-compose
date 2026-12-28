@@ -4312,13 +4312,14 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
-      if (marks) out.push(...markParts(this, marks, frame, face))
+      const beside = marks ? markParts(this, marks, frame, face) : []
+      out.push(...beside)
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
-      if (!this.partial) keepInside(out, union([EM_BOX, frame]))
+      if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -15986,10 +15987,10 @@ function peakOf(group) {
 /** How far inside the picture a drawing that ran over its edge ends, in em units. */
 const EDGE_CLEAR = 4
 /** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
- *  place its font gives it, and a mark beside the drawing the one it has there.
- *  @param {any[]} parts @param {number[]} edge the picture */
+ *  place its font gives it, and a mark beside the drawing, which is not among `parts`, the one it has there.
+ *  @param {any[]} parts @param {number[]} edge the room of the drawing in the picture */
 function keepInside(parts, edge) {
-  const body = parts.filter(part => !part.origin?.startsWith('mark ')), inked = body.filter(part => !part.operandOnly && part.part?.contours.length)
+  const inked = parts.filter(part => !part.operandOnly && !part.cut && part.part?.contours.length)
   if (inked.length < 2) return
   const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
   for (const axis of [0, 1]) if (box[axis] < edge[axis] || box[axis + 2] > edge[axis + 2]) {
@@ -15998,7 +15999,7 @@ function keepInside(parts, edge) {
     if (room[axis] >= room[axis + 2]) return
   }
   if (room.every((edge, at) => edge === box[at])) return
-  for (const part of body) {
+  for (const part of parts) {
     part.target = mapped(part.target, box, room)
     if (part.flips) part.flips = part.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], box, room).slice(0, 2) }))
   }
