@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { makePart } from '../src/geometry.js'
+import { constants } from './fixtures/small-export.js'
 
 /** A closed square, which has no foot to draw out under a part beside it. */
 const square = [0, 0, 1000, 0, 1000, 1000, 0, 1000]
@@ -28,5 +29,25 @@ describe('a lower-left surround drawn from a glyph with no foot', () => {
   it('leaves a small mark and a single-stroke frame where the layout seats them', () => {
     expect(leavesNoRoom(['両', '卜'], [600, 100, 800, 300])).toBe(false)
     expect(leavesNoRoom(['𠃍', '林'], [600, 100, 800, 300])).toBe(false)
+  })
+})
+
+describe('the boxes of a surround before it is drawn', () => {
+  const sketch = (/** @type {boolean} */ row) => {
+    const c = new Composer(/** @type {any} */ ({ manifest: { constants, spelled: [], style: 'sans', stem: [[60, 60], [60, 60]] },
+      layout: null, places: () => [], rec: () => null, hosts: () => [] }), { fontStyle: 'sans' })
+    Object.assign(c, {
+      node: () => [],
+      compose(/** @type {string} */ _sequence) { if (row) /** @type {any} */ (this).footlessRow(['両', '林'], box); return [] },
+    })
+    return c.sketch('⿺両林').map(leaf => leaf.box)
+  }
+  it('stand side by side where the drawing sets a row', () => {
+    const [outer, inner] = sketch(true)
+    expect(outer[2]).toBeLessThanOrEqual(inner[0])
+  })
+  it('stay one inside the other where it does not', () => {
+    const [outer, inner] = sketch(false)
+    expect(outer[2]).toBeGreaterThanOrEqual(inner[2])
   })
 })
