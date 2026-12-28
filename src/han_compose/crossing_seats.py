@@ -27,7 +27,7 @@ ACROSS = 150.0
 #: Share of the square a region takes, both ways, to count as the whole of it.
 WHOLE = 0.9
 #: How far stroke thickness follows the size of a part: 0 keeps it, 1 scales it with the part.
-THIN = 0.7
+THIN = 0.4
 
 
 @cache

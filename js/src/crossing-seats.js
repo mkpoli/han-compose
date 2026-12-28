@@ -18,7 +18,7 @@ const ACROSS = 150
 /** Share of the square a region takes, both ways, to count as the whole of it. */
 const WHOLE = 0.9
 /** How far stroke thickness follows the size of a part: 0 keeps it, 1 scales it with the part. */
-const THIN = 0.7
+const THIN = 0.4
 
 /** The table's entry for a crossing, its parts written either way round. @param {string} one @param {string} two */
 export const crossingSeat = (one, two) => seats[`⿻${one}${two}`] ?? seats[`⿻${two}${one}`] ?? null
