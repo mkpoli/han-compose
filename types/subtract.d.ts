@@ -81,5 +81,11 @@ export declare function inkStrokes(glyph: Part, wanted: string[], stem: number, 
  * most on the glyph's ink. @param {Part} glyph @param {Part} part @returns {Paths}
  */
 export declare function seated(glyph: Part, part: Part): Paths;
+/**
+ * The contours of a glyph that together are drawn as a part is, or null: a part of several strokes
+ * drawn apart from the rest (舀 in 𠚡) goes as it is. A counter goes with the outline around it.
+ * @param {Part} glyph @param {Part} part @returns {number[] | null}
+ */
+export declare function likeContours(glyph: Part, part: Part): number[] | null;
 /** Several finds as one. @param {Paths[]} each @returns {Paths} */
 export declare const joined: (each: Paths[]) => Paths;

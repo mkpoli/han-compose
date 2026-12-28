@@ -1,5 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
-import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
+import { carve, inkStrokes, joined, likeContours, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -515,6 +515,8 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** Steps in which a part raised under another is let down again until their ink no longer meets. */
+const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
@@ -2240,6 +2242,8 @@ const DRAGON_LEFT = {
  *  own glyph. */
 /** The most a stroke running along a row or a stack may be thick, as a share of its length. */
 const ACROSS_THICK = 0.3
+/** The styles whose bundled stand-ins are sans outlines. */
+const BRUSH_STYLES = new Set(['woodblock', 'regular', 'pen-writing'])
 /** How many of a character's cuts for a place are tried for a foot to cut away. */
 const FOOTLESS_HOSTS = 6
 const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true } }
@@ -3144,6 +3148,9 @@ export class Composer {
     // Extension J character only Jigmo draws).
     if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
         (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
+    // Nor does a drawing in the other written styles take the package's bundled outline, a sans, for
+    // a character a sequence describes. The style's own fallback fonts keep theirs.
+    if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
     // likewise drawn from its bundled sequence, its parts cut from the face's own characters.
     if (glyph && glyph.v === 0 && !record.s && (Object.hasOwn(EXTENSION_J, ch) || Object.hasOwn(FOOTLESS, ch))) return null
@@ -3797,6 +3804,29 @@ export class Composer {
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
     return sequence && !this.excluded(ch) && ![...sequence].some(key => this.excluded(key)) ? sequence : null
+  }
+  /** The cells of the sequence of a character this style has only as a bundled outline of another
+   *  design, or null where the style draws it or its sequence cannot be drawn whole. */
+  describedCells(ch, region) {
+    const record = this.rec(ch)
+    if (!record?.G?.bundled || !record.s || this.expanding.has(ch) || this.excluded(ch) || this.glyph(ch)) return null
+    const missing = [...this.missingGlyphs]
+    this.expanding.add(ch)
+    this.missingGlyphs.add(ch)
+    try {
+      const parts = this.cellLayout(this.parse(record.s), region, { leafIndices: false })
+      if (!parts.some(part => part.pua || part.origin === `cells ${ch}`)) return parts
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+    } finally { this.expanding.delete(ch) }
+    this.restoreMissing(missing)
+    return null
+  }
+  /** Sets the characters reported as missing back to `before`, after an expansion that is not drawn.
+   *  @param {string[]} before */
+  restoreMissing(before) {
+    this.missingGlyphs.clear()
+    for (const ch of before) this.missingGlyphs.add(ch)
   }
   atomic(ch) { return this.rec(ch, false)?.at === 1 }
 
@@ -4457,6 +4487,15 @@ export class Composer {
             out.push(form)
             return
           }
+        }
+        const described = this.describedCells(node, inset(target(box)))
+        if (described) {
+          if (leafIndices) {
+            for (const part of described) part.leaf = leaf
+            leaf++
+          }
+          out.push(...described)
+          return
         }
         const glyph = this.glyph(node) ?? this.borrowedGlyph(node)
         if (!glyph) {
@@ -6579,6 +6618,7 @@ export class Composer {
         if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
+      const missing = [...this.missingGlyphs]
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
       // So does the bar 艹 lays across them in 𠕁.
@@ -6591,10 +6631,12 @@ export class Composer {
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
         // An enclosing part no character of the face holds is its bare glyph around a small
-        // inside (⿺乙母): the whole glyph stays.
-        const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ')) ? this.borrowedGlyph(encoded, !atRoot) : null
+        // inside (⿺乙母): the whole glyph stays. So it does where the sequence holds a part nothing
+        // draws, or the character itself.
+        const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ') || part.pua ||
+          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) : null
         if (!whole) return parts
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -6608,7 +6650,7 @@ export class Composer {
         // A bundled sequence is not what was written: the failure names the character itself.
         if (!whole && typeof node === 'string' && !this.rec(encoded)?.s) throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         if (!whole) throw error
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } finally { this.expanding.delete(encoded) }
     }
@@ -13813,7 +13855,21 @@ export class Composer {
     if (peeled) { this.tookOut(node, peeled.how, peeled.took); return this.node(peeled.tree, region, atRoot) }
     const whole = glyph ? [placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)] : this.node(base, region, atRoot).map(p => ({ ...p }))
     const thin = this.stem0[1][0] * 0.4
-    let gone = ''
+    // A character drawn as another less a stroke (𧰧 is ㇯豕㇒), or written as an entity: its ink is looked through all the same.
+    if (!glyph && !indexed && strokes) {
+      const at = whole.reduce((best, p) => !p.cut && p.part?.contours.length > (best?.part?.contours.length ?? 0) ? p : best, null)
+      const found = at && (shapedStrokes(at.part, strokes) ?? inkStrokes(at.part, strokes, this.stem0[0][0]))
+      const part = found && (found.some(f => f.gone) ? carve(at.part, joined(found.map(f => f.gone)), thin) : withoutNamed(at.part, [{ touches: found.map(f => f.at), cut: null }], thin))
+      if (part) {
+        this.tookOut(node, found[0].how, found.map(f => f.took).join(''))
+        const left = whole.filter(p => !p.cut).map(p => p === at ? { ...p, part } : p)
+        if (!atRoot || typeof base !== 'string' || !isComponentForm(base, this.fontStyle)) return left
+        // A form cut from a character stands where that one writes it (half of an em to the right); what is left of it stands alone, in the middle.
+        const target = union(left.map(p => p.target)), by = (region[0] + region[2] - target[0] - target[2]) / 2
+        return left.map(p => ({ ...p, target: [p.target[0] + by, p.target[1], p.target[2] + by, p.target[3]] }))
+      }
+    }
+    let gone = '', rough = false
     for (const [k, part] of taken.entries()) {
       // An index past every like part names nothing to take.
       if (indices[k]) continue
@@ -13822,10 +13878,10 @@ export class Composer {
       try { own = this.node(part, this.face).filter(p => p.empty === undefined && p.part?.contours.length) } finally { back() }
       if (!own.length || !whole.length) continue
       const drawn = partIn(own), at = whole.reduce((best, p) => p.part?.contours.length > (best.part?.contours.length ?? 0) ? p : best)
-      const left = carve(at.part, seated(at.part, drawn), thin)
-      if (left) { at.part = left; gone += keyOf(part) }
+      const alike = likeContours(at.part, drawn), left = alike ? withoutNamed(at.part, [{ touches: alike, cut: null }], thin) : carve(at.part, seated(at.part, drawn), thin)
+      if (left) { at.part = left; gone += keyOf(part); if (!alike) rough = true }
     }
-    this.tookOut(node, gone ? 'cut' : 'none', gone)
+    this.tookOut(node, !gone ? 'none' : rough ? 'cut' : 'similar', gone)
     return whole
   }
 
@@ -15262,10 +15318,22 @@ export class Composer {
     // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
     // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
     if (meet - box[3] <= CLOSED_SHARE * reach) return false
-    const to = [box[0], box[1], box[2], meet]
-    if (stretchOf(box, to) > this.C.STRETCH) return false
-    for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
-    return true
+    if (stretchOf(box, [box[0], box[1], box[2], meet]) > this.C.STRETCH) return false
+    // The donor's overlap may lie in a hollow this `above` has not (是 under 宀, now under 山): the part
+    // rises only as far as the ink lets it, and a pair whose ink meets where it stands is spaced instead.
+    const laid = below.map(part => part.target)
+    // Under a level bar the two are joined, and a foot that stands in the bar already stays in it.
+    const weld = bar && !bar.slanted && !bar.steep ? inkOverlap(above, below) + INTERLOCK_WELD : 0
+    for (let step = 0; step < CLOSED_STEPS; step++) {
+      const to = [box[0], box[1], box[2], meet - (meet - box[3]) * step / CLOSED_STEPS]
+      below.forEach((part, i) => {
+        part.target = laid[i]
+        part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      })
+      if (inkOverlap(above, below) <= weld) return true
+    }
+    below.forEach((part, i) => { part.target = laid[i] })
+    return false
   }
 
   /** A cover shortens what it covers, and the designer's own drawing leaves a band of white between
@@ -15695,7 +15763,7 @@ function peakOf(group) {
  *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read,
  *  and where the last one curves, the stroke itself at `x`.
  *  `slanted` marks a stroke too steep for a bar.
- *  @returns {([number, number] & { slanted?: boolean }) | null} */
+ *  @returns {([number, number] & { slanted?: boolean, steep?: boolean }) | null} */
 function barOver(group, x) {
   const drawn = group.map(drawnContours)
   let left = Infinity, right = -Infinity
@@ -15709,10 +15777,14 @@ function barOver(group, x) {
 }
 
 /** The lowest stroke passing over `x` where the group ends in no straight one: the curved foot of a
- *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. */
+ *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. `steep` marks one that slants
+ *  at `x`. */
 function strokeOver(edgesAt, width, x) {
   const [foot, head] = edgesAt(x)
-  return head - foot <= BAR_THICK * width ? [foot, head] : null
+  if (!(head - foot <= BAR_THICK * width)) return null
+  const reach = width / SHORT_BAR_STEPS, before = edgesAt(x - reach)[0], after = edgesAt(x + reach)[0]
+  const steep = Math.abs(after - before) > BAR_SLOPE * 2 * reach
+  return Object.assign(/** @type {[number, number]} */ ([foot, head]), { steep })
 }
 
 /** The heights where ink starts and ends at `at`, lowest first. Strokes drawn as outlines of their own

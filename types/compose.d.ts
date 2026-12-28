@@ -508,6 +508,12 @@ export declare class Composer {
      *  the exports' source table does not reach. */
     sequenceOf(ch: any): any;
     missingDescription(ch: any): string | null;
+    /** The cells of the sequence of a character this style has only as a bundled outline of another
+     *  design, or null where the style draws it or its sequence cannot be drawn whole. */
+    describedCells(ch: any, region: any): any[] | null;
+    /** Sets the characters reported as missing back to `before`, after an expansion that is not drawn.
+     *  @param {string[]} before */
+    restoreMissing(before: string[]): void;
     atomic(ch: any): boolean;
     /** Outline length: a glyph's, or for an excluded or glyphless character its sequence's operands'. */
     ink(node: any, seen?: Set<any>): any;
