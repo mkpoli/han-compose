@@ -15,7 +15,6 @@ form	codepoints	sequence	source	glyph
 亶󠄃	4EB6 E0103	⿱⿱亠回且	components	
 冝󠄂	519D E0102	⿱冖旦	components	
 凶󠄂	51F6 E0102	⿶凵又	drawings	
-前󠄁	524D E0101	⿱䒑⿰月刂	drawings	
 匋󠄂	530B E0102	⿹勹𦈢	components	
 匿󠄃	533F E0103	⿷匸若󠄃	components	
 卄󠄁	5344 E0101	⿰十十	drawings	
@@ -25,7 +24,6 @@ form	codepoints	sequence	source	glyph
 將󠄃	5C07 E0103	⿰爿𪧷	components	
 巷󠄄	5DF7 E0104	⿱共㔾	components	
 廣󠄆	5EE3 E0106	⿸广⿳廿由八	components	
-录󠄁	5F55 E0101	⿱𫜹水	components	
 彞󠄁	5F5E E0101	⿳彐⿰米糸廾	components	
 悤󠄄	60A4 E0104	⿱囪心	components	
 慈󠄁	6148 E0101	⿱⿱艹𢆶心	components	
@@ -51,11 +49,9 @@ form	codepoints	sequence	source	glyph
 肩󠄁	80A9 E0101	⿸戶月	components	
 臽󠄂	81FD E0102	⿱𠂊𦥑	drawings	
 舀󠄄	8200 E0104	⿱⺤臼	components	
-舀󠄅	8200 E0105	⿱⺤𦥑	components	
 舁󠄃	8201 E0103	⿱臼廾	drawings	
 舊󠄂	820A E0102	⿱⿱⻀隹臼	components	
 芒󠄄	8292 E0104	⿱⺿亡	components	borrowed
-芮󠄃	82AE E0103	⿱⺿內	components	
 花󠄃	82B1 E0103	⿱⺿化	components	
 芳󠄂	82B3 E0102	⿱⺿方	components	
 芺󠄂	82BA E0102	⿱⺿夭	components	
@@ -75,7 +71,6 @@ form	codepoints	sequence	source	glyph
 莊󠄂	838A E0102	⿱⺿壯	components	
 莝󠄂	839D E0102	⿱⺿坐	components	
 萃󠄃	8403 E0103	⿱⺿卒	components	
-萠󠄃	8420 E0103	⿱⺿朋	components	
 萬󠄃	842C E0103	⿱⺿禺	components	borrowed
 萬󠄄	842C E0104	⿱⺿禺	components	borrowed
 著󠄃	8457 E0103	⿱⺿者︀	components	
@@ -114,7 +109,6 @@ form	codepoints	sequence	source	glyph
 𠨧󠄁	20A27 E0101	⿳⿴𦥑囟大巳	drawings	
 𠷰󠄀	20DF0 E0100	⿱厶面	components	
 𢛳󠄂	226F3 E0102	⿱⿱十罒心	drawings	
-𦐇󠄀	26407 E0100	⿱冃羽︀	components	
 𦐇󠄁	26407 E0101	⿱日羽︀	components	
 𦳝󠄂	26CDD E0102	⿱⺿昜	components	
 𨕥󠄁	28565 E0101	⿺⻌𩠐	components	
