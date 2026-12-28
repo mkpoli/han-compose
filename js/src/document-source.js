@@ -325,9 +325,21 @@ export function documentSource(document, drawing, sketch) {
     else parts.set(leaf, [part])
   }
   if (components && !raw.length) issues.push('the drawing has no parts')
+  // What ㇯ leaves is drawn as one part, the first of its leaves. The others are taken out, or are drawn
+  // with it, and have no ink of their own.
+  /** @type {Set<number>} */
+  const spent = new Set()
+  /** @param {Node} node @returns {number[]} */
+  const leavesOf = node => node.kind === 'group' ? leavesOf(/** @type {Node} */ (node.child))
+    : node.children ? node.children.flatMap(leavesOf) : [/** @type {number} */ (info.get(node.id)?.leaf)]
+  for (const { node } of info.values()) {
+    if (node.kind !== 'operator' || node.op !== '㇯') continue
+    const [first, ...rest] = leavesOf(node)
+    if (parts.has(first) && rest.every(leaf => !parts.has(leaf) && componentLeaves.includes(leaf))) for (const leaf of rest) spent.add(leaf)
+  }
   for (const [id, at] of info) {
     if (at.leaf === null || at.node.kind !== 'component') continue
-    if (!parts.has(at.leaf)) issues.push(`leaf ${at.leaf} has no drawn part (${id})`)
+    if (!parts.has(at.leaf) && !spent.has(at.leaf)) issues.push(`leaf ${at.leaf} has no drawn part (${id})`)
   }
   if (!sketch) issues.push('the drawing has no sketch')
 
@@ -335,6 +347,7 @@ export function documentSource(document, drawing, sketch) {
   const geometry = node => {
     const at = info.get(node.id)
     if (!at || at.leaf === null || !at.region) return null
+    if (spent.has(at.leaf)) return { pieces: [] }
     const list = parts.get(at.leaf)
     const matrix = localOf(at.region)
     if (!list?.length || !matrix) return null
