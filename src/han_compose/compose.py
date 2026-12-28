@@ -2181,6 +2181,8 @@ BAR_SIZE, BAR_READ, BAR_MOST = 256, 8, 0.45
 BAR_NEAR, BAR_TOUCH = 0.5, 3
 #: A bar keeps within this share of the part's width of one height, over at least this share of the part.
 BAR_LEVEL, BAR_OVER = 0.15, 0.6
+#: A part's top is level where this share of its columns begins within this many rows of it.
+LEVEL_SHARE, LEVEL_ROWS = 0.4, 6
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -4425,8 +4427,9 @@ class Composer:
     def _clear_of_bar(self, children: list[Node], groups: list[list[Placed]], box: Box, region: Box,
                       placed: bool) -> None:
         """A part that stands against the bar of a corner, lowered at its top to the gap in the character
-        holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there. Its foot
-        and its width stay."""
+        holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there: under a level
+        top, that of another level top (予 in 序 for 言 under 广), which stands lower than a tip. Its foot and
+        its width stay."""
         outer, inner = groups[0], groups[1]
         if not isinstance(children[0], str) or not outer or not inner or not all(
                 p.origin.startswith(("learned ", "host ")) for p in outer):
@@ -4438,7 +4441,7 @@ class Composer:
         high = ink[3] - ink[1]
         if drawn is None or not high > 0:
             return
-        least, own, read = None, None, 0
+        least, flat, own, read, level = None, None, None, 0, _level_top(held)
         for _, host, k in self._ranked("⿸", 0, children[0], children[1:], box, placed):
             glyph = self.font.glyph(host.char)
             tree = parse(self.sequences[host.char]) if glyph is not None and host.char in self.sequences else None
@@ -4449,18 +4452,21 @@ class Composer:
             read += 1
             whole, kept = (fill(_rings(p.contours, [c.light for c in p.contours]), size, glyph.box).astype(bool)
                            for p in (glyph, host.pieces[k]))
-            gap = _bar_gap(kept, whole & ~kept)
+            part = whole & ~kept
+            gap = _bar_gap(kept, part)
             if not gap:
                 continue
             clear = gap * (glyph.box[3] - glyph.box[1]) / size
             if own is None and key(tree[2]) == key(children[1]):
                 own = clear
             least = clear if least is None else min(least, clear)
+            if level and _level_top(part):
+                flat = clear if flat is None else min(flat, clear)
         if least is None:
             return
         # The font's gap is that of a whole character; a corner drawn in part of the em has its share.
         share = (region[3] - region[1]) / (self.face[3] - self.face[1])
-        wanted, now = (least if own is None else own) * share, drawn * rows
+        wanted, now = (own if own is not None else flat if flat is not None else least) * share, drawn * rows
         if drawn >= BAR_TOUCH if own is None else now >= BAR_NEAR * wanted:
             return
         short = min(wanted - now, BAR_MOST * high)
@@ -9480,6 +9486,13 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     drawn = Part([at(placed.part.contours[sweep], drawn_out)])
     return [Placed(strokes, strokes.box, pressed_box, placed.weight, placed.native, f"swept {placed.origin}"),
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
+
+
+def _level_top(held: np.ndarray) -> bool:
+    """Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top."""
+    held = held.astype(bool)
+    tops = held.argmax(axis=0)[held.any(axis=0)]
+    return len(tops) > 0 and int((tops - tops.min() <= LEVEL_ROWS).sum()) >= LEVEL_SHARE * len(tops)
 
 
 def _bar_gap(frame: np.ndarray, held: np.ndarray) -> int | None:

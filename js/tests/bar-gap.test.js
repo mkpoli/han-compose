@@ -55,3 +55,17 @@ test('moves the centre of a turned part with it', () => {
   expect(inner.flips[0].about[1]).toBeCloseTo(inner.target[3] / 2, 6)
   expect(inner.target[3]).toBeLessThan(510)
 })
+
+test('sets a level top as low as another level top, a tip as near as the nearest', () => {
+  const tip = part(bar, sweep, ring(600, 0, 700, 680), ring(400, 0, 900, 300)), flat = part(bar, sweep, ring(400, 0, 900, 600))
+  const glyphs = { 店: tip, 序: flat }
+  const font = { ...composer, ranked: () => ['店', '序'].map(h => [0, { record: { h }, piece: corner }]),
+    glyph: h => glyphs[h], parse: () => ['⿸', '𠂇', '占'] }
+  const under = held => {
+    const inner = placed(part(...held), EM, [400, 0, 900, 700], 0, 'glyph')
+    Composer.prototype.clearOfBar.call(font, ['𠂇', '言'], [[placed(corner, EM, EM, 0, 'learned 店')], [inner]], EM, EM, true)
+    return inner.target[3]
+  }
+  expect(Math.abs(under([ring(0, 0, 1000, 1000)]) - 600)).toBeLessThan(12)
+  expect(under([ring(400, 0, 600, 1000), ring(0, 0, 1000, 500)])).toBeGreaterThan(660)
+})

@@ -57,3 +57,11 @@ def test_takes_a_falling_stroke_for_no_bar():
     level = (rows >= 60) & (rows < 70)
     assert C._bar_gap(fall, held) is None
     assert C._bar_gap(level, held) == 10
+
+
+def test_tells_a_level_top_from_a_tip():
+    rows, columns = np.meshgrid(np.arange(256), np.arange(256), indexing="ij")
+    level = (columns >= 100) & (columns < 230) & (rows >= 80)
+    assert C._level_top(level)
+    assert not C._level_top((level & (rows >= 150)) | (level & (columns >= 160) & (columns < 175)))
+    assert not C._level_top(np.zeros((256, 256), bool))

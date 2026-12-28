@@ -733,6 +733,8 @@ const BAR_SIZE = 256, BAR_READ = 8, BAR_MOST = 0.45
 const BAR_NEAR = 0.5, BAR_TOUCH = 3
 // A bar keeps within this share of the part's width of one height, over at least this share of the part.
 const BAR_LEVEL = 0.15, BAR_OVER = 0.6
+// A part's top is level where this share of its columns begins within this many rows of it.
+const LEVEL_SHARE = 0.4, LEVEL_ROWS = 6
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
@@ -11528,16 +11530,18 @@ export class Composer {
   }
 
   /** A part that stands against the bar of a corner, lowered at its top to the gap in the character
-   *  holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there. Its foot
-   *  and its width stay. */
+   *  holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there: under a level
+   *  top, that of another level top (予 in 序 for 言 under 广), which stands lower than a tip. Its foot and
+   *  its width stay. */
   clearOfBar(children, groups, box, region, isPlaced) {
     const [outer, inner] = groups
     if (typeof children[0] !== 'string' || !outer?.length || !inner?.length || !outer.every(p => /^(?:learned|host) /.test(p.origin))) return
     const size = BAR_SIZE, rows = (region[3] - region[1]) / size
-    const drawn = barGap(fill(groupRings(outer), size, region), fill(groupRings(inner), size, region), size)
+    const inside = fill(groupRings(inner), size, region), level = levelTop(inside, size)
+    const drawn = barGap(fill(groupRings(outer), size, region), inside, size)
     const ink = inkBounds(inner), high = ink[3] - ink[1]
     if (drawn === null || !(high > 0)) return
-    let least = Infinity, own = null, read = 0
+    let least = Infinity, flat = Infinity, own = null, read = 0
     for (const [, { record, piece }] of this.ranked('⿸', 0, children[0], children.slice(1), box, isPlaced)) {
       const sequence = this.sequenceOf(record.h), tree = sequence ? this.parse(sequence) : null, glyph = this.glyph(record.h)
       if (!glyph || !Array.isArray(tree) || tree[0] !== '⿸' || tree[1] !== children[0]) continue
@@ -11548,10 +11552,11 @@ export class Composer {
       const clear = gap * (glyph.box[3] - glyph.box[1]) / size
       if (keyOf(tree[2]) === keyOf(children[1])) own ??= clear
       least = Math.min(least, clear)
+      if (level && levelTop(held, size)) flat = Math.min(flat, clear)
     }
     // The font's gap is that of a whole character; a corner drawn in part of the em has its share.
     const share = (region[3] - region[1]) / (this.face[3] - this.face[1])
-    const now = drawn * rows, wanted = (own ?? least) * share
+    const now = drawn * rows, wanted = (own ?? (Number.isFinite(flat) ? flat : least)) * share
     if (!Number.isFinite(wanted) || (own === null ? drawn >= BAR_TOUCH : now >= BAR_NEAR * wanted)) return
     const short = Math.min(wanted - now, BAR_MOST * high)
     if (short <= rows) return
@@ -15784,6 +15789,15 @@ function inkCounterSpan(group, box) {
 }
 
 /** The box of a group's ink, from the contours as drawn. */
+/** Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top.
+ *  @param {ArrayLike<number>} held @param {number} size @returns {boolean} */
+function levelTop(held, size) {
+  const tops = []
+  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (held[y * size + x]) { tops.push(y); break }
+  const top = tops.reduce((a, b) => Math.min(a, b), size)
+  return tops.filter(y => y - top <= LEVEL_ROWS).length >= LEVEL_SHARE * tops.length
+}
+
 /** Rows between the bar of a corner and the part under it, where the two come nearest right of the
  *  falling stroke; 0 where they meet, null where no bar stands over the part.
  *  @param {ArrayLike<number>} frame @param {ArrayLike<number>} held @param {number} size @returns {number | null} */
