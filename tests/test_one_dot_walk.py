@@ -1,7 +1,13 @@
 import numpy as np
 
 from han_compose import compose
-from han_compose.one_dot_walk import one_dot_walk, seat_one_dot, walk_dots
+from han_compose.one_dot_walk import (
+    one_dot_walk,
+    seat_one_dot,
+    seat_two_dots,
+    two_dot_walk,
+    walk_dots,
+)
 
 OPS = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
 
@@ -43,3 +49,20 @@ def test_the_strokes_of_the_held_part_are_never_taken_for_the_dots_of_the_walk()
     double = [water, water]
     seat_one_dot(double)
     assert [len(p.part.contours) for p in double] == [2, 3]
+
+
+def test_one_dot_is_set_twice_clear_of_the_body_and_of_each_other():
+    part = two_dot_walk(compose.Part([SWEEP, UPPER, HELD]))
+    first, second = part.contours[1].box, part.contours[2].box
+    assert len(part.contours) == 4 and part.contours[3] is HELD
+    assert first[0] > second[0] and first[1] > second[3] and second[1] > 400
+
+
+def test_a_walk_with_two_dots_dots_without_a_walk_and_a_dot_without_room_stay_as_they_are():
+    assert two_dot_walk(compose.Part([SWEEP, UPPER, LOWER])) is None
+    assert two_dot_walk(compose.Part([UPPER, LOWER])) is None
+    assert two_dot_walk(compose.Part([rect(0, 0, 1000, 810), UPPER])) is None
+    box = (0, 0, 1000, 950)
+    parts = [compose.Placed(compose.Part([SWEEP, UPPER]), box, box)]
+    seat_two_dots(parts)
+    assert len(parts[0].part.contours) == 3

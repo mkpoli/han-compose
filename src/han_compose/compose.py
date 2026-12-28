@@ -64,7 +64,7 @@ from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
-from .one_dot_walk import ONE_DOT_WALK, seat_one_dot
+from .one_dot_walk import ONE_DOT_WALK, TWO_DOT_WALK, seat_one_dot, seat_two_dots
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -5620,11 +5620,11 @@ class Composer:
             seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
                              stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
             return parts
-        # Characters are described with 辶 whichever walk they draw, so the one-dot walk takes their cuts.
-        walked = type(node) is tuple and node[0] == "⿺" and node[1] == ONE_DOT_WALK
+        # Characters are described with 辶 whichever walk they draw, so the counted walks take their cuts.
+        walked = type(node) is tuple and node[0] == "⿺" and node[1] in (ONE_DOT_WALK, TWO_DOT_WALK)
         parts = self._node_parts(renoded(node, ["辶", *node[2:]]) if walked else node, region, at_root, regroup)
         if walked:
-            seat_one_dot(parts)
+            (seat_one_dot if node[1] == ONE_DOT_WALK else seat_two_dots)(parts)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
