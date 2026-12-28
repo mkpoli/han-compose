@@ -64,9 +64,13 @@ it('keeps the glyph of a described neighbour where the face has its own glyph of
   expect((await draw(entries, `⿰${FORM}⿱共㔾`)).map(p => p.origin)).toEqual([`glyph ${FORM}`, 'glyph 巷'])
 })
 
-it('gives the part beside a form the room it has beside the plain character', async () => {
-  const wide = async text => { const x = [...(await draw(own, text))[0].d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => +m[1]); return Math.max(...x) - Math.min(...x) }
-  expect(await wide(`⿰石${FORM}`)).toBeCloseTo(await wide('⿰石巷'), 0)
+it('draws the part next to a form as large as next to the plain character', async () => {
+  const stone = async text => (await draw(own, text)).find(p => p.origin.endsWith('石'))?.d
+  for (const op of ['⿰石_', '⿰_石', '⿱石_', '⿱_石']) {
+    const plain = await stone(op.replace('_', '巷'))
+    expect(plain).toBeString()
+    expect(await stone(op.replace('_', FORM))).toBe(plain)
+  }
 })
 
 it('refuses a frame with a Sans outline in it, whether written out or whole', async () => {

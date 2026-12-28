@@ -54,6 +54,7 @@ UNDRAWN = {
     "遂\U000e0104": "the registered form has 八 and a bar over 豕; every face draws 㒸 with 丷",
     "前\U000e0101": "the registered form has slanted strokes in 月, which this description leaves out",
     "萠\U000e0103": "the registered form has slanted strokes in 朋, which this description leaves out",
+    "殻\U000e0101": "Fangsong and Regular draw 売 stiff and small, and Woodblock and Pen have only a Sans outline of it",
     "俊\U000e0102": "same as 俊",
     "徵\U000e0101": "same as 徵",
     "朝\U000e0101": "same as 朝",
@@ -68,6 +69,7 @@ WITHOUT = {
     "害\U000e0103": ("woodblock",),  # 丯 built of 彡 and 丨 hides 宀
     "𠨧\U000e0101": ("woodblock",),  # the foot breaks away from the top
     "既\U000e0103": ("fangsong",),  # 旡 built of 无 and 丨 comes out pressed and dark
+    "歰\U000e0103": ("sans", "serif"),  # the dot of 刃 stands beside the sweep, and the pairs run together
     "舀\U000e0105": ("serif",),  # another form of 爫, cut from 寽
     "𦐇\U000e0100": ("sans",),  # 冃 comes out as 日, the same as U+E0101
     "录\U000e0101": ("regular",),  # another top, cut from 浸
