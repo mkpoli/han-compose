@@ -3806,14 +3806,23 @@ export class Composer {
   describedCells(ch, region) {
     const record = this.rec(ch)
     if (!record?.G?.bundled || !record.s || this.expanding.has(ch) || this.excluded(ch) || this.glyph(ch)) return null
+    const missing = [...this.missingGlyphs]
     this.expanding.add(ch)
+    this.missingGlyphs.add(ch)
     try {
       const parts = this.cellLayout(this.parse(record.s), region, { leafIndices: false })
-      return parts.some(part => part.pua || part.origin === `cells ${ch}`) ? null : parts
+      if (!parts.some(part => part.pua || part.origin === `cells ${ch}`)) return parts
     } catch (error) {
       if (!(error instanceof LookupError)) throw error
-      return null
     } finally { this.expanding.delete(ch) }
+    this.restoreMissing(missing)
+    return null
+  }
+  /** Sets the characters reported as missing back to `before`, after an expansion that is not drawn.
+   *  @param {string[]} before */
+  restoreMissing(before) {
+    this.missingGlyphs.clear()
+    for (const ch of before) this.missingGlyphs.add(ch)
   }
   atomic(ch) { return this.rec(ch, false)?.at === 1 }
 
@@ -6600,6 +6609,7 @@ export class Composer {
         if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
+      const missing = [...this.missingGlyphs]
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
       // So does the bar 艹 lays across them in 𠕁.
@@ -6617,7 +6627,7 @@ export class Composer {
         const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ') || part.pua ||
           part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) : null
         if (!whole) return parts
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -6631,7 +6641,7 @@ export class Composer {
         // A bundled sequence is not what was written: the failure names the character itself.
         if (!whole && typeof node === 'string' && !this.rec(encoded)?.s) throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         if (!whole) throw error
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } finally { this.expanding.delete(encoded) }
     }

@@ -192,7 +192,7 @@ it('draws an Extension J character from its sequence, in the parts of the face',
 // The export describes 𲖀 and has no outline of it; the package's bundled outlines, a sans, hold one.
 it('draws a character no font of a written style has from its sequence, in the parts of the face', async () => {
   const { G, ...described } = { ...character('𲖀', [[100, 0, 900, 800]]), s: '⿰口推' }
-  const bundled = () => ({ '𲖀': { G: { ...G, v: 0 } } })
+  const bundled = () => ({ '𲖀': { G: { ...G, v: 0 } }, '𲖁': { G: { ...G, v: 0 } } })
   const from = entries => unicodeSource({
     load: async () => bundled(),
     fallback: sourceOf({ ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }),
@@ -204,7 +204,9 @@ it('draws a character no font of a written style has from its sequence, in the p
       expect(origins).toContain('glyph 推')
       expect(origins).not.toContain('glyph 𲖀')
     }
-    expect((await compose(from(both), '⿱木𲖀', { fontStyle, layout: 'cells' })).origins).not.toContain('cells 𲖀')
+    const cells = await compose(from(both), '⿱木𲖀', { fontStyle, layout: 'cells' })
+    expect(cells.origins).not.toContain('cells 𲖀')
+    expect(cells.missing).toEqual(['𲖀'])
     // Without 推 the sequence cannot be drawn, and the outline stays; so it does where the sequence
     // holds a private character nothing draws, or the character itself.
     for (const s of ['⿰口推', '⿰口\uE000', '⿰𲖀口']) {
@@ -213,8 +215,13 @@ it('draws a character no font of a written style has from its sequence, in the p
         const { origins } = await compose(from(lacking), sequence, { separate: true, fontStyle })
         expect(origins.filter(origin => !origin.includes('木'))).toEqual(['glyph 𲖀'])
       }
-      expect((await compose(from(lacking), '⿱木𲖀', { fontStyle, layout: 'cells' })).origins).toContain('cells 𲖀')
+      const kept = await compose(from(lacking), '⿱木𲖀', { fontStyle, layout: 'cells' })
+      expect(kept.origins).toContain('cells 𲖀')
+      expect(kept.missing).toEqual([])
     }
+    // A part of a sequence that is not drawn is not reported as missing.
+    const nested = { ...both, '𲖁': { ...described, s: '⿰口推' }, '𲖀': { ...described, s: '⿰𲖁\uE000' } }
+    expect((await compose(from(nested), '⿱木𲖀', { separate: true, fontStyle })).missing).toEqual([])
   }
   expect((await compose(from(both), '𲖀', { separate: true })).origins).toEqual(['glyph 𲖀'])
 })
