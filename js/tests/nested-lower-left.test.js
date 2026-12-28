@@ -88,6 +88,16 @@ describe('a part held over a swept foot, once the drawing is weighted', () => {
   }
 })
 
+it('a pair mirrored as a whole keeps the gap beside the pressed strokes it has unmirrored', async () => {
+  const width = async (/** @type {string} */ sequence) => {
+    const from = source()
+    await compose(from, sequence, { layout: 'composed' })
+    const held = new Composer(from.store(), { plain: true }).compose(sequence).find(part => part.origin.endsWith('力'))
+    return held.target[2] - held.target[0]
+  }
+  expect(await width('⿾⿱口⿺几力')).toBeCloseTo(await width('⿱口⿺几力'), 3)
+})
+
 const edge0 = (/** @type {{ target: number[] }} */ p) => p.target[0] + 0.5 * (p.target[2] - p.target[0])
 
 describe('a glyph swept in a cell smaller than the face', () => {

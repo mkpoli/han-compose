@@ -13921,16 +13921,21 @@ export class Composer {
   clearPressed(out) {
     const drawn = new Set(out)
     for (const [outer, inner] of this.sweeps) {
-      if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p) || p.flips?.length)) continue
-      const [x0, , x1] = bounds(inner)
+      if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p))) continue
+      // Read and moved without a mirror over the whole pair, as in `settleSweeps`.
+      const flips = JSON.stringify(outer[0].flips ?? [])
+      if ([...outer, ...inner].some(p => JSON.stringify(p.flips ?? []) !== flips)) continue
+      const frame = outer.map(p => ({ ...p, flips: undefined })), held = inner.map(p => ({ ...p, flips: undefined }))
+      const [x0, , x1] = bounds(held)
       let spare = this.C.SQUEEZE * (x1 - x0)
       // A stroke that hung over its edge is met only once it has moved.
       for (let pass = 0; pass < 3; pass++) {
-        const short = Math.min(spare, PRESSED_CLEAR * this.C.FACING[0] - pressedGap(outer, inner))
+        const short = Math.min(spare, PRESSED_CLEAR * this.C.FACING[0] - pressedGap(frame, held))
         if (!(short > 0)) break
-        squeeze(inner, 0, short, 0)
+        squeeze(held, 0, short, 0)
         spare -= short
       }
+      held.forEach((p, i) => { inner[i].target = p.target })
     }
   }
 
