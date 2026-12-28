@@ -673,12 +673,12 @@ export function groupedStrokes(glyph, part) {
   const em = Math.max(glyph.box[2] - glyph.box[0], glyph.box[3] - glyph.box[1])
   // A counter is no stroke, nor is an outline round one.
   const marks = (/** @type {Part} */ from) => {
-    const sign = windingOf(from.contours.map(c => c.light)), solid = from.contours.map(contour => windingOf([contour.light]) === sign)
+    const sign = windingOf(from.contours.map(c => c.light)), turns = from.contours.map(contour => windingOf([contour.light]))
     const boxes = from.contours.map(contour => boxOf(pathsOf([contour])))
     return from.contours.map((contour, k) => {
       const [ring] = rings([contour], [contour.light], STEPS), [x0, y0, x1, y1] = boxes[k]
-      const round = boxes.some((box, o) => !solid[o] && box[0] >= x0 && box[1] >= y0 && box[2] <= x1 && box[3] <= y1)
-      return solid[k] && !round && ring?.length >= 6 ? { box: boxes[k], ...axisOf(ring) } : null
+      const round = boxes.some((box, o) => turns[o] === -sign && box[0] >= x0 && box[1] >= y0 && box[2] <= x1 && box[3] <= y1)
+      return turns[k] === sign && !round && ring?.length >= 6 ? { box: boxes[k], ...axisOf(ring) } : null
     })
   }
   const wanted = marks(part), drawn = marks(glyph), n = wanted.length

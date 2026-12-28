@@ -39,6 +39,9 @@ test('a counter is no stroke of a group', () => {
   const part = makePart([box(100, 100, 160, 400), box(860, 100, 920, 400)])
   const whole = makePart([box(0, 0, 1000, 500), hole(100, 100, 160, 400), hole(860, 100, 920, 400)])
   expect(groupedStrokes(whole, part)).toBeNull()
+  // An outline of no size encloses nothing and is enclosed by none.
+  const plain = makePart([box(0, 600, 1000, 660), box(100, 100, 160, 400), box(860, 100, 920, 400), box(0, 0, 0, 0)])
+  expect(groupedStrokes(plain, part)?.at).toEqual([1, 2])
 })
 
 test('one remnant by itself is not looked for by likeness', async () => {

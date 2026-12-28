@@ -13245,7 +13245,7 @@ export class Composer {
     if (!glyph) return null
     const before = this.pairing
     let drawn
-    this.pairing = true
+    this.pairing = node
     try { drawn = this.subtracted(node, glyph.box) } finally { this.pairing = before }
     const gone = drawn.length === 1 && drawn[0].origin === `glyph ${base}` ? lostBox(glyph.contours, drawn[0].part.contours) : null
     return gone && { base, box: glyph.box, part: drawn[0].part, gone, leafSpan: drawn[0].leafSpan }
@@ -14246,12 +14246,12 @@ export class Composer {
     if (found.missing === null || !found.room) return rest.contours.length ? rest : null
     const named = Object.entries(this.glyphRecord(taken)?.ls ?? {}).find(([name, at]) => at.length === 1 && at[0] === found.missing && strokesOf(name)?.length === 1)
     if (!named) return null
-    const em = glyph.box[3] - glyph.box[1], { room } = found, size = [0, 1].map(axis => room[axis + 2] - room[axis])
+    const em = glyph.box[3] - glyph.box[1], { room } = found, size = [0, 1].map(axis => room[axis + 2] - room[axis]), upright = size[1] > size[0] * 2
     // A stem heavier than the face's usual one is found with a wider line. What goes stands where the
     // others say, and is about as long.
     for (const wide of [1, 1.4, 1.8, 2.2]) {
       const cut = inkStrokes(rest, [named[0]], this.stem0[0][0] * wide)
-      const left = cut && carve(rest, besideBars(rest, joined(cut.map(at => at.gone ?? []))), this.stem0[1][0] * 0.4)
+      const left = cut && carve(rest, upright ? besideBars(rest, joined(cut.map(at => at.gone ?? []))) : joined(cut.map(at => at.gone ?? [])), this.stem0[1][0] * 0.4)
       const gone = left && lostBox(rest.contours, left.contours), along = size[0] > size[1] ? 0 : 1
       if (gone && [0, 1].every(axis => Math.abs(gone[axis] + gone[axis + 2] - room[axis] - room[axis + 2]) / 2 < em * (axis === along ? 0.2 : 0.1))
         && gone[along + 2] - gone[along] > size[along] * 0.75) return left
@@ -14502,7 +14502,7 @@ export class Composer {
     }
     // A part of several strokes goes from the character's outlines where they are drawn as the part is. The match is by
     // likeness alone, so it is asked only where another remnant is to stand in the gap.
-    const grouped = this.pairing && taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
+    const grouped = this.pairing === node && taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
     if (grouped) this.tookOut(node, 'similar', taken[0][0])
     if (grouped) return [placed(grouped, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     return this.opened(tree, region, atRoot)
