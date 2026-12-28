@@ -4132,7 +4132,8 @@ export class Composer {
     if (Array.isArray(node)) return node.slice(1).reduce((held, child) => this.spelledFor(child, held), out)
     if (typeof node !== 'string' || !Object.hasOwn(SELECTOR_FORMS, node)) return out
     const tree = this.parse(SELECTOR_FORMS[node]), key = keyOf(tree)
-    return this.spelledFor(tree, this.bySequence(key) === [...node][0] ? new Set([...out, key]) : out)
+    const names = [key, keyOf(this.joined(tree))].some(text => this.bySequence(text) === [...node][0])
+    return this.spelledFor(tree, names ? new Set([...out, key]) : out)
   }
 
   /** What one drawing gathers as it goes, emptied before it starts. */

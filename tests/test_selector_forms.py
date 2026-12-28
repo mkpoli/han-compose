@@ -51,6 +51,13 @@ def test_a_sequence_that_names_the_plain_character_is_composed() -> None:
     assert "⿱共㔾" in composer.spelled
 
 
+def test_a_sequence_that_names_the_plain_character_through_a_part_is_composed() -> None:
+    form = "前\U000e0101"
+    composer = composer_of(["前", "刖"], named={"⿰月刂": "刖", "⿱䒑刖": "前"})
+    composer._written_out(form)
+    assert "⿱䒑⿰月刂" in composer.spelled
+
+
 def test_a_form_of_a_form_is_written_out_too() -> None:
     forms = compose.selector_forms()
     nested = {form: sequence for form, sequence in forms.items() if any(inner in sequence for inner in forms)}

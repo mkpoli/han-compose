@@ -4984,7 +4984,7 @@ class Composer:
         if sequence is None or node in self.exclude or (self.font.glyph(node) is not None and not self._foreign(node)):
             return node
         tree = parse(sequence)
-        if self.by_sequence.get(key(tree)) == node[0]:
+        if node[0] in (self.by_sequence.get(key(tree)), self.by_sequence.get(key(self._joined(tree)))):
             self.spelled = self.spelled | {key(tree)}
         return self._written_out(tree)
 
