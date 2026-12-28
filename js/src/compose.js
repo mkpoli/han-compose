@@ -5000,6 +5000,8 @@ export class Composer {
     for (const part of pk === key ? [key] : [key, pk]) {
       for (const form of this.formsIn(part, place)) if (!out.includes(form)) out.push(form)
     }
+    // 言 is looked up as 訁, which the font writes only on the left: elsewhere its cuts are listed under 言.
+    if (typeof node === 'string' && node !== key && this.identity(key)?.s === node && !out.includes(node)) out.push(node)
     return out
   }
 
@@ -9248,6 +9250,12 @@ export class Composer {
   nativeShapes(ranked, written = null, place = null) {
     if (this.partial) return ranked
     const C = this.C
+    // A face may write the first stroke of 言 level in one character and slanting in another (Sans 信 and 㢇).
+    const yan = written === '言' && this.own(written) ? this.glyph(written) : null
+    if (yan?.contours) {
+      const head = headWidth(yan)
+      ranked = ranked.filter(r => !r[1].piece.contours || Math.abs(headWidth(r[1].piece) - head) < HEAD_DIFFERS)
+    }
     if (typeof written === 'string' && [...written].length === 1 && place != null
         && !C.COMBINING_PLACES.includes(place) && !C.ENCLOSING_PLACES.includes(place)
         && !place.startsWith('⿻') && !this.excluded(written) && this.own(written)) {
@@ -15763,6 +15771,22 @@ function laoStemAxis(group, box) {
     sum += x + 0.5; count++
   }
   return box[0] + (count ? sum / count / size : 0.5) * (box[2] - box[0])
+}
+
+// First strokes of 言 whose widths differ by this share of the part's are written differently.
+const HEAD_DIFFERS = 0.25
+
+/** The widest ink in the top tenth of a part, as a share of the part's width: about 0.7 for a level first
+ *  stroke of 言, about 0.2 for a slanting one. @param {any} part @returns {number} */
+function headWidth(part) {
+  const size = 64, mask = square(part, size)
+  let widest = 0
+  for (let y = 0; y < size * 0.1; y++) {
+    let ink = 0
+    for (let x = 0; x < size; x++) ink += mask[y * size + x] ? 1 : 0
+    widest = Math.max(widest, ink / size)
+  }
+  return widest
 }
 
 /** The width and height share occupied by closed counters, independent of contour partition. */
