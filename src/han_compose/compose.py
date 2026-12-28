@@ -1155,6 +1155,14 @@ def borrowed_forms() -> frozenset[str]:
     return frozenset(form for form, _points, _sequence, _source, glyph in read_rows("selector-forms.tsv") if glyph == "borrowed")
 
 
+def _plain_of(composer: Composer, node: Node) -> Node:
+    """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is
+    a form of `borrowed_forms` a glyph draws."""
+    if not isinstance(node, str) or node not in selector_forms():
+        return node
+    return node if node in borrowed_forms() and composer.font.glyph(node) is not None else node[0]
+
+
 @cache
 def constructs() -> dict[str, dict]:
     """Sequences whose last operands are one known construct, by sequence: the host character, the
@@ -4427,7 +4435,7 @@ class Composer:
         if not self.hosted:
             return []
         hosts, _ = self._index
-        siblings = [self._plain_of(s) for s in siblings]
+        siblings = [_plain_of(self, s) for s in siblings]
         want = sum(self.ink(s) for s in siblings)
         # The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
         want_leaves = [leaf for s in siblings for leaf in _leaves(s)]
@@ -4998,13 +5006,6 @@ class Composer:
             self.spelled = self.spelled | {key(tree)}
         written = self._forms_written_out(tree)
         return written if tree[0] in COVERING else node
-
-    def _plain_of(self, node: Node) -> Node:
-        """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is
-        a form of `borrowed_forms` a glyph draws."""
-        if not isinstance(node, str) or node not in selector_forms():
-            return node
-        return node if node in borrowed_forms() and self.font.glyph(node) is not None else node[0]
 
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
@@ -6140,7 +6141,7 @@ class Composer:
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
             else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
-            for i, k in enumerate(map(self._plain_of, keys))
+            for i, k in enumerate(_plain_of(self, k) for k in keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:
