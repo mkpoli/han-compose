@@ -77,8 +77,13 @@ it('refuses a frame with a Sans outline in it, whether written out or whole', as
   const box = (ch, v) => { const entry = character(ch, [[100, 100, 900, 900]]); return v === 0 ? { ...entry, G: { ...entry.G, v } } : entry }
   const entries = { 凶: box('凶'), 又: box('又', 0), 凵: character('凵', [[0, 0, 100, 800], [0, 0, 900, 100], [800, 0, 900, 800]]) }
   const described = { ...entries, 又: { ...entries.又, s: '⿰木口' } }
-  for (const held of [entries, described]) for (const separate of [false, true])
-    await expect(draw(held, '凶\u{E0102}', { fontStyle: 'woodblock', separate })).rejects.toThrow('No glyph or sequence draws')
+  const undrawable = { ...entries, 又: { ...entries.又, s: '⿰甲乙' } }
+  for (const separate of [false, true]) {
+    for (const [held, fontStyle] of [[entries, 'woodblock'], [described, 'woodblock'], [undrawable, 'woodblock'], [entries, 'fangsong'], [undrawable, 'fangsong']])
+      await expect(draw(held, '凶\u{E0102}', { fontStyle, separate })).rejects.toThrow('No glyph or sequence draws')
+    // Fangsong draws the part from its sequence, in its own strokes.
+    expect((await draw(described, '凶\u{E0102}', { separate })).map(p => p.origin)).toEqual(['glyph 凵', 'glyph 木', 'glyph 口'])
+  }
 })
 
 it('draws a form as if it had no sequence in a style that shows another shape', async () => {

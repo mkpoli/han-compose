@@ -147,6 +147,8 @@ def test_a_form_described_in_full_stays_borrowed_beside_a_sibling_written_the_sa
     assert written_alike(readings, forms, {partial}) == {partial}
     readings["丙\U000e0102"] = [("⿰木⿱口日", "components")]
     assert written_alike(readings, forms, {partial}) == {full, partial}
+    readings = {"丙\U000e0100": [(f"⿰{partial}{full}", "components")], "丙\U000e0101": [(f"⿰{partial}⿱口日", "components")]}
+    assert written_alike(readings, forms, {partial}) == {full, partial}
 
 
 def test_no_method_replaces_another_of_its_class() -> None:

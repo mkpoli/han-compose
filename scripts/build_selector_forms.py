@@ -107,32 +107,35 @@ def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, t
     """The forms whose writing out makes two sequences of one character the same: 荂 U+E0103 as ⿱⺿夸
     makes 𧪮 U+E0101 (⿰訁荂󠄃) the same as U+E0100 (⿰訁⿱⺿夸). The glyph a
     fallback font has for the form still tells such a pair apart, so it stays in use where there is one.
-    `partial` holds the forms whose description names a form that has none itself: the one form of a
-    pair that is described in full (萬 U+E0104 beside U+E0103) is drawn from its sequence, if no
-    other sibling is then drawn the same."""
-    def out(sequence: str) -> str:
-        while (written := FORM.sub(lambda m: forms[m[0]][0] if m[0] in forms else m[0], sequence)) != sequence:
-            sequence = written
-        return SELECTOR.sub("", sequence)
+    `partial` holds the forms whose description names a form that has none itself. They keep that
+    glyph first, so the one form of a pair that is described in full (萬 U+E0104 beside U+E0103) is
+    drawn from its sequence, if that leaves every sibling apart."""
+    alike: set[str] = set()
 
-    siblings: dict[str, dict[str, str]] = {}
+    def out(sequence: str) -> str:
+        """`sequence` with every form written out that is not in `alike`."""
+        while (written := FORM.sub(lambda m: forms[m[0]][0] if m[0] in forms and m[0] not in alike else m[0], sequence)) != sequence:
+            sequence = written
+        return FORM.sub(lambda m: m[0] if m[0] in alike else m[0][0], sequence)
+
+    siblings: dict[str, set[str]] = {}
     for form, rows_of in readings.items():
         if FORM.fullmatch(form) and (first := next((s for s, _ in rows_of if usable(s)), None)):
-            siblings.setdefault(form[0], {})[form] = first
-    alike: set[str] = set()
-    for rows_of in siblings.values():
-        by_shape: dict[str, set[str]] = {}
-        for sequence in rows_of.values():
-            by_shape.setdefault(out(sequence), set()).add(sequence)
-        for sequences in by_shape.values():
             # Two rows that differ only in a selector no form stands for were alike before.
-            plain = {FORM.sub(lambda m: m[0] if m[0] in forms else m[0][0], s) for s in sequences}
-            if len(plain) > 1:
-                named = {form for s in plain for form in FORM.findall(s) if form in forms}
-                # Sequences that would be drawn from components alone, were the forms described in full built.
-                built = [s for s in plain if not partial.intersection(FORM.findall(s))]
-                alike |= named & partial if len(built) <= 1 else named
-    return alike
+            siblings.setdefault(form[0], set()).add(FORM.sub(lambda m: m[0] if m[0] in forms else m[0][0], first))
+    while True:
+        found: set[str] = set()
+        for sequences in siblings.values():
+            by_shape: dict[str, set[str]] = {}
+            for sequence in sequences:
+                by_shape.setdefault(out(sequence), set()).add(sequence)
+            for same in by_shape.values():
+                if len(same) > 1:
+                    named = {form for s in same for form in FORM.findall(s) if form in forms} - alike
+                    found |= named & partial or named
+        if not found:
+            return alike
+        alike |= found
 
 
 def build(ids_input: Path) -> dict[str, tuple[str, str, str]]:
