@@ -5904,6 +5904,14 @@ class Composer:
                 glyph = self.font.glyph(name)
                 source = glyph.box if glyph is not None else kept.box
                 return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
+            # Before the stroke's own shape is laid over the glyph, a component that names the stroke
+            # gives it up: 𢆰 is 一 over 幺, whose dot is known.
+            lent = self._lent_by_part(name, children[1]) if name is not None and index is None and self.hosted else None
+            if lent is not None:
+                try:
+                    return self._node(lent, region, at_root)
+                except LookupError:
+                    pass  # A component cannot be drawn by itself.
             out = self._node(children[0], region, at_root)
             taken = self._node(children[1], region)
             for item in taken:
@@ -8287,6 +8295,29 @@ class Composer:
         sx = (target[2] - target[0]) / max(source[2] - source[0], 1)
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
+
+    def _lent_by_part(self, char: str, taken: Node) -> Node | None:
+        """`char`'s description with the stroke `taken` taken out of the last component that names
+        it, or None where none does."""
+        sequence = self.sequences.get(char)
+        if not (_is_stroke(taken) or taken in ("乀", "乁")) or not sequence or sequence == char or SUBTRACT in sequence:
+            return None
+
+        def lend(node: Node) -> Node | None:
+            if isinstance(node, str):
+                return None if _is_stroke(node) or self._without(node, taken) is None else (SUBTRACT, node, taken)
+            if isinstance(node, Noted) or len(node) == 2:
+                return None  # Mirrored or turned, an operand's strokes are others.
+            for i in range(len(node) - 1, 0, -1):
+                less = lend(node[i])
+                if less is not None:
+                    return (*node[:i], less, *node[i + 1:])
+            return None
+
+        try:
+            return lend(parse(sequence))
+        except ValueError:
+            return None
 
     def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as

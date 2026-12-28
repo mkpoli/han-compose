@@ -341,4 +341,35 @@ describe('a subtraction KanjiVG names', () => {
     const missing = await compose(source, '㇯[2]兵一')
     expect(missing.approximate).toContain('㇯')
   })
+
+  it('takes 乀 for the last stroke ㇏ where the export lists it with 丿', async () => {
+    // 殳: the export's record has 乀 under ㇒, the left stroke at the top.
+    const ls = { '㇒': [0], '丿': [0], '乀': [0], '乁': [0], '㇏': [2] }
+    const last = await compose(sourceOver(ls), '㇯兵㇏')
+    expect((await compose(sourceOver(ls), '㇯兵乀')).d).toBe(last.d)
+    expect((await compose(sourceOver(ls), '㇯兵丿')).d).not.toBe(last.d)
+    // The same where the strokes are cut out of shared outlines, and an alias names them.
+    const lo = { '㇒': { u: [1, 2] }, '丿': '㇒', '乀': '㇒', '㇏': { u: [0, 1] } }
+    const cut = sourceOver(null, { ...soldier, G: { ...soldier.G, lo } })
+    expect((await compose(cut, '㇯兵乀')).d).toBe((await compose(cut, '㇯兵㇏')).d)
+    // 攵 has two left strokes, and 乀 is filed under the second.
+    const two = { '㇒@1': { u: [1, 2] }, '㇒@2': { u: [0, 2] }, '丿': '㇒@2', '乀': '㇒@2', '㇏': { u: [0, 1] } }
+    const second = sourceOver(null, { ...soldier, G: { ...soldier.G, lo: two } })
+    expect((await compose(second, '㇯兵乀')).d).toBe((await compose(second, '㇯兵㇏')).d)
+  })
+
+  it('looks for a stroke in the components before it guesses in the ink', async () => {
+    // 𢆰 is one outline with no stroke named, and is 一 over 幺, whose dot is.
+    const joined = character('兵', [[100, 400, 900, 460]]), part = character('幺', [[100, 300, 700, 760], [720, 100, 900, 260]])
+    const input = { ...files, ...shards('g', Object.entries({ ...records, 兵: { ...joined, s: '⿱一幺' }, 幺: { ...part, G: { ...part.G, ls: { 丶: [1], '㇔': [1] } } }, 一: character('一', [[100, 400, 900, 460]]), 丶: character('丶', [[450, 350, 550, 450]]) })) }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const drawn = await compose(source, '㇯兵丶')
+    expect(drawn.d).toBe((await compose(source, '⿱一㇯幺丶')).d)
+    expect(drawn.subtractions?.map(at => at.how)).not.toContain('cut')
+    // A component no glyph draws leaves the character as it is, with the place guessed.
+    const without = { ...records, 兵: { ...joined, s: '⿱兲幺' }, 幺: { ...part, G: { ...part.G, ls: { 丶: [1], '㇔': [1] } } }, 丶: character('丶', [[450, 350, 550, 450]]) }
+    const bare = { ...files, ...shards('g', Object.entries(without)) }
+    const other = createSource(async name => bare[name] === undefined ? null : new Uint8Array(Buffer.from(bare[name])).buffer)
+    expect((await compose(other, '㇯兵丶')).d).toBeTruthy()
+  })
 })

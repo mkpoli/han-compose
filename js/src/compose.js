@@ -738,6 +738,14 @@ const lacks = node => node === null || (Array.isArray(node) && (node[0] === SUBT
  *  in brackets after it (㇯[1]王一 takes the middle 一), 0 where none is written, NaN for a note
  *  that is no index. @param {any[]} node @returns {number} */
 const takenIndex = node => !node.note ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
+/** Whether a glyph's record lists 乀 or 乁 as the strokes of 丿, whose variants they are in the
+ *  character tables: 殳 less 乀 is without its last stroke ㇏.
+ *  @param {{ ls?: any, lo?: any }} record @param {string} taken */
+const misfiled = (record, taken) => {
+  if (taken !== '乀' && taken !== '乁') return false
+  const own = record.ls?.[taken]
+  return own ? String(own) === String(record.ls['丿']) : /^[㇒丿](@\d+)?$/.test(record.lo?.[taken])
+}
 /** A glyph without strokes its record names: whole contours where all of them are, else cut out.
  *  @param {any} glyph @param {{ touches: number[], cut: any[] | null }[]} found @param {number} thin */
 function withoutNamed(glyph, found, thin) {
@@ -13534,6 +13542,7 @@ export class Composer {
     if (!base || this.excluded(base)) return null
     const glyph = this.glyph(base), record = this.glyphRecord(base)
     if (!glyph || !record) return null
+    if (misfiled(record, taken)) return null
     const target = fitted(glyph.box, region, this.C.STRETCH)
     if (index === 0) {
       const gone = record.ls?.[taken]
@@ -13721,6 +13730,10 @@ export class Composer {
       if (part) return [placed(part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
     }
     if (glyph && strokes && !indexed) for (const by of ['name', 'shape', 'ink']) {
+      // Before a guess in the ink, a component that names the stroke gives it up: 𢆰 is 一 over 幺, whose dot is known.
+      const lent = by === 'ink' && strokes.length === 1 ? this.lentByPart(char, strokes) : null
+      const drawn = lent && this.drawnLess(node, lent, region, atRoot)
+      if (drawn) return drawn
       const left = this.erase(char, strokes, by)
       if (!left) continue
       this.tookOut(node, left.how, left.took)
@@ -13740,9 +13753,11 @@ export class Composer {
       const lent = !indexed && strokes && this.lentStroke(base, strokes)
       if (lent) { this.tookOut(node, lent.how, lent.took); return this.node(lent.tree, region, atRoot) }
     }
-    // Of several strokes, each goes from the last operand that has it (the hook of 𡨴 is 亅, its bar the foot of 皿).
-    const peeled = !indexed && strokes && strokes.length > 1 && Array.isArray(tree) && tree[0] !== SUBTRACT ? this.peeled(tree, strokes) : null
-    if (peeled) { this.tookOut(node, peeled.how, peeled.took); return this.node(peeled.tree, region, atRoot) }
+    // Each stroke goes from the last operand that has it (the hook of 𡨴 is 亅, its bar the foot of 皿).
+    // One stroke is not guessed at in the ink of a component, which is less to go by than the whole character.
+    const peeled = !indexed && strokes && Array.isArray(tree) && tree[0] !== SUBTRACT ? this.peeled(tree, strokes, strokes.length > 1) : null
+    const drawn = peeled && this.drawnLess(node, peeled, region, atRoot)
+    if (drawn) return drawn
     const whole = glyph ? [placed(glyph, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)] : this.node(base, region, atRoot).map(p => ({ ...p }))
     const thin = this.stem0[1][0] * 0.4
     let gone = ''
@@ -13759,6 +13774,28 @@ export class Composer {
     }
     this.tookOut(node, gone ? 'cut' : 'none', gone)
     return whole
+  }
+
+  /** A character's description with a stroke taken out of the last component that names it, or null.
+   *  @param {string} char @param {string[]} strokes @returns {{ tree: any, how: string, took: string } | null} */
+  lentByPart(char, strokes) {
+    const sequence = this.sequenceOf(char)
+    if (!sequence || sequence === char || sequence.startsWith(SUBTRACT)) return null
+    let tree
+    try { tree = this.parse(sequence) } catch { return null }
+    return Array.isArray(tree) ? this.peeled(tree, strokes, false) : null
+  }
+
+  /** The description `less` of what is left of `node`, drawn, or null where one of its components cannot be.
+   *  @param {any[]} node @param {{ tree: any, how: string, took: string }} less @param {number[]} region @param {boolean} atRoot */
+  drawnLess(node, less, region, atRoot) {
+    const back = this.drawingState()
+    this.tookOut(node, less.how, less.took)
+    try { return this.node(less.tree, region, atRoot) } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      back()
+      return null
+    }
   }
 
   /** The plain strokes a character's description leads to, last first, or null. @param {any} part @returns {string[] | null} */
@@ -13823,15 +13860,17 @@ export class Composer {
   }
 
   /** A description with each of `strokes` taken out of the last operand that is it or holds it, or null.
+   *  Without `guess`, an operand is passed over where only a place in its ink would do.
    *  @returns {{ tree: any, how: string, took: string } | null} */
-  peeled(tree, strokes) {
+  peeled(tree, strokes, guess = true) {
+    const ways = guess ? ['name', 'shape', 'ink'] : ['name', 'shape']
     let rest = tree, how = 'exact', took = ''
     const take = (at, stroke, depth = SUBTRACT_DEPTH) => {
       if (typeof at === 'string') {
         if (isEmpty(at)) return null
         const known = strokesOf(at)
         if (known) return known.length === 1 && sameStroke(known[0], stroke) ? { tree: null, how: 'exact', took: at } : null
-        for (const by of ['name', 'shape', 'ink']) {
+        for (const by of ways) {
           const left = this.erase(at, [stroke], by)
           if (left) return { ...left, tree: [SUBTRACT, at, stroke] }
         }
@@ -13848,7 +13887,7 @@ export class Composer {
         let from = at
         for (; Array.isArray(from) && from[0] === SUBTRACT && !from.note; from = from[1]) gone.unshift(from[2])
         if (typeof from !== 'string' || !gone.every(part => strokesOf(part)?.length === 1)) return null
-        for (const by of ['name', 'shape', 'ink']) {
+        for (const by of ways) {
           const left = this.erase(from, gone, by)
           if (left) return { ...left, took: stroke, tree: [SUBTRACT, at, stroke] }
         }
