@@ -86,8 +86,35 @@ def base_descriptions(path: Path) -> dict[str, set[str]]:
     return out
 
 
-def build(ids_input: Path) -> dict[str, tuple[str, str]]:
-    """Form → its sequence and the table that gives it."""
+def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, tuple[str, str]]) -> set[str]:
+    """The forms whose writing out makes two sequences of one character the same: 荂 U+E0103 as ⿱⺿夸
+    makes 𧪮 U+E0101 (⿰訁荂󠄃) the same as U+E0100 (⿰訁⿱⺿夸). The glyph a
+    fallback font has for the form still tells such a pair apart, so it stays in use where there is one."""
+    def out(sequence: str) -> str:
+        while (written := FORM.sub(lambda m: forms[m[0]][0] if m[0] in forms else m[0], sequence)) != sequence:
+            sequence = written
+        return SELECTOR.sub("", sequence)
+
+    siblings: dict[str, dict[str, str]] = {}
+    for form, rows_of in readings.items():
+        if FORM.fullmatch(form) and (first := next((s for s, _ in rows_of if usable(s)), None)):
+            siblings.setdefault(form[0], {})[form] = first
+    alike: set[str] = set()
+    for rows_of in siblings.values():
+        by_shape: dict[str, set[str]] = {}
+        for sequence in rows_of.values():
+            by_shape.setdefault(out(sequence), set()).add(sequence)
+        for sequences in by_shape.values():
+            # Two rows that differ only in a selector no form stands for were alike before.
+            plain = {FORM.sub(lambda m: m[0] if m[0] in forms else m[0][0], s) for s in sequences}
+            if len(plain) > 1:
+                alike |= {form for s in plain for form in FORM.findall(s) if form in forms}
+    return alike
+
+
+def build(ids_input: Path) -> dict[str, tuple[str, str, str]]:
+    """Form → its sequence, the table that gives it, and `borrowed` where a fallback font's glyph is
+    drawn before the sequence (`written_alike`)."""
     readings: dict[str, list[tuple[str, str]]] = {}
     used: set[str] = set()
     for text, sequence, how, *_ in rows(ids_input / COMPONENTS):
@@ -117,10 +144,11 @@ def build(ids_input: Path) -> dict[str, tuple[str, str]]:
                     forms[form] = (written, table)
                     grown = True
                     break
+    alike = written_alike(readings, forms)
     kept = used & set(forms)
     while inner := {f for form in kept for f in FORM.findall(forms[form][0]) if f in forms} - kept:
         kept |= inner
-    return {form: forms[form] for form in sorted(kept)}
+    return {form: (*forms[form], "borrowed" if form in alike else "") for form in sorted(kept)}
 
 
 def main() -> None:
@@ -134,12 +162,13 @@ def main() -> None:
         "# Characters with a variation selector and the sequence each is drawn from where the face has no glyph for it; see scripts/build_selector_forms.py.",
         "# source ids-input (https://github.com/mkpoli/ids-input), read from GlyphWiki's glyphs (dump of 2026-11-14; GlyphWiki data licence), BabelStone IDS (public domain) and Yi Bai's IDS (MIT); the drawings table also from Noto Sans CJK and IPAmj Mincho (CC0 1.0).",
         *digests,
-        "# columns: form, code points, sequence, source (components: variant-descriptions.tsv.gz; drawings: open-data/ivd/sequences.tsv.gz)",
-        "form\tcodepoints\tsequence\tsource",
-        *(f"{form}\t{ord(form[0]):04X} {ord(form[1]):04X}\t{sequence}\t{table}" for form, (sequence, table) in forms.items()),
+        "# columns: form, code points, sequence, source (components: variant-descriptions.tsv.gz; drawings: open-data/ivd/sequences.tsv.gz), glyph (borrowed: a fallback font's glyph is drawn before the sequence, as the sequence would make two registered forms of one character alike)",
+        "form\tcodepoints\tsequence\tsource\tglyph",
+        *(f"{form}\t{ord(form[0]):04X} {ord(form[1]):04X}\t{sequence}\t{table}\t{glyph}" for form, (sequence, table, glyph) in forms.items()),
     ]
     OUT_TSV.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    OUT_JSON.write_text(json.dumps({"sequences": {form: sequence for form, (sequence, _) in forms.items()}},
+    OUT_JSON.write_text(json.dumps({"sequences": {form: row[0] for form, row in forms.items()},
+                                    "borrowed": [form for form, row in forms.items() if row[2]]},
                                    ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(forms)} forms")
 

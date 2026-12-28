@@ -25,7 +25,7 @@ def composer_of(held: list[str], exclude: frozenset[str] = frozenset(), named: d
 
 
 def written(node: compose.Node, held: list[str], exclude: frozenset[str] = frozenset()) -> compose.Node:
-    return composer_of(held, exclude)._written_out(node)
+    return composer_of(held, exclude)._forms_written_out(node)
 
 
 def test_a_form_without_a_glyph_is_written_out() -> None:
@@ -47,15 +47,35 @@ def test_an_operator_keeps_its_modifier() -> None:
 
 def test_a_sequence_that_names_the_plain_character_is_composed() -> None:
     composer = composer_of(["巷"], named={"⿱共㔾": "巷"})
-    composer._written_out(("⿰", "石", FORM))
+    composer._forms_written_out(("⿰", "石", FORM))
     assert "⿱共㔾" in composer.spelled
 
 
 def test_a_sequence_that_names_the_plain_character_through_a_part_is_composed() -> None:
     form = "前\U000e0101"
     composer = composer_of(["前", "刖"], named={"⿰月刂": "刖", "⿱䒑刖": "前"})
-    composer._written_out(form)
+    composer._forms_written_out(form)
     assert "⿱䒑⿰月刂" in composer.spelled
+
+
+def held_forms(node: compose.Node) -> set[str]:
+    if isinstance(node, str):
+        return set()
+    held = {child for child in node[2:] if isinstance(child, str)} if node[0] in compose.ENCLOSE else set()
+    return held.union(*(held_forms(child) for child in node[1:]))
+
+
+def test_a_form_a_frame_holds_stays_whole() -> None:
+    assert written(("⿵", "門", FORM), ["門", "巷"]) == ("⿵", "門", FORM)
+    assert composer_of([])._plain_of(FORM) == "巷"
+
+
+def test_a_borrowed_form_keeps_the_glyph_there_is() -> None:
+    form = "荂\U000e0103"
+    assert form in compose.borrowed_forms()
+    assert written(("⿰", "訁", form), ["訁", form]) == ("⿰", "訁", form)
+    assert composer_of([form])._plain_of(form) == form
+    assert written(form, ["⺿", "夸"]) == ("⿱", "⺿", "夸")
 
 
 def test_a_form_of_a_form_is_written_out_too() -> None:
@@ -63,7 +83,8 @@ def test_a_form_of_a_form_is_written_out_too() -> None:
     nested = {form: sequence for form, sequence in forms.items() if any(inner in sequence for inner in forms)}
     assert nested
     for form in nested:
-        assert not set(compose._leaves(written(form, []))) & set(forms)
+        # A form a frame holds stays whole: 若 U+E0103 in 匿 U+E0103.
+        assert set(compose._leaves(written(form, []))) & set(forms) <= held_forms(compose.parse(nested[form]))
 
 
 @pytest.mark.parametrize("form", sorted(compose.selector_forms()))

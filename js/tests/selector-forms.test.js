@@ -56,3 +56,17 @@ it('composes a form whose sequence also names the plain character', async () => 
 it('leaves an excluded form undrawn', async () => {
   await expect(draw(own, `⿰石${FORM}`, { exclude: [FORM] })).rejects.toThrow(`No glyph or sequence draws ${FORM}.`)
 })
+
+it('lays a frame round a form as round the plain character', async () => {
+  const entries = { ...own, 門: character('門', [[0, 0, 80, 1000], [920, 0, 1000, 1000], [80, 900, 920, 1000]]) }
+  const frame = async text => (await draw(entries, text)).find(p => p.origin.endsWith('門'))?.d
+  expect(await frame(`⿵門${FORM}`)).toBe(await frame('⿵門巷'))
+})
+
+it('keeps a fallback glyph where the sequence would make two forms of one character alike', async () => {
+  const form = '荂\u{E0103}', glyph = character(form, [[300, 0, 700, 800]])
+  const entries = { ...own, '⺿': character('⺿', [[100, 600, 900, 800]]), 夸: character('夸', [[100, 0, 900, 600]]) }
+  const origins = async held => (await draw(held, `⿰石${form}`)).map(p => p.origin)
+  expect(await origins({ ...entries, [form]: { ...glyph, G: { ...glyph.G, v: 0 } } })).toEqual(['glyph 石', `glyph ${form}`])
+  expect(await origins(entries)).toEqual(['glyph 石', 'Zhuque Fangsong: ⺿', 'glyph 夸'])
+})

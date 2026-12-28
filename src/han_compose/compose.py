@@ -1145,7 +1145,14 @@ def selector_forms() -> dict[str, str]:
     """Each character with a variation selector whose form is written with other components than the
     plain character's (若 U+E0103 has ⺿ for 艹), with the sequence that draws it, from
     `data/vocab/selector-forms.tsv` (`scripts/build_selector_forms.py`)."""
-    return {form: sequence for form, _points, sequence, _source in read_rows("selector-forms.tsv")}
+    return {form: sequence for form, _points, sequence, *_ in read_rows("selector-forms.tsv")}
+
+
+@cache
+def borrowed_forms() -> frozenset[str]:
+    """The `selector_forms` a fallback font's glyph draws where there is one, since their sequence
+    would make two registered forms of one character alike (𧪮 U+E0100 and U+E0101)."""
+    return frozenset(form for form, _points, _sequence, _source, glyph in read_rows("selector-forms.tsv") if glyph == "borrowed")
 
 
 @cache
@@ -2984,9 +2991,10 @@ class Composer:
                     self._inks[node] = self.ink(node, glyph)
             if node in self._inks:
                 return self._inks[node]
-        if node in self.sequences and node not in seen:
+        written = self.sequences.get(node) or selector_forms().get(node)
+        if written is not None and node not in seen:
             try:
-                return self.ink(parse(self.sequences[node]), seen=seen | {node})
+                return self.ink(parse(written), seen=seen | {node})
             except ValueError:
                 pass
         # Unknown or cyclic analyses use permitted 永; without it, one em of nominal outline.
@@ -4419,6 +4427,7 @@ class Composer:
         if not self.hosted:
             return []
         hosts, _ = self._index
+        siblings = [self._plain_of(s) for s in siblings]
         want = sum(self.ink(s) for s in siblings)
         # The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
         want_leaves = [leaf for s in siblings for leaf in _leaves(s)]
@@ -4973,20 +4982,32 @@ class Composer:
             return ("⿺", first, ("⿰", second, inner))
         return node
 
-    def _written_out(self, node: Node) -> Node:
+    def _forms_written_out(self, node: Node, held: bool = False) -> Node:
         """`node` with each form of `selector_forms` written out as its sequence, where the font has
         no glyph for it or only a fallback of another design has, so its parts are laid out as the
-        same sequence written by hand is. A sequence that also names the plain character (龍 U+E0102
-        as ⿰𦚏𳑳) is composed for the length of the drawing, never drawn as that character."""
+        same sequence written by hand is. A form a frame holds (`held`) stays whole, so that the
+        frame and its opening are those of the plain character (`_plain_of`): 若 U+E0103 in 匿 as 若
+        is. A sequence that also names the plain character (龍 U+E0102 as ⿰𦚏𳑳) is composed for the
+        length of the drawing, never drawn as that character."""
         if isinstance(node, tuple):
-            return renoded(node, (self._written_out(child) for child in node[1:]))
+            return renoded(node, (self._forms_written_out(child, i > 0 and node[0] in ENCLOSE)
+                                  for i, child in enumerate(node[1:])))
         sequence = selector_forms().get(node)
-        if sequence is None or node in self.exclude or (self.font.glyph(node) is not None and not self._foreign(node)):
+        if sequence is None or node in self.exclude or (
+                self.font.glyph(node) is not None and (node in borrowed_forms() or not self._foreign(node))):
             return node
         tree = parse(sequence)
         if node[0] in (self.by_sequence.get(key(tree)), self.by_sequence.get(key(self._joined(tree)))):
             self.spelled = self.spelled | {key(tree)}
-        return self._written_out(tree)
+        written = self._forms_written_out(tree)
+        return node if held else written
+
+    def _plain_of(self, node: Node) -> Node:
+        """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is
+        a form of `borrowed_forms` a glyph draws."""
+        if not isinstance(node, str) or node not in selector_forms():
+            return node
+        return node if node in borrowed_forms() and self.font.glyph(node) is not None else node[0]
 
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
@@ -5067,7 +5088,7 @@ class Composer:
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
         self.spelled = spelled_nodes()
-        tree = self._written_out(tree)
+        tree = self._forms_written_out(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
@@ -5729,9 +5750,12 @@ class Composer:
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
             glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
             tree = node if isinstance(node, tuple) else None
-            if tree is None and encoded in self.sequences and encoded not in self.exclude:
+            written = self.sequences.get(encoded)
+            if written is None and not (glyph is not None and encoded in borrowed_forms()):
+                written = selector_forms().get(encoded)
+            if tree is None and written is not None and encoded not in self.exclude:
                 try:
-                    tree = parse(self.sequences[encoded])
+                    tree = parse(written)
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
@@ -6115,7 +6139,7 @@ class Composer:
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
             else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
-            for i, k in enumerate(keys)
+            for i, k in enumerate(map(self._plain_of, keys))
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:

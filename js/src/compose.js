@@ -2244,6 +2244,9 @@ const FALLBACK_IDS = { '𢀛': '⿱工口' }
  *  character's (若 U+E0103 has ⺿ for 艹), for a face with no glyph for the form
  *  (`scripts/build_selector_forms.py`). */
 const SELECTOR_FORMS = /** @type {Record<string, string>} */ (selectorForms.sequences)
+/** Those a fallback font's glyph draws where there is one, since their sequence would make two registered
+ *  forms of one character alike (𧪮 U+E0100 and U+E0101). */
+const BORROWED_FORMS = new Set(selectorForms.borrowed)
 /** The bundled sequence of a character the exports' source table does not reach, or null.
  *  @param {string} ch */
 const bundledSequence = ch => {
@@ -3142,8 +3145,8 @@ export class Composer {
         (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
     // likewise drawn from its bundled sequence, its parts cut from the face's own characters. So is
-    // a form with a variation selector.
-    if (glyph && glyph.v === 0 && !record.s && [EXTENSION_J, FOOTLESS, SELECTOR_FORMS].some(table => Object.hasOwn(table, ch))) return null
+    // a form with a variation selector, but for `BORROWED_FORMS`.
+    if (glyph && glyph.v === 0 && !record.s && !BORROWED_FORMS.has(ch) && [EXTENSION_J, FOOTLESS, SELECTOR_FORMS].some(table => Object.hasOwn(table, ch))) return null
     if (glyph && record.sg && !glyph.sg) glyph.sg = record.sg
     // The offline Unicode shard carries the connected radical at U+2EBE.
     return glyph ?? (ch === '艹' && !this.excluded('⺾') ? this.glyphRecord('⺾') : null)
@@ -3789,7 +3792,15 @@ export class Composer {
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph or of a
    *  form with a variation selector, which the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? bundledSequence(ch) }
+  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (this.borrows(ch) ? null : bundledSequence(ch)) }
+
+  /** Whether a fallback font's glyph draws a form of `BORROWED_FORMS`. */
+  borrows(node) { return typeof node === 'string' && BORROWED_FORMS.has(node) && !!this.glyphRecord(node) }
+
+  /** The plain character a form of `SELECTOR_FORMS` is laid out as; any other node as it is. */
+  plainOf(node) {
+    return typeof node === 'string' && Object.hasOwn(SELECTOR_FORMS, node) && !this.borrows(node) ? [...node][0] : node
+  }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
@@ -4115,13 +4126,17 @@ export class Composer {
   /** The parts drawing `sequence`, weighted, and the loose `marks` its text carries after it. */
   /** `node` with each Extension J ideograph the face does not draw written out as its bundled
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
-  writtenOut(node, seen = new Set()) {
-    if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
+  writtenOut(node, seen = new Set(), held = false) {
+    if (Array.isArray(node)) {
+      return mapOperands(node, (operand, i) => this.writtenOut(operand, seen, i > 0 && node[0] in this.ENCLOSE))
+    }
     const seq = typeof node === 'string' && !seen.has(node) ? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
-    // Drawn in separate parts, a form is still the one operand its sequence writes.
-    if (Object.hasOwn(SELECTOR_FORMS, node) && (this.separate || this.excluded(node))) return node
+    // Drawn in separate parts, a form is still the one operand its sequence writes. A form a frame
+    // holds stays whole too, so that the frame and its opening are those of the plain character
+    // (`plainOf`): 若 U+E0103 in 匿 as 若 is.
+    if (Object.hasOwn(SELECTOR_FORMS, node) && (held || this.separate || this.excluded(node))) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
   }
 
@@ -8940,6 +8955,7 @@ export class Composer {
 
   ranked(op, index, node, siblings, box, isPlaced = false) {
     const C = this.C, place = this.slot(op, index)
+    siblings = siblings.map(n => this.plainOf(n))
     const want = siblings.reduce((s, n) => s + this.ink(n), 0)
     const aspect = (box[2] - box[0]) / Math.max(box[3] - box[1], 1)
     const siblingKeys = siblings.map(child => this.renderKey(child))
@@ -9531,7 +9547,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
+    let boxes = this.predict(op, children.map(c => this.plainOf(c)).map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region) {
       const unseenOuter = C.COVERING.includes(op) && !this.laidOut(op, 0, children[0])
