@@ -5529,7 +5529,7 @@ class Composer:
         style = getattr(getattr(self.font, "style", None), "name", None)
         # In a stack the 3 stands clear of the bar over or under it.
         x0, y0, x1, y1 = region
-        clear = 0.45 * self.font.stem[0][0] if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
+        clear = min(0.45 * self.font.stem[0][0], 0.12 * (y1 - y0)) if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
         part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[0])
         placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
         placed.native = self.ink(node, part)
@@ -5537,12 +5537,30 @@ class Composer:
 
     def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
         """The part under a lying bent stroke, or under a cover, brought to it."""
+        if op == "⿰" and len(children) == 2:
+            self._fit_beside_bent(children, groups)
         if op == "⿱" and len(groups) == 2 and len(groups[0]) == 1 and groups[1] and isinstance(children[0], str):
             bent = bent_stroke(children[0])
             if bent is not None and bent.kind == "lie":
                 self._fit_under_wave(groups, bent)
                 return
         _fit_under_cover(op, children, groups)
+
+    def _fit_beside_bent(self, children: list[Node], groups: list[list[Placed]]) -> None:
+        """An upright bent stroke beside a part: as high as that part's ink."""
+        bent = [bent_stroke(child) if isinstance(child, str) else None for child in children]
+        i = next((i for i, b in enumerate(bent) if b is not None and b.kind == "up"), None)
+        if (i is None or bent[1 - i] is not None or len(groups[i]) != 1 or not groups[1 - i]
+                or not groups[i][0].origin.endswith(", pen")):
+            return
+        x0, y0, x1, y1 = _ink_box(groups[i])
+        _, low, _, high = _ink_box(groups[1 - i])
+        if high - low < 0.5 * (y1 - y0):
+            return
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        part = bent_part(bent[i], style, (x0, low, x1, high), self.font.stem[0])
+        groups[i][0] = replace(groups[i][0], part=part, source=part.box, target=part.box,
+                               native=self.ink(children[i], part))
 
     def _fit_under_wave(self, groups: list[list[Placed]], bent: Bent) -> None:
         """A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
@@ -5563,7 +5581,7 @@ class Composer:
         if top <= base[1]:
             return
         share = min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
-        # The part grows into the room both ways, about the middle of the frame.
+        # The part grows into the room both ways about its own middle, inside the frame.
         across, middle = max(1, min(spread, share)), (base[0] + base[2]) / 2
         goal = max(frame[0], min(middle - (base[2] - base[0]) * across / 2, frame[2] - (base[2] - base[0]) * across))
         for p in lower:
@@ -5573,14 +5591,19 @@ class Composer:
         bar = _top_bar(lower) or _ink_box(lower)
         grown = _ink_box(lower)
         foot, wide = grown[3] + gap, max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
-        left = max(grown[0], min((bar[0] + bar[2] - wide) / 2, grown[2] - wide))
+        # Its right end stays over the end of the bar, for the last leg to come down there.
+        left = max(grown[0], bar[2] + 0.02 * (grown[2] - grown[0]) - wide)
         # Something over the bar (艹 of 華) stands in the way of the fall.
         clear = len(bar) > 4 and foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
+        lands = bent.ends_low and clear
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
-                         (bar[2] - stem[0] / 2, bar[4]) if bent.ends_low and clear else None)
+                         (bar[2] - stem[0] / 2, bar[4] - WAVE_REACH * stem[0]) if lands else None)
         groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
                                native=sum(c.length for c in part.contours))
+        if lands:
+            # The two are written touching, so `_clear` keeps no gap between them.
+            self._spaced[:] = [row for row in self._spaced if row[1] is not groups[0] or row[2] is not lower]
 
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
@@ -9010,8 +9033,9 @@ class Composer:
         return [p for group in groups for p in group]
 
 
-#: The room between a lying bent stroke and the part under it, in stems, and how far that part grows.
-WAVE_GAP, WAVE_GROWTH, WAVE_WIDTH = 0.55, 1.7, 0.72
+#: The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
+#: share of it the stroke spans, and how far its last leg reaches into the bar, in stems.
+WAVE_GAP, WAVE_GROWTH, WAVE_WIDTH, WAVE_REACH = 0.55, 1.7, 0.77, 0.12
 
 
 def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | None:

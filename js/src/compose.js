@@ -2482,8 +2482,9 @@ const tagOf = (object) => {
   return tag
 }
 
-/** The room between a lying bent stroke and the part under it, in stems, and how far that part grows. */
-const WAVE_GAP = 0.55, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.72
+/** The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
+ *  share of it the stroke spans, and how far its last leg reaches into the bar, in stems. */
+const WAVE_GAP = 0.55, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.77, WAVE_REACH = 0.12
 
 /** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
  *  the top of the ink at its right end, for a bar may slant. Null where that is no stroke of its own:
@@ -14940,7 +14941,7 @@ export class Composer {
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
-    // The part grows into the room both ways, about the middle of the frame.
+    // The part grows into the room both ways about its own middle, inside the frame.
     const across = Math.max(1, Math.min(spread, share)), middle = (base[0] + base[2]) / 2
     const goal = Math.max(frame[0], Math.min(middle - (base[2] - base[0]) * across / 2, frame[2] - (base[2] - base[0]) * across))
     const spreadX = (/** @type {number} */ x) => goal + (x - base[0]) * across
@@ -14953,16 +14954,32 @@ export class Composer {
     bar = topBar(lower) ?? inkBounds(lower)
     const grown = inkBounds(lower), foot = grown[3] + gap
     wide = Math.max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
-    const left = Math.max(grown[0], Math.min((bar[0] + bar[2] - wide) / 2, grown[2] - wide))
+    // Its right end stays over the end of the bar, for the last leg to come down there.
+    const left = Math.max(grown[0], bar[2] + 0.02 * (grown[2] - grown[0]) - wide)
     const box = [left, foot, left + wide, foot + high]
     // Something over the bar (艹 of 華) stands in the way of the fall.
     const clear = bar.length > 4 && foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
-    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], endsLow(bent) && clear ? [bar[2] - this.stem0[0][0] / 2, bar[4]] : undefined)
+    const lands = endsLow(bent) && clear
+    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - this.stem0[0][0] / 2, bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
+    // The two are written touching, so `clear` keeps no gap between them.
+    const kept = lands ? this.spaced?.findIndex(([, a, b]) => a === groups[0] && b === lower) ?? -1 : -1
+    if (kept >= 0) this.spaced.splice(kept, 1)
+  }
+
+  /** An upright bent stroke beside a part: as high as that part's ink. */
+  fitBesideBent(children, groups) {
+    const i = children.findIndex(child => bentStroke(child)?.kind === 'up'), own = groups[i], beside = groups[1 - i]
+    if (i < 0 || own?.length !== 1 || !own[0].origin.endsWith(', pen') || !beside?.length || bentStroke(children[1 - i])) return
+    const box = inkBounds(own), [, low, , high] = inkBounds(beside)
+    if (!Number.isFinite(low) || high - low < 0.5 * (box[3] - box[1])) return
+    const part = bentPart(/** @type {any} */ (bentStroke(children[i])), this.fontStyle, [box[0], low, box[2], high], this.stem0[0])
+    own[0] = { ...own[0], part, source: part.box, target: part.box, native: partInk(part) }
   }
 
   fitUnderCover(op, children, groups, region) {
     if (this?.partial) return
+    if (op === '⿰' && children.length === 2) this.fitBesideBent(children, groups)
     // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
     const head = children[0]
     if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && bentStroke(head)?.kind === 'lie') {

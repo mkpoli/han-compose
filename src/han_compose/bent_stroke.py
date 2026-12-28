@@ -203,14 +203,17 @@ def _curves(row: list[Point]) -> list[Point]:
     return out
 
 
-def _crossing(s: tuple[Point, Point], t: tuple[Point, Point]) -> Point:
-    """Where two lines meet, each given by two points."""
+def _crossing(s: tuple[Point, Point], t: tuple[Point, Point], at: Point, most: float) -> Point:
+    """Where the edges of two legs meet, each given by two points, no farther than `most` from their
+    joint `at`."""
     (a, b), (c, d) = s, t
     k = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
     if abs(k) < 1e-9:
         return b
     u = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / k
-    return a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])
+    x, y = a[0] + u * (b[0] - a[0]) - at[0], a[1] + u * (b[1] - a[1]) - at[1]
+    pull = min(1, most / (math.hypot(x, y) or 1))
+    return at[0] + x * pull, at[1] + y * pull
 
 
 def _closed(runs: list[tuple[str, list[Point]]]) -> tuple[list[tuple[str, int, bool]], list[Point]]:
@@ -238,8 +241,8 @@ def _round(line: list[Point], widths: list[float], cap: float):
                     ("C", right[::-1]), ("T", [right[0], *_tip(p, (-v[0], -v[1]), own, cap), left[0]])])
 
 
-def _sharp(points: list[Point], widths: list[list[float]], cap: float):
-    """The outline of a sharp stroke through `points`."""
+def _sharp(points: list[Point], widths: list[list[float]], cap: float, most: float = 2):
+    """The outline of a sharp stroke through `points`, its corners no longer than `most` widths."""
     legs = []
     for a, b, (start, _, end) in zip(points, points[1:], widths):
         v = _towards(a, b)
@@ -247,7 +250,8 @@ def _sharp(points: list[Point], widths: list[list[float]], cap: float):
 
     def side(s: int) -> list[Point]:
         rows = [leg[5][s] for leg in legs]
-        return [rows[0][0], *(_crossing(p, q) for p, q in zip(rows, rows[1:])), rows[-1][1]]
+        return [rows[0][0], *(_crossing(p, q, b[1], most * max(a[4], b[3])) for a, b, p, q in zip(legs, legs[1:], rows, rows[1:])),
+                rows[-1][1]]
 
     left, right = side(1), side(-1)
     first, last = legs[0], legs[-1]
@@ -288,7 +292,8 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
         head = seat([(THREE_HEAD[0][0], pen["slope"]), *THREE_HEAD[1:]])
         bowl = seat(_cubics(THREE_BOWL))
         across = [_profile((0, 0.42, 0.72, 1), (start, right, bottom, foot), t) for t in _along(bowl)]
-        body = [_sharp(head, [[bar, bar, corner], [leg, leg, waist], [start] * 3], cap), _round(bowl, across, cap)]
+        body = [_sharp(head, [[bar, bar, corner], [leg, leg, waist], [start] * 3], cap, 0.75 if pen["shoulder"] else 2),
+                _round(bowl, across, cap)]
         return [*body, _shoulder(head[1], w * pen["shoulder"] * 0.95)] if pen["shoulder"] else body
 
     ends = seat(_stations(bent)) if bent.kind != "three" else []

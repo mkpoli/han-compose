@@ -171,12 +171,14 @@ function curves(row) {
   })
 }
 
-/** Where two lines meet, each given by two points. @param {Point[]} s @param {Point[]} t @returns {Point} */
-function crossing([a, b], [c, d]) {
+/** Where the edges of two legs meet, each given by two points, no farther than `most` from their joint `at`.
+ *  @param {Point[]} s @param {Point[]} t @param {Point} at @param {number} most @returns {Point} */
+function crossing([a, b], [c, d], at, most) {
   const k = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
   if (Math.abs(k) < 1e-9) return b
   const u = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / k
-  return [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]
+  const x = a[0] + u * (b[0] - a[0]) - at[0], y = a[1] + u * (b[1] - a[1]) - at[1], pull = Math.min(1, most / (Math.hypot(x, y) || 1))
+  return [at[0] + x * pull, at[1] + y * pull]
 }
 
 /** The outline of a round stroke along `line`, `widths` across at each point.
@@ -195,15 +197,16 @@ function round(line, widths, cap) {
   ])
 }
 
-/** The outline of a sharp stroke through `points`. @param {Point[]} points @param {number[][]} widths @param {number} cap */
-function sharp(points, widths, cap) {
+/** The outline of a sharp stroke through `points`, its corners no longer than `most` widths.
+ *  @param {Point[]} points @param {number[][]} widths @param {number} cap @param {number} [most] */
+function sharp(points, widths, cap, most = 2) {
   const legs = points.slice(1).map((b, i) => {
     const a = points[i], v = towards(a, b), [from, , to] = widths[i]
     return { v, a, b, from, to, left: [beside(a, v, from / 2), beside(b, v, to / 2)], right: [beside(a, v, -from / 2), beside(b, v, -to / 2)] }
   })
   const first = legs[0], end = legs[legs.length - 1]
   const side = (/** @type {'left' | 'right'} */ s) =>
-    [first[s][0], ...legs.slice(1).map((leg, i) => crossing(legs[i][s], leg[s])), end[s][1]]
+    [first[s][0], ...legs.slice(1).map((leg, i) => crossing(legs[i][s], leg[s], leg.a, most * Math.max(legs[i].to, leg.from))), end[s][1]]
   const left = side('left'), right = side('right')
   return closed([
     ['L', left],
@@ -249,7 +252,7 @@ export function bentPart(bent, style, box, width, fall) {
   const three = w => {
     const [bar, corner, leg, waist, from, right, bottom, foot] = pen.three.map(v => v * w), head = seat(THREE_HEAD.map((p, i) => i ? p : [p[0], pen.slope])), bowl = seat(cubics(THREE_BOWL))
     const across = alongLine(bowl).map(t => profile([0, 0.42, 0.72, 1], [from, right, bottom, foot], t))
-    const body = [sharp(head, [[bar, bar, corner], [leg, leg, waist], [from, from, from]], pen.cap), round(bowl, across, pen.cap)]
+    const body = [sharp(head, [[bar, bar, corner], [leg, leg, waist], [from, from, from]], pen.cap, pen.shoulder ? 0.75 : 2), round(bowl, across, pen.cap)]
     return pen.shoulder ? [...body, shoulder(head[1], w * pen.shoulder * 0.95)] : body
   }
   const ends = seat(stations(bent))
@@ -300,7 +303,7 @@ export function bentStrokeParts(composer, key, region, written = key) {
   const strokes = [...written.slice(2, -1), ...key.slice(2, -1), ...(parseChain(key)?.strokes ?? []).map(s => s.char)]
   if (!bent || composer.excluded(key) || strokes.some(char => composer.excluded(char))) return null
   // In a stack the 3 stands clear of the bar over or under it.
-  const clear = bent.kind === 'three' && region[3] - region[1] < 0.85 * (region[2] - region[0]) ? 0.45 * composer.stem0[0][0] : 0
+  const clear = bent.kind === 'three' && region[3] - region[1] < 0.85 * (region[2] - region[0]) ? Math.min(0.45 * composer.stem0[0][0], 0.12 * (region[3] - region[1])) : 0
   const part = bentPart(bent, composer.fontStyle, bentRoom(bent, [region[0], region[1] + clear, region[2], region[3] - clear]), composer.stem0[0])
   return [placed(part, part.box, part.box, partInk(part), `chain ${written}, pen`)]
 }
