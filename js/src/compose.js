@@ -580,6 +580,9 @@ const MIDDLE_ACROSS = 0.72
 /** How much of a pair's height the learned layout may give its top before its ink has to agree:
  *  past `LEARNED_TOP`, a top holding under `LEARNED_INK` of the pair's ink fills too little of it. */
 const LEARNED_TOP = 0.55, LEARNED_INK = 0.4
+// Width to height from which an opening under a corner takes a cut from the foot of a stack, how far the cut
+// is stretched to fill it, and the share of an uncut part's box the opening holds from which it is not asked.
+const FLAT_SEAT = 1.35, FLAT_STRETCH = 1.15, SEAT_HELD = 0.75
 /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
  *  used when an export carries no `FACING_LEAST` of its own. */
 const STYLE_FACING_LEAST = {
@@ -9473,6 +9476,16 @@ export class Composer {
     return boxes
   }
 
+  /** A part no cut gives in the shape of the low `room` under a corner, cut from the foot of a stack, where
+   *  the font draws it as wide and flat (木 in 集 for 木 under 鹿), or null. A part between two upright
+   *  sides (日, 月, 田) keeps its own shape. */
+  flatCut(child, frame, room) {
+    if (typeof child !== 'string' || room[2] - room[0] < FLAT_SEAT * (room[3] - room[1])) return null
+    const cut = this.host('⿱', 1, child, [frame], room)
+    if (!cut || upright(cut.piece) || stretchOf(cut.piece.box, room) > this.C.STRETCH) return null
+    return [this.place(cut.piece, fitted(cut.piece.box, room, FLAT_STRETCH), this.ink(cut.record.h), `learned ${cut.record.h}`)]
+  }
+
   /**
    * The description of a character the font draws as a rectangular grid of parts: a stack of rows,
    * each a row of the same length, as 㸚 is ⿱⿰㐅㐅⿰㐅乂. A designer may draw one row of such a grid
@@ -9827,7 +9840,8 @@ export class Composer {
           // the sides the enclosure closes.
           const anchor = kanaCavity ? centre(kanaCavity) : useSingleCavity ? centre(singleCavity)
             : !kept && opening && (tight || undersized || area(opening) > area(box)) ? centre(this.held(opening, op, frameOf)) : centre(inner)
-          const placedInner = grid ? this.cellLayout(grid, inner, { leafIndices: false }) : this.node(child, inner)
+          const placedInner = grid ? this.cellLayout(grid, inner, { leafIndices: false })
+            : (op === '⿸' && opening && within(box, opening) < SEAT_HELD && this.flatCut(child, children[0], opening)) || this.node(child, inner)
           if (!kanaCavity && !useSingleCavity) capFlatInner(placedInner, inner)
           groups.push(placedInner)
           this.fit(groups[0], groups[1], frameOf, stem, C, kanaCavity ? { room: inner, anchor, bounds: kanaCavity } : useSingleCavity ? { room: singleCavity, anchor, bounds: singleCavity } : { room: inner, anchor })
@@ -9909,7 +9923,7 @@ export class Composer {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
           if (stretchOf(source.box, room) > C.STRETCH) {
-            groups.push(this.node(child, room))
+            groups.push((op === '⿸' && this.flatCut(child, children[0], room)) || this.node(child, room))
           } else groups.push([this.place(source, room, this.ink(drawn.h), `learned ${drawn.h}`)])
           this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room, anchor: centre(room), bounds: room } : { room, anchor: centre(this.held(room, op, frameOf)) })
           continue
@@ -15705,6 +15719,20 @@ export function narrowMiddleBand(child, groups, region) {
   const to = [middle - want / 2, box[1], middle + want / 2, box[3]]
   for (const part of group) part.target = targetFor(part, mapped(drawnBox(part), box, to))
 }
+
+/** Whether a part stands between two upright sides, as 日 and 田 do: most of its rows hold ink at both edges.
+ *  @param {any} part @returns {boolean} */
+function upright(part) {
+  const size = 64, mask = square(part, size), edge = size * UPRIGHT_EDGE
+  let rows = 0
+  for (let y = 0; y < size; y++) {
+    let left = false, right = false
+    for (let x = 0; x < edge; x++) { left ||= mask[y * size + x] > 0; right ||= mask[y * size + size - 1 - x] > 0 }
+    if (left && right) rows++
+  }
+  return rows >= UPRIGHT_ROWS * size
+}
+const UPRIGHT_EDGE = 0.2, UPRIGHT_ROWS = 0.75
 
 /** The leading central stroke's axis, measured above the shoulders rather than by the ink box. */
 function laoStemAxis(group, box) {
