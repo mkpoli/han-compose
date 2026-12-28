@@ -347,6 +347,7 @@ describe('a subtraction KanjiVG names', () => {
     const names = listing({ lo: { '㇑@2': { u: [0, 2] }, '㇑@3': { u: [0, 1] } } }, 3, () => [])
     expect(namedStrokes(names, ['㇑'], contours, { index: 1 })).toBe(null)
     expect(namedStrokes(names, ['㇑'], contours, { index: 2 })?.map(at => at.touches)).toEqual([[1]])
+    expect(namedStrokes(names, ['㇑'], contours, { index: 2, allowed: () => false })).toBeNull()
   })
 
   it('reads a written 0 as the first even where a bare ㇯ takes the second', async () => {
@@ -358,6 +359,9 @@ describe('a subtraction KanjiVG names', () => {
     expect(second.d).toBe(bare.d)
     expect(first.d).toBe((await compose(source, '兵')).d)
     expect(first.approximate).toContain('㇯')
+    // The whole glyph stands for the subtraction, and is one leaf of it as any other result is.
+    const layers = await Promise.all(['㇯[0]兵丨', '㇯[1]兵丨'].map(q => compose(source, q, { separate: true })))
+    expect(layers.map(d => d.parts.map(p => p.leaf))).toEqual([[0], [0]])
   })
 
   it('takes the numbered stroke of the whole character, whatever its description names', async () => {

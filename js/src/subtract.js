@@ -234,7 +234,7 @@ export function namedStrokes(names, wanted, contours, { allowed = () => true, fi
     /** The one the export numbers so, or the only one of its name. */
     const numbered = (/** @type {string} */ name) => {
       const held = names.at(`${name}@${index}`)
-      if (held) return [held]
+      if (held) return allowed(held.touches) ? [held] : []
       return index === 1 && !Array.from({ length: 24 }, (_, k) => names.at(`${name}@${k + 1}`)).some(Boolean) ? free(name) : []
     }
     const pick = (/** @type {string[]} */ list, /** @type {boolean} */ like) => {

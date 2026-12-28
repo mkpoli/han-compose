@@ -13602,7 +13602,9 @@ export class Composer {
     const single = typeof children[1] === 'string' && strokesOf(children[1])?.length === 1
     if (single && uncut) {
       this.tookOut(node, 'none', '')
-      return this.node(children[0], region, atRoot)
+      const whole = this.node(children[0], region, atRoot)
+      for (const p of whole) p.leafSpan = whole.length === 1 ? leafTexts(node).length : 0
+      return whole
     }
     const own = !single ? null : numbered ?? (index === 0 ? this.less(children, region, 0) : null)
     const bare = index === 0 && !uncut
