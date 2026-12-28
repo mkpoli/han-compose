@@ -12981,6 +12981,7 @@ export class Composer {
    *  目 of 𥈸, its legs below them), and the part is stretched between them with its stroke thickness
    *  kept. Null where the table holds no such crossing. */
   crossingSeats(children, region) {
+    if (children.length !== 2) return null
     const seat = crossingSeat(keyOf(children[0]), keyOf(children[1]))
     if (!seat) return null
     const frame = crossingFrame(seat, region)

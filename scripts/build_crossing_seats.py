@@ -225,7 +225,7 @@ def fit(target: np.ndarray, glyphs: list[np.ndarray], boxes: list, first: int):
 def eased(found) -> list[list[float]]:
     """A map with its steepest and flattest stretches held within `EASE`."""
     at, to = (np.round(v, 3) for v in found)
-    if len(at) > 2:
+    if len(at) > 2 and to[-1] > to[0]:
         whole = (to[-1] - to[0]) / (at[-1] - at[0])
         low, high = EASE[0] * whole, EASE[1] * whole
         slope = np.clip(np.diff(to) / np.diff(at), low, high)

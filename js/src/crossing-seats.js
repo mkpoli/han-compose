@@ -2,7 +2,7 @@
 // part's strokes to them. A part is moved along the middle of its strokes, so a bar carried higher or
 // a leg drawn longer keeps its thickness.
 import table from './crossing-seats.json' with { type: 'json' }
-import { EM_BOX, mapped, rings, windingOf } from './geometry.js'
+import { EM_BOX, mapped, pointsBox, rings, windingOf } from './geometry.js'
 
 /** @typedef {[string, [number[], number[]], [number[], number[]]]} SeatPart  a character, its knots across, its knots down */
 /** @typedef {{ f: number[], p: SeatPart[] }} Seat */
@@ -15,6 +15,8 @@ const seats = /** @type {Record<string, Seat>} */ (/** @type {unknown} */ (table
 const HALF = 30
 /** The longest run across a stroke; a longer one runs along it. */
 const ACROSS = 150
+/** The greatest slope, against its length, of an edge that counts as level or upright. */
+const EVEN = 0.12
 /** Share of the square a region takes, both ways, to count as the whole of it. */
 const WHOLE = 0.9
 /** How far stroke thickness follows the size of a part: 0 keeps it, 1 scales it with the part. */
@@ -93,7 +95,10 @@ function strokeMiddles(contours) {
   const drawn = contours.map(c => ({ rings: rings([c], [c.light]), hole: windingOf([c.light]) !== outer }))
   const holes = drawn.filter(c => c.hole).flatMap(c => c.rings), solids = drawn.filter(c => !c.hole).flatMap(c => c.rings)
   return contours.map((contour, n) => {
-    const bounds = [...(drawn[n].hole ? solids : drawn[n].rings), ...holes]
+    // An outline is cut by the holes inside it alone: 回 holds a second outline within its first hole.
+    const own = pointsBox(contour.light)
+    const inside = drawn.flatMap((c, i) => c.hole && within(pointsBox(contours[i].light), own) ? c.rings : [])
+    const bounds = drawn[n].hole ? [...solids, ...holes] : [...drawn[n].rings, ...inside]
     const points = contour.light, count = points.length / 2
     const runs = [0, 1].map(axis => Array.from({ length: count }, (_, i) =>
       runAcross(bounds, axis, points[2 * i + axis], points[2 * i + 1 - axis])))
@@ -101,12 +106,26 @@ function strokeMiddles(contours) {
     return Array.from({ length: count }, (_, i) => {
       const x = points[2 * i], y = points[2 * i + 1]
       const dx = runs[0][i] ? runs[0][i].middle - x : 0, dy = runs[1][i] ? runs[1][i].middle - y : 0
-      if (!runs[0][i] || !runs[1][i]) return [x + dx, y + dy]
+      if (!runs[0][i] || !runs[1][i] || squareCorner(points, i)) return [x + dx, y + dy]
       // Across a slanted stroke both runs reach its middle line: drop the perpendicular onto it.
       const square = dx * dx + dy * dy
       return square < 1 ? [x, y] : [x + dx * dy * dy / square, y + dy * dx * dx / square]
     })
   })
+}
+
+/** Whether one box lies within another. @param {number[]} inner @param {number[]} outer */
+const within = (inner, outer) => inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+
+/** Whether an upright edge and a level one meet at point `i`: each stroke's middle holds one way.
+ *  @param {Float64Array} points @param {number} i */
+function squareCorner(points, i) {
+  const count = points.length / 2
+  const level = [(i + 1) % count, (i + count - 1) % count].map(j => {
+    const across = Math.abs(points[2 * j] - points[2 * i]), up = Math.abs(points[2 * j + 1] - points[2 * i + 1])
+    return up <= EVEN * across ? 1 : across <= EVEN * up ? -1 : 0
+  })
+  return level[0] * level[1] === -1
 }
 
 /** The shortest run of ink along `axis` that `v` bounds or lies in, at `at` on the other axis.
@@ -151,7 +170,7 @@ function spreadAlongEdges(points, runs, axis) {
         const along = Math.abs(points[2 * i + 1 - axis] - points[2 * j + 1 - axis])
         const aside = Math.abs(points[2 * i + axis] - points[2 * j + axis])
         const next = before[j], own = runs[i]
-        if (next && aside <= 0.12 * along && (!own || next.length < own.length)) runs[i] = next
+        if (next && aside <= EVEN * along && (!own || next.length < own.length)) runs[i] = next
       }
     }
   }

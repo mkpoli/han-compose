@@ -24,6 +24,8 @@ Seat = tuple[str, Knots, Knots]
 HALF = 30.0
 #: The longest run across a stroke; a longer one runs along it.
 ACROSS = 150.0
+#: The greatest slope, against its length, of an edge that counts as level or upright.
+EVEN = 0.12
 #: Share of the square a region takes, both ways, to count as the whole of it.
 WHOLE = 0.9
 #: How far stroke thickness follows the size of a part: 0 keeps it, 1 scales it with the part.
@@ -137,7 +139,9 @@ def _middles(part: C.Part) -> list[np.ndarray]:
     solids = [r for rs, h in zip(rings, hole) if not h for r in rs]
     out = []
     for contour, own, is_hole in zip(part.contours, rings, hole):
-        bounds = [*(solids if is_hole else own), *holes]
+        # An outline is cut by the holes inside it alone: 回 holds a second outline within its first hole.
+        inside = [r for c, rs, h in zip(part.contours, rings, hole) if h and _within(c.box, contour.box) for r in rs]
+        bounds = [*solids, *holes] if is_hole else [*own, *inside]
         points = contour.light
         runs = [[_run_across(bounds, axis, p[axis], p[1 - axis]) for p in points] for axis in (0, 1)]
         for axis in (0, 1):
@@ -146,13 +150,26 @@ def _middles(part: C.Part) -> list[np.ndarray]:
         for i, (x, y) in enumerate(points):
             dx, dy = (run[i][0] - v if run[i] else 0.0 for run, v in zip(runs, (x, y)))
             square = dx * dx + dy * dy
-            if not runs[0][i] or not runs[1][i]:
+            if not runs[0][i] or not runs[1][i] or _square_corner(points, i):
                 middle[i] = x + dx, y + dy
             elif square >= 1:
                 # Across a slanted stroke both runs reach its middle line: drop the perpendicular onto it.
                 middle[i] = x + dx * dy * dy / square, y + dy * dx * dx / square
         out.append(middle)
     return out
+
+
+def _within(inner: C.Box, outer: C.Box) -> bool:
+    return inner[0] >= outer[0] and inner[1] >= outer[1] and inner[2] <= outer[2] and inner[3] <= outer[3]
+
+
+def _square_corner(points: np.ndarray, i: int) -> bool:
+    """Whether an upright edge and a level one meet at point `i`: each stroke's middle holds one way."""
+    level = []
+    for j in ((i + 1) % len(points), i - 1):
+        across, up = np.abs(points[j] - points[i])
+        level.append(1 if up <= EVEN * across else -1 if across <= EVEN * up else 0)
+    return level[0] * level[1] == -1
 
 
 def _run_across(bounds: list[np.ndarray], axis: int, v: float, at: float) -> tuple[float, float] | None:
@@ -186,7 +203,7 @@ def _spread_along_edges(points: np.ndarray, runs: list, axis: int) -> None:
         for i in range(count):
             for j in ((i + 1) % count, (i - 1) % count):
                 along, aside = abs(points[i][1 - axis] - points[j][1 - axis]), abs(points[i][axis] - points[j][axis])
-                if before[j] and aside <= 0.12 * along and (not runs[i] or before[j][1] < runs[i][1]):
+                if before[j] and aside <= EVEN * along and (not runs[i] or before[j][1] < runs[i][1]):
                     runs[i] = before[j]
 
 
@@ -202,7 +219,7 @@ def place(composer: C.Composer, children: list[C.Node], region: C.Box,
     try:
         for part in seat["p"]:
             char = part[0]
-            glyph = None if char in composer.exclude else composer.font.glyph(char)
+            glyph = None if char in composer.exclude else composer._leaf_glyph(char)
             if glyph is None:
                 out.extend(node(char, frame.box(part)))
                 continue
