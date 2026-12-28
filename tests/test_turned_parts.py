@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from han_compose import compose
-from han_compose.turned_parts import balance_upright, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
+from han_compose.turned_parts import balance_upright, is_weighted, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 
 REGION = (0.0, 0.0, 100.0, 200.0)
 
@@ -74,9 +74,25 @@ def test_a_stretch_stays_through_a_second_turn():
     np.testing.assert_allclose(upright.drawn, np.stack([50 + before[:, 1] - 100, 100 - (before[:, 0] - 50)], axis=1))
 
 
-def test_neighbours_are_kept_apart_where_they_stand():
-    a, b, c = (part([[0, 0], [200, 100]], (0, 0, 100, 200)) for _ in range(3))
-    spaced = [(0, [a], [b]), (1, [a], [b]), (0, [a], [c])]
-    assert turned_spacing(spaced, [a, b], 90) == [(1, [a], [b]), (0, [b], [a]), (0, [a], [c])]
-    assert turned_spacing(spaced, [a, b], 270) == [(1, [b], [a]), (0, [a], [b]), (0, [a], [c])]
-    assert turned_spacing(spaced, [a, b], 45) == [(0, [a], [c])]
+@pytest.mark.parametrize(("angle", "order"), [(90, (0, 1)), (270, (1, 0))])
+@pytest.mark.parametrize("mirror", [False, True])
+def test_neighbours_are_kept_apart_where_they_stand(angle, order, mirror):
+    left, right = (part([[0, 0], [200, 100]], box) for box in ((0, 0, 40, 200), (60, 0, 100, 200)))
+    pair, other = [right, left] if mirror else [left, right], part([[0, 0], [200, 100]], REGION)
+    turn_parts(pair, REGION, angle)
+    first, second = (pair[k] for k in (order[::-1] if mirror else order))
+    spaced = [(0, [pair[0]], [pair[1]]), (0, [pair[0]], [other])]
+    turned = turned_spacing(spaced, pair, angle)
+    assert turned[0][0] == 1
+    assert turned[0][1][0] is first
+    assert turned[0][2][0] is second
+    assert turned[1] is spaced[1]
+    assert turned_spacing(spaced[:1], pair, 45) == []
+
+
+def test_a_weight_taken_in_still_counts():
+    p = part([[0, 0], [200, 0], [200, 100], [0, 100]], (0, 50, 100, 150))
+    turn_parts([p], REGION, 45)
+    balance_upright([p], lambda views: setattr(views[0], "weight", (0.5, 0.0)))
+    assert p.weight == (0.0, 0.0)
+    assert is_weighted(p)

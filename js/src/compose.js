@@ -117,7 +117,7 @@ import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, modifierAt, splitToneMarks, takesModifier, toneMarksAt, turnAngle } from './tree.js'
-import { balanceUpright, boxOf, slotOf, turnInto, turnParts, turnedRoom } from './turned-parts.js'
+import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedRoom, turnedSpacing } from './turned-parts.js'
 import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
@@ -13538,11 +13538,7 @@ export class Composer {
     this.standOnYen(child, out)
     if (!angle) return out
     turnParts(out, region, angle)
-    // Neighbours kept apart stand along the other axis now, the first of two above or to the right of
-    // the second at 90; between the axes no gap is kept.
-    const turned = new Set(out)
-    this.spaced = this.spaced.flatMap(([axis, a, b]) => ![...a, ...b].every(p => turned.has(p)) ? [[axis, a, b]]
-      : angle % 90 ? [] : (axis === 0) === (angle === 90) ? [[1 - axis, a, b]] : [[1 - axis, b, a]])
+    this.spaced = turnedSpacing(this.spaced, out, angle)
     return out
   }
 
@@ -14658,7 +14654,7 @@ export class Composer {
     for (const [axis, a, b] of this.spaced) {
       const parts = [...a, ...b]
       if (!parts.every(p => drawn.has(p) && !p.fixed && !p.cut)) continue
-      if (!parts.some(p => p.weight?.some(Boolean))) continue
+      if (!parts.some(isWeighted)) continue
       const gaps = facing(a, b, axis)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)

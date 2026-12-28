@@ -181,6 +181,25 @@ export function standing(p) {
   }
 }
 
+/** Whether a part carries a weight; one turned between the axes has taken it into its outlines.
+ *  @param {any} p */
+export const isWeighted = p => Boolean(p.weight?.some(Boolean) || isTurned(p) && p.part.contours[0].upright.weight?.some(Boolean))
+
+/** Neighbours kept apart, `[axis, first, second]`, once `parts` are turned: they stand along the other axis,
+ *  the first on the left or above, whatever mirrors lie between. Between the axes no gap is kept.
+ *  @param {[number, any[], any[]][]} spaced @param {any[]} parts @param {number} angle @returns {[number, any[], any[]][]} */
+export function turnedSpacing(spaced, parts, angle) {
+  const turned = new Set(parts)
+  return spaced.flatMap(pair => {
+    const [axis, a, b] = pair, along = 1 - axis
+    if (![...a, ...b].every(p => turned.has(p))) return [pair]
+    if (angle % 90) return []
+    /** @param {any[]} group */
+    const middle = group => { const box = union(group.map(drawnBox)); return box[along] + box[along + 2] }
+    return [middle(a) < middle(b) === (along === 0) ? [along, a, b] : [along, b, a]]
+  })
+}
+
 /** The operands a part is divided into at the end are told apart on its upright outlines.
  *  @param {any} p */
 function divideUpright(p) {

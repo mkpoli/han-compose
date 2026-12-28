@@ -90,6 +90,13 @@ class Upright:
     turn: _Turn
     #: The turned points: a contour moved since holds others.
     drawn: np.ndarray
+    #: The weight `drawn` has taken in, where the part lies between the axes.
+    weight: tuple[float, float] = (0.0, 0.0)
+
+
+def is_weighted(p: Placed) -> bool:
+    """Whether a part carries a weight; one turned between the axes has taken it into its outlines."""
+    return any(p.weight) or (_is_turned(p) and any(p.part.contours[0].upright.weight))
 
 
 def _bounds(rows: list[np.ndarray]) -> Box:
@@ -199,13 +206,16 @@ def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
 
 def turned_spacing(spaced: list[tuple], parts: list[Placed], angle: int) -> list[tuple]:
     """Neighbours kept apart, `(axis, first, second)`, once `parts` are turned: they stand along the other
-    axis, the first of two above or to the right of the second at 90. Between the axes no gap is kept."""
+    axis, the first on the left or above, whatever mirrors lie between. Between the axes no gap is kept."""
     turned, out = {id(p) for p in parts}, []
-    for axis, a, b in spaced:
+    for pair in spaced:
+        axis, a, b = pair
         if not all(id(p) in turned for p in (*a, *b)):
-            out.append((axis, a, b))
+            out.append(pair)
         elif angle % 90 == 0:
-            out.append((1 - axis, a, b) if (axis == 0) == (angle == 90) else (1 - axis, b, a))
+            along = 1 - axis
+            first, second = (min(p.target[along] for p in group) + max(p.target[along + 2] for p in group) for group in (a, b))
+            out.append((along, a, b) if (first < second) == (along == 0) else (along, b, a))
     return out
 
 
@@ -253,7 +263,7 @@ def balance_upright(placed: list[Placed], balance: Callable[[list[Placed]], None
             u = c.upright
             points = u.light + (u.heavy - u.light) * np.array(view.weight)
             points = u.turn.points(np.array(middle) + (points - np.array(middle)) * np.array(grown))
-            contours.append(replace(c, light=points, heavy=points, weigh=None, upright=replace(u, drawn=points)))
+            contours.append(replace(c, light=points, heavy=points, weigh=None, upright=replace(u, drawn=points, weight=tuple(view.weight))))
         p.part = type(p.part)(contours)
         p.weight = (0.0, 0.0)
 

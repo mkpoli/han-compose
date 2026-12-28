@@ -68,7 +68,7 @@ from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
-from .turned_parts import ANGLE, Upright, balance_upright, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
+from .turned_parts import ANGLE, Upright, balance_upright, is_weighted, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -8301,7 +8301,7 @@ class Composer:
         for axis, a, b in self._spaced:
             if not all(id(p) in drawn and not p.fixed and not p.cut for p in (*a, *b)):
                 continue
-            if not any(any(p.weight) for p in (*a, *b)):
+            if not any(is_weighted(p) for p in (*a, *b)):
                 continue
             gaps = _facing_gaps(a, b, axis)
             if gaps is not None and least[axis] > gaps.min():

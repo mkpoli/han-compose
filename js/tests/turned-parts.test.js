@@ -5,7 +5,7 @@ import { emojiSlots } from '../src/emoji.js'
 import { drawnBox, drawnContours, placed, runsBack } from '../src/geometry.js'
 import { arity, parseDescription, turnAngle, writeDescription } from '../src/tree.js'
 import { tokens } from '../src/tokens.js'
-import { balanceUpright, standing, turnInto, turnParts, turnedRoom, boxOf } from '../src/turned-parts.js'
+import { balanceUpright, isWeighted, standing, turnInto, turnParts, turnedRoom, turnedSpacing, boxOf } from '../src/turned-parts.js'
 
 const region = [0, 0, 100, 200]
 const part = (points, target = [0, 0, 200, 100]) => {
@@ -100,11 +100,24 @@ describe('turning placed parts', () => {
     const p = part([0, 0, 200, 0, 200, 100, 0, 100], [0, 50, 100, 150])
     turnParts([p], region, 45)
     balanceUpright([p], ([view]) => { view.weight = [0.5, 0] })
+    expect([p.weight, isWeighted(p)]).toEqual([[0, 0], true])
     const view = standing(p)
     expect(view.weight).toEqual([0.5, 0])
     expect(view.contours[0].heavy[0]).not.toBe(view.contours[0].light[0])
     const again = view.turned([{ light: view.contours[0].light.map((v, i) => v + (view.contours[0].heavy[i] - v) * view.weight[i % 2]) }])[0].light
     again.forEach((v, i) => expect(v).toBeCloseTo(p.part.contours[0].light[i], 9))
+  })
+  it('keeps neighbours apart in the order they stand, whatever mirror lies between', () => {
+    const pair = () => [part([0, 0, 200, 0, 200, 100], [0, 0, 40, 200]), part([0, 0, 200, 0, 200, 100], [60, 0, 100, 200])]
+    for (const [angle, mirror, first] of [[90, false, 0], [90, true, 1], [270, false, 1], [270, true, 0]]) {
+      const parts = pair(), other = part([0, 0, 200, 100])
+      if (mirror) for (const p of parts) p.flips = [{ x: true, y: false, about: [50, 100] }]
+      turnParts(parts, region, angle)
+      const [[axis, a, b], left] = turnedSpacing([[0, [parts[0]], [parts[1]]], [0, [parts[0]], [other]]], parts, angle)
+      expect([axis, parts.indexOf(a[0]), parts.indexOf(b[0])]).toEqual([1, first, 1 - first])
+      expect(left[0]).toBe(0)
+    }
+    expect(turnedSpacing([[0, [], []]], [], 45)).toEqual([])
   })
   it('fits any other angle inside the region', () => {
     const p = part([0, 0, 200, 0, 200, 100, 0, 100], [0, 50, 100, 150])
