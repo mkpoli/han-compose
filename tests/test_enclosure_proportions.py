@@ -254,6 +254,23 @@ def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
     assert C.Composer._left_frames(c, "⿹", entries) == {}
 
 
+def test_a_left_frame_is_weighed_by_the_part_its_host_held():
+    box, frame = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
+    left = {char: C.Host(char, [frame], box, 0.0, whole=True, op="⿸", left=held) for char, held in (("崖", "圭"), ("岸", "干"))}
+    # 岸 is written ⿱山厈: only the name of the held part says that its 屵 stands over 干.
+    entries = [("崖", ("⿱", "山", "厓"), (), 0), ("岸", ("⿱", "山", "厈"), (), 0)]
+    c = SimpleNamespace(
+        hosted=True, _index=({(C.slot("⿸", 0), "屵"): entries}, None), ink=lambda node: 1.0, by_sequence={}, hands={},
+        exclude=set(), japanese={"岸", "崖"}, font=SimpleNamespace(own=lambda _: True), _door_agrees=lambda *_: True,
+        alternatives=lambda node, place: [node], _host_node=lambda *_: None, _native_shapes=lambda rows: rows,
+        _top_er_hosts=lambda *_: [], _left_frames=lambda op, rows, written: left, _outlines=lambda _: 1,
+    )
+    ranked = C.Composer._ranked(c, "⿸", 0, "屵", ["干"], box)
+    assert [host.char for _, host, _ in ranked] == ["岸", "崖"]
+    # Beside the very same part: 干 with 干.
+    assert [score[0] for score, _, _ in ranked] == [False, True]
+
+
 def test_of_the_frames_hosts_leave_the_closest_that_opens_far_enough_is_taken():
     box, piece = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
     rooms = {"虎": (200, 0, 1000, 350), "膚": (200, 0, 1000, 600), "慮": (200, 0, 1000, 300)}
