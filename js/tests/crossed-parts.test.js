@@ -49,3 +49,15 @@ test('other parts keep the ordinary layouts', () => {
   expect(crossed(['⿵', '乃', '多'], { fontStyle: 'sans' })).toBeNull()
   expect(crossed(['⿺', '丄', '目'], { exclude: ['一'] })).toBeNull()
 })
+
+test('the stem of 爾 reaches the bar over it, and the head of 舟 stands on its frame', () => {
+  const [bar, , stem] = crossed(['⿱', '一', ['⿻', '⺌', ['⿵', '冂', '㸚']]])
+  expect(stem.target[3]).toBeGreaterThan(bar.target[1])
+  const [head, frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
+  expect(head.target[1]).toBeLessThan(frame.target[3])
+  expect(head.target[3]).toBeGreaterThan(frame.target[3])
+})
+
+test('a tiny cell keeps the ordinary layout', () => {
+  expect(composer().crossedParts(['⿺', '丄', '目'], ['丄', '目'], [0, 0, 60, 60])).toBeNull()
+})

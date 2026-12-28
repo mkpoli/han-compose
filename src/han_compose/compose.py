@@ -2126,9 +2126,19 @@ BAR_PITCH = 0.44
 #: The share of 爾 under its top bar that its dots take, over the frame.
 CROWN_SHARE = 0.24
 #: The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉.
-SWEEP_ROOM = (0.3, 0.09, 0.78, 0.56)
+SWEEP_ROOM = {"woodblock": (0.32, 0.25, 0.69, 0.59), "fangsong": (0.39, 0.25, 0.71, 0.55)}
 #: How far above its foot the legs in a 四 that holds another part end, as a share of its height.
 LEGS_FOOT = 0.56
+#: The share of the room in a frame that a lone sweep or dot takes across it (舟).
+LONE_STROKE = 0.5
+#: The smallest cell, across or down, in which crossing strokes are laid out.
+CROSSED_LEAST = 150
+#: The share of 舟 that its head takes over the frame.
+HEAD_SHARE = 0.17
+#: The white between a part and the bar of the 丄 it stands on, as a share of the height.
+CLEAR_OF_BAR = 0.08
+#: How far down the sweep of 更 runs straight, as a share of its height.
+STRAIGHT = 0.52
 #: 㸚 is two 爻 side by side.
 CROSSES = ("⿰", ("⿱", "㐅", "㐅"), ("⿱", "㐅", "㐅"))
 #: How far the open side of 𠃌 stays from the edge of its cell in a row (羽), as a share of a leg's width.
@@ -2455,6 +2465,20 @@ class _Exclusion(set):
 
 #: The description operators: nearly every sequence names one, so none helps find an operand's hosts.
 _OPERATORS = frozenset(BINARY | TERNARY | UNARY)
+
+
+def _framed(node: Node) -> bool:
+    """Whether `node` is 冂 or ⺆ round another part."""
+    return isinstance(node, tuple) and not isinstance(node, Noted) and node[0] == "⿵" and node[1] in ("冂", "⺆")
+
+
+def _head_on_frame(node: Node) -> bool:
+    """Whether `node` is 舟: a short stroke that stands on a frame with a bar through it, where 丿 on top of
+    other parts is the flat one of 千."""
+    if not isinstance(node, tuple) or isinstance(node, Noted) or node[0] != "⿱" or len(node) != 3 or node[1] not in ("丿", "㇒"):
+        return False
+    under = node[2]
+    return isinstance(under, tuple) and not isinstance(under, Noted) and under[0] == "⿻" and under[2] == "一" and _framed(under[1])
 
 
 def _side_halves(node: Node | None) -> tuple[Node, Node] | None:
@@ -5650,7 +5674,7 @@ class Composer:
         ticked = self._head_tick(node, region, at_root, regroup)
         if ticked is not None:
             return ticked
-        fallen = (None if not self.hosted or any(fall in self.exclude for fall in FALLS)
+        fallen = (None if not self.hosted or _head_on_frame(node) or any(fall in self.exclude for fall in FALLS)
                   else falling_top(node, lambda child: _is_stroke(_unwrap_variant(child))))
         if fallen is not None and (node[1] == "㇒" or self._leaf_glyph("㇒") is not None):
             from .stroke_donors import stroke_donor
@@ -7432,6 +7456,24 @@ class Composer:
         foot = Placed(bar, bar.box, mapped((x0, y0, x1, top), box, frame.target), native=self.ink("一"), origin="glyph 一")
         return [*parts[:found], legs_only, parts[found + 1], foot, *parts[found + 2:]]
 
+    def _bent_sweep(self, curve: Callable[[float], float]) -> Part:
+        """The face's 丿 with its middle line laid along `curve`, which gives the place across for the share of
+        the way down."""
+        stroke = self.font.glyph("丿")
+        x0, y0, _, y1 = stroke.box
+        lone, h = [Placed(stroke, stroke.box, stroke.box)], y1 - y0
+
+        def shift(y: float) -> float:
+            across = ink_across(lone, 1, min(max(y, y0 + 0.02 * h), y1 - 0.02 * h))
+            return curve((y1 - y) / h) - (x0 if across is None else (across[0] + across[1]) / 2)
+
+        def bend(points: np.ndarray) -> np.ndarray:
+            out = points.astype(float)
+            out[:, 0] += [shift(float(y)) for y in out[:, 1]]
+            return out
+
+        return Part([replace(c, light=bend(c.light), heavy=bend(c.heavy)) for c in stroke.contours])
+
     def _crossed_parts(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
         """Parts whose strokes run past or through each other, which neither seats nor overlays place: a bar
         through a frame that holds something (舟), 丄 with its stem at the left of what it carries (眞), ⺌ on a
@@ -7442,10 +7484,10 @@ class Composer:
         a, b = children
         x0, y0, x1, y1 = region
         w, h = x1 - x0, y1 - y0
-        thin = min(1.0, math.sqrt(w / 1000)) if w > 0 else 0.0
-
-        def framed(child: Node) -> bool:
-            return isinstance(child, tuple) and not isinstance(child, Noted) and child[0] == "⿵" and child[1] in ("冂", "⺆")
+        # Strokes of their full width leave no room between them in a tiny cell.
+        if min(w, h) < CROSSED_LEAST:
+            return None
+        thin = min(1.0, math.sqrt(w / 1000))
 
         def has(*names: str) -> bool:
             return all(ch not in self.exclude and self.font.glyph(ch) is not None for ch in names)
@@ -7458,7 +7500,28 @@ class Composer:
             return (min(p.target[0] for p in parts), min(p.target[1] for p in parts),
                     max(p.target[2] for p in parts), max(p.target[3] for p in parts))
 
-        if op == "⿻" and b == "一" and framed(a):
+        if op == "⿱" and isinstance(b, tuple) and not isinstance(b, Noted) and b[0] == "⿻" and len(b) == 3:
+            # The stem of 爾 hangs from its top bar, and the head of 舟 is a short stroke that stands on the frame.
+            hangs, stands = a == "一" and b[1] == "⺌", _head_on_frame((op, a, b))
+            if not (hangs or stands) or not has(a):
+                return None
+            bar = self.font.glyph("一")
+            tall = 0.0 if bar is None else (bar.box[3] - bar.box[1]) * thin
+            brow = y1 - tall - 0.02 * h if hangs else y1 - HEAD_SHARE * h
+            body = self._crossed_parts(b[0], list(b[1:]), (x0, y0, x1, brow))
+            if body is None:
+                return None
+            if hangs:
+                body[1].target = (*body[1].target[:3], y1 - tall / 2)
+                return [whole("一", (x0, y1 - tall, x1, y1)), *body]
+            # It leans straight down to the left and ends in the bar of the frame.
+            if not has("丿"):
+                return None
+            head, frame_top = self._bent_sweep(lambda t: (0.5 - 0.13 * t) * w), ink_across(body[:1], 0, x0 + 0.4 * w)
+            foot = (brow if frame_top is None else frame_top[1]) - self._stroke_width("冂", 1) / 2
+            return [Placed(head, head.box, (x0 + head.box[0], foot, x0 + head.box[2], y1), native=self.ink("丿"),
+                           origin="glyph 丿"), *body]
+        if op == "⿻" and b == "一" and _framed(a):
             parts = self._barred_frames([a[1], "一"], region)
             if parts is None:
                 return None
@@ -7469,6 +7532,10 @@ class Composer:
             if a[2] == "一":
                 # A bar it holds stands over the one that runs through.
                 room = (room[0], max(room[1], bar.target[3]), *room[2:])
+            if a[2] in ("丿", "丶"):
+                # A lone sweep or dot stands in the middle, clear of both legs.
+                middle, half = (room[0] + room[2]) / 2, LONE_STROKE * (room[2] - room[0]) / 2
+                room = (middle - half, room[1], middle + half, room[3])
             return [*frame, *self._node(a[2], room), bar]
         if op == "⿺" and a == "丄":
             if not has("一", "丨") or "丄" in self.exclude:
@@ -7481,7 +7548,8 @@ class Composer:
             wide, tall = (stem[2] - stem[0]) * thin, (bar[3] - bar[1]) * thin
             left = cx0 + 0.05 * w
             inner, clear = round_all(held), left + wide + max(0.04 * w, 0.5 * wide)
-            room = (max(inner[0], clear), *inner[1:])
+            # White stays between the foot of the part and the bar.
+            room = (max(inner[0], clear), max(inner[1], cy0 + tall + CLEAR_OF_BAR * h), *inner[2:])
             # 三 in 冂 stands on the bar without a hook, as in 具; its legs keep inside the ends of the bar.
             barred = self._barred_stand("⿱", [b, "一"], region, False) if b == ("⿵", "冂", "三") else None
             legs = ink_across(barred[:1], 1, (y0 + y1) / 2) if barred else None
@@ -7489,11 +7557,11 @@ class Composer:
                 span = (legs[0], barred[0].target[1], legs[1], barred[0].target[3])
                 onto = (room[0], cy0 + tall / 2, min(room[2], x1 - 0.12 * w), room[3])
                 held = [replace(p, target=mapped(p.target, span, onto)) for p in barred[:-1]]
-            elif inner[0] < clear:
+            else:
                 for p in held:
                     p.target = mapped(p.target, inner, room)
             return [whole("丨", (left, cy0 + tall / 2, left + wide, cy1)), whole("一", (x0, cy0, x1, cy0 + tall)), *held]
-        if op == "⿻" and a == "⺌" and framed(b):
+        if op == "⿻" and a == "⺌" and _framed(b):
             lent = next((ch for ch in ("⺌", "丷") if has(ch)), None)
             if not has("丨") or "⺌" in self.exclude or lent is None:
                 return None
@@ -7531,26 +7599,31 @@ class Composer:
             crown = Placed(cap, cap.box, (x0 + 0.14 * w, brow + 0.04 * h, x1 - 0.14 * w, y1), native=self.ink("⺌" if lent == "⺌" else lent),
                            origin="glyph ⺌")
             return [crown, whole("丨", (at - half, y0 + 0.03 * h, at + half, y1)), *frame]
-        if op == "⿵" and a == "乃" and self.font.style.name in ("woodblock", "fangsong"):
+        if op == "⿵" and a == "乃" and self.font.style.name in SWEEP_ROOM:
             if not has("乃"):
                 return None
             outer = self._node("乃", region)
-            return [*outer, *self._node(b, mapped(SWEEP_ROOM, (0, 0, 1, 1), round_all(outer)))]
+            return [*outer, *self._node(b, mapped(SWEEP_ROOM[self.font.style.name], (0, 0, 1, 1), round_all(outer)))]
         if op == "⿴" and a == "四":
             return self._short_legs(b, region) if has("四") else None
         if (op == "⿻" and a == "丆" and isinstance(b, tuple) and not isinstance(b, Noted) and b[0] == "⿱"
                 and len(b) == 3 and b[1] in ("日", "曰", "田", "目")):
-            if "丆" in self.exclude or not has("丆") and not has("一", "丿"):
+            if "丆" in self.exclude or not has("一", "丿"):
                 return None
-            thick = self._stroke_width("一", 1)
-            if has("丆"):
-                cover = [whole("丆", region)]
-            else:
-                bar = self.font.glyph("一").box
-                cover = [whole("一", (x0, y1 - (bar[3] - bar[1]) * thin, x1, y1)),
-                         whole("丿", (x0 + 0.04 * w, y0, x0 + 0.56 * w, y1 - thick))]
-            return [*cover, *self._node(b[1], (x0 + 0.16 * w, y0 + 0.36 * h, x1 - 0.16 * w, y1 - thick - 0.1 * h)),
-                    *self._node(b[2], (x0 + 0.2 * w, y0, x1, y0 + 0.4 * h))]
+            thick, bar = self._stroke_width("一", 1), self.font.glyph("一").box
+            under, tall = y1 - thick - 0.1 * h, (bar[3] - bar[1]) * thin
+            # The sweep runs straight down the middle of the part under the bar and turns left below it.
+            sweep = self._bent_sweep(lambda t: 0.5 * w * (1 - 0.96 * max(0.0, (t - STRAIGHT) / (1 - STRAIGHT)) ** 1.7))
+            cover = [whole("一", (x0, y1 - tall, x1, y1)),
+                     Placed(sweep, sweep.box, (x0 + sweep.box[0], y0, x0 + sweep.box[2], y1 - tall + thick / 2),
+                            native=self.ink("丿"), origin="glyph 丿")]
+            # The stroke under the part starts left of the sweep and crosses it.
+            low = (x0 + 0.16 * w, y0, x1, y0 + 0.37 * h)
+            foot = self._node(b[2], low)
+            foot_box = round_all(foot)
+            for p in foot:
+                p.target = mapped(p.target, foot_box, low)
+            return [*cover, *self._node(b[1], (x0 + 0.16 * w, y0 + 0.4 * h, x1 - 0.16 * w, under)), *foot]
         return None
 
     def _short_legs(self, inner: Node, region: Box) -> list[Placed] | None:

@@ -937,9 +937,19 @@ const FRAME_GAP = 0.24
 /** The share of 爾 under its top bar that its dots take, over the frame. */
 const CROWN_SHARE = 0.24
 /** The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉. */
-const SWEEP_ROOM = [0.3, 0.09, 0.78, 0.56]
+const SWEEP_ROOM = { woodblock: [0.32, 0.25, 0.69, 0.59], fangsong: [0.39, 0.25, 0.71, 0.55] }
 /** How far above its foot the legs in a 四 that holds another part end, as a share of its height. */
 const LEGS_FOOT = 0.56
+/** The share of the room in a frame that a lone sweep or dot takes across it (舟). */
+const LONE_STROKE = 0.5
+/** The smallest cell, across or down, in which crossing strokes are laid out. */
+const CROSSED_LEAST = 150
+/** The share of 舟 that its head takes over the frame. */
+const HEAD_SHARE = 0.17
+/** The white between a part and the bar of the 丄 it stands on, as a share of the height. */
+const CLEAR_OF_BAR = 0.08
+/** How far down the sweep of 更 runs straight, as a share of its height. */
+const STRAIGHT = 0.52
 
 /** The frames that `node` sets in a row, all open to one side, or null for any other node.
  *  @param {any} node @returns {string[] | null} */
@@ -951,6 +961,13 @@ function openFrames(node) {
   const row = rows.flat()
   return row.every(ch => (ch === '凵') === (row[0] === '凵')) ? row : null
 }
+
+/** Whether `node` is 舟: a short stroke that stands on a frame with a bar through it, where 丿 on top of
+ *  other parts is the flat one of 千.
+ *  @param {any} node */
+const headOnFrame = node => Array.isArray(node) && !node.note && node[0] === '⿱' && node.length === 3 && (node[1] === '丿' || node[1] === '㇒') &&
+  Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻' && node[2][2] === '一' && Array.isArray(node[2][1]) && !node[2][1].note &&
+  node[2][1][0] === '⿵' && (node[2][1][1] === '冂' || node[2][1][1] === '⺆')
 
 /** 㸚 is two 爻 side by side. */
 const CROSSES = Object.freeze(['⿰', Object.freeze(['⿱', '㐅', '㐅']), Object.freeze(['⿱', '㐅', '㐅'])])
@@ -5217,7 +5234,7 @@ export class Composer {
   node(node, region, atRoot = false, sideBySide = false) {
     const ticked = this.headTick(node, region)
     if (ticked) return ticked
-    const fallen = !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
+    const fallen = !this.hosted || headOnFrame(node) || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
       ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
     if (fallen && (node[1] === '㇒' || this.glyph('㇒'))) {
       this.fallen.add(fallen)
@@ -13511,6 +13528,19 @@ export class Composer {
     return parts
   }
 
+  /** The face's 丿 with its middle line laid along `curve`, which gives the place across for the share of the
+   *  way down.
+   *  @param {(t: number) => number} curve */
+  bentSweep(curve) {
+    const stroke = this.glyph('丿'), [sx0, y0, , y1] = stroke.box, lone = [placed(stroke, stroke.box, stroke.box)], h = y1 - y0
+    const shift = y => {
+      const across = inkAcross(lone, 1, Math.min(Math.max(y, y0 + 0.02 * h), y1 - 0.02 * h))
+      return curve((y1 - y) / h) - (across ? (across[0] + across[1]) / 2 : sx0)
+    }
+    const move = points => points.map((v, i) => i % 2 ? v : v + shift(points[i + 1]))
+    return derived(stroke, stroke.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })))
+  }
+
   /** Parts whose strokes run past or through each other, which neither seats nor overlays place: a bar through
    *  a frame that holds something (舟), 丄 with its stem at the left of what it carries (眞), ⺌ on a frame
    *  with its stem down through it (爾), and 丆 with its bar on what its sweep runs through (更); and the two
@@ -13519,15 +13549,40 @@ export class Composer {
   crossedParts(node, children, region) {
     if (node.note || children.length !== 2) return null
     const [a, b] = children, [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    // Strokes of their full width leave no room between them in a tiny cell.
+    if (Math.min(w, h) < CROSSED_LEAST) return null
     const framed = child => Array.isArray(child) && !child.note && child[0] === '⿵' && child.length === 3 && (child[1] === '冂' || child[1] === '⺆')
     const has = (...names) => names.every(ch => !this.excluded(ch) && this.glyph(ch))
     const whole = (name, box) => placed(this.glyph(name), this.glyph(name).box, box, this.ink(name), `glyph ${name}`)
+    if (node[0] === '⿱' && Array.isArray(b) && !b.note && b[0] === '⿻' && b.length === 3) {
+      // The stem of 爾 hangs from its top bar, and the head of 舟 is a short stroke that stands on the frame.
+      const hangs = a === '一' && b[1] === '⺌', stands = headOnFrame(node)
+      if (!hangs && !stands || !has(a)) return null
+      const bar = this.glyph('一')?.box, tall = bar ? (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000)) : 0
+      const brow = hangs ? y1 - tall - 0.02 * h : y1 - HEAD_SHARE * h
+      const body = this.crossedParts(b, b.slice(1), [x0, y0, x1, brow])
+      if (!body) return null
+      if (hangs) {
+        body[1].target[3] = y1 - tall / 2
+        return [whole('一', [x0, y1 - tall, x1, y1]), ...body]
+      }
+      // It leans straight down to the left and ends in the bar of the frame.
+      if (!has('丿')) return null
+      const head = this.bentSweep(t => (0.5 - 0.13 * t) * w), top = inkAcross(body.slice(0, 1), 0, x0 + 0.4 * w)?.[1] ?? brow
+      return [placed(head, head.box, [x0 + head.box[0], top - this.strokeWidth('冂', 1) / 2, x0 + head.box[2], y1], this.ink('丿'), 'glyph 丿'), ...body]
+    }
     if (node[0] === '⿻' && b === '一' && framed(a)) {
       const parts = this.barredFrames([a[1], '一'], region)
       if (!parts) return null
       const bar = parts.at(-1), frame = parts.slice(0, -1), room = this.room('⿵', frame, union(frame.map(p => p.target)))
       // A bar it holds stands over the one that runs through.
       if (room && a[2] === '一') room[1] = Math.max(room[1], bar.target[3])
+      // A lone sweep or dot stands in the middle, clear of both legs.
+      if (room && (a[2] === '丿' || a[2] === '丶')) {
+        const middle = (room[0] + room[2]) / 2, half = LONE_STROKE * (room[2] - room[0]) / 2
+        room[0] = middle - half
+        room[2] = middle + half
+      }
       return room && [...frame, ...this.node(a[2], room), bar]
     }
     if (node[0] === '⿺' && a === '丄') {
@@ -13540,14 +13595,15 @@ export class Composer {
       if (this.separate) base.sameLeaf = true
       let held = parts.slice(1)
       const clear = upright.target[2] + Math.max(0.04 * w, 0.5 * wide), inner = union(held.map(p => p.target))
-      const room = [Math.max(inner[0], clear), inner[1], inner[2], inner[3]]
+      // White stays between the foot of the part and the bar.
+      const room = [Math.max(inner[0], clear), Math.max(inner[1], cy0 + tall + CLEAR_OF_BAR * h), inner[2], inner[3]]
       // 三 in 冂 stands on the bar without a hook, as in 具; its legs keep inside the ends of the bar.
       const barred = keyOf(b) === '⿵冂三' ? this.barredStand(['⿱', b, '一'], [b, '一'], region, false)?.slice(0, -1) : null
       const legs = barred && inkAcross(barred.slice(0, 1), 1, (y0 + y1) / 2)
       if (legs) {
         const span = [legs[0], barred[0].target[1], legs[1], barred[0].target[3]], onto = [room[0], cy0 + tall / 2, Math.min(room[2], x1 - 0.12 * w), room[3]]
         held = barred.map(p => ({ ...p, target: mapped(p.target, span, onto) }))
-      } else if (inner[0] < clear) for (const p of held) p.target = mapped(p.target, inner, room)
+      } else for (const p of held) p.target = mapped(p.target, inner, room)
       return [upright, base, ...held]
     }
     if (node[0] === '⿻' && a === '⺌' && framed(b)) {
@@ -13577,11 +13633,12 @@ export class Composer {
       if (this.separate) upright.sameLeaf = true
       return [crown, upright, ...frame]
     }
-    if (node[0] === '⿵' && a === '乃' && (this.fontStyle === 'woodblock' || this.fontStyle === 'fangsong')) {
+    if (node[0] === '⿵' && a === '乃' && Object.hasOwn(SWEEP_ROOM, this.fontStyle)) {
       if (!has('乃')) return null
+      const [left, low, right, high] = SWEEP_ROOM[/** @type {'woodblock' | 'fangsong'} */ (this.fontStyle)]
       const outer = this.node('乃', region), frame = union(outer.map(p => p.target)), at = share => frame[0] + share * (frame[2] - frame[0])
       const up = share => frame[1] + share * (frame[3] - frame[1])
-      return [...outer, ...this.node(b, [at(SWEEP_ROOM[0]), up(SWEEP_ROOM[1]), at(SWEEP_ROOM[2]), up(SWEEP_ROOM[3])])]
+      return [...outer, ...this.node(b, [at(left), up(low), at(right), up(high)])]
     }
     if (node[0] === '⿴' && a === '四') {
       if (!has('四')) return null
@@ -13601,14 +13658,18 @@ export class Composer {
       return [outer, ...this.node(b, mapped([gx0 + 0.17 * gw, gy0 + 0.21 * gh, gx1 - 0.17 * gw, raised - 0.03 * gh], glyph.box, region))]
     }
     if (node[0] === '⿻' && a === '丆' && Array.isArray(b) && !b.note && b[0] === '⿱' && ['日', '曰', '田', '目'].includes(b[1])) {
-      if (this.excluded('丆') || !has('丆') && !has('一', '丿')) return null
-      const thick = this.strokeWidth('一', 1), under = y1 - thick - 0.1 * h
-      const bar = this.glyph('一').box
-      const cover = has('丆') ? [whole('丆', [x0, y0, x1, y1])]
-        : [whole('一', [x0, y1 - (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000)), x1, y1]), whole('丿', [x0 + 0.04 * w, y0, x0 + 0.56 * w, y1 - thick])]
-      if (this.separate) cover.slice(1).forEach(part => { part.sameLeaf = true })
-      return [...cover, ...this.node(b[1], [x0 + 0.16 * w, y0 + 0.36 * h, x1 - 0.16 * w, under]),
-        ...this.node(b[2], [x0 + 0.2 * w, y0, x1, y0 + 0.4 * h])]
+      if (this.excluded('丆') || !has('一', '丿')) return null
+      const thick = this.strokeWidth('一', 1), under = y1 - thick - 0.1 * h, bar = this.glyph('一').box
+      // The sweep runs straight down the middle of the part under the bar and turns left below it.
+      const sweep = this.bentSweep(t => 0.5 * w * (1 - 0.96 * Math.max(0, (t - STRAIGHT) / (1 - STRAIGHT)) ** 1.7))
+      const tallBar = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
+      const cover = [whole('一', [x0, y1 - tallBar, x1, y1]),
+        placed(sweep, sweep.box, [x0 + sweep.box[0], y0, x0 + sweep.box[2], y1 - tallBar + thick / 2], this.ink('丿'), 'glyph 丿')]
+      if (this.separate) cover[1].sameLeaf = true
+      // The stroke under the part starts left of the sweep and crosses it.
+      const foot = this.node(b[2], [x0 + 0.16 * w, y0, x1, y0 + 0.37 * h]), footBox = union(foot.map(p => p.target))
+      return [...cover, ...this.node(b[1], [x0 + 0.16 * w, y0 + 0.4 * h, x1 - 0.16 * w, under]),
+        ...foot.map(p => ({ ...p, target: mapped(p.target, footBox, [x0 + 0.16 * w, y0, x1, y0 + 0.37 * h]) }))]
     }
     return null
   }
