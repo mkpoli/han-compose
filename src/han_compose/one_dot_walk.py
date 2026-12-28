@@ -96,15 +96,28 @@ def two_dot_walk(part):
 
     def at(x, y):
         c, corner, place = part.contours[only], np.array(dot[:2]), np.array((x, y))
+        # The widths a contour states are those of its points, and `scaled` the scale drawn into both.
         return replace(c, light=place + (c.light - corner) * scale, heavy=place + (c.heavy - corner) * scale,
-                       width=c.width, weigh=None)
+                       width=c.width and (c.width[0] * scale, c.width[1] * scale), weigh=None,
+                       scaled=(c.scaled[0] * scale, c.scaled[1] * scale))
 
     pair = [at(dot[0] + RIGHT * width, top - scale * tall), at(dot[0] - LEFT * width, top - 2 * scale * tall - gap)]
-    return type(part)([new for i, c in enumerate(part.contours) if i not in walk.scraps
-                       for new in (pair if i == only else [c])])
+    # The dots stand last: a part is weighted by its first contour, which has to be one of full size.
+    return type(part)([c for i, c in enumerate(part.contours) if i != only and i not in walk.scraps] + pair)
 
 
-def seat_two_dots(parts: list) -> None:
-    """Gives two dots to the walk of `parts`, a walk and what it holds."""
-    if parts and (double := two_dot_walk(parts[0].part)) is not None:
+def seat_two_dots(parts: list) -> bool:
+    """Gives two dots to the walk of `parts`, a walk and what it holds. Returns whether it has two now."""
+    if not parts or not parts[0].part.contours:
+        return False
+    if walk_dots([c.box for c in parts[0].part.contours]) is not None:
+        return True
+    double = two_dot_walk(parts[0].part)
+    if double is not None:
         parts[0] = replace(parts[0], part=double)
+    return double is not None
+
+
+def whole_glyph(parts: list) -> str | None:
+    """The character `parts` draw whole, by its own glyph, or None."""
+    return parts[0].origin.removeprefix("glyph ") if len(parts) == 1 and parts[0].origin.startswith("glyph ") else None

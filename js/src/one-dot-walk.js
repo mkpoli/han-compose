@@ -78,14 +78,25 @@ export function twoDotWalk(part) {
   if (scale < PAIR.least) return null
   const top = Math.min(most, Math.max(dot[3], low + 2 * scale * tall + gap))
   const at = (x, y) => points => points.map((value, i) => i % 2 ? y + (value - dot[1]) * scale : x + (value - dot[0]) * scale)
-  const set = (c, move) => ({ ...c, light: move(c.light), heavy: move(c.heavy) })
+  // The widths a contour states are those of its points, and `scaled` the scale drawn into both.
+  const shrunk = pair => [pair[0] * scale, pair[1] * scale]
+  const set = (c, move) => ({ ...c, light: move(c.light), heavy: move(c.heavy), scaled: shrunk(c.scaled ?? [1, 1]),
+    ...(c.width ? { width: shrunk(c.width) } : {}) })
   const upper = at(dot[0] + PAIR.right * width, top - scale * tall), lower = at(dot[0] - PAIR.left * width, top - 2 * scale * tall - gap)
-  const contours = part.contours.flatMap((c, i) => i === only ? [set(c, upper), set(c, lower)] : walk.scraps.includes(i) ? [] : [c])
+  // The dots stand last: a part is weighted by its first contour, which has to be one of full size.
+  const contours = [...part.contours.filter((_, i) => i !== only && !walk.scraps.includes(i)), set(part.contours[only], upper), set(part.contours[only], lower)]
   return { ...makePart(contours, part.box), ...(part.reverse ? { reverse: true } : {}) }
 }
 
-/** Gives two dots to the walk of `parts`, a walk and what it holds. */
+/** Gives two dots to the walk of `parts`, a walk and what it holds. Returns whether it has two now. */
 export function seatTwoDots(parts) {
-  const double = parts[0]?.part?.contours?.length ? twoDotWalk(parts[0].part) : null
+  const { part } = parts[0] ?? {}
+  if (!part?.contours?.length) return false
+  if (walkDots(part.contours.map(c => pointsBox(c.light)))) return true
+  const double = twoDotWalk(part)
   if (double) parts[0] = { ...parts[0], part: double }
+  return Boolean(double)
 }
+
+/** The character `parts` draw whole, by its own glyph, or null. */
+export const wholeGlyph = parts => parts.length === 1 ? /^glyph (.+)$/u.exec(parts[0].origin ?? '')?.[1] ?? null : null

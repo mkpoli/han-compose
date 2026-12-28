@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { expect, test } from 'bun:test'
-import { oneDotWalk, seatOneDot, twoDotWalk, walkDots } from '../src/one-dot-walk.js'
+import { compose, createSource } from '../src/loader.js'
+import { oneDotWalk, seatOneDot, twoDotWalk, walkDots, wholeGlyph } from '../src/one-dot-walk.js'
 
 const rect = (x0, y0, x1, y1) => ({ ops: [], light: [x0, y0, x1, y0, x1, y1, x0, y1], heavy: [x0, y0, x1, y0, x1, y1, x0, y1] })
 const sweep = rect(0, 0, 1000, 400), upper = rect(40, 800, 200, 900), lower = rect(0, 600, 160, 700), held = rect(400, 200, 900, 950)
@@ -39,14 +42,28 @@ test('the strokes of the held part are never taken for the dots of the walk', ()
 })
 
 test('one dot is set twice, the upper one to the right, clear of the body and of each other', () => {
-  const box = [0, 0, 1000, 900], part = twoDotWalk({ contours: [sweep, upper, held], box })
-  const [first, second] = part.contours.slice(1, 3).map(c => [c.light[0], c.light[1], c.light[2], c.light[5]])
+  const box = [0, 0, 1000, 900], dot = { ...upper, width: [80, 60], heavy: upper.heavy.map(v => v + 10) }
+  const part = twoDotWalk({ contours: [dot, sweep, held], box })
+  const [first, second] = part.contours.slice(2).map(c => [c.light[0], c.light[1], c.light[2], c.light[5]])
   expect(part.contours).toHaveLength(4)
+  // A part is weighted by its first contour, which has to be one of full size.
+  expect(part.contours.slice(0, 2)).toEqual([sweep, held])
   expect(first[0]).toBeGreaterThan(second[0])
   expect(first[1]).toBeGreaterThan(second[3])
   expect(second[1]).toBeGreaterThan(400)
-  expect(part.contours[3]).toBe(held)
   expect(part.box).toEqual(box)
+  const scale = (first[2] - first[0]) / 160
+  for (const c of part.contours.slice(2)) {
+    expect(c.scaled).toEqual([scale, scale].map(v => expect.closeTo(v, 6)))
+    expect(c.width).toEqual([expect.closeTo(80 * scale, 6), expect.closeTo(60 * scale, 6)])
+    expect(c.heavy[0] - c.light[0]).toBeCloseTo(10 * scale, 6)
+  }
+})
+
+test('only a single own glyph counts as a whole character', () => {
+  expect(wholeGlyph([{ origin: 'glyph 近' }])).toBe('近')
+  expect(wholeGlyph([{ origin: 'learned 道' }])).toBeNull()
+  expect(wholeGlyph([{ origin: 'glyph ⻍' }, { origin: 'glyph 斤' }])).toBeNull()
 })
 
 test('a walk with two dots, dots without a walk, and a dot without room stay as they are', () => {
@@ -54,4 +71,21 @@ test('a walk with two dots, dots without a walk, and a dot without room stay as 
   expect(twoDotWalk({ contours: [sweep, upper, lower], box })).toBeNull()
   expect(twoDotWalk({ contours: [upper, lower], box })).toBeNull()
   expect(twoDotWalk({ contours: [rect(0, 0, 1000, 810), upper], box })).toBeNull()
+})
+
+const fangsong = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/fangsong-bb67056')
+test.if(existsSync(join(fangsong, 'manifest.json')))('近, whose Fangsong glyph joins the walk to 斤, is drawn from its parts for ⻍', async () => {
+  const source = createSource(async file => {
+    if (!existsSync(join(fangsong, file))) return null
+    const bytes = readFileSync(join(fangsong, file))
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await source.ready()
+  const plain = await compose(source, '⿺辶斤', { fontStyle: 'fangsong' })
+  expect(plain.origins).toEqual(['glyph 近'])
+  for (const text of ['⿺⻍斤', '⿰木⿺⻍斤']) {
+    const { origins } = await compose(source, text, { fontStyle: 'fangsong' })
+    expect(origins).not.toContain('glyph 近')
+    expect(origins.length).toBeGreaterThan(1)
+  }
 })

@@ -1,4 +1,13 @@
+import sys
+from dataclasses import replace
+from pathlib import Path
+
 import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import compose_ids
 
 from han_compose import compose
 from han_compose.one_dot_walk import (
@@ -7,6 +16,7 @@ from han_compose.one_dot_walk import (
     seat_two_dots,
     two_dot_walk,
     walk_dots,
+    whole_glyph,
 )
 
 OPS = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
@@ -52,10 +62,23 @@ def test_the_strokes_of_the_held_part_are_never_taken_for_the_dots_of_the_walk()
 
 
 def test_one_dot_is_set_twice_clear_of_the_body_and_of_each_other():
-    part = two_dot_walk(compose.Part([SWEEP, UPPER, HELD]))
-    first, second = part.contours[1].box, part.contours[2].box
-    assert len(part.contours) == 4 and part.contours[3] is HELD
+    dot = replace(UPPER, width=(80.0, 60.0), heavy=UPPER.light + 10)
+    part = two_dot_walk(compose.Part([dot, SWEEP, HELD]))
+    # A part is weighted by its first contour, which has to be one of full size.
+    assert len(part.contours) == 4 and part.contours[0] is SWEEP and part.contours[1] is HELD
+    first, second = part.contours[2].box, part.contours[3].box
     assert first[0] > second[0] and first[1] > second[3] and second[1] > 400
+    scale = (first[2] - first[0]) / 160
+    for c in part.contours[2:]:
+        assert c.scaled == pytest.approx((scale, scale)) and c.width == pytest.approx((80 * scale, 60 * scale))
+        assert c.heavy - c.light == pytest.approx(10 * scale)
+
+
+def test_only_a_single_own_glyph_counts_as_a_whole_character():
+    box, part = (0, 0, 1000, 950), compose.Part([SWEEP, UPPER])
+    assert whole_glyph([compose.Placed(part, box, box, origin="glyph 近")]) == "近"
+    assert whole_glyph([compose.Placed(part, box, box, origin="learned 道")]) is None
+    assert whole_glyph([compose.Placed(part, box, box, origin="glyph ⻍")] * 2) is None
 
 
 def test_a_walk_with_two_dots_dots_without_a_walk_and_a_dot_without_room_stay_as_they_are():
@@ -66,3 +89,13 @@ def test_a_walk_with_two_dots_dots_without_a_walk_and_a_dot_without_room_stay_as
     parts = [compose.Placed(compose.Part([SWEEP, UPPER]), box, box)]
     seat_two_dots(parts)
     assert len(parts[0].part.contours) == 3
+
+
+def test_a_glyph_that_joins_the_walk_to_what_it_holds_is_drawn_from_its_parts():
+    try:
+        composer = compose_ids._composer("fangsong")
+    except (FileNotFoundError, OSError) as missing:
+        pytest.skip(str(missing))
+    assert [p.origin for p in composer.compose("⿺辶斤")] == ["glyph 近"]
+    parts = composer.compose("⿺⻍斤")
+    assert len(parts) == 2 and walk_dots([c.box for c in parts[0].part.contours]) is not None
