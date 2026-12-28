@@ -6908,7 +6908,8 @@ export class Composer {
       }
       for (const part of inner) {
         part.fixed = true
-        part.balanceWeight = hooked.openStem || hooked.weighs
+        // Bars drawn from leg to leg keep the width their frame gives them.
+        if (!part.joined) part.balanceWeight = hooked.openStem || hooked.weighs
       }
       if (hooked.openStem && hooked.parts.length === 1 && inner.length === 1) {
         const pair = Symbol()
@@ -13460,7 +13461,7 @@ export class Composer {
     }
     const bars = derived(bar, contours), crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
     // The bars stay as thick as they are drawn.
-    crossing.fixed = true
+    crossing.fixed = crossing.joined = true
     return [...frame, crossing]
   }
 
