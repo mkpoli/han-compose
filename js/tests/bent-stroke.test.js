@@ -70,3 +70,16 @@ test('spans two parts side by side without a fall onto either', () => {
   expect(wave[1]).toBeGreaterThan(base[3])
   expect(wave[2] - wave[0]).toBeGreaterThan(0.9 * (base[2] - base[0]))
 })
+
+test('stands clear of a bar with a dot over it, and of a box beside another part', () => {
+  const box = (x0, y0, x1, y1) => ({ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1), heavy: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1), width: null })
+  const under = (...contours) => {
+    const part = { contours, box: [150, 0, 850, 720] }, lower = { part, source: part.box, target: part.box, weight: [0, 0], native: 1, origin: 'glyph 康' }
+    const groups = [bentStrokeParts(composer, WAVE, [100, 720, 900, 900]), [lower]]
+    Composer.prototype.fitUnderWave.call(composer, groups, WAVE)
+    return (drawnBox(groups[0][0])[1] - drawnBox(lower)[3]) / constants.stem[0][0]
+  }
+  expect(under(box(150, 600, 850, 660), box(460, 0, 540, 600))).toBeLessThan(0.1)
+  expect(under(box(150, 600, 850, 660), box(460, 0, 540, 600), box(470, 660, 530, 720))).toBeGreaterThan(0.6)
+  expect(under(box(150, 660, 480, 720), box(150, 300, 220, 660), box(480, 660, 850, 720), box(640, 0, 700, 720))).toBeGreaterThan(0.6)
+})

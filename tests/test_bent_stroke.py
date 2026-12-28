@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from han_compose import compose as C
 from han_compose.bent_stroke import THREE, bent_part, bent_room, bent_seat, bent_stroke
 
 FIXTURE = json.loads((Path(__file__).parents[1] / "js/tests/fixtures/bent-strokes.json").read_text(encoding="utf-8"))
@@ -31,3 +33,27 @@ def test_seats_a_dot_inside_the_upper_bowl():
     room, seat = bent_room(bent_stroke(THREE), region), bent_seat(region)
     assert room[0] < seat[0] < seat[2] < (room[0] + room[2]) / 2
     assert (room[1] + room[3]) / 2 < seat[1] < seat[3] < room[3]
+
+
+def lower(*boxes):
+    contours = []
+    for x0, y0, x1, y1 in boxes:
+        points = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], dtype=float)
+        contours.append(C.Contour(ops=[("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, light=points, heavy=points))
+    part = C.Part(contours)
+    return C.Placed(part, part.box, part.box, origin="glyph 康")
+
+
+@pytest.mark.parametrize("boxes, lands", [
+    ([(150, 600, 850, 660), (460, 0, 540, 600)], True),
+    ([(150, 600, 850, 660), (460, 0, 540, 600), (470, 660, 530, 720)], False),
+    ([(150, 660, 480, 720), (150, 300, 220, 660), (480, 660, 850, 720), (640, 0, 700, 720)], False)])
+def test_the_last_fall_lands_on_a_bar_that_is_the_top_of_its_part(boxes, lands):
+    stem = ((67, 135), (62, 113))
+    bent, under = bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)"), lower(*boxes)
+    wave = bent_part(bent, "sans", (100, 720, 900, 900), stem[0])
+    groups = [[C.Placed(wave, wave.box, wave.box, origin="chain, pen")], [under]]
+    composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name="sans")), _spaced=[])
+    C.Composer._fit_under_wave(composer, groups, bent)
+    gap = (C._ink_box(groups[0])[1] - C._ink_box(groups[1])[3]) / stem[0][0]
+    assert gap < 0.1 if lands else gap > 0.6

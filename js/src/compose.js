@@ -2489,12 +2489,14 @@ const tagOf = (object) => {
 }
 
 /** The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
- *  share of it the stroke spans, and how far its last leg reaches into the bar, in stems. */
-const WAVE_GAP = 0.55, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.77, WAVE_REACH = 0.12
+ *  share of it the stroke spans, how far its last leg reaches into the bar, in stems, and how far ink may
+ *  stand over that bar, in the width of a level stroke. */
+const WAVE_GAP = 0.8, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.77, WAVE_REACH = 0.12, WAVE_LEVEL = 0.4
 
 /** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
  *  the top of the ink at its right end, for a bar may slant. Null where that is no stroke of its own:
- *  the heads of two parts side by side (福), or the lid of a box (是). @returns {number[] | null} */
+ *  the heads of two parts side by side (福), or the lid of a box (是). Last, how far ink stands over
+ *  the bar (the dot of 康). @returns {number[] | null} */
 function topBar(group) {
   const size = 256, box = inkBounds(group), mask = fill(groupRings(group), size, box)
   const x = i => box[0] + (box[2] - box[0]) * i / size, y = k => box[3] - (box[3] - box[1]) * k / size
@@ -2518,10 +2520,29 @@ function topBar(group) {
     const edge = Math.max(bar.first, Math.round(bar.last - size * 0.03))
     let right = k
     while (right < size && !mask[right * size + edge]) right++
-    let foot = right
-    while (foot < size && mask[foot * size + edge]) foot++
-    if (bar.gap > size * 0.02 || foot - right > size * 0.2) return null
-    return [x(bar.first), y(bar.k + deep), x(bar.last + 1), y(bar.k), y(right)]
+    const top = (/** @type {number} */ i) => { let r = 0; while (r < size && !mask[r * size + i]) r++; return r }
+    // The side of a box, at either end, can stand a little in from the corner of its lid.
+    let longest = 0
+    for (let i = bar.first; i <= edge; i++) {
+      if (i > bar.first + size * 0.1 && i < Math.round(bar.last - size * 0.1)) continue
+      const from = i === edge ? right : top(i)
+      let foot = from
+      while (foot < size && mask[foot * size + i]) foot++
+      longest = Math.max(longest, foot - from)
+    }
+    if (bar.gap > size * 0.02 || longest > size * 0.2) return null
+    // The top edge along the bar against the line between its ends, which passes over a slant and over
+    // the triangle at its right end: what rises above it stands on the bar.
+    const at = (/** @type {number} */ t) => Math.floor(bar.first + (bar.last - bar.first) * t)
+    const level = (/** @type {number} */ from, /** @type {number} */ to) => {
+      const tops = []
+      for (let i = at(from); i <= at(to); i++) tops.push(top(i))
+      return tops.sort((a, b) => a - b)[tops.length >> 1]
+    }
+    const start = at(0.05), end = at(0.84), left = level(0.05, 0.18), last = level(0.74, 0.84)
+    let rise = 0
+    for (let i = start; i <= end; i++) rise = Math.max(rise, left + (last - left) * (i - start) / Math.max(1, end - start) - top(i))
+    return [x(bar.first), y(bar.k + deep), x(bar.last + 1), y(bar.k), y(right), (box[3] - box[1]) * rise / size]
   }
   return null
 }
@@ -15081,8 +15102,8 @@ export class Composer {
     // Its right end stays over the end of the bar, for the last leg to come down there.
     const left = Math.max(grown[0], bar[2] + 0.02 * (grown[2] - grown[0]) - wide)
     const box = [left, foot, left + wide, foot + high]
-    // Something over the bar (艹 of 華) stands in the way of the fall.
-    const clear = bar.length > 4 && foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
+    // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
+    const clear = bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
     const lands = endsLow(bent) && clear
     const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - this.stem0[0][0] / 2, bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }

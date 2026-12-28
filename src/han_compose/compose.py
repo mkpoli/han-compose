@@ -5597,8 +5597,8 @@ class Composer:
         foot, wide = grown[3] + gap, max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
         # Its right end stays over the end of the bar, for the last leg to come down there.
         left = max(grown[0], bar[2] + 0.02 * (grown[2] - grown[0]) - wide)
-        # Something over the bar (艹 of 華) stands in the way of the fall.
-        clear = len(bar) > 4 and foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
+        # The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
+        clear = len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
         lands = bent.ends_low and clear
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
@@ -9117,14 +9117,22 @@ class Composer:
 
 
 #: The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
-#: share of it the stroke spans, and how far its last leg reaches into the bar, in stems.
-WAVE_GAP, WAVE_GROWTH, WAVE_WIDTH, WAVE_REACH = 0.55, 1.7, 0.77, 0.12
+#: share of it the stroke spans, how far its last leg reaches into the bar, in stems, and how far ink may
+#: stand over that bar, in the width of a level stroke.
+WAVE_GAP, WAVE_GROWTH, WAVE_WIDTH, WAVE_REACH, WAVE_LEVEL = 0.8, 1.7, 0.77, 0.12, 0.4
 
 
-def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | None:
+def _first_ink(column: np.ndarray) -> int:
+    """The first row holding ink, or the number of rows."""
+    rows = np.flatnonzero(column)
+    return int(rows[0]) if len(rows) else len(column)
+
+
+def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float, float] | None:
     """The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
     the top of the ink at its right end, for a bar may slant. None where that is no stroke of its own:
-    the heads of two parts side by side (福), or the lid of a box (是)."""
+    the heads of two parts side by side (福), or the lid of a box (是). Last, how far ink stands over the
+    bar (the dot of 康)."""
     size, box = 256, _ink_box(group)
     mask = fill([ring for p in group for ring in _rings(p.part.contours, p.contours())], size, box)
     deep = math.floor(size * 0.11 + 0.5)
@@ -9149,9 +9157,28 @@ def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | 
         edge = max(first, math.floor(last - size * 0.03 + 0.5))
         below = np.flatnonzero(mask[k:, edge])
         right = k + int(below[0]) if len(below) else size
-        clear = np.flatnonzero(~mask[right:, edge].astype(bool))
-        if gap > size * 0.02 or (int(clear[0]) if len(clear) else size - right) > size * 0.2:
+        # The side of a box, at either end, can stand a little in from the corner of its lid.
+        longest = 0
+        for i in range(first, edge + 1):
+            if first + size * 0.1 < i < math.floor(last - size * 0.1 + 0.5):
+                continue
+            start = right if i == edge else _first_ink(mask[:, i])
+            clear = np.flatnonzero(~mask[start:, i].astype(bool))
+            longest = max(longest, int(clear[0]) if len(clear) else size - start)
+        if gap > size * 0.02 or longest > size * 0.2:
             return None
+        # The top edge along the bar against the line between its ends, which passes over a slant and over
+        # the triangle at its right end: what rises above it stands on the bar.
+        def at(t: float) -> int:
+            return math.floor(first + (last - first) * t)
+
+        def level(low: float, high: float) -> int:
+            tops = sorted(_first_ink(mask[:, i]) for i in range(at(low), at(high) + 1))
+            return tops[len(tops) >> 1]
+
+        start, end, left, far = at(0.05), at(0.84), level(0.05, 0.18), level(0.74, 0.84)
+        rise = max(0.0, *(left + (far - left) * (i - start) / max(1, end - start) - _first_ink(mask[:, i])
+                          for i in range(start, end + 1)))
 
         def x(i: int) -> float:
             return box[0] + (box[2] - box[0]) * i / size
@@ -9159,7 +9186,7 @@ def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | 
         def y(i: int) -> float:
             return box[3] - (box[3] - box[1]) * i / size
 
-        return x(first), y(row + deep), x(last + 1), y(row), y(right)
+        return x(first), y(row + deep), x(last + 1), y(row), y(right), (box[3] - box[1]) * rise / size
     return None
 
 
