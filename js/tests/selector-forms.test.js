@@ -37,3 +37,9 @@ it('counts the pieces of a form as the one operand they draw in separate parts',
   const labels = async text => (await draw(own, text, { separate: true })).map(p => p.leaf)
   expect(await labels(`⿲石${FORM}石`)).toEqual([0, 1, 1, 2])
 })
+
+it('draws the form in the face\'s own strokes where only another typeface has its glyph', async () => {
+  const other = character(FORM, [[300, 0, 700, 800]])
+  const parts = await draw({ ...own, [FORM]: { ...other, G: { ...other.G, v: 0 } } }, FORM)
+  expect(parts.map(p => p.d)).toEqual((await draw(own, FORM)).map(p => p.d))
+})

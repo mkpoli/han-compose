@@ -38,13 +38,19 @@ FORM = re.compile(".[\U000e0100-\U000e01ef]", re.DOTALL)
 #: Entity names, glyph names, UCV letters and parts marked unknown.
 NOT_CHARACTERS = re.compile(r"[&;A-Za-z？]")
 
-#: Forms left out after a look at their drawings: the first four fall apart in Zhuque Fangsong, and
-#: the others come out as the base character, since the faces draw that with the same components.
+#: Forms left out after a look at their drawings beside GlyphWiki's in all six faces: they fall
+#: apart, show another shape than the registered one, or come out as the base character, since the
+#: faces draw that with the same components.
 UNDRAWN = {
     "㡭\U000e0100": "the second 𢆸 shrinks beside the first",
     "襄\U000e0102": "the four parts pull apart",
     "養\U000e0105": "⿻丷𡗗 crosses strokes that stand apart",
     "𥈠\U000e0104": "the parts under 厂 collapse",
+    "喆\U000e0102": "the second 𠮷 shrinks beside the first",
+    "延\U000e0104": "drawn with 乏; the registered form joins 止 below",
+    "邦\U000e0104": "龵 comes out as 扌",
+    "葛\U000e0108": "the registered form has ⺿ over 曷, which this description leaves out",
+    "薦\U000e0102": "the registered form has ⺿, which this description leaves out",
     "俊\U000e0102": "same as 俊",
     "徵\U000e0101": "same as 徵",
     "朝\U000e0101": "same as 朝",

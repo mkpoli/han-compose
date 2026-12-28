@@ -3140,8 +3140,9 @@ export class Composer {
     if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
         (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
-    // likewise drawn from its bundled sequence, its parts cut from the face's own characters.
-    if (glyph && glyph.v === 0 && !record.s && (Object.hasOwn(EXTENSION_J, ch) || Object.hasOwn(FOOTLESS, ch))) return null
+    // likewise drawn from its bundled sequence, its parts cut from the face's own characters. So is
+    // a form with a variation selector.
+    if (glyph && glyph.v === 0 && !record.s && [EXTENSION_J, FOOTLESS, SELECTOR_FORMS].some(table => Object.hasOwn(table, ch))) return null
     if (glyph && record.sg && !glyph.sg) glyph.sg = record.sg
     // The offline Unicode shard carries the connected radical at U+2EBE.
     return glyph ?? (ch === '艹' && !this.excluded('⺾') ? this.glyphRecord('⺾') : null)

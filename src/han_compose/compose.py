@@ -4974,12 +4974,13 @@ class Composer:
         return node
 
     def _written_out(self, node: Node) -> Node:
-        """`node` with each form of `selector_forms` the font has no glyph for written out as its
-        sequence, so its parts are laid out as the same sequence written by hand is."""
+        """`node` with each form of `selector_forms` written out as its sequence, where the font has
+        no glyph for it or only a fallback of another design has, so its parts are laid out as the
+        same sequence written by hand is."""
         if isinstance(node, tuple):
             return (node[0], *(self._written_out(child) for child in node[1:]))
         sequence = selector_forms().get(node)
-        if sequence is None or node in self.exclude or self.font.glyph(node) is not None:
+        if sequence is None or node in self.exclude or (self.font.glyph(node) is not None and not self._foreign(node)):
             return node
         return self._written_out(parse(sequence))
 
