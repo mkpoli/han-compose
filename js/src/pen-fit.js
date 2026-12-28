@@ -125,10 +125,10 @@ export function settleSeams(spaced, out) {
     const key = [a, b].map(group => group.map((/** @type {any} */ p) => drawn.get(p)).join()).join('|')
     if (seen.has(key)) continue
     seen.add(key)
-    const over = turned(a, b, axis), sides = (axis === 0) !== over ? [1, -1] : [-1, 1]
+    const sides = (axis === 0) !== turned(a, b, axis) ? [1, -1] : [-1, 1]
     let gap = inkGap(a, b)
-    if (axis === 1 && !over && b.length === 1 && loneUpright(b[0])) {
-      if (gap > 0 && gap < JOIN.reach) reach(b, 1, 1, gap + JOIN.into)
+    if (axis === 1 && b.length === 1 && loneUpright(b[0])) {
+      if (gap > 0 && gap < JOIN.reach) reach(b, 1, sides[1], gap + JOIN.into)
       continue
     }
     for (let pass = 0; axis === 0 && gap < SEAM.tight && pass < 3; pass++) for (const [group, other, side] of /** @type {[any[], any[], number][]} */ ([[a, b, sides[0]], [b, a, sides[1]]])) {

@@ -73,6 +73,13 @@ describe('Pen seats', () => {
     expect(stem.target.map(Math.round)).toEqual([480, -80, 540, 414])
   })
 
+  test('a lone upright of a stack turned round reaches the stroke under it', () => {
+    const flips = [{ x: true, y: true, about: [500, 350] }]
+    const lid = { ...bar(100, 400, 900, 700), flips }, stem = { ...bar(480, -80, 540, 360), flips }
+    settleSeams([[1, [lid], [stem]]], [lid, stem])
+    expect(drawnBox(stem).map(Math.round)).toEqual([460, 286, 520, 780])
+  })
+
   test('a part squeezed below its proportions takes width back inside its stack', () => {
     for (const [tall, wider] of [[600, true], [300, false]]) {
       const lid = bar(100, 640, 900, 800), low = bar(0, 0, 600, 600, [400, 20, 700, 20 + tall])
