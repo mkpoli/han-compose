@@ -49,5 +49,23 @@ describe('the same surround inside a stack', () => {
   it('keeps a part under which a foot is drawn out, and a described part', () => {
     expect(nested(['両', '林'], { swept: outerOf('両'), held: [500, 200, 950, 650] })).not.toBe('row')
     expect(nested(['両', ['⿰', '木', '木']])).not.toBe('row')
+
+describe('the boxes of a surround before it is drawn', () => {
+  const sketch = (/** @type {boolean} */ row) => {
+    const c = new Composer(/** @type {any} */ ({ manifest: { constants, spelled: [], style: 'sans', stem: [[60, 60], [60, 60]] },
+      layout: null, places: () => [], rec: () => null, hosts: () => [] }), { fontStyle: 'sans' })
+    Object.assign(c, {
+      node: () => [],
+      compose(/** @type {string} */ _sequence) { if (row) /** @type {any} */ (this).footlessRow(['両', '林'], box); return [] },
+    })
+    return c.sketch('⿺両林').map(leaf => leaf.box)
+  }
+  it('stand side by side where the drawing sets a row', () => {
+    const [outer, inner] = sketch(true)
+    expect(outer[2]).toBeLessThanOrEqual(inner[0])
+  })
+  it('stay one inside the other where it does not', () => {
+    const [outer, inner] = sketch(false)
+    expect(outer[2]).toBeGreaterThanOrEqual(inner[2])
   })
 })

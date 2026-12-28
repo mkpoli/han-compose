@@ -4652,7 +4652,7 @@ export class Composer {
     // As `compose` draws it: laid out in the whole face, then carried into what the marks leave.
     const frame = this.face.slice(), face = this.faceBeside(marks)
     const yuLeaves = new Set()
-    const leaves = this.sketched(sequence, yuLeaves)
+    const leaves = this.sketched(sequence, yuLeaves, this.rowsDrawn(sequence, marks))
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
     if (yuLeaves.size || /⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
       const editable = Object.create(this)
@@ -4681,8 +4681,25 @@ export class Composer {
     return fitted.scale < 1 ? fitted.face : frame
   }
 
-  /** The leaves of `sequence` laid out in the current face. */
-  sketched(sequence, yuLeaves = null) {
+  /** The lower-left surrounds of `sequence` that are drawn as a row (`footlessRow`), by their keys.
+   *  Whether one is depends on the glyph drawn for its outer part, so the drawing is asked.
+   *  @param {string} sequence @param {string} marks @returns {Set<string>} */
+  rowsDrawn(sequence, marks) {
+    const rows = new Set()
+    if (!sequence.includes('⿺')) return rows
+    const editable = Object.create(this)
+    editable.separate = true
+    editable.footlessRows = rows
+    try {
+      editable.compose(sequence, marks)
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+    }
+    return rows
+  }
+
+  /** The leaves of `sequence` laid out in the current face, the surrounds in `rows` side by side. */
+  sketched(sequence, yuLeaves = null, rows = new Set()) {
     const editable = Object.create(this)
     editable.separate = true
     const partitioned = this.leafCutSketch(sequence)
@@ -4750,6 +4767,7 @@ export class Composer {
         return
       }
       if (!Array.isArray(node)) { out.push({ index: out.length, box: region, empty: isEmpty(node) }); return }
+      if (node[0] === '⿺' && rows.has(keyOf(node))) { walk(['⿰', ...node.slice(1)], region, atRoot); return }
       const counters = this.counterInFrame(node, region, !atRoot)
       if (counters) {
         for (const p of counters) out.push({ index: out.length, box: p.target, empty: false })
@@ -10594,6 +10612,7 @@ export class Composer {
   /** A lower-left surround whose outer glyph has no foot to draw out under the other part: the two
    *  stand side by side. The row's clearance belongs to the enclosure. */
   footlessRow(children, region) {
+    this.footlessRows?.add(keyOf(['⿺', ...children]))
     const count = this.columns.length
     const pair = this.node(['⿰', ...children], region)
     this.columns.length = count
