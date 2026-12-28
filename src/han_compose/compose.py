@@ -4416,7 +4416,7 @@ class Composer:
 
     def _left_frames(self, op: str, entries: list[tuple]) -> dict[str, Host]:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
-        the strokes of the part they hold are taken out: Zhuque Fangsong joins 衣 to 𢦏 in 裁 and 火 to
+        the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
         屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
         found: dict[str, Host] = {}
         read = 0
@@ -7915,7 +7915,7 @@ class Composer:
         placed = [k for name in names for k in self._places.get(name, ())]
         # What a frame's uncut hosts leave (`_left_frames`) is read only where no cut serves.
         for place, written, last in [(*k, last) for last in (False, True) for k in placed]:
-            if last and best is not None:
+            if last and best is not None and not best[3]:
                 break
             left = None
             if last:
@@ -7947,10 +7947,10 @@ class Composer:
                     continue
                 stretch = self._stretch(piece.box, region)
                 if stretch <= STRETCH and (best is None or stretch < best[0]):
-                    best = (stretch, piece, char)
+                    best = (stretch, piece, char, last)
         if best is None:
             return None
-        _, piece, char = best
+        _, piece, char, _ = best
         return Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")
 
     def _unhosted(self, tree: Node) -> bool:

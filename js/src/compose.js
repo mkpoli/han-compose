@@ -5068,7 +5068,7 @@ export class Composer {
   }
 
   /** For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when the
-   *  strokes of the part they hold are taken out: Zhuque Fangsong joins 衣 to 𢦏 in 裁 and 火 to 屵 in
+   *  strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to 屵 in
    *  炭, which leaves these frames no cut of their own. Only the first few are read. */
   leftFrames(written, place) {
     const op = place.slice(0, -1), out = []
@@ -5076,10 +5076,8 @@ export class Composer {
     let read = 0
     for (const h of this.hostsOf(written, place, true)) {
       if (h.v !== 1 || h.d || h.op !== op || h.i !== 0 || h.ok?.length !== 1 || this.cutOf(h) || this.excluded(h.h)) continue
-      if (!this.framesLeft.has(h.h)) {
-        if (read++ === FRAMES_READ) break
-        this.framesLeft.set(h.h, this.frameLeft(h))
-      }
+      if (read++ === FRAMES_READ) break
+      if (!this.framesLeft.has(h.h)) this.framesLeft.set(h.h, this.frameLeft(h))
       const entry = this.framesLeft.get(h.h)
       if (entry && out.push(entry) === FRAMES_ENOUGH) break
     }
@@ -5109,9 +5107,10 @@ export class Composer {
    *  count; null for an entry the composer could not cut. An entry carries its piece's outlines
    *  (`p`), or the indices of the host glyph's contours it keeps (`k`). */
   cutOf(h) {
+    // What a host leaves is read from its own glyph, whatever the export cut from it.
+    if (h.left) return { box: h.b, count: h.left.contours.length }
     // A cut only a parity drawing made, under its exclusion, is no cut for a sequence typed whole.
     if (h.pc && !this.exclude.size) return null
-    if (h.left) return { box: h.b, count: h.left.contours.length }
     if (h.p) return { box: h.b, count: h.p.length }
     if (h.k) return { box: h.b, count: h.k.length }
     return null
@@ -11734,7 +11733,7 @@ export class Composer {
     const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierce(node.slice(1), region)
     // What a frame's uncut hosts leave (`leftFrames`) is read only where no cut serves.
     for (const [name, left] of [...names.map(n => [n, false]), ...names.map(n => [n, true])]) {
-      if (left && best) break
+      if (left && best && !best[1].left) break
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
         if (pierced && place.endsWith('0') && place[0] in this.ENCLOSE) continue

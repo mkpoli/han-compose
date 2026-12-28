@@ -232,7 +232,7 @@ def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
 
     def less(char, held):
         asked.append((char, held))
-        return left if held == "衣" else None
+        return left if held == "木" else None
 
     c = SimpleNamespace(
         exclude=set(), font=SimpleNamespace(own=lambda _: True, glyph=lambda _: glyph), _frames_left={},
@@ -241,12 +241,12 @@ def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
         _memo=lambda store, name, compute: store.setdefault(name, compute()),
     )
     c._frame_left = lambda char, held: C.Composer._frame_left(c, char, held)
-    entries = [("裁", ("⿹", "𢦏", "衣"), (), 0), ("哉", ("⿹", "𢦏", "口"), (), 0),
+    entries = [("栽", ("⿹", "𢦏", "木"), (), 0), ("哉", ("⿹", "𢦏", "口"), (), 0),
                ("鐵", ("⿰", "釒", ("⿹", "𢦏", "呈")), (1,), 0)]
     found = C.Composer._left_frames(c, "⿹", entries)
-    assert list(found) == ["裁"]
-    assert found["裁"].pieces == [left] and found["裁"].whole and found["裁"].frame == glyph.box
+    assert list(found) == ["栽"]
+    assert found["栽"].pieces == [left] and found["栽"].whole and found["栽"].frame == glyph.box
     # A host that holds the frame deeper is not read, nor one that can be cut.
-    assert asked == [("裁", "衣"), ("哉", "口")]
+    assert asked == [("栽", "木"), ("哉", "口")]
     c._host_node = lambda char, tree, path: object()
     assert C.Composer._left_frames(c, "⿹", entries) == {}
