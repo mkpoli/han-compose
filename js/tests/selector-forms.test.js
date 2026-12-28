@@ -32,3 +32,8 @@ it('keeps the glyph a face has for the form', async () => {
 it('refuses a form it has no sequence for instead of drawing the plain character', async () => {
   await expect(draw(own, '⿰石巷\u{E0102}')).rejects.toThrow('No glyph or sequence draws 巷\u{E0102}.')
 })
+
+it('counts the pieces of a form as the one operand they draw in separate parts', async () => {
+  const labels = async text => (await draw(own, text, { separate: true })).map(p => p.leaf)
+  expect(await labels(`⿲石${FORM}石`)).toEqual([0, 1, 1, 2])
+})

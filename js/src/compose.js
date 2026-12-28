@@ -4118,6 +4118,8 @@ export class Composer {
     const seq = typeof node === 'string' && !seen.has(node) ? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
+    // Drawn in separate parts, a form is still the one operand its sequence writes.
+    if (this.separate && Object.hasOwn(SELECTOR_FORMS, node)) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
   }
 
