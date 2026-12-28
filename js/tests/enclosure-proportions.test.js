@@ -308,6 +308,19 @@ it('takes a frame no host can be cut for from what a host leaves without the par
   expect(unnamed.leftFrames('𢦏', '⿹0')).toEqual([])
 })
 
+it('takes of the frames hosts leave the closest that opens as far as the part it holds', () => {
+  const box = [0, 0, 1000, 1000], c = Object.assign(Object.create(Composer.prototype), { C: { STRETCH: 2 }, ink: () => 1 })
+  const piece = { box, contours: [] }, found = (h, left = piece) => [0, { record: { h, left }, piece }]
+  const rooms = { 虎: [200, 0, 1000, 350], 膚: [200, 0, 1000, 600], 慮: [200, 0, 1000, 300] }
+  c.room = (_, [outer]) => rooms[outer.origin.slice(-1)]
+  const take = (names, held) => { c.ranked = () => names; return c.openFrame('⿸', ['虍', '言'], box, held, box, true)?.record.h }
+  expect(take([found('虎'), found('膚')], [300, 0, 900, 340])).toBe('虎')
+  expect(take([found('虎'), found('膚')], [300, 0, 900, 700])).toBe('膚')
+  // Where none opens far enough the widest serves, and a sound cut is none of these frames.
+  expect(take([found('慮'), found('虎')], [300, 0, 900, 900])).toBe('虎')
+  expect(take([found('膚', undefined)].map(([s, f]) => [s, { ...f, record: { h: '膚' } }]), [300, 0, 900, 700])).toBeUndefined()
+})
+
 it('cuts a designed form as all that stays without a named part', async () => {
   const src = await makeSource('邊', { 邊: character('邊', [[40, -80, 960, 100], [300, 200, 900, 840]]) })
   const c = new Composer(src.store(), { fontStyle: 'fangsong' })

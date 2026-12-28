@@ -2249,6 +2249,8 @@ const FALLBACK_IDS = { '𢀛': '⿱工口' }
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
+// A frame left by a host opens far enough where this share of the held part's box lies in its opening.
+const FRAME_OPEN = 0.6
 const DESIGNED_CUTS = {
   氵: ['𭰲', {
     '500f4b5545915759a7c2ee1fb7ac57de5a7a27df76c921e72ad4faa87e6d4670': [0, 1, 2],
@@ -5095,6 +5097,20 @@ export class Composer {
       if (out.length) break
     }
     return out
+  }
+
+  /** Of the frames hosts leave (`leftFrames`), the closest that opens as far as the box the part it holds
+   *  is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part like 言. */
+  openFrame(op, children, box, held, region, isPlaced) {
+    let best = null, most = 0
+    for (const [, found] of this.ranked(op, 0, children[0], children.slice(1), box, isPlaced)) {
+      if (!found.record.left || stretchOf(found.piece.box, box) > this.C.STRETCH) continue
+      const room = this.room(op, [placed(found.piece, found.piece.box, box, this.ink(found.record.h), `learned ${found.record.h}`)], region)
+      const share = room ? within(held, room) : 0
+      if (share >= FRAME_OPEN) return found
+      if (share > most) [best, most] = [found, share]
+    }
+    return best
   }
 
   /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
@@ -9694,6 +9710,7 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      if (i === 0 && part?.record.left && boxes[1]) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
       if (part && child === '円' && this.yenFits(box)) part = null
       if (!part && child === '円' && op === '⿱' && i === 1 && !region && this.glyphRecord('靑')?.v === 1 && !this.yenFits(box)) {
         // With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.
