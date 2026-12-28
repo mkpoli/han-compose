@@ -60,8 +60,9 @@ def test_a_sequence_that_names_the_plain_character_is_composed() -> None:
     assert "⿱共㔾" in composer.spelled
 
 
-def test_a_sequence_that_names_the_plain_character_through_a_part_is_composed() -> None:
+def test_a_sequence_that_names_the_plain_character_through_a_part_is_composed(monkeypatch: pytest.MonkeyPatch) -> None:
     form = "前\U000e0101"
+    monkeypatch.setattr(compose, "selector_forms", lambda: {form: "⿱䒑⿰月刂"})
     composer = composer_of(["前", "刖"], named={"⿰月刂": "刖", "⿱䒑刖": "前"})
     composer._forms_written_out(form)
     assert "⿱䒑⿰月刂" in composer.spelled
