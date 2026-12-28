@@ -9177,8 +9177,16 @@ def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float, fl
             return tops[len(tops) >> 1]
 
         start, end, left, far = at(0.05), at(0.84), level(0.05, 0.18), level(0.74, 0.84)
-        rise = max(0.0, *(left + (far - left) * (i - start) / max(1, end - start) - _first_ink(mask[:, i])
-                          for i in range(start, end + 1)))
+        rise = 0.0
+        for i in range(start, last + 1):
+            top = _first_ink(mask[:, i])
+            over = left + (far - left) * (i - start) / max(1, end - start) - top
+            # Over the right end only what stands free of the bar counts: the triangle there is the bar's own.
+            if i > end:
+                clear = np.flatnonzero(~mask[top:, i].astype(bool))
+                if (int(clear[0]) if len(clear) else size - top) >= over:
+                    continue
+            rise = max(rise, over)
 
         def x(i: int) -> float:
             return box[0] + (box[2] - box[0]) * i / size

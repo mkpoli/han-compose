@@ -2541,7 +2541,16 @@ function topBar(group) {
     }
     const start = at(0.05), end = at(0.84), left = level(0.05, 0.18), last = level(0.74, 0.84)
     let rise = 0
-    for (let i = start; i <= end; i++) rise = Math.max(rise, left + (last - left) * (i - start) / Math.max(1, end - start) - top(i))
+    for (let i = start; i <= bar.last; i++) {
+      const first = top(i), over = left + (last - left) * (i - start) / Math.max(1, end - start) - first
+      // Over the right end only what stands free of the bar counts: the triangle there is the bar's own.
+      if (i > end) {
+        let foot = first
+        while (foot < size && mask[foot * size + i]) foot++
+        if (foot - first >= over) continue
+      }
+      rise = Math.max(rise, over)
+    }
     return [x(bar.first), y(bar.k + deep), x(bar.last + 1), y(bar.k), y(right), (box[3] - box[1]) * rise / size]
   }
   return null

@@ -81,5 +81,7 @@ test('stands clear of a bar with a dot over it, and of a box beside another part
   }
   expect(under(box(150, 600, 850, 660), box(460, 0, 540, 600))).toBeLessThan(0.1)
   expect(under(box(150, 600, 850, 660), box(460, 0, 540, 600), box(470, 660, 530, 720))).toBeGreaterThan(0.6)
+  expect(under(box(150, 540, 850, 600), box(460, 0, 540, 540), box(750, 650, 780, 720))).toBeGreaterThan(0.6)
+  expect(under(box(150, 540, 850, 600), box(460, 0, 540, 540), box(780, 600, 830, 660))).toBeLessThan(0.1)
   expect(under(box(150, 660, 480, 720), box(150, 300, 220, 660), box(480, 660, 850, 720), box(640, 0, 700, 720))).toBeGreaterThan(0.6)
 })
