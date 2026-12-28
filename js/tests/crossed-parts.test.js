@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { Composer } from '../src/compose.js'
+import { Composer, LookupError } from '../src/compose.js'
 import { placed } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 
@@ -60,4 +60,10 @@ test('the stem of 爾 reaches the bar over it, and the head of 舟 stands on its
 
 test('a tiny cell keeps the ordinary layout', () => {
   expect(composer().crossedParts(['⿺', '丄', '目'], ['丄', '目'], [0, 0, 60, 60])).toBeNull()
+})
+
+test('a face without a stroke the layout needs keeps the ordinary layout', () => {
+  const lacking = composer()
+  lacking.node = () => { throw new LookupError('no 𠃊') }
+  expect(lacking.crossedParts(['⿺', '丄', '木'], ['丄', '木'], [0, 0, 1000, 1000])).toBeNull()
 })

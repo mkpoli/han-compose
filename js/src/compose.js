@@ -981,6 +981,10 @@ function sideHalves(node) {
   return [[node[0], ...node.slice(1).map(row => row[1])], [node[0], ...node.slice(1).map(row => row[2])]]
 }
 
+/** Where a stack writes 三 in 冂 with a 一 right under it (the body of 具), or -1.
+ *  @param {any[]} children */
+const barredBody = children => children.findIndex((child, i) => Array.isArray(child) && !child.note && keyOf(child) === '⿵冂三' && children[i + 1] === '一')
+
 /** The two operands of an overlay read as frames crossed by bars, or null. A character that is
  *  frames and bars already (册) counts its own bars among them: `whole` names it.
  *  @param {any[]} children */
@@ -5073,6 +5077,10 @@ export class Composer {
     if (written.includes('𤣥')) {
       list = list.filter(h => h.h !== '𥩚')
     }
+    // The cut of 鬲's foot out of 鷊 takes two dots of 鳥 along.
+    if (written === '⿵冈丅' && this.fontStyle === 'regular') {
+      list = list.filter(h => h.h !== '鷊')
+    }
     // 䏕 holds 王 in its J form only; Sans and Serif draw 壬, as in its G, K and T forms.
     if (written === '王' && (this.fontStyle === 'sans' || this.fontStyle === 'serif')) {
       list = list.filter(h => h.h !== '䏕')
@@ -6766,7 +6774,7 @@ export class Composer {
     const flankingPair = op === '⿲' && children.length === 3
       && typeof children[0] === 'string' && typeof children[2] === 'string'
       && Boolean(this.bySequence(keyOf(['⿰', children[0], children[2]])))
-    if (regroup && this.hosted && !flankingPair && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
+    if (regroup && this.hosted && !flankingPair && barredBody(children) < 0 && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
       // Few characters hold a part in the middle of three, so it often has no host and its whole
       // glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands have hosts
@@ -13456,17 +13464,24 @@ export class Composer {
     return [...frame, crossing]
   }
 
+  /** `node` laid out from its parts, never as one piece out of a character that holds it whole. */
+  apart(node, region) {
+    const key = keyOf(node), known = this.spelled.has(key)
+    this.spelled.add(key)
+    try { return this.node(node, region) } finally { if (!known) this.spelled.delete(key) }
+  }
+
   /** The body of 具 and 眞 in a stack: 三 in 冂 with a 一 right under it, whose legs stand on that bar. The frame
    *  is the face's 𠀃 without the ends of its base, which has no hook and leaves the bar its reach on both
    *  sides. Null for any other node, or where the face has no such frame. */
   barredStand(node, children, region, atRoot) {
     if (node.note || (node[0] !== '⿱' && node[0] !== '⿳')) return null
-    const at = children.findIndex((child, i) => Array.isArray(child) && !child.note && keyOf(child) === '⿵冂三' && children[i + 1] === '一')
+    const at = barredBody(children)
     if (at < 0 || ['冂', '三', '一', '𠀃'].some(ch => this.excluded(ch))) return null
     // A face without 𠀃 or 且 has no such frame, and one beside it (且) could be taken for it.
     if (!this.glyph('𠀃') && !this.standFrame(region) || children.some(child => keyOf(child).includes('𠀃'))) return null
     const stand = ['⿴', '𠀃', '三'], kept = [...children.slice(0, at), stand, ...children.slice(at + 2)]
-    const parts = kept.length === 1 ? this.node(stand, region) : this.node([kept.length === 2 ? '⿱' : '⿳', ...kept], region, atRoot)
+    const parts = kept.length === 1 ? this.apart(stand, region) : this.node([kept.length === 2 ? '⿱' : '⿳', ...kept], region, atRoot)
     const found = parts.findIndex((p, i) => p.origin === 'glyph 𠀃' && parts[i + 1]?.origin === 'glyph 一')
     if (found < 0 || parts[found].flips?.length) return null
     const frame = parts[found], lone = placed(frame.part, frame.part.box, frame.part.box), [x0, y0, x1, y1] = frame.part.box
@@ -13545,8 +13560,16 @@ export class Composer {
    *  a frame that holds something (舟), 丄 with its stem at the left of what it carries (眞), ⺌ on a frame
    *  with its stem down through it (爾), and 丆 with its bar on what its sweep runs through (更); and the two
    *  frames whose own strokes leave no plain room, 乃 and 四. Null for any
-   *  other node. */
+   *  other node, and where the face lacks a stroke the layout needs. */
   crossedParts(node, children, region) {
+    try { return this.crossedLayout(node, children, region) } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      return null
+    }
+  }
+
+  /** The layout of `crossedParts`. */
+  crossedLayout(node, children, region) {
     if (node.note || children.length !== 2) return null
     const [a, b] = children, [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
     // Strokes of their full width leave no room between them in a tiny cell.
@@ -13587,7 +13610,7 @@ export class Composer {
     }
     if (node[0] === '⿺' && a === '丄') {
       if (!has('一', '丨') || this.excluded('丄')) return null
-      const parts = this.node(['⿺', '𠃊', b], region), corner = parts[0]
+      const parts = this.apart(['⿺', '𠃊', b], region), corner = parts[0]
       if (parts.length < 2) return null
       const bar = this.glyph('一').box, stem = this.glyph('丨').box, [cx0, cy0, cx1, cy1] = corner.target
       const wide = (stem[2] - stem[0]) * Math.min(1, Math.sqrt(w / 1000)), tall = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
@@ -13614,7 +13637,6 @@ export class Composer {
       if (dots.length !== 2) return null
       const cap = derived(glyph, dots), brow = y1 - CROWN_SHARE * h, stem = this.glyph('丨').box
       const half = (stem[2] - stem[0]) * Math.min(1, Math.sqrt(w / 1000)) / 2, at = (x0 + x1) / 2
-      // What stands on both sides of the stem (㸚) keeps to its own half.
       // What it holds stands on both sides of the stem; anything else is an ordinary ⺌ on a frame.
       let held = b[2] === '㸚' ? CROSSES : b[2]
       if (typeof held === 'string') try { held = this.parse(this.sequenceOf(held) ?? '') } catch { return null }
@@ -13624,7 +13646,7 @@ export class Composer {
       const gap = 0.6 * half, columns = [[room[0], at - half - gap], [at + half + gap, room[2]]]
       // Rows of one part (the crosses of 㸚) are of one size.
       const frame = [...lid, ...sides.flatMap((side, i) => {
-        const [from, to] = columns[i], rows = Array.isArray(side) && side.slice(1).every(row => row === side[1]) ? side.slice(1) : [side]
+        const [from, to] = columns[i], rows = Array.isArray(side) && !side.note && (side[0] === '⿱' || side[0] === '⿳') && side.slice(1).every(row => keyOf(row) === keyOf(side[1])) ? side.slice(1) : [side]
         const tall = (room[3] - room[1]) / rows.length
         return rows.flatMap((row, k) => this.node(row, [from, room[3] - (k + 1) * tall + (k < rows.length - 1 ? 0.12 * tall : 0), to, room[3] - k * tall]))
       })]
@@ -13660,11 +13682,14 @@ export class Composer {
     if (node[0] === '⿻' && a === '丆' && Array.isArray(b) && !b.note && b[0] === '⿱' && ['日', '曰', '田', '目'].includes(b[1])) {
       if (this.excluded('丆') || !has('一', '丿')) return null
       const thick = this.strokeWidth('一', 1), under = y1 - thick - 0.1 * h, bar = this.glyph('一').box
+      // Under a thick bar in a low cell no room is left for the part.
+      if (under < y0 + 0.6 * h) return null
       // The sweep runs straight down the middle of the part under the bar and turns left below it.
       const sweep = this.bentSweep(t => 0.5 * w * (1 - 0.96 * Math.max(0, (t - STRAIGHT) / (1 - STRAIGHT)) ** 1.7))
       const tallBar = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
-      const cover = [whole('一', [x0, y1 - tallBar, x1, y1]),
-        placed(sweep, sweep.box, [x0 + sweep.box[0], y0, x0 + sweep.box[2], y1 - tallBar + thick / 2], this.ink('丿'), 'glyph 丿')]
+      const lid = whole('一', [x0, y1 - tallBar, x1, y1]), hung = inkAcross([lid], 0, x0 + 0.5 * w)
+      // The sweep hangs from the top of the bar, which slants in the brush faces.
+      const cover = [lid, placed(sweep, sweep.box, [x0 + sweep.box[0], y0, x0 + sweep.box[2], hung?.[1] ?? y1 - tallBar + thick / 2], this.ink('丿'), 'glyph 丿')]
       if (this.separate) cover[1].sameLeaf = true
       // The stroke under the part starts left of the sweep and crosses it.
       const foot = this.node(b[2], [x0 + 0.16 * w, y0, x1, y0 + 0.37 * h]), footBox = union(foot.map(p => p.target))
