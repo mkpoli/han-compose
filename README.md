@@ -38,8 +38,8 @@ and that of ⿵ from left to right, follow section 6.6 of the
 [Bai-IDS introduction](https://nightfurysl2001.github.io/bai-ids/#6.6); the rest extends it.
 
 ㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
-Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
-the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
+A number says which of several goes, from 0 in writing order: ㇯[0]日一 removes the middle bar and
+㇯[1]日一 the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
 to masking the second operand.
 
 Marks written after a sequence are drawn

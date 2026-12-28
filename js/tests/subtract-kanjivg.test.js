@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
-import { strokesOf } from '../src/subtract.js'
+import { listing, namedStrokes, strokesOf } from '../src/subtract.js'
 
 // Three strokes of 兵: a bar, a stem and a dot at the lower right.
 const soldier = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [700, 0, 800, 100]])
@@ -222,7 +222,7 @@ describe('a subtraction KanjiVG names', () => {
     const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
     const lo = Object.fromEntries([0, 1, 2].map(k => [`㇐@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
     const drawn = await compose(sourceOver(null, { ...bars, G: { ...bars.G, lo } }), '㇯兵二')
-    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '㇐[3]㇐[2]' }])
+    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '㇐[2]㇐[1]' }])
     expect(drawn.d.match(/M/g)).toHaveLength(1)
   })
 
@@ -331,14 +331,48 @@ describe('a subtraction KanjiVG names', () => {
     expect(cut.approximate ?? []).not.toContain('㇯')
     expect(cut.d).toBeTruthy()
 
-    // 1-based indexed lookup via alias (`一@1` -> `㇐@1`) uses contour-only `u: [1, 2]`.
-    const indexed = await compose(source, '㇯[1]兵一')
+    // The index counts from 0: the first is `㇐@1` in the export (via `一@1`), which uses contour-only `u: [1, 2]`.
+    const indexed = await compose(source, '㇯[0]兵一')
     expect(indexed.origins).toEqual(['glyph 兵'])
     expect(indexed.approximate ?? []).not.toContain('㇯')
     expect(indexed.d).toBeTruthy()
 
     // An index with no such stroke leaves the character whole.
-    const missing = await compose(source, '㇯[2]兵一')
+    const missing = await compose(source, '㇯[1]兵一')
     expect(missing.approximate).toContain('㇯')
+  })
+
+  it('takes no other stroke where the numbered one has no cut', () => {
+    const contours = [0, 1, 2].map(x => [[x * 100, 0], [x * 100 + 50, 0], [x * 100 + 50, 800], [x * 100, 800]])
+    const names = listing({ lo: { '㇑@2': { u: [0, 2] }, '㇑@3': { u: [0, 1] } } }, 3, () => [])
+    expect(namedStrokes(names, ['㇑'], contours, { index: 1 })).toBe(null)
+    expect(namedStrokes(names, ['㇑'], contours, { index: 2 })?.map(at => at.touches)).toEqual([[1]])
+    expect(namedStrokes(names, ['㇑'], contours, { index: 2, allowed: () => false })).toBeNull()
+  })
+
+  it('reads a written 0 as the first even where a bare ㇯ takes the second', async () => {
+    // 車 has two uprights, and a bare ㇯車丨 is its spine: the second.
+    const bars = character('兵', [[100, 100, 200, 760], [400, 100, 500, 760], [700, 100, 800, 760]])
+    const lo = { '㇑': { u: [0, 2] }, '㇑@2': '㇑', '丨': '㇑', '丨@2': '㇑' }
+    const source = sourceOver(null, { ...bars, G: { ...bars.G, lo } })
+    const [bare, first, second] = await Promise.all(['㇯兵丨', '㇯[0]兵丨', '㇯[1]兵丨'].map(q => compose(source, q)))
+    expect(second.d).toBe(bare.d)
+    expect(first.d).toBe((await compose(source, '兵')).d)
+    expect(first.approximate).toContain('㇯')
+    // The whole glyph stands for the subtraction, and is one leaf of it as any other result is.
+    const layers = await Promise.all(['㇯[0]兵丨', '㇯[1]兵丨'].map(q => compose(source, q, { separate: true })))
+    expect(layers.map(d => d.parts.map(p => p.leaf))).toEqual([[0], [0]])
+  })
+
+  it('takes the numbered stroke of the whole character, whatever its description names', async () => {
+    const strokes = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
+    const lo = Object.fromEntries([0, 1, 2].map(k => [`㇐@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
+    const source = sourceOver(null, { ...strokes, s: '⿱一八', G: { ...strokes.G, lo } })
+    const drawn = await Promise.all([0, 1, 2].map(k => compose(source, `㇯[${k}]兵一`)))
+    // The bars stand at 700, 400 and 100: each index leaves the other two.
+    const left = await Promise.all([0, 1, 2].map(k => compose(sourceOver({ 八: [k] }, strokes), '㇯兵八')))
+    expect(drawn.map(d => d.d)).toEqual(left.map(d => d.d))
+    expect(new Set(drawn.map(d => d.d)).size).toBe(3)
+    for (const d of drawn) expect(d.approximate ?? []).not.toContain('㇯')
   })
 })

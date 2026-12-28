@@ -215,7 +215,7 @@ export function listing(record, count, outlines) {
  * that name, else the last of several, else a near one. Null where one of them is not named.
  * Of several strokes, the later ones are those nearest the one found first: a part stands together.
  * @param {ReturnType<typeof listing>} names @param {string[]} wanted @param {any[]} contours The glyph's.
- * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean, index?: number }} [options] `first` takes the first of several, `index` the one so numbered or none.
+ * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean, index?: number }} [options] `first` takes the first of several, `index` the one so numbered from one, or none.
  */
 export function namedStrokes(names, wanted, contours, { allowed = () => true, first = false, index = 0 } = {}) {
   const used = new Set(), out = []
@@ -225,17 +225,21 @@ export function namedStrokes(names, wanted, contours, { allowed = () => true, fi
   let near = null
   /** @template {{ touches: number[], cut: any[] | null }} T @param {T[]} found @returns {T} */
   const chosen = found => {
-    if (index) return found[index - 1]
     if (found.length < 2 || !near) return first ? found[0] : found[found.length - 1]
     const [x, y] = near, away = found.map(at => { const [a, b] = names.middle(at, contours); return Math.hypot(a - x, b - y) })
     return found[away.indexOf(Math.min(...away))]
   }
   for (const stroke of wanted) {
     const free = (/** @type {string} */ name) => names.all(name).filter(at => allowed(at.touches) && !used.has(idOf(at)))
+    /** The one the export numbers so, or the only one of its name. */
+    const numbered = (/** @type {string} */ name) => {
+      const held = names.at(`${name}@${index}`)
+      if (held) return allowed(held.touches) ? [held] : []
+      return index === 1 && !Array.from({ length: 24 }, (_, k) => names.at(`${name}@${k + 1}`)).some(Boolean) ? free(name) : []
+    }
     const pick = (/** @type {string[]} */ list, /** @type {boolean} */ like) => {
       for (const name of list) {
-        const found = free(name)
-        if (index && found.length < index) continue
+        const found = index ? numbered(name) : free(name)
         if (found.length) return { ...chosen(found), stroke: name, how: like || names.all(name).length > 1 ? 'similar' : 'exact', near: like }
       }
       return null

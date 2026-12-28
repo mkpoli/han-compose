@@ -5890,7 +5890,8 @@ class Composer:
             first = children[0]
             name = first if isinstance(first, str) else None if key(first) in self.spelled else self.by_sequence.get(key(first))
             # A sketch is a character's own glyphs squeezed into place: only a hosted drawing cuts.
-            index = int(node.note) if isinstance(node, Noted) and node.note.isdecimal() else None
+            # Written from 0; `_without` and the export number the matches from one.
+            index = int(node.note) + 1 if isinstance(node, Noted) and node.note.isdecimal() else None
             kept = self._without(name, children[1], index) if name is not None and self.hosted else None
             if kept is not None:
                 # Preserve the host glyph's own box as the source frame so surviving strokes stay at
