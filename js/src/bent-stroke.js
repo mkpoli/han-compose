@@ -264,7 +264,9 @@ export function bentSeat(region) {
  *  @param {string} [written] */
 export function bentStrokeParts(composer, key, region, written = key) {
   const bent = bentStroke(key)
-  if (!bent || composer.excluded(key) || parseChain(key)?.strokes.some(s => composer.excluded(s.char))) return null
+  // An excluded stroke draws nothing, under the spelling written or the one it is read as.
+  const strokes = [...written.slice(2, -1), ...key.slice(2, -1), ...(parseChain(key)?.strokes ?? []).map(s => s.char)]
+  if (!bent || composer.excluded(key) || strokes.some(char => composer.excluded(char))) return null
   const part = bentPart(bent, composer.fontStyle, bentRoom(bent, region), composer.stem0[0])
   return [placed(part, part.box, part.box, partInk(part), `chain ${written}, pen`)]
 }

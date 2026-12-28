@@ -32,6 +32,7 @@ test('draws nothing with a stroke that is excluded', () => {
     expect(bentStrokeParts(composer, key, [0, 0, 900, 900])).toHaveLength(1)
     expect(bentStrokeParts({ ...composer, excluded: char => char === '丿' }, key, [0, 0, 900, 900])).toBeNull()
   }
+  expect(bentStrokeParts({ ...composer, excluded: char => char === '㇒' }, '#(㇒㇔㇒㇔)', [0, 0, 900, 900])).toBeNull()
 })
 
 test('seats a dot inside the upper bowl of the 3', () => {
