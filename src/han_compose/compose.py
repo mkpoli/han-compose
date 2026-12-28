@@ -8003,12 +8003,11 @@ class Composer:
         for outer, inner in self._held_over:
             if not inner or not all(id(p) in drawn for p in (*outer, *inner)):
                 continue
-            # A pair mirrored as a whole is measured and moved with its mirrors undone; one whose parts are
-            # mirrored apart is left as it is.
-            flips = [axis for axis, _ in inner[0].flips]
-            if any([axis for axis, _ in p.flips] != flips for p in (*outer, *inner)):
-                continue
+            # The pair is measured and moved without the mirrors over the whole of it, which come last; a
+            # part's own stay.
             pair, folds = (outer, inner), inner[0].flips
+            while folds and any(p.flips[-len(folds):] != folds for p in (*outer, *inner)):
+                folds = folds[1:]
             for axis, about in reversed(folds):
                 outer, inner = ([p.flipped(axis, about) for p in group] for group in (outer, inner))
             spare = SQUEEZE * (max(p.target[2] for p in inner) - min(p.target[0] for p in inner))

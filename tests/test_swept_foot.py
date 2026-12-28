@@ -82,6 +82,16 @@ def test_a_pair_mirrored_as_a_whole_keeps_the_gap_it_has_unmirrored(folds):
     assert held.target == pytest.approx(plain.target)
 
 
+def test_a_held_part_mirrored_alone_is_drawn_in_as_well():
+    outer, inner = box(100, 100, 400, 800) + box(400, 100, 900, 160), box(410, 300, 800, 700)
+    turned = inner[0].flipped(0, 605.0)
+    inner[0].part, inner[0].target, inner[0].flips = turned.part, turned.target, ((0, 605.0),)
+    c = compose.Composer(None, {})
+    c._held_over = [(outer, inner)]
+    c._clear_pressed([*outer, *inner])
+    assert inner[0].target[0] > 410 and inner[0].target[2] == pytest.approx(800)
+
+
 def test_a_row_is_as_near_as_the_next_line_brings_it():
     # A bar over the head of a stroke: no line holds both, and 40 apart across and 20 down.
     assert abs(compose._reached(box(100, 500, 400, 540), box(440, 100, 480, 480)) - np.hypot(40, 20)) < 7

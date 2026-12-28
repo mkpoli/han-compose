@@ -13922,17 +13922,21 @@ export class Composer {
     const drawn = new Set(out)
     for (const [outer, inner] of this.sweeps) {
       if (!outer.some(p => p.origin?.startsWith('swept')) || [...outer, ...inner].some(p => !drawn.has(p))) continue
-      // Read and moved without a mirror over the whole pair, as in `settleSweeps`.
-      const flips = JSON.stringify(outer[0].flips ?? [])
-      if ([...outer, ...inner].some(p => JSON.stringify(p.flips ?? []) !== flips)) continue
-      const frame = outer.map(p => ({ ...p, flips: undefined })), held = inner.map(p => ({ ...p, flips: undefined }))
-      const [x0, , x1] = bounds(held)
+      // Read and moved without the mirrors over the whole pair, which come last; a part's own stay.
+      const turns = [...outer, ...inner].map(p => (p.flips ?? []).map(flip => JSON.stringify(flip)))
+      let shared = 0
+      while (turns.every(own => own.length > shared && own.at(-1 - shared) === turns[0].at(-1 - shared))) shared++
+      const freed = p => ({ ...p, flips: (p.flips ?? []).slice(0, (p.flips ?? []).length - shared) })
+      const frame = outer.map(freed), held = inner.map(freed)
+      const [x0, , x1] = union(held.map(drawnBox))
       let spare = this.C.SQUEEZE * (x1 - x0)
       // A stroke that hung over its edge is met only once it has moved.
       for (let pass = 0; pass < 3; pass++) {
         const short = Math.min(spare, PRESSED_CLEAR * this.C.FACING[0] - pressedGap(frame, held))
         if (!(short > 0)) break
-        squeeze(held, 0, short, 0)
+        const boxes = held.map(p => ({ target: drawnBox(p) }))
+        squeeze(boxes, 0, short, 0)
+        held.forEach((p, i) => { p.target = targetFor(p, boxes[i].target) })
         spare -= short
       }
       held.forEach((p, i) => { inner[i].target = p.target })

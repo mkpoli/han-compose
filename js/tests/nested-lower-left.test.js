@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { Composer, designedSources, near, sweptPart } from '../src/compose.js'
+import { Composer, designedSources, near, pressedGap, sweptPart } from '../src/compose.js'
 import { derived, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { constants, files, layout, records, shards } from './fixtures/small-export.js'
@@ -92,10 +92,18 @@ it('a pair mirrored as a whole keeps the gap beside the pressed strokes it has u
   const width = async (/** @type {string} */ sequence) => {
     const from = source()
     await compose(from, sequence, { layout: 'composed' })
-    const held = new Composer(from.store(), { plain: true }).compose(sequence).find(part => part.origin.endsWith('力'))
-    return held.target[2] - held.target[0]
+    const part = new Composer(from.store(), { plain: true }).compose(sequence).findLast(part => part.origin.endsWith('力'))
+    return part.target[2] - part.target[0]
   }
   expect(await width('⿾⿱口⿺几力')).toBeCloseTo(await width('⿱口⿺几力'), 3)
+})
+
+it('a held part mirrored alone stands clear of the pressed strokes as well', async () => {
+  const from = source(), sequence = '⿱口⿺几⿾力'
+  await compose(from, sequence, { layout: 'composed' })
+  const all = new Composer(from.store(), { plain: true }).compose(sequence)
+  const gap = pressedGap(all.filter(part => part.origin === 'swept glyph 几'), all.filter(part => part.origin.endsWith('力')))
+  expect(gap).toBeGreaterThanOrEqual(30)
 })
 
 const edge0 = (/** @type {{ target: number[] }} */ p) => p.target[0] + 0.5 * (p.target[2] - p.target[0])
