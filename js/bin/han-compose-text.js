@@ -13,10 +13,10 @@
 //   1  drawn, with a frame for each character that could not be drawn (listed on stderr)
 //   2  called wrongly, or given no text, too long a text or too large a page
 //   3  out of time
-//   4  the drawing failed
+//   4  the drawing failed, or could not be written
 // and writes no file from 2 on. Export files are kept on disk after their first download; from a
 // folder that holds a whole export nothing is downloaded or kept.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -44,11 +44,14 @@ function given() {
 
 /** Drawn in a thread of its own, which can be ended in the middle of a character. */
 async function draw() {
-  const { folder, body, options, png } = workerData
+  const { folder, body, options, png, most } = workerData
+  const length = most ? textLength(body) + textLength(options.title) : 0
+  if (length > most) return parentPort?.postMessage({ refused: `The text has ${length} characters; at most ${most} are drawn.` })
   const drawing = await composeText(exportSource(folder, { fetch: folder.startsWith('file:') ? folderFetch(folder) : cachedFetch([folder]) }), body, options)
   const { width, height, missing, kanjivg } = drawing
   const large = png && width * height > MOST_PIXELS
-  parentPort?.postMessage({ report: { width, height, missing, kanjivg }, image: large ? null : png ? await drawing.png() : drawing.svg() })
+  if (large) return parentPort?.postMessage({ refused: `A page of ${width}x${height} pixels is too large.` })
+  parentPort?.postMessage({ report: { width, height, missing, kanjivg }, image: png ? await drawing.png() : drawing.svg() })
 }
 
 function main() {
@@ -70,17 +73,20 @@ function main() {
   const isFile = source !== '-' && !source.includes('\n') && source.length < 200 && existsSync(source) && statSync(source).isFile()
   const body = source === '-' ? readFileSync(0, 'utf8') : isFile ? readFileSync(source, 'utf8') : source
   if (!body.trim()) fail('There is no text.')
-  const length = most ? textLength(body) + textLength(title) : 0
-  if (length > most) fail(`The text has ${length} characters; at most ${most} are drawn.`)
 
-  const worker = new Worker(new URL(import.meta.url), { workerData: { folder, body, options, png: /\.png$/i.test(out) } })
+  const worker = new Worker(new URL(import.meta.url), { workerData: { folder, body, options, most, png: /\.png$/i.test(out) } })
   if (seconds) setTimeout(() => fail(`Not drawn within ${seconds} seconds.`, 3), seconds * 1000)
   worker.on('error', error => fail(`The drawing failed: ${error instanceof Error ? error.message : error}`, 4))
   worker.on('message', drawn => {
+    if (drawn.refused) fail(drawn.refused)
     const { width, height, missing } = drawn.report
-    if (!drawn.image) fail(`A page of ${width}x${height} pixels is too large.`)
-    writeFileSync(out, drawn.image)
-    if (report) writeFileSync(report, `${JSON.stringify(drawn.report)}\n`)
+    try {
+      writeFileSync(out, drawn.image)
+      if (report) writeFileSync(report, `${JSON.stringify(drawn.report)}\n`)
+    } catch (error) {
+      for (const file of [out, report]) if (file && existsSync(file) && statSync(file).isFile()) rmSync(file)
+      fail(`Not written: ${error instanceof Error ? error.message : error}`, 4)
+    }
     console.log(`${out}\t${width}x${height}`)
     if (missing.length) fail(`not drawn: ${missing.join(' ')}`, 1)
     process.exit(0)

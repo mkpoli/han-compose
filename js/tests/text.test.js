@@ -19,6 +19,8 @@ describe('a text', () => {
     expect(textUnits('⿰木{53}⿻[x]木口⿰[2]')).toEqual(['⿰木{53}', '⿻[x]木口', '⿰[2', ']'])
     expect(textUnits('⿰#(HSg)\uFE00木e\u0301か\u3099')).toEqual(['⿰#(HSg)\uFE00木', '\u00E9', 'が'])
     expect(textUnits('⿰日')).toEqual(['⿰', '日'])
+    expect(textUnits('⿰木か\u3099')).toEqual(['⿰木か\u3099'])
+    expect(textUnits('⿰'.repeat(3000))).toHaveLength(3000)
     expect(textUnits('⿰&CDP-8B7C;#(木)口')).toEqual(['⿰&CDP-8B7C;#(木)', '口'])
   })
 
@@ -125,8 +127,8 @@ describe('han-compose-text', () => {
 
   it('ends with 2, 3 or 4 and no file where nothing is drawn', async () => {
     for (const [code, text, ...args] of [
-      [2, '木日木', '--max', '2'], [2, ' \n'], [2, '木', '--size', 'x'], [2, '木', '--unknown'], [2, '木', '--style', 'constructor'],
-      [2, '木', ...at('export'), '--size', '9000'], [3, '木', ...at('silent'), '--timeout', '1'], [4, '木', ...at('nothing')],
+      [2, '木日木', '--max', '2'], [3, '⿰'.repeat(200_000), '--max', '600', '--timeout', '1'], [2, ' \n'], [2, '木', '--size', 'x'], [2, '木', '--unknown'], [2, '木', '--style', 'constructor'],
+      [2, '木', ...at('export'), '--size', '9000'], [3, '木', ...at('silent'), '--timeout', '1'], [4, '木', ...at('nothing')], [4, '木', ...at('export'), '--report', join(folder, 'none', 'page.json')],
     ]) expect([await run(text, ...args), existsSync(out), existsSync(report)]).toEqual([code, false, false])
   }, 60_000)
 })

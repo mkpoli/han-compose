@@ -165,19 +165,17 @@ const extendsLast = char => /^[\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u0300-\u036F\u30
 
 /** Where the character or the description starting at `at` ends; null where a description is cut short. */
 function unitEnd(chars, at) {
-  if (at >= chars.length) return null
-  const operands = arity(chars[at])
-  if (!operands) {
+  for (let wanted = 1; wanted > 0; wanted--) {
+    if (at >= chars.length) return null
+    const operands = arity(chars[at])
+    if (operands) {
+      const note = takesModifier(chars[at]) ? modifierAt(chars, at + 1) : ''
+      at += note ? [...note].length + 3 : 1
+      wanted += operands
+      continue
+    }
     at = (customAt(chars, at) ?? hangulClusterAt(chars, at))?.end ?? at + 1
     while (at < chars.length && extendsLast(chars[at])) at++
-    return at
-  }
-  const note = takesModifier(chars[at]) ? modifierAt(chars, at + 1) : ''
-  at += note ? [...note].length + 3 : 1
-  for (let i = 0; i < operands; i++) {
-    const end = unitEnd(chars, at)
-    if (end === null) return null
-    at = end
   }
   return at
 }
@@ -214,8 +212,9 @@ function runs(line) {
   return out
 }
 
-/** Whether a character takes its own width instead of a full cell: letters, digits, curly quotes. */
-const isNarrow = text => text.codePointAt(0) < 0x2000 && text !== '·' || '“”‘’'.includes(text)
+/** Whether a character takes its own width instead of a full cell: letters, digits and curly quotes, and no
+ *  syllable written out in Hangul letters. */
+const isNarrow = text => /^[\0-\u10FF\u1200-\u1FFF]/.test(text) && text !== '·' || '“”‘’'.includes(text)
 const shifted = ([a, b, c, d, e, f], dx, dy, scale = 1) => [a * scale, b * scale, c * scale, d * scale, e * scale + dx, f * scale + dy]
 
 /** Draws the characters of a text from one export in one style, each once. */

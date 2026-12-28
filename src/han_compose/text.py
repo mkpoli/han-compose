@@ -298,28 +298,27 @@ _NAMED = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]*;|#\([^\s()\[\]{}#&
 
 def _unit(chars: str, at: int) -> int | None:
     """Where the character or the description starting at `at` ends; None where a description is cut short."""
-    if at >= len(chars):
-        return None
-    arity = ARITY.get(chars[at])
-    if arity is None:
+    wanted = 1
+    while wanted:
+        if at >= len(chars):
+            return None
+        wanted -= 1
+        if (arity := ARITY.get(chars[at])) is not None:
+            note = C._modifier(chars, at + 1) if chars[at] in C.MODIFIABLE else ""
+            at += len(note) + 3 if note else 1
+            wanted += arity
+            continue
         named = _NAMED.match(chars, at)
         at = named.end() if named else C._jamo_run(chars, at) or at + 1
         while at < len(chars) and _extends(chars[at]):
             at += 1
-        return at
-    note = C._modifier(chars, at + 1) if chars[at] in C.MODIFIABLE else ""
-    at += len(note) + 3 if note else 1
-    for _ in range(arity):
-        end = _unit(chars, at)
-        if end is None:
-            return None
-        at = end
     return at
 
 
 def _accented(unit: str) -> str:
     """A letter or a kana written with a combining mark, as the one character it is where there is one."""
-    return normalize("NFC", unit) if ord(unit[0]) < 0x3100 and re.search("[\u0300-\u036f\u3099\u309a]$", unit) else unit
+    return normalize("NFC", unit) if (
+        ord(unit[0]) < 0x3100 and unit[0] not in ARITY and re.search("[\u0300-\u036f\u3099\u309a]$", unit)) else unit
 
 
 def units(line: str) -> list[str]:
@@ -346,8 +345,9 @@ def runs(line: str) -> list[tuple[str, str | None]]:
 
 
 def _is_narrow(text: str) -> bool:
-    """Whether a character takes its own width instead of a full cell: letters, digits, curly quotes."""
-    return ord(text[0]) < 0x2000 and text != "·" or text in "“”‘’"
+    """Whether a character takes its own width instead of a full cell: letters, digits and curly quotes, and no
+    syllable written out in Hangul letters."""
+    return ord(text[0]) < 0x2000 and not 0x1100 <= ord(text[0]) < 0x1200 and text != "·" or text in "“”‘’"
 
 
 def _shifted(matrix: Matrix, dx: float, dy: float, scale: float = 1.0) -> Matrix:

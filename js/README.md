@@ -166,7 +166,7 @@ Name the style with it: `--style` still sets the punctuation and the weight of t
 | 1 | Drawn, with a frame for each character that could not be drawn. |
 | 2 | Called wrongly, or given no text, too long a text or a PNG of more than 50 million pixels. |
 | 3 | Not drawn within `--timeout` seconds. |
-| 4 | The drawing failed, as when the export cannot be read. |
+| 4 | The drawing failed, as when the export cannot be read, or a file could not be written. |
 
 ## What a sequence may hold
 
