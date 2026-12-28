@@ -590,6 +590,8 @@ const MIDDLE_ACROSS = 0.72
 /** How much of a pair's height the learned layout may give its top before its ink has to agree:
  *  past `LEARNED_TOP`, a top holding under `LEARNED_INK` of the pair's ink fills too little of it. */
 const LEARNED_TOP = 0.55, LEARNED_INK = 0.4
+// Share of a cut frame's opening under which the frame's own glyph is too narrow to hold a part.
+const NARROW_FRAME = 0.6
 /** Per-style least gap at the closest facing strokes (`Style.facing_least` in `compose.py`),
  *  used when an export carries no `FACING_LEAST` of its own. */
 const STYLE_FACING_LEAST = {
@@ -7173,8 +7175,9 @@ export class Composer {
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
     if (ownTian) return ownTian
-    // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
-    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
+    // 門 round 天 inside a larger character is laid out at full size and set into its cell whole, and so is
+    // a part held by a frame that only a cut leaves room in (是 of 匙 round 扌).
+    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && (this.gateSeat(op, children) || this.opensInCuts(op, children))) {
       const gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
         const whole = union(gate.map(p => p.target))
@@ -9203,6 +9206,18 @@ export class Composer {
     return at === 0 ? pair : pair.reverse()
   }
 
+  /** Whether the frame of a ⿺ leaves its part much more room in the font's characters (是 in 匙, 走 in 超)
+   *  than in its own glyph. 辶 and 廴 are drawn open and leave as much in both. */
+  opensInCuts(op, [frame, inner]) {
+    if (op !== '⿺' || typeof frame !== 'string' || this.excluded(frame) || this.forced(frame)) return false
+    const cut = this.host(op, 0, frame, [inner], this.face)
+    if (cut?.record?.op !== op) return false
+    const own = this.glyph(frame)
+    if (this.partial || !own) return true
+    const opening = (/** @type {any} */ part) => this.room(op, [placed(part, part.box, this.face, 0, 'frame')], this.face)
+    const within = opening(own), given = opening(cut.piece)
+    return given !== null && (!within || area(within) < NARROW_FRAME * area(given))
+  }
   /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
    *  has few of them and is seated as 門; the Regular face draws none with 门 and follows Fangsong. */
   gateSeat(op, [frame, inner]) {
