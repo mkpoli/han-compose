@@ -2239,6 +2239,8 @@ const DRAGON_LEFT = {
 /** The most a stroke running along a row or a stack may be thick, as a share of its length. */
 const ACROSS_THICK = 0.3
 /** How many of a character's cuts for a place are tried for a foot to cut away. */
+/** The styles whose bundled stand-ins are sans outlines. */
+const BRUSH_STYLES = new Set(['woodblock', 'regular', 'pen-writing'])
 const FOOTLESS_HOSTS = 6
 const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true } }
 /** The sequences of the CJK Extension J ideographs whose parts a face can cut from its own
@@ -3142,6 +3144,9 @@ export class Composer {
     // Extension J character only Jigmo draws).
     if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
         (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
+    // Nor does a drawing in the other written styles take the package's bundled outline, a sans, for
+    // a character a sequence describes. The style's own fallback fonts keep theirs.
+    if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
     // likewise drawn from its bundled sequence, its parts cut from the face's own characters.
     if (glyph && glyph.v === 0 && !record.s && (Object.hasOwn(EXTENSION_J, ch) || Object.hasOwn(FOOTLESS, ch))) return null

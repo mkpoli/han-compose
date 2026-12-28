@@ -59,6 +59,12 @@ export const fetchBundled = url => fetch(url).catch(async error => {
   if (!files) throw error
   return new Response(await files.readFile(new URL(url)))
 })
+/** A shard's records, each outline marked as the bundle's: one typeface's design, whatever the style.
+ *  @param {Record<string, { G?: any }>} data */
+const marked = data => {
+  for (const record of Object.values(data)) if (record?.G) record.G.bundled = true
+  return data
+}
 const readShard = name => pageLoader(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`)
 
 /** Add missing glyphs to an export, or draw bundled glyphs alone with geometric layout. `load`
@@ -89,7 +95,7 @@ export function unicodeSource({ fallback = null, load = readShard, variation: se
         ...local.map(name => {
           if (files.has(name)) return null
           if (!loading.has(name)) loading.set(name, Promise.resolve().then(() => load(name))
-            .then(data => { files.set(name, data) }).finally(() => loading.delete(name)))
+            .then(data => { files.set(name, marked(data)) }).finally(() => loading.delete(name)))
           return loading.get(name)
         }),
       ])
