@@ -45,13 +45,24 @@ it('leaves a frame alone that holds nothing', () => {
   expect(raisedInside([top, frame], true)).toBeNull()
 })
 
-it('sets the held part under the raised inside, clear of it', async () => {
+// 両 in bars, and 口 as a plain box.
+const barred = () => {
   const bars = character('両', [[0, 920, 1000, 1000], [60, 0, 140, 760], [860, 0, 940, 760], [60, 680, 940, 760], [460, 200, 540, 1000],
     [240, 160, 320, 560], [680, 160, 760, 560], [240, 200, 760, 280]])
   const map = { ...files, ...shards('g', Object.entries({ ...records, 両: bars, 口: character('口', [[100, 0, 900, 800]]) })) }
   const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
-  const { parts } = await compose(source, '⿵両口', { fontStyle: 'fangsong' })
-  const reach = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [+m[1], +m[2]])
+  return source
+}
+const reach = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [+m[1], +m[2]])
+
+it('raises the inside for a run of parts in one frame too', async () => {
+  const alone = (await compose(barred(), '⿵両口', { fontStyle: 'fangsong' })).parts, run = (await compose(barred(), '⿵⿵両口口', { fontStyle: 'fangsong' })).parts
+  expect(run).toHaveLength(3)
+  expect(run[0].d).toBe(alone[0].d)
+})
+
+it('sets the held part under the raised inside, clear of it', async () => {
+  const { parts } = await compose(barred(), '⿵両口', { fontStyle: 'fangsong' })
   const held = reach(parts.at(-1).d), top = Math.min(...held.map(p => p[1])), left = Math.min(...held.map(p => p[0])), right = Math.max(...held.map(p => p[0]))
   // The path has y down: whatever hangs between the legs ends above the held part.
   const inner = reach(parts[0].d).filter(p => p[0] > left && p[0] < right && p[1] < top + 1000)
