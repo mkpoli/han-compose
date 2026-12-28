@@ -59,6 +59,29 @@ def test_the_foot_under_the_held_part_is_no_stroke_beside_it():
     assert abs(compose._pressed_gap(outer, box(440, 300, 800, 700)) - 40) < 5
 
 
+@pytest.mark.parametrize("folds", [((0, 500.0),), ((0, 500.0), (1, 400.0))])
+def test_a_pair_mirrored_as_a_whole_keeps_the_gap_it_has_unmirrored(folds):
+    def pair():
+        return box(100, 100, 400, 800) + box(400, 100, 900, 160), box(410, 300, 800, 700)
+
+    def cleared(outer, inner):
+        c = compose.Composer(None, {})
+        c._held_over = [(outer, inner)]
+        c._clear_pressed([*outer, *inner])
+        return inner[0]
+
+    plain, (outer, inner) = cleared(*pair()), pair()
+    for p in (*outer, *inner):
+        for axis, about in folds:
+            turned = p.flipped(axis, about)
+            p.part, p.target, p.flips = turned.part, turned.target, (*p.flips, (axis, about))
+    held = cleared(outer, inner)
+    assert plain.target[0] > 410
+    for axis, about in reversed(folds):
+        held = held.flipped(axis, about)
+    assert held.target == pytest.approx(plain.target)
+
+
 def test_a_row_is_as_near_as_the_next_line_brings_it():
     # A bar over the head of a stroke: no line holds both, and 40 apart across and 20 down.
     assert abs(compose._reached(box(100, 500, 400, 540), box(440, 100, 480, 480)) - np.hypot(40, 20)) < 7

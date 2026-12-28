@@ -2319,6 +2319,19 @@ class Placed:
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
+    #: The mirrors its outline and `target` have been through, in order: an axis and where it was folded.
+    flips: tuple[tuple[int, float], ...] = ()
+
+    def flipped(self, axis: int, about: float) -> Placed:
+        """The part mirrored along `axis` about `about`: both masters in its own frame, and its `target`."""
+        def reflect(points: np.ndarray) -> np.ndarray:
+            reflected = points.copy()
+            reflected[:, axis] = self.source[axis] + self.source[axis + 2] - reflected[:, axis]
+            return reflected
+        target = list(self.target)
+        target[axis], target[axis + 2] = 2 * about - target[axis + 2], 2 * about - target[axis]
+        part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in self.part.contours])
+        return replace(self, part=part, target=tuple(target))
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -5066,7 +5079,9 @@ class Composer:
         if self._beside is not None:
             # The character as it is laid out in the whole face, carried into what its marks leave:
             # whatever placed its parts (a glyph, hosts, the learned layout), it shrinks as one.
-            carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
+            fold = lambda axis, about: mapped((about,) * 4, self.face, self._beside)[axis]
+            carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside),
+                                      flips=tuple((axis, fold(axis, about)) for axis, about in p.flips)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
             self._held_over = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._held_over]
@@ -5854,18 +5869,10 @@ class Composer:
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
             for item in out:
-                axes = (0,) if op == "⿾" else (0, 1)
-                def reflect(points, item=item, axes=axes):
-                    reflected = points.copy()
-                    for axis in axes:
-                        reflected[:, axis] = item.source[axis] + item.source[axis + 2] - reflected[:, axis]
-                    return reflected
-                item.part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in item.part.contours])
-                target = list(item.target)
-                for axis in axes:
-                    target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
-                                                       region[axis] + region[axis + 2] - target[axis])
-                item.target = tuple(target)
+                for axis in (0,) if op == "⿾" else (0, 1):
+                    about = (region[axis] + region[axis + 2]) / 2
+                    turned = item.flipped(axis, about)
+                    item.part, item.target, item.flips = turned.part, turned.target, (*item.flips, (axis, about))
             return out
         if op == SUBTRACT:
             first = children[0]
@@ -7996,6 +8003,14 @@ class Composer:
         for outer, inner in self._held_over:
             if not inner or not all(id(p) in drawn for p in (*outer, *inner)):
                 continue
+            # A pair mirrored as a whole is measured and moved with its mirrors undone; one whose parts are
+            # mirrored apart is left as it is.
+            flips = [axis for axis, _ in inner[0].flips]
+            if any([axis for axis, _ in p.flips] != flips for p in (*outer, *inner)):
+                continue
+            pair, folds = (outer, inner), inner[0].flips
+            for axis, about in reversed(folds):
+                outer, inner = ([p.flipped(axis, about) for p in group] for group in (outer, inner))
             spare = SQUEEZE * (max(p.target[2] for p in inner) - min(p.target[0] for p in inner))
             # A stroke that hung over its edge is met only once it has moved.
             for _ in range(3):
@@ -8004,6 +8019,10 @@ class Composer:
                     break
                 _squeeze(inner, 0, short, 0.0)
                 spare -= short
+            for p, moved in zip(pair[1], inner) if folds else ():
+                for axis, about in folds:
+                    moved = moved.flipped(axis, about)
+                p.target = moved.target
 
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
