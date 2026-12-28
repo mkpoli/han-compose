@@ -23,6 +23,9 @@ class _Setter(T.Setter):
 
     _described = _plain
 
+    def close(self):
+        pass
+
 
 @pytest.fixture
 def set_text(monkeypatch):
@@ -36,6 +39,7 @@ def _at(drawing):
 
 def test_units():
     assert T.units("清⿰日⿳ㄇㄧㄥ，⿻[2]木口葛\U000e0100a") == ["清", "⿰日⿳ㄇㄧㄥ", "，", "⿻[2]木口", "葛\U000e0100", "a"]
+    assert T.units("⿰木{53}⿻[x]木口⿰[2]") == ["⿰木{53}", "⿻[x]木口", "⿰[2", "]"]
     assert T.units("⿰日") == ["⿰", "日"]
     assert T.units("⿰&CDP-8B7C;#(木)口") == ["⿰&CDP-8B7C;#(木)", "口"]
 
@@ -50,12 +54,21 @@ def test_lines_and_columns(set_text):
 
 def test_wrap_and_gloss(set_text):
     assert set_text("木木，木", wrap=2).width == 300
+    assert all(m[5] == 0 for m in _at(set_text("「木」", wrap=1)))
     carried = _at(set_text("木「木", wrap=2))
     assert carried[1][5] > carried[0][5]
     base, over = _at(set_text("{木|木}"))
     assert over[0] / base[0] == pytest.approx(0.45) and over[5] < base[5]
     column, beside = _at(set_text("{木|木}", vertical=True))
     assert beside[4] > column[4]
+
+
+def test_a_style_with_tall_characters_opens_its_columns(set_text, monkeypatch):
+    monkeypatch.setattr(_Setter, "tall", 0.08)
+    column = set_text("木木", vertical=True, wrap=2)
+    assert (column.width, column.height) == (100, 216)
+    assert [m[4:] for m in _at(column)] == [[0, 4], [0, 112]]
+    assert set_text("木木").width == 200
 
 
 def test_missing_is_framed_and_named_once(set_text):

@@ -133,7 +133,7 @@ page.missing      // characters that could not be drawn; an empty frame stands i
 |---|---|
 | `fontStyle` | The export's style. |
 | `title` | A larger line above the text, or a column before it. |
-| `vertical` | Columns from right to left, with the punctuation, brackets and dashes of vertical setting. |
+| `vertical` | Columns from right to left, with brackets and dashes turned. 、，。 stand in the upper right of their cell, as in China and Japan; the centred form of Taiwan and Hong Kong is not offered. |
 | `size` | Pixels to a character, 64 unless given. |
 | `wrap` | Breaks lines longer than this many characters. Closing marks hang at the end of a line, and opening brackets go with what they open. |
 | `leading`, `spacing`, `margin` | In characters: from line to line (1.5, or 1.75 with glosses), between characters (0), around the page (1). |

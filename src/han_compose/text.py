@@ -36,6 +36,16 @@ TONES = frozenset("ˊˇˋ˙ˉ")
 #: What may not begin a wrapped line (it hangs at the end of the line before) or end one.
 NO_START = frozenset("、。，．：；！？」』）》〉】〕］｝ー…‥—～〜·・") | SMALL_KANA
 NO_END = frozenset("「『（《〈【〔［｛")
+OPENING, CLOSING = frozenset("「『（《〈【〔［｛"), frozenset("」』）》〉】〕］｝")
+#: Dashes and dots that join the next one in a column.
+JOINED = frozenset("—…‥")
+#: What a cell gains along a column, in ems, in a style whose characters fill the em from top to bottom.
+TALL = {"woodblock": 0.08}
+#: Styles whose brackets and dashes are much thinner than their characters, and the stroke width they are
+#: brought to: that of the characters.
+THIN_MARKS = {"regular": 46.0}
+#: In thousandths of an em: the space between a bracket and what it holds, and over a corner mark in a column.
+BRACKET_GAP, CORNER_TOP = 60, 90
 #: In thousandths of an em: the corner a mark is seated in, the bearing beside a letter, a word space.
 CORNER_X, CORNER_Y, BEARING, SPACE = 80, 645, 50, 300
 #: In ems: a gloss's size and the room it takes, the title's size and the space after it.
@@ -280,21 +290,26 @@ def _extends(char: str) -> bool:
     return 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF or 0x300 <= point <= 0x36F or point in (0x3099, 0x309A)
 
 
+#: A component no code point names: BabelStone's `{53}`, CHISE's `&CDP-8BD0;`, a stroke chain `#(-𠃌㇉)`.
+_NAMED = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]*;|#\([^\s()\[\]{}#&;]{1,126}\)")
+
+
 def _unit(chars: str, at: int) -> int | None:
     """Where the character or the description starting at `at` ends; None where a description is cut short."""
     if at >= len(chars):
         return None
     arity = ARITY.get(chars[at])
     if arity is None:
-        if (named := re.compile(r"&[\w+-]+;|#\([^)]*\)").match(chars, at)) is not None:
+        if (named := _NAMED.match(chars, at)) is not None:
             return named.end()
+        if (jamo := C._jamo_run(chars, at)) is not None:
+            return jamo
         at += 1
         while at < len(chars) and _extends(chars[at]):
             at += 1
         return at
-    at += 1
-    if (index := re.compile(r"\[\d+\]").match(chars, at)) is not None:
-        at = index.end()
+    note = C._modifier(chars, at + 1) if chars[at] in C.MODIFIABLE else ""
+    at += len(note) + 3 if note else 1
     for _ in range(arity):
         end = _unit(chars, at)
         if end is None:
@@ -340,11 +355,23 @@ def _is_letter(part: C.Placed) -> bool:
     return bool(_LETTER.fullmatch(part.origin.removeprefix("glyph ")))
 
 
+def mark_path(style: str, char: str, d: str) -> str:
+    """A font's mark, its strokes brought to the characters' where the style's are thinner."""
+    if style in THIN_MARKS and (char in OPENING or char in CLOSING or char == "—"):
+        area, length = _measure(d)
+        return grown_path(d, max(0.0, (THIN_MARKS[style] - 2 * abs(area) / length) / 2))
+    return d
+
+
 class Setter:
     """Draws the characters of a text in one style, each once."""
 
+    #: What a cell gains along a column.
+    tall = 0.0
+
     def __init__(self, composer: C.Composer):
         self.composer, self.style = composer, composer.font.style.name
+        self.tall = TALL.get(self.style, 0.0)
         self.glyphs: dict[str, Glyph] = {}
         self.missing: list[str] = []
         self._borrowed: C.Fallback | None = None
@@ -393,7 +420,8 @@ class Setter:
                 part = C.Font.of("serif").glyph(char)
         if part is None:
             return None
-        return self._drawn(char, [C.Placed(part, part.box, part.box, origin=f"glyph {char}")])
+        drawn = self._drawn(char, [C.Placed(part, part.box, part.box, origin=f"glyph {char}")])
+        return replace(drawn, d=mark_path(self.style, char, drawn.d))
 
     def _lend_letters(self, text: str) -> None:
         """Let TW-Kai's Bopomofo answer in a style without letters of its own."""
@@ -404,7 +432,20 @@ class Setter:
         self._borrowed = C.Fallback(C.font_file(None, "regular"), C.EM, family="TW-Kai")
         self._borrowed.cmap = {point: name for point, name in self._borrowed.cmap.items()
                                if 0x3105 <= point <= 0x312F or 0x31A0 <= point <= 0x31BF or chr(point) in "丨一"}
+        self._forget_letters()
         font.fallbacks.insert(0, self._borrowed)
+
+    def _forget_letters(self) -> None:
+        parts = self.composer.font._parts
+        for char in [key for key in parts if _LETTER.fullmatch(key)]:
+            del parts[char]
+
+    def close(self) -> None:
+        """Take the lent letters back: the font serves other drawings too."""
+        if self._borrowed is not None:
+            self.composer.font.fallbacks.remove(self._borrowed)
+            self._forget_letters()
+            self._borrowed = None
 
     def _described(self, sequence: str) -> Glyph:
         self._lend_letters(sequence)
@@ -440,6 +481,14 @@ def _moved(d: str, scale: float, dx: float, dy: float) -> str:
 
 
 def _cell(setter: Setter, text: str, vertical: bool) -> Cell:
+    """One character in its cell, longer in a column of a style with tall characters."""
+    cell = _seated(setter, text, vertical)
+    if not vertical or not setter.tall or cell.advance != 1.0 or text in JOINED:
+        return cell
+    return Cell(text, 1.0 + setter.tall, [(glyph, _shifted(matrix, 0, setter.tall * 500)) for glyph, matrix in cell.placed])
+
+
+def _seated(setter: Setter, text: str, vertical: bool) -> Cell:
     """One character or description in its cell, seated as horizontal or vertical setting seats it."""
     if text in (" ", "\t", "\u3000"):
         return Cell(text, 1.0 if text == "\u3000" else SPACE / 1000)
@@ -452,11 +501,15 @@ def _cell(setter: Setter, text: str, vertical: bool) -> Cell:
         return Cell(text, advance, [(glyph, (0, 1, -1, 0, 1000, BEARING - x0) if vertical else (1, 0, 0, 1, BEARING - x0, 0))])
     dx = dy = 0.0
     if text in CORNER:
-        dx, dy = (1000 - CORNER_X - x1, 1000 - CORNER_Y - y1) if vertical else (CORNER_X - x0, CORNER_Y - y0)
+        dx, dy = (1000 - CORNER_X - x1, max(1000 - CORNER_Y - y1, CORNER_TOP - y0)) if vertical else (CORNER_X - x0, CORNER_Y - y0)
     elif text in ACROSS or text in MIDDLE or text in TONES:
         dx = 500 - (x0 + x1) / 2
         if text in MIDDLE:
             dy = 500 - (y0 + y1) / 2
+    elif text in OPENING:
+        dx = max(0.0, 1000 - BRACKET_GAP - x1)
+    elif text in CLOSING:
+        dx = min(0.0, BRACKET_GAP - x0)
     elif vertical and text in SMALL_KANA:
         dx, dy = 110, -110
     if vertical and text in TURNED:
@@ -509,11 +562,13 @@ def _wrapped(cells: list[Cell], limit: float, spacing: float) -> list[list[Cell]
         line = lines[-1]
         step = cell.advance + (spacing if line else 0)
         if line and pen + step > limit + 1e-6 and cell.text not in NO_START:
-            carried = []
-            while len(line) > 1 and line[-1].text in NO_END:
-                carried.insert(0, line.pop())
-            line = [*carried]
-            lines.append(line)
+            end = len(line)
+            while end and line[end - 1].text in NO_END:
+                end -= 1
+            # A line of opening marks alone has nowhere to break.
+            if end:
+                line[end:], line = [], line[end:]
+                lines.append(line)
             pen = sum(c.advance for c in line) + spacing * max(len(line) - 1, 0)
             step = cell.advance + (spacing if line else 0)
         line.append(cell)
@@ -534,14 +589,18 @@ def set_text(composer: C.Composer, text: str, *, title: str = "", vertical: bool
     ink, background = _colour(ink), _colour(background) if background else None
     setter = Setter(composer)
     lines = []
-    for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
-        cells = _cells(setter, line, vertical, spacing)
-        lines.extend(_wrapped(cells, wrap, spacing) if wrap else [cells])
+    try:
+        for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
+            cells = _cells(setter, line, vertical, spacing)
+            lines.extend(_wrapped(cells, wrap * (1 + (setter.tall if vertical else 0)), spacing) if wrap else [cells])
+        title_cells = _cells(setter, title, vertical, spacing)
+    finally:
+        setter.close()
     has_gloss = any(gloss is not None for line in [title, *text.split("\n")] for _, gloss in runs(line))
     room = GLOSS_ROOM if has_gloss else 0.0
     leading = leading or LEADING + room / 2
     rows = [_row(cells, vertical, spacing) for cells in lines]
-    heading = _row(_cells(setter, title, vertical, spacing), vertical, spacing, 1.0) if title else (0.0, [])
+    heading = _row(title_cells, vertical, spacing)
     # Along the lines, and across them from the first.
     longest = max([length for length, _ in rows] + [heading[0] * TITLE + (2 if vertical else 0)])
     begin = TITLE * (1 + room) + TITLE_GAP if title else 0.0

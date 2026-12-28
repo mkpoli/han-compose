@@ -12,6 +12,7 @@ const set = (text, options = {}) => composeText(source, text, { size: 100, margi
 describe('a text', () => {
   it('splits into characters and descriptions', () => {
     expect(textUnits('清⿰日⿳ㄇㄧㄥ，⿻[2]木口葛󠄀a')).toEqual(['清', '⿰日⿳ㄇㄧㄥ', '，', '⿻[2]木口', '葛󠄀', 'a'])
+    expect(textUnits('⿰木{53}⿻[x]木口⿰[2]')).toEqual(['⿰木{53}', '⿻[x]木口', '⿰[2', ']'])
     expect(textUnits('⿰日')).toEqual(['⿰', '日'])
     expect(textUnits('⿰&CDP-8B7C;#(木)口')).toEqual(['⿰&CDP-8B7C;#(木)', '口'])
   })
@@ -39,6 +40,7 @@ describe('a text', () => {
 
   it('hangs a closing mark and carries an opening one when it wraps', async () => {
     expect((await set('木木，木', { wrap: 2 })).width).toBe(300)
+    expect(at((await set('「木」', { wrap: 1 })).svg()).every(m => m[5] === 0)).toBe(true)
     const carried = at((await set('木「木', { wrap: 2 })).svg())
     expect(carried[1][5]).toBeGreaterThan(carried[0][5])
   })

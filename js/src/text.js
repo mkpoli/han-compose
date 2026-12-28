@@ -9,11 +9,10 @@ import { fill, partInk, partOf, placed as placedPart, svgPath } from './geometry
 import { bopomofoSource } from './bopomofo.js'
 import { LookupError, compose } from './loader.js'
 import { sourceFor, traitsOf } from './source.js'
+import { arity, customAt, hangulClusterAt, modifierAt, takesModifier } from './tree.js'
 import { eachLimited } from './typst.js'
 import { pageLoader } from './unicode.js'
 
-/** Operators by how many operands they take. */
-const ARITY = new Map([...[...'⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯'].map(op => [op, 2]), ...[...'⿲⿳'].map(op => [op, 3]), ...[...'⿾⿿〾'].map(op => [op, 1])])
 /** Marks that stand in the lower left corner of their cell, and in the upper right one in a column. */
 const CORNER = new Set('、。，．')
 /** Marks centred across their cell, and those centred in both directions. */
@@ -25,6 +24,13 @@ const SMALL_KANA = new Set('ぁぃぅぇぉっゃゅょゎゕゖァィゥェォ�
 const TONES = new Set('ˊˇˋ˙ˉ')
 /** What may not begin a wrapped line (it hangs at the end of the line before) or end one. */
 const NO_START = new Set([...'、。，．：；！？」』）》〉】〕］｝ー…‥—～〜·・', ...SMALL_KANA]), NO_END = new Set('「『（《〈【〔［｛')
+const OPENING = new Set('「『（《〈【〔［｛'), CLOSING = new Set('」』）》〉】〕］｝')
+/** Dashes and dots that join the next one in a column. */
+const JOINED = new Set('—…‥')
+/** What a cell gains along a column, in ems, in a style whose characters fill the em from top to bottom. */
+const TALL = { woodblock: 0.08 }
+/** In thousandths of an em: the space between a bracket and what it holds, and over a corner mark in a column. */
+const BRACKET_GAP = 60, CORNER_TOP = 90
 /** In thousandths of an em: the corner a mark is seated in, the bearing beside a letter, a word space. */
 const CORNER_X = 80, CORNER_Y = 645, BEARING = 50, SPACE = 300
 /** In ems: a gloss's size and the room it takes, the title's size and the space after it. */
@@ -157,21 +163,17 @@ const extendsLast = char => /^[\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u0300-\u036F\u30
 /** Where the character or the description starting at `at` ends; null where a description is cut short. */
 function unitEnd(chars, at) {
   if (at >= chars.length) return null
-  const arity = ARITY.get(chars[at])
-  if (arity === undefined) {
-    const named = /^(?:&[\w+-]+;|#\([^)]*\))/u.exec(chars[at] === '&' || chars[at] === '#' ? chars.slice(at).join('') : '')
-    if (named) return at + [...named[0]].length
+  const operands = arity(chars[at])
+  if (!operands) {
+    const whole = customAt(chars, at) ?? hangulClusterAt(chars, at)
+    if (whole) return whole.end
     at++
     while (at < chars.length && extendsLast(chars[at])) at++
     return at
   }
-  at++
-  if (chars[at] === '[') {
-    let end = at + 1
-    while (/^\d$/.test(chars[end] ?? '')) end++
-    if (end > at + 1 && chars[end] === ']') at = end + 1
-  }
-  for (let i = 0; i < arity; i++) {
+  const note = takesModifier(chars[at]) ? modifierAt(chars, at + 1) : ''
+  at += note ? [...note].length + 3 : 1
+  for (let i = 0; i < operands; i++) {
     const end = unitEnd(chars, at)
     if (end === null) return null
     at = end
@@ -213,6 +215,7 @@ class Setter {
   constructor(source, fontStyle, loadMarks) {
     this.exported = source
     this.style = fontStyle
+    this.tall = TALL[fontStyle] ?? 0
     this.loadMarks = loadMarks
     /** @type {Map<string, { text: string, d: string, cut: string, kanjivg: boolean }>} */
     this.glyphs = new Map()
@@ -226,7 +229,7 @@ class Setter {
     const wanted = [...new Set(texts)].filter(text => !/^[ \t\u3000]$/u.test(text)), failed = new Set()
     await eachLimited(wanted, 8, async text => {
       let drawn = null
-      try { drawn = ARITY.has([...text][0]) || [...text].length > 1 ? await this.described(text) : await this.plain(text) } catch (error) {
+      try { drawn = arity([...text][0]) || [...text].length > 1 ? await this.described(text) : await this.plain(text) } catch (error) {
         if (!(error instanceof LookupError)) throw error
       }
       if (!drawn?.d) { failed.add(text); drawn = { text, d: MISSING, cut: '', kanjivg: false } }
@@ -298,8 +301,15 @@ class Setter {
   }
 }
 
-/** One character or description in its cell, seated as horizontal or vertical setting seats it. */
+/** One character in its cell, longer in a column of a style with tall characters. */
 function cellOf(setter, text, vertical) {
+  const cell = seatedCell(setter, text, vertical)
+  if (!vertical || !setter.tall || cell.advance !== 1 || JOINED.has(text)) return cell
+  return { text, advance: 1 + setter.tall, placed: cell.placed.map(([glyph, matrix]) => [glyph, shifted(matrix, 0, setter.tall * 500)]) }
+}
+
+/** One character or description in its cell, seated as horizontal or vertical setting seats it. */
+function seatedCell(setter, text, vertical) {
   if (/^[ \t\u3000]$/u.test(text)) return { text, advance: text === '\u3000' ? 1 : SPACE / 1000, placed: [] }
   const glyph = setter.glyphs.get(text)
   if (glyph.d === MISSING) return { text, advance: 1, placed: [[glyph, [1, 0, 0, 1, 0, 0]]] }
@@ -308,11 +318,13 @@ function cellOf(setter, text, vertical) {
     return { text, advance: (x1 - x0 + 2 * BEARING) / 1000, placed: [[glyph, vertical ? [0, 1, -1, 0, 1000, BEARING - x0] : [1, 0, 0, 1, BEARING - x0, 0]]] }
   }
   let dx = 0, dy = 0
-  if (CORNER.has(text)) [dx, dy] = vertical ? [1000 - CORNER_X - x1, 1000 - CORNER_Y - y1] : [CORNER_X - x0, CORNER_Y - y0]
+  if (CORNER.has(text)) [dx, dy] = vertical ? [1000 - CORNER_X - x1, Math.max(1000 - CORNER_Y - y1, CORNER_TOP - y0)] : [CORNER_X - x0, CORNER_Y - y0]
   else if (ACROSS.has(text) || MIDDLE.has(text) || TONES.has(text)) {
     dx = 500 - (x0 + x1) / 2
     if (MIDDLE.has(text)) dy = 500 - (y0 + y1) / 2
-  } else if (vertical && SMALL_KANA.has(text)) [dx, dy] = [110, -110]
+  } else if (OPENING.has(text)) dx = Math.max(0, 1000 - BRACKET_GAP - x1)
+  else if (CLOSING.has(text)) dx = Math.min(0, BRACKET_GAP - x0)
+  else if (vertical && SMALL_KANA.has(text)) [dx, dy] = [110, -110]
   // The long vowel mark is turned and mirrored, so that its stroke still begins at its head.
   const matrix = !(vertical && TURNED.has(text)) ? [1, 0, 0, 1, dx, dy] : text === 'ー' ? [0, 1, 1, 0, dy, dx] : [0, 1, -1, 0, 1000 - dy, dx]
   return { text, advance: 1, placed: [[glyph, matrix]] }
@@ -354,9 +366,10 @@ function wrapped(cells, limit, spacing) {
     let line = lines.at(-1)
     let step = cell.advance + (line.length ? spacing : 0)
     if (line.length && pen + step > limit + 1e-6 && !NO_START.has(cell.text)) {
-      const carried = []
-      while (line.length > 1 && NO_END.has(line.at(-1).text)) carried.unshift(line.pop())
-      lines.push(line = carried)
+      let end = line.length
+      while (end && NO_END.has(line[end - 1].text)) end--
+      // A line of opening marks alone has nowhere to break.
+      if (end) lines.push(line = line.splice(end))
       pen = sum(line.map(c => c.advance)) + spacing * Math.max(line.length - 1, 0)
       step = cell.advance + (line.length ? spacing : 0)
     }
@@ -405,7 +418,7 @@ export async function composeText(source, text, { fontStyle = 'sans', title = ''
   await setter.draw(all.flatMap(([base, gloss]) => [...textUnits(base), ...textUnits(gloss ?? '')]))
   const lines = written.flatMap(line => {
     const cells = cellsOf(setter, line, vertical, spacing)
-    return wrap ? wrapped(cells, wrap, spacing) : [cells]
+    return wrap ? wrapped(cells, wrap * (1 + (vertical ? setter.tall : 0)), spacing) : [cells]
   })
   const room = all.some(([, gloss]) => gloss !== null) ? GLOSS_ROOM : 0
   leading = leading || LEADING + room / 2
