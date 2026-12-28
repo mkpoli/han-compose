@@ -20,10 +20,10 @@ def test_reads_a_chain_as_js_does(text):
 
 @pytest.mark.parametrize("outline", FIXTURE["outlines"], ids=lambda o: f"{o['chain']} {o['style']}")
 def test_draws_the_outline_js_draws(outline):
-    contour, = bent_part(bent_stroke(outline["chain"]), outline["style"], FIXTURE["box"], FIXTURE["width"], outline["fall"]).contours
-    assert "".join(OPS[op] for op, _, _ in contour.ops) == outline["ops"]
-    np.testing.assert_allclose(contour.light.ravel(), outline["light"], atol=0.02)
-    np.testing.assert_allclose(contour.heavy.ravel(), outline["heavy"], atol=0.02)
+    contours = bent_part(bent_stroke(outline["chain"]), outline["style"], FIXTURE["box"], FIXTURE["width"], outline["fall"]).contours
+    assert "".join(OPS[op] for c in contours for op, _, _ in c.ops) == outline["ops"]
+    np.testing.assert_allclose(np.concatenate([c.light.ravel() for c in contours]), outline["light"], atol=0.02)
+    np.testing.assert_allclose(np.concatenate([c.heavy.ravel() for c in contours]), outline["heavy"], atol=0.02)
 
 
 def test_seats_a_dot_inside_the_upper_bowl():

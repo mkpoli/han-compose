@@ -28,8 +28,9 @@ PLAIN = frozenset("丿丶㇀一丨𠃍𠃊㇅㇎𠃑")
 #: The legs from which a stroke has no code of its own.
 LEAST = {"up": 2, "lie": 2, "step": 4}
 STEPS = 24
-#: The body the foot of the 3 keeps.
-FOOT = 0.62
+#: The 3: a bar, a leg to the waist, and a bowl little wider than they are.
+THREE_HEAD = ((0.07, 0.0), (0.84, 0.0), (0.34, 0.41), (0.55, 0.402))
+THREE_BOWL = ((0.5, 0.404), (0.86, 0.39), (1.0, 0.52), (0.97, 0.68), (0.93, 0.92), (0.6, 1.02), (0.0, 0.95))
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ class Bent:
 
 
 @cache
-def _pens() -> dict[str, dict[str, float]]:
+def _pens() -> dict[str, dict]:
     return json.loads((ROOT / "js" / "src" / "bent-stroke.json").read_text(encoding="utf-8"))["styles"]
 
 
@@ -105,33 +106,36 @@ def _stations(bent: Bent) -> list[Point]:
 
 
 @cache
-def _three_line() -> tuple[Point, ...]:
-    """The line of the 3, its two legs meeting in a turned corner."""
-    out: list[Point] = []
-    legs = [(0.07, 0.03), (0.86, 0.0), (0.36, 0.42)]
-    for (ax, ay), (bx, by) in zip(legs, legs[1:]):
-        out += [(ax + (bx - ax) * k / 20, ay + (by - ay) * k / 20) for k in range(20)]
-    a, b, c, d = (0.36, 0.42), (1.06, 0.4), (1.16, 1.04), (0.0, 0.97)
-    for k in range(41):
-        t = k / 40
-        u = 1 - t
-        out.append(tuple(u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]
-                         for i in (0, 1)))
-    for _ in range(3):
-        out = [out[0], *(tuple((p[i] + 2 * q[i] + r[i]) / 4 for i in (0, 1))
-                         for p, q, r in zip(out, out[1:], out[2:])), out[-1]]
-    wide = max(p[0] for p in out)
-    return tuple((x / wide, y) for x, y in out)
+def _cubics(bowl: tuple[Point, ...]) -> tuple[Point, ...]:
+    """The points of a row of joined cubics."""
+    out = [bowl[0]]
+    for part in range(0, len(bowl) - 3, 3):
+        a, b, c, d = bowl[part:part + 4]
+        for k in range(1, 25):
+            t = k / 24
+            u = 1 - t
+            out.append(tuple(u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]
+                             for i in (0, 1)))
+    return tuple(out)
+
+
+def _eased(t: float, opens: bool, ends: bool) -> float:
+    """How far a leg of a wave has swung at `t`: flat where it meets another, on its way at an open end."""
+    if opens and ends:
+        return t
+    if opens:
+        return math.sin(math.pi * t / 2)
+    return 1 - math.cos(math.pi * t / 2) if ends else (1 - math.cos(math.pi * t)) / 2
 
 
 def _wave_line(points: list[Point], lying: bool) -> list[Point]:
     """A wave through its bends, a cosine between each two."""
     swing = 1 if lying else 0
     out = []
-    for a, b in zip(points, points[1:]):
+    for i, (a, b) in enumerate(zip(points, points[1:])):
         for k in range(STEPS):
             t = k / STEPS
-            turned = (1 - math.cos(math.pi * t)) / 2
+            turned = _eased(t, not i, i + 2 == len(points))
             out.append(tuple(a[d] + (b[d] - a[d]) * (turned if d == swing else t) for d in (0, 1)))
     return [*out, points[-1]]
 
@@ -141,16 +145,37 @@ def _towards(a: Point, b: Point) -> Point:
     return (b[0] - a[0]) / length, (b[1] - a[1]) / length
 
 
-def _width_of(pen: dict[str, float], v: Point) -> float:
-    """The share of a stem a leg running along `v` has, y down."""
-    at = math.degrees(math.atan2(-v[1], v[0]))
-    named = [(-180, pen["H"]), (-135, pen["P"]), (-90, pen["S"]), (-45, pen["N"]), (0, pen["H"]),
-             (45, pen["T"]), (90, pen["T"]), (180, pen["H"])]
+def _leg_of(v: Point) -> str:
+    """Which stroke a leg running along `v` is, y down: 捺, 提 or 撇, or a bar or stem."""
+    if abs(v[0] * v[1]) < 0.05:
+        return "H" if abs(v[0]) > abs(v[1]) else "S"
+    return "T" if v[1] < 0 else "N" if v[0] > 0 else "P"
+
+
+def _profile(at, values, t: float) -> float:
+    """A value between `values` set at `at`, eased from each to the next."""
     k = 0
-    while k < len(named) - 2 and at > named[k + 1][0]:
+    while k < len(at) - 2 and t > at[k + 1]:
         k += 1
-    t = (at - named[k][0]) / (named[k + 1][0] - named[k][0])
-    return named[k][1] + (named[k + 1][1] - named[k][1]) * t * t * (3 - 2 * t)
+    u = max(0.0, min(1.0, (t - at[k]) / (at[k + 1] - at[k])))
+    return values[k] + (values[k + 1] - values[k]) * u * u * (3 - 2 * u)
+
+
+def _pressed(points: list[Point], pen: dict) -> list[list[float]]:
+    """The width of each leg at its start, middle and end, in stems: as the pen presses falling strokes
+    and lifts on rising ones, the first set down with a head and the last run out."""
+    kinds = [_leg_of(_towards(a, b)) for a, b in zip(points, points[1:])]
+    legs = [list(pen[k]) if isinstance(pen[k], list) else [pen[k]] * 3 for k in kinds]
+    for i, (leg, after) in enumerate(zip(legs, legs[1:])):
+        if isinstance(pen[kinds[i]], list):
+            leg[2] = after[0] = (leg[2] + after[0]) / 2
+    if kinds[0] == "N":
+        legs[0][0] = pen["head"]
+    if kinds[0] == "T":
+        legs[0][0] = pen["N"][2]
+    if kinds[-1] in "TP":
+        legs[-1][2] *= pen["tail"]
+    return legs
 
 
 def _beside(p: Point, v: Point, by: float) -> Point:
@@ -201,41 +226,23 @@ def _closed(runs: list[tuple[str, list[Point]]]) -> tuple[list[tuple[str, int, b
     return ops, points
 
 
-def _round(line: list[Point], pen: dict[str, float], width: float, foot: float = 0.0):
-    """The outline of a round stroke along `line`, no thinner at its end than `foot` of its weight."""
+def _round(line: list[Point], widths: list[float], cap: float):
+    """The outline of a round stroke along `line`, `widths` across at each point."""
     last = len(line) - 1
-    at = []
-    for i, p in enumerate(line):
-        v = _towards(line[max(i - 1, 0)], line[min(i + 1, last)])
-        own = width * _width_of(pen, v)
-        # The brush leaves the paper on a last leg that rises or runs back; a falling one it sets down.
-        left = (last - i) / STEPS
-        if left < 0.8 and not (v[1] > 0 and v[0] > 0):
-            own *= 1 - pen["taper"] * (1 - left / 0.8)
-        if left < 1:
-            own = max(own, width * foot * (1 - left / 2))
-        at.append((p, v, own))
+    at = [(p, _towards(line[max(i - 1, 0)], line[min(i + 1, last)]), widths[i]) for i, p in enumerate(line)]
     kept = [a for i, a in enumerate(at) if i % 3 == 0 or i == last]
     left = [_beside(p, v, own / 2) for p, v, own in kept]
     right = [_beside(p, v, -own / 2) for p, v, own in kept]
     (p, v, own), (q, w, end) = at[0], at[last]
-    return _closed([("C", left), ("T", [left[-1], *_tip(q, w, end, pen["cap"]), right[-1]]),
-                    ("C", right[::-1]), ("T", [right[0], *_tip(p, (-v[0], -v[1]), own, pen["cap"]), left[0]])])
+    return _closed([("C", left), ("T", [left[-1], *_tip(q, w, end, cap), right[-1]]),
+                    ("C", right[::-1]), ("T", [right[0], *_tip(p, (-v[0], -v[1]), own, cap), left[0]])])
 
 
-def _sharp(points: list[Point], pen: dict[str, float], width: float):
+def _sharp(points: list[Point], widths: list[list[float]], cap: float):
     """The outline of a sharp stroke through `points`."""
-    legs, t = [], pen["taper"]
-    for i, (a, b) in enumerate(zip(points, points[1:])):
+    legs = []
+    for a, b, (start, _, end) in zip(points, points[1:], widths):
         v = _towards(a, b)
-        own = width * _width_of(pen, v)
-        start = end = own
-        if abs(v[0] * v[1]) > 0.05:
-            # A falling leg swells towards its foot, the others thin towards theirs.
-            if v[0] > 0 and v[1] > 0:
-                start, end = own * (1 - t * (0.75 if i else 0.35)), own * (1 + t * 0.12)
-            else:
-                start, end = own * (1 + t * 0.35), own * (1 - t * 0.6)
         legs.append((v, a, b, start, end, {s: (_beside(a, v, s * start / 2), _beside(b, v, s * end / 2)) for s in (1, -1)}))
 
     def side(s: int) -> list[Point]:
@@ -244,9 +251,23 @@ def _sharp(points: list[Point], pen: dict[str, float], width: float):
 
     left, right = side(1), side(-1)
     first, last = legs[0], legs[-1]
-    return _closed([("L", left), ("T", [left[-1], *_tip(last[2], last[0], last[4], pen["cap"]), right[-1]]),
+    return _closed([("L", left), ("T", [left[-1], *_tip(last[2], last[0], last[4], cap), right[-1]]),
                     ("L", right[::-1]),
-                    ("T", [right[0], *_tip(first[1], (-first[0][0], -first[0][1]), first[3], pen["cap"]), left[0]])])
+                    ("T", [right[0], *_tip(first[1], (-first[0][0], -first[0][1]), first[3], cap), left[0]])])
+
+
+def _shoulder(at: Point, size: float):
+    """The shoulder a brush leaves where the bar of the 3 turns."""
+    corners = ((-0.95, 0), (0.1, 0.9), (1.25, 0.1), (0.35, -0.72), (-0.95, 0))
+    return _closed([("L", [(at[0] + x * size, at[1] + y * size) for x, y in corners])])
+
+
+def _along(line: list[Point]) -> list[float]:
+    """How far along a line each point lies, from 0 to 1."""
+    far = [0.0]
+    for a, b in zip(line, line[1:]):
+        far.append(far[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    return [v / far[-1] for v in far]
 
 
 def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = None):
@@ -255,26 +276,45 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
     from .compose import Contour, Part
 
     pen = _pens().get(style) or _pens()["sans"]
-    edge = min(width[0] * max(pen["N"], 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
-    own = _three_line() if bent.kind == "three" else _stations(bent)
-    ends = [(box[0] + edge + (box[2] - box[0] - 2 * edge) * x, -(box[3] - edge) + (box[3] - box[1] - 2 * edge) * y)
-            for x, y in own]
-    if fall is not None:
+    cap = pen["cap"]
+    edge = min(width[0] * max(pen["N"][1], 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
+
+    def seat(points) -> list[Point]:
+        return [(box[0] + edge + (box[2] - box[0] - 2 * edge) * x, -(box[3] - edge) + (box[3] - box[1] - 2 * edge) * y)
+                for x, y in points]
+
+    def three(w: float) -> list:
+        bar, corner, leg, waist, start, right, bottom, foot = (v * w for v in pen["three"])
+        head = seat([(THREE_HEAD[0][0], pen["slope"]), *THREE_HEAD[1:]])
+        bowl = seat(_cubics(THREE_BOWL))
+        across = [_profile((0, 0.42, 0.72, 1), (start, right, bottom, foot), t) for t in _along(bowl)]
+        body = [_sharp(head, [[bar, bar, corner], [leg, leg, waist], [start] * 3], cap), _round(bowl, across, cap)]
+        return [*body, _shoulder(head[1], w * pen["shoulder"] * 0.95)] if pen["shoulder"] else body
+
+    ends = seat(_stations(bent)) if bent.kind != "three" else []
+    if fall is not None and ends:
         ends[-1] = (fall[0], -fall[1])
-    line = _wave_line(ends, bent.kind == "lie") if bent.wave and bent.kind != "three" else ends
-    foot = FOOT if bent.kind == "three" else 0.0
-    (ops, light), (_, heavy) = (_round(line, pen, w * pen["weight"], foot) if bent.wave
-                                else _sharp(line, pen, w * pen["weight"]) for w in width)
+
+    def row(w: float) -> list:
+        legs = [[v * w for v in leg] for leg in _pressed(ends, pen)]
+        if not bent.wave:
+            return [_sharp(ends, legs, cap)]
+        line = _wave_line(ends, bent.kind == "lie")
+        last = len(line) - 1
+        return [_round(line, [_profile((0, 0.55, 1), legs[min(i // STEPS, len(legs) - 1)],
+                                       1 if i == last else i % STEPS / STEPS) for i in range(last + 1)], cap)]
+
+    light, heavy = ((three if bent.kind == "three" else row)(w * pen["weight"]) for w in width)
     flip = np.array([1.0, -1.0])
-    return Part([Contour(ops, np.array(light) * flip, np.array(heavy) * flip)])
+    return Part([Contour(ops, np.array(a) * flip, np.array(b) * flip) for (ops, a), (_, b) in zip(light, heavy)])
 
 
 def bent_room(bent: Bent, region) -> tuple[float, float, float, float]:
     """The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than
     a written one does."""
     w, h = region[2] - region[0], region[3] - region[1]
-    swing = 0.45 if bent.bends == 1 else min(0.4, 0.2 + 0.03 * bent.bends)
-    wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.74) if bent.kind == "three" else w
+    swing = 0.45 if bent.bends == 1 else min(0.4, 0.22 + 0.03 * bent.bends)
+    wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.7) if bent.kind == "three" else w
     high = min(h, w * swing) if bent.kind == "lie" else h
     cx, cy = (region[0] + region[2]) / 2, (region[1] + region[3]) / 2
     return cx - wide / 2, cy - high / 2, cx + wide / 2, cy + high / 2
@@ -284,4 +324,4 @@ def bent_seat(region) -> tuple[float, float, float, float]:
     """Where a part held by the 3 stands: in its upper bowl, clear of the legs."""
     x0, y0, x1, y1 = bent_room(bent_stroke(THREE), region)
     w, h = x1 - x0, y1 - y0
-    return x0 + 0.17 * w, y1 - 0.31 * h, x0 + 0.42 * w, y1 - 0.14 * h
+    return x0 + 0.12 * w, y1 - 0.32 * h, x0 + 0.36 * w, y1 - 0.14 * h

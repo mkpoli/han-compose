@@ -5527,7 +5527,10 @@ class Composer:
                 or any(stroke.char in self.exclude for stroke in parse_chain(node)[0])):
             return None
         style = getattr(getattr(self.font, "style", None), "name", None)
-        part = bent_part(bent, style, bent_room(bent, region), self.font.stem[0])
+        # In a stack the 3 stands clear of the bar over or under it.
+        x0, y0, x1, y1 = region
+        clear = 0.45 * self.font.stem[0][0] if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
+        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[0])
         placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
         placed.native = self.ink(node, part)
         return [placed]
@@ -5551,21 +5554,30 @@ class Composer:
         if base[3] <= base[1]:
             return
         bar = _top_bar(lower) or base
-        room = bent_room(bent, (bar[0], frame[1], bar[2], frame[3]))
+        # As wide as the bar, or as a bar of common length where a brush writes it short.
+        spread = min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
+        wide = spread * max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
+        room = bent_room(bent, (0, frame[1], wide, frame[3]))
         high, gap = min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), stem[0] * WAVE_GAP
         top = frame[3] - high - gap
         if top <= base[1]:
             return
         share = min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
+        # The part grows into the room both ways, about the middle of the frame.
+        across, middle = max(1, min(spread, share)), (base[0] + base[2]) / 2
+        goal = max(frame[0], min(middle - (base[2] - base[0]) * across / 2, frame[2] - (base[2] - base[0]) * across))
         for p in lower:
             x0, y0, x1, y1 = p.target
-            p.target = (x0, base[1] + (y0 - base[1]) * share, x1, base[1] + (y1 - base[1]) * share)
+            p.target = (goal + (x0 - base[0]) * across, base[1] + (y0 - base[1]) * share,
+                        goal + (x1 - base[0]) * across, base[1] + (y1 - base[1]) * share)
         bar = _top_bar(lower) or _ink_box(lower)
-        foot = _ink_box(lower)[3] + gap
+        grown = _ink_box(lower)
+        foot, wide = grown[3] + gap, max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
+        left = max(grown[0], min((bar[0] + bar[2] - wide) / 2, grown[2] - wide))
         # Something over the bar (艹 of 華) stands in the way of the fall.
         clear = len(bar) > 4 and foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
         style = getattr(getattr(self.font, "style", None), "name", None)
-        part = bent_part(bent, style, (bar[0], foot, bar[2], foot + high), stem,
+        part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
                          (bar[2] - stem[0] / 2, bar[4]) if bent.ends_low and clear else None)
         groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
                                native=sum(c.length for c in part.contours))
@@ -8999,7 +9011,7 @@ class Composer:
 
 
 #: The room between a lying bent stroke and the part under it, in stems, and how far that part grows.
-WAVE_GAP, WAVE_GROWTH = 0.55, 1.35
+WAVE_GAP, WAVE_GROWTH, WAVE_WIDTH = 0.55, 1.7, 0.72
 
 
 def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | None:

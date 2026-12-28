@@ -11,7 +11,7 @@ import { SEGMENTS, parseChain } from './stroke-chain.js'
 
 /** @typedef {{ kind: 'up' | 'lie' | 'step' | 'three', wave: boolean, first: number, bends: number }} Bent */
 /** @typedef {[number, number]} Point */
-/** @typedef {{ N: number, P: number, T: number, H: number, S: number, cap: number, taper: number, weight: number }} Pen */
+/** @typedef {{ N: number[], P: number[], T: number[], H: number, S: number, head: number, tail: number, cap: number, shoulder: number, slope: number, weight: number, three: number[] }} Pen */
 
 /** The 3 of 布依 characters: two legs, then a bowl. */
 export const THREE = '#(㇇◝◞)'
@@ -76,38 +76,35 @@ function stations({ kind, first, bends }) {
   return out.map(p => [p[0] / x, p[1] / y])
 }
 
-/** The line of the 3, its two legs meeting in a turned corner. @returns {Point[]} */
-function threeLine() {
+/** The 3: a bar, a leg to the waist, and a bowl little wider than they are. @type {Point[]} */
+const THREE_HEAD = [[0.07, 0], [0.84, 0], [0.34, 0.41], [0.55, 0.402]]
+/** @type {Point[]} */
+const THREE_BOWL = [[0.5, 0.404], [0.86, 0.39], [1, 0.52], [0.97, 0.68], [0.93, 0.92], [0.6, 1.02], [0, 0.95]]
+
+/** The points of a row of joined cubics. @param {Point[]} bowl @returns {Point[]} */
+function cubics(bowl) {
   /** @type {Point[]} */
-  let out = []
-  const legs = [[0.07, 0.03], [0.86, 0], [0.36, 0.42]]
-  for (let i = 0; i < 2; i++) for (let k = 0; k < 20; k++) {
-    out.push([legs[i][0] + (legs[i + 1][0] - legs[i][0]) * k / 20, legs[i][1] + (legs[i + 1][1] - legs[i][1]) * k / 20])
-  }
-  const [a, b, c, d] = [[0.36, 0.42], [1.06, 0.4], [1.16, 1.04], [0, 0.97]]
-  for (let k = 0; k <= 40; k++) {
-    const t = k / 40, u = 1 - t
-    const at = (/** @type {number} */ i) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]
+  const out = [bowl[0]]
+  for (let part = 0; part + 3 < bowl.length; part += 3) for (let k = 1; k <= 24; k++) {
+    const t = k / 24, u = 1 - t, [a, b, c, d] = bowl.slice(part, part + 4)
+    const at = (/** @type {0 | 1} */ i) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]
     out.push([at(0), at(1)])
   }
-  for (let turn = 0; turn < 3; turn++) {
-    const row = out, eased = (/** @type {number} */ i, /** @type {0 | 1} */ k) => (row[i - 1][k] + 2 * row[i][k] + row[i + 1][k]) / 4
-    out = row.map((p, i) => !i || i === row.length - 1 ? p : [eased(i, 0), eased(i, 1)])
-  }
-  const wide = Math.max(...out.map(p => p[0]))
-  return out.map(p => [p[0] / wide, p[1]])
+  return out
 }
 
 const STEPS = 24
-/** The body the foot of the 3 keeps. */
-const FOOT = 0.62
+/** How far a leg of a wave has swung at `t`: flat where it meets another, on its way at an open end.
+ *  @param {number} t @param {boolean} opens @param {boolean} ends */
+const eased = (t, opens, ends) => opens && ends ? t : opens ? Math.sin(Math.PI * t / 2) : ends ? 1 - Math.cos(Math.PI * t / 2) : (1 - Math.cos(Math.PI * t)) / 2
+
 /** A wave through its bends, a cosine between each two. @param {Point[]} points @param {boolean} lying @returns {Point[]} */
 function waveLine(points, lying) {
   const swing = lying ? 1 : 0
   /** @type {Point[]} */
   const out = []
   for (let i = 0; i + 1 < points.length; i++) for (let k = 0; k < STEPS; k++) {
-    const t = k / STEPS, turned = (1 - Math.cos(Math.PI * t)) / 2
+    const t = k / STEPS, turned = eased(t, !i, i + 2 === points.length)
     out.push(/** @type {Point} */ ([0, 1].map(d => points[i][d] + (points[i + 1][d] - points[i][d]) * (d === swing ? turned : t))))
   }
   out.push(points[points.length - 1])
@@ -120,14 +117,35 @@ function towards(a, b) {
   return [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
 }
 
-/** The share of a stem a leg running along `v` has, y down. @param {Pen} pen @param {Point} v */
-function widthOf(pen, v) {
-  const at = Math.atan2(-v[1], v[0]) * 180 / Math.PI
-  const named = [[-180, pen.H], [-135, pen.P], [-90, pen.S], [-45, pen.N], [0, pen.H], [45, pen.T], [90, pen.T], [180, pen.H]]
+/** Which stroke a leg running along `v` is, y down: 捺, 提 or 撇, or a bar or stem.
+ *  @param {Point} v @returns {'H' | 'S' | 'T' | 'N' | 'P'} */
+const legOf = v => Math.abs(v[0] * v[1]) < 0.05 ? (Math.abs(v[0]) > Math.abs(v[1]) ? 'H' : 'S') : v[1] < 0 ? 'T' : v[0] > 0 ? 'N' : 'P'
+
+/** A value between `values` set at `at`, eased from each to the next. @param {number[]} at @param {number[]} values @param {number} t */
+function profile(at, values, t) {
   let k = 0
-  while (k < named.length - 2 && at > named[k + 1][0]) k++
-  const t = (at - named[k][0]) / (named[k + 1][0] - named[k][0]), eased = t * t * (3 - 2 * t)
-  return named[k][1] + (named[k + 1][1] - named[k][1]) * eased
+  while (k < at.length - 2 && t > at[k + 1]) k++
+  const u = Math.max(0, Math.min(1, (t - at[k]) / (at[k + 1] - at[k]))), eased = u * u * (3 - 2 * u)
+  return values[k] + (values[k + 1] - values[k]) * eased
+}
+
+/** The width of each leg at its start, middle and end, in stems: as the pen presses falling strokes and
+ *  lifts on rising ones, the first set down with a head and the last run out.
+ *  @param {Point[]} points @param {Pen} pen @returns {number[][]} */
+function pressed(points, pen) {
+  const legs = points.slice(1).map((b, i) => {
+    const kind = legOf(towards(points[i], b)), set = pen[kind]
+    return { kind, set: typeof set === 'number' ? [set, set, set] : set.slice() }
+  })
+  for (let i = 0; i + 1 < legs.length; i++) {
+    const meet = (legs[i].set[2] + legs[i + 1].set[0]) / 2
+    if (typeof pen[legs[i].kind] !== 'number') legs[i].set[2] = legs[i + 1].set[0] = meet
+  }
+  const first = legs[0], last = legs[legs.length - 1]
+  if (first.kind === 'N') first.set[0] = pen.head
+  if (first.kind === 'T') first.set[0] = pen.N[2]
+  if (last.kind === 'T' || last.kind === 'P') last.set[2] *= pen.tail
+  return legs.map(leg => leg.set)
 }
 
 /** @param {Point} p @param {Point} v @param {number} by @returns {Point} */
@@ -161,38 +179,26 @@ function crossing([a, b], [c, d]) {
   return [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]
 }
 
-/** The outline of a round stroke along `line`, no thinner at its end than `foot` of its weight.
- *  @param {Point[]} line @param {Pen} pen @param {number} width @param {number} [foot] */
-function round(line, pen, width, foot = 0) {
+/** The outline of a round stroke along `line`, `widths` across at each point.
+ *  @param {Point[]} line @param {number[]} widths @param {number} cap */
+function round(line, widths, cap) {
   const last = line.length - 1
-  const at = line.map((p, i) => {
-    const v = towards(line[Math.max(i - 1, 0)], line[Math.min(i + 1, last)])
-    let own = width * widthOf(pen, v)
-    // The brush leaves the paper on a last leg that rises or runs back; a falling one it sets down.
-    const left = (last - i) / STEPS
-    if (left < 0.8 && !(v[1] > 0 && v[0] > 0)) own *= 1 - pen.taper * (1 - left / 0.8)
-    if (left < 1) own = Math.max(own, width * foot * (1 - left / 2))
-    return { p, v, own }
-  })
+  const at = line.map((p, i) => ({ p, v: towards(line[Math.max(i - 1, 0)], line[Math.min(i + 1, last)]), own: widths[i] }))
   const kept = at.filter((_, i) => i % 3 === 0 || i === last)
   const left = kept.map(({ p, v, own }) => beside(p, v, own / 2)), right = kept.map(({ p, v, own }) => beside(p, v, -own / 2))
   const start = at[0], end = at[last]
   return closed([
     ['C', left],
-    ['T', [left[left.length - 1], ...tip(end.p, end.v, end.own, pen.cap), right[right.length - 1]]],
+    ['T', [left[left.length - 1], ...tip(end.p, end.v, end.own, cap), right[right.length - 1]]],
     ['C', [...right].reverse()],
-    ['T', [right[0], ...tip(start.p, [-start.v[0], -start.v[1]], start.own, pen.cap), left[0]]],
+    ['T', [right[0], ...tip(start.p, [-start.v[0], -start.v[1]], start.own, cap), left[0]]],
   ])
 }
 
-/** The outline of a sharp stroke through `points`. @param {Point[]} points @param {Pen} pen @param {number} width */
-function sharp(points, pen, width) {
+/** The outline of a sharp stroke through `points`. @param {Point[]} points @param {number[][]} widths @param {number} cap */
+function sharp(points, widths, cap) {
   const legs = points.slice(1).map((b, i) => {
-    const a = points[i], v = towards(a, b), own = width * widthOf(pen, v), t = pen.taper
-    const slanted = Math.abs(v[0] * v[1]) > 0.05, falls = v[0] > 0 && v[1] > 0
-    // A falling leg swells towards its foot, the others thin towards theirs.
-    const from = !slanted ? own : falls ? own * (1 - t * (i ? 0.75 : 0.35)) : own * (1 + t * 0.35)
-    const to = !slanted ? own : falls ? own * (1 + t * 0.12) : own * (1 - t * 0.6)
+    const a = points[i], v = towards(a, b), [from, , to] = widths[i]
     return { v, a, b, from, to, left: [beside(a, v, from / 2), beside(b, v, to / 2)], right: [beside(a, v, -from / 2), beside(b, v, -to / 2)] }
   })
   const first = legs[0], end = legs[legs.length - 1]
@@ -201,10 +207,16 @@ function sharp(points, pen, width) {
   const left = side('left'), right = side('right')
   return closed([
     ['L', left],
-    ['T', [left[left.length - 1], ...tip(end.b, end.v, end.to, pen.cap), right[right.length - 1]]],
+    ['T', [left[left.length - 1], ...tip(end.b, end.v, end.to, cap), right[right.length - 1]]],
     ['L', [...right].reverse()],
-    ['T', [right[0], ...tip(first.a, [-first.v[0], -first.v[1]], first.from, pen.cap), left[0]]],
+    ['T', [right[0], ...tip(first.a, [-first.v[0], -first.v[1]], first.from, cap), left[0]]],
   ])
+}
+
+/** The shoulder a brush leaves where the bar of the 3 turns. @param {Point} at @param {number} size */
+function shoulder(at, size) {
+  const point = (/** @type {number} */ x, /** @type {number} */ y) => /** @type {Point} */ ([at[0] + x * size, at[1] + y * size])
+  return closed([['L', [point(-0.95, 0), point(0.1, 0.9), point(1.25, 0.1), point(0.35, -0.72), point(-0.95, 0)]]])
 }
 
 /** Runs of points, each starting where the last ended, as one outline.
@@ -229,16 +241,36 @@ function closed(runs) {
  *  @param {Bent} bent @param {string} style @param {number[]} box @param {number[]} width @param {number[]} [fall] */
 export function bentPart(bent, style, box, width, fall) {
   const pen = /** @type {Record<string, Pen>} */ (table.styles)[style] ?? table.styles.sans
-  const edge = Math.min(width[0] * Math.max(pen.N, 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
+  const edge = Math.min(width[0] * Math.max(pen.N[1], 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
   const x = (/** @type {number} */ v) => box[0] + edge + (box[2] - box[0] - 2 * edge) * v
   const y = (/** @type {number} */ v) => -(box[3] - edge) + (box[3] - box[1] - 2 * edge) * v
-  const own = bent.kind === 'three' ? threeLine() : stations(bent)
-  const ends = own.map(p => /** @type {Point} */ ([x(p[0]), y(p[1])]))
+  const seat = (/** @type {Point[]} */ points) => points.map(p => /** @type {Point} */ ([x(p[0]), y(p[1])]))
+  /** @param {number} w */
+  const three = w => {
+    const [bar, corner, leg, waist, from, right, bottom, foot] = pen.three.map(v => v * w), head = seat(THREE_HEAD.map((p, i) => i ? p : [p[0], pen.slope])), bowl = seat(cubics(THREE_BOWL))
+    const across = alongLine(bowl).map(t => profile([0, 0.42, 0.72, 1], [from, right, bottom, foot], t))
+    const body = [sharp(head, [[bar, bar, corner], [leg, leg, waist], [from, from, from]], pen.cap), round(bowl, across, pen.cap)]
+    return pen.shoulder ? [...body, shoulder(head[1], w * pen.shoulder * 0.95)] : body
+  }
+  const ends = seat(stations(bent))
   if (fall) ends[ends.length - 1] = [fall[0], -fall[1]]
-  const line = bent.kind === 'three' ? ends : bent.wave ? waveLine(ends, bent.kind === 'lie') : ends
-  const [light, heavy] = width.map(w => bent.wave ? round(line, pen, w * pen.weight, bent.kind === 'three' ? FOOT : 0) : sharp(line, pen, w * pen.weight))
+  /** @param {number} w */
+  const row = w => {
+    const legs = pressed(ends, pen).map(leg => leg.map(v => v * w))
+    if (!bent.wave) return [sharp(ends, legs, pen.cap)]
+    const line = waveLine(ends, bent.kind === 'lie')
+    return [round(line, line.map((_, i) => profile([0, 0.55, 1], legs[Math.min(Math.floor(i / STEPS), legs.length - 1)], i === line.length - 1 ? 1 : i % STEPS / STEPS)), pen.cap)]
+  }
+  const [light, heavy] = width.map(own => (bent.kind === 'three' ? three : row)(own * pen.weight))
   const flat = (/** @type {Point[]} */ points) => Float64Array.from(points.flatMap(p => [p[0], -p[1]]))
-  return makePart([{ ops: light.ops, light: flat(light.points), heavy: flat(heavy.points), width: null }])
+  return makePart(light.map((run, i) => ({ ops: run.ops, light: flat(run.points), heavy: flat(heavy[i].points), width: null })))
+}
+
+/** How far along a line each point lies, from 0 to 1. @param {Point[]} line */
+function alongLine(line) {
+  let far = 0
+  const out = line.map((p, i) => far += i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0)
+  return out.map(v => v / far)
 }
 
 /** Whether a lying stroke's last leg falls. @param {Bent} bent */
@@ -247,8 +279,8 @@ export const endsLow = bent => bent.kind === 'lie' && (bent.bends + 1 + bent.fir
 /** The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than a
  *  written one does. @param {Bent} bent @param {number[]} region */
 export function bentRoom(bent, region) {
-  const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.2 + 0.03 * bent.bends)
-  const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.74) : w
+  const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.22 + 0.03 * bent.bends)
+  const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.7) : w
   const high = bent.kind === 'lie' ? Math.min(h, w * swing) : h
   const cx = (region[0] + region[2]) / 2, cy = (region[1] + region[3]) / 2
   return [cx - wide / 2, cy - high / 2, cx + wide / 2, cy + high / 2]
@@ -257,7 +289,7 @@ export function bentRoom(bent, region) {
 /** Where a part held by the 3 stands: in its upper bowl, clear of the legs. @param {number[]} region */
 export function bentSeat(region) {
   const [x0, y0, x1, y1] = bentRoom(/** @type {Bent} */ (bentStroke(THREE)), region), w = x1 - x0, h = y1 - y0
-  return [x0 + 0.17 * w, y1 - 0.31 * h, x0 + 0.42 * w, y1 - 0.14 * h]
+  return [x0 + 0.12 * w, y1 - 0.32 * h, x0 + 0.36 * w, y1 - 0.14 * h]
 }
 
 /** A bent stroke as a component. @param {any} composer @param {string} key @param {number[]} region
@@ -267,7 +299,9 @@ export function bentStrokeParts(composer, key, region, written = key) {
   // An excluded stroke draws nothing, under the spelling written or the one it is read as.
   const strokes = [...written.slice(2, -1), ...key.slice(2, -1), ...(parseChain(key)?.strokes ?? []).map(s => s.char)]
   if (!bent || composer.excluded(key) || strokes.some(char => composer.excluded(char))) return null
-  const part = bentPart(bent, composer.fontStyle, bentRoom(bent, region), composer.stem0[0])
+  // In a stack the 3 stands clear of the bar over or under it.
+  const clear = bent.kind === 'three' && region[3] - region[1] < 0.85 * (region[2] - region[0]) ? 0.45 * composer.stem0[0][0] : 0
+  const part = bentPart(bent, composer.fontStyle, bentRoom(bent, [region[0], region[1] + clear, region[2], region[3] - clear]), composer.stem0[0])
   return [placed(part, part.box, part.box, partInk(part), `chain ${written}, pen`)]
 }
 

@@ -2483,7 +2483,7 @@ const tagOf = (object) => {
 }
 
 /** The room between a lying bent stroke and the part under it, in stems, and how far that part grows. */
-const WAVE_GAP = 0.55, WAVE_GROWTH = 1.35
+const WAVE_GAP = 0.55, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.72
 
 /** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
  *  the top of the ink at its right end, for a bar may slant. Null where that is no stroke of its own:
@@ -14932,19 +14932,29 @@ export class Composer {
     const base = inkBounds(lower), frame = union([inkBounds(groups[0]), base])
     if (!bent || !frame.every(Number.isFinite) || base[3] <= base[1]) return
     let bar = topBar(lower) ?? base
-    const room = bentRoom(bent, [bar[0], frame[1], bar[2], frame[3]])
+    // As wide as the bar, or as a bar of common length where a brush writes it short.
+    const spread = Math.min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
+    let wide = spread * Math.max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
+    const room = bentRoom(bent, [0, frame[1], wide, frame[3]])
     const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), gap = this.stem0[0][0] * WAVE_GAP
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
+    // The part grows into the room both ways, about the middle of the frame.
+    const across = Math.max(1, Math.min(spread, share)), middle = (base[0] + base[2]) / 2
+    const goal = Math.max(frame[0], Math.min(middle - (base[2] - base[0]) * across / 2, frame[2] - (base[2] - base[0]) * across))
+    const spreadX = (/** @type {number} */ x) => goal + (x - base[0]) * across
     const raised = (/** @type {number} */ y) => base[1] + (y - base[1]) * share
     for (const p of lower) {
       const [x0, y0, x1, y1] = p.target
-      p.target = [x0, raised(y0), x1, raised(y1)]
-      if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: [flip.about[0], raised(flip.about[1])] }))
+      p.target = [spreadX(x0), raised(y0), spreadX(x1), raised(y1)]
+      if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: [spreadX(flip.about[0]), raised(flip.about[1])] }))
     }
     bar = topBar(lower) ?? inkBounds(lower)
-    const foot = inkBounds(lower)[3] + gap, box = [bar[0], foot, bar[2], foot + high]
+    const grown = inkBounds(lower), foot = grown[3] + gap
+    wide = Math.max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
+    const left = Math.max(grown[0], Math.min((bar[0] + bar[2] - wide) / 2, grown[2] - wide))
+    const box = [left, foot, left + wide, foot + high]
     // Something over the bar (艹 of 華) stands in the way of the fall.
     const clear = bar.length > 4 && foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
     const part = bentPart(bent, this.fontStyle, box, this.stem0[0], endsLow(bent) && clear ? [bar[2] - this.stem0[0][0] / 2, bar[4]] : undefined)

@@ -14,10 +14,10 @@ test('reads the family by its bends and leaves every other chain alone', () => {
 
 test('draws the outlines Python draws', () => {
   for (const { chain, style, fall, ops, light, heavy } of fixture.outlines) {
-    const [contour] = bentPart(bentStroke(chain), style, fixture.box, fixture.width, fall ?? undefined).contours
-    expect(contour.ops.map(op => op[0]).join('')).toBe(ops)
-    contour.light.forEach((v, i) => expect(v).toBeCloseTo(light[i], 1))
-    contour.heavy.forEach((v, i) => expect(v).toBeCloseTo(heavy[i], 1))
+    const { contours } = bentPart(bentStroke(chain), style, fixture.box, fixture.width, fall ?? undefined)
+    expect(contours.flatMap(c => c.ops.map(op => op[0])).join('')).toBe(ops)
+    contours.flatMap(c => [...c.light]).forEach((v, i) => expect(v).toBeCloseTo(light[i], 1))
+    contours.flatMap(c => [...c.heavy]).forEach((v, i) => expect(v).toBeCloseTo(heavy[i], 1))
   }
 })
 
