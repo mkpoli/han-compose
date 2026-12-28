@@ -946,6 +946,10 @@ function openFrames(node) {
   return row.every(ch => (ch === '凵') === (row[0] === '凵')) ? row : null
 }
 
+/** Where a stack writes 三 in 冂 with a 一 right under it (the body of 具), or -1.
+ *  @param {any[]} children */
+const barredBody = children => children.findIndex((child, i) => Array.isArray(child) && !child.note && keyOf(child) === '⿵冂三' && children[i + 1] === '一')
+
 /** The two operands of an overlay read as frames crossed by bars, or null. A character that is
  *  frames and bars already (册) counts its own bars among them: `whole` names it.
  *  @param {any[]} children */
@@ -5038,6 +5042,10 @@ export class Composer {
     if (written.includes('𤣥')) {
       list = list.filter(h => h.h !== '𥩚')
     }
+    // The cut of 鬲's foot out of 鷊 takes two dots of 鳥 along.
+    if (written === '⿵冈丅' && this.fontStyle === 'regular') {
+      list = list.filter(h => h.h !== '鷊')
+    }
     // 䏕 holds 王 in its J form only; Sans and Serif draw 壬, as in its G, K and T forms.
     if (written === '王' && (this.fontStyle === 'sans' || this.fontStyle === 'serif')) {
       list = list.filter(h => h.h !== '䏕')
@@ -6731,7 +6739,7 @@ export class Composer {
     const flankingPair = op === '⿲' && children.length === 3
       && typeof children[0] === 'string' && typeof children[2] === 'string'
       && Boolean(this.bySequence(keyOf(['⿰', children[0], children[2]])))
-    if (regroup && this.hosted && !flankingPair && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
+    if (regroup && this.hosted && !flankingPair && barredBody(children) < 0 && (!this.separate || allowRoofRegroup) && (op === '⿲' || op === '⿳') && children.length === 3 &&
         !children.slice(1).every(child => keyOf(child) === keyOf(children[0]))) {
       // Few characters hold a part in the middle of three, so it often has no host and its whole
       // glyph is squeezed into the slot (木 a third as wide in ⿲氵木目). Two operands have hosts
@@ -13419,17 +13427,24 @@ export class Composer {
     return [...frame, crossing]
   }
 
+  /** `node` laid out from its parts, never as one piece out of a character that holds it whole. */
+  apart(node, region) {
+    const key = keyOf(node), known = this.spelled.has(key)
+    this.spelled.add(key)
+    try { return this.node(node, region) } finally { if (!known) this.spelled.delete(key) }
+  }
+
   /** The body of 具 and 眞 in a stack: 三 in 冂 with a 一 right under it, whose legs stand on that bar. The frame
    *  is the face's 𠀃 without the ends of its base, which has no hook and leaves the bar its reach on both
    *  sides. Null for any other node, or where the face has no such frame. */
   barredStand(node, children, region, atRoot) {
     if (node.note || (node[0] !== '⿱' && node[0] !== '⿳')) return null
-    const at = children.findIndex((child, i) => Array.isArray(child) && !child.note && keyOf(child) === '⿵冂三' && children[i + 1] === '一')
+    const at = barredBody(children)
     if (at < 0 || ['冂', '三', '一', '𠀃'].some(ch => this.excluded(ch))) return null
     // A face without 𠀃 or 且 has no such frame, and one beside it (且) could be taken for it.
     if (!this.glyph('𠀃') && !this.standFrame(region) || children.some(child => keyOf(child).includes('𠀃'))) return null
     const stand = ['⿴', '𠀃', '三'], kept = [...children.slice(0, at), stand, ...children.slice(at + 2)]
-    const parts = kept.length === 1 ? this.node(stand, region) : this.node([kept.length === 2 ? '⿱' : '⿳', ...kept], region, atRoot)
+    const parts = kept.length === 1 ? this.apart(stand, region) : this.node([kept.length === 2 ? '⿱' : '⿳', ...kept], region, atRoot)
     const found = parts.findIndex((p, i) => p.origin === 'glyph 𠀃' && parts[i + 1]?.origin === 'glyph 一')
     if (found < 0 || parts[found].flips?.length) return null
     const frame = parts[found], lone = placed(frame.part, frame.part.box, frame.part.box), [x0, y0, x1, y1] = frame.part.box
