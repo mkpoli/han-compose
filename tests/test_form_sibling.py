@@ -42,6 +42,13 @@ def test_a_form_narrows_until_it_crosses_its_neighbours_no_more_than_the_part_it
         form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0)
     assert (y0, y1) == (0, 400)
     assert 100 <= x0 <= 150 and x0 + x1 == pytest.approx(1000)
+    # Asked to stand clear of the legs it is narrowed further; where nothing is wide enough, there is no box.
+    wide = compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(legs, legs.box, legs.box)], 0, compose.FORM_CLEAR)
+    assert wide is not None and wide[0] >= 100 + (compose.FORM_CLEAR - 1) * 1000 / compose.FORM_SIZE
+    wall = Part([square(480, 150, 520, 1000)])
+    assert compose._no_more_crossing(
+        form, Placed(base, base.box, base.box), [Placed(wall, wall.box, wall.box)], 0, compose.FORM_CLEAR) is None
 
 
 @pytest.mark.parametrize("style", ["sans", "serif"])
@@ -49,12 +56,60 @@ def test_zhu_under_qi_takes_the_room_of_mu_in_qi_mu(style: str) -> None:
     # 棊 writes 木 under 其: its 其 stays where its designer put it, and 朩 takes 木's room, its bar
     # kept between 其's legs as 木's is.
     composer = _composer(style)
-    host = composer._host_node("棊", ("⿱", "其", "木"), ())
+    host = composer._host_node("棊", ("⿱", "其", "木"), (), strict=False)
     qi, form = composer.compose("⿱其朩")
     assert qi.origin == "teacher 棊" and qi.source == qi.target == host.pieces[0].box
     base = host.pieces[1].box
     assert (form.target[1], form.target[3]) == (base[1], base[3])
     assert base[0] < form.target[0] and form.target[2] < base[2]
+
+
+def test_too_flat_a_form_gives_way_to_the_faces_own_glyph() -> None:
+    # The flat cut cannot be narrowed to the room between the legs within STRETCH; the squarer glyph can.
+    legs = Part([square(0, 150, 240, 1000), square(760, 150, 1000, 1000)])
+    flat = Part([square(0, 250, 1000, 300), square(450, 0, 550, 250)])
+    glyph = Part([square(0, 600, 1000, 700), square(450, 0, 550, 1000)])
+
+    class Fake:
+        exclude: set = set()
+
+        class font:
+            static = True
+            own = staticmethod(lambda char: True)
+            glyph = staticmethod(lambda char: glyph)
+
+        ink = staticmethod(lambda char: 1.0)
+        _stood_clear = compose.Composer._stood_clear
+
+    def drawn(child: str, top: list[Contour]) -> Placed:
+        groups = [[Placed(Part(top), Part(top).box, Part(top).box)], [Placed(flat, flat.box, flat.box, origin="host X")]]
+        compose.Composer._clear_of_legs(Fake(), child, groups)
+        return groups[1][0]
+
+    foot = drawn("朩", legs.contours)
+    assert foot.origin == "glyph 朩" and foot.target[0] > 240 and foot.target[2] < 760
+    # A touch at the stem is left as laid out.
+    assert drawn("朩", [*legs.contours, square(480, 280, 520, 1000)]).target == flat.box
+
+
+@pytest.mark.parametrize("style", ["sans", "serif", "woodblock", "fangsong", "regular", "pen-writing"])
+def test_the_bar_of_zhu_stands_clear_of_the_legs_above_it(style: str) -> None:
+    for sequence in ("⿱其朩", "⿱共朩", "⿱夫朩"):
+        above, foot = _composer(style).compose(sequence)
+        size = 512
+        ink = compose.raster([above], size)
+        assert not (compose._grown_mask(ink, 1) & compose.raster([foot], size)).any(), sequence
+
+
+def test_a_foot_without_a_bar_keeps_its_width_under_a_wide_part() -> None:
+    heart = _composer("sans").compose("⿱艮㣺")[-1]
+    assert heart.target[2] - heart.target[0] > 850
+
+
+def test_fangsong_draws_zhu_as_its_tea_does() -> None:
+    # The face has no 朩: crossing its 十 with its 八 draws another shape.
+    for sequence in ("朩", "⿱其朩", "⿱田朩"):
+        assert _composer("fangsong").compose(sequence)[-1].origin.endswith(" 茶"), sequence
 
 
 def test_a_form_the_layout_has_seen_there_is_laid_out_by_it() -> None:

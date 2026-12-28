@@ -42,10 +42,11 @@ def test_the_face_tells_its_er_from_its_ba_and_reads_a_top_er(style: str) -> Non
 def test_a_jiu_whose_inner_er_is_ba_is_no_host_for_er() -> None:
     sans = _composer("sans")
     fangsong = _composer("fangsong")
-    assert sans._host_node("究", compose.parse(sans.sequences["究"]), (0,)) is not None
-    assert fangsong._host_node("究", compose.parse(fangsong.sequences["究"]), (0,)) is None
+    jiu = compose.parse("⿱⿱宀儿九")
+    assert sans._host_node("究", jiu, (0,)) is not None
+    assert fangsong._host_node("究", jiu, (0,)) is None
     top = fangsong.compose("⿳儿𠆢口")[0]
-    assert top.origin == "glyph 儿"
+    assert fangsong._er_agrees(top.part, "儿")
 
 
 def test_a_gu_top_ba_is_no_host_for_the_er_of_a_three_stack() -> None:
@@ -53,7 +54,7 @@ def test_a_gu_top_ba_is_no_host_for_the_er_of_a_three_stack() -> None:
     assert [p.origin for p in sans.compose("⿰亻谷")] == ["glyph 俗"]
     nested = sans.compose("⿰亻⿳儿𠆢口")
     assert all("𧯄" not in p.origin for p in nested)
-    assert [p.origin for p in sans.compose("⿳八𠆢口")] == ["glyph 谷"]
+    assert [p.origin for p in sans.compose("⿳八人口")] == ["glyph 谷"]
 
 
 def test_a_description_that_names_a_character_still_checks_its_nested_er() -> None:
@@ -115,7 +116,8 @@ def test_a_description_still_checks_its_top_er() -> None:
 
 def test_regular_kai_uses_compact_top_er_donors_instead_of_tiger_er() -> None:
     regular = _composer("regular")
-    top_donors = {char for char, *_ in compose._TOP_ER_DONORS}
+    # 宂 writes the same compact 儿 under 宀.
+    top_donors = {char for char, *_ in compose._TOP_ER_DONORS} | {"宂"}
     for seq in ("⿰亻⿳儿𠆢口", "⿳儿𠆢口", "⿰香⿳儿𠆢口"):
         parts = regular.compose(seq)
         er_part = parts[1] if seq.startswith("⿰") else parts[0]

@@ -456,3 +456,57 @@ def test_default_release_picks_highest_semver(tmp_path, monkeypatch):
         d.mkdir()
         (d / "fonts.json").write_text("{}")
     assert D.default_release() == tmp_path / "v0.10.0"
+
+
+def test_a_neighbours_tip_left_on_a_cut_is_removed():
+    """TW-Kai's 槬 cut through 大 gives 木 the left end of 大's bar; 忄's own severed dot stays."""
+    def box(x0, y0, x1, y1):
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        return C.Contour([("moveTo", 1, False), *[("lineTo", 1, False)] * 3], pts, pts, None)
+
+    tree, body, tip, bar = C.parse("⿰木大"), box(0, 0, 320, 800), box(310, 560, 410, 600), box(410, 560, 900, 600)
+    glyph = C.Part([body, box(310, 560, 900, 600)])
+    count = {"木": 1, "大": 1, "忄": 2}.get
+    cut = [C.Part([body, tip]), C.Part([bar])]
+
+    def kept(tree):
+        return [len(piece.contours) for piece in D.without_stray_tips(cut, tree, glyph, count)]
+
+    assert kept(tree) == [1, 1]
+    assert kept(C.parse("⿰忄大")) == [2, 1]
+    assert D.without_stray_tips(cut, tree, glyph, count)[0].contours[0] is body
+
+    # A second tip behind the first goes too; the same outline on the side away from 大 stays.
+    near, far = box(320, 560, 360, 600), box(350, 560, 410, 600)
+    assert len(D.without_stray_tips([C.Part([body, near, far]), cut[1]], tree, glyph, count)[0].contours) == 1
+    outer = box(-60, 560, 10, 600)
+    assert len(D.without_stray_tips([C.Part([body, outer]), cut[1]], tree, glyph, count)[0].contours) == 2
+    # The counter of 口 is no ink, so a stroke of 16% of its ink is no tip.
+    ring, hole = box(0, 0, 600, 600), box(40, 40, 560, 560)
+    hole.light = hole.light[::-1]
+    stroke = C.Part([ring, hole, box(590, 400, 800, 470)])
+    assert len(D.without_stray_tips([stroke, cut[1]], C.parse("⿰口大"), glyph, {"口": 2, "大": 1}.get)[0].contours) == 3
+    # The inner 口 of 回 is ink again.
+    inner, core = box(100, 100, 500, 500), box(140, 140, 460, 460)
+    core.light = core.light[::-1]
+    double = C.Part([ring, hole, inner, core, box(590, 280, 650, 320)])
+    joined = C.Part([ring, hole, inner, core, box(590, 280, 900, 320)])
+    parts = D.without_stray_tips([double, C.Part([box(650, 280, 900, 320)])], C.parse("⿰回大"), joined, {"回": 4, "大": 1}.get)
+    assert [len(piece.contours) for piece in parts] == [4, 1]
+
+    # Stacked, the upper piece meets its neighbour at its foot: y runs upwards.
+    upper, lower = box(0, 400, 800, 800), box(100, 0, 700, 330)
+    foot, head = box(380, 330, 420, 410), box(380, 790, 420, 860)
+    stack, joined = C.parse("⿱木大"), C.Part([upper, box(100, 0, 700, 410)])
+    assert len(D.without_stray_tips([C.Part([upper, foot]), C.Part([lower])], stack, joined, count)[0].contours) == 1
+    assert len(D.without_stray_tips([C.Part([upper, head]), C.Part([lower])], stack, joined, count)[0].contours) == 2
+
+
+def test_outline_counts_come_from_the_design_of_the_host():
+    """TW-Kai is one design in several files; a glyph of another design tells nothing of its outlines."""
+    files = {"木": "kai", "𣘺": "kai-b", "鿰": "other", "大": None}
+    font = SimpleNamespace(source_sha256=files.get, glyph=lambda char: SimpleNamespace(contours=[1, 2]))
+    cutter = D.DecomposeCutter(font, None, {}, designs={"kai": "tw-kai", "kai-b": "tw-kai", "other": "jigmo"})
+    assert cutter._outlines("木", "𣘺") == 2
+    assert cutter._outlines("鿰", "𣘺") == 0
+    assert cutter._outlines("大", "大") == 0

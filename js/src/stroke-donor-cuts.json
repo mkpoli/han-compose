@@ -369,6 +369,20 @@
         "contours": [
           3
         ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "ae714b95947d3b8bb90510ebc58b6400b503768f683672e708f99b5098803fe3",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              19,
+              33
+            ]
+          ]
+        }
       }
     },
     "regular": {
@@ -423,6 +437,20 @@
         "contours": [
           3
         ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "57459f82e5673cac58db329ee31a85f31400e6e580102b06f8f9efa6213f8fc5",
+        "contours": [],
+        "ranges": {
+          "index": 1,
+          "segments": [
+            [
+              0,
+              17
+            ]
+          ]
+        }
       }
     },
     "woodblock": {
@@ -676,12 +704,33 @@
         "contours": [
           2
         ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "a130adb2e43c2e0681e1e54cef9c7e0c6ce7f2a763da2a14ce0bbbaa083f8ade",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              21,
+              26
+            ]
+          ]
+        }
       }
     },
     "sans": {
       "㇒T": {
         "host": "采",
         "digest": "2950cae11fa7aeceb44f069059198157df520942c5adfaa571882f95d88e05ff",
+        "contours": [
+          5
+        ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "53b0d5214f302096b0ca4ed0a41fb211d53e025ce34420cc2e4f0ff316e046dc",
         "contours": [
           5
         ]
@@ -694,6 +743,13 @@
         "contours": [
           0
         ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "5e2ac3f2f097c353bd446ee742b80a9ba40836f59b303b85ec2ea163db08a6aa",
+        "contours": [
+          6
+        ]
       }
     },
     "pen-writing": {
@@ -703,6 +759,20 @@
         "contours": [
           0
         ]
+      },
+      "㇒F": {
+        "host": "舟",
+        "digest": "2b2025d6717e1ea1aa50d759b7cdde31bf4268b8f20aa3d447bfa51e7b7cc454",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [
+            [
+              32,
+              43
+            ]
+          ]
+        }
       }
     }
   }

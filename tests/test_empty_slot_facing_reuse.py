@@ -53,7 +53,7 @@ def _mock_composer(*, op="⿰", index=0, node="惠", alts=None, same=(), facing=
         alternatives=lambda n, p: list(alts),
         _host_node=host,
         _outlines=lambda n: outlines,
-        _native_shapes=lambda rows: rows,
+        _native_shapes=lambda rows: rows, _door_agrees=lambda node, char: True,
         _stretch=C.Composer._stretch,
         stroked=lambda n: False,
         _strokes_along=lambda ch, axis: C.Composer._strokes_along(c, ch, axis),
@@ -86,7 +86,7 @@ def test_empty_slot_skips_opposite_slot_host_snap_and_ranks_cleaner_enclosure_fi
         hosted=True, _index=(entries, {}), _places={"㒸": [("R", "㒸"), ("⿺1", "㒸")]},
         font=font, exclude=set(), japanese={"䃍"}, ink=lambda n: 100.0,
         alternatives=lambda n, p: ["㒸"], _host_node=host, _outlines=lambda n: 2,
-        _native_shapes=lambda rows: rows, _stretch=C.Composer._stretch,
+        _native_shapes=lambda rows: rows, _door_agrees=lambda node, char: True, _stretch=C.Composer._stretch,
         stroked=lambda n: False, _strokes_along=lambda ch, axis: False,
     )
     res = C.Composer._ranked(c, "⿰", 0, "㒸", ["龠"], (45, -78, 448, 774), placed=True)

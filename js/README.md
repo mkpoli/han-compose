@@ -48,18 +48,14 @@ One source serves any number of sequences and keeps what it has loaded.
 | Wen Kai (文楷) | `'pen-writing'` | Kureedo Full, GenZui Sans |
 
 ```js
-const EXPORTS = {
-  sans: 'https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/',
-  serif: 'https://composer.glyphatlas.org/bdfd736a5724-serif-compose-layout-v4-serif-f7+siblings/',
-  woodblock: 'https://composer.glyphatlas.org/bb670569f8ae-woodblock-compose-layout-v4-woodblock-f7/',
-  fangsong: 'https://composer.glyphatlas.org/bb670569f8ae-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://composer.glyphatlas.org/bb670569f8ae-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://composer.glyphatlas.org/bb670569f8ae-pen-writing-compose-layout-v4-pen-writing-f7/',
-}
+import EXPORTS from 'han-compose/exports.json' with { type: 'json' }
 
 // `fontStyle` names the export's style. It defaults to 'sans'.
 const drawing = await compose(fromUrl(EXPORTS.serif), '⿰亻哥', { fontStyle: 'serif' })
 ```
+
+`han-compose/exports.json` holds the newest published export of each style, so a site that reads it
+gets the engine and its data in one update.
 
 An export's files never change under its URL. `export-web` in the
 [repository](https://github.com/mkpoli/han-compose#run) writes an export from the fonts, to serve
@@ -121,6 +117,7 @@ nothing may be taken from.
 | | |
 |---|---|
 | `⿰亻哥` `⿵門⿰亻哥` | The operators `⿰ ⿱ ⿲ ⿳ ⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺ ⿻`, up to 24 in a sequence and 8 deep. |
+| `⿴[1]日丶` `⿵[1]戌口` | A number after `⿴ ⿵ ⿶ ⿷ ⿼` names the gap of the frame to fill, from 0. `⿵ ⿶` count columns from the left, each from the top; `⿷ ⿼` count rows from the top, each from the left; `⿴` counts columns from the top, with the middle one first where there are three or more. |
 | `⿼叵口` `⿾可` `㇯口丨` | `⿼ ⿽`, the reflection `⿾`, the half-turn `⿿`, the subtraction `㇯` and `〾`. |
 | `⿰又⿱丿⿹⿴#(-𠃌㇉)丶灬` | The face’s 鸡 supplies 又 and the bird frame. The four dots come from 鳮 or, in FangSong, 鴨. Other zi.tools chains can use strokes joined from the face. |
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |

@@ -193,6 +193,7 @@
       "default": "./src/document-view.js"
     },
     "./package.json": "./package.json",
+    "./exports.json": "./examples/font-mixer/exports.json",
     "./normalization": {
       "types": "./types/normalization.d.ts",
       "default": "./src/normalization.js"
