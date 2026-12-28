@@ -384,28 +384,75 @@ function inkRuns(glyph, wanted, stem, first, loose) {
     for (const cells of islands(mine)) if (runsOn(cells) || cells.filter(i => !rest.some(other => other[i])).length * unit * unit > stem * stem * 0.8) for (const i of cells) out[i] = 1
     return out
   }
+  const outline = pathsOf(glyph.contours)
+  /** The ink of a dot that stands on another stroke, ending in the straight line between where that one's edge is
+   *  bare on either side: a cell of the grid is too coarse for an edge. @param {Paths} gone @param {number[]} cells @returns {Paths} */
+  const level = (gone, cells) => {
+    const wide = Math.round(stem / unit), foot = cells.reduce((low, i) => Math.max(low, (i / GRID) | 0), 0)
+    const across = cells.filter(i => ((i / GRID) | 0) > foot - 3).map(i => i % GRID)
+    const ends = [Math.min(...across) - 4, Math.max(...across) + 4].map(x => {
+      if (x < 0 || x >= GRID) return null
+      let y = foot + 1
+      while (y <= foot + wide && !ink[y * GRID + x]) y++
+      while (y > foot - wide && ink[(y - 1) * GRID + x]) y--
+      if (Math.abs(y - foot) >= wide) return null
+      const X = (frame[0] + (x + 0.5) * unit) * SCALE, Y = (frame[3] - y * unit) * SCALE, near = /** @type {number[]} */ ([])
+      for (const path of outline) path.forEach((a, k) => {
+        const b = path[(k + 1) % path.length]
+        if ((a.X <= X) !== (b.X <= X)) near.push(a.Y + (b.Y - a.Y) * (X - a.X) / (b.X - a.X))
+      })
+      const edge = near.sort((a, b) => Math.abs(a - Y) - Math.abs(b - Y))[0]
+      return edge !== undefined && Math.abs(edge - Y) < 2 * unit * SCALE ? { X, Y: edge } : null
+    })
+    const [a, b] = ends
+    if (!a || !b || Math.abs(a.Y - b.Y) > (b.X - a.X) * 0.6) return gone
+    const band = (/** @type {number} */ from, /** @type {number} */ to) => [/** @type {[{ X: number, Y: number }, number][]} */ ([[a, from], [b, from], [b, to], [a, to]]).map(([at, by]) => ({ X: Math.round(at.X), Y: Math.round(at.Y + by * SCALE) }))]
+    return combined(combined(gone, band(-2 * stem, 0), ctDifference), band(0, stem * 0.5), ctUnion)
+  }
   const taken = new Uint8Array(GRID * GRID), out = []
   /** @type {{ cx: number, cy: number } | null} */
   let seat = null
   for (const stroke of wanted) {
-    const kind = CLASS[stroke], own = lineOf(kind), others = ['一', '丨', '丿', '乀'].filter(k => k !== kind && !(kind === '丶' && k === '乀')).map(kind === '一' || kind === '丨' ? strokesRunning : lineOf)
-    const alone = own.map((v, i) => v && !taken[i] && !others.some(other => other[i]) ? 1 : 0)
+    const kind = CLASS[stroke], own = lineOf(kind), rest = ['一', '丨', '丿', '乀'].filter(k => k !== kind && !(kind === '丶' && k === '乀'))
+    const others = rest.map(kind === '丿' || kind === '乀' ? lineOf : strokesRunning)
+    const apart = (/** @type {Uint8Array[]} */ lines) => own.map((v, i) => v && !taken[i] && !lines.some(other => other[i]) ? 1 : 0)
+    let alone = apart(kind === '丶' ? rest.map(lineOf) : others)
     const piecesIn = (/** @type {Uint8Array} */ mask) => islands(mask).map(cells => {
       let cx = 0, cy = 0, lo = [GRID, GRID], hi = [0, 0]
       for (const i of cells) { const x = i % GRID, y = (i / GRID) | 0; cx += x; cy += y; lo = [Math.min(lo[0], x), Math.min(lo[1], y)]; hi = [Math.max(hi[0], x), Math.max(hi[1], y)] }
       // How much of its edge runs into other ink: a corner or a join does, a stroke stands clear.
       const mine = new Set(cells)
-      let bare = 0, held = 0
-      for (const i of cells) for (const next of [i - 1, i + 1, i - GRID, i + GRID]) if (!mine.has(next)) { if (ink[next]) held++; else bare++ }
-      return { cells, cx: cx / cells.length, cy: -cy / cells.length, long: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) * unit, held: held / (held + bare) }
+      let bare = 0, held = 0, foot = 0
+      for (const i of cells) for (const next of [i - 1, i + 1, i - GRID, i + GRID]) if (!mine.has(next)) {
+        if (!ink[next]) { bare++; continue }
+        held++
+        if (kind === '丶' && !lineOf('一')[next] && next % GRID > (lo[0] + hi[0] * 2) / 3) foot++
+      }
+      return { cells, cx: cx / cells.length, cy: -cy / cells.length, long: Math.hypot(hi[0] - lo[0], hi[1] - lo[1]) * unit, held: held / (held + bare), hook: held > 0 && foot > held * 0.5 }
     })
-    const marksIn = (/** @type {Uint8Array} */ mask) => piecesIn(mask).filter(mark => mark.cells.length * unit * unit > stem * stem * 0.6 && mark.held < (loose ? 0.7 : kind === '丶' ? 0.3 : 0.45) && (kind !== '丶' || mark.long < side * 0.36))
+    const marksIn = (/** @type {Uint8Array} */ mask, most = loose ? 0.7 : kind === '丶' ? 0.3 : 0.45, hooks = false) => piecesIn(mask).filter(mark => mark.cells.length * unit * unit > stem * stem * 0.6 && mark.held < most && (kind !== '丶' || mark.long < side * (loose ? 0.5 : 0.36) && (hooks || !mark.hook)))
     let marks = marksIn(alone)
-    if (!marks.length && loose && kind === '丶') {
-      const bars = lineOf('一'), stems = marksIn(lineOf('丨').map((v, i) => v && !taken[i] && !bars[i] ? 1 : 0))
-      const top = -((ink.indexOf(1) / GRID) | 0)
-      marks = stems.filter(at => -((Math.min(...at.cells) / GRID) | 0) >= top - 3)
+    // A small piece of ink drawn apart that slants as a dot does is one (the legs of 灬).
+    if (!marks.length && kind === '丶') {
+      marks = piecesIn(ink.map((v, i) => v && !taken[i] ? 1 : 0)).filter(at => at.held === 0 && at.long < side * 0.36 && at.cells.filter(i => own[i]).length > at.cells.length * 0.6)
+      if (marks.length) alone = new Uint8Array(ink.length)
     }
+    if (!marks.length && kind === '丶') {
+      // The dot of 亠 stands over everything else and ends in the bar under it (髙); a wedge runs in no direction.
+      const bars = lineOf('一'), stems = marksIn(ink.map((v, i) => v && !taken[i] && !bars[i] ? 1 : 0), 0.7, true), top = (ink.indexOf(1) / GRID) | 0
+      const ends = (/** @type {{ cells: number[], cx: number }} */ at) => {
+        const x = Math.round(at.cx), foot = Math.max(...at.cells.map(i => (i / GRID) | 0)), wide = Math.round(stem / unit)
+        if (foot - Math.min(...at.cells.map(i => (i / GRID) | 0)) < wide * 0.75) return false
+        // The bar goes on to either side of it: the tip of a stroke has nothing beyond it (瓜).
+        const across = at.cells.filter(i => ((i / GRID) | 0) > foot - 3).map(i => i % GRID)
+        if (![Math.min(...across) - 4, Math.max(...across) + 4].every(side => side >= 0 && side < GRID && Array.from({ length: wide }, (_, k) => bars[(foot + k) * GRID + side]).some(Boolean))) return false
+        for (let y = foot + 1; y < GRID; y++) if (!ink[y * GRID + x]) return (y - foot) * unit < stem * 2
+        return false
+      }
+      marks = stems.filter(at => ((at.cells.reduce((a, b) => Math.min(a, b)) / GRID) | 0) <= top + 3 && ends(at))
+      if (marks.length) alone = new Uint8Array(ink.length)
+    }
+    if (!marks.length && kind === '丶') { alone = apart(others); marks = marksIn(alone, undefined, true) }
     if (!marks.length) return null
     /** Whether ink runs all the way from one mark to another. @param {typeof marks[number]} from @param {typeof marks[number]} to */
     const linked = (from, to) => {
@@ -415,14 +462,20 @@ function inkRuns(glyph, wanted, stem, first, loose) {
       return on >= steps
     }
     // A bar broken by a crossing goes on past it: its pieces in line are one stroke, the dot over a stem is another.
-    const inLine = (/** @type {typeof marks[number]} */ at, /** @type {typeof marks[number]} */ mark) => at === mark || (kind === '一' ? Math.abs(at.cy - mark.cy) * unit < stem * 0.9 + Math.abs(at.cx - mark.cx) * unit * 0.12 : kind === '丨' && Math.abs(at.cx - mark.cx) * unit < stem * 0.6) && linked(at, mark)
-    const pieces = kind === '一' || kind === '丨' ? piecesIn(alone) : []
+    const inLine = (/** @type {typeof marks[number]} */ at, /** @type {typeof marks[number]} */ mark) => at === mark || (kind === '一' ? Math.abs(at.cy - mark.cy) * unit < stem * 0.9 + Math.abs(at.cx - mark.cx) * unit * 0.12 : kind === '丨' ? Math.abs(at.cx - mark.cx) * unit < stem * 0.6
+      : kind === '丶' && (at.cx - mark.cx) * (at.cy - mark.cy) < 0 && Math.hypot(at.cx - mark.cx, at.cy - mark.cy) * unit < side * 0.25) && linked(at, mark)
+    // A piece that reaches far across the line is the tip of another stroke (the ends of 冖).
+    const flat = (/** @type {number[]} */ cells) => {
+      const across = cells.map(i => kind === '一' ? (i / GRID) | 0 : i % GRID)
+      return kind === '丶' || across.reduce((a, b) => Math.max(a, b)) - across.reduce((a, b) => Math.min(a, b)) < Math.max(stem / unit * 1.7, cells.length ** 0.5)
+    }
+    const pieces = kind === '丿' || kind === '乀' ? [] : piecesIn(alone).filter(at => flat(at.cells))
     const strokes = marks.map(mark => {
       const same = [mark, ...pieces.filter(at => at.cells[0] !== mark.cells[0] && inLine(at, mark))], cells = same.flatMap(at => at.cells)
       if (same.length === 1) return mark
       const along = cells.map(i => kind === '一' ? i % GRID : (i / GRID) | 0)
       return { ...mark, cells, cx: same.reduce((sum, at) => sum + at.cx * at.cells.length, 0) / cells.length, cy: same.reduce((sum, at) => sum + at.cy * at.cells.length, 0) / cells.length,
-        long: (along.reduce((a, b) => Math.max(a, b)) - along.reduce((a, b) => Math.min(a, b))) * unit }
+        long: kind === '丶' ? Math.max(...same.map(at => at.long)) : (along.reduce((a, b) => Math.max(a, b)) - along.reduce((a, b) => Math.min(a, b))) * unit }
     })
     // The clearest stroke of its kind; of several about as long, the one written last.
     const most = Math.max(...strokes.map(mark => mark.long)), clear = strokes.filter(at => at.long > most * 0.5)
@@ -432,13 +485,62 @@ function inkRuns(glyph, wanted, stem, first, loose) {
     const mark = near ? clear.reduce((best, at) => Math.hypot(at.cx - near.cx, at.cy - near.cy) < Math.hypot(best.cx - near.cx, best.cy - near.cy) ? at : best) : lastOf(kind, clear, first)
     seat ??= mark
     const field = new Float64Array(GRID * GRID)
+    // What is about as small as a dot is a piece of it, and no stroke that stays.
+    const stays = kind !== '丶' ? others : others.map(line => {
+      const out = new Uint8Array(GRID * GRID)
+      for (const cells of islands(line)) if (cells.length > mark.cells.length * 1.5) for (const i of cells) out[i] = 1
+      return out
+    })
     for (const i of mark.cells) { field[i] = 1; taken[i] = 1 }
+    for (const i of edgesOf(ink, taken, mark.cells, own, stays, kind, stem / unit)) { field[i] = 1; taken[i] = 1 }
     if (stroke === '亅' || stroke === '㇚') for (const i of hookOf(ink, mark.cells, Math.round(stem / unit))) { field[i] = 1; taken[i] = 1 }
     const [shape] = isolines().size([GRID, GRID]).thresholds([0.5])(/** @type {any} */ (field))
     const gone = shape.coordinates.flatMap(polygon => polygon.map(ring => ring.slice(0, -1).map(([x, y]) => ({ X: Math.round((frame[0] + x * unit) * SCALE), Y: Math.round((frame[3] - y * unit) * SCALE) }))))
     // A pixel's edge lies inside the ink's: the ink within a pixel or two of the stroke is the stroke's.
-    out.push({ took: stroke, how: /** @type {const} */ ('cut'), gone: combined(grown(gone, unit * 1.6), [], ctUnion) })
+    out.push({ took: stroke, how: /** @type {const} */ ('cut'), gone: kind === '丶' ? level(combined(grown(gone, unit * 1.6), [], ctUnion), mark.cells) : combined(grown(gone, unit * 1.6), [], ctUnion) })
   }
+  return out
+}
+
+/** What goes with a stroke besides its core: where a stroke that stays ends in it, the joint, so that the one
+ *  that stays ends at its edge; and the ink beside it that runs as no other stroke does, where that is little.
+ *  @param {Uint8Array} ink @param {Uint8Array} taken @param {number[]} core @param {Uint8Array} own The ink that runs as the stroke does.
+ *  @param {Uint8Array[]} stays The ink that runs as each other stroke does.
+ *  @param {string} kind @param {number} wide A stroke's width in cells. @returns {number[]} */
+function edgesOf(ink, taken, core, own, stays, kind, wide) {
+  /** Whether a piece reaches no further across the stroke than a joint or a serif. @param {number[]} cells */
+  const flat = cells => {
+    if (kind !== '一' && kind !== '丨') return cells.length <= (kind === '丶' ? core.length * 1.5 : 2 * wide * wide)
+    const across = cells.map(i => kind === '一' ? (i / GRID) | 0 : i % GRID)
+    return across.reduce((a, b) => Math.max(a, b)) - across.reduce((a, b) => Math.min(a, b)) < 1.7 * wide
+  }
+  const held = new Set(core), out = /** @type {number[]} */ ([])
+  const around = (/** @type {number} */ i) => [i - 1, i + 1, i - GRID, i + GRID].filter(next => next >= 0 && next < ink.length && ink[next])
+  /** @param {(i: number) => boolean} belongs @param {(cells: number[]) => boolean} goes */
+  const spread = (belongs, goes) => {
+    const mask = new Uint8Array(ink.length)
+    for (let i = 0; i < ink.length; i++) if (ink[i] && !taken[i] && !held.has(i) && belongs(i)) mask[i] = 1
+    for (const cells of islands(mask)) if (cells.some(i => around(i).some(next => held.has(next))) && goes(cells)) for (const i of cells) out.push(i)
+    for (const i of out) held.add(i)
+  }
+  // A joint has ink on one side of the stroke only; a crossing has it on both.
+  spread(i => Boolean(own[i]) && stays.some(line => line[i]), cells => {
+    if (cells.length > core.length * 0.6 || !flat(cells)) return false
+    const joint = new Set(cells), beyond = new Uint8Array(ink.length)
+    for (const i of cells) for (const next of around(i)) for (const far of [next, ...around(next)]) if (!joint.has(far) && !held.has(far) && !taken[far] && !own[far]) beyond[far] = 1
+    if (islands(beyond).length > 1) return false
+    // The corner stays with a stroke that is little without it (the hook of 冖).
+    const seen = new Set(Array.from(beyond.keys()).filter(i => beyond[i])), queue = [...seen]
+    for (let at = 0; at < queue.length && queue.length < 4 * wide * wide; at++) for (const next of around(queue[at])) if (!seen.has(next) && !joint.has(next) && !held.has(next) && !taken[next]) { seen.add(next); queue.push(next) }
+    return !queue.length || queue.length >= 4 * wide * wide
+  })
+  spread(i => !own[i] && !stays.some(line => line[i]), cells => {
+    if (!flat(cells)) return false
+    const mine = new Set(cells)
+    let with_ = 0, away = 0
+    for (const i of cells) for (const next of around(i)) if (!mine.has(next)) { if (held.has(next)) with_++; else away++ }
+    return with_ >= away * 0.5
+  })
   return out
 }
 
@@ -498,6 +600,63 @@ export function seated(glyph, part) {
   }
   const sx = (room[2] - room[0]) / Math.max(c - a, 1), sy = (room[3] - room[1]) / Math.max(d - b, 1)
   return shape.map(ring => Array.from({ length: ring.length / 2 }, (_, i) => ({ X: Math.round((room[0] + (ring[2 * i] - a) * sx) * SCALE), Y: Math.round((room[1] + (ring[2 * i + 1] - b) * sy) * SCALE) })))
+}
+
+/**
+ * The contours of a glyph that together are drawn as a part is, or null: a part of several strokes
+ * drawn apart from the rest (舀 in 𠚡) goes as it is. A counter goes with the outline around it.
+ * @param {Part} glyph @param {Part} part @returns {number[] | null}
+ */
+export function likeContours(glyph, part) {
+  const size = 96, small = 24, paths = glyph.contours.map(contour => pathsOf([contour])), boxes = paths.map(boxOf)
+  const sign = windingOf(glyph.contours.map(c => c.light)), outer = paths.map(path => Math.sign(clipper.Clipper.Area(path[0] ?? [])) === sign)
+  const groups = new Map(paths.flatMap((_, k) => outer[k] ? [[k, [k]]] : []))
+  const area = (/** @type {number[]} */ b) => (b[2] - b[0]) * (b[3] - b[1])
+  paths.forEach((_, k) => {
+    if (outer[k]) return
+    const [x0, y0, x1, y1] = boxes[k]
+    const home = [...groups.keys()].filter(o => boxes[o][0] <= x0 && boxes[o][1] <= y0 && boxes[o][2] >= x1 && boxes[o][3] >= y1).sort((a, b) => area(boxes[a]) - area(boxes[b]))[0]
+    if (home !== undefined) groups.get(home)?.push(k)
+  })
+  const all = [...groups.values()]
+  if (all.length < 2 || all.length > 12) return null
+  const inks = all.map(members => fill(rings(members.map(k => glyph.contours[k]), members.map(k => glyph.contours[k].light), STEPS), size, glyph.box))
+  const wanted = fill(rings(part.contours, part.contours.map(c => c.light), STEPS), small, part.box), [gx, gy, hx, hy] = glyph.box
+  const shape = (part.box[2] - part.box[0]) / Math.max(part.box[3] - part.box[1], 1)
+  const near = (/** @type {ArrayLike<number | boolean>} */ mask) => {
+    const out = new Uint8Array(small * small)
+    for (let y = 0; y < small; y++) for (let x = 0; x < small; x++) if (mask[y * small + x]) {
+      for (let v = Math.max(0, y - 1); v <= Math.min(small - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(small - 1, x + 1); u++) out[v * small + u] = 1
+    }
+    return out
+  }
+  const wide = near(wanted), many = wanted.reduce((sum, v) => sum + (v ? 1 : 0), 0)
+  // How much of each lies on or beside the other, strokes being a little apart in another place.
+  /** @type {{ score: number, chosen: number[] }[]} */
+  const sets = []
+  for (let set = 1; set < 2 ** all.length - 1; set++) {
+    const chosen = all.flatMap((_, g) => set >> g & 1 ? [g] : []), box = [Infinity, Infinity, -Infinity, -Infinity]
+    for (const g of chosen) { const b = boxes[all[g][0]]; box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]) }
+    const turn = (box[2] - box[0]) / Math.max(box[3] - box[1], 1) / shape
+    if (turn > 1.8 || turn < 0.55) continue
+    const drawn = new Uint8Array(small * small)
+    for (let y = 0; y < small; y++) for (let x = 0; x < small; x++) {
+      const u = Math.floor((box[0] + (x + 0.5) / small * (box[2] - box[0]) - gx) / (hx - gx) * size), v = Math.floor((hy - box[3] + (y + 0.5) / small * (box[3] - box[1])) / (hy - gy) * size)
+      const at = Math.min(size - 1, Math.max(0, v)) * size + Math.min(size - 1, Math.max(0, u))
+      if (chosen.some(g => inks[g][at])) drawn[y * small + x] = 1
+    }
+    let count = 0, onPart = 0, onDrawn = 0
+    const wideDrawn = near(drawn)
+    for (let i = 0; i < drawn.length; i++) { if (drawn[i]) { count++; if (wide[i]) onPart++ } if (wanted[i] && wideDrawn[i]) onDrawn++ }
+    const score = Math.min(onPart / Math.max(count, 1), onDrawn / Math.max(many, 1))
+    if (score > 0.57) sets.push({ score, chosen })
+  }
+  const best = sets.reduce((a, b) => b.score > a.score ? b : a, { score: 0, chosen: /** @type {number[]} */ ([]) })
+  if (best.score < 0.65) return null
+  // A stroke more that fits about as well is of the part too.
+  const { chosen } = sets.filter(at => at.score > best.score - 0.08 && best.chosen.every(g => at.chosen.includes(g))).reduce((a, b) => b.chosen.length > a.chosen.length ? b : a, best)
+  const found = chosen.flatMap(g => all[g])
+  return found.length < glyph.contours.length ? found : null
 }
 
 /** Several finds as one. @param {Paths[]} each @returns {Paths} */
