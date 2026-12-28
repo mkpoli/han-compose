@@ -80,7 +80,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isKeptGlyph, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, keptGlyph, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -4144,7 +4144,7 @@ export class Composer {
     this.writtenKey = keyOf(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = joinDingTop(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))), mapOperands)
+    const tree = joinDingTop(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))), mapOperands, node => Boolean(this.bySequence(keyOf(node))))
     // `coverHolds` may regroup the tree; remember what the written description names so the glyph
     // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
     this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
@@ -6480,8 +6480,10 @@ export class Composer {
       const variant = ivdParts(ivd, key, ivdRecord, this.fontStyle, region, atRoot)
       if (variant) return variant
     }
+    // ⿱丆日 is drawn as the face draws 百, unless its parts are to be told apart.
+    const kept = this.separate ? null : keptGlyph(key, this.fontStyle)
+    if (kept && !this.excluded(kept) && this.glyph(kept)) return this.node(kept, region, atRoot, sideBySide)
     const allowBundled = (!nativeSource || !this.excluded(nativeSource)) && (!this.separate || isGroupedForm(key, this.fontStyle) || isAtomicForm(key, this.fontStyle)) && !ivdRecord
-      && (this.separate || !(isKeptGlyph(key, this.fontStyle) && this.bySequence(key)))
     const repeated = this.declaredParts(key, region, atRoot, allowBundled)
     if (repeated) return repeated
     const hasRepetition = containsComponentForm(key, this.fontStyle)

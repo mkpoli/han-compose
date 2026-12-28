@@ -5052,7 +5052,7 @@ class Composer:
             tree = self._rate_leaves(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
-                self._normalize_requested_enclosures(ding_top.join(self._cancel_transforms(tree), renoded))))))
+                self._normalize_requested_enclosures(ding_top.join(self._cancel_transforms(tree), renoded, lambda node: key(node) in self.by_sequence))))))
         placed = self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
@@ -5546,8 +5546,8 @@ class Composer:
         style = getattr(getattr(self.font, "style", None), "name", None)
         text = ding_top.named(style).get(node, "") if isinstance(node, str) else key(node) if type(node) is tuple else ""
         form = ding_top.forms().get(style, {}).get(text)
-        # 靣 keeps the glyph of a face that has one.
-        if form is None or form.get("glyph") == "靣" or self.exclude & {"百", text[2]}:
+        # 百 and its like keep the glyph of a face that has one.
+        if form is None or form.get("glyph") in ding_top.KEPT or self.exclude & {"百", text[2]}:
             return None
         names = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
         return tuple(form["box"]), [Part([

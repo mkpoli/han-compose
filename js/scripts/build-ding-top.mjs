@@ -10,7 +10,7 @@ import { mapped } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 
 const exports = JSON.parse(readFileSync(new URL('../examples/font-mixer/exports.json', import.meta.url), 'utf8'))
-const PARTS = [...'皿回巳且旦罒𥃬𦉷']
+const PARTS = [...'皿回巳且旦罒𥃬𦉷日囬貝𦉫']
 /** Contours of 百 that draw 丆. A run [contour, from, to] is the sweep where one outline draws it
  *  together with the frame: the points between its two joints with the frame's upper edge. */
 const CAPS = {
@@ -18,7 +18,10 @@ const CAPS = {
   fangsong: [[0, 22, 52]], regular: [[0, 113, 19]], 'pen-writing': [[0, 14, 56]],
 }
 /** The character that is such a component, by its lower part. */
-const NAMES = { 皿: '𮕜', 回: '靣', 𥃬: '𠚑' }
+const NAMES = { 皿: '𮕜', 回: '靣', 𥃬: '𠚑', 日: '百', 囬: '面', 貝: '頁', 𦉫: '而' }
+/** 罒 where the face's own is tall and open at the foot: the contours of 買 that draw it, and how far
+ *  they are drawn out across and up. */
+const NET = { fangsong: [1.08, 1.2], regular: [1.12, 1.25] }
 /** How far the joint reaches into the bar of the part below. */
 const SINK = 8
 
@@ -92,7 +95,8 @@ for (const [style, cuts] of Object.entries(CAPS)) {
   const joint = [0, 1].map(axis => ends.reduce((s, p) => s + p[axis], 0) / ends.length)
   out[style] = {}
   for (const part of PARTS) {
-    const below = await outlines(part), box = boxOf(below), top = topAt(below, joint[0])
+    const net = part === '罒' && NET[style]
+    const below = net ? moved((await outlines('買')).slice(4, 8), v => 500 + (v - 500) * net[0], v => v * net[1]) : await outlines(part), box = boxOf(below), top = topAt(below, joint[0])
     // A low part (罒) keeps its height; a tall one is shortened to end where it ends by itself, or
     // where 百 does.
     const room = joint[1] + SINK, height = top - box[1]

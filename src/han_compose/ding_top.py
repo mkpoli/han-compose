@@ -1,4 +1,4 @@
-"""丆 over a part with a level bar at the top (皿 回 巳 且 旦 罒 𥃬 𦉷): one component with the short sweep of
+"""丆 over a part with a level bar at the top (皿 回 巳 且 旦 罒 𥃬 𦉷, and 日 囬 貝 𦉫): one component with the short sweep of
 百 and 面. `js/src/ding-top-forms.json`, which `js/scripts/build-ding-top.mjs` writes and the JavaScript
 composer reads too, holds it drawn in every face."""
 
@@ -35,6 +35,10 @@ def topped() -> frozenset[str]:
     return frozenset(text[2] for text in forms()["sans"])
 
 
+#: The characters that keep the glyph a face draws them with.
+KEPT = frozenset("百面頁而靣")
+
+
 def _joined(node) -> bool:
     return isinstance(node, tuple) and len(node) == 3 and node[0] == "⿱" and node[1] == "丆" and node[2] in topped()
 
@@ -51,12 +55,13 @@ def _stack(rows: list) -> tuple:
     return ("⿳", *rows) if len(rows) == 3 else ("⿱", rows[0], _stack(rows[1:]))
 
 
-def join(node, renoded):
+def join(node, renoded, named=lambda node: False):
     """`node` with 丆 and such a part standing next to each other in a stack made one operand, however
-    the stack is nested: ⿳宀丆皿 and ⿱⿱宀丆皿 as ⿱宀⿱丆皿."""
-    if not isinstance(node, tuple):
+    the stack is nested: ⿳宀丆皿 and ⿱⿱宀丆皿 as ⿱宀⿱丆皿. A description `named` as a character's own
+    stays as it is."""
+    if not isinstance(node, tuple) or named(node):
         return node
-    node = renoded(node, (join(child, renoded) for child in node[1:]))
+    node = renoded(node, (join(child, renoded, named) for child in node[1:]))
     if type(node) is not tuple or node[0] not in ("⿱", "⿳"):
         return node
     rows = [row for child in node[1:] for row in _rows(child)]
