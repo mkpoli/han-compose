@@ -49,6 +49,8 @@ describe('the same surround inside a stack', () => {
   it('keeps a part under which a foot is drawn out, and a described part', () => {
     expect(nested(['両', '林'], { swept: outerOf('両'), held: [500, 200, 950, 650] })).not.toBe('row')
     expect(nested(['両', ['⿰', '木', '木']])).not.toBe('row')
+  })
+})
 
 describe('the boxes of a surround before it is drawn', () => {
   const sketch = (/** @type {boolean} */ row) => {
