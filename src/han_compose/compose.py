@@ -62,6 +62,7 @@ from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
+from .halberd_frame import BOXES, GAINED, HALBERD_FRAMES, NARROWER, OWN_STROKES, aired_box, inset_box, is_dense, is_flat, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
@@ -442,6 +443,9 @@ SPLIT_FRAMES = frozenset({"𦥑"})
 #: Filled ⿵ frames whose existing interior shares the opening above the new operand.
 FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
     "戌": ("戊", "一"),
+    "戍": ("戊", "丶"),
+    "成": ("戊", "𠃌"),
+    "咸": ("戊", "𠮛"),
     "内": ("冂", "人"),
     "冈": ("冂", "㐅"),
     "夙": ("𠘨", "歹"),
@@ -5943,6 +5947,16 @@ class Composer:
             penetrated = self._shang_jiong_penetrate(children, region)
             if penetrated is not None:
                 return penetrated
+            halberd = self._halberd_frame(children, region)
+            if halberd is not None:
+                frame, room, tall = halberd
+                inner = [tall] if tall is not None else self._node(children[1], room)
+                if len(inner) == 2:
+                    inner[1].target = aired_box(children[1], room, inner[0].target, inner[1].target)
+                self._fit_halberd(frame, room, children[1], inner, region)
+                if len(inner) == 1:
+                    inner[0].target = inset_box(children[1], inner[0].target)
+                return [frame, *inner]
         if op == "⿵":
             filled = self._filled_frame(children, region)
             if filled is not None:
@@ -5997,7 +6011,11 @@ class Composer:
                 # The teacher's room was left by another enclosing part: the room is found in this one.
                 box = self._room(op, groups[0], region) or box
                 inner_room = box
-            if same[i]:
+                # A stroke squeezed into that room becomes a wedge: 一 of 与 in ⿺⿱止口一.
+                squeezed = _is_stroke(child) and self._stretch(piece.box, box) > STRETCH
+            else:
+                squeezed = False
+            if same[i] and not squeezed:
                 groups.append([Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"teacher {host.char}")])
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box)
@@ -6944,6 +6962,71 @@ class Composer:
             else:
                 out.extend(self._node(child, box))
         return out
+
+    def _halberd_frame(self, children: list[Node], region: Box) -> tuple[Placed, Box, Placed | None] | None:
+        """戊 as it stands round another part, the room it leaves that part, wider for a dense one, and
+        the part itself where a taller cut of it is taken; None where the face's donor is not to be used."""
+        form = HALBERD_FRAMES.get(self._style_name)
+        if (form is None or children[0] != "戊" or len(children) != 2 or children[1] in OWN_STROKES
+                or {"戊", form.char} & set(self.exclude)):
+            return None
+        from .stroke_donors import _digest
+        glyph = self.font.glyph(form.char)
+        if glyph is None or _digest(glyph) != form.digest:
+            return None
+        piece, seat = Part([glyph.contours[i] for i in form.contours]), form.seat
+        if is_dense(children[1]):
+            x0, _, x1, _ = piece.box
+
+            def opened(points: np.ndarray) -> np.ndarray:
+                return np.column_stack([x0 + opened_across(seat[2], (points[:, 0] - x0) / (x1 - x0)) * (x1 - x0), points[:, 1]])
+
+            piece = Part([replace(c, light=opened(c.light), heavy=opened(c.heavy), width=c.width, weigh=None) for c in piece.contours])
+            seat = (seat[0], seat[1], float(opened_across(seat[2], np.array(seat[2]))), seat[3])
+        frame = Placed(piece, piece.box, fitted(piece.box, region, STRETCH), native=self.ink(form.char), origin=f"host {form.char}")
+
+        full, (_, foot, _, head) = mapped(seat, (0.0, 0.0, 1.0, 1.0), frame.target), frame.target
+        cut = self._tall_cut(children[1], full)
+
+        def box_of(leaf: str) -> Box | None:
+            drawn = cut[0] if cut is not None else self._leaf_glyph(leaf)
+            return None if drawn is None else drawn.box
+
+        room = room_for(children[1], full, (foot, foot + form.bar * (head - foot)), box_of)
+        tall = None if cut is None else Placed(cut[0], cut[0].box, room, native=self.ink(cut[1]), origin=f"host {cut[1]}")
+        return frame, room, tall
+
+    def _fit_halberd(self, frame: Placed, room: Box, node: Node, inner: list[Placed], region: Box) -> None:
+        """The part 戊 holds, moved clear of its strokes. A lone part whose feet meet them is drawn
+        narrower where it stands taller for it."""
+        middle = ((room[0] + room[2]) / 2, (room[1] + room[3]) / 2)
+        start = [p.target for p in inner]
+        best, tallest = start, 0.0
+        for width in NARROWER if isinstance(node, str) and node not in BOXES else (1.0,):
+            for p, (x0, y0, x1, y1) in zip(inner, start):
+                p.target = (middle[0] + (x0 - middle[0]) * width, y0, middle[0] + (x1 - middle[0]) * width, y1)
+            _fit_inside([frame], inner, region, self.font.stem[0][0], room=room, anchor=middle, bounds=room)
+            height = max(p.target[3] for p in inner) - min(p.target[1] for p in inner)
+            if height > GAINED * tallest:
+                best, tallest = [p.target for p in inner], height
+        for p, target in zip(inner, best):
+            p.target = target
+
+    def _tall_cut(self, node: Node, seat: Box) -> tuple[Part, str] | None:
+        """The cut of a lone part as characters draw it at the right of a row (吴 in 娱), narrower and
+        taller than its glyph, with its character, where the glyph is too flat for the seat."""
+        own = self._leaf_glyph(node) if isinstance(node, str) and node not in BOXES else None
+        if own is None or not is_flat(own.box, seat):
+            return None
+        found = self._host("⿰", 1, node, ["女"], seat)
+        if found is None:
+            return None
+        piece = found[0].pieces[found[1]]
+
+        def shape(box: Box) -> float:
+            return (box[3] - box[1]) / (box[2] - box[0])
+
+        return (piece, found[0].char) if shape(piece.box) > shape(own.box) else None
 
     def _shang_jiong_penetrate(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Draw ⿵冂⿱丄X (such as ⿵冂⿱丄乂) with 冂 in the lower 85% of `region`, 丄's vertical
