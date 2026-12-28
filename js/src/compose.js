@@ -2240,6 +2240,8 @@ const DRAGON_LEFT = {
  *  own glyph. */
 /** The most a stroke running along a row or a stack may be thick, as a share of its length. */
 const ACROSS_THICK = 0.3
+/** The styles whose bundled stand-ins are sans outlines. */
+const BRUSH_STYLES = new Set(['woodblock', 'regular', 'pen-writing'])
 /** How many of a character's cuts for a place are tried for a foot to cut away. */
 const FOOTLESS_HOSTS = 6
 const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true } }
@@ -3144,6 +3146,9 @@ export class Composer {
     // Extension J character only Jigmo draws).
     if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
         (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
+    // Nor does a drawing in the other written styles take the package's bundled outline, a sans, for
+    // a character a sequence describes. The style's own fallback fonts keep theirs.
+    if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
     // likewise drawn from its bundled sequence, its parts cut from the face's own characters.
     if (glyph && glyph.v === 0 && !record.s && (Object.hasOwn(EXTENSION_J, ch) || Object.hasOwn(FOOTLESS, ch))) return null
@@ -3797,6 +3802,29 @@ export class Composer {
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
     return sequence && !this.excluded(ch) && ![...sequence].some(key => this.excluded(key)) ? sequence : null
+  }
+  /** The cells of the sequence of a character this style has only as a bundled outline of another
+   *  design, or null where the style draws it or its sequence cannot be drawn whole. */
+  describedCells(ch, region) {
+    const record = this.rec(ch)
+    if (!record?.G?.bundled || !record.s || this.expanding.has(ch) || this.excluded(ch) || this.glyph(ch)) return null
+    const missing = [...this.missingGlyphs]
+    this.expanding.add(ch)
+    this.missingGlyphs.add(ch)
+    try {
+      const parts = this.cellLayout(this.parse(record.s), region, { leafIndices: false })
+      if (!parts.some(part => part.pua || part.origin === `cells ${ch}`)) return parts
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+    } finally { this.expanding.delete(ch) }
+    this.restoreMissing(missing)
+    return null
+  }
+  /** Sets the characters reported as missing back to `before`, after an expansion that is not drawn.
+   *  @param {string[]} before */
+  restoreMissing(before) {
+    this.missingGlyphs.clear()
+    for (const ch of before) this.missingGlyphs.add(ch)
   }
   atomic(ch) { return this.rec(ch, false)?.at === 1 }
 
@@ -4457,6 +4485,15 @@ export class Composer {
             out.push(form)
             return
           }
+        }
+        const described = this.describedCells(node, inset(target(box)))
+        if (described) {
+          if (leafIndices) {
+            for (const part of described) part.leaf = leaf
+            leaf++
+          }
+          out.push(...described)
+          return
         }
         const glyph = this.glyph(node) ?? this.borrowedGlyph(node)
         if (!glyph) {
@@ -6579,6 +6616,7 @@ export class Composer {
         if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
+      const missing = [...this.missingGlyphs]
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
       // So does the bar 艹 lays across them in 𠕁.
@@ -6591,10 +6629,12 @@ export class Composer {
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
         // An enclosing part no character of the face holds is its bare glyph around a small
-        // inside (⿺乙母): the whole glyph stays.
-        const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ')) ? this.borrowedGlyph(encoded, !atRoot) : null
+        // inside (⿺乙母): the whole glyph stays. So it does where the sequence holds a part nothing
+        // draws, or the character itself.
+        const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ') || part.pua ||
+          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) : null
         if (!whole) return parts
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -6608,7 +6648,7 @@ export class Composer {
         // A bundled sequence is not what was written: the failure names the character itself.
         if (!whole && typeof node === 'string' && !this.rec(encoded)?.s) throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         if (!whole) throw error
-        this.missingGlyphs.delete(encoded)
+        this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
       } finally { this.expanding.delete(encoded) }
     }
