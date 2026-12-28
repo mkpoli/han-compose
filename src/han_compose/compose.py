@@ -5052,7 +5052,7 @@ class Composer:
             tree = self._rate_leaves(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
-                self._normalize_requested_enclosures(ding_top.join(self._cancel_transforms(tree), renoded, lambda node: key(node) in self.by_sequence))))))
+                self._normalize_requested_enclosures(self._join_ding_top(self._cancel_transforms(tree)))))))
         placed = self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
@@ -5540,6 +5540,10 @@ class Composer:
         return [Placed(part, part.box, mapped(part.box, form["frame"], target), native=form["ink"], origin=origin)
                 for part in form["parts"]]
 
+    def _join_ding_top(self, tree: Node) -> Node:
+        """`tree` with 丆 and a level-topped part next to it made one operand (`ding_top.join`)."""
+        return ding_top.join(tree, renoded, lambda node: key(node) in self.by_sequence)
+
     def _ding_top(self, node: Node) -> tuple[Box, list[Part]] | None:
         """丆 over a part with a level bar at the top, as one component (`ding_top`): where it stands
         alone, and its two parts. 𮕜, 靣 and 𠚑 are drawn so by the faces whose own font lacks them."""
@@ -5738,6 +5742,8 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
+            if glyph is None and isinstance(node, str) and tree is not None:
+                tree = self._join_ding_top(tree)
             if (tree is None and glyph is None and encoded == "𤣥"
                     and not ({"𤣥", "玄", "丶"} & self.exclude)):
                 tree = parse("㇯玄丶")
