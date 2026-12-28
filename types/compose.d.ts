@@ -54,8 +54,10 @@ export declare function clearUpward(outer: any, inner: any, region: any, stem: a
 /** The box of `base` narrowed along `across` about its centre, a `narrow` share at a time, until
  *  `form` drawn in it crosses the ink of `others` no more than `base` does: 朩's bar, which spans
  *  its box, stays between 其's legs as 木's shorter bar does in 棊 (`_no_more_crossing`). Never past
- *  `stretch`; the least crossing found where no width crosses as little. */
-export declare function noMoreCrossing(form: any, base: any, others: any, across: any, narrow: any, size: any, stretch: any): any;
+ *  `stretch`; the least crossing found where no width crosses as little. With `clear` it stands
+ *  that many cells clear of `others` instead, and there is no box where no width does. `source` is the
+ *  box of `form` carried into the one found. */
+export declare function noMoreCrossing(form: any, base: any, others: any, across: any, narrow: any, size: any, stretch: any, clear?: number, source?: any): any;
 export declare class Composer {
     data: any;
     C: any;
@@ -1486,6 +1488,17 @@ export declare class Composer {
      *  layout (朩 for ⿺朩丶 so outer rows keep 朩's bar clearance, 棊 for ⿱其朩), or null
      *  (`_form_proxy`). */
     formProxy(child: any): any;
+    /** 木 or 朩 at the foot of a stack, whose bar runs into or against the legs of the part above it (其,
+     *  共), narrowed about its centre until it stands clear of them: as it was cut, or in the face's own
+     *  glyph where that cut is too flat. Left as laid out where neither does, and where it meets no legs
+     *  (`_clear_of_legs`). */
+    clearOfLegs(op: any, children: any, groups: any): void;
+    /** `form`, or the face's own glyph of `child` where a cut from under a wide part is too flat for the room
+     *  between two legs, with the box of `base` narrowed until it stands clear of `above` (`_stood_clear`). */
+    stoodClear(form: any, source: any, child: any, base: any, above: any): {
+        part: any;
+        target: any;
+    } | null;
     /** A row or ⿺ enclosure with one operand written in a positional form the learned layout has
      *  hardly seen there (朩, 木 written below or in ⿺朩丶) laid out as the character that writes the
      *  base form instead (棊 for ⿱其朩, 朮/术 for ⿺朩丶, `_form_sibling`): its other operands as its
