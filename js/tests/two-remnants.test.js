@@ -41,21 +41,24 @@ test('a counter is no stroke of a group', () => {
   expect(groupedStrokes(whole, part)).toBeNull()
 })
 
+test('one remnant by itself is not looked for by likeness', async () => {
+  for (const sequence of ['⿱㇯釆木目', '㇯釆木'])
+    expect((await drawn('sans', sequence)).map(part => part.origin)).not.toContain('glyph 釆')
+})
+
 describe('what is left of two characters, drawn across each other', () => {
   for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'])
     it(`sets the foot of 丈 where 东 had its 小 in ${style}`, async () => {
-      const [whole] = await drawn(style, '东'), [top] = await drawn(style, '㇯东小')
+      const [whole] = await drawn(style, '东')
       const height = whole.foot - whole.top
-      expect(top.origin).toBe('glyph 东')
-      expect(Math.abs(top.top - whole.top)).toBeLessThan(height * 0.02)
-      expect(top.foot).toBeLessThan(whole.top + height * 0.7)
       for (const [sequence, foot, head] of /** @type {[string, number, number][]} */ ([['⿻㇯丈一㇯东小', 0, 1], ['⿻[:]㇯丈一㇯东小', 0, 1], ['⿻㇯东小㇯丈一', 1, 0]])) {
         const parts = await drawn(style, sequence)
         expect(parts.map(part => part.origin).sort()).toEqual(['glyph 丈', 'glyph 东'])
-        expect(Math.abs(parts[head].foot - top.foot)).toBeLessThan(height * 0.02)
+        expect(Math.abs(parts[head].top - whole.top)).toBeLessThan(height * 0.02)
+        expect(parts[head].foot).toBeLessThan(whole.top + height * 0.7)
         // The long stroke starts between the two bars and the foot ends where the character does.
         expect(parts[foot].top).toBeGreaterThan(whole.top + height * 0.2)
-        expect(parts[foot].top).toBeLessThan(top.foot)
+        expect(parts[foot].top).toBeLessThan(parts[head].foot)
         expect(Math.abs(parts[foot].foot - whole.foot)).toBeLessThan(height * 0.05)
       }
     })

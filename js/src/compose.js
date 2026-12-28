@@ -13243,7 +13243,10 @@ export class Composer {
     if (!Array.isArray(node) || node[0] !== SUBTRACT || node.note || typeof node[1] !== 'string' || this.excluded(node[1])) return null
     const base = node[1], glyph = this.glyph(base)
     if (!glyph) return null
-    const drawn = this.subtracted(node, glyph.box)
+    const before = this.pairing
+    let drawn
+    this.pairing = true
+    try { drawn = this.subtracted(node, glyph.box) } finally { this.pairing = before }
     const gone = drawn.length === 1 && drawn[0].origin === `glyph ${base}` ? lostBox(glyph.contours, drawn[0].part.contours) : null
     return gone && { base, box: glyph.box, part: drawn[0].part, gone, leafSpan: drawn[0].leafSpan }
   }
@@ -14497,8 +14500,9 @@ export class Composer {
       if (left?.near) this.tookOut(node, left.how, left.took)
       if (left) return [placed(left.part, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     }
-    // A part of several strokes goes from the character's outlines where they are drawn as the part is.
-    const grouped = taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
+    // A part of several strokes goes from the character's outlines where they are drawn as the part is. The match is by
+    // likeness alone, so it is asked only where another remnant is to stand in the gap.
+    const grouped = this.pairing && taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
     if (grouped) this.tookOut(node, 'similar', taken[0][0])
     if (grouped) return [placed(grouped, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     return this.opened(tree, region, atRoot)
