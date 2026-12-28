@@ -73,3 +73,10 @@ def test_the_part_inside_fills_the_seat_clear_of_the_frame(style: str, seq: str,
     top, bottom = max(p.target[3] for p in inner), min(p.target[1] for p in inner)
     assert top - bottom > least * (frame.target[3] - frame.target[1])
     assert C._collision([frame], inner, (0.0, -120.0, 1000.0, 880.0), size=256) < 0.005
+
+
+def test_two_parts_inside_the_frame_keep_their_place_in_the_last_spacing() -> None:
+    comp = compose_ids._composer("serif")
+    drawn = {id(p) for p in comp.compose("⿵戊⿱山大")}
+    spaced = [p for _, *pair in comp._spaced for group in pair for p in group] + [p for row in comp._columns for group in row for p in group]
+    assert spaced and all(id(p) in drawn for p in spaced)

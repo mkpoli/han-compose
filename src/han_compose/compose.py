@@ -5935,10 +5935,10 @@ class Composer:
                 frame, room, tall = halberd
                 inner = [tall] if tall is not None else self._node(children[1], room)
                 if len(inner) == 2:
-                    inner[1] = replace(inner[1], target=aired_box(children[1], room, inner[0].target, inner[1].target))
+                    inner[1].target = aired_box(children[1], room, inner[0].target, inner[1].target)
                 self._fit_halberd(frame, room, children[1], inner, region)
                 if len(inner) == 1:
-                    inner[0] = replace(inner[0], target=inset_box(children[1], inner[0].target))
+                    inner[0].target = inset_box(children[1], inner[0].target)
                 return [frame, *inner]
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
