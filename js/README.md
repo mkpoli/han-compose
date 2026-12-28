@@ -157,6 +157,9 @@ printf '%s' "$TEXT" | han-compose-text - --out page.png --report page.json --sty
 writes `{"width", "height", "missing", "kanjivg"}`: the characters that could not be drawn, and whether the
 picture is under KanjiVG's CC BY-SA 3.0. No file is written where the command ends with 2 or more.
 
+`--export FOLDER` draws from a whole export on this machine, a copy of a version's folder, and needs no network.
+Name the style with it: `--style` still sets the punctuation and the weight of the Bopomofo.
+
 | Exit code | |
 |---|---|
 | 0 | Drawn whole. |

@@ -1,9 +1,9 @@
 // A text of characters and sequences set as one drawing (`text.js`).
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { createSource } from '../src/loader.js'
 import { composeText, grownPath, textLength, textUnits } from '../src/text.js'
@@ -111,6 +111,16 @@ describe('han-compose-text', () => {
     expect(JSON.parse(readFileSync(report, 'utf8'))).toEqual({ width: 256, height: 288, missing: [], kanjivg: false })
     expect(await run('木\u{F0000}', ...at('export'))).toBe(1)
     expect(JSON.parse(readFileSync(report, 'utf8')).missing).toEqual(['\u{F0000}'])
+  }, 30_000)
+
+  it('draws from an export in a local folder', async () => {
+    const local = join(folder, 'an export')
+    for (const [name, body] of Object.entries(files)) {
+      mkdirSync(dirname(join(local, name)), { recursive: true })
+      writeFileSync(join(local, name), body)
+    }
+    expect(await run('木口', '--export', local)).toBe(0)
+    expect(await run('木口', '--export', folder)).toBe(2)
   }, 30_000)
 
   it('ends with 2, 3 or 4 and no file where nothing is drawn', async () => {

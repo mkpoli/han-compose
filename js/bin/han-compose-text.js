@@ -3,7 +3,7 @@
 // Sets a text that mixes ordinary characters and description sequences as one SVG or PNG.
 //
 //   han-compose-text TEXT|FILE|- --out page.png [--style regular] [--title 清明] [--vertical]
-//                    [--size 64] [--wrap 20] [--leading 1.5] [--spacing 0] [--export URL]
+//                    [--size 64] [--wrap 20] [--leading 1.5] [--spacing 0] [--export URL|FOLDER]
 //                    [--max 600] [--timeout 60] [--report page.json]
 //
 // `-` reads the text from standard input. `{base|gloss}` sets a small gloss. `--max` is the most
@@ -14,18 +14,20 @@
 //   2  called wrongly, or given no text, too long a text or too large a page
 //   3  out of time
 //   4  the drawing failed
-// and writes no file from 2 on. Export files are kept on disk after their first download.
+// and writes no file from 2 on. Export files are kept on disk after their first download; from a
+// folder that holds a whole export nothing is downloaded or kept.
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { cachedFetch } from './export-cache.js'
+import { cachedFetch, folderFetch } from './export-cache.js'
 import { exportSource } from '../src/source.js'
 import { composeText, textLength } from '../src/text.js'
 import { PUBLIC_EXPORTS } from '../src/typst.js'
 
 /** The most pixels of a PNG, four bytes each while it is drawn. */
 const MOST_PIXELS = 50_000_000
-const usage = 'usage: han-compose-text TEXT|FILE|- --out FILE.svg|FILE.png [--style STYLE] [--title TEXT] [--vertical] [--size PX] [--wrap N] [--leading N] [--spacing N] [--export URL] [--max N] [--timeout SECONDS] [--report FILE.json]'
+const usage = 'usage: han-compose-text TEXT|FILE|- --out FILE.svg|FILE.png [--style STYLE] [--title TEXT] [--vertical] [--size PX] [--wrap N] [--leading N] [--spacing N] [--export URL|FOLDER] [--max N] [--timeout SECONDS] [--report FILE.json]'
 
 /** @param {string} message @returns {never} */
 function fail(message, code = 2) { console.error(message); process.exit(code) }
@@ -43,7 +45,7 @@ function given() {
 /** Drawn in a thread of its own, which can be ended in the middle of a character. */
 async function draw() {
   const { folder, body, options, png } = workerData
-  const drawing = await composeText(exportSource(folder, { fetch: cachedFetch([folder]) }), body, options)
+  const drawing = await composeText(exportSource(folder, { fetch: folder.startsWith('file:') ? folderFetch(folder) : cachedFetch([folder]) }), body, options)
   const { width, height, missing, kanjivg } = drawing
   const large = png && width * height > MOST_PIXELS
   parentPort?.postMessage({ report: { width, height, missing, kanjivg }, image: large ? null : png ? await drawing.png() : drawing.svg() })
@@ -52,8 +54,11 @@ async function draw() {
 function main() {
   const { values, positionals } = given(), { out, report, style = 'sans', title = '' } = values, [source] = positionals
   if (positionals.length !== 1 || !out || !/\.(?:svg|png)$/i.test(out)) fail(usage)
-  const base = values.export ?? (Object.hasOwn(PUBLIC_EXPORTS, style) ? PUBLIC_EXPORTS[style] : null)
+  const local = values.export !== undefined && !/^(?:https?|file):/.test(values.export)
+  const base = local ? pathToFileURL(String(values.export)).href : values.export ?? (Object.hasOwn(PUBLIC_EXPORTS, style) ? PUBLIC_EXPORTS[style] : null)
   if (!base) fail(`--style is one of ${Object.keys(PUBLIC_EXPORTS).join(', ')}`)
+  const folder = base.endsWith('/') ? base : `${base}/`
+  if (folder.startsWith('file:') && !existsSync(new URL('manifest.json', folder))) fail(`${values.export} holds no export.`)
   /** @param {'size' | 'wrap' | 'leading' | 'spacing' | 'max' | 'timeout'} name @param {number} fallback */
   const number = (name, fallback) => {
     const written = values[name], value = written === undefined ? fallback : Number(written)
@@ -68,7 +73,7 @@ function main() {
   const length = most ? textLength(body) + textLength(title) : 0
   if (length > most) fail(`The text has ${length} characters; at most ${most} are drawn.`)
 
-  const worker = new Worker(new URL(import.meta.url), { workerData: { folder: base.endsWith('/') ? base : `${base}/`, body, options, png: /\.png$/i.test(out) } })
+  const worker = new Worker(new URL(import.meta.url), { workerData: { folder, body, options, png: /\.png$/i.test(out) } })
   if (seconds) setTimeout(() => fail(`Not drawn within ${seconds} seconds.`, 3), seconds * 1000)
   worker.on('error', error => fail(`The drawing failed: ${error instanceof Error ? error.message : error}`, 4))
   worker.on('message', drawn => {
