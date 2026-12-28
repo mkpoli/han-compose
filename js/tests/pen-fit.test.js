@@ -94,6 +94,13 @@ describe('Pen seats', () => {
     expect((y1 - y0) / 400).toBeCloseTo(0.1, 5)
   })
 
+  test('a part of a mirrored stack takes the mirrored place', () => {
+    const flips = [{ x: true, y: false, about: [500, 400] }]
+    const top = { ...bar(0, 600, 1000, 800), flips }, low = { ...bar(100, 0, 900, 400), flips }
+    ownWidths(levelsOf(['⿱', '罒', '日'], [top, low]), part => part === '日' ? Array(6).fill([0.5, 0.3]) : [])
+    expect([drawnBox(low)[0], drawnBox(low)[2]].map(Math.round)).toEqual([450, 950])
+  })
+
   test('a part takes the width its cuts have in that place', () => {
     const top = bar(0, 0, 100, 100, [20, 500, 980, 800]), low = bar(0, 0, 100, 100, [0, 0, 1000, 480])
     ownWidths(levelsOf(['⿱', '吅', '厂'], [top, low]), part => part === '吅' ? Array(6).fill([0.7, 0.5]) : [])

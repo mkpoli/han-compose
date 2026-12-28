@@ -281,7 +281,9 @@ export function ownWidths(levels, own) {
       }
       // The widest part of a stack is what the others are measured against.
       if (!groups.some((other, k) => k !== i && extent(other, 0) > 0.95 * wide)) return
-      const centres = cuts.map(cut => cut[1]).sort((a, b) => a - b), half = to * wide / 2
+      // A leaf is mirrored only with its whole stack: its place in it is mirrored too.
+      const mirrored = (p.flips ?? []).filter((/** @type {any} */ f) => f.x).length % 2 === 1
+      const centres = cuts.map(cut => mirrored ? 1 - cut[1] : cut[1]).sort((a, b) => a - b), half = to * wide / 2
       const x = Math.max(frame[0] + half, Math.min(frame[2] - half, frame[0] + wide * centres[centres.length >> 1]))
       clearly(groups, i, () => { const [, low, , high] = drawnBox(p); drawIn(p, [x - half, low, x + half, high]) })
     })
