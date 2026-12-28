@@ -661,3 +661,97 @@ export function likeContours(glyph, part) {
 
 /** Several finds as one. @param {Paths[]} each @returns {Paths} */
 export const joined = each => combined(each.flat(), [], ctUnion)
+
+/**
+ * The outlines of `part` among those `glyph` draws apart, looked for together: each runs as the part's own
+ * does and stands to the others as it does there (the dots of 小 in 东). One of three or more may be missing,
+ * being drawn as one contour with other strokes; `missing` names it and `room` is where it would stand.
+ * @param {Part} glyph @param {Part} part
+ * @returns {{ at: number[], missing: number | null, room: number[] | null } | null}
+ */
+export function groupedStrokes(glyph, part) {
+  const em = Math.max(glyph.box[2] - glyph.box[0], glyph.box[3] - glyph.box[1])
+  const marks = (/** @type {Part} */ from) => from.contours.map(contour => {
+    const [ring] = rings([contour], [contour.light], STEPS)
+    return ring?.length >= 6 ? { box: boxOf(pathsOf([contour])), ...axisOf(ring) } : null
+  })
+  const wanted = marks(part), drawn = marks(glyph), n = wanted.length
+  if (n < 2 || n > 4 || !wanted.every(Boolean)) return null
+  /** The scale and shift along one axis that carry the part's edges onto the glyph's, and how far they miss.
+   *  @param {number[]} at @param {number} axis */
+  const fit = (at, axis) => {
+    const pairs = at.flatMap((k, i) => k < 0 ? [] : [axis, axis + 2].map(side => [/** @type {any} */ (wanted[i]).box[side], /** @type {any} */ (drawn[k]).box[side]]))
+    const mean = [0, 1].map(j => pairs.reduce((sum, pair) => sum + pair[j], 0) / pairs.length)
+    const scale = pairs.reduce((sum, [u, v]) => sum + (u - mean[0]) * (v - mean[1]), 0) / Math.max(pairs.reduce((sum, [u]) => sum + (u - mean[0]) ** 2, 0), 1)
+    const shift = mean[1] - scale * mean[0]
+    return { scale, shift, miss: Math.max(...pairs.map(([u, v]) => Math.abs(scale * u + shift - v))) / em }
+  }
+  /** @type {{ at: number[], miss: number, fits: ReturnType<typeof fit>[] } | null} */
+  let best = null
+  /** @param {number[]} at */
+  const search = at => {
+    if (at.length === n) {
+      const fits = [fit(at, 0), fit(at, 1)], miss = Math.max(fits[0].miss, fits[1].miss), held = at.filter(k => k >= 0).length
+      if (miss > 0.1 || fits.some(({ scale }) => scale < 0.3 || scale > 1.4)) return
+      const most = best?.at.filter(k => k >= 0).length ?? 0
+      if (!best || held > most || (held === most && miss < best.miss)) best = { at, miss, fits }
+      return
+    }
+    const mark = /** @type {any} */ (wanted[at.length])
+    drawn.forEach((other, k) => {
+      if (!other || at.includes(k)) return
+      const turn = Math.abs(((other.angle - mark.angle + 270) % 180) - 90)
+      if (turn < 25 && other.long < mark.long * 1.4 && other.long > mark.long * 0.3) search([...at, k])
+    })
+    if (n > 2 && !at.includes(-1)) search([...at, -1])
+  }
+  search([])
+  const found = /** @type {{ at: number[], fits: ReturnType<typeof fit>[] } | null} */ (best)
+  if (!found) return null
+  const missing = found.at.indexOf(-1)
+  return { at: found.at.filter(k => k >= 0), missing: missing < 0 ? null : missing,
+    room: missing < 0 ? null : /** @type {any} */ (wanted[missing]).box.map((/** @type {number} */ v, /** @type {number} */ i) => found.fits[i % 2].scale * v + found.fits[i % 2].shift) }
+}
+
+/** The box of the ink of `whole` that `kept` no longer holds, or null. @param {any[]} whole @param {any[]} kept */
+export function lostBox(whole, kept) {
+  const box = boxOf(lost(whole, kept))
+  return box[2] > box[0] ? box : null
+}
+
+/** Where ink starts and ends along the upright at `x`, in runs from the lowest. @param {Paths} paths @param {number} x @returns {number[][]} */
+function runsAt(paths, x) {
+  const at = x * SCALE + 0.5, crossings = /** @type {number[][]} */ ([]), runs = []
+  for (const path of paths) path.forEach((p, i) => {
+    const q = path[(i + 1) % path.length]
+    if ((p.X <= at) !== (q.X <= at)) crossings.push([(p.Y + (at - p.X) / (q.X - p.X) * (q.Y - p.Y)) / SCALE, q.X > p.X ? 1 : -1])
+  })
+  crossings.sort((a, b) => a[0] - b[0])
+  let winding = 0, foot = 0
+  for (const [y, turn] of crossings) {
+    if (!winding) foot = y
+    winding += turn
+    if (!winding) runs.push([foot, y])
+  }
+  return runs
+}
+
+/**
+ * The place of an upright taken out of `glyph`, with the bars it crosses given back their own edges: each goes
+ * straight on from one side of the stem to the other. @param {Part} glyph @param {Paths} gone @returns {Paths}
+ */
+export function besideBars(glyph, gone) {
+  const [x0, y0, x1, y1] = boxOf(gone), tall = y1 - y0, columns = []
+  for (let x = Math.ceil(x0); x < x1; x += 2) if (runsAt(gone, x).reduce((sum, [a, b]) => sum + b - a, 0) > tall * 0.5) columns.push(x)
+  if (!columns.length) return gone
+  const ink = combined(pathsOf(glyph.contours), [], ctUnion), left = columns[0] - 6, right = columns[columns.length - 1] + 6
+  const beside = [left, right].map(x => runsAt(ink, x).filter(([a, b]) => b - a < tall * 0.3 && a > y0 && b < y1))
+  const bars = beside[0].flatMap(([a, b]) => {
+    const on = beside[1].find(([c, d]) => Math.abs(a + b - c - d) < (right - left) * 0.8 && Math.abs(b - a - d + c) < (b - a) * 0.6)
+    return on ? [[[left, a], [right, on[0]], [right, on[1]], [left, b]]] : []
+  })
+  if (!bars.length) return gone
+  const path = (/** @type {number[][]} */ points) => points.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))
+  const strip = path([[left, y0 - 1], [right, y0 - 1], [right, y1 + 1], [left, y1 + 1]])
+  return combined(combined([...gone, ...combined([strip], ink, ctIntersection)], [], ctUnion), bars.map(path), ctDifference)
+}

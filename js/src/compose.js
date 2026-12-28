@@ -1,6 +1,6 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
-import { carve, inkStrokes, joined, likeContours, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
+import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -733,6 +733,8 @@ export const UNPREDICTABLE = ['⿻', '㇯', '〾', '⿾', '⿼', '⿽', '⿴', '
 export const composableDescription = description => ![...description].some(char => UNPREDICTABLE.includes(char))
 /** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
 const OPEN_SEAT_TOUCH = 0.005
+/** The share of a character that has to be gone for another part to stand in its place. */
+const REMNANT_ROOM = 0.2
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Single-stroke ideographs whose `ls`/`lo` keys in pre-fix exports were aliased through CJKVI
  *  radical variants (`乀`→`丿`, `乚`/`𠃌`/`𠃍`/`𠃊`→`乙`), mapped to `[canonicalStroke, radicalAlias]`.
@@ -13236,6 +13238,39 @@ export class Composer {
     return this.flatten(groups)
   }
 
+  /** What ㇯ leaves of a character, cut from its own glyph, and the box of what went; null where it is drawn another way. */
+  remnant(node) {
+    if (!Array.isArray(node) || node[0] !== SUBTRACT || node.note || typeof node[1] !== 'string' || this.excluded(node[1])) return null
+    const base = node[1], glyph = this.glyph(base)
+    if (!glyph) return null
+    const back = this.drawingState(), drawn = this.subtracted(node, glyph.box)
+    const gone = drawn.length === 1 && drawn[0].origin === `glyph ${base}` ? lostBox(glyph.contours, drawn[0].part.contours) : null
+    if (!gone) { back(); return null }
+    return { base, box: glyph.box, part: drawn[0].part, gone }
+  }
+
+  /** What is left of two characters, drawn across each other. Each keeps the place it has in its own, but where one
+   *  has lost a component the other stands in the place of that: the foot of 丈 where 东 had its 小. One that has lost
+   *  a bar is set with the place of it on the bar that crosses the gap. */
+  remnants(children, region) {
+    const pair = children.length === 2 ? children.map(child => this.remnant(child)) : []
+    if (pair.length !== 2 || !pair[0] || !pair[1]) return null
+    const share = pair.map(({ gone, box }) => area(gone) / area(box)), at = share[0] > share[1] ? 0 : 1
+    const host = pair[at], guest = pair[1 - at], frame = fitted(host.box, region, this.C.STRETCH)
+    const own = ({ base, box, part }, target) => placed(part, box, target, this.ink(base), `glyph ${base}`)
+    if (share[at] < REMNANT_ROOM || share[1 - at] > share[at] / 2) return pair.map(each => own(each, fitted(each.box, region, this.C.STRETCH)))
+    let { part } = guest
+    const from = tightBox(part), room = host.gone, y = (guest.gone[1] + guest.gone[3]) / 2
+    const bar = guest.gone[2] - guest.gone[0] > 3 * (guest.gone[3] - guest.gone[1]) ? barThrough(host.part, room) : null
+    if (bar !== null && y > from[1] && y < from[3]) {
+      const seat = from[1] + (bar - room[1]) / (room[3] - room[1]) * (from[3] - from[1])
+      const move = points => points.map((v, i) => i % 2 === 0 ? v : v < y ? from[1] + (v - from[1]) * (seat - from[1]) / (y - from[1]) : from[3] - (from[3] - v) * (from[3] - seat) / (from[3] - y))
+      part = derived(part, part.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })), from)
+    }
+    const set = placed(part, from, mapped(room, host.box, frame), this.ink(guest.base), `glyph ${guest.base}`)
+    return at === 0 ? [own(host, frame), set] : [set, own(host, frame)]
+  }
+
   /** Operands drawn across each other (⿻): whole from a character that draws them so
    *  (`overlayGroup`), else where characters overlaying like operands put them. */
   overlay(children, region, note = '') {
@@ -13256,6 +13291,8 @@ export class Composer {
     const nonTrivialNote = Boolean(note) && !isTrivialOverlayModifier(parseOverlayModifier(note))
     const corners = this.earthCorners(children, region)
     if (corners) return corners
+    const remnants = note ? null : this.remnants(children, region)
+    if (remnants) return remnants
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
@@ -14186,6 +14223,30 @@ export class Composer {
     return own() ?? (depth > 0 ? this.eraseWithin(char, glyph, strokes, by, depth) : null)
   }
 
+  /** A character's glyph without the strokes of `taken` looked for together (`groupedStrokes`): 小 in 东.
+   *  The one drawn as one contour with other strokes is cut out of it where the others say it stands.
+   *  @param {string} base @param {any} taken */
+  withoutGroup(base, taken) {
+    if (typeof taken !== 'string' || this.excluded(base) || this.excluded(taken) || strokesOf(taken)?.length === 1) return null
+    const glyph = this.glyph(base), part = this.glyph(taken), found = glyph && part && groupedStrokes(glyph, part)
+    if (!found) return null
+    const rest = derived(glyph, glyph.contours.filter((_, k) => !found.at.includes(k)), glyph.box)
+    if (found.missing === null || !found.room) return rest.contours.length ? rest : null
+    const named = Object.entries(this.glyphRecord(taken)?.ls ?? {}).find(([name, at]) => at.length === 1 && at[0] === found.missing && strokesOf(name)?.length === 1)
+    if (!named) return null
+    const em = glyph.box[3] - glyph.box[1], { room } = found, size = [0, 1].map(axis => room[axis + 2] - room[axis])
+    // A stem heavier than the face's usual one is found with a wider line. What goes stands where the
+    // others say, and is about as long.
+    for (const wide of [1, 1.4, 1.8, 2.2]) {
+      const cut = inkStrokes(rest, [named[0]], this.stem0[0][0] * wide)
+      const left = cut && carve(rest, besideBars(rest, joined(cut.map(at => at.gone ?? []))), this.stem0[1][0] * 0.4)
+      const gone = left && lostBox(rest.contours, left.contours), along = size[0] > size[1] ? 0 : 1
+      if (gone && [0, 1].every(axis => Math.abs(gone[axis] + gone[axis + 2] - room[axis] - room[axis + 2]) / 2 < em * (axis === along ? 0.2 : 0.1))
+        && gone[along + 2] - gone[along] > size[along] * 0.75) return left
+    }
+    return null
+  }
+
   /** `erase` in the components of a character. */
   eraseWithin(char, glyph, strokes, by, depth) {
     const sequence = this.sequenceOf(char)
@@ -14427,6 +14488,9 @@ export class Composer {
       if (left?.near) this.tookOut(node, left.how, left.took)
       if (left) return [placed(left.part, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     }
+    // A part of several strokes goes from the character's outlines where they are drawn as the part is.
+    const grouped = taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
+    if (grouped) return [placed(grouped, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     return this.opened(tree, region, atRoot)
   }
 
@@ -16081,6 +16145,19 @@ function strokeOver(edgesAt, width, x) {
   const reach = width / SHORT_BAR_STEPS, before = edgesAt(x - reach)[0], after = edgesAt(x + reach)[0]
   const steep = Math.abs(after - before) > BAR_SLOPE * 2 * reach
   return Object.assign(/** @type {[number, number]} */ ([foot, head]), { steep })
+}
+
+/** The height of the bar that crosses `room`, the lowest of several, or null where none does. */
+function barThrough(part, room) {
+  const drawn = [part.contours.map(contour => rings([contour], [contour.light], 10)[0] ?? [])], heights = []
+  for (const share of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+    const edges = inkEdges(drawn, room[0] + share * (room[2] - room[0]))
+    for (let i = 0; i + 1 < edges.length; i += 2) {
+      const middle = (edges[i] + edges[i + 1]) / 2
+      if (middle > room[1] && middle < room[3] && edges[i + 1] - edges[i] < (room[3] - room[1]) * 0.3) { heights.push(middle); break }
+    }
+  }
+  return heights.length < 3 ? null : heights.sort((a, b) => a - b)[heights.length >> 1]
 }
 
 /** The heights where ink starts and ends at `at`, lowest first. Strokes drawn as outlines of their own
