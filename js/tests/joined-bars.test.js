@@ -69,3 +69,10 @@ test('the bar of 艹 rises and leaves its stems room for two bars', () => {
   expect(top).toBeGreaterThan(0.75 * grass.part.box[3])
   expect(crossing.part.contours).toHaveLength(2)
 })
+
+test('the white between bars is wider than a bar, and a frame too narrow for bars keeps the plain layout', () => {
+  const low = composer().joinedBars('⿵', ['冂', '三'], [0, 0, 1000, 350]).at(-1)
+  const rows = low.part.contours.map(c => { const ys = [...c.light].filter((_, i) => i % 2); return [Math.min(...ys), Math.max(...ys)] }).sort((a, b) => a[0] - b[0])
+  for (let k = 1; k < rows.length; k++) expect(rows[k][0] - rows[k - 1][1]).toBeGreaterThan(rows[k][1] - rows[k][0])
+  expect(composer().joinedBars('⿵', ['冂', '三'], [0, 0, 50, 500])).toBeNull()
+})
