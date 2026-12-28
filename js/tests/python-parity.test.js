@@ -65,7 +65,7 @@ test('layout prediction falls back to a positional form with table entries in th
 
 test('closed leaves a bar-topped body with a flaring leg alone and closes a peaked foot', () => {
   const poly = pts => ({ ops: commands('M' + 'L'.repeat(pts.length / 2 - 1)), light: Float64Array.from(pts), heavy: Float64Array.from(pts) })
-  const above = [placed(makePart([poly([100, 500, 900, 500, 900, 800, 100, 800])]), [100, 500, 900, 800], [100, 500, 900, 800], 0, 'above')]
+  const above = [placed(makePart([poly([100, 500, 900, 500, 900, 600, 100, 600])]), [100, 500, 900, 600], [100, 500, 900, 600], 0, 'above')]
   // A body whose top bar spans 65% of its box (as 月's flaring left leg narrows its top share).
   const body = [{ ...placed(makePart([poly([100, 0, 380, 480, 900, 480, 900, 0])]), [100, 0, 900, 480], [100, 0, 900, 480], 0, 'body'), gap: -120 }]
   expect(composer.closed(body, above, 0.45)).toBe(false)
@@ -89,6 +89,25 @@ test('closed leaves a bar-topped body with a flaring leg alone and closes a peak
   composer.space(1, [aboveCopy, overlapping], false)
   expect(overlapping[0].target[3]).toBeLessThan(520)
   expect(aboveCopy[0].target[1]).toBeGreaterThan(500)
+})
+
+test('closed raises a part no further than the ink allows where no level bar joins it', () => {
+  const poly = pts => ({ ops: commands('M' + 'L'.repeat(pts.length / 2 - 1)), light: Float64Array.from(pts), heavy: Float64Array.from(pts) })
+  const peak = top => [{ ...placed(makePart([poly([100, 0, 420, top, 580, top, 900, 0])]), [100, 0, 900, top], [100, 0, 900, top], 0, 'peak'), gap: -120 }]
+  const over = (...pts) => [placed(makePart([poly(pts)]), [100, 500, 900, 800], [100, 500, 900, 800], 0, 'above')]
+  // A block has no hollow: the part stops under it, and one that already stands in it is left to `space`.
+  const block = over(100, 500, 900, 500, 900, 800, 100, 800)
+  const low = peak(440)
+  expect(composer.closed(low, block)).toBe(true)
+  expect(low[0].target[3]).toBeGreaterThan(440)
+  expect(low[0].target[3]).toBeLessThan(505)
+  const inside = peak(520)
+  expect(composer.closed(inside, block)).toBe(false)
+  expect(inside[0].target[3]).toBe(520)
+  // Under a roof with room for it the part rises by all of the donor's overlap.
+  const roofed = peak(440)
+  expect(composer.closed(roofed, over(100, 500, 160, 500, 160, 740, 840, 740, 840, 500, 900, 500, 900, 800, 100, 800))).toBe(true)
+  expect(roofed[0].target[3]).toBeCloseTo(620, 0)
 })
 
 test('shares keeps a character’s own piece proportions when every operand comes from that character', () => {

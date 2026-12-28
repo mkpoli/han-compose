@@ -15199,7 +15199,9 @@ export class Composer {
     if (stretchOf(box, [box[0], box[1], box[2], meet]) > this.C.STRETCH) return false
     // The donor's overlap may lie in a hollow this `above` has not (是 under 宀, now under 山): the part
     // rises only as far as the ink lets it, and a pair whose ink meets where it stands is spaced instead.
-    const laid = below.map(part => part.target), weld = bar ? INTERLOCK_WELD : 0
+    const laid = below.map(part => part.target)
+    // Under a level bar the two are joined, and a foot that stands in the bar already stays in it.
+    const weld = bar && !bar.slanted ? inkOverlap(above, below) + INTERLOCK_WELD : 0
     for (let step = 0; step < CLOSED_STEPS; step++) {
       const to = [box[0], box[1], box[2], meet - (meet - box[3]) * step / CLOSED_STEPS]
       below.forEach((part, i) => {
