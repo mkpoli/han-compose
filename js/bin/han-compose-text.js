@@ -16,7 +16,7 @@
 //   4  the drawing failed, or could not be written
 // and writes no file from 2 on. Export files are kept on disk after their first download; from a
 // folder that holds a whole export nothing is downloaded or kept.
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -80,11 +80,14 @@ function main() {
   worker.on('message', drawn => {
     if (drawn.refused) fail(drawn.refused)
     const { width, height, missing } = drawn.report
+    // Both are written beside their places and then renamed, so that what stood there is lost only to a whole file.
+    const written = [...report ? [[report, `${JSON.stringify(drawn.report)}\n`]] : [], [out, drawn.image]].map(([file, body]) => ({ file, body, part: `${file}.${process.pid}.part` }))
     try {
-      writeFileSync(out, drawn.image)
-      if (report) writeFileSync(report, `${JSON.stringify(drawn.report)}\n`)
+      for (const { file } of written) if (existsSync(file) && statSync(file).isDirectory()) throw new Error(`${file} is a folder.`)
+      for (const { part, body } of written) writeFileSync(part, body)
+      for (const { file, part } of written) renameSync(part, file)
     } catch (error) {
-      for (const file of [out, report]) if (file && existsSync(file) && statSync(file).isFile()) rmSync(file)
+      for (const { part } of written) try { rmSync(part, { force: true }) } catch { /* The folder takes no change: nothing was written there. */ }
       fail(`Not written: ${error instanceof Error ? error.message : error}`, 4)
     }
     console.log(`${out}\t${width}x${height}`)

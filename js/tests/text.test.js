@@ -1,7 +1,7 @@
 // A text of characters and sequences set as one drawing (`text.js`).
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
@@ -106,6 +106,7 @@ describe('han-compose-text', () => {
 
   it('counts a sequence, a gloss\'s character and a line end as one', () => {
     expect(textLength('⿰日木{清|ㄑㄧㄥ}\n明')).toBe(7)
+    expect(textLength('木\r\n口\r\n')).toBe(3)
   })
 
   it('writes what it drew and what it could not', async () => {
@@ -123,6 +124,19 @@ describe('han-compose-text', () => {
     }
     expect(await run('木口', '--export', local)).toBe(0)
     expect(await run('木口', '--export', folder)).toBe(2)
+  }, 30_000)
+
+  it('keeps what stood there where a file cannot be written', async () => {
+    const kept = join(folder, 'kept.json'), taken = join(folder, 'taken.png')
+    writeFileSync(kept, 'before')
+    mkdirSync(taken, { recursive: true })
+    expect(await run('木', ...at('export'), '--out', taken, '--report', kept)).toBe(4)
+    expect(readFileSync(kept, 'utf8')).toBe('before')
+    expect(readdirSync(folder).filter(name => name.endsWith('.part'))).toEqual([])
+  }, 30_000)
+
+  it('frames a sequence nested too deep to follow', async () => {
+    expect(await run('⿰'.repeat(6000) + '木'.repeat(6001), ...at('export'))).toBe(1)
   }, 30_000)
 
   it('ends with 2, 3 or 4 and no file where nothing is drawn', async () => {

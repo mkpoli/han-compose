@@ -344,10 +344,13 @@ def runs(line: str) -> list[tuple[str, str | None]]:
     return out
 
 
+_NARROW = re.compile("[\0-\u10ff\u1200-\u1fff][\u0300-\u036f\ufe00-\ufe0f]*|[“”‘’]")
+
+
 def _is_narrow(text: str) -> bool:
-    """Whether a character takes its own width instead of a full cell: letters, digits and curly quotes, and no
-    syllable written out in Hangul letters."""
-    return ord(text[0]) < 0x2000 and not 0x1100 <= ord(text[0]) < 0x1200 and text != "·" or text in "“”‘’"
+    """Whether a character takes its own width instead of a full cell: letters, with their marks, digits and
+    curly quotes. A Hangul letter or syllable and a component written out do not."""
+    return bool(_NARROW.fullmatch(text)) and text != "·"
 
 
 def _shifted(matrix: Matrix, dx: float, dy: float, scale: float = 1.0) -> Matrix:
@@ -384,7 +387,7 @@ class Setter:
         if text not in self.glyphs:
             try:
                 drawn = self._described(text) if text[0] in ARITY or len(text) > 1 else self._plain(text)
-            except (LookupError, ValueError):
+            except (LookupError, ValueError, RecursionError):
                 drawn = None
             if drawn is None or not drawn.d:
                 self.missing.append(text)

@@ -40,7 +40,7 @@ def test_units():
     assert T.units("⿰#(HSg)\ufe00木e\u0301か\u3099") == ["⿰#(HSg)\ufe00木", "\u00e9", "が"]
     assert T.units("⿰木か\u3099") == ["⿰木か\u3099"]
     assert len(T.units("⿰" * 3000)) == 3000
-    assert not T._is_narrow("\u1100\u1161") and T._is_narrow("\u00e9")
+    assert not T._is_narrow("\u1100\u1161") and not T._is_narrow("#(-丨𠃍-一z)") and T._is_narrow("\u00e9")
     assert T.units("⿰日") == ["⿰", "日"]
     assert T.units("⿰&CDP-8B7C;#(木)口") == ["⿰&CDP-8B7C;#(木)", "口"]
 

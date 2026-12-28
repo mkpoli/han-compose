@@ -197,7 +197,10 @@ export function textUnits(line) {
 
 /** How many characters a text sets: a sequence, a gloss's character and a line end each count as one.
  *  @param {string} text */
-export const textLength = text => text.split('\n').flatMap(runs).reduce((n, [base, gloss]) => n + textUnits(base).length + textUnits(gloss ?? '').length, text.split('\n').length - 1)
+export const textLength = text => linesOf(text).flatMap(runs).reduce((n, [base, gloss]) => n + textUnits(base).length + textUnits(gloss ?? '').length, linesOf(text).length - 1)
+
+/** The lines of a text, without the empty ones at its ends. @param {string} text */
+const linesOf = text => text.replaceAll('\r\n', '\n').replace(/^\n+|\n+$/g, '').split('\n')
 
 /** A line as `[text, gloss]` runs: `{漢字|かんじ}` is a base with its gloss, everything else has null. */
 function runs(line) {
@@ -212,9 +215,9 @@ function runs(line) {
   return out
 }
 
-/** Whether a character takes its own width instead of a full cell: letters, digits and curly quotes, and no
- *  syllable written out in Hangul letters. */
-const isNarrow = text => /^[\0-\u10FF\u1200-\u1FFF]/.test(text) && text !== '·' || '“”‘’'.includes(text)
+/** Whether a character takes its own width instead of a full cell: letters, with their
+ *  marks, digits and curly quotes. A Hangul letter or syllable and a component written out do not. */
+const isNarrow = text => /^[\0-\u10FF\u1200-\u1FFF][\u0300-\u036F\uFE00-\uFE0F]*$/.test(text) && text !== '·' || '“”‘’'.includes(text)
 const shifted = ([a, b, c, d, e, f], dx, dy, scale = 1) => [a * scale, b * scale, c * scale, d * scale, e * scale + dx, f * scale + dy]
 
 /** Draws the characters of a text from one export in one style, each once. */
@@ -237,7 +240,8 @@ class Setter {
     await eachLimited(wanted, 8, async text => {
       let drawn = null
       try { drawn = arity([...text][0]) || [...text].length > 1 ? await this.described(text) : await this.plain(text) } catch (error) {
-        if (!(error instanceof LookupError)) throw error
+        // A sequence nested past what the engine can follow is one it cannot draw.
+        if (!(error instanceof LookupError) && !(error instanceof RangeError && /call stack/i.test(error.message))) throw error
       }
       if (!drawn?.d) { failed.add(text); drawn = { text, d: MISSING, cut: '', kanjivg: false } }
       this.glyphs.set(text, { ...drawn, box: boxOf(drawn.d) })
@@ -422,7 +426,7 @@ export async function composeText(source, text, { fontStyle = 'sans', title = ''
   if (!Object.hasOwn(STROKES, fontStyle)) throw new RangeError(`${fontStyle} is not one of ${Object.keys(STROKES).join(', ')}.`)
   ink = colourOf(ink)
   background = background ? colourOf(background) : null
-  const written = text.replaceAll('\r\n', '\n').replace(/^\n+|\n+$/g, '').split('\n')
+  const written = linesOf(text)
   const setter = new Setter(source, fontStyle, read), all = [...written, title].flatMap(runs)
   await setter.draw(all.flatMap(([base, gloss]) => [...textUnits(base), ...textUnits(gloss ?? '')]))
   const lines = written.flatMap(line => {
