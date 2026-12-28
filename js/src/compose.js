@@ -515,6 +515,8 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** Steps in which a part raised under another is let down again until their ink no longer meets. */
+const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
@@ -15316,10 +15318,22 @@ export class Composer {
     // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
     // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
     if (meet - box[3] <= CLOSED_SHARE * reach) return false
-    const to = [box[0], box[1], box[2], meet]
-    if (stretchOf(box, to) > this.C.STRETCH) return false
-    for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
-    return true
+    if (stretchOf(box, [box[0], box[1], box[2], meet]) > this.C.STRETCH) return false
+    // The donor's overlap may lie in a hollow this `above` has not (是 under 宀, now under 山): the part
+    // rises only as far as the ink lets it, and a pair whose ink meets where it stands is spaced instead.
+    const laid = below.map(part => part.target)
+    // Under a level bar the two are joined, and a foot that stands in the bar already stays in it.
+    const weld = bar && !bar.slanted && !bar.steep ? inkOverlap(above, below) + INTERLOCK_WELD : 0
+    for (let step = 0; step < CLOSED_STEPS; step++) {
+      const to = [box[0], box[1], box[2], meet - (meet - box[3]) * step / CLOSED_STEPS]
+      below.forEach((part, i) => {
+        part.target = laid[i]
+        part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      })
+      if (inkOverlap(above, below) <= weld) return true
+    }
+    below.forEach((part, i) => { part.target = laid[i] })
+    return false
   }
 
   /** A cover shortens what it covers, and the designer's own drawing leaves a band of white between
@@ -15749,7 +15763,7 @@ function peakOf(group) {
  *  Where a wider stroke higher up reaches past the last one (士), only the last one's width is read,
  *  and where the last one curves, the stroke itself at `x`.
  *  `slanted` marks a stroke too steep for a bar.
- *  @returns {([number, number] & { slanted?: boolean }) | null} */
+ *  @returns {([number, number] & { slanted?: boolean, steep?: boolean }) | null} */
 function barOver(group, x) {
   const drawn = group.map(drawnContours)
   let left = Infinity, right = -Infinity
@@ -15763,10 +15777,14 @@ function barOver(group, x) {
 }
 
 /** The lowest stroke passing over `x` where the group ends in no straight one: the curved foot of a
- *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. */
+ *  brushed 心, the box of 日. A stem standing on `x` is too deep to be one. `steep` marks one that slants
+ *  at `x`. */
 function strokeOver(edgesAt, width, x) {
   const [foot, head] = edgesAt(x)
-  return head - foot <= BAR_THICK * width ? [foot, head] : null
+  if (!(head - foot <= BAR_THICK * width)) return null
+  const reach = width / SHORT_BAR_STEPS, before = edgesAt(x - reach)[0], after = edgesAt(x + reach)[0]
+  const steep = Math.abs(after - before) > BAR_SLOPE * 2 * reach
+  return Object.assign(/** @type {[number, number]} */ ([foot, head]), { steep })
 }
 
 /** The heights where ink starts and ends at `at`, lowest first. Strokes drawn as outlines of their own
