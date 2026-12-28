@@ -4151,7 +4151,7 @@ export class Composer {
    *  composed, never drawn as that character. */
   spelledFor(node, out = this.listedSpelled) {
     if (Array.isArray(node)) return node.slice(1).reduce((held, child) => this.spelledFor(child, held), out)
-    if (typeof node !== 'string' || !Object.hasOwn(SELECTOR_FORMS, node)) return out
+    if (typeof node !== 'string' || !Object.hasOwn(SELECTOR_FORMS, node) || this.glyphRecord(node)) return out
     const tree = this.parse(SELECTOR_FORMS[node]), key = keyOf(tree)
     const names = [key, keyOf(this.joined(tree))].some(text => this.bySequence(text) === [...node][0])
     return this.spelledFor(tree, names ? new Set([...out, key]) : out)

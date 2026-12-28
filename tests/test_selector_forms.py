@@ -75,6 +75,28 @@ def test_a_borrowed_form_keeps_the_glyph_there_is() -> None:
     assert composer_of(["⺿", "夸"])._plain_of(form) == "荂"
 
 
+def test_what_a_drawing_spells_does_not_reach_the_next(monkeypatch: pytest.MonkeyPatch) -> None:
+    composer = composer_of(["石", "共", "㔾", "巷"], named={"⿱共㔾": "巷"})
+    for name in ("_columns", "_spaced", "_beside_rows", "_shared_frames", "_ink_values", "_aspects"):
+        setattr(composer, name, {})
+    seen: list[tuple[bool, dict]] = []
+
+    class Drawn(Exception):
+        pass
+
+    def stop(tree: compose.Node) -> compose.Node:
+        seen.append(("⿱共㔾" in composer.spelled, dict(composer._ink_values)))
+        raise Drawn
+
+    monkeypatch.setattr(composer, "_cancel_transforms", stop, raising=False)
+    composer.spelled = compose.spelled_nodes()
+    for sequence in ("⿰石⿱共㔾", f"⿰石{FORM}", "⿰石⿱共㔾"):
+        composer._ink_values[("kept",)] = (1,)
+        with pytest.raises(Drawn):
+            composer.compose(sequence)
+    assert seen == [(False, {("kept",): (1,)}), (True, {}), (False, {})]
+
+
 def test_no_method_replaces_another_of_its_class() -> None:
     tree = ast.parse(Path(compose.__file__).read_text(encoding="utf-8"))
     for owner in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):

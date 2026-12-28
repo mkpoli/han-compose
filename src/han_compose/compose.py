@@ -5084,8 +5084,12 @@ class Composer:
             return marked(self, key(tree), marks)
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
-        self.spelled = spelled_nodes()
+        before, self.spelled = self.spelled, spelled_nodes()
         tree = self._forms_written_out(tree)
+        if self.spelled != before:
+            # What a description holds is measured by the character it names, unless it is spelled.
+            self._ink_values.clear()
+            self._aspects.clear()
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))

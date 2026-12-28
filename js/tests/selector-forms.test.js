@@ -59,6 +59,11 @@ it('refuses a form in a brush style that has only a Sans outline for one of its 
   expect(await parts('sans')).toHaveLength(2)
 })
 
+it('keeps the glyph of a described neighbour where the face has its own glyph of the form', async () => {
+  const entries = { ...own, 巷: { ...own.巷, s: '⿱共㔾' }, '⿱共㔾': { e: '巷' }, [FORM]: character(FORM, [[300, 0, 700, 800]]) }
+  expect((await draw(entries, `⿰${FORM}⿱共㔾`)).map(p => p.origin)).toEqual([`glyph ${FORM}`, 'glyph 巷'])
+})
+
 it('leaves an excluded form undrawn', async () => {
   await expect(draw(own, `⿰石${FORM}`, { exclude: [FORM] })).rejects.toThrow(`No glyph or sequence draws ${FORM}.`)
 })
