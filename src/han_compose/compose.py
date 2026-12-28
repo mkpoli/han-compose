@@ -5826,7 +5826,7 @@ class Composer:
             # Where the cover and the part under it spell a larger cover (宀 and 八 are 穴), that one
             # holds the last part.
             larger = self.by_sequence.get(key(("⿱", node[1], node[2])))
-            node = ("⿱", larger, node[3]) if larger in COVER_ROOTS - self.exclude else ("⿱", node[1], ("⿱", node[2], node[3]))
+            node = ("⿱", larger, node[3]) if larger in COVER_ROOTS and larger not in self.exclude else ("⿱", node[1], ("⿱", node[2], node[3]))
         op, children = node[0], list(node[1:])
         beside = id(node) in self._beside_rows
         # A pair aligned along the axis of the row it is an operand of stands beside that row's other
