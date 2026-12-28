@@ -39,6 +39,16 @@ def test_a_part_that_stands_clear_is_left_where_it_is():
     assert tuple(box) == (500, 150, 900, 800) and not resized
 
 
+def test_weighted_ink_outside_its_box_stays_where_the_part_stood():
+    outer = [part([(0, 0, 1000, 100), (0, 0, 100, 1000)], "swept glyph 人")]
+    inner = [part([(500, 150, 900, 800)], "learned 扣")]
+    inner[0].part.contours[0].heavy = np.array([[440, 90], [960, 90], [960, 860], [440, 860]], dtype=float)
+    inner[0].weight = (1.0, 1.0)
+    C._settle_sweeps([[outer, inner]], outer + inner, 40)
+    left, low, right, top = C._ink_box(inner)
+    assert low >= 132 and left >= 430 and right <= 970 and top <= 870
+
+
 def test_a_pair_that_was_not_drawn_is_passed_over():
     outer, inner = [part([(0, 0, 1000, 100)], "swept glyph 人")], [part([(500, 105, 900, 800)], "learned 扣")]
     assert not C._settle_sweeps([[outer, inner], [outer]], outer, 40)

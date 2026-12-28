@@ -1,6 +1,6 @@
 import { expect, it } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { drawnBox, partOf, placed } from '../src/geometry.js'
+import { drawnBox, drawnContours, partOf, placed } from '../src/geometry.js'
 import { character, constants } from './fixtures/small-export.js'
 
 const part = (boxes, origin) => {
@@ -28,6 +28,20 @@ it('a small part on the foot is made as small as it must be', () => {
   const pair = [[part([[0, 0, 1000, 100], [0, 0, 100, 1000]], 'swept glyph 人')], [inner]]
   Composer.prototype.settleSweeps.call({ C: constants, stroke: [40, 40], sweeps: [pair] })
   expect(drawnBox(inner)[1]).toBeGreaterThanOrEqual(132)
+})
+
+it('weighted ink outside its box stays where the part stood', () => {
+  const inner = part([[500, 150, 900, 800]], 'learned 扣')
+  inner.part.contours[0].heavy = Float64Array.from([440, 90, 960, 90, 960, 860, 440, 860])
+  inner.weight = [1, 1]
+  const pair = [[part([[0, 0, 1000, 100], [0, 0, 100, 1000]], 'swept glyph 人')], [inner]]
+  Composer.prototype.settleSweeps.call({ C: constants, stroke: [40, 40], sweeps: [pair] })
+  const drawn = drawnContours(inner).flatMap(points => [...points]), xs = drawn.filter((_, i) => i % 2 === 0), ys = drawn.filter((_, i) => i % 2)
+  const [left, low, right, top] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  expect(low).toBeGreaterThanOrEqual(132)
+  expect(left).toBeGreaterThanOrEqual(430)
+  expect(right).toBeLessThanOrEqual(970)
+  expect(top).toBeLessThanOrEqual(870)
 })
 
 it('a part that stands clear is left where it is', () => {

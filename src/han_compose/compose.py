@@ -9715,6 +9715,10 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
     x1 = max(p.target[2] for p in inner)
     y1 = max(p.target[3] for p in inner)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    # Weighted ink stands out of its box: the raster it is read from is wider by the cells that takes.
+    own = _ink_box(inner)
+    out = max(x0 - own[0], own[2] - x1, y0 - own[1], own[3] - y1)
+    pad = math.ceil(1.6 * out / min(w, h)) if out > 1e-6 * EM else 0
     blocked = np.fft.rfft2(ink.astype(float), s=(2 * size, 2 * size))
     top = 1.6 if room is None else min(1.6, (room[2] - room[0]) / max(x1 - x0, 1), (room[3] - room[1]) / max(y1 - y0, 1))
     for scale in np.arange(top, floor, -0.05):
@@ -9727,13 +9731,14 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
             moved = Placed(p.part, p.source, (cx + (t[0] - cx) * scale, cy + (t[1] - cy) * scale,
                                               cx + (t[2] - cx) * scale, cy + (t[3] - cy) * scale), p.weight)
             rings += _rings(p.part.contours, moved.contours())
-        # A window of the region's pixel size whose top-left corner is the scaled box's.
-        mask = fill(rings, size, (box[0], box[3] - size * h, box[0] + size * w, box[3]))
+        # A window of the region's pixel size whose top-left corner is the scaled box's, `pad` cells out.
+        mask = fill(rings, size + 2 * pad, (box[0] - pad * w, box[3] - (size + pad) * h, box[0] + (size + pad) * w, box[3] + pad * h))
         rows, cols = np.nonzero(mask)
         if not len(rows):
             return False
         r0, c0 = rows.min(), cols.min()
         mask = mask[r0: rows.max() + 1, c0: cols.max() + 1]
+        r0, c0 = r0 - pad, c0 - pad
         mh, mw = mask.shape
         if mh > size or mw > size:
             continue

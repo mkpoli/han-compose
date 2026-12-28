@@ -16912,6 +16912,9 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
   const x0 = Math.min(...inner.map(p => p.target[0])), y0 = Math.min(...inner.map(p => p.target[1]))
   const x1 = Math.max(...inner.map(p => p.target[2])), y1 = Math.max(...inner.map(p => p.target[3]))
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+  // Weighted ink stands out of its box: the raster it is read from is wider by the cells that takes.
+  const own = inkBounds(inner), out = Math.max(x0 - own[0], own[2] - x1, y0 - own[1], own[3] - y1)
+  const pad = out > 1e-3 ? Math.ceil(1.6 * out / Math.min(w, h)) : 0, wide = size + 2 * pad
   const roomed = room ? Math.min(1.6, (room[2] - room[0]) / Math.max(x1 - x0, 1), (room[3] - room[1]) / Math.max(y1 - y0, 1)) : 1.6
   // A room can be narrower than `FIT_FLOOR` when the enclosure leaves little: start there anyway, and
   // keep walking below it, since the raster thins out and a scale can land on no ink at all.
@@ -16923,9 +16926,9 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
     const box = [cx - hw, cy - hh, cx + hw, cy + hh]
     const moved = inner.map(p => ({ ...p, target: [cx + (p.target[0] - cx) * scale, cy + (p.target[1] - cy) * scale,
       cx + (p.target[2] - cx) * scale, cy + (p.target[3] - cy) * scale] }))
-    const mask = fill(groupRings(moved), size, [box[0], box[3] - size * h, box[0] + size * w, box[3]])
-    let r0 = size, r1 = -1, c0 = size, c1 = -1
-    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (mask[r * size + c]) {
+    const mask = fill(groupRings(moved), wide, [box[0] - pad * w, box[3] - (size + pad) * h, box[0] + (size + pad) * w, box[3] + pad * h])
+    let r0 = wide, r1 = -1, c0 = wide, c1 = -1
+    for (let r = 0; r < wide; r++) for (let c = 0; c < wide; c++) if (mask[r * wide + c]) {
       if (r < r0) r0 = r
       if (r > r1) r1 = r
       if (c < c0) c0 = c
@@ -16938,7 +16941,7 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
     const shifted = []
     for (let C0 = 0; C0 + mw <= size; C0++) {
       const bits = new Uint32Array(mh * words)
-      for (let i = 0; i < mh; i++) for (let j = 0; j < mw; j++) if (mask[(r0 + i) * size + c0 + j]) {
+      for (let i = 0; i < mh; i++) for (let j = 0; j < mw; j++) if (mask[(r0 + i) * wide + c0 + j]) {
         const col = C0 + j
         bits[i * words + (col >> 5)] |= 1 << (col & 31)
       }
@@ -16952,7 +16955,7 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
       return true
     }
     const [ax, ay] = anchor ?? [cx, cy]
-    const wantRow = (region[3] - (ay + hh)) / h + r0, wantCol = (ax - hw - region[0]) / w + c0
+    const wantRow = (region[3] - (ay + hh)) / h + r0 - pad, wantCol = (ax - hw - region[0]) / w + c0 - pad
     // Free top-left corners in order of distance from where the parts stand, row-major among equals.
     const offsets = []
     for (let R = 0; R + mh <= size; R++) for (let C0 = 0; C0 + mw <= size; C0++) offsets.push([(R - wantRow) ** 2 + (C0 - wantCol) ** 2, R, C0])
@@ -16960,7 +16963,7 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
     const hit = offsets.find(([, R, C0]) => free(R, C0))
     if (!hit) continue
     const [, R, C0] = hit
-    const topEdge = region[3] - (R - r0) * h, left = region[0] + (C0 - c0) * w
+    const topEdge = region[3] - (R - r0 + pad) * h, left = region[0] + (C0 - c0 + pad) * w
     const dx = left - (cx - hw), dy = topEdge - (cy + hh)
     for (const p of inner) {
       const t = p.target
