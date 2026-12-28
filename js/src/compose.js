@@ -4318,7 +4318,7 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
-      if (!this.partial) keepInside(out)
+      if (!this.partial) keepInside(out, union([EM_BOX, frame]))
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -15986,17 +15986,19 @@ function peakOf(group) {
 /** How far inside the picture a drawing that ran over its edge ends, in em units. */
 const EDGE_CLEAR = 4
 /** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
- *  place its font gives it. */
-function keepInside(parts) {
-  const inked = parts.filter(part => part.part?.contours.length)
+ *  place its font gives it, and a mark beside the drawing the one it has there.
+ *  @param {any[]} parts @param {number[]} edge the picture */
+function keepInside(parts, edge) {
+  const body = parts.filter(part => !part.origin?.startsWith('mark ')), inked = body.filter(part => !part.operandOnly && part.part?.contours.length)
   if (inked.length < 2) return
   const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
-  for (const axis of [0, 1]) if (box[axis] < EM_BOX[axis] || box[axis + 2] > EM_BOX[axis + 2]) {
-    room[axis] = Math.max(box[axis], EM_BOX[axis] + EDGE_CLEAR)
-    room[axis + 2] = Math.min(box[axis + 2], EM_BOX[axis + 2] - EDGE_CLEAR)
+  for (const axis of [0, 1]) if (box[axis] < edge[axis] || box[axis + 2] > edge[axis + 2]) {
+    room[axis] = Math.max(box[axis], edge[axis] + EDGE_CLEAR)
+    room[axis + 2] = Math.min(box[axis + 2], edge[axis + 2] - EDGE_CLEAR)
+    if (room[axis] >= room[axis + 2]) return
   }
   if (room.every((edge, at) => edge === box[at])) return
-  for (const part of parts) {
+  for (const part of body) {
     part.target = mapped(part.target, box, room)
     if (part.flips) part.flips = part.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], box, room).slice(0, 2) }))
   }

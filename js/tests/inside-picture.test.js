@@ -13,3 +13,14 @@ for (const [style, sequence] of [['woodblock', '⿰亻东'], ['woodblock', '⿰�
     expect(Math.min(...at)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...at)).toBeLessThanOrEqual(1000)
   })
+
+it('leaves a mark beside the drawing where it stands', async () => {
+  const draw = async (/** @type {string} */ sequence) => {
+    const source = sourceFor(sequence, { base: exports.woodblock, fontStyle: 'woodblock' })
+    await source.ready()
+    return (await compose(source, sequence, { fontStyle: 'woodblock' })).parts.find(part => part.origin?.startsWith('mark '))?.d
+  }
+  const beside = await draw('⿰亻东〪')
+  expect(beside).toBeDefined()
+  expect(beside).toBe(await draw('⿰亻文〪'))
+})
