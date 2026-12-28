@@ -23,6 +23,8 @@ OUT = ROOT / "data" / "sources" / "bopomofo" / "outlines.json.gz"
 LETTERS = [chr(point) for point in (*range(0x3105, 0x3130), *range(0x31A0, 0x31C0))]
 #: The key each style's letters are stored under.
 SETS = {"sans": "records", "fangsong": "fangsong", "woodblock": "woodblock"}
+#: What weighing a letter reads of a borrowing face, kept for drawings made without an export.
+METRICS = ("STATIC", "HEAVY", "STEM_CURVE", "PART_STEMS", "PART_SPREAD", "PART_SCALE_LEAST", "WEIGHT_GROWTH", "GROW_Y", "stem")
 
 
 def source_entry(source: C.Source) -> dict:
@@ -42,6 +44,9 @@ def build(cache: Path | None = None) -> dict:
                    "G": {"v": int(composer.font.own(char)), **W.part_record(composer.font.glyph(char))}}
             for char in LETTERS if composer.font.has(char)
         }
+        if name != "records":
+            constants = W.constants(composer)
+            out.setdefault("metrics", {})[style] = {key: constants[key] for key in METRICS}
     return out
 
 

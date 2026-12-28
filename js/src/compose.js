@@ -16816,7 +16816,7 @@ export class Composer {
    *  A letter is a few long strokes, often slanted: the law a Han part's stems follow leaves it light
    *  or heavy, so its weight is worked out from the stroke it is drawn with. */
   matchLetters(group) {
-    const inked = group.filter(p => p.empty === undefined && p.part?.contours?.length)
+    const inked = group.filter(p => p.empty === undefined && !p.cut && p.part?.contours?.length)
     const isLetter = p => /^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin ?? '')
     const letters = inked.filter(p => isLetter(p) && !p.fixed)
     if (!letters.length) return

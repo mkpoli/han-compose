@@ -2,6 +2,7 @@ import { expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { bopomofoSource } from '../src/bopomofo.js'
+import { Composer } from '../src/compose.js'
 import { tangutSource } from '../src/tangut.js'
 import { unicodeSource } from '../src/unicode.js'
 import { pathRings, pointsBox, union } from '../src/geometry.js'
@@ -61,21 +62,38 @@ it('carries a heavy outline for every letter, and a stroke width for every borro
   }
 })
 
-it('thickens the letters of a stack to the weight of a letter drawn whole', async () => {
-  const stroke = part => {
-    let area = 0, length = 0
-    for (const ring of pathRings(part.d, 8)) for (let i = 0; i < ring.length; i += 2) {
-      const [x, y] = [ring[i], ring[i + 1]], next = (i + 2) % ring.length, [u, v] = [ring[next], ring[next + 1]]
-      area += (x * v - u * y) / 2
-      length += Math.hypot(u - x, v - y)
-    }
-    return 2 * Math.abs(area) / length
+/** The mean stroke of a drawn part: twice its area over the length of its outline. */
+const strokeOf = part => {
+  let area = 0, length = 0
+  for (const ring of pathRings(part.d, 8)) for (let i = 0; i < ring.length; i += 2) {
+    const [x, y] = [ring[i], ring[i + 1]], next = (i + 2) % ring.length, [u, v] = [ring[next], ring[next + 1]]
+    area += (x * v - u * y) / 2
+    length += Math.hypot(u - x, v - y)
   }
+  return 2 * Math.abs(area) / length
+}
+
+it('leaves what a subtraction takes away out of the stroke letters are brought to', () => {
+  const { matchLetters } = Composer.prototype, square = size => ({ contours: [{ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(0, 0, 0, 500, size, 500, size, 0), heavy: Float64Array.of(-9, 0, -9, 500, size + 9, 500, size + 9, 0) }] })
+  const part = (size, origin, cut) => ({ part: square(size), source: [0, 0, size, 500], target: [0, 0, size, 500], weight: [0, 0], origin, cut })
+  const weigh = cut => { const group = [part(60, 'glyph 丨', false), part(200, 'glyph 口', cut), part(40, 'glyph ㄅ', false)]; matchLetters.call({ C: {}, stem0: [[60], [60]] }, group); return group[2].weight[0] }
+  expect(weigh(true)).toBeLessThan(weigh(false))
+})
+
+it('thickens the letters of a stack to the weight of a letter drawn whole', async () => {
+  const stroke = strokeOf
   const stack = (await compose(source(), '⿳ㄑㄧㄥ')).parts.map(stroke)
   expect(Math.max(...stack) / Math.min(...stack)).toBeLessThan(1.3)
   const [whole] = (await compose(source(), 'ㄇ')).parts
   for (const part of (await compose(source(), '⿳ㄇㄧㄇ')).parts.filter(part => part.origin === 'glyph ㄇ')) {
     expect(stroke(part)).toBeGreaterThan(0.55 * stroke(whole))
+  }
+})
+
+it('weighs the letters of a borrowing face by its own strokes without an export', async () => {
+  for (const [style, stroke] of [['fangsong', 45], ['woodblock', 45]]) {
+    const drawn = await compose(bopomofoSource({ load: async () => outlines, style }), '⿳ㄇㄧㄇ', { fontStyle: style })
+    for (const part of drawn.parts.filter(part => part.origin === 'glyph ㄇ')) expect(Math.abs(strokeOf(part) - stroke)).toBeLessThan(9)
   }
 })
 

@@ -3,7 +3,8 @@
 import constants from './constants.json' with { type: 'json' }
 
 /**
- * `under` lets the export answer first, with these records filling only what it lacks.
+ * `under` lets the export answer first, with these records filling only what it lacks. Records drawn
+ * for one face state its stroke widths as `metrics`, which stand where no export states them.
  */
 export function bundledSource({ load, matches, fallback = null, under = false, nativeFirst = false, alias = key => key }) {
   // `ready()` fills `records`; callers ask for files and records after it resolves.
@@ -19,7 +20,8 @@ export function bundledSource({ load, matches, fallback = null, under = false, n
     ready() {
       return ready ??= Promise.all([load(), fallback?.ready()]).then(([data]) => {
         records = data.records
-        source.manifest = fallback?.manifest ?? { constants, spelled: [] }
+        const given = fallback?.manifest ?? { constants, spelled: [] }
+        source.manifest = data.metrics && given.constants === constants ? { ...given, constants: { ...constants, ...data.metrics } } : given
       }).catch(error => { ready = null; throw error })
     },
     modelFiles: options => fallback?.modelFiles(options) ?? [],

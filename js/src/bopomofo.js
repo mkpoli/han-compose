@@ -10,6 +10,6 @@ const BORROWING = ['fangsong', 'woodblock']
 export const bopomofoSource = ({ load = loadOutlines, fallback = null, style = 'sans' } = {}) =>
   bundledSource({
     load: BORROWING.includes(style)
-      ? async () => { const data = await load(); return { records: { ...data.records, ...data[style] } } } : load,
+      ? async () => { const data = await load(); return { records: { ...data.records, ...data[style] }, metrics: data.metrics?.[style] } } : load,
     matches: hasBopomofo, fallback, ...(BORROWING.includes(style) ? { nativeFirst: true } : { under: true }),
   })
