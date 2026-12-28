@@ -5026,6 +5026,8 @@ export class Composer {
     if (written === '王' && (this.fontStyle === 'sans' || this.fontStyle === 'serif')) {
       list = list.filter(h => h.h !== '䏕')
     }
+    // Regular's 詼 joins the left dot of 火 to the sweep of 𠂇.
+    if (written === '𠂇' && this.fontStyle === 'regular') list = list.filter(h => h.h !== '詼')
     // TW-Kai simplified 门 host cuts pair with traditional 門 inner boxes; use REGULAR_MEN (闸) instead.
     if (written === '门' && place === '⿵0' && (this.fontStyle === 'regular' || this.data.manifest?.style === 'kaisho')) {
       return []
