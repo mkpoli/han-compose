@@ -1159,7 +1159,7 @@ def borrowed_forms() -> frozenset[str]:
 
 def _forms_of(font: Font) -> dict[str, str]:
     """`selector_forms` in the style of `font`."""
-    return selector_forms(font.style.name if hasattr(font, "style") else None)
+    return selector_forms(getattr(getattr(font, "style", None), "name", None))
 
 
 def _plain_of(composer: Composer, node: Node) -> Node:
