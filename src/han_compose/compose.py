@@ -7493,10 +7493,14 @@ class Composer:
         frame with its stem down through it (爾), and 丆 with its bar on what its sweep runs through (更); and
         the two frames whose own strokes leave no plain room, 乃 and 四. None for any other node, and where
         the face lacks a stroke the layout needs."""
+        columns, spaced = len(self._columns), len(self._spaced)
         try:
-            return self._crossed_layout(op, children, region)
+            parts = self._crossed_layout(op, children, region)
         except LookupError:
-            return None
+            parts = None
+        if parts is None:
+            del self._columns[columns:], self._spaced[spaced:]
+        return parts
 
     def _crossed_layout(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
         """The layout of `_crossed_parts`."""

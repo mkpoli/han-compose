@@ -13562,10 +13562,13 @@ export class Composer {
    *  frames whose own strokes leave no plain room, 乃 and 四. Null for any
    *  other node, and where the face lacks a stroke the layout needs. */
   crossedParts(node, children, region) {
-    try { return this.crossedLayout(node, children, region) } catch (error) {
-      if (!(error instanceof LookupError)) throw error
-      return null
-    }
+    const records = [this.columns, this.spaced, this.interlocked, this.joints, this.sweeps], marks = records.map(list => list.length)
+    let parts = null
+    try { parts = this.crossedLayout(node, children, region) } catch (error) { if (!(error instanceof LookupError)) throw error }
+    if (!parts) records.forEach((list, i) => { list.length = marks[i] })
+    // A frame drawn only to find the room in it no longer holds what was drawn there.
+    else this.sweeps.push(...this.sweeps.splice(marks[4]).filter(pair => pair.flat().every(p => parts.includes(p))))
+    return parts
   }
 
   /** The layout of `crossedParts`. */
