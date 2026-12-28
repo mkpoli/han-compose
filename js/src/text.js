@@ -426,6 +426,7 @@ export async function composeText(source, text, { fontStyle = 'sans', title = ''
   if (!Object.hasOwn(STROKES, fontStyle)) throw new RangeError(`${fontStyle} is not one of ${Object.keys(STROKES).join(', ')}.`)
   ink = colourOf(ink)
   background = background ? colourOf(background) : null
+  title = linesOf(title).join(' ')
   const written = linesOf(text)
   const setter = new Setter(source, fontStyle, read), all = [...written, title].flatMap(runs)
   await setter.draw(all.flatMap(([base, gloss]) => [...textUnits(base), ...textUnits(gloss ?? '')]))

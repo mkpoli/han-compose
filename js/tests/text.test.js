@@ -86,6 +86,12 @@ it('moves an outline by the same distance on every side', () => {
   expect(grownPath('M0 0L0 100L100 100L100 0Z', -10)).toBe('M10.0 10.0L10.0 90.0L90.0 90.0L90.0 10.0Z')
 })
 
+it('sets a title on one line', async () => {
+  const [plain, broken] = [await set('木', { title: '木 木' }), await set('木', { title: '木\r\n木\n' })]
+  expect(broken.missing).toEqual([])
+  expect(broken.svg()).toBe(plain.svg())
+})
+
 describe('han-compose-text', () => {
   const folder = mkdtempSync(join(tmpdir(), 'han-compose-text-')), out = join(folder, 'page.png'), report = join(folder, 'page.json')
   const served = path => files[path.replace(/^\/export\//, '')]

@@ -589,6 +589,7 @@ def set_text(composer: C.Composer, text: str, *, title: str = "", vertical: bool
         raise ValueError("size must be positive, and wrap, leading and margin may not be negative.")
     ink, background = _colour(ink), _colour(background) if background else None
     setter = Setter(composer)
+    title = title.replace("\r\n", "\n").strip("\n").replace("\n", " ")
     lines = []
     for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
         cells = _cells(setter, line, vertical, spacing)
