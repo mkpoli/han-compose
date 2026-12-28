@@ -2194,6 +2194,12 @@ FACING = (72.0, 53.0)
 #: Least gap two neighbouring parts keep at their closest strokes, side by side and stacked, where
 #: a style measures none of its own (`Style.facing_least`).
 FACING_LEAST = (12.0, 12.0)
+#: The least gap a row with a swept part keeps in any direction, in least gaps of the face.
+SWEPT_CLEAR = 2
+#: The gap what stands over a swept foot keeps to the strokes pressed beside it, in facing gaps.
+PRESSED_CLEAR = 0.4
+#: The lines above its own that gap is measured on, of 250 in the em.
+PRESSED_LINES = 7
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
@@ -2335,6 +2341,19 @@ class Placed:
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
+    #: The mirrors its outline and `target` have been through, in order: an axis and where it was folded.
+    flips: tuple[tuple[int, float], ...] = ()
+
+    def flipped(self, axis: int, about: float) -> Placed:
+        """The part mirrored along `axis` about `about`: both masters in its own frame, and its `target`."""
+        def reflect(points: np.ndarray) -> np.ndarray:
+            reflected = points.copy()
+            reflected[:, axis] = self.source[axis] + self.source[axis + 2] - reflected[:, axis]
+            return reflected
+        target = list(self.target)
+        target[axis], target[axis + 2] = 2 * about - target[axis + 2], 2 * about - target[axis]
+        part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in self.part.contours])
+        return replace(self, part=part, target=tuple(target))
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -2700,6 +2719,7 @@ class Composer:
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    _held_over: list = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5038,6 +5058,7 @@ class Composer:
         layout or weight. LookupError when an operand can be drawn no way."""
         self._columns.clear()
         self._spaced.clear()
+        self._held_over.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
@@ -5083,14 +5104,18 @@ class Composer:
         if self._beside is not None:
             # The character as it is laid out in the whole face, carried into what its marks leave:
             # whatever placed its parts (a glyph, hosts, the learned layout), it shrinks as one.
-            carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
+            fold = lambda axis, about: mapped((about,) * 4, self.face, self._beside)[axis]
+            carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside),
+                                      flips=tuple((axis, fold(axis, about)) for axis, about in p.flips)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            self._held_over = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._held_over]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             self._balance(placed)
             self._clear(placed)
+        self._clear_pressed(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -5876,18 +5901,10 @@ class Composer:
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
             for item in out:
-                axes = (0,) if op == "⿾" else (0, 1)
-                def reflect(points, item=item, axes=axes):
-                    reflected = points.copy()
-                    for axis in axes:
-                        reflected[:, axis] = item.source[axis] + item.source[axis + 2] - reflected[:, axis]
-                    return reflected
-                item.part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in item.part.contours])
-                target = list(item.target)
-                for axis in axes:
-                    target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
-                                                       region[axis] + region[axis + 2] - target[axis])
-                item.target = tuple(target)
+                for axis in (0,) if op == "⿾" else (0, 1):
+                    about = (region[axis] + region[axis + 2]) / 2
+                    turned = item.flipped(axis, about)
+                    item.part, item.target, item.flips = turned.part, turned.target, (*item.flips, (axis, about))
             return out
         if op == SUBTRACT:
             first = children[0]
@@ -8216,12 +8233,16 @@ class Composer:
                 continue
             self._spaced.append((axis, a, b))
             gaps = _facing_gaps(a, b, axis)
-            if gaps is None:
+            swept = axis == 0 and any(p.origin.startswith("swept") for p in (*a, *b))
+            if gaps is None and not swept:
                 continue
             # The median misses one stroke reaching its neighbour (the foot of 艹 on the head of
             # 南): the closest pair of strokes keeps the style's least gap as well.
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[axis]
-            short = max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
+            short = 0.0 if gaps is None else max(FACING[axis] - float(np.median(gaps)), least - float(gaps.min()))
+            if swept:
+                # The head of a pressed ㇒ stands by the end of a bar one line above it (⿰車⿺反口).
+                short = max(short, SWEPT_CLEAR * least - _reached(a, b))
             if short <= 0:
                 continue
             _apart(a, b, axis, short)
@@ -8239,6 +8260,34 @@ class Composer:
             gaps = _facing_gaps(a, b, axis)
             if gaps is not None and least[axis] > gaps.min():
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
+
+    def _clear_pressed(self, placed: list[Placed]) -> None:
+        """What stands over a swept foot is drawn in from its left where the strokes pressed beside it,
+        which can be pressed only so far, come nearer than `PRESSED_CLEAR` of `FACING`. Runs once
+        any weight is on the parts."""
+        drawn = {id(p) for p in placed}
+        for outer, inner in self._held_over:
+            if not inner or not all(id(p) in drawn for p in (*outer, *inner)):
+                continue
+            # The pair is measured and moved without the mirrors over the whole of it, which come last; a
+            # part's own stay.
+            pair, folds = (outer, inner), inner[0].flips
+            while folds and any(p.flips[-len(folds):] != folds for p in (*outer, *inner)):
+                folds = folds[1:]
+            for axis, about in reversed(folds):
+                outer, inner = ([p.flipped(axis, about) for p in group] for group in (outer, inner))
+            spare = SQUEEZE * (max(p.target[2] for p in inner) - min(p.target[0] for p in inner))
+            # A stroke that hung over its edge is met only once it has moved.
+            for _ in range(3):
+                short = min(spare, PRESSED_CLEAR * FACING[0] - _pressed_gap(outer, inner))
+                if short <= 0:
+                    break
+                _squeeze(inner, 0, short, 0.0)
+                spare -= short
+            for p, moved in zip(pair[1], inner) if folds else ():
+                for axis, about in folds:
+                    moved = moved.flipped(axis, about)
+                p.target = moved.target
 
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
@@ -8433,8 +8482,8 @@ class Composer:
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
-        holds. None where `outer` is no single glyph or has no foot to sweep."""
-        if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith("glyph")
+        holds. None where `outer` is no single part taken whole from a glyph, or has no foot to sweep."""
+        if (self.layout is None or not self.hosted or len(outer) != 1 or not outer[0].origin.startswith(("glyph", "instance"))
                 or (isinstance(children[0], str) and "\u31c0" <= children[0] <= "\u31ef")):
             return None
         boxes = self._learned_boxes("⿺", [key(c) for c in children], region)
@@ -8716,6 +8765,7 @@ class Composer:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=single_cavity, anchor=anchor, bounds=single_cavity)
             elif under is not None:
                 _fit_inside(outer, inner, region, self.font.stem[0][0], room=room)
+                self._held_over.append((outer, inner))
             else:
                 _fit_inside(outer, inner, region, self.font.stem[0][0])
             return outer + inner
@@ -9941,6 +9991,37 @@ def _facing_gaps(a: list[Placed], b: list[Placed], axis: int, size: int = 250) -
     mb = fill([r for p in b for r in _rings(p.part.contours, p.contours())], size, box)
     gaps = _mask_gaps(ma, mb, axis)
     return gaps * EM / size if gaps is not None else None
+
+
+def _pressed_gap(outer: list[Placed], inner: list[Placed], size: int = 250) -> float:
+    """The least gap from the ink of a swept glyph to the left edge of the part it holds, on its
+    own line and the lines of a facing gap above it, in font units."""
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    ma, mb = (np.asarray(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box), bool)
+              for group in (outer, inner))
+    least = math.inf
+    for r in np.flatnonzero(mb.any(axis=1)):
+        left = int(mb[r].argmax())
+        for up in range(min(int(r), PRESSED_LINES) + 1):
+            before = np.flatnonzero(ma[r - up, :left])
+            if len(before):
+                least = min(least, math.hypot(left - int(before[-1]), up))
+    return least * EM / size
+
+
+def _reached(a: list[Placed], b: list[Placed], size: int = 250) -> float:
+    """The least distance from the right edge of one group to the left edge of the next in any
+    direction, in font units; nothing or under where they overlap."""
+    box = (0.0, ASCENT - EM, EM, ASCENT)
+    ma, mb = (np.asarray(fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, box), bool)
+              for group in (a, b))
+    rows, under = np.flatnonzero(ma.any(axis=1)), np.flatnonzero(mb.any(axis=1))
+    if not (len(rows) and len(under)):
+        return math.inf
+    across = mb.argmax(axis=1)[under][None] - (size - 1 - ma[:, ::-1].argmax(axis=1))[rows][:, None]
+    lines = abs(under[None] - rows[:, None])
+    far = np.where(across > 0, np.hypot(across, lines), np.where(lines > 0, lines, across))
+    return float(far.min()) * EM / size
 
 
 # ------------------------------------------------------------------ output
