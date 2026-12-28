@@ -13,8 +13,9 @@ import numpy as np
 
 from .foot_line import NAMES, STEP, against, divided, measured, point_at
 
-#: The turn that makes a corner between two strokes, in degrees, and the longest piece that nicks one.
-CORNER, NICK = 25, 9
+#: The turn that makes a corner between two strokes, in degrees, the turn a bend of one stroke stays below,
+#: and the longest piece that nicks a corner.
+CORNER, GENTLE, NICK = 25, 40, 9
 #: Past a crossing: how far the far side's corner may stand, in widths of the crossing, how far off the
 #: line of its edge, how far that edge may turn there, and how far from level the two sides may stand.
 CROSS, OFF, BENT, LEVEL = 2.6, 0.4, math.cos(math.radians(40)), math.cos(math.radians(22))
@@ -237,7 +238,21 @@ def cut_stroke(contours: Sequence[tuple], stand: Stand) -> Cut | None:
     a, b = leaves(-1), leaves(1)
     if not a and not b:
         return Cut(loops[tip.k], [loop for k, loop in enumerate(loops) if k != tip.k], True)
-    if not a or not b or a is b:
+    if not a or not b:
+        return None
+
+    def sharper(n: Node, by: int, other: Node) -> Node:
+        """At some widths the bend of its own underside passes for a corner (麥): where the two stand too
+        far apart to be one crossing, a gentle one gives way to the next."""
+        at = n
+        while at is not tip and (not joint(at) or abs(at.turn) < GENTLE):
+            at = step(at, by)
+        return at if at is not tip and _apart(at.at, other.at) < _apart(n.at, other.at) else n
+
+    if _apart(a.at, b.at) > WIDEST * across:
+        b = sharper(b, 1, a)
+        a = sharper(a, -1, b)
+    if a is b:
         return None
     wide = _apart(a.at, b.at)
 

@@ -1,6 +1,6 @@
 """A ㇏ drawn out as one written stroke; `js/tests/brush-stroke.test.js` holds the same cases.
 
-`js/tests/fixtures/swept-strokes.json` holds the glyph each face puts round the lower left of ⿺X口, as it is
+`js/tests/fixtures/swept-strokes.json` holds the glyph each face puts round the lower left of ⿺X口 (麥 of ⿺麥牟), as it is
 placed, and where 口 starts (`edge`)."""
 
 import json

@@ -5,8 +5,8 @@
 import { segments } from './geometry.js'
 import { against, measured, pointAt } from './foot-line.js'
 
-/** The turn that makes a corner between two strokes, in degrees (`corner`), and the longest piece that nicks
- *  one (`nick`). Past a crossing: how far the far side's corner may stand, in widths of the crossing (`cross`),
+/** The turn that makes a corner between two strokes, in degrees (`corner`), the turn a bend of one stroke
+ *  stays below (`gentle`), and the longest piece that nicks a corner (`nick`). Past a crossing: how far the far side's corner may stand, in widths of the crossing (`cross`),
  *  how far off the line of its edge (`off`), how far that edge may turn there (`bent`), and how far from
  *  level the two sides may stand (`level`). How much of an edge beside a crossing is its rounding (`round`),
  *  and how much shows which way it runs (`reach`). The share of the glyph's width about the tip whose corners
@@ -22,7 +22,7 @@ import { against, measured, pointAt } from './foot-line.js'
  *  and the share of a stroke of even weight round which it turns so (`even`);
  *  how late along its way a face that ends level comes round to that (`settle`). */
 const BRUSH = {
-  corner: 25, nick: 9,
+  corner: 25, gentle: 40, nick: 9,
   cross: 2.6, off: 0.4, bent: 40, level: 22,
   round: 0.55, reach: 0.6,
   toe: 0.15, widest: 0.25, square: 0.5, straight: 1.3,
@@ -112,7 +112,19 @@ export function cutStroke(contours, stand) {
   }
   let a = leaves(-1), b = leaves(1)
   if (!a && !b) return { stroke: loops[tip.k], rest: loops.filter((_, k) => k !== tip.k), whole: true }
-  if (!a || !b || a === b) return null
+  if (!a || !b) return null
+  // At some widths the bend of its own underside passes for a corner (麥): where the two stand too far apart
+  // to be one crossing, a gentle one gives way to the next.
+  const sharper = (n, by, other) => {
+    let at = n
+    while (at !== tip && (!joint(at) || Math.abs(at.turn) < BRUSH.gentle)) at = step(at, by)
+    return at !== tip && size(minus(at.at, other.at)) < size(minus(n.at, other.at)) ? at : n
+  }
+  if (size(minus(a.at, b.at)) > BRUSH.widest * across) {
+    b = sharper(b, 1, a)
+    a = sharper(a, -1, b)
+  }
+  if (a === b) return null
   const wide = size(minus(a.at, b.at))
   // The corner on the far side of the crossing, on the same edge of the ㇏.
   const beyond = (from, way, along) => all.reduce((best, n) => {

@@ -4,7 +4,7 @@ import { cutStroke, strokeMap } from '../src/brush-stroke.js'
 import { sweptFoot } from '../src/swept-foot.js'
 import strokes from './fixtures/swept-strokes.json'
 
-// `fixtures/swept-strokes.json`: the glyph each face puts round the lower left of ⿺X口, as it is placed, and
+// `fixtures/swept-strokes.json`: the glyph each face puts round the lower left of ⿺X口 (麥 of ⿺麥牟), as it is placed, and
 // where 口 starts (`edge`).
 const C = {
   STEM_SPAN: 90,
