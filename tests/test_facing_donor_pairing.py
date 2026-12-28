@@ -28,6 +28,7 @@ def _composer(own_chars: set[str], glyphs: dict[str, C.Part] | None = None, styl
         own=lambda ch: ch in own_chars,
         glyph=lambda ch: glyph_map.get(ch),
         has=lambda ch: ch in glyph_map,
+        stem=((80.0, 80.0), (80.0, 80.0)),
     )
     return C.Composer(font, {}, weighted=False)
 

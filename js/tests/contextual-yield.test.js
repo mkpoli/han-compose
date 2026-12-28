@@ -61,6 +61,37 @@ describe('contextual yielding (避讓)', () => {
     expect(bPart.part.contours[0].light[0]).toBeCloseTo(500, 5)
   })
 
+  test('shortens a bar whole, its serif in its own shape', () => {
+    const bar = { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1]], light: Float64Array.from([100, 300, 460, 300, 520, 320, 470, 380, 440, 330]) }
+    bar.heavy = bar.light
+    const stem = rectContour(120, 100, 200, 900)
+    const a = makePlaced([stem, bar], [100, 100, 520, 900])
+    const b = makePlaced([rectContour(500, 100, 850, 900)], [500, 100, 850, 900])
+    expect(yieldFacingProtrusions([a], [b], { least: 16, stem: 80 })).toBe(true)
+    const [, moved] = a.part.contours, shift = [2, 4, 6, 8].map(i => moved.light[i] - bar.light[i])
+    expect(shift[0]).toBeLessThan(-20)
+    for (const s of shift) expect(s).toBeCloseTo(shift[0], 5)
+  })
+
+  test('leaves a bar that ends far from the neighbour alone', () => {
+    const wing = rectContour(100, 300, 280, 340), reaching = rectContour(300, 300, 560, 340)
+    const a = makePlaced([rectContour(300, 100, 380, 900), wing, reaching], [100, 100, 560, 900])
+    const b = makePlaced([rectContour(540, 100, 850, 900)], [540, 100, 850, 900])
+    expect(yieldFacingProtrusions([a], [b], { least: 16, stem: 80 })).toBe(true)
+    expect(Array.from(a.part.contours[1].light)).toEqual(Array.from(wing.light))
+    expect(a.part.contours[2].light[2]).toBeLessThan(530)
+  })
+
+  test('shortens a bar without folding its shaft over its end', () => {
+    const bar = { ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1]], light: Float64Array.from([100, 300, 405, 300, 415, 300, 520, 300, 520, 360, 100, 360]) }
+    bar.heavy = bar.light
+    const a = makePlaced([rectContour(120, 100, 200, 900), bar], [100, 100, 520, 900])
+    const b = makePlaced([rectContour(490, 100, 850, 900)], [490, 100, 850, 900])
+    expect(yieldFacingProtrusions([a], [b], { least: 16, stem: 80 })).toBe(true)
+    const xs = [0, 2, 4, 6].map(i => a.part.contours[1].light[i])
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1])
+  })
+
   test('leaves a rigid entry stroke its shape and its neighbour alone', () => {
     const wall = makePlaced([rectContour(100, 100, 420, 900)], [100, 100, 420, 900], [100, 100, 420, 900], 'glyph 口')
     const hooked = makePlaced([rectContour(560, 100, 880, 900), rectContour(400, 600, 620, 690)], [400, 100, 880, 900], [400, 100, 880, 900], 'learned 叹')
