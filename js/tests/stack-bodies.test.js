@@ -149,6 +149,8 @@ describe('a run of a flat stack the export designs as one body', () => {
     expect(composer.groupedStack(['⿳', '宀', '口', '口'])).toEqual(['⿱', '宀', ['⿱', '口', '口']])
     composer.bySequence = key => (key === '⿱宀八' ? '穴' : null)
     expect(composer.groupedStack(['⿳', '宀', '八', '力'])).toEqual(['⿱', '穴', '力'])
+    composer.separate = true
+    expect(composer.groupedStack(['⿳', '宀', '八', '力'])).toEqual(['⿱', ['⿱', '宀', '八'], '力'])
   })
 
   it('leaves a bar to the whole character', async () => {

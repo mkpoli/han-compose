@@ -8421,9 +8421,11 @@ export class Composer {
     // 冡 and 寮. Rows of their own would leave a bar as wide as the cover and the last part small and
     // apart. A character with a glyph is taken apart the same way where a separated drawing asks.
     // Where the cover and the part under it spell a larger cover (宀 and 八 are 穴), that one holds the last.
-    if (op === '⿳' && typeof children[0] === 'string' && COVERS.has(children[0])) {
-      const larger = this.bySequence(keyOf([pair, children[0], children[1]]))
-      return COVERS.has(larger) ? [pair, larger, children[2]] : [pair, children[0], [pair, children[1], children[2]]]
+    // A separated drawing keeps the two as they are written.
+    if (op === '⿳' && typeof children[0] === 'string' && this.isCover(children[0])) {
+      const head = [pair, children[0], children[1]], larger = this.bySequence(keyOf(head))
+      return COVERS.has(larger) && !this.excluded(larger) ? [pair, this.separate ? head : larger, children[2]]
+        : [pair, children[0], [pair, children[1], children[2]]]
     }
     // An even run stays even, whatever cuts the export holds of a pair of it: three of the same
     // operand (品, 森, 焱), a pair of the same operand beside a third (⿲大糸糸), and a run that
