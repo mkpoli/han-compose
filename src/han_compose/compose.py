@@ -3839,6 +3839,9 @@ class Composer:
             # 𥩚 (U+25A5A) draws 玄 (with final dot 丶) across faces, never the Kangxi taboo form 𤣥.
             if char == "𥩚" and "𤣥" in key(here):
                 return None
+            # Regular's 詼 joins the left dot of 火 to the sweep of 𠂇.
+            if char == "詼" and here[0] == "⿸" and here[1] == "𠂇" and self.font.style.name == "regular":
+                return None
             found = self._cut_host(char, tree, path, strict)
             if found is None or not strict:
                 return found
