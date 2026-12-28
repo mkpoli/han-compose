@@ -6707,14 +6707,15 @@ class Composer:
                     continue
                 if form is None or self._stretch(form.box, boxes[j]) > HOST_EXTENT:
                     continue
-                # The bar of a stacked form stands clear of the legs above it where some width lets it;
+                # The bar of 木 or 朩 under a stack stands clear of the legs above it where some width lets it;
                 # where none does, it crosses them no more than the base, unless the base is an odd one.
-                stood = self._stood_clear(form, form.box, child, stand_in, kept) if AXIS[op] == 1 else None
+                barred = AXIS[op] == 1 and j == len(children) - 1 and child in BARRED_FEET
+                stood = self._stood_clear(form, form.box, child, stand_in, kept) if barred else None
                 target = stood[1] if stood is not None else None
                 if stood is not None and stood[0] is not form:
                     form, native, origin = stood[0], self.ink(child), f"glyph {child}"
-                if target is None and not odd:
-                    target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op])
+                if target is None and not (barred and odd):
+                    target = _no_more_crossing(form, stand_in, kept, 1 - AXIS[op], FORM_CLEAR if odd else 0)
                 if target is None:
                     continue
                 kept.insert(j, Placed(form, form.box, target, native=native, origin=origin))

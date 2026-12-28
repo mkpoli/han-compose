@@ -101,6 +101,11 @@ def test_the_bar_of_zhu_stands_clear_of_the_legs_above_it(style: str) -> None:
         assert not (compose._grown_mask(ink, 1) & compose.raster([foot], size)).any(), sequence
 
 
+def test_a_foot_without_a_bar_keeps_its_width_under_a_wide_part() -> None:
+    heart = _composer("sans").compose("⿱艮㣺")[-1]
+    assert heart.target[2] - heart.target[0] > 850
+
+
 def test_fangsong_draws_zhu_as_its_tea_does() -> None:
     # The face has no 朩: crossing its 十 with its 八 draws another shape.
     for sequence in ("朩", "⿱其朩", "⿱田朩"):

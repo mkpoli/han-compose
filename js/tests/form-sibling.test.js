@@ -134,6 +134,14 @@ describe('a positional form in the room of the part it stands for', () => {
     expect(zhu.target[2]).toBeLessThanOrEqual(900)
   })
 
+  it('narrows no other form for the legs above it', () => {
+    const composer = composerWith()
+    composer.stoodClear = () => { throw new Error('㣺 has no bar to keep clear') }
+    composer.formBases = () => ['木']
+    const [, heart] = composer.formSibling('⿱', ['其', '㣺'], composer.face, true)
+    expect([heart.target[1], heart.target[3]]).toEqual([-120, 400])
+  })
+
   it('takes an operand that is itself a sequence by its key', () => {
     lists['T\t⿰丬夕'] = [entry(0, '木', [0, 1], [0, 150, 1000, 880])]
     const composer = composerWith()

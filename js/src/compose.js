@@ -10191,10 +10191,11 @@ export class Composer {
         const found = this.host(op, j, child, siblings, boxes[j], atRoot)
         const drawn = found ? found.piece : this.glyph(child)
         if (!drawn || stretchOf(drawn.box, boxes[j]) > C.HOST_EXTENT) continue
-        // The bar of a stacked form stands clear of the legs above it where some width lets it; where
-        // none does, it crosses them no more than the base.
+        // The bar of 木 or 朩 under a stack stands clear of the legs above it where some width lets it;
+        // where none does, it crosses them no more than the base.
         const across = 1 - this.AXIS[op], narrow = C.FORM_NARROW ?? 0.05, size = C.FORM_SIZE ?? 128
-        const stood = this.AXIS[op] === 1 ? this.stoodClear(drawn, drawn.box, child, standIn, kept) : null
+        const barred = this.AXIS[op] === 1 && j === children.length - 1 && BARRED_FEET.has(child)
+        const stood = barred ? this.stoodClear(drawn, drawn.box, child, standIn, kept) : null
         if (stood && stood.part !== drawn) {
           kept.splice(j, 0, placed(stood.part, stood.part.box, stood.target, this.ink(child), `glyph ${child}`))
           return this.flatten(kept)
