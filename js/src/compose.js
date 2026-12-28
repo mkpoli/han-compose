@@ -111,6 +111,7 @@ import { booklet, bookletParts } from './rcc-booklet.js'
 import { rccParts, rccDonors, rccLeafBoxes, numberRccLeaves, editableRccParts } from './rcc-forms.js'
 import { recordedNativeGlyph } from './recorded-native.js'
 import { recordedArcParts, recordedArcDonors } from './recorded-arcs.js'
+import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentThreeParts, endsLow } from './bent-stroke.js'
 import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
@@ -2481,6 +2482,39 @@ const tagOf = (object) => {
   return tag
 }
 
+/** The room between a lying bent stroke and the part under it, in stems, and how far that part grows. */
+const WAVE_GAP = 0.55, WAVE_GROWTH = 1.35
+
+/** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
+ *  the top of the ink at its right end, for a bar may slant. @returns {number[] | null} */
+function topBar(group) {
+  const size = 256, box = inkBounds(group), mask = fill(groupRings(group), size, box)
+  const x = i => box[0] + (box[2] - box[0]) * i / size, y = k => box[3] - (box[3] - box[1]) * k / size
+  const deep = Math.round(size * 0.11)
+  const across = k => {
+    let first = size, last = -1, count = 0
+    for (let i = 0; i < size; i++) {
+      let ink = false
+      for (let d = 0; d < deep && k + d < size && !ink; d++) ink = Boolean(mask[(k + d) * size + i])
+      if (ink) { count++; first = Math.min(first, i); last = i }
+    }
+    return count >= size * 0.45 && count >= (last - first) * 0.9 ? { k, first, last } : null
+  }
+  for (let k = 0; k < size; k++) {
+    if (!across(k)) continue
+    let bar = across(k)
+    for (let d = 1; d <= size * 0.12 && k + d < size; d++) {
+      const next = across(k + d)
+      if (next && next.last - next.first > bar.last - bar.first) bar = next
+    }
+    const edge = Math.max(bar.first, Math.round(bar.last - size * 0.03))
+    let right = k
+    while (right < size && !mask[right * size + edge]) right++
+    return [x(bar.first), y(bar.k + deep), x(bar.last + 1), y(bar.k), y(right)]
+  }
+  return null
+}
+
 export class Composer {
   /**
    * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?(), siblings?() }`; `exclude`: characters nothing is taken from (a
@@ -4056,7 +4090,7 @@ export class Composer {
   chainParts(node, region, atRoot = false) {
     if (!isChain(node) || this.excluded(node)) return null
     const key = drawingChain(node)
-    const cut = guideChainParts(this, key, region, atRoot) ?? hostChainParts(this, key, region, atRoot, node) ?? youChainParts(this, key, region, atRoot) ?? recordedArcParts(this, key, region, atRoot, node)
+    const cut = guideChainParts(this, key, region, atRoot) ?? hostChainParts(this, key, region, atRoot, node) ?? youChainParts(this, key, region, atRoot) ?? bentThreeParts(this, key, region, node) ?? recordedArcParts(this, key, region, atRoot, node) ?? bentStrokeParts(this, key, region, node)
     if (cut) return cut
     const form = this.chain(node)
     if (!form) return null
@@ -4070,9 +4104,13 @@ export class Composer {
   chainEnclosure(node, region) {
     if (!Array.isArray(node) || !(node[0] in this.ENCLOSE) || node.length !== 3) return null
     const [op, outer, inner] = node
+    if (op === '⿹' && outer === THREE) {
+      const three = this.chainParts(outer, region)
+      return three && { form: null, parts: [...three, ...this.node(inner, bentSeat(region))], taken: [] }
+    }
     const form = this.chain(outer)
     const held = form ? { form, parts: this.chainParts(outer, region), taken: [] } : this.chainEnclosure(outer, region)
-    if (!held) return null
+    if (!held?.form) return null
     const frame = held.form.frame
     const cell = chainRoom(held.form.solved, this.ENCLOSE[op], held.taken)
     let room
@@ -14882,10 +14920,39 @@ export class Composer {
     }
   }
 
+  /** A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
+   *  written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
+   *  down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111). */
+  fitUnderWave(groups, head) {
+    const bent = bentStroke(head), wave = groups[0][0], lower = groups[1]
+    const base = inkBounds(lower), frame = union([inkBounds(groups[0]), base])
+    if (!bent || !frame.every(Number.isFinite) || base[3] <= base[1]) return
+    let bar = topBar(lower) ?? base
+    const room = bentRoom(bent, [bar[0], frame[1], bar[2], frame[3]])
+    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), gap = this.stem0[0][0] * WAVE_GAP
+    const top = frame[3] - high - gap
+    if (top <= base[1]) return
+    const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
+    for (const p of lower) {
+      const [x0, y0, x1, y1] = p.target
+      p.target = [x0, base[1] + (y0 - base[1]) * share, x1, base[1] + (y1 - base[1]) * share]
+    }
+    bar = topBar(lower) ?? inkBounds(lower)
+    const foot = inkBounds(lower)[3] + gap, box = [bar[0], foot, bar[2], foot + high]
+    // Something over the bar (艹 of 華) stands in the way of the fall.
+    const clear = bar.length > 4 && foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
+    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], endsLow(bent) && clear ? [bar[2] - this.stem0[0][0] / 2, bar[4]] : undefined)
+    groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
+  }
+
   fitUnderCover(op, children, groups, region) {
     if (this?.partial) return
     // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
     const head = children[0]
+    if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && bentStroke(head)?.kind === 'lie') {
+      this.fitUnderWave(groups, head)
+      return
+    }
     if (op === '⿱' && Array.isArray(head) && ['⿱', '⿸'].includes(head[0])
       && typeof head[1] === 'string' && partKey(head[1]) === '耂' && groups[0]?.length === 2
       && groups[1]?.length && this.ink(head[2]) < 0.4 * this.ink(head[1])

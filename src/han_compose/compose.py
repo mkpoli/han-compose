@@ -66,6 +66,7 @@ from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
+from .bent_stroke import THREE, Bent, bent_part, bent_room, bent_seat, bent_stroke
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
 from .variant_witness import variant_witness_ok
@@ -5517,6 +5518,54 @@ class Composer:
         return [Placed(part, part.box, mapped(part.box, frame, target), native=self.ink(node, part),
                        origin=f"chain {node}, glyphs 又 and ㇀", fixed=at_root) for part in parts]
 
+    def _bent_stroke(self, node: str, region: Box) -> list[Placed] | None:
+        """A stroke of several bends, drawn with the pen of `bent_stroke` at the size of its room."""
+        bent = bent_stroke(node)
+        if bent is None or self._excludes_leaf(node) or drawing_chain(node) in self.exclude:
+            return None
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        part = bent_part(bent, style, bent_room(bent, region), self.font.stem[0])
+        placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
+        placed.native = self.ink(node, part)
+        return [placed]
+
+    def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
+        """The part under a lying bent stroke, or under a cover, brought to it."""
+        if op == "⿱" and len(groups) == 2 and len(groups[0]) == 1 and groups[1] and isinstance(children[0], str):
+            bent = bent_stroke(children[0])
+            if bent is not None and bent.kind == "lie":
+                self._fit_under_wave(groups, bent)
+                return
+        _fit_under_cover(op, children, groups)
+
+    def _fit_under_wave(self, groups: list[list[Placed]], bent: Bent) -> None:
+        """A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
+        written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
+        down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111)."""
+        lower, stem = groups[1], self.font.stem[0]
+        base, wave = _ink_box(lower), _ink_box(groups[0])
+        frame = (min(base[0], wave[0]), min(base[1], wave[1]), max(base[2], wave[2]), max(base[3], wave[3]))
+        if base[3] <= base[1]:
+            return
+        bar = _top_bar(lower) or base
+        room = bent_room(bent, (bar[0], frame[1], bar[2], frame[3]))
+        high, gap = min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), stem[0] * WAVE_GAP
+        top = frame[3] - high - gap
+        if top <= base[1]:
+            return
+        share = min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
+        for p in lower:
+            x0, y0, x1, y1 = p.target
+            p.target = (x0, base[1] + (y0 - base[1]) * share, x1, base[1] + (y1 - base[1]) * share)
+        bar = _top_bar(lower) or _ink_box(lower)
+        foot = _ink_box(lower)[3] + gap
+        # Something over the bar (艹 of 華) stands in the way of the fall.
+        clear = len(bar) > 4 and foot - gap - bar[4] < 0.12 * (bar[2] - bar[0])
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        part = bent_part(bent, style, (bar[0], foot, bar[2], foot + high), stem,
+                         (bar[2] - stem[0] / 2, bar[4]) if bent.ends_low and clear else None)
+        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box)
+
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
         alone it keeps its own size within the face; inside a description it fills its box."""
@@ -5667,8 +5716,11 @@ class Composer:
             return [self._place(glyph, region, self.ink(recorded), f"chain {text}, glyph {recorded}")]
         if isinstance(node, str) and node.startswith("#(") and (
                 drawn := self._host_chain(node, region, at_root) or self._you_chain(node, region, at_root)
-                or self._chain_form(node, region, at_root)):
+                or self._bent_stroke(node, region) or self._chain_form(node, region, at_root)):
             return drawn
+        if (isinstance(node, tuple) and len(node) == 3 and node[:2] == ("⿹", THREE)
+                and (three := self._bent_stroke(THREE, region))):
+            return [*three, *self._node(node[2], bent_seat(region))]
         if node == ("⿺", ("⿱", "𡗗", "夂"), "面") and (parts := self._wheat_face(region)):
             return parts
         if isinstance(node, tuple) and key(node) in _BIANG_INTERIORS and (parts := self._biang_interior(region)):
@@ -6021,7 +6073,7 @@ class Composer:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
             else:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
-        _fit_under_cover(op, children, groups)
+        self._under_cover(op, children, groups)
         return [p for group in groups for p in group]
 
     def _enclosed_room(self, op: str, outer: Node, placed: list[Placed]) -> Box | None:
@@ -6442,7 +6494,7 @@ class Composer:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
             self._space(AXIS[op], groups)
-        _fit_under_cover(op, children, groups)
+        self._under_cover(op, children, groups)
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         placed = [p for group in groups for p in group]
@@ -8938,8 +8990,49 @@ class Composer:
                   and self._join_corner_strokes(children, groups, region))
         if not sweeping and not joined:
             self._space(axis, groups)
-        _fit_under_cover(op, children, groups)
+        self._under_cover(op, children, groups)
         return [p for group in groups for p in group]
+
+
+#: The room between a lying bent stroke and the part under it, in stems, and how far that part grows.
+WAVE_GAP, WAVE_GROWTH = 0.55, 1.35
+
+
+def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | None:
+    """The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
+    the top of the ink at its right end, for a bar may slant."""
+    size, box = 256, _ink_box(group)
+    mask = fill([ring for p in group for ring in _rings(p.part.contours, p.contours())], size, box)
+    deep = math.floor(size * 0.11 + 0.5)
+
+    def across(k: int) -> tuple[int, int, int] | None:
+        columns = np.flatnonzero(mask[k:k + deep].any(axis=0))
+        if len(columns) < size * 0.45:
+            return None
+        first, last = int(columns[0]), int(columns[-1])
+        return (k, first, last) if len(columns) >= (last - first) * 0.9 else None
+
+    for k in range(size):
+        bar = across(k)
+        if bar is None:
+            continue
+        for d in range(1, int(size * 0.12) + 1):
+            following = across(k + d) if k + d < size else None
+            if following and following[2] - following[1] > bar[2] - bar[1]:
+                bar = following
+        row, first, last = bar
+        edge = max(first, math.floor(last - size * 0.03 + 0.5))
+        below = np.flatnonzero(mask[k:, edge])
+        right = k + int(below[0]) if len(below) else size
+
+        def x(i: int) -> float:
+            return box[0] + (box[2] - box[0]) * i / size
+
+        def y(i: int) -> float:
+            return box[3] - (box[3] - box[1]) * i / size
+
+        return x(first), y(row + deep), x(last + 1), y(row), y(right)
+    return None
 
 
 def _fit_under_cover(op: str, children: list[Node], groups: list[list[Placed]]) -> None:

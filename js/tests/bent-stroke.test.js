@@ -1,0 +1,48 @@
+import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { THREE, bentPart, bentSeat, bentStroke, bentStrokeParts, bentThreeParts } from '../src/bent-stroke.js'
+import { drawnBox } from '../src/geometry.js'
+import constants from '../src/constants.json' with { type: 'json' }
+import fixture from './fixtures/bent-strokes.json' with { type: 'json' }
+
+const WAVE = '#(-◟-◞◜◝-◟-◞◜◝)'
+const composer = { C: constants, stem0: constants.stem, fontStyle: 'sans', excluded: () => false }
+
+test('reads the family by its bends and leaves every other chain alone', () => {
+  for (const [text, bent] of Object.entries(fixture.family)) expect([text, bentStroke(text)]).toEqual([text, bent])
+})
+
+test('draws the outlines Python draws', () => {
+  for (const { chain, style, fall, ops, light, heavy } of fixture.outlines) {
+    const [contour] = bentPart(bentStroke(chain), style, fixture.box, fixture.width, fall ?? undefined).contours
+    expect(contour.ops.map(op => op[0]).join('')).toBe(ops)
+    contour.light.forEach((v, i) => expect(v).toBeCloseTo(light[i], 1))
+    contour.heavy.forEach((v, i) => expect(v).toBeCloseTo(heavy[i], 1))
+  }
+})
+
+test('keeps the recorded 3 of 𭥟 in its narrow cell', () => {
+  expect(bentThreeParts(composer, THREE, [0, 0, 300, 900])).toBeNull()
+  expect(bentThreeParts(composer, THREE, [0, 0, 500, 900])).toHaveLength(1)
+  expect(bentStrokeParts({ ...composer, excluded: () => true }, WAVE, [0, 0, 900, 300])).toBeNull()
+})
+
+test('seats a dot inside the upper bowl of the 3', () => {
+  const region = [0, 0, 700, 800], [three] = bentStrokeParts(composer, THREE, region), box = drawnBox(three), seat = bentSeat(region)
+  expect(seat[0]).toBeGreaterThan(box[0])
+  expect(seat[2]).toBeLessThan((box[0] + box[2]) / 2)
+  expect(seat[1]).toBeGreaterThan((box[1] + box[3]) / 2)
+})
+
+test('brings the last fall of the wave down on the right end of the bar under it', () => {
+  const bar = { ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(150, 600, 850, 600, 850, 660, 150, 660), heavy: Float64Array.of(150, 600, 850, 600, 850, 660, 150, 660), width: null }
+  const part = { contours: [bar, { ...bar, light: Float64Array.of(460, 0, 540, 0, 540, 600, 460, 600), heavy: Float64Array.of(460, 0, 540, 0, 540, 600, 460, 600) }], box: [150, 0, 850, 660] }
+  const lower = { part, source: part.box, target: part.box, weight: [0, 0], native: 1, origin: 'glyph 丁' }
+  const groups = [bentStrokeParts(composer, WAVE, [100, 660, 900, 900]), [lower]]
+  Composer.prototype.fitUnderWave.call(composer, groups, WAVE)
+  const wave = drawnBox(groups[0][0]), base = drawnBox(lower)
+  expect(Math.abs(wave[0] - base[0])).toBeLessThan(constants.stem[0][0])
+  expect(Math.abs(wave[2] - base[2])).toBeLessThan(constants.stem[0][0])
+  expect(wave[1]).toBeLessThanOrEqual(base[3])
+  expect(wave[3]).toBeGreaterThan(base[3])
+})
