@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { placed, union } from '../src/geometry.js'
+import { drawnBox, placed, union } from '../src/geometry.js'
 import {
   centreTops, fillFace, inkGap, isTriple, keepSlope, levelsOf, ownWidths, riseToCover, seatTriple, settleLines, settleSeams,
 } from '../src/pen-fit.js'
@@ -48,6 +48,14 @@ describe('Pen seats', () => {
     }
   })
 
+  test('a mirrored part moves the edge that faces its neighbour', () => {
+    const a = bar(0, 0, 400, 700), b = { ...bar(500, 0, 900, 700), flips: [{ x: true, y: false, about: [700, 350] }] }
+    settleSeams([[0, [a], [b]]], [a, b])
+    expect(a.target[0]).toBe(0)
+    expect(drawnBox(b)[2]).toBe(900)
+    expect(inkGap([a], [b])).toBeLessThanOrEqual(45)
+  })
+
   test('a lone upright reaches the stroke over it', () => {
     const lid = bar(100, 400, 900, 700), stem = bar(480, -80, 540, 360)
     settleSeams([[1, [lid], [stem]]], [lid, stem])
@@ -67,7 +75,9 @@ describe('Pen seats', () => {
   test('a narrowed part keeps the slope of its bars', () => {
     const lines = [0, 300].map(y => contour([0, y], [800, y + 80], [800, y + 130], [0, y + 50]))
     const part = placed({ contours: lines, box: [0, 0, 800, 430] }, [0, 0, 800, 430], [0, 0, 400, 430], 0, 'glyph 罒')
+    part.part.strokes = [[1, [0]]]
     keepSlope([part])
+    expect(part.part.strokes).toEqual([[1, [0]]])
     const [, y0, , y1] = part.part.contours[0].light
     // 80 across 800 is a slope of .1, and stays .1 at half the width.
     expect((y1 - y0) / 400).toBeCloseTo(0.1, 5)

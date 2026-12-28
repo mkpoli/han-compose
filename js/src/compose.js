@@ -4256,17 +4256,18 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
-      if (marks) out.push(...markParts(this, marks, frame, face))
+      const annotations = marks ? markParts(this, marks, frame, face) : []
+      out.push(...annotations)
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
       if (penSeats) {
-        const levels = levelsOf(tree, out)
+        const body = out.filter((/** @type {any} */ p) => !annotations.includes(p)), levels = levelsOf(tree, body)
         centreTops(levels)
         riseToCover(levels)
-        settleSeams(this.spaced, out)
-        fillFace(tree, out, this.face)
+        settleSeams(this.spaced, body)
+        fillFace(tree, body, this.face)
         settleLines(levels)
-        keepSlope(out)
+        keepSlope(body)
       }
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)

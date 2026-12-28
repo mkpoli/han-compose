@@ -1,5 +1,5 @@
 /** How Pen Writing seats its parts, after its font's own characters (`pen_fit.py`). */
-import { derived, groupRings, mapped, union } from './geometry.js'
+import { derived, drawnBox, groupRings, mapped, targetFor, union } from './geometry.js'
 
 /** The fonts' own triples (森 晶 轟 焱 毳 姦 犇 磊): the ink they cover, in the face every drawing starts
  *  from, and as shares of it the height of the lower pair, which spans it, and the most width of the
@@ -48,11 +48,11 @@ export function seatTriple(tree, out, face, whole, own, style = 'pen-writing') {
   const seats = [[middle - top / 2, y1 - high, middle + top / 2, y1],
     [x0 + slack, y0, x0 + slack + each, y0 + low], [x1 - slack - each, y0, x1 - slack, y0 + low]]
   seats.forEach((seat, i) => {
-    const group = out.slice(i * n, i * n + n), from = union(group.map(p => p.target))
+    const group = out.slice(i * n, i * n + n), from = union(group.map(drawnBox))
     // A flat part such as 一 is not drawn up to fill its seat.
     const kept = Math.min(seat[3] - seat[1], h * (seat[2] - seat[0]) / w * triple.stretch), at = (seat[1] + seat[3]) / 2
     const to = [seat[0], at - kept / 2, seat[2], at + kept / 2]
-    for (const p of group) p.target = mapped(p.target, from, to)
+    for (const p of group) drawIn(p, mapped(drawnBox(p), from, to))
   })
   return true
 }
@@ -88,24 +88,25 @@ export function inkGap(a, b) {
   return best
 }
 
+/** Draw a part in `box`, a mirrored one too. @param {any} p @param {number[]} box */
+function drawIn(p, box) { p.target = targetFor(p, box) }
 /** @param {any[]} group @param {number} axis */
-const extent = (group, axis) => { const box = union(group.map(p => p.target)); return box[axis + 2] - box[axis] }
+const extent = (group, axis) => { const box = union(group.map(drawnBox)); return box[axis + 2] - box[axis] }
 /** Move the edge of `group` on the `side` given (1 right or upper, -1 left or lower) outwards by `by`.
  *  @param {any[]} group @param {number} axis @param {number} side @param {number} by */
 function reach(group, axis, side, by) {
-  const from = union(group.map(p => p.target)), to = from.slice()
+  const from = union(group.map(drawnBox)), to = from.slice()
   if (side > 0) to[axis + 2] += by
   else to[axis] -= by
-  for (const p of group) p.target = mapped(p.target, from, to)
+  for (const p of group) drawIn(p, mapped(drawnBox(p), from, to))
 }
 /** @param {any} p */
 const loneUpright = p => p.part.contours.length === 1
   && p.source[3] - p.source[1] > 5 * (p.source[2] - p.source[0])
 
 /** Whether the parts of a group stand one over another, none beside or across another. @param {any[]} group */
-const isStack = group => group.length > 1 && group.every((p, i) => group.slice(i + 1).every(q =>
-  Math.min(p.target[3], q.target[3]) - Math.max(p.target[1], q.target[1])
-    < 0.3 * Math.min(p.target[3] - p.target[1], q.target[3] - q.target[1])))
+const isStack = group => group.map(drawnBox).every((p, i, boxes) => boxes.length > 1 && boxes.slice(i + 1).every(q =>
+  Math.min(p[3], q[3]) - Math.max(p[1], q[1]) < 0.3 * Math.min(p[3] - p[1], q[3] - q[1])))
 
 /** Bring neighbours to the distance the font keeps: apart where they touch, together where a hole
  *  shows between them. The outer edges stay, so the character keeps its size.
@@ -174,7 +175,12 @@ export function keepSlope(out) {
     const lean = slope * (sx / sy - 1), middle = (p.source[0] + p.source[2]) / 2
     if (Math.abs(lean) * (p.target[2] - p.target[0]) < LEAN) continue
     const level = (/** @type {Float64Array} */ points) => Float64Array.from(points, (v, i) => i % 2 ? v + lean * (points[i - 1] - middle) : v)
-    p.part = derived(p.part, p.part.contours.map((/** @type {any} */ c) => ({ ...c, light: level(c.light), heavy: level(c.heavy) })))
+    /** @type {any} */
+    const part = derived(p.part, p.part.contours.map((/** @type {any} */ c) => ({ ...c, light: level(c.light), heavy: level(c.heavy) })))
+    // The contours keep their order, so the strokes named by them stay.
+    if (p.part.strokes) part.strokes = p.part.strokes
+    if (p.part.rigid) part.rigid = true
+    p.part = part
   }
 }
 
@@ -214,18 +220,18 @@ export function levelsOf(tree, out) {
   walk(tree)
   return at === out.length ? levels : []
 }
-const boxOf = (/** @type {any[]} */ group) => union(group.map(p => p.target))
+const boxOf = (/** @type {any[]} */ group) => union(group.map(drawnBox))
 
 /** Widen a part of a stack drawn narrower than its glyph, where the rest of the stack is much wider
  *  and no character of the font tells its width. @param {any} p @param {number[]} room */
 function widen(p, room) {
   if (loneUpright(p)) return
-  const [x0, y0, x1, y1] = p.target, wide = x1 - x0
+  const [x0, y0, x1, y1] = drawnBox(p), wide = x1 - x0
   const squeezed = (y1 - y0) / (p.source[3] - p.source[1]) / (wide / (p.source[2] - p.source[0]))
   const left = x0 - room[0], right = room[2] - x1, slack = left + right
   if (squeezed < 1.15 || wide > 0.85 * (room[2] - room[0])) return
   const by = Math.min(0.2 * wide, wide * (squeezed - 1), 0.6 * slack)
-  p.target = [x0 - by * left / slack, y0, x1 + by * right / slack, y1]
+  drawIn(p, [x0 - by * left / slack, y0, x1 + by * right / slack, y1])
 }
 
 /** Change the one part of a stack's group `i`, unless that brings it up against the part over or
@@ -270,7 +276,7 @@ export function ownWidths(levels, own) {
       if (!groups.some((other, k) => k !== i && extent(other, 0) > 0.95 * wide)) return
       const centres = cuts.map(cut => cut[1]).sort((a, b) => a - b), half = to * wide / 2
       const x = Math.max(frame[0] + half, Math.min(frame[2] - half, frame[0] + wide * centres[centres.length >> 1]))
-      clearly(groups, i, () => { p.target = [x - half, p.target[1], x + half, p.target[3]] })
+      clearly(groups, i, () => { const [, low, , high] = drawnBox(p); drawIn(p, [x - half, low, x + half, high]) })
     })
   }
 }
@@ -291,7 +297,7 @@ export function centreTops(levels) {
     // Only strokes wider than the top tell where its middle is.
     if (!(hi - lo >= box[2] - box[0])) continue
     const by = Math.max(frame[0] - box[0], Math.min(frame[2] - box[2], (lo + hi - box[0] - box[2]) / 2))
-    for (const p of top) p.target = [p.target[0] + by, p.target[1], p.target[2] + by, p.target[3]]
+    for (const p of top) { const [x0, low, x1, high] = drawnBox(p); drawIn(p, [x0 + by, low, x1 + by, high]) }
   }
 }
 
@@ -312,7 +318,7 @@ export function fillFace(tree, out, face) {
   if (!Array.isArray(tree) || !Object.hasOwn(AXES, tree[0]) || out.length < 2 || !movable(tree, out)) return
   const box = boxOf(out)
   const to = box.map((v, i) => Math.abs(face[i] - v) <= LINES.fill * (face[i % 2 + 2] - face[i % 2]) ? face[i] : v)
-  for (const p of out) p.target = mapped(p.target, box, to)
+  for (const p of out) drawIn(p, mapped(drawnBox(p), box, to))
 }
 
 /** Bring the heads and feet of two stacks side by side to common lines. @param {Level[]} levels */
