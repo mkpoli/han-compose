@@ -80,7 +80,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isKeptGlyph, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -125,6 +125,7 @@ import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
+import { joinDingTop } from './ding-top.js'
 import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
@@ -4143,7 +4144,7 @@ export class Composer {
     this.writtenKey = keyOf(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
+    const tree = joinDingTop(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))), mapOperands)
     // `coverHolds` may regroup the tree; remember what the written description names so the glyph
     // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
     this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
@@ -6480,6 +6481,7 @@ export class Composer {
       if (variant) return variant
     }
     const allowBundled = (!nativeSource || !this.excluded(nativeSource)) && (!this.separate || isGroupedForm(key, this.fontStyle) || isAtomicForm(key, this.fontStyle)) && !ivdRecord
+      && (this.separate || !(isKeptGlyph(key, this.fontStyle) && this.bySequence(key)))
     const repeated = this.declaredParts(key, region, atRoot, allowBundled)
     if (repeated) return repeated
     const hasRepetition = containsComponentForm(key, this.fontStyle)
