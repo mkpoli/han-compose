@@ -4982,16 +4982,13 @@ class Composer:
             return ("⿺", first, ("⿰", second, inner))
         return node
 
-    def _forms_written_out(self, node: Node, held: bool = False) -> Node:
-        """`node` with each form of `selector_forms` written out as its sequence, where the font has
-        no glyph for it or only a fallback of another design has, so its parts are laid out as the
-        same sequence written by hand is. A form a frame holds (`held`) stays whole, so that the
-        frame and its opening are those of the plain character (`_plain_of`): 若 U+E0103 in 匿 as 若
-        is. A sequence that also names the plain character (龍 U+E0102 as ⿰𦚏𳑳) is composed for the
-        length of the drawing, never drawn as that character."""
+    def _forms_written_out(self, node: Node) -> Node:
+        """`node` with each form of `selector_forms` the font lacks kept as one part, laid out as the
+        plain character (`_plain_of`), but for one that is a frame round a part (匿 U+E0103), which is
+        written out and takes the frame's own room. A sequence that also names the plain character (龍
+        U+E0102 as ⿰𦚏𳑳) is composed for the length of the drawing, never drawn as that character."""
         if isinstance(node, tuple):
-            return renoded(node, (self._forms_written_out(child, i > 0 and node[0] in ENCLOSE)
-                                  for i, child in enumerate(node[1:])))
+            return renoded(node, (self._forms_written_out(child) for child in node[1:]))
         sequence = selector_forms().get(node)
         if sequence is None or node in self.exclude or (
                 self.font.glyph(node) is not None and (node in borrowed_forms() or not self._foreign(node))):
@@ -5000,7 +4997,7 @@ class Composer:
         if node[0] in (self.by_sequence.get(key(tree)), self.by_sequence.get(key(self._joined(tree)))):
             self.spelled = self.spelled | {key(tree)}
         written = self._forms_written_out(tree)
-        return node if held else written
+        return written if tree[0] in COVERING else node
 
     def _plain_of(self, node: Node) -> Node:
         """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is

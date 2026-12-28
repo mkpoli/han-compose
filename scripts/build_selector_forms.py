@@ -51,6 +51,7 @@ UNDRAWN = {
     "邦\U000e0104": "龵 comes out as 扌",
     "葛\U000e0108": "the registered form has ⺿ over 曷, which this description leaves out",
     "薦\U000e0102": "the registered form has ⺿, which this description leaves out",
+    "遂\U000e0104": "the registered form has 八 and a bar over 豕; every face draws 㒸 with 丷",
     "俊\U000e0102": "same as 俊",
     "徵\U000e0101": "same as 徵",
     "朝\U000e0101": "same as 朝",

@@ -18,8 +18,7 @@ const source = entries => {
 const draw = async (entries, text, options = {}) => (await compose(source(entries), text, { fontStyle: 'fangsong', ...options })).parts
 
 it('draws a part with a selector the face lacks from the components of its form', async () => {
-  const form = await draw(own, `⿰石${FORM}`), written = await draw(own, '⿰石⿱共㔾')
-  expect(form.map(p => p.d)).toEqual(written.map(p => p.d))
+  expect((await draw(own, `⿰石${FORM}`)).map(p => p.origin)).toEqual(['glyph 石', 'glyph 共', 'glyph 㔾'])
   expect((await draw(own, FORM)).map(p => p.d)).toEqual((await draw(own, '⿱共㔾', { exclude: ['巷'] })).map(p => p.d))
 })
 
@@ -51,6 +50,13 @@ it('composes a form whose sequence also names the plain character', async () => 
     const parts = await draw(named, `⿰石${FORM}`, { separate })
     expect(parts.map(p => p.origin)).toEqual(['glyph 石', 'glyph 共', 'glyph 㔾'])
   }
+})
+
+it('refuses a form in a brush style that has only a Sans outline for one of its parts', async () => {
+  const bundled = { ...own.㔾, G: { ...own.㔾.G, v: 0 } }
+  const parts = fontStyle => draw({ ...own, 㔾: bundled }, FORM, { fontStyle })
+  await expect(parts('woodblock')).rejects.toThrow(`No glyph or sequence draws ${FORM}.`)
+  expect(await parts('sans')).toHaveLength(2)
 })
 
 it('leaves an excluded form undrawn', async () => {

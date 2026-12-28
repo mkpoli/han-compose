@@ -31,8 +31,14 @@ def written(node: compose.Node, held: list[str], exclude: frozenset[str] = froze
     return composer_of(held, exclude)._forms_written_out(node)
 
 
-def test_a_form_without_a_glyph_is_written_out() -> None:
-    assert written(("⿰", "石", FORM), ["石", "巷"]) == ("⿰", "石", ("⿱", "共", "㔾"))
+def test_a_form_without_a_glyph_is_laid_out_as_the_plain_character() -> None:
+    assert written(("⿰", "石", FORM), ["石", "巷"]) == ("⿰", "石", FORM)
+    assert composer_of([])._plain_of(FORM) == "巷"
+
+
+def test_a_form_that_is_a_frame_is_written_out() -> None:
+    frame, held = "匿\U000e0103", "若\U000e0103"
+    assert written(("⿰", "日", frame), ["日", "匿"]) == ("⿰", "日", ("⿷", "匸", held))
 
 
 def test_a_form_with_a_glyph_and_the_plain_character_stay() -> None:
@@ -61,33 +67,12 @@ def test_a_sequence_that_names_the_plain_character_through_a_part_is_composed() 
     assert "⿱䒑⿰月刂" in composer.spelled
 
 
-def held_forms(node: compose.Node) -> set[str]:
-    if isinstance(node, str):
-        return set()
-    held = {child for child in node[2:] if isinstance(child, str)} if node[0] in compose.ENCLOSE else set()
-    return held.union(*(held_forms(child) for child in node[1:]))
-
-
-def test_a_form_a_frame_holds_stays_whole() -> None:
-    assert written(("⿵", "門", FORM), ["門", "巷"]) == ("⿵", "門", FORM)
-    assert composer_of([])._plain_of(FORM) == "巷"
-
-
 def test_a_borrowed_form_keeps_the_glyph_there_is() -> None:
     form = "荂\U000e0103"
     assert form in compose.borrowed_forms()
     assert written(("⿰", "訁", form), ["訁", form]) == ("⿰", "訁", form)
     assert composer_of([form])._plain_of(form) == form
-    assert written(form, ["⺿", "夸"]) == ("⿱", "⺿", "夸")
-
-
-def test_a_form_of_a_form_is_written_out_too() -> None:
-    forms = compose.selector_forms()
-    nested = {form: sequence for form, sequence in forms.items() if any(inner in sequence for inner in forms)}
-    assert nested
-    for form in nested:
-        # A form a frame holds stays whole: 若 U+E0103 in 匿 U+E0103.
-        assert set(compose._leaves(written(form, []))) & set(forms) <= held_forms(compose.parse(nested[form]))
+    assert composer_of(["⺿", "夸"])._plain_of(form) == "荂"
 
 
 def test_no_method_replaces_another_of_its_class() -> None:

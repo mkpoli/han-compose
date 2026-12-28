@@ -4126,18 +4126,24 @@ export class Composer {
   /** The parts drawing `sequence`, weighted, and the loose `marks` its text carries after it. */
   /** `node` with each Extension J ideograph the face does not draw written out as its bundled
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
-  writtenOut(node, seen = new Set(), held = false) {
-    if (Array.isArray(node)) {
-      return mapOperands(node, (operand, i) => this.writtenOut(operand, seen, i > 0 && node[0] in this.ENCLOSE))
-    }
+  writtenOut(node, seen = new Set()) {
+    if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
     const seq = typeof node === 'string' && !seen.has(node) ? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
-    // Drawn in separate parts, a form is still the one operand its sequence writes. A form a frame
-    // holds stays whole too, so that the frame and its opening are those of the plain character
-    // (`plainOf`): 若 U+E0103 in 匿 as 若 is.
-    if (Object.hasOwn(SELECTOR_FORMS, node) && (held || this.separate || this.excluded(node))) return node
-    return this.writtenOut(this.parse(seq), new Set([...seen, node]))
+    const tree = this.parse(seq)
+    // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
+    // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
+    if (Object.hasOwn(SELECTOR_FORMS, node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]))) return node
+    return this.writtenOut(tree, new Set([...seen, node]))
+  }
+
+  /** Whether a brush face draws `part` with the Sans outline the package carries, having none of its own. */
+  sansPart(part) {
+    const [, text] = /(?:^| )glyph (\S+)$/.exec(part.origin ?? '') ?? []
+    if (!text || this.fontStyle === 'sans' || this.fontStyle === 'serif') return false
+    const glyph = this.rec(text)?.G
+    return !glyph || glyph.v === 0 && !glyph.w
   }
 
   /** `spelled` for a drawing of `node`: the export's list, and the sequence of each form with a
@@ -6610,6 +6616,9 @@ export class Composer {
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
+        if (Object.hasOwn(SELECTOR_FORMS, encoded) && parts.some(part => this.sansPart(part))) {
+          throw new LookupError(`No glyph or sequence draws ${encoded}.`)
+        }
         // An enclosing part no character of the face holds is its bare glyph around a small
         // inside (⿺乙母): the whole glyph stays.
         const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ')) ? this.borrowedGlyph(encoded, !atRoot) : null
