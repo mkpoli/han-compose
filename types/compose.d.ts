@@ -1515,6 +1515,32 @@ export declare class Composer {
      *  height under the upper one. The layout spaces the two over a full column, so the gap has to
      *  close with them at the top, and the stack's own pair opens to the gap 徵 sets. */
     closeShortStack(parts: any, column: any): void;
+    /** 戊 as it stands round another part, and the room it leaves that part; null where the face's
+     *  donor is not to be used. A dense part gets a wider opening. `stretch` is the most the frame
+     *  may change its proportions. @param {any} node @param {number[]} region */
+    halberdFrame(node: any, region: number[], stretch?: any): {
+        frame: {
+            part: any;
+            source: any;
+            target: any;
+            weight: number[];
+            native: any;
+            origin: any;
+        };
+        room: number[];
+        tall: any;
+    } | null;
+    /** The cut of a lone part as characters draw it at the right of a row (吴 in 娱), narrower and
+     *  taller than its glyph, where the glyph is too flat for the seat; null where there is none.
+     *  @param {any} node @param {number[]} seat */
+    tallCut(node: any, seat: number[]): any;
+    /** The part 戊 holds, moved clear of its strokes. A lone part whose feet meet them is drawn narrower
+     *  where it stands taller for it. @param {{ frame: any, room: number[] }} halberd @param {any} node
+     *  @param {any[]} inner @param {number[]} region */
+    fitHalberd({ frame, room }: {
+        frame: any;
+        room: number[];
+    }, node: any, inner: any[], region: number[]): void;
     /** The enclosing operand as `shares` draws it over `region`: its designed form where it has one,
      *  its own drawing otherwise. */
     enclosing(op: any, children: any, region: any): any;
