@@ -147,6 +147,17 @@ def test_a_row_seated_from_a_sibling_keeps_its_parts_apart() -> None:
     assert lid.target[0] > left.target[2]
 
 
+@pytest.mark.parametrize("rigid", [False, True])
+def test_an_entry_stroke_that_would_bend_is_not_shortened(rigid) -> None:
+    def rect(x0, y0, x1, y1):
+        points = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
+        return C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, points, points.copy())
+
+    wall, hooked = C.Part([rect(100, 100, 420, 900)]), C.Part([rect(560, 100, 880, 900), rect(400, 600, 620, 690)], rigid=rigid)
+    a, b = [C.Placed(wall, wall.box, wall.box, origin="glyph 口")], [C.Placed(hooked, hooked.box, hooked.box, origin="learned 叹")]
+    assert C.yield_facing(a, b, *C._facing_masks(a, b), C.FACING_BOX, 16, 80) is not rigid
+
+
 def test_a_bar_that_reaches_its_neighbour_is_shortened_whole() -> None:
     def contour(*points):
         points = np.array(points, float)

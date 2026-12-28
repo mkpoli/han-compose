@@ -199,7 +199,7 @@ def _heavy_head(piece: Part) -> dict | None:
 def _hooked(piece: Part, added: list[Contour]) -> Part:
     """`piece` with the contours of its entry, each wound the way the body's outer contour is."""
     body = max((_signed_area(c.light) for c in piece.contours), key=abs)
-    return Part([*piece.contours, *(_reversed(c) if _signed_area(c.light) * body < 0 else c for c in added)])
+    return Part([*piece.contours, *(_reversed(c) if _signed_area(c.light) * body < 0 else c for c in added)], rigid=True)
 
 
 def _quad(like: Contour, light: list, heavy: list) -> Contour:
@@ -310,4 +310,4 @@ def whole_glyph(glyph: Part, stroke: Part, style: str, stretched: tuple[float, f
     entry = _rising_entry(stroke, face["join"], dx, dy, normal * thick)
     if entry is None:
         return None
-    return body, Part(_hooked(body, entry.contours).contours[len(body.contours):])
+    return body, Part(_hooked(body, entry.contours).contours[len(body.contours):], rigid=True)

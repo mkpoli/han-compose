@@ -1320,9 +1320,11 @@ def _contours(pen: DecomposingRecordingPen, *, quadratic: bool = False) -> list[
 
 @dataclass
 class Part:
-    """The contours of a glyph, or of an operand cut from one."""
+    """The contours of a glyph, or of an operand cut from one. A `rigid` one has a short entry stroke
+    that would bend if it were drawn in."""
 
     contours: list[Contour]
+    rigid: bool = False
 
     def split(self, indices: list[int]) -> tuple[Part, Part]:
         """This part's contours at `indices`, and the rest, both in the original order."""
