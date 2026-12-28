@@ -4,7 +4,7 @@
 // and a view draws the Emoji there as text. A view may also mirror it, half-turn it, cut it by ㇯ or
 // lay it over another part, which is what the flags below say.
 import { groupParts } from './group-parts.js'
-import { emojiPrefix, isEmojiPart, isNode, parseDescription, writeDescription } from './tree.js'
+import { emojiPrefix, isEmojiPart, isNode, parseDescription, turnAngle, writeDescription } from './tree.js'
 
 export { emojiPrefix, isEmojiPart }
 
@@ -15,6 +15,7 @@ export { emojiPrefix, isEmojiPart }
  * @property {number} slot The slot's number, in reading order.
  * @property {number} leaf The part's leaf, in reading order.
  * @property {[boolean, boolean]} [flip] Whether it is mirrored across each axis by ⿾ and ⿿ above it.
+ * @property {number} [turn] How far ⿿ with an angle turns it after that, in degrees clockwise.
  * @property {boolean} [cut] Whether ㇯ cuts it away.
  * @property {boolean} [restored] Whether a subtraction inside the cut part puts it back.
  * @property {boolean} [overlay] Whether ⿻ lays it over another part.
@@ -39,11 +40,11 @@ export function emojiSlots(sequence, { keep } = {}) {
   // and an overlay marks what follows it.
   /**
    * `part` written back with its operators' flips folded into the Emoji below it, each Emoji a slot.
-   * @param {import('./tree.js').Part} part @param {boolean} x @param {boolean} y @param {boolean} cut
+   * @param {import('./tree.js').Part} part @param {boolean} x @param {boolean} y @param {number} turn @param {boolean} cut
    * @param {boolean} overlay @param {boolean} restored
    * @returns {import('./tree.js').Part}
    */
-  const convert = (part, x, y, cut, overlay, restored) => {
+  const convert = (part, x, y, turn, cut, overlay, restored) => {
     if (!isNode(part)) {
       const index = leaf++
       if (part === null) { slot++; return null }
@@ -51,20 +52,24 @@ export function emojiSlots(sequence, { keep } = {}) {
       /** @type {EmojiPart} */
       const item = { text: part, slot: slot++, leaf: index }
       if (x || y) item.flip = [x, y]
+      if (turn) item.turn = turn
       if (cut) item.cut = true
       else if (restored) item.restored = true
       if (overlay) item.overlay = true
       emoji.push(item)
       return null
     }
-    const flipX = x !== (part.op === '⿾' || part.op === '⿿')
-    const flipY = y !== (part.op === '⿿')
+    const angle = part.op === '⿿' ? turnAngle(part.note) : 0, half = angle === 180
+    const flipX = x !== (part.op === '⿾' || half)
+    const flipY = y !== half
+    // Inside a mirror a turn runs the other way.
+    const turns = half ? turn : (turn + (x === y ? angle : 360 - angle)) % 360
     /** @type {import('./tree.js').Part[]} */
-    const parts = part.parts.map((child, index) => convert(child, flipX, flipY,
+    const parts = part.parts.map((child, index) => convert(child, flipX, flipY, turns,
       cut !== (part.op === '㇯' && index === 1), overlay || part.op === '⿻', restored || (part.op === '㇯' && index === 1)))
     return { ...part, parts }
   }
-  const drawn = convert(tree, false, false, false, false, false)
+  const drawn = convert(tree, false, false, 0, false, false, false)
   return { sequence: writeDescription(drawn), emoji }
 }
 
@@ -84,7 +89,7 @@ export function withEmoji(drawn, emoji, sketch) {
   const items = emoji.flatMap(item => {
     const slot = slots[item.slot]
     if (!slot) return []
-    return [{ text: item.text, box: slot.box, leaf: item.leaf, part: -1, ...(item.flip ? { flip: item.flip } : {}),
+    return [{ text: item.text, box: slot.box, leaf: item.leaf, part: -1, ...(item.flip ? { flip: item.flip } : {}), ...(item.turn ? { turn: item.turn } : {}),
       ...(item.cut ? { cut: true } : item.restored ? { restored: true } : {}) }]
   })
   const pieces = drawn.parts ?? []
