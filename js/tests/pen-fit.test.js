@@ -56,6 +56,17 @@ describe('Pen seats', () => {
     expect(inkGap([a], [b])).toBeLessThanOrEqual(45)
   })
 
+  test('a row mirrored as a whole keeps its outer edges', () => {
+    const flips = [{ x: true, y: false, about: [500, 350] }], a = { ...bar(0, 0, 400, 700), flips }, b = { ...bar(500, 0, 900, 700), flips }
+    settleSeams([[0, [a], [b]]], [a, b])
+    expect(drawnBox(a)[2]).toBe(1000)
+    expect(drawnBox(b)[0]).toBe(100)
+    expect(inkGap([a], [b])).toBeLessThanOrEqual(45)
+    expect(levelsOf(['⿾', ['⿰', '日', '日']], [a, b])).toEqual([])
+    // A description drawn as fewer parts than it names has no levels.
+    expect(levelsOf(['⿰', '日', '日'], [a])).toEqual([])
+  })
+
   test('a lone upright reaches the stroke over it', () => {
     const lid = bar(100, 400, 900, 700), stem = bar(480, -80, 540, 360)
     settleSeams([[1, [lid], [stem]]], [lid, stem])

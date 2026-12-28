@@ -108,6 +108,13 @@ const loneUpright = p => p.part.contours.length === 1
 const isStack = group => group.map(drawnBox).every((p, i, boxes) => boxes.length > 1 && boxes.slice(i + 1).every(q =>
   Math.min(p[3], q[3]) - Math.max(p[1], q[1]) < 0.3 * Math.min(p[3] - p[1], q[3] - q[1])))
 
+/** Whether a mirror over a whole row or stack draws `a`, its left or upper part, after `b`.
+ *  @param {any[]} a @param {any[]} b @param {number} axis */
+function turned(a, b, axis) {
+  const [p, q] = [a, b].map(group => { const box = union(group.map(drawnBox)); return box[axis] + box[axis + 2] })
+  return axis === 0 ? p > q : p < q
+}
+
 /** Bring neighbours to the distance the font keeps: apart where they touch, together where a hole
  *  shows between them. The outer edges stay, so the character keeps its size.
  *  @param {any[][]} spaced @param {any[]} out */
@@ -118,13 +125,13 @@ export function settleSeams(spaced, out) {
     const key = [a, b].map(group => group.map((/** @type {any} */ p) => drawn.get(p)).join()).join('|')
     if (seen.has(key)) continue
     seen.add(key)
-    const sides = axis === 0 ? [1, -1] : [-1, 1]
+    const over = turned(a, b, axis), sides = (axis === 0) !== over ? [1, -1] : [-1, 1]
     let gap = inkGap(a, b)
-    if (axis === 1 && b.length === 1 && loneUpright(b[0])) {
+    if (axis === 1 && !over && b.length === 1 && loneUpright(b[0])) {
       if (gap > 0 && gap < JOIN.reach) reach(b, 1, 1, gap + JOIN.into)
       continue
     }
-    for (let pass = 0; axis === 0 && gap < SEAM.tight && pass < 3; pass++) for (const [group, other, side] of /** @type {[any[], any[], number][]} */ ([[a, b, 1], [b, a, -1]])) {
+    for (let pass = 0; axis === 0 && gap < SEAM.tight && pass < 3; pass++) for (const [group, other, side] of /** @type {[any[], any[], number][]} */ ([[a, b, sides[0]], [b, a, sides[1]]])) {
       if (!isStack(group)) continue
       const each = group.map(p => inkGap([p], other)), near = Math.min(...each), i = each.indexOf(near)
       const rest = Math.min(...each.filter((_, k) => k !== i))
@@ -202,7 +209,7 @@ const AXES = { '⿰': 0, '⿲': 0, '⿱': 1, '⿳': 1 }
  *  @param {any} tree @param {any[]} out @returns {boolean} */
 export const movable = (tree, out) => !out.some(p => p.fixed || p.cut || p.sharedFrame || p.empty !== undefined) && !JSON.stringify(tree).includes('⿻')
 
-/** The rows and stacks of a drawing, inner ones first; none where a leaf is not drawn as one part of its
+/** The rows and stacks of a drawing, inner ones first, without those a mirror turns round; none where a leaf is not drawn as one part of its
  *  own, or the parts are not `movable`.
  *  @param {any} tree @param {any[]} out @returns {Level[]} */
 export function levelsOf(tree, out) {
@@ -218,7 +225,7 @@ export function levelsOf(tree, out) {
     return groups.flat()
   }
   walk(tree)
-  return at === out.length ? levels : []
+  return at === out.length ? levels.filter(({ axis, groups }) => !turned(groups[0], groups[groups.length - 1], axis)) : []
 }
 const boxOf = (/** @type {any[]} */ group) => union(group.map(drawnBox))
 
