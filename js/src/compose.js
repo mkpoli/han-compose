@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { FILLED_FRAMES, raisedInside } from './filled-frames.js'
 import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -6724,6 +6725,10 @@ export class Composer {
       const penetrated = this.shangJiongPenetrate(children, region)
       if (penetrated) return penetrated
     }
+    if (op === '⿵') {
+      const filled = this.filledFrame(children, region)
+      if (filled) return filled
+    }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
@@ -8447,7 +8452,8 @@ export class Composer {
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
     // A filled frame shares its opening between its existing content and the new operand.
-    if (node[0] === '⿵' && node.length === 3) {
+    // One whose own inside is raised instead (`filledFrame`) keeps its glyph.
+    if (node[0] === '⿵' && node.length === 3 && !FILLED_FRAMES.has(node[1])) {
       const outer = node[1]
       let filled = null
       if (outer === '戌' || this.ruleOn('top-enclosure-layout')) {
@@ -10638,6 +10644,30 @@ export class Composer {
     const held = mapped(boxes[1], frame, region)
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
+   *  that inside flattened under its bar, and the part in the room below. */
+  filledFrame(children, region) {
+    const barred = typeof children[0] === 'string' ? FILLED_FRAMES.get(children[0]) : undefined
+    if (barred === undefined || this.partial) return null
+    const outer = this.node(children[0], region)
+    const raised = raisedInside(groupRings(outer), barred)
+    if (!raised) return null
+    for (const part of outer) {
+      const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+      part.part = derived(part.part, part.part.contours.map((contour, k) => {
+        const light = contour.light.slice(), heavy = contour.heavy.slice(), whole = raised.within(drawn[k])
+        for (let i = 1; i < light.length; i += 2) {
+          const up = raised.rise(drawn[k][i - 1], drawn[k][i], whole) / scale
+          light[i] += up; heavy[i] += up
+        }
+        return { ...contour, light, heavy }
+      }), part.part.box)
+    }
+    const inner = this.node(children[1], raised.room)
+    capFlatInner(inner, raised.room)
+    return [...outer, ...inner]
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
