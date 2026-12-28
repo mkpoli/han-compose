@@ -882,6 +882,8 @@ def test_split_frame_places_inner_between_jiu_halves():
     ("⿵𦉪十", "⿵冂⿱儿十"),
     ("⿵戌女", "⿵戊⿱一女"),
     ("⿵威心", "⿵戊⿱一⿱女心"),
+    ("⿵戍口", "⿵戊⿱丶口"),
+    ("⿵成口", "⿵戊⿱𠃌口"),
     ("⿵咸心", "⿵戊⿱𠮛心"),
     ("⿵⿵冂⿰人人口", "⿵冂⿱⿰人人口"),
 ])
@@ -937,6 +939,19 @@ def test_shang_jiong_penetrate_allows_vertical_penetration():
     assert lower.target[0] > outer.target[0]
     assert lower.target[2] < outer.target[2]
     assert lower.target[1] > outer.target[1]
+
+
+def test_an_outer_drawn_as_its_kin_keeps_its_upper_part(monkeypatch):
+    top, lower = compose.Part([rectangle((0, 60, 100, 100))]), compose.Part([rectangle((0, 0, 100, 50))])
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.__dict__["_index"] = ({(compose.slot("⿺", 0), "走"): [("赴",)]}, None)
+    c.kvg = SimpleNamespace(entries={"赴"})
+    monkeypatch.setattr(c, "_ranked", lambda *args, **kwargs: [])
+    monkeypatch.setattr(c, "_kin_cut", lambda *args: SimpleNamespace(pieces=(top, lower)))
+    monkeypatch.setattr(c, "_upper", lambda *args: (top, "足"))
+    monkeypatch.setattr(c, "ink", lambda *args: 1.0)
+    parts = c._kin_outer("⿺", "足", ("走", ("⿱", "土", "龰"), ("⿱", "口", "龰")), "羽", (0, 0, 100, 100), (50, 20, 100, 100))
+    assert [p.origin for p in parts] == ["kin 赴", "kin 足"]
 
 
 def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():

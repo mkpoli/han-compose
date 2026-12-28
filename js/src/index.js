@@ -42,6 +42,7 @@ export { partScript } from './part-script.js'
  * @property {string[]} [leaves] The leaves of the sequence in reading order, an empty slot as ⬚.
  * @property {number[] | null} [stroke] The stroke widths the drawing is weighted to, across x and y.
  * @property {string[]} [approximate] Operators drawn by rooms and turns of this port's own choosing.
+ * @property {{ sequence: string, how: 'exact' | 'similar' | 'cut' | 'none', took: string }[]} [subtractions] Each subtraction (㇯眞丶) whose second operand the character does not name once: what was taken out, as the stroke itself, one like it, or a place cut out of the ink.
  * @property {boolean} [kanjivg] Whether a part was cut along KanjiVG's groups, so the drawing is shared alike (CC BY-SA 3.0).
  * @property {{ leaf: number, origin: string, box: number[], d: string, cut?: boolean, operandOnly?: boolean, strokes?: [number, number[]][] }[]} [parts] Each drawn part: the leaf it stands under, where it came from, its box and its path, and the source stroke groups it was cut along. An operandOnly piece belongs to an editable subtraction and is already accounted for in the visible path.
  * @property {string[]} [origins] Where each drawn part came from, in reading order.

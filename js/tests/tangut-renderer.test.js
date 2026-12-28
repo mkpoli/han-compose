@@ -34,7 +34,7 @@ it('composes edited Tangut descriptions, sketches empty slots and draws every op
     const drawn = await compose(local, sequence)
     expect(drawn.d.length).toBeGreaterThan(10)
     expect(drawn.d).not.toMatch(/NaN|Infinity/)
-    if (sequence.startsWith('㇯')) expect(drawn.cut.length).toBeGreaterThan(0)
+    if (sequence.startsWith('㇯')) expect([drawn.cut, drawn.subtractions.map(at => at.sequence)]).toEqual(['', [sequence]])
   }
 })
 
