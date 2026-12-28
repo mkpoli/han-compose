@@ -4149,7 +4149,7 @@ export class Composer {
     // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
     // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
     if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0])
-      || tree.slice(1).some(part => typeof part === 'string' && !this.sequenceOf(part) && this.glyphRecord(part) && this.sansGlyph(part)))) return node
+      || tree.slice(1).some(part => typeof part === 'string' && this.glyphRecord(part) && this.sansGlyph(part)))) return node
     return this.writtenOut(tree, new Set([...seen, node]))
   }
 

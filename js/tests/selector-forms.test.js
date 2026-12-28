@@ -72,7 +72,9 @@ it('gives the part beside a form the room it has beside the plain character', as
 it('refuses a frame with a Sans outline in it, whether written out or whole', async () => {
   const box = (ch, v) => { const entry = character(ch, [[100, 100, 900, 900]]); return v === 0 ? { ...entry, G: { ...entry.G, v } } : entry }
   const entries = { 凶: box('凶'), 又: box('又', 0), 凵: character('凵', [[0, 0, 100, 800], [0, 0, 900, 100], [800, 0, 900, 800]]) }
-  for (const separate of [false, true]) await expect(draw(entries, '凶\u{E0102}', { fontStyle: 'woodblock', separate })).rejects.toThrow('No glyph or sequence draws')
+  const described = { ...entries, 又: { ...entries.又, s: '⿰木口' } }
+  for (const held of [entries, described]) for (const separate of [false, true])
+    await expect(draw(held, '凶\u{E0102}', { fontStyle: 'woodblock', separate })).rejects.toThrow('No glyph or sequence draws')
 })
 
 it('draws a form as if it had no sequence in a style that shows another shape', async () => {

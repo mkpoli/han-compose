@@ -136,6 +136,19 @@ def test_the_sans_fallback_of_a_brush_style_is_known() -> None:
         assert font.sans("又") is found and not font.sans("木") and not font.sans("廾")
 
 
+def test_a_form_described_in_full_stays_borrowed_beside_a_sibling_written_the_same(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "scripts"))
+    from build_selector_forms import written_alike
+
+    full, partial = "甲\U000e0100", "乙\U000e0100"
+    forms = {full: ("⿱口日", "components"), partial: ("⿱口日", "components")}
+    texts = {"丙\U000e0100": f"⿰木{full}", "丙\U000e0101": f"⿰木{partial}"}
+    readings = {form: [(text, "components")] for form, text in texts.items()}
+    assert written_alike(readings, forms, {partial}) == {partial}
+    readings["丙\U000e0102"] = [("⿰木⿱口日", "components")]
+    assert written_alike(readings, forms, {partial}) == {full, partial}
+
+
 def test_no_method_replaces_another_of_its_class() -> None:
     tree = ast.parse(Path(compose.__file__).read_text(encoding="utf-8"))
     for owner in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):

@@ -106,7 +106,8 @@ def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, t
     makes 𧪮 U+E0101 (⿰訁荂󠄃) the same as U+E0100 (⿰訁⿱⺿夸). The glyph a
     fallback font has for the form still tells such a pair apart, so it stays in use where there is one.
     `partial` holds the forms whose description names a form that has none itself: the one form of a
-    pair that is described in full (萬 U+E0104 beside U+E0103) is drawn from its sequence."""
+    pair that is described in full (萬 U+E0104 beside U+E0103) is drawn from its sequence, if no
+    other sibling is then drawn the same."""
     def out(sequence: str) -> str:
         while (written := FORM.sub(lambda m: forms[m[0]][0] if m[0] in forms else m[0], sequence)) != sequence:
             sequence = written
@@ -126,8 +127,9 @@ def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, t
             plain = {FORM.sub(lambda m: m[0] if m[0] in forms else m[0][0], s) for s in sequences}
             if len(plain) > 1:
                 named = {form for s in plain for form in FORM.findall(s) if form in forms}
-                full = named - partial
-                alike |= named - full if len(full) == 1 and named != full else named
+                # Sequences that would be drawn from components alone, were the forms described in full built.
+                built = [s for s in plain if not partial.intersection(FORM.findall(s))]
+                alike |= named & partial if len(built) <= 1 else named
     return alike
 
 
