@@ -514,6 +514,8 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** Steps in which a part raised under another is let down again until their ink no longer meets. */
+const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
 const STATIC_INTERLOCK_TOL = 0.004
 /** The tops that hold what stands under them between two sweeps. Every face draws that part as clear of one
@@ -15194,10 +15196,20 @@ export class Composer {
     // If the layout already overlapped the pair by virtually all of `reach` (e.g. a peaked 金 under
     // a drooping-tail 鹿 or 麻), there is no seam left to close and `space()` must check clearance.
     if (meet - box[3] <= CLOSED_SHARE * reach) return false
-    const to = [box[0], box[1], box[2], meet]
-    if (stretchOf(box, to) > this.C.STRETCH) return false
-    for (const part of below) part.target = targetFor(part, mapped(drawnBox(part), box, to))
-    return true
+    if (stretchOf(box, [box[0], box[1], box[2], meet]) > this.C.STRETCH) return false
+    // The donor's overlap may lie in a hollow this `above` has not (是 under 宀, now under 山): the part
+    // rises only as far as the ink lets it, and a pair whose ink meets where it stands is spaced instead.
+    const laid = below.map(part => part.target), weld = bar ? INTERLOCK_WELD : 0
+    for (let step = 0; step < CLOSED_STEPS; step++) {
+      const to = [box[0], box[1], box[2], meet - (meet - box[3]) * step / CLOSED_STEPS]
+      below.forEach((part, i) => {
+        part.target = laid[i]
+        part.target = targetFor(part, mapped(drawnBox(part), box, to))
+      })
+      if (inkOverlap(above, below) <= weld) return true
+    }
+    below.forEach((part, i) => { part.target = laid[i] })
+    return false
   }
 
   /** A cover shortens what it covers, and the designer's own drawing leaves a band of white between
