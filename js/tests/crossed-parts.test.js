@@ -1,0 +1,51 @@
+import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { placed } from '../src/geometry.js'
+import constants from '../src/constants.json' with { type: 'json' }
+
+const box = (x0, y0, x1, y1) => { const at = [x0, y0, x1, y0, x1, y1, x0, y1]; return { ops: ['M', 'L', 'L', 'L'].map(op => [op, 1, false]), light: Float64Array.from(at), heavy: Float64Array.from(at), width: [80, 80] } }
+const GLYPHS = {
+  一: [box(50, 340, 950, 420)],
+  丨: [box(460, -80, 540, 820)],
+  丿: [box(100, -80, 600, 820)],
+  丷: [box(200, 500, 300, 700), box(700, 500, 800, 700)],
+  冂: [box(100, 740, 900, 820), box(100, -80, 180, 820), box(820, -80, 900, 820)],
+  乃: [box(50, -80, 950, 820)],
+}
+class Fixture extends Composer {
+  node(node, region) {
+    return [placed(this.glyph(node) ?? { contours: [box(0, 0, 1000, 1000)], box: [0, 0, 1000, 1000] }, [0, 0, 1000, 1000], region.slice(), 1, `node ${JSON.stringify(node)}`)]
+  }
+
+  room(op, outer, region) { return [region[0] + 100, region[1], region[2] - 100, region[3] - 100] }
+
+  strokeWidth() { return 80 }
+
+  glyph(ch) {
+    const contours = GLYPHS[ch]
+    if (!contours) return null
+    const xs = contours.flatMap(c => [...c.light].filter((_, i) => i % 2 === 0)), ys = contours.flatMap(c => [...c.light].filter((_, i) => i % 2))
+    return { contours, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
+  }
+}
+const composer = (options = {}) => new Fixture({ manifest: { constants, spelled: [], components: {} }, layout: null, rec: () => null, hosts: () => [], places: () => [], pending: () => false, missing: new Set() }, options)
+const crossed = (node, options) => composer(options).crossedParts(node, node.slice(1), [0, 0, 1000, 1000])
+
+test('a bar through a frame that holds 丿 runs past both legs', () => {
+  const parts = crossed(['⿻', ['⿵', '冂', '丿'], '一']), frame = parts[0].target, bar = parts.at(-1).target
+  expect(bar[0]).toBeLessThan(frame[0])
+  expect(bar[2]).toBeGreaterThan(frame[2])
+})
+
+test('⺌ on 冂 puts the crosses of 㸚 on both sides of its stem', () => {
+  const [, stem, , ...crosses] = crossed(['⿻', '⺌', ['⿵', '冂', '㸚']])
+  expect(crosses).toHaveLength(4)
+  expect(crosses.filter(p => p.target[2] < stem.target[0])).toHaveLength(2)
+  expect(crosses.filter(p => p.target[0] > stem.target[2])).toHaveLength(2)
+})
+
+test('other parts keep the ordinary layouts', () => {
+  for (const node of [['⿻', '⺌', ['⿵', '冂', '口']], ['⿻', '丆', '日'], ['⿺', '辶', '目'], ['⿵', '冂', '三']]) expect(crossed(node)).toBeNull()
+  expect(crossed(['⿵', '乃', '多'], { fontStyle: 'sans' })).toBeNull()
+  expect(crossed(['⿺', '丄', '目'], { exclude: ['一'] })).toBeNull()
+})

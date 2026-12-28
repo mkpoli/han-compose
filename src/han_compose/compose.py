@@ -2123,6 +2123,14 @@ GRASS_HEADS = 0.2
 #: The most a joined bar takes of the way from one bar to the next, which leaves the white between bars wider
 #: than a bar, as the fonts draw 具 and 眞.
 BAR_PITCH = 0.44
+#: The share of 爾 under its top bar that its dots take, over the frame.
+CROWN_SHARE = 0.24
+#: The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉.
+SWEEP_ROOM = (0.3, 0.09, 0.78, 0.56)
+#: How far above its foot the legs in a 四 that holds another part end, as a share of its height.
+LEGS_FOOT = 0.56
+#: 㸚 is two 爻 side by side.
+CROSSES = ("⿰", ("⿱", "㐅", "㐅"), ("⿱", "㐅", "㐅"))
 #: How far the open side of 𠃌 stays from the edge of its cell in a row (羽), as a share of a leg's width.
 OPEN_SIDE = 0.8
 #: The faces that end a bar in a triangle, which a bar running into a leg goes without.
@@ -2447,6 +2455,18 @@ class _Exclusion(set):
 
 #: The description operators: nearly every sequence names one, so none helps find an operand's hosts.
 _OPERATORS = frozenset(BINARY | TERNARY | UNARY)
+
+
+def _side_halves(node: Node | None) -> tuple[Node, Node] | None:
+    """The left and right half of a part written as ⿰, or as rows of ⿰ (㸚), or None."""
+    def paired(row: Node | None) -> bool:
+        return isinstance(row, tuple) and not isinstance(row, Noted) and row[0] == "⿰" and len(row) == 3
+
+    if paired(node):
+        return node[1], node[2]
+    if not isinstance(node, tuple) or isinstance(node, Noted) or node[0] not in ("⿱", "⿳") or not all(map(paired, node[1:])):
+        return None
+    return (node[0], *(row[1] for row in node[1:])), (node[0], *(row[2] for row in node[1:]))
 
 
 def _parsed(sequence: str) -> Node | None:
@@ -5939,7 +5959,8 @@ class Composer:
                 barred = self._barred_frames([BAR_HELD, "一"], region)
                 if barred is not None:
                     return barred
-            return self._overlay(children, region, plain=plain)
+            crossed = self._crossed_parts(op, children, region) if plain else None
+            return crossed if crossed is not None else self._overlay(children, region, plain=plain)
         if op == "⿺":
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:
@@ -5954,6 +5975,9 @@ class Composer:
                       or self._barred_stand(op, children, region, at_root))
         if joined is not None:
             return joined
+        crossed = None if isinstance(node, Noted) else self._crossed_parts(op, children, region)
+        if crossed is not None:
+            return crossed
         if op == "⿵" and not isinstance(node, Noted):
             penetrated = self._shang_jiong_penetrate(children, region)
             if penetrated is not None:
@@ -7407,6 +7431,154 @@ class Composer:
         legs_only = Placed(part, part.box, mapped(part.box, box, frame.target), native=self.ink("冂"), origin="glyph 冂")
         foot = Placed(bar, bar.box, mapped((x0, y0, x1, top), box, frame.target), native=self.ink("一"), origin="glyph 一")
         return [*parts[:found], legs_only, parts[found + 1], foot, *parts[found + 2:]]
+
+    def _crossed_parts(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
+        """Parts whose strokes run past or through each other, which neither seats nor overlays place: a bar
+        through a frame that holds something (舟), 丄 with its stem at the left of what it carries (眞), ⺌ on a
+        frame with its stem down through it (爾), and 丆 with its bar on what its sweep runs through (更); and
+        the two frames whose own strokes leave no plain room, 乃 and 四. None for any other node."""
+        if len(children) != 2:
+            return None
+        a, b = children
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        thin = min(1.0, math.sqrt(w / 1000)) if w > 0 else 0.0
+
+        def framed(child: Node) -> bool:
+            return isinstance(child, tuple) and not isinstance(child, Noted) and child[0] == "⿵" and child[1] in ("冂", "⺆")
+
+        def has(*names: str) -> bool:
+            return all(ch not in self.exclude and self.font.glyph(ch) is not None for ch in names)
+
+        def whole(name: str, box: Box) -> Placed:
+            glyph = self.font.glyph(name)
+            return Placed(glyph, glyph.box, box, native=self.ink(name), origin=f"glyph {name}")
+
+        def round_all(parts: list[Placed]) -> Box:
+            return (min(p.target[0] for p in parts), min(p.target[1] for p in parts),
+                    max(p.target[2] for p in parts), max(p.target[3] for p in parts))
+
+        if op == "⿻" and b == "一" and framed(a):
+            parts = self._barred_frames([a[1], "一"], region)
+            if parts is None:
+                return None
+            *frame, bar = parts
+            room = self._room("⿵", frame, round_all(frame))
+            if room is None:
+                return None
+            if a[2] == "一":
+                # A bar it holds stands over the one that runs through.
+                room = (room[0], max(room[1], bar.target[3]), *room[2:])
+            return [*frame, *self._node(a[2], room), bar]
+        if op == "⿺" and a == "丄":
+            if not has("一", "丨") or "丄" in self.exclude:
+                return None
+            corner, *held = self._node(("⿺", "𠃊", b), region)
+            if not held:
+                return None
+            bar, stem = self.font.glyph("一").box, self.font.glyph("丨").box
+            cx0, cy0, _, cy1 = corner.target
+            wide, tall = (stem[2] - stem[0]) * thin, (bar[3] - bar[1]) * thin
+            left = cx0 + 0.05 * w
+            inner, clear = round_all(held), left + wide + max(0.04 * w, 0.5 * wide)
+            room = (max(inner[0], clear), *inner[1:])
+            # 三 in 冂 stands on the bar without a hook, as in 具; its legs keep inside the ends of the bar.
+            barred = self._barred_stand("⿱", [b, "一"], region, False) if b == ("⿵", "冂", "三") else None
+            legs = ink_across(barred[:1], 1, (y0 + y1) / 2) if barred else None
+            if legs is not None:
+                span = (legs[0], barred[0].target[1], legs[1], barred[0].target[3])
+                onto = (room[0], cy0 + tall / 2, min(room[2], x1 - 0.12 * w), room[3])
+                held = [replace(p, target=mapped(p.target, span, onto)) for p in barred[:-1]]
+            elif inner[0] < clear:
+                for p in held:
+                    p.target = mapped(p.target, inner, room)
+            return [whole("丨", (left, cy0 + tall / 2, left + wide, cy1)), whole("一", (x0, cy0, x1, cy0 + tall)), *held]
+        if op == "⿻" and a == "⺌" and framed(b):
+            lent = next((ch for ch in ("⺌", "丷") if has(ch)), None)
+            if not has("丨") or "⺌" in self.exclude or lent is None:
+                return None
+            glyph = self.font.glyph(lent)
+            middle = (glyph.box[0] + glyph.box[2]) / 2
+            dots = [c for c in glyph.contours if c.light[:, 0].max() < middle or c.light[:, 0].min() > middle]
+            if len(dots) != 2:
+                return None
+            # What it holds stands on both sides of the stem; anything else is an ordinary ⺌ on a frame.
+            held = CROSSES if b[2] == "㸚" else b[2]
+            if isinstance(held, str):
+                held = _parsed(_drawn_sequence(held, self.sequences[held])) if held in self.sequences else None
+            sides = _side_halves(held)
+            if sides is None:
+                return None
+            brow, at = y1 - CROWN_SHARE * h, (x0 + x1) / 2
+            stem = self.font.glyph("丨").box
+            half = (stem[2] - stem[0]) * thin / 2
+            under = (x0, y0, x1, brow)
+            lid = self._node(b[1], under)
+            room = self._room("⿵", lid, under)
+            if room is None:
+                return None
+            gap = 0.6 * half
+            columns = ((room[0], at - half - gap), (at + half + gap, room[2]))
+            frame = list(lid)
+            for side, (start, end) in zip(sides, columns):
+                # Rows of one part (the crosses of 㸚) are of one size.
+                rows = side[1:] if isinstance(side, tuple) and all(row == side[1] for row in side[1:]) else (side,)
+                tall = (room[3] - room[1]) / len(rows)
+                for k, row in enumerate(rows):
+                    foot = room[3] - (k + 1) * tall + (0.12 * tall if k < len(rows) - 1 else 0)
+                    frame += self._node(row, (start, foot, end, room[3] - k * tall))
+            cap = Part(dots)
+            crown = Placed(cap, cap.box, (x0 + 0.14 * w, brow + 0.04 * h, x1 - 0.14 * w, y1), native=self.ink("⺌" if lent == "⺌" else lent),
+                           origin="glyph ⺌")
+            return [crown, whole("丨", (at - half, y0 + 0.03 * h, at + half, y1)), *frame]
+        if op == "⿵" and a == "乃" and self.font.style.name in ("woodblock", "fangsong"):
+            if not has("乃"):
+                return None
+            outer = self._node("乃", region)
+            return [*outer, *self._node(b, mapped(SWEEP_ROOM, (0, 0, 1, 1), round_all(outer)))]
+        if op == "⿴" and a == "四":
+            return self._short_legs(b, region) if has("四") else None
+        if (op == "⿻" and a == "丆" and isinstance(b, tuple) and not isinstance(b, Noted) and b[0] == "⿱"
+                and len(b) == 3 and b[1] in ("日", "曰", "田", "目")):
+            if "丆" in self.exclude or not has("丆") and not has("一", "丿"):
+                return None
+            thick = self._stroke_width("一", 1)
+            if has("丆"):
+                cover = [whole("丆", region)]
+            else:
+                bar = self.font.glyph("一").box
+                cover = [whole("一", (x0, y1 - (bar[3] - bar[1]) * thin, x1, y1)),
+                         whole("丿", (x0 + 0.04 * w, y0, x0 + 0.56 * w, y1 - thick))]
+            return [*cover, *self._node(b[1], (x0 + 0.16 * w, y0 + 0.36 * h, x1 - 0.16 * w, y1 - thick - 0.1 * h)),
+                    *self._node(b[2], (x0 + 0.2 * w, y0, x1, y0 + 0.4 * h))]
+        return None
+
+    def _short_legs(self, inner: Node, region: Box) -> list[Placed] | None:
+        """⿴四X: the legs in 四 drawn short, down to `LEGS_FOOT`, and X under them."""
+        glyph = self.font.glyph("四")
+        gx0, gy0, gx1, gy1 = glyph.box
+        gw, gh = gx1 - gx0, gy1 - gy0
+        points = np.concatenate([c.light for c in glyph.contours])
+        inside = points[(points[:, 1] > gy0 + 0.28 * gh) & (points[:, 0] > gx0 + 0.18 * gw) & (points[:, 0] < gx1 - 0.18 * gw)]
+        # The floor and the top bar, which slant in the brush faces, keep their shape.
+        top, low = gy1 - 0.14 * gh, gy0 + 0.24 * gh
+        foot = float(inside[:, 1].min()) if len(inside) else gy1
+        if not low < foot < top:
+            return None
+        raised = max(foot, gy0 + LEGS_FOOT * gh)
+
+        def move(points: np.ndarray) -> np.ndarray:
+            out = points.astype(float)
+            y = out[:, 1]
+            out[:, 1] = np.where((y >= top) | (y <= low), y,
+                                 np.where(y >= foot, raised + (y - foot) * (top - raised) / (top - foot),
+                                          low + (y - low) * (raised - low) / (foot - low)))
+            return out
+
+        part = Part([replace(c, light=move(c.light), heavy=move(c.heavy)) for c in glyph.contours])
+        seat = (gx0 + 0.17 * gw, gy0 + 0.21 * gh, gx1 - 0.17 * gw, raised - 0.03 * gh)
+        return [Placed(part, part.box, region, native=self.ink("四"), origin="glyph 四"),
+                *self._node(inner, mapped(seat, glyph.box, region))]
 
     def _raised_grass(self, region: Box) -> list[Placed] | None:
         """艹 with its bar raised to leave room between its stems, or None where the face draws none. A face
