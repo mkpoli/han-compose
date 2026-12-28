@@ -1,8 +1,12 @@
 // A text of characters and sequences set as one drawing (`text.js`).
-import { describe, expect, it } from 'bun:test'
+import { afterAll, describe, expect, it } from 'bun:test'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { createSource } from '../src/loader.js'
-import { composeText, grownPath, textUnits } from '../src/text.js'
+import { composeText, grownPath, textLength, textUnits } from '../src/text.js'
 import { files } from './fixtures/small-export.js'
 
 const source = createSource(async name => files[name] === undefined ? null : new Uint8Array(Buffer.from(files[name])).buffer)
@@ -78,4 +82,41 @@ describe('a text', () => {
 it('moves an outline by the same distance on every side', () => {
   expect(grownPath('M0 0L100 0L100 100L0 100Z', 10)).toBe('M-10.0 -10.0L110.0 -10.0L110.0 110.0L-10.0 110.0Z')
   expect(grownPath('M0 0L0 100L100 100L100 0Z', -10)).toBe('M10.0 10.0L10.0 90.0L90.0 90.0L90.0 10.0Z')
+})
+
+describe('han-compose-text', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'han-compose-text-')), out = join(folder, 'page.png'), report = join(folder, 'page.json')
+  const served = path => files[path.replace(/^\/export\//, '')]
+  const server = Bun.serve({ port: 0, fetch: request => {
+    const { pathname } = new URL(request.url)
+    if (pathname.startsWith('/silent/')) return new Promise(() => {})
+    return served(pathname) === undefined ? new Response(null, { status: 404 }) : new Response(served(pathname))
+  } })
+  /** The exit code of the command given `text` on standard input. */
+  const run = (text, ...args) => new Promise(done => {
+    for (const file of [out, report]) rmSync(file, { force: true })
+    const child = spawn('node', [join(import.meta.dirname, '../bin/han-compose-text.js'), '-', '--out', out, '--report', report, ...args], { env: { ...process.env, XDG_CACHE_HOME: folder }, stdio: ['pipe', 'ignore', 'ignore'] })
+    child.on('close', done)
+    child.stdin.end(text)
+  })
+  const at = name => ['--export', `http://localhost:${server.port}/${name}/`]
+  afterAll(() => { server.stop(true); rmSync(folder, { recursive: true, force: true }) })
+
+  it('counts a sequence, a gloss\'s character and a line end as one', () => {
+    expect(textLength('⿰日木{清|ㄑㄧㄥ}\n明')).toBe(7)
+  })
+
+  it('writes what it drew and what it could not', async () => {
+    expect(await run('木口\n⿰木口', ...at('export'), '--max', '4', '--timeout', '30')).toBe(0)
+    expect(JSON.parse(readFileSync(report, 'utf8'))).toEqual({ width: 256, height: 288, missing: [], kanjivg: false })
+    expect(await run('木\u{F0000}', ...at('export'))).toBe(1)
+    expect(JSON.parse(readFileSync(report, 'utf8')).missing).toEqual(['\u{F0000}'])
+  }, 30_000)
+
+  it('ends with 2, 3 or 4 and no file where nothing is drawn', async () => {
+    for (const [code, text, ...args] of [
+      [2, '木日木', '--max', '2'], [2, ' \n'], [2, '木', '--size', 'x'], [2, '木', '--unknown'], [2, '木', '--style', 'constructor'],
+      [2, '木', ...at('export'), '--size', '9000'], [3, '木', ...at('silent'), '--timeout', '1'], [4, '木', ...at('nothing')],
+    ]) expect([await run(text, ...args), existsSync(out), existsSync(report)]).toEqual([code, false, false])
+  }, 60_000)
 })

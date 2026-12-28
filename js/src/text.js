@@ -197,6 +197,10 @@ export function textUnits(line) {
   return out
 }
 
+/** How many characters a text sets: a sequence, a gloss's character and a line end each count as one.
+ *  @param {string} text */
+export const textLength = text => text.split('\n').flatMap(runs).reduce((n, [base, gloss]) => n + textUnits(base).length + textUnits(gloss ?? '').length, text.split('\n').length - 1)
+
 /** A line as `[text, gloss]` runs: `{漢字|かんじ}` is a base with its gloss, everything else has null. */
 function runs(line) {
   const out = []

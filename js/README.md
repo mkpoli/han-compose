@@ -147,6 +147,24 @@ sequence fill the part they stand in and take the stroke width of the style's ch
 npx han-compose-text poem.txt --out poem.png --style regular --title 清明 --vertical
 ```
 
+A service gives the text on standard input and sets the bounds:
+
+```sh
+printf '%s' "$TEXT" | han-compose-text - --out page.png --report page.json --style regular --max 600 --timeout 60
+```
+
+`--max` counts a sequence, a gloss's character and a line end as one character each, with the title's. `--report`
+writes `{"width", "height", "missing", "kanjivg"}`: the characters that could not be drawn, and whether the
+picture is under KanjiVG's CC BY-SA 3.0. No file is written where the command ends with 2 or more.
+
+| Exit code | |
+|---|---|
+| 0 | Drawn whole. |
+| 1 | Drawn, with a frame for each character that could not be drawn. |
+| 2 | Called wrongly, or given no text, too long a text or a PNG of more than 50 million pixels. |
+| 3 | Not drawn within `--timeout` seconds. |
+| 4 | The drawing failed, as when the export cannot be read. |
+
 ## What a sequence may hold
 
 | | |
