@@ -1141,24 +1141,31 @@ def atomic_characters() -> set[str]:
 
 
 @cache
-def selector_forms() -> dict[str, str]:
+def selector_forms(style: str | None = None) -> dict[str, str]:
     """Each character with a variation selector whose form is written with other components than the
     plain character's (若 U+E0103 has ⺿ for 艹), with the sequence that draws it, from
-    `data/vocab/selector-forms.tsv` (`scripts/build_selector_forms.py`)."""
-    return {form: sequence for form, _points, sequence, *_ in read_rows("selector-forms.tsv")}
+    `data/vocab/selector-forms.tsv` (`scripts/build_selector_forms.py`). A form `style` would draw in
+    another shape than the registered one is left out."""
+    return {form: sequence for form, _points, sequence, _source, _glyph, without in read_rows("selector-forms.tsv")
+            if style not in without.split(",")}
 
 
 @cache
 def borrowed_forms() -> frozenset[str]:
     """The `selector_forms` a fallback font's glyph draws where there is one, since their sequence
     would make two registered forms of one character alike (𧪮 U+E0100 and U+E0101)."""
-    return frozenset(form for form, _points, _sequence, _source, glyph in read_rows("selector-forms.tsv") if glyph == "borrowed")
+    return frozenset(form for form, _points, _sequence, _source, glyph, _without in read_rows("selector-forms.tsv") if glyph == "borrowed")
+
+
+def _forms_of(font: Font) -> dict[str, str]:
+    """`selector_forms` in the style of `font`."""
+    return selector_forms(font.style.name if hasattr(font, "style") else None)
 
 
 def _plain_of(composer: Composer, node: Node) -> Node:
     """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is
     a form of `borrowed_forms` a glyph draws."""
-    if not isinstance(node, str) or node not in selector_forms():
+    if not isinstance(node, str) or node not in selector_forms() or node not in _forms_of(composer.font):
         return node
     return node if node in borrowed_forms() and composer.font.glyph(node) is not None else node[0]
 
@@ -3002,7 +3009,7 @@ class Composer:
                     self._inks[node] = self.ink(node, glyph)
             if node in self._inks:
                 return self._inks[node]
-        written = self.sequences.get(node) or selector_forms().get(node)
+        written = self.sequences.get(node) or _forms_of(self.font).get(node)
         if written is not None and node not in seen:
             try:
                 return self.ink(parse(written), seen=seen | {node})
@@ -5013,7 +5020,7 @@ class Composer:
         U+E0102 as ⿰𦚏𳑳) is composed for the length of the drawing, never drawn as that character."""
         if isinstance(node, tuple):
             return renoded(node, (self._forms_written_out(child) for child in node[1:]))
-        sequence = selector_forms().get(node)
+        sequence = _forms_of(self.font).get(node)
         if sequence is None or node in self.exclude or (
                 self.font.glyph(node) is not None and (node in borrowed_forms() or not self._foreign(node))):
             return node
@@ -5766,7 +5773,7 @@ class Composer:
             tree = node if isinstance(node, tuple) else None
             written = self.sequences.get(encoded)
             if written is None and not (glyph is not None and encoded in borrowed_forms()):
-                written = selector_forms().get(encoded)
+                written = _forms_of(self.font).get(encoded)
             if tree is None and written is not None and encoded not in self.exclude:
                 try:
                     tree = parse(written)

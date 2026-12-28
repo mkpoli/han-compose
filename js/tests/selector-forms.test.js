@@ -64,6 +64,13 @@ it('keeps the glyph of a described neighbour where the face has its own glyph of
   expect((await draw(entries, `⿰${FORM}⿱共㔾`)).map(p => p.origin)).toEqual([`glyph ${FORM}`, 'glyph 巷'])
 })
 
+it('draws a form as if it had no sequence in a style that shows another shape', async () => {
+  const form = '舀\u{E0105}', part = ch => character(ch, [[100, 100, 900, 900]])
+  const entries = { 舀: part('舀'), '⺤': part('⺤'), 𦥑: part('𦥑') }
+  await expect(draw(entries, form, { fontStyle: 'serif' })).rejects.toThrow(`No glyph or sequence draws ${form}.`)
+  expect(await draw(entries, form, { fontStyle: 'sans' })).toHaveLength(2)
+})
+
 it('leaves an excluded form undrawn', async () => {
   await expect(draw(own, `⿰石${FORM}`, { exclude: [FORM] })).rejects.toThrow(`No glyph or sequence draws ${FORM}.`)
 })

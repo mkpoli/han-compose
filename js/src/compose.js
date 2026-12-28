@@ -2247,10 +2247,13 @@ const SELECTOR_FORMS = /** @type {Record<string, string>} */ (selectorForms.sequ
 /** Those a fallback font's glyph draws where there is one, since their sequence would make two registered
  *  forms of one character alike (𧪮 U+E0100 and U+E0101). */
 const BORROWED_FORMS = new Set(selectorForms.borrowed)
+/** Those a style draws in another shape than the registered one, by style: it draws them as if they
+ *  had no sequence. */
+const FORMS_WITHOUT = /** @type {Record<string, string[]>} */ (selectorForms.without)
 /** The bundled sequence of a character the exports' source table does not reach, or null.
  *  @param {string} ch */
 const bundledSequence = ch => {
-  for (const table of [EXTENSION_J, FALLBACK_IDS, SELECTOR_FORMS]) if (Object.hasOwn(table, ch)) return table[ch]
+  for (const table of [EXTENSION_J, FALLBACK_IDS]) if (Object.hasOwn(table, ch)) return table[ch]
   return null
 }
 const DESIGNED_CUTS = {
@@ -3146,7 +3149,7 @@ export class Composer {
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
     // likewise drawn from its bundled sequence, its parts cut from the face's own characters. So is
     // a form with a variation selector, but for `BORROWED_FORMS`.
-    if (glyph && glyph.v === 0 && !record.s && !BORROWED_FORMS.has(ch) && [EXTENSION_J, FOOTLESS, SELECTOR_FORMS].some(table => Object.hasOwn(table, ch))) return null
+    if (glyph && glyph.v === 0 && !record.s && (this.formOf(ch) ? !BORROWED_FORMS.has(ch) : [EXTENSION_J, FOOTLESS].some(table => Object.hasOwn(table, ch)))) return null
     if (glyph && record.sg && !glyph.sg) glyph.sg = record.sg
     // The offline Unicode shard carries the connected radical at U+2EBE.
     return glyph ?? (ch === '艹' && !this.excluded('⺾') ? this.glyphRecord('⺾') : null)
@@ -3792,14 +3795,19 @@ export class Composer {
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph or of a
    *  form with a variation selector, which the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (this.borrows(ch) ? null : bundledSequence(ch)) }
+  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (this.borrows(ch) ? null : this.formOf(ch) ?? bundledSequence(ch)) }
+
+  /** The sequence of a character with a variation selector in this style, or null. */
+  formOf(node) {
+    return typeof node === 'string' && Object.hasOwn(SELECTOR_FORMS, node) && !FORMS_WITHOUT[this.fontStyle]?.includes(node) ? SELECTOR_FORMS[node] : null
+  }
 
   /** Whether a fallback font's glyph draws a form of `BORROWED_FORMS`. */
   borrows(node) { return typeof node === 'string' && BORROWED_FORMS.has(node) && !!this.glyphRecord(node) }
 
   /** The plain character a form of `SELECTOR_FORMS` is laid out as; any other node as it is. */
   plainOf(node) {
-    return typeof node === 'string' && Object.hasOwn(SELECTOR_FORMS, node) && !this.borrows(node) ? [...node][0] : node
+    return this.formOf(node) && !this.borrows(node) ? [...node][0] : node
   }
 
   missingDescription(ch) {
@@ -4128,13 +4136,13 @@ export class Composer {
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
   writtenOut(node, seen = new Set()) {
     if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
-    const seq = typeof node === 'string' && !seen.has(node) ? bundledSequence(node) : null
+    const seq = typeof node === 'string' && !seen.has(node) ? this.formOf(node) ?? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
     const tree = this.parse(seq)
     // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
     // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
-    if (Object.hasOwn(SELECTOR_FORMS, node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]))) return node
+    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]))) return node
     return this.writtenOut(tree, new Set([...seen, node]))
   }
 
@@ -4151,8 +4159,9 @@ export class Composer {
    *  composed, never drawn as that character. */
   spelledFor(node, out = this.listedSpelled) {
     if (Array.isArray(node)) return node.slice(1).reduce((held, child) => this.spelledFor(child, held), out)
-    if (typeof node !== 'string' || !Object.hasOwn(SELECTOR_FORMS, node) || this.glyphRecord(node)) return out
-    const tree = this.parse(SELECTOR_FORMS[node]), key = keyOf(tree)
+    const form = this.formOf(node)
+    if (!form || this.glyphRecord(node)) return out
+    const tree = this.parse(form), key = keyOf(tree)
     const names = [key, keyOf(this.joined(tree))].some(text => this.bySequence(text) === [...node][0])
     return this.spelledFor(tree, names ? new Set([...out, key]) : out)
   }
@@ -6616,7 +6625,7 @@ export class Composer {
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
-        if (Object.hasOwn(SELECTOR_FORMS, encoded) && parts.some(part => this.sansPart(part))) {
+        if (this.formOf(encoded) && parts.some(part => this.sansPart(part))) {
           throw new LookupError(`No glyph or sequence draws ${encoded}.`)
         }
         // An enclosing part no character of the face holds is its bare glyph around a small

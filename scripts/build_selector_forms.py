@@ -54,16 +54,24 @@ UNDRAWN = {
     "遂\U000e0104": "the registered form has 八 and a bar over 豕; every face draws 㒸 with 丷",
     "前\U000e0101": "the registered form has slanted strokes in 月, which this description leaves out",
     "萠\U000e0103": "the registered form has slanted strokes in 朋, which this description leaves out",
-    "舀\U000e0105": "Serif cuts another form of 爫 from 寽",
-    "𦐇\U000e0100": "Sans draws 冃 as 日, the same as U+E0101",
-    "录\U000e0101": "Regular cuts another top from 浸",
-    "芮\U000e0103": "Woodblock and Fangsong draw 內 with 人, as in 芮",
     "俊\U000e0102": "same as 俊",
     "徵\U000e0101": "same as 徵",
     "朝\U000e0101": "same as 朝",
     "縢\U000e0101": "same as 縢",
     "翰\U000e0100": "same as 翰",
     "𠦄\U000e0102": "same as 𠦄",
+}
+
+#: Styles that draw a form in another shape than the registered one, or let it fall apart, where the
+#: others draw it well.
+WITHOUT = {
+    "害\U000e0103": ("woodblock",),  # 丯 built of 彡 and 丨 hides 宀
+    "𠨧\U000e0101": ("woodblock",),  # the foot breaks away from the top
+    "既\U000e0103": ("fangsong",),  # 旡 built of 无 and 丨 comes out pressed and dark
+    "舀\U000e0105": ("serif",),  # another form of 爫, cut from 寽
+    "𦐇\U000e0100": ("sans",),  # 冃 comes out as 日, the same as U+E0101
+    "录\U000e0101": ("regular",),  # another top, cut from 浸
+    "芮\U000e0103": ("woodblock", "fangsong"),  # 內 comes out with 人, as in 芮
 }
 
 
@@ -93,10 +101,12 @@ def base_descriptions(path: Path) -> dict[str, set[str]]:
     return out
 
 
-def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, tuple[str, str]]) -> set[str]:
+def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, tuple[str, str]], partial: set[str]) -> set[str]:
     """The forms whose writing out makes two sequences of one character the same: 荂 U+E0103 as ⿱⺿夸
     makes 𧪮 U+E0101 (⿰訁荂󠄃) the same as U+E0100 (⿰訁⿱⺿夸). The glyph a
-    fallback font has for the form still tells such a pair apart, so it stays in use where there is one."""
+    fallback font has for the form still tells such a pair apart, so it stays in use where there is one.
+    `partial` holds the forms whose description names a form that has none itself: the one form of a
+    pair that is described in full (萬 U+E0104 beside U+E0103) is drawn from its sequence."""
     def out(sequence: str) -> str:
         while (written := FORM.sub(lambda m: forms[m[0]][0] if m[0] in forms else m[0], sequence)) != sequence:
             sequence = written
@@ -115,7 +125,9 @@ def written_alike(readings: dict[str, list[tuple[str, str]]], forms: dict[str, t
             # Two rows that differ only in a selector no form stands for were alike before.
             plain = {FORM.sub(lambda m: m[0] if m[0] in forms else m[0][0], s) for s in sequences}
             if len(plain) > 1:
-                alike |= {form for s in plain for form in FORM.findall(s) if form in forms}
+                named = {form for s in plain for form in FORM.findall(s) if form in forms}
+                full = named - partial
+                alike |= named - full if len(full) == 1 and named != full else named
     return alike
 
 
@@ -138,6 +150,7 @@ def build(ids_input: Path) -> dict[str, tuple[str, str, str]]:
     described = base_descriptions(ids_input / CORPUS)
 
     forms: dict[str, tuple[str, str]] = {}
+    partial: set[str] = set()
     wanted = {form for form in readings if FORM.fullmatch(form) and form not in plain and form not in UNDRAWN}
     grown = True
     while grown:
@@ -149,9 +162,11 @@ def build(ids_input: Path) -> dict[str, tuple[str, str, str]]:
                 differs = SELECTOR.sub("", written) not in described.get(form[0], set())
                 if usable(written) and (differs or any(inner in forms for inner in FORM.findall(written))):
                     forms[form] = (written, table)
+                    if written != sequence:
+                        partial.add(form)
                     grown = True
                     break
-    alike = written_alike(readings, forms)
+    alike = written_alike(readings, forms, partial)
     kept = used & set(forms)
     while inner := {f for form in kept for f in FORM.findall(forms[form][0]) if f in forms} - kept:
         kept |= inner
@@ -169,13 +184,15 @@ def main() -> None:
         "# Characters with a variation selector and the sequence each is drawn from where the face has no glyph for it; see scripts/build_selector_forms.py.",
         "# source ids-input (https://github.com/mkpoli/ids-input), read from GlyphWiki's glyphs (dump of 2026-11-14; GlyphWiki data licence), BabelStone IDS (public domain) and Yi Bai's IDS (MIT); the drawings table also from Noto Sans CJK and IPAmj Mincho (CC0 1.0).",
         *digests,
-        "# columns: form, code points, sequence, source (components: variant-descriptions.tsv.gz; drawings: open-data/ivd/sequences.tsv.gz), glyph (borrowed: a fallback font's glyph is drawn before the sequence, as the sequence would make two registered forms of one character alike)",
-        "form\tcodepoints\tsequence\tsource\tglyph",
-        *(f"{form}\t{ord(form[0]):04X} {ord(form[1]):04X}\t{sequence}\t{table}\t{glyph}" for form, (sequence, table, glyph) in forms.items()),
+        "# columns: form, code points, sequence, source (components: variant-descriptions.tsv.gz; drawings: open-data/ivd/sequences.tsv.gz), glyph (borrowed: a fallback font's glyph is drawn before the sequence, as the sequence would make two registered forms of one character alike), without (styles that draw the form as if it had no sequence)",
+        "form\tcodepoints\tsequence\tsource\tglyph\twithout",
+        *(f"{form}\t{ord(form[0]):04X} {ord(form[1]):04X}\t{sequence}\t{table}\t{glyph}\t{','.join(WITHOUT.get(form, ()))}" for form, (sequence, table, glyph) in forms.items()),
     ]
     OUT_TSV.write_text("\n".join(lines) + "\n", encoding="utf-8")
     OUT_JSON.write_text(json.dumps({"sequences": {form: row[0] for form, row in forms.items()},
-                                    "borrowed": [form for form, row in forms.items() if row[2]]},
+                                    "borrowed": [form for form, row in forms.items() if row[2]],
+                                    "without": {style: [form for form in forms if style in WITHOUT.get(form, ())]
+                                                for style in sorted({s for styles in WITHOUT.values() for s in styles})}},
                                    ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(forms)} forms")
 
