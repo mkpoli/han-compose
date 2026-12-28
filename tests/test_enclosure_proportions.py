@@ -223,3 +223,30 @@ def test_yen_at_a_foot_stands_midway_between_its_cut_and_its_cell() -> None:
     assert yen_spread((200, 0, 600, 400), (300, 10, 500, 500)) == (200, 10, 600, 500)
     dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
     assert yen_twin(dotted) == ("円", dotted)
+
+
+def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
+    glyph = rectangle(40, -80, 960, 840)
+    left = rectangle(40, 600, 960, 660)
+    asked = []
+
+    def less(char, held):
+        asked.append((char, held))
+        return left if held == "衣" else None
+
+    c = SimpleNamespace(
+        exclude=set(), font=SimpleNamespace(own=lambda _: True, glyph=lambda _: glyph), _frames_left={},
+        kvg=SimpleNamespace(less=less, less_overlap=lambda char, held: None),
+        wrong_cut=lambda char: False, _host_node=lambda char, tree, path: None,
+        _memo=lambda store, name, compute: store.setdefault(name, compute()),
+    )
+    c._frame_left = lambda char, held: C.Composer._frame_left(c, char, held)
+    entries = [("裁", ("⿹", "𢦏", "衣"), (), 0), ("哉", ("⿹", "𢦏", "口"), (), 0),
+               ("鐵", ("⿰", "釒", ("⿹", "𢦏", "呈")), (1,), 0)]
+    found = C.Composer._left_frames(c, "⿹", entries)
+    assert list(found) == ["裁"]
+    assert found["裁"].pieces == [left] and found["裁"].whole and found["裁"].frame == glyph.box
+    # A host that holds the frame deeper is not read, nor one that can be cut.
+    assert asked == [("裁", "衣"), ("哉", "口")]
+    c._host_node = lambda char, tree, path: object()
+    assert C.Composer._left_frames(c, "⿹", entries) == {}

@@ -268,3 +268,31 @@ it('keeps the operands of a stack on 円 apart in the proportions of its glyph',
   const parts = c.yenLeafParts(['⿱', '龶', '円'], box, true)
   expect(parts.map(p => p.target)).toEqual([[100, 440, 900, 610], [250, 0, 750, 380]])
 })
+
+it('takes a frame no host can be cut for from what a host leaves without the part it holds', async () => {
+  // 裁 draws its frame as outlines 0 and 1 and 衣 as 2; the record names 衣 (`ls`), and no cut of 𢦏 is listed.
+  const host = character('裁', [[40, 600, 960, 660], [640, -80, 720, 840], [100, 0, 560, 500]])
+  host.G.ls = { 衣: [2] }
+  const frame = character('𢦏', [[40, 300, 960, 360], [460, -80, 540, 840]])
+  const src = await makeSource('⿰裁𢦏', { 裁: host, 𢦏: frame })
+  const hosts = (written, place) => written === '𢦏' && place === '⿹0'
+    ? [{ h: '裁', i: 0, d: 0, op: '⿹', ok: ['衣'], j: 1, v: 1, si: 100 }] : []
+  const drawn = (options = {}) => {
+    const c = new Composer(src.store(), { fontStyle: 'fangsong', ...options })
+    c.data.hosts = hosts
+    c.resetDrawing()
+    return c
+  }
+  const c = drawn()
+  const [entry] = c.leftFrames('𢦏', '⿹0')
+  expect(entry.h).toBe('裁')
+  expect(c.cutOf(entry)).toEqual({ box: [40, -80, 960, 840], count: 2 })
+  expect(c.pieceOf(entry).contours).toHaveLength(2)
+  // The host lists themselves stay as the export gives them.
+  expect(c.hostsOf('𢦏', '⿹0')).toEqual([])
+  // A host left out gives none, and nor does one whose record does not name the part it holds.
+  expect(drawn({ exclude: ['裁'] }).leftFrames('𢦏', '⿹0')).toEqual([])
+  const unnamed = drawn()
+  unnamed.keptWithout = () => null
+  expect(unnamed.leftFrames('𢦏', '⿹0')).toEqual([])
+})
