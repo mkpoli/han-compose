@@ -2183,6 +2183,8 @@ BAR_NEAR, BAR_TOUCH = 0.5, 3
 BAR_LEVEL, BAR_OVER = 0.15, 0.6
 #: A part's top is level where this share of its columns begins within this many rows of it.
 LEVEL_SHARE, LEVEL_ROWS = 0.4, 6
+#: First strokes of 言 whose widths differ by this share of the part's are written differently.
+HEAD_DIFFERS = 0.25
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -4726,6 +4728,10 @@ class Composer:
         ref = self.font.glyph(written)
         if ref is None or not ref.contours or ref.contours[0].measured:
             return ranked
+        if written == "言":
+            # A face may write its first stroke level in one character and slanting in another (Sans 信 and 㢇).
+            head = _head_width(ref)
+            ranked = [row for row in ranked if abs(_head_width(row[1].pieces[row[2]]) - head) < HEAD_DIFFERS]
         ref_mask = _square(ref, 64)
         ref_total = int(ref_mask.sum())
         if ref_total <= 0:
@@ -10161,6 +10167,13 @@ def _crossings(part: Part, axis: int) -> float:
 def _square(part: Part, size: int = TYPICAL_SIZE) -> np.ndarray:
     """A part's ink stretched to fill a size × size square."""
     return fill(_rings(part.contours, [c.light for c in part.contours], steps=2), size, part.box)
+
+
+def _head_width(part: Part) -> float:
+    """The widest ink in the top tenth of a part, as a share of the part's width: about 0.7 for a level first
+    stroke of 言, about 0.2 for a slanting one."""
+    mask = _square(part, 64).astype(bool)
+    return max(int(row.sum()) for row in mask[:math.ceil(64 * 0.1)]) / 64
 
 
 _TOP_ER_DONORS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
