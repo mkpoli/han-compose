@@ -725,6 +725,12 @@ export const UNPREDICTABLE = ['⿻', '㇯', '〾', '⿾', '⿼', '⿽', '⿴', '
 export const composableDescription = description => ![...description].some(char => UNPREDICTABLE.includes(char))
 /** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
 const OPEN_SEAT_TOUCH = 0.005
+// The gap under a corner's bar is read on a grid of this size from at most this many characters, and a
+// part gives up at most this share of its height.
+const BAR_SIZE = 256, BAR_READ = 8, BAR_MOST = 0.45
+// A part stands against the bar under this share of the gap in the font's own character, or where the font
+// has none, within this many rows of the grid.
+const BAR_NEAR = 0.5, BAR_TOUCH = 3
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
@@ -10001,6 +10007,7 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
+    if (op === '⿸' && !this.partial) this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
     if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
@@ -11516,6 +11523,36 @@ export class Composer {
     const share = this.rooms[`${op}\t${keyOf(outer)}`]
     if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
+  }
+
+  /** A part that stands against the bar of a corner, lowered at its top to the gap in the character
+   *  holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there. Its foot
+   *  and its width stay. */
+  clearOfBar(children, groups, box, region, isPlaced) {
+    const [outer, inner] = groups
+    if (typeof children[0] !== 'string' || !outer?.length || !inner?.length || !outer.every(p => /^(?:learned|host) /.test(p.origin))) return
+    const size = BAR_SIZE, rows = (region[3] - region[1]) / size
+    const drawn = barGap(fill(groupRings(outer), size, region), fill(groupRings(inner), size, region), size)
+    const ink = inkBounds(inner), high = ink[3] - ink[1]
+    if (drawn === null || !(high > 0)) return
+    let least = Infinity, own = null, read = 0
+    for (const [, { record, piece }] of this.ranked('⿸', 0, children[0], children.slice(1), box, isPlaced)) {
+      const sequence = this.sequenceOf(record.h), tree = sequence ? this.parse(sequence) : null, glyph = this.glyph(record.h)
+      if (!glyph || !Array.isArray(tree) || tree[0] !== '⿸' || tree[1] !== children[0]) continue
+      if (read++ === BAR_READ) break
+      const mask = (/** @type {any} */ part) => fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, glyph.box)
+      const kept = mask(piece), held = mask(glyph).map((v, i) => v && !kept[i] ? 1 : 0), gap = barGap(kept, held, size)
+      if (gap === null || gap <= 0) continue
+      const clear = gap * (glyph.box[3] - glyph.box[1]) / size
+      if (keyOf(tree[2]) === keyOf(children[1])) own ??= clear
+      least = Math.min(least, clear)
+    }
+    const now = drawn * rows, wanted = own ?? least
+    if (!Number.isFinite(wanted) || (own === null ? drawn >= BAR_TOUCH : now >= BAR_NEAR * own)) return
+    const short = Math.min(wanted - now, BAR_MOST * high)
+    if (short <= rows) return
+    const to = [ink[0], ink[1], ink[2], ink[3] - short]
+    for (const p of inner) p.target = mapped(p.target, ink, to)
   }
 
   /** Let a narrow descending bottom stem (such as 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
@@ -15740,6 +15777,26 @@ function inkCounterSpan(group, box) {
 }
 
 /** The box of a group's ink, from the contours as drawn. */
+/** Rows between the bar of a corner and the part under it, where the two come nearest right of the
+ *  falling stroke; 0 where they meet, null where nothing stands over the part.
+ *  @param {ArrayLike<number>} frame @param {ArrayLike<number>} held @param {number} size @returns {number | null} */
+function barGap(frame, held, size) {
+  const tops = []
+  for (let x = 0; x < size; x++) for (let y = 0; y + 2 < size; y++) {
+    // Ink thinner than three rows is the ragged edge of a cut.
+    if (held[y * size + x] && held[(y + 1) * size + x] && held[(y + 2) * size + x]) { tops.push([x, y]); break }
+  }
+  if (!tops.length) return null
+  const from = tops[0][0] + 0.3 * (tops[tops.length - 1][0] - tops[0][0]), gaps = []
+  for (const [x, y] of tops) if (x >= from) {
+    if (frame[y * size + x]) { gaps.push(0); continue }
+    let up = y - 1
+    while (up >= 0 && !frame[up * size + x]) up--
+    if (up >= 0) gaps.push(y - up - 1)
+  }
+  return gaps.length ? gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.05)] : null
+}
+
 function inkBounds(group) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const p of group) for (const points of drawnContours(p)) {
