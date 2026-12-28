@@ -1630,7 +1630,7 @@ class Font:
 
     def _fallback(self, char: str) -> Fallback | None:
         """The font that draws one character the main font lacks."""
-        if self.letters is not None and is_bopomofo(char) and ord(char) in self.letters.cmap:
+        if is_bopomofo(char) and self.letters is not None and ord(char) in self.letters.cmap:
             return self.letters
         return next((f for f in self.fallbacks if ord(char) in f.cmap), None) if len(char) == 1 else None
 
