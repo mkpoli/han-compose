@@ -108,9 +108,13 @@ const loneUpright = p => p.part.contours.length === 1
 const isStack = group => group.map(drawnBox).every((p, i, boxes) => boxes.length > 1 && boxes.slice(i + 1).every(q =>
   Math.min(p[3], q[3]) - Math.max(p[1], q[1]) < 0.3 * Math.min(p[3] - p[1], q[3] - q[1])))
 
+/** Whether a part is drawn mirrored along an axis. @param {any} p @param {number} axis */
+const mirrored = (p, axis) => (p.flips ?? []).filter((/** @type {any} */ f) => axis ? f.y : f.x).length % 2 === 1
+
 /** Whether a mirror over a whole row or stack draws `a`, its left or upper part, after `b`.
  *  @param {any[]} a @param {any[]} b @param {number} axis */
 function turned(a, b, axis) {
+  if (![...a, ...b].every(p => mirrored(p, axis))) return false
   const [p, q] = [a, b].map(group => { const box = union(group.map(drawnBox)); return box[axis] + box[axis + 2] })
   return axis === 0 ? p > q : p < q
 }
@@ -282,8 +286,7 @@ export function ownWidths(levels, own) {
       // The widest part of a stack is what the others are measured against.
       if (!groups.some((other, k) => k !== i && extent(other, 0) > 0.95 * wide)) return
       // A leaf is mirrored only with its whole stack: its place in it is mirrored too.
-      const mirrored = (p.flips ?? []).filter((/** @type {any} */ f) => f.x).length % 2 === 1
-      const centres = cuts.map(cut => mirrored ? 1 - cut[1] : cut[1]).sort((a, b) => a - b), half = to * wide / 2
+      const over = mirrored(p, 0), centres = cuts.map(cut => over ? 1 - cut[1] : cut[1]).sort((a, b) => a - b), half = to * wide / 2
       const x = Math.max(frame[0] + half, Math.min(frame[2] - half, frame[0] + wide * centres[centres.length >> 1]))
       clearly(groups, i, () => { const [, low, , high] = drawnBox(p); drawIn(p, [x - half, low, x + half, high]) })
     })

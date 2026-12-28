@@ -73,6 +73,11 @@ describe('Pen seats', () => {
     expect(stem.target.map(Math.round)).toEqual([480, -80, 540, 414])
   })
 
+  test('a long foot that reaches past the part beside it is not taken for a mirrored row', () => {
+    const foot = bar(100, 0, 1000, 700), held = bar(300, 200, 600, 700)
+    expect(levelsOf(['⿰', '见', '日'], [foot, held])).toHaveLength(1)
+  })
+
   test('a lone upright of a stack turned round reaches the stroke under it', () => {
     const flips = [{ x: true, y: true, about: [500, 350] }]
     const lid = { ...bar(100, 400, 900, 700), flips }, stem = { ...bar(480, -80, 540, 360), flips }
