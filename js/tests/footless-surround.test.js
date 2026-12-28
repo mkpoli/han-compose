@@ -70,4 +70,13 @@ describe('the boxes of a surround before it is drawn', () => {
     const [outer, inner] = sketch(false)
     expect(outer[2]).toBeGreaterThanOrEqual(inner[2])
   })
+  it('leave what the last drawing gathered as it was', () => {
+    const c = new Composer(/** @type {any} */ ({ manifest: { constants, spelled: [], style: 'sans', stem: [[60, 60], [60, 60]] },
+      layout: null, places: () => [], rec: () => null, hosts: () => [] }), { fontStyle: 'sans' })
+    c.approximate.add('⿾')
+    c.missingGlyphs.add('両')
+    c.sketch('⿺両林')
+    expect([...c.approximate]).toEqual(['⿾'])
+    expect([...c.missingGlyphs]).toEqual(['両'])
+  })
 })
