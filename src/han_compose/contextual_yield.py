@@ -81,7 +81,7 @@ def _draw_back(group: list[Placed], right: bool, profile: np.ndarray, top: float
         contours = [moved(c) for c in p.part.contours]
         if all(a is b for a, b in zip(contours, p.part.contours)):
             continue
-        p.part = type(p.part)(contours)
+        p.part = replace(p.part, contours=contours)
         x0, _, x1, _ = p.part.box
         if right and left + 1 < x1 < far:
             p.source, p.target = (left, low, x1, high), (tx0, ty0, tx0 + (x1 - left) * sx, p.target[3])
@@ -96,7 +96,8 @@ def yield_facing(a: list[Placed], b: list[Placed], first: np.ndarray, second: np
     """The strokes of `a` and of `b`, on its right, drawn back where they come closer than `least`;
     whether any was. `first` and `second` are the groups' ink over `box`."""
     everything = [*a, *b]
-    if any(p.cut for p in everything) or not any(map(_yields, everything)):
+    # A short entry stroke has no length to give up: drawn in, it bends. Spacing moves its part whole.
+    if any(p.cut or p.part.rigid for p in everything) or not any(map(_yields, everything)):
         return False
     # Cuts of one character already carry the spacing it was designed with.
     if _CUT.match(everything[0].origin) and len({p.origin for p in everything}) == 1:
