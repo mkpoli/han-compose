@@ -16832,13 +16832,20 @@ export class Composer {
       const goal = common * Math.min(1, Math.sqrt(LETTER_FULL * room * width / (area * common)))
       const at = w => { p.weight = [w, w]; return drawnStroke(p).width }
       let [low, high] = [0, 1], [light, heavy] = [at(low), at(high)]
-      const [least, most] = heavy > light ? [-0.6, this.C.WEIGHT_GROWTH] : [-this.C.WEIGHT_GROWTH, 0.6]
+      // The bundled constants a drawing without an export reads state no growth: Python's.
+      const growth = this.C.WEIGHT_GROWTH ?? 3
+      const [least, most] = heavy > light ? [-0.6, growth] : [-growth, 0.6]
       for (let step = 0; step < 3 && Math.abs(heavy - light) > 0.01; step++) {
         const next = Math.min(most, Math.max(least, low + (goal - light) * (high - low) / (heavy - light)))
         if (next === high) break
         ;[low, light, high, heavy] = [high, heavy, next, at(next)]
       }
       p.weight = [high, high]
+      // One bar drawn long is thinned past what its weight allows by the height of its box.
+      if (p.origin === 'glyph ㄧ' && heavy > goal) {
+        const middle = (y0 + y1) / 2, half = (y1 - y0) / 2 * goal / heavy
+        p.target = [x0, middle - half, x1, middle + half]
+      }
     }
   }
 

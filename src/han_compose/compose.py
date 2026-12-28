@@ -5812,6 +5812,10 @@ class Composer:
                     break
                 low, light, high, heavy = high, heavy, following, at(following)
             p.weight = (high, high)
+            if p.origin == "glyph ㄧ" and heavy > goal:
+                # One bar drawn long is thinned past what its weight allows by the height of its box.
+                middle, half = (p.target[1] + p.target[3]) / 2, h / 2 * goal / heavy
+                p.target = (p.target[0], middle - half, p.target[2], middle + half)
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
