@@ -5073,13 +5073,37 @@ export class Composer {
   leftFrames(written, place) {
     const op = place.slice(0, -1), out = []
     if (!place.endsWith('0') || !(op in this.ENCLOSE)) return out
-    let read = 0
-    for (const h of this.hostsOf(written, place, true)) {
-      if (h.v !== 1 || h.d || h.op !== op || h.i !== 0 || h.ok?.length !== 1 || this.cutOf(h) || this.excluded(h.h)) continue
-      if (read++ === FRAMES_READ) break
-      if (!this.framesLeft.has(h.h)) this.framesLeft.set(h.h, this.frameLeft(h))
-      const entry = this.framesLeft.get(h.h)
-      if (entry && out.push(entry) === FRAMES_ENOUGH) break
+    const listed = this.hostsOf(written, place, true)
+      .filter(h => h.v === 1 && !h.d && h.op === op && h.i === 0 && h.ok?.length === 1 && !this.cutOf(h))
+    const stacked = this.stackedFrames(written, op)
+    // The face's own glyph of such a stack is the frame itself, and is drawn as before.
+    if (stacked.length && this.own(written) && !this.excluded(written)) return out
+    for (const hosts of [stacked, listed]) {
+      let read = 0
+      for (const h of hosts) {
+        if (this.excluded(h.h)) continue
+        if (read++ === FRAMES_READ) break
+        const key = `${place}\t${h.h}`
+        if (!this.framesLeft.has(key)) this.framesLeft.set(key, this.frameLeft(h))
+        const entry = this.framesLeft.get(key)
+        if (entry && out.push(entry) === FRAMES_ENOUGH) break
+      }
+      if (out.length) break
+    }
+    return out
+  }
+
+  /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
+   *  draw it round 干 and 圭. They come before the hosts listed for it, as 炭 draws 𠂇 below its 山. */
+  stackedFrames(written, op) {
+    const parsed = ch => { const s = this.sequenceOf(ch); try { return s ? this.parse(s) : null } catch { return null } }
+    const frame = op in this.AXIS || op === '⿺' ? null : parsed(written)
+    if (!Array.isArray(frame) || frame.length !== 3 || frame[0] !== '⿱' || frame.slice(1).some(n => typeof n !== 'string')) return []
+    const out = []
+    for (const h of this.hostsOf(frame[1], 'T', true, false)) {
+      if (h.v !== 1 || h.d || h.op !== '⿱' || h.i !== 0 || h.ok?.length !== 1) continue
+      const rest = parsed(h.ok[0])
+      if (Array.isArray(rest) && rest.length === 3 && rest[0] === op && rest[1] === frame[2]) out.push({ ...h, op, ok: [keyOf(rest[2])], pc: undefined })
     }
     return out
   }

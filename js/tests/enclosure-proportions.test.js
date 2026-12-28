@@ -269,6 +269,17 @@ it('keeps the operands of a stack on 円 apart in the proportions of its glyph',
   expect(parts.map(p => p.target)).toEqual([[100, 440, 900, 610], [250, 0, 750, 380]])
 })
 
+it('takes a frame written as a stack from the hosts that write its head over the rest', () => {
+  const written = { 屵: ['⿱', '山', '厂'], 厈: ['⿸', '厂', '干'], 灰: ['⿸', '𠂇', '火'] }
+  const c = Object.assign(Object.create(Composer.prototype), { exclude: new Set(), AXIS: { '⿰': 0, '⿱': 1 } })
+  c.sequenceOf = ch => written[ch] ? ch : null
+  c.parse = ch => written[ch]
+  c.hostsOf = (part, place) => part === '山' && place === 'T'
+    ? [['岸', '厈'], ['炭', '灰']].map(([h, ok]) => ({ h, i: 0, d: 0, op: '⿱', ok: [ok], v: 1 })) : []
+  expect(c.stackedFrames('屵', '⿸').map(h => [h.h, h.op, h.ok])).toEqual([['岸', '⿸', ['干']]])
+  expect(c.stackedFrames('厈', '⿸')).toEqual([])
+})
+
 it('takes a frame no host can be cut for from what a host leaves without the part it holds', async () => {
   // 栽 draws its frame as outlines 0 and 1 and 木 as 2; the record names 木 (`ls`), and no cut of 𢦏 is listed.
   const host = character('栽', [[40, 600, 960, 660], [640, -80, 720, 840], [100, 0, 560, 500]])

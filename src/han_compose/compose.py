@@ -4414,24 +4414,52 @@ class Composer:
                     return None
         return best_host, best_i
 
-    def _left_frames(self, op: str, entries: list[tuple]) -> dict[str, Host]:
+    def _left_frames(self, op: str, entries: list[tuple], written: str | None = None) -> dict[str, Host]:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
         the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
         屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
+        listed = [(char, key(tree[2])) for char, tree, path, i in entries
+                  if not path and i == 0 and tree[0] == op and len(tree) == 3 and char not in self.exclude
+                  and self.font.own(char) and self._host_node(char, tree, path) is None]
+        stacked = self._stacked_frames(op, written) if written is not None else []
         found: dict[str, Host] = {}
-        read = 0
-        for char, tree, path, i in entries:
-            if (path or i != 0 or tree[0] != op or len(tree) != 3 or char in self.exclude or not self.font.own(char)
-                    or self._host_node(char, tree, path) is not None):
-                continue
-            if read == FRAMES_READ or len(found) == FRAMES_ENOUGH:
+        if stacked and written not in self.exclude and self.font.own(written):
+            # The face's own glyph of such a stack is the frame itself, and is drawn as before.
+            return found
+        for hosts in (stacked, listed):
+            for char, held in hosts[:FRAMES_READ]:
+                left = self._memo(self._frames_left, (char, held), lambda char=char, held=held: self._frame_left(char, held))
+                if left is not None:
+                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op)
+                    if len(found) == FRAMES_ENOUGH:
+                        break
+            if found:
                 break
-            read += 1
-            left = self._memo(self._frames_left, (char, key(tree[2])),
-                              lambda char=char, held=key(tree[2]): self._frame_left(char, held))
-            if left is not None:
-                found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op)
         return found
+
+    def _stacked_frames(self, op: str, written: str) -> list[tuple[str, str]]:
+        """The hosts that write a frame's head over the rest of it, each with the part it holds: 屵 is 山
+        over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓) draw it round 干 and 圭. They come before the hosts listed
+        for it, as 炭 draws 𠂇 below its 山."""
+        def parsed(node: Node) -> Node | None:
+            if not isinstance(node, str):
+                return node
+            try:
+                return parse(self.sequences[node]) if node in self.sequences else None
+            except ValueError:
+                return None
+
+        frame = None if op in AXIS or op == "⿺" else parsed(written)
+        if not (isinstance(frame, tuple) and len(frame) == 3 and frame[0] == "⿱" and all(isinstance(n, str) for n in frame[1:])):
+            return []
+        out = []
+        for char, tree, path, i in self._index[0].get(("T", frame[1]), []):
+            if path or i != 0 or tree[0] != "⿱" or len(tree) != 3 or char in self.exclude or not self.font.own(char):
+                continue
+            rest = parsed(tree[2])
+            if isinstance(rest, tuple) and len(rest) == 3 and rest[0] == op and rest[1] == frame[2]:
+                out.append((char, key(rest[2])))
+        return out
 
     def _frame_left(self, char: str, held: str) -> Part | None:
         """`char`'s glyph without the part it holds, or None where KanjiVG does not name that part in it."""
@@ -4616,9 +4644,10 @@ class Composer:
             kept = finalize(found_all, written) if found_all else []
             if index == 0 and op in ENCLOSE and not any(self.font.own(f.char) for _, f, _ in kept):
                 entries = hosts.get((place, written), [])
-                left = self._left_frames(op, entries)
+                left = self._left_frames(op, entries, written)
                 if left:
-                    kept_left = finalize(weighed([(e, False) for e in entries if e[0] in left and not e[2]], frames=left), written)
+                    rows = [((char, (op, written, *parse(self.sequences[char])[2:]), (), 0), False) for char in left]
+                    kept_left = finalize(weighed(rows, frames=left), written)
                     if kept_left:
                         return kept_left
             if (op in ENCLOSE and isinstance(node, str) and self.font.own(node) and found_all
@@ -7919,13 +7948,13 @@ class Composer:
                 break
             left = None
             if last:
-                left = self._left_frames(place[:-1], self._index[0][(place, written)]) if place.endswith("0") and place[:-1] in ENCLOSE else {}
+                left = self._left_frames(place[:-1], self._index[0][(place, written)], written) if place.endswith("0") and place[:-1] in ENCLOSE else {}
             if place in SIDED_PLACES:
                 # A part written on the left or on top takes a positional form (皿's last stroke
                 # rising on the left of 鹽): it does not stand for the sequence elsewhere.
                 continue
             entries = self._index[0][(place, written)]
-            for char, tree, path, i in entries[:INSTANCE_HOSTS] if left is None else [e for e in entries if e[0] in left and not e[2]]:
+            for char, tree, path, i in entries[:INSTANCE_HOSTS] if left is None else [(char, parse(self.sequences[char]), (), 0) for char in left]:
                 if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 if under_halberd(place, tree, path):
