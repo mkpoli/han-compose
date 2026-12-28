@@ -5,6 +5,8 @@
 // head and tail. The pen keeps the width of every leg to its direction, as the face's strokes do.
 import table from './bent-stroke.json' with { type: 'json' }
 import { makePart, partInk, placed } from './geometry.js'
+import { drawingChain } from './chain-corrections.js'
+import { historicalChainGraph } from './historical-chains.js'
 import { SEGMENTS, parseChain } from './stroke-chain.js'
 
 /** @typedef {{ kind: 'up' | 'lie' | 'step' | 'three', wave: boolean, first: number, bends: number }} Bent */
@@ -37,7 +39,8 @@ export function bentStroke(text) {
 /** @param {string} text @returns {Bent | null} */
 function reading(text) {
   if (text === THREE) return { kind: 'three', wave: true, first: 0, bends: 3 }
-  const chain = parseChain(text)
+  // A historical spelling states how its strokes join, which need not be end to end.
+  const chain = historicalChainGraph(drawingChain(text)) ? null : parseChain(text)
   if (!chain || chain.closed || chain.strokes.length < 2 || chain.strokes.some(s => s.cross !== null)) return null
   const written = chain.strokes.map(s => (s.reversed ? '-' : '') + s.char)
   if (written.every(s => /^-?[◜◝◞◟]$/u.test(s))) {
@@ -261,7 +264,7 @@ export function bentSeat(region) {
  *  @param {string} [written] */
 export function bentStrokeParts(composer, key, region, written = key) {
   const bent = bentStroke(key)
-  if (!bent || composer.excluded(key)) return null
+  if (!bent || composer.excluded(key) || parseChain(key)?.strokes.some(s => composer.excluded(s.char))) return null
   const part = bentPart(bent, composer.fontStyle, bentRoom(bent, region), composer.stem0[0])
   return [placed(part, part.box, part.box, partInk(part), `chain ${written}, pen`)]
 }

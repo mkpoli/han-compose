@@ -27,6 +27,13 @@ test('keeps the recorded 3 of 𭥟 in its narrow cell', () => {
   expect(bentStrokeParts({ ...composer, excluded: () => true }, WAVE, [0, 0, 900, 300])).toBeNull()
 })
 
+test('draws nothing with a stroke that is excluded', () => {
+  for (const key of ['#(PDPD)', '#(丿丶丿丶)']) {
+    expect(bentStrokeParts(composer, key, [0, 0, 900, 900])).toHaveLength(1)
+    expect(bentStrokeParts({ ...composer, excluded: char => char === '丿' }, key, [0, 0, 900, 900])).toBeNull()
+  }
+})
+
 test('seats a dot inside the upper bowl of the 3', () => {
   const region = [0, 0, 700, 800], [three] = bentStrokeParts(composer, THREE, region), box = drawnBox(three), seat = bentSeat(region)
   expect(seat[0]).toBeGreaterThan(box[0])
@@ -45,4 +52,9 @@ test('brings the last fall of the wave down on the right end of the bar under it
   expect(Math.abs(wave[2] - base[2])).toBeLessThan(constants.stem[0][0])
   expect(wave[1]).toBeLessThanOrEqual(base[3])
   expect(wave[3]).toBeGreaterThan(base[3])
+
+  const turned = { ...lower, target: part.box, flips: [{ x: true, y: true, about: [500, 330] }] }
+  Composer.prototype.fitUnderWave.call(composer, [bentStrokeParts(composer, WAVE, [100, 660, 900, 900]), [turned]], WAVE)
+  expect(turned.target[3]).not.toBe(part.box[3])
+  expect(drawnBox(turned)[1]).toBeCloseTo(part.box[1], 6)
 })

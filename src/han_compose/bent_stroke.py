@@ -58,9 +58,11 @@ def bent_stroke(text) -> Bent | None:
         return None
     if text == THREE:
         return Bent("three", True, 0, 3)
-    from .stroke_chain import SEGMENTS, parse_chain
+    from .compose import drawing_chain
+    from .stroke_chain import SEGMENTS, historical_chain_graph, parse_chain
 
-    chain = parse_chain(text)
+    # A historical spelling states how its strokes join, which need not be end to end.
+    chain = None if historical_chain_graph(drawing_chain(text)) else parse_chain(text)
     if chain is None or chain[1] or len(chain[0]) < 2 or any(s.cross is not None for s in chain[0]):
         return None
     written = [("-" if s.reversed else "") + s.char for s in chain[0]]

@@ -14933,9 +14933,11 @@ export class Composer {
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
+    const raised = (/** @type {number} */ y) => base[1] + (y - base[1]) * share
     for (const p of lower) {
       const [x0, y0, x1, y1] = p.target
-      p.target = [x0, base[1] + (y0 - base[1]) * share, x1, base[1] + (y1 - base[1]) * share]
+      p.target = [x0, raised(y0), x1, raised(y1)]
+      if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: [flip.about[0], raised(flip.about[1])] }))
     }
     bar = topBar(lower) ?? inkBounds(lower)
     const foot = inkBounds(lower)[3] + gap, box = [bar[0], foot, bar[2], foot + high]

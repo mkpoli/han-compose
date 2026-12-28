@@ -5520,8 +5520,11 @@ class Composer:
 
     def _bent_stroke(self, node: str, region: Box) -> list[Placed] | None:
         """A stroke of several bends, drawn with the pen of `bent_stroke` at the size of its room."""
+        from .stroke_chain import parse_chain
+
         bent = bent_stroke(node)
-        if bent is None or self._excludes_leaf(node) or drawing_chain(node) in self.exclude:
+        if (bent is None or self._excludes_leaf(node) or drawing_chain(node) in self.exclude
+                or any(stroke.char in self.exclude for stroke in parse_chain(node)[0])):
             return None
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, bent_room(bent, region), self.font.stem[0])
@@ -5564,7 +5567,8 @@ class Composer:
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (bar[0], foot, bar[2], foot + high), stem,
                          (bar[2] - stem[0] / 2, bar[4]) if bent.ends_low and clear else None)
-        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box)
+        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
+                               native=sum(c.length for c in part.contours))
 
     def _chain_form(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
         """A stroke chain no host draws, joined from the face's own strokes (`js/`'s `chainParts`):
