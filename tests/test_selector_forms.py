@@ -2,6 +2,7 @@
 
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -104,6 +105,35 @@ def test_a_style_leaves_out_the_forms_it_draws_in_another_shape() -> None:
     assert form in compose.selector_forms() and form in compose.selector_forms("serif")
     assert form not in compose.selector_forms("sans")
     assert len(compose.selector_forms()) > len(compose.selector_forms("sans")) > 100
+
+
+def test_a_form_is_measured_as_the_plain_character(monkeypatch: pytest.MonkeyPatch) -> None:
+    composer = composer_of(["巷"])
+    monkeypatch.setattr(composer, "_rate_metric", lambda _node: None, raising=False)
+    monkeypatch.setattr(composer, "_reference_context", lambda: None, raising=False)
+    monkeypatch.setattr(composer, "ink", lambda node, **_: ("ink", node), raising=False)
+    composer._crossed = {("巷", 0): 3.0}
+    assert composer._ink(FORM, frozenset()) == ("ink", "巷")
+    assert composer.crossings(FORM, 0) == 3.0
+
+
+def test_a_brush_style_does_not_build_a_form_with_a_sans_part() -> None:
+    composer = composer_of(["凵", "又"])
+    composer.font.sans = lambda char: char == "又"
+    assert composer._sans_part("glyph 又") and not composer._sans_part("glyph 凵")
+    assert not composer._sans_part("learned 又")
+    # A frame with a Sans part inside stays whole, so that it is refused.
+    assert composer._forms_written_out("凶\U000e0102") == "凶\U000e0102"
+
+
+def test_the_sans_fallback_of_a_brush_style_is_known() -> None:
+    font = compose.Font.__new__(compose.Font)
+    font.own = lambda char: char == "木"
+    fallback = SimpleNamespace(path=Path("GenZuiSans-Regular.ttf"), cmap={ord("木"): "a", ord("又"): "b"})
+    font.fallbacks = [fallback]
+    for style, found in (("pen-writing", True), ("sans", False)):
+        font.style = compose.STYLES[style]
+        assert font.sans("又") is found and not font.sans("木") and not font.sans("廾")
 
 
 def test_no_method_replaces_another_of_its_class() -> None:

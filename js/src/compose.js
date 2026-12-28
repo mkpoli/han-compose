@@ -3810,6 +3810,10 @@ export class Composer {
     return this.formOf(node) && !this.borrows(node) ? [...node][0] : node
   }
 
+  /** Whether `node` is a form drawn from its sequence: it is measured, as it is laid out, as the
+   *  plain character. */
+  standsAsPlain(node) { return !!this.formOf(node) && !this.glyphRecord(node) }
+
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
     return sequence && !this.excluded(ch) && ![...sequence].some(key => this.excluded(key)) ? sequence : null
@@ -3833,6 +3837,7 @@ export class Composer {
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
+    if (this.standsAsPlain(node)) return this.ink([...node][0], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
     if (key === '𮝾' && !this.excluded(key)) {
@@ -3928,6 +3933,7 @@ export class Composer {
       const along = splitHorizontal ? axis === 0 : Object.hasOwn(this.AXIS, node[0]) ? this.AXIS[node[0]] === axis : true
       return along ? counts.reduce((a, b) => a + b, 0) : Math.max(...counts)
     }
+    if (this.standsAsPlain(node)) return this.crossings([...node][0], axis, seen)
     if (!this.excluded(node)) {
       const key = `${this.renderKey(node)}|${axis}`
       if (!this.crossingCache.has(key)) {
@@ -4142,14 +4148,20 @@ export class Composer {
     const tree = this.parse(seq)
     // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
     // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
-    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]))) return node
+    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0])
+      || tree.slice(1).some(part => typeof part === 'string' && !this.sequenceOf(part) && this.glyphRecord(part) && this.sansGlyph(part)))) return node
     return this.writtenOut(tree, new Set([...seen, node]))
   }
 
   /** Whether a brush face draws `part` with the Sans outline the package carries, having none of its own. */
   sansPart(part) {
     const [, text] = /(?:^| )glyph (\S+)$/.exec(part.origin ?? '') ?? []
-    if (!text || this.fontStyle === 'sans' || this.fontStyle === 'serif') return false
+    return !!text && this.sansGlyph(text)
+  }
+
+  /** Whether a brush face has no outline of its own for `text`. */
+  sansGlyph(text) {
+    if (this.fontStyle === 'sans' || this.fontStyle === 'serif') return false
     const glyph = this.rec(text)?.G
     return !glyph || glyph.v === 0 && !glyph.w
   }

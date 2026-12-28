@@ -64,6 +64,17 @@ it('keeps the glyph of a described neighbour where the face has its own glyph of
   expect((await draw(entries, `⿰${FORM}⿱共㔾`)).map(p => p.origin)).toEqual([`glyph ${FORM}`, 'glyph 巷'])
 })
 
+it('gives the part beside a form the room it has beside the plain character', async () => {
+  const wide = async text => { const x = [...(await draw(own, text))[0].d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => +m[1]); return Math.max(...x) - Math.min(...x) }
+  expect(await wide(`⿰石${FORM}`)).toBeCloseTo(await wide('⿰石巷'), 0)
+})
+
+it('refuses a frame with a Sans outline in it, whether written out or whole', async () => {
+  const box = (ch, v) => { const entry = character(ch, [[100, 100, 900, 900]]); return v === 0 ? { ...entry, G: { ...entry.G, v } } : entry }
+  const entries = { 凶: box('凶'), 又: box('又', 0), 凵: character('凵', [[0, 0, 100, 800], [0, 0, 900, 100], [800, 0, 900, 800]]) }
+  for (const separate of [false, true]) await expect(draw(entries, '凶\u{E0102}', { fontStyle: 'woodblock', separate })).rejects.toThrow('No glyph or sequence draws')
+})
+
 it('draws a form as if it had no sequence in a style that shows another shape', async () => {
   const form = '舀\u{E0105}', part = ch => character(ch, [[100, 100, 900, 900]])
   const entries = { 舀: part('舀'), '⺤': part('⺤'), 𦥑: part('𦥑') }
