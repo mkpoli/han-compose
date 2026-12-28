@@ -301,8 +301,6 @@ const FILLED_TOP_FRAMES = new Map([
 
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
-// The bars such a cover holds over the part below: they share a row with that part (`groupedStack`).
-const COVER_BARS = new Set(['一', '二'])
 const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
@@ -8419,11 +8417,14 @@ export class Composer {
     if (op === '⿳' && (children[0] === '⺊' || children[0] === '卜') && children[1] === '冖'
       && isComponentForm('⿱⺊冖', this.fontStyle)) return ['⿱', ['⿱', '⺊', '冖'], children[2]]
     const keys = children.map(keyOf)
-    // A bar under a cover heads the part below it, as in 宣 and 冡, and stands inside the cover's
-    // legs. A row of its own would leave it as wide as the cover, with a third of the height each.
-    // This holds for a character with a glyph too, where a separated drawing takes it apart.
-    if (op === '⿳' && typeof children[0] === 'string' && COVERS.has(children[0]) && COVER_BARS.has(keys[1]))
-      return [pair, children[0], [pair, children[1], children[2]]]
+    // A cover holds all that stands below it: the two parts share its opening as one stack, as in 宣,
+    // 冡 and 寮. Rows of their own would leave a bar as wide as the cover and the last part small and
+    // apart. A character with a glyph is taken apart the same way where a separated drawing asks.
+    // Where the cover and the part under it spell a larger cover (宀 and 八 are 穴), that one holds the last.
+    if (op === '⿳' && typeof children[0] === 'string' && COVERS.has(children[0])) {
+      const larger = this.bySequence(keyOf([pair, children[0], children[1]]))
+      return COVERS.has(larger) ? [pair, larger, children[2]] : [pair, children[0], [pair, children[1], children[2]]]
+    }
     // An even run stays even, whatever cuts the export holds of a pair of it: three of the same
     // operand (品, 森, 焱), a pair of the same operand beside a third (⿲大糸糸), and a run that
     // reads the same from either end (呂, 粥), whose middle belongs to both sides at once.

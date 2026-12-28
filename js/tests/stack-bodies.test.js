@@ -142,11 +142,13 @@ describe('a run of a flat stack the export designs as one body', () => {
     expect(composer.groupedStack(['⿳', '口', '冖', '木'])).toBeNull()
   })
 
-  it('sets a bar under a cover with the part below it', async () => {
+  it('holds the two parts below a cover as one stack', async () => {
     const composer = await composerOf(sourceOf(bodyRecords, bodyHosts))
     expect(composer.groupedStack(['⿳', '冖', '一', '木'])).toEqual(['⿱', '冖', ['⿱', '一', '木']])
     expect(composer.groupedStack(['⿳', '雨', '二', '口'])).toEqual(['⿱', '雨', ['⿱', '二', '口']])
-    expect(composer.groupedStack(['⿳', '冖', '扌', '口'])).toBeNull()
+    expect(composer.groupedStack(['⿳', '宀', '口', '口'])).toEqual(['⿱', '宀', ['⿱', '口', '口']])
+    composer.bySequence = key => (key === '⿱宀八' ? '穴' : null)
+    expect(composer.groupedStack(['⿳', '宀', '八', '力'])).toEqual(['⿱', '穴', '力'])
   })
 
   it('leaves a bar to the whole character', async () => {
