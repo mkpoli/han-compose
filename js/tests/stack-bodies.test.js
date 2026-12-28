@@ -142,6 +142,13 @@ describe('a run of a flat stack the export designs as one body', () => {
     expect(composer.groupedStack(['⿳', '口', '冖', '木'])).toBeNull()
   })
 
+  it('sets a bar under a cover with the part below it', async () => {
+    const composer = await composerOf(sourceOf(bodyRecords, bodyHosts))
+    expect(composer.groupedStack(['⿳', '冖', '一', '木'])).toEqual(['⿱', '冖', ['⿱', '一', '木']])
+    expect(composer.groupedStack(['⿳', '雨', '二', '口'])).toEqual(['⿱', '雨', ['⿱', '二', '口']])
+    expect(composer.groupedStack(['⿳', '冖', '扌', '口'])).toBeNull()
+  })
+
   it('leaves a bar to the whole character', async () => {
     // 一 spans the character it stands in, as it does in 寅; no body inside it holds it.
     const bar = { 一: { k: '一', G: boxGlyph([80, 420, 920, 500]), ink: 1840, nl: 1, o: 1 } }
