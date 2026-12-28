@@ -59,3 +59,14 @@ test('brings the last fall of the wave down on the right end of the bar under it
   expect(turned.target[3]).not.toBe(part.box[3])
   expect(drawnBox(turned)[1]).toBeCloseTo(part.box[1], 6)
 })
+
+test('spans two parts side by side without a fall onto either', () => {
+  const box = (x0, y0, x1, y1) => ({ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]], light: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1), heavy: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1), width: null })
+  const part = { contours: [box(100, 0, 440, 660), box(500, 600, 900, 660), box(660, 0, 740, 600)], box: [100, 0, 900, 660] }
+  const lower = { part, source: part.box, target: part.box, weight: [0, 0], native: 1, origin: 'glyph 福' }
+  const groups = [bentStrokeParts(composer, WAVE, [100, 660, 900, 900]), [lower]]
+  Composer.prototype.fitUnderWave.call(composer, groups, WAVE)
+  const wave = drawnBox(groups[0][0]), base = drawnBox(lower)
+  expect(wave[1]).toBeGreaterThan(base[3])
+  expect(wave[2] - wave[0]).toBeGreaterThan(0.9 * (base[2] - base[0]))
+})

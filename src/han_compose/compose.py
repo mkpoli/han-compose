@@ -9004,17 +9004,19 @@ WAVE_GAP, WAVE_GROWTH = 0.55, 1.35
 
 def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | None:
     """The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
-    the top of the ink at its right end, for a bar may slant."""
+    the top of the ink at its right end, for a bar may slant. None where that is no stroke of its own:
+    the heads of two parts side by side (福), or the lid of a box (是)."""
     size, box = 256, _ink_box(group)
     mask = fill([ring for p in group for ring in _rings(p.part.contours, p.contours())], size, box)
     deep = math.floor(size * 0.11 + 0.5)
 
-    def across(k: int) -> tuple[int, int, int] | None:
+    def across(k: int) -> tuple[int, int, int, int] | None:
         columns = np.flatnonzero(mask[k:k + deep].any(axis=0))
         if len(columns) < size * 0.45:
             return None
         first, last = int(columns[0]), int(columns[-1])
-        return (k, first, last) if len(columns) >= (last - first) * 0.9 else None
+        gap = int(np.diff(columns).max()) - 1
+        return (k, first, last, gap) if len(columns) >= (last - first) * 0.9 else None
 
     for k in range(size):
         bar = across(k)
@@ -9024,10 +9026,13 @@ def _top_bar(group: list[Placed]) -> tuple[float, float, float, float, float] | 
             following = across(k + d) if k + d < size else None
             if following and following[2] - following[1] > bar[2] - bar[1]:
                 bar = following
-        row, first, last = bar
+        row, first, last, gap = bar
         edge = max(first, math.floor(last - size * 0.03 + 0.5))
         below = np.flatnonzero(mask[k:, edge])
         right = k + int(below[0]) if len(below) else size
+        clear = np.flatnonzero(~mask[right:, edge].astype(bool))
+        if gap > size * 0.02 or (int(clear[0]) if len(clear) else size - right) > size * 0.2:
+            return None
 
         def x(i: int) -> float:
             return box[0] + (box[2] - box[0]) * i / size

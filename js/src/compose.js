@@ -2486,19 +2486,20 @@ const tagOf = (object) => {
 const WAVE_GAP = 0.55, WAVE_GROWTH = 1.35
 
 /** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
- *  the top of the ink at its right end, for a bar may slant. @returns {number[] | null} */
+ *  the top of the ink at its right end, for a bar may slant. Null where that is no stroke of its own:
+ *  the heads of two parts side by side (福), or the lid of a box (是). @returns {number[] | null} */
 function topBar(group) {
   const size = 256, box = inkBounds(group), mask = fill(groupRings(group), size, box)
   const x = i => box[0] + (box[2] - box[0]) * i / size, y = k => box[3] - (box[3] - box[1]) * k / size
   const deep = Math.round(size * 0.11)
   const across = k => {
-    let first = size, last = -1, count = 0
+    let first = size, last = -1, count = 0, gap = 0
     for (let i = 0; i < size; i++) {
       let ink = false
       for (let d = 0; d < deep && k + d < size && !ink; d++) ink = Boolean(mask[(k + d) * size + i])
-      if (ink) { count++; first = Math.min(first, i); last = i }
+      if (ink) { if (count) gap = Math.max(gap, i - last - 1); count++; first = Math.min(first, i); last = i }
     }
-    return count >= size * 0.45 && count >= (last - first) * 0.9 ? { k, first, last } : null
+    return count >= size * 0.45 && count >= (last - first) * 0.9 ? { k, first, last, gap } : null
   }
   for (let k = 0; k < size; k++) {
     if (!across(k)) continue
@@ -2510,6 +2511,9 @@ function topBar(group) {
     const edge = Math.max(bar.first, Math.round(bar.last - size * 0.03))
     let right = k
     while (right < size && !mask[right * size + edge]) right++
+    let foot = right
+    while (foot < size && mask[foot * size + edge]) foot++
+    if (bar.gap > size * 0.02 || foot - right > size * 0.2) return null
     return [x(bar.first), y(bar.k + deep), x(bar.last + 1), y(bar.k), y(right)]
   }
   return null
