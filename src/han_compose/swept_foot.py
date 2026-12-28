@@ -28,8 +28,8 @@ STEEP = 3
 #: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
 #: how far from its tip it is thickest, where a dot is thickest at its end.
 FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
-#: The least of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题.
-KEPT = 0.52
+#: The least of its width the rest of the glyph keeps, near what 麥 does in Sans 麭.
+KEPT = 0.42
 #: The gap in units below which its head and the stroke above it are closed up.
 TOUCH = 12
 #: How far from the foot's end, in shares of its length, its ㇏ may end.

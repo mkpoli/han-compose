@@ -6254,6 +6254,9 @@ class Composer:
                 # An enclosing part every host draws squeezed (夂 atop 口 in 咎, for 処) is drawn
                 # from its own glyph, which keeps the sweep its full height.
                 part = None
+            if part is None and op == "⿺" and i == 1 and self._swept_under(children, groups[0], region or self.face) is not None:
+                # A part with no host cut (a description, an empty slot, 牟) is set over a swept foot by `_shares`.
+                return self._shares(op, children, region or self.face, region is None)
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None

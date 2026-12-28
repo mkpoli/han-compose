@@ -14,11 +14,11 @@ import { LEVEL, finer, footLine, footMap } from './foot-line.js'
  *  a stroke that never meets another has turned up into its own stem (`steep`); the length and rise of a
  *  ㇏ that is a stroke of its own, how near its head other ink stands, and how far from its tip it is
  *  thickest, where a dot is thickest at its end (`free`, `beside`, `fat`); the least
- *  of its width the rest of the glyph keeps, as 支 does in 翅 and 是 in 题 (`kept`); the gap in units below which a head and the stroke
+ *  of its width the rest of the glyph keeps, near what 麥 does in Sans 麭 (`kept`); the gap in units below which a head and the stroke
  *  above it are closed up (`touch`); how far from the foot's end, in shares of its length, its ㇏ may end (`off`). */
 const FOOT = {
   size: 160, reach: 0.85, low: 0.3, tip: 0.2, curl: 0.3, high: 0.5, look: 6, grow: 1.5, slack: 2.5, least: 0.12, rise: 0.07,
-  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.52, touch: 12, off: 0.15,
+  steep: 3, free: [0.3, 0.25], beside: 0.06, fat: 0.3, kept: 0.42, touch: 12, off: 0.15,
 }
 
 /** The foot of a mask (row 0 at the top) followed from its tip toward the stem or the crossing it
