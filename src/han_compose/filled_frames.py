@@ -1,10 +1,9 @@
 """Frames whose own strokes fill the room under their bar: 両 holds 山, 兩 a pair of 入. A part set
-into one with ⿵ needs that room, so the frame's own inside is raised and flattened under the bar
-and the part stands below it (⿵両林). `filled-frames.js` is the same in JavaScript."""
+into one with ⿵ needs that room, so the frame's own inside is raised and flattened under the bar,
+its hook made small, and the part stands between them (⿵両林). `filled-frames.js` is the same in JavaScript."""
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -15,8 +14,12 @@ Box = tuple[float, float, float, float]
 #: The frames, and whether the lowest stroke of the inside is a bar that keeps its thickness.
 FILLED_FRAMES = {"両": True, "兩": False, "两": False, "㒼": False, "雨": False}
 
-#: The share of the height under the bar that the frame's own inside keeps.
-INSIDE = 0.44
+#: Shares of the height under the bar: the held part's, the hook's at most, and the least that the
+#: frame's own inside keeps of what they and the space round them leave.
+HELD, HOOK, INSIDE = 0.4, 0.14, 0.3
+#: The stroke width of the held part, as a share of what a part of its size is drawn with, and how far
+#: it may be widened to fill the room.
+HELD_STROKE, WIDEN = 0.82, 1.3
 #: The space round the held part, in widths of the frame's leg, and its least share of the frame's width.
 CLEAR, LEAST_CLEAR = 0.55, 0.03
 #: How far from a leg's ink a point still belongs to the leg, as a share of the frame's width.
@@ -27,12 +30,23 @@ LEG = 0.012
 class Raised:
     """How the inside of a filled frame is raised."""
 
-    #: How far a point of the frame's outlines moves up; the last argument says the point's outline is all inside.
-    rise: Callable[[float, float, bool], float]
+    #: How far a point of the frame's outlines moves right and up; the last argument says the point's
+    #: outline is all inside.
+    move: Callable[[float, float, bool], tuple[float, float]]
     #: Whether an outline is all inside.
     within: Callable[[np.ndarray], bool]
-    #: The box left for the held part.
+    #: The box left for the held part, between the legs and above the hook.
     room: Box
+
+
+def held_box(box: Box, room: Box) -> Box:
+    """The held part's `box` widened about its middle towards the width of `room`; a part much taller
+    than wide keeps its width."""
+    w, h = box[2] - box[0], box[3] - box[1]
+    if w < 0.5 * h:
+        return box
+    half, middle = max(w, min(WIDEN * w, room[2] - room[0])) / 2, (room[0] + room[2]) / 2
+    return middle - half, box[1], middle + half, box[3]
 
 
 def _runs(rings: list[np.ndarray], axis: int, at: float) -> list[tuple[float, float]]:
@@ -140,7 +154,9 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
         return float(outline[:, 1].max()) > floor + 0.4 * high
 
     deep = max((bar(x) - y for x, y in points.tolist() if inside(x, y)), default=0.0)
-    kept = INSIDE * high
+    clear, small = max(CLEAR * leg, LEAST_CLEAR * w), min(hook_top - floor, HOOK * high)
+    # A slanted bar takes half its slant from the room as well.
+    kept = max(high * (1 - HELD) - small - 2 * clear - abs(bar_l - bar_r) / 2, INSIDE * high)
     if deep <= kept:
         return None
     foot = 0.0
@@ -153,22 +169,24 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
         foot = min(foot, 0.6 * kept)
     share = (kept - foot) / (deep - foot)
 
-    def rise(x: float, y: float, whole: bool = False) -> float:
-        if not whole and not inside(x, y):
-            return 0.0
-        down = max(0.0, bar(x) - y)
-        return deep - kept if down > deep - foot else down * (1 - share)
+    # The hook shrinks towards the leg's foot, and the leg is drawn out over it.
+    above, slim = max(hook_top, floor + 0.6 * high), max(small / (hook_top - floor), 0.65)
 
-    clear = max(CLEAR * leg, LEAST_CLEAR * w)
-    top = min(bar_l, bar_r) - kept - clear
-    # The room is the largest box under the inside: down to the hook, or beside it.
-    room: Box | None = None
-    area, l, r = 0.0, left[1], right[0]
-    for k in range(61):
-        y = top - (top - floor) * k / 60
-        at = max(math.floor((y - floor) / step), 0)
-        l, r = max(l, leg_l(y)), min(r, leg_r(y), hook[at] if at < len(hook) else math.inf)
-        box = (l + clear, y, r - clear, top)
-        if box[2] > box[0] and (room is None or (box[2] - box[0]) * (top - y) > area):
-            room, area = box, (box[2] - box[0]) * (top - y)
-    return Raised(rise, within, room) if room else None
+    def lowered(y: float) -> float:
+        if y <= hook_top:
+            return floor + (y - floor) * small / (hook_top - floor)
+        return above - (above - y) * (above - floor - small) / (above - hook_top)
+
+    def move(x: float, y: float, whole: bool = False) -> tuple[float, float]:
+        if whole or inside(x, y):
+            down = max(0.0, bar(x) - y)
+            return 0.0, deep - kept if down > deep - foot else down * (1 - share)
+        if small >= hook_top - floor or x < hook_left or y >= above:
+            return 0.0, 0.0
+        to = y if y < floor else lowered(y)
+        past = x - leg_r(y)
+        return leg_r(to) + (past * slim if past < 0 and y <= hook_top else past) - x, to - y
+
+    top, low = min(bar_l, bar_r) - kept - clear, floor + small + clear
+    room = (max(leg_l(low), leg_l(top)) + clear, low, min(leg_r(low), leg_r(top)) - clear, top)
+    return Raised(move, within, room) if room[2] > room[0] and top > low else None

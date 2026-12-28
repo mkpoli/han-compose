@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test'
-import { raisedInside } from '../src/filled-frames.js'
+import { heldBox, raisedInside } from '../src/filled-frames.js'
 import { compose, createSource } from '../src/loader.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
 
@@ -11,20 +11,34 @@ const shan = [box(240, 160, 320, 560), box(680, 160, 760, 560), box(240, 200, 76
 const rings = [top, frame, middle, ...shan]
 
 it('raises the inside of the frame and leaves the room below it', () => {
-  const { rise, within, room } = raisedInside(rings, true)
+  const { move, within, room } = raisedInside(rings, true)
   expect(shan.map(within)).toEqual([true, true, true])
   expect([top, frame, middle].map(within)).toEqual([false, false, false])
-  // The bar under 山 keeps its thickness, and the legs, the hook and the top stay.
-  expect(rise(500, 200, true)).toBeCloseTo(rise(500, 280, true), 5)
-  expect(rise(460, 200)).toBeGreaterThan(200)
-  for (const ring of [top, frame]) for (let i = 0; i < ring.length; i += 2) expect(rise(ring[i], ring[i + 1])).toBe(0)
-  const low = 160 + rise(240, 160, true)
-  expect(room[3]).toBeLessThan(low)
-  expect(room[3] - room[1]).toBeGreaterThan(0.35 * 680)
-  expect(room[0]).toBeGreaterThan(140)
-  // Beside the hook, whose tip stands at 720.
-  expect(room[2]).toBeLessThan(720)
-  expect(room[2] - room[0]).toBeGreaterThan(0.8 * 580)
+  // The bar under 山 keeps its thickness, and the top and the left leg stay.
+  expect(move(500, 200, true)[1]).toBeCloseTo(move(500, 280, true)[1], 5)
+  expect(move(460, 200)[1]).toBeGreaterThan(200)
+  for (const [x, y] of [[0, 920], [1000, 1000], [60, 0], [140, 0], [140, 680], [860, 680], [940, 760]]) expect(move(x, y)).toEqual([0, 0])
+  // The room spans the legs and holds two fifths of the height.
+  expect(room[3]).toBeLessThan(160 + move(240, 160, true)[1])
+  expect((room[3] - room[1]) / 680).toBeCloseTo(0.4, 5)
+  expect(room[0] - 140).toBeCloseTo(860 - room[2], 5)
+  expect(room[2] - room[0]).toBeGreaterThan(0.85 * 720)
+})
+
+it('makes a high hook small and sets the room above it', () => {
+  const high = [60, 0, 140, 0, 140, 680, 860, 680, 860, 80, 800, 80, 700, 240, 720, 0, 940, 0, 940, 760, 60, 760]
+  const { move, room } = raisedInside([top, high, middle, ...shan], true)
+  const [right, up] = move(700, 240)
+  expect(240 + up).toBeLessThan(0.15 * 680)
+  expect(240 + up).toBeLessThan(room[1])
+  expect(right).toBeGreaterThan(0)
+  expect(move(940, 0)).toEqual([0, 0])
+})
+
+it('widens the held part about the middle of its room', () => {
+  expect(heldBox([300, 0, 500, 200], [100, 0, 900, 200])).toEqual([370, 0, 630, 200])
+  expect(heldBox([300, 0, 500, 200], [380, 0, 620, 200])).toEqual([380, 0, 620, 200])
+  expect(heldBox([480, 0, 520, 200], [100, 0, 900, 200])).toEqual([480, 0, 520, 200])
 })
 
 it('leaves a frame alone that holds nothing', () => {

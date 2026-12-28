@@ -1,5 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
-import { FILLED_FRAMES, raisedInside } from './filled-frames.js'
+import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { carve, inkStrokes, joined, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -10656,17 +10656,22 @@ export class Composer {
     if (!raised) return null
     for (const part of outer) {
       const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+      const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
       part.part = derived(part.part, part.part.contours.map((contour, k) => {
         const light = contour.light.slice(), heavy = contour.heavy.slice(), whole = raised.within(drawn[k])
         for (let i = 1; i < light.length; i += 2) {
-          const up = raised.rise(drawn[k][i - 1], drawn[k][i], whole) / scale
-          light[i] += up; heavy[i] += up
+          const [right, up] = raised.move(drawn[k][i - 1], drawn[k][i], whole)
+          light[i - 1] += right / across; heavy[i - 1] += right / across
+          light[i] += up / scale; heavy[i] += up / scale
         }
         return { ...contour, light, heavy }
       }), part.part.box)
     }
     const inner = this.node(children[1], raised.room)
     capFlatInner(inner, raised.room)
+    // The room is wide and low: the part takes more of its width, in lighter strokes.
+    const box = union(inner.map(p => p.target)), wide = heldBox(box, raised.room)
+    for (const p of inner) { p.target = mapped(p.target, box, wide); p.lighter = HELD_STROKE }
     return [...outer, ...inner]
   }
 
@@ -15464,6 +15469,9 @@ export class Composer {
       p.weight = weight
     }
     if (C.PART_SPREAD) this.even(drawn, C.PART_SPREAD)
+    for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
+      if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
+    }
   }
 
   /** Parts of one character held within the font's own spread of a common stroke width

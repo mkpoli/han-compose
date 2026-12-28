@@ -1,16 +1,31 @@
 // Frames whose own strokes fill the room under their bar: 両 holds 山, 兩 a pair of 入. A part set
-// into one with ⿵ needs that room, so the frame's own inside is raised and flattened under the bar
-// and the part stands below it (⿵両林). `filled_frames.py` is the same in Python.
+// into one with ⿵ needs that room, so the frame's own inside is raised and flattened under the bar,
+// its hook made small, and the part stands between them (⿵両林). `filled_frames.py` is the same in Python.
 
 /** The frames, and whether the lowest stroke of the inside is a bar that keeps its thickness. */
 export const FILLED_FRAMES = new Map([['両', true], ['兩', false], ['两', false], ['㒼', false], ['雨', false]])
 
-/** The share of the height under the bar that the frame's own inside keeps. */
-const INSIDE = 0.44
+/** Shares of the height under the bar: the held part's, the hook's at most, and the least that the
+ *  frame's own inside keeps of what they and the space round them leave. */
+const HELD = 0.4, HOOK = 0.14, INSIDE = 0.3
+/** The stroke width of the held part, as a share of what a part of its size is drawn with, and how far
+ *  it may be widened to fill the room. */
+export const HELD_STROKE = 0.82
+const WIDEN = 1.3
 /** The space round the held part, in widths of the frame's leg, and its least share of the frame's width. */
 const CLEAR = 0.55, LEAST_CLEAR = 0.03
 /** How far from a leg's ink a point still belongs to the leg, as a share of the frame's width. */
 const LEG = 0.012
+
+/** The held part's `box` widened about its middle towards the width of `room`; a part much taller than
+ *  wide keeps its width.
+ *  @param {number[]} box @param {number[]} room */
+export function heldBox(box, room) {
+  const w = box[2] - box[0], h = box[3] - box[1]
+  if (w < 0.5 * h) return box
+  const half = Math.max(w, Math.min(WIDEN * w, room[2] - room[0])) / 2, middle = (room[0] + room[2]) / 2
+  return [middle - half, box[1], middle + half, box[3]]
+}
 
 /** The stretches of ink on the line at `at` across the rings: along x for axis 0, along y for axis 1.
  *  @param {ArrayLike<number>[]} rings @param {number} axis @param {number} at */
@@ -33,9 +48,9 @@ function runs(rings, axis, at) {
 }
 
 /**
- * How the inside of a filled frame is raised, read from the frame's ink: `rise(x, y, whole)` is how
- * far a point of its outlines moves up, `whole` for a point of an outline that is all inside
- * (`within`), and `room` the box left for the held part. Null where the ink shows no two legs under a
+ * How the inside of a filled frame is raised, read from the frame's ink: `move(x, y, whole)` is how
+ * far a point of its outlines moves right and up, `whole` for a point of an outline that is all inside
+ * (`within`), and `room` the box left for the held part, between the legs and above the hook. Null where the ink shows no two legs under a
  * bar with something between them.
  * @param {ArrayLike<number>[]} rings The frame's outlines flattened, y up.
  * @param {boolean} barred Whether the inside ends in a bar that keeps its thickness.
@@ -115,7 +130,9 @@ export function raisedInside(rings, barred) {
   let deep = 0
   for (const ring of rings) for (let i = 0; i < ring.length; i += 2)
     if (inside(ring[i], ring[i + 1])) deep = Math.max(deep, bar(ring[i]) - ring[i + 1])
-  const kept = INSIDE * high
+  const clear = Math.max(CLEAR * leg, LEAST_CLEAR * w), small = Math.min(hookTop - floor, HOOK * high)
+  // A slanted bar takes half its slant from the room as well.
+  const kept = Math.max(high * (1 - HELD) - small - 2 * clear - Math.abs(barL - barR) / 2, INSIDE * high)
   if (deep <= kept) return null
   let foot = 0
   if (barred) {
@@ -127,20 +144,21 @@ export function raisedInside(rings, barred) {
     foot = Math.min(foot, 0.6 * kept)
   }
   const share = (kept - foot) / (deep - foot)
-  const rise = (/** @type {number} */ x, /** @type {number} */ y, whole = false) => {
-    if (!whole && !inside(x, y)) return 0
-    const down = Math.max(0, bar(x) - y)
-    return down > deep - foot ? deep - kept : down * (1 - share)
+  // The hook shrinks towards the leg's foot, and the leg is drawn out over it.
+  const above = Math.max(hookTop, floor + 0.6 * high), slim = Math.max(small / (hookTop - floor), 0.65)
+  const lowered = (/** @type {number} */ y) => y <= hookTop
+    ? floor + (y - floor) * small / (hookTop - floor) : above - (above - y) * (above - floor - small) / (above - hookTop)
+  /** @returns {[number, number]} */
+  const move = (/** @type {number} */ x, /** @type {number} */ y, whole = false) => {
+    if (whole || inside(x, y)) {
+      const down = Math.max(0, bar(x) - y)
+      return [0, down > deep - foot ? deep - kept : down * (1 - share)]
+    }
+    if (small >= hookTop - floor || x < hookLeft || y >= above) return [0, 0]
+    const to = y < floor ? y : lowered(y), edge = legR(y), past = x - edge
+    return [legR(to) + (past < 0 && y <= hookTop ? past * slim : past) - x, to - y]
   }
-  const clear = Math.max(CLEAR * leg, LEAST_CLEAR * w)
-  const top = Math.min(barL, barR) - kept - clear
-  // The room is the largest box under the inside: down to the hook, or beside it.
-  let room = null, l = left[1], r = right[0]
-  for (let k = 0; k <= 60; k++) {
-    const y = top - (top - floor) * k / 60, at = Math.floor((y - floor) / step)
-    l = Math.max(l, legL(y)); r = Math.min(r, legR(y), hook[Math.max(at, 0)] ?? Infinity)
-    const box = [l + clear, y, r - clear, top], area = (box[2] - box[0]) * (top - y)
-    if (box[2] > box[0] && (!room || area > (room[2] - room[0]) * (room[3] - room[1]))) room = box
-  }
-  return room && { rise, within, room }
+  const top = Math.min(barL, barR) - kept - clear, low = floor + small + clear
+  const room = [Math.max(legL(low), legL(top)) + clear, low, Math.min(legR(low), legR(top)) - clear, top]
+  return room[2] > room[0] && top > low ? { move, within, room } : null
 }

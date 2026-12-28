@@ -63,7 +63,7 @@ from ._raster import ring as _ring
 from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
-from .filled_frames import FILLED_FRAMES, raised_inside
+from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
@@ -2338,6 +2338,8 @@ class Placed:
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
+    #: The stroke width it is brought to, as a share of what a part of its size is drawn with.
+    lighter: float = 1.0
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -5254,6 +5256,12 @@ class Composer:
             p.weight = (weight[0], weight[1])
         if spread is not None:
             self._even(drawn, spread)
+        for axis in (0, 1):
+            for p, _, grown in drawn[axis]:
+                if p.lighter != 1:
+                    weight = list(p.weight)
+                    weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
+                    p.weight = (weight[0], weight[1])
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
@@ -8685,11 +8693,17 @@ class Composer:
             contours = []
             for contour, points in zip(part.part.contours, outlines):
                 whole = raised.within(points)
-                up = np.array([(0.0, raised.rise(x, y, whole) / part.scale[1]) for x, y in points.tolist()])
-                contours.append(replace(contour, light=contour.light + up, heavy=contour.heavy + up, width=contour.width, weigh=None))
+                moved = np.array([raised.move(x, y, whole) for x, y in points.tolist()]) / part.scale
+                contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
             part.part = Part(contours)
         inner = self._node(children[1], raised.room)
         _cap_flat_inner(inner, raised.room)
+        # The room is wide and low: the part takes more of its width, in lighter strokes.
+        targets = np.array([part.target for part in inner])
+        box = (*targets[:, :2].min(axis=0).tolist(), *targets[:, 2:].max(axis=0).tolist())
+        wide = held_box(box, raised.room)
+        for part in inner:
+            part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
