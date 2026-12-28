@@ -204,8 +204,17 @@ it('draws a character no font of a written style has from its sequence, in the p
       expect(origins).toContain('glyph 推')
       expect(origins).not.toContain('glyph 𲖀')
     }
-    // Without 推 the sequence cannot be drawn, and the outline stays.
-    expect((await compose(from({ '𲖀': described }), '⿱木𲖀', { separate: true, fontStyle })).origins).toContain('glyph 𲖀')
+    expect((await compose(from(both), '⿱木𲖀', { fontStyle, layout: 'cells' })).origins).not.toContain('cells 𲖀')
+    // Without 推 the sequence cannot be drawn, and the outline stays; so it does where the sequence
+    // holds a private character nothing draws, or the character itself.
+    for (const s of ['⿰口推', '⿰口\uE000', '⿰𲖀口']) {
+      const lacking = { '𲖀': { ...described, s } }
+      for (const sequence of ['𲖀', '⿱木𲖀']) {
+        const { origins } = await compose(from(lacking), sequence, { separate: true, fontStyle })
+        expect(origins.filter(origin => !origin.includes('木'))).toEqual(['glyph 𲖀'])
+      }
+      expect((await compose(from(lacking), '⿱木𲖀', { fontStyle, layout: 'cells' })).origins).toContain('cells 𲖀')
+    }
   }
   expect((await compose(from(both), '𲖀', { separate: true })).origins).toEqual(['glyph 𲖀'])
 })
