@@ -64,6 +64,7 @@ from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .one_dot_walk import ONE_DOT_WALK, WALKS, one_dot_walk
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -5619,7 +5620,13 @@ class Composer:
             seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
                              stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
             return parts
-        parts = self._node_parts(node, region, at_root, regroup)
+        # Characters are described with 辶 whichever walk they draw, so a walk of the supplement takes their cuts.
+        walked = type(node) is tuple and node[0] == "⿺" and node[1] in WALKS
+        parts = self._node_parts(renoded(node, ["辶", *node[2:]]) if walked else node, region, at_root, regroup)
+        if walked and node[1] == ONE_DOT_WALK:
+            walk = next((i for i, p in enumerate(parts) if len(p.part.contours) > 2), None)
+            if walk is not None and (single := one_dot_walk(parts[walk].part)) is not None:
+                parts[walk] = replace(parts[walk], part=single)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
