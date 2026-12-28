@@ -67,3 +67,13 @@ test('a face without a stroke the layout needs keeps the ordinary layout', () =>
   lacking.node = () => { throw new LookupError('no 𠃊') }
   expect(lacking.crossedParts(['⿺', '丄', '木'], ['丄', '木'], [0, 0, 1000, 1000])).toBeNull()
 })
+
+test('an abandoned layout leaves no record, and a kept one none of its trial frame', () => {
+  const c = composer(), node = c.node.bind(c), stale = { origin: 'trial' }
+  c.node = (child, region) => { const parts = node(child, region); c.sweeps.push([[stale], parts]); return parts }
+  c.crossedParts(['⿺', '丄', '目'], ['丄', '目'], [0, 0, 1000, 1000])
+  expect(c.sweeps).toEqual([])
+  c.node = () => { c.sweeps.push([[stale], [stale]]); throw new LookupError('no stroke') }
+  expect(c.crossedParts(['⿺', '丄', '目'], ['丄', '目'], [0, 0, 1000, 1000])).toBeNull()
+  expect(c.sweeps).toEqual([])
+})
