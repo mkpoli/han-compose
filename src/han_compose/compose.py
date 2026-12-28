@@ -46,7 +46,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache, cached_property, lru_cache
-from itertools import combinations, pairwise
+from itertools import combinations, islice, pairwise
 from pathlib import Path
 from typing import Self
 
@@ -2009,8 +2009,8 @@ TYPICAL_AGREE = 2
 TYPICAL_GLYPH = 0.2
 TYPICAL_SHARE = 1 / 3
 #: As many frames are taken from what hosts leave (`_left_frames`), and no more than `FRAMES_READ`
-#: hosts are read for them.
-FRAMES_ENOUGH, FRAMES_READ = 3, 8
+#: hosts are read for them, found among the first `FRAMES_TRIED` listed, since each try cuts a host.
+FRAMES_ENOUGH, FRAMES_READ, FRAMES_TRIED = 3, 8, 80
 #: A frame left by a host opens far enough where this share of the held part's box lies in its opening.
 FRAME_OPEN = 0.6
 #: A cut of 儿 is read from the width of its right stroke's foot, as a share of the region's ink.
@@ -4422,16 +4422,18 @@ class Composer:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
         the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
         屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
-        listed = [(char, key(tree[2])) for char, tree, path, i in entries
+        framed = ((char, tree, path) for char, tree, path, i in entries
                   if not path and i == 0 and tree[0] == op and len(tree) == 3 and char not in self.exclude
-                  and self.font.own(char) and self._host_node(char, tree, path) is None]
+                  and self.font.own(char))
+        listed = ((char, key(tree[2])) for char, tree, path in islice(framed, FRAMES_TRIED)
+                  if self._host_node(char, tree, path) is None)
         stacked = self._stacked_frames(op, written) if written is not None else []
         found: dict[str, Host] = {}
         if stacked and written not in self.exclude and self.font.own(written):
             # The face's own glyph of such a stack is the frame itself, and is drawn as before.
             return found
         for hosts in (stacked, listed):
-            for char, held in hosts[:FRAMES_READ]:
+            for char, held in islice(hosts, FRAMES_READ):
                 left = self._memo(self._frames_left, (char, held), lambda char=char, held=held: self._frame_left(char, held))
                 if left is not None:
                     found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op, left=held)
