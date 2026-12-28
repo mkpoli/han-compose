@@ -7179,10 +7179,7 @@ export class Composer {
     // a part held by a frame that only a cut leaves room in (是 of 匙 round 扌).
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && (this.gateSeat(op, children) || this.opensInCuts(op, children))) {
       const gate = this.learned(op, children, null, true, crown)?.flat()
-      if (gate) {
-        const whole = union(gate.map(p => p.target))
-        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
-      }
+      if (gate) return setInto(gate, region)
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
@@ -16288,6 +16285,14 @@ export function narrowMiddleBand(child, groups, region) {
   const middle = (region[0] + region[2]) / 2
   const to = [middle - want / 2, box[1], middle + want / 2, box[3]]
   for (const part of group) part.target = targetFor(part, mapped(drawnBox(part), box, to))
+}
+
+/** Parts drawn at full size, set into `region` whole; the points they are mirrored about go with them.
+ *  @param {any[]} parts @param {number[]} region @returns {any[]} */
+export function setInto(parts, region) {
+  const whole = union(parts.map(p => p.target))
+  return parts.map(p => ({ ...p, target: mapped(p.target, whole, region),
+    ...(p.flips ? { flips: p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], whole, region).slice(0, 2) })) } : {}) }))
 }
 
 /** The leading central stroke's axis, measured above the shoulders rather than by the ink box. */
