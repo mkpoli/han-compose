@@ -2390,8 +2390,8 @@ class Host:
     whole: bool = False
     #: Operator of the host node (`⿰`, `⿺`, ...), when known.
     op: str = ""
-    #: Whether the piece is what the host leaves without the part it holds (`_left_frames`).
-    left: bool = False
+    #: The part the host holds, where the piece is what it leaves without it (`_left_frames`).
+    left: str = ""
 
 
 class _FittedEnclosure(list[Placed]):
@@ -4434,7 +4434,7 @@ class Composer:
             for char, held in hosts[:FRAMES_READ]:
                 left = self._memo(self._frames_left, (char, held), lambda char=char, held=held: self._frame_left(char, held))
                 if left is not None:
-                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op, left=True)
+                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op, left=held)
                     if len(found) == FRAMES_ENOUGH:
                         break
             if found:
@@ -4667,7 +4667,8 @@ class Composer:
                 entries = hosts.get((place, written), [])
                 left = self._left_frames(op, entries, written)
                 if left:
-                    rows = [((char, (op, written, *parse(self.sequences[char])[2:]), (), 0), False) for char in left]
+                    # 岸 (⿱山厈) holds 干 in 屵, whatever its own sequence reads.
+                    rows = [((char, (op, written, parse(host.left)), (), 0), False) for char, host in left.items()]
                     kept_left = finalize(weighed(rows, frames=left), written)
                     if kept_left:
                         return kept_left
