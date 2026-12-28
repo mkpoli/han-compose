@@ -89,12 +89,13 @@ def test_what_a_drawing_spells_does_not_reach_the_next(monkeypatch: pytest.Monke
         raise Drawn
 
     monkeypatch.setattr(composer, "_cancel_transforms", stop, raising=False)
-    composer.spelled = compose.spelled_nodes()
+    composer.spelled = {"⿰甲乙"}
     for sequence in ("⿰石⿱共㔾", f"⿰石{FORM}", "⿰石⿱共㔾"):
         composer._ink_values[("kept",)] = (1,)
         with pytest.raises(Drawn):
             composer.compose(sequence)
     assert seen == [(False, {("kept",): (1,)}), (True, {}), (False, {})]
+    assert composer.spelled == {"⿰甲乙"}
 
 
 def test_no_method_replaces_another_of_its_class() -> None:

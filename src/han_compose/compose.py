@@ -2908,6 +2908,9 @@ class Composer:
             out.setdefault(written, []).append((place, written))
         return out
 
+    # The keys in `spelled` that the forms of the current drawing put there.
+    _form_spelled = frozenset()
+
     @cached_property
     def spelled(self) -> set[str]:
         return spelled_nodes()
@@ -4990,6 +4993,19 @@ class Composer:
             return ("⿺", first, ("⿰", second, inner))
         return node
 
+    def _with_forms(self, tree: Node) -> Node:
+        """`tree` as `_forms_written_out` gives it, with the sequences the last drawing's forms spelled
+        taken back. What a description holds is measured by the character it names unless it is
+        spelled, so the measures go when those sequences change."""
+        before, self._form_spelled = self._form_spelled, frozenset()
+        if before:
+            self.spelled = self.spelled - before
+        tree = self._forms_written_out(tree)
+        if self._form_spelled != before:
+            self._ink_values.clear()
+            self._aspects.clear()
+        return tree
+
     def _forms_written_out(self, node: Node) -> Node:
         """`node` with each form of `selector_forms` the font lacks kept as one part, laid out as the
         plain character (`_plain_of`), but for one that is a frame round a part (匿 U+E0103), which is
@@ -5003,7 +5019,8 @@ class Composer:
             return node
         tree = parse(sequence)
         if node[0] in (self.by_sequence.get(key(tree)), self.by_sequence.get(key(self._joined(tree)))):
-            self.spelled = self.spelled | {key(tree)}
+            added = {key(tree)} - self.spelled
+            self.spelled, self._form_spelled = self.spelled | added, self._form_spelled | added
         written = self._forms_written_out(tree)
         return written if tree[0] in COVERING else node
 
@@ -5085,12 +5102,7 @@ class Composer:
             return marked(self, key(tree), marks)
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
-        before, self.spelled = self.spelled, spelled_nodes()
-        tree = self._forms_written_out(tree)
-        if self.spelled != before:
-            # What a description holds is measured by the character it names, unless it is spelled.
-            self._ink_values.clear()
-            self._aspects.clear()
+        tree = self._with_forms(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
