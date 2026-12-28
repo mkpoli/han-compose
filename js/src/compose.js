@@ -13243,32 +13243,41 @@ export class Composer {
     if (!Array.isArray(node) || node[0] !== SUBTRACT || node.note || typeof node[1] !== 'string' || this.excluded(node[1])) return null
     const base = node[1], glyph = this.glyph(base)
     if (!glyph) return null
-    const back = this.drawingState(), drawn = this.subtracted(node, glyph.box)
+    const drawn = this.subtracted(node, glyph.box)
     const gone = drawn.length === 1 && drawn[0].origin === `glyph ${base}` ? lostBox(glyph.contours, drawn[0].part.contours) : null
-    if (!gone) { back(); return null }
-    return { base, box: glyph.box, part: drawn[0].part, gone }
+    return gone && { base, box: glyph.box, part: drawn[0].part, gone, leafSpan: drawn[0].leafSpan }
   }
 
-  /** What is left of two characters, drawn across each other. Each keeps the place it has in its own, but where one
-   *  has lost a component the other stands in the place of that: the foot of 丈 where 东 had its 小. One that has lost
-   *  a bar is set with the place of it on the bar that crosses the gap. */
+  /** What is left of two characters, drawn across each other, where one has lost a component: it keeps the place it
+   *  has in its own character, and the other stands in the gap, as the foot of 丈 does where 东 had its 小. One that
+   *  has lost a bar is set with the place of it on the bar that crosses the gap. Null where neither lost as much. */
   remnants(children, region) {
-    const pair = children.length === 2 ? children.map(child => this.remnant(child)) : []
-    if (pair.length !== 2 || !pair[0] || !pair[1]) return null
+    if (children.length !== 2 || !children.every(child => Array.isArray(child) && child[0] === SUBTRACT)) return null
+    const back = this.drawingState(), out = this.remnantPair(children, region)
+    if (!out) back()
+    return out
+  }
+
+  remnantPair(children, region) {
+    const first = this.remnant(children[0]), second = first && this.remnant(children[1])
+    if (!second) return null
+    const pair = [first, second]
     const share = pair.map(({ gone, box }) => area(gone) / area(box)), at = share[0] > share[1] ? 0 : 1
     const host = pair[at], guest = pair[1 - at], frame = fitted(host.box, region, this.C.STRETCH)
-    const own = ({ base, box, part }, target) => placed(part, box, target, this.ink(base), `glyph ${base}`)
-    if (share[at] < REMNANT_ROOM || share[1 - at] > share[at] / 2) return pair.map(each => own(each, fitted(each.box, region, this.C.STRETCH)))
+    if (share[at] < REMNANT_ROOM || share[1 - at] > share[at] / 2) return null
     let { part } = guest
     const from = tightBox(part), room = host.gone, y = (guest.gone[1] + guest.gone[3]) / 2
     const bar = guest.gone[2] - guest.gone[0] > 3 * (guest.gone[3] - guest.gone[1]) ? barThrough(host.part, room) : null
     if (bar !== null && y > from[1] && y < from[3]) {
       const seat = from[1] + (bar - room[1]) / (room[3] - room[1]) * (from[3] - from[1])
-      const move = points => points.map((v, i) => i % 2 === 0 ? v : v < y ? from[1] + (v - from[1]) * (seat - from[1]) / (y - from[1]) : from[3] - (from[3] - v) * (from[3] - seat) / (from[3] - y))
-      part = derived(part, part.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })), from)
+      const move = v => v < y ? from[1] + (v - from[1]) * (seat - from[1]) / (y - from[1]) : from[3] - (from[3] - v) * (from[3] - seat) / (from[3] - y)
+      // The heavy outline moves with the light one, so that a stroke grows as much as before.
+      part = derived(part, part.contours.map(c => ({ ...c, light: c.light.map((v, i) => i % 2 ? move(v) : v),
+        heavy: c.heavy.map((v, i) => i % 2 ? v + move(c.light[i]) - c.light[i] : v) })), from)
     }
-    const set = placed(part, from, mapped(room, host.box, frame), this.ink(guest.base), `glyph ${guest.base}`)
-    return at === 0 ? [own(host, frame), set] : [set, own(host, frame)]
+    const kept = { ...placed(host.part, host.box, frame, this.ink(host.base), `glyph ${host.base}`), leafSpan: host.leafSpan }
+    const set = { ...placed(part, from, mapped(room, host.box, frame), this.ink(guest.base), `glyph ${guest.base}`), leafSpan: guest.leafSpan }
+    return at === 0 ? [kept, set] : [set, kept]
   }
 
   /** Operands drawn across each other (⿻): whole from a character that draws them so
@@ -13291,7 +13300,7 @@ export class Composer {
     const nonTrivialNote = Boolean(note) && !isTrivialOverlayModifier(parseOverlayModifier(note))
     const corners = this.earthCorners(children, region)
     if (corners) return corners
-    const remnants = note ? null : this.remnants(children, region)
+    const remnants = nonTrivialNote ? null : this.remnants(children, region)
     if (remnants) return remnants
     const whole = nonTrivialNote ? null : this.overlayGroup(children, region)
     if (whole) return [whole]
@@ -14490,6 +14499,7 @@ export class Composer {
     }
     // A part of several strokes goes from the character's outlines where they are drawn as the part is.
     const grouped = taken.length === 1 && taken[0][1] === 0 ? this.withoutGroup(base, taken[0][0]) : null
+    if (grouped) this.tookOut(node, 'similar', taken[0][0])
     if (grouped) return [placed(grouped, glyph.box, frame, this.ink(base), `glyph ${base}`)]
     return this.opened(tree, region, atRoot)
   }

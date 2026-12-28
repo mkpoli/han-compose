@@ -6,7 +6,7 @@ import { compose } from '../src/loader.js'
 import { sourceFor } from '../src/source.js'
 import { groupedStrokes } from '../src/subtract.js'
 
-const box = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => {
+const box = (/** @type {number[]} */ ...[x0, y0, x1, y1]) => {
   const points = Float64Array.from([x0, y0, x1, y0, x1, y1, x0, y1])
   return { ops: commands('MLLL'), light: points, heavy: points }
 }
@@ -34,6 +34,13 @@ test('a part drawn apart in a glyph is found as a group, one stroke of it missin
   expect(groupedStrokes(makePart([box(100, 600, 920, 660), box(100, 50, 160, 200)]), part)).toBeNull()
 })
 
+test('a counter is no stroke of a group', () => {
+  const hole = (/** @type {number[]} */ ...at) => { const { ops, light } = box(...at), back = Float64Array.from([light[0], light[1], light[6], light[7], light[4], light[5], light[2], light[3]]); return { ops, light: back, heavy: back } }
+  const part = makePart([box(100, 100, 160, 400), box(860, 100, 920, 400)])
+  const whole = makePart([box(0, 0, 1000, 500), hole(100, 100, 160, 400), hole(860, 100, 920, 400)])
+  expect(groupedStrokes(whole, part)).toBeNull()
+})
+
 describe('what is left of two characters, drawn across each other', () => {
   for (const style of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'])
     it(`sets the foot of 丈 where 东 had its 小 in ${style}`, async () => {
@@ -42,7 +49,7 @@ describe('what is left of two characters, drawn across each other', () => {
       expect(top.origin).toBe('glyph 东')
       expect(Math.abs(top.top - whole.top)).toBeLessThan(height * 0.02)
       expect(top.foot).toBeLessThan(whole.top + height * 0.7)
-      for (const [sequence, foot, head] of /** @type {[string, number, number][]} */ ([['⿻㇯丈一㇯东小', 0, 1], ['⿻㇯东小㇯丈一', 1, 0]])) {
+      for (const [sequence, foot, head] of /** @type {[string, number, number][]} */ ([['⿻㇯丈一㇯东小', 0, 1], ['⿻[:]㇯丈一㇯东小', 0, 1], ['⿻㇯东小㇯丈一', 1, 0]])) {
         const parts = await drawn(style, sequence)
         expect(parts.map(part => part.origin).sort()).toEqual(['glyph 丈', 'glyph 东'])
         expect(Math.abs(parts[head].foot - top.foot)).toBeLessThan(height * 0.02)

@@ -671,10 +671,16 @@ export const joined = each => combined(each.flat(), [], ctUnion)
  */
 export function groupedStrokes(glyph, part) {
   const em = Math.max(glyph.box[2] - glyph.box[0], glyph.box[3] - glyph.box[1])
-  const marks = (/** @type {Part} */ from) => from.contours.map(contour => {
-    const [ring] = rings([contour], [contour.light], STEPS)
-    return ring?.length >= 6 ? { box: boxOf(pathsOf([contour])), ...axisOf(ring) } : null
-  })
+  // A counter is no stroke, nor is an outline round one.
+  const marks = (/** @type {Part} */ from) => {
+    const sign = windingOf(from.contours.map(c => c.light)), solid = from.contours.map(contour => windingOf([contour.light]) === sign)
+    const boxes = from.contours.map(contour => boxOf(pathsOf([contour])))
+    return from.contours.map((contour, k) => {
+      const [ring] = rings([contour], [contour.light], STEPS), [x0, y0, x1, y1] = boxes[k]
+      const round = boxes.some((box, o) => !solid[o] && box[0] >= x0 && box[1] >= y0 && box[2] <= x1 && box[3] <= y1)
+      return solid[k] && !round && ring?.length >= 6 ? { box: boxes[k], ...axisOf(ring) } : null
+    })
+  }
   const wanted = marks(part), drawn = marks(glyph), n = wanted.length
   if (n < 2 || n > 4 || !wanted.every(Boolean)) return null
   /** The scale and shift along one axis that carry the part's edges onto the glyph's, and how far they miss.
@@ -692,7 +698,8 @@ export function groupedStrokes(glyph, part) {
   const search = at => {
     if (at.length === n) {
       const fits = [fit(at, 0), fit(at, 1)], miss = Math.max(fits[0].miss, fits[1].miss), held = at.filter(k => k >= 0).length
-      if (miss > 0.1 || fits.some(({ scale }) => scale < 0.3 || scale > 1.4)) return
+      if (miss > 0.1 || fits.some(({ scale }) => scale < 0.3 || scale > 1.4)
+        || Math.max(fits[0].scale / fits[1].scale, fits[1].scale / fits[0].scale) > 2) return
       const most = best?.at.filter(k => k >= 0).length ?? 0
       if (!best || held > most || (held === most && miss < best.miss)) best = { at, miss, fits }
       return
@@ -752,6 +759,10 @@ export function besideBars(glyph, gone) {
   })
   if (!bars.length) return gone
   const path = (/** @type {number[][]} */ points) => points.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))
-  const strip = path([[left, y0 - 1], [right, y0 - 1], [right, y1 + 1], [left, y1 + 1]])
-  return combined(combined([...gone, ...combined([strip], ink, ctIntersection)], [], ctUnion), bars.map(path), ctDifference)
+  // What the search left of the stem stands right beside the bar.
+  const strips = bars.map(points => {
+    const ys = points.map(([, y]) => y), low = Math.min(...ys) - tall * 0.06, high = Math.max(...ys) + tall * 0.06
+    return path([[left, low], [right, low], [right, high], [left, high]])
+  })
+  return combined(combined([...gone, ...combined(strips, ink, ctIntersection)], [], ctUnion), bars.map(path), ctDifference)
 }
