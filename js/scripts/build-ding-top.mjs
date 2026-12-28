@@ -106,7 +106,7 @@ for (const [style, cuts] of Object.entries(CAPS)) {
     // Set in the common face as 百 is in the face's own, and in the middle of its height where it is lower; no wider or taller than the face.
     const at = mapped(frame, whole, stands).map((v, i) => i < 2 ? Math.max(v, constants.face[i]) : Math.min(v, constants.face[i]))
     const drop = Math.max(0, (at[1] - stands[1]) / 2)
-    out[style]['⿱丆' + part] = { box: [at[0], at[1] - drop, at[2], at[3] - drop].map(round), parts: [spell(cap), spell(set)] }
+    out[style]['⿱丆' + part] = { box: [at[0], at[1] - drop, at[2], at[3] - drop].map(round), donors: ['百', net ? '買' : part], parts: [spell(cap), spell(set)] }
     const name = NAMES[part]
     if (!name) continue
     await compose(source, name, { fontStyle: style })

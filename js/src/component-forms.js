@@ -242,9 +242,9 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
 // ⿱丆X for the parts X with a level bar at the top (𮕜 is ⿱丆皿): 丆 with the short sweep of each face's 百,
 // standing on X (`scripts/build-ding-top.mjs`).
 const KEPT = new Set('百面頁而靣')
-for (const [style, entries] of Object.entries(dingTopForms)) for (const [text, { box, parts, name, glyph }] of Object.entries(entries)) {
+for (const [style, entries] of Object.entries(dingTopForms)) for (const [text, { box, parts, donors, name, glyph }] of Object.entries(entries)) {
   // These keep the glyph a face draws them with; the form draws the two parts where they are told apart.
-  const form = { ...formOf(parts), donors: ['百', [...text][2]], rootBox: box, native: KEPT.has(glyph), kept: KEPT.has(glyph) ? glyph : null }, map = styles[style] ??= new Map()
+  const form = { ...formOf(parts), donors, yields: true, rootBox: box, native: KEPT.has(glyph), kept: KEPT.has(glyph) ? glyph : null }, map = styles[style] ??= new Map()
   map.set(text, form)
   if (name) map.set(name, form)
 }
@@ -507,6 +507,8 @@ export function firstStrokeTrims(piece) {
 export const isAtomicForm = (text, style) => forms(style)?.get(text)?.atomic === true
 export const isGroupedForm = (text, style = 'sans') => (forms(style)?.get(text)?.parts.length ?? 0) > 1
 export const isComponentForm = (text, style = 'sans') => forms(style)?.has(text) ?? false
+/** Whether a form gives way to what the export records, a character it is cut from being excluded. */
+export const yieldsForm = (text, style, excluded) => { const form = forms(style)?.get(text); return Boolean(form?.yields && form.donors.some(excluded)) }
 /** The character `text` describes, where the face's own glyph draws it unless its parts are told apart. */
 export const keptGlyph = (text, style = 'sans') => forms(style)?.get(text)?.kept ?? null
 /** Whether `text` has a native form in `style`: one that keeps what the export knows of it. */

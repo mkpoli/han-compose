@@ -8,10 +8,10 @@ from han_compose.compose import key, parse, renoded
 
 @pytest.mark.parametrize(("text", "expected"), [
     ("⿳宀丆皿", "⿱宀⿱丆皿"), ("⿱⿱宀丆皿", "⿱宀⿱丆皿"), ("⿱⿱宀⿱丆皿一", "⿱⿱宀⿱丆皿一"), ("⿱丆⿱皿一", "⿱⿱丆皿一"),
-    ("⿰木⿱⿱宀丆皿", "⿰木⿱宀⿱丆皿"), ("⿱丆皿", "⿱丆皿"), ("⿳宀丆木", "⿳宀丆木"), ("⿱⿱宀丆日", "⿱宀⿱丆日"), ("⿰亻⿱⿳丆且八儿", "⿰亻⿱⿳丆且八儿"),
+    ("⿰木⿱⿱宀丆皿", "⿰木⿱宀⿱丆皿"), ("⿳丆⿱皿丆日", "⿱⿱丆皿⿱丆日"), ("⿱一⿳丆且分", "⿱一⿳丆且分"), ("⿱丆皿", "⿱丆皿"), ("⿳宀丆木", "⿳宀丆木"), ("⿱⿱宀丆日", "⿱宀⿱丆日"), ("⿰亻⿱⿳丆且八儿", "⿰亻⿱⿳丆且八儿"),
 ])
 def test_joined(text: str, expected: str) -> None:
-    assert key(ding_top.join(parse(text), renoded, lambda node: key(node) == "⿰亻⿱⿳丆且八儿")) == expected
+    assert key(ding_top.join(parse(text), renoded, lambda node: key(node) in ("⿰亻⿱⿳丆且八儿", "⿳丆且分"))) == expected
 
 
 def test_every_face_draws_every_component() -> None:

@@ -5551,7 +5551,7 @@ class Composer:
         text = ding_top.named(style).get(node, "") if isinstance(node, str) else key(node) if type(node) is tuple else ""
         form = ding_top.forms().get(style, {}).get(text)
         # 百 and its like keep the glyph of a face that has one.
-        if form is None or form.get("glyph") in ding_top.KEPT or self.exclude & {"百", text[2]}:
+        if form is None or form.get("glyph") in ding_top.KEPT or self.exclude.intersection(form["donors"]):
             return None
         names = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
         return tuple(form["box"]), [Part([

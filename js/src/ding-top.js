@@ -15,13 +15,21 @@ export function joinDingTop(node, mapOperands, named) {
   if (!Array.isArray(node) || named(node)) return node
   const out = mapOperands(node, operand => joinDingTop(operand, mapOperands, named)), children = out.slice(1)
   if ((node[0] !== '⿱' && node[0] !== '⿳') || /** @type {any} */ (node).note) return out
-  const rows = children.flatMap(rowsOf), at = rows.findIndex((/** @type {any} */ row, /** @type {number} */ i) => row === '丆' && TOPPED.has(rows[i + 1]))
-  if (at < 0 || rows.length === 2) return out
-  return stack([...rows.slice(0, at), ['⿱', '丆', rows[at + 1]], ...rows.slice(at + 2)])
+  const pair = (/** @type {any[]} */ rows, /** @type {number} */ i) => rows[i] === '丆' && TOPPED.has(rows[i + 1])
+  // The rows of a nested stack from the top down. A joined component is one row, and so is a
+  // character's own description that holds one (𪟊 in ⿱一⿳丆且分).
+  /** @param {any} part @returns {any[]} */
+  const rowsOf = part => {
+    if (!Array.isArray(part) || (part[0] !== '⿱' && part[0] !== '⿳') || /** @type {any} */ (part).note) return [part]
+    if (part.length === 3 && pair(part, 1)) return [part]
+    const rows = part.slice(1).flatMap(rowsOf)
+    return named(part) && rows.some((row, i) => pair(rows, i)) ? [part] : rows
+  }
+  const rows = children.flatMap(rowsOf)
+  if (rows.length === 2 || !rows.some((/** @type {any} */ row, /** @type {number} */ i) => pair(rows, i))) return out
+  const joined = []
+  for (let i = 0; i < rows.length; i++) joined.push(pair(rows, i) ? ['⿱', rows[i], rows[++i]] : rows[i])
+  return stack(joined)
 }
-/** The rows of a nested stack from the top down; a component already joined stays one row.
- *  @param {any} node @returns {any[]} */
-const rowsOf = node => Array.isArray(node) && (node[0] === '⿱' || node[0] === '⿳') && !(/** @type {any} */ (node).note)
-  && !(node.length === 3 && node[1] === '丆' && TOPPED.has(node[2])) ? node.slice(1).flatMap(rowsOf) : [node]
 /** @param {any[]} rows @returns {any} */
-const stack = rows => rows.length === 2 ? ['⿱', ...rows] : rows.length === 3 ? ['⿳', ...rows] : ['⿱', rows[0], stack(rows.slice(1))]
+const stack = rows => rows.length === 1 ? rows[0] : rows.length === 2 ? ['⿱', ...rows] : rows.length === 3 ? ['⿳', ...rows] : ['⿱', rows[0], stack(rows.slice(1))]
