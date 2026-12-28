@@ -1,0 +1,71 @@
+import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { placed } from '../src/geometry.js'
+import constants from '../src/constants.json' with { type: 'json' }
+
+const ring = points => ({ ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]), light: Float64Array.from(points.flat()), heavy: Float64Array.from(points.flat()), width: [80, 80] })
+const box = (x0, y0, x1, y1) => ring([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+const hole = (x0, y0, x1, y1) => ring([[x0, y0], [x0, y1], [x1, y1], [x1, y0]])
+const GLYPHS = {
+  一: [box(50, 340, 950, 420)],
+  二: [box(150, 600, 850, 680), box(50, 60, 950, 140)],
+  三: [box(150, 700, 850, 780), box(200, 360, 800, 440), box(50, 0, 950, 80)],
+  冂: [ring([[100, -80], [180, -80], [180, 740], [820, 740], [820, -80], [900, -80], [900, 820], [100, 820]])],
+  𠃌: [ring([[100, 740], [820, 740], [820, -80], [900, -80], [900, 820], [100, 820]])],
+  且: [ring([[50, -80], [950, -80], [950, 0], [800, 0], [800, 820], [200, 820], [200, 0], [50, 0]]), hole(280, 520, 720, 740), hole(280, 260, 720, 440), hole(280, 0, 720, 180)],
+  艹: [box(50, 340, 950, 420), box(250, 100, 330, 700), box(670, 100, 750, 700)],
+}
+class Fixture extends Composer {
+  node(ch, region) {
+    const glyph = this.glyph(ch)
+    return [placed(glyph, glyph.box, region.slice(), 1, `glyph ${ch}`)]
+  }
+
+  glyph(ch) {
+    const contours = GLYPHS[ch]
+    if (!contours) return null
+    const xs = contours.flatMap(c => [...c.light].filter((_, i) => i % 2 === 0)), ys = contours.flatMap(c => [...c.light].filter((_, i) => i % 2))
+    return { contours, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
+  }
+}
+const composer = (options = {}) => new Fixture({ manifest: { constants, spelled: [], components: {} }, layout: null, rec: () => null, hosts: () => [], places: () => [], pending: () => false, missing: new Set() }, options)
+const REGION = [0, 0, 1000, 1000]
+const bars = (op, outer, inner, options) => composer(options).joinedBars(op, [outer, inner], REGION)
+const across = part => part.part.contours.map(c => { const xs = [...c.light].filter((_, i) => i % 2 === 0); return [Math.min(...xs), Math.max(...xs)] })
+
+test('三 in 冂 starts and ends inside the legs, evenly spaced', () => {
+  const [frame, crossing] = bars('⿵', '冂', '三'), [x0, , x1] = frame.target
+  expect(crossing.part.contours).toHaveLength(3)
+  for (const [from, to] of across(crossing)) {
+    expect(from).toBeGreaterThan(x0)
+    expect(from).toBeLessThan(x0 + 0.1 * (x1 - x0))
+    expect(to).toBeLessThan(x1)
+    expect(to).toBeGreaterThan(x1 - 0.1 * (x1 - x0))
+  }
+  const [a, b, c] = crossing.part.contours.map(k => k.light[1])
+  expect(a - b).toBeCloseTo(b - c, 6)
+})
+
+test('二 in 冂 is 冃 and is left alone; so is a frame that is excluded', () => {
+  expect(bars('⿵', '冂', '二')).toBeNull()
+  expect(bars('⿵', '冂', '三', { exclude: ['冂'] })).toBeNull()
+})
+
+test('二 in 𠃌 starts at the open side and ends in the leg', () => {
+  const [frame, crossing] = bars('⿹', '𠃌', '二')
+  for (const [from] of across(crossing)) expect(from).toBeCloseTo(frame.target[0], 6)
+})
+
+test('𠀃 is 且 with its rooms opened into one', () => {
+  const [stand] = composer().standFrame(REGION)
+  expect(stand.part.contours).toHaveLength(2)
+  expect([...stand.part.contours[1].light].sort((a, b) => a - b)).toEqual([0, 0, 280, 280, 720, 720, 740, 740])
+  expect(composer({ exclude: ['且'] }).standFrame(REGION)).toBeNull()
+})
+
+test('the bar of 艹 rises and leaves its stems room for two bars', () => {
+  const [grass, crossing] = bars('⿵', '艹', '二')
+  const top = Math.max(...grass.part.contours[0].light.filter((_, i) => i % 2))
+  expect(top).toBeGreaterThan(0.75 * grass.part.box[3])
+  expect(crossing.part.contours).toHaveLength(2)
+})

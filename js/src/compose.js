@@ -917,6 +917,18 @@ const BAR_REACH = 0.1
 const HELD_INSET = 0.6
 /** The same at the right, where a brush ends its bar in a raised knob. */
 const HELD_INSET_RIGHT = 0.8
+/** The frames whose bare bars run from leg to leg, and which bars: 三 in 冂 is the body of 具 and of the 月 of
+ *  前, 二 and 三 in 𠀃 those of 且 and 直, 二 in 𠃌 the half of 羽, 二 between the stems of 艹 the head of 甚.
+ *  二 in 冂 is 冃, whose bars stand free. */
+const JOINED_BARS = Object.freeze({ '⿵冂': '三', '⿵⺆': '三', '⿵𠔼': '三', '⿴𠀃': '二三', '⿹𠃌': '二', '⿵艹': '二' })
+/** The parts that start on the frame round them: 丁 on the sweep of 戊 (成), コ on the stem of 工 (巨). */
+const TOUCHING = new Set(['⿵戊丁', '⿷工コ'])
+/** The share of the height that stands over the bar of 艹 where it holds bars between its stems. */
+const GRASS_HEADS = 0.2
+/** The most a joined bar takes of the way from one bar to the next, as the fonts draw 眞. */
+const BAR_PITCH = 0.5
+/** The faces that end a bar in a triangle, which a bar running into a leg goes without. */
+const TRIANGLE_ENDS = new Set(['serif', 'woodblock'])
 /** The space between two frames in a row, as a share of a frame's width. */
 const FRAME_GAP = 0.24
 
@@ -2586,6 +2598,7 @@ export class Composer {
     this.interlocked = []
     this.joints = []
     /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
+    this.touched = new WeakSet()
     this.fallen = new WeakSet()
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
@@ -6622,7 +6635,7 @@ export class Composer {
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
       // So does the bar 艹 lays across them in 𠕁.
-      const hung = glyph ? null : node === '𦉫' ? this.barredFrame(node, region) : node === BAR_HELD ? this.heldFrame(region) : null
+      const hung = glyph ? null : node === '𦉫' ? this.barredFrame(node, region) : node === BAR_HELD ? this.heldFrame(region) : node === '𠀃' ? this.standFrame(region) : null
       if (hung) {
         if (this.separate) for (const part of hung.slice(1)) part.sameLeaf = true
         return hung
@@ -6795,6 +6808,8 @@ export class Composer {
       const sibling = this.formSibling(op, children, region, atRoot)
       if (sibling) return sibling
     }
+    const joined = this.joinedBars(op, children, region) ?? this.touchingInner(node, children, region, atRoot)
+    if (joined) return joined
     const quadrant = this.quadrantSurround(op, children, region)
     if (quadrant) return quadrant
     if (op in this.AXIS && ((this.beside.has(children) && children.every(child => isStroke(unwrapVariant(child))))
@@ -13323,6 +13338,112 @@ export class Composer {
     // The frames of one character (册) are one leaf, and so are the strokes that draw one frame.
     if (this.separate) drawn.forEach((parts, i) => parts.forEach((part, k) => { if (k || (i && found.whole)) part.sameLeaf = true }))
     return found.barsFirst ? [crossing, ...frames] : [...frames, crossing]
+  }
+
+  /** 𠀃 for a face without it: the face's own 且 with its rooms opened into one, or null where 且 is excluded
+   *  or not drawn as one outline round its rooms. */
+  standFrame(region) {
+    const glyph = this.excluded('且') ? null : this.glyph('且')
+    if (!glyph || glyph.contours.length < 2) return null
+    const boxes = glyph.contours.map(c => pointsBox(c.light)), whole = union(boxes)
+    const round = boxes.findIndex(b => b.every((v, i) => Math.abs(v - whole[i]) < 1))
+    if (round < 0) return null
+    const outline = glyph.contours[round], rooms = glyph.contours.filter((_, i) => i !== round)
+    // The four corners of all rooms together, by the same points in both weights.
+    const corner = (x, y) => {
+      let best = null
+      for (const c of rooms) for (let i = 0; i < c.light.length; i += 2) {
+        const reach = x * c.light[i] + y * c.light[i + 1]
+        if (!best || reach > best.reach) best = { reach, light: [c.light[i], c.light[i + 1]], heavy: [c.heavy[i], c.heavy[i + 1]] }
+      }
+      return best
+    }
+    const way = turn => turn.map(([x, y]) => corner(x, y))
+    const corners = way(contourArea(rooms[0]) < 0 ? [[-1, 1], [1, 1], [1, -1], [-1, -1]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+    const room = { ...rooms[0], ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]],
+      light: Float64Array.from(corners.flatMap(c => c.light)), heavy: Float64Array.from(corners.flatMap(c => c.heavy)) }
+    const part = derived(glyph, [outline, room])
+    return [placed(part, part.box, region, this.ink('且'), 'glyph 𠀃')]
+  }
+
+  /** Bare bars that run from leg to leg of the frame round them (`JOINED_BARS`), evenly under its top bar, or
+   *  null for any other enclosure. Each starts and ends in the middle of a leg at its own height, so that
+   *  it meets a slanted leg too. */
+  joinedBars(op, children, region) {
+    const [outer, inner] = children
+    if (children.length !== 2 || typeof outer !== 'string' || typeof inner !== 'string' || !JOINED_BARS[op + outer]?.includes(inner)) return null
+    if ([outer, inner, '一'].some(ch => this.excluded(ch))) return null
+    const bar = this.glyph('一'), frame = outer === '艹' ? this.raisedGrass(region) : this.node(outer, region)
+    if (!bar || !frame?.length) return null
+    // The legs are brought to their final width first, since the bars end inside them.
+    for (const part of frame) if (!part.stemStretched && (part.origin ?? '').startsWith('glyph ') && applyStemPreservingStretch(part, this.fontStyle)) part.stemStretched = true
+    const box = union(frame.map(p => p.target)), scale = Math.min(1, (box[2] - box[0]) / (region[2] - region[0]))
+    const thick = this.strokeWidth('冂', 1), leg = this.strokeWidth('冂', 0) * scale
+    const count = BAR_COUNTS[inner], foot = op === '⿴' ? box[1] + thick / 2 : box[1]
+    const head = outer === '艹' ? box[3] - GRASS_HEADS * (box[3] - box[1]) : box[3] - thick / 2
+    const [bx0, by0, bx1, by1] = bar.box
+    // As thin beside a 一 as the bars the face draws in 目, and thinner in a low frame.
+    const plainBar = this.excluded('目') || !this.glyph('目') ? this.strokeWidth('一', 1) : Math.min(this.strokeWidth('目', 1), this.strokeWidth('一', 1))
+    const thin = Math.min(plainBar, BAR_PITCH * (head - foot) / (count + 1)) / this.strokeWidth('一', 1)
+    const flat = TRIANGLE_ENDS.has(this.fontStyle)
+    const contours = []
+    for (let k = 1; k <= count; k++) {
+      const cy = head + (foot - head) * k / (count + 1), legs = inkAcross(frame, 1, cy)
+      if (!legs) return null
+      const from = op === '⿹' ? box[0] : legs[0] + leg / 2, to = legs[1] - leg / 2
+      const sx = (to - from) / Math.max(bx1 - bx0, 1), sy = thin * Math.min(1, Math.sqrt(sx))
+      const move = points => {
+        // The top of the bar left of its triangle.
+        const plain = flat ? Math.max(...points.filter((v, i) => i % 2 && points[i - 1] < bx0 + (bx1 - bx0) / 2)) : Infinity
+        const middle = flat ? (by0 + plain) / 2 : (by0 + by1) / 2
+        return points.map((v, i) => i % 2 ? cy + (Math.min(v, plain) - middle) * sy : from + (v - bx0) * sx)
+      }
+      for (const c of bar.contours) {
+        const baked = c.scaled ?? [1, 1]
+        contours.push({ ...c, light: move(c.light), heavy: move(c.heavy), scaled: [baked[0] * sx, baked[1] * sy],
+          ...(c.width ? { width: [c.width[0] * sx, c.width[1] * sy] } : {}) })
+      }
+    }
+    const bars = derived(bar, contours), crossing = placed(bars, bars.box, bars.box.slice(), this.ink('一'), 'glyph 一')
+    crossing.balanceBox = [bx0, bars.box[1], bx1, bars.box[3]]
+    crossing.lengthOnly = true
+    return [...frame, crossing]
+  }
+
+  /** 艹 with its bar raised to leave room between its stems, or null where the face draws none. A face that
+   *  writes 艹 as two crosses lends its 卄, which has one bar. */
+  raisedGrass(region) {
+    const barAt = glyph => glyph && inkAcross([placed(glyph, glyph.box, glyph.box)], 0, (glyph.box[0] + glyph.box[2]) / 2)
+    const written = ['艹', '卄'].find(ch => !this.excluded(ch) && barAt(this.glyph(ch)))
+    if (!written) return null
+    const glyph = this.glyph(written), across = barAt(glyph), [, y0, , y1] = glyph.box, h = y1 - y0
+    // What lies in the bar moves with it; the stems over and under it are drawn in and out.
+    const [low, high] = across, half = (high - low) / 2, middle = y1 - GRASS_HEADS * h
+    const over = (y1 - middle - half) / Math.max(y1 - high, 1), under = (middle - half - y0) / Math.max(low - y0, 1)
+    const raise = y => y >= high ? middle + half + (y - high) * over : y <= low ? middle - half - (low - y) * under : middle + y - (low + high) / 2
+    const move = points => points.map((v, i) => i % 2 ? raise(v) : v)
+    const part = derived(glyph, glyph.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })), glyph.box)
+    return [placed(part, part.box, region.slice(), this.ink(written), 'glyph 艹')]
+  }
+
+  /** An enclosure whose inner part starts on the frame (`TOUCHING`) or, at the foot of what 冂 holds, is a 丅
+   *  whose bar runs from leg to leg (鬲), laid out as any other and then drawn out to the middle of the leg it
+   *  meets; null for any other node. */
+  touchingInner(node, children, region, atRoot) {
+    if (node.note || this.touched.has(node) || children.length !== 2) return null
+    const [outer, inner] = children, crossed = node[0] === '⿵' && outer === '冂' && Array.isArray(inner) && !inner.note && inner[0] === '⿱' && inner.at(-1) === '丅'
+    if (!crossed && !(typeof outer === 'string' && typeof inner === 'string' && TOUCHING.has(node[0] + outer + inner))) return null
+    const spelled = [node[0], ...children]
+    this.touched.add(spelled)
+    const parts = this.drawNode(spelled, region, atRoot), last = parts.at(-1), frame = parts.slice(0, crossed ? 1 : -1)
+    if (!frame.length || last.flips?.length) return parts
+    const box = union(frame.map(p => p.target)), leg = this.strokeWidth('冂', 0) * Math.min(1, (box[2] - box[0]) / (region[2] - region[0]))
+    const [, y0, , y1] = last.target
+    const legs = inkAcross(frame, 1, inner === 'コ' ? (y0 + y1) / 2 : y1 - this.strokeWidth('冂', 1) / 2)
+    if (!legs) return parts
+    last.target[0] = Math.min(last.target[0], legs[0] + leg / 2)
+    if (crossed) last.target[2] = Math.max(last.target[2], legs[1] - leg / 2)
+    return parts
   }
 
   /** 𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill `region`. */
