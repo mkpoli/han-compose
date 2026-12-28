@@ -76,3 +76,23 @@ test('the white between bars is wider than a bar, and a frame too narrow for bar
   for (let k = 1; k < rows.length; k++) expect(rows[k][0] - rows[k - 1][1]).toBeGreaterThan(rows[k][1] - rows[k][0])
   expect(composer().joinedBars('⿵', ['冂', '三'], [0, 0, 50, 500])).toBeNull()
 })
+
+test('冂 gives up its hook only for 三 with a 一 right under it', () => {
+  const stand = (op, children) => {
+    const drawing = composer(), node = [op, ...children]
+    // Only the choice of the frame is asked for, so the stack is recorded instead of drawn.
+    let asked = null
+    drawing.node = drawn => { asked = JSON.stringify(drawn); return [] }
+    drawing.barredStand(node, children, REGION, true)
+    return asked
+  }
+  const barred = ['⿵', '冂', '三']
+  expect(stand('⿱', [barred, '一'])).toContain('𠀃')
+  expect(stand('⿳', [barred, '一', '八'])).toContain('𠀃')
+  // 同, 冏, 冃 on a 一, 三 in 冂 over another part, and 三 in 冂 under the 一.
+  expect(stand('⿵', ['冂', ['⿱', '一', '口']])).toBeNull()
+  expect(stand('⿵', ['冂', ['⿱', '儿', '口']])).toBeNull()
+  expect(stand('⿱', [['⿵', '冂', '二'], '一'])).toBeNull()
+  expect(stand('⿱', [barred, '八'])).toBeNull()
+  expect(stand('⿱', ['一', barred])).toBeNull()
+})
