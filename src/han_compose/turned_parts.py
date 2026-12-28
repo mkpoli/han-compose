@@ -12,13 +12,16 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from .compose import Placed
+    from .compose import Contour, Placed
 
 Box = tuple[float, float, float, float]
 
 #: The angle after ⿿ in whole degrees, at most a full turn. Source: 鹏鹏喵, 对于⿿这一IDS的补充, V1.0.2,
 #: 2024-07-02, slides 2 to 5; V1.0.1 writes `[45d]` where V1.0.2 has `[±45]`.
 ANGLE = re.compile(r"[-±]?(?:360|3[0-5][0-9]|[12]?[0-9]{1,2})d?", re.ASCII)
+
+#: Below this a share of a turn is none: 45 and 45 make a quarter.
+NONE = 1e-9
 
 #: The most a part turned by other than a quarter grows to fill its region.
 GROWN = 1.4
@@ -42,20 +45,51 @@ def turned_room(region: Box, angle: int) -> Box:
 
 @dataclass(frozen=True)
 class _Turn:
-    cos: float
-    sin: float
+    """A turn, and whatever mirrors lie between turns: `m` the turned axes, row by row, `middle` a point and
+    `to` where it goes, `size` how much is grown."""
+
+    m: tuple[float, float, float, float]
     middle: tuple[float, float]
     to: tuple[float, float]
     size: float = 1.0
 
     def points(self, points: np.ndarray) -> np.ndarray:
         dx, dy = points[:, 0] - self.middle[0], points[:, 1] - self.middle[1]
-        return np.stack([self.to[0] + (dx * self.cos + dy * self.sin) * self.size,
-                         self.to[1] + (dy * self.cos - dx * self.sin) * self.size], axis=1)
+        return np.stack([self.to[0] + (dx * self.m[0] + dy * self.m[1]) * self.size,
+                         self.to[1] + (dx * self.m[2] + dy * self.m[3]) * self.size], axis=1)
 
     def box(self, box: Box) -> Box:
         x0, y0, x1, y1 = box
         return _bounds([self.points(np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float))])
+
+    @property
+    def on_side(self) -> bool:
+        """Whether the turn lays the upright axis on its side."""
+        return abs(self.m[0]) < NONE
+
+    @property
+    def square(self) -> bool:
+        """Whether the turn keeps boxes boxes."""
+        return self.on_side or abs(self.m[1]) < NONE
+
+    def across(self, pair: tuple[float, float]) -> tuple[float, float]:
+        """What holds along each axis once turned: a part on its side exchanges them, one between mixes them."""
+        if self.on_side:
+            return pair[1], pair[0]
+        return pair if self.square else (math.sqrt(pair[0] * pair[1]),) * 2
+
+
+@dataclass(frozen=True, eq=False)
+class Upright:
+    """A turned contour as it stood before the turn, at the size it is turned at."""
+
+    light: np.ndarray
+    heavy: np.ndarray
+    scaled: tuple[float, float]
+    width: tuple[float, float] | None
+    turn: _Turn
+    #: The turned points: a contour moved since holds others.
+    drawn: np.ndarray
 
 
 def _bounds(rows: list[np.ndarray]) -> Box:
@@ -68,7 +102,7 @@ def _turn_about(region: Box, angle: int) -> _Turn:
     middle = ((region[0] + region[2]) / 2, (region[1] + region[3]) / 2)
     cos, sin = (((1, 0), (0, 1), (-1, 0), (0, -1))[angle // 90] if angle % 90 == 0
                 else (math.cos(math.radians(angle)), math.sin(math.radians(angle))))
-    return _Turn(cos, sin, middle, middle)
+    return _Turn((cos, sin, -sin, cos), middle, middle)
 
 
 def _seated(turn: _Turn, region: Box, bounds: Box) -> _Turn:
@@ -82,65 +116,89 @@ def _seated(turn: _Turn, region: Box, bounds: Box) -> _Turn:
                                         y - ((bounds[1] + bounds[3]) / 2 - y) * size))
 
 
-@dataclass(frozen=True, eq=False)
-class Upright:
-    """A turned contour as it stood before the turn, at the size it is turned at."""
+def _is_turned(p: Placed) -> bool:
+    """Whether every contour of a part is still where a turn left it."""
+    return bool(p.part.contours) and all(c.upright is not None and c.light is c.upright.drawn for c in p.part.contours)
 
-    light: np.ndarray
-    heavy: np.ndarray
-    scaled: tuple[float, float]
-    width: tuple[float, float] | None
-    turn: _Turn
-    quarter: bool
-    #: The turned points: a contour moved since holds others.
-    drawn: np.ndarray
+
+def mirrored(contour: Contour, light: np.ndarray, middle: tuple[float, float], axes: tuple[int, ...]) -> Upright | None:
+    """The upright state of `contour` once its points are reflected about `middle` along `axes` into `light`."""
+    u = contour.upright
+    if u is None or contour.light is not u.drawn:
+        return None
+    m, to = list(u.turn.m), list(u.turn.to)
+    for axis in axes:
+        m[2 * axis], m[2 * axis + 1] = -m[2 * axis], -m[2 * axis + 1]
+        to[axis] = 2 * middle[axis] - to[axis]
+    return replace(u, turn=replace(u.turn, m=tuple(m), to=tuple(to)), drawn=light)
+
+
+def _until_now(p: Placed) -> tuple[_Turn, list[tuple]]:
+    """A placed part as it stands before any turn, and the turn from there to where it is drawn: itself and
+    none, unless a turn inside this one has moved it."""
+    scale = p.scale
+    middle = ((p.target[0] + p.target[2]) / 2, (p.target[1] + p.target[3]) / 2)
+    inner = p.part.contours[0].upright.turn if _is_turned(p) else None
+    if inner is None or (not inner.square and abs(scale[0] / scale[1] - 1) > 1e-6):
+        light, heavy = (replace(p, weight=(w, w)).contours() for w in (0.0, 1.0))
+        return _Turn((1, 0, 0, 1), middle, middle), [
+            (thin, thick, _times(c.scaled, scale), _times(c.width, scale))
+            for c, thin, thick in zip(p.part.contours, light, heavy, strict=True)]
+    to = tuple(middle[k] + (inner.to[k] - (p.source[k] + p.source[k + 2]) / 2) * scale[k] for k in (0, 1))
+    along = (scale[1], scale[0]) if inner.on_side else scale
+    origin = np.array(inner.middle)
+    return replace(inner, to=to), [
+        (origin + (u.light - origin) * np.array(along), origin + (u.heavy - origin) * np.array(along),
+         _times(u.scaled, along), _times(u.width, along)) for u in (c.upright for c in p.part.contours)]
+
+
+def _times(pair: tuple[float, float] | None, by: tuple[float, float]) -> tuple[float, float] | None:
+    return None if pair is None else (pair[0] * by[0], pair[1] * by[1])
 
 
 def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
     """Turn the placed parts by `angle` degrees clockwise within the region, in place."""
-    quarter = angle % 180 == 90
     about = _turn_about(region, angle)
-    # Both masters where they are drawn.
-    drawn = [(replace(p, weight=(0.0, 0.0)).contours(), replace(p, weight=(1.0, 1.0)).contours()) for p in parts]
-    inked = [about.points(row) for light, _ in drawn for row in light]
-    turn = about if angle % 90 == 0 or not inked else _seated(about, region, _bounds(inked))
-
-    only = replace(turn, size=1.0)
-    middle = np.array(turn.middle)
-
-    def across(pair: tuple[float, float]) -> tuple[float, float]:
-        # A quarter turn exchanges the axes; any other angle mixes them.
-        if quarter:
-            return pair[1], pair[0]
-        return pair if angle % 90 == 0 else (math.sqrt(pair[0] * pair[1]),) * 2
-
-    for p, (light, heavy) in zip(parts, drawn, strict=True):
-        # Turned by a quarter a box stays a box; by any other angle the ink's own is closer.
-        box = turn.box(p.target) if angle % 90 == 0 or not light else _bounds([turn.points(row) for row in light])
-        scale = [s * turn.size for s in p.scale]
+    # Only what is seen is fitted into the region.
+    shown = [p for p in parts if not p.cut] or parts
+    rows = [about.points(row) for p in shown for row in replace(p, weight=(0.0, 0.0)).contours()]
+    outer = about if angle % 90 == 0 or not rows else _seated(about, region, _bounds(rows))
+    a, b, c, d = outer.m
+    size = (outer.size, outer.size)
+    for p in parts:
+        if not p.part.contours:
+            p.source = p.target = outer.box(p.target)
+            continue
+        inner, stood = _until_now(p)
+        e, f, g, h = inner.m
+        to = outer.points(np.array([inner.to], dtype=float))[0]
+        turn = _Turn((a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h), inner.middle, (float(to[0]), float(to[1])))
+        origin = np.array(inner.middle)
         contours = []
-        for c, thin, thick in zip(p.part.contours, light, heavy, strict=True):
-            width = None if c.width is None else (c.width[0] * scale[0], c.width[1] * scale[1])
-            scaled = (c.scaled[0] * scale[0], c.scaled[1] * scale[1])
-            points = turn.points(thin)
-            # Two quarter turns leave a part upright, or on its head.
-            upright = None if angle % 180 == 0 or (quarter and c.upright is not None and c.upright.quarter) else Upright(
-                middle + (thin - middle) * turn.size, middle + (thick - middle) * turn.size, scaled, width, only,
-                quarter, points)
-            contours.append(replace(c, light=points, heavy=turn.points(thick), weigh=None, scaled=across(scaled),
-                                    width=None if width is None else across(width), upright=upright))
+        for contour, (thin, thick, scaled, width) in zip(p.part.contours, stood, strict=True):
+            light, heavy = origin + (thin - origin) * outer.size, origin + (thick - origin) * outer.size
+            scaled, width, drawn = _times(scaled, size), _times(width, size), turn.points(light)
+            contours.append(replace(contour, light=drawn, heavy=turn.points(heavy), weigh=None, scaled=turn.across(scaled),
+                                    width=None if width is None else turn.across(width),
+                                    upright=Upright(light, heavy, scaled, width, turn, drawn)))
+        if p.balance_box is not None:
+            room = _carried(p.balance_box, p.source, p.target)
+            # Half the room a stroke is weighted in, as it stands upright.
+            along = (p.scale[1], p.scale[0]) if inner.on_side else p.scale
+            p.balance_half = _times(_times(p.balance_half, along) if p.balance_half is not None
+                                    else ((room[2] - room[0]) / 2, (room[3] - room[1]) / 2), size)
+            p.balance_box = outer.box(room)
+        # Turned by quarters a box stays a box; by any other angle the ink's own is closer.
+        p.source = p.target = outer.box(p.target) if outer.square else _bounds([c.light for c in contours])
         p.part = type(p.part)(contours)
-        if p.balance_box is not None and light:
-            p.balance_box = _bounds([turn.points(row) for row in light])
-        p.source = p.target = box
-        p.spans = None
-        if quarter:
+        if outer.on_side:
             p.weight = (p.weight[1], p.weight[0])
 
 
-def _is_turned(p: Placed) -> bool:
-    """Whether every contour of a part is still where the turn left it."""
-    return bool(p.part.contours) and all(c.upright is not None and c.light is c.upright.drawn for c in p.part.contours)
+def _carried(box: Box, source: Box, target: Box) -> Box:
+    """`box` moved as `source` moves into `target`."""
+    scale = [(target[k + 2] - target[k]) / max(source[k + 2] - source[k], 1) for k in (0, 1)]
+    return tuple(target[k % 2] + (v - source[k % 2]) * scale[k % 2] for k, v in enumerate(box))
 
 
 def balance_upright(placed: list[Placed], balance: Callable[[list[Placed]], None]) -> None:
@@ -153,30 +211,27 @@ def balance_upright(placed: list[Placed], balance: Callable[[list[Placed]], None
         if not _is_turned(p):
             views.append(p)
             continue
-        quarter = p.part.contours[0].upright.quarter
+        turn = p.part.contours[0].upright.turn
         contours = [replace(c, light=c.upright.light, heavy=c.upright.heavy, scaled=c.upright.scaled,
                             width=c.upright.width, weigh=None) for c in p.part.contours]
         source = _bounds([c.light for c in contours])
-        sx, sy = p.scale
-        scale = (sy, sx) if quarter else (math.sqrt(sx * sy),) * 2
+        scale = turn.across(p.scale)
         middle = ((source[0] + source[2]) / 2, (source[1] + source[3]) / 2)
         half = ((source[2] - source[0]) / 2 * scale[0], (source[3] - source[1]) / 2 * scale[1])
-        wide = None
-        if quarter and p.balance_box is not None:
-            x0, y0, x1, y1 = p.balance_box
-            wide = _round(middle, ((y1 - y0) / 2, (x1 - x0) / 2))
+        wide = _round(middle, p.balance_half) if p.balance_box is not None and p.balance_half is not None else None
         view = replace(p, part=type(p.part)(contours), source=source, target=_round(middle, half), balance_box=wide)
         views.append(view)
-        seen[n] = view, middle, half, quarter
+        seen[n] = view, middle, half, turn
     balance(views)
-    for n, (view, middle, half, quarter) in seen.items():
+    for n, (view, middle, half, turn) in seen.items():
         p = placed[n]
         # A lone stroke is brought to its width by its box.
         grown = tuple((view.target[k + 2] - view.target[k]) / 2 / half[k] if half[k] > 0 else 1.0 for k in (0, 1))
-        if quarter:
-            p.weight = (view.weight[1], view.weight[0])
+        if turn.square:
+            p.weight = turn.across(view.weight)
             x0, y0, x1, y1 = p.target
-            p.target = _round(((x0 + x1) / 2, (y0 + y1) / 2), ((x1 - x0) / 2 * grown[1], (y1 - y0) / 2 * grown[0]))
+            wide = turn.across(grown)
+            p.target = _round(((x0 + x1) / 2, (y0 + y1) / 2), ((x1 - x0) / 2 * wide[0], (y1 - y0) / 2 * wide[1]))
             continue
         # Between the axes neither master's growth lies along x or y: the part is weighted, then turned.
         contours = []

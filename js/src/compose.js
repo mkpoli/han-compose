@@ -117,7 +117,7 @@ import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, modifierAt, splitToneMarks, takesModifier, toneMarksAt, turnAngle } from './tree.js'
-import { balanceUpright, boxOf, turnInto, turnParts, turnedRoom } from './turned-parts.js'
+import { balanceUpright, boxOf, slotOf, turnInto, turnParts, turnedRoom } from './turned-parts.js'
 import { fullFormOf } from './full-forms.js'
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
@@ -4898,7 +4898,7 @@ export class Composer {
         const angle = turnAngle(node.note), from = out.length
         walk(kids[0], turnedRoom(region, angle), atRoot)
         const turn = turnInto(region, angle, out.slice(from).map(leaf => leaf.box))
-        for (const leaf of out.slice(from)) leaf.box = boxOf(turn, leaf.box)
+        for (const leaf of out.slice(from)) leaf.box = leaf.empty ? slotOf(turn, leaf.box) : boxOf(turn, leaf.box)
       } else if (op === MIRROR || op === ROTATE) {
         // About the region's centre, as `flipped` draws it: ⿾ mirrors each box, ⿿ turns it half round.
         const from = out.length
@@ -8121,11 +8121,17 @@ export class Composer {
     return valid ? { owners, split } : null
   }
 
-  /** Two identical reflections or half-turns restore the subtree, before lookup and layout. */
+  /** Two reflections restore the subtree, and turns in a row are one turn, before lookup and layout. */
   cancelTransforms(node) {
     if (!Array.isArray(node)) return node
     const kids = node.slice(1).map(child => this.cancelTransforms(child))
-    if ((node[0] === MIRROR || node[0] === ROTATE) && Array.isArray(kids[0]) && kids[0][0] === node[0] && !node.note && !kids[0].note) return kids[0][1]
+    if (node[0] === MIRROR && Array.isArray(kids[0]) && kids[0][0] === MIRROR) return kids[0][1]
+    if (node[0] === ROTATE) {
+      const inner = Array.isArray(kids[0]) && kids[0][0] === ROTATE ? kids[0] : null
+      const angle = (turnAngle(node.note) + (inner ? turnAngle(inner.note) : 0)) % 360, child = inner ? inner[1] : kids[0]
+      if (!angle) return child
+      return Object.assign([ROTATE, child], angle === 180 ? {} : { note: String(angle) })
+    }
     return Object.assign([node[0], ...kids], node.note ? { note: node.note } : {})
   }
 
@@ -16185,7 +16191,7 @@ const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node]
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
 const mapLeaves = (node, change) => typeof node === 'string' ? change(node)
-  : Array.isArray(node) ? [node[0], ...node.slice(1).map(part => mapLeaves(part, change))] : node
+  : Array.isArray(node) ? mapOperands(node, part => mapLeaves(part, change)) : node
 
 
 /** The widest neck, in units, a cross of a 艹 is parted from the strokes below it at: a little over

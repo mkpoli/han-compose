@@ -68,7 +68,7 @@ from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
-from .turned_parts import ANGLE, Upright, balance_upright, turn_angle, turn_parts, turned_room
+from .turned_parts import ANGLE, Upright, balance_upright, mirrored, turn_angle, turn_parts, turned_room
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -2341,6 +2341,8 @@ class Placed:
     fixed: bool = False
     #: The box of the whole glyph a stroke is weighted as part of, where its own is too narrow to weight.
     balance_box: Box | None = None
+    #: Half the width and height of that box as it stood before ⿿ turned the part by an angle.
+    balance_half: tuple[float, float] | None = None
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
@@ -4993,13 +4995,17 @@ class Composer:
         return renoded(node, (self._normalize_repeated_grids(child) for child in node[1:]))
 
     def _cancel_transforms(self, node: Node) -> Node:
-        """Cancel paired mirrors and half-turns before glyph lookup and layout."""
+        """Cancel paired mirrors, and make turns in a row one turn, before glyph lookup and layout."""
         if isinstance(node, str):
             return node
         kids = tuple(self._cancel_transforms(child) for child in node[1:])
-        if (node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0]
-                and not isinstance(node, Noted) and not isinstance(kids[0], Noted)):
-            return kids[0][1]
+        inner = kids[0] if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0] else None
+        if node[0] == "⿾" and inner is not None:
+            return inner[1]
+        if node[0] == "⿿":
+            angle = sum(turn_angle(n.note) if isinstance(n, Noted) else 180 for n in (node, inner) if n is not None) % 360
+            child = kids[0] if inner is None else inner[1]
+            return child if angle == 0 else ("⿿", child) if angle == 180 else Noted(("⿿", child), str(angle))
         return renoded(node, kids)
 
     def _standalone_expanded_overlay(self, node: Node) -> Node:
@@ -5888,6 +5894,8 @@ class Composer:
                 out = self._node(child, turned_room(region, angle), at_root)
                 self._stand_on_yen(child, out)
                 if angle:
+                    # The strokes that wait for their part's last box take the one they are turned in.
+                    fit_nested_host_chains(out)
                     turn_parts(out, region, angle)
                 return out
             out = self._node(child, region, at_root)
@@ -5899,7 +5907,9 @@ class Composer:
                     for axis in axes:
                         reflected[:, axis] = item.source[axis] + item.source[axis + 2] - reflected[:, axis]
                     return reflected
-                item.part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in item.part.contours])
+                middle = tuple((item.source[axis] + item.source[axis + 2]) / 2 for axis in (0, 1))
+                item.part = Part([replace(c, light=light, heavy=reflect(c.heavy), upright=mirrored(c, light, middle, axes))
+                                  for c in item.part.contours for light in (reflect(c.light),)])
                 target = list(item.target)
                 for axis in axes:
                     target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
