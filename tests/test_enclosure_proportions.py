@@ -250,3 +250,20 @@ def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
     assert asked == [("栽", "木"), ("哉", "口")]
     c._host_node = lambda char, tree, path: object()
     assert C.Composer._left_frames(c, "⿹", entries) == {}
+
+
+def test_of_the_frames_hosts_leave_the_closest_that_opens_far_enough_is_taken():
+    box, piece = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
+    rooms = {"虎": (200, 0, 1000, 350), "膚": (200, 0, 1000, 600), "慮": (200, 0, 1000, 300)}
+    c = SimpleNamespace(ink=lambda _: 1.0, _stretch=lambda a, b: 1.0,
+                        _room=lambda op, outer, region: rooms[outer[0].origin[-1]])
+
+    def take(names, held, left=True):
+        c._ranked = lambda *_: [((), C.Host(n, [piece], box, 0.0, left=left), 0) for n in names]
+        found = C.Composer._open_frame(c, "⿸", ["虍", "言"], box, held, box, True)
+        return found and found[0].char
+
+    assert take("虎膚", (300, 0, 900, 340)) == "虎"
+    assert take("虎膚", (300, 0, 900, 700)) == "膚"
+    assert take("慮虎", (300, 0, 900, 900)) == "虎"
+    assert take("膚", (300, 0, 900, 700), left=False) is None

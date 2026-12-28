@@ -2011,6 +2011,8 @@ TYPICAL_SHARE = 1 / 3
 #: As many frames are taken from what hosts leave (`_left_frames`), and no more than `FRAMES_READ`
 #: hosts are read for them.
 FRAMES_ENOUGH, FRAMES_READ = 3, 8
+#: A frame left by a host opens far enough where this share of the held part's box lies in its opening.
+FRAME_OPEN = 0.6
 #: A cut of 儿 is read from the width of its right stroke's foot, as a share of the region's ink.
 ER_SIZE = 40
 ER_RASTER = 64
@@ -2388,6 +2390,8 @@ class Host:
     whole: bool = False
     #: Operator of the host node (`⿰`, `⿺`, ...), when known.
     op: str = ""
+    #: Whether the piece is what the host leaves without the part it holds (`_left_frames`).
+    left: bool = False
 
 
 class _FittedEnclosure(list[Placed]):
@@ -4430,12 +4434,29 @@ class Composer:
             for char, held in hosts[:FRAMES_READ]:
                 left = self._memo(self._frames_left, (char, held), lambda char=char, held=held: self._frame_left(char, held))
                 if left is not None:
-                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op)
+                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op, left=True)
                     if len(found) == FRAMES_ENOUGH:
                         break
             if found:
                 break
         return found
+
+    def _open_frame(self, op: str, children: list[Node], box: Box, held: Box, region: Box, placed: bool) -> tuple[Host, int] | None:
+        """Of the frames hosts leave (`_left_frames`), the closest that opens as far as the box the part
+        it holds is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part
+        like 言."""
+        best, most = None, 0.0
+        for _, host, i in self._ranked(op, 0, children[0], children[1:], box, placed):
+            piece = host.pieces[i]
+            if not host.left or self._stretch(piece.box, box) > STRETCH:
+                continue
+            room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"learned {host.char}")], region)
+            share = _within(held, room) if room is not None else 0.0
+            if share >= FRAME_OPEN:
+                return host, i
+            if share > most:
+                best, most = (host, i), share
+        return best
 
     def _stacked_frames(self, op: str, written: str) -> list[tuple[str, str]]:
         """The hosts that write a frame's head over the rest of it, each with the part it holds: 屵 is 山
@@ -6306,6 +6327,8 @@ class Composer:
                     _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
+            if i == 0 and part is not None and part[0].left and len(boxes) > 1:
+                part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
             if part is not None and child == "円" and self._yen_fits(box):
                 part = None
             if (part is None and child == "円" and op == "⿱" and i == 1 and region is None and self.font.own("靑")
