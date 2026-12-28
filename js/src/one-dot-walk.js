@@ -39,3 +39,10 @@ export function oneDotWalk(part) {
     .filter((_, i) => i !== lower)
   return { ...makePart(contours, part.box), ...(part.reverse ? { reverse: true } : {}) }
 }
+
+/** Leaves one dot to the walk of `parts`, a walk and what it holds. The walk comes first; the strokes of what it
+ *  holds are never its dots. */
+export function seatOneDot(parts) {
+  const single = parts[0]?.part?.contours?.length > 2 ? oneDotWalk(parts[0].part) : null
+  if (single) parts[0] = { ...parts[0], part: single }
+}

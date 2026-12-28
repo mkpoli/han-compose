@@ -11,8 +11,6 @@ import numpy as np
 
 #: The walk with one dot.
 ONE_DOT_WALK = "⻌"
-#: The walks of the radicals supplement.
-WALKS = ("⻌", "⻍", "⻎")
 #: What makes a contour a dot of the walk, as shares of the walk's width and height: where it may start and end
 #: from the left, how tall it may be, and how high over the foot of the sweep it stands.
 START, END, TALL, OVER = 0.22, 0.4, 0.36, 0.35
@@ -50,3 +48,10 @@ def one_dot_walk(part):
     dot = part.contours[upper]
     moved = replace(dot, light=dot.light + shift, heavy=dot.heavy + shift, width=dot.width, weigh=None)
     return type(part)([moved if i == upper else c for i, c in enumerate(part.contours) if i != lower])
+
+
+def seat_one_dot(parts: list) -> None:
+    """Leaves one dot to the walk of `parts`, a walk and what it holds. The walk comes first; the strokes of
+    what it holds are never its dots."""
+    if parts and (single := one_dot_walk(parts[0].part)) is not None:
+        parts[0] = replace(parts[0], part=single)

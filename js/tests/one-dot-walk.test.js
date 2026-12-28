@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { oneDotWalk, walkDots } from '../src/one-dot-walk.js'
+import { oneDotWalk, seatOneDot, walkDots } from '../src/one-dot-walk.js'
 
 const rect = (x0, y0, x1, y1) => ({ ops: [], light: [x0, y0, x1, y0, x1, y1, x0, y1], heavy: [x0, y0, x1, y0, x1, y1, x0, y1] })
 const sweep = rect(0, 0, 1000, 400), upper = rect(40, 800, 200, 900), lower = rect(0, 600, 160, 700), held = rect(400, 200, 900, 950)
@@ -19,4 +19,15 @@ test('one dot is left halfway between the two, and the box of the part stays', (
 test('a walk with one dot, and a drawing without a sweep, are left as they are', () => {
   expect(oneDotWalk({ contours: [sweep, upper, held], box: [0, 0, 1000, 950] })).toBeNull()
   expect(walkDots([[0, 0, 100, 900], [900, 0, 1000, 900]])).toBeNull()
+})
+
+test('the strokes of the held part are never taken for the dots of the walk', () => {
+  const water = { part: { contours: [sweep, upper, lower], box: [0, 0, 1000, 900] } }
+  const single = [{ part: { contours: [sweep, upper], box: [0, 0, 1000, 900] } }, water]
+  seatOneDot(single)
+  expect(single[1]).toBe(water)
+  expect(single[1].part.contours).toHaveLength(3)
+  const double = [water, water]
+  seatOneDot(double)
+  expect(double.map(p => p.part.contours.length)).toEqual([2, 3])
 })

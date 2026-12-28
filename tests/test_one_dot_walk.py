@@ -1,7 +1,7 @@
 import numpy as np
 
 from han_compose import compose
-from han_compose.one_dot_walk import one_dot_walk, walk_dots
+from han_compose.one_dot_walk import one_dot_walk, seat_one_dot, walk_dots
 
 OPS = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
 
@@ -25,3 +25,14 @@ def test_one_dot_is_left_halfway_between_the_two():
     assert tuple(part.contours[1].light[0]) == tuple(part.contours[1].heavy[0]) == (20, 700)
     assert tuple(UPPER.light[0]) == (40, 800)
     assert one_dot_walk(compose.Part([SWEEP, UPPER, HELD])) is None
+
+
+def test_the_strokes_of_the_held_part_are_never_taken_for_the_dots_of_the_walk():
+    box = (0, 0, 1000, 950)
+    water = compose.Placed(compose.Part([SWEEP, UPPER, LOWER]), box, box)
+    single = [compose.Placed(compose.Part([SWEEP, UPPER]), box, box), water]
+    seat_one_dot(single)
+    assert single[1] is water
+    double = [water, water]
+    seat_one_dot(double)
+    assert [len(p.part.contours) for p in double] == [2, 3]
