@@ -71,6 +71,8 @@ it('thickens the letters of a stack to the weight of a letter drawn whole', asyn
     }
     return 2 * Math.abs(area) / length
   }
+  const stack = (await compose(source(), '⿳ㄑㄧㄥ')).parts.map(stroke)
+  expect(Math.max(...stack) / Math.min(...stack)).toBeLessThan(1.3)
   const [whole] = (await compose(source(), 'ㄇ')).parts
   for (const part of (await compose(source(), '⿳ㄇㄧㄇ')).parts.filter(part => part.origin === 'glyph ㄇ')) {
     expect(stroke(part)).toBeGreaterThan(0.55 * stroke(whole))

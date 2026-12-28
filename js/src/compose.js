@@ -147,6 +147,8 @@ const LAYOUT_ALIASES = Object.freeze({
   '\uF101': '癶',
   '&X-00021;': '癶',
   '{21}': '癶',
+  // No character is written with ㄧ: it is laid out as the bars it looks like.
+  'ㄧ': '二',
 })
 /** Each positional form, the bases it is written for and where (朩 → [[木, B]]), in the table's order. */
 const FORM_PLACES = new Map()
@@ -260,6 +262,33 @@ const isHangulSyllable = part => {
 
 /** Whether `part` is one Bopomofo letter. @param {string | any[]} part */
 const isBopomofoLetter = part => typeof part === 'string' && /^[\u3105-\u312F\u31A0-\u31BF]$/u.test(part)
+/** How near a letter's stroke comes to the stroke of the Han parts beside it, and the power of the
+ *  face's own contrast (its 一 over its 丨) it follows: a letter has one stroke width, and beside Han
+ *  parts with thin horizontals it is drawn lighter than their uprights. */
+const LETTER_STROKE = 0.9, LETTER_CONTRAST = 0.15
+/** The share of its box a letter fills before its stroke is lightened to keep its white open. */
+const LETTER_FULL = 0.5
+/** The stroke width a part is drawn with, from its area and the length of its outline: a stroke of
+ *  width w over a net of lines with e more ends than loops covers w × (half its outline − e × w).
+ *  `length` is the half outline, the weight of the part in a mean. @param {any} part */
+export function drawnStroke(part) {
+  let area = 0, half = 0
+  const areas = groupRings([part]).map(ring => {
+    let sum = 0
+    for (let i = 0; i < ring.length; i += 2) {
+      const next = (i + 2) % ring.length
+      sum += (ring[i] * ring[next + 1] - ring[next] * ring[i + 1]) / 2
+      half += Math.hypot(ring[next] - ring[i], ring[next + 1] - ring[i + 1]) / 2
+    }
+    area += sum
+    return sum
+  })
+  const outer = Math.sign(areas.reduce((most, a) => Math.abs(a) > Math.abs(most) ? a : most, 0))
+  const ends = areas.reduce((sum, a) => sum + Math.sign(a) * outer, 0)
+  area = Math.abs(area)
+  const width = ends ? (half - Math.sqrt(Math.max(0, half * half - 4 * ends * area))) / (2 * ends) : area / half
+  return { width, length: half, area }
+}
 /** Whether `parts` spell one Bopomofo syllable: 一 beside a letter is the ㄧ it looks like. @param {(string | any[])[]} parts */
 const isBopomofoSyllable = parts => parts.some(isBopomofoLetter) && parts.every(part => part === '一' || isBopomofoLetter(part))
 
@@ -7332,7 +7361,7 @@ export class Composer {
     const wide = width * 0.60, cx = (x0 + x1) / 2
     return children.flatMap((child, i) => {
       const top = y1 - (slot - tall) / 2 - i * slot
-      return this.node(child, [cx - wide / 2, top - tall, cx + wide / 2, top])
+      return this.node(child === '一' ? 'ㄧ' : child, [cx - wide / 2, top - tall, cx + wide / 2, top])
     })
   }
 
@@ -16779,6 +16808,37 @@ export class Composer {
     if (C.PART_SPREAD) this.even(drawn, C.PART_SPREAD)
     for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
       if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
+    }
+    this.matchLetters(group)
+  }
+
+  /** Bopomofo letters brought to the stroke of the Han parts beside them (`Composer._match_letters`).
+   *  A letter is a few long strokes, often slanted: the law a Han part's stems follow leaves it light
+   *  or heavy, so its weight is worked out from the stroke it is drawn with. */
+  matchLetters(group) {
+    const inked = group.filter(p => p.empty === undefined && p.part?.contours?.length)
+    const isLetter = p => /^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin ?? '')
+    const letters = inked.filter(p => isLetter(p) && !p.fixed)
+    if (!letters.length) return
+    const han = inked.filter(p => !isLetter(p))
+    const strokes = (han.length ? han : letters).map(drawnStroke)
+    const total = strokes.reduce((sum, s) => sum + s.length, 0)
+    const common = strokes.reduce((sum, s) => sum + s.width * s.length, 0) / total
+      * (han.length ? LETTER_STROKE * Math.min(1, this.stem0[1][0] / this.stem0[0][0]) ** LETTER_CONTRAST : 1)
+    for (const p of letters) {
+      const [x0, y0, x1, y1] = p.target, room = Math.min(x1 - x0, y1 - y0) > 3 * common ? (x1 - x0) * (y1 - y0) : Infinity
+      // The box a letter of this stroke would fill: its lines keep their length as they widen.
+      const { width, area } = drawnStroke(p)
+      const goal = common * Math.min(1, Math.sqrt(LETTER_FULL * room * width / (area * common)))
+      const at = w => { p.weight = [w, w]; return drawnStroke(p).width }
+      let [low, high] = [0, 1], [light, heavy] = [at(low), at(high)]
+      const [least, most] = heavy > light ? [-0.6, this.C.WEIGHT_GROWTH] : [-this.C.WEIGHT_GROWTH, 0.6]
+      for (let step = 0; step < 3 && Math.abs(heavy - light) > 0.01; step++) {
+        const next = Math.min(most, Math.max(least, low + (goal - light) * (high - low) / (heavy - light)))
+        if (next === high) break
+        ;[low, light, high, heavy] = [high, heavy, next, at(next)]
+      }
+      p.weight = [high, high]
     }
   }
 

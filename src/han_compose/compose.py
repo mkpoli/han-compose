@@ -1753,7 +1753,8 @@ class Font:
             grow = [stroke * (heavy / light - 1) / 2 for light, heavy in self.stem]
             sign = -1 if _ink_on_left(contours) else 1
             rings = _rings(contours, [c.light for c in contours], steps=4)
-            return grow_spine_aware(contours, rings, (sign * grow[0], sign * grow[1]), (stroke, stroke)), (stroke, stroke)
+            heavy = grow_spine_aware(contours, rings, (sign * grow[0], sign * grow[1]), (stroke, stroke))
+            return [_eased(c.light, points) for c, points in zip(contours, heavy, strict=True)], (stroke, stroke)
         if ratio is not None:
             density = sum(c.length for c in contours)
             width = tuple(ratio[axis] * self.width(density, axis) for axis in (0, 1))
@@ -1781,6 +1782,60 @@ class Font:
             heavy = [np.column_stack([points[:, 0], _grown(c.light, (0.0, self.grow_y))[:, 1]])
                      for c, points in zip(contours, heavy, strict=True)]
         return heavy, width
+
+
+#: How near a letter's stroke comes to the stroke of the Han parts beside it (`Composer._match_letters`),
+#: and the power of the face's own contrast (its 一 over its 丨) it follows: a letter has one stroke
+#: width, and beside Han parts with thin horizontals it is drawn lighter than their uprights.
+LETTER_STROKE, LETTER_CONTRAST = 0.9, 0.15
+#: The share of its box a letter fills before its stroke is lightened to keep its white open.
+LETTER_FULL = 0.5
+
+
+def _drawn_stroke(part: Placed) -> tuple[float, float, float]:
+    """The stroke width a part is drawn with, from its area and the length of its outline, half
+    that length, the weight of the part in a mean, and the area. A stroke of width w over a net of lines with e
+    more ends than loops covers w × (half its outline − e × w)."""
+    areas, half = [], 0.0
+    for ring in _rings(part.part.contours, part.contours()):
+        after = np.roll(ring, -1, axis=0)
+        areas.append(float((ring[:, 0] * after[:, 1] - after[:, 0] * ring[:, 1]).sum()) / 2)
+        half += float(np.hypot(*(after - ring).T).sum()) / 2
+    outer = np.sign(max(areas, key=abs))
+    ends, area = int(sum(np.sign(a) * outer for a in areas)), abs(sum(areas))
+    if not ends:
+        return area / half, half, area
+    return (half - math.sqrt(max(0.0, half * half - 4 * ends * area))) / (2 * ends), half, area
+
+
+def _eased(light: np.ndarray, heavy: np.ndarray, rounds: int = 200) -> np.ndarray:
+    """`heavy` with the moves of neighbouring points brought together until no edge of the outline can
+    turn back at any weight a part is drawn at, from -0.6 to `WEIGHT_GROWTH`: along itself an edge
+    loses at most 0.3 of its length and gains at most all of it, and across itself it moves by at
+    most half. A brush outline has edges far shorter than its stroke, whose ends would cross."""
+    out = (heavy - light).astype(float)
+    n = len(light)
+    for _ in range(rounds):
+        worst = 0.0
+        for a in range(n):
+            b = (a + 1) % n
+            edge = light[b] - light[a]
+            length = float(np.hypot(*edge))
+            move = out[b] - out[a]
+            if length < 1e-6:
+                kept = np.zeros(2)
+            else:
+                way = edge / length
+                side = np.array([-way[1], way[0]])
+                kept = (way * np.clip(move @ way, -0.3 * length, length)
+                        + side * np.clip(move @ side, -0.5 * length, 0.5 * length))
+            change = (move - kept) / 2
+            worst = max(worst, float(np.abs(change).max()))
+            out[a] += change
+            out[b] -= change
+        if worst < 0.05:
+            break
+    return light + out
 
 
 def _mean_stroke(contours: list[Contour]) -> float:
@@ -5650,7 +5705,7 @@ class Composer:
         tall, out = slot * 0.88, []
         for i, letter in enumerate(letters):
             top = y1 - (slot - tall) / 2 - i * slot
-            out.extend(self._node(letter, (middle - wide / 2, top - tall, middle + wide / 2, top)))
+            out.extend(self._node("ㄧ" if letter == "一" else letter, (middle - wide / 2, top - tall, middle + wide / 2, top)))
         return out
 
     def _balance(self, placed: list[Placed]) -> None:
@@ -5721,6 +5776,42 @@ class Composer:
                     weight = list(p.weight)
                     weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
                     p.weight = (weight[0], weight[1])
+        self._match_letters(placed)
+
+    def _match_letters(self, placed: list[Placed]) -> None:
+        """Bopomofo letters brought to the stroke of the Han parts beside them. A letter is a few
+        long strokes, often slanted: the law a Han part's stems follow leaves it light or heavy, so
+        its weight is worked out from the stroke it is drawn with."""
+        inked = [p for p in placed if p.part.contours and not p.cut]
+        is_letter = lambda p: p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:])
+        letters = [p for p in inked if is_letter(p) and not p.fixed]
+        if not letters:
+            return
+        han = [p for p in inked if not is_letter(p)]
+        strokes = [_drawn_stroke(p) for p in han or letters]
+        common = sum(w * n for w, n, _ in strokes) / sum(n for _, n, _ in strokes)
+        if han:
+            common *= LETTER_STROKE * min(1.0, self.font.stem[1][0] / self.font.stem[0][0]) ** LETTER_CONTRAST
+        for p in letters:
+            w, h = p.target[2] - p.target[0], p.target[3] - p.target[1]
+            room = w * h if min(w, h) > 3 * common else math.inf
+            # The box a letter of this stroke would fill: its lines keep their length as they widen.
+            width, _, area = _drawn_stroke(p)
+            goal = common * min(1.0, math.sqrt(LETTER_FULL * room * width / (area * common)))
+            def at(w: float) -> float:
+                p.weight = (w, w)
+                return _drawn_stroke(p)[0]
+            low, high = 0.0, 1.0
+            light, heavy = at(low), at(high)
+            least, most = (-0.6, WEIGHT_GROWTH) if heavy > light else (-WEIGHT_GROWTH, 0.6)
+            for _ in range(3):
+                if abs(heavy - light) <= 0.01:
+                    break
+                following = min(most, max(least, low + (goal - light) * (high - low) / (heavy - light)))
+                if following == high:
+                    break
+                low, light, high, heavy = high, heavy, following, at(following)
+            p.weight = (high, high)
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
