@@ -4318,6 +4318,7 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      if (!this.partial) keepInside(out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -15980,6 +15981,25 @@ function peakOf(group) {
   for (const part of group) for (const points of drawnContours(part))
     for (let k = 0; k < points.length; k += 2) if (points[k + 1] > top) { top = points[k + 1]; x = points[k] }
   return x
+}
+
+/** How far inside the picture a drawing that ran over its edge ends, in em units. */
+const EDGE_CLEAR = 4
+/** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
+ *  place its font gives it. */
+function keepInside(parts) {
+  const inked = parts.filter(part => part.part?.contours.length)
+  if (inked.length < 2) return
+  const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
+  for (const axis of [0, 1]) if (box[axis] < EM_BOX[axis] || box[axis + 2] > EM_BOX[axis + 2]) {
+    room[axis] = Math.max(box[axis], EM_BOX[axis] + EDGE_CLEAR)
+    room[axis + 2] = Math.min(box[axis + 2], EM_BOX[axis + 2] - EDGE_CLEAR)
+  }
+  if (room.every((edge, at) => edge === box[at])) return
+  for (const part of parts) {
+    part.target = mapped(part.target, box, room)
+    if (part.flips) part.flips = part.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], box, room).slice(0, 2) }))
+  }
 }
 
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or
