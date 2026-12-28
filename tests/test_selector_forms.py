@@ -24,7 +24,7 @@ class Font:
 def composer_of(held: list[str], exclude: frozenset[str] = frozenset(), named: dict[str, str] | None = None) -> compose.Composer:
     composer = compose.Composer.__new__(compose.Composer)
     composer.font, composer.exclude = Font(held), exclude
-    composer.by_sequence, composer.spelled = named or {}, set()
+    composer.by_sequence, composer.spelled, composer.sequences = named or {}, set(), {}
     return composer
 
 
@@ -124,6 +124,15 @@ def test_a_brush_style_does_not_build_a_form_with_a_sans_part() -> None:
     assert not composer._sans_part("learned 又")
     # A frame with a Sans part inside stays whole, so that it is refused.
     assert composer._forms_written_out("凶\U000e0102") == "凶\U000e0102"
+
+
+def test_a_sans_outline_deep_in_a_frame_is_found() -> None:
+    composer = composer_of(["凵", "木", "甲"])
+    composer.font.sans = lambda char: char == "甲"
+    composer.sequences = {"又": "⿰木甲"}
+    assert composer._forms_written_out("凶\U000e0102") == "凶\U000e0102"
+    composer.sequences = {"又": "⿰木木"}
+    assert composer._forms_written_out("凶\U000e0102") == ("⿶", "凵", "又")
 
 
 def test_the_sans_fallback_of_a_brush_style_is_known() -> None:

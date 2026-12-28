@@ -5045,8 +5045,20 @@ class Composer:
             added = {key(tree)} - self.spelled
             self.spelled, self._form_spelled = self.spelled | added, self._form_spelled | added
         written = self._forms_written_out(tree)
-        sans = any(self._sans_part(f"glyph {leaf}") for leaf in _leaves(tree))
-        return written if tree[0] in COVERING and not sans else node
+        return written if tree[0] in COVERING and not self._reaches_sans(tree) else node
+
+    def _reaches_sans(self, node: Node, seen: frozenset[str] = frozenset()) -> bool:
+        """Whether a part of `node`, or of the sequences its parts are drawn from, has only a Sans outline.
+        A single stroke in such a sequence does not count: the part is mostly cut whole from another
+        character (𡈼 from 采)."""
+        if isinstance(node, tuple):
+            return any(self._reaches_sans(child, seen) for child in node[1:])
+        if node in seen or seen and _is_stroke(node):
+            return False
+        if self._sans_part(f"glyph {node}"):
+            return True
+        sequence = None if self.font.glyph(node) is not None else _forms_of(self.font).get(node, self.sequences.get(node))
+        return sequence is not None and self._reaches_sans(parse(sequence), seen | {node})
 
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""

@@ -4148,8 +4148,7 @@ export class Composer {
     const tree = this.parse(seq)
     // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
     // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
-    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0])
-      || tree.slice(1).some(part => typeof part === 'string' && this.rec(part)?.G && this.sansGlyph(part)))) return node
+    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]) || this.reachesSans(tree))) return node
     return this.writtenOut(tree, new Set([...seen, node]))
   }
 
@@ -4157,6 +4156,17 @@ export class Composer {
   sansPart(part) {
     const [, text] = /(?:^| )glyph (\S+)$/.exec(part.origin ?? '') ?? []
     return !!text && this.sansGlyph(text)
+  }
+
+  /** Whether a part of `node`, or of the sequences its parts are drawn from, has only a Sans outline.
+   *  A single stroke in such a sequence does not count: the part is mostly cut whole from another
+   *  character (𡈼 from 采). */
+  reachesSans(node, seen = new Set()) {
+    if (Array.isArray(node)) return node.slice(1).some(part => this.reachesSans(part, seen))
+    if (typeof node !== 'string' || seen.has(node) || seen.size && isStroke(node)) return false
+    if (this.rec(node)?.G) return this.sansGlyph(node)
+    const seq = this.sequenceOf(node)
+    return !!seq && this.reachesSans(this.parse(seq), new Set([...seen, node]))
   }
 
   /** Whether a brush face has no outline of its own for `text`. */
