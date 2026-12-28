@@ -68,7 +68,7 @@ from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
-from .turned_parts import ANGLE, Upright, balance_upright, mirrored, turn_angle, turn_parts, turned_room
+from .turned_parts import ANGLE, Upright, balance_upright, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -5897,6 +5897,7 @@ class Composer:
                     # The strokes that wait for their part's last box take the one they are turned in.
                     fit_nested_host_chains(out)
                     turn_parts(out, region, angle)
+                    self._spaced = turned_spacing(self._spaced, out, angle)
                 return out
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)

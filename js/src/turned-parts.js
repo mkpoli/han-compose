@@ -17,7 +17,7 @@ export function turnedRoom(region, angle) {
   return [x - (y1 - y0) / 2, y - (x1 - x0) / 2, x + (y1 - y0) / 2, y + (x1 - x0) / 2]
 }
 
-/** A turn, and whatever mirrors lie between turns: `m` the turned axes, row by row, `from` a point and `to`
+/** A turn, and whatever mirrors and stretches lie between turns: `m` the turned axes, row by row, `from` a point and `to`
  *  where it goes, `size` how much is grown.
  *  @typedef {{ m: number[], size: number, from: number[], to: number[] }} Turn */
 /** A point turned. @param {Turn} turn @param {number} x @param {number} y @returns {[number, number]} */
@@ -32,9 +32,13 @@ function turnedPoints(turn, row) {
   return out
 }
 /** Whether a turn lays the upright axis on its side. @param {Turn} turn */
-const onSide = turn => Math.abs(turn.m[0]) < NONE
+const onSide = ({ m }) => Math.abs(m[0]) < NONE && Math.abs(m[3]) < NONE
 /** Whether a turn keeps boxes boxes. @param {Turn} turn */
-const isSquare = turn => onSide(turn) || Math.abs(turn.m[1]) < NONE
+const isSquare = turn => onSide(turn) || Math.abs(turn.m[1]) < NONE && Math.abs(turn.m[2]) < NONE
+
+/** What holds along each axis once turned: a part on its side exchanges them, one between mixes them.
+ *  @param {Turn} turn @param {number[]} v */
+const across = (turn, v) => onSide(turn) ? [v[1], v[0]] : isSquare(turn) ? v : [Math.sqrt(v[0] * v[1]), Math.sqrt(v[0] * v[1])]
 
 /** The box round a box once turned. @param {Turn} turn @param {number[]} box */
 export const boxOf = (turn, [x0, y0, x1, y1]) => bounds([turnedPoints(turn, [x0, y0, x1, y0, x1, y1, x0, y1])])
@@ -84,17 +88,19 @@ const isTurned = p => p.part?.contours?.length > 0 && p.part.contours.every((/**
 
 /** A placed part as it stands before any turn, and the turn from there to where it is drawn: itself and
  *  none, unless a turn inside this one has moved it.
- *  @param {any} p @returns {{ turn: Turn, contours: any[] }} */
+ *  @param {any} p @returns {{ turn: Turn, contours: any[], scale: number[] }} */
 function untilNow(p) {
   const [sx, sy] = scaleOf(p), middle = [(p.target[0] + p.target[2]) / 2, (p.target[1] + p.target[3]) / 2]
   const inner = isTurned(p) ? /** @type {Turn} */ (p.part.contours[0].upright.turn) : null
-  if (!inner || !isSquare(inner) && Math.abs(sx / sy - 1) > 1e-6) {
+  if (!inner) {
     const light = drawnContours({ ...p, weight: [0, 0] }), heavy = drawnContours({ ...p, weight: [1, 1] })
-    return { turn: { m: [1, 0, 0, 1], size: 1, from: middle, to: middle }, contours: p.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => ({
+    return { turn: { m: [1, 0, 0, 1], size: 1, from: middle, to: middle }, scale: [sx, sy], contours: p.part.contours.map((/** @type {any} */ c, /** @type {number} */ k) => ({
       light: light[k], heavy: heavy[k], scaled: [(c.scaled?.[0] ?? 1) * sx, (c.scaled?.[1] ?? 1) * sy],
       width: c.width && [c.width[0] * sx, c.width[1] * sy] })) }
   }
-  const scale = onSide(inner) ? [sy, sx] : [sx, sy], m = inner.m.slice()
+  // A part between the axes that was stretched since keeps the stretch in its turned axes.
+  const mean = Math.sqrt(sx * sy), square = isSquare(inner), scale = onSide(inner) ? [sy, sx] : square ? [sx, sy] : [mean, mean]
+  const m = square ? inner.m.slice() : inner.m.map((v, i) => v * [sx, sy][i >> 1] / mean)
   const to = [0, 1].map(axis => middle[axis] + (inner.to[axis] - (p.source[axis] + p.source[axis + 2]) / 2) * [sx, sy][axis])
   for (const flip of p.flips ?? []) {
     if (flip.x) { m[0] = -m[0]; m[1] = -m[1]; to[0] = 2 * flip.about[0] - to[0] }
@@ -102,7 +108,7 @@ function untilNow(p) {
   }
   /** @param {ArrayLike<number>} row */
   const sized = row => Float64Array.from(row, (v, i) => inner.from[i % 2] + (v - inner.from[i % 2]) * scale[i % 2])
-  return { turn: { m, size: 1, from: inner.from, to }, contours: p.part.contours.map((/** @type {any} */ { upright: u }) => ({
+  return { turn: { m, size: 1, from: inner.from, to }, scale, contours: p.part.contours.map((/** @type {any} */ { upright: u }) => ({
     light: sized(u.light), heavy: sized(u.heavy), scaled: u.scaled.map((/** @type {number} */ v, /** @type {number} */ i) => v * scale[i]),
     width: u.width?.map((/** @type {number} */ v, /** @type {number} */ i) => v * scale[i]) })) }
 }
@@ -131,24 +137,21 @@ export function turnParts(parts, region, angle) {
 
 /** @param {any} p @param {Turn} outer */
 function turnPart(p, outer) {
-  const { turn: inner, contours: stood } = untilNow(p), back = runsBack(p), box = drawnBox(p), { size } = outer, { from } = inner
+  const { turn: inner, contours: stood, scale } = untilNow(p), back = runsBack(p), box = drawnBox(p), { size } = outer, { from } = inner
   const [a, b, c, d] = outer.m, [e, f, g, h] = inner.m
   const turn = { m: [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h], size: 1, from, to: at(outer, inner.to[0], inner.to[1]) }
   /** @param {ArrayLike<number>} row */
   const sized = row => Float64Array.from(row, (v, i) => from[i % 2] + (v - from[i % 2]) * size)
-  // A part on its side exchanges the axes; one between them mixes them.
-  /** @param {number[]} v */
-  const across = v => onSide(turn) ? [v[1], v[0]] : isSquare(turn) ? v : [Math.sqrt(v[0] * v[1]), Math.sqrt(v[0] * v[1])]
   const contours = p.part.contours.map((/** @type {any} */ contour, /** @type {number} */ k) => {
     const light = sized(stood[k].light), heavy = sized(stood[k].heavy), drawn = turnedPoints(turn, light)
     const scaled = stood[k].scaled.map((/** @type {number} */ v) => v * size), width = stood[k].width?.map((/** @type {number} */ v) => v * size)
-    return { ...contour, light: drawn, heavy: turnedPoints(turn, heavy), scaled: across(scaled), ...(width ? { width: across(width) } : {}),
+    return { ...contour, light: drawn, heavy: turnedPoints(turn, heavy), scaled: across(turn, scaled), ...(width ? { width: across(turn, width) } : {}),
       upright: { light, heavy, scaled, width, turn, drawn } }
   })
   if (p.balanceBox) {
     // The room a stroke is weighted in, half its width and height, as it stands upright.
-    const [sx, sy] = scaleOf(p), room = mapped(p.balanceBox, p.source, p.target)
-    p.balanceHalf = p.balanceHalf ? p.balanceHalf.map((/** @type {number} */ v, /** @type {number} */ i) => v * size * (onSide(inner) ? [sy, sx] : [sx, sy])[i])
+    const room = mapped(p.balanceBox, p.source, p.target)
+    p.balanceHalf = p.balanceHalf ? p.balanceHalf.map((/** @type {number} */ v, /** @type {number} */ i) => v * size * scale[i])
       : [(room[2] - room[0]) / 2 * size, (room[3] - room[1]) / 2 * size]
     p.balanceBox = boxOf(outer, room)
   }
@@ -163,6 +166,21 @@ function turnPart(p, outer) {
   if (p.leafParts) divideUpright(p)
 }
 
+/** The points between two masters. @param {ArrayLike<number>} light @param {ArrayLike<number>} heavy @param {number[]} weight */
+const mixed = (light, heavy, weight) => Float64Array.from(light, (v, k) => v + (heavy[k] - v) * weight[k % 2])
+
+/** A part as its weight is changed: a turned one stands upright, `turned` lays what comes of it back.
+ *  @param {any} p @returns {{ contours: any[], weight: number[], turned: (contours: any[]) => any[] } | null} */
+export function standing(p) {
+  if (!isTurned(p)) return null
+  const { turn, weight } = p.part.contours[0].upright
+  return {
+    contours: p.part.contours.map((/** @type {any} */ c) => ({ ...c, light: c.upright.light, heavy: c.upright.heavy, scaled: c.upright.scaled, width: c.upright.width })),
+    weight: weight ?? (onSide(turn) ? [p.weight[1], p.weight[0]] : p.weight),
+    turned: contours => contours.map(c => { const light = turnedPoints(turn, c.light); return { ...c, light, heavy: light } }),
+  }
+}
+
 /** The operands a part is divided into at the end are told apart on its upright outlines.
  *  @param {any} p */
 function divideUpright(p) {
@@ -170,13 +188,16 @@ function divideUpright(p) {
   p.leafPartsUpright = divide
   p.leafParts = (/** @type {any} */ part) => {
     if (!isTurned({ part })) return divide(part)
-    const { turn } = part.contours[0].upright
+    const { turn, weight } = part.contours[0].upright
     const stood = derived(part, part.contours.map((/** @type {any} */ c) => {
-      const { light, heavy, weighted, scaled, width } = c.upright
-      return { ...c, light: weighted ?? light, heavy: weighted ?? heavy, scaled, width, upright: undefined }
+      const { light, heavy, scaled, width } = c.upright
+      return { ...c, light, heavy, scaled, width, upright: undefined }
     }))
-    return divide(stood).map((/** @type {any[]} */ [piece, origin]) => [derived(part, piece.contours.map((/** @type {any} */ c) =>
-      ({ ...c, light: turnedPoints(turn, c.light), heavy: turnedPoints(turn, c.heavy) }))), origin])
+    return divide(stood).map((/** @type {any[]} */ [piece, origin]) => [derived(part, piece.contours.map((/** @type {any} */ c) => {
+      const { light, heavy, scaled = [1, 1], width } = c, drawn = turnedPoints(turn, weight ? mixed(light, heavy, weight) : light)
+      return { ...c, light: drawn, heavy: weight ? drawn : turnedPoints(turn, heavy), scaled: across(turn, scaled), ...(width ? { width: across(turn, width) } : {}),
+        upright: { light, heavy, scaled, width, turn, drawn, ...(weight ? { weight } : {}) } }
+    })), origin])
   }
 }
 
@@ -189,7 +210,7 @@ export function balanceUpright(group, balance) {
     const turn = /** @type {Turn} */ (p.part.contours[0].upright.turn), side = onSide(turn), square = isSquare(turn)
     const contours = p.part.contours.map((/** @type {any} */ c) => ({ ...c, light: c.upright.light, heavy: c.upright.heavy, scaled: c.upright.scaled, width: c.upright.width }))
     const source = bounds(contours.map((/** @type {any} */ c) => c.light)), [sx, sy] = scaleOf(p)
-    const scale = side ? [sy, sx] : square ? [sx, sy] : [Math.sqrt(sx * sy), Math.sqrt(sx * sy)]
+    const scale = across(turn, [sx, sy])
     const middle = [(source[0] + source[2]) / 2, (source[1] + source[3]) / 2]
     const half = [(source[2] - source[0]) / 2 * scale[0], (source[3] - source[1]) / 2 * scale[1]]
     /** @param {number[]} v */
@@ -215,11 +236,10 @@ export function balanceUpright(group, balance) {
     // Between the axes neither master's growth lies along x or y: the part is weighted, then turned.
     p.weight = [0, 0]
     p.part = derived(p.part, p.part.contours.map((/** @type {any} */ c) => {
-      const { light, heavy, turn } = c.upright
-      const weighted = Float64Array.from(light, (/** @type {number} */ v, /** @type {number} */ k) =>
-        middle[k % 2] + (v + (heavy[k] - v) * view.weight[k % 2] - middle[k % 2]) * grown[k % 2])
-      const drawn = turnedPoints(turn, weighted)
-      return { ...c, light: drawn, heavy: drawn, upright: { ...c.upright, weighted, drawn } }
+      /** @param {ArrayLike<number>} row */
+      const sized = row => Float64Array.from(row, (v, k) => middle[k % 2] + (v - middle[k % 2]) * grown[k % 2])
+      const light = sized(c.upright.light), heavy = sized(c.upright.heavy), drawn = turnedPoints(c.upright.turn, mixed(light, heavy, view.weight))
+      return { ...c, light: drawn, heavy: drawn, upright: { ...c.upright, light, heavy, weight: view.weight, drawn } }
     }), p.part.box)
   })
 }

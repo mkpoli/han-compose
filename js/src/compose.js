@@ -13538,6 +13538,11 @@ export class Composer {
     this.standOnYen(child, out)
     if (!angle) return out
     turnParts(out, region, angle)
+    // Neighbours kept apart stand along the other axis now, the first of two above or to the right of
+    // the second at 90; between the axes no gap is kept.
+    const turned = new Set(out)
+    this.spaced = this.spaced.flatMap(([axis, a, b]) => ![...a, ...b].every(p => turned.has(p)) ? [[axis, a, b]]
+      : angle % 90 ? [] : (axis === 0) === (angle === 90) ? [[1 - axis, a, b]] : [[1 - axis, b, a]])
     return out
   }
 

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from han_compose import compose
-from han_compose.turned_parts import balance_upright, mirrored, turn_angle, turn_parts, turned_room
+from han_compose.turned_parts import balance_upright, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 
 REGION = (0.0, 0.0, 100.0, 200.0)
 
@@ -60,3 +60,23 @@ def test_weighed_upright_through_a_mirror():
     balance_upright([p], lambda views: seen.extend(views))
     assert seen[0].part.contours[0].light is contour.upright.light
     np.testing.assert_allclose(p.part.contours[0].upright.turn.points(contour.upright.light), light)
+
+
+def test_a_stretch_stays_through_a_second_turn():
+    p = part([[0, 0], [200, 0], [200, 100], [0, 100]], (0, 50, 100, 150))
+    turn_parts([p], REGION, 45)
+    x0, y0, x1, y1 = p.target
+    p.target = (x0, y0, x1, y0 + (y1 - y0) * 1.5)
+    before = compose.replace(p, weight=(0.0, 0.0)).contours()[0]
+    turn_parts([p], REGION, 90)
+    upright = p.part.contours[0].upright
+    assert upright.light[0][1] == pytest.approx(upright.light[1][1])
+    np.testing.assert_allclose(upright.drawn, np.stack([50 + before[:, 1] - 100, 100 - (before[:, 0] - 50)], axis=1))
+
+
+def test_neighbours_are_kept_apart_where_they_stand():
+    a, b, c = (part([[0, 0], [200, 100]], (0, 0, 100, 200)) for _ in range(3))
+    spaced = [(0, [a], [b]), (1, [a], [b]), (0, [a], [c])]
+    assert turned_spacing(spaced, [a, b], 90) == [(1, [a], [b]), (0, [b], [a]), (0, [a], [c])]
+    assert turned_spacing(spaced, [a, b], 270) == [(1, [b], [a]), (0, [a], [b]), (0, [a], [c])]
+    assert turned_spacing(spaced, [a, b], 45) == [(0, [a], [c])]

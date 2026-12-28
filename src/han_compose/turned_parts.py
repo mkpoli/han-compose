@@ -45,7 +45,7 @@ def turned_room(region: Box, angle: int) -> Box:
 
 @dataclass(frozen=True)
 class _Turn:
-    """A turn, and whatever mirrors lie between turns: `m` the turned axes, row by row, `middle` a point and
+    """A turn, and whatever mirrors and stretches lie between turns: `m` the turned axes, row by row, `middle` a point and
     `to` where it goes, `size` how much is grown."""
 
     m: tuple[float, float, float, float]
@@ -65,12 +65,12 @@ class _Turn:
     @property
     def on_side(self) -> bool:
         """Whether the turn lays the upright axis on its side."""
-        return abs(self.m[0]) < NONE
+        return abs(self.m[0]) < NONE and abs(self.m[3]) < NONE
 
     @property
     def square(self) -> bool:
         """Whether the turn keeps boxes boxes."""
-        return self.on_side or abs(self.m[1]) < NONE
+        return self.on_side or (abs(self.m[1]) < NONE and abs(self.m[2]) < NONE)
 
     def across(self, pair: tuple[float, float]) -> tuple[float, float]:
         """What holds along each axis once turned: a part on its side exchanges them, one between mixes them."""
@@ -133,23 +133,26 @@ def mirrored(contour: Contour, light: np.ndarray, middle: tuple[float, float], a
     return replace(u, turn=replace(u.turn, m=tuple(m), to=tuple(to)), drawn=light)
 
 
-def _until_now(p: Placed) -> tuple[_Turn, list[tuple]]:
+def _until_now(p: Placed) -> tuple[_Turn, list[tuple], tuple[float, float]]:
     """A placed part as it stands before any turn, and the turn from there to where it is drawn: itself and
     none, unless a turn inside this one has moved it."""
     scale = p.scale
     middle = ((p.target[0] + p.target[2]) / 2, (p.target[1] + p.target[3]) / 2)
     inner = p.part.contours[0].upright.turn if _is_turned(p) else None
-    if inner is None or (not inner.square and abs(scale[0] / scale[1] - 1) > 1e-6):
+    if inner is None:
         light, heavy = (replace(p, weight=(w, w)).contours() for w in (0.0, 1.0))
         return _Turn((1, 0, 0, 1), middle, middle), [
             (thin, thick, _times(c.scaled, scale), _times(c.width, scale))
-            for c, thin, thick in zip(p.part.contours, light, heavy, strict=True)]
+            for c, thin, thick in zip(p.part.contours, light, heavy, strict=True)], scale
     to = tuple(middle[k] + (inner.to[k] - (p.source[k] + p.source[k + 2]) / 2) * scale[k] for k in (0, 1))
-    along = (scale[1], scale[0]) if inner.on_side else scale
+    along, m = inner.across(scale), inner.m
+    if not inner.square:
+        # A part between the axes that was stretched since keeps the stretch in its turned axes.
+        m = tuple(v * scale[k // 2] / along[0] for k, v in enumerate(m))
     origin = np.array(inner.middle)
-    return replace(inner, to=to), [
+    return replace(inner, m=m, to=to), [
         (origin + (u.light - origin) * np.array(along), origin + (u.heavy - origin) * np.array(along),
-         _times(u.scaled, along), _times(u.width, along)) for u in (c.upright for c in p.part.contours)]
+         _times(u.scaled, along), _times(u.width, along)) for u in (c.upright for c in p.part.contours)], along
 
 
 def _times(pair: tuple[float, float] | None, by: tuple[float, float]) -> tuple[float, float] | None:
@@ -169,7 +172,7 @@ def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
         if not p.part.contours:
             p.source = p.target = outer.box(p.target)
             continue
-        inner, stood = _until_now(p)
+        inner, stood, along = _until_now(p)
         e, f, g, h = inner.m
         to = outer.points(np.array([inner.to], dtype=float))[0]
         turn = _Turn((a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h), inner.middle, (float(to[0]), float(to[1])))
@@ -184,7 +187,6 @@ def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
         if p.balance_box is not None:
             room = _carried(p.balance_box, p.source, p.target)
             # Half the room a stroke is weighted in, as it stands upright.
-            along = (p.scale[1], p.scale[0]) if inner.on_side else p.scale
             p.balance_half = _times(_times(p.balance_half, along) if p.balance_half is not None
                                     else ((room[2] - room[0]) / 2, (room[3] - room[1]) / 2), size)
             p.balance_box = outer.box(room)
@@ -193,6 +195,18 @@ def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
         p.part = type(p.part)(contours)
         if outer.on_side:
             p.weight = (p.weight[1], p.weight[0])
+
+
+def turned_spacing(spaced: list[tuple], parts: list[Placed], angle: int) -> list[tuple]:
+    """Neighbours kept apart, `(axis, first, second)`, once `parts` are turned: they stand along the other
+    axis, the first of two above or to the right of the second at 90. Between the axes no gap is kept."""
+    turned, out = {id(p) for p in parts}, []
+    for axis, a, b in spaced:
+        if not all(id(p) in turned for p in (*a, *b)):
+            out.append((axis, a, b))
+        elif angle % 90 == 0:
+            out.append((1 - axis, a, b) if (axis == 0) == (angle == 90) else (1 - axis, b, a))
+    return out
 
 
 def _carried(box: Box, source: Box, target: Box) -> Box:

@@ -5,7 +5,7 @@ import { emojiSlots } from '../src/emoji.js'
 import { drawnBox, drawnContours, placed, runsBack } from '../src/geometry.js'
 import { arity, parseDescription, turnAngle, writeDescription } from '../src/tree.js'
 import { tokens } from '../src/tokens.js'
-import { balanceUpright, turnInto, turnParts, turnedRoom, boxOf } from '../src/turned-parts.js'
+import { balanceUpright, standing, turnInto, turnParts, turnedRoom, boxOf } from '../src/turned-parts.js'
 
 const region = [0, 0, 100, 200]
 const part = (points, target = [0, 0, 200, 100]) => {
@@ -79,6 +79,32 @@ describe('turning placed parts', () => {
     balanceUpright([p], ([view]) => { expect(view.part.contours[0].light).toBe(upright); view.weight = [0, 0] })
     // Still a rectangle twice as wide as high, whatever way it lies.
     expect((upright[2] - upright[0]) / (upright[5] - upright[3])).toBeCloseTo(2, 6)
+  })
+  it('keeps the stretch a part between the axes was given before a second turn', () => {
+    const p = part([0, 0, 200, 0, 200, 100, 0, 100], turnedRoom(region, 90))
+    turnParts([p], region, 45)
+    const box = p.target.slice()
+    p.target = [box[0], box[1], box[2], box[1] + (box[3] - box[1]) * 1.5]
+    const before = drawnContours({ ...p, weight: [0, 0] })[0], middle = [(region[0] + region[2]) / 2, (region[1] + region[3]) / 2]
+    turnParts([p], region, 90)
+    const { light, turn, drawn } = p.part.contours[0].upright
+    // Still upright, and drawn exactly where the second turn takes it.
+    expect(light[1]).toBeCloseTo(light[3], 6)
+    expect(turn.m[0] * turn.m[3] - turn.m[1] * turn.m[2]).toBeCloseTo(1, 6)
+    for (let i = 0; i < before.length; i += 2) {
+      expect(drawn[i]).toBeCloseTo(middle[0] + (before[i + 1] - middle[1]), 6)
+      expect(drawn[i + 1]).toBeCloseTo(middle[1] - (before[i] - middle[0]), 6)
+    }
+  })
+  it('changes its weight after balancing', () => {
+    const p = part([0, 0, 200, 0, 200, 100, 0, 100], [0, 50, 100, 150])
+    turnParts([p], region, 45)
+    balanceUpright([p], ([view]) => { view.weight = [0.5, 0] })
+    const view = standing(p)
+    expect(view.weight).toEqual([0.5, 0])
+    expect(view.contours[0].heavy[0]).not.toBe(view.contours[0].light[0])
+    const again = view.turned([{ light: view.contours[0].light.map((v, i) => v + (view.contours[0].heavy[i] - v) * view.weight[i % 2]) }])[0].light
+    again.forEach((v, i) => expect(v).toBeCloseTo(p.part.contours[0].light[i], 9))
   })
   it('fits any other angle inside the region', () => {
     const p = part([0, 0, 200, 0, 200, 100, 0, 100], [0, 50, 100, 150])
