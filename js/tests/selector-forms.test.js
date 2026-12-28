@@ -1,0 +1,34 @@
+import { expect, it } from 'bun:test'
+import { compose, createSource } from '../src/loader.js'
+import { character, files, records, shards } from './fixtures/small-export.js'
+
+const FORM = '巷\u{E0104}'
+const own = {
+  共: character('共', [[100, 0, 900, 700]]),
+  㔾: character('㔾', [[200, 0, 800, 800]]),
+  石: character('石', [[100, 0, 900, 750]]),
+  巷: character('巷', [[100, 0, 900, 300], [100, 400, 900, 800]]),
+}
+
+/** A source of `entries` beside the fixture's own characters. @param {Record<string, any>} entries */
+const source = entries => {
+  const map = { ...files, ...shards('g', Object.entries({ ...records, ...entries })) }
+  return createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+}
+const draw = async (entries, text, options = {}) => (await compose(source(entries), text, { fontStyle: 'fangsong', ...options })).parts
+
+it('draws a part with a selector the face lacks from the components of its form', async () => {
+  const form = await draw(own, `⿰石${FORM}`), written = await draw(own, '⿰石⿱共㔾')
+  expect(form.map(p => p.d)).toEqual(written.map(p => p.d))
+  expect((await draw(own, FORM)).map(p => p.d)).toEqual((await draw(own, '⿱共㔾', { exclude: ['巷'] })).map(p => p.d))
+})
+
+it('keeps the glyph a face has for the form', async () => {
+  const parts = await draw({ ...own, [FORM]: character(FORM, [[300, 0, 700, 800]]) }, FORM)
+  expect(parts).toHaveLength(1)
+  expect(parts[0].origin).toBe(`glyph ${FORM}`)
+})
+
+it('refuses a form it has no sequence for instead of drawing the plain character', async () => {
+  await expect(draw(own, '⿰石巷\u{E0102}')).rejects.toThrow('No glyph or sequence draws 巷\u{E0102}.')
+})

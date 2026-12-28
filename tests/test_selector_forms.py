@@ -1,0 +1,44 @@
+"""A character with a variation selector the face lacks is drawn from its form's own components."""
+
+import pytest
+
+from han_compose import compose
+
+FORM = "巷\U000e0104"
+
+
+class Font:
+    """A font that has the characters of `held` and nothing else."""
+
+    def __init__(self, held: str | list[str]) -> None:
+        self.held = held
+
+    def glyph(self, char: str) -> str | None:
+        return char if char in self.held else None
+
+
+def written(node: compose.Node, held: list[str], exclude: frozenset[str] = frozenset()) -> compose.Node:
+    composer = compose.Composer.__new__(compose.Composer)
+    composer.font, composer.exclude = Font(held), exclude
+    return composer._written_out(node)
+
+
+def test_a_form_without_a_glyph_is_written_out() -> None:
+    assert written(("⿰", "石", FORM), ["石", "巷"]) == ("⿰", "石", ("⿱", "共", "㔾"))
+
+
+def test_a_form_with_a_glyph_and_the_plain_character_stay() -> None:
+    assert written(("⿰", "巷", FORM), [FORM]) == ("⿰", "巷", FORM)
+
+
+def test_a_form_of_a_form_is_written_out_too() -> None:
+    forms = compose.selector_forms()
+    nested = {form: sequence for form, sequence in forms.items() if any(inner in sequence for inner in forms)}
+    assert nested
+    for form in nested:
+        assert not set(compose._leaves(written(form, []))) & set(forms)
+
+
+@pytest.mark.parametrize("form", sorted(compose.selector_forms()))
+def test_every_sequence_parses(form: str) -> None:
+    assert isinstance(compose.parse(compose.selector_forms()[form]), tuple)

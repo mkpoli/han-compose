@@ -1141,6 +1141,14 @@ def atomic_characters() -> set[str]:
 
 
 @cache
+def selector_forms() -> dict[str, str]:
+    """Each character with a variation selector whose form is written with other components than the
+    plain character's (若 U+E0103 has ⺿ for 艹), with the sequence that draws it, from
+    `data/vocab/selector-forms.tsv` (`scripts/build_selector_forms.py`)."""
+    return {form: sequence for form, _points, sequence, _source in read_rows("selector-forms.tsv")}
+
+
+@cache
 def constructs() -> dict[str, dict]:
     """Sequences whose last operands are one known construct, by sequence: the host character, the
     piece to keep (top or bottom of its glyph) and how many of the sequence's parts to keep."""
@@ -4965,6 +4973,16 @@ class Composer:
             return ("⿺", first, ("⿰", second, inner))
         return node
 
+    def _written_out(self, node: Node) -> Node:
+        """`node` with each form of `selector_forms` the font has no glyph for written out as its
+        sequence, so its parts are laid out as the same sequence written by hand is."""
+        if isinstance(node, tuple):
+            return (node[0], *(self._written_out(child) for child in node[1:]))
+        sequence = selector_forms().get(node)
+        if sequence is None or node in self.exclude or self.font.glyph(node) is not None:
+            return node
+        return self._written_out(parse(sequence))
+
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
         if isinstance(node, tuple):
@@ -5043,6 +5061,7 @@ class Composer:
             return marked(self, key(tree), marks)
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
+        tree = self._written_out(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))

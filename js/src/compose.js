@@ -26,6 +26,7 @@ import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
+import selectorForms from './selector-forms.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
@@ -2239,6 +2240,16 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
 /** Fallback decompositions for rare Ext-B components absent from brush exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
+/** Characters with a variation selector whose form is written with other components than the plain
+ *  character's (若 U+E0103 has ⺿ for 艹), for a face with no glyph for the form
+ *  (`scripts/build_selector_forms.py`). */
+const SELECTOR_FORMS = /** @type {Record<string, string>} */ (selectorForms.sequences)
+/** The bundled sequence of a character the exports' source table does not reach, or null.
+ *  @param {string} ch */
+const bundledSequence = ch => {
+  for (const table of [EXTENSION_J, FALLBACK_IDS, SELECTOR_FORMS]) if (Object.hasOwn(table, ch)) return table[ch]
+  return null
+}
 const DESIGNED_CUTS = {
   氵: ['𭰲', {
     '500f4b5545915759a7c2ee1fb7ac57de5a7a27df76c921e72ad4faa87e6d4670': [0, 1, 2],
@@ -3774,9 +3785,9 @@ export class Composer {
   bySequence(key) {
     try { return this.resolution(this.parse(key)).encoded } catch { return null }
   }
-  /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which
-   *  the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null) }
+  /** A character's sequence: the export's, else the bundled one of an Extension J ideograph or of a
+   *  form with a variation selector, which the exports' source table does not reach. */
+  sequenceOf(ch) { return this.rec(ch, false)?.s ?? bundledSequence(ch) }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
@@ -4104,8 +4115,7 @@ export class Composer {
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
   writtenOut(node, seen = new Set()) {
     if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
-    const seq = typeof node === 'string' && !seen.has(node)
-      ? (Object.hasOwn(EXTENSION_J, node) ? EXTENSION_J[node] : Object.hasOwn(FALLBACK_IDS, node) ? FALLBACK_IDS[node] : null) : null
+    const seq = typeof node === 'string' && !seen.has(node) ? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
