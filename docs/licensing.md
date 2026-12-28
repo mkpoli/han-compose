@@ -173,6 +173,9 @@ records each set's files, digests and rebuild.
 (`han_compose.web_export`). `manifest.json` carries these notices in `licences`, and the export
 ships the licence texts beside it.
 
+- **Punctuation of a text**: `data/sources/text-marks/outlines.json.gz` holds the punctuation of each
+  style's fonts, under the terms those fonts have in this list; its `sources` names each font file,
+  its address and its licence.
 - **Outlines**: every glyph (`G`), and every piece a host-list entry names by its host glyph's
   contour indices (`c.k`), is outline data of the style's fonts. A `sans` export's are Noto Sans CJK
   JP's (© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source') or Plangothic P1
