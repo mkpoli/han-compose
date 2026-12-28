@@ -8418,16 +8418,16 @@ export class Composer {
     // draw the prepared ⿱⺊冖 and give it the top band, with the bottom operand below.
     if (op === '⿳' && (children[0] === '⺊' || children[0] === '卜') && children[1] === '冖'
       && isComponentForm('⿱⺊冖', this.fontStyle)) return ['⿱', ['⿱', '⺊', '冖'], children[2]]
+    const keys = children.map(keyOf)
+    // A bar under a cover heads the part below it, as in 宣 and 冡, and stands inside the cover's
+    // legs. A row of its own would leave it as wide as the cover, with a third of the height each.
+    // This holds for a character with a glyph too, where a separated drawing takes it apart.
+    if (op === '⿳' && typeof children[0] === 'string' && COVERS.has(children[0]) && COVER_BARS.has(keys[1]))
+      return [pair, children[0], [pair, children[1], children[2]]]
     // An even run stays even, whatever cuts the export holds of a pair of it: three of the same
     // operand (品, 森, 焱), a pair of the same operand beside a third (⿲大糸糸), and a run that
     // reads the same from either end (呂, 粥), whose middle belongs to both sides at once.
-    const keys = children.map(keyOf)
     if (keys[0] === keys[1] || keys[1] === keys[2] || keys[0] === keys[2]) return null
-    // A bar under a cover heads the part below it, as in 宣 and 冡, and stands inside the cover's
-    // legs. A row of its own would leave it as wide as the cover, with a third of the height each.
-    // A character with a glyph is drawn before this: one that comes here is drawn from its parts.
-    if (op === '⿳' && typeof children[0] === 'string' && COVERS.has(children[0]) && COVER_BARS.has(keys[1]))
-      return [pair, children[0], [pair, children[1], children[2]]]
     // A stack the export draws whole keeps its own body; only a stronger run replaces it. A
     // character excluded from the drawing draws nothing, so the stack is free to regroup.
     const spelled = this.bySequence(key)
@@ -15247,7 +15247,7 @@ export class Composer {
         drop[k + 1] += give; left[k + 1] -= give
       }
       for (let k = 0; k + 1 < bands.length; k++) {
-        if (lift[k] + drop[k + 1] > 0 || k === joined) continue
+        if (k === joined || boxes[k][1] >= boxes[k + 1][3]) continue
         drop[k + 1] = Math.min(left[k + 1], Math.max(0, want - barClearance(bands[k], bands[k + 1])))
         if (drop[k + 1] > 0) for (const part of bands[k + 1]) this.belowBar.add(part)
       }
