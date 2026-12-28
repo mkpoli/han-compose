@@ -731,6 +731,8 @@ const BAR_SIZE = 256, BAR_READ = 8, BAR_MOST = 0.45
 // A part stands against the bar under this share of the gap in the font's own character, or where the font
 // has none, within this many rows of the grid.
 const BAR_NEAR = 0.5, BAR_TOUCH = 3
+// A bar keeps within this share of the part's width of one height, over at least this share of the part.
+const BAR_LEVEL = 0.15, BAR_OVER = 0.6
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
@@ -11547,12 +11549,17 @@ export class Composer {
       if (keyOf(tree[2]) === keyOf(children[1])) own ??= clear
       least = Math.min(least, clear)
     }
-    const now = drawn * rows, wanted = own ?? least
-    if (!Number.isFinite(wanted) || (own === null ? drawn >= BAR_TOUCH : now >= BAR_NEAR * own)) return
+    // The font's gap is that of a whole character; a corner drawn in part of the em has its share.
+    const share = (region[3] - region[1]) / (this.face[3] - this.face[1])
+    const now = drawn * rows, wanted = (own ?? least) * share
+    if (!Number.isFinite(wanted) || (own === null ? drawn >= BAR_TOUCH : now >= BAR_NEAR * wanted)) return
     const short = Math.min(wanted - now, BAR_MOST * high)
     if (short <= rows) return
     const to = [ink[0], ink[1], ink[2], ink[3] - short]
-    for (const p of inner) p.target = mapped(p.target, ink, to)
+    for (const p of inner) {
+      p.target = mapped(p.target, ink, to)
+      if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], ink, to).slice(0, 2) }))
+    }
   }
 
   /** Let a narrow descending bottom stem (such as 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
@@ -15778,7 +15785,7 @@ function inkCounterSpan(group, box) {
 
 /** The box of a group's ink, from the contours as drawn. */
 /** Rows between the bar of a corner and the part under it, where the two come nearest right of the
- *  falling stroke; 0 where they meet, null where nothing stands over the part.
+ *  falling stroke; 0 where they meet, null where no bar stands over the part.
  *  @param {ArrayLike<number>} frame @param {ArrayLike<number>} held @param {number} size @returns {number | null} */
 function barGap(frame, held, size) {
   const tops = []
@@ -15787,13 +15794,17 @@ function barGap(frame, held, size) {
     if (held[y * size + x] && held[(y + 1) * size + x] && held[(y + 2) * size + x]) { tops.push([x, y]); break }
   }
   if (!tops.length) return null
-  const from = tops[0][0] + 0.3 * (tops[tops.length - 1][0] - tops[0][0]), gaps = []
+  const from = tops[0][0] + 0.3 * (tops[tops.length - 1][0] - tops[0][0]), gaps = [], ends = []
+  let columns = 0
   for (const [x, y] of tops) if (x >= from) {
-    if (frame[y * size + x]) { gaps.push(0); continue }
-    let up = y - 1
+    columns++
+    let up = y
     while (up >= 0 && !frame[up * size + x]) up--
-    if (up >= 0) gaps.push(y - up - 1)
+    if (up >= 0) { gaps.push(Math.max(0, y - up - 1)); ends.push(up) }
   }
+  // A bar runs nearly level over most of the part; a falling stroke crosses above it from end to end.
+  const level = ends.slice().sort((a, b) => a - b)[ends.length >> 1]
+  if (ends.filter(up => Math.abs(up - level) <= BAR_LEVEL * columns).length < BAR_OVER * columns) return null
   return gaps.length ? gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.05)] : null
 }
 

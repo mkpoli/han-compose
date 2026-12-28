@@ -19,14 +19,15 @@ CORNER, SQUARE = C.Part([BAR, SWEEP]), C.Part([rectangle(*EM)])
 WHOLE = C.Part([BAR, SWEEP, rectangle(400, 0, 900, 500)])
 
 
-def lowered(top, child="口", origin="learned 右"):
+def lowered(top, child="口", origin="learned 右", region=EM):
     """The box of a part whose top is at `top`, after the rule."""
     host = SimpleNamespace(char="右", pieces=[CORNER])
     composer = SimpleNamespace(font=SimpleNamespace(glyph=lambda _: WHOLE), sequences={"右": "⿸𠂇口"},
-                               _ranked=lambda *_: [((), host, 0)])
-    inner = C.Placed(SQUARE, EM, (400, 0, 900, top), origin="glyph")
-    C.Composer._clear_of_bar(composer, ["𠂇", child], [[C.Placed(CORNER, EM, EM, origin=origin)], [inner]], EM, EM, True)
-    return tuple(inner.target)
+                               _ranked=lambda *_: [((), host, 0)], face=EM)
+    inner = C.Placed(SQUARE, EM, C.mapped((400, 0, 900, top), EM, region), origin="glyph")
+    C.Composer._clear_of_bar(composer, ["𠂇", child], [[C.Placed(CORNER, EM, region, origin=origin)], [inner]],
+                               region, region, True)
+    return tuple(C.mapped(inner.target, region, EM))
 
 
 @pytest.mark.parametrize(("top", "child"), [(690, "口"), (640, "口"), (700, "石"), (740, "石")])
@@ -40,3 +41,19 @@ def test_leaves_a_part_clear_of_the_bar_and_one_under_a_frame_drawn_from_parts()
     assert lowered(590)[3] == 590
     assert lowered(670, "石")[3] == 670
     assert lowered(690, origin="glyph 𠂇")[3] == 690
+
+
+def test_scales_the_gap_for_a_corner_drawn_in_part_of_the_em():
+    half = (0, 0, 500, 500)
+    assert lowered(590, region=half)[3] == pytest.approx(590)
+    assert abs(lowered(690, region=half)[3] - 500) < 10
+
+
+def test_takes_a_falling_stroke_for_no_bar():
+    size = np.arange(256)
+    rows, columns = np.meshgrid(size, size, indexing="ij")
+    held = (columns >= 100) & (columns < 230) & (rows >= 80)
+    fall = abs(columns - (180 - 0.6 * rows)) < 12
+    level = (rows >= 60) & (rows < 70)
+    assert C._bar_gap(fall, held) is None
+    assert C._bar_gap(level, held) == 10

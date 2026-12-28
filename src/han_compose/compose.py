@@ -2179,6 +2179,8 @@ BAR_SIZE, BAR_READ, BAR_MOST = 256, 8, 0.45
 #: A part stands against the bar under this share of the gap in the font's own character, or where the
 #: font has none, within this many rows of the grid.
 BAR_NEAR, BAR_TOUCH = 0.5, 3
+#: A bar keeps within this share of the part's width of one height, over at least this share of the part.
+BAR_LEVEL, BAR_OVER = 0.15, 0.6
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -4454,8 +4456,12 @@ class Composer:
             if own is None and key(tree[2]) == key(children[1]):
                 own = clear
             least = clear if least is None else min(least, clear)
-        wanted, now = least if own is None else own, drawn * rows
-        if wanted is None or (drawn >= BAR_TOUCH if own is None else now >= BAR_NEAR * own):
+        if least is None:
+            return
+        # The font's gap is that of a whole character; a corner drawn in part of the em has its share.
+        share = (region[3] - region[1]) / (self.face[3] - self.face[1])
+        wanted, now = (least if own is None else own) * share, drawn * rows
+        if drawn >= BAR_TOUCH if own is None else now >= BAR_NEAR * wanted:
             return
         short = min(wanted - now, BAR_MOST * high)
         if short <= rows:
@@ -9478,21 +9484,25 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
 
 def _bar_gap(frame: np.ndarray, held: np.ndarray) -> int | None:
     """Rows between the bar of a corner and the part under it, where the two come nearest right of the
-    falling stroke; 0 where they meet, None where nothing stands over the part."""
+    falling stroke; 0 where they meet, None where no bar stands over the part."""
     frame, held = frame.astype(bool), held.astype(bool)
     # Ink thinner than three rows is the ragged edge of a cut.
     solid = held[:-2] & held[1:-1] & held[2:]
     columns = np.flatnonzero(solid.any(axis=0))
     if not len(columns):
         return None
-    gaps = []
-    for x in columns[columns >= columns[0] + 0.3 * (columns[-1] - columns[0])]:
+    columns = columns[columns >= columns[0] + 0.3 * (columns[-1] - columns[0])]
+    gaps, ends = [], []
+    for x in columns:
         y = int(solid[:, x].argmax())
-        above = np.flatnonzero(frame[:y, x])
-        if frame[y, x]:
-            gaps.append(0)
-        elif len(above):
-            gaps.append(y - int(above[-1]) - 1)
+        above = np.flatnonzero(frame[:y + 1, x])
+        if len(above):
+            gaps.append(max(0, y - int(above[-1]) - 1))
+            ends.append(int(above[-1]))
+    # A bar runs nearly level over most of the part; a falling stroke crosses above it from end to end.
+    level = sorted(ends)[len(ends) // 2] if ends else 0
+    if sum(abs(up - level) <= BAR_LEVEL * len(columns) for up in ends) < BAR_OVER * len(columns):
+        return None
     return sorted(gaps)[int(len(gaps) * 0.05)] if gaps else None
 
 
