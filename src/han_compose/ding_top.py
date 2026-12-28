@@ -43,13 +43,17 @@ def _pair(rows, i: int) -> bool:
     return i + 1 < len(rows) and rows[i] == "丆" and isinstance(rows[i + 1], str) and rows[i + 1] in topped()
 
 
+def _is_stack(node) -> bool:
+    return type(node) is tuple and node[0] in ("⿱", "⿳")
+
+
 def _rows(node, named) -> list:
     """The rows of a nested stack from the top down. A joined component is one row, and so is a
     character's own description that holds one (𪟊 in ⿱一⿳丆且分)."""
-    if type(node) is not tuple or node[0] not in ("⿱", "⿳") or (len(node) == 3 and _pair(node, 1)):
+    if not _is_stack(node) or (len(node) == 3 and _pair(node, 1)):
         return [node]
     rows = [row for child in node[1:] for row in _rows(child, named)]
-    return [node] if named(node) and any(_pair(rows, i) for i in range(len(rows))) else rows
+    return [node] if named(node) and any(_pair(rows, i) or _is_stack(row) for i, row in enumerate(rows)) else rows
 
 
 def _stack(rows: list):
@@ -65,7 +69,7 @@ def join(node, renoded, named=lambda node: False):
     if not isinstance(node, tuple) or named(node):
         return node
     node = renoded(node, (join(child, renoded, named) for child in node[1:]))
-    if type(node) is not tuple or node[0] not in ("⿱", "⿳"):
+    if not _is_stack(node):
         return node
     rows = [row for child in node[1:] for row in _rows(child, named)]
     if len(rows) == 2 or not any(_pair(rows, i) for i in range(len(rows))):

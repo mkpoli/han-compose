@@ -6,12 +6,12 @@ import { keyOf, mapOperands, parseTree } from '../src/compose.js'
 
 const arity = (/** @type {string} */ op) => '⿲⿳'.includes(op) ? 3 : '⿰⿱'.includes(op) ? 2 : 0
 const STYLES = ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']
-const joined = text => keyOf(joinDingTop(parseTree(text, arity), mapOperands, node => ['⿰亻⿱⿳丆且八儿', '⿳丆且分'].includes(keyOf(node))))
+const joined = text => keyOf(joinDingTop(parseTree(text, arity), mapOperands, node => ['⿰亻⿱⿳丆且八儿', '⿳丆且分', '⿱一⿱丆皿', '⿱一⿳丆且分'].includes(keyOf(node))))
 
 describe('丆 over a level bar', () => {
   test.each([
     ['⿳宀丆皿', '⿱宀⿱丆皿'], ['⿱⿱宀丆皿', '⿱宀⿱丆皿'], ['⿱⿱宀⿱丆皿一', '⿱⿱宀⿱丆皿一'], ['⿱丆⿱皿一', '⿱⿱丆皿一'],
-    ['⿰木⿱⿱宀丆皿', '⿰木⿱宀⿱丆皿'], ['⿳丆⿱皿丆日', '⿱⿱丆皿⿱丆日'], ['⿱一⿳丆且分', '⿱一⿳丆且分'], ['⿱丆皿', '⿱丆皿'], ['⿳宀丆木', '⿳宀丆木'], ['⿱⿱宀丆日', '⿱宀⿱丆日'], ['⿰亻⿱⿳丆且八儿', '⿰亻⿱⿳丆且八儿'],
+    ['⿰木⿱⿱宀丆皿', '⿰木⿱宀⿱丆皿'], ['⿳⿱一⿱丆皿丆皿', '⿱⿱一⿱丆皿⿱丆皿'], ['⿳⿱一⿳丆且分丆皿', '⿱⿱一⿳丆且分⿱丆皿'], ['⿳丆⿱皿丆日', '⿱⿱丆皿⿱丆日'], ['⿱一⿳丆且分', '⿱一⿳丆且分'], ['⿱丆皿', '⿱丆皿'], ['⿳宀丆木', '⿳宀丆木'], ['⿱⿱宀丆日', '⿱宀⿱丆日'], ['⿰亻⿱⿳丆且八儿', '⿰亻⿱⿳丆且八儿'],
   ])('%s is read as %s', (text, expected) => expect(joined(text)).toBe(expected))
 
   test('a form gives way where a character it is cut from is excluded', () => {

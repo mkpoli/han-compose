@@ -14,16 +14,16 @@ const TOPPED = new Set(Object.keys(forms.sans).map(text => [...text][2]))
 export function joinDingTop(node, mapOperands, named) {
   if (!Array.isArray(node) || named(node)) return node
   const out = mapOperands(node, operand => joinDingTop(operand, mapOperands, named)), children = out.slice(1)
-  if ((node[0] !== '⿱' && node[0] !== '⿳') || /** @type {any} */ (node).note) return out
+  if (!isStack(node)) return out
   const pair = (/** @type {any[]} */ rows, /** @type {number} */ i) => rows[i] === '丆' && TOPPED.has(rows[i + 1])
   // The rows of a nested stack from the top down. A joined component is one row, and so is a
   // character's own description that holds one (𪟊 in ⿱一⿳丆且分).
   /** @param {any} part @returns {any[]} */
   const rowsOf = part => {
-    if (!Array.isArray(part) || (part[0] !== '⿱' && part[0] !== '⿳') || /** @type {any} */ (part).note) return [part]
+    if (!isStack(part)) return [part]
     if (part.length === 3 && pair(part, 1)) return [part]
     const rows = part.slice(1).flatMap(rowsOf)
-    return named(part) && rows.some((row, i) => pair(rows, i)) ? [part] : rows
+    return named(part) && rows.some((/** @type {any} */ row, /** @type {number} */ i) => pair(rows, i) || isStack(row)) ? [part] : rows
   }
   const rows = children.flatMap(rowsOf)
   if (rows.length === 2 || !rows.some((/** @type {any} */ row, /** @type {number} */ i) => pair(rows, i))) return out
@@ -31,5 +31,7 @@ export function joinDingTop(node, mapOperands, named) {
   for (let i = 0; i < rows.length; i++) joined.push(pair(rows, i) ? ['⿱', rows[i], rows[++i]] : rows[i])
   return stack(joined)
 }
+/** @param {any} node */
+const isStack = node => Array.isArray(node) && (node[0] === '⿱' || node[0] === '⿳') && !(/** @type {any} */ (node).note)
 /** @param {any[]} rows @returns {any} */
 const stack = rows => rows.length === 1 ? rows[0] : rows.length === 2 ? ['⿱', ...rows] : rows.length === 3 ? ['⿳', ...rows] : ['⿱', rows[0], stack(rows.slice(1))]

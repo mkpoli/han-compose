@@ -2761,7 +2761,8 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph)
+      ?? (yieldsForm(mapped, this.fontStyle, donor => this.excluded(donor)) ? null : componentRecord(mapped, this.fontStyle))
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -4139,12 +4140,15 @@ export class Composer {
     this.carried = 1
   }
 
+  /** `tree` with 丆 and a level-topped part next to it made one operand (`joinDingTop`). */
+  joinDing = tree => joinDingTop(tree, mapOperands, node => Boolean(this.bySequence(keyOf(node))))
+
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = joinDingTop(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))), mapOperands, node => Boolean(this.bySequence(keyOf(node))))
+    const tree = this.joinDing(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))))
     // `coverHolds` may regroup the tree; remember what the written description names so the glyph
     // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
     this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
@@ -6541,6 +6545,7 @@ export class Composer {
           if (!glyph && !this.borrowedGlyph(encoded)) throw new LookupError(`${encoded} has no glyph, and its sequence is malformed.`)
         }
         if (typeof tree === 'string') tree = null
+        if (tree && !glyph) tree = this.joinDing(tree)
       }
       let squeezed = glyph !== null && stretchOf(glyph.box, region) > C.STRETCH
       const squeezedStrokes = !atRoot && Array.isArray(node) && !namesStroke(node)
