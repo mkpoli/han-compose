@@ -4655,8 +4655,7 @@ export class Composer {
     const leaves = this.sketched(sequence, yuLeaves, this.rowsDrawn(sequence, marks))
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
     if (yuLeaves.size || /⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
-      const editable = Object.create(this)
-      editable.separate = true
+      const editable = this.probe()
       try {
         const drawn = editable.compose(sequence, marks).filter(p => !p.origin?.startsWith('mark '))
         if (drawn.length === leaves.length && drawn.every((p, i) => !p.cut && (p.leaf === undefined || p.leaf === i))) {
@@ -4681,14 +4680,21 @@ export class Composer {
     return fitted.scale < 1 ? fitted.face : frame
   }
 
+  /** This composer for a drawing on the side, part by part: what that drawing gathers stays its own. */
+  probe() {
+    return Object.assign(Object.create(this), {
+      separate: true, approximate: new Set(), subtractions: new Map(), nativeEnclosures: new Set(), missingGlyphs: new Set(),
+      columns: [], spaced: [], interlocked: [], joints: [], sweeps: [],
+    })
+  }
+
   /** The lower-left surrounds of `sequence` that are drawn as a row (`footlessRow`), by their keys.
    *  Whether one is depends on the glyph drawn for its outer part, so the drawing is asked.
    *  @param {string} sequence @param {string} marks @returns {Set<string>} */
   rowsDrawn(sequence, marks) {
     const rows = new Set()
     if (!sequence.includes('⿺')) return rows
-    const editable = Object.create(this)
-    editable.separate = true
+    const editable = this.probe()
     editable.footlessRows = rows
     try {
       editable.compose(sequence, marks)
@@ -4767,7 +4773,7 @@ export class Composer {
         return
       }
       if (!Array.isArray(node)) { out.push({ index: out.length, box: region, empty: isEmpty(node) }); return }
-      if (node[0] === '⿺' && rows.has(keyOf(node))) { walk(['⿰', ...node.slice(1)], region, atRoot); return }
+      if (node[0] === '⿺' && rows.has(keyOf(node))) { walk(['⿰', ...node.slice(1)], region, false); return }
       const counters = this.counterInFrame(node, region, !atRoot)
       if (counters) {
         for (const p of counters) out.push({ index: out.length, box: p.target, empty: false })
