@@ -53,6 +53,30 @@ it('seats the separate middle dot in the printed x form of ㄏ in every face and
   }
 })
 
+it('carries a heavy outline for every letter, and a stroke width for every borrowed one', () => {
+  for (const name of ['records', 'fangsong', 'woodblock']) for (const [char, { G }] of Object.entries(outlines[name])) {
+    expect([name, char, G.p.some(([, , heavy]) => /[^A=]/.test(heavy))]).toEqual([name, char, true])
+    expect(G.fixed).toBeUndefined()
+    if (name !== 'records') expect(G.w.every(width => width > 10 && width < 160)).toBe(true)
+  }
+})
+
+it('thickens the letters of a stack to the weight of a letter drawn whole', async () => {
+  const stroke = part => {
+    let area = 0, length = 0
+    for (const ring of pathRings(part.d, 8)) for (let i = 0; i < ring.length; i += 2) {
+      const [x, y] = [ring[i], ring[i + 1]], next = (i + 2) % ring.length, [u, v] = [ring[next], ring[next + 1]]
+      area += (x * v - u * y) / 2
+      length += Math.hypot(u - x, v - y)
+    }
+    return 2 * Math.abs(area) / length
+  }
+  const [whole] = (await compose(source(), 'ㄇ')).parts
+  for (const part of (await compose(source(), '⿳ㄇㄧㄇ')).parts.filter(part => part.origin === 'glyph ㄇ')) {
+    expect(stroke(part)).toBeGreaterThan(0.55 * stroke(whole))
+  }
+})
+
 it('sets a Bopomofo syllable as a centered stack of letters', async () => {
   const local = source()
   const drawn = await compose(local, '⿳ㄙㄨㄥ')

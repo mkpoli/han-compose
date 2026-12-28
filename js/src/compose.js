@@ -260,6 +260,8 @@ const isHangulSyllable = part => {
 
 /** Whether `part` is one Bopomofo letter. @param {string | any[]} part */
 const isBopomofoLetter = part => typeof part === 'string' && /^[\u3105-\u312F\u31A0-\u31BF]$/u.test(part)
+/** Whether `parts` spell one Bopomofo syllable: 一 beside a letter is the ㄧ it looks like. @param {(string | any[])[]} parts */
+const isBopomofoSyllable = parts => parts.some(isBopomofoLetter) && parts.every(part => part === '一' || isBopomofoLetter(part))
 
 /** Whether `part` is one Hiragana or Katakana letter (excluding combining/prolonged/iteration marks).
  *  @param {string | any[]} part */
@@ -7145,7 +7147,7 @@ export class Composer {
     // Two syllables in one block close up as the manuscript sets them; an ideograph's two operands
     // would halve the face and leave the pair standing apart.
     if (op === '⿱' && children.length === 2 && children.every(isHangulSyllable)) return this.hangulBlock(children, region)
-    if (!this.fillLetters && (op === '⿱' || op === '⿳') && children.every(isBopomofoLetter)) return this.bopomofoBlock(children, region)
+    if (!this.fillLetters && (op === '⿱' || op === '⿳') && isBopomofoSyllable(children)) return this.bopomofoBlock(children, region)
     if (isKanaStack(node)) {
       const block = this.kanaBlock(children, region)
       if (block) return block
@@ -7321,7 +7323,7 @@ export class Composer {
   }
 
   /** The letters of one Bopomofo syllable stacked in the block, centered and separated by a small
-   *  gap. The letters come from the bundled Bopomofo outlines; without this a three-letter spelling
+   *  gap. Without this a three-letter spelling
    *  shares by ink and the ㄙ, ㄨ and ㄥ fill the cell unevenly.
    *  @param {(string | any[])[]} children @param {number[]} region */
   bopomofoBlock(children, region) {

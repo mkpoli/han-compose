@@ -151,6 +151,8 @@ with every text in `data/licences/`.
 |---|---|---|---|
 | Tangut | Noto Serif Tangut 2.168 (Google) | SIL OFL 1.1 | `OFL-NotoSerifTangut.txt` |
 | Bopomofo | Noto Sans CJK JP 2.004 (Adobe); Plangothic P1 V2.9.5795 for U+31BC–U+31BF | SIL OFL 1.1 | `OFL-NotoSansCJK.txt`, `OFL-Plangothic.txt` |
+| Bopomofo in Fangsong and Woodblock | TW-Kai (數位發展部, CNS11643中文標準交換碼全字庫, fonts version 11510.1) | Open Government Data License 1.0 | `OGL.txt` |
+| Bopomofo in Fangsong, U+31B8–U+31BA and U+31BC–U+31BF | Jigmo 20250912 | CC0 1.0 | |
 | Jurchen | Alari Xuwasun Jurchen, public beta of 2026-10-12 (Sulfa, Dooran, Raxon7) | SIL OFL 1.1 | `OFL-AlariXuwasunJurchen.txt` |
 | Small Seal | Kaiyuan Small Seal Font (frankslin/kaiyuan-small-seal-font) | SIL OFL 1.1 | `OFL-KaiyuanSmallSeal.txt` |
 | Small Seal, the 48 sequences that spell a character | CHISE-IDS `IDS-SW-JIGUGE.txt` (MORIOKA Tomohiko and contributors) | GPL-2.0-or-later | `GPL-2.0-CHISE-IDS.txt` |

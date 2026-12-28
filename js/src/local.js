@@ -42,6 +42,8 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     if (rateRenderChoice(key) || u26201Choice(key) || resolveYaoForm(key) || resolveSilkBottomForm(key) || resolveShiTopForm(key)) { filled = true; return true }
     if (preferNativeHosts && typeof node === 'string' && key.startsWith('#(') && chainHost(drawingChain(key), fontStyle)) return false
     if (preferNativeHosts && !atRoot && tianLength(key)) return false
+    // Over an export the face draws its own letters, and those it borrows are weighed by its strokes.
+    if (preferNativeHosts && typeof node === 'string' && hasBundledGlyph('bopomofo', node)) return false
     if (isAtomicForm(key, fontStyle) || isNumberedReference(key, fontStyle) || (separate ? isGroupedForm : isComponentForm)(key, fontStyle)) { filled = true; return true }
     // What ㇯ leaves of a character is read from the character's description and cuts, which only
     // the export holds: its outlines alone do not draw it.
