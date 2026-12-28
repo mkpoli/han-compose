@@ -28,6 +28,8 @@ PLAIN = frozenset("丿丶㇀一丨𠃍𠃊㇅㇎𠃑")
 #: The legs from which a stroke has no code of its own.
 LEAST = {"up": 2, "lie": 2, "step": 4}
 STEPS = 24
+#: The body the foot of the 3 keeps.
+FOOT = 0.62
 
 
 @dataclass(frozen=True)
@@ -104,10 +106,10 @@ def _stations(bent: Bent) -> list[Point]:
 def _three_line() -> tuple[Point, ...]:
     """The line of the 3, its two legs meeting in a turned corner."""
     out: list[Point] = []
-    legs = [(0.1, 0.0), (0.86, 0.0), (0.34, 0.4)]
+    legs = [(0.07, 0.03), (0.86, 0.0), (0.36, 0.42)]
     for (ax, ay), (bx, by) in zip(legs, legs[1:]):
         out += [(ax + (bx - ax) * k / 20, ay + (by - ay) * k / 20) for k in range(20)]
-    a, b, c, d = (0.34, 0.4), (1.2, 0.36), (1.3, 1.02), (0.0, 1.0)
+    a, b, c, d = (0.36, 0.42), (1.06, 0.4), (1.16, 1.04), (0.0, 0.97)
     for k in range(41):
         t = k / 40
         u = 1 - t
@@ -197,8 +199,8 @@ def _closed(runs: list[tuple[str, list[Point]]]) -> tuple[list[tuple[str, int, b
     return ops, points
 
 
-def _round(line: list[Point], pen: dict[str, float], width: float):
-    """The outline of a round stroke along `line`."""
+def _round(line: list[Point], pen: dict[str, float], width: float, foot: float = 0.0):
+    """The outline of a round stroke along `line`, no thinner at its end than `foot` of its weight."""
     last = len(line) - 1
     at = []
     for i, p in enumerate(line):
@@ -208,6 +210,8 @@ def _round(line: list[Point], pen: dict[str, float], width: float):
         left = (last - i) / STEPS
         if left < 0.8 and not (v[1] > 0 and v[0] > 0):
             own *= 1 - pen["taper"] * (1 - left / 0.8)
+        if left < 1:
+            own = max(own, width * foot * (1 - left / 2))
         at.append((p, v, own))
     kept = [a for i, a in enumerate(at) if i % 3 == 0 or i == last]
     left = [_beside(p, v, own / 2) for p, v, own in kept]
@@ -256,7 +260,9 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
     if fall is not None:
         ends[-1] = (fall[0], -fall[1])
     line = _wave_line(ends, bent.kind == "lie") if bent.wave and bent.kind != "three" else ends
-    (ops, light), (_, heavy) = ((_round if bent.wave else _sharp)(line, pen, w * pen["weight"]) for w in width)
+    foot = FOOT if bent.kind == "three" else 0.0
+    (ops, light), (_, heavy) = (_round(line, pen, w * pen["weight"], foot) if bent.wave
+                                else _sharp(line, pen, w * pen["weight"]) for w in width)
     flip = np.array([1.0, -1.0])
     return Part([Contour(ops, np.array(light) * flip, np.array(heavy) * flip)])
 
@@ -266,7 +272,7 @@ def bent_room(bent: Bent, region) -> tuple[float, float, float, float]:
     a written one does."""
     w, h = region[2] - region[0], region[3] - region[1]
     swing = 0.45 if bent.bends == 1 else min(0.4, 0.2 + 0.03 * bent.bends)
-    wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.85) if bent.kind == "three" else w
+    wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.74) if bent.kind == "three" else w
     high = min(h, w * swing) if bent.kind == "lie" else h
     cx, cy = (region[0] + region[2]) / 2, (region[1] + region[3]) / 2
     return cx - wide / 2, cy - high / 2, cx + wide / 2, cy + high / 2
@@ -276,4 +282,4 @@ def bent_seat(region) -> tuple[float, float, float, float]:
     """Where a part held by the 3 stands: in its upper bowl, clear of the legs."""
     x0, y0, x1, y1 = bent_room(bent_stroke(THREE), region)
     w, h = x1 - x0, y1 - y0
-    return x0 + 0.14 * w, y1 - 0.29 * h, x0 + 0.36 * w, y1 - 0.13 * h
+    return x0 + 0.17 * w, y1 - 0.31 * h, x0 + 0.42 * w, y1 - 0.14 * h

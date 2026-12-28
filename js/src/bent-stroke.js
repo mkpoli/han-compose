@@ -77,11 +77,11 @@ function stations({ kind, first, bends }) {
 function threeLine() {
   /** @type {Point[]} */
   let out = []
-  const legs = [[0.1, 0], [0.86, 0], [0.34, 0.4]]
+  const legs = [[0.07, 0.03], [0.86, 0], [0.36, 0.42]]
   for (let i = 0; i < 2; i++) for (let k = 0; k < 20; k++) {
     out.push([legs[i][0] + (legs[i + 1][0] - legs[i][0]) * k / 20, legs[i][1] + (legs[i + 1][1] - legs[i][1]) * k / 20])
   }
-  const [a, b, c, d] = [[0.34, 0.4], [1.2, 0.36], [1.3, 1.02], [0, 1]]
+  const [a, b, c, d] = [[0.36, 0.42], [1.06, 0.4], [1.16, 1.04], [0, 0.97]]
   for (let k = 0; k <= 40; k++) {
     const t = k / 40, u = 1 - t
     const at = (/** @type {number} */ i) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]
@@ -96,6 +96,8 @@ function threeLine() {
 }
 
 const STEPS = 24
+/** The body the foot of the 3 keeps. */
+const FOOT = 0.62
 /** A wave through its bends, a cosine between each two. @param {Point[]} points @param {boolean} lying @returns {Point[]} */
 function waveLine(points, lying) {
   const swing = lying ? 1 : 0
@@ -156,8 +158,9 @@ function crossing([a, b], [c, d]) {
   return [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]
 }
 
-/** The outline of a round stroke along `line`. @param {Point[]} line @param {Pen} pen @param {number} width */
-function round(line, pen, width) {
+/** The outline of a round stroke along `line`, no thinner at its end than `foot` of its weight.
+ *  @param {Point[]} line @param {Pen} pen @param {number} width @param {number} [foot] */
+function round(line, pen, width, foot = 0) {
   const last = line.length - 1
   const at = line.map((p, i) => {
     const v = towards(line[Math.max(i - 1, 0)], line[Math.min(i + 1, last)])
@@ -165,6 +168,7 @@ function round(line, pen, width) {
     // The brush leaves the paper on a last leg that rises or runs back; a falling one it sets down.
     const left = (last - i) / STEPS
     if (left < 0.8 && !(v[1] > 0 && v[0] > 0)) own *= 1 - pen.taper * (1 - left / 0.8)
+    if (left < 1) own = Math.max(own, width * foot * (1 - left / 2))
     return { p, v, own }
   })
   const kept = at.filter((_, i) => i % 3 === 0 || i === last)
@@ -229,7 +233,7 @@ export function bentPart(bent, style, box, width, fall) {
   const ends = own.map(p => /** @type {Point} */ ([x(p[0]), y(p[1])]))
   if (fall) ends[ends.length - 1] = [fall[0], -fall[1]]
   const line = bent.kind === 'three' ? ends : bent.wave ? waveLine(ends, bent.kind === 'lie') : ends
-  const [light, heavy] = width.map(w => (bent.wave ? round : sharp)(line, pen, w * pen.weight))
+  const [light, heavy] = width.map(w => bent.wave ? round(line, pen, w * pen.weight, bent.kind === 'three' ? FOOT : 0) : sharp(line, pen, w * pen.weight))
   const flat = (/** @type {Point[]} */ points) => Float64Array.from(points.flatMap(p => [p[0], -p[1]]))
   return makePart([{ ops: light.ops, light: flat(light.points), heavy: flat(heavy.points), width: null }])
 }
@@ -241,7 +245,7 @@ export const endsLow = bent => bent.kind === 'lie' && (bent.bends + 1 + bent.fir
  *  written one does. @param {Bent} bent @param {number[]} region */
 export function bentRoom(bent, region) {
   const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.2 + 0.03 * bent.bends)
-  const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.85) : w
+  const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.74) : w
   const high = bent.kind === 'lie' ? Math.min(h, w * swing) : h
   const cx = (region[0] + region[2]) / 2, cy = (region[1] + region[3]) / 2
   return [cx - wide / 2, cy - high / 2, cx + wide / 2, cy + high / 2]
@@ -250,7 +254,7 @@ export function bentRoom(bent, region) {
 /** Where a part held by the 3 stands: in its upper bowl, clear of the legs. @param {number[]} region */
 export function bentSeat(region) {
   const [x0, y0, x1, y1] = bentRoom(/** @type {Bent} */ (bentStroke(THREE)), region), w = x1 - x0, h = y1 - y0
-  return [x0 + 0.14 * w, y1 - 0.29 * h, x0 + 0.36 * w, y1 - 0.13 * h]
+  return [x0 + 0.17 * w, y1 - 0.31 * h, x0 + 0.42 * w, y1 - 0.14 * h]
 }
 
 /** A bent stroke as a component. @param {any} composer @param {string} key @param {number[]} region
