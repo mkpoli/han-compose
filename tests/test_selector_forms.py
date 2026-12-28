@@ -1,5 +1,8 @@
 """A character with a variation selector the face lacks is drawn from its form's own components."""
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from han_compose import compose
@@ -85,6 +88,23 @@ def test_a_form_of_a_form_is_written_out_too() -> None:
     for form in nested:
         # A form a frame holds stays whole: 若 U+E0103 in 匿 U+E0103.
         assert set(compose._leaves(written(form, []))) & set(forms) <= held_forms(compose.parse(nested[form]))
+
+
+def test_no_method_replaces_another_of_its_class() -> None:
+    tree = ast.parse(Path(compose.__file__).read_text(encoding="utf-8"))
+    for owner in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
+        names = [item.name for item in owner.body if isinstance(item, ast.FunctionDef)
+                 and not any(isinstance(d, ast.Attribute) and d.attr in ("setter", "deleter") for d in item.decorator_list)]
+        assert sorted(names) == sorted(set(names)), owner.name
+
+
+def test_a_component_is_still_expanded_from_its_own_sequence() -> None:
+    composer = compose.Composer.__new__(compose.Composer)
+    composer.sequences, composer.atomic = {"処": "⿺夂几"}, {"日"}
+    assert composer._written_out("処") == ("⿺", "夂", "几")
+    assert composer._written_out("日") is None
+    names: dict[int, str] = {}
+    assert composer._expanded(("⿰", "扌", "処"), "拠", names, 1) == ("⿰", "扌", ("⿺", "夂", "几"))
 
 
 @pytest.mark.parametrize("form", sorted(compose.selector_forms()))
