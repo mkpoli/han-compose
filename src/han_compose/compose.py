@@ -7485,8 +7485,8 @@ class Composer:
         return [*own, *across] if first else [*across, *own]
 
     def _stand_frame(self, region: Box) -> list[Placed] | None:
-        """𠀃 for a face without it: the face's own 且 with its rooms opened into one, or None where 且 is
-        excluded or not drawn as one outline round its rooms."""
+        """𠀃 for a face without it: the face's own 且 with its rooms opened into one, or without its inner bars
+        where the face draws each stroke apart. None where 且 is excluded or drawn in another way."""
         glyph = None if "且" in self.exclude else self.font.glyph("且")
         if glyph is None or len(glyph.contours) < 2:
             return None
@@ -7494,7 +7494,7 @@ class Composer:
         whole = np.concatenate([np.min(spans, axis=0)[:2], np.max(spans, axis=0)[2:]])
         outline = next((c for c, b in zip(glyph.contours, spans) if np.all(np.abs(b - whole) < 1)), None)
         if outline is None:
-            return None
+            return self._stand_strokes(glyph, spans, whole, region)
         rooms = [c for c in glyph.contours if c is not outline]
         light, heavy = np.concatenate([c.light for c in rooms]), np.concatenate([c.heavy for c in rooms])
         # The four corners of all rooms together, by the same points in both weights.
@@ -7503,6 +7503,20 @@ class Composer:
         at = [int(np.argmax(light @ np.array(way))) for way in ways]
         room = replace(rooms[0], ops=[("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, light=light[at], heavy=heavy[at])
         part = Part([outline, room])
+        return [Placed(part, part.box, region, native=self.ink("且"), origin="glyph 𠀃")]
+
+    def _stand_strokes(self, glyph: Part, spans: list[np.ndarray], whole: np.ndarray, region: Box) -> list[Placed] | None:
+        """The frame and the base of a 且 drawn stroke by stroke: the outline that reaches its top and the one
+        that spans its width at the foot, with the other bars inside the frame."""
+        frame = next((i for i, b in enumerate(spans) if abs(b[3] - whole[3]) < 1), None)
+        base = next((i for i, b in enumerate(spans) if i != frame and np.all(np.abs(b[:3] - whole[:3]) < 1)), None)
+        if frame is None or base is None:
+            return None
+        x0, y0, x1, y1 = spans[frame]
+        if y0 > spans[base][3] or not all(x0 <= b[0] and b[2] <= x1 and y0 < b[1] and b[3] < y1
+                                          for i, b in enumerate(spans) if i not in (frame, base)):
+            return None
+        part = Part([glyph.contours[frame], glyph.contours[base]])
         return [Placed(part, part.box, region, native=self.ink("且"), origin="glyph 𠀃")]
 
     def _joined_bars(self, op: str, children: list[Node], region: Box) -> list[Placed] | None:
@@ -7624,7 +7638,10 @@ class Composer:
                 out[foot, 1] = end
             return out
 
-        part = Part([replace(c, light=draw(c.light, c.light), heavy=draw(c.heavy, c.light)) for c in frame.part.contours])
+        # A base drawn as a stroke of its own is left to the 一, and the legs reach into it already.
+        standing = [c for c in frame.part.contours if c.light[:, 1].max() > low]
+        part = Part([replace(c, light=draw(c.light, c.light), heavy=draw(c.heavy, c.light)) for c in standing]
+                    if len(standing) == len(frame.part.contours) else standing)
         # The box stays that of the whole frame, by which the legs are placed.
         legs_only = Placed(part, part.box, mapped(part.box, box, frame.target), native=self.ink("冂"), origin="glyph 冂")
         foot = Placed(bar, bar.box, mapped((x0, y0, x1, top), box, frame.target), native=self.ink("一"), origin="glyph 一")
