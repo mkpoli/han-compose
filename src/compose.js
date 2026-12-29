@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { carve, inkStrokes, joined, likeContours, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -6858,6 +6859,10 @@ export class Composer {
         return [halberd.frame, ...inner]
       }
     }
+    if (op === '⿵') {
+      const filled = this.filledFrame(children, region)
+      if (filled) return filled
+    }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
@@ -8581,8 +8586,9 @@ export class Composer {
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
     // A filled frame shares its opening between its existing content and the new operand. A note
-    // names a place in the frame as written, so a noted frame stays whole.
-    if (node[0] === '⿵' && node.length === 3 && !node.note) {
+    // names a place in the frame as written, so a noted frame stays whole. One whose own inside is
+    // raised instead (`filledFrame`) keeps its glyph.
+    if (node[0] === '⿵' && node.length === 3 && !node.note && !FILLED_FRAMES.has(node[1])) {
       const outer = node[1]
       let filled = null
       if (outer === '戌' || this.ruleOn('top-enclosure-layout')) {
@@ -10834,6 +10840,35 @@ export class Composer {
     const held = mapped(boxes[1], frame, region)
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
+   *  that inside flattened under its bar, and the part in the room below. */
+  filledFrame(children, region) {
+    const barred = typeof children[0] === 'string' ? FILLED_FRAMES.get(children[0]) : undefined
+    if (barred === undefined || this.partial) return null
+    const outer = this.node(children[0], region)
+    const raised = raisedInside(groupRings(outer), barred)
+    if (!raised) return null
+    for (const part of outer) {
+      const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+      const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
+      part.part = derived(part.part, part.part.contours.map((contour, k) => {
+        const light = contour.light.slice(), heavy = contour.heavy.slice(), whole = raised.within(drawn[k])
+        for (let i = 1; i < light.length; i += 2) {
+          const [right, up] = raised.move(drawn[k][i - 1], drawn[k][i], whole)
+          light[i - 1] += right / across; heavy[i - 1] += right / across
+          light[i] += up / scale; heavy[i] += up / scale
+        }
+        return { ...contour, light, heavy }
+      }), part.part.box)
+    }
+    const inner = this.node(children[1], raised.room)
+    capFlatInner(inner, raised.room)
+    // The room is wide and low: the part takes more of its width, in lighter strokes.
+    const box = union(inner.map(p => p.target)), wide = heldBox(box, raised.room)
+    for (const p of inner) { p.target = mapped(p.target, box, wide); p.lighter = HELD_STROKE }
+    return [...outer, ...inner]
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
@@ -14381,6 +14416,8 @@ export class Composer {
     if (!this.separate && Array.isArray(node) && isComponentForm(keyOf(node[1]), this.fontStyle)) return null
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
+    // A frame that its own strokes fill has no openings to share: `filledFrame` makes the room.
+    if (FILLED_FRAMES.has(run.base) && run.slots[0].op === '⿵' && run.slots[0].index === null) return null
     const lower = yuLowerCorner(run)
     if (lower && this.ruleOn('yu-stroke-frame')) {
       const joined = jyuCorners(this, run, region, lower)
@@ -15660,6 +15697,9 @@ export class Composer {
       p.weight = weight
     }
     if (C.PART_SPREAD) this.even(drawn, C.PART_SPREAD)
+    for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
+      if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
+    }
   }
 
   /** Parts of one character held within the font's own spread of a common stroke width

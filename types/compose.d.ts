@@ -1611,6 +1611,9 @@ export declare class Composer {
         swept: any[];
         held: any[];
     } | null;
+    /** A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
+     *  that inside flattened under its bar, and the part in the room below. */
+    filledFrame(children: any, region: any): any[] | null;
     /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
      *  enclosing part leaves. */
     shares(op: any, children: any, region: any, atRoot?: boolean, crown?: undefined): any;
