@@ -100,6 +100,28 @@ it('carries 自 on the hook of an explicit ⿱夂見 with each stroke group edit
   }
 })
 
+it('carries 自 on the foot of three stacked parts, however the stack is written', async () => {
+  const bar = character('一', [[80, 340, 920, 420]]), src = source('serif', { 一: bar })
+  const drawn = []
+  for (const ids of ['⿺⿳一夂見自', '⿺⿱⿱一夂見自']) {
+    const preview = await sketch(src, ids, { fontStyle: 'serif' })
+    const { parts } = await compose(src, ids, { fontStyle: 'serif', separate: true, layout: 'composed' })
+    expect(parts.map(p => p.origin.split(' ').at(-1))).toEqual(['一', '夂', '見', '自'])
+    expect(preview.map(p => p.box)).toEqual(parts.map(p => p.box))
+    const [top, middle, foot, held] = parts.map(p => p.box)
+    // The upper parts stand in a column beside the held part, and the foot runs under it.
+    for (const b of [top, middle]) expect(b[0] + b[2]).toBeLessThan(held[0])
+    expect(top[1]).toBeLessThan(middle[1])
+    expect(foot[0] + foot[2]).toBeGreaterThan(held[0] + held[2])
+    expect(foot[1] + foot[3]).toBeGreaterThan(held[1] + held[3])
+    expect(held[2]).toBeGreaterThan(250)
+    expect(held[3]).toBeGreaterThan(400)
+    drawn.push(parts.flatMap(p => p.box))
+  }
+  // Both spellings stand alike, to a hundredth of the em.
+  drawn[1].forEach((v, i) => expect(Math.abs(v - drawn[0][i])).toBeLessThan(10))
+})
+
 it('keeps the rendered footprint of the ordinary root drawing', async () => {
   // Independent measurements of the same fixtures on main (b1893d86), in font
   // coordinates. Where 𡕚 is absent, the reconstructed Pen glyph uses the face.
