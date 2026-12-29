@@ -131,7 +131,8 @@ describe('turning placed parts', () => {
       const parts = pair(), other = part([0, 0, 200, 100])
       if (mirror) for (const p of parts) p.flips = [{ x: true, y: false, about: [50, 100] }]
       turnParts(parts, region, angle)
-      const [[axis, a, b], left] = turnedSpacing([[0, [parts[0]], [parts[1]]], [0, [parts[0]], [other]]], parts, angle)
+      const spaced = /** @type {[number, any[], any[]][]} */ ([[0, [parts[0]], [parts[1]]], [0, [parts[0]], [other]]])
+      const [[axis, a, b], left] = turnedSpacing(mirror ? turnedSpacing(spaced, parts, 0) : spaced, parts, angle)
       expect([axis, parts.indexOf(a[0]), parts.indexOf(b[0])]).toEqual([1, first, 1 - first])
       expect(left[0]).toBe(0)
     }
