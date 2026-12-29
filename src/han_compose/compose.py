@@ -1624,16 +1624,16 @@ class Font:
         return pair[0 if char == "冒\U000E0101" else 1] if pair else None
 
     def own(self, char: str) -> bool:
-        """Whether the variable font itself draws `char`: its strokes can be weighted."""
+        """Whether the variable font itself draws `char`, or an outline paired with it is lent: its strokes
+        can be weighted."""
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None)
+                or _jian_variant_part(self.style_name, char) is not None
+                or self.lent_kana(char) is not None)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None):
+        if self.own(char):
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1646,7 +1646,17 @@ class Font:
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
                 or _jian_variant_part(self.style_name, char) is not None
-                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
+                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+                or self.lent_kana(char) is not None)
+
+    def lent_kana(self, char: str) -> Part | None:
+        """The katakana lent to a woodblock font without kana, from the outlines the browser composer reads
+        (`js/src/woodblock-katakana.js`); built from its strokes, ユ would have no height of its own to keep."""
+        if self.style.name != "woodblock" or self._name(char) is not None:
+            return None
+        from .marks import woodblock_katakana
+
+        return woodblock_katakana(char)
 
     @cached_property
     def sha256(self) -> str:
@@ -1689,6 +1699,8 @@ class Font:
                     self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
                     part = Part(contours) if contours else None
                     break
+            if part is None and (lent := self.lent_kana(char)) is not None:
+                part = lent
         if name is not None:
             light = DecomposingRecordingPen(self.light)
             self.light[name].draw(light)

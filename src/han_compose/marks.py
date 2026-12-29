@@ -55,15 +55,28 @@ def _quantum() -> float:
 def bundled(char: str) -> Part | None:
     """A character's outline in the bundled Unicode outlines, at 1,000 units an em; None where
     they hold none."""
-    record = _shard(f"{ord(char) >> 8:03x}").get(char, {}).get("G")
+    return _part(_shard(f"{ord(char) >> 8:03x}").get(char, {}).get("G"), _quantum())
+
+
+@lru_cache(maxsize=1)
+def _katakana() -> dict:
+    return json.loads(gzip.decompress((ROOT / "data/sources/woodblock-katakana/outlines.json.gz").read_bytes()))
+
+
+def woodblock_katakana(char: str) -> Part | None:
+    """A katakana outline lent to the woodblock style, at 1,000 units an em; None for any other character."""
+    return _part(_katakana()["records"].get(char, {}).get("G"), 4)
+
+
+def _part(record: dict | None, quantum: float) -> Part | None:
     if not record:
         return None
-    contours = []
+    contours, width = [], tuple(record["w"]) if "w" in record else None
     for ops, light, delta in record["p"]:
-        points = np.frombuffer(base64.b64decode(light), dtype="<i2").astype(float).reshape(-1, 2) / _quantum()
-        heavy = points + np.frombuffer(base64.b64decode(delta), dtype="<i2").astype(float).reshape(-1, 2) / _quantum()
+        points = np.frombuffer(base64.b64decode(light), dtype="<i2").astype(float).reshape(-1, 2) / quantum
+        heavy = points + np.frombuffer(base64.b64decode(delta), dtype="<i2").astype(float).reshape(-1, 2) / quantum
         read = [(_OPS[op], int(n or 1), bool(star)) for op, n, star in re.findall(r"([MLQ])(\d*)(\*?)", ops)]
-        contours.append(Contour(read, points, heavy, None))
+        contours.append(Contour(read, points, heavy, width))
     return Part(contours) if contours else None
 
 

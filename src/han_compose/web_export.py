@@ -812,7 +812,7 @@ def letters(font: C.Font) -> set[str]:
     for lo, hi in LETTER_BLOCKS:
         for point in range(lo, hi + 1):
             char, category = chr(point), unicodedata.category(chr(point))
-            if point not in FILLERS and (category == "Nd" or category[0] == "L") and font.has(char):
+            if point not in FILLERS and (category == "Nd" or category[0] == "L") and font.has(char) and font.lent_kana(char) is None:
                 out.add(char)
     return out
 
