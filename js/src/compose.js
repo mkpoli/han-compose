@@ -2301,6 +2301,13 @@ const MISSING_DESCRIPTIONS = new Map([
   ['消\u{E0101}', '⿰氵肖\u{E0101}'], ['消\u{E0103}', '⿰氵肖\u{E0101}'],
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
   ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𤣥', '㇯玄丶'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𬺣', '⿱口一'], ['𭰏', '⿰氵杂'],
+  // Registered forms named as parts that only some faces draw, described as ids-input reads their registered glyphs.
+  ['穴\u{E0101}', '⿱宀八'],
+  ['曷\u{E0103}', '⿱日⿹勹⿺𠃊乂'],
+  ['㒸\u{E0100}', '⿱八\u{E0100}豕'],
+  ['八\u{E0100}', '⿰丿乁'],
+  ['鼻\u{E0101}', '⿱自畀'],
+  ['𦤝\u{E0101}', '⿳自穴⿵冂冂'],
 ])
 
 // The left side of 龍 comprises the contours of 立 and 月. Its remaining contours draw 𳑳.
@@ -2953,6 +2960,7 @@ export class Composer {
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
     const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
+    if (found?.G && this.describedInstead(mapped, found.G)) return null
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -4026,6 +4034,11 @@ export class Composer {
    *  the exports' source table does not reach. */
   sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null) }
 
+  /** Whether a registered form is drawn from its description in place of `glyph`, a bundled outline of the serif
+   *  face standing in for one this style lacks. */
+  describedInstead(ch, glyph) {
+    return Boolean(glyph.bundled) && this.fontStyle !== 'serif' && isSelector([...ch].at(-1)) && this.missingDescription(ch) !== null
+  }
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
     if (!sequence || this.excluded(ch)) return null

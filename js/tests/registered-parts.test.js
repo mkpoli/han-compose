@@ -1,0 +1,40 @@
+import { expect, it } from 'bun:test'
+import { compose, createSource } from '../src/loader.js'
+import { character, files, shards } from './fixtures/small-export.js'
+
+const XUE = '穴\u{E0101}', BI = '鼻\u{E0101}', HE = '曷\u{E0103}'
+
+/** An export of plain boxes for `chars`, and of outlines of another face for `bundled`. */
+function sourceFor(chars, bundled = []) {
+  const box = [[120, 40, 700, 740]]
+  const entries = [...[...chars].map(ch => [ch, character(ch, box)]),
+    ...bundled.map(key => { const record = character(key, box); return [key, { ...record, G: { ...record.G, v: 0, bundled: true } }] })]
+  const source = { ...files, ...shards('g', entries) }
+  return createSource(async name => source[name] ? Uint8Array.from(Buffer.from(source[name])).buffer : null)
+}
+const origins = async (source, sequence, fontStyle) =>
+  (await compose(source, sequence, { fontStyle })).parts.map(p => p.origin.split(' ').at(-1))
+
+it('draws a registered form no outline of the face shows from its description, alone and as a part', async () => {
+  for (const fontStyle of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    expect(await origins(sourceFor('宀八'), XUE, fontStyle)).toEqual(['宀', '八'])
+    expect(await origins(sourceFor('宀八工'), `⿱${XUE}工`, fontStyle)).toEqual(['宀', '八', '工'])
+  }
+})
+
+it('passes over the serif outline that stands in for the form in another style', async () => {
+  const source = sourceFor('自畀木', [BI])
+  expect(await origins(source, BI, 'sans')).toEqual(['自', '畀'])
+  expect(await origins(source, `⿰木${BI}`, 'sans')).toEqual(['木', '自', '畀'])
+  expect(await origins(source, BI, 'serif')).toEqual([BI])
+})
+
+it('keeps the outline the face itself has of the form', async () => {
+  const box = [[120, 40, 700, 740]], source = { ...files, ...shards('g', [[BI, character(BI, box)], ...[...'自畀'].map(ch => [ch, character(ch, box)])]) }
+  const own = createSource(async name => source[name] ? Uint8Array.from(Buffer.from(source[name])).buffer : null)
+  expect(await origins(own, BI, 'sans')).toEqual([BI])
+})
+
+it('names the form where a part of its description is missing too', async () => {
+  await expect(compose(sourceFor('日'), HE, { fontStyle: 'fangsong' })).rejects.toThrow()
+})

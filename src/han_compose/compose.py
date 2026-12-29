@@ -2121,6 +2121,16 @@ def mapped(box: Box, frame: Box, region: Box) -> Box:
             region[0] + (box[2] - frame[0]) * sx, region[1] + (box[3] - frame[1]) * sy)
 
 
+#: Registered forms named as parts that only some faces draw, described as ids-input reads their registered glyphs.
+REGISTERED_PARTS = {
+    "穴\U000e0101": "⿱宀八",
+    "曷\U000e0103": "⿱日⿹勹⿺𠃊乂",
+    "㒸\U000e0100": "⿱八\U000e0100豕",
+    "八\U000e0100": "⿰丿乁",
+    "鼻\U000e0101": "⿱自畀",
+    "𦤝\U000e0101": "⿳自穴⿵冂冂",
+}
+
 # ------------------------------------------------------------------ composing
 #: The positions an operand takes, by operator: left, centre, right; top, middle, bottom.
 SLOTS = {"⿰": "LR", "⿲": "LCR", "⿱": "TB", "⿳": "TMB"}
@@ -6252,6 +6262,12 @@ class Composer:
             if (tree is None and glyph is None and encoded == "𤣥"
                     and not ({"𤣥", "玄", "丶"} & self.exclude)):
                 tree = parse("㇯玄丶")
+            if (tree is None and glyph is None and encoded not in self.exclude
+                    and (described := REGISTERED_PARTS.get(encoded)) is not None):
+                if encoded == "八\U000e0100" and self._leaf_glyph("乁") is None:
+                    glyph = self._leaf_glyph("八")  # Woodblock has no 乁, and its 八 has the flat head.
+                else:
+                    tree = parse(described)
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
