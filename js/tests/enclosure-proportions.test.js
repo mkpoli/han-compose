@@ -320,3 +320,15 @@ it('takes of the frames hosts leave the closest that opens as far as the part it
   expect(take([found('慮'), found('虎')], [300, 0, 900, 900])).toBe('虎')
   expect(take([found('膚', undefined)].map(([s, f]) => [s, { ...f, record: { h: '膚' } }]), [300, 0, 900, 700])).toBeUndefined()
 })
+
+it('cuts a designed form as all that stays without a named part', async () => {
+  const src = await makeSource('邊', { 邊: character('邊', [[40, -80, 960, 100], [300, 200, 900, 840]]) })
+  const c = new Composer(src.store(), { fontStyle: 'fangsong' })
+  const any = new Proxy({}, { get: () => ({ without: '辶' }) })
+  c.keptWithout = (char, part) => char === '邊' && part === '辶' ? [c.glyph('邊').contours[1]] : null
+  const cut = c.designedCut('臱', { 臱: ['邊', any] })
+  expect(cut.record.h).toBe('邊')
+  expect(cut.piece.box).toEqual([300, 200, 900, 840])
+  c.keptWithout = () => null
+  expect(c.designedCut('臱', { 臱: ['邊', any] })).toBeNull()
+})
