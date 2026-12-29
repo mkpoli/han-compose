@@ -46,3 +46,14 @@ def test_a_low_opening_takes_the_foot_of_a_stack():
     (TREE, (200, 0, 900, 700), "木"), (TREE, LOW, ("⿰", "木", "木")), (SUN, LOW, "日"), (None, LOW, "木")])
 def test_other_parts_are_drawn_as_before(piece, room, child):
     assert flat(piece, room, child)[0] is None
+
+
+@pytest.mark.parametrize("frame, spelled, whole", [
+    ("鹿", "⿸广⿱⿱〢コ比", True), ("戶", "⿸𠂆コ", True), ("尾", "⿸尸毛", False)])
+def test_a_frame_with_pieces_that_are_no_characters_stays_whole(frame, spelled, whole):
+    composer = SimpleNamespace(sequences={frame: spelled}, exclude=set(), _written_round={}, _split_between=lambda node, outer: node,
+                               _requested_enclosure=lambda node: node, _door_form=lambda *_: None)
+    node = ("⿸", frame, "口")
+    out = C.Composer._respelled(composer, node)
+    assert (out == node) is whole
+    assert whole or out == ("⿸", "尸", ("⿱", "毛", "口"))
