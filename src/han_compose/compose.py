@@ -5047,6 +5047,9 @@ class Composer:
         if node[0] == "⿸" and outer[0] == "⿸":
             if isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸"):
                 return node
+            # 鹿 and 戶 hold pieces that are no characters (〢, コ), which stay with their frame.
+            if any(leaf.startswith("#(") or "\u3000" <= leaf < "\u3400" for leaf in _leaf_chars(outer[2])):
+                return node
             return ("⿸", outer[1], ("⿱", outer[2], node[2]))
         return self._split_between(node, outer)
 

@@ -8608,7 +8608,8 @@ export class Composer {
     if (node[0] !== '⿸' || node.length !== 3 || typeof node[1] !== 'string') return node
     let outer
     try { outer = this.parse(this.sequenceOf(node[1]) ?? '') } catch { return node }
-    if (Array.isArray(outer) && outer[0] === '⿸' && outer.length === 3
+    // 鹿 and 戶 hold pieces that are no characters (〢, コ), which stay with their frame.
+    if (Array.isArray(outer) && outer[0] === '⿸' && outer.length === 3 && !leafTexts(outer[2]).some(leaf => /^(#\(|[\u3000-\u33ff])/.test(leaf))
       && !(typeof outer[1] === 'string' && (this.sequenceOf(outer[1]) ?? '').startsWith('⿸'))) return ['⿸', outer[1], ['⿱', outer[2], node[2]]]
     return node
   }
