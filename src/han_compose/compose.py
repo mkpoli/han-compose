@@ -6265,9 +6265,10 @@ class Composer:
             if (tree is None and glyph is None and encoded not in self.exclude
                     and (described := REGISTERED_PARTS.get(encoded)) is not None):
                 if encoded == "八\U000e0100" and self._leaf_glyph("乁") is None:
-                    glyph = self._leaf_glyph("八")  # Woodblock has no 乁, and its 八 has the flat head.
-                else:
-                    tree = parse(described)
+                    # Woodblock has no 乁, and its 八 has the flat head.
+                    glyph = None if "八" in self.exclude else self._leaf_glyph("八")
+                elif not self.exclude.intersection(_leaves(spelled := parse(described))):
+                    tree = spelled
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)

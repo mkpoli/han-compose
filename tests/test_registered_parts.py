@@ -40,3 +40,11 @@ def test_an_excluded_form_and_one_whose_parts_are_missing_raise() -> None:
         _composer(*"宀八", exclude={XUE}).compose(XUE)
     with pytest.raises(LookupError):
         _composer("宀").compose(XUE)
+    with pytest.raises(LookupError):
+        _composer(*"宀八", exclude={"八"}).compose(XUE)
+    with pytest.raises(LookupError):
+        _composer(*"丿八", exclude={"八"}).compose(BA)
+
+
+def test_excluding_plain_ba_leaves_the_registered_one() -> None:
+    assert _origins(_composer(BA, *"八豕", exclude={"八"}), SUI) == [f"glyph {BA}", "glyph 豕"]

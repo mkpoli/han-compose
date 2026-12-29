@@ -38,3 +38,18 @@ it('keeps the outline the face itself has of the form', async () => {
 it('names the form where a part of its description is missing too', async () => {
   await expect(compose(sourceFor('日'), HE, { fontStyle: 'fangsong' })).rejects.toThrow()
 })
+
+it('takes the serif outline where the description cannot be drawn whole', async () => {
+  const source = sourceFor('自木', [BI])
+  expect(await origins(source, BI, 'sans')).toEqual([BI])
+  expect(await origins(source, `⿰木${BI}`, 'sans')).toEqual(['木', BI])
+  const cells = await compose(source, `⿰木${BI}`, { fontStyle: 'sans', layout: 'cells' })
+  expect(cells.parts.map(p => p.origin)).toEqual(['cells 木', `cells ${BI}`])
+})
+
+it('excludes a part of a description by its whole key', async () => {
+  const SUI = '㒸\u{E0100}', BA = '八\u{E0100}'
+  const drawing = await compose(sourceFor(['豕', '八', BA]), SUI, { fontStyle: 'fangsong', exclude: ['八'] })
+  expect(drawing.parts).toHaveLength(2)
+  await expect(compose(sourceFor('宀八'), XUE, { fontStyle: 'fangsong', exclude: ['八'] })).rejects.toThrow()
+})
