@@ -50,9 +50,9 @@ def test_paired_stems_stand_between_the_legs(style: str) -> None:
 
 
 @pytest.mark.parametrize("style", ["woodblock", "fangsong", "pen-writing"])
-@pytest.mark.parametrize("body", ["𫜹", "⺕", "口", "三"])
-def test_paired_stems_stand_between_the_sides_of_a_body_of_bars(style: str, body: str) -> None:
-    *own, left, right = (p.target for p in _compose(style, f"⿰木⿻{body}⿰丨丨")[1:])
+@pytest.mark.parametrize("seq,skip", [("⿰木⿻𫜹⿰丨丨", 1), ("⿰木⿻⺕⿰丨丨", 1), ("⿰木⿻口⿰丨丨", 1), ("⿰木⿻三⿰丨丨", 1), ("⿳木木⿳木木⿻口⿰丨丨", 4)])
+def test_paired_stems_stand_between_the_sides_of_a_body_of_bars(style: str, seq: str, skip: int) -> None:
+    *own, left, right = (p.target for p in _compose(style, seq)[skip:])
     x0, x1 = min(b[0] for b in own), max(b[2] for b in own)
     first, second = ((b[0] + b[2]) / 2 for b in (left, right))
     assert x0 + 0.2 * (x1 - x0) < first < second - 0.2 * (x1 - x0)

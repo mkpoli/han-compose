@@ -13423,8 +13423,11 @@ export class Composer {
     if (found.way === 'bars') {
       const { at, over, under } = BARRED_BODIES[found.host]
       const box = [x0, y0 + under * h, x1, y1 - over * h], body = this.node(found.host, box)
-      const press = Math.min(1, w / (body[0].source[2] - body[0].source[0]))
-      const stems = this.innerStems(at, box, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      if (!body.length) return null
+      const fitted = union(body.map(p => p.target))
+      const srcW = body[0].source[2] - body[0].source[0]
+      const press = srcW > 0 ? Math.min(1, (fitted[2] - fitted[0]) / srcW) : 1
+      const stems = this.innerStems(at, fitted, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
       return stems && laid(body, stems)
     }
     const through = found.way === 'through'

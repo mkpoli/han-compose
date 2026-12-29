@@ -7376,8 +7376,17 @@ class Composer:
             at, over, under = BARRED_BODIES[name]
             box = (x0, y0 + under * h, x1, y1 - over * h)
             body = self._node(name, box)
-            press = min(1.0, w / (body[0].source[2] - body[0].source[0]))
-            pierced = self._inner_stems(at, box, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
+            if not body:
+                return None
+            fitted = (
+                min(p.target[0] for p in body),
+                min(p.target[1] for p in body),
+                max(p.target[2] for p in body),
+                max(p.target[3] for p in body),
+            )
+            src_w = body[0].source[2] - body[0].source[0]
+            press = min(1.0, (fitted[2] - fitted[0]) / src_w) if src_w > 0 else 1.0
+            pierced = self._inner_stems(at, fitted, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
             return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))

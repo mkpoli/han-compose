@@ -64,10 +64,10 @@ for (const [style, name] of Object.entries(faces)) {
   })
 
   present(`stands two stems between the sides of a body of bars in ${style}`, async () => {
-    for (const body of ['𫜹', '⺕', '口', '三']) {
-      const parts = await draw(`⿰木⿻${body}⿰丨丨`)
-      const middle = (/** @type {any} */ p) => p.box[0] + p.box[2] / 2
-      const stems = parts.slice(-2), own = parts.slice(1, -2)
+    const middle = (/** @type {any} */ p) => p.box[0] + p.box[2] / 2
+    for (const seq of ['⿰木⿻𫜹⿰丨丨', '⿰木⿻⺕⿰丨丨', '⿰木⿻口⿰丨丨', '⿰木⿻三⿰丨丨', '⿳木木⿳木木⿻口⿰丨丨']) {
+      const parts = await draw(seq)
+      const stems = parts.slice(-2), own = parts.slice(seq.startsWith('⿳') ? 4 : 1, -2)
       const left = Math.min(...own.map(p => p.box[0])), right = Math.max(...own.map(p => p.box[0] + p.box[2]))
       for (const stem of stems) {
         expect(middle(stem)).toBeGreaterThan(left + 0.2 * (right - left))
