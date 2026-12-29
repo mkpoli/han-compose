@@ -70,6 +70,7 @@ from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
+from .turned_parts import ANGLE, Upright, balance_upright, is_weighted, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -819,8 +820,9 @@ def full_form(text: str) -> str | None:
     return chr(int(found[1], 16)) if found else None
 
 
-#: The operators zi.tools writes a modifier after: an overlay's matrix, an enclosure's index (`⿻[1:]丨日`).
-MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
+#: The operators that take a modifier after them: an overlay's matrix (`⿻[1:]丨日`), an enclosure's index,
+#: a turn's angle (`⿿[90]足`).
+MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯⿿")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
 #: The longest modifier read, in characters between its brackets.
 MODIFIER_LONGEST = 64
@@ -866,7 +868,7 @@ def _modifier(chars: list[str], at: int) -> str:
     except ValueError:
         return ""
     text = "".join(chars[at + 1:close])
-    return text if MODIFIER.fullmatch(text) else ""
+    return text if (ANGLE if chars[at - 1] == "⿿" else MODIFIER).fullmatch(text) else ""
 
 
 #: The conjoining Hangul jamo by class: initials, medials, finals. The two fillers form no syllable.
@@ -956,6 +958,9 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     note = _modifier(chars, at) if char in MODIFIABLE else ""
     if note:
         at += len(note) + 2
+        # A written half turn is the plain ⿿.
+        if char == "⿿" and turn_angle(note) == 180:
+            note = ""
     operands = []
     for _ in range(arity):
         operand, at = _read(chars, at, sequence)
@@ -1285,6 +1290,8 @@ class Contour:
     #: Whether the contour is a kindred fallback's (`Style.kindred`): drawn in the variable font's
     #: design, its strokes joined into outlines as that fallback joins them.
     kindred: bool = False
+    #: The contour before ⿿ turned it by an angle, for weighting it upright.
+    upright: Upright | None = field(default=None, repr=False, compare=False)
 
     @property
     def measured(self) -> bool:
@@ -2344,6 +2351,8 @@ class Placed:
     fixed: bool = False
     #: The box of the whole glyph a stroke is weighted as part of, where its own is too narrow to weight.
     balance_box: Box | None = None
+    #: Half the width and height of that box as it stood before ⿿ turned the part by an angle.
+    balance_half: tuple[float, float] | None = None
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
@@ -5085,12 +5094,17 @@ class Composer:
         return renoded(node, (self._normalize_repeated_grids(child) for child in node[1:]))
 
     def _cancel_transforms(self, node: Node) -> Node:
-        """Cancel paired mirrors and half-turns before glyph lookup and layout."""
+        """Cancel paired mirrors, and make turns in a row one turn, before glyph lookup and layout."""
         if isinstance(node, str):
             return node
         kids = tuple(self._cancel_transforms(child) for child in node[1:])
-        if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0]:
-            return kids[0][1]
+        inner = kids[0] if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0] else None
+        if node[0] == "⿾" and inner is not None:
+            return inner[1]
+        if node[0] == "⿿":
+            angle = sum(turn_angle(n.note) if isinstance(n, Noted) else 180 for n in (node, inner) if n is not None) % 360
+            child = kids[0] if inner is None else inner[1]
+            return child if angle == 0 else ("⿿", child) if angle == 180 else Noted(("⿿", child), str(angle))
         return renoded(node, kids)
 
     def _standalone_expanded_overlay(self, node: Node) -> Node:
@@ -5190,7 +5204,7 @@ class Composer:
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
-            self._balance(placed)
+            balance_upright(placed, self._balance)
             self._clear(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
@@ -5980,6 +5994,16 @@ class Composer:
                 # its untransformed operand before its outlines are turned.
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
+            angle = turn_angle(node.note) if isinstance(node, Noted) else 180
+            if angle != 180:
+                out = self._node(child, turned_room(region, angle), at_root)
+                self._stand_on_yen(child, out)
+                if angle:
+                    # The strokes that wait for their part's last box take the one they are turned in.
+                    fit_nested_host_chains(out)
+                    turn_parts(out, region, angle)
+                    self._spaced = turned_spacing(self._spaced, out, angle)
+                return out
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
             for item in out:
@@ -5989,7 +6013,9 @@ class Composer:
                     for axis in axes:
                         reflected[:, axis] = item.source[axis] + item.source[axis + 2] - reflected[:, axis]
                     return reflected
-                item.part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in item.part.contours])
+                middle = tuple((item.source[axis] + item.source[axis + 2]) / 2 for axis in (0, 1))
+                item.part = Part([replace(c, light=light, heavy=reflect(c.heavy), upright=mirrored(c, light, middle, axes))
+                                  for c in item.part.contours for light in (reflect(c.light),)])
                 target = list(item.target)
                 for axis in axes:
                     target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
@@ -8473,7 +8499,7 @@ class Composer:
         for axis, a, b in self._spaced:
             if not all(id(p) in drawn and not p.fixed and not p.cut for p in (*a, *b)):
                 continue
-            if not any(any(p.weight) for p in (*a, *b)):
+            if not any(is_weighted(p) for p in (*a, *b)):
                 continue
             gaps = _facing_gaps(a, b, axis)
             if gaps is not None and least[axis] > gaps.min():
