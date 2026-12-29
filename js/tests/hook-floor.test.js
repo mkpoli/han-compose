@@ -100,6 +100,15 @@ it('carries 自 on the hook of an explicit ⿱夂見 with each stroke group edit
   }
 })
 
+it('seats the parts over a foot in even shares where a source has no layout', async () => {
+  const src = source('serif', { 一: character('一', [[80, 340, 920, 420]]) })
+  await compose(src, '⿺⿳一夂見自', { fontStyle: 'serif' })
+  const c = new Composer(new Proxy(src.store(), { get: (store, key) => key === 'layout' ? null : Reflect.get(store, key) }), { fontStyle: 'serif' })
+  for (const [outer, count] of [[['⿱', '夂', '見'], 2], [['⿳', '一', '夂', '見'], 3]]) {
+    expect(c.hookFrame(['⿺', outer, '自'], [0, 0, 1000, 1000], true).parts).toHaveLength(count)
+  }
+})
+
 it('carries 自 on the foot of three stacked parts, however the stack is written', async () => {
   const bar = character('一', [[80, 340, 920, 420]]), src = source('serif', { 一: bar })
   const drawn = []

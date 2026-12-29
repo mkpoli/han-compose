@@ -5654,9 +5654,11 @@ export class Composer {
       const base = this.glyph(stack.at(-1))
       if (!hookFloor(base)) return null
       // One part keeps the width it has over the foot, two the places they have in a stack of their own.
+      // A source without a layout seats them in even shares.
+      const learnedSeats = explicit && this.layout ? this.learnedBoxes('⿱', caps.length > 1 ? stack.slice(0, -1) : stack, [0, 0, 1, 1]) : null
       const seats = !explicit ? undefined : caps.length > 1
-        ? [...this.learnedBoxes('⿱', stack.slice(0, -1), [0, 0, 1, 1]) ?? [[0, 0.5, 1, 1], [0, 0, 1, 0.5]]]
-        : (this.learnedBoxes('⿱', stack, [0, 0, 1, 1]) ?? [[0, 0, 1, 1]]).slice(0, 1).map(([x0, , x1]) => [x0, 0, x1, 1])
+        ? [...learnedSeats ?? [[0, 0.5, 1, 1], [0, 0, 1, 0.5]]]
+        : (learnedSeats ?? [[0, 0, 1, 1]]).slice(0, 1).map(([x0, , x1]) => [x0, 0, x1, 1])
       if (fall) {
         seats[0] = [0.1, caps.length > 1 ? 0.75 : 0, 0.9, 1]
         if (caps.length > 1) seats[1] = [seats[1][0], 0, seats[1][2], 0.78]
