@@ -46,7 +46,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache, cached_property, lru_cache
-from itertools import combinations, pairwise
+from itertools import combinations, islice, pairwise
 from pathlib import Path
 from typing import Self
 
@@ -2012,6 +2012,11 @@ TYPICAL_EXTRA, TYPICAL_MISSING = 0.10, 0.10
 TYPICAL_AGREE = 2
 TYPICAL_GLYPH = 0.2
 TYPICAL_SHARE = 1 / 3
+#: As many frames are taken from what hosts leave (`_left_frames`), and no more than `FRAMES_READ`
+#: hosts are read for them, found among the first `FRAMES_TRIED` listed, since each try cuts a host.
+FRAMES_ENOUGH, FRAMES_READ, FRAMES_TRIED = 3, 8, 80
+#: A frame left by a host opens far enough where this share of the held part's box lies in its opening.
+FRAME_OPEN = 0.6
 #: A cut of 儿 is read from the width of its right stroke's foot, as a share of the region's ink.
 ER_SIZE = 40
 ER_RASTER = 64
@@ -2401,6 +2406,8 @@ class Host:
     whole: bool = False
     #: Operator of the host node (`⿰`, `⿺`, ...), when known.
     op: str = ""
+    #: The part the host holds, where the piece is what it leaves without it (`_left_frames`).
+    left: str = ""
 
 
 class _FittedEnclosure(list[Placed]):
@@ -2737,6 +2744,7 @@ class Composer:
     #: held while the drawing lasts (`_narrow_row`).
     _beside_rows: dict[int, object] = field(default_factory=dict, init=False, repr=False)
     _hosts: dict[tuple, tuple] = field(default_factory=dict, init=False, repr=False)
+    _frames_left: dict[tuple[str, str], tuple] = field(default_factory=dict, init=False, repr=False)
     _sketches: dict[str, tuple] = field(default_factory=dict, init=False, repr=False)
     _strokes: dict[tuple[str, str], tuple] = field(default_factory=dict, init=False, repr=False)
     _templates: dict[tuple[str, str], tuple] = field(default_factory=dict, init=False, repr=False)
@@ -3323,7 +3331,7 @@ class Composer:
                 excluded = grown
         changed = excluded ^ self._reference_exclude
         if changed:
-            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts,
+            for store in (self._templates, self._typical, self._strokes, self._sketches, self._faces, self._any_overlays, self._hosts, self._frames_left,
                           self._ink_values, self._aspects):
                 for k in [k for k, (_, asked) in store.items() if None in asked or not asked.isdisjoint(changed)]:
                     del store[k]
@@ -4477,6 +4485,78 @@ class Composer:
         for p in inner:
             p.target = mapped(p.target, ink, (ink[0], ink[1], ink[2], ink[3] - short))
 
+    def _left_frames(self, op: str, entries: list[tuple], written: str | None = None) -> dict[str, Host]:
+        """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
+        the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
+        屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
+        framed = ((char, tree, path) for char, tree, path, i in entries
+                  if not path and i == 0 and tree[0] == op and len(tree) == 3 and char not in self.exclude
+                  and self.font.own(char))
+        listed = ((char, key(tree[2])) for char, tree, path in islice(framed, FRAMES_TRIED)
+                  if self._host_node(char, tree, path) is None)
+        stacked = self._stacked_frames(op, written) if written is not None else []
+        found: dict[str, Host] = {}
+        if stacked and written not in self.exclude and self.font.own(written):
+            # The face's own glyph of such a stack is the frame itself, and is drawn as before.
+            return found
+        for hosts in (stacked, listed):
+            for char, held in islice(hosts, FRAMES_READ):
+                left = self._memo(self._frames_left, (char, held), lambda char=char, held=held: self._frame_left(char, held))
+                if left is not None:
+                    found[char] = Host(char, [left], self.font.glyph(char).box, 0.0, whole=True, op=op, left=held)
+                    if len(found) == FRAMES_ENOUGH:
+                        break
+            if found:
+                break
+        return found
+
+    def _open_frame(self, op: str, children: list[Node], box: Box, held: Box, region: Box, placed: bool) -> tuple[Host, int] | None:
+        """Of the frames hosts leave (`_left_frames`), the closest that opens as far as the box the part
+        it holds is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part
+        like 言."""
+        best, most = None, 0.0
+        for _, host, i in self._ranked(op, 0, children[0], children[1:], box, placed):
+            piece = host.pieces[i]
+            if not host.left or self._stretch(piece.box, box) > STRETCH:
+                continue
+            room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"learned {host.char}")], region)
+            share = _within(held, room) if room is not None else 0.0
+            if share >= FRAME_OPEN:
+                return host, i
+            if share > most:
+                best, most = (host, i), share
+        return best
+
+    def _stacked_frames(self, op: str, written: str) -> list[tuple[str, str]]:
+        """The hosts that write a frame's head over the rest of it, each with the part it holds: 屵 is 山
+        over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓) draw it round 干 and 圭. They come before the hosts listed
+        for it, as 炭 draws 𠂇 below its 山."""
+        def parsed(node: Node) -> Node | None:
+            if not isinstance(node, str):
+                return node
+            try:
+                return parse(self.sequences[node]) if node in self.sequences else None
+            except ValueError:
+                return None
+
+        frame = None if op in AXIS or op == "⿺" else parsed(written)
+        if not (isinstance(frame, tuple) and len(frame) == 3 and frame[0] == "⿱" and all(isinstance(n, str) for n in frame[1:])):
+            return []
+        out = []
+        for char, tree, path, i in self._index[0].get(("T", frame[1]), []):
+            if path or i != 0 or tree[0] != "⿱" or len(tree) != 3 or char in self.exclude or not self.font.own(char):
+                continue
+            rest = parsed(tree[2])
+            if isinstance(rest, tuple) and len(rest) == 3 and rest[0] == op and rest[1] == frame[2]:
+                out.append((char, key(rest[2])))
+        return out
+
+    def _frame_left(self, char: str, held: str) -> Part | None:
+        """`char`'s glyph without the part it holds, or None where KanjiVG does not name that part in it."""
+        if self.kvg is None or self.wrong_cut(char):
+            return None
+        return self.kvg.less(char, held) or self.kvg.less_overlap(char, held)
+
     def _ranked(self, op: str, index: int, node: Node, siblings: list[Node], box: Box,
                 placed: bool = False) -> list[tuple[tuple, Host, int]]:
         """Every host `_host` weighs, best first, for the first form of the operand that has any."""
@@ -4497,7 +4577,8 @@ class Composer:
             hand = self.hands.get(char) if char not in self.exclude else None
         from .stroke_chain import STROKE_ALIASES
         stroke_key = lambda n: STROKE_ALIASES.get(key(n), key(n)) if _is_stroke(node) else key(n)
-        def weighed(candidates: list, facing: bool = False, empty_slot: bool = False) -> list[tuple[tuple, Host, int]]:
+        def weighed(candidates: list, facing: bool = False, empty_slot: bool = False,
+                    frames: dict[str, Host] | None = None) -> list[tuple[tuple, Host, int]]:
             scored = []
             for (char, tree, path, i), alien in candidates:
                 if char in self.exclude or not self._door_agrees(node, char):
@@ -4528,7 +4609,7 @@ class Composer:
 
             def score_candidate(row):
                 exact, alien, ratio, depth, char, tree, path, i = row
-                found = self._host_node(char, tree, path)
+                found = self._host_node(char, tree, path) if frames is None else frames[char]
                 if found is None:
                     return None
                 if place in ("M", "C") and getattr(found, "op", "") == op and i == 1:
@@ -4650,15 +4731,23 @@ class Composer:
                                       if self.font.own(entry[0])][:KIN_HOSTS], facing=True)
                 local = [row for row in found_all if self.font.own(row[1].char) and row[1].char in self.japanese]
                 found_all = local or found_all
+            kept = finalize(found_all, written) if found_all else []
+            if index == 0 and op in ENCLOSE and not any(self.font.own(f.char) for _, f, _ in kept):
+                entries = hosts.get((place, written), [])
+                left = self._left_frames(op, entries, written)
+                if left:
+                    # 岸 (⿱山厈) holds 干 in 屵, whatever its own sequence reads.
+                    rows = [((char, (op, written, parse(host.left)), (), 0), False) for char, host in left.items()]
+                    kept_left = finalize(weighed(rows, frames=left), written)
+                    if kept_left:
+                        return kept_left
             if (op in ENCLOSE and isinstance(node, str) and self.font.own(node) and found_all
                     and not any(self.font.own(f.char) for _, f, _ in found_all)):
                 # In or round an enclosure only fallback glyphs hold it: the font's own glyph keeps
                 # its design, where theirs draws another (人 in 𱎠 for 囚, 井 in 𡈇 for 囲).
                 return []
-            if found_all:
-                kept = finalize(found_all, written)
-                if kept:
-                    return kept
+            if kept:
+                return kept
         # When no positional alternative yields any usable cut in `place`, borrow native cuts from
         # non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
         stroked_fn = getattr(self, "stroked", None)
@@ -6326,6 +6415,8 @@ class Composer:
                     _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
+            if i == 0 and part is not None and part[0].left and len(boxes) > 1:
+                part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
             if part is not None and child == "円" and self._yen_fits(box):
                 part = None
             if (part is None and child == "円" and op == "⿱" and i == 1 and region is None and self.font.own("靑")
@@ -8028,19 +8119,27 @@ class Composer:
         best = None
         is_leaf = isinstance(node, str)
         need = self._outlines(node)
-        for place, written in (k for name in names for k in self._places.get(name, ())):
+        placed = [k for name in names for k in self._places.get(name, ())]
+        # What a frame's uncut hosts leave (`_left_frames`) is read only where no cut serves.
+        for place, written, last in [(*k, last) for last in (False, True) for k in placed]:
+            if last and best is not None and not best[3]:
+                break
+            left = None
+            if last:
+                left = self._left_frames(place[:-1], self._index[0][(place, written)], written) if place.endswith("0") and place[:-1] in ENCLOSE else {}
             if place in SIDED_PLACES:
                 # A part written on the left or on top takes a positional form (皿's last stroke
                 # rising on the left of 鹽): it does not stand for the sequence elsewhere.
                 continue
-            for char, tree, path, i in self._index[0][(place, written)][:INSTANCE_HOSTS]:
+            entries = self._index[0][(place, written)]
+            for char, tree, path, i in entries[:INSTANCE_HOSTS] if left is None else [(char, parse(self.sequences[char]), (), 0) for char in left]:
                 if char in self.exclude or not self._door_agrees(node, char):
                     continue
                 if under_halberd(place, tree, path):
                     continue
                 if is_leaf and not self.font.own(char):
                     continue
-                host = self._host_node(char, tree, path)
+                host = self._host_node(char, tree, path) if left is None else left[char]
                 if host is None:
                     continue
                 piece = host.pieces[i]
@@ -8055,10 +8154,10 @@ class Composer:
                     continue
                 stretch = self._stretch(piece.box, region)
                 if stretch <= STRETCH and (best is None or stretch < best[0]):
-                    best = (stretch, piece, char)
+                    best = (stretch, piece, char, last)
         if best is None:
             return None
-        _, piece, char = best
+        _, piece, char, _ = best
         return Placed(piece, piece.box, region, native=self.ink(char), origin=f"instance {char}")
 
     def _unhosted(self, tree: Node) -> bool:
