@@ -49,7 +49,7 @@ export { partScript } from './part-script.js'
  * @property {{ capped: boolean }} [normalization] Whether operand normalization hit its limit.
  * @property {boolean} [cells] Whether the composition uses cell layout.
  * @property {string[]} [missing] Characters the drawing needed but the export could not draw.
- * @property {{ text: string, box: number[], leaf: number, part: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji] Each Emoji part, drawn as text in its box; `part` is its piece in `parts` when the parts could be told apart.
+ * @property {{ text: string, box: number[], leaf: number, part: number, flip?: [boolean, boolean], turn?: number, cut?: boolean, restored?: boolean }[]} [emoji] Each Emoji part, drawn as text in its box; `part` is its piece in `parts` when the parts could be told apart.
  * @property {import('./pua.js').PuaItem[]} [pua] Unhandled Private Use Area items, drawn as labelled PUA frames in their layout boxes.
  */
 
