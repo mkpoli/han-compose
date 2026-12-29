@@ -32,6 +32,7 @@ import { hasUnicodeGlyph, unicodeSource } from './unicode.js'
 import { emojiChain } from './tree.js'
 import { puaCodePoint } from './pua.js'
 import { emojiSlots, withEmoji } from './emoji.js'
+import { standing } from './turned-parts.js'
 import { download } from './retry.js'
 
 export { LookupError } from './compose.js'
@@ -509,8 +510,9 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       const [regY, heavyY] = composer.stem0[1]
       const changesX = c => c.light.some((v, i) => i % 2 === 0 && v !== c.heavy[i])
       const changesY = c => c.light.some((v, i) => i % 2 === 1 && v !== c.heavy[i])
-      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))
-      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && p.part.contours.some(changesY))
+      const masters = p => standing(p)?.contours ?? p.part.contours
+      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && masters(p).some(changesX))
+      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && masters(p).some(changesY))
       if (hasX || hasY) {
         captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY, fontStyle))
       }
@@ -612,12 +614,20 @@ function safeThinContour(c, wx, wy, dir) {
 function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
   const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
   const dx = heavyX - regX, dy = heavyY - regY
+  const upright = ink.map(standing)
+  // Each part at a weight, a turned one weighted as it stands upright.
+  const weighing = ink.map((p, i) => (x, y) => {
+    const view = upright[i]
+    if (!view) return { ...p, weight: [x, y] }
+    const contours = view.contours.map(c => ({ ...c, light: c.light.map((v, k) => v + (c.heavy[k] - v) * (k % 2 ? y : x)) }))
+    return { ...p, part: { ...p.part, contours: view.turned(contours) }, weight: [0, 0] }
+  })
   // Static exports wound the opposite way grow inward at w=+1; detect direction once.
   const dirs = isStatic
-    ? ink.map(p => {
+    ? ink.map((p, k) => {
         if (p.operandOnly || p.fixed) return 1
         const area = w => {
-          const mask = raster([{ ...p, weight: [w, w] }], 32)
+          const mask = raster([weighing[k](w, w)], 32)
           let total = 0
           for (let i = 0; i < mask.length; i++) total += mask[i]
           return total
@@ -630,8 +640,8 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
     const scaleY = hasY && !(factor < 1 && fontStyle === 'woodblock')
     const floor = isStatic || fontStyle === 'serif' ? -0.45 : -0.6
     const parts = ink.map((p, i) => {
-      const [wx, wy] = p.weight
-      const measured = isStatic ? p.part.contours[0]?.width : null
+      const masters = upright[i]?.contours ?? p.part.contours, [wx, wy] = upright[i]?.weight ?? p.weight
+      const measured = isStatic ? masters[0]?.width : null
       const baseX = (measured ? measured[0] : regX) / dx
       const baseY = (measured ? measured[1] : regY) / dy
       const dir = dirs ? dirs[i] : 1
@@ -639,10 +649,10 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
       const nextX = hasX ? clamp(wx + dir * (factor - 1) * (baseX + dir * wx)) : wx
       const nextY = scaleY ? clamp(wy + dir * (factor - 1) * (baseY + dir * wy)) : wy
       if (factor < 1 && (dir * nextX < 0 || dir * nextY < 0)) {
-        const contours = p.part.contours.map(c => safeThinContour(c, nextX, nextY, dir))
+        const thin = masters.map(c => safeThinContour(c, nextX, nextY, dir)), contours = upright[i]?.turned(thin) ?? thin
         return { ...drawing.parts[i], d: svgPath([{ ...p, part: { ...p.part, contours }, weight: [0, 0] }]) }
       }
-      return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
+      return { ...drawing.parts[i], d: svgPath([weighing[i](nextX, nextY)]) }
     })
     const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
     const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], scaleY ? drawing.stroke[1] * factor : drawing.stroke[1]]
