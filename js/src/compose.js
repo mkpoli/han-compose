@@ -4810,19 +4810,23 @@ export class Composer {
             throw new LookupError(`No glyph draws ${node}.`)
           }
           const missing = [...this.missingGlyphs]
+          this.missingGlyphs.add(node)
           try {
             const parts = this.cellLayout(this.parse(sequence), inset(target(box)), { leafIndices: false })
-            if (leafIndices) {
-              for (const part of parts) part.leaf = leaf
-              leaf++
+            glyph = parts.some(part => part.pua) ? this.withheldGlyph(node) : null
+            if (!glyph) {
+              if (leafIndices) {
+                for (const part of parts) part.leaf = leaf
+                leaf++
+              }
+              out.push(...parts)
+              return
             }
-            out.push(...parts)
-            return
           } catch (error) {
             glyph = error instanceof LookupError ? this.withheldGlyph(node) : null
             if (!glyph) throw error
-            this.restoreMissing(missing)
           }
+          this.restoreMissing(missing)
         }
         // A cell allows a little more stretch than a composed part, so the glyph fills it; a
         // narrow cell still keeps the glyph's proportions instead of turning it into a sliver.
@@ -7059,7 +7063,7 @@ export class Composer {
         // inside (⿺乙母): the whole glyph stays. So it does where the sequence holds a part nothing
         // draws, or the character itself.
         const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ') || part.pua ||
-          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) : null
+          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) ?? this.withheldGlyph(encoded, !atRoot) : null
         if (!whole) return parts
         this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]

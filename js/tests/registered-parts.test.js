@@ -53,3 +53,23 @@ it('excludes a part of a description by its whole key', async () => {
   expect(drawing.parts).toHaveLength(2)
   await expect(compose(sourceFor('宀八'), XUE, { fontStyle: 'fangsong', exclude: ['八'] })).rejects.toThrow()
 })
+
+it('takes the serif outline over a description holding a placeholder', async () => {
+  const box = [[120, 40, 700, 740]], bundled = character(BI, box)
+  const entries = [...[...'自木'].map(ch => [ch, character(ch, box)]), ['畀', { s: '⿰木\u{E000}' }],
+    [BI, { ...bundled, G: { ...bundled.G, v: 0, bundled: true } }]]
+  const source = { ...files, ...shards('g', entries) }
+  const made = createSource(async name => source[name] ? Uint8Array.from(Buffer.from(source[name])).buffer : null)
+  expect(await origins(made, BI, 'sans')).toEqual([BI])
+  expect((await compose(made, BI, { fontStyle: 'sans', layout: 'cells' })).parts.map(p => p.origin)).toEqual([`cells ${BI}`])
+})
+
+it('reports the form as missing from the face in both layouts', async () => {
+  const SUI = '㒸\u{E0100}', BA = '八\u{E0100}'
+  for (const layout of ['composed', 'cells']) {
+    const drawn = await compose(sourceFor('自畀', [BI]), BI, { fontStyle: 'sans', layout })
+    expect(drawn.missing).toEqual([BI])
+    const nested = await compose(sourceFor('丿乁豕'), SUI, { fontStyle: 'sans', layout })
+    expect([...nested.missing].sort()).toEqual([SUI, BA].sort())
+  }
+})
