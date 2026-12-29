@@ -4,7 +4,7 @@ import { openHookCounters } from '../src/hook-seat.js'
 import { hookFloor } from '../src/hook-floor.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { Composer } from '../src/compose.js'
-import { character, files, shards } from './fixtures/small-export.js'
+import { character, constants, files, shards } from './fixtures/small-export.js'
 import fangsongStrokes from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
 import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
 // Native stroke and 日 records from f7 exports fangsong/regular/woodblock/
@@ -98,6 +98,12 @@ it('carries 自 on the hook of an explicit ⿱夂見 with each stroke group edit
     expect(fill.some((ink, i) => ink && frameMasks.some(mask => mask[i]))).toBe(false)
     expect(pathMask(whole.d, side)).toEqual(pathMask(d, side))
   }
+})
+
+it('heads a described stack with the short tick over a frame', () => {
+  const c = new Composer({ manifest: { constants, spelled: [] }, layout: null, rec: () => null, hosts: () => [], places: () => [] })
+  c.sequenceOf = ch => ({ 田: '⿴囗十', 罒: '⿴囗〢', 夂: '' })[ch]
+  expect(['田', '冂', '罒', '夂'].map(ch => c.takesTick(ch))).toEqual([true, true, false, false])
 })
 
 it('seats the parts over a foot in even shares where a source has no layout', async () => {
