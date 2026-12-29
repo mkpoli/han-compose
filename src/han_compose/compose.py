@@ -6023,6 +6023,7 @@ class Composer:
                     target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
                                                        region[axis] + region[axis + 2] - target[axis])
                 item.target = tuple(target)
+            self._spaced = turned_spacing(self._spaced, out, 0 if op == "⿾" else 180)
             return out
         if op == SUBTRACT:
             first = children[0]

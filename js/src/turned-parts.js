@@ -185,13 +185,14 @@ export function standing(p) {
  *  @param {any} p */
 export const isWeighted = p => Boolean(p.weight?.some(Boolean) || isTurned(p) && p.part.contours[0].upright.weight?.some(Boolean))
 
-/** Neighbours kept apart, `[axis, first, second]`, once `parts` are turned: they stand along the other axis,
- *  the first on the left or above, whatever mirrors lie between. Between the axes no gap is kept.
+/** Neighbours kept apart, `[axis, first, second]`, once `parts` are turned, or mirrored (`angle` 0): a quarter
+ *  turn stands them along the other axis. The first is the one now on the left or above, whatever mirrors lie
+ *  between. Between the axes no gap is kept.
  *  @param {[number, any[], any[]][]} spaced @param {any[]} parts @param {number} angle @returns {[number, any[], any[]][]} */
 export function turnedSpacing(spaced, parts, angle) {
   const turned = new Set(parts)
   return spaced.flatMap(pair => {
-    const [axis, a, b] = pair, along = 1 - axis
+    const [axis, a, b] = pair, along = angle % 180 ? 1 - axis : axis
     if (![...a, ...b].every(p => turned.has(p))) return [pair]
     if (angle % 90) return []
     /** @param {any[]} group */

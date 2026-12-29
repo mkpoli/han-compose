@@ -13760,6 +13760,7 @@ export class Composer {
     this.standOnYen(child, out)
     const about = [(region[0] + region[2]) / 2, (region[1] + region[3]) / 2]
     for (const p of out) p.flips = [...p.flips ?? [], { x: true, y: op === ROTATE, about }]
+    this.spaced = turnedSpacing(this.spaced, out, op === ROTATE ? 180 : 0)
     return out
   }
 

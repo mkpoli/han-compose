@@ -92,6 +92,14 @@ def test_neighbours_are_kept_apart_where_they_stand(angle, order, mirror):
     assert turned_spacing(spaced[:1], pair, 45) == []
 
 
+@pytest.mark.parametrize(("axis", "boxes"), [(0, ((0, 0, 40, 200), (60, 0, 100, 200))), (1, ((0, 120, 100, 200), (0, 0, 100, 80)))])
+def test_mirrored_neighbours_are_kept_apart_in_the_order_they_now_stand(axis, boxes):
+    a, b = (part([[0, 0], [200, 100]], box) for box in boxes)
+    for angle in (0, 180):
+        assert turned_spacing([(axis, [a], [b])], [a, b], angle)[0][1][0] is a
+        assert turned_spacing([(axis, [b], [a])], [a, b], angle)[0] == (axis, [a], [b])
+
+
 def test_a_weight_taken_in_still_counts():
     p = part([[0, 0], [200, 0], [200, 100], [0, 100]], (0, 50, 100, 150))
     turn_parts([p], REGION, 45)
