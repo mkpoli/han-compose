@@ -939,7 +939,7 @@ const FRAME_GAP = 0.24
 /** The share of 爾 under its top bar that its dots take, over the frame. */
 const CROWN_SHARE = 0.24
 /** The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉. */
-const SWEEP_ROOM = { woodblock: [0.32, 0.25, 0.69, 0.59], fangsong: [0.39, 0.25, 0.71, 0.55] }
+const SWEEP_ROOM = { woodblock: [0.32, 0.25, 0.69, 0.59], fangsong: [0.39, 0.25, 0.71, 0.55], regular: [0.36, 0.28, 0.74, 0.58] }
 /** How far above its foot the legs in a 四 that holds another part end, as a share of its height. */
 const LEGS_FOOT = 0.56
 /** The share of the room in a frame that a lone sweep or dot takes across it (舟). */
@@ -13768,7 +13768,7 @@ export class Composer {
     }
     if (node[0] === '⿵' && a === '乃' && Object.hasOwn(SWEEP_ROOM, this.fontStyle)) {
       if (!has('乃')) return null
-      const [left, low, right, high] = SWEEP_ROOM[/** @type {'woodblock' | 'fangsong'} */ (this.fontStyle)]
+      const [left, low, right, high] = SWEEP_ROOM[/** @type {'woodblock' | 'fangsong' | 'regular'} */ (this.fontStyle)]
       const outer = this.node('乃', region), frame = union(outer.map(p => p.target)), at = share => frame[0] + share * (frame[2] - frame[0])
       const up = share => frame[1] + share * (frame[3] - frame[1])
       return [...outer, ...this.node(b, [at(left), up(low), at(right), up(high)])]

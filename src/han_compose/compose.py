@@ -2131,7 +2131,8 @@ BAR_PITCH = 0.44
 #: The share of 爾 under its top bar that its dots take, over the frame.
 CROWN_SHARE = 0.24
 #: The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉.
-SWEEP_ROOM = {"woodblock": (0.32, 0.25, 0.69, 0.59), "fangsong": (0.39, 0.25, 0.71, 0.55)}
+SWEEP_ROOM = {"woodblock": (0.32, 0.25, 0.69, 0.59), "fangsong": (0.39, 0.25, 0.71, 0.55),
+              "regular": (0.36, 0.28, 0.74, 0.58)}
 #: How far above its foot the legs in a 四 that holds another part end, as a share of its height.
 LEGS_FOOT = 0.56
 #: The share of the room in a frame that a lone sweep or dot takes across it (舟).
