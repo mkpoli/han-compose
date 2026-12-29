@@ -1943,6 +1943,11 @@ def _can_fill_stroke(node: Node, box: Box) -> bool:
     return False
 
 
+def _crossing_strokes(node: Node) -> bool:
+    """Whether a sequence is bare strokes drawn across each other (乂, 㐅), which no layout of parts makes."""
+    return isinstance(node, tuple) and node[0] == OVERLAY and all(_is_stroke(_unwrap_variant(c)) for c in node[1:])
+
+
 def _names_stroke(node: Node) -> bool:
     """Whether a sequence names a CJK Strokes character (㇇) among its operands."""
     if isinstance(node, str):
@@ -2123,6 +2128,8 @@ HELD_INSET_RIGHT = 0.8
 JOINED_BARS = {("⿵", "冂"): "三", ("⿵", "⺆"): "三", ("⿵", "𠔼"): "三", ("⿴", "𠀃"): "二三", ("⿹", "𠃌"): "二", ("⿵", "艹"): "二"}
 #: The parts that start on the frame round them: 丁 on the sweep of 戊 (成), コ on the stem of 工 (巨).
 TOUCHING = frozenset({("⿵", "戊", "丁"), ("⿷", "工", "コ")})
+#: The most of the height that コ takes on the stem of 工.
+HELD_KO = 0.5
 #: The share of the height that stands over the bar of 艹 where it holds bars between its stems.
 GRASS_HEADS = 0.2
 #: The most a joined bar takes of the way from one bar to the next, which leaves the white between bars wider
@@ -5847,7 +5854,7 @@ class Composer:
                                 and all(_is_stroke(_unwrap_variant(c)) for c in node[1:]))
             if not squeezed_strokes and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
                 squeezed = False
-            if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree):
+            if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree) and not _crossing_strokes(tree):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
                 # Fangsong drawing) is drawn from its sequence in the main font; its fallback
                 # glyph stays where the sequence names a CJK stroke or cannot be drawn. `stroked`
@@ -7474,8 +7481,14 @@ class Composer:
             return None
         stand = ("⿴", "𠀃", "三")
         kept = [*children[:at], stand, *children[at + 2:]]
-        parts = (self._apart(stand, region) if len(kept) == 1
-                 else self._node(("⿱" if len(kept) == 2 else "⿳", *kept), region, at_root))
+        # In a stack too the frame and its bars are drawn from their parts, never as one borrowed piece.
+        spelled = self.spelled
+        self.spelled = spelled | {key(stand)}
+        try:
+            parts = (self._node(stand, region) if len(kept) == 1
+                     else self._node(("⿱" if len(kept) == 2 else "⿳", *kept), region, at_root))
+        finally:
+            self.spelled = spelled
         found = next((i for i, (a, b) in enumerate(zip(parts, parts[1:]))
                       if a.origin == "glyph 𠀃" and b.origin == "glyph 一"), None)
         if found is None:
@@ -7558,14 +7571,24 @@ class Composer:
             parts = self._node(spelled, region, at_root)
         finally:
             self._touched.discard(spelled)
-        last, frame = parts[-1], parts[:1] if crossed else parts[:-1]
+        # A コ drawn from its strokes is two pieces, which stay together.
+        last, frame = parts[-1], parts[:1] if crossed or inner == "コ" else parts[:-1]
         if not frame:
             return parts
         width = max(p.target[2] for p in frame) - min(p.target[0] for p in frame)
         leg = self._stroke_width("冂", 0) * min(1.0, width / (region[2] - region[0]))
         x0, y0, x1, y1 = last.target
         legs = ink_across(frame, 1, (y0 + y1) / 2 if inner == "コ" else y1 - self._stroke_width("冂", 1) / 2)
-        if legs is not None:
+        if legs is not None and inner == "コ":
+            held = parts[1:]
+            box = (min(p.target[0] for p in held), min(p.target[1] for p in held),
+                   max(p.target[2] for p in held), max(p.target[3] for p in held))
+            # It stands at the middle of the stem, no taller than the コ of 巨.
+            middle, half = (box[1] + box[3]) / 2, min(box[3] - box[1], HELD_KO * (region[3] - region[1])) / 2
+            into = (min(box[0], legs[0] + leg / 2), middle - half, box[2], middle + half)
+            for p in held:
+                p.target = mapped(p.target, box, into)
+        elif legs is not None:
             last.target = (min(x0, legs[0] + leg / 2), y0, max(x1, legs[1] - leg / 2) if crossed else x1, y1)
         return parts
 
