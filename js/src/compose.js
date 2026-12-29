@@ -2262,6 +2262,11 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
 /** Fallback decompositions for rare Ext-B components absent from brush exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
+// As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
+// are read for them, as each loads its record.
+const FRAMES_ENOUGH = 3, FRAMES_READ = 8
+// A frame left by a host opens far enough where this share of the held part's box lies in its opening.
+const FRAME_OPEN = 0.6
 const DESIGNED_CUTS = {
   氵: ['𭰲', {
     '500f4b5545915759a7c2ee1fb7ac57de5a7a27df76c921e72ad4faa87e6d4670': [0, 1, 2],
@@ -2273,6 +2278,10 @@ const DESIGNED_CUTS = {
   // Zhuque draws 鬲's lower frame as one outline; its own 𦉪 is not in the face.
   𦉪: ['鬲', {
     '7b1f46cb5acd8f84cc63e192b10864b960b0904d7f2dcd6ddde8d0ee17fc35ce': [0],
+  }],
+  // Zhuque draws no 臱 of its own; its 邊 holds one, whose 方 runs into 辶.
+  臱: ['邊', {
+    b51c27e52cb5f1ddf5f8c54b4e8a7eb427ab7dc048eae32f0f701f94aad6c642: { without: '辶' },
   }],
 }
 
@@ -4169,6 +4178,7 @@ export class Composer {
 
   /** What one drawing gathers as it goes, emptied before it starts. */
   resetDrawing() {
+    this.framesLeft = new Map()
     this.approximate.clear()
     this.subtractions.clear()
     this.nativeEnclosures.clear()
@@ -5119,6 +5129,70 @@ export class Composer {
     return uncut ? list : list.filter(h => this.cutOf(h))
   }
 
+  /** For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when the
+   *  strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to 屵 in
+   *  炭, which leaves these frames no cut of their own. Only the first few are read. */
+  leftFrames(written, place) {
+    const op = place.slice(0, -1), out = []
+    if (!place.endsWith('0') || !(op in this.ENCLOSE)) return out
+    const listed = this.hostsOf(written, place, true)
+      .filter(h => h.v === 1 && !h.d && h.op === op && h.i === 0 && h.ok?.length === 1 && !this.cutOf(h))
+    const stacked = this.stackedFrames(written, op)
+    // The face's own glyph of such a stack is the frame itself, and is drawn as before.
+    if (stacked.length && this.own(written) && !this.excluded(written)) return out
+    for (const hosts of [stacked, listed]) {
+      let read = 0
+      for (const h of hosts) {
+        if (this.excluded(h.h)) continue
+        if (read++ === FRAMES_READ) break
+        const key = `${place}\t${h.h}`
+        if (!this.framesLeft.has(key)) this.framesLeft.set(key, this.frameLeft(h))
+        const entry = this.framesLeft.get(key)
+        if (entry && out.push(entry) === FRAMES_ENOUGH) break
+      }
+      if (out.length) break
+    }
+    return out
+  }
+
+  /** Of the frames hosts leave (`leftFrames`), the closest that opens as far as the box the part it holds
+   *  is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part like 言. */
+  openFrame(op, children, box, held, region, isPlaced) {
+    let best = null, most = 0
+    for (const [, found] of this.ranked(op, 0, children[0], children.slice(1), box, isPlaced)) {
+      if (!found.record.left || stretchOf(found.piece.box, box) > this.C.STRETCH) continue
+      const room = this.room(op, [placed(found.piece, found.piece.box, box, this.ink(found.record.h), `learned ${found.record.h}`)], region)
+      const share = room ? within(held, room) : 0
+      if (share >= FRAME_OPEN) return found
+      if (share > most) [best, most] = [found, share]
+    }
+    return best
+  }
+
+  /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
+   *  draw it round 干 and 圭. They come before the hosts listed for it, as 炭 draws 𠂇 below its 山. */
+  stackedFrames(written, op) {
+    const parsed = ch => { const s = this.sequenceOf(ch); try { return s ? this.parse(s) : null } catch { return null } }
+    const frame = op in this.AXIS || op === '⿺' ? null : parsed(written)
+    if (!Array.isArray(frame) || frame.length !== 3 || frame[0] !== '⿱' || frame.slice(1).some(n => typeof n !== 'string')) return []
+    const out = []
+    for (const h of this.hostsOf(frame[1], 'T', true, false)) {
+      if (h.v !== 1 || h.d || h.op !== '⿱' || h.i !== 0 || h.ok?.length !== 1) continue
+      const rest = parsed(h.ok[0])
+      if (Array.isArray(rest) && rest.length === 3 && rest[0] === op && rest[1] === frame[2]) out.push({ ...h, op, ok: [keyOf(rest[2])], pc: undefined })
+    }
+    return out
+  }
+
+  /** A host's entry with what stays of its glyph without the part it holds (`left`), or null where the
+   *  export did not name the part in it. */
+  frameLeft(h) {
+    const glyph = this.glyph(h.h), kept = glyph && this.keptWithout(h.h, h.ok[0])
+    if (!kept) return null
+    const part = derived(glyph, kept), box = tightBox(part)
+    return { ...h, b: box, fr: tightBox(glyph), wh: 1, g: 0, left: { ...part, box } }
+  }
+
   /** Whether the export lists a host for a node's operands in their places. An export that names
    *  its host places (`files.hosts.places`) can carry some operands only; a node without a list
    *  takes the plain shares. An export without the list is taken to cover what it carries. */
@@ -5133,6 +5207,8 @@ export class Composer {
    *  count; null for an entry the composer could not cut. An entry carries its piece's outlines
    *  (`p`), or the indices of the host glyph's contours it keeps (`k`). */
   cutOf(h) {
+    // What a host leaves is read from its own glyph, whatever the export cut from it.
+    if (h.left) return { box: h.b, count: h.left.contours.length }
     // A cut only a parity drawing made, under its exclusion, is no cut for a sequence typed whole.
     if (h.pc && !this.exclude.size) return null
     if (h.p) return { box: h.b, count: h.p.length }
@@ -5143,6 +5219,7 @@ export class Composer {
   /** A host entry's piece: its own outlines, or the contours it keeps of its host's glyph, read from
    *  the host's record when the piece is chosen. */
   pieceOf(h) {
+    if (h.left) return h.left
     let piece = h.p ? partOf(h) : h._piece
     if (!piece) {
       // A character drawn as a component form (天 in Sans) has no glyph in its own record, and the
@@ -8975,7 +9052,8 @@ export class Composer {
     }
   }
 
-  /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
+  /** A designed form from a character's glyph, for a component whose host cuts the export lacks: the
+   *  outlines listed, or all that stays when the named part is taken out. */
   designedCut(node, cutsByPart = DESIGNED_CUTS) {
     const entry = typeof node === 'string' ? cutsByPart[node] : null
     if (!entry || this.excluded(entry[0])) return null
@@ -8985,7 +9063,8 @@ export class Composer {
     if (!indices) return null
     if (!this.ruleOn('designed-cuts')) return null
     const glyph = partOf(record)
-    return { record: { h: char }, piece: derived(glyph, indices.map(i => glyph.contours[i])) }
+    const kept = indices.without ? this.keptWithout(char, indices.without) : indices.map(i => glyph.contours[i])
+    return kept && { record: { h: char }, piece: derived(glyph, kept) }
   }
 
   /** Whether the export carries the left column's 身, cut from 射, 躬 or 躭. */
@@ -9159,11 +9238,15 @@ export class Composer {
         const local = found.filter(r => r[2].v === 1 && r[2].j === 1)
         if (local.length) found = local
       }
-      if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && found.length && !found.some(r => r[2].v === 1)) return []
-      if (found.length) {
-        const kept = finalize(found, written)
-        if (kept.length) return kept
+      const foreign = found.length > 0 && !found.some(r => r[2].v === 1)
+      const kept = found.length ? finalize(found, written) : []
+      if (!kept.some(r => r[1].record.v === 1)) {
+        const left = weighed(this.leftFrames(written, place).map(h => [h, false]), written)
+        const frames = left.length ? finalize(left, written) : []
+        if (frames.length) return frames
       }
+      if (op in this.ENCLOSE && typeof node === 'string' && this.own(node) && foreign) return []
+      if (kept.length) return kept
     }
     // When no positional alternative yields any usable cut in `place`, borrow native cuts from
     // non-sided, non-enclosing places (e.g. R, B, ⿺1) rather than collapsing to a squeezed square glyph.
@@ -9233,6 +9316,8 @@ export class Composer {
     const rule = { few: C.TYPICAL_FEW, agree: C.TYPICAL_AGREE, share: C.TYPICAL_SHARE }
     return rows.filter(({ row, piece, host }) => {
       const key = row[1].record ?? piece
+      // Only the strokes of the part it held were taken out of it, each by its name.
+      if (row[1].record?.left) return true
       if (!verdicts.has(key)) {
         const others = peers.filter(p => p.host !== host).slice(0, STROKE_PEERS).map(p => p.piece)
         // A piece with no outlines read is left to the checks that know it.
@@ -9693,6 +9778,7 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
+      if (i === 0 && part?.record.left && boxes[1]) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
       if (part && child === '円' && this.yenFits(box)) part = null
       if (!part && child === '円' && op === '⿱' && i === 1 && !region && this.glyphRecord('靑')?.v === 1 && !this.yenFits(box)) {
         // With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.
@@ -11851,11 +11937,13 @@ export class Composer {
     // 乚 cut from around a host's contents is drawn to hold them, too wide to pierce its body.
     // Only where both operands can be drawn apart; otherwise the host is all there is.
     const pierced = Array.isArray(node) && node[0] === '⿻' && !node.note && !!this.yinPierce(node.slice(1), region)
-    for (const name of names) {
+    // What a frame's uncut hosts leave (`leftFrames`) is read only where no cut serves.
+    for (const [name, left] of [...names.map(n => [n, false]), ...names.map(n => [n, true])]) {
+      if (left && best && !best[1].left) break
       for (const place of this.data.places(name)) {
         if (C.SIDED_PLACES.includes(place)) continue
         if (pierced && place.endsWith('0') && place[0] in this.ENCLOSE) continue
-        for (const h of upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
+        for (const h of left ? this.leftFrames(name, place) : upTo(this.hostsOf(name, place), C.INSTANCE_HOSTS)) {
           if (underHalberd(place, h)) continue
           // A character redrawn to test takes nothing from a host built of itself (吉 from 嚞).
           if (this.excluded(h.h) || (redrawn && h.ok.some(other => names.includes(other) || other === mapped))) continue
@@ -13693,19 +13781,22 @@ export class Composer {
     if (!base || this.excluded(base)) return null
     const glyph = this.glyph(base), record = this.glyphRecord(base)
     if (!glyph || !record) return null
-    const target = fitted(glyph.box, region, this.C.STRETCH)
-    if (index === 0) {
-      const gone = record.ls?.[taken]
-      if (gone) {
-        const kept = glyph.contours.filter((_, k) => !gone.includes(k))
-        if (!kept.length) return null
-        return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
-      }
+    const kept = this.keptWithout(base, taken, index)
+    return kept && [placed(derived(glyph, kept, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(base), `glyph ${base}`)]
+  }
+
+  /** The outlines a character keeps without `taken`, as the export names the part in it: all but the
+   *  part's own (`ls`), or those of the glyph cut where the part joins them (`lo`). Null where it names none.
+   *  @param {string} base @param {string} taken @param {number} [index] */
+  keptWithout(base, taken, index = 0) {
+    const glyph = this.glyph(base), record = this.glyphRecord(base)
+    const gone = index === 0 ? record?.ls?.[taken] : null
+    if (gone) {
+      const kept = glyph.contours.filter((_, k) => !gone.includes(k))
+      return kept.length ? kept : null
     }
-    const lo = record.lo
-    if (!lo) return null
-    const key = index > 0 ? `${taken}@${index}` : taken
-    let cut = lo[key]
+    const lo = record?.lo
+    let cut = lo?.[index > 0 ? `${taken}@${index}` : taken]
     if (typeof cut === 'string') cut = lo[cut]
     if (!cut || typeof cut !== 'object') return null
     const kept = []
@@ -13713,8 +13804,7 @@ export class Composer {
       for (const k of cut.u) if (glyph.contours[k]) kept.push(glyph.contours[k])
     }
     if (Array.isArray(cut.p)) kept.push(...partOf(cut).contours)
-    if (!kept.length) return null
-    return [placed(derived(glyph, kept, glyph.box), glyph.box, target, this.ink(base), `glyph ${base}`)]
+    return kept.length ? kept : null
   }
 
   /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
