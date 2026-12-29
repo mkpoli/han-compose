@@ -20,15 +20,20 @@ export function emojiPlace(item) {
   return { x: x + width / 2, y: y + height / 2, size: Math.max(0, Math.min(width, height) * EMOJI_SCALE) }
 }
 
-/** Reflect an emoji around the centre of its layout box; a box that is not four finite numbers has no reflection.
- * @param {{ box?: number[], flip?: [boolean, boolean] }} item */
+/** Reflect an emoji around the centre of its layout box and turn it there, `turn` degrees clockwise; a box
+ * that is not four finite numbers has neither.
+ * @param {{ box?: number[], flip?: [boolean, boolean], turn?: number }} item */
 export function emojiTransform(item) {
   const [flipX, flipY] = item.flip ?? []
-  if (!flipX && !flipY) return ''
+  const turn = Number.isFinite(item.turn) ? Number(item.turn) : 0
+  if (!flipX && !flipY && !turn) return ''
   const box = Array.isArray(item.box) ? item.box.slice(0, 4) : []
   if (box.length < 4 || !box.every(value => Number.isFinite(Number(value)))) return ''
   const [x, y, width, height] = box.map(value => Math.round(Number(value) * 1000) / 1000)
-  return `translate(${flipX ? 2 * x + width : 0} ${flipY ? 2 * y + height : 0}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1})`
+  return [
+    turn ? `rotate(${turn} ${x + width / 2} ${y + height / 2})` : '',
+    flipX || flipY ? `translate(${flipX ? 2 * x + width : 0} ${flipY ? 2 * y + height : 0}) scale(${flipX ? -1 : 1} ${flipY ? -1 : 1})` : '',
+  ].filter(Boolean).join(' ')
 }
 
 /** Path data with nothing but its commands and numbers. @param {unknown} d */
@@ -46,7 +51,7 @@ const colour = (value, fallback) => /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8}
  * @property {number[] | null} [stroke]
  * @property {{ d: string, cut?: boolean, leaf?: number, operandOnly?: boolean }[]} [parts]
  * @property {(string | null)[]} [transforms]
- * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji]
+ * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], turn?: number, cut?: boolean, restored?: boolean }[]} [emoji]
  * @property {{ text?: string, codePoint?: string, box: number[], leaf?: number, part?: number, cut?: boolean }[]} [pua]
  */
 
@@ -88,7 +93,7 @@ export function drawingSvg(drawing, { background = null, ink = '#000000', paddin
   const split = !hasCut && (groupedEmoji || transforms?.some(transform => typeof transform === 'string' && transform))
     && pieces?.every(piece => typeof piece.d === 'string' && !piece.operandOnly)
   /**
-   * @param {{ text: string, box: number[], flip?: [boolean, boolean], cut?: boolean, part?: number }} item
+   * @param {{ text: string, box: number[], flip?: [boolean, boolean], turn?: number, cut?: boolean, part?: number }} item
    * @param {string} [attribute]
    */
   const textOf = (item, attribute = '') => {
