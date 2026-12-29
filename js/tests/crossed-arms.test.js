@@ -29,3 +29,9 @@ it('leaves other crossings, and a missing part, to the general overlay', () => {
   expect(arms('⿻屮⿱⿻⿰コ匚一冂', '屮')).toBe(null)
   for (const ch of '丨一凵冂コ匚') expect(arms('⿻屮⿱⿻⿰コ匚一冂', '', ch)).toBe(null)
 })
+it('gives every leaf the seat it is drawn in before it is drawn', () => {
+  const composer = Object.assign(Object.create(Composer.prototype), { excluded: () => false })
+  const [cup, stem, ...rest] = /** @type {number[][]} */ (composer.crossedArmBoxes(/** @type {any[]} */ (parseTree('⿻屮⿱⿻⿰コ匚一冂', arity)).slice(1), REGION))
+  const drawn = arms('⿻屮⿱⿻⿰コ匚一冂').map((/** @type {any} */ p) => p.target)
+  expect(drawn).toEqual([cup, stem, ...rest])
+})

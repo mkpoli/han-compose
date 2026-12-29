@@ -4964,6 +4964,13 @@ export class Composer {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
         return
       }
+      const arms = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && this.crossedArmBoxes(kids, region)
+      if (arms) {
+        const [cup, stem, ...rest] = arms
+        walk(kids[0], union([cup, stem]), false)
+        for (const [i, leaf] of ['コ', '匚', '一', '冂'].entries()) walk(leaf, rest[i], false)
+        return
+      }
       const shangJiong = op === '⿵' && !node.note ? this.shangJiongPenetrateBoxes(kids, region) : null
       if (shangJiong) {
         walk(kids[0], shangJiong[0], false)
@@ -12879,23 +12886,26 @@ export class Composer {
     return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
   }
 
-  /** ⿻屮⿱⿻⿰コ匚一冂, the lower part of 𦮙 upright: a stem and a bar crossing in the middle, each of their
-   *  four arms through a bracket of its own. 屮 is drawn as its cup and a straight stem, since the foot of
-   *  its own stem bends away in most faces.
-   *  @param {any[]} children @param {number[]} region */
-  crossedArms(children, region) {
+  /** The boxes of 凵, 丨, コ, 匚, 一 and 冂 in ⿻屮⿱⿻⿰コ匚一冂, the lower part of 𦮙 upright: a stem and a bar
+   *  crossing in the middle, each of their four arms through a bracket of its own. Shared by `overlay`
+   *  and `sketch`. @param {any[]} children @param {number[]} region @returns {number[][] | null} */
+  crossedArmBoxes(children, region) {
     if (children.length !== 2 || children.map(keyOf).join(' ') !== CROSSED_ARMS) return null
-    if (this.excluded('屮') || ['丨', '一', '凵', '冂', 'コ', '匚'].some(ch => this.excluded(ch) || !this.glyph(ch))) return null
-    const { deep, half } = ARM, seat = (/** @type {string} */ ch, /** @type {number[]} */ box) => this.node(ch, mapped(box, [0, 0, 1, 1], region))
-    const low = 0.5 - half, high = 0.5 + half
-    const cup = seat('凵', [low, 1 - deep, high, 1]), stem = seat('丨', [0.5 - ARM.stem, 0, 0.5 + ARM.stem, 1])
-    // Both are the one leaf 屮.
-    for (const p of stem) p.sameLeaf = true
-    return this.flatten([
-      cup, stem,
-      seat('コ', [0, low, deep, high]), seat('匚', [1 - deep, low, 1, high]),
-      seat('一', [0, 0.5 - ARM.stem, 1, 0.5 + ARM.stem]), seat('冂', [low, 0, high, deep]),
-    ])
+    if (['屮', '凵', '丨', 'コ', '匚', '一', '冂'].some(ch => this.excluded(ch))) return null
+    const { deep, half, stem } = ARM, low = 0.5 - half, high = 0.5 + half
+    return [[low, 1 - deep, high, 1], [0.5 - stem, 0, 0.5 + stem, 1], [0, low, deep, high], [1 - deep, low, 1, high],
+      [0, 0.5 - stem, 1, 0.5 + stem], [low, 0, high, deep]].map(box => mapped(box, [0, 0, 1, 1], region))
+  }
+
+  /** ⿻屮⿱⿻⿰コ匚一冂 in its `crossedArmBoxes`. 屮 is drawn as its cup and a straight stem, since the foot of
+   *  its own stem bends away in most faces. @param {any[]} children @param {number[]} region */
+  crossedArms(children, region) {
+    const boxes = this.crossedArmBoxes(children, region), names = ['凵', '丨', 'コ', '匚', '一', '冂']
+    if (!boxes || names.some(ch => !this.glyph(ch))) return null
+    const groups = names.map((ch, i) => this.node(ch, boxes[i]))
+    // The cup and the stem are the one leaf 屮.
+    for (const p of groups[1]) p.sameLeaf = true
+    return this.flatten(groups)
   }
 
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
