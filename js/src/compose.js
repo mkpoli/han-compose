@@ -921,6 +921,8 @@ const HELD_INSET_RIGHT = 0.8
  *  前, 二 and 三 in 𠀃 those of 且 and 直, 二 in 𠃌 the half of 羽, 二 between the stems of 艹 the head of 甚.
  *  二 in 冂 is 冃, whose bars stand free. */
 const JOINED_BARS = Object.freeze({ '⿵冂': '三', '⿵⺆': '三', '⿵𠔼': '三', '⿴𠀃': '二三', '⿹𠃌': '二', '⿵艹': '二' })
+/** Of the height of 甚, what its foot takes, and of its width, how far the head stands in on each side. */
+const GRASS_FOOT = 0.42, GRASS_INSET = 0.06
 /** The parts that start on the frame round them: 丁 on the sweep of 戊 (成), コ on the stem of 工 (巨). */
 const TOUCHING = new Set(['⿵戊丁', '⿷工コ'])
 /** The share of the height that stands over the bar of 艹 where it holds bars between its stems. */
@@ -6794,6 +6796,7 @@ export class Composer {
       if (indexed) return indexed
     }
     const joined = this.joinedBars(op, children, region) ?? this.touchingInner(node, children, region, atRoot) ??
+      this.grassOnBar(node, children, region) ??
       this.barredStand(node, children, region, atRoot)
     if (joined) return joined
     if (op === '⿵' && !node.note) {
@@ -13426,6 +13429,22 @@ export class Composer {
     // The bars stay as thick as they are drawn.
     crossing.fixed = crossing.joined = true
     return [...frame, crossing]
+  }
+
+  /** 甚: the legs of 艹 with 二 between them stand on the bar of the 匸 or 匚 right under it, which reaches out
+   *  on both sides. Null for any other node. */
+  grassOnBar(node, children, region) {
+    if (node.note || node[0] !== '⿱' || children.length !== 2) return null
+    const [head, foot] = children, [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    if (keyOf(head) !== '⿵艹二' || !Array.isArray(foot) || foot.note || foot[0] !== '⿷' || foot[1] !== '匸' && foot[1] !== '匚') return null
+    const lower = this.apart(foot, [x0, y0, x1, y0 + GRASS_FOOT * h]), box = union(lower.map(p => p.target))
+    for (const p of lower) p.target = mapped(p.target, box, [x0, y0, x1, y0 + GRASS_FOOT * h])
+    const middle = inkAcross(lower.slice(0, 1), 0, (x0 + x1) / 2)
+    if (!middle) return null
+    // The legs end low in the bar, since a brush tapers them.
+    const bar = middle[1] - 0.7 * this.strokeWidth('一', 1) * Math.min(1, w / (this.face[2] - this.face[0]))
+    const upper = this.joinedBars('⿵', ['艹', '二'], [x0 + GRASS_INSET * w, bar, x1 - GRASS_INSET * w, y1])
+    return upper && [...upper, ...lower]
   }
 
   /** `node` laid out from its parts, never as one piece out of a character that holds it whole. */
