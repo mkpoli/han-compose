@@ -524,6 +524,10 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** The two operands `crossedArms` draws, and its seats as shares of the region: how far a bracket reaches in
+ *  along its arm, half its width across, and half the thickness given to the stem and the bar. */
+const CROSSED_ARMS = '屮 ⿱⿻⿰コ匚一冂'
+const ARM = { deep: 0.26, half: 0.215, stem: 0.04 }
 /** Steps in which a part raised under another is let down again until their ink no longer meets. */
 const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
@@ -12875,6 +12879,22 @@ export class Composer {
     return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
   }
 
+  /** ⿻屮⿱⿻⿰コ匚一冂, the lower part of 𦮙 upright: a stem and a bar crossing in the middle, each of their
+   *  four arms through a bracket of its own. 屮 is drawn as its cup and a straight stem, since the foot of
+   *  its own stem bends away in most faces.
+   *  @param {any[]} children @param {number[]} region */
+  crossedArms(children, region) {
+    if (children.length !== 2 || children.map(keyOf).join(' ') !== CROSSED_ARMS) return null
+    if (['丨', '一', '凵', '冂', 'コ', '匚', '屮'].some(ch => this.excluded(ch)) || !this.glyph('丨') || !this.glyph('凵')) return null
+    const { deep, half } = ARM, seat = (/** @type {string} */ ch, /** @type {number[]} */ box) => this.node(ch, mapped(box, [0, 0, 1, 1], region))
+    const low = 0.5 - half, high = 0.5 + half
+    return this.flatten([
+      seat('凵', [low, 1 - deep, high, 1]), seat('丨', [0.5 - ARM.stem, 0, 0.5 + ARM.stem, 1]),
+      seat('コ', [0, low, deep, high]), seat('匚', [1 - deep, low, 1, high]),
+      seat('一', [0, 0.5 - ARM.stem, 1, 0.5 + ARM.stem]), seat('冂', [low, 0, high, deep]),
+    ])
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -13359,6 +13379,8 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
+    const crossing = nonTrivialNote ? null : this.crossedArms(children, region)
+    if (crossing) return crossing
     const barred = nonTrivialNote ? null : this.barredFrames(children, region) ?? this.stemsBetween(children, region)
     if (barred) return barred
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
