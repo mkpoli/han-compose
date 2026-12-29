@@ -4456,10 +4456,12 @@ class Composer:
     def _left_frames(self, op: str, entries: list[tuple], written: str | None = None) -> dict[str, Host]:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
         the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
-        屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
+        屵 in 炭, which leaves these frames no cut of their own. Only the first few that KanjiVG covers are
+        read: eight rare characters come before 塵 in the hosts of 鹿."""
+        known = getattr(self.kvg, "entries", None)
         framed = ((char, tree, path) for char, tree, path, i in entries
                   if not path and i == 0 and tree[0] == op and len(tree) == 3 and char not in self.exclude
-                  and self.font.own(char))
+                  and self.font.own(char) and (known is None or char in known))
         listed = ((char, key(tree[2])) for char, tree, path in islice(framed, FRAMES_TRIED)
                   if self._host_node(char, tree, path) is None)
         stacked = self._stacked_frames(op, written) if written is not None else []

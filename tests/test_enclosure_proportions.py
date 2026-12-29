@@ -254,6 +254,26 @@ def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
     assert C.Composer._left_frames(c, "⿹", entries) == {}
 
 
+def test_hosts_kanjivg_does_not_cover_leave_room_for_those_it_does():
+    glyph, left = rectangle(40, -80, 960, 840), rectangle(40, 600, 960, 660)
+    asked = []
+
+    def less(char, held):
+        asked.append(char)
+        return left
+
+    c = SimpleNamespace(
+        exclude=set(), font=SimpleNamespace(own=lambda _: True, glyph=lambda _: glyph), _frames_left={},
+        kvg=SimpleNamespace(entries={"塵": None}, less=less, less_overlap=lambda char, held: None),
+        wrong_cut=lambda char: False, _host_node=lambda char, tree, path: None,
+        _memo=lambda store, name, compute: store.setdefault(name, compute()),
+    )
+    c._frame_left = lambda char, held: C.Composer._frame_left(c, char, held)
+    rare = [(char, ("⿸", "鹿", "丸"), (), 0) for char in "䴟䴠䴢䴤䴥䴦䴩䴪麀麃" * C.FRAMES_TRIED]
+    found = C.Composer._left_frames(c, "⿸", [*rare, ("塵", ("⿸", "鹿", "土"), (), 0)])
+    assert list(found) == ["塵"] and asked == ["塵"]
+
+
 def test_a_left_frame_is_weighed_by_the_part_its_host_held():
     box, frame = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
     left = {char: C.Host(char, [frame], box, 0.0, whole=True, op="⿸", left=held) for char, held in (("崖", "圭"), ("岸", "干"))}
