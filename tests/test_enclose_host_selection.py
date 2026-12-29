@@ -62,7 +62,9 @@ def test_ranked_caps_tail_attempts_and_skips_tail_when_head_cuts(monkeypatch) ->
     # Valid own host beyond limit + 64 is not reached when tail scan is bounded.
     c, calls = _make_ranked_composer(monkeypatch, own_hosts, [], {own_hosts[95]})
     assert c._ranked("⿺", 0, "風", ["率"], (30, -80, 960, 800)) == []
-    assert len(calls) == 16 + 64
+    # The frames hosts leave are looked for among hosts already tried.
+    assert set(calls) == set(own_hosts[:16 + 64])
+    assert len(calls) <= 16 + 64 + compose.FRAMES_READ
 
     # When an own host inside top `limit` already cuts, own_hosts[16:] is not scanned.
     c2, calls2 = _make_ranked_composer(monkeypatch, own_hosts[:25], [], {own_hosts[3], own_hosts[20]})

@@ -910,7 +910,7 @@ describe('⿵𦉪十', () => {
     const ratio = (barBox, shellBox) => (barBox[3] - barBox[1]) / (shellBox[3] - shellBox[1])
     expect(ratio(drawnBoxOf(bar), shell.target)).toBeCloseTo(ratio(drawnBoxOf(rootBar), rootShell.target), 6)
     const before = parts.map(p => p.target.slice())
-    Composer.prototype.balance.call({ C: { STEM_CURVE: [[85.34, -1.324], [86.93, -1.914]] }, stem0: [[80.702, 160], [82.142, 159]] }, parts)
+    Composer.prototype.balanceScaled.call({ C: { STEM_CURVE: [[85.34, -1.324], [86.93, -1.914]] }, stem0: [[80.702, 160], [82.142, 159]] }, parts)
     parts.forEach((p, i) => expect(p.target).toEqual(before[i]))
   })
 
@@ -1093,7 +1093,7 @@ describe('C073 ⿸⿹丅丿丨', () => {
   })
   /** The parts as the sans face's balance leaves them, weighted for a drawing of `density`. */
   const balanced = parts => {
-    Composer.prototype.balance.call({ C: { STEM_CURVE: [[85.34, -1.324], [86.93, -1.914]] }, stem0: [[80.702, 160], [82.142, 159]] }, parts)
+    Composer.prototype.balanceScaled.call({ C: { STEM_CURVE: [[85.34, -1.324], [86.93, -1.914]] }, stem0: [[80.702, 160], [82.142, 159]] }, parts)
     return parts
   }
   /** A part's ink at half its height as drawn: [left, right]. */

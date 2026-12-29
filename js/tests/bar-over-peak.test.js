@@ -142,6 +142,18 @@ describe('a part raised to a flat bar above it', () => {
     })
   })
 
+  // The donor drew the lower part up into a hollow that the part above it here has not.
+  for (const [style, sequence] of [
+    ['pen-writing', '⿱秦土'],
+    ['pen-writing', '⿱附土'],
+    ['regular', '⿱叩金'],
+    ['woodblock', '⿱叩金']
+  ])
+    it(`is not raised into ink: ${sequence} in ${style}`, async () => {
+      const [above, below] = await bands(style, sequence)
+      expect(below.top).toBeGreaterThan(above.foot)
+    })
+
   it('still joins a peak the donor drew into its bar', async () => {
     const [bar, below] = await bands('woodblock', '⿱一夫')
     expect(below.top).toBeLessThan(bar.foot)
