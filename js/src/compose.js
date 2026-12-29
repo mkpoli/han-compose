@@ -15691,7 +15691,8 @@ export class Composer {
       for (const axis of [0, 1]) {
         const box = p.balanceBox ?? p.source
         const extent = box[axis + 2] - box[axis]
-        if (extent <= 2 * stem[axis][0]) {
+        // A turned part comes with its size in its outlines: whether it is one stroke is asked of its glyph.
+        if ((first?.upright ? extent / baked[axis] : extent) <= 2 * stem[axis][0]) {
           const width = powers ? extent / baked[axis] * Math.max(scale[1 - axis] * baked[1 - axis], C.PART_SCALE_LEAST) ** powers[axis]
             : extent * curve(density, axis) / curve(p.native, axis)
           const middle = (target[axis] + target[axis + 2]) / 2
