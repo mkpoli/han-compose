@@ -64,11 +64,13 @@ from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .halberd_frame import BOXES, GAINED, HALBERD_FRAMES, NARROWER, OWN_STROKES, aired_box, inset_box, is_dense, is_flat, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
+from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
+from .turned_parts import ANGLE, Upright, balance_upright, is_weighted, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
 from .variant_witness import variant_witness_ok
 from .vocab import BINARY, ROOT, TERNARY, UNARY, read_rows
 from .yen_forms import STRETCH as YEN_STRETCH
@@ -818,8 +820,9 @@ def full_form(text: str) -> str | None:
     return chr(int(found[1], 16)) if found else None
 
 
-#: The operators zi.tools writes a modifier after: an overlay's matrix, an enclosure's index (`⿻[1:]丨日`).
-MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
+#: The operators that take a modifier after them: an overlay's matrix (`⿻[1:]丨日`), an enclosure's index,
+#: a turn's angle (`⿿[90]足`).
+MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯⿿")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
 #: The longest modifier read, in characters between its brackets.
 MODIFIER_LONGEST = 64
@@ -865,7 +868,7 @@ def _modifier(chars: list[str], at: int) -> str:
     except ValueError:
         return ""
     text = "".join(chars[at + 1:close])
-    return text if MODIFIER.fullmatch(text) else ""
+    return text if (ANGLE if chars[at - 1] == "⿿" else MODIFIER).fullmatch(text) else ""
 
 
 #: The conjoining Hangul jamo by class: initials, medials, finals. The two fillers form no syllable.
@@ -955,6 +958,9 @@ def _read(chars: list[str], at: int, sequence: str) -> tuple[Node, int]:
     note = _modifier(chars, at) if char in MODIFIABLE else ""
     if note:
         at += len(note) + 2
+        # A written half turn is the plain ⿿.
+        if char == "⿿" and turn_angle(note) == 180:
+            note = ""
     operands = []
     for _ in range(arity):
         operand, at = _read(chars, at, sequence)
@@ -1284,6 +1290,8 @@ class Contour:
     #: Whether the contour is a kindred fallback's (`Style.kindred`): drawn in the variable font's
     #: design, its strokes joined into outlines as that fallback joins them.
     kindred: bool = False
+    #: The contour before ⿿ turned it by an angle, for weighting it upright.
+    upright: Upright | None = field(default=None, repr=False, compare=False)
 
     @property
     def measured(self) -> bool:
@@ -2348,9 +2356,13 @@ class Placed:
     fixed: bool = False
     #: The box of the whole glyph a stroke is weighted as part of, where its own is too narrow to weight.
     balance_box: Box | None = None
+    #: Half the width and height of that box as it stood before ⿿ turned the part by an angle.
+    balance_half: tuple[float, float] | None = None
     #: A host chain cut's stretchable spans and hook run, fitted to `target` once layout has settled
     #: it (`fit_nested_host_chains`).
     spans: tuple | None = None
+    #: The stroke width it is brought to, as a share of what a part of its size is drawn with.
+    lighter: float = 1.0
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -4948,6 +4960,9 @@ class Composer:
         requested = self._requested_enclosure(node)
         if requested != node:
             return requested
+        # A frame whose own inside is raised (`_filled_frame`) makes the room, and keeps its glyph.
+        if isinstance(node, tuple) and node[0] == "⿵" and len(node) == 3 and isinstance(node[1], str) and node[1] in FILLED_FRAMES:
+            return node
         # A door with a frame of its own leaves the room, and keeps its bars joined to its leg.
         if isinstance(node, tuple) and self._door_form(node[0], node[1]) is not None:
             return node
@@ -5101,12 +5116,17 @@ class Composer:
         return renoded(node, (self._normalize_repeated_grids(child) for child in node[1:]))
 
     def _cancel_transforms(self, node: Node) -> Node:
-        """Cancel paired mirrors and half-turns before glyph lookup and layout."""
+        """Cancel paired mirrors, and make turns in a row one turn, before glyph lookup and layout."""
         if isinstance(node, str):
             return node
         kids = tuple(self._cancel_transforms(child) for child in node[1:])
-        if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0]:
-            return kids[0][1]
+        inner = kids[0] if node[0] in ("⿾", "⿿") and isinstance(kids[0], tuple) and kids[0][0] == node[0] else None
+        if node[0] == "⿾" and inner is not None:
+            return inner[1]
+        if node[0] == "⿿":
+            angle = sum(turn_angle(n.note) if isinstance(n, Noted) else 180 for n in (node, inner) if n is not None) % 360
+            child = kids[0] if inner is None else inner[1]
+            return child if angle == 0 else ("⿿", child) if angle == 180 else Noted(("⿿", child), str(angle))
         return renoded(node, kids)
 
     def _standalone_expanded_overlay(self, node: Node) -> Node:
@@ -5206,7 +5226,7 @@ class Composer:
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
-            self._balance(placed)
+            balance_upright(placed, self._balance)
             self._clear(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
@@ -5365,6 +5385,12 @@ class Composer:
             p.weight = (weight[0], weight[1])
         if spread is not None:
             self._even(drawn, spread)
+        for axis in (0, 1):
+            for p, _, grown in drawn[axis]:
+                if p.lighter != 1:
+                    weight = list(p.weight)
+                    weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
+                    p.weight = (weight[0], weight[1])
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
@@ -5990,6 +6016,16 @@ class Composer:
                 # its untransformed operand before its outlines are turned.
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
+            angle = turn_angle(node.note) if isinstance(node, Noted) else 180
+            if angle != 180:
+                out = self._node(child, turned_room(region, angle), at_root)
+                self._stand_on_yen(child, out)
+                if angle:
+                    # The strokes that wait for their part's last box take the one they are turned in.
+                    fit_nested_host_chains(out)
+                    turn_parts(out, region, angle)
+                    self._spaced = turned_spacing(self._spaced, out, angle)
+                return out
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
             for item in out:
@@ -5999,7 +6035,9 @@ class Composer:
                     for axis in axes:
                         reflected[:, axis] = item.source[axis] + item.source[axis + 2] - reflected[:, axis]
                     return reflected
-                item.part = Part([replace(c, light=reflect(c.light), heavy=reflect(c.heavy)) for c in item.part.contours])
+                middle = tuple((item.source[axis] + item.source[axis + 2]) / 2 for axis in (0, 1))
+                item.part = Part([replace(c, light=light, heavy=reflect(c.heavy), upright=mirrored(c, light, middle, axes))
+                                  for c in item.part.contours for light in (reflect(c.light),)])
                 target = list(item.target)
                 for axis in axes:
                     target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
@@ -6056,6 +6094,10 @@ class Composer:
                 if len(inner) == 1:
                     inner[0].target = inset_box(children[1], inner[0].target)
                 return [frame, *inner]
+        if op == "⿵":
+            filled = self._filled_frame(children, region)
+            if filled is not None:
+                return filled
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -8481,7 +8523,7 @@ class Composer:
         for axis, a, b in self._spaced:
             if not all(id(p) in drawn and not p.fixed and not p.cut for p in (*a, *b)):
                 continue
-            if not any(any(p.weight) for p in (*a, *b)):
+            if not any(is_weighted(p) for p in (*a, *b)):
                 continue
             gaps = _facing_gaps(a, b, axis)
             if gaps is not None and least[axis] > gaps.min():
@@ -8867,6 +8909,34 @@ class Composer:
             top_y = ry1 - 0.04 * rh if style_name in ("fangsong", "regular") else min(outer_box[3] - 0.25 * stem_h, ry1 + 0.15 * stem_h)
             return [Placed(lid_glyph, lid_glyph.box, (bx0, by0, bx1, top_y), native=self.ink("亠"), origin="glyph 亠")]
         return None
+
+    def _filled_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
+        that inside flattened under its bar, and the part in the room below."""
+        barred = FILLED_FRAMES.get(children[0]) if isinstance(children[0], str) else None
+        if barred is None:
+            return None
+        outer = self._node(children[0], region)
+        drawn = [part.contours() for part in outer]
+        raised = raised_inside([ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)], barred)
+        if raised is None:
+            return None
+        for part, outlines in zip(outer, drawn):
+            contours = []
+            for contour, points in zip(part.part.contours, outlines):
+                whole = raised.within(points)
+                moved = np.array([raised.move(x, y, whole) for x, y in points.tolist()]) / part.scale
+                contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
+            part.part = Part(contours)
+        inner = self._node(children[1], raised.room)
+        _cap_flat_inner(inner, raised.room)
+        # The room is wide and low: the part takes more of its width, in lighter strokes.
+        targets = np.array([part.target for part in inner])
+        box = (*targets[:, :2].min(axis=0).tolist(), *targets[:, 2:].max(axis=0).tolist())
+        wide = held_box(box, raised.room)
+        for part in inner:
+            part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
+        return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
