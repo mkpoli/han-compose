@@ -5327,7 +5327,9 @@ class Composer:
             for axis, s in enumerate(p.scale):
                 whole = p.balance_box or p.source
                 extent = whole[axis + 2] - whole[axis]
-                if extent <= 2 * self.font.stem[axis][0]:
+                # A turned part comes with its size in its outlines: whether it is one stroke is asked of
+                # its glyph.
+                if (extent if first.upright is None else extent / first.scaled[axis]) <= 2 * self.font.stem[axis][0]:
                     # A lone stroke across this axis: drawn at the width the density calls for, not
                     # scaled; in a face weighted by scale, at the width its length's scale calls for.
                     if powers is not None:
