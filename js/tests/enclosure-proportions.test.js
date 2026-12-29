@@ -268,3 +268,55 @@ it('keeps the operands of a stack on 円 apart in the proportions of its glyph',
   const parts = c.yenLeafParts(['⿱', '龶', '円'], box, true)
   expect(parts.map(p => p.target)).toEqual([[100, 440, 900, 610], [250, 0, 750, 380]])
 })
+
+it('takes a frame written as a stack from the hosts that write its head over the rest', () => {
+  const written = { 屵: ['⿱', '山', '厂'], 厈: ['⿸', '厂', '干'], 灰: ['⿸', '𠂇', '火'] }
+  const c = Object.assign(Object.create(Composer.prototype), { exclude: new Set(), AXIS: { '⿰': 0, '⿱': 1 } })
+  c.sequenceOf = ch => written[ch] ? ch : null
+  c.parse = ch => written[ch]
+  c.hostsOf = (part, place) => part === '山' && place === 'T'
+    ? [['岸', '厈'], ['炭', '灰']].map(([h, ok]) => ({ h, i: 0, d: 0, op: '⿱', ok: [ok], v: 1 })) : []
+  expect(c.stackedFrames('屵', '⿸').map(h => [h.h, h.op, h.ok])).toEqual([['岸', '⿸', ['干']]])
+  expect(c.stackedFrames('厈', '⿸')).toEqual([])
+})
+
+it('takes a frame no host can be cut for from what a host leaves without the part it holds', async () => {
+  // 栽 draws its frame as outlines 0 and 1 and 木 as 2; the record names 木 (`ls`), and no cut of 𢦏 is listed.
+  const host = character('栽', [[40, 600, 960, 660], [640, -80, 720, 840], [100, 0, 560, 500]])
+  host.G.ls = { 木: [2] }
+  const frame = character('𢦏', [[40, 300, 960, 360], [460, -80, 540, 840]])
+  const src = await makeSource('⿰栽𢦏', { 栽: host, 𢦏: frame })
+  const hosts = (written, place) => written === '𢦏' && place === '⿹0'
+    ? [{ h: '栽', i: 0, d: 0, op: '⿹', ok: ['木'], j: 1, v: 1, si: 100, pc: 1 }] : []
+  const drawn = (options = {}) => {
+    const c = new Composer(src.store(), { fontStyle: 'fangsong', ...options })
+    c.data.hosts = hosts
+    c.resetDrawing()
+    return c
+  }
+  const c = drawn()
+  const [entry] = c.leftFrames('𢦏', '⿹0')
+  expect(entry.h).toBe('栽')
+  expect(c.cutOf(entry)).toEqual({ box: [40, -80, 960, 840], count: 2 })
+  expect(c.pieceOf(entry).contours).toHaveLength(2)
+  // The host lists themselves stay as the export gives them.
+  expect(c.hostsOf('𢦏', '⿹0')).toEqual([])
+  // A host left out gives none, and nor does one whose record does not name the part it holds.
+  expect(drawn({ exclude: ['栽'] }).leftFrames('𢦏', '⿹0')).toEqual([])
+  const unnamed = drawn()
+  unnamed.keptWithout = () => null
+  expect(unnamed.leftFrames('𢦏', '⿹0')).toEqual([])
+})
+
+it('takes of the frames hosts leave the closest that opens as far as the part it holds', () => {
+  const box = [0, 0, 1000, 1000], c = Object.assign(Object.create(Composer.prototype), { C: { STRETCH: 2 }, ink: () => 1 })
+  const piece = { box, contours: [] }, found = (h, left = piece) => [0, { record: { h, left }, piece }]
+  const rooms = { 虎: [200, 0, 1000, 350], 膚: [200, 0, 1000, 600], 慮: [200, 0, 1000, 300] }
+  c.room = (_, [outer]) => rooms[outer.origin.slice(-1)]
+  const take = (names, held) => { c.ranked = () => names; return c.openFrame('⿸', ['虍', '言'], box, held, box, true)?.record.h }
+  expect(take([found('虎'), found('膚')], [300, 0, 900, 340])).toBe('虎')
+  expect(take([found('虎'), found('膚')], [300, 0, 900, 700])).toBe('膚')
+  // Where none opens far enough the widest serves, and a sound cut is none of these frames.
+  expect(take([found('慮'), found('虎')], [300, 0, 900, 900])).toBe('虎')
+  expect(take([found('膚', undefined)].map(([s, f]) => [s, { ...f, record: { h: '膚' } }]), [300, 0, 900, 700])).toBeUndefined()
+})
