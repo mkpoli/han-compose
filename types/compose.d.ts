@@ -150,6 +150,7 @@ export declare class Composer {
     sweeps: any[];
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
     carried: number;
+    framesLeft: Map<any, any> | undefined;
     rootDescription: any;
     _dragonCuts: any;
     handForms: boolean | undefined;
@@ -652,6 +653,19 @@ export declare class Composer {
      *  a piece, which the composer weighs before finding it cannot cut them; with `borrowed` false, no
      *  other place's cuts. */
     hostsOf(written: any, place: any, uncut?: boolean, borrowed?: boolean): any[];
+    /** For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when the
+     *  strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to 屵 in
+     *  炭, which leaves these frames no cut of their own. Only the first few are read. */
+    leftFrames(written: any, place: any): any[];
+    /** Of the frames hosts leave (`leftFrames`), the closest that opens as far as the box the part it holds
+     *  is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part like 言. */
+    openFrame(op: any, children: any, box: any, held: any, region: any, isPlaced: any): any;
+    /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
+     *  draw it round 干 and 圭. They come before the hosts listed for it, as 炭 draws 𠂇 below its 山. */
+    stackedFrames(written: any, op: any): any[];
+    /** A host's entry with what stays of its glyph without the part it holds (`left`), or null where the
+     *  export did not name the part in it. */
+    frameLeft(h: any): any;
     /** Whether the export lists a host for a node's operands in their places. An export that names
      *  its host places (`files.hosts.places`) can carry some operands only; a node without a list
      *  takes the plain shares. An export without the list is taken to cover what it carries. */
@@ -1996,14 +2010,11 @@ export declare class Composer {
      *  region inside the host glyph's box. Null where the export lists none. Part by part, the
      *  drawing is the one part that is left, as it is for a remainder.
      *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
-    less(children: (string | any[])[], region: number[], index?: number): {
-        part: any;
-        source: any;
-        target: any;
-        weight: number[];
-        native: any;
-        origin: any;
-    }[] | null;
+    less(children: (string | any[])[], region: number[], index?: number): any;
+    /** The outlines a character keeps without `taken`, as the export names the part in it: all but the
+     *  part's own (`ls`), or those of the glyph cut where the part joins them (`lo`). Null where it names none.
+     *  @param {string} base @param {string} taken @param {number} [index] */
+    keptWithout(base: string, taken: string, index?: number): any;
     /** ㇯ where nothing names the second operand's strokes in the character (KanjiVG has no 乌 or 鸟):
      *  the character's glyph without the one piece of it that touches no other and is shaped as the
      *  second operand's glyph is (the 一 of 乌), or without its one 艹 (`withoutGrass`). Null where no piece is, or more than one, and where
