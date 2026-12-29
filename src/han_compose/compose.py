@@ -4456,6 +4456,9 @@ class Composer:
         if not isinstance(children[0], str) or not outer or not inner or not all(
                 p.origin.startswith(("learned ", "host ")) for p in outer):
             return
+        # A part without an outline has no top to measure.
+        if not all(getattr(p.part, "contours", None) for p in (*outer, *inner)):
+            return
         size, rows = BAR_SIZE, (region[3] - region[1]) / BAR_SIZE
         around, held = (fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, region)
                         for group in (outer, inner))
