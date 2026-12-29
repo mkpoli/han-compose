@@ -495,6 +495,7 @@ def _load_font_caches(composer: C.Composer) -> None:
     """Open the fallbacks' glyphs and read every host's glyph, at both weights, and KanjiVG
     ownership once, before the workers fork. They depend only on the font, so the workers share
     them; cut geometry is what grows, and `_clear_host_caches` releases it."""
+    composer.font.lends = False
     composer.font.open_fallbacks()
     index, _ = composer._index
     for char in sorted({entry[0] for entries in index.values() for entry in entries}):
@@ -812,7 +813,7 @@ def letters(font: C.Font) -> set[str]:
     for lo, hi in LETTER_BLOCKS:
         for point in range(lo, hi + 1):
             char, category = chr(point), unicodedata.category(chr(point))
-            if point not in FILLERS and (category == "Nd" or category[0] == "L") and font.has(char) and font.lent_kana(char) is None:
+            if point not in FILLERS and (category == "Nd" or category[0] == "L") and font.has(char):
                 out.add(char)
     return out
 
@@ -1592,6 +1593,7 @@ def _addable(composer: C.Composer, out: Path, name: str, root: Path | None, rele
     without one."""
     from .vocab import ROOT
 
+    composer.font.lends = False
     commit, dirty = _version(root or ROOT)
     if dirty or commit == "unknown":
         raise AddError("records are added only from a known, clean commit")

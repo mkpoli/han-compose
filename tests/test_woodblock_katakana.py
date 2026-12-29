@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from han_compose import compose
+from han_compose import compose, web_export
 from han_compose.marks import woodblock_katakana
 
 
@@ -20,14 +20,23 @@ def test_a_flat_katakana_keeps_its_height() -> None:
     assert all(contour.width is not None for contour in glyph.contours)
 
 
-def test_the_lent_katakana_count_as_the_fonts_own() -> None:
+def test_the_lent_katakana_are_of_the_fonts_design_but_no_source_of_pieces() -> None:
     font = _font("woodblock")
     for char in "ユエコニロヨハ":
-        assert font.has(char) and font.own(char) and font.kindred(char)
+        assert font.glyph(char) is not None and font.own(char) and font.kindred(char)
+        assert not font.has(char)
+
+
+def test_an_export_holds_none_of_them() -> None:
+    font = _font("woodblock")
+    assert font.glyph("ユ") is not None
+    composer = SimpleNamespace(font=font, _index=({}, {}), kvg=None)
+    web_export._load_font_caches(composer)
+    assert font.glyph("ユ") is None and not font.own("ユ")
 
 
 def test_only_the_woodblock_style_and_only_katakana_are_lent() -> None:
-    assert not _font("serif").has("ユ")
-    assert not _font("woodblock").has("木")
+    assert _font("serif").glyph("ユ") is None
+    assert _font("woodblock").glyph("木") is None
     assert _font("woodblock", "ユ").lent_kana("ユ") is None
     assert woodblock_katakana("木") is None

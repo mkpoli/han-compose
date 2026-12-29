@@ -63,6 +63,7 @@ def _katakana() -> dict:
     return json.loads(gzip.decompress((ROOT / "data/sources/woodblock-katakana/outlines.json.gz").read_bytes()))
 
 
+@lru_cache(maxsize=256)
 def woodblock_katakana(char: str) -> Part | None:
     """A katakana outline lent to the woodblock style, at 1,000 units an em; None for any other character."""
     return _part(_katakana()["records"].get(char, {}).get("G"), 4)
