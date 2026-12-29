@@ -94,7 +94,7 @@ def test_an_export_freezes_the_heap_only_for_its_length(monkeypatch: pytest.Monk
 def test_releasing_host_geometry_keeps_what_depends_only_on_the_font() -> None:
     from types import SimpleNamespace
 
-    names = ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
+    names = ("_hosts", "_frames_left", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
              "_faces", "_inks", "_ink_values", "_aspects", "_own_counts")
     c = SimpleNamespace(**{name: {"entry": object()} for name in names}, _frames=[], _expanding=set(),
                         _plain=object(), font=SimpleNamespace(_parts={"木": object()}),
