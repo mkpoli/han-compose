@@ -10,10 +10,13 @@ import {
   framed,
   agrees,
   GLYPH_LIMIT,
+  hollow,
+  HOLLOWS,
   keyedAspect,
   kept,
   LIMIT,
-  pairWidth
+  pairWidth,
+  refoldedDrawing
 } from '../src/stroke-check.js'
 
 // A piece that lost a stroke, or took one, told from one drawn whole on a stroke's own scale
@@ -144,5 +147,46 @@ describe('a composer ranking cuts of 貝', () => {
       'B'
     )
     expect(kept.map((r) => r[1].record.h)).toEqual(['甲', '己', '庚', '辛', '壬'])
+  })
+})
+
+describe('a surround', () => {
+  /** A 虍-like surround `head` high in a box 1000 high: a roof, a leg down its left, and a bar and a
+   *  stem that hang from the roof, with `extra` strokes. */
+  const strokes = (head) => [
+    rect(100, 900 - W, 900, 900),
+    rect(100, -100, 100 + W, 900),
+    rect(300, 900 - head, 850, 900 - head + W),
+    rect(500, 900 - head, 500 + W, 900)
+  ]
+  const cover = (head, ...extra) => makePart([...strokes(head), ...extra])
+  const others = [350, 350, 350, 350, 350].map((head) => cover(head))
+  const holds = (piece, place = '⿸0') =>
+    kept(piece, null, others, drawing, aspectOf(piece), rule, HOLLOWS[place] ?? null, refoldedDrawing)
+
+  it('agrees with its fellows when its head is lower or higher', () => {
+    expect(holds(cover(500), '⿰0')).toBe(false)
+    expect(holds(cover(500))).toBe(true)
+    expect(holds(cover(270))).toBe(true)
+  })
+  it('is still left out when it lost a stroke or took one', () => {
+    expect(holds(makePart(strokes(500).filter((_, i) => i !== 2)))).toBe(false)
+    expect(holds(cover(500, rect(250, 0, 900, W)))).toBe(false)
+  })
+  it('is not taken for one with a flat head when it lost its dot', () => {
+    const roof = rect(100, 740, 900, 800), leg = rect(100, -100, 160, 800), dot = rect(470, 800, 530, 890)
+    const fellows = [1, 2, 3, 4, 5].map(() => makePart([roof, leg, dot]))
+    const held = (piece) =>
+      kept(piece, null, fellows, drawing, aspectOf(piece), rule, HOLLOWS['⿸0'], refoldedDrawing)
+    expect(held(makePart([roof, leg, dot]))).toBe(true)
+    expect(held(makePart([roof, leg]))).toBe(false)
+  })
+  it('leaves a hollow where it holds its part', () => {
+    const [left, top, right, bottom] = hollow(drawing(cover(500), 0).mask, HOLLOWS['⿸0'])
+    expect(Math.abs(left - W / 800)).toBeLessThan(0.03)
+    expect(Math.abs(top - 0.5)).toBeLessThan(0.03)
+    expect([right, bottom]).toEqual([1, 1])
+    expect(hollow(new Uint8Array(4096).fill(1), [2, 2])).toBeNull()
+    expect(hollow(new Uint8Array(4096), [2, 2])).toBeNull()
   })
 })

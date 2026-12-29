@@ -392,6 +392,8 @@ ASPECT_STACKED = 1.7
 #: The share of its opening an enclosed part drawn there takes: designers leave it room (the inner
 #: 口 of 回 spans 57% of its opening, the 玉 of 国 75%).
 OPENING_SHARE = 0.85
+#: The least share of a region's width and height an opening takes to hold a part.
+LEAST_OPENING = 0.3
 #: The least share of the em a learned enclosing part's box may cover at the root.
 ENCLOSING_LEAST = 0.5
 #: How far an enclosing part's host piece may change its proportions in its learned box before the
@@ -3744,8 +3746,11 @@ class Composer:
                     and (shape & ~grown).sum() <= missing * max(shape.sum(), 1))
 
         if fellows:
+            # The head of a surround sits higher or lower with what it holds, which moves most of its
+            # ink: `stroke_check` alone compares it, with the hollows lined up, as in JavaScript.
             need = max(TYPICAL_AGREE, math.ceil(TYPICAL_SHARE * len(shapes)))
-            if sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need:
+            if (place not in stroke_check.HOLLOWS
+                    and sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need):
                 return False
         elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
@@ -3772,7 +3777,8 @@ class Composer:
             glyph = self.font.glyph(operand)
         own = glyph if glyph is not None and glyph.contours else None
         return stroke_check.kept(piece, own, others, _stroke_drawing, _aspect_of(piece),
-                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE)
+                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE,
+                                 stroke_check.HOLLOWS.get(place), _refolded_drawing)
 
     def _fellows(self, place: str, operand: str) -> list[tuple[str, np.ndarray, Part]]:
         """Up to `TYPICAL_HOSTS` pieces of an operand in a place, one per host, cut without the checks
@@ -6351,12 +6357,17 @@ class Composer:
             return None
         groups = []
         outer_hosted = False
+        # Whether the enclosing part is laid out from parts of its own, with no cut or glyph of it whole.
+        built_up = False
         outer_bay = None
         inner_fitted = False
         for i, child in enumerate(children):
             box = boxes[i]
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
+            if (op == "⿺" and built_up and not _only_strokes(children[1])
+                    and _is_scrap(self._room(op, groups[0], region or self.face), region or self.face)):
+                return self._beside_no_foot(children, region or self.face)
             has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
             if i == 1 and op == "⿵":
                 jiong_inner = self._jiong_bar_inner(children, groups[0], region or self.face)
@@ -6479,6 +6490,7 @@ class Composer:
                             if stretch > STRETCH:
                                 group[0].target = fitted(group[0].source, box, stretch)
                         groups.append(self._fill_cell(child, group, box, children) if op in AXIS and self._narrow_row(children) else group)
+                        built_up = i == 0 and len(group) > 1
                 continue
             drawn, k = part
             source = drawn.pieces[k]
@@ -6494,11 +6506,7 @@ class Composer:
                 else:
                     # A part drawn alone that does not sweep under the other (瓜, whose last stroke
                     # falls short of 交 in 㼎) stands beside it.
-                    # The enclosure owns the clearance of this substitute row.
-                    count = len(self._columns)
-                    pair = self._node(("⿰", *children), region or self.face)
-                    del self._columns[count:]
-                    return pair
+                    return self._beside_no_foot(children, region or self.face)
             if op in ENCLOSE and i == 1 and all(p.origin.startswith("glyph") for p in groups[0]):
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
@@ -8697,6 +8705,15 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _beside_no_foot(self, children: list[Node], region: Box) -> list[Placed]:
+        """The two parts of a ⿺ whose outer part has no foot to draw out under the other, side by side.
+        The row stands for an enclosure, so its clearance belongs to the enclosure."""
+        count = len(self._columns)
+        pair = self._node(("⿰", *children), region)
+        # A row inside either part holds fewer parts than the pair, and keeps its own clearance.
+        self._columns[count:] = [row for row in self._columns[count:] if sum(map(len, row)) < len(pair)]
+        return pair
+
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
@@ -8964,6 +8981,12 @@ class Composer:
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
                                                  min(room[2], held[2]), min(room[3], held[3]))
                 room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
+            elif (op == "⿺" and len(outer) > 1 and self.hosted and not _only_strokes(children[1])
+                  and _is_scrap(room, region)):
+                # A part built from several has no foot of its own to draw out: where it leaves the held
+                # part only a scrap (虍 over 攵), the two stand side by side as for a glyph with no foot. A stroke
+                # belongs to the holder's own figure (the dot of 戈) and stays in it.
+                return self._beside_no_foot(children, region)
 
             fallback = room is None
             fit_bounds = room
@@ -10476,6 +10499,18 @@ STROKE_DRAWINGS = 8192
 _stroke_drawings: OrderedDict[tuple[int, int], tuple[weakref.ref[Part], stroke_check.Drawing]] = OrderedDict()
 
 
+def _only_strokes(node: Node) -> bool:
+    """Whether a part is one stroke or built from single strokes alone."""
+    node = _unwrap_variant(node)
+    return all(map(_only_strokes, node[1:])) if isinstance(node, tuple) else _is_stroke(node)
+
+
+def _is_scrap(room: Box | None, region: Box) -> bool:
+    """Whether an opening is missing or too small to hold a part."""
+    return (room is None or room[2] - room[0] < LEAST_OPENING * (region[2] - region[0])
+            or room[3] - room[1] < LEAST_OPENING * (region[3] - region[1]))
+
+
 def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
     """A part drawn in a frame of the aspect `key` names, the latest `STROKE_DRAWINGS` kept as
     long as their parts are. A part held here would hold its whole font, which its outlines read their
@@ -10497,6 +10532,12 @@ def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
     if len(_stroke_drawings) > STROKE_DRAWINGS:
         _stroke_drawings.popitem(last=False)
     return drawing
+
+
+def _refolded_drawing(part: Part, key: int, moves) -> stroke_check.Drawing:
+    """`_stroke_drawing` of a surround with the hollow it leaves moved as `moves` says."""
+    rings = stroke_check.folded(_rings(part.contours, [c.light for c in part.contours], steps=2), part.box, moves)
+    return stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
 
 
 def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bool:
