@@ -402,6 +402,9 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+/** Whether a part is one stroke or built from single strokes alone. @param {any} node @returns {boolean} */
+const onlyStrokes = node => Array.isArray(node) ? node.slice(1).every(onlyStrokes) : isStroke(unwrapVariant(node))
+
 /** The least share of a region's width and height an opening takes to hold a part. */
 const LEAST_OPENING = 0.3
 /** Whether an opening is missing or too small to hold a part. @param {number[] | null | undefined} room @param {number[]} region */
@@ -9783,7 +9786,7 @@ export class Composer {
       // A grid whose whole glyph overflows the opening keeps its rows equal only when its
       // description is drawn: the glyph and a host cut both carry the font's smaller row.
       const opening = op in this.ENCLOSE && i === 1 ? (useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)) : null
-      if (op === '⿺' && builtUp && isScrap(opening, frameOf)) return this.besideNoFoot(children, frameOf)
+      if (op === '⿺' && builtUp && !this.measuringHookInk && !onlyStrokes(children[1]) && isScrap(opening, frameOf)) return this.besideNoFoot(children, frameOf)
       const tightGrid = opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST ? this.gridTree(child) : null
       if (tightGrid) {
         groups.push(this.cellLayout(tightGrid, opening, { leafIndices: false }))
@@ -10862,7 +10865,9 @@ export class Composer {
   besideNoFoot(children, region) {
     const count = this.columns.length
     const pair = this.node(['⿰', ...children], region)
-    this.columns.length = count
+    // A row inside either part holds fewer parts than the pair, and keeps its own clearance.
+    const inside = this.columns.splice(count).filter(row => row.reduce((sum, group) => sum + group.length, 0) < pair.length)
+    this.columns.push(...inside)
     return pair
   }
 
@@ -10957,8 +10962,9 @@ export class Composer {
         room = cut[0] < cut[2] && cut[1] < cut[3] ? cut : room ?? held
       }
       // A part built from several has no foot of its own to draw out: where it leaves the held part
-      // only a scrap (虍 over 攵), the two stand side by side as they do for a glyph with no foot.
-      if (op === '⿺' && !under && outer.length > 1 && this.hosted && isScrap(room, region)) return this.besideNoFoot(children, region)
+      // only a scrap (虍 over 攵), the two stand side by side as they do for a glyph with no foot. A stroke belongs
+      // to the holder's own figure (the dot of 戈) and stays in it.
+      if (op === '⿺' && !under && outer.length > 1 && this.hosted && !this.measuringHookInk && !onlyStrokes(children[1]) && isScrap(room, region)) return this.besideNoFoot(children, region)
       if (op === '⿸' && typeof children[0] === 'string' && children[0] === '虍') {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]

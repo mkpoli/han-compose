@@ -3746,8 +3746,11 @@ class Composer:
                     and (shape & ~grown).sum() <= missing * max(shape.sum(), 1))
 
         if fellows:
+            # The head of a surround sits higher or lower with what it holds, which moves most of its
+            # ink: `stroke_check` alone compares it, with the hollows lined up, as in JavaScript.
             need = max(TYPICAL_AGREE, math.ceil(TYPICAL_SHARE * len(shapes)))
-            if sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need:
+            if (place not in stroke_check.HOLLOWS
+                    and sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need):
                 return False
         elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
@@ -6362,7 +6365,8 @@ class Composer:
             box = boxes[i]
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
-            if op == "⿺" and built_up and _is_scrap(self._room(op, groups[0], region or self.face), region or self.face):
+            if (op == "⿺" and built_up and not _only_strokes(children[1])
+                    and _is_scrap(self._room(op, groups[0], region or self.face), region or self.face)):
                 return self._beside_no_foot(children, region or self.face)
             has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
             if i == 1 and op == "⿵":
@@ -8706,7 +8710,8 @@ class Composer:
         The row stands for an enclosure, so its clearance belongs to the enclosure."""
         count = len(self._columns)
         pair = self._node(("⿰", *children), region)
-        del self._columns[count:]
+        # A row inside either part holds fewer parts than the pair, and keeps its own clearance.
+        self._columns[count:] = [row for row in self._columns[count:] if sum(map(len, row)) < len(pair)]
         return pair
 
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
@@ -8976,9 +8981,11 @@ class Composer:
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
                                                  min(room[2], held[2]), min(room[3], held[3]))
                 room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
-            elif op == "⿺" and len(outer) > 1 and self.hosted and _is_scrap(room, region):
+            elif (op == "⿺" and len(outer) > 1 and self.hosted and not _only_strokes(children[1])
+                  and _is_scrap(room, region)):
                 # A part built from several has no foot of its own to draw out: where it leaves the held
-                # part only a scrap (虍 over 攵), the two stand side by side as for a glyph with no foot.
+                # part only a scrap (虍 over 攵), the two stand side by side as for a glyph with no foot. A stroke
+                # belongs to the holder's own figure (the dot of 戈) and stays in it.
                 return self._beside_no_foot(children, region)
 
             fallback = room is None
@@ -10490,6 +10497,12 @@ def _stroke_sign(part: Part) -> tuple:
 #: The most drawings `_stroke_drawing` keeps: an export weighs hundreds of thousands of pieces.
 STROKE_DRAWINGS = 8192
 _stroke_drawings: OrderedDict[tuple[int, int], tuple[weakref.ref[Part], stroke_check.Drawing]] = OrderedDict()
+
+
+def _only_strokes(node: Node) -> bool:
+    """Whether a part is one stroke or built from single strokes alone."""
+    node = _unwrap_variant(node)
+    return all(map(_only_strokes, node[1:])) if isinstance(node, tuple) else _is_stroke(node)
 
 
 def _is_scrap(room: Box | None, region: Box) -> bool:
