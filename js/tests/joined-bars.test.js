@@ -100,3 +100,14 @@ test('冂 gives up its hook only for 三 with a 一 right under it', () => {
   const bare = composer({ exclude: ['且'] })
   expect(bare.barredStand(['⿱', barred, '一'], [barred, '一'], REGION, true)).toBeNull()
 })
+
+test('the legs of 艹 with 二 stand on the bar of a 匸 right under them, and on nothing else', () => {
+  const c = composer(), lay = foot => c.grassOnBar(['⿱', ['⿵', '艹', '二'], foot], [['⿵', '艹', '二'], foot], REGION)
+  c.apart = (node, region) => c.node('冂', region)
+  const parts = lay(['⿷', '匸', '儿']), head = parts[0].target, foot = parts.at(-1).target
+  expect(head[1]).toBeLessThan(foot[3])
+  expect(head[1]).toBeGreaterThan(foot[3] - 200)
+  expect(foot[0]).toBeLessThan(head[0])
+  expect(lay('儿')).toBeNull()
+  expect(lay(['⿱', '一', '儿'])).toBeNull()
+})
