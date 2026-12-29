@@ -13,11 +13,13 @@ export declare function emojiPlace(item: {
     y: number;
     size: number;
 };
-/** Reflect an emoji around the centre of its layout box; a box that is not four finite numbers has no reflection.
- * @param {{ box?: number[], flip?: [boolean, boolean] }} item */
+/** Reflect an emoji around the centre of its layout box and turn it there, `turn` degrees clockwise; a box
+ * that is not four finite numbers has neither.
+ * @param {{ box?: number[], flip?: [boolean, boolean], turn?: number }} item */
 export declare function emojiTransform(item: {
     box?: number[];
     flip?: [boolean, boolean];
+    turn?: number;
 }): string;
 export type DrawingForSvg = {
     d: string;
@@ -39,6 +41,7 @@ export type DrawingForSvg = {
         box: number[];
         part?: number;
         flip?: [boolean, boolean];
+        turn?: number;
         cut?: boolean;
         restored?: boolean;
     }[];
@@ -59,7 +62,7 @@ export type DrawingForSvg = {
  * @property {number[] | null} [stroke]
  * @property {{ d: string, cut?: boolean, leaf?: number, operandOnly?: boolean }[]} [parts]
  * @property {(string | null)[]} [transforms]
- * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji]
+ * @property {{ text: string, box: number[], part?: number, flip?: [boolean, boolean], turn?: number, cut?: boolean, restored?: boolean }[]} [emoji]
  * @property {{ text?: string, codePoint?: string, box: number[], leaf?: number, part?: number, cut?: boolean }[]} [pua]
  */
 /**

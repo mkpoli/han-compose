@@ -15,6 +15,10 @@ export type EmojiPart = {
      */
     flip?: [boolean, boolean];
     /**
+     * How far ⿿ with an angle turns it after that, in degrees clockwise.
+     */
+    turn?: number;
+    /**
      * Whether ㇯ cuts it away.
      */
     cut?: boolean;
@@ -34,6 +38,7 @@ export type EmojiPart = {
  * @property {number} slot The slot's number, in reading order.
  * @property {number} leaf The part's leaf, in reading order.
  * @property {[boolean, boolean]} [flip] Whether it is mirrored across each axis by ⿾ and ⿿ above it.
+ * @property {number} [turn] How far ⿿ with an angle turns it after that, in degrees clockwise.
  * @property {boolean} [cut] Whether ㇯ cuts it away.
  * @property {boolean} [restored] Whether a subtraction inside the cut part puts it back.
  * @property {boolean} [overlay] Whether ⿻ lays it over another part.

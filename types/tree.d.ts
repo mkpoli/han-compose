@@ -11,6 +11,10 @@ export declare const EMPTY = "\u2B1A";
 export declare const EMPTY_MARKS: string[];
 /** Whether an operator takes a modifier written after it. @param {string} op */
 export declare const takesModifier: (op: string) => boolean;
+/** How far ⿿ with the modifier `note` turns its part, in degrees clockwise from 0 to 359: the slides draw
+ *  `[90]` clockwise and `[-90]` the other way. Without a modifier, and with `[±180]`, it is a half turn;
+ *  `±` leaves the way open, and is read clockwise. @param {string | undefined} note */
+export declare function turnAngle(note: string | undefined): number;
 /** The Shuishu characters, at the tentative allocations of the proposed block. */
 export declare const SHUISHU: RegExp;
 /** Whether `text` holds a Shuishu character. @param {string | null | undefined} text */
@@ -113,7 +117,7 @@ export declare function splitToneMarks(marks: string): {
 export declare const tonesOf: (part: Part) => string;
 /** Whether `text` is one or more loose marks and nothing else. @param {string | null | undefined} text */
 export declare const isMarks: (text: string | null | undefined) => boolean;
-/** The modifier after an operator at `chars[at]`, or '' where none starts there. @param {string[]} chars @param {number} at */
+/** The modifier at `chars[at]`, after its operator, or '' where none starts there. @param {string[]} chars @param {number} at */
 export declare function modifierAt(chars: string[], at: number): string;
 /**
  * A description as a tree. An operator missing an operand, and a slot written `⬚` or `＋`, read as

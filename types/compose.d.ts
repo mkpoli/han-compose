@@ -1254,7 +1254,7 @@ export declare class Composer {
         owners: any;
         split: boolean;
     } | null;
-    /** Two identical reflections or half-turns restore the subtree, before lookup and layout. */
+    /** Two reflections restore the subtree, and turns in a row are one turn, before lookup and layout. */
     cancelTransforms(node: any): any;
     /** The same yan enclosure can put its contents inside 厂 before grouping the upper strokes. */
     normalizeYan(node: any): any;
@@ -2004,6 +2004,9 @@ export declare class Composer {
     cells(op: any, outer: any, region: any, inner: any): any[] | null;
     /** ⿾ its operand mirrored left to right, ⿿ turned half round, about the region's centre. */
     flipped(op: any, child: any, region: any, atRoot: any): any;
+    /** ⿿ with an angle: its operand composed in a room that fills the region once turned, then turned.
+     *  @param {number} angle @param {string | any[]} child @param {number[]} region @param {boolean} atRoot */
+    turnedPart(angle: number, child: string | any[], region: number[], atRoot: boolean): any;
     /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
      *  own glyph without the outlines the export lists for that name (`G.ls`, written by
      *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
@@ -2315,7 +2318,10 @@ export declare class Composer {
      *  export's grown heavy master can lift such a part to the stroke the parts at their own size
      *  draw, so only thinner parts take a weight and none is thinned below the face's 400. */
     staticBalance(group: any): void;
+    balanceStatic(group: any): void;
+    /** Each part's strokes brought to the width the face gives a part of its scale. */
     balance(group: any): void;
+    balanceScaled(group: any): void;
     /** Parts of one character held within the font's own spread of a common stroke width
      *  (`Composer._even`): the common width is the mean of the parts' widths by their ink, and a part
      *  outside the spread about it is weighted to its edge. */
