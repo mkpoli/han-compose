@@ -1399,7 +1399,8 @@ export declare class Composer {
     tianInGate(children: any, outer: any, box: any, region: any): any[] | null;
     /** Weights are settled after the seats: 天 that has grown onto its 門 gives up height, then weight. */
     clearGate(parts: any): void;
-    /** A designed left form from a character's glyph, for a component whose host cuts the export lacks. */
+    /** A designed form from a character's glyph, for a component whose host cuts the export lacks: the
+     *  outlines listed, or all that stays when the named part is taken out. */
     designedCut(node: any, cutsByPart?: {
         氵: (string | {
             '500f4b5545915759a7c2ee1fb7ac57de5a7a27df76c921e72ad4faa87e6d4670': number[];
@@ -1410,15 +1411,12 @@ export declare class Composer {
         𦉪: (string | {
             '7b1f46cb5acd8f84cc63e192b10864b960b0904d7f2dcd6ddde8d0ee17fc35ce': number[];
         })[];
-    }): {
-        record: {
-            h: any;
-        };
-        piece: {
-            contours: any[];
-            box: number[];
-        };
-    } | null;
+        臱: (string | {
+            b51c27e52cb5f1ddf5f8c54b4e8a7eb427ab7dc048eae32f0f701f94aad6c642: {
+                without: string;
+            };
+        })[];
+    }): any;
     /** Whether the export carries the left column's 身, cut from 射, 躬 or 躭. */
     hasLeftBody(node: any, place?: string): boolean;
     ranked(op: any, index: any, node: any, siblings: any, box: any, isPlaced?: boolean): any;
