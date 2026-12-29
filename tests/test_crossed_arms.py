@@ -5,10 +5,10 @@ from han_compose import compose
 REGION = (100.0, 0.0, 900.0, 1000.0)
 
 
-def arms(text, excluded=()):
+def arms(text, excluded=(), missing=None):
     composer = compose.Composer.__new__(compose.Composer)
     composer.exclude = set(excluded)
-    composer.font = SimpleNamespace(glyph=lambda ch: ch)
+    composer.font = SimpleNamespace(glyph=lambda ch: None if ch == missing else ch)
     composer._node = lambda ch, box: [(ch, box)]
     return composer._crossed_arms(list(compose.parse(text)[1:]), REGION)
 
@@ -29,3 +29,5 @@ def test_other_crossings_and_a_missing_part_are_left_to_the_general_overlay():
     assert arms("⿻屮冂") is None
     assert arms("⿻屮⿱⿰コ匚冂") is None
     assert arms("⿻屮⿱⿻⿰コ匚一冂", {"屮"}) is None
+    for ch in "丨一凵冂コ匚":
+        assert arms("⿻屮⿱⿻⿰コ匚一冂", missing=ch) is None

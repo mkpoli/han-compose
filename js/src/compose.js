@@ -12885,11 +12885,14 @@ export class Composer {
    *  @param {any[]} children @param {number[]} region */
   crossedArms(children, region) {
     if (children.length !== 2 || children.map(keyOf).join(' ') !== CROSSED_ARMS) return null
-    if (['丨', '一', '凵', '冂', 'コ', '匚', '屮'].some(ch => this.excluded(ch)) || !this.glyph('丨') || !this.glyph('凵')) return null
+    if (this.excluded('屮') || ['丨', '一', '凵', '冂', 'コ', '匚'].some(ch => this.excluded(ch) || !this.glyph(ch))) return null
     const { deep, half } = ARM, seat = (/** @type {string} */ ch, /** @type {number[]} */ box) => this.node(ch, mapped(box, [0, 0, 1, 1], region))
     const low = 0.5 - half, high = 0.5 + half
+    const cup = seat('凵', [low, 1 - deep, high, 1]), stem = seat('丨', [0.5 - ARM.stem, 0, 0.5 + ARM.stem, 1])
+    // Both are the one leaf 屮.
+    for (const p of stem) p.sameLeaf = true
     return this.flatten([
-      seat('凵', [low, 1 - deep, high, 1]), seat('丨', [0.5 - ARM.stem, 0, 0.5 + ARM.stem, 1]),
+      cup, stem,
       seat('コ', [0, low, deep, high]), seat('匚', [1 - deep, low, 1, high]),
       seat('一', [0, 0.5 - ARM.stem, 1, 0.5 + ARM.stem]), seat('冂', [low, 0, high, deep]),
     ])

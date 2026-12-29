@@ -2237,12 +2237,12 @@ WEIGHT_GROWTH = 3.0
 #: The smallest scale `Style.part_stems` is fitted on (`calibrate-parts`): a part drawn smaller
 #: still is weighted as one at this scale, and thins with it.
 PART_SCALE_LEAST = 0.2
-#: Fallback allocation for unreadable nested linear compounds: ink exponent, projected-crossing
-#: exponent, middle-operand multiplier, and inter-box gap as a fraction of the available axis.
 #: The two operands `_crossed_arms` draws, and its seats as shares of the region: how far a bracket reaches
 #: in along its arm, half its width across, and half the thickness given to the stem and the bar.
 CROSSED_ARMS = ("屮", "⿱⿻⿰コ匚一冂")
 ARM_DEEP, ARM_HALF, ARM_STEM = 0.26, 0.215, 0.04
+#: Fallback allocation for unreadable nested linear compounds: ink exponent, projected-crossing
+#: exponent, middle-operand multiplier, and inter-box gap as a fraction of the available axis.
 #: Negative gaps allow bounding boxes to overlap; `_space` checks their facing outlines afterwards.
 #: Reference sketches and non-linear operands retain the ink-only allocation.
 SHARES = {("⿰", 2): (0.5, 0.2, 1.0, -0.034), ("⿱", 2): (0.3, 0.5, 1.0, -0.015),
@@ -7279,7 +7279,7 @@ class Composer:
         the foot of its own stem bends away in most faces."""
         if len(children) != 2 or tuple(key(c) for c in children) != CROSSED_ARMS:
             return None
-        if set("丨一凵冂コ匚屮") & set(self.exclude) or any(self.font.glyph(ch) is None for ch in "丨凵"):
+        if set("丨一凵冂コ匚屮") & set(self.exclude) or any(self.font.glyph(ch) is None for ch in "丨一凵冂コ匚"):
             return None
         low, high = 0.5 - ARM_HALF, 0.5 + ARM_HALF
         seats = (("凵", (low, 1 - ARM_DEEP, high, 1.0)), ("丨", (0.5 - ARM_STEM, 0.0, 0.5 + ARM_STEM, 1.0)),
