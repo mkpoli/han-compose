@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { carve, inkStrokes, joined, likeContours, listing, lost, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
@@ -116,7 +117,8 @@ import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
 import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
-import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, splitToneMarks, toneMarksAt } from './tree.js'
+import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, isSpace, modifierAt, splitToneMarks, takesModifier, toneMarksAt, turnAngle } from './tree.js'
+import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedRoom, turnedSpacing } from './turned-parts.js'
 import { fullFormOf } from './full-forms.js'
 import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isFlat, openedAcross, roomFor, GAINED, NARROWER } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
@@ -291,8 +293,6 @@ const variantBase = key => {
   return isSelector(selector) ? base : null
 }
 
-const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u
-const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
 // Rendering decompositions: 内's overlaid 人 and 戌's bar become the upper inner band.
 const FILLED_TOP_FRAMES = new Map([
   ['戌', ['戊', '一']], ['内', ['冂', '人']], ['冈', ['冂', '㐅']],
@@ -628,12 +628,11 @@ export function parseTree(sequence, arity, render = false) {
       return (render ? grassShape(ch) ?? compatibilityIdeograph(ch) ?? ch : ch) + tones
     }
     let note = ''
-    if (MODIFIABLE.has(ch) && chars[at] === '[') {
-      const close = chars.indexOf(']', at + 1)
-      if (close > at && close - at <= 65 && MODIFIER.test(chars.slice(at + 1, close).join(''))) {
-        note = chars.slice(at + 1, close).join('')
-        at = close + 1
-      }
+    if (takesModifier(ch)) {
+      note = modifierAt(chars, at)
+      if (note) at += [...note].length + 2
+      // A written half turn is the plain ⿿.
+      if (ch === ROTATE && turnAngle(note) === 180) note = ''
     }
     const tree = [ch, ...Array.from({ length: n }, node)]
     // R+07C5 and UCV 441 鬼 forms group 儿 with 厶 or 丶 under 田/由/甶/𦥓.
@@ -1613,7 +1612,7 @@ const enclosureEntry = (op, outer, style) => {
 }
 
 function unflippedOperand(node) {
-  while (Array.isArray(node) && (node[0] === MIRROR || node[0] === ROTATE)) node = node[1]
+  while (Array.isArray(node) && (node[0] === MIRROR || node[0] === ROTATE && !node.note)) node = node[1]
   return node
 }
 
@@ -5013,6 +5012,11 @@ export class Composer {
         walk(kids[0], region, false)
         const [x0, y0, x1, y1] = this.INSIDE[op], w = region[2] - region[0], h = region[3] - region[1]
         walk(kids[1], [region[0] + x0 * w, region[1] + y0 * h, region[0] + x1 * w, region[1] + y1 * h], false)
+      } else if (op === ROTATE && node.note) {
+        const angle = turnAngle(node.note), from = out.length
+        walk(kids[0], turnedRoom(region, angle), atRoot)
+        const turn = turnInto(region, angle, out.slice(from).map(leaf => leaf.box))
+        for (const leaf of out.slice(from)) leaf.box = leaf.empty ? slotOf(turn, leaf.box) : boxOf(turn, leaf.box)
       } else if (op === MIRROR || op === ROTATE) {
         // About the region's centre, as `flipped` draws it: ⿾ mirrors each box, ⿿ turns it half round.
         const from = out.length
@@ -6903,6 +6907,7 @@ export class Composer {
       const block = alphabeticBlockParts(this, alphaLines, region, atRoot)
       if (block) return block
     }
+    if (op === ROTATE && node.note) return this.turnedPart(turnAngle(node.note), children[0], region, atRoot)
     if (op === MIRROR || op === ROTATE) return this.flipped(op, children[0], region, atRoot)
     if (op === VARIANT) return this.node(children[0], region, atRoot)
     if (op === SUBTRACT) return this.subtracted(node, region, atRoot)
@@ -6931,6 +6936,10 @@ export class Composer {
         if (inner.length === 1) inner[0].target = insetBox(children[1], inner[0].target)
         return [halberd.frame, ...inner]
       }
+    }
+    if (op === '⿵') {
+      const filled = this.filledFrame(children, region)
+      if (filled) return filled
     }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -8326,11 +8335,17 @@ export class Composer {
     return valid ? { owners, split } : null
   }
 
-  /** Two identical reflections or half-turns restore the subtree, before lookup and layout. */
+  /** Two reflections restore the subtree, and turns in a row are one turn, before lookup and layout. */
   cancelTransforms(node) {
     if (!Array.isArray(node)) return node
     const kids = node.slice(1).map(child => this.cancelTransforms(child))
-    if ((node[0] === MIRROR || node[0] === ROTATE) && Array.isArray(kids[0]) && kids[0][0] === node[0]) return kids[0][1]
+    if (node[0] === MIRROR && Array.isArray(kids[0]) && kids[0][0] === MIRROR) return kids[0][1]
+    if (node[0] === ROTATE) {
+      const inner = Array.isArray(kids[0]) && kids[0][0] === ROTATE ? kids[0] : null
+      const angle = (turnAngle(node.note) + (inner ? turnAngle(inner.note) : 0)) % 360, child = inner ? inner[1] : kids[0]
+      if (!angle) return child
+      return Object.assign([ROTATE, child], angle === 180 ? {} : { note: String(angle) })
+    }
     return Object.assign([node[0], ...kids], node.note ? { note: node.note } : {})
   }
 
@@ -8656,8 +8671,9 @@ export class Composer {
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
     // A filled frame shares its opening between its existing content and the new operand. A note
-    // names a place in the frame as written, so a noted frame stays whole.
-    if (node[0] === '⿵' && node.length === 3 && !node.note) {
+    // names a place in the frame as written, so a noted frame stays whole. One whose own inside is
+    // raised instead (`filledFrame`) keeps its glyph.
+    if (node[0] === '⿵' && node.length === 3 && !node.note && !FILLED_FRAMES.has(node[1])) {
       const outer = node[1]
       let filled = null
       if (outer === '戌' || this.ruleOn('top-enclosure-layout')) {
@@ -10909,6 +10925,35 @@ export class Composer {
     const held = mapped(boxes[1], frame, region)
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
+  }
+
+  /** A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
+   *  that inside flattened under its bar, and the part in the room below. */
+  filledFrame(children, region) {
+    const barred = typeof children[0] === 'string' ? FILLED_FRAMES.get(children[0]) : undefined
+    if (barred === undefined || this.partial) return null
+    const outer = this.node(children[0], region)
+    const raised = raisedInside(groupRings(outer), barred)
+    if (!raised) return null
+    for (const part of outer) {
+      const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+      const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
+      part.part = derived(part.part, part.part.contours.map((contour, k) => {
+        const light = contour.light.slice(), heavy = contour.heavy.slice(), whole = raised.within(drawn[k])
+        for (let i = 1; i < light.length; i += 2) {
+          const [right, up] = raised.move(drawn[k][i - 1], drawn[k][i], whole)
+          light[i - 1] += right / across; heavy[i - 1] += right / across
+          light[i] += up / scale; heavy[i] += up / scale
+        }
+        return { ...contour, light, heavy }
+      }), part.part.box)
+    }
+    const inner = this.node(children[1], raised.room)
+    capFlatInner(inner, raised.room)
+    // The room is wide and low: the part takes more of its width, in lighter strokes.
+    const box = union(inner.map(p => p.target)), wide = heldBox(box, raised.room)
+    for (const p of inner) { p.target = mapped(p.target, box, wide); p.lighter = HELD_STROKE }
+    return [...outer, ...inner]
   }
 
   /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
@@ -14137,6 +14182,18 @@ export class Composer {
     return out
   }
 
+  /** ⿿ with an angle: its operand composed in a room that fills the region once turned, then turned.
+   *  @param {number} angle @param {string | any[]} child @param {number[]} region @param {boolean} atRoot */
+  turnedPart(angle, child, region, atRoot) {
+    this.approximate.add(ROTATE)
+    const out = this.node(child, turnedRoom(region, angle), atRoot)
+    this.standOnYen(child, out)
+    if (!angle) return out
+    turnParts(out, region, angle)
+    this.spaced = turnedSpacing(this.spaced, out, angle)
+    return out
+  }
+
   /** ㇯ a character less a component or a stroke KanjiVG names in it (鹿 less 比, 兵 less 丶): its
    *  own glyph without the outlines the export lists for that name (`G.ls`, written by
    *  `kanjivg_cuts.Cutter.taken`), or a precomputed overlapping-stroke cut (`G.lo`, written by
@@ -14800,6 +14857,8 @@ export class Composer {
     if (!this.separate && Array.isArray(node) && isComponentForm(keyOf(node[1]), this.fontStyle)) return null
     const run = enclosureRun(node)
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
+    // A frame that its own strokes fill has no openings to share: `filledFrame` makes the room.
+    if (FILLED_FRAMES.has(run.base) && run.slots[0].op === '⿵' && run.slots[0].index === null) return null
     const lower = yuLowerCorner(run)
     if (lower && this.ruleOn('yu-stroke-frame')) {
       const joined = jyuCorners(this, run, region, lower)
@@ -15265,7 +15324,7 @@ export class Composer {
     for (const [axis, a, b] of this.spaced) {
       const parts = [...a, ...b]
       if (!parts.every(p => drawn.has(p) && !p.fixed && !p.cut)) continue
-      if (!parts.some(p => p.weight?.some(Boolean))) continue
+      if (!parts.some(isWeighted)) continue
       const gaps = facing(a, b, axis)
       const least = this.facingLeast(axis)
       if (gaps && least > gaps.min) apart(a, b, axis, least - gaps.min, this.C.SQUEEZE)
@@ -15939,7 +15998,9 @@ export class Composer {
   /** A static face has one weight; a part shrunk into a compound keeps its own and thins. The
    *  export's grown heavy master can lift such a part to the stroke the parts at their own size
    *  draw, so only thinner parts take a weight and none is thinned below the face's 400. */
-  staticBalance(group) {
+  staticBalance(group) { balanceUpright(group, upright => this.balanceStatic(upright)) }
+
+  balanceStatic(group) {
     const C = this.C, stem = this.stem0
     const ratio = [0, 1].map(axis => stem[axis][1] / stem[axis][0] - 1)
     const widths = group.map(p => {
@@ -15999,7 +16060,10 @@ export class Composer {
     }
   }
 
-  balance(group) {
+  /** Each part's strokes brought to the width the face gives a part of its scale. */
+  balance(group) { balanceUpright(group, upright => this.balanceScaled(upright)) }
+
+  balanceScaled(group) {
     const C = this.C, stem = this.stem0
     const curve = (density, axis) => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * density / 1000
     const density = group.reduce((s, p) => { const [sx, sy] = scaleOf(p); return s + (p.inkLength ?? p.part.inkLength ?? partInk(p.part)) * (sx + sy) / 2 }, 0)
@@ -16079,6 +16143,9 @@ export class Composer {
       p.weight = weight
     }
     if (C.PART_SPREAD) this.even(drawn, C.PART_SPREAD)
+    for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
+      if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
+    }
   }
 
   /** Parts of one character held within the font's own spread of a common stroke width
@@ -16814,7 +16881,7 @@ const grassHeads = node => typeof node === 'string' ? (grassShape(node) ? [node]
   : Array.isArray(node) ? node.slice(1).flatMap(grassHeads) : []
 /** `node` with each leaf replaced by `change(leaf)`. @param {any} node @param {(leaf: string) => string} change @returns {any} */
 const mapLeaves = (node, change) => typeof node === 'string' ? change(node)
-  : Array.isArray(node) ? [node[0], ...node.slice(1).map(part => mapLeaves(part, change))] : node
+  : Array.isArray(node) ? mapOperands(node, part => mapLeaves(part, change)) : node
 
 
 /** The widest neck, in units, a cross of a 艹 is parted from the strokes below it at: a little over
