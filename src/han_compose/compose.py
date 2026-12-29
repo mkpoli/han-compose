@@ -7372,6 +7372,13 @@ class Composer:
             # Written ⿰〢〢 and 一, the bar alone is the other operand.
             own, across = (row, [crossing]) if "一" in children else ([row[0], row[3], crossing], [row[1], row[2]])
             return [*own, *across] if first else [*across, *own]
+        if way == "bars":
+            at, over, under = BARRED_BODIES[name]
+            box = (x0, y0 + under * h, x1, y1 - over * h)
+            body = self._node(name, box)
+            press = min(1.0, w / (body[0].source[2] - body[0].source[0]))
+            pierced = self._inner_stems(at, box, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
+            return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
         if host is None:
@@ -9333,11 +9340,27 @@ def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool, str
     return None
 
 
+#: Bodies made of bars that two stems pierce between their sides (⿻𫜹⿰丨丨, the middle of 𭵄): where the
+#: stems stand, as shares of the body's width, and how far they run past its top and foot, as shares of
+#: the height. Those of a closed body stop on its lowest bar. Read off GlyphWiki's 𭵄, 𠙐, 𬻇, 覀, 𠀎.
+BARRED_BODIES = {
+    "𫜹": ((0.36, 0.67), 0.2, 0.0),
+    "彐": ((0.36, 0.67), 0.2, 0.0),
+    "⺕": ((0.31, 0.6), 0.2, 0.0),
+    "口": ((0.35, 0.65), 0.0, 0.0),
+    "𠮛": ((0.36, 0.64), 0.14, 0.0),
+    "吕": ((0.36, 0.64), 0.1, 0.0),
+    "二": ((0.32, 0.68), 0.22, 0.22),
+    "三": ((0.32, 0.68), 0.14, 0.14),
+    "𠄠": ((0.32, 0.68), 0.22, 0.22),
+}
+
+
 def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
     """Two stems laid over a part whose legs they stand between: the part, how the stems meet it, and
     whether it is written first. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨: "hung"),
     rise through 冄 (𨱸: "through"), or stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌)
-    says too ("legs"). None for any other pair."""
+    says too ("legs"), or pierce a body of bars (𫜹: "bars"). None for any other pair."""
     if len(children) != 2:
         return None
     for at in (0, 1):
@@ -9354,6 +9377,8 @@ def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
             return host, "through", at == 0
         if host in ("廾", "卄"):
             return host, "legs", at == 0
+        if host in BARRED_BODIES:
+            return host, "bars", at == 0
     return None
 
 

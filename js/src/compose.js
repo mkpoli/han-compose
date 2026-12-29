@@ -902,6 +902,20 @@ const HELD_NOTE = '_xx_,'
 const INNER_STEMS = Object.freeze({ at: [0.355, 0.655], foot: 0.04, legs: 0.75 })
 /** How much of the space between the right inner stem and the leg beside it the leg's hook leaves clear. */
 const HOOK_CLEAR = 0.2
+/** Bodies made of bars that two stems pierce between their sides (⿻𫜹⿰丨丨, the middle of 𭵄): where the stems
+ *  stand, as shares of the body's width, and how far they run past its top and foot, as shares of the height.
+ *  Those of a closed body stop on its lowest bar. Read off GlyphWiki's 𭵄, 𠙐, 𬻇, 覀, 𠀎. */
+const BARRED_BODIES = Object.freeze({
+  𫜹: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  彐: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  '⺕': { at: [0.31, 0.6], over: 0.2, under: 0 },
+  口: { at: [0.35, 0.65], over: 0, under: 0 },
+  𠮛: { at: [0.36, 0.64], over: 0.14, under: 0 },
+  吕: { at: [0.36, 0.64], over: 0.1, under: 0 },
+  二: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+  三: { at: [0.32, 0.68], over: 0.14, under: 0.14 },
+  𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+})
 /** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
 const STEM_RISE = 0.13
 /** Where four legs in a row stand (卌), as shares of the width, and how far the inner two stop short of
@@ -949,8 +963,8 @@ function barredFrameParts(children) {
 
 /** Two stems laid over a part whose legs they stand between, or null: the part, and how the stems
  *  meet it. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨), rise through 冄 (𨱸), or
- *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too. `first` says the part is written first.
- *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs', first: boolean } | null} */
+ *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too, or pierce a body of bars (𫜹). `first` says the part is written first.
+ *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs' | 'bars', first: boolean } | null} */
 function stemPair(children) {
   if (children.length !== 2) return null
   for (const at of [0, 1]) {
@@ -961,6 +975,7 @@ function stemPair(children) {
     if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
     if (host === '冄') return { host, way: 'through', first }
     if (host === '廾' || host === '卄') return { host, way: 'legs', first }
+    if (Object.hasOwn(BARRED_BODIES, host)) return { host, way: 'bars', first }
   }
   return null
 }
@@ -13404,6 +13419,13 @@ export class Composer {
       const crossing = placed(bar, bar.box, [x0, cy - half, x1, cy + half], this.ink('一'), 'glyph 一')
       // Written ⿰〢〢 and 一, the bar alone is the other operand.
       return children.includes('一') ? laid(row, [crossing]) : laid([row[0], row[3], crossing], [row[1], row[2]])
+    }
+    if (found.way === 'bars') {
+      const { at, over, under } = BARRED_BODIES[found.host]
+      const box = [x0, y0 + under * h, x1, y1 - over * h], body = this.node(found.host, box)
+      const press = Math.min(1, w / (body[0].source[2] - body[0].source[0]))
+      const stems = this.innerStems(at, box, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      return stems && laid(body, stems)
     }
     const through = found.way === 'through'
     const under = [x0, y0, x1, through ? y1 - STEM_RISE * h : y1]

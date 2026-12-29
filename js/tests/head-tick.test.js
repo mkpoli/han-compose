@@ -63,6 +63,20 @@ for (const [style, name] of Object.entries(faces)) {
     expect(Math.abs((third - second) - (last - third))).toBeLessThan(6)
   })
 
+  present(`stands two stems between the sides of a body of bars in ${style}`, async () => {
+    for (const body of ['𫜹', '⺕', '口', '三']) {
+      const parts = await draw(`⿰木⿻${body}⿰丨丨`)
+      const middle = (/** @type {any} */ p) => p.box[0] + p.box[2] / 2
+      const stems = parts.slice(-2), own = parts.slice(1, -2)
+      const left = Math.min(...own.map(p => p.box[0])), right = Math.max(...own.map(p => p.box[0] + p.box[2]))
+      for (const stem of stems) {
+        expect(middle(stem)).toBeGreaterThan(left + 0.2 * (right - left))
+        expect(middle(stem)).toBeLessThan(right - 0.2 * (right - left))
+      }
+      expect(middle(stems[1]) - middle(stems[0])).toBeGreaterThan(0.2 * (right - left))
+    }
+  })
+
   present(`keeps every stroke of a barred frame with its operand in ${style}`, async () => {
     expect(new Set((await draw('⿰⿻𦉫一⿻冄〢')).map(p => p.leaf))).toEqual(new Set([0, 1, 2, 3]))
     expect(new Set((await draw('⿰氵⿱丿𠕁')).map((p, i) => p.leaf ?? i))).toEqual(new Set([0, 1, 2]))
