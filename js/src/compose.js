@@ -424,6 +424,8 @@ const dotBox = (source, face, region, cell, axis) => {
   return [at[0] - half[0], at[1] - half[1], at[0] + half[0], at[1] + half[1]]
 }
 const isStroke = node => typeof node === 'string' && (/^[\u31C0-\u31EF]/.test(node) || STROKE_IDEOGRAPHS.has(node))
+/** Whether a sequence is bare strokes drawn across each other (𠂇, 㐅). */
+const crossingStrokes = node => Array.isArray(node) && node[0] === '⿻' && node.slice(1).every(c => isStroke(unwrapVariant(c)))
 const namesStroke = node => typeof node === 'string' ? /^[\u31C0-\u31EF]/.test(node) : Array.isArray(node) && node.slice(1).some(namesStroke)
 const unwrapVariant = node => {
   while (Array.isArray(node) && node.length === 2 && node[0] === VARIANT) node = node[1]
@@ -924,7 +926,9 @@ const JOINED_BARS = Object.freeze({ '⿵冂': '三', '⿵⺆': '三', '⿵𠔼':
 /** Of the height of 甚, what its foot takes, and of its width, how far the head stands in on each side. */
 const GRASS_FOOT = 0.42, GRASS_INSET = 0.06
 /** The parts that start on the frame round them: 丁 on the sweep of 戊 (成), コ on the stem of 工 (巨). */
-const TOUCHING = new Set(['⿵戊丁', '⿷工コ'])
+const TOUCHING = new Set(['⿵戊丁', '⿷工コ', '⿸𠂇月'])
+/** How far under the top of 𠂇 the 月 it holds begins, as in 有, and where its right side stands, in shares of 𠂇. */
+const MOON_TOP = 0.4, MOON_RIGHT = 0.88
 /** The share of the height that stands over the bar of 艹 where it holds bars between its stems. */
 const GRASS_HEADS = 0.2
 /** The most a joined bar takes of the way from one bar to the next, which leaves the white between bars wider
@@ -6756,6 +6760,9 @@ export class Composer {
         if (isPua(encoded)) return [this.puaPlaceholder(encoded, region)]
         throw new LookupError(`No glyph or sequence draws ${encoded}.`)
       }
+      // Bare strokes drawn across each other (𠂇) are one shape: a cut of the face comes before a layout.
+      const cut = !glyph && typeof node === 'string' && crossingStrokes(tree) ? this.instance(node, region) : null
+      if (cut) return [cut]
       const missing = [...this.missingGlyphs]
       if (!glyph && typeof node === 'string') this.missingGlyphs.add(encoded)
       // The two strokes 〢 hang from the frame's bar; laid out as a part of their own they float in it.
@@ -13556,6 +13563,17 @@ export class Composer {
     return [...frame, crossing]
   }
 
+  /** 月 under 𠂇: as low as the ⺝ of 有, its swept leg beginning beside the sweep of 𠂇. */
+  seatMoon(frame, moon, leg) {
+    const [x0, y0, x1, y1] = union(frame.map(p => p.target)), [left, low, right, high] = moon.target
+    const top = y1 - MOON_TOP * (y1 - y0), side = x0 + MOON_RIGHT * (x1 - x0)
+    const sweep = inkAcross(frame, 1, top), own = inkAcross([moon], 1, high - 0.2 * (high - low))
+    if (!sweep || !own || top <= low) return
+    // Where its leg begins, as a share of its width.
+    const start = (own[0] - left) / (right - left), begin = sweep[1] + 0.4 * leg
+    if (start < 0.6 && begin < side - 2 * leg) moon.target = [(begin - start * side) / (1 - start), low, side, top]
+  }
+
   /** 甚: the legs of 艹 with 二 between them stand on the bar of the 匸 or 匚 right under it, which reaches out
    *  on both sides. Null for any other node. */
   grassOnBar(node, children, region) {
@@ -13643,6 +13661,10 @@ export class Composer {
     const parts = this.drawNode(spelled, region, atRoot), last = parts.at(-1), frame = parts.slice(0, crossed ? 1 : -1)
     if (!frame.length || last.flips?.length) return parts
     const box = union(frame.map(p => p.target)), leg = this.strokeWidth('冂', 0) * Math.min(1, (box[2] - box[0]) / (region[2] - region[0]))
+    if (inner === '月') {
+      this.seatMoon(frame, last, leg)
+      return parts
+    }
     const [, y0, , y1] = last.target
     const legs = inkAcross(frame, 1, inner === 'コ' ? (y0 + y1) / 2 : y1 - this.strokeWidth('冂', 1) / 2)
     if (!legs) return parts

@@ -111,3 +111,14 @@ test('the legs of 艹 with 二 stand on the bar of a 匸 right under them, and o
   expect(lay('儿')).toBeNull()
   expect(lay(['⿱', '一', '儿'])).toBeNull()
 })
+
+test('月 under 𠂇 begins as low as in 有, beside the sweep, and keeps its foot', () => {
+  const c = composer(), whole = [0, 0, 1000, 1000]
+  const frame = [placed({ box: whole, contours: [box(300, 0, 360, 1000), box(0, 800, 1000, 860)] }, whole, whole.slice(), 1, 'glyph 𠂇')]
+  const moon = placed({ box: [0, 0, 600, 700], contours: [box(150, 0, 210, 700), box(540, 0, 600, 700), box(0, 0, 150, 60)] }, [0, 0, 600, 700], [400, 50, 1000, 750], 1, 'glyph 月')
+  c.seatMoon(frame, moon, 60)
+  expect(moon.target[3]).toBeCloseTo(600)
+  expect(moon.target[2]).toBeCloseTo(880)
+  expect(moon.target[1]).toBe(50)
+  expect(moon.target[0] + 0.25 * (moon.target[2] - moon.target[0])).toBeGreaterThan(360)
+})

@@ -1943,8 +1943,12 @@ def _can_fill_stroke(node: Node, box: Box) -> bool:
     return False
 
 
+#: The strokes that slant.
+SLANTING = frozenset("丿㇒丶乀㇏")
+
+
 def _crossing_strokes(node: Node) -> bool:
-    """Whether a sequence is bare strokes drawn across each other (乂, 㐅), which no layout of parts makes."""
+    """Whether a sequence is bare strokes drawn across each other (𠂇, 乂)."""
     return isinstance(node, tuple) and node[0] == OVERLAY and all(_is_stroke(_unwrap_variant(c)) for c in node[1:])
 
 
@@ -2127,7 +2131,9 @@ HELD_INSET_RIGHT = 0.8
 #: of 甚. 二 in 冂 is 冃, whose bars stand free.
 JOINED_BARS = {("⿵", "冂"): "三", ("⿵", "⺆"): "三", ("⿵", "𠔼"): "三", ("⿴", "𠀃"): "二三", ("⿹", "𠃌"): "二", ("⿵", "艹"): "二"}
 #: The parts that start on the frame round them: 丁 on the sweep of 戊 (成), コ on the stem of 工 (巨).
-TOUCHING = frozenset({("⿵", "戊", "丁"), ("⿷", "工", "コ")})
+TOUCHING = frozenset({("⿵", "戊", "丁"), ("⿷", "工", "コ"), ("⿸", "𠂇", "月")})
+#: How far under the top of 𠂇 the 月 it holds begins, as in 有, and where its right side stands, in shares of 𠂇.
+MOON_TOP, MOON_RIGHT = 0.4, 0.88
 #: The most of the height that コ takes on the stem of 工.
 HELD_KO = 0.5
 #: The share of the height that stands over the bar of 艹 where it holds bars between its stems.
@@ -5899,7 +5905,15 @@ class Composer:
                                 and all(_is_stroke(_unwrap_variant(c)) for c in node[1:]))
             if not squeezed_strokes and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
                 squeezed = False
-            if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree) and not _crossing_strokes(tree):
+            crossing = tree is not None and self.hosted and _crossing_strokes(tree) and self._foreign(encoded)
+            if crossing and isinstance(node, str) and encoded not in self.exclude:
+                # Bare strokes drawn across each other (𠂇) are one shape: a cut of the face comes before a layout.
+                cut = self._instance(encoded, region)
+                if cut is not None:
+                    return [cut]
+            # No layout crosses two slanting strokes (乂, 㐅): the fallback's glyph stays.
+            slanting = crossing and all(_unwrap_variant(c) in SLANTING for c in tree[1:])
+            if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree) and not slanting:
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
                 # Fangsong drawing) is drawn from its sequence in the main font; its fallback
                 # glyph stays where the sequence names a CJK stroke or cannot be drawn. `stroked`
@@ -7842,6 +7856,9 @@ class Composer:
             return parts
         width = max(p.target[2] for p in frame) - min(p.target[0] for p in frame)
         leg = self._stroke_width("冂", 0) * min(1.0, width / (region[2] - region[0]))
+        if inner == "月":
+            self._seat_moon(frame, last, leg)
+            return parts
         x0, y0, x1, y1 = last.target
         legs = ink_across(frame, 1, (y0 + y1) / 2 if inner == "コ" else y1 - self._stroke_width("冂", 1) / 2)
         if legs is not None and inner == "コ":
@@ -7856,6 +7873,21 @@ class Composer:
         elif legs is not None:
             last.target = (min(x0, legs[0] + leg / 2), y0, max(x1, legs[1] - leg / 2) if crossed else x1, y1)
         return parts
+
+    def _seat_moon(self, frame: list[Placed], moon: Placed, leg: float) -> None:
+        """月 under 𠂇: as low as the ⺝ of 有, its swept leg beginning beside the sweep of 𠂇."""
+        x0, y0 = min(p.target[0] for p in frame), min(p.target[1] for p in frame)
+        x1, y1 = max(p.target[2] for p in frame), max(p.target[3] for p in frame)
+        left, low, right, high = moon.target
+        top, side = y1 - MOON_TOP * (y1 - y0), x0 + MOON_RIGHT * (x1 - x0)
+        sweep, own = ink_across(frame, 1, top), ink_across([moon], 1, high - 0.2 * (high - low))
+        if sweep is None or own is None or top <= low:
+            return
+        # Where its leg begins, as a share of its width.
+        start = (own[0] - left) / (right - left)
+        begin = sweep[1] + 0.4 * leg
+        if start < 0.6 and begin < side - 2 * leg:
+            moon.target = ((begin - start * side) / (1 - start), low, side, top)
 
     def _held_frame(self, region: Box) -> list[Placed] | None:
         """𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill
