@@ -7528,8 +7528,8 @@ class Composer:
         if op not in ("⿱", "⿳") or self.exclude & {"冂", "三", "一", "𠀃"}:
             return None
         at = _barred_body(children)
-        bar = self.font.glyph("一")
-        if at is None or bar is None:
+        bar = None if at is None else self.font.glyph("一")
+        if bar is None:
             return None
         # A face without 𠀃 or 且 has no such frame, and one beside it (且) could be taken for it.
         if (self.font.glyph("𠀃") is None and not self._stand_frame(region)
