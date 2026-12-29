@@ -2186,6 +2186,11 @@ ROOM_MARGIN = 0.4
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
 OPEN_SEAT_TOUCH = 0.005
+#: Width to height from which an opening under a corner takes a cut from the foot of a stack, how far the
+#: cut is stretched to fill it, and the share of an uncut part's box the opening holds from which it is not asked.
+FLAT_SEAT, FLAT_STRETCH, SEAT_HELD = 1.35, 1.15, 0.75
+#: A part stands between two upright sides where this share of its rows holds ink in both outer fifths.
+UPRIGHT_EDGE, UPRIGHT_ROWS = 0.2, 0.75
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -4434,13 +4439,29 @@ class Composer:
                     return None
         return best_host, best_i
 
+    def _flat_cut(self, child: Node, frame: Node, room: Box) -> list[Placed] | None:
+        """A part no cut gives in the shape of the low `room` under a corner, cut from the foot of a stack,
+        where the font draws it as wide and flat (木 in 集 for 木 under 鹿), or None. A part between two
+        upright sides (日, 月, 田) keeps its own shape."""
+        if not isinstance(child, str) or room[2] - room[0] < FLAT_SEAT * (room[3] - room[1]):
+            return None
+        found = self._host("⿱", 1, child, [frame], room)
+        if found is None:
+            return None
+        host, k = found
+        if _upright(host.pieces[k]) or self._stretch(host.pieces[k].box, room) > STRETCH:
+            return None
+        return [self._place(host.pieces[k], fitted(host.pieces[k].box, room, FLAT_STRETCH), self.ink(host.char), f"learned {host.char}")]
+
     def _left_frames(self, op: str, entries: list[tuple], written: str | None = None) -> dict[str, Host]:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
         the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
-        屵 in 炭, which leaves these frames no cut of their own. Only the first few are read."""
+        屵 in 炭, which leaves these frames no cut of their own. Only the first few that KanjiVG covers are
+        read: eight rare characters come before 塵 in the hosts of 鹿."""
+        known = getattr(self.kvg, "entries", None)
         framed = ((char, tree, path) for char, tree, path, i in entries
                   if not path and i == 0 and tree[0] == op and len(tree) == 3 and char not in self.exclude
-                  and self.font.own(char))
+                  and self.font.own(char) and (known is None or char in known))
         listed = ((char, key(tree[2])) for char, tree, path in islice(framed, FRAMES_TRIED)
                   if self._host_node(char, tree, path) is None)
         stacked = self._stacked_frames(op, written) if written is not None else []
@@ -5042,6 +5063,9 @@ class Composer:
         # One level only: a corner that is itself spelled as a corner (甲 ⿸乙口, 乙 ⿸甲木) is a cycle.
         if node[0] == "⿸" and outer[0] == "⿸":
             if isinstance(outer[1], str) and self.sequences.get(outer[1], "").startswith("⿸"):
+                return node
+            # 鹿 and 戶 hold pieces that are no characters (〢, コ), which stay with their frame.
+            if any(leaf.startswith("#(") or "\u3000" <= leaf < "\u3400" for leaf in _leaf_chars(outer[2])):
                 return node
             return ("⿸", outer[1], ("⿱", outer[2], node[2]))
         return self._split_between(node, outer)
@@ -6434,7 +6458,9 @@ class Composer:
                         opening = single_cavity
                         limit = box
                     else:
-                        placed_inner = self._node(child, inner_box)
+                        placed_inner = ((op == "⿸" and opening is not None and _within(box, opening) < SEAT_HELD
+                                         and self._flat_cut(child, children[0], opening))
+                                        or self._node(child, inner_box))
                         _cap_flat_inner(placed_inner, inner_box)
                         groups.append(placed_inner)
                         # The opening already includes stroke clearance from _room.
@@ -6531,7 +6557,7 @@ class Composer:
                     anchor = ((room[0] + room[2]) / 2, (room[1] + room[3]) / 2) if use_single_cavity else None
                     if self._stretch(source.box, room) > STRETCH:
                         # No host draws it in a shape the opening takes (a flat 口 for 回's square one).
-                        groups.append(self._node(child, room))
+                        groups.append((op == "⿸" and self._flat_cut(child, children[0], room)) or self._node(child, room))
                         inner_fitted = (region is None and outer_hosted and self.reuse and self.standalone is not None
                                         and isinstance(child, str) and child not in self.exclude and len(groups[1]) == 1
                                         and groups[1][0].part is self.font.glyph(child))
@@ -9594,6 +9620,13 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     drawn = Part([at(placed.part.contours[sweep], drawn_out)])
     return [Placed(strokes, strokes.box, pressed_box, placed.weight, placed.native, f"swept {placed.origin}"),
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
+
+
+def _upright(part: Part) -> bool:
+    """Whether a part stands between two upright sides, as 日 and 田 do: most of its rows hold ink at both edges."""
+    mask = _square(part, 64).astype(bool)
+    edge = math.ceil(64 * UPRIGHT_EDGE)
+    return int((mask[:, :edge].any(axis=1) & mask[:, -edge:].any(axis=1)).sum()) >= UPRIGHT_ROWS * 64
 
 
 def _collision(outer: list[Placed], inner: list[Placed], region: Box, size: int = 64) -> float:
