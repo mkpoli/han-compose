@@ -75,3 +75,17 @@ def test_only_bare_strokes_across_each_other_are_one_shape():
     assert C._crossing_strokes(("⿻", "丿", "一"))
     assert not C._crossing_strokes(("⿻", "土", "一"))
     assert not C._crossing_strokes(("⿱", "丿", "一"))
+
+
+def test_a_face_that_draws_each_stroke_of_qie_lends_its_frame_and_base():
+    frame = [(200, -20), (240, -20), (240, 720), (700, 720), (700, -20), (740, -20), (740, 760), (200, 760)]
+    strokes = part(box(50, -40, 950, 0), frame, box(240, 480, 700, 510), box(240, 230, 700, 260))
+    stand = composer()
+    stand.font.glyph = {"且": strokes}.get
+    stand._stand_strokes = lambda *args: C.Composer._stand_strokes(stand, *args)
+    [drawn] = C.Composer._stand_frame(stand, REGION)
+    assert drawn.origin == "glyph 𠀃"
+    assert [c is strokes.contours[i] for c, i in zip(drawn.part.contours, (1, 0))] == [True, True]
+    # A bar that sticks out of the frame is no inner bar of 且.
+    stand.font.glyph = {"且": part(box(50, -40, 950, 0), frame, box(100, 480, 800, 510))}.get
+    assert C.Composer._stand_frame(stand, REGION) is None
