@@ -527,7 +527,7 @@ const INTERLOCK_WELD = 0.007
 /** The two operands `crossedArms` draws, and its seats as shares of the region: how far a bracket reaches in
  *  along its arm, half its width across, and half the thickness given to the stem and the bar. */
 const CROSSED_ARMS = '屮 ⿱⿻⿰コ匚一冂'
-const ARM = { deep: 0.26, half: 0.215, stem: 0.04 }
+const ARM = { deep: 0.30, half: 0.195, stem: 0.065 }
 /** Steps in which a part raised under another is let down again until their ink no longer meets. */
 const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
@@ -12905,6 +12905,11 @@ export class Composer {
     const groups = names.map((ch, i) => this.node(ch, boxes[i]))
     // The cup and the stem are the one leaf 屮.
     for (const p of groups[1]) p.sameLeaf = true
+    // Open brackets and single strokes have no closed counters to fill, so static faces (Woodblock)
+    // can grow past STATIC_WEIGHT to match the surrounding stroke weight.
+    if (this.fontStyle === 'woodblock') {
+      for (const g of groups) for (const p of g) p.weightLimit = [1.8, 1.8]
+    }
     return this.flatten(groups)
   }
 

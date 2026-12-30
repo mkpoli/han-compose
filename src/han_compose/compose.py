@@ -2240,7 +2240,7 @@ PART_SCALE_LEAST = 0.2
 #: The two operands `_crossed_arms` draws, and its seats as shares of the region: how far a bracket reaches
 #: in along its arm, half its width across, and half the thickness given to the stem and the bar.
 CROSSED_ARMS = ("屮", "⿱⿻⿰コ匚一冂")
-ARM_DEEP, ARM_HALF, ARM_STEM = 0.26, 0.215, 0.04
+ARM_DEEP, ARM_HALF, ARM_STEM = 0.30, 0.195, 0.065
 #: Fallback allocation for unreadable nested linear compounds: ink exponent, projected-crossing
 #: exponent, middle-operand multiplier, and inter-box gap as a fraction of the available axis.
 #: Negative gaps allow bounding boxes to overlap; `_space` checks their facing outlines afterwards.
