@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { groupRings, partInk, partOf, placed } from '../src/geometry.js'
+import { groupRings, partInk, partOf, placed, pointsBox, union } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
 import faces from './fixtures/diagonal-weight.json' with { type: 'json' }
 
@@ -42,11 +42,17 @@ for (const [fontStyle, face] of Object.entries(faces)) {
     test(fontStyle + ' ' + char + ' falling stroke at full, three-quarter and half width', () => {
       const composer = new Composer({ manifest }, { fontStyle })
       const shape = partOf(glyph)
+      let originalWidth
       const measured = [1, 0.75, 0.5].map(scale => {
         const half = 500 * scale
         const p = placed(shape, [0, -120, 1000, 880], [500 - half, -120, 500 + half, 880], partInk(shape), 'glyph ' + char)
         composer.balance([p])
-        return thickness(groupRings([p], 48), y)
+        const rings = groupRings([p], 48)
+        const [left, , right] = union(rings.map(pointsBox))
+        if (scale === 1) originalWidth = right - left
+        // Allow ink to extend past the scaled box as the stroke gains weight.
+        expect(Math.abs((right - left) / originalWidth - scale)).toBeLessThan(0.07)
+        return thickness(rings, y)
       })
       // Retain the measured baseline while allowing narrower parts to recover
       // weight up to the original thickness. A unit covers rounding of the cuts.
