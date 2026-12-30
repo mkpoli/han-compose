@@ -26,6 +26,7 @@ import { balanceHookRows, balancePenCanopy, fitBareHookRow, fitCanopyHead } from
 import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
+import jianVariants from './jian-variants.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
@@ -2874,6 +2875,13 @@ export class Composer {
     if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
+    }
+    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled) &&
+        Object.hasOwn(jianVariants, this.fontStyle)) {
+      const rising = key === '幵\u{E0102}'
+      const takesFoot = this.fontStyle !== 'woodblock' || !rising
+      if ((this.fontStyle === 'fangsong' || !this.excluded(base)) && !(takesFoot && this.excluded('开')))
+        own = { G: jianVariants[this.fontStyle][rising ? 0 : 1] }
     }
     if (!own?.G || own.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
