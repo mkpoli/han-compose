@@ -573,7 +573,7 @@ export function componentParts(text, region = constants.face, style = 'sans', at
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   if (tianLength(text) && parts.length === 1) tian(parts[0])
   return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true,
-    ...(!atRoot && form.master ? { dotMaster: form.master } : {}) }))
+    ...(!atRoot && form.master && !exclude?.has(text) && !exclude?.has(text[0]) ? { dotMaster: form.master } : {}) }))
 }
 // Placement is independent of the two first-stroke lengths.
 export function tianPair(op, children, region, style, exclude) {
