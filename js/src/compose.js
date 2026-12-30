@@ -1763,8 +1763,9 @@ const HOOKED_BASES = Object.freeze(/** @type {Record<string, string>} */ ({ '&VR
 
 /** Radical-form twins between ids-corpus and han-ids.tsv (e.g. 紋 = ⿰糹文 vs ⿰糸文). */
 const SIBLING_RADICAL_TWINS = /** @type {Record<string, string>} */ ({
-  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻖': '阝',
+  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻖': '阝',
 })
+const CHUO_VARIANTS = new Set(['⻌', '⻍', '⻎'])
 
 /** @param {any} c @param {number[]} box */
 function isSuiHookContour(c, box) {
@@ -10386,7 +10387,8 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
+      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')
+        && keyOf(children[0]) !== '辶' && !CHUO_VARIANTS.has(keyOf(children[0]))) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
         const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
@@ -10489,7 +10491,7 @@ export class Composer {
         }
       }
       if (op === '⿺' && i === 1 && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
-        const share = this.rooms[`${op}\t${keyOf(children[0])}`]
+        const share = this.enclosedRoomShare(op, children[0])
         const bay = share ? mapped(share, [0, 0, 1, 1], union(groups[0].map(p => p.target))) : outerBay
         if (bay && stretchOf(source.box, bay) <= C.STRETCH) {
           const curCol = this.collide(groups[0], groups[1], frameOf, 64)
@@ -12310,12 +12312,22 @@ export class Composer {
     return this.outlines(child) > 1 && ink[2] - ink[0] <= MIDDLE_FLAT * (ink[3] - ink[1])
   }
 
+  /** @param {string} op @param {any} outer */
+  enclosedRoomShare(op, outer) {
+    const outerKey = keyOf(outer)
+    return this.rooms[`${op}\t${outerKey}`]
+      ?? (op === '⿺' && CHUO_VARIANTS.has(outerKey) ? this.rooms[`${op}\t辶`] : undefined)
+  }
+
   /** `box` brought inside the room the characters written `op` round `outer` give what they enclose,
    *  under an enclosing part cut from a host (`_enclosed_room`); null where the export gives that
    *  part no room or the part is drawn another way. */
   keptRoom(op, outer, drawn, box) {
-    const share = this.rooms[`${op}\t${keyOf(outer)}`]
-    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin))) return null
+    const outerKey = keyOf(outer)
+    const share = this.enclosedRoomShare(op, outer)
+    const allowGlyph = op === '⿺' && CHUO_VARIANTS.has(outerKey)
+    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin)
+      || (allowGlyph && p.origin.startsWith('glyph ')))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
   }
 

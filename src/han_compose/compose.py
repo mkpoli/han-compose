@@ -6631,7 +6631,11 @@ class Composer:
                   max(p.target[2] for p in placed), max(p.target[3] for p in placed))
         return mapped(share, (0.0, 0.0, 1.0, 1.0), around)
 
+    _CHUO_VARIANTS = frozenset(("⻌", "⻍", "⻎"))
+
     def _enclosed_share(self, op: str, outer: str) -> Box | None:
+        if op == "⿺" and outer in self._CHUO_VARIANTS and not self._written_round.get((op, outer)):
+            return self._enclosed_share(op, "辶")
         found = self._enclosed_shares.get((op, outer), False)
         if found is not False and not self.exclude:
             return found
@@ -6857,7 +6861,8 @@ class Composer:
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None
-                    if outer_hosted and (op == "⿴" or not isinstance(child, str)):
+                    chuo_outer = op == "⿺" and key(children[0]) in self._CHUO_VARIANTS
+                    if (outer_hosted or chuo_outer) and (op == "⿴" or not isinstance(child, str)):
                         # The network places a compound or closed-box part it never saw enclosed by
                         # guess: it stays in the room this enclosing part's own characters give.
                         # Single-character leaves in open enclosures keep their predicted box and
@@ -6884,7 +6889,7 @@ class Composer:
                         groups.append(placed_inner)
                         # The opening already includes stroke clearance from _room.
                         limit = inner_box if undersized or opening is None or _area(opening) <= _area(inner_box) else opening
-                    if outer_hosted and room is not None:
+                    if (outer_hosted or chuo_outer) and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
                     fit_anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2) if use_single_cavity else None
@@ -6926,7 +6931,8 @@ class Composer:
                 continue
             drawn, k = part
             source = drawn.pieces[k]
-            if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
+            if (op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph")
+                    and key(children[0]) not in ("辶", *self._CHUO_VARIANTS)):
                 edge = box[0] - FACING[0]
                 swept = _swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)
                 if swept is not None:
@@ -8364,6 +8370,8 @@ class Composer:
         "⺼": "月",
         "⺾": "艹",
         "⻌": "辶",
+        "⻍": "辶",
+        "⻎": "辶",
         "⻖": "阝",
     }
 
