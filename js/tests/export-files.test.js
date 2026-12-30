@@ -66,6 +66,18 @@ describe('the files a drawing reads', () => {
     expect((await store({ ...files, ...shards('g', twins) })).identity('⿰木口')).toEqual({ e: '甲' })
   })
 
+  it('takes the most common character for a sequence the table names no character for', async () => {
+    const table = { characters: '㘽\n㦳\n虔\n𪪐\n﨣\n𧺯', sequences: '⿹𢦏土\n⿹𢦏土\n⿸虍文\n⿸虍文\n⿺走斗\n⿺走斗', e: {}, plain: '' }
+    const read = async extra => {
+      const source = sourceOf({ ...files, 'identity.json': JSON.stringify({ ...table, ...extra }) })
+      await source.ready()
+      await source.load(source.modelFiles())
+      return ['⿹𢦏土', '⿸虍文', '⿺走斗'].map(key => source.store().identity(key)?.e)
+    }
+    expect(await read({})).toEqual(['㘽', '虔', '𧺯'])
+    expect(await read({ undrawn: '虔', e: { '⿹𢦏土': '㦳' } })).toEqual(['㦳', '𪪐', '𧺯'])
+  })
+
   it('draws a character turned whole with the identity table and without the layout', async () => {
     // 木 is written ⿱三永: finding what ⿾木 names tries its respellings (⿾⿱三永), which the table
     // answers, so no record is asked for beyond those of the keys the description writes.

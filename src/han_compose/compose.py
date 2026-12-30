@@ -1184,6 +1184,17 @@ def drawn_sequences(style: str) -> dict[str, str]:
     return sequences
 
 
+def common_rank(ch: str) -> tuple[int, int]:
+    """How common a character's block is, then its code point: of the characters that share a
+    sequence, the lowest names it (⿸虍文 is 虔, not 𪪐)."""
+    cp = ord(ch[0])
+    if 0x4E00 <= cp <= 0x9FFF:
+        return (0, cp)
+    if 0x3400 <= cp <= 0x4DBF:
+        return (1, cp)
+    return (2 if cp >= 0x20000 else 3, cp)
+
+
 #: BabelStone's tag for another analysis of the same shape, not a glyph of its own (主 as ⿱亠土).
 ANALYSIS = "X"
 
@@ -2769,20 +2780,12 @@ class Composer:
         rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
 
-        def rank(ch: str) -> tuple[int, int]:
-            cp = ord(ch)
-            if 0x4E00 <= cp <= 0x9FFF:
-                return (0, cp)
-            if 0x3400 <= cp <= 0x4DBF:
-                return (1, cp)
-            return (2 if cp >= 0x20000 else 3, cp)
-
         for char, seq in self.sequences.items():
             if not self.font.has(char):
                 continue
             if char in ENCLOSED_DEER and "⿱鹿" in seq:
                 rekeyed.append((seq, char))
-            elif seq not in found or rank(char) < rank(found[seq]):
+            elif seq not in found or common_rank(char) < common_rank(found[seq]):
                 found[seq] = char
         for seq, char in rekeyed:
             for twin in spelling_twins(seq):
