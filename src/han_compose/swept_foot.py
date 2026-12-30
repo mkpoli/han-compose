@@ -28,6 +28,8 @@ STEEP = 3
 #: The length and the rise of a ㇏ that is a stroke of its own, how near its head other ink stands, and
 #: how far from its tip it is thickest, where a dot is thickest at its end.
 FREE, BESIDE, FAT = (0.3, 0.25), 0.06, 0.3
+#: The widest stem a flat foot is followed across, and the height it climbs past it.
+STEM, CLIMB = 0.15, 0.12
 
 
 @dataclass
@@ -113,8 +115,24 @@ def foot_of(mask: np.ndarray) -> Foot | None:
     hook = 0
     if any(height(r) > 2.2 * floor + SLACK and r[0] < body[-1][0] for r in body[:_round(TIP * n)]):
         hook = 1 + max((i for i, r in enumerate(body) if i < length / 2 and height(r) > GROW * floor + SLACK), default=-1)
-    if not hook and (sum(body[_round(0.1 * n)]) - sum(body[-1])) / 2 < RISE * n:
-        return None
+    heel = sum(body[_round(0.1 * n)]) / 2
+    if not hook and heel - sum(body[-1]) / 2 < RISE * n:
+        # A ㇏ can run flat right of the stem standing on it and climb only beyond (足 in a woodblock
+        # face); a bar (土) lies flat on both sides.
+        near, beyond, stem = body[-1], None, 0
+        for c in range(tip - length, -1, -1):
+            run = _run(mask[:, c], near)
+            if run is None:
+                break
+            if height(run) > GROW * floor + SLACK:
+                stem += 1
+                if beyond or stem > STEM * n:
+                    break
+            elif stem:
+                beyond = run
+            near = run
+        if beyond is None or heel - sum(beyond) / 2 < CLIMB * n:
+            return None
     # The foot is the ink followed, and whatever stands on its end: a hook may lean back over it. A dot
     # resting on a ㇏ nearer its head (火) is no part of it.
     start = tip - length + 1

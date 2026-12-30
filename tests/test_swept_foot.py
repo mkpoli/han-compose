@@ -28,3 +28,11 @@ def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():
     hook = (R >= 145) & low & (C >= 125) | (C >= 125) & (C < 137) & (R >= 10) & low | (C >= 150) & (R >= 120) & low
     foot = foot_of(hook | (R >= 10) & (R < 22) & (C >= 60) & (C < 137))
     assert foot is not None and foot.start >= 137
+
+
+def test_a_foot_flat_right_of_its_stem_climbs_beyond_it_and_a_bar_does_not():
+    stem, flat = (C >= 76) & (C < 85) & (R >= 60) & (R < 150), (R >= 140) & (R < 150)
+    climbing = (C >= 40) & (C < 76) & (abs(R - (145 - 0.9 * (76 - C))) <= 5)
+    foot = foot_of(stem | flat & (C >= 76) | climbing)
+    assert foot is not None and foot.start >= 85
+    assert foot_of(stem | flat) is None
