@@ -18,6 +18,7 @@ export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, 
 export { pyramidSequence, pyramidCount } from './pyramid-sequence.js';
 export { emojiPrefix, emojiSlots } from './emoji.js';
 export { tokens } from './tokens.js';
+export { composeText } from './text.js';
 export { characterScript, treeScript } from './scripts.js';
 export { partScript } from './part-script.js';
 export type Drawing = {
@@ -224,6 +225,7 @@ export declare const dataUrls: {
     'sources/jurchen/outlines.json.gz': string;
     'sources/regular-latin/outlines.json.gz': string;
     'sources/woodblock-katakana/outlines.json.gz': string;
+    'sources/text-marks/outlines.json.gz': string;
     'sources/palette/outlines.json.gz': string;
     'numbered-sans-outlines.json.gz': string;
     'numbered-five-context.json': string;

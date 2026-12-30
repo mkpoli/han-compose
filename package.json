@@ -130,6 +130,10 @@
       "types": "./types/drawing-svg.d.ts",
       "default": "./src/drawing-svg.js"
     },
+    "./text": {
+      "types": "./types/text.d.ts",
+      "default": "./src/text.js"
+    },
     "./tokens": {
       "types": "./types/tokens.d.ts",
       "default": "./src/tokens.js"
@@ -309,6 +313,7 @@
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
   "bin": {
+    "han-compose-text": "bin/han-compose-text.js",
     "han-compose-typst": "bin/han-compose-typst.js"
   },
   "files": [
@@ -325,5 +330,5 @@
     "clipper-lib": "6.4.2",
     "d3-contour": "4.0.2"
   },
-  "gitHead": "2278a9c6a786e1ae72a045c3030af782c26e6cae"
+  "gitHead": "d2f71ed80c796c554d35528afd8b2a1076a9949d"
 }

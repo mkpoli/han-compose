@@ -59,6 +59,8 @@ export declare function clearUpward(outer: any, inner: any, region: any, stem: a
  *  box of `form` carried into the one found. */
 export declare function noMoreCrossing(form: any, base: any, others: any, across: any, narrow: any, size: any, stretch: any, clear?: number, source?: any): any;
 export declare class Composer {
+    /** Whether stacked Bopomofo letters share their cell as other parts do, not as a block of their own size. */
+    fillLetters: boolean;
     data: any;
     C: any;
     exclude: Set<any>;
@@ -165,11 +167,12 @@ export declare class Composer {
      * so a view that changes one part can address its leaf; `plain`: draw every part at its own
      * weight, with no correction of its stroke.
      */
-    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, traceRules, plain }?: {
+    constructor(data: any, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, traceRules, plain, fillLetters }?: {
         carSlots?: never[] | undefined;
         disableRules?: null | undefined;
         exclude?: never[] | undefined;
         face?: null | undefined;
+        fillLetters?: boolean | undefined;
         fontStyle?: string | undefined;
         keepBars?: boolean | undefined;
         plain?: boolean | undefined;
