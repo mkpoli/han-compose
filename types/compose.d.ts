@@ -1960,6 +1960,9 @@ export declare class Composer {
     /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top` (or `top(x)`), as heavy as the stems
      *  of the face's own 冊 at `press` of its width. Null where 丨 is excluded or missing. */
     innerStems(shares: any, box: any, foot: any, top: any, press: any): any;
+    /** Whether a falling stroke over `child` is the short tick of 舟 and 鬼.
+     *  @param {any} child @returns {boolean} */
+    takesTick(child: any): boolean;
     /** A falling stroke over a frame drawn as the short tick the face gives 舟, or null for any other node
      *  and where the face's 舟 has no cut or is excluded. */
     headTick(node: any, region: any): any;

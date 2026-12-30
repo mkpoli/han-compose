@@ -1,1 +1,1 @@
-export declare function stackedHookPart(top: any, base: any): any;
+export declare function stackedHookPart(tops: any, base: any, seats?: number[][], split?: number): any;
