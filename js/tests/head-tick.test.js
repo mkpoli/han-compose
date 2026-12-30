@@ -82,3 +82,39 @@ for (const [style, name] of Object.entries(faces)) {
     expect(new Set((await draw('⿰氵⿱丿𠕁')).map((p, i) => p.leaf ?? i))).toEqual(new Set([0, 1, 2]))
   })
 }
+
+it('follows a sloping bar at each stem and shifts the pair off an inset right wall', async () => {
+  const { Composer } = await import('../src/compose.js')
+  const strip = (left, right, foot, top, rise = 0) => {
+    const light = Float64Array.of(left, foot, right, foot + rise, right, top + rise, left, top)
+    return { light, heavy: light, ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]] }
+  }
+  const contours = [strip(0, 128, 4, 12, 16), strip(0, 128, 100, 108, 16), strip(96, 104, 0, 128)]
+  const frame = [0, 0, 128, 128]
+  const font = {
+    excluded: () => false,
+    node: () => [{ part: { contours }, weight: [0, 0], source: frame, target: frame }],
+    innerStems: (at, box, foot, top) => at.map(f => ({ target: [128 * f - 2, foot, 128 * f + 2, top] })),
+  }
+  for (const name of ['口', '彐', '𫜹', '二']) {
+    const [, a, b] = Composer.prototype.stemsBetween.call(font, [name, '〢'], frame)
+    for (const [i, stem] of [a, b].entries()) {
+      const [left, bottom, right, top] = stem.target, x = (left + right) / 256
+      if (name === '二') {
+        expect([bottom, top]).toEqual([0, 128])
+        continue
+      }
+      const shares = name === '口' ? [0.35, 0.65] : [0.36, 0.67]
+      expect(x).toBeCloseTo(shares[i] * 0.75 / 0.9, 4)
+      expect(Math.abs(bottom - (8 + 16 * x))).toBeLessThan(0.6)
+      expect(Math.abs(top - (name === '口' ? 104 + 16 * x : 128))).toBeLessThan(0.6)
+    }
+  }
+  contours.splice(0, contours.length, strip(0, 128, 4, 6, 32), strip(0, 128, 88, 90, 32))
+  const [, ...pair] = Composer.prototype.stemsBetween.call(font, ['口', '〢'], frame)
+  for (const { target: [left, foot, right, top] } of pair) {
+    const rise = (left + right) / 8
+    expect(Math.abs(foot - (5 + rise))).toBeLessThan(0.6)
+    expect(Math.abs(top - (89 + rise))).toBeLessThan(0.6)
+  }
+})

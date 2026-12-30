@@ -920,6 +920,61 @@ const BARRED_BODIES = Object.freeze({
   三: { at: [0.32, 0.68], over: 0.14, under: 0.14 },
   𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
 })
+/** Follow the inner wall and stop each stem in its local bar, even where the bar slopes. */
+function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop) {
+  if (!(x1 > x0 && y1 > y0)) return
+  const n = 128, ink = fill(groupRings(body), n, [x0, y0, x1, y1])
+  // Across the middle 60% the rows with a clear centre reveal the wall.
+  const walls = []
+  for (let row = 26; row < 102; row++) {
+    let col = n / 2
+    while (col < n && !ink[row * n + col]) col++
+    if (col > n / 2 && col < n) walls.push(col)
+  }
+  let scale = 1
+  if (walls.length >= 8) {
+    walls.sort((a, b) => a - b)
+    const wall = (walls[(walls.length - 1) >> 1] + walls[walls.length >> 1]) / (2 * n)
+    scale = Math.max(0.8, Math.min(1, wall / 0.9))
+  }
+  // Follow the bar across both sides of the stem, allowing a one-pixel
+  // rise per column so a thin slanted stroke can still span the sample.
+  const spans = (i, step) => {
+    for (let dx = 1; dx <= 6; dx++) {
+      i += step
+      if (ink[i]) continue
+      if (ink[i - n]) i -= n
+      else if (ink[i + n]) i += n
+      else return false
+    }
+    return true
+  }
+  const seat = (col, top, fallback) => {
+    const index = r => (top ? r : n - r - 1) * n + col
+    let start = 0
+    while (start < 38) {
+      if (!ink[index(start)]) { start++; continue }
+      let end = start, crosses = false
+      while (end <= 38 && ink[index(end)]) {
+        const i = index(end++)
+        if (spans(i, -1) && spans(i, 1)) crosses = true
+      }
+      if (end > 38) break
+      if (crosses) {
+        const offset = (start + end) * (y1 - y0) / (2 * n)
+        return top ? y1 - offset : y0 + offset
+      }
+      start = end
+    }
+    return fallback
+  }
+  stems.forEach((p, i) => {
+    const [left, foot, right, top] = p.target, half = (right - left) / 2
+    const share = shares[i] * scale, x = x0 + share * (x1 - x0), col = Math.floor(share * n)
+    p.target = [x - half, seat(col, false, foot), x + half, closeTop ? seat(col, true, top) : top]
+  })
+}
+
 /** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
 const STEM_RISE = 0.13
 /** Where four legs in a row stand (卌), as shares of the width, and how far the inner two stop short of
@@ -13482,6 +13537,7 @@ export class Composer {
       const srcW = body[0].source[2] - body[0].source[0]
       const press = srcW > 0 ? Math.min(1, (fitted[2] - fitted[0]) / srcW) : 1
       const stems = this.innerStems(at, fitted, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      if (stems && !under) fitBarredStems(body, fitted, stems, at, !over)
       return stems && laid(body, stems)
     }
     const through = found.way === 'through'

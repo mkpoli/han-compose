@@ -7409,6 +7409,8 @@ class Composer:
             src_w = body[0].source[2] - body[0].source[0]
             press = min(1.0, (fitted[2] - fitted[0]) / src_w) if src_w > 0 else 1.0
             pierced = self._inner_stems(at, fitted, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
+            if pierced and not under:
+                _fit_barred_stems(body, fitted, pierced, at, close_top=not over)
             return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
@@ -9385,6 +9387,66 @@ BARRED_BODIES = {
     "三": ((0.32, 0.68), 0.14, 0.14),
     "𠄠": ((0.32, 0.68), 0.22, 0.22),
 }
+
+
+def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares: tuple[float, float], close_top: bool) -> None:
+    """Follow the inside of the right wall and seat each closed end in its local bar."""
+    x0, y0, x1, y1 = box
+    if not (x1 > x0 and y1 > y0):
+        return
+    n = 128
+    ink = fill([r for p in body for r in _rings(p.part.contours, p.contours())], n, box)
+    # Across the middle 60%, bars through the centre hide the wall. Allow a tenth
+    # of the width for a normal wall and bound the influence of interior marks.
+    right = ink[26:102, n // 2:]
+    gaps = right[~right[:, 0] & right.any(axis=1)]
+    scale = 1.0
+    if len(gaps) >= 8:
+        wall = (n // 2 + float(np.median(gaps.argmax(axis=1)))) / n
+        scale = max(0.8, min(1.0, wall / 0.9))
+
+    def spans(row: int, col: int, step: int) -> bool:
+        # Trace even a hairline that slopes by up to one pixel per column.
+        for _ in range(6):
+            col += step
+            if ink[row, col]:
+                continue
+            if row and ink[row - 1, col]:
+                row -= 1
+            elif row + 1 < n and ink[row + 1, col]:
+                row += 1
+            else:
+                return False
+        return True
+
+    def seat(rows: np.ndarray, col: int, edge: float, direction: int, fallback: float) -> float:
+        # Scan inward through the outer 30%. A bar crosses the stem on both
+        # sides and has a visible inner edge within the band.
+        start = 0
+        while start < 38:
+            if not rows[start, col]:
+                start += 1
+                continue
+            end = start + 1
+            while end <= 38 and rows[end, col]:
+                end += 1
+            if end > 38:
+                break
+            indices = range(start, end) if direction < 0 else range(n - 1 - start, n - 1 - end, -1)
+            if any(spans(i, col, -1) and spans(i, col, 1) for i in indices):
+                return edge + direction * (start + end) * (y1 - y0) / (2 * n)
+            start = end
+        return fallback
+
+    for stem, share in zip(stems, shares, strict=True):
+        left, foot, right_edge, top = stem.target
+        half = (right_edge - left) / 2
+        x = x0 + share * scale * (x1 - x0)
+        col = int(share * scale * n)
+        foot = seat(ink[::-1], col, y0, 1, foot)
+        if close_top:
+            top = seat(ink, col, y1, -1, top)
+        stem.target = (x - half, foot, x + half, top)
 
 
 def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
