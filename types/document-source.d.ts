@@ -6,6 +6,7 @@ export type Node = {
     op?: string;
     children?: Node[];
     note?: string;
+    ga?: string;
     marks?: string;
 };
 export type Document = {

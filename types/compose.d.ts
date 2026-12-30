@@ -15,12 +15,11 @@ export declare function parseTree(sequence: any, arity: any, render?: boolean): 
 export declare function leafTexts(node: any): string[];
 /** A node written out again as a sequence, including crossing constraints. */
 export declare const keyOf: (node: any) => string;
-/** Rebuild operands without losing their operator's crossing constraint or cover crown. */
-export declare const mapOperands: (node: any, visit: any) => any[] & ({
-    note: any;
-} | {
-    note?: undefined;
-});
+/** Rebuild operands without losing their operator's crossing constraint, GA modifier, or cover crown. */
+export declare const mapOperands: (node: any, visit: any) => any[] & {
+    note?: any;
+    ga?: any;
+};
 /** An empty slot, as the editor writes it (EMPTY in ids-input's core). The composer lays a tree with empty
  *  slots out as it would a whole one, each empty slot an operand it knows nothing of (the layout
  *  reads its place's defaults, its ink is the unknown operand's), and draws no ink there: the slot
@@ -1509,7 +1508,7 @@ export declare class Composer {
     learnedBoxes(op: any, children: any, region: any): number[][] | null;
     /** `crown` is what stands above a cover that holds the part below it (`coverHolds`): the part's
      *  donors are weighed against the crown and cover together, as the part stood when written. */
-    learned(op: any, children: any, region: any, ownParts?: boolean, crown?: undefined): any;
+    learned(op: any, children: any, region: any, ownParts?: boolean, crown?: undefined, contact?: null): any;
     /** Re-pair a ⿰ node's top-ranked donors when independent selection creates a facing-edge
      *  pinch or an excessively wide seam (`_pair_horizontal_donors`). */
     pairHorizontalDonors(children: any, boxes: any, groups: any, region: any): void;
@@ -1642,7 +1641,9 @@ export declare class Composer {
     filledFrame(children: any, region: any): any[] | null;
     /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
      *  enclosing part leaves. */
-    shares(op: any, children: any, region: any, atRoot?: boolean, crown?: undefined): any;
+    shares(op: any, children: any, region: any, atRoot?: boolean, crown?: undefined, contact?: null): any;
+    /** Apply GA-IDS [@…] contact geometry to placed operand groups (`groups = [outer, inner]` or `[a, b]`). */
+    applyContact(op: any, groups: any, frameOf: any, contact: any): void;
     /** `child` drawn into `box` as one of the aligned operands of a row; in a narrow row
      *  (`narrowRow`) it fills its cell (`fillCell`). */
     row(child: any, box: any, narrow: any, sideBySide: any, pair?: boolean): any;

@@ -1,8 +1,11 @@
+import { gaModifierAt, isGAModifier, parseContactModifier } from './ga-contact.js';
+export { gaModifierAt, isGAModifier, parseContactModifier };
 export type Component = string;
 export type Node = {
     op: string;
     parts: Part[];
     note?: string;
+    ga?: string;
     marks?: string;
 };
 export type Part = Component | Node | null;
