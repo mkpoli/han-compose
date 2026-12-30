@@ -26,11 +26,15 @@ with (ROOT / "data/overlap-arms.tsv").open(encoding="utf-8") as file:
 @cache
 def _cuts(style: str, character: str):
     import compose_ids
+    from han_compose import compose
+    from han_compose.vocab import cache_root
 
-    try:
-        composer = compose_ids._composer(style)
-    except (FileNotFoundError, OSError) as error:
-        pytest.skip(f"no font of {style}: {error}")
+    s = compose.STYLES[style]
+    fonts_dir = cache_root() / "fonts"
+    for source in (s.font, *s.fallbacks):
+        if source.url and not (fonts_dir / source.file).exists():
+            pytest.skip(f"The {style} font {source.file} is not cached.")
+    composer = compose_ids._composer(style)
     own = composer.kvg.taken(character) if composer.font.own(character) else None
     return composer.font.glyph(character), composer.kvg.taken_overlap(character, already=set(own) if own else None)
 

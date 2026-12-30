@@ -406,13 +406,20 @@ def _bares_another(kept, closer, guides: list[np.ndarray], drop: set[int], ink) 
     width = 2 * ink.area / ink.length
     for i, guide in enumerate(guides):
         line = oc._resample_polyline(guide, step=STEP) if i not in drop and len(guide) > 1 else guide[:0]
-        # A gap in the line has no distance to anything, and ends the run.
+        if len(line) < 2:
+            continue
+        # Measure each contiguous lost run by its actual arc-length span rather than `run * STEP`.
         points = shapely.points(line)
-        run = 0
-        for lost in (shapely.distance(kept, points) < width) & (shapely.distance(closer, points) >= width):
-            run = run + 1 if lost else 0
-            if run * STEP > width:
-                return True
+        lost = (shapely.distance(kept, points) < width) & (shapely.distance(closer, points) >= width)
+        dists = np.hypot(np.diff(line[:, 0]), np.diff(line[:, 1]))
+        span = 0.0
+        for k in range(1, len(lost)):
+            if lost[k] and lost[k - 1]:
+                span += float(dists[k - 1])
+                if span > width:
+                    return True
+            else:
+                span = 0.0
     return False
 
 
