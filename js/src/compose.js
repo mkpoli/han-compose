@@ -2950,8 +2950,6 @@ export class Composer {
     }
     return null
   }
-  /** Outlines `describedInstead` passed over, by key. @type {Map<string, any>} */
-  withheld = new Map()
   // A key holding an empty slot has no record and no hosts: nothing is asked for it.
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
@@ -2962,8 +2960,11 @@ export class Composer {
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
     const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
-    if (found?.G && this.describedInstead(mapped, found.G)) { this.withheld.set(key, found.G); return null }
-    if (found) return found
+    if (found && !(found.G && this.describedInstead(mapped, found.G))) return found
+    if (mapped === '八\u{E0100}' && !this.excluded('八') && !this.rec('乁', false)) {
+      return this.rec('八', needGlyph)
+    }
+    if (found?.G && this.describedInstead(mapped, found.G)) return null
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
     if (mapped === '⺕' && key !== '⺕') {
@@ -4047,12 +4048,6 @@ export class Composer {
     if (ch.startsWith('消') && !['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing'].includes(this.fontStyle)) return null
     return this.exclude.size && leafTexts(this.parse(sequence)).some(key => this.excluded(key)) ? null : sequence
   }
-  /** The outline `describedInstead` passed over, for a form whose description cannot be drawn whole. */
-  withheldGlyph(ch, contain = false) {
-    if (this.rec(ch) || this.excluded(ch) || !this.withheld.has(ch)) return null
-    const piece = partOf(this.withheld.get(ch))
-    return contain ? this.pieceFor(ch, piece) : piece
-  }
   /** The cells of the sequence of a character this style has only as a bundled outline of another
    *  design, or null where the style draws it or its sequence cannot be drawn whole. */
   describedCells(ch, region) {
@@ -4809,24 +4804,14 @@ export class Composer {
             }
             throw new LookupError(`No glyph draws ${node}.`)
           }
-          const missing = [...this.missingGlyphs]
           this.missingGlyphs.add(node)
-          try {
-            const parts = this.cellLayout(this.parse(sequence), inset(target(box)), { leafIndices: false })
-            glyph = parts.some(part => part.pua) ? this.withheldGlyph(node) : null
-            if (!glyph) {
-              if (leafIndices) {
-                for (const part of parts) part.leaf = leaf
-                leaf++
-              }
-              out.push(...parts)
-              return
-            }
-          } catch (error) {
-            glyph = error instanceof LookupError ? this.withheldGlyph(node) : null
-            if (!glyph) throw error
+          const parts = this.cellLayout(this.parse(sequence), inset(target(box)), { leafIndices: false })
+          if (leafIndices) {
+            for (const part of parts) part.leaf = leaf
+            leaf++
           }
-          this.restoreMissing(missing)
+          out.push(...parts)
+          return
         }
         // A cell allows a little more stretch than a composed part, so the glyph fills it; a
         // narrow cell still keeps the glyph's proportions instead of turning it into a sliver.
@@ -7063,7 +7048,7 @@ export class Composer {
         // inside (⿺乙母): the whole glyph stays. So it does where the sequence holds a part nothing
         // draws, or the character itself.
         const whole = !glyph && parts.some(part => part.origin?.startsWith('enclosing ') || part.pua ||
-          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) ?? this.withheldGlyph(encoded, !atRoot) : null
+          part.origin === `glyph ${encoded}`) ? this.borrowedGlyph(encoded, !atRoot) : null
         if (!whole) return parts
         this.restoreMissing(missing)
         return [this.place(whole, region, this.ink(encoded), `glyph ${encoded}`)]
@@ -7071,7 +7056,7 @@ export class Composer {
         if (!(error instanceof LookupError)) throw error
         const designed = glyph ? null : this.designedCut(encoded)
         if (designed) return [this.place(designed.piece, region, this.ink(encoded), `designed ${designed.record.h}`)]
-        const whole = glyph ?? this.borrowedGlyph(encoded, !atRoot) ?? this.withheldGlyph(encoded, !atRoot)
+        const whole = glyph ?? this.borrowedGlyph(encoded, !atRoot)
         if (!whole && isPua(encoded)) {
           this.missingGlyphs.delete(encoded)
           return [this.puaPlaceholder(encoded, region)]

@@ -39,12 +39,11 @@ it('names the form where a part of its description is missing too', async () => 
   await expect(compose(sourceFor('日'), HE, { fontStyle: 'fangsong' })).rejects.toThrow()
 })
 
-it('takes the serif outline where the description cannot be drawn whole', async () => {
+it('never falls back to the serif stand-in when a part of the description is missing', async () => {
   const source = sourceFor('自木', [BI])
-  expect(await origins(source, BI, 'sans')).toEqual([BI])
-  expect(await origins(source, `⿰木${BI}`, 'sans')).toEqual(['木', BI])
-  const cells = await compose(source, `⿰木${BI}`, { fontStyle: 'sans', layout: 'cells' })
-  expect(cells.parts.map(p => p.origin)).toEqual(['cells 木', `cells ${BI}`])
+  await expect(compose(source, BI, { fontStyle: 'sans' })).rejects.toThrow()
+  await expect(compose(source, `⿰木${BI}`, { fontStyle: 'sans' })).rejects.toThrow()
+  await expect(compose(source, `⿰木${BI}`, { fontStyle: 'sans', layout: 'cells' })).rejects.toThrow()
 })
 
 it('excludes a part of a description by its whole key', async () => {
@@ -54,14 +53,10 @@ it('excludes a part of a description by its whole key', async () => {
   await expect(compose(sourceFor('宀八'), XUE, { fontStyle: 'fangsong', exclude: ['八'] })).rejects.toThrow()
 })
 
-it('takes the serif outline over a description holding a placeholder', async () => {
-  const box = [[120, 40, 700, 740]], bundled = character(BI, box)
-  const entries = [...[...'自木'].map(ch => [ch, character(ch, box)]), ['畀', { s: '⿰木\u{E000}' }],
-    [BI, { ...bundled, G: { ...bundled.G, v: 0, bundled: true } }]]
-  const source = { ...files, ...shards('g', entries) }
-  const made = createSource(async name => source[name] ? Uint8Array.from(Buffer.from(source[name])).buffer : null)
-  expect(await origins(made, BI, 'sans')).toEqual([BI])
-  expect((await compose(made, BI, { fontStyle: 'sans', layout: 'cells' })).parts.map(p => p.origin)).toEqual([`cells ${BI}`])
+it('uses native 八 for 八 E0100 when the face lacks 乁 (e.g. woodblock) without falling back to serif', async () => {
+  const SUI = '㒸\u{E0100}', BA = '八\u{E0100}'
+  const source = sourceFor('八豕')
+  expect(await origins(source, SUI, 'woodblock')).toEqual([BA, '豕'])
 })
 
 it('reports the form as missing from the face in both layouts', async () => {
