@@ -8,7 +8,7 @@ from han_compose import compose as C
 
 
 # What `_learned` asks of a composer that these parts have none of.
-NOTHING_SPECIAL = {'_split_frame': lambda *args: None, '_barred_proxy': lambda k: None, '_form_proxy': lambda k: None, '_KANGXI_YU': ()}
+NOTHING_SPECIAL = {'_under_cover': C._fit_under_cover, '_split_frame': lambda *args: None, '_barred_proxy': lambda k: None, '_form_proxy': lambda k: None, '_KANGXI_YU': ()}
 
 
 def rectangle(x0, y0, x1, y1):

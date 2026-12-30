@@ -59,3 +59,25 @@ def test_the_last_fall_lands_on_a_bar_that_is_the_top_of_its_part(boxes, lands):
     C.Composer._fit_under_wave(composer, groups, bent)
     gap = (C._ink_box(groups[0])[1] - C._ink_box(groups[1])[3]) / stem[0][0]
     assert gap < 0.1 if lands else gap > 0.6
+
+
+@pytest.mark.parametrize("style", list(C.STYLES))
+def test_wave_spans_short_bar_and_lands_on_its_right_end(style):
+    stem = ((67, 135), (62, 113))
+    bent = bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)")
+    under = lower((250, 600, 750, 660), (100, 220, 900, 280), (460, 0, 540, 600))
+    wave = bent_part(bent, style, (100, 720, 900, 900), stem[0])
+    groups = [[C.Placed(wave, wave.box, wave.box, origin="chain, pen")], [under]]
+    composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name=style)), _spaced=[])
+    C.Composer._fit_under_wave(composer, groups, bent)
+    x0, _, x1, _ = C._ink_box(groups[0])
+    assert x1 - x0 > 0.7 * 800
+    overlap = C.raster(groups[0], 512) & C.raster(groups[1], 512)
+    assert overlap.any()
+    assert np.nonzero(overlap)[1].min() > 0.6 * 512
+
+
+def test_short_left_bar_keeps_bends_behind_landing():
+    bent = bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)")
+    part = bent_part(bent, "sans", (100, 650, 804, 900), (67, 135), (456, 580))
+    assert part.box[2] < 510

@@ -85,3 +85,17 @@ test('stands clear of a bar with a dot over it, and of a box beside another part
   expect(under(box(150, 540, 850, 600), box(460, 0, 540, 540), box(780, 600, 830, 660))).toBeLessThan(0.1)
   expect(under(box(150, 660, 480, 720), box(150, 300, 220, 660), box(480, 660, 850, 720), box(640, 0, 700, 720))).toBeGreaterThan(0.6)
 })
+
+test('the wave winds with the bar in every face', async () => {
+  const { windingOf, WINDING } = await import('../src/geometry.js')
+  for (const face of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const part = bentPart(bentStroke(WAVE), face, [100, 650, 900, 900], [66, 120], [845, 580])
+    const direction = windingOf(part.contours.map(c => c.light))
+    expect(part.reverse ? -direction : direction).toBe(WINDING)
+  }
+})
+
+test('the bends stay behind the landing on a short left bar', () => {
+  const part = bentPart(bentStroke(WAVE), 'sans', [100, 650, 804, 900], [67, 135], [456, 580])
+  expect(part.box[2]).toBeLessThan(510)
+})

@@ -298,6 +298,11 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
 
     ends = seat(_stations(bent)) if bent.kind != "three" else []
     if fall is not None and ends:
+        # Share a short bar's run among the legs so the tip never doubles back.
+        first, last = ends[0][0], ends[-1][0]
+        if fall[0] < last and first < last:
+            scale = (fall[0] - first) / (last - first)
+            ends = [(first + (x - first) * scale, y) for x, y in ends]
         ends[-1] = (fall[0], -fall[1])
 
     def row(w: float) -> list:
@@ -318,7 +323,7 @@ def bent_room(bent: Bent, region) -> tuple[float, float, float, float]:
     """The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than
     a written one does."""
     w, h = region[2] - region[0], region[3] - region[1]
-    swing = 0.45 if bent.bends == 1 else min(0.4, 0.22 + 0.03 * bent.bends)
+    swing = 0.45 if bent.bends == 1 else min(0.4, 0.26 + 0.025 * bent.bends)
     wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.7) if bent.kind == "three" else w
     high = min(h, w * swing) if bent.kind == "lie" else h
     cx, cy = (region[0] + region[2]) / 2, (region[1] + region[3]) / 2

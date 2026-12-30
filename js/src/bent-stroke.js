@@ -4,7 +4,7 @@
 // face's own, which no face has drawn to follow one another this often: each arrives with its own
 // head and tail. The pen keeps the width of every leg to its direction, as the face's strokes do.
 import table from './bent-stroke.json' with { type: 'json' }
-import { makePart, partInk, placed } from './geometry.js'
+import { makePart, partInk, placed, wound } from './geometry.js'
 import { drawingChain } from './chain-corrections.js'
 import { historicalChainGraph } from './historical-chains.js'
 import { SEGMENTS, parseChain } from './stroke-chain.js'
@@ -256,7 +256,15 @@ export function bentPart(bent, style, box, width, fall) {
     return pen.shoulder ? [...body, shoulder(head[1], w * pen.shoulder * 0.95)] : body
   }
   const ends = seat(stations(bent))
-  if (fall) ends[ends.length - 1] = [fall[0], -fall[1]]
+  if (fall) {
+    // A short bar can end before the last bend. Share the shorter run
+    // among the legs, so the tip never doubles back over the bend.
+    const first = ends[0][0], last = ends[ends.length - 1][0]
+    if (fall[0] < last && first < last) {
+      for (const p of ends) p[0] = first + (p[0] - first) * (fall[0] - first) / (last - first)
+    }
+    ends[ends.length - 1] = [fall[0], -fall[1]]
+  }
   /** @param {number} w */
   const row = w => {
     const legs = pressed(ends, pen).map(leg => leg.map(v => v * w))
@@ -266,7 +274,8 @@ export function bentPart(bent, style, box, width, fall) {
   }
   const [light, heavy] = width.map(own => (bent.kind === 'three' ? three : row)(own * pen.weight))
   const flat = (/** @type {Point[]} */ points) => Float64Array.from(points.flatMap(p => [p[0], -p[1]]))
-  return makePart(light.map((run, i) => ({ ops: run.ops, light: flat(run.points), heavy: flat(heavy[i].points), width: null })))
+  // A landing stroke and the bar below it must add ink under nonzero fill.
+  return wound(makePart(light.map((run, i) => ({ ops: run.ops, light: flat(run.points), heavy: flat(heavy[i].points), width: null }))))
 }
 
 /** How far along a line each point lies, from 0 to 1. @param {Point[]} line */
@@ -282,7 +291,7 @@ export const endsLow = bent => bent.kind === 'lie' && (bent.bends + 1 + bent.fir
 /** The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than a
  *  written one does. @param {Bent} bent @param {number[]} region */
 export function bentRoom(bent, region) {
-  const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.22 + 0.03 * bent.bends)
+  const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.26 + 0.025 * bent.bends)
   const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.7) : w
   const high = bent.kind === 'lie' ? Math.min(h, w * swing) : h
   const cx = (region[0] + region[2]) / 2, cy = (region[1] + region[3]) / 2

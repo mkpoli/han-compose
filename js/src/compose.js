@@ -2503,7 +2503,7 @@ const tagOf = (object) => {
 /** The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
  *  share of it the stroke spans, how far its last leg reaches into the bar, in stems, and how far ink may
  *  stand over that bar, in the width of a level stroke. */
-const WAVE_GAP = 0.8, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.77, WAVE_REACH = 0.12, WAVE_LEVEL = 0.4
+const WAVE_GAP = 0.8, WAVE_GROWTH = 1.7, WAVE_WIDTH = 0.88, WAVE_REACH = 0.08, WAVE_LEVEL = 0.4
 
 /** The first bar of `group` from the top that runs across most of it: its ends, its top edge, and
  *  the top of the ink at its right end, for a bar may slant. Null where that is no stroke of its own:
@@ -2630,6 +2630,8 @@ export class Composer {
     // A static face keeps its own stroke weights; a variable export weights its parts. Its export
     // grows a heavy master on every side (`STATIC_GROW`), which can lift a thin part to the weight
     // of the parts drawn at their own size.
+    this.plain = plain
+    this.measuringBends = false
     this.weighted = !plain && (m.weighted ?? m.heavy !== 400)
     // An export older than the flag that draws at one weight (Pen's, heavy 400) is a static face too.
     this.staticFace = !plain && (m.weighted === false || (m.weighted == null && m.heavy === 400))
@@ -4169,7 +4171,7 @@ export class Composer {
   chainParts(node, region, atRoot = false) {
     if (!isChain(node) || this.excluded(node)) return null
     const key = drawingChain(node)
-    const cut = guideChainParts(this, key, region, atRoot) ?? hostChainParts(this, key, region, atRoot, node) ?? youChainParts(this, key, region, atRoot) ?? bentThreeParts(this, key, region, node) ?? recordedArcParts(this, key, region, atRoot, node) ?? bentStrokeParts(this, key, region, node)
+    const cut = guideChainParts(this, key, region, atRoot) ?? hostChainParts(this, key, region, atRoot, node) ?? youChainParts(this, key, region, atRoot) ?? (this.measuringBends ? null : bentThreeParts(this, key, region, node)) ?? recordedArcParts(this, key, region, atRoot, node) ?? (this.measuringBends ? null : bentStrokeParts(this, key, region, node))
     if (cut) return cut
     const form = this.chain(node)
     if (!form) return null
@@ -4183,7 +4185,7 @@ export class Composer {
   chainEnclosure(node, region) {
     if (!Array.isArray(node) || !(node[0] in this.ENCLOSE) || node.length !== 3) return null
     const [op, outer, inner] = node
-    if (op === '⿹' && outer === THREE) {
+    if (!this.measuringBends && op === '⿹' && outer === THREE) {
       const three = this.chainParts(outer, region)
       return three && { form: null, parts: [...three, ...this.node(inner, bentSeat(region))], taken: [] }
     }
@@ -4383,9 +4385,40 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      if (!this.measuringBends && !this.partial && !marks && out.some(p => p.origin?.endsWith(', pen'))) {
+        this.keepBentExtent(sequence, out)
+      }
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
+  }
+
+  /** Measure the chain in its ordinary layout, then fit the joined stroke and
+   *  its neighbours together so the contact survives the change of scale. */
+  keepBentExtent(sequence, parts) {
+    if (parts.some(p => p.flips || p.cut || p.empty !== undefined)) return
+    const ordinary = new Composer(this.data, {
+      face: this.face, fontStyle: this.fontStyle, separate: this.separate, keepBars: this.keepBars, exclude: this.exclude,
+      plain: this.plain, carSlots: this.carSlots, disableRules: this.disabledRules && [...this.disabledRules],
+    })
+    ordinary.measuringBends = true
+    let before
+    try {
+      before = ordinary.compose(sequence)
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      return
+    }
+    const ink = group => union(groupRings(group, 32).map(pointsBox))
+    const to = ink(before)
+    if (sequence === THREE && parts.length === 1 && area(to) > 0) {
+      // Draw the bowl with the face's pen at the final width. Squeezing the
+      // wide draft into a narrow cell would thin only its upright stroke.
+      const part = bentPart(bentStroke(THREE), this.fontStyle, to, this.stem0[0])
+      Object.assign(parts[0], { part, source: part.box, target: part.box, native: partInk(part) })
+    }
+    const from = ink(parts)
+    if (area(from) > 0 && area(to) > 0) for (const p of parts) p.target = mapped(p.target, from, to)
   }
 
   /** Whether `tree` is drawn in cells (`compose`'s `layout: 'auto'`): no character spells it as a
@@ -15312,12 +15345,15 @@ export class Composer {
     const grown = inkBounds(lower), foot = grown[3] + gap
     wide = Math.max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
     // Its right end stays over the end of the bar, for the last leg to come down there.
-    const left = Math.max(grown[0], bar[2] + 0.02 * (grown[2] - grown[0]) - wide)
-    const box = [left, foot, left + wide, foot + high]
+    // Share the extra span of a short calligraphic bar across both sides.
+    const middleX = (grown[0] + grown[2]) / 2
+    const left = Math.min(bar[2] + 0.02 * (grown[2] - grown[0]) - wide / 2, middleX) - wide / 2
+    const start = Math.max(grown[0], left)
+    const box = [start, foot, start + wide, foot + high]
     // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
     const clear = bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
     const lands = endsLow(bent) && clear
-    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - this.stem0[0][0] / 2, bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
+    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
     // The two are written touching, so `clear` keeps no gap between them.
     const kept = lands ? this.spaced?.findIndex(([, a, b]) => a === groups[0] && b === lower) ?? -1 : -1
@@ -15336,10 +15372,10 @@ export class Composer {
 
   fitUnderCover(op, children, groups, region) {
     if (this?.partial) return
-    if (op === '⿰' && children.length === 2) this.fitBesideBent(children, groups)
+    if (!this.measuringBends && op === '⿰' && children.length === 2) this.fitBesideBent(children, groups)
     // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
     const head = children[0]
-    if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && bentStroke(head)?.kind === 'lie') {
+    if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && !this.measuringBends && bentStroke(head)?.kind === 'lie') {
       this.fitUnderWave(groups, head)
       return
     }
