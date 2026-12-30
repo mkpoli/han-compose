@@ -2100,6 +2100,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𪜀' && style === 'pen-writing') for (const ch of '丨㇇一') out.add(ch)
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -3801,7 +3802,21 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
+    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch) ?? this.penWangBase(ch))
+  }
+  /** U+2A700 in data/vocab/han-ids.tsv. The right turn of 𪜀 in 𱺵 falls to the
+   * left, as in the Nôm Na Tống glyph. Pen's standalone 𠃑 ends vertically. */
+  penWangBase(ch) {
+    if (ch !== '𪜀' || this.fontStyle !== 'pen-writing' || [...'𪜀丨㇇一'].some(c => this.excluded(c))) return null
+    const stem = this.glyph('丨'), bend = this.glyph('㇇'), bar = this.glyph('一')
+    if (!stem || !bend || !bar) return null
+    const stroke = (part, target) => placed(part, part.box, target, partInk(part), 'stroke of 𪜀')
+    return joinedDrawing([
+      stroke(stem, [244, -52, 310, 801]),
+      stroke(stem, [550, 298, 616, 807]),
+      stroke(bend, [502, -70, 866, 362]),
+      stroke(bar, [38, 520, 963, 605]),
+    ], '𪜀').part
   }
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
   fangsongLao(ch) {
@@ -3940,7 +3955,7 @@ export class Composer {
         const native = this.native2e77e()
         if (native) return native
       }
-      const cut = this.footless(ch) ?? this.fangsongLao(ch)
+      const cut = this.footless(ch) ?? this.fangsongLao(ch) ?? this.penWangBase(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
         const yin = this.glyph('印')
