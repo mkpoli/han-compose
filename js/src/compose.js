@@ -109,6 +109,7 @@ import { correctedChain, drawingChain } from './chain-corrections.js'
 import { historicalNativeChar } from './historical-chains.js'
 import { guideChainParts, guideChainDonor } from './guide-chain-cuts.js'
 import { booklet, bookletParts } from './rcc-booklet.js'
+import { twentyHost } from './twenty-host.js'
 import { rccParts, rccDonors, rccLeafBoxes, numberRccLeaves, editableRccParts } from './rcc-forms.js'
 import { recordedNativeGlyph } from './recorded-native.js'
 import { recordedArcParts, recordedArcDonors } from './recorded-arcs.js'
@@ -3840,6 +3841,8 @@ export class Composer {
 
   /** Outline length: a glyph's, or for an excluded or glyphless character its sequence's operands'. */
   ink(node, seen = new Set()) {
+    const host = Array.isArray(node) && twentyHost(this, keyOf(node))
+    if (host) return this.ink(host, seen)
     const reviewed = this.reviewedMetric(keyOf(node))
     if (reviewed) return partInk(reviewed)
     const form = this.formRecord(keyOf(node))
@@ -3876,6 +3879,8 @@ export class Composer {
 
   /** Permitted outline count; zero when an operand is unknown. */
   outlines(node, seen = new Set()) {
+    const host = Array.isArray(node) && twentyHost(this, keyOf(node))
+    if (host) return this.outlines(host, seen)
     const reviewed = this.reviewedMetric(keyOf(node))
     if (reviewed) return reviewed.contours.length
     const form = this.formRecord(keyOf(node))
@@ -3909,7 +3914,7 @@ export class Composer {
   unknown(node) {
     if (!Array.isArray(node)) return false
     // A prepared form is readable even where no encoded character names it.
-    if (this.reviewedMetric(keyOf(node)) || this.formRecord(keyOf(node))) return false
+    if (twentyHost(this, keyOf(node)) || this.reviewedMetric(keyOf(node)) || this.formRecord(keyOf(node))) return false
     const encoded = this.bySequence(keyOf(node))
     return !encoded || this.excluded(encoded) || !this.glyph(encoded)
   }
@@ -3925,6 +3930,8 @@ export class Composer {
    *  operands' along that axis, and takes the most of operands side by side across it; an enclosed
    *  or overlaid part adds to its enclosing one. Unknown analyses count as 永. */
   crossings(node, axis, seen = new Set()) {
+    const host = Array.isArray(node) && twentyHost(this, keyOf(node))
+    if (host) return this.crossings(host, axis, seen)
     const text = keyOf(node), reviewed = this.reviewedMetric(text)
     if (reviewed) {
       const key = (resolveYaoForm(text) ? '&VR-5E7A-02;' : resolveSilkBottomForm(text) ? text : resolveShiTopForm(text)?.radical ?? (u26201Choice(text) ? '𦈁' : rateRenderChoice(text)?.host ?? collapseYaoHost(text, k => this.bySequence(k))?.host ?? text)) + '|' + axis

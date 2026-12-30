@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { tokens } from '../src/tokens.js'
 import { arity, isSelector } from '../src/tree.js'
 
-export function indexOccurrences(name, base, aliases = []) {
+export function indexOccurrences(name, base, aliases = [], preferred = {}) {
   const seeds = new Set([...base, ...aliases])
   const candidates = new Map()
   const parents = new Map()
@@ -42,7 +42,8 @@ export function indexOccurrences(name, base, aliases = []) {
   const descriptions = {}
   for (const host of [...supported].sort()) {
     if (seeds.has(host)) continue
-    const row = candidates.get(host)?.find(r => r.leaves.some(l => supported.has(l)))
+    const rows = candidates.get(host)?.filter(r => r.leaves.some(l => supported.has(l))) ?? []
+    const row = rows.find(r => r.region === preferred[host]) ?? rows[0]
     if (row) descriptions[host] = [row.ids, row.region, row.source]
   }
 

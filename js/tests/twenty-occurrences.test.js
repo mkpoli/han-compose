@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { createVariationRegistry } from '../src/variation-registry.js'
 import { twentyFamily } from '../src/twenty-catalogue.js'
 import { selectTwenty, twentyCharacters, twentyDecomposition, twentyOccurrences } from '../src/twenty-occurrences.js'
+import { selectSui, suiOccurrences } from '../src/sui-occurrences.js'
 import { Composer, designedSources } from '../src/compose.js'
 import { groupRings, pointsBox, raster, union } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
@@ -43,12 +44,27 @@ test('every indexed site accepts both forms independently', () => {
   }
 })
 
+test('regional paths preserve a separate 攵 or 夂 choice in either order', () => {
+  for (const host of '𧽾𣀱𪐒') {
+    const [a] = twentyOccurrences(host), [b] = suiOccurrences(host)
+    expect(suiOccurrences(selectTwenty(host, a.path, 'long'))).toHaveLength(1)
+    expect(twentyOccurrences(selectSui(host, b.path, 'wen'))).toHaveLength(1)
+  }
+})
+
 const box = parts => union(groupRings([...parts], 24).map(r => pointsBox(r)))
 for (const [fontStyle, glyphs] of Object.entries(records)) {
   const make = (separate = false) => new Composer({
     manifest: { constants, spelled: [] }, layout: null, rec: key => glyphs[key] ?? null,
     hosts: () => [], places: () => [],
   }, { fontStyle, separate })
+
+  test(fontStyle + ' measures a selected host like its original sibling', () => {
+    const sibling = make().compose('⿰庶庶').at(-1).target
+    for (const form of ['廿', '龷']) {
+      expect(make().compose('⿰⿸⿸广' + form + '灬庶').at(-1).target).toEqual(sibling)
+    }
+  })
 
   test(fontStyle + ' preserves native bounds and editable operands for both bars', () => {
     for (const [host, ids] of Object.entries(hosts)) {
@@ -66,6 +82,11 @@ for (const [fontStyle, glyphs] of Object.entries(records)) {
         expect(parts).toHaveLength(count)
         expect(parts.map(p => p.leaf)).toEqual(Array.from({ length: count }, (_, i) => i))
         expect(parts.every(p => p.target.every(Number.isFinite))).toBe(true)
+        const split = raster(parts, 192), whole = raster(result, 192)
+        expect(split.reduce((n, v, i) => n + Math.abs(v - whole[i]), 0)).toBeLessThan(30)
+        if (host === '革') expect(box([parts[1]])[1]).toBeLessThan(box([parts[2]])[1])
+        if (host === '漢') expect(box([parts[0]])[2]).toBeLessThan(430)
+        if (host === '遮') expect(box([parts[3]])[1]).toBeLessThan(180)
         strokes.push(raster(result, 256).reduce((a, b) => a + b, 0))
       }
       expect(strokes[1]).toBeGreaterThan(strokes[0] + 30)
