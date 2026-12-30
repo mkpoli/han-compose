@@ -10010,7 +10010,10 @@ export class Composer {
         if (room && (useSingleCavity || touches || within(box, room) < C.ROOM_TRUST || stretchOf(source.box, box) > C.STRETCH)) {
           const other = this.host(op, i, child, children.slice(0, 1), room)
           if (other) ({ record: drawn, piece: source } = other)
-          if (stretchOf(source.box, room) > C.STRETCH) {
+          // Regular writes ⺊ with a brush dot in 赴. Fit that cut even in a low opening,
+          // where the standalone radical would replace the dot with a level bar.
+          const brushDot = op === '⿺' && child === '⺊' && this.fontStyle === 'regular' && drawn.h === '赴'
+          if (!brushDot && stretchOf(source.box, room) > C.STRETCH) {
             groups.push(this.node(child, room))
           } else groups.push([this.place(source, room, this.ink(drawn.h), `learned ${drawn.h}`)])
           this.fit(groups[0], groups[1], frameOf, stem, C, useSingleCavity ? { room, anchor: centre(room), bounds: room } : { room, anchor: centre(this.held(room, op, frameOf)) })

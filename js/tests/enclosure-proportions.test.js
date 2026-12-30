@@ -1,4 +1,5 @@
 import { expect, it } from 'bun:test'
+import { partOf } from '../src/geometry.js'
 import { Composer } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
 import { drawsYen, jiongLid, openedRoom, splitLowestBar, splitStack, splitYen, yenCells, yenSpread, yenStanding, yenTwin } from '../src/yen-forms.js'
@@ -331,4 +332,20 @@ it('cuts a designed form as all that stays without a named part', async () => {
   expect(cut.piece.box).toEqual([300, 200, 900, 840])
   c.keptWithout = () => null
   expect(c.designedCut('臱', { 臱: ['邊', any] })).toBeNull()
+})
+
+it('fits the Regular brush dot of 赴 into a low ⿺ opening (#1004)', async () => {
+  const src = await makeSource('⿺㕥⺊', {
+    㕥: character('㕥', [[50, 0, 300, 800]]),
+    '⺊': character('⺊', [[0, 0, 80, 500], [80, 220, 400, 240]]),
+  })
+  for (const fontStyle of ['regular', 'serif']) {
+    const c = new Composer(src.store(), { fontStyle })
+    const frame = c.glyph('㕥'), dot = partOf(character('卜', [[0, 0, 50, 600], [50, 250, 240, 330]]).G)
+    c.learnedBoxes = () => [[50, 0, 300, 800], [500, 100, 700, 800]]
+    c.room = () => [400, 200, 900, 500]
+    c.host = (_, i) => i ? { record: { h: '赴' }, piece: dot } : { record: { h: '㕥' }, piece: frame }
+    const held = c.learned('⿺', ['㕥', '⺊'], null, true).at(-1)
+    expect(held.origin).toBe(fontStyle === 'regular' ? 'learned 赴' : 'glyph ⺊')
+  }
 })
