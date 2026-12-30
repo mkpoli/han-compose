@@ -65,6 +65,7 @@ from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .halberd_frame import BOXES, GAINED, HALBERD_FRAMES, NARROWER, OWN_STROKES, aired_box, inset_box, is_dense, is_flat, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
+from .ear_frame import POCKET_FLOOR, POCKET_FLOOR_FLAT, ear_pocket
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
@@ -6597,6 +6598,10 @@ class Composer:
             filled = self._filled_frame(children, region)
             if filled is not None:
                 return filled
+        if op == "⿹" and not isinstance(node, Noted):
+            ear = self._ear_frame(children, region)
+            if ear is not None:
+                return ear
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -9857,6 +9862,51 @@ class Composer:
         wide = held_box(box, raised.room)
         for part in inner:
             part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
+        return outer + inner
+
+    def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): raise 耳's upper body
+        when ㇀ sits too low, and seat the enclosed part in the lower-left pocket under ㇀ and left
+        of 耳's descending right stem."""
+        if not isinstance(children[0], str) or children[0] != "耳" or "耳" in self.exclude:
+            return None
+        outer = self._node(children[0], region)
+        drawn = [part.contours() for part in outer]
+        probe = self._node(children[1], region)
+        flat = len(probe) == 1 and (
+            max(probe[0].source[2] - probe[0].source[0], 1.0)
+            / max(probe[0].source[3] - probe[0].source[1], 1.0)
+            >= 1.5
+        )
+        pocket = ear_pocket(
+            [ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)],
+            floor=POCKET_FLOOR_FLAT if flat else POCKET_FLOOR,
+        )
+        if pocket is None:
+            return None
+        if pocket.lifted:
+            for part, outlines in zip(outer, drawn):
+                contours = []
+                for contour, points in zip(part.part.contours, outlines):
+                    moved = np.array([pocket.move(x, y) for x, y in points.tolist()]) / part.scale
+                    contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
+                part.part = Part(contours)
+        room = pocket.room
+        inner = self._node(children[1], room)
+        if not inner:
+            return outer
+        if flat and len(inner) == 1:
+            p = inner[0]
+            sw = max(p.source[2] - p.source[0], 1.0)
+            sh = max(p.source[3] - p.source[1], 1.0)
+            # Preserve a flat stroke's natural bar height relative to 耳's placed vertical scale
+            # and tuck it snugly beneath ㇀ rather than stranding it near the bottom of a tall pocket.
+            ear_sy = outer[0].scale[1]
+            avail_h = room[3] - room[1]
+            want_h = min(avail_h, max(sh * ear_sy, sh * (room[2] - room[0]) / sw))
+            drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
+            top_y = room[3] - drop
+            p.target = (room[0], top_y - want_h, room[2], top_y)
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,

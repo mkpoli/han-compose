@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { POCKET_FLOOR, POCKET_FLOOR_FLAT, earPocket } from './ear-frame.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
@@ -7253,6 +7254,10 @@ export class Composer {
       const filled = this.filledFrame(children, region)
       if (filled) return filled
     }
+    if (op === '⿹' && !node.note && !node.ga) {
+      const ear = this.earFrame(children, region)
+      if (ear) return ear
+    }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
@@ -11552,6 +11557,52 @@ export class Composer {
     // The room is wide and low: the part takes more of its width, in lighter strokes.
     const box = union(inner.map(p => p.target)), wide = heldBox(box, raised.room)
     for (const p of inner) { p.target = mapped(p.target, box, wide); p.lighter = HELD_STROKE }
+    return [...outer, ...inner]
+  }
+
+  /** Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): raise 耳's upper body
+   *  when ㇀ sits too low, and seat the enclosed part in the lower-left pocket under ㇀ and left
+   *  of 耳's descending right stem. */
+  earFrame(children, region) {
+    if (typeof children[0] !== 'string' || children[0] !== '耳' || this.excluded('耳') || this.partial) return null
+    const outer = this.node(children[0], region)
+    const probe = this.node(children[1], region)
+    const flat = probe.length === 1 && (
+      Math.max(probe[0].source[2] - probe[0].source[0], 1)
+      / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
+    )
+    const pocket = earPocket(groupRings(outer), flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR)
+    if (!pocket) return null
+    if (pocket.lifted) {
+      for (const part of outer) {
+        const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+        const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
+        part.part = derived(part.part, part.part.contours.map((contour, k) => {
+          const light = contour.light.slice(), heavy = contour.heavy.slice()
+          for (let i = 1; i < light.length; i += 2) {
+            const [right, up] = pocket.move(drawn[k][i - 1], drawn[k][i])
+            light[i - 1] += right / across; heavy[i - 1] += right / across
+            light[i] += up / scale; heavy[i] += up / scale
+          }
+          return { ...contour, light, heavy }
+        }), part.part.box)
+      }
+    }
+    const room = pocket.room
+    const inner = this.node(children[1], room)
+    if (!inner.length) return outer
+    if (flat && inner.length === 1) {
+      const p = inner[0]
+      const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
+      // Preserve a flat stroke's natural bar height relative to 耳's placed vertical scale
+      // and tuck it snugly beneath ㇀ rather than stranding it near the bottom of a tall pocket.
+      const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
+      const availH = room[3] - room[1]
+      const wantH = Math.min(availH, Math.max(sh * earSy, sh * (room[2] - room[0]) / sw))
+      const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
+      const topY = room[3] - drop
+      p.target = [room[0], topY - wantH, room[2], topY]
+    }
     return [...outer, ...inner]
   }
 

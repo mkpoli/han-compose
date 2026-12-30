@@ -1,0 +1,96 @@
+import { expect, it } from 'bun:test'
+import { POCKET_FLOOR, POCKET_FLOOR_FLAT, earPocket } from '../src/ear-frame.js'
+import { compose, createSource } from '../src/loader.js'
+import { character, files, records, shards } from './fixtures/small-export.js'
+
+const box = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1]
+const syntheticEar = tiY0 => {
+  const barLow = Math.max(270, tiY0 + 110)
+  const barHigh = Math.max(490, (barLow + 705) / 2)
+  return [
+    box(65, 705, 938, 780),
+    box(255, barHigh, 735, barHigh + 70),
+    box(255, barLow, 735, barLow + 70),
+    box(50, tiY0, 950, tiY0 + 75),
+    box(220, tiY0 + 40, 300, 730),
+    box(700, -80, 780, 730),
+  ]
+}
+
+it('lifts a low ㇀ and opens a clean lower-left pocket', () => {
+  const pocket = earPocket(syntheticEar(24))
+  expect(pocket).not.toBeNull()
+  expect(pocket.lifted).toBe(true)
+  expect(pocket.move(740, -80)[1]).toBeCloseTo(0, 5)
+  expect(pocket.move(500, 780)[1]).toBeCloseTo(0, 5)
+  const liftedTi = 24 + pocket.move(300, 24)[1]
+  expect((liftedTi - (-80)) / 860).toBeCloseTo(POCKET_FLOOR, 5)
+  const [rx0, ry0, rx1, ry1] = pocket.room
+  expect(rx0).toBeGreaterThanOrEqual(50)
+  expect(rx1).toBeLessThan(700)
+  expect(ry0).toBeCloseTo(-80 + 0.04 * 860, 5)
+  expect(ry1).toBeLessThan(liftedTi)
+  expect(ry1 - ry0).toBeGreaterThan(0.30 * 860)
+})
+
+it('uses a gentler floor for flat 一 while lifting higher for full held parts', () => {
+  const low = earPocket(syntheticEar(24), POCKET_FLOOR_FLAT)
+  expect(low).not.toBeNull()
+  expect(low.lifted).toBe(true)
+  const liftedTi = 24 + low.move(300, 24)[1]
+  expect((liftedTi - (-80)) / 860).toBeCloseTo(POCKET_FLOOR_FLAT, 5)
+  const natural = earPocket(syntheticEar(160), POCKET_FLOOR_FLAT)
+  expect(natural).not.toBeNull()
+  expect(natural.lifted).toBe(false)
+  const full = earPocket(syntheticEar(160), POCKET_FLOOR)
+  expect(full).not.toBeNull()
+  expect(full.lifted).toBe(true)
+})
+
+it('leaves an already-high ㇀ unmoved and still returns the pocket', () => {
+  const pocket = earPocket(syntheticEar(320))
+  expect(pocket).not.toBeNull()
+  expect(pocket.lifted).toBe(false)
+  expect(pocket.move(300, 320)).toEqual([0, 0])
+  const [rx0, ry0, rx1, ry1] = pocket.room
+  expect(rx0).toBeGreaterThanOrEqual(50)
+  expect(rx1).toBeLessThan(700)
+  expect(ry1).toBeLessThan(320)
+  expect(ry1 - ry0).toBeGreaterThan(0.30 * 860)
+})
+
+it('returns null for non-ear geometry', () => {
+  expect(earPocket([])).toBeNull()
+  expect(earPocket([box(50, 0, 130, 800), box(870, 0, 950, 800), box(50, 720, 950, 800)])).toBeNull()
+})
+
+const earSource = () => {
+  const er = character('耳', [
+    [65, 705, 938, 780],
+    [255, 490, 735, 560],
+    [255, 270, 735, 340],
+    [50, 24, 950, 99],
+    [220, 64, 300, 730],
+    [700, -80, 780, 730],
+  ])
+  const yi = character('一', [[50, 380, 950, 460]])
+  const wang = character('王', [[120, 680, 880, 760], [180, 360, 820, 440], [80, 40, 920, 120], [460, 80, 540, 720]])
+  const map = { ...files, ...shards('g', Object.entries({ ...records, 耳: er, 一: yi, 王: wang })) }
+  return createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+}
+
+const reach = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [+m[1], +m[2]])
+
+it('seats 一 and 王 cleanly in the lower-left pocket of ⿹耳X', async () => {
+  const source = earSource()
+  for (const seq of ['⿹耳一', '⿹耳王']) {
+    const { parts } = await compose(source, seq, { fontStyle: 'fangsong' })
+    expect(parts).toHaveLength(2)
+    const earPts = reach(parts[0].d), heldPts = reach(parts[1].d)
+    const heldTop = Math.min(...heldPts.map(p => p[1]))
+    const heldRight = Math.max(...heldPts.map(p => p[0]))
+    const earLeftOfStem = earPts.filter(p => p[0] < heldRight)
+    // In SVG y-down coordinates, every part of 耳 left of the descending stem sits above the held part.
+    expect(Math.max(...earLeftOfStem.map(p => p[1]))).toBeLessThan(heldTop)
+  }
+})
