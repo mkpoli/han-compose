@@ -691,6 +691,15 @@ const CROWN = Symbol('crown')
 /** A node written out again as a sequence, including crossing constraints. */
 export const keyOf = node => typeof node === 'string' ? node : node[0] + (node.note ? `[${node.note}]` : '') + (node.ga ? `[@${node.ga}]` : '') + node.slice(1).map(keyOf).join('')
 const nodeMeta = n => ({ ...(n?.note ? { note: n.note } : {}), ...(n?.ga ? { ga: n.ga } : {}) })
+/** Whether `node` or any descendant carries a GA-IDS `[@…]` modifier. @param {any} node @returns {boolean} */
+export const hasGA = node => Array.isArray(node) && (Boolean(node.ga) || node.slice(1).some(hasGA))
+/** Copy `node` with all GA-IDS `[@…]` modifiers removed, preserving `.note` and crown metadata. @param {any} node @returns {any} */
+export const stripGA = node => {
+  if (!Array.isArray(node)) return node
+  const copy = Object.assign([node[0], ...node.slice(1).map(stripGA)], node.note ? { note: node.note } : {})
+  if (node[CROWN] !== undefined) Object.defineProperty(copy, CROWN, { value: node[CROWN] })
+  return copy
+}
 /** Rebuild operands without losing their operator's crossing constraint, GA modifier, or cover crown. */
 export const mapOperands = (node, visit) => {
   const copy = Object.assign([node[0], ...node.slice(1).map(visit)], nodeMeta(node))
@@ -5529,6 +5538,18 @@ export class Composer {
     const dotted = isDottedHe(node)
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
     const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
+    if (Array.isArray(node) && hasGA(node) && !this.separate && parts.length > 1) {
+      const bare = stripGA(node)
+      const bareEncoded = this.bySequence(keyOf(bare)) ?? this.bySequence(keyOf(this.joined(bare)))
+      const bareGlyph = bareEncoded && !this.excluded(bareEncoded) ? this.drawnGlyph(bareEncoded, !atRoot) : null
+      if (bareGlyph) {
+        const wantBox = fitted(bareGlyph.box, region, this.C.STRETCH)
+        const gotBox = union(parts.map(drawnBox))
+        if (gotBox[2] > gotBox[0] && gotBox[3] > gotBox[1] && wantBox[2] > wantBox[0] && wantBox[3] > wantBox[1]) {
+          for (const p of parts) p.target = targetFor(p, mapped(drawnBox(p), gotBox, wantBox))
+        }
+      }
+    }
     if (dotted) markDottedHe(parts, this)
     // An operand drawn from several pieces is still one leaf: how they number the operands of its own
     // description says nothing of the one written.
@@ -6892,6 +6913,26 @@ export class Composer {
     // A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own sequence is
     // ⿱艹喃) is that character (`_joined`).
     if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.bySequence(keyOf(this.joined(node)))
+    // When a GA-IDS [@…] modifier is present and the bare form's native glyph in this face exists:
+    // - If the native glyph already satisfies every requested contact constraint, preserve it untouched.
+    // - Otherwise, if its inner enclosure contours are separable from the outer frame (e.g. 啇 in
+    //   Sans/Serif/Woodblock/Pen), adjust only those inner contours in place so the top/frame stays
+    //   identical to bare.
+    if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key) && !this.separate && hasGA(node)) {
+      const bare = stripGA(node)
+      const bareKey = keyOf(bare)
+      const bareEncoded = this.bySequence(bareKey) ?? this.bySequence(keyOf(this.joined(bare)))
+      if (bareEncoded && !this.excluded(bareEncoded) && !this.expanding.has(bareEncoded)) {
+        const bareGlyph = this.drawnGlyph(bareEncoded, !atRoot)
+        if (bareGlyph) {
+          if (this.nativeSatisfiesGA(bareGlyph, node)) encoded = bareEncoded
+          else {
+            const adjusted = this.adjustNativeGA(bareGlyph, node)
+            if (adjusted) return [this.place(adjusted, region, this.ink(bareEncoded), `glyph ${bareEncoded}`)]
+          }
+        }
+      }
+    }
     if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
@@ -11932,6 +11973,330 @@ export class Composer {
     return this.flatten(groups)
   }
 
+  /** Collect GA-annotated subnodes and their approximate regions inside a native glyph box. */
+  collectGANodes(node, box, out = []) {
+    if (!Array.isArray(node)) return out
+    const op = node[0], kids = node.slice(1)
+    if (node.ga) {
+      const contact = parseContactModifier(node.ga)
+      if (contact) out.push({ node, op, contact, box })
+    }
+    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0
+    const childBox = i => {
+      if (op === '⿱' && kids.length === 2) return i === 0 ? [x0, y0 + 0.45 * h, x1, y1] : [x0, y0, x1, y0 + 0.65 * h]
+      if (op === '⿳' && kids.length === 3) return i === 0 ? [x0, y0 + 0.65 * h, x1, y1] : i === 1 ? [x0, y0 + 0.30 * h, x1, y0 + 0.75 * h] : [x0, y0, x1, y0 + 0.65 * h]
+      if (op === '⿰' && kids.length === 2) return i === 0 ? [x0, y0, x0 + 0.55 * w, y1] : [x0 + 0.45 * w, y0, x1, y1]
+      if (op === '⿲' && kids.length === 3) return i === 0 ? [x0, y0, x0 + 0.38 * w, y1] : i === 1 ? [x0 + 0.30 * w, y0, x0 + 0.70 * w, y1] : [x0 + 0.62 * w, y0, x1, y1]
+      if (op in this.ENCLOSE && kids.length === 2) return null
+      return box
+    }
+    kids.forEach((child, i) => {
+      const next = childBox(i)
+      if (next) this.collectGANodes(child, next, out)
+      else if (hasGA(child)) out.push({ node: child, op: 'nested-enclose', contact: null, box })
+    })
+    return out
+  }
+
+  /** Whether a native glyph already satisfies all GA-IDS enclosure contact constraints in `node`. */
+  nativeSatisfiesGA(glyph, node) {
+    const items = this.collectGANodes(node, glyph.box)
+    if (!items.length) return false
+    const stem = this.stem0[0][0]
+    const touchTol = 0.25 * stem, detachTol = 0.25 * stem
+    const rings = groupRings([placed(glyph, glyph.box, glyph.box, 1, '')])
+    for (const { op, contact, box: sub } of items) {
+      if (!(op in this.ENCLOSE)) return false
+      if (contact.pairs?.length) return false
+      if (contact.vector && !(contact.boundaries?.length === 1 && contact.vector.length === 4)) return false
+      const [sx0, sy0, sx1, sy1] = sub, sw = sx1 - sx0, sh = sy1 - sy0
+      if (!(sw > 0 && sh > 0)) return false
+      const size = 96
+      const ink = fill(rings, size, sub)
+      const dx = sw / size, dy = sh / size
+      const closed = this.ENCLOSE[op]
+      const { sides } = contact
+      const colCov = (c, r0, r1) => { let n = 0; for (let r = r0; r < r1; r++) if (ink[r * size + c]) n++; return n / Math.max(1, r1 - r0) }
+      const rowCov = (r, c0, c1) => { let n = 0; for (let c = c0; c < c1; c++) if (ink[r * size + c]) n++; return n / Math.max(1, c1 - c0) }
+      const rMid0 = Math.floor(size * 0.35), rMid1 = Math.floor(size * 0.85)
+      let legL = 0
+      if (closed.includes('L')) {
+        for (let c = 0; c < Math.floor(size * 0.35); c++) {
+          if (colCov(c, rMid0, rMid1) > 0.45) legL = c
+          else if (legL > 0) break
+        }
+      }
+      let legR = size - 1
+      if (closed.includes('R')) {
+        for (let c = size - 1; c > Math.floor(size * 0.65); c--) {
+          if (colCov(c, rMid0, rMid1) > 0.45) legR = c
+          else if (legR < size - 1) break
+        }
+      }
+      const pad = Math.max(2, Math.round(size * 0.04))
+      const inL = Math.min(size - 2, legL + pad), inR = Math.max(inL + 1, legR - pad)
+      const checkHWall = (fromTop, want) => {
+        let wStart = -1, wEnd = -1
+        if (fromTop) {
+          for (let r = 0; r < Math.floor(size * 0.50); r++) {
+            if (rowCov(r, inL, inR + 1) > 0.55) { if (wStart < 0) wStart = r; wEnd = r }
+            else if (wStart >= 0) break
+          }
+        } else {
+          for (let r = size - 1; r > Math.floor(size * 0.50); r--) {
+            if (rowCov(r, inL, inR + 1) > 0.55) { if (wStart < 0) wStart = r; wEnd = r }
+            else if (wStart >= 0) break
+          }
+        }
+        if (wStart < 0) return false
+        const runs = [], gaps = []
+        for (let c = inL; c <= inR; c++) {
+          let r0 = -1, r1 = -1
+          if (fromTop) {
+            for (let r = Math.max(0, wStart - 2); r < size; r++) {
+              if (ink[r * size + c]) { if (r0 < 0) r0 = r; r1 = r }
+              else if (r0 >= 0) break
+            }
+            if (r0 >= 0 && r0 <= wEnd + 2) {
+              runs.push(r1 - r0 + 1)
+              let r2 = -1
+              for (let r = r1 + 1; r < size; r++) if (ink[r * size + c]) { r2 = r; break }
+              gaps.push(r2 >= 0 ? r2 - r1 - 1 : size)
+            }
+          } else {
+            for (let r = Math.min(size - 1, wStart + 2); r >= 0; r--) {
+              if (ink[r * size + c]) { if (r0 < 0) r0 = r; r1 = r }
+              else if (r0 >= 0) break
+            }
+            if (r0 >= 0 && r0 >= wEnd - 2) {
+              runs.push(r0 - r1 + 1)
+              let r2 = -1
+              for (let r = r1 - 1; r >= 0; r--) if (ink[r * size + c]) { r2 = r; break }
+              gaps.push(r2 >= 0 ? r1 - r2 - 1 : size)
+            }
+          }
+        }
+        if (!runs.length) return false
+        const sorted = [...runs].sort((a, b) => a - b)
+        const wallThick = Math.min(sorted[Math.floor(sorted.length * 0.4)] || 1, Math.max(2, Math.round(1.8 * stem / dy)))
+        const maxRun = Math.max(...runs), minGap = Math.min(...gaps)
+        const joined = maxRun > Math.max(wallThick * 2.2, wallThick + 4)
+        const effGap = joined ? 0 : minGap * dy
+        return want ? (joined || effGap <= touchTol) : (!joined && effGap >= detachTol)
+      }
+      let topWall = 0
+      if (closed.includes('T')) {
+        for (let r = 0; r < Math.floor(size * 0.45); r++) {
+          if (rowCov(r, inL, inR + 1) > 0.55) topWall = r
+          else if (topWall > 0) break
+        }
+      }
+      let botWall = size - 1
+      if (closed.includes('B')) {
+        for (let r = size - 1; r > Math.floor(size * 0.55); r--) {
+          if (rowCov(r, inL, inR + 1) > 0.55) botWall = r
+          else if (botWall < size - 1) break
+        }
+      }
+      const inT = closed.includes('T') ? Math.min(size - 2, topWall + Math.max(pad, Math.round(size * 0.12))) : Math.min(size - 2, topWall + pad)
+      const inB = closed.includes('B') ? Math.max(inT + 1, botWall - Math.max(pad, Math.round(size * 0.12))) : Math.max(inT + 1, Math.floor(size * 0.78))
+      const checkVWall = (fromLeft, want) => {
+        let wStart = -1, wEnd = -1
+        if (fromLeft) {
+          for (let c = 0; c < Math.floor(size * 0.40); c++) {
+            if (colCov(c, inT, inB + 1) > 0.45) { if (wStart < 0) wStart = c; wEnd = c }
+            else if (wStart >= 0) break
+          }
+        } else {
+          for (let c = size - 1; c > Math.floor(size * 0.60); c--) {
+            if (colCov(c, inT, inB + 1) > 0.45) { if (wStart < 0) wStart = c; wEnd = c }
+            else if (wStart >= 0) break
+          }
+        }
+        if (wStart < 0) return false
+        const runs = [], gaps = []
+        for (let r = inT; r <= inB; r++) {
+          let c0 = -1, c1 = -1
+          if (fromLeft) {
+            for (let c = Math.max(0, wStart - 2); c < size; c++) {
+              if (ink[r * size + c]) { if (c0 < 0) c0 = c; c1 = c }
+              else if (c0 >= 0) break
+            }
+            if (c0 >= 0 && c0 <= wEnd + 2) {
+              runs.push(c1 - c0 + 1)
+              let c2 = -1
+              for (let c = c1 + 1; c < size; c++) if (ink[r * size + c]) { c2 = c; break }
+              gaps.push(c2 >= 0 ? c2 - c1 - 1 : size)
+            }
+          } else {
+            for (let c = Math.min(size - 1, wStart + 2); c >= 0; c--) {
+              if (ink[r * size + c]) { if (c0 < 0) c0 = c; c1 = c }
+              else if (c0 >= 0) break
+            }
+            if (c0 >= 0 && c0 >= wEnd - 2) {
+              runs.push(c0 - c1 + 1)
+              let c2 = -1
+              for (let c = c1 - 1; c >= 0; c--) if (ink[r * size + c]) { c2 = c; break }
+              gaps.push(c2 >= 0 ? c1 - c2 - 1 : size)
+            }
+          }
+        }
+        if (!runs.length) return false
+        const sorted = [...runs].sort((a, b) => a - b)
+        const wallThick = Math.min(sorted[Math.floor(sorted.length * 0.4)] || 1, Math.max(2, Math.round(1.8 * stem / dx)))
+        const maxRun = Math.max(...runs), minGap = Math.min(...gaps)
+        const joined = maxRun > Math.max(wallThick * 2.2, wallThick + 4)
+        const effGap = joined ? 0 : minGap * dx
+        return want ? (joined || effGap <= touchTol) : (!joined && effGap >= detachTol)
+      }
+      if (closed.includes('T') && sides.top !== null && !checkHWall(true, sides.top)) return false
+      if (closed.includes('B') && sides.bottom !== null && !checkHWall(false, sides.bottom)) return false
+      if (closed.includes('L') && sides.left !== null && !checkVWall(true, sides.left)) return false
+      if (closed.includes('R') && sides.right !== null && !checkVWall(false, sides.right)) return false
+    }
+    return true
+  }
+
+  /** Adjust only the separable inner contours of a native glyph to satisfy GA-IDS enclosure contact
+   *  constraints, keeping the outer frame and surrounding components (e.g. 亠 + 丷 + 冂 of 啇)
+   *  bit-for-bit identical to the bare glyph. Returns null when contours are merged or unsupported. */
+  adjustNativeGA(glyph, node) {
+    const items = this.collectGANodes(node, glyph.box)
+    if (!items.length) return null
+    const stem = this.stem0[0][0]
+    const touchTol = 0.25 * stem, detachTol = 0.40 * stem
+    let contours = glyph.contours.map(c => ({ ...c, light: c.light.slice(), heavy: c.heavy.slice() }))
+    let changed = false
+    const rings = groupRings([placed(glyph, glyph.box, glyph.box, 1, '')])
+    for (const { op, contact, box: sub } of items) {
+      if (!(op in this.ENCLOSE)) return null
+      if (contact.pairs?.length) return null
+      if (contact.vector && !(contact.boundaries?.length === 1 && contact.vector.length === 4)) return null
+      const [sx0, sy0, sx1, sy1] = sub, sw = sx1 - sx0, sh = sy1 - sy0
+      if (!(sw > 0 && sh > 0)) return null
+      const size = 96
+      const ink = fill(rings, size, sub)
+      const dx = sw / size, dy = sh / size
+      const closed = this.ENCLOSE[op]
+      const { sides } = contact
+      const colCov = (c, r0, r1) => { let n = 0; for (let r = r0; r < r1; r++) if (ink[r * size + c]) n++; return n / Math.max(1, r1 - r0) }
+      const rowCov = (r, c0, c1) => { let n = 0; for (let c = c0; c < c1; c++) if (ink[r * size + c]) n++; return n / Math.max(1, c1 - c0) }
+      const rMid0 = Math.floor(size * 0.35), rMid1 = Math.floor(size * 0.85)
+      let legL = 0
+      if (closed.includes('L')) {
+        for (let c = 0; c < Math.floor(size * 0.35); c++) {
+          if (colCov(c, rMid0, rMid1) > 0.45) legL = c
+          else if (legL > 0) break
+        }
+      }
+      let legR = size - 1
+      if (closed.includes('R')) {
+        for (let c = size - 1; c > Math.floor(size * 0.65); c--) {
+          if (colCov(c, rMid0, rMid1) > 0.45) legR = c
+          else if (legR < size - 1) break
+        }
+      }
+      const pad = Math.max(2, Math.round(size * 0.04))
+      const inL = Math.min(size - 2, legL + pad), inR = Math.max(inL + 1, legR - pad)
+      let topS = -1, topE = -1
+      if (closed.includes('T')) {
+        for (let r = 0; r < Math.floor(size * 0.50); r++) {
+          if (rowCov(r, inL, inR + 1) > 0.55) { if (topS < 0) topS = r; topE = r }
+          else if (topS >= 0) break
+        }
+        if (topS < 0) return null
+      }
+      let botS = -1, botE = -1
+      if (closed.includes('B')) {
+        for (let r = size - 1; r > Math.floor(size * 0.50); r--) {
+          if (rowCov(r, inL, inR + 1) > 0.55) { if (botS < 0) botS = r; botE = r }
+          else if (botS >= 0) break
+        }
+        if (botS < 0) return null
+      }
+      const legLX = closed.includes('L') ? sx0 + (legL + 1) * dx : sx0
+      const legRX = closed.includes('R') ? sx0 + legR * dx : sx1
+      const wallTopInnerY = topE >= 0 ? sy1 - (topE + 1) * dy : sy1
+      const wallTopOuterY = topS >= 0 ? sy1 - topS * dy : sy1
+      const wallBotInnerY = botE >= 0 ? sy1 - botE * dy : sy0
+      const wallBotOuterY = botS >= 0 ? sy1 - (botS + 1) * dy : sy0
+      if (!(legRX > legLX && wallTopInnerY > wallBotInnerY)) return null
+
+      // Find contours strictly inside the enclosure opening.
+      const innerIdx = []
+      let ix0 = Infinity, iy0 = Infinity, ix1 = -Infinity, iy1 = -Infinity
+      for (let idx = 0; idx < contours.length; idx++) {
+        const pts = contours[idx].light
+        let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity
+        for (let k = 0; k < pts.length; k += 2) {
+          const x = pts[k], y = pts[k + 1]
+          if (x < cx0) cx0 = x; if (x > cx1) cx1 = x
+          if (y < cy0) cy0 = y; if (y > cy1) cy1 = y
+        }
+        if (cx0 >= legLX - 0.15 * stem && cx1 <= legRX + 0.15 * stem &&
+            cy1 <= wallTopOuterY + 0.15 * stem && cy0 >= wallBotOuterY - 0.15 * stem) {
+          innerIdx.push(idx)
+          if (cx0 < ix0) ix0 = cx0; if (cx1 > ix1) ix1 = cx1
+          if (cy0 < iy0) iy0 = cy0; if (cy1 > iy1) iy1 = cy1
+        }
+      }
+      if (!innerIdx.length || innerIdx.length === contours.length) return null
+      // Reject hole-only matches (merged outlines like Regular 啇 where only the 口 counter sits inside).
+      const openW = legRX - legLX, openH = wallTopInnerY - wallBotInnerY
+      if (ix1 - ix0 < 0.30 * openW || iy1 - iy0 < 0.35 * openH) return null
+
+      const ib = [ix0, iy0, ix1, iy1]
+      let [nx0, ny0, nx1, ny1] = ib
+      const gapY = Math.max(0.09 * sh, 1.0 * stem), gapX = Math.max(0.07 * sw, 0.9 * stem)
+      if (closed.includes('T') && sides.top !== null) {
+        if (sides.top) {
+          if (ib[3] < wallTopInnerY - touchTol) ny1 = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.50 * stem)
+        } else if (wallTopInnerY - ib[3] < detachTol) {
+          ny1 = wallTopInnerY - gapY
+          if (!closed.includes('B') && ny1 - ny0 < 0.78 * (ib[3] - ib[1])) {
+            ny0 = Math.max(sy0 + 0.02 * sh, ny1 - 0.78 * (ib[3] - ib[1]))
+          }
+        }
+      }
+      if (closed.includes('B') && sides.bottom !== null) {
+        if (sides.bottom) {
+          if (ib[1] > wallBotInnerY + touchTol) ny0 = Math.max(wallBotOuterY + 0.15 * stem, wallBotInnerY - 0.50 * stem)
+        } else if (ib[1] - wallBotInnerY < detachTol) {
+          ny0 = Math.max(ny0, wallBotInnerY + gapY)
+        }
+      }
+      if (closed.includes('L') && sides.left !== null) {
+        if (sides.left) {
+          if (ib[0] > legLX + touchTol) nx0 = Math.max(sx0 + 0.15 * stem, legLX - 0.50 * stem)
+        } else if (ib[0] - legLX < detachTol) {
+          nx0 = Math.max(nx0, legLX + gapX)
+        }
+      }
+      if (closed.includes('R') && sides.right !== null) {
+        if (sides.right) {
+          if (ib[2] < legRX - touchTol) nx1 = Math.min(sx1 - 0.15 * stem, legRX + 0.50 * stem)
+        } else if (legRX - ib[2] < detachTol) {
+          nx1 = Math.min(nx1, legRX - gapX)
+        }
+      }
+      if (nx0 === ib[0] && ny0 === ib[1] && nx1 === ib[2] && ny1 === ib[3]) continue
+      if (!(nx1 - nx0 > 0.15 * openW && ny1 - ny0 > 0.15 * openH)) return null
+      const sx = (nx1 - nx0) / Math.max(ib[2] - ib[0], 1)
+      const sy = (ny1 - ny0) / Math.max(ib[3] - ib[1], 1)
+      for (const idx of innerIdx) {
+        const c = contours[idx]
+        for (const arr of [c.light, c.heavy]) {
+          for (let k = 0; k < arr.length; k += 2) {
+            arr[k] = nx0 + (arr[k] - ib[0]) * sx
+            arr[k + 1] = ny0 + (arr[k + 1] - ib[1]) * sy
+          }
+        }
+      }
+      changed = true
+    }
+    return changed ? derived(glyph, contours, glyph.box) : null
+  }
+
   /** Apply GA-IDS [@…] contact geometry to placed operand groups (`groups = [outer, inner]` or `[a, b]`). */
   applyContact(op, groups, frameOf, contact) {
     if (!contact || groups.length < 2 || !groups[0]?.length || !groups[1]?.length) return
@@ -11959,8 +12324,9 @@ export class Composer {
       const hasColInk = c => { for (let r = ry0; r <= ry1; r++) if (ink[r * size + c]) return true; return false }
 
       let [nx0, ny0, nx1, ny1] = ib
-      const gapY = Math.max(0.13 * fh, 1.4 * stem)
-      const gapX = Math.max(0.08 * fw, 1.1 * stem)
+      const gapY = Math.max(0.09 * fh, 1.0 * stem)
+      const gapX = Math.max(0.07 * fw, 0.9 * stem)
+      const touchTol = 0.25 * stem, detachTol = 0.40 * stem
 
       if (closed.includes('T') && sides.top !== null) {
         let rInner = -1, rOuter = -1
@@ -11971,8 +12337,8 @@ export class Composer {
         const wallInnerY = rInner >= 0 ? ob[3] - (rInner + 1) * dy : ob[3] - stem
         const wallOuterY = rOuter >= 0 ? ob[3] - rOuter * dy : ob[3]
         if (sides.top) {
-          ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
-        } else {
+          if (ib[3] < wallInnerY - touchTol || ib[3] > wallOuterY) ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
+        } else if (wallInnerY - ib[3] < detachTol) {
           ny1 = wallInnerY - gapY
           if (!closed.includes('B') && ny1 - ny0 < 0.72 * (ib[3] - ib[1])) {
             ny0 = Math.max(ob[1] + 0.04 * oh, ny1 - 0.72 * (ib[3] - ib[1]))
@@ -11987,8 +12353,11 @@ export class Composer {
         }
         const wallInnerY = rInner >= 0 ? ob[3] - rInner * dy : ob[1] + stem
         const wallOuterY = rOuter >= 0 ? ob[3] - (rOuter + 1) * dy : ob[1]
-        if (sides.bottom) ny0 = Math.max(wallOuterY + 0.15 * stem, wallInnerY - 0.50 * stem)
-        else ny0 = Math.max(ny0, wallInnerY + gapY)
+        if (sides.bottom) {
+          if (ib[1] > wallInnerY + touchTol || ib[1] < wallOuterY) ny0 = Math.max(wallOuterY + 0.15 * stem, wallInnerY - 0.50 * stem)
+        } else if (ib[1] - wallInnerY < detachTol) {
+          ny0 = Math.max(ny0, wallInnerY + gapY)
+        }
       }
       if (closed.includes('L') && sides.left !== null) {
         let cInner = -1, cOuter = -1
@@ -11998,8 +12367,11 @@ export class Composer {
         }
         const wallInnerX = cInner >= 0 ? ob[0] + (cInner + 1) * dx : ob[0] + stem
         const wallOuterX = cOuter >= 0 ? ob[0] + cOuter * dx : ob[0]
-        if (sides.left) nx0 = Math.max(wallOuterX + 0.15 * stem, wallInnerX - 0.50 * stem)
-        else nx0 = Math.max(nx0, wallInnerX + gapX)
+        if (sides.left) {
+          if (ib[0] > wallInnerX + touchTol || ib[0] < wallOuterX) nx0 = Math.max(wallOuterX + 0.15 * stem, wallInnerX - 0.50 * stem)
+        } else if (ib[0] - wallInnerX < detachTol) {
+          nx0 = Math.max(nx0, wallInnerX + gapX)
+        }
       }
       if (closed.includes('R') && sides.right !== null) {
         let cInner = -1, cOuter = -1
@@ -12009,9 +12381,13 @@ export class Composer {
         }
         const wallInnerX = cInner >= 0 ? ob[0] + cInner * dx : ob[2] - stem
         const wallOuterX = cOuter >= 0 ? ob[0] + (cOuter + 1) * dx : ob[2]
-        if (sides.right) nx1 = Math.min(wallOuterX - 0.15 * stem, wallInnerX + 0.50 * stem)
-        else nx1 = Math.min(nx1, wallInnerX - gapX)
+        if (sides.right) {
+          if (ib[2] < wallInnerX - touchTol || ib[2] > wallOuterX) nx1 = Math.min(wallOuterX - 0.15 * stem, wallInnerX + 0.50 * stem)
+        } else if (wallInnerX - ib[2] < detachTol) {
+          nx1 = Math.min(nx1, wallInnerX - gapX)
+        }
       }
+      if (nx0 === ib[0] && ny0 === ib[1] && nx1 === ib[2] && ny1 === ib[3]) return
       if (nx1 - nx0 > 0.15 * fw && ny1 - ny0 > 0.15 * fh) {
         const nextBox = [nx0, ny0, nx1, ny1]
         for (const p of inner) p.target = targetFor(p, mapped(drawnBox(p), ib, nextBox))

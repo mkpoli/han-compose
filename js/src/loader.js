@@ -10,7 +10,7 @@ import { collectYaoHosts } from './yao-surgical.js'
 // fetched once a page; a gzipped one (the export writes them so) is unpacked with DecompressionStream.
 import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
-import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
+import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasGA, hasKanaStack, keyOf, leafCutChar, stripGA, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
@@ -317,6 +317,10 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
+  if (Array.isArray(tree) && hasGA(tree)) {
+    const bareKey = keyOf(stripGA(tree))
+    if (!bareKey.includes(EMPTY)) out.push(bareKey)
+  }
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)
   const bird = !separate && birdChainChar(tree)

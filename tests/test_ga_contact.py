@@ -143,3 +143,63 @@ def test_python_apply_contact_geometry() -> None:
     c._apply_contact("⿰", [[p_l2], [p_r2]], frame, parse_contact_modifier("c:0-1"))
     assert float(p_r2.contours()[1][:, 0].min()) <= 265
 
+
+def test_python_native_satisfies_ga_contact() -> None:
+    tree_ct = compose.parse("⿳亠丷⿵[@ct]冂古")
+    tree_c0 = compose.parse("⿳亠丷⿵[@c0]冂古")
+    assert compose.has_ga(tree_ct)
+    assert compose.key(compose.strip_ga(tree_ct)) == "⿳亠丷⿵冂古"
+
+    touching_di = _rect_part([
+        (470, 820, 530, 920), (180, 760, 820, 820),
+        (320, 620, 380, 720), (620, 620, 680, 720),
+        (140, 0, 200, 560), (800, 0, 860, 560), (140, 500, 860, 560),
+        (470, 240, 530, 540), (300, 340, 700, 400), (320, 60, 680, 240),
+    ])
+    detached_di = _rect_part([
+        (470, 820, 530, 920), (180, 760, 820, 820),
+        (320, 620, 380, 720), (620, 620, 680, 720),
+        (140, 0, 200, 560), (800, 0, 860, 560), (140, 500, 860, 560),
+        (470, 220, 530, 420), (300, 300, 700, 350), (320, 60, 680, 220),
+    ])
+
+    class _FakeFont:
+        stem = ((60.0, 60.0), (60.0, 60.0))
+
+    c = compose.Composer.__new__(compose.Composer)
+    c.font = _FakeFont()
+    assert c._native_satisfies_ga(touching_di, tree_ct) is True
+    assert c._native_satisfies_ga(touching_di, tree_c0) is False
+    assert c._native_satisfies_ga(detached_di, tree_c0) is True
+    assert c._native_satisfies_ga(detached_di, tree_ct) is False
+
+    # In-place adjustment keeps top/frame contours bit-for-bit identical while shifting inner 古.
+    adj_c0 = c._adjust_native_ga(touching_di, tree_c0)
+    assert adj_c0 is not None
+    assert (adj_c0.contours[0].light == touching_di.contours[0].light).all()
+    assert float(adj_c0.contours[7].light[:, 1].max()) < float(touching_di.contours[7].light[:, 1].max()) - 30
+
+    adj_ct = c._adjust_native_ga(detached_di, tree_ct)
+    assert adj_ct is not None
+    assert (adj_ct.contours[0].light == detached_di.contours[0].light).all()
+    assert float(adj_ct.contours[7].light[:, 1].max()) > float(detached_di.contours[7].light[:, 1].max()) + 40
+
+    # Broad ceiling contact (wide inner rect overlapping ceiling) must classify as touching, not detached.
+    broad_touch = _rect_part([
+        (100, 0, 160, 800), (840, 0, 900, 800), (100, 740, 900, 800),
+        (220, 200, 780, 780),
+    ])
+    assert c._native_satisfies_ga(broad_touch, compose.parse("⿵[@ct]冂古")) is True
+    assert c._native_satisfies_ga(broad_touch, compose.parse("⿵[@c0]冂古")) is False
+
+    # Nested enclosure inside an outer enclosure must not bypass contact via the outer wall.
+    assert c._native_satisfies_ga(detached_di, compose.parse("⿵冂⿵[@c0]冂丨")) is False
+
+    # Overshoot above ceiling is still clamped back inside ceiling on [@ct].
+    frame_part = _rect_part([(100, 0, 160, 800), (840, 0, 900, 800), (100, 740, 900, 800)])
+    over_part = _rect_part([(300, 100, 700, 900)])
+    p_outer = compose.Placed(frame_part, frame_part.box, frame_part.box, native=1.0, origin="glyph 冂")
+    p_inner = compose.Placed(over_part, over_part.box, over_part.box, native=1.0, origin="glyph 古")
+    c._apply_contact("⿵", [[p_outer], [p_inner]], (0.0, 0.0, 1000.0, 1000.0), parse_contact_modifier("ct"))
+    assert p_inner.target[3] < 800.0
+

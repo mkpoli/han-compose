@@ -9,7 +9,7 @@ import {
   parseDescription,
   writeDescription,
 } from '../src/tree.js'
-import { Composer, keyOf } from '../src/compose.js'
+import { Composer, hasGA, keyOf, stripGA } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
 import { pathRings, pointsBox, union } from '../src/geometry.js'
 import { character, files, shards } from './fixtures/small-export.js'
@@ -167,5 +167,53 @@ describe('GA-IDS contact geometry', () => {
     expect(text).toContain('never_strip_explicit: true')
     expect(text).toContain('⿳亠丷⿵[@ct]冂古')
     expect(text).toContain('⿳亠丷⿵[@c0]冂古')
+  })
+
+  it('preserves bare native glyph when it already satisfies [@ct] or [@c0] and matches bare proportions otherwise', async () => {
+    const c = new Composer((await (async () => { const s = source(); await compose(s, '⿵冂古'); return s.store() })()))
+    const treeCt = c.parse('⿳亠丷⿵[@ct]冂古')
+    expect(hasGA(treeCt)).toBe(true)
+    expect(keyOf(stripGA(treeCt))).toBe('⿳亠丷⿵冂古')
+
+    // Synthetic touching 啇: 亠 + 丷 + 冂(y=0..560) with 古 stem reaching up to 冂 ceiling (y=520..560).
+    const touchingDi = character('啇', [
+      [470, 820, 530, 920], [180, 760, 820, 820],
+      [320, 620, 380, 720], [620, 620, 680, 720],
+      [140, 0, 200, 560], [800, 0, 860, 560], [140, 500, 860, 560],
+      [470, 240, 530, 540], [300, 340, 700, 400], [320, 60, 680, 240],
+    ])
+    // Synthetic detached 啇: same 冂(y=0..560), but 古 stem stops at y=420 (80u gap below ceiling at y=500).
+    const detachedDi = character('啇', [
+      [470, 820, 530, 920], [180, 760, 820, 820],
+      [320, 620, 380, 720], [620, 620, 680, 720],
+      [140, 0, 200, 560], [800, 0, 860, 560], [140, 500, 860, 560],
+      [470, 220, 530, 420], [300, 300, 700, 350], [320, 60, 680, 220],
+    ])
+    const withDi = di => {
+      const data = {
+        ...fixtureData,
+        'identity.json': JSON.stringify({ characters: '啇', sequences: '⿳亠丷⿵冂古', e: { '⿳亠丷⿵冂古': '啇' } }),
+        ...shards('g', [['啇', { ...di, s: '⿳亠丷⿵冂古' }], ['⿳亠丷⿵冂古', { e: '啇' }]]),
+      }
+      return createSource(async name => data[name] === undefined ? null : Uint8Array.from(Buffer.from(data[name])).buffer)
+    }
+
+    // Touching native 啇: [@ct] preserves bare glyph 啇 untouched; [@c0] adjusts only inner 古 in place.
+    const bareT = await compose(withDi(touchingDi), '啇')
+    const ctOnT = await compose(withDi(touchingDi), '⿳亠丷⿵[@ct]冂古')
+    const c0OnT = await compose(withDi(touchingDi), '⿳亠丷⿵[@c0]冂古')
+    expect(ctOnT.origins).toEqual(['glyph 啇'])
+    expect(ctOnT.d).toBe(bareT.d)
+    expect(c0OnT.origins).toEqual(['glyph 啇'])
+    expect(c0OnT.d).not.toBe(bareT.d)
+
+    // Detached native 啇: [@c0] preserves bare glyph 啇 untouched; [@ct] adjusts only inner 古 in place.
+    const bareD = await compose(withDi(detachedDi), '啇')
+    const c0OnD = await compose(withDi(detachedDi), '⿳亠丷⿵[@c0]冂古')
+    const ctOnD = await compose(withDi(detachedDi), '⿳亠丷⿵[@ct]冂古')
+    expect(c0OnD.origins).toEqual(['glyph 啇'])
+    expect(c0OnD.d).toBe(bareD.d)
+    expect(ctOnD.origins).toEqual(['glyph 啇'])
+    expect(ctOnD.d).not.toBe(bareD.d)
   })
 })
