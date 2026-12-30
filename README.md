@@ -31,6 +31,10 @@ from a designed glyph. A side-by-side pair overlaid on a part with one stem down
 is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
 〾 draws its operand as it is.
 
+An angle after ⿿ turns the operand by that many degrees clockwise, as in ⿿[90]足 and ⿿[-90]足; ⿿ alone
+and ⿿[±180] are the half-turn. The notation is 鹏鹏喵's (对于⿿这一IDS的补充, V1.0.2, 2024-07-02), whose
+slides draw 90 clockwise without naming a direction.
+
 A number after ⿴ ⿵ ⿶ ⿷ ⿼ names the gap of the frame to fill, from 0, as in ⿴[1]日丶. ⿵ and ⿶ count
 columns from the left, each from the top; ⿷ and ⿼ count rows from the top, each from the left; ⿴
 counts columns from the top, with the middle one first where there are three or more. The order for ⿴,
