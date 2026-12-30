@@ -27,8 +27,9 @@ export declare function standing(p: any): {
 /** Whether a part carries a weight; one turned between the axes has taken it into its outlines.
  *  @param {any} p */
 export declare const isWeighted: (p: any) => boolean;
-/** Neighbours kept apart, `[axis, first, second]`, once `parts` are turned: they stand along the other axis,
- *  the first on the left or above, whatever mirrors lie between. Between the axes no gap is kept.
+/** Neighbours kept apart, `[axis, first, second]`, the first on the left or above, once `parts` are turned by
+ *  `angle`, or mirrored left to right (`angle` 0). A quarter turn stands them along the other axis; between
+ *  the axes no gap is kept.
  *  @param {[number, any[], any[]][]} spaced @param {any[]} parts @param {number} angle @returns {[number, any[], any[]][]} */
 export declare function turnedSpacing(spaced: [number, any[], any[]][], parts: any[], angle: number): [number, any[], any[]][];
 /** `balance` with every turned part shown to it upright: a stem lying down keeps a stem's width.

@@ -150,7 +150,8 @@ export declare class Composer {
     interlocked: any[];
     joints: any[];
     /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
-    fallen: WeakSet<object>;
+    touched: WeakSet<object>;
+    fallen: WeakSet<WeakKey>;
     sweeps: any[];
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
     carried: number;
@@ -2048,6 +2049,45 @@ export declare class Composer {
         whole: any;
         held: boolean;
     } | null): any[] | null;
+    /** 𠀃 for a face without it: the face's own 且 with its rooms opened into one, or null where 且 is excluded
+     *  or not drawn as one outline round its rooms. */
+    standFrame(region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
+    /** Bare bars that run from leg to leg of the frame round them (`JOINED_BARS`), evenly under its top bar, or
+     *  null for any other enclosure. Each starts and ends in the middle of a leg at its own height, so that
+     *  it meets a slanted leg too. */
+    joinedBars(op: any, children: any, region: any): any[] | null;
+    /** 月 under 𠂇: as low as the ⺝ of 有, its swept leg beginning beside the sweep of 𠂇. */
+    seatMoon(frame: any, moon: any, leg: any): void;
+    /** 甚: the legs of 艹 with 二 between them stand on the bar of the 匸 or 匚 right under it, which reaches out
+     *  on both sides. Null for any other node. */
+    grassOnBar(node: any, children: any, region: any): any[] | null;
+    /** `node` laid out from its parts, never as one piece out of a character that holds it whole. */
+    apart(node: any, region: any): any;
+    /** The body of 具 and 眞 in a stack: 三 in 冂 with a 一 right under it, whose legs stand on that bar. The frame
+     *  is the face's 𠀃 without the ends of its base, which has no hook and leaves the bar its reach on both
+     *  sides. Null for any other node, or where the face has no such frame. */
+    barredStand(node: any, children: any, region: any, atRoot: any): any[] | null;
+    /** 艹 with its bar raised to leave room between its stems, or null where the face draws none. A face that
+     *  writes 艹 as two crosses lends its 卄, which has one bar. */
+    raisedGrass(region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
+    /** An enclosure whose inner part starts on the frame (`TOUCHING`) or, at the foot of what 冂 holds, is a 丅
+     *  whose bar runs from leg to leg (鬲), laid out as any other and then drawn out to the middle of the leg it
+     *  meets; null for any other node. */
+    touchingInner(node: any, children: any, region: any, atRoot: any): any;
     /** 𠕁 for a face without it: two stems hung in a frame whose one bar ends at the legs, which fill `region`. */
     heldFrame(region: any): any[] | null;
     /** ⿻火丷 / ⿻丷火 (癶-like variant in 𧔶, ⿱⿻火丷豆, ⿱⿻火丷目): central 人 arch flanked by
