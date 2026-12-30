@@ -7,7 +7,7 @@ import { derived, partOf, joinedDrawing, mapped, partInk, placed, union } from '
 
 // HanziKanji, 2025-09-28, CC0. The two turns of 弓 form the top and right of the enclosure.
 // https://commons.wikimedia.org/wiki/File:⿴⿻弓𠃊⿴囗⿻⿰丿丿丶.png
-const bowFrame = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
+export const bowFrame = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
 
 function bowCells(style) {
   const fang = style === 'fangsong', sans = style === 'sans'

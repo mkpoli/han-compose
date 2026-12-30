@@ -8,6 +8,8 @@ import { character, files, records, shardOf, shards } from './fixtures/small-exp
 import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
 // Kureedo Full (SIL OFL, export ce3eaafda8f9) supplies separate strokes.
 import pen from './fixtures/jyu-pen.json' with { type: 'json' }
+// Stroke outlines from the six composer exports c66fb03, bdfd736 and bb67056 (docs/licensing.md).
+import frames from './fixtures/bow-frame.json' with { type: 'json' }
 import { Composer, designedSources } from '../src/compose.js'
 import { containsSpecimen, specimenFor } from '../src/specimen-parts.js'
 
@@ -178,26 +180,39 @@ it('keeps the empty lower slot clear of the Pen writing tip', async () => {
   }
 })
 
-it('fits the three crossing strokes inside 囗 below both turns of 弓 (#1053)', async () => {
-  const sequence = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
-  const donors = [...'𠃍一丨𠃊囗㇒丶弓丿'].map(ch => [ch, character(ch, [[0, 0, 800, 800]])])
-  const data = { ...files, ...shards('g', donors) }
-  const src = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
-  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+function connected(mask, size) {
+  const ink = mask.slice()
+  const stack = [ink.findIndex(Boolean)]
+  if (stack[0] < 0) return false
+  while (stack.length) {
+    const i = stack.pop()
+    if (!ink[i]) continue
+    ink[i] = 0
+    for (const j of [i - size, i + size, i - 1, i + 1]) if (ink[j]) stack.push(j)
+  }
+  return !ink.some(Boolean)
+}
+
+for (const [fontStyle, donors] of Object.entries(frames)) {
+  it(`closes both turns of 弓 around 囗 in ${fontStyle} (#1053)`, async () => {
+    const sequence = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
+    const data = { ...files, ...shards('g', Object.entries(donors)) }
+    const src = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
+    const preview = await sketch(src, sequence, { fontStyle })
     const drawing = await compose(src, sequence, { fontStyle, separate: true })
     expect(drawing.parts).toHaveLength(6)
     const [bow, foot, box, ...strokes] = drawing.parts
     expect(bow.origin).toBe('components 𠃍一丨𠃍')
-    const [x, y, w, h] = box.box
-    expect(w).toBeGreaterThan(foot.box[2] * 0.6)
-    expect(h).toBeGreaterThan(foot.box[3] * 0.4)
-    for (const { box: [l, t, width, height] } of strokes) {
-      expect(l).toBeGreaterThan(x)
-      expect(t).toBeGreaterThan(y)
-      expect(l + width).toBeLessThan(x + w)
-      expect(t + height).toBeLessThan(y + h)
-    }
+    expect(preview.map(p => p.box)).toEqual(drawing.parts.map(p => p.box))
+    expect(box.box[2]).toBeGreaterThan(foot.box[2] * 0.6)
+    expect(box.box[3]).toBeGreaterThan(foot.box[3] * 0.4)
+    const mask = parts => pathMask(parts.map(p => p.d).join(''), 512)
+    const frame = mask([bow, foot]), inner = mask([box]), crossing = mask(strokes)
+    expect(connected(mask([bow]), 512)).toBe(true)
+    expect(connected(frame, 512)).toBe(true)
+    expect(connected(crossing, 512)).toBe(true)
+    expect(inner.some((v, i) => v && (frame[i] || crossing[i]))).toBe(false)
     const whole = await compose(src, sequence, { fontStyle })
     expect(whole.d).toBe(drawing.d)
-  }
-})
+  })
+}
