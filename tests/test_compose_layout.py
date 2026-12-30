@@ -109,7 +109,7 @@ def learned_composer(monkeypatch, boxes):
     c.layout = SimpleNamespace(ops=("⿰", "⿱", "⿸"), predict=predict, saw=lambda *args: True)
     source = SimpleNamespace(box=(0, 0, 20, 40))
     monkeypatch.setattr(c, "_host", lambda op, i, *args, **kwargs:
-                        (SimpleNamespace(char=f"host{i}", whole=True, pieces=[source]), 0))
+                        (SimpleNamespace(char=f"host{i}", whole=True, left="", pieces=[source]), 0))
     monkeypatch.setattr(c, "ink", lambda *args: 1.0)
     monkeypatch.setattr(c, "_space", lambda *args: calls.append("space"))
     monkeypatch.setattr(c, "_pair_horizontal_donors", lambda *args: None)
