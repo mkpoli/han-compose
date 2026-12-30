@@ -359,6 +359,7 @@ const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layo
 // with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
   const cuts = new Map()
+  if (donors.includes('古')) cuts.set('古', ['designed-cuts'])
   if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
   if (donors.includes('㇉')) {
     if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
@@ -487,7 +488,9 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
   const keys = [...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description)]
-  const disableRules = await loadDrawing(source, tree, keys, [...designedSources(tree, fontStyle)], exclude)
+  const donors = [...designedSources(tree, fontStyle)]
+  if (separate && layout !== 'cells' && description === '⿱十口') donors.push('古')
+  const disableRules = await loadDrawing(source, tree, keys, donors, exclude)
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false

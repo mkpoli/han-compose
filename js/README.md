@@ -354,7 +354,15 @@ The FangSong 龰 in the 唯吾知足 ligature follows the lower stroke of 足 in
 
 For ⿴口도 and ⿴囗도, each face encloses 도 in its own 囗 frame from characters such as 國, 圖, and 園, pairing FangSong, Regular, and Pen with Gowun Batang. [Gowun Batang source](https://github.com/yangheeryu/Gowun-Batang) · [SIL Open Font License 1.1](../data/licences/OFL-GowunBatang.txt)
 
-For the IDS of 爨, the four groups in `src/cuan-forms.json` follow the parent glyph’s own outlines in Zhuque Fangsong 0.212, TW-Kai and Kureedo Full. They retain the left and right hands as one editable operand. [Font sources and licenses](../docs/licensing.md)
+The crown ⿱⿴𦥑同冖 uses the first three groups of the face’s own 爨 in `src/cuan-forms.json`. The hands remain one editable operand. [IRG N2978, UCV 321, 2026-10-20, p. 161](https://www.unicode.org/irg/docs/n2978-Complete.pdf#page=161) lists the three forms of 同 in this position.
+
+| Interior | Faces |
+| --- | --- |
+| 一口 | Woodblock, Fangsong |
+| 一コ | Sans, Serif, Pen Writing |
+| 〒 | Regular |
+
+[Font sources and licenses](../docs/licensing.md)
 
 The FangSong form of 貭 uses the joined upper body of 盾 and the feet of 貝 from Zhuque Fangsong 0.212, © 2023 JadeFoci, SIL OFL 1.1. [Font source and license](../docs/licensing.md)
 

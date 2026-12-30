@@ -1596,6 +1596,23 @@ const huiSides = node => {
 const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
 export const huiKin = key => /^⿲彳[⿱⿳]山/.test(key) ? HUI_KIN : []
 
+// Native 古 divides at the two points where the stem meets the top of 口.
+// The brush faces share one outside contour. The counter stays with the mouth.
+const GU_CUTS = {
+  // Sans
+  'fd80c2e31bd4b18be5cb9576192a648e0b13105c86e57ef59976c13187c57b7f': [[0, 2], [1, 3]],
+  // Serif
+  '3427de5193507e2ef7e4b9dfe0dc2ab23bf772c7c7eec44f347720afa5bf2c75': [[0, 1], [2, 3, 4]],
+  // Woodblock
+  '776fcf276c40bdfdab00b0124ef67f9f930b972f259d22cfcbe42e03438c1bc5': [[[[0, 6, 20]]], [[[0, 20, 24], [0, 0, 6]], 1]],
+  // Fangsong
+  'f95a1784fbadfb7e0ba78753eeef30ec81bf047ec219bfe2f68e95ea1b0b5264': [[[[0, 9, 46]]], [[[0, 46, 69], [0, 0, 9]], 1]],
+  // Regular
+  'e4681a2d1183909196ff8624492a822ab57658f3a6ed262a169fc16b5eeb9779': [[[[0, 68, 82], [0, 0, 33]]], [[[0, 33, 68]], 1]],
+  // Pen Writing
+  '6e46a5fcdb43f3a7a3bd5f1e109b9c3144f52a426266669a002f6d6d29d6bc6e': [[[[0, 8, 31]]], [[[0, 31, 43], [0, 0, 8]], 1]],
+}
+
 // Faces whose 徽 fuses 一 with its neighbours, by outline digest: the contour sections of
 // 彳, 山, 糸 and 攵. A bare number is a whole contour; a list of sections closes into one.
 const HUI_CUTS = {
@@ -2119,7 +2136,7 @@ export const designedSources = (tree, style = 'sans') => {
       out.add('八')
       for (const donor of TOP_ER_DONORS) out.add(donor.char)
     }
-    if (Object.hasOwn(cuanForms, style) && keyOf(node) === '⿱⿱⿴𦥑同冖𤍾') out.add('爨')
+    if (isCuanOrHead(node)) out.add('爨')
     if (node[0] === '⿴' && node[1] === '𦥑') {
       for (const donor of ['興', '輿', '舉', '譽']) out.add(donor)
     }
@@ -2257,6 +2274,9 @@ const DRAGON_LEFT = {
  *  own glyph. */
 /** The most a stroke running along a row or a stack may be thick, as a share of its length. */
 const ACROSS_THICK = 0.3
+const isCuanOrHead = node => Array.isArray(node) && node[0] === '⿱' && !node.note &&
+  ((node[2] === '冖' && keyOf(node[1]) === '⿴𦥑同') || (node[2] === '𤍾' && keyOf(node[1]) === '⿱⿴𦥑同冖'))
+
 /** The styles whose bundled stand-ins are sans outlines. */
 const BRUSH_STYLES = new Set(['woodblock', 'regular', 'pen-writing'])
 /** How many of a character's cuts for a place are tried for a foot to cut away. */
@@ -3701,6 +3721,27 @@ export class Composer {
     return this.laoDonor('考')?.upper ?? null
   }
 
+  /** Use one transform for both editable sides of the joint, within the original stack's ink. */
+  joinGu(parts) {
+    if (!this.ruleOn('designed-cuts') || ['十', '口', '古'].some(ch => this.excluded(ch) || this.forced(ch))) return
+    const record = this.glyphRecord('古')
+    const cuts = record?.v === 1 && GU_CUTS[outlineDigest(record.p)]
+    if (!cuts) return
+    const glyph = partOf(record)
+    const native = this.place(glyph, this.face, this.ink('古'), 'host 古')
+    if (this.weighted) this.balance([native])
+    else if (this.staticFace) this.staticBalance([native])
+    const ink = group => union(groupRings(group, 32).map(pointsBox))
+    const target = mapped(native.target, ink([native]), ink(parts))
+    const hostPlacement = { source: native.source, target }
+    for (const [i, sections] of cuts.entries()) {
+      const piece = sections.every(Number.isInteger) ? cutContours(glyph, sections)
+        : derived(glyph, sections.map(c => Array.isArray(c) ? contourSections(glyph.contours, ...c) : glyph.contours[c]))
+      parts[i] = { ...placed(piece, piece.box, mapped(piece.box, native.source, target), native.native, native.origin, native.weight),
+        hostPlacement, fixed: true, leaf: parts[i].leaf }
+    }
+  }
+
   /** Both editable components of a native 耂 compound, with its joined strokes partitioned. */
   laoDonor(char) {
     if (this.excluded(char) || this.excluded('耂')) return null
@@ -4395,6 +4436,7 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
+      if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
       clearHookContacts(this, out)
@@ -6473,11 +6515,12 @@ export class Composer {
     return [frame, { ...placed(syllable, syllable.box, inside, partInk(syllable), native ? 'glyph 도' : 'Gowun Batang 도', weight), fixed: true }]
   }
 
-  /** The two hands, 同, the cover and the lower body as drawn in the face's own 爨. */
+  /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
   cuanParts(node, region, atRoot) {
-    if (!Array.isArray(node) || node[0] !== '⿱' || node[2] !== '𤍾' ||
-        keyOf(node[1]) !== '⿱⿴𦥑同冖' || !Object.hasOwn(cuanForms, this.fontStyle) ||
-        ['爨', '𦥑', '同', '冖', '𤍾'].some(ch => this.excluded(ch))) return null
+    if (!isCuanOrHead(node) || !Object.hasOwn(cuanForms, this.fontStyle)) return null
+    const head = node[2] === '冖'
+    const names = head ? ['𦥑', '同', '冖'] : ['𦥑', '同', '冖', '𤍾']
+    if (this.excluded('爨') || names.some(ch => this.excluded(ch))) return null
     const form = cuanForms[this.fontStyle], record = this.glyphRecord('爨')
     if (record) {
       if (outlineDigest(record.p) !== form.digest) return null
@@ -6487,11 +6530,18 @@ export class Composer {
       if (this.fontStyle !== 'pen-writing' || fonts?.['KureedoFull-Regular.ttf'] !==
           '737f04de3b2b222664b5386628b0a15b009c7dd69086a1050dac0e507117c5d6') return null
     }
-    const frame = atRoot ? this.C.face : record?.b ?? union(form.groups.map(group => group.b))
-    return form.groups.map((g, i) => {
-      const part = partOf(g)
-      return { ...placed(part, part.box, mapped(part.box, frame, region), partInk(part),
-        '爨 ' + ['𦥑', '同', '冖', '𤍾'][i]), fixed: true }
+    const groups = form.groups.slice(0, names.length)
+    const frame = head ? union(groups.map(group => group.b))
+      : atRoot ? this.C.face : record?.b ?? union(groups.map(group => group.b))
+    const target = head ? fitted(frame, region, 1.55) : region
+    return groups.map((g, i) => {
+      // The brush cuts include tiny joins with the lower body under 冖. They stand
+      // alone when that body is absent. The cover itself is the first contour.
+      const glyph = partOf(g)
+      const part = head && i === 2 && ['fangsong', 'regular', 'pen-writing'].includes(this.fontStyle)
+        ? derived(glyph, [glyph.contours[0]]) : glyph
+      return { ...placed(part, part.box, mapped(part.box, frame, target), partInk(part),
+        '爨 ' + names[i]), fixed: true }
     })
   }
 
