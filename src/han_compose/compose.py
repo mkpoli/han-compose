@@ -4880,6 +4880,22 @@ class Composer:
     def _native_shapes(self, ranked: list[tuple[tuple, Host, int]]) -> list[tuple[tuple, Host, int]]:
         """Reject a fallback cut missing structure or carrying a detached bar absent from native cuts.
         A finer mask catches the horizontal taken from 鬲 into 羔 in 𩱋 and missing parts like 宀 in 𦈅."""
+        own_rows = [row for row in ranked if self.font.own(row[1].char)]
+        if len(own_rows) == 1:
+            _, host, i = own_rows[0]
+            piece = host.pieces[i]
+            ref = self.font.glyph(host.operand(i)) if hasattr(host, "operand") else None
+            if ref is not None and len(ref.contours) == 1 and len(piece.contours) > 1:
+                boxes = [c.box for c in piece.contours]
+                main = max(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+                main_area = (main[2] - main[0]) * (main[3] - main[1])
+                if any(
+                    b is not main
+                    and (b[2] - b[0]) * (b[3] - b[1]) < 0.12 * main_area
+                    and max(0.0, min(b[2], main[2]) - max(b[0], main[0])) < 0.25 * max(b[2] - b[0], 1.0)
+                    for b in boxes
+                ):
+                    ranked = [row for row in ranked if row is not own_rows[0]]
         native = [_square(host.pieces[i], 64) for _, host, i in ranked if self.font.own(host.char)]
         if not native or all(self.font.own(host.char) for _, host, _ in ranked):
             return ranked
@@ -6255,6 +6271,7 @@ class Composer:
                     target[axis], target[axis + 2] = (region[axis] + region[axis + 2] - target[axis + 2],
                                                        region[axis] + region[axis + 2] - target[axis])
                 item.target = tuple(target)
+            self._spaced = turned_spacing(self._spaced, out, 0 if op == "⿾" else 180)
             return out
         if op == SUBTRACT:
             first = children[0]

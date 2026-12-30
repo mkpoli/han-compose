@@ -9649,6 +9649,23 @@ export class Composer {
         && !C.COMBINING_PLACES.includes(place) && !C.ENCLOSING_PLACES.includes(place)
         && !place.startsWith('⿻') && !this.excluded(written) && this.own(written)) {
       const ref = this.glyph(written)
+      if (ref?.contours.length === 1) {
+        const ownRows = ranked.filter(r => r[1].record.v === 1)
+        if (ownRows.length === 1 && ownRows[0][1].piece.contours.length > 1) {
+          // A lone native cut of a single-contour glyph carrying a small detached speck at its
+          // outer edge (e.g. Regular 䲪's 大 carrying a fragment of 鳥) has no peers to vouch for it.
+          const boxes = ownRows[0][1].piece.contours.map(c => pointsBox(c.light))
+          const main = boxes.reduce((a, b) => (b[2] - b[0]) * (b[3] - b[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? b : a)
+          const mainArea = (main[2] - main[0]) * (main[3] - main[1])
+          const hasStray = boxes.some(b => {
+            if (b === main) return false
+            const bw = b[2] - b[0], bh = b[3] - b[1]
+            const overlapX = Math.max(0, Math.min(b[2], main[2]) - Math.max(b[0], main[0]))
+            return bw * bh < 0.12 * mainArea && overlapX < 0.25 * Math.max(bw, 1)
+          })
+          if (hasStray) ranked = ranked.filter(row => row !== ownRows[0])
+        }
+      }
       if (ref?.contours.length && !ref.contours[0]?.width) {
         const refMask = square(ref, 64), refTotal = count(refMask)
         if (refTotal > 0) {
@@ -14380,6 +14397,7 @@ export class Composer {
     this.standOnYen(child, out)
     const about = [(region[0] + region[2]) / 2, (region[1] + region[3]) / 2]
     for (const p of out) p.flips = [...p.flips ?? [], { x: true, y: op === ROTATE, about }]
+    this.spaced = turnedSpacing(this.spaced, out, op === ROTATE ? 180 : 0)
     return out
   }
 
