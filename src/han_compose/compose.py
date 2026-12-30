@@ -5200,6 +5200,9 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
+            if op == "⿵" and not isinstance(node, Noted) and outer == "冂" and inner == "〒":
+                if "一" not in self.exclude and "丅" not in self.exclude and self.font.has("一") and self.font.has("丅"):
+                    return ("⿵", "冂", ("⿱", "一", "丅"))
             if op == "⿵" and not isinstance(node, Noted):
                 filled: tuple[Node, Node] | None = None
                 if isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿵" and not isinstance(outer, Noted):

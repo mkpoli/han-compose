@@ -2180,6 +2180,10 @@ export const designedSources = (tree, style = 'sans') => {
       for (const donor of TOP_ER_DONORS) out.add(donor.char)
     }
     if (isCuanOrHead(node)) out.add('爨')
+    if (Array.isArray(node) && !node.note && node[0] === '⿵' && node[1] === '冂' && node[2] === '〒') {
+      out.add('一')
+      out.add('丅')
+    }
     if (node[0] === '⿴' && node[1] === '𦥑') {
       for (const donor of ['興', '輿', '舉', '譽']) out.add(donor)
     }
@@ -2321,8 +2325,31 @@ const DRAGON_LEFT = {
  *  own glyph. */
 /** The most a stroke running along a row or a stack may be thick, as a share of its length. */
 const ACROSS_THICK = 0.3
-const isCuanOrHead = node => Array.isArray(node) && node[0] === '⿱' && !node.note &&
-  ((node[2] === '冖' && keyOf(node[1]) === '⿴𦥑同') || (node[2] === '𤍾' && keyOf(node[1]) === '⿱⿴𦥑同冖'))
+const CUAN_TONG_FORMS = new Map([
+  ['同', 'native'],
+  ['⿵冂⿱一口', '一口'],
+  ['⿵冂⿱一コ', '一コ'],
+  ['⿵冂〒', '〒'],
+  ['⿵冂⿱一丅', '〒'],
+])
+const NATIVE_CUAN_TONG = {
+  sans: '一コ',
+  serif: '一コ',
+  woodblock: '一口',
+  fangsong: '一口',
+  regular: '〒',
+  'pen-writing': '一コ',
+}
+/** @param {any} node */
+function cuanTongNode(node) {
+  if (!Array.isArray(node) || node.note || node[0] !== '⿱') return null
+  const head = node[2] === '冖'
+  const holder = head ? node[1] : node[2] === '𤍾' && Array.isArray(node[1]) && !node[1].note && node[1][0] === '⿱' && node[1][2] === '冖' ? node[1][1] : null
+  if (!Array.isArray(holder) || holder.note || holder[0] !== '⿴' || holder[1] !== '𦥑') return null
+  const kind = CUAN_TONG_FORMS.get(keyOf(holder[2]))
+  return kind ? { head, inner: holder[2], kind } : null
+}
+const isCuanOrHead = node => Boolean(cuanTongNode(node))
 
 /** The styles whose bundled stand-ins are sans outlines. */
 const BRUSH_STYLES = new Set(['woodblock', 'regular', 'pen-writing'])
@@ -6631,12 +6658,16 @@ export class Composer {
     return [frame, { ...placed(syllable, syllable.box, inside, partInk(syllable), native ? 'glyph 도' : 'Gowun Batang 도', weight), fixed: true }]
   }
 
-  /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
+  /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161), or draw an explicit
+   *  UCV 321 interior variant (一口, 一コ, 〒/⿱一丅) inside the same 爨 crown frame. */
   cuanParts(node, region, atRoot) {
-    if (!isCuanOrHead(node) || !Object.hasOwn(cuanForms, this.fontStyle)) return null
-    const head = node[2] === '冖'
+    const spec = cuanTongNode(node)
+    if (!spec || !Object.hasOwn(cuanForms, this.fontStyle)) return null
+    const { head, inner, kind } = spec
+    const useNativeTong = kind === 'native' || kind === NATIVE_CUAN_TONG[this.fontStyle]
     const names = head ? ['𦥑', '同', '冖'] : ['𦥑', '同', '冖', '𤍾']
-    if (this.excluded('爨') || names.some(ch => this.excluded(ch))) return null
+    if (this.excluded('爨') || ['𦥑', '冖', ...(head ? [] : ['𤍾'])].some(ch => this.excluded(ch))) return null
+    if (useNativeTong && this.excluded('同')) return null
     const form = cuanForms[this.fontStyle], record = this.glyphRecord('爨')
     if (record) {
       if (outlineDigest(record.p) !== form.digest) return null
@@ -6650,15 +6681,25 @@ export class Composer {
     const frame = head ? union(groups.map(group => group.b))
       : atRoot ? this.C.face : record?.b ?? union(groups.map(group => group.b))
     const target = head ? fitted(frame, region, 1.55) : region
-    return groups.map((g, i) => {
+    const out = []
+    for (let i = 0; i < groups.length; i++) {
+      if (i === 1 && !useNativeTong) {
+        const tongBox = mapped(groups[1].b, frame, target)
+        const tongTree = kind === '〒' ? ['⿵', '冂', ['⿱', '一', '丅']] : inner
+        const drawn = this.node(tongTree, tongBox)
+        if (!drawn?.length) return null
+        out.push(...drawn)
+        continue
+      }
       // The brush cuts include tiny joins with the lower body under 冖. They stand
       // alone when that body is absent. The cover itself is the first contour.
-      const glyph = partOf(g)
+      const glyph = partOf(groups[i])
       const part = head && i === 2 && ['fangsong', 'regular', 'pen-writing'].includes(this.fontStyle)
         ? derived(glyph, [glyph.contours[0]]) : glyph
-      return { ...placed(part, part.box, mapped(part.box, frame, target), partInk(part),
-        '爨 ' + names[i]), fixed: true }
-    })
+      out.push({ ...placed(part, part.box, mapped(part.box, frame, target), partInk(part),
+        '爨 ' + names[i]), fixed: true })
+    }
+    return out
   }
 
   dragonCuts() {
@@ -8974,6 +9015,12 @@ export class Composer {
     if (grid) return grid.tree
     const enclosure = this.splitEnclosure(node)
     if (enclosure) return enclosure.tree
+    // UCV 321 同 variant with 〒 inside 冂: draw the postal-mark interior from Han strokes (⿱一丅)
+    // so it matches the face's serifs, brush weight, and top-bar clearance.
+    if (node[0] === '⿵' && node.length === 3 && !node.note && node[1] === '冂' && node[2] === '〒'
+      && !this.forced('〒') && !this.excluded('一') && !this.excluded('丅') && this.own('一') && this.own('丅')) {
+      return ['⿵', '冂', ['⿱', '一', '丅']]
+    }
     // A filled frame shares its opening between its existing content and the new operand. A note
     // names a place in the frame as written, so a noted frame stays whole. One whose own inside is
     // raised instead (`filledFrame`) keeps its glyph.
