@@ -9954,6 +9954,11 @@ export class Composer {
         }
       }
       if (!part && op in this.ENCLOSE && i === 0) part = this.enclosureForm(op, child)
+      // A part with no host cut (a description, an empty slot, 牟) is set over a swept foot by `shares`:
+      // where it will sweep the outer glyph, answer nothing and `node` hands it the pair. An outer part cut
+      // from a host (乙) already leaves room, and keeps it for a part drawn from its own glyph.
+      const sweeps = () => op === '⿺' && i === 1 && !kinned && this.sweptUnder(children, this.enclosing(op, children, frameOf), frameOf)
+      if (!part && groups[0]?.length === 1 && groups[0][0].origin.startsWith('glyph') && sweeps()) return null
       // An operand with no host cut is drawn from its own glyph, which keeps the part inside its box.
       // A repeated component still has its cuts (⿱丑丑 takes both halves from 峱), so the glyph is
       // the fallback and never replaces a cut the export provides. A glyph the box would deform
@@ -10007,9 +10012,7 @@ export class Composer {
       // description is drawn: the host cut carries the font's smaller row.
       if (!part && op in this.ENCLOSE && i === 0) part = this.enclosureForm(op, child)
       if (!part) {
-        // A part with no host cut (a description, an empty slot) is set over a swept foot by
-        // `shares`: where it will sweep the outer glyph, answer nothing and `node` hands it the pair.
-        if (op === '⿺' && i === 1 && !kinned && this.sweptUnder(children, this.enclosing(op, children, frameOf), frameOf)) return null
+        if (sweeps()) return null
         if (op in this.ENCLOSE && i === 1) {
           // An inner the opening cannot hold is drawn into the opening itself, so it cannot
           // overflow the frame. A grid drawn whole can still have one row smaller than the other
@@ -10081,7 +10084,7 @@ export class Composer {
       if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
-        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
+        const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail, this.fontStyle)
         if (swept) {
           groups[0] = swept
           this.sweeps.push(groups)
@@ -10993,7 +10996,7 @@ export class Composer {
     if (typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])) return null
     const held = this.heldBox(children, region)
     if (!held) return null
-    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
+    const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])), this.fontStyle)
     return swept ? { swept, held } : null
   }
 
@@ -17260,7 +17263,7 @@ export function sweptPart(p, edge, C, tail = null) {
 
 /** A glyph's foot drawn out under the part it holds, by following its ink from the tip
  *  (`sweptFoot`), or by the one stroke that sweeps where no such foot is found. */
-const lowerLeftSweep = (p, edge, C, tail) => sweptFoot(p, edge, C) ?? sweptPart(p, edge, C, tail)
+const lowerLeftSweep = (p, edge, C, tail, style) => sweptFoot(p, edge, C, style) ?? sweptPart(p, edge, C, tail)
 
 /** The rows sampled for a turned stroke's shape, the share of the width a foot or a head spans, the
  *  share a stem may take and the least it leans across, where a rising hook begins across and ends up the glyph, and the share of

@@ -23,4 +23,13 @@ describe('the foot of a glyph', () => {
     const foot = footOf(mask((c, r) => hook(c, r) || (r >= 10 && r < 22 && c >= 60 && c < 137)))
     expect(foot?.start).toBeGreaterThanOrEqual(137)
   })
+
+  test('a stem over a low hook ends the foot, and a closed box has none', () => {
+    // 流: a stem no taller than half the glyph, close beside its hook. 口: a bar between two stems.
+    const low = (c, r) => (r >= 145 && c >= 125) || (c >= 125 && c < 137 && r >= 85) || (c >= 150 && r >= 115)
+    const head = (c, r) => r >= 85 && r < 97 && c >= 60 && c < 137
+    expect(footOf(mask((c, r) => low(c, r) || head(c, r)))?.start).toBeGreaterThanOrEqual(137)
+    const box = (c, r) => c >= 60 && r >= 97 && (c < 72 || c >= 148 || r < 109 || r >= 148)
+    expect(footOf(mask((c, r) => box(c, r) || (r < 97 && c >= 60 && c < 72)))).toBeNull()
+  })
 })

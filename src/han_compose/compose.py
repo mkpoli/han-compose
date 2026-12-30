@@ -61,13 +61,16 @@ from ._raster import fill
 from ._raster import grown_mask as _grown_mask
 from ._raster import ring as _ring
 from ._raster import room as _mask_room
+from .brush_stroke import bulges, contour_of, cut_stroke, edges_at, stroke_map
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .halberd_frame import BOXES, GAINED, HALBERD_FRAMES, NARROWER, OWN_STROKES, aired_box, inset_box, is_dense, is_flat, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
+from .foot_line import LEVEL, finer, foot_line, foot_map
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
+from .swept_foot import KEPT as FOOT_KEPT, OFF as FOOT_OFF, TOUCH as FOOT_TOUCH
 from .swept_foot import SIZE as FOOT_SIZE
 from .swept_foot import foot_of, holds, passed
 from .turned_parts import ANGLE, Upright, balance_upright, is_weighted, mirrored, turn_angle, turn_parts, turned_room, turned_spacing
@@ -6462,6 +6465,9 @@ class Composer:
                 # An enclosing part every host draws squeezed (夂 atop 口 in 咎, for 処) is drawn
                 # from its own glyph, which keeps the sweep its full height.
                 part = None
+            if part is None and op == "⿺" and i == 1 and self._swept_under(children, groups[0], region or self.face) is not None:
+                # A part with no host cut (a description, an empty slot, 牟) is set over a swept foot by `_shares`.
+                return self._shares(op, children, region or self.face, region is None)
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None
@@ -6536,7 +6542,7 @@ class Composer:
             source = drawn.pieces[k]
             if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
                 edge = box[0] - FACING[0]
-                swept = _swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)
+                swept = _swept_foot(groups[0][0], edge, self.font.style.name) or _swept(groups[0][0], edge)
                 if swept is not None:
                     # The part fills the room the sweep leaves, within its learned box's right and top.
                     groups[0] = swept
@@ -8761,7 +8767,7 @@ class Composer:
         if boxes is None:
             return None
         edge = boxes[1][0] - FACING[0]
-        swept = _swept_foot(outer[0], edge) or _swept(outer[0], edge)
+        swept = _swept_foot(outer[0], edge, self.font.style.name) or _swept(outer[0], edge)
         return None if swept is None else (swept, boxes[1])
 
     def _yen_for_feet(self) -> tuple[Part, Box] | None:
@@ -9500,10 +9506,11 @@ DOT_MOST, DOT_SIZE = 0.32, 0.23
 LONE_DOTS = ("丶", "㇔")
 
 
-def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
+def _swept_foot(placed: Placed, edge: float, style: str) -> list[Placed] | None:
     """A glyph round the lower left of another part: everything but its foot (`foot_of`) pressed left
-    of `edge`, the foot drawn out from where it leaves the pressed strokes to where the glyph ended.
-    None where the glyph has no foot falling or turning to its lower right."""
+    of `edge`, the foot redrawn at its own weight along a line of the face's (`foot_map`) from where it
+    leaves the pressed strokes to where the glyph ended. None where the glyph has no foot falling or
+    turning to its lower right."""
     contours = placed.contours()
     boxes = [(c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max()) for c in contours]
     x0, y0, x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
@@ -9511,17 +9518,51 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
     if not (w > 0 and h > 0) or edge <= x0 + w / 4:
         return None
     n = FOOT_SIZE
-    foot = foot_of(fill(_rings(placed.part.contours, contours), n, (x0, y0, x1, y1)))
-    if foot is None:
+    scale = np.array(placed.scale)
+
+    def look(placed: Placed) -> tuple | None:
+        contours = placed.contours()
+        points = np.vstack(contours)
+        low, high = points.min(axis=0), points.max(axis=0)
+        cell = (high - low) / n
+        mask = fill(_rings(placed.part.contours, contours), n, (*low, *high))
+        foot = foot_of(mask)
+        if foot is None:
+            return None
+        spine = foot_line(_rings(placed.part.contours, contours, 12), foot, mask, (low[0], high[1]), tuple(cell), style)
+        return placed, contours, low[0], high[1], cell, foot, spine
+
+    # Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so the
+    # line is taken from the glyph at its own proportions, as heavy as its level strokes are. The long
+    # toe of a face that ends in one narrows with the cell.
+    seen = look(placed)
+    # The pen draws a ㇏ free of all but the strokes it crosses (反, 足) as one stroke too, Sans and Serif one
+    # that is an outline of its own.
+    if style in ("sans", "serif", "pen-writing") and seen and seen[-1].line is not None:
+        parts = _swept_stroke(placed, edge, LEVEL[style], seen[-1].line[-1], alone=style != "pen-writing")
+        if parts:
+            return parts
+    if style in LEVEL and seen and seen[-1].line is not None and (abs(scale[0] / scale[1] - 1) > 0.01 or placed.weight[0] != placed.weight[1]):
+        middle, half = (placed.target[0] + placed.target[2]) / 2, (placed.source[2] - placed.source[0]) * scale[1] / 2
+        own = look(replace(placed, target=(middle - half, placed.target[1], middle + half, placed.target[3]),
+                           weight=(placed.weight[1], placed.weight[1])))
+        if own and own[-1].line is not None:
+            seen = own
+    if seen is None:
         return None
-    turn, end = x0 + foot.start * w / n, x0 + foot.end * w / n
+    looked, shapes, left, top, cell, foot, spine = seen
+    if style not in LEVEL and spine.line is not None:
+        return _swept_stroke(placed, edge)
+    turn, end = spine.turn, spine.end
+    squeeze = w / (cell[0] * n)
+    leaves = x0 + (turn - left) * squeeze
     near = np.pad(foot.cells, 3)
     near = np.lib.stride_tricks.sliding_window_view(near, (7, 7)).any(axis=(2, 3))
 
     def marked(contour: Contour, points: np.ndarray) -> np.ndarray:
         right = points[:, 0] > turn
-        col = np.clip(np.floor((points[:, 0] - x0) / w * n), 0, foot.tip).astype(int)
-        row = np.clip(np.floor((y1 - points[:, 1]) / h * n), 0, n - 1).astype(int)
+        col = np.clip(np.floor((points[:, 0] - left) / cell[0]), 0, foot.tip).astype(int)
+        row = np.clip(np.floor((top - points[:, 1]) / cell[1]), 0, n - 1).astype(int)
         on = right & near[row, col]
         # A control point can stand well off the curve it bends: it goes with the points it runs between.
         drawn = np.array([i == count and not implied for _, count, implied in contour.ops for i in range(1, count + 1)])
@@ -9533,51 +9574,76 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
         after = ends[np.searchsorted(ends, at, side="right") % len(ends)]
         return on | (~drawn & right & on[before] & on[after])
 
-    marks = [marked(c, points) for c, points in zip(placed.part.contours, contours)]
+    marks = [marked(c, points) for c, points in zip(placed.part.contours, shapes)]
     # The stroke the foot belongs to holds its tip; what only touches the foot is pressed with the rest.
     reach = [points[on, 0].max() if on.any() else -np.inf for points, on in zip(contours, marks)]
     sweep = int(np.argmax(reach))
-    if not reach[sweep] > turn:
+    if not reach[sweep] > leaves:
         return None
     others = [points[~on, 0] if k == sweep else points[:, 0] for k, (points, on) in enumerate(zip(contours, marks))]
     head = max((x.max() for x in others if len(x)), default=-np.inf)
     if head <= edge:
         return None
-    edge = max(edge, x0 + SWEEP_PRESSED * (head - x0))
+    edge = max(edge, x0 + FOOT_KEPT * (head - x0))
     pressed = (edge - x0) / (head - x0)
 
     def press(x):
         return x0 + (x - x0) * pressed
 
-    # The foot leaves the pressed strokes at their own slope, runs out flatter, and keeps the shape of
-    # its end.
+    centre = np.array([(placed.source[0] + placed.source[2]) / 2, (placed.source[1] + placed.source[3]) / 2])
+    goal = np.array([(placed.target[0] + placed.target[2]) / 2, (placed.target[1] + placed.target[3]) / 2])
     # A stem that stands alone over its foot (㇟) moves without narrowing, by its left edge.
     own = boxes[sweep]
-    stem = turn - own[0] <= STEM_SPAN * 1.5 * placed.scale[0]
-    shift = press(own[0]) - own[0] if stem else 0.0
-    start, length = turn + shift if stem else press(turn), end - turn
-    swell = (end - start) / length - (pressed + 1) / 2
+    stem = leaves - own[0] <= STEM_SPAN * 1.5 * placed.scale[0]
+    shift, narrow = (press(own[0]) - own[0], 1.0) if stem else (0.0, pressed)
+
+    def moved(x):
+        return x + shift if stem else press(x)
+
+    # The foot bends between the points it was drawn with.
+    drawn_as = placed.part.contours[sweep]
+    ops, light, heavy = finer(_segments(drawn_as.ops, drawn_as.light), _segments(drawn_as.ops, drawn_as.heavy), scale,
+                              lambda points: (points[:, 0] - centre[0]) * scale[0] + goal[0] > leaves)
+    outlines = list(placed.part.contours)
+    outlines[sweep] = replace(drawn_as, ops=ops, light=light, heavy=heavy, width=drawn_as.width, weigh=None)
+    contours[sweep] = (light + (heavy - light) * np.array(placed.weight) - centre) * scale + goal
+    shape = replace(looked, part=Part([outlines[sweep]])).contours()[0]
+    marks[sweep] = marked(outlines[sweep], shape)
+    # A hook keeps its shape, and the foot before it is drawn out along its own height, leaving the
+    # stem at its own slope.
+    start, length = moved(turn), end - turn
+    swell = (end - start) / length - (narrow + 1) / 2
 
     def drawn_out(x: np.ndarray) -> np.ndarray:
         u = (x - turn) / length
-        return np.where(x >= end, x, start + length * (pressed * u + (1 - pressed) * u * u / 2 + swell * u * u * (3 - 2 * u)))
+        return start + length * (narrow * u + (1 - narrow) * u * u / 2 + swell * u * u * (3 - 2 * u))
+
+    redraw = foot_map(spine, lambda x: moved(x0 + (x - left) * squeeze), narrow * squeeze, drawn_out, shape[marks[sweep]], style,
+                      contours[sweep][marks[sweep], 0].max(initial=-np.inf))
+    if redraw is None:
+        return None
 
     inside = [k != sweep and b[0] >= own[0] and b[1] >= own[1] and b[2] <= own[2] and b[3] <= own[3]
               and holds(contours[sweep], passed(contours[k], placed.part.contours[k].ops)) for k, b in enumerate(boxes)]
-    scale = np.array(placed.scale)
-    centre = np.array([(placed.source[0] + placed.source[2]) / 2, (placed.source[1] + placed.source[3]) / 2])
-    goal = np.array([(placed.target[0] + placed.target[2]) / 2, (placed.target[1] + placed.target[3]) / 2])
 
     def bake(k: int, moves: bool) -> Contour:
         # The contours stand at the size they are drawn at, so the widths they state are the scaled ones.
-        c, x = placed.part.contours[k], contours[k][:, 0]
-        narrow = np.array([pressed if moves and not stem else 1.0, 1.0])
-        light = (c.light - centre) * scale + goal
+        c, at = outlines[k], contours[k]
+        narrowed = np.array([narrow if moves else 1.0, 1.0])
+        light, swells = (c.light - centre) * scale + goal, (c.heavy - c.light) * scale
         if moves:
-            rest = np.full_like(x, shift) if stem else press(x) - x
-            light[:, 0] += np.where(marks[k], drawn_out(x) - x, rest) if k == sweep else rest
-        heavy = light + (c.heavy - c.light) * scale * narrow
-        by = scale * narrow
+            to, turned = np.column_stack([moved(at[:, 0]), at[:, 1]]), np.tile([1.0, 0.0], (len(at), 1))
+            across = np.ones(len(at))
+            if k == sweep and marks[k].any():
+                to[marks[k]], turned[marks[k]] = redraw(shape[marks[k]], to[marks[k]])
+                across[marks[k]] = squeeze
+            wide, tall = swells[:, 0] / across, swells[:, 1]
+            swells = np.column_stack([(wide * turned[:, 0] - tall * turned[:, 1]) * across,
+                                      wide * turned[:, 1] + tall * turned[:, 0]]) * narrowed
+            # At the weight it is drawn at, the point stands where it was sent.
+            light = to - swells * np.array(placed.weight)
+        heavy = light + swells
+        by = scale * narrowed
         width = None if c.width is None else (c.width[0] * by[0], c.width[1] * by[1])
         return Contour(c.ops, light, heavy, width, kindred=c.kindred, foreign=c.foreign,
                        scaled=(c.scaled[0] * by[0], c.scaled[1] * by[1]))
@@ -9592,6 +9658,116 @@ def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
         box = strokes.box
         parts.insert(0, Placed(strokes, box, (press(box[0]), box[1], press(box[2]), box[3]), placed.weight, placed.native, origin))
     return parts
+
+
+def _swept_stroke(placed: Placed, edge: float, level: float | None = None,
+                  tip: np.ndarray | None = None, alone: bool = False) -> list[Placed] | None:
+    """`_swept_foot` for a ㇏ that is one brush stroke: cut out whole and laid out by itself. `level` is the
+    slope it comes round to; a face that has one takes only a ㇏ that ends at the glyph's own
+    foot (`tip`), free of all but the strokes it crosses, or with `alone` one that no other stroke is joined
+    to or comes to stand in."""
+    scale, weight = np.array(placed.scale), np.array(placed.weight)
+    centre = np.array([(placed.source[0] + placed.source[2]) / 2, (placed.source[1] + placed.source[3]) / 2])
+    goal = np.array([(placed.target[0] + placed.target[2]) / 2, (placed.target[1] + placed.target[3]) / 2])
+
+    contours = placed.part.contours
+
+    def stand(light: tuple[float, float], heavy: tuple[float, float]) -> tuple[float, float]:
+        x, y = ((light[i] + (heavy[i] - light[i]) * weight[i] - centre[i]) * scale[i] + goal[i] for i in (0, 1))
+        return float(x), float(y)
+
+    cut = cut_stroke([(_segments(c.ops, c.light), _segments(c.ops, c.heavy)) for c in contours], stand)
+    if cut is None or not cut.rest or (level is not None and not cut.whole) or (alone and len(cut.rest) >= len(contours)):
+        return None
+    as_placed, rest = contour_of(cut.stroke, fine=True), [contour_of(loop) for loop in cut.rest]
+    stroke, own_scale = as_placed, scale
+    # Squeezed into a narrow cell a slanted stroke thins where it is steep and its end shears, so a face of
+    # even weight gives its ㇏ at the glyph's own proportions, as heavy as its level strokes are.
+    if level is not None and (abs(scale[0] / scale[1] - 1) > 0.01 or weight[0] != weight[1]):
+        own_scale = scale[[1, 1]]
+        ops, light, heavy, _, rests = as_placed
+        stroke = ops, light, heavy, (light + (heavy - light) * weight[1] - centre) * own_scale + goal, rests
+    x0 = min(drawn[:, 0].min() for *_, drawn, _ in (as_placed, *rest))
+    head = max(drawn[:, 0].max() for *_, drawn, _ in rest)
+    if head <= edge:
+        return None
+    edge = max(edge, x0 + FOOT_KEPT * (head - x0))
+    pressed = (edge - x0) / (head - x0)
+
+    def press(x: float) -> float:
+        return x0 + (x - x0) * pressed
+
+    drawn, stood = stroke[3], as_placed[3][:, 0]
+    span = np.ptp(stood)
+    # The ㇏ of another part of the glyph (豕 in 逐) is not its foot, and one that starts as a bar (入) or
+    # climbs from its head (过) is more than a ㇏.
+    if tip is not None and abs(edges_at(as_placed[3], stood.max() - 0.02 * span)[0] - tip[1]) > FOOT_OFF * span:
+        return None
+    if alone and bulges(drawn):
+        return None
+    laid, turned = stroke_map(drawn, press(stood.min()), stood.max(), level, alone)(drawn)
+
+    def reach(points: np.ndarray, outline: np.ndarray) -> int:
+        """How far down a stroke reaches: above the ㇏, into it, or past it."""
+        most = 0
+        for x, y in points:
+            edges = edges_at(outline, x)
+            if edges and edges[0] > edges[1] and y <= edges[0] - FOOT_TOUCH:
+                most = max(most, 2 if y < edges[1] - FOOT_TOUCH else 1)
+        return most
+
+    def meets(points: np.ndarray, outline: np.ndarray) -> bool:
+        """Whether the ㇏ comes upon a stroke below its own head."""
+        high = outline[:, 1].max() - 2 * FOOT_TOUCH
+        for x, y in outline:
+            edges = edges_at(points, x) if y < high else None
+            if edges and edges[1] - FOOT_TOUCH / 2 < y < edges[0] + FOOT_TOUCH / 2:
+                return True
+        return False
+
+    for *_, at, _ in rest if alone else ():
+        now = np.column_stack([press(at[:, 0]), at[:, 1]])
+        if reach(now, laid) > reach(at, as_placed[3]) if meets(at, as_placed[3]) else meets(now, laid):
+            return None
+    # A head that comes to stand just short of a stroke above it is drawn up into it.
+    if level is not None:
+        top, start, end = laid[:, 1].max(), press(stood.min()), stood.max()
+        x = laid[laid[:, 1] > top - FOOT_TOUCH, 0].max()
+        over = [edges_at(np.column_stack([press(at[:, 0]), at[:, 1]]), x) for *_, at, _ in rest]
+        gaps = [edges[1] - top for edges in over if edges and 0 < edges[1] - top < FOOT_TOUCH]
+        if gaps:
+            laid[:, 1] += 2 * min(gaps) * np.clip((end - laid[:, 0]) / (end - start), 0, 1) ** 3
+    base = contours[0]
+
+    def bake(shape: tuple, moves: bool) -> Contour:
+        ops, light, heavy, at, rests = shape
+        by = own_scale if moves else scale
+        swells = (heavy - light) * by
+        # A stem that stands on the ㇏ ends within it.
+        for i in rests:
+            edges, last = edges_at(laid, press(at[i, 0])), len(at) - 1
+            if edges:
+                at[i, 1] = y = sum(edges) / 2
+                # The sides that came down to it come no lower; a loop's last point is its first.
+                for k in (i - 1, i + 1):
+                    for j in ((0, last) if k <= 0 or k >= last else (k,)):
+                        if j not in rests:
+                            at[j, 1] = max(at[j, 1], y)
+        if moves:
+            at = laid
+            swells = np.column_stack([swells[:, 0] * turned[:, 0] - swells[:, 1] * turned[:, 1],
+                                      swells[:, 0] * turned[:, 1] + swells[:, 1] * turned[:, 0]])
+        # At the weight it is drawn at, the point stands where it was sent.
+        light = at - swells * weight
+        width = None if base.width is None else (base.width[0] * by[0], base.width[1] * by[1])
+        return Contour(ops, light, light + swells, width, kindred=base.kindred, foreign=base.foreign,
+                       scaled=(base.scaled[0] * by[0], base.scaled[1] * by[1]))
+
+    origin = f"swept {placed.origin}"
+    own, others = Part([bake(stroke, True)]), Part([bake(shape, False) for shape in rest])
+    box = others.box
+    return [Placed(others, box, (press(box[0]), box[1], press(box[2]), box[3]), placed.weight, placed.native, origin),
+            Placed(own, own.box, own.box, placed.weight, placed.native, origin)]
 
 
 def _swept(placed: Placed, edge: float) -> list[Placed] | None:

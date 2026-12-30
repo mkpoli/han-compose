@@ -28,3 +28,12 @@ def test_a_stem_within_the_columns_of_the_tip_ends_the_foot():
     hook = (R >= 145) & low & (C >= 125) | (C >= 125) & (C < 137) & (R >= 10) & low | (C >= 150) & (R >= 120) & low
     foot = foot_of(hook | (R >= 10) & (R < 22) & (C >= 60) & (C < 137))
     assert foot is not None and foot.start >= 137
+
+
+def test_a_stem_over_a_low_hook_ends_the_foot_and_a_closed_box_has_none():
+    # 流: a stem no taller than half the glyph, close beside its hook. 口: a bar between two stems.
+    low = (R >= 145) & (C >= 125) | (C >= 125) & (C < 137) & (R >= 85) | (C >= 150) & (R >= 115)
+    foot = foot_of(low | (R >= 85) & (R < 97) & (C >= 60) & (C < 137))
+    assert foot is not None and foot.start >= 137
+    box = (C >= 60) & (R >= 97) & ((C < 72) | (C >= 148) | (R < 109) | (R >= 148))
+    assert foot_of(box | (R < 97) & (C >= 60) & (C < 72)) is None
